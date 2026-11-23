@@ -7,7 +7,7 @@ function pledgeShowInfoUpdate(clan) {
         .writeD(clan.id)
         .writeD(clan.crestId || 0)
         .writeD(clan.level || 0)
-        .writeD(0) // Castle
+        .writeD(require('../../Siege/Runtime').castleFor(clan.id)) // Castle
         .writeD(require('../../ClanHall/Runtime').owned(clan.id)?.id || 0) // Clan Hall
         .writeD(0)
         .writeD(clan.members.find((member) => Number(member.id) === Number(clan.leaderId))?.level || 0)

@@ -183,6 +183,7 @@ class Npc extends NpcModel {
 
     isValidAggroTarget(actor) {
         if (!actor || Number(actor.fetchId?.()) <= 0) return false;
+        if (this.siegeType === 'guard' && !require('../Siege/Runtime').canGuardAttack(this, actor.ownerSession?.actor || actor)) return false;
         // NPC combat can target players and player-owned summons, but not
         // another ordinary NPC, except the target selected by active confusion.
         // That exception uses its own NPC damage path, never the player pipeline.
@@ -200,6 +201,7 @@ class Npc extends NpcModel {
     }
 
     canEngageCombat() {
+        if (this.siegeType && this.siegeType !== 'guard') return false;
         if (require('../RaidBoss/GrandBossRules').isPassive(this)) return false;
         // Lisvus gives ordinary L2NpcInstance/L2FolkInstance no retaliatory
         // AI. Guards inherit L2Attackable; owned summons have their own AI.
@@ -498,6 +500,16 @@ class Npc extends NpcModel {
 
                 // ConfuseMob orders a physical attack; NPC spell damage must
                 // not enter the caster's player reward/quest pipeline.
+                const siegeHeal = this.siegeHealSkill;
+                if (siegeHeal && this.canUseSkill(siegeHeal) && this.fetchMp() >= siegeHeal.fetchConsumedMp()
+                    && EffectRestrictions.canCast(this)) {
+                    const ally = require('../Siege/Runtime').guardHealTarget(this, siegeHeal);
+                    if (ally) {
+                        this.stopForCombatAction(session);
+                        this.castSkill(session, ally, siegeHeal);
+                        return;
+                    }
+                }
                 const combatSkill = this.isConfusionTarget(actor) ? null : this.selectCombatSkill(actor);
                 if (combatSkill?.fetchTargetKind?.() === 'self') {
                     this.stopForCombatAction(session);
@@ -997,6 +1009,7 @@ class Npc extends NpcModel {
     }
 
     hit(session, actor, hit) {
+        if (this.siegeType === 'guard' && !this.isValidAggroTarget(actor)) return;
         ConsoleText.transmit(session, ConsoleText.caption.monsterHit, [
             { kind: ConsoleText.kind.npc, value: this.fetchDispSelfId() }, { kind: ConsoleText.kind.number, value: hit }
         ]);

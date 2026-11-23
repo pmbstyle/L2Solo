@@ -497,7 +497,7 @@ function isValidEnemyTarget(actor, target) {
         !Threats.inPeace(actor) && !Threats.inPeace(target) &&
         !Risk.sameParty(actor.session, target.session) && !Risk.sameClan(actor, target) &&
         !(actor.session?.pvpDefense && Threats.protectedTarget(actor.session, target)) &&
-        (target.fetchPvpFlag?.() > 0 || target.fetchKarma?.() > 0 ||
+        (target.fetchPvpFlag?.() > 0 || target.fetchKarma?.() > 0 || require('../Siege/Runtime').enemies(actor, target) ||
             invoke('GameServer/Bot/AI/BotRevenge').allows(actor.session, target));
 }
 

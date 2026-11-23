@@ -80,7 +80,7 @@ function syncPartyCompanions(leaderSession, destination, Generics, companions = 
 function teleportTo(session, actor, coords, options = {}) {
     const Generics = invoke(path.actor);
 
-    if (actor.isDead()) {
+    if (actor.isDead() && !options.allowDead) {
         return false;
     }
     if (!isBotSession(session)) invoke('GameServer/Bot/AI/BotRaidSafety').endPlayerPartyRaid(session);
@@ -100,7 +100,7 @@ function teleportTo(session, actor, coords, options = {}) {
     session.dataSendToMeAndOthers(ServerResponse.teleportToLocation(actor.fetchId(), coords), actor);
 
     // Turns out to be a viable solution
-    setTimeout(() => {
+    const arrive = () => {
         if (actor.teleportSequence !== teleportId || session.actor !== actor) {
             if (session.pendingActorTeleport === pendingTeleport) {
                 delete session.pendingActorTeleport;
@@ -134,7 +134,9 @@ function teleportTo(session, actor, coords, options = {}) {
             const BotAI = invoke('GameServer/Bot/BotAI');
             BotAI.wakeup(session, { urgent: options.urgentWakeup === true });
         }
-    }, 1000);
+    };
+    if (options.immediate) arrive();
+    else setTimeout(arrive, 1000);
     return true;
 }
 

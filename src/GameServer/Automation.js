@@ -5,6 +5,11 @@ const SpeckMath      = invoke('GameServer/SpeckMath');
 const EffectStats    = invoke('GameServer/Effects/EffectStats');
 const AttackRange    = invoke('GameServer/Actor/AttackRange');
 const Formulas       = invoke('GameServer/Formulas');
+const Siege = require('./Siege/Runtime');
+
+function moveCreature(actor, coords) {
+    if (Siege.admitMovement(actor, coords)) actor.setLocXYZ(coords);
+}
 
 class Automation extends SelectedModel {
     static needsGeodataApproach(session, src, dst) {
@@ -235,7 +240,7 @@ class Automation extends SelectedModel {
         } else {
             ratio = Math.min(1, Math.max(0, (Date.now() - move.startedAt) / move.duration));
         }
-        move.actor.setLocXYZ({
+        moveCreature(move.actor, {
             locX: Math.round(move.from.locX + (move.to.locX - move.from.locX) * ratio),
             locY: Math.round(move.from.locY + (move.to.locY - move.from.locY) * ratio),
             locZ: move.horizontal ? move.actor.fetchLocZ()
@@ -388,7 +393,7 @@ class Automation extends SelectedModel {
             // fall. Keep the player's latest accepted height at arrival.
             const arrivalCoords = approach ? approach.stopCoords : stopCoords;
             if (!followingPawn) {
-                src.setLocXYZ(movingSelf && !movingBot
+                moveCreature(src, movingSelf && !movingBot
                     ? { ...arrivalCoords, locZ: src.fetchLocZ() }
                     : arrivalCoords);
             }
@@ -561,7 +566,7 @@ class Automation extends SelectedModel {
         Timer.start(this.timer.action, () => {
             this.stopMoveInterpolation();
             src.state.setTowards(false);
-            src.setLocXYZ(destination);
+            moveCreature(src, destination);
             options.onPosition?.();
             callback(destination);
         }, ticks);
@@ -625,7 +630,7 @@ class Automation extends SelectedModel {
         Timer.start(this.timer.pickup, () => {
             Timer.clear(this.timer.pickup);
             this.stopMoveInterpolation();
-            src.setLocXYZ(to);
+            moveCreature(src, to);
             this.pickupTargetId = null;
             src.state.setTowards(false);
             callback();

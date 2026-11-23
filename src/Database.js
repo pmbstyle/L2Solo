@@ -2158,7 +2158,8 @@ function applySchemaMigrations() {
                 rosterJson TEXT NOT NULL,
                 updatedAt INTEGER NOT NULL
             );
-        `)]
+        `)],
+        ['gludio-castle-siege', () => require('./GameServer/Siege/Repository').install(connection)]
     ];
     const migrate = (apply, record) => {
         connection.exec('BEGIN IMMEDIATE');
@@ -12326,6 +12327,9 @@ const Database = {
 
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
+Object.assign(Database, require('./GameServer/Siege/Repository').create({
+    one, write, enqueue, performTransaction, withCharacterFlush
+}));
 const Recommendations = require('./DatabaseRecommendations').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, now });
 for (const name of ['refreshRecommendations', 'giveRecommendation', 'fetchRecommendationEvents', 'recommendationHead', 'pruneRecommendations']) {
     Database[name] = Recommendations[name];

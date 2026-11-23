@@ -19,8 +19,13 @@ function consume(session, data) {
     }
 
     const hallRuntime = require('../../ClanHall/Runtime');
-    const hallRestart = Number(data.location) === 1 ? hallRuntime.destination(actor) : null;
-    if (Number(data.location) === 1 && !hallRestart) {
+    const location = Number(data.location);
+    const siegeRuntime = require('../../Siege/Runtime');
+    const siege = siegeRuntime.restartOptions(actor);
+    const hallRestart = location === 1 && !siege ? hallRuntime.destination(actor) : null;
+    const castleRestart = location === 2 ? (siege?.castle || siegeRuntime.castleDestination(actor)) : null;
+    const flagRestart = location === 3 ? siege?.headquarters : null;
+    if (location === 1 && !hallRestart || location === 2 && !castleRestart || location === 3 && !flagRestart) {
         session.dataSendToMe(ServerResponse.actionFailed());
         return;
     }
@@ -30,7 +35,7 @@ function consume(session, data) {
     const TownRespawn = invoke('GameServer/World/TownRespawn');
     const destination = arenaDeath
         ? invoke('GameServer/World/GiranArena').RESTART
-        : hallRestart || TownRespawn.restartCoords(actor);
+        : hallRestart || castleRestart || flagRestart || siege?.town || TownRespawn.restartCoords(actor);
     const Generics = invoke(path.actor);
 
     // Revive (C4 doRevive: 70 % HP) before TeleportTo checks HP/dead state.

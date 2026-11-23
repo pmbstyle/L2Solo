@@ -29,6 +29,7 @@ function attack(session, attacker, target) {
     const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
     const player = Threats.character(attacker), targetPlayer = Threats.character(target);
     if (!player || !targetPlayer || player === targetPlayer) return false;
+    if (require('../Siege/Runtime').enemies(player, targetPlayer)) return false;
     const Arena = invoke('GameServer/World/ArenaCombatRules');
     if (!Arena.canInteract(player, targetPlayer) || Arena.suppressConsequences(player, targetPlayer)) return false;
     if (!PvpRules.flagsAttacker(targetPlayer.fetchKarma?.())) return false;

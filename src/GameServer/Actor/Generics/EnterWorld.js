@@ -27,6 +27,12 @@ async function enterWorld(session, actor) {
     await invoke('GameServer/Recommendations/Runtime').refresh(actor);
     if (!current()) return;
 
+    const exit = require('../../Siege/Runtime').entryDestination(actor);
+    if (exit) {
+        actor.setLocXYZH(exit);
+        session.dataSendToMe?.(ServerResponse.teleportToLocation(actor.fetchId(), exit));
+    }
+
     // Set character as online
     actor.setIsOnline(true);
     // Prepared bot actors also load their skills here before joining the world.

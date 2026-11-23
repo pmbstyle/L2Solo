@@ -17,6 +17,10 @@ function npcTalk(session, npc) {
         title
     };
 
+    if (npc.siegeType === 'herald' || npc.siegeType === 'doorman') {
+        return require('../../Siege/Herald').render(session, npc);
+    }
+
     const ClanHallNpc = require('../../ClanHall/Npc');
     if (ClanHallNpc.handles(npc.fetchSelfId())) {
         ClanHallNpc.render(session).catch(error => utils.infoWarn('ClanHall', 'NPC dialog failed: %s', error.message));

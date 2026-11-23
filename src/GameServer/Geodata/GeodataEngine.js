@@ -2,6 +2,7 @@ const path = require('path');
 const { isMainThread } = require('worker_threads');
 const SharedGeodata = require('./SharedGeodata');
 const GardenOfEvaBarriers = require('./GardenOfEvaBarriers');
+const SiegeBarriers = require('../Siege/Barriers');
 const VirtualObstacles = invoke('GameServer/Geodata/VirtualObstacles/index');
 
 const REGION_OFFSET_X = 20;
@@ -278,11 +279,12 @@ const GeodataEngine = {
 
     sharedDescriptor() {
         return { ...getSharedGeodata(this.getGeodataDir()).descriptor,
-            gardenOfEvaBarriers: GardenOfEvaBarriers.sharedBuffer() };
+            gardenOfEvaBarriers: GardenOfEvaBarriers.sharedBuffer(), siegeBarriers: SiegeBarriers.sharedBuffer() };
     },
 
     attachShared(descriptor) {
         if (descriptor?.gardenOfEvaBarriers) GardenOfEvaBarriers.attach(descriptor.gardenOfEvaBarriers);
+        if (descriptor?.siegeBarriers) SiegeBarriers.attach(descriptor.siegeBarriers);
         if (sharedGeodata) {
             if (sharedGeodata.descriptor.arena !== descriptor?.arena) {
                 throw new Error('Cannot replace the shared geodata arena before restart');
@@ -479,6 +481,7 @@ const GeodataEngine = {
     // aggro, assist, town guards, the NPC chase and its hits and casts, area
     // skills, party support's aggro forecast; all on main.
     hasLineOfSight(fromX, fromY, fromZ, toX, toY, toZ) {
+        if (SiegeBarriers.blocks(fromX, fromY, fromZ, toX, toY, toZ, true)) return false;
         sightRegion.key = -1;
         let x = fromX, y = fromY, tx = toX, ty = toY;
         let gx = x >> 4, gy = y >> 4, tgx = tx >> 4, tgy = ty >> 4;
@@ -615,7 +618,8 @@ const GeodataEngine = {
     // floor. With `stop` it also reports the last cell it stood on and that
     // cell's floor.
     walkStraight(fromX, fromY, fromZ, toX, toY, toZ, stop) {
-        if (GardenOfEvaBarriers.blocks(fromX, fromY, fromZ, toX, toY, toZ)) {
+        if (GardenOfEvaBarriers.blocks(fromX, fromY, fromZ, toX, toY, toZ) ||
+            SiegeBarriers.blocks(fromX, fromY, fromZ, toX, toY, toZ)) {
             if (stop) {
                 stop.cx = fromX >> 4; stop.cy = fromY >> 4;
                 stop.cz = this.getCellData((stop.cx << 4) + 8, (stop.cy << 4) + 8, fromZ).z;
@@ -740,7 +744,8 @@ const GeodataEngine = {
 
         const immediate = { cx: startCx, cy: startCy, cz: startCell.z };
         if (reachedGoal(immediate)) {
-            if (GardenOfEvaBarriers.blocks(startX, startY, startZ, endX, endY, endZ)) return null;
+            if (GardenOfEvaBarriers.blocks(startX, startY, startZ, endX, endY, endZ) ||
+                SiegeBarriers.blocks(startX, startY, startZ, endX, endY, endZ)) return null;
             if (goalRadius > 0) {
                 return [{ locX: startX, locY: startY, locZ: startZ }];
             }
@@ -797,6 +802,8 @@ const GeodataEngine = {
                 const key = `${nCx},${nCy},${nCell.z}`;
 
                 if (GardenOfEvaBarriers.blocks((current.cx << 4) + 8, (current.cy << 4) + 8, current.cz,
+                    (nCx << 4) + 8, (nCy << 4) + 8, nCell.z)) continue;
+                if (SiegeBarriers.blocks((current.cx << 4) + 8, (current.cy << 4) + 8, current.cz,
                     (nCx << 4) + 8, (nCy << 4) + 8, nCell.z)) continue;
 
                 const g = current.g + 16;
@@ -879,6 +886,8 @@ const GeodataEngine = {
         let previous = { locX: startX, locY: startY, locZ: startZ };
         for (const point of smoothedPath) {
             if (GardenOfEvaBarriers.blocks(previous.locX, previous.locY, previous.locZ,
+                point.locX, point.locY, point.locZ)) return null;
+            if (SiegeBarriers.blocks(previous.locX, previous.locY, previous.locZ,
                 point.locX, point.locY, point.locZ)) return null;
             previous = point;
         }

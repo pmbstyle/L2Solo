@@ -98,6 +98,7 @@ async function failedEntryCanRetry() {
         'GameServer/Henna/HennaService': { restore: async () => {} },
         'GameServer/Clan/ClanService': { clanForActor: () => null },
         'GameServer/World/GameTime': { isNight: () => false },
+        'GameServer/Siege/Runtime': { entryDestination: () => null },
         'GameServer/Quest/QuestService': { ensureLoaded: async () => {}, active: () => [] },
         'GameServer/Bot/Population/PopulationService': { requestPhaseScan() {} },
         'GameServer/AfkTrade/AfkTradeService': { deliverNotifications: async () => {} }

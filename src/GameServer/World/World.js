@@ -327,6 +327,7 @@ const World = {
         RaidBossMinionManager.stop(this);
         DayNightSpawnManager.stop(this);
         GardenOfEvaDoors.stop(this);
+        require('../Siege/Runtime').stop(this);
         this.user  = { sessions : [], revision: 0 };
         createUserLocationIndex(this.user);
         this.gameTime = GameTime;

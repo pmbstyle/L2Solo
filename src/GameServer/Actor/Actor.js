@@ -18,7 +18,7 @@ class Actor extends ActorModel {
         super(data);
 
         // Local
-        this.skillset   = new Skillset();
+        this.skillset   = new Skillset(this);
         this.backpack   = new Backpack(data);
         this.backpack.onInventoryChange = selfId => {
             const clanId = this.fetchClanId();

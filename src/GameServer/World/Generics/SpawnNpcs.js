@@ -14,7 +14,7 @@ const TendencyRoll = invoke('GameServer/Bot/AI/TendencyRoll');
 const { inClientView } = invoke('GameServer/World/WorldConstants');
 
 function notifyNearby(world, npc, response = ServerResponse) {
-    if (!world?.user?.sessions || !npc) return;
+    if (!world?.user?.sessions || !npc || npc.siegeType === 'door') return;
     const packet = response.npcInfo(npc);
 
     world.user.sessions.forEach((session) => {
@@ -311,12 +311,14 @@ function spawnNpcs() {
     // every definition borrows them. Only the wrapper is per instance:
     // DayNightSpawnManager and RaidBossMinionManager key on its identity.
     const templates = new Set();
+    const siege = require('../../Siege/Rules');
+    const siegesEnabled = siege.settings(global.options?.default?.Sieges).enabled;
     let definitions = 0;
     DataCache.npcSpawns.forEach((item) => {
         const bounds = item.bounds;
 
         item.spawns.forEach((spawn) => {
-            if (exclusive.has(Number(spawn.selfId))) return;
+            if (exclusive.has(Number(spawn.selfId)) || siegesEnabled && siege.MANAGED_NPCS.has(Number(spawn.selfId))) return;
             const npc = DataCache.npcRow(spawn.selfId);
             if (!npc) return;
             templates.add(npc);

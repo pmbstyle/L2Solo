@@ -235,7 +235,7 @@ function fearMoveStep(session, actor, source) {
     const distance = Math.sqrt(((to.locX - from.locX) ** 2) + ((to.locY - from.locY) ** 2));
     const speed = Math.max(1, Number(actor.fetchCollectiveRunSpd?.()) || 120);
     actor.fearMoveTimer = setTimeout(() => {
-        actor.setLocXYZ(to);
+        if (require('../Siege/Runtime').admitMovement(actor, to)) actor.setLocXYZ(to);
         actor.state?.setTowards?.(false);
         actor.fearMoveTimer = undefined;
     }, Math.max(1, Math.round(distance / speed * 1000)));

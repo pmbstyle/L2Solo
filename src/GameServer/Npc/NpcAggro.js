@@ -54,6 +54,7 @@ function isSilentMoving(actor, now = Date.now()) {
 
 // How far this NPC sees a target (NpcAggroRange: its C4 range, else 500).
 function aggroRadius(npc) {
+    if (npc?.siegeType === 'guard') return 1000;
     return AggroRange.of(Number(npc?.fetchSelfId?.() || 0));
 }
 
@@ -69,6 +70,7 @@ function engages(npc, actor, now, silent) {
     if (distanceSquared(npc, actor) > range * range) return false;
     if (Math.abs(npc.fetchLocZ() - actor.fetchLocZ()) > MAX_AGGRO_Z_DIFFERENCE) return false;
     if (!isEligible(npc, now)) return false;
+    if (npc.siegeType === 'guard' && !require('../Siege/Runtime').canGuardAttack(npc, actor)) return false;
     if (silent && npc.fetchIsRaidBoss?.() !== true) return false;
 
     return GeodataEngine.hasLineOfSight(
@@ -83,7 +85,7 @@ function engages(npc, actor, now, silent) {
 function engageNearby(session, actor, { world = invoke('GameServer/World/World'), now = Date.now(), npcs = null } = {}) {
     if (!isAlive(actor)) return [];
 
-    const nearby = npcs || world.fetchNpcsInRadius(actor.fetchLocX(), actor.fetchLocY(), AggroRange.MAX_RANGE);
+    const nearby = npcs || world.fetchNpcsInRadius(actor.fetchLocX(), actor.fetchLocY(), Math.max(1000, AggroRange.MAX_RANGE));
     const silent = isSilentMoving(actor, now);
     // All tests before any NPC enters combat: an engagement may change another's state.
     const engaging = nearby.filter((npc) => engages(npc, actor, now, silent));

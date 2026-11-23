@@ -107,6 +107,7 @@ function creditKill(session, source, victim) {
     const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
     const attacker = Threats.character(source), owner = Threats.character(victim);
     if (!attacker || !owner || attacker === owner
+        || require('../../Siege/Runtime').enemies(attacker, owner)
         || invoke('GameServer/World/ArenaCombatRules').suppressConsequences(attacker, owner)) return null;
     const attackerSession = attacker.session || session;
     const Database = invoke('Database');
@@ -180,6 +181,9 @@ function receivedHit(session, actor, hit, options = {}) {
         invoke('GameServer/Bot/AI/BotPvpThreats').record(actor, source);
     }
     const hpDamage = source ? applyCombatPointShield(session, actor, applyTransferPain(session, actor, hit), source) : hit;
+    if (source && hit > 0 && actor.attack?.activeCast?.skill?.fetchSelfId?.() === require('../../Siege/Rules').SEAL) {
+        actor.attack.abortCast(actor.session || session, actor);
+    }
 
     if (options.wakeSleep !== false) {
         EffectRestrictions.wakeOnDamage(actor, victimSession || session);

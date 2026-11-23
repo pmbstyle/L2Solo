@@ -70,6 +70,12 @@ function execute(session, actor, target, skill, context = {}) {
         return result;
     };
 
+    if (semantic.skillType === C4SkillRules.TAKE_CASTLE) {
+        const siege = require('../Siege/Runtime');
+        result.applied = !siege.castFailure(actor, target, skill) && siege.capture(actor, target);
+        return finish();
+    }
+
     if (context.selfEffectOnly === true && semantic.selfEffect) {
         result.selfEffect = applyEffect(session, actor, skill, {
             ...semantic,
@@ -565,7 +571,7 @@ function applyCombatPointHeal(session, actor, target, skill, semantic, magicSkil
 
 // A recall always moves the target, as in C4 (MapRegionTable.getTeleToLocation):
 // a Clan Hall escape to the clan's own hall, a Castle escape to the clan's own
-// castle (this server has no castle owners), otherwise to the town by the
+// castle when reachable, otherwise to the town by the
 // region rule, which sends a character with karma to the region's PK point.
 function applyRecall(session, target, semantic) {
     const targetSession = target?.session || (session?.actor === target ? session : null);
@@ -581,7 +587,8 @@ function applyRecall(session, target, semantic) {
     const hall = semantic.teleportWhereType === 'ClanHall'
         ? require('../ClanHall/Runtime').destination(target)
         : null;
-    const coords = hall || invoke('GameServer/World/TownRespawn').restartCoords(target);
+    const castle = semantic.teleportWhereType === 'Castle' ? require('../Siege/Runtime').castleDestination(target) : null;
+    const coords = hall || castle || invoke('GameServer/World/TownRespawn').restartCoords(target);
     invoke('GameServer/Actor/Generics/TeleportTo')(targetSession, target, coords);
     return true;
 }
@@ -740,6 +747,9 @@ function placeSummon(session, actor, skill, npcData, coords, { hp = null, remain
 
     actor.summon = npc;
     session.summon = npc;
+    if (require('../Siege/Rules').SIEGE_SUMMONS.includes(Number(skill.fetchSelfId()))) {
+        require('../Siege/Runtime').trackSummon(npc, session);
+    }
 
     session.dataSendToMeAndOthers?.(ServerResponse.npcInfo(npc), npc);
     const SummonControl = invoke('GameServer/Npc/SummonControl');
@@ -906,6 +916,11 @@ function applyEffect(session, target, skill, semantic, source = session?.actor) 
     const durationMs = Number(semantic.durationMs ?? skill.fetchBuffTime()) || 0;
     if (!durationMs || !semantic.effect) return null;
 
+    const dot = dotFromSkill(skill, semantic);
+    if (dot) {
+        const siegeContext = require('../Siege/Runtime').pvpContext(source, target);
+        if (siegeContext) dot.siegeContext = siegeContext;
+    }
     const effect = EffectStore.apply(target, {
         key: semantic.effect,
         id: skill.fetchSelfId(),
@@ -921,7 +936,7 @@ function applyEffect(session, target, skill, semantic, source = session?.actor) 
         stats: semantic.stats || {},
         conditionalStats: semantic.conditionalStats || [],
         situationalStats: semantic.situationalStats || [],
-        dot: dotFromSkill(skill, semantic),
+        dot,
         manaDot: manaDotFromSkill(skill, semantic),
         manaHot: manaHotFromSkill(skill, semantic),
         hot: hotFromSkill(skill, semantic),
@@ -941,7 +956,7 @@ function applyEffect(session, target, skill, semantic, source = session?.actor) 
     }
 
     if (effect?.dot) {
-        EffectTicker.applyDot(session, session?.actor, target, effect);
+        EffectTicker.applyDot(session, effect.dot.siegeContext ? source : session?.actor, target, effect);
     }
 
     if (effect?.manaDot) {

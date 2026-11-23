@@ -25,7 +25,7 @@ function activeWalks(world) {
 }
 
 function eligible(npc) {
-    return npc?.fetchKind?.() === 'Monster' && !!npc.spawnDefinition
+    return npc?.fetchKind?.() === 'Monster' && (!!npc.spawnDefinition || npc.siegeType === 'guard')
         && !excludedIds.has(Number(npc.fetchSelfId()))
         && !npc.fetchIsRaidBoss?.() && !npc.fetchIsSummon?.() && !npc.fetchIsPet?.()
         && !npc.minionGroup && !npc.minionLeader && !npc.minionBossObjectId
@@ -96,6 +96,7 @@ function sendToWatchers(npc, observers, packet) {
 }
 
 function homeOf(npc) {
+    if (npc.siegeType === 'guard') return npc.spawnOrigin;
     const home = npc.spawnDefinition?.spawn?.coords?.length ? npc.spawnOrigin || npc.spawnDefinition.spawn.coords[0] : null;
     return home && [home.locX, home.locY, home.locZ].every(Number.isFinite) ? home : null;
 }
@@ -113,6 +114,7 @@ function awayFromHome(npc, from = coords(npc)) {
 
 function destination(npc, random = Math.random) {
     const from = coords(npc);
+    if (npc.siegeType === 'guard') return limitStep(from, homeOf(npc), MAX_STEP_DISTANCE);
     const { spawn, bounds } = npc.spawnDefinition;
     if (spawn.coords?.length) {
         const home = homeOf(npc);
@@ -175,7 +177,7 @@ function leaveFight(npc, world = invoke('GameServer/World/World')) { // lazy: cy
 
 function start(npc, world, observers, random = Math.random) {
     if (!eligible(npc) || !Restrictions.canMove(npc) || !Restrictions.canUseBasicAction(npc)
-        || npc.fetchMostHated?.()) return false;
+        || npc.fetchMostHated?.() || (npc.siegeType === 'guard' && !awayFromHome(npc))) return false;
     const active = activeWalks(world);
     if (active.size >= MAX_ACTIVE_WALKS) return false;
     const speed = npc.fetchCollectiveWalkSpd();

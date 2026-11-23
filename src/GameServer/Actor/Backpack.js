@@ -97,7 +97,7 @@ class Backpack extends BackpackModel {
         });
     }
 
-    deleteItem(session, id, amount, callback = () => {}, diagnosticReason = null) {
+    deleteItem(session, id, amount, callback = () => {}, diagnosticReason = null, { alreadyPersisted = false } = {}) {
         if (session.actor.isDead()) {
             return;
         }
@@ -117,7 +117,7 @@ class Backpack extends BackpackModel {
                 if (diagnosticBefore !== null) ConsumptionDiagnostics.hot(session, item.fetchSelfId(), diagnosticBefore, Math.max(0, total), diagnosticReason);
                 callback(item.fetchSelfId());
 
-                if (session?.persistenceMode !== 'ephemeral') {
+                if (!alreadyPersisted && session?.persistenceMode !== 'ephemeral') {
                     CharacterWriteQueue.itemAmount(this.ownerId, item.fetchId(), total);
                 }
             }
@@ -144,7 +144,7 @@ class Backpack extends BackpackModel {
                 if (diagnosticBefore !== null) ConsumptionDiagnostics.hot(session, item.fetchSelfId(), diagnosticBefore, Math.max(0, total), diagnosticReason);
                 callback(item.fetchSelfId());
 
-                if (session?.persistenceMode !== 'ephemeral') {
+                if (!alreadyPersisted && session?.persistenceMode !== 'ephemeral') {
                     CharacterWriteQueue.itemAmount(this.ownerId, item.fetchId(), 0);
                 }
             }

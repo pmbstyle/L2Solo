@@ -14,7 +14,7 @@ function pledgeShowMemberListAll(clan, activeActor) {
         .writeS(leader?.name || activeActor?.fetchName?.() || '')
         .writeD(clan.crestId || 0)
         .writeD(clan.level || 0)
-        .writeD(0) // Castle
+        .writeD(require('../../Siege/Runtime').castleFor(clan.id)) // Castle
         .writeD(require('../../ClanHall/Runtime').owned(clan.id)?.id || 0) // Clan Hall
         .writeD(0)
         .writeD(Number(activeActor?.fetchLevel?.() || 0))

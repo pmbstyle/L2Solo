@@ -19,7 +19,8 @@ function blockReason(attacker, target, requireFlag = false) {
 
     // Lisvus L2Summon.isAutoAttackable delegates to the owner. A normal
     // request uses the owner's PvP status, including for persistent pets.
-    if (!requireFlag || owner.fetchPvpFlag?.() > 0 || owner.fetchKarma?.() > 0) return null;
+    if (!requireFlag || owner.fetchPvpFlag?.() > 0 || owner.fetchKarma?.() > 0
+        || require('../Siege/Runtime').enemies(player, owner)) return null;
     const duel = invoke('GameServer/World/ArenaDuelService').duelForActor(target);
     return duel?.state === 'FIGHTING' ? null : 'invalid_target';
 }
