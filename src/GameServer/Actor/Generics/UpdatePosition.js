@@ -16,9 +16,8 @@ function updatePosition(session, actor, coords, environmentOptions) {
         CharacterWriteQueue.location(actor.fetchId(), coords);
     }
 
-    // Update Online users, NPCs, underwater locations
+    // Update online users and NPCs.
     Generics.updateEnvironment(session, actor, environmentOptions);
-    Generics.underwaterCheck  (session, actor);
     invoke('GameServer/Bot/AI/PartyCompanionService').updatePosition(session, actor);
 
     // Reschedule actions based on updated position

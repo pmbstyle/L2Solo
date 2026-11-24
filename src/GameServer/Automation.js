@@ -153,13 +153,7 @@ class Automation extends SelectedModel {
         // template regeneration values.
         if (typeof creature?.fetchClassId !== 'function') return base;
 
-        const rawStat = stat === 'CON'
-            ? Number(creature.fetchCon?.()) || 0
-            : Number(creature.fetchMen?.()) || 0;
-        const adjustedStat = Math.max(1, Math.round(
-            (rawStat + EffectStats.add(creature, stat))
-            * EffectStats.multiplier(creature, `${stat}Mul`)
-        ));
+        const adjustedStat = EffectStats.baseStat(creature, stat);
         const level = Number(creature.fetchLevel?.()) || 1;
         const statModifier = invoke('GameServer/Formulas').calcBaseMod[stat](adjustedStat);
         return base * invoke('GameServer/Formulas').calcLevelMod(level) * statModifier;

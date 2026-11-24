@@ -81,6 +81,7 @@ function adapter(profile) {
         fetchSeatedMpPerMs:()=>seatedMp??=restMpPerTick({classId:profile.classId,level:profile.level},{profile})/Formulas.REGEN_TICK_MS,
         fetchSeatedHpPerMs:()=>seatedHp??=coldRestRegenPerTick({classId:profile.classId,level:profile.level},{profile}).hp/Formulas.REGEN_TICK_MS,
         fetchHp:()=>state.hp,fetchMaxHp:()=>profile.maxHp,
+        fetchHealReceivedMultiplier:()=>ColdCombatProfile.statMultiplier(profile,'gainHpMul',state.time),
         fetchMp:()=>state.mp,fetchMaxMp:()=>profile.maxMp,
         fetchCharges:()=>state.charges,
         skillReadyInMs:skill=>Math.max(0,Number(state.cooldowns[skill.fetchSelfId()]||0)-state.time),

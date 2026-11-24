@@ -267,7 +267,7 @@ class Attack {
                 if (!entry.hitLanded || entry.hit.damage <= 0) this.recordPlayerAggression(session, actor, target);
                 if (entry.hitLanded) {
                     const beforeHp = Number(target.fetchHp?.()) || 0;
-                    this.hit(session, actor, target, entry.hit.damage);
+                    this.hit(session, actor, target, entry.hit.damage, { bow: rangedAttack });
                     const hpDamage = Math.max(0, beforeHp - (Number(target.fetchHp?.()) || 0));
                     this.applyDamageAbsorb(session, actor, hpDamage);
                     if (entry.hit.flags & ServerResponse.attack.HITFLAG_CRIT) {
@@ -1249,8 +1249,7 @@ class Attack {
 
         const position = this.targetPosition(actor, creature);
         // Only a skill with a critical rate reads STR (physicalSkillCritRate).
-        const str = Number(semantic.baseCritRate) > 0
-            ? ((Number(actor?.fetchStr?.()) || 1) + EffectStats.add(actor, 'STR')) * EffectStats.multiplier(actor, 'STRMul') : 1;
+        const str = Number(semantic.baseCritRate) > 0 ? EffectStats.baseStat(actor, 'STR', 1) : 1;
         const attacker = CombatantView.view({
             pAtk: actor.fetchCollectivePAtk(),
             pAtkRnd: actor.backpack?.fetchTotalWeaponPAtkRnd?.() ?? 0,
@@ -1283,7 +1282,7 @@ class Attack {
             pDef: creature.fetchCollectivePDef(),
             shieldPDef: shieldRate > 0 ? this.fetchShieldPDef(creature) : 0,
             shieldRate,
-            dex: creature.fetchDex ? creature.fetchDex() : 0
+            dex: shieldRate > 0 ? EffectStats.baseStat(creature, 'DEX') : 0
         });
     }
 
@@ -1556,37 +1555,25 @@ class Attack {
     hit(session, actor, creature, hit, context = {}) {
         const siege = require('../Siege/Runtime');
         if (!siege.canHarm(actor, creature, context.skill) || siege.hitStructure(actor, creature, hit, context.skill)) return;
-        ConsoleText.transmit(session, ConsoleText.caption.actorHit, [{ kind: ConsoleText.kind.number, value: hit }]);
-        this.tryBreakCast(creature, hit);
+        const playerTarget = creature.fetchId() >= 2000000;
+        if (playerTarget && !invoke('GameServer/World/ArenaCombatRules').canInteract(actor, creature)) return;
+        const { damage, reflected } = context.skill ? { damage: hit, reflected: 0 }
+            : this.meleeDamage(actor, creature, hit, context.bow);
+        ConsoleText.transmit(session, ConsoleText.caption.actorHit, [{ kind: ConsoleText.kind.number, value: damage }]);
+        this.tryBreakCast(creature, damage);
 
-        if (creature.fetchId() >= 2000000) {
-            if (actor?.fetchKind) {
-                if (creature?.session) {
-                    creature.session.incomingThreatId = actor.fetchId();
-                    creature.session.incomingThreatAt = Date.now();
-                }
-                invoke(path.actor).receivedHit(session, creature, hit, { source: actor });
-                return;
+        if (playerTarget) {
+            if (actor.fetchKind && creature.session) {
+                creature.session.incomingThreatId = actor.fetchId();
+                creature.session.incomingThreatAt = Date.now();
             }
-
-            const ArenaCombatRules = invoke('GameServer/World/ArenaCombatRules');
-            if (!ArenaCombatRules.canInteract(actor, creature)) return;
-
-            if (ArenaCombatRules.suppressConsequences(actor, creature)) {
-                invoke(path.actor).receivedHit(session, creature, hit, { source: actor });
-                if (!context.skill && hit > 0 && !actor.state.fetchDead?.()) {
-                    invoke(path.actor).enterCombatState(session, actor);
-                }
-                return;
-            }
-
-            invoke(path.actor).receivedHit(session, creature, hit, { source: actor });
+            invoke(path.actor).receivedHit(session, creature, damage, { source: actor });
         }
         else {
-            invoke(path.npc).receivedHit(session, actor, creature, hit, context);
+            invoke(path.npc).receivedHit(session, actor, creature, damage, context);
         }
 
-        this.applyReflectedDamage(session, actor, creature, hit);
+        this.applyReflectedDamage(session, actor, creature, reflected);
         // A landed normal attack is the stance event. A skill renews stance
         // in finishRemoteCast; a missed or cancelled swing does not renew it.
         if (!actor.fetchKind && !context.skill && hit > 0 && !actor.state.fetchDead?.()) {
@@ -1603,22 +1590,29 @@ class Attack {
         if (!cast?.skill || !this.isMagicSkill(cast.skill)) return false;
         const chance = Formulas.calcCastBreakChance({
             damage,
-            men: creature.fetchMen?.(),
+            men: EffectStats.baseStat(creature, 'MEN'),
             cancelAdd: EffectStats.add(creature, 'cancelAdd')
         });
         if (rng() * 100 >= chance) return false;
         return creature.attack?.abortCast?.(creature.session, creature) === true;
     }
 
-    applyReflectedDamage(session, actor, creature, hit) {
-        if (!actor || actor === creature || actor.isDead?.() || creature?.isDead?.()) return;
-        const reflected = HitRules.reflectedDamage(EffectStats.add(creature, 'reflectDam'), hit);
-        if (reflected <= 0) return;
+    meleeDamage(attacker, defender, damage, bow = this.isBowAttack(attacker)) {
+        if (bow || !(damage > 0) || attacker === defender) return { damage, reflected: 0 };
+        const percent = EffectStats.add(defender, 'reflectDam');
+        if (!(percent > 0) || defender.isDead?.() || EffectStore.hasDebuff(defender, 'petrification')) {
+            return { damage, reflected: 0 };
+        }
+        return HitRules.meleeReflection(damage, percent, defender.fetchMaxHp?.(), false);
+    }
+
+    applyReflectedDamage(session, actor, creature, reflected) {
+        if (!(reflected > 0) || actor.isDead?.()) return;
 
         if (Number(actor.fetchId?.()) >= 2000000) {
-            invoke(path.actor).receivedHit(session, actor, reflected, { source: creature });
+            invoke(path.actor).receivedHit(actor.session || session, actor, reflected, { source: creature });
         } else {
-            invoke(path.npc).receivedHit(session, creature, actor, reflected);
+            invoke(path.npc).receivedHit(creature.session || session, creature, actor, reflected);
         }
     }
 }

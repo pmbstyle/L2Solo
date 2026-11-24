@@ -123,6 +123,7 @@ class Backpack extends BackpackModel {
             }
             else {
                 const wasEquipped = item.fetchEquipped();
+                const setSkillsBefore = wasEquipped ? C4ArmorSets.skillIds(session.actor).join(',') : '';
                 if (wasEquipped) {
                     // Normalize legacy duplicate rows just like an explicit
                     // unequip, including durable removal of their equip flags.
@@ -136,7 +137,7 @@ class Backpack extends BackpackModel {
                     // Deleting or dropping worn gear must clear its stats and
                     // visual state just like an explicit unequip.
                     invoke(path.actor).calculateStats(session, session.actor);
-                    ToggleSkills.syncEquipment(session, session.actor);
+                    this.refreshEquipmentSkills(session, setSkillsBefore);
                     session.dataSendToMe(ServerResponse.userInfo(session.actor));
                     session.dataSendToOthers(ServerResponse.charInfo(session.actor), session.actor);
                 }
@@ -1458,11 +1459,20 @@ class Backpack extends BackpackModel {
         ];
     }
 
+    refreshEquipmentSkills(session, setSkillsBefore) {
+        const actor = session.actor;
+        ToggleSkills.syncEquipment(session, actor);
+        if (C4ArmorSets.skillIds(actor).join(',') !== setSkillsBefore) {
+            session.dataSendToMe(ServerResponse.skillsList(actor.skillset?.fetchSkills?.() || [], actor));
+        }
+    }
+
     equipGear(session, item) {
         if (session.actor.isDead()) {
             return;
         }
 
+        const setSkillsBefore = C4ArmorSets.skillIds(session.actor).join(',');
         const slot  = item.fetchSlot();
         const equip = this.equipment;
 
@@ -1515,7 +1525,7 @@ class Backpack extends BackpackModel {
 
         // Recalculate
         invoke(path.actor).calculateStats(session, session.actor);
-        ToggleSkills.syncEquipment(session, session.actor);
+        this.refreshEquipmentSkills(session, setSkillsBefore);
         recordEquipmentEvent(session, item, 'equip');
     }
 
@@ -1534,6 +1544,8 @@ class Backpack extends BackpackModel {
             return;
         }
 
+        const refreshSkills = options.syncToggles !== false;
+        const setSkillsBefore = refreshSkills ? C4ArmorSets.skillIds(session.actor).join(',') : '';
         // Unequip from actor
         this.unequipPaperdoll(slot);
         equippedItems.forEach((item) => {
@@ -1554,7 +1566,7 @@ class Backpack extends BackpackModel {
 
         // Recalculate once for the complete slot change.
         invoke(path.actor).calculateStats(session, session.actor);
-        if (options.syncToggles !== false) ToggleSkills.syncEquipment(session, session.actor);
+        if (refreshSkills) this.refreshEquipmentSkills(session, setSkillsBefore);
         equippedItems.forEach((item) => recordEquipmentEvent(session, item, 'unequip'));
     }
 

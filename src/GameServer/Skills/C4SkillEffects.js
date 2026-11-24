@@ -477,13 +477,14 @@ function applyHeal(session, actor, target, skill, semantic, magicSkill, attack) 
     const usedSpiritshot = !!actor.spiritshotLoaded;
     const usedBlessedSpiritshot = usedSpiritshot && !!actor.blessedSpiritshotLoaded;
     const shotBoostsHeal = magicSkill && C4SkillRules.shotBoostsHeal(semantic.skillType);
+    const receivedMultiplier = semantic.skillType === C4SkillRules.HEAL_STATIC ? 1 : EffectStats.multiplier(target, 'gainHpMul');
     const amount = Math.round(Formulas.calcHealAmount(
         semantic.healPower ?? skill.fetchPower(),
         {
             spiritshot: usedSpiritshot && shotBoostsHeal,
             blessedSpiritshot: usedBlessedSpiritshot && shotBoostsHeal
         }
-    ) * EffectStats.multiplier(target, 'gainHpMul'));
+    ) * receivedMultiplier);
 
     const maxHp = Number(target.fetchMaxHp?.()) || 0;
     const currentHp = Number(target.fetchHp?.()) || 0;
@@ -1130,7 +1131,7 @@ function rollBlow(actor, target, semantic, attack, rng) {
     if (HitRules.blowLandChance(semantic, { behind, rateMul: 0 }) >= 100) return true;
     if (!(HitRules.blowLandChance(semantic, { behind }) > 0)) return false;
     const front = !behind && attack?.isFacing?.(target, actor, 120) === true;
-    return HitRules.blowLands(semantic, { dex: Number(actor?.fetchDex?.()) || 20, behind, front,
+    return HitRules.blowLands(semantic, { dex: EffectStats.baseStat(actor, 'DEX', 20), behind, front,
         rateMul: EffectStats.multiplier(actor, 'blowRateMul')
             * EffectStats.situationalMultiplier(actor, 'blowRateMul', { behind, front }) }, rng);
 }

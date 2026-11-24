@@ -369,9 +369,12 @@ function attackTick(session, summon, target) {
         if (!isValidEnemyTarget(session.actor, target) || !Restrictions.canAttack(summon) ||
             AttackRange.lostFromView(summon, target)) return;
         if (hitLanded) {
-            if (target.fetchKind) invoke(path.npc).receivedHit(session, summon, target, hit.damage);
-            else invoke(path.actor).receivedHit(session, target, hit.damage, { source: summon });
-            attackHelper.applyDamageAbsorb(session, summon, hit.damage);
+            const { damage, reflected } = attackHelper.meleeDamage(summon, target, hit.damage);
+            attackHelper.tryBreakCast(target, damage);
+            if (target.fetchKind) invoke(path.npc).receivedHit(session, summon, target, damage);
+            else invoke(path.actor).receivedHit(session, target, damage, { source: summon });
+            attackHelper.applyReflectedDamage(session, summon, target, reflected);
+            attackHelper.applyDamageAbsorb(session, summon, damage);
         } else if (!target.fetchKind) invoke('GameServer/Bot/AI/BotPvpThreats').record(target, summon);
     }, speed * 0.644);
 

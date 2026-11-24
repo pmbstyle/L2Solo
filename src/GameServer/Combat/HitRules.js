@@ -162,8 +162,7 @@ function blowLands(semantic, position, rng = Math.random) {
 
 // The target's terms of a hit, one copy for the hot Attack, the cold fight
 // and the solo gate (BotTargetMatchup). A spell meets its element's
-// weakness; a weapon hit its weapon's (bow, blunt), a physical skill also the
-// dagger one (by its trait or a knife), and both the attacker's bonus against
+// weakness; a weapon hit its weapon's (bow, blunt, dagger), and both the attacker's bonus against
 // an undead target and against the target's race. hit { magic, skill, trait,
 // weaponKind (the attacker's), race, undead (the target's) }; targetMul(stat)
 // the target's multiplier of a weakness stat (1 without one); attackerMul(stat)
@@ -184,7 +183,7 @@ function elementVulnStat(trait) {
 function weaponVulnStat(weaponKind = '', trait = '', skill = false) {
     if (trait === 'bow' || weaponKind === 'Weapon.Bow') return 'bowWpnVuln';
     if (weaponKind === 'Weapon.Blunt' || weaponKind === 'Weapon.BigBlunt') return 'bluntWpnVuln';
-    if (skill && (trait === 'dagger' || weaponKind === 'Weapon.Knife')) return 'daggerWpnVuln';
+    if (weaponKind === 'Weapon.Knife' || (skill && trait === 'dagger')) return 'daggerWpnVuln';
     return null;
 }
 // Every weakness of the target targetModifier can read (targetMul's stats).
@@ -267,9 +266,12 @@ function absorbedHp(percent, hpDamage, hp, maxHp) {
     if (!(percent > 0)) return 0;
     return Math.max(0, Math.min(Math.max(0, maxHp - hp), Math.floor(percent / 100 * Math.max(0, Number(hpDamage) || 0))));
 }
-// Damage a hit sends back to its attacker (reflectDam, percent; hot Attack.applyReflectedDamage).
-function reflectedDamage(percent, damage) {
-    return Math.floor(Math.max(0, Number(damage) || 0) * Math.max(0, Number(percent) || 0) / 100);
+// Lisvus L2Character.onHitTimer redirects some of a normal melee hit before
+// damage reaches the defender and caps the return at the defender's max HP.
+function meleeReflection(damage, percent, maxHp, bow) {
+    const redirected = bow || !(percent > 0) || !(damage > 0) ? 0
+        : Math.min(damage, Math.floor(damage * percent / 100));
+    return { damage: damage - redirected, reflected: Math.min(redirected, Math.max(0, Number(maxHp) || 0)) };
 }
 
 // An effect's damage over time (hot C4SkillEffects.dotFromSkill): { count,
@@ -299,4 +301,4 @@ function dotTickDamage(hp, damage, kills = false) {
 
 module.exports = { melee, physicalSkill, magicSkill, expectedMelee, expectedPhysicalSkill, expectedMagicSkill, physicalSkillCritRate, blowLandChance, blowLands, resistStats, traitResistModifier,
     effectLandChance, ELEMENTAL_DAMAGE_TRAITS, DAMAGE_VULN_STATS, elementVulnStat, weaponVulnStat, raceStat, targetModifier, skillPower,
-    rollsMagicLevel, magicLevelChance, magicLevelLands, lethalStrike, absorbedHp, reflectedDamage, dotOf, dotTickDamage };
+    rollsMagicLevel, magicLevelChance, magicLevelLands, lethalStrike, absorbedHp, meleeReflection, dotOf, dotTickDamage };

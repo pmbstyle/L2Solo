@@ -30,6 +30,7 @@ const ConsoleText = {
         waitForResponse   : 164,
         insufficientSp    : 278,
         insufficientAdena : 279,
+        drownDamage       : 297,
         dropped           : 298,
         unequipped        : 417,
         loadLimitExceeded : 422,

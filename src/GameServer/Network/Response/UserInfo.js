@@ -2,6 +2,7 @@ const SendPacket = invoke('Packet/Send');
 const Pledge = invoke('GameServer/Network/Response/PledgeHelpers');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const EffectStore = invoke('GameServer/Effects/EffectStore');
+const EffectStats = invoke('GameServer/Effects/EffectStats');
 const weaponEnchantEffect = invoke('GameServer/Network/Response/WeaponEnchantEffect');
 const movementInfo = require('./CharacterMovementInfo');
 
@@ -33,12 +34,12 @@ function userInfo(actor) {
         .writeD(actor.fetchClassId())
         .writeD(actor.fetchLevel())
         .writeD(actor.fetchExp())
-        .writeD(actor.fetchStr())
-        .writeD(actor.fetchDex())
-        .writeD(actor.fetchCon())
-        .writeD(actor.fetchInt())
-        .writeD(actor.fetchWit())
-        .writeD(actor.fetchMen())
+        .writeD(EffectStats.baseStat(actor, 'STR'))
+        .writeD(EffectStats.baseStat(actor, 'DEX'))
+        .writeD(EffectStats.baseStat(actor, 'CON'))
+        .writeD(EffectStats.baseStat(actor, 'INT'))
+        .writeD(EffectStats.baseStat(actor, 'WIT'))
+        .writeD(EffectStats.baseStat(actor, 'MEN'))
         .writeD(actor.fetchMaxHp())
         .writeD(actor.fetchHp())
         .writeD(actor.fetchMaxMp())

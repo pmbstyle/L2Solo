@@ -15,6 +15,7 @@
 // (BotSkillCapabilities, BotPvpTactics, the cold chooseHeal).
 const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
 const Formulas = invoke('GameServer/Formulas');
+const EffectStats = invoke('GameServer/Effects/EffectStats');
 const Utility = invoke('GameServer/Bot/AI/BotCombatUtility');
 const RestPolicy = invoke('GameServer/Bot/AI/RestPolicy');
 const PetHealRule = invoke('GameServer/Bot/AI/PetHealRule');
@@ -28,9 +29,14 @@ const ON_SELF = new Set(['self', 'friendly', 'party', 'ally']);
 function healAmount(actor, skill, semantic, periodic) {
     const type = semantic.skillType;
     const maxHp = Number(actor.fetchMaxHp?.()) || 0;
-    let amount = !INSTANT.has(type) ? 0
-        : type === C4SkillRules.HEAL_PERCENT ? maxHp * (Number(skill.fetchPower?.()) || 0) / 100
-            : Formulas.calcHealAmount(skill.fetchPower?.());
+    const power = semantic.healPower ?? skill.fetchPower?.();
+    let amount = 0;
+    if (type === C4SkillRules.HEAL_PERCENT) amount = maxHp * (Number(power) || 0) / 100;
+    else if (INSTANT.has(type)) {
+        const receivedMultiplier = type === C4SkillRules.HEAL_STATIC ? 1
+            : (actor.fetchHealReceivedMultiplier?.() ?? EffectStats.multiplier(actor, 'gainHpMul'));
+        amount = Formulas.calcHealAmount(power) * receivedMultiplier;
+    }
     if (periodic && PERIODIC.has(type) && semantic.hot) amount += (Number(semantic.hot.heal) || 0) * (Number(semantic.hot.count) || 0);
     return amount;
 }

@@ -245,7 +245,7 @@ function levelUp(session) {
             if (session.actor !== actor) return;
             session.dataSendToMe(ServerResponse.statusUpdate(actor.fetchId(), statusParams(actor)));
             session.dataSendToMe(ServerResponse.userInfo(actor));
-            session.dataSendToMe(ServerResponse.skillsList(actor.skillset.fetchSkills()));
+            session.dataSendToMe(ServerResponse.skillsList(actor.skillset.fetchSkills(), actor));
             speak(session, `Clan level increased to ${clan.level}.`);
             sendHtml(session, page(`Clan level increased to <font color="LEVEL">${clan.level}</font>.` + returnLink()));
         });

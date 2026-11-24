@@ -192,7 +192,11 @@ function statSources(profile, timestamp, options = {}) {
         hp: 1, maxHp: 1, moving: false, walking: false, seated: options.seated === true,
         get night() { return options.night ?? GameTime.isNight(timestamp); }
     };
-    const sources = activeEffects(profile.effects, timestamp).map(effectStats);
+    const sources = [];
+    for (const effect of activeEffects(profile.effects, timestamp)) {
+        if (effect.conditionalStats?.length) sources.push(...SkillRequirements.passiveStats(effect, gear, situation));
+        else sources.push(effectStats(effect));
+    }
     for (const skill of profile.skills || []) {
         if (!skill.passive) continue;
         const semantic = C4SkillRules.resolveCached({ selfId: skill.selfId, level: skill.level });
@@ -358,7 +362,7 @@ function npcCombatStats(npc) {
         undead: NpcTraits.isUndead(npc.traits),
         vulnerabilities,
         resists,
-        // Damage it sends back of each hit it takes (hot Attack.applyReflectedDamage); a
+        // Share of normal melee damage it redirects (hot Attack.meleeDamage); a
         // self buff adds to it (ColdMobAction.buffColdMob).
         reflectDam: npcPassiveAdd(actor, 'reflectDam'),
         // A raid boss: no lethal strike lands on it (HitRules.lethalStrike).
@@ -591,8 +595,11 @@ function buffEffects(state) {
 }
 // A state without inventory: its saved captured set effects (kit, no clock).
 function savedSetEffects(state) {
-    return hasInventory(state) ? []
-        : (state.stats?.coldCombat?.effects || []).filter(effect => effect.category === C4ArmorSets.CATEGORY);
+    if (hasInventory(state)) return [];
+    return (state.stats?.coldCombat?.effects || []).filter(effect => effect.category === C4ArmorSets.CATEGORY).map(effect => {
+        const skill = C4ArmorSets.resolveSkill(effect.id);
+        return skill ? { ...effect, stats: { ...skill.stats }, conditionalStats: skill.conditionalStats || [] } : effect;
+    });
 }
 
 // The skills a cold profile carries, readable without building the profile.
@@ -1252,8 +1259,9 @@ function npcForSpot(spot = {}, rng = Math.random, options = {}) {
         pressure.count += count;
         pressure.hp += profile.maxHp * count;
         pressure.pAtk += profile.pAtk * count;
+        if (profile.weaponKind !== 'Weapon.Bow') pressure.meleePAtk += profile.pAtk * count;
         return pressure;
-    }, { count: 0, hp: 0, pAtk: 0 });
+    }, { count: 0, hp: 0, pAtk: 0, meleePAtk: 0 });
     const representedMinionHp = Math.round(minionPressure.hp * 0.35);
     const representedMinionPAtk = Math.round(minionPressure.pAtk * 0.5);
     return {
@@ -1272,6 +1280,7 @@ function npcForSpot(spot = {}, rng = Math.random, options = {}) {
             raidBossPAtk: combat.pAtk,
             raidMinionHp: representedMinionHp,
             raidMinionPAtk: representedMinionPAtk,
+            raidMinionMeleeShare: minionPressure.pAtk > 0 ? minionPressure.meleePAtk / minionPressure.pAtk : 0,
             raidMinionCount: minionPressure.count
         } : {})
     };

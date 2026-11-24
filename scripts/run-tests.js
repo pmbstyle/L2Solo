@@ -296,6 +296,7 @@ const tests = [
     'tests/test_shot_market_restock.js',
     'tests/test_cold_shot_economy.js',
     'tests/test_cold_armor_set_effects.js',
+    'tests/test_armor_set_runtime.js',
     'tests/test_finite_market_income.js',
     'tests/test_shot_economy_persistence.js',
     'tests/test_cold_shot_consumption.js',

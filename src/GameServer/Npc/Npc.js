@@ -1010,14 +1010,15 @@ class Npc extends NpcModel {
 
     hit(session, actor, hit) {
         if (this.siegeType === 'guard' && !this.isValidAggroTarget(actor)) return;
+        const { damage, reflected } = AttackHelper.meleeDamage(this, actor, hit);
         ConsoleText.transmit(session, ConsoleText.caption.monsterHit, [
-            { kind: ConsoleText.kind.npc, value: this.fetchDispSelfId() }, { kind: ConsoleText.kind.number, value: hit }
+            { kind: ConsoleText.kind.npc, value: this.fetchDispSelfId() }, { kind: ConsoleText.kind.number, value: damage }
         ]);
 
         if (this.isConfusionTarget(actor) && typeof actor.fetchKind === 'function'
             && actor.fetchIsSummon?.() !== true) {
             EffectRestrictions.wakeOnDamage(actor);
-            actor.setHp(Math.max(actor.fetchIsKillable?.() === false ? 1 : 0, actor.fetchHp() - hit));
+            actor.setHp(Math.max(actor.fetchIsKillable?.() === false ? 1 : 0, actor.fetchHp() - damage));
             actor.broadcastVitals?.();
             if (actor.fetchHp() <= 0) {
                 // The original caster's session is only a packet transport.
@@ -1026,15 +1027,17 @@ class Npc extends NpcModel {
                     dataSendToMeAndOthers: (packet, source) => session.dataSendToMeAndOthers(packet, source)
                 }, this, actor);
             }
+            AttackHelper.applyReflectedDamage(session, this, actor, reflected);
             return;
         }
 
         if (actor?.fetchIsSummon?.() === true) {
-            actor.setHp(Math.max(0, actor.fetchHp() - hit));
+            actor.setHp(Math.max(0, actor.fetchHp() - damage));
             actor.broadcastVitals?.();
             if (actor.fetchHp() <= 0) {
                 invoke(path.npc).die(session, this, actor);
             }
+            AttackHelper.applyReflectedDamage(session, this, actor, reflected);
             return;
         }
 
@@ -1055,7 +1058,10 @@ class Npc extends NpcModel {
             actor.session.incomingThreatId = this.fetchId();
             actor.session.incomingThreatAt = Date.now();
         }
-        invoke(path.actor).receivedHit(session, actor, hit, { source: this });
+        if (!invoke('GameServer/World/ArenaCombatRules').canInteract(this, actor)) return;
+        AttackHelper.tryBreakCast(actor, damage);
+        invoke(path.actor).receivedHit(session, actor, damage, { source: this });
+        AttackHelper.applyReflectedDamage(session, this, actor, reflected);
     }
 
     broadcastVitals() {
