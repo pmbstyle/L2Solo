@@ -1,11 +1,16 @@
 const Rules = require('./Rules');
 const Barriers = require('./Barriers');
-const { CastleSiege, clanIdOf, isPlayer } = require('./CastleSiege');
+const { CastleSiege, clanIdOf, isCharacter, isPlayer, isBot } = require('./CastleSiege');
 const { CASTLES, GLUDIO, position, contains, distance } = Rules;
 const GUARD_LEASH = 1800;
 const sieges = new Map();
 let world;
 let timer;
+const botSieges = new Map();
+
+function botAttackFor(clanId) {
+    return [...sieges.values()].find(siege => siege.state.botAttacks?.[clanId]);
+}
 
 function castleAt(coords, zone = 'battlefield') {
     for (const siege of sieges.values()) {
@@ -15,7 +20,12 @@ function castleAt(coords, zone = 'battlefield') {
 }
 
 function actorSiege(actor) {
-    return sieges.size && isPlayer(actor) ? castleAt(position(actor)) : null;
+    const siege = sieges.size && isCharacter(actor) ? castleAt(position(actor)) : null;
+    return siege?.admitsCharacter(actor) ? siege : null;
+}
+
+function admitsBot(actor) {
+    return isCharacter(actor) && !isPlayer(actor) && [...sieges.values()].some(siege => siege.admitsCharacter(actor));
 }
 
 function npcSiege(npc) {
@@ -27,12 +37,20 @@ function start(nextWorld, store = invoke('Database'), config = global.options?.d
     stop();
     if (!Rules.settings(config).enabled) return;
     world = nextWorld;
-    const services = { syncRelation, castleFor, isCurrent: siege => sieges.get(siege.definition.id) === siege };
+    const services = { syncRelation, castleFor, botAttackFor, isCurrent: siege => sieges.get(siege.definition.id) === siege };
     try {
         for (const castle of CASTLES) {
             sieges.set(castle.id, new CastleSiege(castle, world, store, Rules.settings(config, castle), clock, services));
         }
         for (const siege of sieges.values()) siege.start();
+        const enabled = String(config?.botSieges).toLowerCase() === 'true';
+        const { profileFor } = require('./BotSiegeProfiles');
+        for (const siege of sieges.values()) {
+            if (enabled && profileFor(siege.definition.id)) {
+                const BotSiege = require('./BotSiege');
+                botSieges.set(siege.definition.id, { selector: new BotSiege(siege), clans: new Map() });
+            } else for (const attack of Object.values(siege.state.botAttacks || {})) siege.withdrawBots(attack.clanId);
+        }
     } catch (error) {
         stop();
         throw error;
@@ -44,6 +62,11 @@ function start(nextWorld, store = invoke('Database'), config = global.options?.d
 function stop(targetWorld) {
     if (!world || targetWorld && world !== targetWorld) return;
     clearInterval(timer);
+    for (const { selector, clans } of botSieges.values()) {
+        selector.stop();
+        for (const director of clans.values()) director.stop();
+    }
+    botSieges.clear();
     for (const siege of sieges.values()) siege.stop();
     sieges.clear();
     world = null;
@@ -54,6 +77,23 @@ function tick() {
         try { siege.tick(); } catch (error) {
             utils.infoWarn('Siege', '%s tick: %s', siege.definition.name, error.message);
         }
+    }
+    for (const [id, { selector, clans }] of botSieges) {
+        const siege = sieges.get(id);
+        const at = siege.clock();
+        const activeClans = new Set(Object.values(siege.state.botAttacks || {}).map(attack => attack.clanId));
+        const garrison = siege.state.botGarrison;
+        if (garrison?.clanId === siege.state.owner && at < garrison.until) activeClans.add(garrison.clanId);
+        for (const [clanId, director] of clans) {
+            if (activeClans.has(clanId)) continue;
+            director.stop();
+            clans.delete(clanId);
+        }
+        for (const clanId of activeClans) {
+            if (!clans.has(clanId)) clans.set(clanId, new (require('./BotSiege'))(siege, clanId));
+            clans.get(clanId).tick(at);
+        }
+        selector.tick(at);
     }
 }
 
@@ -85,13 +125,13 @@ function participant(actor) {
 }
 
 function entryDestination(actor) {
-    if (!sieges.size || !isPlayer(actor)) return null;
+    if (!sieges.size || !isCharacter(actor)) return null;
     const siege = castleAt(position(actor), 'castleGrounds');
     return siege && !siege.canEnterInterior(actor) ? Rules.exitRestart(siege.definition) : null;
 }
 
 function admitMovement(actor, to) {
-    if (!sieges.size || !isPlayer(actor) || !actor.fetchIsOnline?.()) return true;
+    if (!sieges.size || !isCharacter(actor) || !actor.fetchIsOnline?.()) return true;
     const from = position(actor);
     const segment = [from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ];
     if (Barriers.blocks(...segment)) return false;
@@ -102,6 +142,7 @@ function admitMovement(actor, to) {
 function enemySiege(first, second) {
     first = siegeActor(first);
     second = siegeActor(second);
+    if (!isCharacter(first) || !isCharacter(second)) return null;
     const siege = actorSiege(first);
     if (!siege || actorSiege(second) !== siege || clanIdOf(first) === clanIdOf(second)) return null;
     const ownSide = siege.participant(first), otherSide = siege.participant(second);
@@ -110,6 +151,10 @@ function enemySiege(first, second) {
 
 function enemies(first, second) {
     return !!enemySiege(first, second);
+}
+
+function recordFieldDefeat(killer, victim) {
+    return enemies(killer, victim);
 }
 
 function pvpContext(actor, target) {
@@ -134,18 +179,19 @@ function relation(actor, viewer) {
 }
 
 function syncRelation(session, actor) {
-    if (!isPlayer(actor)) return;
+    if (!isCharacter(actor)) return;
     const siege = actorSiege(actor);
     const next = siege?.participant(actor);
     const key = next ? `${siege.definition.id}:${next}` : null;
     if ((session.siegeFaction || null) === key) return;
     session.siegeFaction = key;
+    const packets = invoke('GameServer/Network/Response');
+    session.dataSendToOthers?.(packets.relationChanged(actor), actor);
+    if (!isPlayer(actor)) return;
     // Door permissions can change while the player stands still, including
     // when their clan captures a different castle.
     syncDoors(session, actor);
-    const packets = invoke('GameServer/Network/Response');
     session.dataSendToMe(packets.userInfo(actor));
-    session.dataSendToOthers?.(packets.relationChanged(actor), actor);
     for (const reference of session.knownCharacterActors?.values() || []) {
         const other = reference.deref();
         if (other !== actor && participant(other)) session.dataSendToMe(packets.relationChanged(other, actor));
@@ -154,7 +200,11 @@ function syncRelation(session, actor) {
 
 function canGuardAttack(guard, actor) {
     const siege = npcSiege(guard);
-    return !!siege && siege.participant(actor) === 'attacker' && distance(guard.spawnOrigin, position(actor)) <= GUARD_LEASH;
+    if (!siege?.active() || !actor || distance(guard.spawnOrigin, position(actor)) > GUARD_LEASH) return false;
+    if (actor.siegeType === 'flag') {
+        return npcSiege(actor) === siege && Boolean(siege.state.botAttacks?.[actor.siegeKey]) && !actor.isDead();
+    }
+    return siege.participant(actor) === 'attacker';
 }
 
 function guardHealTarget(guard, skill) {
@@ -192,6 +242,10 @@ function canHarm(actor, target, skill) {
     if (target.siegeType === 'flag') return clanIdOf(player) !== target.siegeKey &&
         !(faction === 'defender' && Rules.side(siege.state, target.siegeKey) === 'defender');
     if (faction !== 'attacker') return false;
+    if ((target.siegeType === 'door' || target.siegeType === 'tower') && isBot(player)) {
+        const clanId = clanIdOf(player);
+        if (siege.state.botAttacks?.[clanId] && Rules.rivalHeadquarters(siege.state, clanId).length) return false;
+    }
     if (target.siegeType !== 'door') return ['guard', 'tower'].includes(target.siegeType);
     if (target.siegeDoor.invulnerable || target.siegeOpen) return false;
     return target.siegeDoor.group === 'wall' ? siegeWeapon : !actor.fetchKind || siegeWeapon;
@@ -207,7 +261,12 @@ function blocksSkill(actor, target, skill) {
 
 function hitStructure(actor, target, damage, skill) {
     if (!['door', 'tower', 'flag'].includes(target?.siegeType)) return false;
-    if (damage > 0 && canHarm(actor, target, skill)) npcSiege(target).hitStructure(target, damage);
+    if (damage > 0 && canHarm(actor, target, skill)) {
+        npcSiege(target).hitStructure(target, damage);
+        if (target.siegeType === 'door' && Rules.SIEGE_WEAPON_SKILLS.includes(Number(skill?.fetchSelfId?.()))) {
+            actor.siegeLastDoorHit = target.fetchId();
+        }
+    }
     return true;
 }
 
@@ -261,16 +320,16 @@ function restartOptions(actor) {
         headquarters: faction === 'attacker' && flag?.hp > 0 ? flag.position : null };
 }
 
-function townTeleportBlocked(actor, destination, npcId) {
-    if (!isPlayer(actor)) return false;
+function siegeTeleportBlocked(destination, npcId, upcomingCastle) {
     const towns = require('../World/TownRespawn').towns;
-    for (const siege of sieges.values()) {
-        if (!siege.active()) continue;
-        const castle = siege.definition;
-        if (castle.gatekeeperIds.includes(Number(npcId)) || contains(destination, castle.battlefield) ||
-            distance(destination, towns[castle.town]) < 3000) return true;
-    }
-    return false;
+    const closes = castle => castle.gatekeeperIds.includes(Number(npcId)) || contains(destination, castle.battlefield)
+        || distance(destination, towns[castle.town]) < 3000;
+    return Boolean(upcomingCastle && closes(upcomingCastle))
+        || [...sieges.values()].some(siege => siege.active() && closes(siege.definition));
+}
+
+function townTeleportBlocked(actor, destination, npcId) {
+    return (isPlayer(actor) || admitsBot(actor)) && siegeTeleportBlocked(destination, npcId);
 }
 
 function trackSummon(summon, session) {
@@ -282,7 +341,8 @@ function trackSummon(summon, session) {
 }
 
 module.exports = { start, stop, tick, status, apply, active, participant, castleFor, castleDestination, restartOptions,
-    syncDoors, syncRelation, relation, enemies, canGuardAttack, guardHealTarget, canHarm, blocksSkill, hitStructure,
+    syncDoors, syncRelation, relation, enemies, recordFieldDefeat, canGuardAttack, guardHealTarget, canHarm, blocksSkill, hitStructure,
     pvpContext, allowsPvpImpact, entryDestination, admitMovement, guardDied, castFailure, buildHeadquarters, capture,
-    changeGates, townTeleportBlocked, trackSummon, enabled: () => sieges.size > 0,
+    changeGates, townTeleportBlocked, siegeTeleportBlocked, trackSummon, admitsBot, enabled: () => sieges.size > 0,
+    battlefield: castleId => sieges.get(castleId),
     dialogCastle: npc => ['herald', 'doorman'].includes(npc?.siegeType) ? npcSiege(npc)?.definition : null };

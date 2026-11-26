@@ -6,6 +6,7 @@ const PathfindingWorkerPool = invoke('GameServer/Geodata/PathfindingWorkerPool')
 const TownNavigation = invoke('GameServer/Bot/AI/TownNavigation');
 const TownTransitPolicy = invoke('GameServer/Bot/AI/TownTransitPolicy');
 const TownTraffic = invoke('GameServer/Bot/AI/TownTraffic');
+const Siege = require('../../Siege/Runtime');
 
 // World.fetchVisibleUsers broadcasts movement to observers inside this same
 // radius.  Low-detail simulation must never silently relocate a bot that is
@@ -145,8 +146,18 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
     const rejectRoute = () => {
         session.lastPathfinding.routeUsable = false;
         session.lastPathfinding.movementRejected = true;
-        actor.state.setTowards(false);
+        EffectRestrictions.stopMovement(session, actor);
+        if (moveGoal?.town) TownTraffic.remove(Number(actor.fetchId()));
         clearMoveGoal(session, moveGoal);
+    };
+    const advanceTo = coords => {
+        if (!Siege.admitMovement(actor, coords)) {
+            rejectRoute();
+            return false;
+        }
+        actor.setLocXYZ(coords);
+        invoke('GameServer/Bot/AI/PartyCompanionService').updatePosition(session, actor);
+        return true;
     };
     if (!routeAllowed(path, true)) {
         rejectRoute();
@@ -188,8 +199,7 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
         }
 
         if (distance === 0) {
-            actor.setLocXYZ(nextLoc);
-            invoke('GameServer/Bot/AI/PartyCompanionService').updatePosition(session, actor);
+            if (!advanceTo(nextLoc)) return;
             moveAlongPath(index + 1);
             return;
         }
@@ -243,8 +253,7 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
             segment.updatedAt = now;
             const ratio = Math.min(1, segment.travelled / distance);
             if (ratio >= 1) {
-                actor.setLocXYZ(nextLoc);
-                invoke('GameServer/Bot/AI/PartyCompanionService').updatePosition(session, actor);
+                if (!advanceTo(nextLoc)) return;
                 session.moveTimer = null;
                 if (session.activeMoveSegment === segment) session.activeMoveSegment = null;
                 if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) recordMovementTrace(session, {
@@ -261,8 +270,7 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
                 const nextY = Math.round(currentLoc.locY + dy * ratio);
                 const nextZ = Math.round(currentLoc.locZ + dz * ratio);
                 const snappedZ = GeodataEngine.getHeight(nextX, nextY, nextZ);
-                actor.setLocXYZ({ locX: nextX, locY: nextY, locZ: snappedZ });
-                invoke('GameServer/Bot/AI/PartyCompanionService').updatePosition(session, actor);
+                if (!advanceTo({ locX: nextX, locY: nextY, locZ: snappedZ })) return;
                 if (moveGoal?.town) {
                     const point = locOf(actor);
                     TownTraffic.update(Number(actor.fetchId()), point, nextLoc, segment.speed);
@@ -444,11 +452,12 @@ function moveTo(session, actor, coords) {
         // a city at once, so share the bounded companion worker pool for those
         // expensive autonomous routes as well.
         const useWorkerPathfinding = isCompanion || pathMaxNodes > COMPANION_PATH_MAX_NODES;
-        const useSegmentedTownRoute = pathMaxNodes > COMPANION_PATH_MAX_NODES;
+        const exactRouteLeg = session.botSiegeParty && coords.exactRouteLeg === true;
+        const useSegmentedTownRoute = pathMaxNodes > COMPANION_PATH_MAX_NODES && !exactRouteLeg;
         const townName = useSegmentedTownRoute
             ? TownTransitPolicy.routeTown({ locX: startX, locY: startY, locZ: startZ }, requestedTo) : null;
 
-        if (!townName && shouldUseLowLodWarp({
+        if (!townName && !session.botSiegeParty && shouldUseLowLodWarp({
             startDistance: distanceToPlayer,
             destinationDistance: destinationDistanceToPlayer,
             isCompanion,
@@ -458,20 +467,22 @@ function moveTo(session, actor, coords) {
             // Low LOD: instant warp (we do not calculate movements at all)
             const snappedTo = { ...requestedTo };
             snappedTo.locZ = GeodataEngine.getHeight(snappedTo.locX, snappedTo.locY, snappedTo.locZ);
+            const allowed = previewOnly || Siege.admitMovement(actor, snappedTo);
             session.lastPathfinding = {
                 requestedTo,
                 routedTo: { ...snappedTo },
                 ...(previewOnly ? { route: [{ ...snappedTo }] } : {}),
                 townRoute: null,
                 pathLength: 0,
-                routeUsable: true,
+                routeUsable: allowed,
+                ...(!allowed ? { movementRejected: true } : {}),
                 lowLodWarp: true,
                 distanceToPlayer,
                 destinationDistanceToPlayer,
                 strategy: 'low_lod_direct',
                 at: Date.now()
             };
-            if (previewOnly) return session.lastPathfinding;
+            if (previewOnly || !allowed) return session.lastPathfinding;
             actor.setLocXYZ(snappedTo);
             invoke('GameServer/Bot/AI/PartyCompanionService').updatePosition(session, actor);
             return session.lastPathfinding;
@@ -532,7 +543,7 @@ function moveTo(session, actor, coords) {
         if (useWorkerPathfinding && !previewOnly) {
             const rawPool = session.pathfindingWorkerPool || PathfindingWorkerPool;
             const pool = townName ? TownNavigation.forPool(rawPool) : rawPool;
-            let pathArrivalRadius = arrivalRadius;
+            let pathArrivalRadius = exactRouteLeg ? 0 : arrivalRadius;
             const routeGeneration = Number(session.moveRouteGeneration || 0);
             const actorId = Number(actor.fetchId());
             const leaderSession = session.followPlayerSession;
@@ -620,6 +631,10 @@ function moveTo(session, actor, coords) {
                 }
                 return session.lastPathfinding;
             };
+            if (exactRouteLeg && GeodataEngine.canWalkStraight(startX, startY, startZ,
+                pathTarget.locX, pathTarget.locY, pathTarget.locZ)) {
+                return finish([start, pathTarget], 'siege_route_leg');
+            }
             const requestPath = (target, strategy) => pool.request({
                 startX, startY, startZ,
                 endX: target.locX,
@@ -649,6 +664,7 @@ function moveTo(session, actor, coords) {
                 if (!sameLoc(target, requestedTo)) {
                     return finish(candidatePath, `${strategy}_unreachable`);
                 }
+                if (exactRouteLeg) return finish(candidatePath, strategy);
 
                 const TownPathfinder = invoke('GameServer/Bot/AI/TownPathfinder');
                 const routeResult = TownPathfinder.routeWithSession(session, townName ? null : actor, start, requestedTo);

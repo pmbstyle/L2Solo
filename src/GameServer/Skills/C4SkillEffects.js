@@ -25,6 +25,11 @@ function isBotSummonActor(session, actor) {
         || actor?.isBot === true;
 }
 
+function summonRequiresItems(session, actor, skill) {
+    return require('../Siege/Rules').SIEGE_SUMMONS.includes(Number(skill.fetchSelfId?.()))
+        || !isBotSummonActor(session, actor);
+}
+
 function execute(session, actor, target, skill, context = {}) {
     const semantic = skill.fetchSemantic();
     const magicSkill = context.magicSkill ?? skill.fetchSpell();
@@ -790,7 +795,7 @@ function validateSummonUse(actor, target, skill, session) {
         return 'You already have a servitor.';
     }
 
-    if (!isBotSummonActor(session, actor) && !hasRequiredSkillItems(actor, skill)) {
+    if (summonRequiresItems(session, actor, skill) && !hasRequiredSkillItems(actor, skill)) {
         return 'Not enough required items.';
     }
 
@@ -856,7 +861,7 @@ function summonDisplayName(skill, fallbackName) {
 }
 
 function consumeSkillItems(session, actor, skill, callback) {
-    if (isBotSummonActor(session, actor)) return callback();
+    if (!summonRequiresItems(session, actor, skill)) return callback();
 
     const itemId = Number(skill.fetchItemConsumeId?.()) || 0;
     const count = Number(skill.fetchItemConsumeCount?.()) || 0;

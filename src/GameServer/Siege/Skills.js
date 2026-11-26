@@ -3,8 +3,10 @@ const cache = new WeakMap();
 const ids = [Rules.SEAL, Rules.HEADQUARTERS];
 
 function available(actor) {
-    if (!actor || actor.session?.botSession || String(actor.session?.accountId || '').startsWith('bot_')) return [];
-    if (!require('./Runtime').enabled()) return [];
+    const runtime = require('./Runtime');
+    if (!runtime.enabled() || !actor || actor.fetchKind) return [];
+    if ((actor.session?.botSession || String(actor.session?.accountId || '').startsWith('bot_'))
+        && !runtime.admitsBot(actor)) return [];
     const clanId = Number(actor.fetchClanId?.() || 0);
     if (!clanId) return [];
     const clan = invoke('GameServer/Clan/ClanService').findById(clanId);

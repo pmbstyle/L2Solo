@@ -741380,7 +741380,7 @@
       "evasion": 33.86335345031,
       "mAtk": 674,
       "mDef": 296,
-      "maxHp": 100000,
+      "maxHp": 158000,
       "maxMp": 891.6,
       "pAtk": 604,
       "pDef": 837,
@@ -741459,7 +741459,7 @@
       },
       "vitals": {
         "corpseTime": 7000,
-        "maxHp": 100000,
+        "maxHp": 158000,
         "maxMp": 891.6,
         "revHp": 2,
         "revMp": 0.9

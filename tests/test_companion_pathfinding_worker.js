@@ -244,6 +244,15 @@ async function run() {
         assert.strictEqual(synchronousFindPathCalls, 0,
             'Giran and Gludio town errands must keep all expensive A* work out of the game thread');
         stopMove(gludioGatekeeperFixture);
+
+        const dionTank = makeAutonomous(fixture(realPool, { locX: 20200, locY: 153389, locZ: -3120 }));
+        dionTank.session.botSiegeParty = [dionTank.actor.fetchId()];
+        const bridge = { locX: 22368, locY: 155725, locZ: -2952 };
+        issueMove(dionTank, bridge, null, { pathMaxNodes: 18000, arrivalRadius: 18, exactRouteLeg: true });
+        await dionTank.session.pendingPathRequest.promise;
+        assert.strictEqual(dionTank.session.lastPathfinding.arrivalRadius, 0, 'an authored siege leg uses the exact destination cell');
+        assert.strictEqual(dionTank.session.lastPathfinding.routeUsable, true, 'the Dion tank can reach the bridge from camp');
+        stopMove(dionTank);
         await realPool.shutdown();
 
         const delayedPool = makePool({

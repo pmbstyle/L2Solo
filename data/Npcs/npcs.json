@@ -21607,7 +21607,7 @@
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 604, "pAtkRnd": 0, "pDef": 837, "mAtk": 674, "mDef": 296, "accur": 3.75, "atkSpd": 385, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 80, "run": 120 },
-    "vitals": { "maxHp": 100000, "maxMp": 891.6, "revHp": 2, "revMp": 0.9, "corpseTime": 7000 },
+    "vitals": { "maxHp": 158000, "maxMp": 891.6, "revHp": 2, "revMp": 0.9, "corpseTime": 7000 },
     "collision": { "radius": 15, "size": 23.5 },
     "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
     "clan": { "clanName": "", "helpRadius": 1000 },

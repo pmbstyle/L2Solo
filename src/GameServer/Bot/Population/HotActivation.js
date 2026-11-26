@@ -161,6 +161,12 @@ const HotActivation = {
                 ...(walker && onRoad(s) ? { roadFrom: s.stats.travel.run.from,
                     roadFromLanding: s.stats.travel.method === 'gatekeeper_spot' } : {})
             });
+            const resolvePlacement = (s) => {
+                const placement = placementOptions(s, craftShop?.loc || s.loc);
+                return ActivationPlacement.resolve(s, placement) || (reason === 'castle_siege'
+                    && !placement.keepStoreLocation && !placement.playerLoc && !placement.forceNearPlayer
+                    ? ActivationPlacement.recoverSiegeLocation(s.loc) : null);
+            };
             const leavesTrip = walker || options.interruptBackgroundActivity === true
                 || (['remote_invite', 'party_invite', 'remote_chat_come'].includes(reason)
                     && state.activity === 'traveling');
@@ -173,7 +179,7 @@ const HotActivation = {
             const mammonVisit = state.activity === 'crafting' && !!state.stats?.mammonReturn;
             const craftShop = state.activity === 'crafting' && !mammonVisit && state.stats?.craftShop
                 ? CraftShopService.profileFor(state) : null;
-            let placement = ActivationPlacement.resolve(state, placementOptions(state, craftShop?.loc || state.loc));
+            let placement = resolvePlacement(state);
             // A failed placement must not dissolve a party, remove a market
             // listing or hand ownership away from the cold worker.
             // With playerLoc only a point within the activation radius of the
@@ -216,7 +222,7 @@ const HotActivation = {
                     walkTo = spotId ? { spotId, destination: { ...travel.run.to }, trip: travel } : null;
                 }
                 if (moved) {
-                    placement = ActivationPlacement.resolve(current, placementOptions(current, craftShop?.loc || current.loc));
+                    placement = resolvePlacement(current);
                     if (!placement) throw Object.assign(Error('no_safe_activation_placement'),
                         { activationRefusal: 'no_safe_activation_placement' });
                 }

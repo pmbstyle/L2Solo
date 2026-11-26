@@ -152,7 +152,8 @@ function startLifetime(session, actor, summon, skill) {
     summon.summonTotalLifeTime = total;
     summon.summonTimeLostIdle = timeLostIdle(skill);
     summon.summonTimeLostActive = Number(skill.fetchSummonTimeLostActive?.()) || summon.summonTimeLostIdle;
-    const botOwned = isBotSummonSession(session);
+    const botOwned = isBotSummonSession(session)
+        && !require('../Siege/Rules').SIEGE_SUMMONS.includes(Number(skill.fetchSelfId?.()));
     summon.summonItemConsumeId = botOwned ? 0 : Number(skill.fetchOngoingItemConsumeId?.()) || 0;
     summon.summonItemConsumeCount = botOwned ? 0 : Number(skill.fetchOngoingItemConsumeCount?.()) || 0;
     summon.summonItemConsumeSteps = botOwned ? 0 : Number(skill.fetchOngoingItemConsumeSteps?.()) || 0;
@@ -512,10 +513,10 @@ function isPartySkillTarget(session, actor, summon, target) {
     return PartyAwareness.partyActors(leader).some(member => member === target || activeSummon(member) === target);
 }
 
-function resolveSkillTarget(session, actor, summon, config) {
+function resolveSkillTarget(session, actor, summon, config, explicitTarget) {
     if (config.target === 'owner') return Promise.resolve(actor);
     if (config.target === 'self') return Promise.resolve(summon);
-    return selectedTarget(actor).then((target) => {
+    return (explicitTarget ? Promise.resolve(explicitTarget) : selectedTarget(actor)).then((target) => {
         if (config.target === 'partyMember') {
             return isPartySkillTarget(session, actor, summon, target) ? target : null;
         }
@@ -528,7 +529,7 @@ function resolveSkillTarget(session, actor, summon, config) {
     });
 }
 
-function useSkillAction(session, actor, summon, actionId) {
+function useSkillAction(session, actor, summon, actionId, explicitTarget = null) {
     const config = SummonSkillActions.get(Number(actionId));
     if (!config) return false;
 
@@ -551,7 +552,7 @@ function useSkillAction(session, actor, summon, actionId) {
         return true;
     }
 
-    resolveSkillTarget(session, actor, summon, config).then((target) => {
+    resolveSkillTarget(session, actor, summon, config, explicitTarget).then((target) => {
         if (!target || activeSummon(actor) !== summon || !canUseActionSkill(summon, skill) ||
             (config.approach && !canSeeSkillTarget(summon, target))) {
             session.dataSendToMe(ServerResponse.actionFailed());

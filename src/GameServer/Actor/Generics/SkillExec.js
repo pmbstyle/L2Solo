@@ -34,9 +34,11 @@ function skillExec(session, actor, data) {
         // Target lookups and approaches outlive the request's initial action
         // check. A different request may have started casting or swinging.
         if (!canStartSkill(session, actor, data) || !actor.attack.validateSkillTarget(session, actor, target, skill)) return;
-        actor.automation.scheduleAction(session, actor, target, skill.fetchDistance(), () => {
+        const range = skill.fetchDistance();
+        const rangedSiegeSkill = target.siegeType === 'guard' && skill.fetchTargetKind() === 'enemy' && range > 70;
+        actor.automation.scheduleAction(session, actor, target, range, () => {
             if (canStartSkill(session, actor, data)) callback();
-        }, options);
+        }, rangedSiegeSkill ? { ...options, rangedSiegeSkill: true } : options);
     }
 
     if (skill.fetchTargetKind() === 'self') {

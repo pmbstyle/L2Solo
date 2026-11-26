@@ -17,6 +17,8 @@ const state = {
     memberClans: new Map(),
     membershipRevision: 0
 };
+let reloadRevision = 0;
+let publishedReloadRevision = 0;
 
 function nowMs() {
     return Date.now();
@@ -212,14 +214,14 @@ const ClanService = {
             });
     },
 
-    reload() {
-        state.clans.clear();
-        state.memberClans.clear();
-        state.membershipRevision++;
-        return Promise.all([
-            Database.fetchClans(),
-            Database.fetchClanCharacters()
-        ]).then(([clans, members]) => {
+    async reload() {
+        const revision = ++reloadRevision;
+        while (revision > publishedReloadRevision) {
+            const membershipAtRead = state.membershipRevision;
+            const [clans, members] = await Promise.all([Database.fetchClans(), Database.fetchClanCharacters()]);
+            if (revision < publishedReloadRevision) break;
+            // A local roster write committed while these reads were in flight.
+            if (membershipAtRead !== state.membershipRevision) continue;
             // One pass groups the members by clan (in their row order), not one filter per clan.
             const byClan = new Map();
             for (const member of members) {
@@ -227,12 +229,21 @@ const ClanService = {
                 if (!byClan.has(id)) byClan.set(id, []);
                 byClan.get(id).push(member);
             }
-            clans.forEach((row) => {
-                setClan(normalizeClan(row, byClan.get(number(row.id)) || []));
+            const rows = clans.map(row => normalizeClan(row, byClan.get(number(row.id)) || []));
+            // Keep the previous snapshot visible until the new one is complete.
+            // In-flight membership writers still hold references to existing clans.
+            const snapshot = rows.map(clan => {
+                const current = state.clans.get(clan.id);
+                return current ? Object.assign(current, clan) : clan;
             });
+            state.clans.clear();
+            state.memberClans.clear();
+            state.membershipRevision++;
+            snapshot.forEach(setClan);
+            publishedReloadRevision = revision;
             syncSocialMemberships();
-            return Array.from(state.clans.values());
-        });
+        }
+        return Array.from(state.clans.values());
     },
 
     all() {

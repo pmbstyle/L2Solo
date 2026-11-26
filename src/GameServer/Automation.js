@@ -12,13 +12,23 @@ function moveCreature(actor, coords) {
 }
 
 class Automation extends SelectedModel {
-    static needsGeodataApproach(session, src, dst) {
+    static needsGeodataApproach(session, src, dst, attackRange = null, rangedSkillRange = null) {
         const bot = session?.actor === src && (session.constructor?.name === 'BotSession'
             || session.accountId?.startsWith?.('bot_'));
-        return !!bot && src !== dst && !invoke('GameServer/Geodata/GeodataEngine').canWalkStraight(
-            src.fetchLocX(), src.fetchLocY(), src.fetchLocZ(),
-            dst.fetchLocX(), dst.fetchLocY(), dst.fetchLocZ()
-        );
+        if (!bot || src === dst) return false;
+        const geo = invoke('GameServer/Geodata/GeodataEngine');
+        const fromX = src.fetchLocX(), fromY = src.fetchLocY(), fromZ = src.fetchLocZ();
+        const toX = dst.fetchLocX(), toY = dst.fetchLocY(), toZ = dst.fetchLocZ();
+        // A closed leaf and an archer on a wall can be hit from sight without
+        // a walkable path to the target's position.
+        const siegeGuard = dst.siegeType === 'guard';
+        const canReachWithWeapon = attackRange !== null && (dst.siegeType === 'door'
+            || (siegeGuard && AttackRange.weaponKind(src) === 'Weapon.Bow')) && AttackRange.isWithinRange(src, dst, attackRange);
+        const canReachWithSkill = siegeGuard && rangedSkillRange !== null && AttackRange.distance2d(src, dst) <= rangedSkillRange;
+        if (canReachWithWeapon || canReachWithSkill) {
+            return !geo.hasLineOfSight(fromX, fromY, fromZ, toX, toY, toZ);
+        }
+        return !geo.canWalkStraight(fromX, fromY, fromZ, toX, toY, toZ);
     }
 
     constructor() {
@@ -290,10 +300,13 @@ class Automation extends SelectedModel {
     }
 
     scheduleAction(session, src, dst, radius, callback, options = {}) {
+        const weaponAttack = options.action === 'attack';
+        const approachRange = weaponAttack ? radius : null;
+        const rangedSkillRange = options.rangedSiegeSkill ? radius : null;
         // MoveToPawn interpolates a straight line. Bot actions must not use
         // it to cross a wall, even when the target is already in hit range.
         // The AI retries the action after the ordinary geodata route ends.
-        if (Automation.needsGeodataApproach(session, src, dst)) {
+        if (Automation.needsGeodataApproach(session, src, dst, approachRange, rangedSkillRange)) {
             if (invoke('GameServer/Effects/EffectRestrictions').canMove(src)) {
                 // moveTo owns cancellation and deduplicates an active route.
                 // Aborting first would restart that route on every AI retry.
@@ -311,7 +324,6 @@ class Automation extends SelectedModel {
         const actionRange = options.collisionAware
             ? AttackRange.effectiveRange(src, dst, radius)
             : Math.max(0, Number(radius) || 0);
-        const weaponAttack = options.action === 'attack';
         const movingSelf = session?.actor === src;
         const followingPawn = !movingSelf && (src.fetchIsSummon?.() === true || src.fetchIsPet?.() === true);
         const movingBot = movingSelf && (
@@ -397,7 +409,7 @@ class Automation extends SelectedModel {
                     session.moveTimer = null;
                 }
             }
-            if (Automation.needsGeodataApproach(session, src, dst)) {
+            if (Automation.needsGeodataApproach(session, src, dst, approachRange, rangedSkillRange)) {
                 this.scheduleAction(session, src, dst, radius, callback, options);
                 return;
             }

@@ -79,6 +79,12 @@ function side(state, clanId) {
     return null;
 }
 
+function rivalHeadquarters(state, clanId) {
+    return Object.entries(state.battle?.flags || {})
+        .filter(([id, flag]) => Number(id) !== clanId && flag.hp > 0)
+        .map(([id, flag]) => ({ clanId: Number(id), destination: flag.position }));
+}
+
 function freshBattle(owner) {
     return { originalOwner: owner, captured: false, formerOwners: [], flags: {}, doors: {}, towers: {}, deadGuards: {} };
 }
@@ -101,5 +107,5 @@ function exitRestart(castle = GLUDIO) {
 module.exports = {
     GLUDIO, CASTLES, NPC_TEMPLATES, MANAGED_NPCS, guardSkills: catalog.guardSkills,
     MIN_CLAN_LEVEL, SEAL, HEADQUARTERS, SIEGE_SUMMONS, SIEGE_WEAPON_SKILLS,
-    settings, position, contains, distance, side, freshBattle, firstState, nextState, exitRestart
+    settings, position, contains, distance, side, rivalHeadquarters, freshBattle, firstState, nextState, exitRestart
 };

@@ -148,7 +148,7 @@ class Attack {
             return;
         }
         if (!AttackRange.isWithinRange(actor, creature, attackRange)
-            || invoke('GameServer/Automation').needsGeodataApproach(session, actor, creature)) {
+            || invoke('GameServer/Automation').needsGeodataApproach(session, actor, creature, attackRange)) {
             actor.state.setHits(false);
             // Auto-attacks and chase arrivals both return here. The target
             // may have moved since the initial attack request or last swing.

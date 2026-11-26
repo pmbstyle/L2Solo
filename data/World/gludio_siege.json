@@ -1,11 +1,26 @@
 {
-  "sources": ["https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/Doors.xml","https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/db_installer/sql/game/castle_siege_guards.sql","https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Siege.ini","https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/spawns/Castles/Gludio.xml"],
+  "sources": [
+    "https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/Doors.xml",
+    "https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/db_installer/sql/game/castle_siege_guards.sql",
+    "https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Siege.ini",
+    "https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/spawns/Castles/Gludio.xml",
+    "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/siegeZones.xml",
+    "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/noHqZones.xml"
+  ],
   "id": 1,
   "name": "Gludio",
   "herald": { "npcId": 12253, "position": { "locX": -15172, "locY": 116723, "locZ": -3216, "head": 16384 } },
   "artifact": { "npcId": 7250, "position": { "locX": -18113, "locY": 107972, "locZ": -2480, "head": 16384 } },
   "battlefield": [-22400, 103800, -4700, -13200, 117800, -900],
   "castleGrounds": [-19911, 106950, -3200, -16586, 113064, -1570],
+  "headquartersField": {
+    "bounds": [-22638, 104510, -4448, -13290, 116950, 3551],
+    "points": [[-22615, 104510], [-13290, 104564], [-13313, 116950], [-22638, 116896]]
+  },
+  "noHeadquarters": {
+    "bounds": [-20232, 106760, -4448, -15752, 113912, 3551],
+    "points": [[-19576, 106760], [-17288, 106760], [-16520, 107528], [-16520, 108664], [-15752, 108664], [-15752, 110072], [-16264, 110072], [-16264, 112376], [-17800, 113912], [-18824, 113912], [-20232, 112504], [-20232, 108936], [-19576, 108280]]
+  },
   "defenderRestart": { "locX": -18130, "locY": 110020, "locZ": -2656, "head": 49152 },
   "doors": [
     {"id":19210001,"group":"outer","position":{"locX":-18416,"locY":113065,"locZ":-2787,"head":0},"bounds":[-18481,113059,-2799,-18351,113071,-2479],"hp":633000,"pDef":644,"mDef":518},

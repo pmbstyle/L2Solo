@@ -98,6 +98,7 @@ const tests = [
     'tests/test_clan_hall_npc.js',
     'tests/test_clan_hall_castle_escape.js',
     'tests/test_castle_siege.js',
+    'tests/test_siege_lab_control.js',
     'tests/test_clan_hall_bot_services.js',
     'tests/test_clan_hall_notifications.js',
     'tests/test_clan_hall_doors.js',
