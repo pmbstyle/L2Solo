@@ -8,6 +8,7 @@ const Router = window.WorldObserverSpaRouter;
 const UiLanguage = window.WorldObserverUiLanguage;
 const Relationships = window.WorldObserverRelationships;
 const ClanWars = window.WorldObserverClanWars;
+const castleSiegesPage = window.WorldObserverCastleSieges.create(document.getElementById('castleSiegesPage'));
 
 let playerPages = null;
 let mapControls = null;
@@ -130,8 +131,9 @@ function setApplicationView(route) {
     if (state.applicationRoute !== key) { state.applicationRoute = key; window.scrollTo(0, 0); }
     document.body.dataset.view = route.name === 'actor' ? 'profile' : route.name;
     playerPages?.show(route);
+    castleSiegesPage.show(route.name === 'sieges');
     window.WorldObserverShell?.update(route);
-    const names = { overview: 'Overview', characters: 'Characters', parties: 'Parties', dungeon: 'Dungeon', actor: 'Character', world: 'World map', clans: 'Clans', rankings: 'Rankings', 'raid-bosses': 'Raid bosses' };
+    const names = { overview: 'Overview', characters: 'Characters', parties: 'Parties', dungeon: 'Dungeon', actor: 'Character', world: 'World map', clans: 'Clans', sieges: 'Castle Sieges', rankings: 'Rankings', 'raid-bosses': 'Raid bosses' };
     document.title = `${names[route.name] || 'World'} · World Observer`;
     if (route.name === 'world' || route.name === 'actor') requestAnimationFrame(() => { renderSelected(); renderLabels(); renderPoints(); });
 }
@@ -176,7 +178,7 @@ function applyRoute(route = Router.parse(`${window.location.pathname}${window.lo
     state.applyingRoute = true;
     state.pendingRoute = null;
     try {
-        if (['overview', 'characters', 'parties', 'dungeon'].includes(route.name)) {
+        if (['overview', 'characters', 'parties', 'dungeon', 'sieges'].includes(route.name)) {
             closeRankings({ updateRoute: false });
             closeRaidBosses({ updateRoute: false });
             closeClans({ updateRoute: false });

@@ -103,9 +103,13 @@ function firstState(now, config) {
     return { startsAt, endsAt: startsAt + config.duration, owner: 0, registrations: {}, battle: null };
 }
 
+function nextStartAt(startsAt, now, interval) {
+    const skipped = Math.max(1, Math.floor((now - startsAt) / interval) + 1);
+    return startsAt + skipped * interval;
+}
+
 function nextState(state, now, config) {
-    const skipped = Math.max(1, Math.floor((now - state.startsAt) / config.interval) + 1);
-    const startsAt = state.startsAt + skipped * config.interval;
+    const startsAt = nextStartAt(state.startsAt, now, config.interval);
     return { startsAt, endsAt: startsAt + config.duration, owner: state.owner, registrations: {}, battle: null,
         ...(state.residence ? { residence: structuredClone(state.residence) } : {}) };
 }
@@ -117,6 +121,6 @@ function exitRestart(castle = GLUDIO) {
 module.exports = {
     GLUDIO, CASTLES, NPC_TEMPLATES, MANAGED_NPCS, guardSkills: catalog.guardSkills,
     MIN_CLAN_LEVEL, SEAL, HEADQUARTERS, SIEGE_SUMMONS, SIEGE_WEAPON_SKILLS,
-    settings, position, contains, distance, side, rivalHeadquarters, freshBattle, firstState, nextState, exitRestart,
+    settings, position, contains, distance, side, rivalHeadquarters, freshBattle, firstState, nextStartAt, nextState, exitRestart,
     territoryCastleId
 };

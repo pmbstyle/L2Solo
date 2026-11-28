@@ -11,6 +11,11 @@
 </head>
 <body data-view="world">
     <main class="app-content" id="playerPage" hidden></main>
+    <main class="app-content" id="castleSiegesPage" hidden>
+        <header class="page-intro"><h1>Castle Sieges</h1></header>
+        <p class="castle-siege-message" role="status" data-siege-message></p>
+        <div class="castle-siege-grid" data-siege-list></div>
+    </main>
     <main class="observer-shell">
         <section class="map-panel" aria-label="World map">
             <header class="topbar">
@@ -364,6 +369,7 @@
     <script src="/observer/mapAtlas.js"></script>
     <script src="/observer/appShell.js"></script>
     <script src="/observer/playerPages.js"></script>
+    <script src="/observer/castleSieges.js"></script>
     <script src="/observer/mapControls.js"></script>
     <script src="/observer/app.js"></script>
 </body>

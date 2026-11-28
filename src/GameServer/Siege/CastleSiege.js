@@ -90,17 +90,24 @@ class CastleSiege {
         Barriers.setClosed(this.definition.id, new Set());
     }
 
-    active() {
-        return !!this.state.battle && this.clock() < this.state.endsAt;
+    active(now) {
+        return !!this.state.battle && (now ?? this.clock()) < this.state.endsAt;
+    }
+
+    schedule(now = this.clock()) {
+        const { startsAt, endsAt } = this.state;
+        const active = this.active(now);
+        const registrationClosesAt = startsAt - this.config.applicationLead;
+        return {
+            startsAt, endsAt, active,
+            nextSiegeAt: active ? Rules.nextStartAt(startsAt, endsAt, this.config.interval) : startsAt,
+            registrationClosesAt,
+            registrationOpen: now < registrationClosesAt
+        };
     }
 
     status() {
-        return {
-            ...structuredClone(this.state),
-            active: this.active(),
-            registrationClosesAt: this.state.startsAt - this.config.applicationLead,
-            registrationOpen: this.clock() < this.state.startsAt - this.config.applicationLead
-        };
+        return { ...structuredClone(this.state), ...this.schedule() };
     }
 
     commit(next) {

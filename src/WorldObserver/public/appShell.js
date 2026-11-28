@@ -8,6 +8,7 @@
         ['characters', 'Characters', 'users', '/observer/characters'],
         ['parties', 'Parties', 'users', '/observer/parties'],
         ['clans', 'Clans', 'shield', '/observer/clans'],
+        ['sieges', 'Castle Sieges', 'castle', '/observer/sieges'],
         ['market', 'Market', 'coins', '/observer/market'],
         ['database', 'Database', 'search', '/observer/database/items'],
         ['raid-bosses', 'Raid bosses', 'skull', '/observer/raid-bosses'],
