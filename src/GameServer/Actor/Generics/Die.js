@@ -62,6 +62,7 @@ function die(session, actor, context = {}) {
     if ((actor.fetchMounted?.() || actor.mounted) && actor.pet?.petData) {
         killEffect('death.mount', () => invoke('GameServer/Pets/PetRuntime').die(actor.pet));
     }
+    if (actor.isFlying?.()) killEffect('death.wyvern', () => require('../../Pets/PetMount').dismount(session, actor, true));
     actor.destructor();
     ChargeLifecycle.clear(session, actor);
     clearEffectsOnDeath(session, actor);

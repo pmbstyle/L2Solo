@@ -2,6 +2,7 @@ const Rules = require('./Rules');
 const Barriers = require('./Barriers');
 const { position, contains, distance, side } = Rules;
 const doorPackets = require('../Network/DoorPackets');
+const Thrones = require('./Thrones');
 const NO_PACKETS = { dataSendToMe() {}, dataSendToOthers() {}, dataSendToMeAndOthers() {} };
 const DOOR_TEMPLATE = 12314;
 const HEADQUARTERS_TEMPLATE = 12024;
@@ -41,6 +42,7 @@ class CastleSiege {
         this.runtime = runtime;
         this.objects = new Set();
         this.guards = new Map();
+        this.mercenaryTickets = new Map();
         this.doors = new Map();
         this.summons = new Set();
         this.artifacts = new Set();
@@ -56,22 +58,35 @@ class CastleSiege {
     }
 
     start() {
-        const { herald, doormen = [] } = this.definition;
+        const { herald, doormen = [], residence } = this.definition;
         this.spawn(herald.npcId, herald.position, 'herald', 0, {
             template: { title: 'Castle Messenger', kind: 'Citizen' }
         });
         for (const doorman of doormen) this.spawn(doorman.npcId, doorman.position, 'doorman', doorman.group, {
             template: { kind: 'Citizen' }
         });
+        for (const [role, npcId, locX, locY, locZ, head, routes] of residence.npcs) {
+            const [name, title] = residence.npcNames[npcId];
+            const overrides = { template: { kind: 'Citizen', hostile: false, name, title } };
+            const existing = Rules.NPC_TEMPLATES.has(npcId) || invoke('GameServer/DataCache').npcRow(npcId, false);
+            const template = existing ? npcTemplate(npcId, overrides) : { ...npcTemplate(herald.npcId, overrides), selfId: npcId };
+            const npc = this.spawnTemplate(template, { locX, locY, locZ, head }, 'service', role);
+            npc.castleRoutes = routes;
+        }
+        this.throne = Thrones.add(this.world, residence.throne);
         if (this.active()) this.rebuildBattle();
         else this.replaceDoors();
         this.tick();
+        if (this.state.owner && !this.active()) {
+            for (const guard of this.state.residence?.mercenaries || []) require('./CastleServices').spawnMercenaryTicket(this, guard);
+        }
     }
 
     stop() {
         require('./PlayerSiege').stop(this);
         this.clearBattleObjects();
         for (const npc of this.objects) this.discard(npc);
+        Thrones.remove(this.throne, this.world);
         Barriers.setClosed(this.definition.id, new Set());
     }
 
@@ -89,6 +104,24 @@ class CastleSiege {
     }
 
     commit(next) {
+        const formerOwner = this.state?.owner;
+        if (formerOwner && formerOwner !== next.owner && this.store.transferCastleOwnership) {
+            const circlet = this.definition.residence.goods.find(([id]) => id >= 6834 && id <= 6840)?.[0] || 0;
+            this.store.transferCastleOwnership(this.definition.id, next, formerOwner, circlet);
+            this.state = next;
+            for (const session of this.world.user?.sessions || []) {
+                const actor = session.actor;
+                if (clanIdOf(actor) !== formerOwner) continue;
+                const regalia = actor.backpack.fetchItems().filter(item => [circlet, 6841].includes(item.fetchSelfId()));
+                if (!regalia.length) continue;
+                for (const item of regalia) if (item.fetchEquipped()) actor.backpack.unequipGear(session, item.fetchSlot(), { allowDead: true });
+                actor.backpack.items = actor.backpack.items.filter(item => !regalia.includes(item));
+                session.dataSendToMe(packets().itemsList(actor.backpack.fetchItems()));
+                session.dataSendToMe(packets().userInfo(actor));
+                session.dataSendToOthers?.(packets().charInfo(actor), actor);
+            }
+            return;
+        }
         this.store.saveCastleSiege(this.definition.id, next);
         this.state = next;
     }
@@ -200,9 +233,13 @@ class CastleSiege {
     }
 
     spawn(id, coords, type, key, overrides) {
+        return this.spawnTemplate(npcTemplate(id, overrides), coords, type, key);
+    }
+
+    spawnTemplate(template, coords, type, key) {
         const metadata = { siegeType: type, siegeKey: key, siegeCastleId: this.definition.id };
         const npc = invoke('GameServer/World/Generics/SpawnNpcs').spawnChildNpc(this.world,
-            npcTemplate(id, overrides), coords, metadata);
+            template, coords, metadata);
         this.objects.add(npc);
         return npc;
     }
@@ -210,8 +247,15 @@ class CastleSiege {
     spawnGuard(slot) {
         const [key, id, locX, locY, locZ, head] = slot;
         const guard = this.spawn(id, { locX, locY, locZ, head }, 'guard', key, { template: { hostile: true } });
+        guard.siegeStationary = key < 0 && id >= 12301 && id <= 12305;
         guard.siegeHealSkill = invoke('GameServer/Npc/NpcSkills').forNpc(guard).find(skill => skill.fetchSelfId() === 4027);
         this.guards.set(key, guard);
+    }
+
+    previewMercenary({ npcId, ...coords }) {
+        const npc = this.spawn(npcId, coords, 'mercenary-preview', 0, { template: { kind: 'Citizen', hostile: false } });
+        npc.siegePreviewTimer = setTimeout(() => this.discard(npc), 3000);
+        npc.siegePreviewTimer.unref?.();
     }
 
     spawnFlag(clanId, flag) {
@@ -264,6 +308,7 @@ class CastleSiege {
     }
 
     rebuildBattle() {
+        require('./CastleServices').clearMercenaryTickets(this);
         const battle = this.state.battle;
         this.replaceDoors();
         for (const { npcId, position } of this.definition.artifacts) {
@@ -286,7 +331,16 @@ class CastleSiege {
 
     refreshGuards() {
         const battle = this.state.battle;
-        if (this.state.owner || !battle) return;
+        if (!battle) return;
+        if (this.state.owner) {
+            if (!battle.captured) for (const [index, mercenary] of (this.state.residence?.mercenaries || []).entries()) {
+                const key = -1 - index;
+                if (this.guards.has(key) || Object.hasOwn(battle.deadGuards, key)) continue;
+                const { npcId, locX, locY, locZ, head } = mercenary;
+                this.spawnGuard([key, npcId, locX, locY, locZ, head]);
+            }
+            return;
+        }
         const respawning = [];
         for (const slot of this.definition.guards) {
             const [key, , x, y, z] = slot;
@@ -315,15 +369,17 @@ class CastleSiege {
 
     discard(npc) {
         if (!npc) return;
+        clearTimeout(npc.siegePreviewTimer);
         npc.siegeRemoved = true;
         this.objects.delete(npc);
         invoke('GameServer/World/Generics/SpawnNpcs').despawnQuestNpc(this.world, npc, NO_PACKETS);
     }
 
     clearBattleObjects() {
+        require('./CastleServices').clearMercenaryTickets(this);
         this.flagReinforcements.clear();
         for (const npc of this.objects) {
-            if (['herald', 'doorman', 'door'].includes(npc.siegeType)) continue;
+            if (['herald', 'doorman', 'door', 'service'].includes(npc.siegeType)) continue;
             this.discard(npc);
         }
         this.guards.clear();
@@ -353,12 +409,14 @@ class CastleSiege {
         }
     }
 
-    evictInside(allowed) {
+    evictInside(allowed, destination = () => Rules.exitRestart(this.definition)) {
         for (const session of this.world.user?.sessions || []) {
             const actor = session.actor;
             if (!isCharacter(actor) || !actor.fetchIsOnline?.()
                 || !contains(position(actor), this.definition.castleGrounds) || allowed(actor)) continue;
-            invoke(path.actor).teleportTo(session, actor, Rules.exitRestart(this.definition), { immediate: true, allowDead: true });
+            invoke(path.actor).teleportTo(session, actor, destination(actor), {
+                immediate: true, allowDead: true, followCompanions: false
+            });
         }
     }
 
@@ -366,7 +424,8 @@ class CastleSiege {
         const now = this.clock();
         const state = this.state;
         if (state.owner && !clanService().findById(state.owner)) {
-            this.revise(next => { next.owner = 0; });
+            this.revise(next => { next.owner = 0; delete next.residence; });
+            require('./CastleServices').clearMercenaryTickets(this);
             if (!state.battle) this.replaceDoors();
         }
         if (now >= state.endsAt || state.battle && !this.hasAttackers(this.state)) {
@@ -375,6 +434,7 @@ class CastleSiege {
                 this.clearBattleObjects();
                 this.replaceDoors();
                 this.notify(`${this.definition.name} Castle siege has ended.`);
+                this.evictInside(actor => this.state.owner > 0 && clanIdOf(actor) === this.state.owner);
             }
         } else if (now >= state.startsAt && !state.battle) {
             if (!this.hasAttackers(this.state)) {
@@ -389,6 +449,8 @@ class CastleSiege {
             this.refreshGuards();
             this.engageBotHeadquarters();
         }
+        require('./CastleServices').tick(this, now);
+        require('./CastleManor').tick(this, now);
     }
 
     syncDoors(session, actor, force = false) {
@@ -548,6 +610,10 @@ class CastleSiege {
             battle.seals = {};
         }
         next.owner = clanId;
+        if (next.residence) {
+            delete next.residence.functions;
+            delete next.residence.mercenaries;
+        }
         if (previousOwner && !battle.formerOwners.includes(previousOwner)) battle.formerOwners.push(previousOwner);
         battle.captured = true;
         battle.takeover = (battle.takeover || 0) + 1;
@@ -565,7 +631,9 @@ class CastleSiege {
         this.clearBattleObjects();
         if (uncontested) this.replaceDoors();
         else this.rebuildBattle();
-        this.evictInside(member => side(this.state, clanIdOf(member)) === 'defender');
+        this.evictInside(member => side(this.state, clanIdOf(member)) === 'defender', member =>
+            this.state.battle?.flags[clanIdOf(member)]?.hp > 0
+                ? this.state.battle.flags[clanIdOf(member)].position : Rules.exitRestart(this.definition));
         this.notify(`${clanService().findById(clanId)?.name || 'A clan'} has captured ${this.definition.name} Castle.`);
         this.refreshClanInfo(previousOwner, clanId);
         return true;
@@ -573,6 +641,7 @@ class CastleSiege {
 
     finish(now, state = this.state) {
         const next = Rules.nextState(state, now, this.config);
+        if (state.battle && next.residence) delete next.residence.mercenaries;
         const attack = state.botAttacks?.[state.owner];
         if (attack) next.botGarrison = { clanId: state.owner, parties: attack.parties, until: now + 10 * 60000 };
         return next;
@@ -588,12 +657,17 @@ class CastleSiege {
     }
 
     changeGates(actor, group, open) {
-        if (this.active() || !['outer', 'inner'].includes(group)
-            || !isPlayer(actor) || !charLeader(actor) || this.state.owner !== clanIdOf(actor)) return false;
+        if (!['outer', 'inner'].includes(group) || !charLeader(actor)) return false;
+        return this.changeDoors(actor, this.definition.doors.filter(door =>
+            door.group === group || group === 'inner' && door.group === 'service').map(door => door.id), open);
+    }
+
+    changeDoors(actor, ids, open) {
+        if (this.active() || !isPlayer(actor) || !this.state.owner || this.state.owner !== clanIdOf(actor)) return false;
+        const selected = new Set(ids);
         for (const door of this.doors.values()) {
-            const doorGroup = door.siegeDoor.group;
-            const controlled = doorGroup === group || group === 'inner' && doorGroup === 'service';
-            if (!controlled || door.siegeOpen === open) continue;
+            if (!selected.has(door.siegeKey) || door.siegeDoor.group === 'wall' || door.siegeDoor.invulnerable
+                || door.siegeOpen === open) continue;
             door.siegeOpen = open;
             door.siegeRevision++;
         }
@@ -635,7 +709,7 @@ class CastleSiege {
     guardDied(npc, session) {
         const slot = this.definition.guards.find(guard => guard[0] === npc.siegeKey);
         if (this.active()) this.revise(next => {
-            next.battle.deadGuards[npc.siegeKey] = slot[6] > 0 ? this.clock() + slot[6] * 1000 : 0;
+            next.battle.deadGuards[npc.siegeKey] = slot?.[6] > 0 ? this.clock() + slot[6] * 1000 : 0;
         });
         this.guards.delete(npc.siegeKey);
         npc.state.setDead(true);

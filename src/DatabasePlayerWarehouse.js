@@ -52,10 +52,11 @@ function create({ one, all, write, inTransaction, withCharacterFlush }) {
             return inTransaction(() => all(`SELECT * FROM account_warehouse_items
                 WHERE accountName = ? AND amount > 0 ORDER BY id`, [owner(characterId, accountId)]), 'warehouse:player-list');
         },
-        transferPlayerWarehouseBatch(characterId, accountId, lines, mode) {
+        transferPlayerWarehouseBatch(characterId, accountId, lines, mode, validate) {
             validateLines(lines);
             if (!['deposit', 'withdraw'].includes(mode)) throw Error('invalid player warehouse mode');
             return withCharacterFlush(characterId, () => inTransaction(() => {
+                validate?.();
                 const account = owner(characterId, accountId);
                 const results = [];
                 for (const item of lines) {

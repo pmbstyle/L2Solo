@@ -117,7 +117,7 @@ function teleportTo(session, actor, coords, options = {}) {
         // The leader must be at the destination before companions receive an
         // AI wakeup. Otherwise their follow tick still reads the old leader
         // position and immediately schedules a catch-up teleport backwards.
-        syncPartyCompanions(session, coords, Generics);
+        if (options.followCompanions !== false) syncPartyCompanions(session, coords, Generics);
         if (session.pendingActorTeleport === pendingTeleport) {
             delete session.pendingActorTeleport;
             invoke('GameServer/World/World').notifyUserStateChanged(session);

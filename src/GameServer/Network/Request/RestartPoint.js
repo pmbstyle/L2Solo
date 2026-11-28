@@ -41,12 +41,13 @@ function consume(session, data) {
     // Revive (C4 doRevive: 70 % HP) before TeleportTo checks HP/dead state.
     Generics.revive(session, actor, {
         delayMs: 0,
-        restoreExpPercent: hallRestart && !arenaDeath ? hallRuntime.expRestore(actor) : null,
+        restoreExpPercent: arenaDeath ? null : hallRestart ? hallRuntime.expRestore(actor) : castleRestart
+            ? require('../../Siege/CastleServices').recovery(actor, 'exp') || null : null,
         recoveryReason: hallRestart && !arenaDeath ? 'restart_to_clan_hall' : 'restart_to_town'
     });
     session.dataSendToMe(ServerResponse.userInfo(actor));
 
-    Generics.teleportTo(session, actor, destination);
+    Generics.teleportTo(session, actor, destination, { followCompanions: !(castleRestart || flagRestart) });
     if (arenaDeath) ArenaDuelService.release(session, 'player_death');
 }
 

@@ -53,13 +53,13 @@ function userInfo(actor) {
             packet.writeD(i === 7 ? weaponId : paperdollId(i));
         }
         packet.writeD(weaponId) // C4 repeats the right-hand weapon here
-            .writeD(0x00); // Hair equipment is not modelled locally
+            .writeD(paperdollId(16));
 
         for (let i = 0; i < 14; i++) {
             packet.writeD(i === 7 ? weaponSelfId : paperdollSelfId(i));
         }
         packet.writeD(weaponSelfId) // C4 repeats the right-hand weapon here
-            .writeD(0x00); // Hair equipment is not modelled locally
+            .writeD(paperdollSelfId(16));
 
     packet
         .writeD(actor.fetchCollectivePAtk())
@@ -96,7 +96,7 @@ function userInfo(actor) {
         .writeD(Pledge.allyId(actor))  // Ally ID
         .writeD(Pledge.allyCrestId(actor))  // Ally Crest ID
         .writeD(relation)  // Clan leader / siege relation flags
-        .writeC(0x00)  // ?
+        .writeC(actor.isFlying?.() ? 2 : actor.fetchMounted?.() || actor.mounted ? 1 : 0) // Mount type
         .writeC(actor.fetchPrivateStoreType())  // Private Store Type
         .writeC(actor.fetchIsCrafter())
         .writeD(actor.fetchPk())

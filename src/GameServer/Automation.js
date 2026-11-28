@@ -94,8 +94,11 @@ class Automation extends SelectedModel {
             && typeof creature.setCp === 'function';
         const maxCp = hasCp ? creature.fetchMaxCp() : 0;
         const hall = require('./ClanHall/Runtime');
-        const minHp = Math.min(creature.fetchHp() + this.fetchRevHpAmount(creature) * hall.regen(creature, 'hp'), maxHp);
-        const minMp = Math.min(creature.fetchMp() + this.fetchRevMpAmount(creature) * hall.regen(creature, 'mp'), maxMp);
+        const castle = require('./Siege/CastleServices');
+        const hpRate = hall.regen(creature, 'hp') + castle.recovery(creature, 'hp') / 100;
+        const mpRate = hall.regen(creature, 'mp') + castle.recovery(creature, 'mp') / 100;
+        const minHp = Math.min(creature.fetchHp() + this.fetchRevHpAmount(creature) * hpRate, maxHp);
+        const minMp = Math.min(creature.fetchMp() + this.fetchRevMpAmount(creature) * mpRate, maxMp);
         const minCp = hasCp
             ? Math.min(creature.fetchCp() + this.fetchRevCpAmount(creature), maxCp)
             : 0;

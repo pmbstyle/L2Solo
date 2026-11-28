@@ -595,7 +595,7 @@ function applyRecall(session, target, semantic) {
         : null;
     const castle = semantic.teleportWhereType === 'Castle' ? require('../Siege/Runtime').castleDestination(target) : null;
     const coords = hall || castle || invoke('GameServer/World/TownRespawn').restartCoords(target);
-    invoke('GameServer/Actor/Generics/TeleportTo')(targetSession, target, coords);
+    invoke('GameServer/Actor/Generics/TeleportTo')(targetSession, target, coords, { followCompanions: !castle });
     return true;
 }
 

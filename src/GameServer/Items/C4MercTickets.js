@@ -38,8 +38,15 @@ function resolve(selfId) {
     return MERC_TICKETS[Number(selfId)] || null;
 }
 
+function itemIdForGuard(castleId, npcId) {
+    const group = CASTLE_GROUPS.find(entry => entry.castleId === castleId);
+    const index = NPC_IDS.indexOf(npcId);
+    return group && index !== -1 ? group.firstItemId + index : null;
+}
+
 module.exports = {
     MERC_MESSAGES,
     MERC_TICKETS,
-    resolve
+    resolve,
+    itemIdForGuard
 };

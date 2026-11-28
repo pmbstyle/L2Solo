@@ -16,6 +16,8 @@ function isWarehouseNpc(session) {
     const active = session.activeNpcTalk;
     const actor = session.actor;
     const npc = NpcObjectIndex.find(World, Number(active?.objectId));
+    if (npc?.siegeType === 'service') return npc.fetchSelfId() === Number(active?.selfId) &&
+        require('../Siege/CastleNpc').warehouseAccess(session, npc);
     if (!npc || !actor || !/^Warehouse (Keeper|Chief|Freightman)$/i.test(npc.fetchTitle?.() || '')) return false;
     if (Number(npc.fetchSelfId?.()) !== Number(active?.selfId)) return false;
     const dx = Number(actor.fetchLocX?.()) - Number(npc.fetchLocX?.());
@@ -52,6 +54,7 @@ function list(owner) {
 async function playerTransfer(session, lines, mode) {
     const actor = session.actor;
     const backpack = actor.backpack;
+    const talk = session.activeNpcTalk;
     await CharacterWriteQueue.flushCharacter(actor.fetchId());
     const items = mode === 'deposit' ? backpack.fetchItems().filter(canDeposit) : await list(session);
     if (!validateLines(lines, items)) throw Error(`invalid warehouse ${mode === 'deposit' ? 'deposit' : 'withdrawal'}`);
@@ -60,7 +63,10 @@ async function playerTransfer(session, lines, mode) {
         return { id: Number(source.fetchId()), selfId: Number(source.fetchSelfId()), amount: Number(line.amount),
             stackable: source.fetchStackable?.() === true };
     });
-    const results = await Database.transferPlayerWarehouseBatch(actor.fetchId(), session.accountId, transfers, mode);
+    const results = await Database.transferPlayerWarehouseBatch(actor.fetchId(), session.accountId, transfers, mode, () => {
+        if (session.actor !== actor || session.activeNpcTalk !== talk || !isWarehouseNpc(session))
+            throw Error('warehouse NPC is no longer active');
+    });
     // Publish to the live backpack only after the entire selected batch commits.
     for (const result of results) {
         if (mode === 'deposit') {

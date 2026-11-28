@@ -14,17 +14,7 @@ function render(session, npc, message = '') {
     const actor = session.actor;
     const clan = clans().findById(Number(actor.fetchClanId?.() || 0));
     const owner = state?.owner && clans().findById(state.owner);
-    const gate = npc.siegeType === 'doorman' && npc.siegeKey;
-    if (gate) {
-        let html = `<html><body>${castle.name} Castle ${gate} gate<br><br>`;
-        if (message) html += escapeHtml(message) + '<br><br>';
-        if (state?.active) html += 'The gate cannot be operated during a siege.';
-        else if (owner && owner.id === clan?.id && Number(clan.leaderId) === Number(actor.fetchId())) {
-            html += button('Open gate', 'open') + button('Close gate', 'close');
-        } else html += 'Only the lord of the castle can operate the gate.';
-        session.dataSendToMe(responses().npcHtml(session.activeNpcTalk.objectId, html + '</body></html>'));
-        return session.dataSendToMe(responses().actionFailed());
-    }
+    if (npc.siegeType === 'doorman') return require('./CastleNpc').render(session, npc, 'home', null, message);
     let html = `<html><body><center>${castle.name} Castle Siege</center><br>`;
     if (message) html += escapeHtml(message) + '<br><br>';
     if (!state) html += 'The messenger is unavailable.';
@@ -72,4 +62,4 @@ async function handle(session, parts) {
     render(session, npc, parts[1] === 'status' ? '' : Runtime.apply(actor, parts[1], Number(parts[2]), castle.id));
 }
 
-module.exports = { render, handle };
+module.exports = { render, handle, escapeHtml };

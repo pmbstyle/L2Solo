@@ -23,6 +23,8 @@ function updateEnvironment(session, actor, { immediateNpcInfo = false, forceRefr
         require('../../ClanHall/Doors').sync(session, actor, true);
         require('../../World/GardenOfEvaDoors').sync(session, actor, true);
         siege.syncDoors(session, actor, true);
+        const thrones = require('../../Siege/Thrones');
+        thrones.sync(session, actor, true);
         invoke('GameServer/AfkTrade/AfkTradeService').refreshVisibility(session, actor);
         const sourceIsBot = isBotSession(session);
         const teleportSequence = actor.teleportSequence;
@@ -61,6 +63,8 @@ function updateEnvironment(session, actor, { immediateNpcInfo = false, forceRefr
                     invoke('GameServer/Bot/BotAI').wakeup(user);
                 }
                 session.dataSendToMe(ServerResponse.charInfo(user.actor));
+                const chair = thrones.chairPacket(user.actor);
+                if (chair) session.dataSendToMe(chair);
                 session.dataSendToMe(ServerResponse.relationChanged(user.actor));
 
                 const visibleStoreType = user.actor.fetchPrivateStoreType && user.actor.fetchPrivateStoreType();

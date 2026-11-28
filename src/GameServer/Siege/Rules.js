@@ -1,7 +1,15 @@
 const gludio = require('../../../data/World/gludio_siege.json');
 const catalog = require('../../../data/World/c4_castle_sieges.json');
+const services = require('../../../data/World/c4_castle_services.json');
+const residenceFor = id => services.castles.find(entry => entry.id === id);
+const taxRegions = new Map(Object.entries(services.taxRegions)
+    .flatMap(([castleId, cells]) => cells.map(cell => [cell, Number(castleId)])));
 
-const GLUDIO = { ...gludio, artifacts: [gludio.artifact], town: 'gludio_town', gatekeeperIds: [7256],
+function territoryCastleId({ locX, locY }) {
+    return taxRegions.get(`${(locX >> 15) + 20}_${(locY >> 15) + 18}`);
+}
+
+const GLUDIO = { ...gludio, residence: residenceFor(gludio.id), artifacts: [gludio.artifact], town: 'gludio_town', gatekeeperIds: [7256],
     lifeTowers: gludio.towers, doormen: [
         { npcId: 7492, group: 'outer', position: { locX: -18424, locY: 113250, locZ: -2760, head: 16384 } },
         { npcId: 7492, group: 'outer', position: { locX: -18478, locY: 112902, locZ: -2768, head: 32768 } },
@@ -9,11 +17,12 @@ const GLUDIO = { ...gludio, artifacts: [gludio.artifact], town: 'gludio_town', g
         { npcId: 7493, group: 'inner', position: { locX: -18317, locY: 110336, locZ: -2512, head: 32768 } }
     ] };
 const CASTLES = [GLUDIO, ...catalog.castles.map(castle => ({
-    ...castle, lifeTowers: castle.towers.filter(tower => tower.npcId === 12314)
+    ...castle, residence: residenceFor(castle.id), lifeTowers: castle.towers.filter(tower => tower.npcId === 12314)
 }))];
 const NPC_TEMPLATES = new Map(catalog.npcs.map(npc => [npc.selfId, npc]));
 const MANAGED_NPCS = new Set(CASTLES.flatMap(castle => [
-    castle.herald.npcId, ...castle.artifacts.map(npc => npc.npcId), ...(castle.doormen || []).map(npc => npc.npcId)
+    castle.herald.npcId, ...castle.artifacts.map(npc => npc.npcId), ...(castle.doormen || []).map(npc => npc.npcId),
+    ...castle.residence.npcs.map(([, id]) => id)
 ]));
 
 const MINUTE = 60000;
@@ -97,7 +106,8 @@ function firstState(now, config) {
 function nextState(state, now, config) {
     const skipped = Math.max(1, Math.floor((now - state.startsAt) / config.interval) + 1);
     const startsAt = state.startsAt + skipped * config.interval;
-    return { startsAt, endsAt: startsAt + config.duration, owner: state.owner, registrations: {}, battle: null };
+    return { startsAt, endsAt: startsAt + config.duration, owner: state.owner, registrations: {}, battle: null,
+        ...(state.residence ? { residence: structuredClone(state.residence) } : {}) };
 }
 
 function exitRestart(castle = GLUDIO) {
@@ -107,5 +117,6 @@ function exitRestart(castle = GLUDIO) {
 module.exports = {
     GLUDIO, CASTLES, NPC_TEMPLATES, MANAGED_NPCS, guardSkills: catalog.guardSkills,
     MIN_CLAN_LEVEL, SEAL, HEADQUARTERS, SIEGE_SUMMONS, SIEGE_WEAPON_SKILLS,
-    settings, position, contains, distance, side, rivalHeadquarters, freshBattle, firstState, nextState, exitRestart
+    settings, position, contains, distance, side, rivalHeadquarters, freshBattle, firstState, nextState, exitRestart,
+    territoryCastleId
 };

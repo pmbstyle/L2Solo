@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { mock } = require('node:test');
 require('./helpers/databaseIsolation');
 const fixture = require('./helpers/isolatedSocialDatabase')('castle-siege');
 require('../src/Global');
@@ -14,7 +15,7 @@ const ClanService = invoke('GameServer/Clan/ClanService');
 const Actor = invoke('GameServer/Actor/Actor');
 const Geo = invoke('GameServer/Geodata/GeodataEngine');
 const Siege = require('../src/GameServer/Siege/Runtime');
-const { CASTLES, GLUDIO, distance, position, exitRestart, contains } = require('../src/GameServer/Siege/Rules');
+const { CASTLES, GLUDIO, distance, position, exitRestart, contains, territoryCastleId } = require('../src/GameServer/Siege/Rules');
 const Barriers = require('../src/GameServer/Siege/Barriers');
 const Shared = invoke('GameServer/Network/Shared');
 const charSelected = invoke('GameServer/Network/Request/CharSelected');
@@ -2376,18 +2377,458 @@ function verifyOverlappingSieges(store, clans, config) {
     }
 }
 
+function verifyCastleServiceData() {
+    const [aden, goddard] = [CASTLES.find(castle => castle.id === 5), CASTLES.find(castle => castle.id === 7)];
+    const routes = aden.residence.npcs.find(([, id]) => id === 12339)[6];
+    assert.deepEqual(routes.find(([id]) => id === 402).slice(2), [147499, 2544, -473, 0]);
+    assert.deepEqual(goddard.residence.gates[12791].filter(([, , label]) => label.endsWith('West Terrace Gate')),
+        [[true, [24160016], 'Open the West Terrace Gate'], [false, [24160016], 'Close the West Terrace Gate']]);
+
+    const namedTeleporters = CASTLES.flatMap(castle => castle.residence.npcs
+        .filter(([role, id]) => role === 'teleporter' && id >= 12325 && id <= 12341)
+        .map(([, id]) => [castle.residence.npcNames[id], [`${castle.name} Default Teleporter`, '']]));
+    assert.equal(namedTeleporters.length, 16);
+    for (const [actual, expected] of namedTeleporters) assert.deepEqual(actual, expected);
+
+    const { towns } = require('../src/GameServer/World/TownRespawn');
+    for (const town of [towns.gludio_town, towns.gludin_village, towns.ti_village]) assert.equal(territoryCastleId(town), 1);
+    for (const town of [towns.oren_town, towns.elven_village, towns.de_village]) assert.equal(territoryCastleId(town), 4);
+    assert.equal(territoryCastleId({ locX: -16384, locY: 81920 }), undefined, 'the DMZ respawns at Gludio without owing taxes');
+
+    const tickets = require('../src/GameServer/Items/C4MercTickets');
+    for (const castle of CASTLES) {
+        assert.equal(castle.residence.mercenaries.length, 10);
+        for (const [id] of castle.residence.mercenaries) {
+            const ticket = tickets.resolve(id);
+            assert.equal(ticket.castleId, castle.id);
+            assert.equal(tickets.itemIdForGuard(castle.id, ticket.npcId), id);
+            assert(Data.npcRow(ticket.npcId, false));
+        }
+    }
+}
+
+async function verifyRegalia(session, newLeaderId) {
+    const actor = session.actor;
+    const clanId = actor.fetchClanId();
+    const crown = actor.backpack.fetchItemFromSelfId(6841);
+    const circlet = actor.backpack.fetchItemFromSelfId(6838);
+    const originalFind = ClanService.findById;
+    const originalFetch = Database.fetchClans;
+    const oldUsers = World.user;
+    const clan = { ...ClanService.findById(clanId) };
+    Database.fetchClans = async () => [clan];
+    ClanService.findById = id => ClanService.all().find(entry => entry.id === id);
+    try {
+        require('./helpers/worldSessions').registerSessions([session]);
+        await ClanService.reload();
+        actor.backpack.useItem(session, crown.fetchId());
+        assert.equal(crown.fetchEquipped(), true);
+        clan.leaderId = newLeaderId;
+        await ClanService.reload();
+        assert.equal(crown.fetchEquipped(), false, 'the former clan leader stops wearing the crown');
+        actor.backpack.useItem(session, crown.fetchId());
+        assert.equal(crown.fetchEquipped(), false);
+        actor.backpack.useItem(session, circlet.fetchId());
+        assert.equal(circlet.fetchEquipped(), true, 'the former leader can still wear the clan circlet');
+        actor.state.setDead(true);
+        ClanService.applyDisciplineRemoval({ clanId, characterId: actor.fetchId(), banUntil: 0 });
+        assert.equal(actor.fetchClanId(), 0);
+        assert.equal(circlet.fetchEquipped(), false, 'clan departure also removes a circlet from a dead actor');
+        const saved = (await Database.fetchItems(actor.fetchId())).filter(item => [6838, 6841].includes(item.selfId));
+        assert.equal(saved.length, 2);
+        assert(saved.every(item => !item.equipped));
+    } finally {
+        actor.state.setDead(false);
+        actor.setClanId(clanId);
+        Database.fetchClans = originalFetch;
+        ClanService.findById = originalFind;
+        World.user = oldUsers;
+        await ClanService.reload();
+    }
+}
+
+async function waitForCastleService(session) {
+    const deadline = Date.now() + 5000;
+    while (session.castleServicePending && Date.now() < deadline) await new Promise(setImmediate);
+    assert.equal(session.castleServicePending, false);
+}
+
+async function verifyMercenaryPosting(leader, member, castle, hire, sent) {
+    const actor = leader.actor;
+    const pos = position(actor);
+    const wall = { locX: -18074, locY: 113335, locZ: -2381, head: 26740 };
+    assert(!contains(wall, castle.definition.castleGrounds));
+    assert(contains(wall, castle.definition.residence.mercenaryZone));
+    const online = [actor.fetchIsOnline(), member.actor.fetchIsOnline()];
+    const oldUsers = World.user;
+    const send = leader.dataSendToMe;
+    const visibility = require('../src/GameServer/World/GroundItemVisibility');
+    leader.dataSendToMe = packet => {
+        visibility.trackPacket(leader, packet);
+        send(packet);
+    };
+    const native = invoke('GameServer/Network/Opcodes').table;
+    const use = async id => {
+        const packet = Buffer.alloc(5);
+        packet.writeInt32LE(actor.backpack.fetchItemFromSelfId(id).fetchId(), 1);
+        native[0x14](leader, packet);
+        await waitForCastleService(leader);
+    };
+    const findMarker = id => World.items.spawns.find(item => item.castleMercenary && item.fetchSelfId() === id);
+    try {
+        actor.setIsOnline(true);
+        member.actor.setIsOnline(true);
+        member.actor.setLocXYZH(wall);
+        require('./helpers/worldSessions').registerSessions([leader, member]);
+
+        await hire('3960');
+        await hire('3965');
+        actor.setLocXYZH(wall);
+        await use(3960);
+        const fixed = findMarker(3960);
+        assert(fixed, 'using the native ticket leaves a visible ground object');
+        assert(sent.some(packet => packet[0] === 0x0b && packet.readInt32LE(1) === fixed.fetchId()));
+        assert.deepEqual(position(fixed), { ...wall, head: 0 });
+        assert.equal(actor.backpack.fetchItemFromSelfId(3960), undefined);
+        assert.equal(object('mercenary-preview').fetchSelfId(), 12301);
+        assert(castle.state.residence.mercenaries.some(guard => guard.npcId === 12301));
+
+        await use(3965);
+        assert.equal(actor.backpack.fetchItemFromSelfId(3965).fetchAmount(), 1, 'too close keeps the ticket');
+        assert(!findMarker(3965));
+        const nearby = { ...wall, locX: wall.locX + 60 };
+        actor.setLocXYZH(nearby);
+        await use(3965);
+        assert(findMarker(3965));
+        assert.equal(actor.backpack.fetchItemFromSelfId(3965), undefined);
+
+        World.pickupItem(member, member.actor, fixed);
+        assert.equal(findMarker(3960), fixed, 'another clan member cannot claim the lord’s ticket');
+        actor.setLocXYZH(wall);
+        World.pickupItem(leader, actor, fixed);
+        await waitForCastleService(leader);
+        assert.equal(actor.backpack.fetchItemFromSelfId(3960).fetchAmount(), 1);
+        assert(!findMarker(3960));
+        assert(sent.some(packet => packet[0] === 0x12 && packet.readInt32LE(1) === fixed.fetchId()));
+        assert.equal(castle.state.residence.mercenaries.length, 1);
+        await use(3960);
+        assert(findMarker(3960));
+
+        const existing = structuredClone(castle.state.residence.mercenaries);
+        castle.revise(next => {
+            for (let i = 0; i < 9; i++) next.residence.mercenaries.push({ ...pos, locY: pos.locY + 80 * (i + 1), npcId: 12301 });
+        });
+        try {
+            actor.setLocXYZH(pos);
+            await hire('3960');
+            actor.setLocXYZH({ ...pos, locX: pos.locX - 60 });
+            await use(3960);
+            assert.equal(actor.backpack.fetchItemFromSelfId(3960).fetchAmount(), 1, 'the 11th Gludio sword ticket is rejected');
+            assert.equal(castle.state.residence.mercenaries.length, 11);
+        } finally {
+            castle.revise(next => { next.residence.mercenaries = existing; });
+        }
+        castle.revise(next => {
+            for (let i = 0; i < 48; i++) next.residence.mercenaries.push({ ...pos, locY: pos.locY + 80 * (i + 1), npcId: 12302 + i % 8 });
+        });
+        try {
+            await use(3960);
+            assert.equal(actor.backpack.fetchItemFromSelfId(3960).fetchAmount(), 1, 'the 51st Gludio ticket is rejected');
+            assert.equal(castle.state.residence.mercenaries.length, 50);
+        } finally {
+            castle.revise(next => { next.residence.mercenaries = existing; });
+        }
+        actor.setLocXYZH(require('../src/GameServer/World/TownRespawn').towns.gludio_town);
+        await use(3960);
+        assert.equal(actor.backpack.fetchItemFromSelfId(3960).fetchAmount(), 1, 'outside the siege zone the ticket stays in the bag');
+    } finally {
+        World.user = oldUsers;
+        leader.dataSendToMe = send;
+        actor.setIsOnline(online[0]);
+        member.actor.setIsOnline(online[1]);
+    }
+}
+
+function verifyMercenaryDeployment(store, config, leader) {
+    const time = now;
+    const state = store.loadCastleSiege(1);
+    const posted = state.residence.mercenaries;
+    assert.equal(posted.length, 2);
+    Siege.stop(World);
+    assert(!World.items.spawns.some(item => item.castleMercenary));
+    Siege.start(World, store, config, () => now);
+    assert.deepEqual(World.items.spawns.filter(item => item.castleMercenary).map(item => item.fetchSelfId()).sort(), [3960, 3965]);
+    const castle = Siege.battlefield(1);
+    try {
+        castle.revise(next => { next.startsAt = now + 1000; next.endsAt = now + 60000; next.registrations[2] = 'attacker'; });
+        now += 1000;
+        castle.tick();
+        assert(castle.active());
+        const spare = leader.actor.backpack.fetchItemFromSelfId(3960);
+        assert.throws(() => require('../src/GameServer/Siege/CastleServices').placeMercenary(leader, spare), /during a siege/);
+        assert.equal(spare.fetchAmount(), 1);
+        assert(!World.items.spawns.some(item => item.castleMercenary), 'tickets disappear as siege guards spawn');
+        for (const { npcId, ...coords } of posted) {
+            const guard = [...castle.guards.values()].find(npc => npc.fetchSelfId() === npcId);
+            assert(guard);
+            assert.deepEqual(position(guard), coords);
+            assert.equal(guard.siegeStationary, npcId === 12301);
+        }
+        now = castle.state.endsAt;
+        castle.tick();
+        assert.equal(castle.state.residence.mercenaries, undefined, 'the next siege uses up both postings');
+    } finally {
+        Siege.stop(World);
+        store.saveCastleSiege(1, state);
+        now = time;
+        Siege.start(World, store, config, () => now);
+    }
+}
+
+async function verifyCastleResidence(leader, member, rival, phase) {
+    const active = phase === 'capture';
+    const actor = leader.actor;
+    const original = position(actor);
+    const originalMember = position(member.actor);
+    const originalRival = position(rival.actor);
+    const sent = [];
+    const previous = [leader.dataSendToMe, leader.dataSendToMeAndOthers];
+    const native = invoke('GameServer/Network/Opcodes').table;
+    const services = require('../src/GameServer/Siege/CastleNpc');
+    const warehouse = require('../src/GameServer/Warehouse/PersonalWarehouse');
+    const seat = require('../src/GameServer/Siege/Thrones');
+    const switchAction = require('../src/GameServer/Actor/Generics/BasicAction');
+    const chamberlain = object('service', 'chamberlain');
+    const castle = Siege.battlefield(GLUDIO.id);
+    const talk = (session, npc) => {
+        session.actor.setLocXYZH(position(npc));
+        sent.length = 0;
+        World.npcTalk(session, npc);
+        return sent.find(packet => packet[0] === 0x0f)?.subarray(5).toString('utf16le') || '';
+    };
+    const act = (...args) => services.handle(leader, ['castle-service', ...args]);
+    [leader.dataSendToMe, leader.dataSendToMeAndOthers] = [packet => sent.push(packet), packet => sent.push(packet)];
+    try {
+        assert.equal(Siege.active(), active);
+        for (const role of ['chamberlain', 'warehouse', 'blacksmith', 'mercenary', 'wyvern', 'teleporter']) {
+            assert(object('service', role), role + ' is spawned');
+            const html = talk(leader, object('service', role));
+            assert(html, role + ' has an NPC dialog');
+            assert.equal(html.includes('unavailable during the siege'), active, role + ' checks the siege phase');
+        }
+        talk(leader, object('service', 'warehouse'));
+        assert.equal(warehouse.isWarehouseNpc(leader), !active);
+        talk(rival, object('service', 'warehouse'));
+        assert.equal(warehouse.isWarehouseNpc(rival), false, 'members of another clan cannot use the castle warehouse');
+        assert.match(talk(leader, object('service', 'mass')), /Start mass teleport/);
+        const [id, locX, locY, locZ] = GLUDIO.residence.throne;
+        actor.setLocXYZH({ locX, locY, locZ, head: 0 });
+        actor.state.setSeated(false);
+        actor.state.setAnimated(false);
+        sent.length = 0;
+        seat.sync(leader, actor, true);
+        const binding = sent.find(packet => packet[0] === 0x99);
+        assert.equal(binding.readInt32LE(1), id);
+        const select = Buffer.alloc(18);
+        select.writeInt32LE(binding.readInt32LE(5), 1);
+        native[0x04](leader, select);
+        assert.equal(actor.fetchDestId(), binding.readInt32LE(5));
+        const sit = Buffer.alloc(5);
+        native[0x1d](leader, sit);
+        assert.equal(actor.state.fetchSeated(), true);
+        assert.equal(sent.find(packet => packet[0] === 0xe1).readInt32LE(5), id);
+        actor.state.setAnimated(false);
+        switchAction(leader, actor, { actionId: 0 });
+        assert.equal(actor.state.fetchSeated(), false);
+        actor.state.setAnimated(false);
+        assert.equal(actor.castleChair, null);
+
+        if (phase === 'uncontested') {
+            assert.match(talk(leader, chamberlain), /Taxes and treasury/);
+            console.log('Castle residence unlocked immediately when an uncontested capture finished the siege');
+            return;
+        }
+
+        talk(leader, chamberlain);
+        await act('service-doors', '1');
+        for (const id of [19210007, 19210008, 19210009]) assert.equal(object('door', id).siegeOpen, !active);
+        const station = position(object('door', 19210008));
+        assert.equal(Barriers.blocks(station.locX - 30, station.locY, station.locZ,
+            station.locX + 30, station.locY, station.locZ), active, 'the station gate blocks movement only while closed');
+        await act('deposit', '50000');
+        assert.equal(Siege.status().residence?.treasury || 0, active ? 0 : 50000);
+        if (active) {
+            const mass = object('service', 'mass');
+            talk(leader, mass);
+            assert.deepEqual(Siege.castleDestination(actor), position(mass));
+            assert.deepEqual(Siege.restartOptions(actor).castle, position(mass));
+            await act('mass');
+            assert.equal(castle.massAt, now + 30000);
+            const oldUsers = World.user;
+            const manager = invoke('GameServer/Bot/BotManager');
+            const oldBots = manager.sessions;
+            const defender = player(2000050, actor.fetchClanId(), position(mass));
+            const companion = player(2000051, rival.actor.fetchClanId(), position(mass), 'bot_siege_mass');
+            companion.partyCompanion = true;
+            companion.followPlayerSession = leader;
+            companion.actor.state.setDead(true);
+            const remote = player(2000052, actor.fetchClanId(), GLUDIO.herald.position, 'bot_siege_remote');
+            remote.partyCompanion = true;
+            remote.followPlayerSession = leader;
+            const users = [leader, defender, companion, remote];
+            const online = users.map(session => session.actor.fetchIsOnline());
+            try {
+                manager.sessions = [companion, remote];
+                users.forEach(session => session.actor.setIsOnline(true));
+                require('./helpers/worldSessions').registerSessions(users);
+                now += 30000;
+                Siege.tick();
+            } finally {
+                World.user = oldUsers;
+                manager.sessions = oldBots;
+                users.forEach((session, index) => session.actor.setIsOnline(online[index]));
+            }
+            assert.equal(actor.fetchLocZ(), GLUDIO.residence.mass.arrival[4]);
+            assert.equal(defender.actor.fetchLocZ(), GLUDIO.residence.mass.arrival[4]);
+            assert.equal(companion.actor.isDead(), true, 'mass teleport cannot revive an enemy companion');
+            assert.equal(companion.actor.teleportSequence, undefined);
+            assert.equal(remote.actor.teleportSequence, undefined, 'a companion outside the platform cannot follow the leader');
+            console.log('Castle residence immediately after a contested capture passed');
+            return;
+        }
+
+        assert.equal(actor.backpack.fetchTotalAdena(), 450000);
+        await act('withdraw', '10000');
+        assert.equal(Siege.status().residence.treasury, 40000);
+        assert.equal(actor.backpack.fetchTotalAdena(), 460000);
+        await act('tax', '10');
+        assert.equal(Siege.status().residence.tax, 10);
+        const merchant = invoke('GameServer/World/Generics/SpawnNpcs').spawnChildNpc(World,
+            Data.npcRow(7256), require('../src/GameServer/World/TownRespawn').towns.gludin_village);
+        talk(leader, merchant);
+        const economy = require('../src/GameServer/Siege/CastleServices');
+        const castleTax = economy.shopTaxes(leader, [{ selfId: 1835, price: 7 }, { selfId: 1, price: 99 }]);
+        assert.equal(castleTax.siege, castle, 'Gludin merchants pay Gludio');
+        const shop = { itemIds: new Set([1835, 1]), castleTax };
+        leader.activeNpcShop = shop;
+        await economy.purchaseTaxedShop(leader, shop, [{ selfId: 1835, amount: 2 }, { selfId: 1, amount: 2 }]);
+        assert.equal(Siege.status().residence.treasury, 40021, 'tax is rounded once on the 212 Adena basket');
+        assert.equal(actor.backpack.fetchTotalAdena(), 460000 - 233);
+        assert.equal(actor.backpack.fetchItemFromSelfId(1835).fetchAmount(), 2);
+        assert.deepEqual(actor.backpack.fetchItems().filter(item => item.fetchSelfId() === 1).map(item => item.fetchAmount()), [1, 1]);
+        const itemsBefore = await Database.fetchItems(actor.fetchId());
+        await assert.rejects(economy.purchaseTaxedShop(leader, shop, [{ selfId: 1, amount: 4000 }]), /inventory is full/);
+        assert.equal(Siege.status().residence.treasury, 40021);
+        assert.equal(actor.backpack.fetchTotalAdena(), 460000 - 233);
+        assert.deepEqual(await Database.fetchItems(actor.fetchId()), itemsBefore);
+        invoke('GameServer/World/Generics/SpawnNpcs').despawnQuestNpc(World, merchant, leader);
+        talk(leader, chamberlain);
+        await act('set-function', 'support', '1');
+        assert.equal(Siege.status().residence.functions.support.level, 1);
+        await act('buff', '1204');
+        assert(invoke('GameServer/Effects/EffectStore').list(actor).some(effect => effect.id === 1204),
+            'the chamberlain casts the mapped C4 support spell');
+        await act('crown');
+        await act('crown');
+        assert.equal(actor.backpack.fetchItems().filter(item => item.fetchSelfId() === 6841).length, 1);
+        talk(leader, object('service', 'blacksmith'));
+        await act('recipe', '1', '0');
+        assert.equal(actor.backpack.fetchItemFromSelfId(5098), undefined);
+        assert.equal(actor.backpack.fetchItemFromSelfId(5859).fetchAmount(), 1);
+        talk(leader, chamberlain);
+        await act('manor-seed', '5017', '20', '10');
+        const nextPeriod = castle.state.residence.manor.pending.seeds[5017].starts;
+        assert.equal(castle.state.residence.manor.seeds?.[5017], undefined);
+        const clockBeforeManor = now;
+        try {
+            now = nextPeriod;
+            castle.tick();
+            const manor = object('service', 'manor');
+            talk(leader, manor);
+            await require('../src/GameServer/Siege/CastleManor').handle(leader, ['castle-manor', 'buy', '5017', '2']);
+            assert.equal(actor.backpack.fetchItemFromSelfId(5017).fetchAmount(), 2);
+            assert.equal(castle.state.residence.manor.seeds[5017].left, 18);
+        } finally {
+            now = clockBeforeManor;
+        }
+        const doorman = object('doorman', 'outer');
+        talk(member, doorman);
+        await services.handle(member, ['castle-service', 'gate', '1']);
+        assert.equal(object('door', 19210001).siegeOpen, false, 'a member can use a Lisvus doorman');
+
+        const mercenary = object('service', 'mercenary');
+        talk(leader, mercenary);
+        await verifyMercenaryPosting(leader, member, castle, id => act('hire', id), sent);
+
+        const wyvern = object('service', 'wyvern');
+        talk(leader, wyvern);
+        const pet = invoke('GameServer/World/Generics/SpawnNpcs').spawnChildNpc(World,
+            { ...Data.npcRow(7256), selfId: 12526 }, position(actor));
+        pet.petData = {};
+        pet.fetchLevel = () => 55;
+        actor.pet = pet;
+        const mount = require('../src/GameServer/Pets/PetMount');
+        const stats = require('../src/GameServer/Pets/PetRules').stats(12621, actor.fetchLevel());
+        const gauge = () => sent.findLast(packet => packet[0] === 0x6d && packet.readInt32LE(1) === 3);
+        const food = actor.backpack.fetchItemFromSelfId(6316);
+        mock.timers.enable({ apis: ['setInterval'] });
+        try {
+            await act('wyvern');
+            assert.equal(actor.isFlying(), true);
+            assert.equal(actor.pet, null);
+            assert.equal(actor.backpack.fetchItemFromSelfId(1460), undefined);
+            const ride = sent.find(packet => packet[0] === 0x86);
+            assert.equal(ride.readInt32LE(9), 2, 'native Ride has the wyvern mount type');
+            assert.equal(ride.readInt32LE(13), 1012621);
+            assert.equal(gauge().readInt32LE(5), Math.floor(stats.maxFeed * 10000 / stats.feedNormal));
+            actor.backpack.useItem(leader, food.fetchId());
+            assert.equal(food.fetchAmount(), 2, 'feeding a full wyvern leaves the food in the bag');
+            mock.timers.tick(10000);
+            assert.equal(gauge().readInt32LE(9) - gauge().readInt32LE(5), 10000);
+            actor.state.setHits(true);
+            mock.timers.tick(110000);
+            assert.equal(gauge().readInt32LE(5), Math.floor((stats.maxFeed - stats.feedNormal - 11 * stats.feedBattle) * 10000 / stats.feedBattle));
+            actor.backpack.useItem(leader, food.fetchId());
+            assert.equal(food.fetchAmount(), 1);
+            assert.equal(actor.wyvernFeed.current, stats.maxFeed - stats.feedNormal - 11 * stats.feedBattle + 450);
+            mock.timers.tick(600000);
+            assert.equal(actor.backpack.fetchItemFromSelfId(6316), undefined, 'a hungry wyvern takes food from its rider');
+            assert.equal(actor.isFlying(), true);
+            mock.timers.tick(1500000);
+            assert.equal(actor.isFlying(), false, 'an unfed wyvern dismounts its rider');
+            assert.equal(actor.wyvernFeed, undefined);
+            assert.equal(gauge().readInt32LE(5), 0);
+            assert(sent.some(packet => packet[0] === 0x64 && packet.readInt32LE(1) === 1248));
+        } finally {
+            actor.state.setHits(false);
+            if (actor.isFlying()) mount.dismount(leader, actor, true);
+            mock.timers.reset();
+        }
+        await verifyRegalia(leader, member.actor.fetchId());
+        assert.deepEqual(Database.loadCastleSiege(1).residence, Siege.status().residence);
+        console.log('Castle residence after the siege timer passed');
+    } finally {
+        actor.setLocXYZH(original);
+        member.actor.setLocXYZH(originalMember);
+        rival.actor.setLocXYZH(originalRival);
+        [leader.dataSendToMe, leader.dataSendToMeAndOthers] = previous;
+    }
+}
+
 async function main() {
     Data.init();
+    verifyCastleServiceData();
     Database.init();
     const store = Database;
     World.user = { sessions: [], revision: 0 };
     World.npc = { spawns: [], grid: {}, nextId: 1000000, gridKeys: new WeakMap() };
+    World.items = { spawns: [], nextId: 5000000, byLeader: new Map() };
     await Database.createAccount('player_siege', 'fixture');
     const { insertId: leaderId } = await Database.createCharacter('player_siege', {
         name: 'SiegeLeader', race: 4, classId: 57, maxHp: 2000, maxMp: 2000, sex: 0, face: 0, hair: 0, hairColor: 0,
         ...GLUDIO.herald.position
     });
-    for (const [selfId, amount] of [[2131, 370], [1459, 300]]) {
+    for (const [selfId, amount] of [[2131, 370], [1459, 300], [57, 500000], [5098, 3000], [1460, 10], [6316, 2], [6838, 1]]) {
         await Database.execute(['INSERT INTO items(characterId,selfId,name,amount) VALUES (?,?,?,?)',
             [leaderId, selfId, 'Siege material', amount]]);
     }
@@ -2659,10 +3100,21 @@ async function main() {
         assert.equal(object('door', 19210001).fetchHp(), GLUDIO.doors[0].hp / 2);
         assert.equal(Siege.entryDestination(member.actor), null, 'the new owner can reconnect inside');
         assert.equal(Siege.entryDestination(rival.actor)?.locX, exitRestart().locX, 'takeover revokes the former assault entry');
-        rival.actor.setLocXYZH(GLUDIO.herald.position);
-
-        now = START + 120 * 60000;
-        Siege.tick();
+        await verifyCastleResidence(leader, member, rival, 'capture');
+        rival.actor.setLocXYZH(GLUDIO.artifact.position);
+        const oldUsers = World.user;
+        const rivalOnline = rival.actor.fetchIsOnline();
+        try {
+            rival.actor.setIsOnline(true);
+            require('./helpers/worldSessions').registerSessions([rival]);
+            now = START + 120 * 60000;
+            Siege.tick();
+            const exit = exitRestart();
+            assert.equal(distance(position(rival.actor), exit), 0, 'the siege timer removes non-owners still inside');
+        } finally {
+            World.user = oldUsers;
+            rival.actor.setIsOnline(rivalOnline);
+        }
         assert.equal(Siege.active(), false);
         assert.equal(object('artifact'), undefined);
         assert(Siege.castleDestination(leader.actor));
@@ -2670,6 +3122,8 @@ async function main() {
         assert.equal(object('door', 19210001).siegeOpen, true);
         assert.equal(store.loadCastleSiege(1).owner, 1);
         assert.deepEqual(Siege.status().registrations, {});
+        await verifyCastleResidence(leader, member, rival, 'finished');
+        verifyMercenaryDeployment(store, config, leader);
 
         Siege.stop(World);
         store.saveCastleSiege(1, { startsAt: now - 1000, endsAt: now + 60000, owner: 0,
@@ -2686,6 +3140,7 @@ async function main() {
         assert.equal(effects.execute(leader, leader.actor, lastArtifact, seal).applied, true);
         assert.equal(Siege.castleFor(1), 1);
         assert.equal(Siege.active(), false, 'an uncontested NPC castle finishes on a successful seal');
+        await verifyCastleResidence(leader, member, rival, 'uncontested');
         Siege.stop(World);
         await verifyOtherCastles(store, clans, config);
         verifyOverlappingSieges(store, clans, config);

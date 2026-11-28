@@ -19,12 +19,16 @@ function rejectCapacity(session, reason, item) {
 function pickupItem(session, actor, item) {
     if (!actor || session?.actor !== actor || !actor.backpack ||
         actor.isDead?.() || actor.fetchIsOnline?.() === false) return false;
-    if (!PartyCompanionService.canPickupLoot(session)) return false;
     const id     = item.fetchId();
     const spawnIndex = this.items.spawns.findIndex((spawn) => spawn.fetchId() === id);
     if (spawnIndex < 0) return false;
 
     const canonicalItem = this.items.spawns[spawnIndex];
+    if (canonicalItem.castleMercenary) {
+        require('../../Siege/CastleServices').recoverMercenary(session, canonicalItem);
+        return true;
+    }
+    if (!PartyCompanionService.canPickupLoot(session)) return false;
     const selfId = canonicalItem.fetchSelfId();
     const amount = canonicalItem.fetchAmount();
     let capacityFailure;

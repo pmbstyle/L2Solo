@@ -531,7 +531,7 @@ class Npc extends NpcModel {
                 const sees = this.hasCombatLineOfSight(actor);
                 const inRange = sees && Math.hypot(newDstX - this.fetchLocX(), newDstY - this.fetchLocY(),
                     newDstZ - this.fetchLocZ()) <= actionRange;
-                if (this.fetchSelfId() === 12052 && !inRange) return;
+                if ((this.fetchSelfId() === 12052 || this.siegeStationary) && !inRange) return;
                 if (!sees || !(inRange || GeodataEngine.canWalkStraight(this.fetchLocX(), this.fetchLocY(),
                     this.fetchLocZ(), newDstX, newDstY, newDstZ))) {
                     const now = Date.now();

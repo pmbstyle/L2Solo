@@ -230,7 +230,8 @@ class Backpack extends BackpackModel {
     dropItem(session, id, amount, locX, locY, locZ) {
         const item = this.fetchItemRaw(id);
         const selfId = item?.fetchSelfId?.();
-        if (selfId === CLAN_AMBITION_SEAL || BeginnerShots.isRestricted(selfId)) return;
+        if (selfId === CLAN_AMBITION_SEAL || BeginnerShots.isRestricted(selfId) ||
+            require('../Siege/CastleServices').isRegalia(selfId)) return;
         const petData = item?.fetchPetData?.();
         this.deleteItem(session, id, amount, (selfId) => {
             World.spawnItem(session, selfId, amount, {
@@ -251,7 +252,20 @@ class Backpack extends BackpackModel {
 
     useItem(session, id) {
         this.fetchItem(id, (item) => {
+            if (C4MercTickets.resolve(item.fetchSelfId())) {
+                const actor = session.actor;
+                const fail = error => {
+                    if (session.actor === actor && !session.characterLeaving) {
+                        session.dataSendToMe(ServerResponse.speak(actor, { kind: 0, text: error.message }));
+                    }
+                };
+                try { require('../Siege/CastleServices').placeMercenary(session, item).catch(fail); }
+                catch (error) { fail(error); }
+                return;
+            }
             if (item.isWearable()) {
+                const castle = require('../Siege/CastleServices');
+                if (castle.isRegalia(item.fetchSelfId()) && !castle.canWearRegalia(session.actor, item.fetchSelfId())) return;
                 if (invoke('GameServer/Pets/PetInventory').gear[item.fetchSelfId()]) return;
                 const slot = ItemSlot.slotFor(item);
                 if (slot !== item.fetchSlot()) item.setSlot(slot);
@@ -296,11 +310,6 @@ class Backpack extends BackpackModel {
 
                 const recipeItem = C4RecipeItems.resolve(item.fetchSelfId());
                 if (recipeItem && this.useRecipeItem(session, id, recipeItem)) {
-                    return;
-                }
-
-                const mercTicket = C4MercTickets.resolve(item.fetchSelfId());
-                if (mercTicket && this.useMercTicketItem(session, id, mercTicket)) {
                     return;
                 }
 
@@ -465,20 +474,6 @@ class Backpack extends BackpackModel {
             return false;
         }
         return this.isInSkillRange(actor, target, skill);
-    }
-
-    useMercTicketItem(session, id, mercTicket) {
-        const placeTicket = session.tryPlaceMercTicket || session.mercTicketManager?.tryPlaceTicket;
-        if (typeof placeTicket !== 'function') {
-            return true;
-        }
-
-        if (!placeTicket.call(session.mercTicketManager || session, session, mercTicket)) {
-            return true;
-        }
-
-        this.deleteItem(session, id, 1);
-        return true;
     }
 
     fetchRecipeBook(actor, type) {
@@ -695,6 +690,10 @@ class Backpack extends BackpackModel {
     }
 
     usePetFoodItem(session, id, itemSkill, skill) {
+        if (session.actor.isFlying?.()) {
+            this.fetchItem(id, item => require('../Pets/PetMount').feedWyvern(session, item, skill));
+            return true;
+        }
         const eater = this.fetchPetFoodEater(session);
         if (!eater || !this.canEatPetFood(eater, itemSkill)) {
             return true;
@@ -1530,7 +1529,7 @@ class Backpack extends BackpackModel {
     }
 
     unequipGear(session, slot, options = {}) {
-        if (session.actor.isDead()) {
+        if (!options.allowDead && session.actor.isDead()) {
             return;
         }
 
@@ -1551,9 +1550,11 @@ class Backpack extends BackpackModel {
         equippedItems.forEach((item) => {
             item.setEquipped(false);
 
-            ConsoleText.transmit(session, ConsoleText.caption.unequipped, [
-                { kind: ConsoleText.kind.item, value: item.fetchSelfId() }
-            ]);
+            if (!options.quiet) {
+                ConsoleText.transmit(session, ConsoleText.caption.unequipped, [
+                    { kind: ConsoleText.kind.item, value: item.fetchSelfId() }
+                ]);
+            }
         });
         this.updateDatabaseTimer(session.actor.fetchId(), equippedItems);
 

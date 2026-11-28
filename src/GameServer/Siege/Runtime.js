@@ -312,7 +312,13 @@ function castleFor(clanId) {
 function castleDestination(actor) {
     if (!isPlayer(actor)) return null;
     const siege = sieges.get(castleFor(clanIdOf(actor)));
-    return siege && !siege.active() ? siege.definition.defenderRestart : null;
+    return siege ? defenderDestination(siege) : null;
+}
+
+function defenderDestination(siege) {
+    if (!siege.active()) return siege.definition.defenderRestart;
+    const [, , locX, locY, locZ, head] = siege.definition.residence.npcs.find(([role]) => role === 'mass');
+    return { locX, locY, locZ, head };
 }
 
 function changeGates(actor, group, open, castleId = GLUDIO.id) {
@@ -324,7 +330,7 @@ function restartOptions(actor) {
     const faction = siege?.participant(actor);
     if (!faction) return null;
     const flag = siege.state.battle.flags[clanIdOf(actor)];
-    return { town: Rules.exitRestart(siege.definition), castle: faction === 'defender' ? siege.definition.defenderRestart : null,
+    return { town: Rules.exitRestart(siege.definition), castle: faction === 'defender' ? defenderDestination(siege) : null,
         headquarters: faction === 'attacker' && flag?.hp > 0 ? flag.position : null };
 }
 

@@ -116,6 +116,7 @@ function openManufactureWindow(session, crafter) {
 }
 
 function select(session, actor, data) {
+    if (require('../../Siege/Thrones').select(session, actor, data.id)) return;
     const Generics = invoke(path.actor);
     const moveGeneration = Number(actor.moveRequestGeneration || 0);
     const isCurrent = () => session.actor === actor

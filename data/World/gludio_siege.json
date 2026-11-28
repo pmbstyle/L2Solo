@@ -5,7 +5,8 @@
     "https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Siege.ini",
     "https://github.com/tichopad/L2J_Mobius/blob/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/spawns/Castles/Gludio.xml",
     "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/siegeZones.xml",
-    "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/noHqZones.xml"
+    "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/noHqZones.xml",
+    "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/doors.xml"
   ],
   "id": 1,
   "name": "Gludio",
@@ -28,7 +29,10 @@
     {"id":19210003,"group":"wall","position":{"locX":-19911,"locY":111381,"locZ":-2910,"head":0},"bounds":[-19975,111082,-2922,-19848,111680,-2462],"hp":1357680,"pDef":837,"mDef":674},
     {"id":19210004,"group":"wall","position":{"locX":-16585,"locY":111382,"locZ":-2910,"head":0},"bounds":[-16649,111083,-2922,-16522,111681,-2462],"hp":1357680,"pDef":837,"mDef":674},
     {"id":19210005,"group":"inner","position":{"locX":-18179,"locY":110520,"locZ":-2535,"head":0},"bounds":[-18244,110514,-2547,-18114,110526,-2292],"hp":316500,"pDef":644,"mDef":518},
-    {"id":19210006,"group":"inner","position":{"locX":-18046,"locY":110520,"locZ":-2535,"head":0},"bounds":[-18112,110514,-2547,-17981,110526,-2292],"hp":316500,"pDef":644,"mDef":518}
+    {"id":19210006,"group":"inner","position":{"locX":-18046,"locY":110520,"locZ":-2535,"head":0},"bounds":[-18112,110514,-2547,-17981,110526,-2292],"hp":316500,"pDef":644,"mDef":518},
+    {"id":19210007,"group":"service","position":{"locX":-19284,"locY":108276,"locZ":-2396,"head":0},"bounds":[-19333,108276,-2408,-19235,108277,-2280],"hp":158250,"pDef":644,"mDef":518},
+    {"id":19210008,"group":"service","position":{"locX":-18997,"locY":108133,"locZ":-2057,"head":0},"bounds":[-19003,108057,-2069,-18991,108208,-1819],"hp":158250,"pDef":644,"mDef":518},
+    {"id":19210009,"group":"service","position":{"locX":-17939,"locY":107060,"locZ":-2396,"head":0},"bounds":[-17940,107011,-2408,-17939,107109,-2280],"hp":158250,"pDef":644,"mDef":518}
   ],
   "towers": [
     { "id": 1, "position": { "locX": -18325, "locY": 112811, "locZ": -2377, "head": 0 } },

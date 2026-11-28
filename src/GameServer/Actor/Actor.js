@@ -47,6 +47,7 @@ class Actor extends ActorModel {
         require('./CombatStance').clear(this);
         invoke('GameServer/Actor/Generics/UnderwaterCheck').stop(this, this.session);
         invoke('GameServer/Skills/ChargeLifecycle').dispose(this);
+        require('../Pets/PetMount').clearWyvernFeed(this);
         // A player-owned summon retains follow/feed/lifetime timers. Dispose it
         // while the owner and session are still valid; otherwise a timer can
         // fire after Session.error() clears session.actor.

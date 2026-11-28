@@ -21,20 +21,23 @@ module.exports = function(session, parts) {
     if (!entries.length) {
         entries = NpcShopBuyLists.fetchFallback('grocer');
     }
+    const services = require('../../../Siege/CastleServices');
+    const castleTax = services.shopTaxes(session, entries);
 
     const prices = new Map();
     const itemIds = new Set();
 
     entries.forEach((entry) => {
+        const price = entry.price + (castleTax ? services.taxQuote(castleTax.siege, entry.price) : 0);
         itemIds.add(entry.selfId);
-        prices.set(entry.selfId, entry.price);
+        prices.set(entry.selfId, price);
 
         DataCache.fetchItemFromSelfId(entry.selfId, (item) => {
             // Retrieve item nextId generator from dynamic context
             const nextId = invoke('GameServer/World/Generics/NpcTalkResponse').items.nextId++;
             const row = utils.crushOb(item);
             row.amount = 0;
-            row.price = entry.price;
+            row.price = price;
             list.push(new Item(nextId, row));
         });
     });
@@ -42,7 +45,8 @@ module.exports = function(session, parts) {
     session.activeNpcShop = {
         npcSelfId: session.activeNpcTalk?.selfId,
         itemIds,
-        prices
+        prices,
+        castleTax
     };
 
     session.dataSendToMe(

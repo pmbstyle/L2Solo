@@ -88,7 +88,8 @@ async function buy(buyer, sellerSession, store, selfId, quantity, options = {}) 
         && (options.objectId == null || Number(item.objectId) === Number(options.objectId)));
     const objectId = Number(line?.objectId), price = Number(line?.price);
     const amount = Number(quantity);
-    if (!seller || !line || !Number.isSafeInteger(objectId) || objectId < 1 || !Number.isSafeInteger(amount) || amount < 1
+    if (!seller || !line || require('./Siege/CastleServices').isRegalia(selfId)
+        || !Number.isSafeInteger(objectId) || objectId < 1 || !Number.isSafeInteger(amount) || amount < 1
         || !Number.isSafeInteger(price) || price < 1) throw Error('private_store_unavailable');
     const validate = () => {
         if (buyer === seller || buyerSession?.actor !== buyer || sellerSession.actor !== seller

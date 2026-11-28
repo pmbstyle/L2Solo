@@ -165,8 +165,12 @@ function deleteClan(clanId) {
 }
 
 function setActorClan(actor, clanId, privileges) {
+    const previousClanId = number(actor.fetchClanId?.());
     actor.setClanId?.(number(clanId));
     actor.setClanPrivileges?.(number(privileges));
+    if (previousClanId !== number(clanId) && actor.session?.actor === actor) {
+        require('../Siege/CastleServices').revalidateRegalia(actor.session);
+    }
 }
 
 function clearActorClan(actor) {
@@ -232,8 +236,10 @@ const ClanService = {
             const rows = clans.map(row => normalizeClan(row, byClan.get(number(row.id)) || []));
             // Keep the previous snapshot visible until the new one is complete.
             // In-flight membership writers still hold references to existing clans.
+            const previousLeaders = [];
             const snapshot = rows.map(clan => {
                 const current = state.clans.get(clan.id);
+                if (current && current.leaderId !== clan.leaderId) previousLeaders.push(current.leaderId);
                 return current ? Object.assign(current, clan) : clan;
             });
             state.clans.clear();
@@ -241,6 +247,9 @@ const ClanService = {
             state.membershipRevision++;
             snapshot.forEach(setClan);
             publishedReloadRevision = revision;
+            for (const id of previousLeaders) {
+                require('../Siege/CastleServices').revalidateRegalia(onlineSessionByActorId(id));
+            }
             syncSocialMemberships();
         }
         return Array.from(state.clans.values());

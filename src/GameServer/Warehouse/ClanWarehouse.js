@@ -83,6 +83,7 @@ function resolveKey(clanId, characterId, operation) {
 async function deposit(session, lines) {
     const clan = assertActive(session, 'deposit');
     const actor = session.actor;
+    const talk = session.activeNpcTalk;
     const backpack = actor.backpack;
     await CharacterWriteQueue.flushCharacter(actor.fetchId());
     const inventory = backpack.fetchItems().filter(canDeposit);
@@ -106,7 +107,11 @@ async function deposit(session, lines) {
     const results = await Database.transferPlayerInventoryBatchToClanWarehouse({
         clanId: clan.id,
         characterId: actor.fetchId(),
-        transfers
+        transfers,
+        validate: () => {
+            if (session.actor !== actor || session.activeNpcTalk !== talk || assertActive(session, 'deposit').id !== clan.id)
+                throw Error('clan warehouse window is no longer active');
+        }
     });
     results.forEach((transferred) => {
         const source = inventory.find((item) => Number(item.fetchId()) === Number(transferred.sourceItemId));
@@ -127,6 +132,7 @@ async function withdraw(session, lines) {
     const clan = assertActive(session, 'withdraw');
     if (!canWithdraw(session, clan)) throw new Error('only the clan leader may withdraw');
     const actor = session.actor;
+    const talk = session.activeNpcTalk;
     const backpack = actor.backpack;
     await CharacterWriteQueue.flushCharacter(actor.fetchId());
     const stored = await list(clan.id);
@@ -150,7 +156,11 @@ async function withdraw(session, lines) {
                 stackable: source.fetchStackable?.()
             },
             amount,
-            resolveKey: resolveKey(clan.id, actor.fetchId(), 'withdraw')
+            resolveKey: resolveKey(clan.id, actor.fetchId(), 'withdraw'),
+            validate: () => {
+                if (session.actor !== actor || session.activeNpcTalk !== talk || assertActive(session, 'withdraw').id !== clan.id)
+                    throw Error('clan warehouse window is no longer active');
+            }
         });
         if (target) {
             target.setAmount(transferred.inventoryAmount);
