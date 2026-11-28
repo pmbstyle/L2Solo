@@ -117,6 +117,12 @@ const timer = setInterval(() => {
         // Resuming a run must preserve withdrawals, owner and intact flags.
         if (!ready && !resumed) for (const order of rosters) {
             if (siege.state.botAttacks?.[order.clanId] || siege.state.owner === order.clanId) continue;
+            if (order.playerLed) {
+                if (siege.state.registrations[order.clanId] !== 'attacker') {
+                    siege.revise(next => { next.registrations[order.clanId] = 'attacker'; });
+                }
+                continue;
+            }
             const clan = clans.findById(order.clanId);
             const members = order.members.map(member => life.cachedState(member.characterId));
             const ids = order.members.map(member => member.characterId);
@@ -132,14 +138,15 @@ const timer = setInterval(() => {
             const { at } = JSON.parse(fs.readFileSync(request, 'utf8'));
             if (siege.state.startsAt !== at && siege.state.owner !== roster.clanId) {
                 if (!Number.isSafeInteger(at) || at < Date.now() + 65000 || siege.active()
-                    || rosters.some(order => !siege.state.botAttacks?.[order.clanId]) || siege.state.owner) {
+                    || rosters.some(order => order.playerLed ? siege.state.registrations[order.clanId] !== 'attacker'
+                        : !siege.state.botAttacks?.[order.clanId]) || siege.state.owner) {
                     throw new Error('A new siege requires the prepared clan and at least 65 seconds to assemble');
                 }
                 siege.revise(next => { next.startsAt = at; next.endsAt = at + siege.config.duration; });
             }
             armed = true;
         }
-        const { startsAt, endsAt, owner, registrations, botAttacks, botGarrison, battle } = siege.state;
+        const { startsAt, endsAt, owner, registrations, botAttacks, botGarrison, playerPlans, battle } = siege.state;
         const botAttack = botAttacks?.[roster.clanId];
         const now = Date.now();
         const bots = rosters.flatMap(order => order.members.map(member => observe(siege, { ...member, clanId: order.clanId })));
@@ -152,7 +159,7 @@ const timer = setInterval(() => {
         const witness = siege.world.user.sessions.find(session => isWitness(session.actor))?.actor;
         const guardLocations = [...siege.guards.values()].map(npcStatus);
         const state = { castle: siege.definition.name, time: new Date(now).toISOString(), instance, armed, active: siege.active(), startsAt, endsAt, owner,
-            registrations, botAttack, botAttacks, botGarrison, battle, online, inBattlefield, doors, flags, towers, summons,
+            registrations, botAttack, botAttacks, botGarrison, playerPlans, battle, online, inBattlefield, doors, flags, towers, summons,
             guards: siege.guards.size, guardLocations, witness: witness ? position(witness) : null, bots };
         fs.writeFileSync(`${snapshot}.tmp`, JSON.stringify(state, null, 2));
         fs.renameSync(`${snapshot}.tmp`, snapshot);

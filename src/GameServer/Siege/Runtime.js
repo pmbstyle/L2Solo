@@ -74,7 +74,10 @@ function stop(targetWorld) {
 
 function tick() {
     for (const siege of sieges.values()) {
-        try { siege.tick(); } catch (error) {
+        try {
+            siege.tick();
+            require('./PlayerSiege').tick(siege);
+        } catch (error) {
             utils.infoWarn('Siege', '%s tick: %s', siege.definition.name, error.message);
         }
     }
@@ -135,6 +138,9 @@ function admitMovement(actor, to) {
     const from = position(actor);
     const segment = [from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ];
     if (Barriers.blocks(...segment)) return false;
+    const assault = actor.session?.botSiegeParty && isBot(actor) && sieges.get(actor.session.botSiegeCastleId);
+    if (assault?.active() && contains(to, assault.definition.battlefield)
+        && !require('./BotSiegeMovement').allowsStep(from, to)) return false;
     const siege = castleAt(to, 'castleGrounds');
     return !siege || contains(from, siege.definition.castleGrounds) || siege.admitEntry(actor, from, segment);
 }
@@ -202,7 +208,7 @@ function canGuardAttack(guard, actor) {
     const siege = npcSiege(guard);
     if (!siege?.active() || !actor || distance(guard.spawnOrigin, position(actor)) > GUARD_LEASH) return false;
     if (actor.siegeType === 'flag') {
-        return npcSiege(actor) === siege && Boolean(siege.state.botAttacks?.[actor.siegeKey]) && !actor.isDead();
+        return npcSiege(actor) === siege && (siege.playerSieges.has(actor.siegeKey) || Boolean(siege.state.botAttacks?.[actor.siegeKey])) && !actor.isDead();
     }
     return siege.participant(actor) === 'attacker';
 }
@@ -244,7 +250,9 @@ function canHarm(actor, target, skill) {
     if (faction !== 'attacker') return false;
     if ((target.siegeType === 'door' || target.siegeType === 'tower') && isBot(player)) {
         const clanId = clanIdOf(player);
-        if (siege.state.botAttacks?.[clanId] && Rules.rivalHeadquarters(siege.state, clanId).length) return false;
+        const commanded = siege.playerSieges.get(clanId);
+        if ((commanded || siege.state.botAttacks?.[clanId]) && Rules.rivalHeadquarters(siege.state, clanId).length) return false;
+        if (commanded && !require('./PlayerSiege').canAttackStructure(commanded, player, target)) return false;
     }
     if (target.siegeType !== 'door') return ['guard', 'tower'].includes(target.siegeType);
     if (target.siegeDoor.invulnerable || target.siegeOpen) return false;

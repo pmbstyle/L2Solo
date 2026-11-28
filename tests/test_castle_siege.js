@@ -42,6 +42,545 @@ function object(type, key) {
     return World.npc.spawns.find(npc => npc.siegeType === type && (key === undefined || npc.siegeKey === key));
 }
 
+function verifyPlayerOrders(store, clans) {
+    const panel = invoke('GameServer/World/Generics/NpcBypasses/SiegeTactics');
+    const party = invoke('GameServer/Bot/AI/PartyCompanionService');
+    const manager = invoke('GameServer/Bot/BotManager');
+    const { registerSessions } = require('./helpers/worldSessions');
+    const start = now + 120000;
+    const atBridge = { locX: -18408, locY: 114024, locZ: -2768 };
+    const leader = player(2000210, 41, atBridge);
+    const main = player(2000211, 41, atBridge, 'bot_siege_main');
+    const p2 = player(2000212, 41, atBridge, 'bot_siege_p2');
+    const p3 = player(2000213, 41, atBridge, 'bot_siege_p3');
+    const guest = player(2000214, 42, atBridge, 'bot_siege_guest');
+    const other = player(2000215, 41, atBridge);
+    const wing = player(2000216, 41, atBridge, 'bot_siege_wing');
+    p2.actor.skillset.populateSnapshot([{ selfId: 13, level: 1 }]);
+    const oldUsers = World.user;
+    const savedNow = now;
+    const oldBots = manager.sessions;
+    const sessions = [leader, main, p2, p3, guest, other, wing];
+    const packets = [];
+    leader.dataSendToMe = packet => packets.push(packet);
+    clans.set(41, { id: 41, level: 4, leaderId: leader.actor.fetchId(), members: [] });
+    const setupGroup = (number, session) => {
+        const group = { number, active: true, leaderAssigned: true, commander: leader, commanderActor: leader.actor,
+            owner: session, members: new Set([session]) };
+        session.clanCommandParty = group;
+        session.partyCompanion = true;
+        session.followPlayerSession = session;
+        return group;
+    };
+    leader.commandParties = new Map([[2, setupGroup(2, p2)], [3, setupGroup(3, p3)]]);
+    for (const member of [main, guest]) {
+        member.partyCompanion = true;
+        member.followPlayerSession = leader;
+    }
+    manager.sessions = [main, p2, p3, guest, wing];
+    for (const session of sessions) session.actor.setIsOnline(true);
+    registerSessions(sessions);
+    store.saveCastleSiege(1, { startsAt: start, endsAt: start + 120000, owner: 0, registrations: { 41: 'attacker' }, battle: null });
+    const read = () => store.loadCastleSiege(1).playerPlans?.[41];
+    const update = link => invoke('GameServer/World/Generics/NpcTalkResponse')(leader, {
+        link: `siege-tactics ${leader.nativeSiegeRevision} ${link}`
+    });
+    const html = () => packets.findLast(packet => packet[0] === 0x0f).subarray(5).toString('utf16le');
+    try {
+        Siege.start(World, store, config, () => now);
+        invoke('GameServer/Network/Request/Speak').consume(leader, { kind: 0, text: '.siege gludio' });
+        assert.match(html(), /Gludio Siege Tactics/);
+        assert.match(html(), /bot_siege_guest/);
+        update('now attack tower-1 p2');
+        assert.match(html(), /once the siege starts/);
+        assert.equal(read(), undefined, 'orders cannot be issued early');
+        assert.equal(p2.botSiegeParty, undefined);
+
+        now = start;
+        Siege.tick();
+        const siege = Siege.battlefield(1);
+        assert.equal(Siege.participant(p2.actor), 'attacker');
+        assert.equal(Siege.participant(guest.actor), false);
+        assert(p2.botSiegeParty, 'registered player parties enter field duty automatically');
+        assert(!Siege.canHarm(p2.actor, object('door', 19210001)), 'field duty does not authorize castle damage');
+        panel.open(other, 'gludio');
+        panel(other, ['siege-tactics', String(other.nativeSiegeRevision), 'now', 'attack', 'tower-1', 'p2']);
+        assert.equal(read(), undefined, 'ordinary clan members cannot issue an order');
+
+        panel.open(leader, 'gludio', true);
+        assert.doesNotMatch(html(), /^target\tcamp\t/m, 'the rally point is not a headquarters marker');
+        const ownFlag = { position: { locX: -14870, locY: 114756, locZ: -2964 }, hp: 1000 };
+        siege.revise(next => { next.battle.flags[41] = ownFlag; });
+        siege.spawnFlag(41, ownFlag);
+        update('refresh');
+        assert.match(html(), /^target\tcamp\tOwn headquarters\t-14870\t114756\t-2964\t/m);
+
+        const stale = leader.nativeSiegeRevision;
+        update('now attack tower-1 p2');
+        const tower = read().active[0].id;
+        update(`reinforce ${tower} p3`);
+        assert.deepEqual(read().active[0].groups, ['p2', 'p3']);
+        assert.equal(read().active.length, 1);
+        const p3Run = siege.playerSieges.get(41).sessions.get(p3).run;
+        panel(leader, ['siege-tactics', String(stale), 'release', 'p3']);
+        assert.deepEqual(read().active[0].groups, ['p2', 'p3'], 'stale client clicks cannot change orders');
+        update('now hold camp p2');
+        assert.deepEqual(read().active.map(order => [order.target, order.groups]), [['tower-1', ['p3']], ['camp', ['p2']]]);
+        assert.equal(siege.playerSieges.get(41).sessions.get(p3).run, p3Run, 'the reinforcing party keeps its original assignment');
+        assert(Siege.canHarm(p3.actor, object('tower', 1)));
+        assert(!Siege.canHarm(p2.actor, object('tower', 1)));
+        const assault = require('../src/GameServer/Siege/BotAssault');
+        assert.equal(assault.tick(p3, p3.actor, {}, now), true);
+        assert.equal(p3.lastDecision.action, 'siege_waiting_for_breach', 'the live AI waits for a way into the castle');
+        const rightLeaf = object('door', 19210002);
+        siege.hitStructure(rightLeaf, rightLeaf.fetchHp());
+        assert.equal(require('../src/GameServer/Siege/PlayerSiege').entrance(siege)?.door, 19210002,
+            'breaching only the second leaf opens a route to the ordered tower');
+        const commands = require('../src/GameServer/Siege/PlayerSiege');
+        const leftObjective = commands.resolve(siege, 'door-19210001', 41);
+        assert.equal(leftObjective.label, 'Outer gate · Side 1');
+        assert.equal(leftObjective.done, false, 'the intact leaf remains a valid target');
+        assert.equal(leftObjective.passageOpen, true, 'both leaves report the open passage');
+        const rightObjective = commands.resolve(siege, 'door-19210002', 41);
+        assert.equal(rightObjective.passageOpen, true);
+        assert(leftObjective.passageId > 0 && leftObjective.passageId === rightObjective.passageId);
+        const innerObjective = commands.resolve(siege, 'door-19210005', 41);
+        assert.equal(innerObjective.passageOpen, false);
+        assert.notEqual(innerObjective.passageId, leftObjective.passageId);
+        const goddard = Siege.battlefield(7);
+        assert.equal(commands.resolve(goddard, 'door-24160011', 41).passageId, 0, 'distinct Goddard entrances remain separate');
+
+        const towerTarget = object('tower', 1);
+        const towerPost = commands.resolve(siege, 'tower-1', 41).towerPost;
+        const belowTower = { locX: -18665, locY: 112671, locZ: -2757 };
+        const geodata = coords => [coords.locX, coords.locY, coords.locZ];
+        assert(Geo.findPath(...geodata(belowTower), ...geodata(towerPost), 18000)?.length);
+        const towerMove = p3.actor.moveTo;
+        const npcsInRadius = World.fetchNpcsInRadius;
+        const lineOfSight = Geo.hasLineOfSight;
+        const attackTower = invoke(path.actor).attackExec;
+        let destination;
+        let attackedTower;
+        try {
+            World.fetchNpcsInRadius = () => [];
+            p3.actor.moveTo = ({ to }) => { destination = to; };
+            invoke(path.actor).attackExec = (session, actor, { id }) => { attackedTower = id; };
+            p3.actor.setLocXYZH(belowTower);
+            assault.tick(p3, p3.actor, {}, now);
+            assert.deepEqual(destination, towerPost, 'a manual tower order approaches the fighting platform');
+            assert.equal(attackedTower, undefined);
+            const blockedGuard = {
+                siegeType: 'guard', siegeCastleId: 1, isDead: () => false, fetchId: () => 8000100,
+                state: { fetchCombats: () => false },
+                fetchLocX: () => towerPost.locX + 8, fetchLocY: () => towerPost.locY, fetchLocZ: () => towerPost.locZ,
+                fetchLocH: () => 0, fetchCombatTarget: () => null,
+            };
+            p2.siegeGuardClaim = { id: blockedGuard.fetchId(), until: now + 4000 };
+            World.fetchNpcsInRadius = () => [blockedGuard];
+            Geo.hasLineOfSight = (...coords) => coords[3] !== blockedGuard.fetchLocX() && lineOfSight(...coords);
+            delete p3.siegeDestination;
+            destination = undefined;
+            assault.tick(p3, p3.actor, {}, now);
+            assert.deepEqual(destination, towerPost, 'allies approach the fighting platform while another member clears a blocked guard');
+            assert.equal(attackedTower, undefined, 'moving up to help with clearance does not attack the tower early');
+            World.fetchNpcsInRadius = () => [];
+            destination = undefined;
+            p3.actor.setLocXYZH(towerPost);
+            assault.tick(p3, p3.actor, {}, now);
+            assert.equal(attackedTower, towerTarget.fetchId());
+            p3.actor.setLocXYZH({ ...towerPost, locX: towerPost.locX - 84 });
+            assault.tick(p3, p3.actor, {}, now);
+            assert.equal(destination, undefined, 'movement from the platform towards the tower is preserved');
+        } finally {
+            World.fetchNpcsInRadius = npcsInRadius;
+            Geo.hasLineOfSight = lineOfSight;
+            delete p2.siegeGuardClaim;
+            p3.actor.moveTo = towerMove;
+            invoke(path.actor).attackExec = attackTower;
+        }
+
+        siege.hitStructure(towerTarget, 5000);
+        Siege.tick();
+        assert.deepEqual(read().active.map(order => [order.target, order.groups]), [['camp', ['p2']]]);
+        assert.equal(siege.playerSieges.get(41).sessions.get(p3).run, undefined, 'a completed order returns only its parties to field duty');
+        assert.equal(p3.clanCommandParty, leader.commandParties.get(3));
+        panel(leader, ['siege-tactics', 'open', '1', 'gludio']);
+        assert.match(html(), /^L2SOLO_SIEGE_TACTICS_V1\nstate\t/);
+        assert.match(html(), /member\tp3\t2000213\tbot_siege_p3/);
+        assert.match(html(), /active\t\d+\thold\tcamp\tp2/);
+        const leftLeaf = html().split('\n').find(line => line.startsWith('target\tdoor-19210001\t')).split('\t');
+        assert(Number(leftLeaf[6]) & 32, 'native target advertises that a sibling leaf opened the passage');
+        assert.equal(Number(leftLeaf[6]) >> 6, leftObjective.passageId, 'native targets share the same gate identifier');
+        assert.doesNotMatch(html(), /^draft	/m);
+        const guard = [...siege.guards.values()].find(npc => distance(position(npc), atBridge) < 900);
+        assert(guard, 'the approach has a living guard');
+        let guardCombat;
+        try {
+            World.fetchNpcsInRadius = () => [guard];
+            p3.actor.setLocXYZH(position(guard));
+            assault.tick(p3, p3.actor, { executeCombat(_session, _actor, target) { guardCombat = target; } }, now);
+            assert.equal(guardCombat, guard, 'field duty engages nearby guards without an order or previous aggro');
+            assert.equal(p3.lastDecision.action, 'siege_field_combat');
+            World.fetchNpcsInRadius = () => [];
+            assert.equal(assault.tick(p3, p3.actor, {}, now), true, 'after clearing enemies field duty still owns the action');
+            assert.equal(p3.lastDecision.action, 'siege_field_duty');
+        } finally {
+            World.fetchNpcsInRadius = npcsInRadius;
+        }
+
+        const support = invoke('GameServer/Bot/AI/BotSupportPlanner');
+        const skillExec = invoke(path.actor).skillExec;
+        try {
+            World.fetchNpcsInRadius = () => [guard];
+            leader.actor.setLocXYZH(position(guard));
+            main.actor.setLocXYZH(position(guard));
+            main.actor.setClassId(17);
+            main.actor.skillset.populateSnapshot([{ selfId: 1040, level: 1 }]);
+            main.actor.setMp(2000);
+            main.actor.state.setHits(true);
+            let buff;
+            invoke(path.actor).skillExec = (provider, _actor, cast) => { buff = [provider, cast]; };
+            assert.equal(assault.tick(main, main.actor, {}, now), true);
+            assert.deepEqual(buff, [main, { id: leader.actor.fetchId(), selfId: 1040, ctrl: false }],
+                'a regular Shield buff can interrupt the buffer’s attack while guards are present');
+            assert.equal(main.lastDecision.action, 'raid_rebuff');
+            assert(!main.actor.state.fetchHits());
+        } finally {
+            World.fetchNpcsInRadius = npcsInRadius;
+            invoke(path.actor).skillExec = skillExec;
+            support.cancelSupportCast(main, main.actor);
+            main.actor.skillset.populateSnapshot([]);
+            main.actor.setClassId(57);
+            leader.actor.setLocXYZH(atBridge);
+        }
+
+        const profile = require('../src/GameServer/Siege/BotSiegeProfiles').profileFor(1);
+        const innerLeaf = object('door', 19210006);
+        try {
+            World.fetchNpcsInRadius = () => [];
+            p3.actor.moveTo = ({ to }) => { destination = to; };
+            update('now hold artifact-7250 p3');
+            p3.actor.setLocXYZH(profile.inner.outside);
+            destination = undefined;
+            assault.tick(p3, p3.actor, {}, now);
+            assert.equal(p3.lastDecision.action, 'siege_waiting_for_breach');
+            assert.equal(destination, undefined, 'the party waits at the inner approach while both sides are closed');
+            siege.hitStructure(innerLeaf, innerLeaf.fetchHp());
+            const innerHold = commands.resolve(siege, 'door-19210005', 41);
+            assert(innerHold.holdPoint.locY < innerHold.point.locY, 'hold uses the interior side of the breached passage');
+            const sealTarget = commands.resolve(siege, 'artifact-7250', 41);
+            assert.deepEqual(sealTarget.point, profile.hall, 'hold at the seal uses the grounded hall assembly point');
+            assert.deepEqual(sealTarget.mapPoint, GLUDIO.artifact.position, 'the seal marker stays at the artifact');
+            assert.equal(sealTarget.openPassage.door, 19210006, 'hall orders route through the open sibling');
+            assault.tick(p3, p3.actor, {}, now);
+            assert.deepEqual(destination, sealTarget.openPassage.inside, 'the same order proceeds through the first opening');
+            const hallEntrance = { locX: -18038, locY: 108478, locZ: -2576 };
+            assert(Geo.findPath(...geodata(hallEntrance), ...geodata(sealTarget.point), 18000)?.length,
+                'a bot on the previous blocked approach can reach the hall position');
+            p3.actor.setLocXYZH(hallEntrance);
+            destination = undefined;
+            assault.tick(p3, p3.actor, {}, now);
+            assert.deepEqual(destination, profile.hall, 'hold runs through the live AI to the ground position');
+            update('release p3');
+        } finally {
+            p3.actor.moveTo = towerMove;
+            World.fetchNpcsInRadius = npcsInRadius;
+        }
+
+        const liveRevision = leader.nativeSiegeRevision;
+        update('refresh');
+        assert.equal(leader.nativeSiegeRevision, liveRevision, 'telemetry refresh does not invalidate a simultaneous order');
+        update('now golem door-19210001 p2 2000212');
+        p2.actor.attack.activeCast = { target: p2.actor, skill: p2.actor.skillset.skills.find(skill => skill.fetchSelfId() === 13),
+            landsAt: Date.now() + 95000 };
+        update('refresh');
+        assert.match(html(), /member\tp2\t2000212[^\n]*\tsiege_summon:9\d{4}(?:\n|$)/);
+        update('now hold camp p2');
+        assert(!p2.actor.attack.activeCast, 'reassigning the engineer aborts the cast');
+        assert.doesNotMatch(html(), /siege_summon:/);
+
+        const gate = object('door', 19210001);
+        const route = require('../src/GameServer/Siege/BotSiegeProfiles').profileFor(1).approaches[0];
+        const actor = p3.actor;
+        const generics = invoke(path.actor);
+        const nativeAttack = generics.attackExec;
+        const remoteHit = actor.attack.remoteHit;
+        const equipped = actor.backpack.fetchEquippedWeapon;
+        const nearby = World.fetchNpcsInRadius;
+        const guards = siege.guards;
+        const move = actor.moveTo;
+        let attacked = null;
+        let castOn = null;
+        try {
+            siege.guards = new Map();
+            World.fetchNpcsInRadius = () => [];
+            update('now attack door-19210001 p3');
+            actor.setLocXYZH(route.outside);
+            actor.moveTo = () => assert.fail('a ranged fighter with a clear shot should stay at range');
+            generics.attackExec = (session, source, { id }) => { attacked = id; };
+            actor.attack.remoteHit = (session, target, skill) => { castOn = [target.fetchId(), skill.fetchSelfId()]; };
+            assert(distance(position(actor), position(gate)) > 180);
+
+            actor.setClassId(9);
+            actor.backpack.fetchEquippedWeapon = () => ({ fetchKind: () => 'Weapon.Bow' });
+            assault.tick(p3, actor, {}, now);
+            assert.equal(attacked, gate.fetchId(), 'an archer obeys the explicit gate order with the bow');
+
+            attacked = null;
+            actor.backpack.fetchEquippedWeapon = equipped;
+            actor.setClassId(12);
+            actor.skillset.populateSnapshot([{ selfId: 1177, level: 1 }]);
+            actor.setMp(2000);
+            assault.tick(p3, actor, {}, now);
+            assert.deepEqual(castOn, [gate.fetchId(), 1177], 'a mage uses a ranged damage spell on the ordered gate');
+            assert.equal(attacked, null, 'a mage does not fall back to melee at a gate');
+        } finally {
+            actor.moveTo = move;
+            actor.backpack.fetchEquippedWeapon = equipped;
+            actor.attack.remoteHit = remoteHit;
+            generics.attackExec = nativeAttack;
+            World.fetchNpcsInRadius = nearby;
+            siege.guards = guards;
+        }
+        const east = profile.approaches.find(approach => approach.door === 19210004);
+        const oldWallPosition = { locX: -16248, locY: 111336, locZ: -2784 };
+        const item = p2.actor.backpack.fetchItemFromSelfId;
+        const engineerMove = p2.actor.moveTo;
+        const queueTimer = p2.actor.attack.queueTimer;
+        const { wallGuards } = require('../src/GameServer/Siege/BotSiegeTargets');
+        try {
+            p2.actor.backpack.fetchItemFromSelfId = () => ({ fetchAmount: () => 1000 });
+            p2.actor.moveTo = ({ to }) => { destination = to; };
+            p2.actor.attack.queueTimer = NOOP;
+            p2.actor.setLocXYZH(oldWallPosition);
+            update('now golem door-19210004 p2 2000212');
+            destination = undefined;
+            assault.tick(p2, p2.actor, {}, now);
+            assert.deepEqual(destination, east.golemDeploy, 'the engineer walks back from the wall before casting');
+            assert.equal(p2.actor.attack.activeCast, null);
+            assert(Geo.canWalkStraight(...geodata(east.golemDeploy), ...geodata(east.outside)), 'the golem can reach its firing position from deployment');
+            const postedArchers = wallGuards(siege, east).map(({ guard }) => guard).filter(guard => guard.fetchAtkRadius() > 300);
+            assert(postedArchers.length && postedArchers.every(guard =>
+                distance(position(guard), east.golemDeploy) > guard.fetchAtkRadius() + 100), 'deployment is outside the wall archers’ attack range');
+            p2.actor.setLocXYZH(east.golemDeploy);
+            assault.tick(p2, p2.actor, {}, now);
+            assert.equal(p2.actor.attack.activeCast?.skill.fetchSelfId(), 13, 'the engineer casts at the stand-off position');
+            update('release p2');
+
+            const stuck = { locX: -16579, locY: 112420, locZ: -2856 };
+            const bypass = route.bridgeBypass[0].point;
+            actor.setLocXYZH(stuck);
+            actor.moveTo = ({ to }) => { destination = to; };
+            update('now attack door-19210001 p3');
+            assault.tick(p3, actor, {}, now);
+            assert.deepEqual(destination, bypass, 'a party coming from the east wall first follows the outside bank');
+            assert(Geo.canWalkStraight(...geodata(stuck), ...geodata(bypass)) && Siege.admitMovement(actor, bypass));
+            actor.setLocXYZH(bypass);
+            assault.tick(p3, actor, {}, now);
+            assert.deepEqual(destination, route.bridgeEntry, 'the bypass leads back to the bridge entrance');
+            assert(Geo.canWalkStraight(...geodata(bypass), ...geodata(route.bridgeEntry)));
+
+            const spellRange = actor.skillset.fetchSkill(1177).fetchDistance();
+            const withinSpellRange = (guard, point) => Math.hypot(
+                guard.fetchLocX() - point.locX, guard.fetchLocY() - point.locY) <= spellRange;
+            for (const approach of [route, east]) {
+                siege.guards = guards;
+                const ranger = wallGuards(siege, approach).find(({ guard, points }) =>
+                    points.some(point => withinSpellRange(guard, point)));
+                assert(ranger, 'the approach has a visible battlement defender');
+                siege.guards = new Map([[ranger.guard.siegeKey, ranger.guard]]);
+                update(`now clear door-${approach.door} p3`);
+                commands.tick(siege);
+                assert(read().active.some(order => order.kind === 'clear'), 'clear stays active with only a battlement defender left');
+                if (approach === east) {
+                    actor.setLocXYZH(east.golemDeploy);
+                    destination = undefined;
+                    let firedAt;
+                    const fire = { executeCombat(_session, _actor, target) { firedAt = target; } };
+                    assault.tick(p3, actor, fire, now);
+                    assert(destination && ranger.points.some(point => distance(point, destination) === 0),
+                        'ranged bots move from cover to a firing point with a clear shot above');
+                    assert(!firedAt, 'a ranged bot first reaches its firing point');
+                    actor.setLocXYZH(destination);
+                    assault.tick(p3, actor, fire, now);
+                    assert.equal(firedAt, ranger.guard, 'the clear order actively fires on the battlement defender');
+                }
+                siege.guards.clear();
+                commands.tick(siege);
+                assert(!read().active.some(order => order.kind === 'clear'), 'clear finishes after the approach defenders are gone');
+            }
+        } finally {
+            siege.guards = guards;
+            p2.actor.backpack.fetchItemFromSelfId = item;
+            p2.actor.moveTo = engineerMove;
+            p2.actor.attack.queueTimer = queueTimer;
+            actor.moveTo = move;
+        }
+        const rivalFlag = { position: { locX: -16240, locY: 116360, locZ: -3144 }, hp: 1000 };
+        siege.revise(next => {
+            next.registrations[42] = 'attacker';
+            next.battle.flags[42] = rivalFlag;
+        });
+        siege.spawnFlag(42, rivalFlag);
+        update('refresh');
+        assert.match(html(), /^target\tflag-42\tRival headquarters 42\t-16240\t116360\t-3144\t/m);
+        wing.partyCompanion = true;
+        wing.followPlayerSession = p2;
+        wing.clanCommandParty = leader.commandParties.get(2);
+        wing.clanCommandParty.members.add(wing);
+        World.refreshPartyMemberships([wing]);
+        Siege.tick();
+        const wingMove = wing.actor.moveTo;
+        try {
+            World.fetchNpcsInRadius = () => [];
+            p2.actor.setLocXYZH(ownFlag.position);
+            wing.actor.setLocXYZH(ownFlag.position);
+            let destination;
+            wing.actor.moveTo = ({ to }) => { destination = to; };
+            assert.equal(assault.tick(wing, wing.actor, {}, now), true);
+            assert.equal(wing.lastDecision.action, 'siege_field_duty', 'an enemy flag does not give an unassigned party orders');
+            assert.deepEqual(destination, party.formationTargetFor(wing));
+            assert(distance(destination, position(leader.actor)) < 550 && distance(destination, position(p2.actor)) > 1000,
+                'an additional party member forms up at the human commander while its party leader is farther away');
+        } finally {
+            wing.actor.moveTo = wingMove;
+            World.fetchNpcsInRadius = npcsInRadius;
+        }
+        update('now hold camp p2');
+        update('now attack flag-42 p3');
+        assert.deepEqual(read().active.map(order => order.target), ['camp', 'flag-42']);
+        siege.hitStructure(object('flag', 41), ownFlag.hp);
+        update('refresh');
+        assert.doesNotMatch(html(), /^target\tcamp\t/m, 'the own flag marker disappears as soon as the flag falls');
+        assert.match(html(), /^target\tflag-42\t/m, 'the surviving rival flag stays visible');
+        siege.hitStructure(object('flag', 42), rivalFlag.hp);
+        Siege.tick();
+        update('refresh');
+        assert.doesNotMatch(html(), /^target\tflag-42\t/m, 'the destroyed rival flag is no longer displayed');
+        assert.deepEqual(read().active, [], 'orders at fallen headquarters return their parties to field duty');
+
+        const mainMove = main.actor.moveTo;
+        const journal = invoke('GameServer/Bot/AI/BotEventJournal');
+        const record = journal.record;
+        try {
+            World.fetchNpcsInRadius = () => [];
+            main.actor.setLocXYZH(ownFlag.position);
+            main.plan = 'hunting';
+            main.actor.state.setTowards('move');
+            let move;
+            main.actor.moveTo = coords => { move = coords; };
+            assert.equal(assault.tick(main, main.actor, {}, now), true, 'a former hunting plan cannot resume after the flag falls');
+            assert.equal(main.lastDecision.action, 'siege_field_duty');
+            assert(contains(move.to, GLUDIO.battlefield), 'the main party forms up on the siege field');
+            const outside = { locX: -23242, locY: 114974, locZ: -2778 };
+            assert(!contains(outside, GLUDIO.battlefield));
+            assert(!move.routeGuard([outside, move.to]), 'formation movement rejects a route that leaves the field');
+
+            const command = invoke('GameServer/Bot/AI/ClanCommandParty');
+            journal.record = async () => {};
+            assert(command.handleCommand(leader, '.main regroup'));
+            assert(party.regroupActive(leader), 'regroup is active while the main party is spread out');
+            move = null;
+            assert.equal(assault.tick(main, main.actor, {}, now), true);
+            const regroupSlot = party.formationTargetFor(main);
+            assert.deepEqual(move?.to, regroupSlot, 'regroup still moves the party to its compact slot');
+
+            delete leader.partyRegroupDirective;
+            move = null;
+            main.actor.state.setTowards('move');
+            leader.actor.setLocXYZH(outside);
+            assert.equal(assault.tick(main, main.actor, {}, now), true);
+            assert.equal(move, null, 'a living bot stays on the field when the commander leaves it');
+            assert(!main.actor.state.fetchTowards(), 'an old movement is cancelled');
+            leader.actor.setLocXYZH(atBridge);
+        } finally {
+            World.fetchNpcsInRadius = npcsInRadius;
+            main.actor.moveTo = mainMove;
+            journal.record = record;
+        }
+
+        const movement = require('../src/GameServer/Siege/BotSiegeMovement');
+        const teleport = invoke(path.actor).teleportTo;
+        const recoveryCases = [
+            ['outer bridge', { locX: -18592, locY: 113790, locZ: -2768 }, route.bridgeEntry],
+            ['inner ramp', { locX: -18225, locY: 111168, locZ: -2568 }, profile.inner.outside],
+            ['seal approach', { locX: -18540, locY: 108627, locZ: -2352 }, profile.hall],
+        ];
+        const teleports = [];
+        try {
+            invoke(path.actor).teleportTo = (session, actor, to, options) => {
+                assert(options.immediate);
+                teleports.push([session, to]);
+                actor.setLocXYZH(to);
+                return true;
+            };
+            update('now hold artifact-7250 p3');
+            const orderId = read().active[0].id;
+            for (const [label, blocked, anchor] of recoveryCases) {
+                movement.reset(p3);
+                p3.actor.setLocXYZH(anchor);
+                assert(!movement.grounded(blocked), label);
+                assert(!Siege.admitMovement(p3.actor, blocked), `${label} does not admit a move into the blocked cell`);
+                p3.actor.setLocXYZH(blocked);
+                const previous = teleports.length;
+                assert.equal(assault.tick(p3, p3.actor, {}, now), true);
+                assert.equal(p3.lastDecision.action, 'siege_recovering_position');
+                assert.equal(teleports.length, previous + 1);
+                const landed = position(p3.actor);
+                assert(distance(landed, blocked) <= 128 && movement.grounded(landed), label);
+                assert(Geo.findPath(...geodata(landed), ...geodata(anchor), 18000)?.length, `${label} rejoins its route`);
+                assert.equal(read().active[0].id, orderId, 'recovering does not cancel the current order');
+            }
+
+            movement.reset(main);
+            main.actor.setLocXYZH(route.bridgeEntry);
+            let localMove;
+            main.actor.moveTo = ({ to }) => { localMove = to; };
+            for (let i = 0; i < 3; i++) {
+                main.lastPathfinding = { routeUsable: false, requestedTo: route.defenses[0].muster, at: now };
+                assert.equal(movement.recover(siege, main, main.actor, [leader, main], 18000, now + i * 500), i === 2);
+            }
+            assert(localMove && movement.allowsStep(route.bridgeEntry, localMove),
+                'a walkable fighter tries a nearby approach before teleporting');
+
+            movement.reset(main);
+            main.actor.setLocXYZH(route.outside);
+            leader.actor.setLocXYZH(route.inside);
+            const failure = () => ({ routeUsable: false, requestedTo: profile.seal, at: now });
+            const stamp = i => now + i * 500;
+            const standard = teleports.length;
+            Barriers.setClosed(1, new Set([19210001, 19210002, 19210003, 19210004]));
+            for (let i = 0; i < 3; i++) {
+                main.lastPathfinding = failure();
+                assert(!movement.recover(siege, main, main.actor, [leader, main], 18000, stamp(i)));
+            }
+            assert.equal(teleports.length, standard, 'a recovery cannot bypass the closed outer defenses');
+
+            Barriers.setClosed(1, new Set([19210002, 19210003, 19210004]));
+            main.lastPathfinding = { ...failure(), at: stamp(11) };
+            assert(movement.recover(siege, main, main.actor, [leader, main], 18000, stamp(11)));
+            assert.equal(teleports.length, standard + 1);
+            assert(distance(position(leader.actor), position(main.actor)) <= 128, 'the fallback uses the current party leader');
+            assert(siege.canEnterInterior(main.actor), 'the fallback registers a legal entry through the breach');
+        } finally {
+            main.actor.moveTo = mainMove;
+            invoke(path.actor).teleportTo = teleport;
+            siege.updateBarriers();
+        }
+        leader.characterLeaving = true;
+        Siege.tick();
+        assert.equal(p2.botSiegeParty, undefined, 'the live control session releases when the commander leaves');
+        console.log('Player siege: live orders, field combat, hall routing, wall deployment and clearance, bridge bypass and ranged gate attacks passed');
+    } finally {
+        Siege.stop(World);
+        manager.sessions = oldBots;
+        World.user = oldUsers;
+        now = savedNow;
+        clans.delete(41);
+        for (const session of sessions) session.actor.destructor();
+    }
+}
+
 async function verifySiegePurchase(Director, supplyList) {
     const life = invoke('GameServer/Bot/Population/BotLifeState');
     const funding = invoke('GameServer/Bot/Economy/PurchaseFunding');
@@ -699,7 +1238,7 @@ async function verifyBotAttack(store, clans) {
 
         leader.skillset.populateSnapshot([{ selfId: 13, level: 1 }]);
         const summon = leader.skillset.fetchSkill(13);
-        leader.setLocXYZH(west.outside);
+        leader.setLocXYZH(west.golemDeploy);
         assert.equal(Effects.validateSummonUse(other.actor, other.actor, summon, other), 'Not enough required items.');
         const reserveId = engineer.actor.fetchId();
         const siegeParty = [captainId, reserveId];
@@ -707,7 +1246,7 @@ async function verifyBotAttack(store, clans) {
             Object.assign(next.botAttacks[clan.id], { memberIds: siegeParty, parties: [siegeParty], engineers: siegeParty });
         });
         engineer.botSiegeParty = captain.botSiegeParty = siegeParty;
-        engineer.actor.setLocXYZH(west.outside);
+        engineer.actor.setLocXYZH(west.golemDeploy);
         engineer.actor.skillset.populateSnapshot([{ selfId: 13, level: 1 }]);
         const findItem = engineer.actor.backpack.fetchItemFromSelfId.bind(engineer.actor.backpack);
         engineer.actor.backpack.fetchItemFromSelfId = id => id === 1459 ? { fetchAmount: () => 300 } : findItem(id);
@@ -2153,11 +2692,13 @@ async function main() {
         await verifyBotAttack(store, clans);
         await verifyRivals(store, clans);
         verifyBotProfiles();
+        verifyPlayerOrders(store, clans);
         console.log('Gludio siege lifecycle, native casts, geometry and persistence checks passed');
         console.log('All other C4 castles: independent registration, geometry, guards, capture and restart checks passed');
     } finally {
         Siege.stop(World);
         for (const session of [leader, member, rival, outsider, bot, straggler]) session.actor?.destructor();
+        await invoke('GameServer/Geodata/PathfindingWorkerPool').shutdown();
         ClanService.findById = originalFind;
         await invoke('GameServer/Social/InteractionMemoryRuntime').events.drain();
         await invoke('GameServer/Persistence/CharacterWriteQueue').flushAll();

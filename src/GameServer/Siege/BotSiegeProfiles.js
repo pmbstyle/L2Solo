@@ -11,13 +11,20 @@ const towersOnPath = [outerTower, innerTower];
 const approaches = [
     { door: 19210001, bridgeEntry: point(-18408, 114024, -2768),
         golemDeploy: point(-18408, 114640, -2776),
+        bridgeBypass: [
+            { bounds: [-16585, 103800, -4700, -13200, 113880, -900], point: point(-16200, 113950, -2784) },
+            { bounds: [-22400, 103800, -4700, -19912, 113880, -900], point: point(-20490, 113925, -2776) },
+        ],
         defenses: [{ bounds: [-18500, 113090, -2820, -18200, 113185, -2700], point: point(-18416, 113425, -2768),
             muster: point(-18408, 114224, -2768), rally: point(-18408, 113720, -2768) }],
         outside: point(-18416, 113310, -2768), strike: point(-18416, 113093, -2768),
         firingPoints: [point(-18460, 113724, -2768), point(-18275, 113681, -2768)],
+        counterfire: [point(-18408, 114024, -2768), point(-18460, 113724, -2768), point(-18275, 113681, -2768)],
         inside: point(-18416, 112840, -2768) },
-    { door: 19210003, outside: point(-20210, 111381, -2792), inside: point(-19600, 111381, -2776), golem: true },
-    { door: 19210004, outside: point(-16300, 111382, -2808), inside: point(-16920, 111382, -2760), golem: true }
+    { door: 19210003, outside: point(-20210, 111381, -2792), inside: point(-19600, 111381, -2776), golem: true,
+        golemDeploy: point(-21170, 111381, -2784), counterfire: [point(-20600, 111450, -2776), point(-20500, 111130, -2776)] },
+    { door: 19210004, outside: point(-16300, 111382, -2808), inside: point(-16920, 111382, -2760), golem: true,
+        golemDeploy: point(-15340, 111382, -2824), counterfire: [point(-15980, 111226, -2776), point(-16100, 111620, -2776)] }
 ].map(approach => ({ ...approach, towers: towersOnPath }));
 const gludio = {
     id: GLUDIO.id, town: GLUDIO.town, heading: 49152, approaches, camp: point(-16240, 116360, -3144),

@@ -45,6 +45,7 @@ class CastleSiege {
         this.summons = new Set();
         this.artifacts = new Set();
         this.flagReinforcements = new Map();
+        this.playerSieges = new Map();
         this.state = store.loadCastleSiege(definition.id);
         if (!this.state) this.commit(Rules.firstState(clock(), config));
         else if (this.state.botAttack) this.revise(next => {
@@ -68,6 +69,7 @@ class CastleSiege {
     }
 
     stop() {
+        require('./PlayerSiege').stop(this);
         this.clearBattleObjects();
         for (const npc of this.objects) this.discard(npc);
         Barriers.setClosed(this.definition.id, new Set());
@@ -164,8 +166,10 @@ class CastleSiege {
 
     admitsCharacter(actor) {
         if (isPlayer(actor)) return true;
-        const attack = this.state.botAttacks?.[clanIdOf(actor)];
-        return isBot(actor) && Boolean(attack?.memberIds.includes(actor.fetchId()));
+        if (!isBot(actor)) return false;
+        const clanId = clanIdOf(actor);
+        return Boolean(this.state.botAttacks?.[clanId]?.memberIds.includes(actor.fetchId())
+            || this.playerSieges.get(clanId)?.sessions.has(actor.session));
     }
 
     setBotApproach(clanId, door, useGolem) {
@@ -219,10 +223,10 @@ class CastleSiege {
     }
 
     engageBotHeadquarters() {
-        if (!Object.keys(this.state.botAttacks || {}).length) return;
+        if (!this.playerSieges.size && !Object.keys(this.state.botAttacks || {}).length) return;
         const Aggro = invoke('GameServer/Npc/NpcAggro');
         for (const flag of this.objects) {
-            if (flag.siegeType !== 'flag' || !this.state.botAttacks[flag.siegeKey]) continue;
+            if (flag.siegeType !== 'flag' || !(this.state.botAttacks?.[flag.siegeKey] || this.playerSieges.has(flag.siegeKey))) continue;
             const { locX, locY } = position(flag);
             for (const guard of this.world.fetchNpcsInRadius(locX, locY, 1000)) {
                 if (guard.siegeType === 'guard' && guard.siegeCastleId === this.definition.id

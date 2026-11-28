@@ -160,7 +160,7 @@ function crowded(loc) {
     return invoke('GameServer/World/World').actorSessionsNear(loc, BODY_GAP).length > 0;
 }
 
-function recoverSiegeLocation(source) {
+function recoverSiegeLocation(source, { accept = () => true } = {}) {
     if (!finiteLocation(source)) return null;
     const locX = Number(source.locX), locY = Number(source.locY), locZ = Number(source.locZ);
     const anchor = floor(source, PLACE_ABOVE, CELL_STEP);
@@ -174,6 +174,7 @@ function recoverSiegeLocation(source) {
             // An anchor at the edge of an obstacle may allow an exit in only one
             // direction. Avoid relocating to the far side of the obstacle.
             if (anchor && !Geo.canWalkStraight(anchor.locX, anchor.locY, anchor.locZ, loc.locX, loc.locY, loc.locZ)) continue;
+            if (!accept(loc)) continue;
             return { loc, spot: SpotService.findCurrentSpot(loc) || null };
         }
     }

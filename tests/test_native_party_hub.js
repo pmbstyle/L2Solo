@@ -113,8 +113,12 @@ async function main() {
     patch(Manager, 'getBotStatus', () => ({ intent: 'idle' }));
     patch(Manager, 'botSay', () => {});
     patch(Manager, 'findSessionById', () => null);
-    patch(invoke('GameServer/Bot/AI/BotRoles'), 'inferRole', () => 'dps');
-    patch(invoke('GameServer/Bot/AI/BotRoles'), 'presentation', () => ({ classId: 2, role: 'dps', className: 'Gladiator' }));
+    const roles = invoke('GameServer/Bot/AI/BotRoles');
+    patch(roles, 'inferRole', () => 'dps');
+    patch(roles, 'presentation', subject => {
+        const classId = roles.classIdOf(subject);
+        return { classId, role: 'dps', className: classId === 2 ? 'Gladiator' : null };
+    });
     patch(Clans, 'findById', id => id === 77 ? clan : null);
     patch(invoke('GameServer/Bot/BotAI'), 'wakeup', () => {});
     patch(invoke('GameServer/Bot/AI/BotPvpTactics'), 'stop', () => {});
@@ -152,7 +156,9 @@ async function main() {
     for (let n = 1; n <= 11; n++) group(n);
     await send('refresh'); s = snapshot(); assert.equal(s.state[4], '1'); assert.equal(s.groups.length, 8); assert.equal(s.state[12], '2');
     await send('groups', 1); s = snapshot(); assert.equal(s.groups[0][1], 'main'); assert.equal(s.groups[1][1], 'p8'); fixtures.push(payload());
-    await send('scope', 'p8'); await send('order', 'move', 'hold'); assert.equal(session.commandParties.get(8).movement, 'hold');
+    await send('scope', 'p8');
+    assert.deepEqual(snapshot().rows[0].slice(4, 6), ['2', 'Gladiator'], 'additional party sends the live actor class for its icon');
+    await send('order', 'move', 'hold'); assert.equal(session.commandParties.get(8).movement, 'hold');
     await send('scope', 'all'); await send('order', 'move', 'hold');
     assert([...session.commandParties.values()].every(g => g.movement === 'hold')); assert(members.every(m => m.botStay));
     fixtures.push(payload());

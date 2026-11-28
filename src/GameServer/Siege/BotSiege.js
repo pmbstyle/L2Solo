@@ -38,6 +38,7 @@ class BotSiege {
 
     detach(session) {
         if (session.botSiegeCastleId !== this.siege.definition.id) return;
+        require('./BotSiegeMovement').reset(session);
         delete session.botSiegeParty;
         delete session.botSiegeCastleId;
         delete session.siegeDestination;

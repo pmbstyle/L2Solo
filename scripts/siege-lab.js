@@ -63,7 +63,7 @@ function labRunning(state) {
     return snapshot?.instance === state.instance && age >= 0 && age <= 15000;
 }
 
-async function seed(run, castle, rival, { weakerRival = false } = {}) {
+async function seed(run, castle, rival, { weakerRival = false, weakRival = false, playerLed = false } = {}) {
     process.env.L2NODE_CONFIG_FILE = path.join(run, 'world.ini');
     delete process.env.L2NODE_SHARED_CONFIG_FILE;
     require('../src/Global');
@@ -85,16 +85,23 @@ async function seed(run, castle, rival, { weakerRival = false } = {}) {
     const profile = profileFor(castle.id);
     if (!profile) throw Error(`No autonomous siege route for ${castle.name}`);
     db.init();
-    async function seedClan(suffix, prefix, weaponEnchant) {
-        const level = 74;
+    async function seedClan(suffix, prefix, { weaponEnchant, commander = false, weak = false }) {
+        const level = weak ? 62 : 74;
+        const armorEnchant = weak ? 0 : 3;
         const lineup = squads.flatMap(squad => squad.lineup);
-        const ranged = new Map([[9, 289], [12, 212], [40, 212]]);
+        const bow = weak ? 285 : 289;
+        const staff = weak ? 192 : 212;
+        const sword = weak ? 72 : 2500;
         const caster = new Set([12, 16, 17, 30, 40, 43]);
-        const weapons = new Map([[34, 5706], [2, 5706], [46, 270], [57, 164]]);
+        const weapons = weak ? new Map([[34, 2582], [2, 2582], [46, 265], [57, 160]])
+            : new Map([[34, 5706], [2, 5706], [46, 270], [57, 164]]);
+        const jewelry = weak ? [[853, 1], [853, 2], [916, 3], [884, 4], [884, 5]]
+            : [[862, 1], [862, 2], [924, 3], [893, 4], [893, 5]];
         const members = [];
         for (const [index, [baseName, classId]] of lineup.entries()) {
-            const name = `${prefix}${baseName}`;
-            const accountName = `bot_siege${suffix}${index + 1}`;
+            const human = commander && index === 0;
+            const name = human ? 'SiegeCommander' : `${prefix}${baseName}`;
+            const accountName = human ? observerAccount : `bot_siege${suffix}${index + 1}`;
             const startX = profile.camp.locX + (index % 6 - 2.5) * 45;
             const startY = profile.camp.locY + Math.floor(index / 6) * 50;
             let loc;
@@ -105,7 +112,7 @@ async function seed(run, castle, rival, { weakerRival = false } = {}) {
                 if (loc) break;
             }
             if (!loc) throw Error(`No safe spawn near ${castle.name} camp for ${name}`);
-            await db.createAccount(accountName, randomBytes(12).toString('hex'));
+            if (!human) await db.createAccount(accountName, randomBytes(12).toString('hex'));
             const { insertId: characterId } = await db.createCharacter(accountName, { name, classId,
                 race: data.classTemplates.find(row => row.classId === classId).template.race,
                 maxHp: 5000, maxMp: 3000, sex: 0, face: 0, hair: 0, hairColor: 0, ...loc });
@@ -117,15 +124,17 @@ async function seed(run, castle, rival, { weakerRival = false } = {}) {
             const exp = data.experience[level - 1];
             await db.updateCharacterProgress(characterId, { level, exp, sp: 1000000, hp: 5000, maxHp: 5000, mp: 3000, maxMp: 3000 });
             const robe = caster.has(classId);
-            const weapon = ranged.get(classId) || (robe ? 212 : weapons.get(classId) || 2500);
+            const weapon = classId === 9 ? bow : robe ? staff : weapons.get(classId) || sword;
             const chest = robe ? 2407 : classId === 9 ? 2395 : 2382;
             const gloves = robe ? 2472 : ARMOR_SETS.find(set => set.chest === chest).gloves;
-            const armor = [chest, 512, gloves, 563];
-            for (const [id, slot] of [[weapon, null], ...armor.map(id => [id, null]), [862, 1], [862, 2], [924, 3], [893, 4], [893, 5]]) {
+            const armor = weak ? (robe ? [439, 471, 517, 2454, 2430]
+                : classId === 9 ? [398, 418, 517, 2455, 2431] : [60, 517, 2453, 64])
+                : [chest, 512, gloves, 563];
+            for (const [id, slot] of [[weapon, null], ...armor.map(id => [id, null]), ...jewelry]) {
                 const item = templates.get(id);
                 if (!item) throw Error(`Missing fixture item ${id}`);
                 await db.setItem(characterId, { selfId: id, name: item.template.name, slot: slot ?? item.etc.slot, equipped: true,
-                    enchant: id === weapon ? weaponEnchant : 3 });
+                    enchant: id === weapon ? weaponEnchant : armorEnchant });
             }
             const adena = 8000000;
             await db.setItem(characterId, { selfId: 57, name: 'Adena', amount: adena });
@@ -137,11 +146,10 @@ async function seed(run, castle, rival, { weakerRival = false } = {}) {
         const leaderId = members[0].characterId;
         const { insertId: clanId } = await db.createClan({ name: `${castle.name}${suffix || 'Vanguard'}`, leaderId });
         await db.updateClanLevel(clanId, 4);
-        await db.execute(["INSERT INTO clan_simulation_clans(clanId,mode,createdAt,updatedAt) VALUES (?,'autonomous',?,?)",
+        if (!commander) await db.execute(["INSERT INTO clan_simulation_clans(clanId,mode,createdAt,updatedAt) VALUES (?,'autonomous',?,?)",
             [clanId, Date.now(), Date.now()]]);
-        const byName = new Map(members.map(member => [member.name, member]));
         const engineers = members.filter(member => siegeSkill(member)).map(member => member.characterId);
-        const groups = squads.map(({ lineup: names }) => names.map(([name]) => byName.get(`${prefix}${name}`)));
+        const groups = squads.map((_, i) => members.slice(i * 9, (i + 1) * 9));
         const parties = groups.map(group => group.map(member => member.characterId));
         if (groups.some(group => group.length !== 9 || !group.some(roles.isHealer) || !group.some(roles.canBuff)
             || (group.some(roles.isRanged) && !group.some(member => combat.skillsFor(member).some(skill => skill.selfId === 1013))))
@@ -156,19 +164,26 @@ async function seed(run, castle, rival, { weakerRival = false } = {}) {
             }
             member.inventory = life.inventorySummaryFromItems(await db.fetchItems(member.characterId));
             member.stats.clanId = clanId;
-            if (supplyList(member, leaderId, engineers).length || !await life.upsertState(member, 'siege_lab_seed')) {
+            if (supplyList(member, leaderId, engineers).length
+                || (member.accountName !== observerAccount && !await life.upsertState(member, 'siege_lab_seed'))) {
                 throw Error(`Could not prepare ${member.name}`);
             }
         }
+        if (commander) {
+            const reference = member => ({ id: member.characterId, name: member.name });
+            await db.savePartyPreset(leaderId, { version: 1, main: groups[0].slice(1).map(reference),
+                additional: groups.slice(1).map(members => ({ leaderId: members[0].characterId, members: members.map(reference) })) });
+        }
         const plan = { partyRoles: squads.map(squad => squad.role) };
         if (castle.name === 'Gludio') Object.assign(plan, { door: profile.approaches[0].door, useGolem: true });
-        return { clanId, weaponEnchant, members: members.map(({ characterId, name, classId }) => ({ characterId, name, classId })),
+        return { clanId, playerLed: commander, level, weaponEnchant, armorEnchant,
+            members: members.map(({ characterId, name, classId }) => ({ characterId, name, classId })),
             parties, engineers, reserve: parties.at(-1), plan };
     }
     try {
-        const vanguard = await seedClan('', '', 5);
-        const rivals = rival ? [await seedClan('Rivals', 'R', weakerRival ? 3 : 5)] : [];
         await db.createAccount(observerAccount, observerPassword);
+        const vanguard = await seedClan('', '', { weaponEnchant: 5, commander: playerLed });
+        const rivals = rival ? [await seedClan('Rivals', 'R', { weaponEnchant: weakRival ? 0 : weakerRival ? 3 : 5, weak: weakRival })] : [];
         const locX = profile.camp.locX + 480, locY = profile.camp.locY + 300;
         await db.createCharacter(observerAccount, { name: 'SiegeWitness', classId: 0, race: 0,
             maxHp: 100, maxMp: 50, sex: 0, face: 0, hair: 0, hairColor: 0, locX, locY, locZ: geo.getHeight(locX, locY, profile.camp.locZ) });
@@ -184,7 +199,9 @@ async function start() {
     const { CASTLES } = require('../src/GameServer/Siege/Rules');
     const args = process.argv.slice(3);
     const weakerRival = args.includes('--weaker-rival');
-    const selection = (args.find(arg => !['--rival', '--weaker-rival'].includes(arg)) || 'gludio').toLowerCase();
+    const weakRival = args.includes('--weak-rival');
+    const playerLed = args.includes('--player-led');
+    const selection = (args.find(arg => !['--rival', '--weaker-rival', '--weak-rival', '--player-led'].includes(arg)) || 'gludio').toLowerCase();
     const castle = CASTLES.find(entry => entry.name.toLowerCase() === selection);
     if (!castle) throw Error(`Unknown castle ${selection}`);
     await Promise.all(Object.values(ports).map(available));
@@ -224,7 +241,7 @@ botSieges = true
 firstStartAt = ${new Date(Date.now() + 7 * 86400000).toISOString()}
 registrationLeadMinutes = 0
 `);
-    const roster = await seed(run, castle, weakerRival || args.includes('--rival'), { weakerRival });
+    const roster = await seed(run, castle, weakRival || weakerRival || args.includes('--rival'), { weakerRival, weakRival, playerLed });
     fs.writeFileSync(path.join(run, 'roster.json'), JSON.stringify(roster, null, 2));
     return launch(run, castle);
 }
@@ -263,7 +280,7 @@ async function launch(run, castle) {
 }
 
 async function main() {
-    const usage = 'Usage: node scripts/siege-lab.js start [castle] [--rival|--weaker-rival]|resume|status|arm [minutes]|stop';
+    const usage = 'Usage: node scripts/siege-lab.js start [castle] [--player-led] [--rival|--weaker-rival|--weak-rival]|resume|status|arm [minutes]|stop';
     if (!['start', 'resume', 'status', 'arm', 'stop'].includes(operation)) throw Error(usage);
     process.chdir(root);
     fs.mkdirSync(directory, { recursive: true });

@@ -13,9 +13,30 @@ const claimLifetimeMs = 4000;
 const guardAttackers = 2;
 const flagDefenseRange = 1050;
 const supportRoles = new Set(['mage', 'buffer', 'healer']);
+const wallPosts = new WeakMap();
 const online = actor => actor?.fetchIsOnline();
 const alive = actor => online(actor) && !actor.state.fetchDead();
 const sees = (from, to) => Geo.hasLineOfSight(from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ);
+
+function wallGuards(siege, route) {
+    const posts = route?.counterfire;
+    if (!posts?.length) return [];
+    let slots = wallPosts.get(posts);
+    if (!slots) {
+        slots = new Map();
+        for (const [key, , locX, locY, locZ] of siege.definition.guards) {
+            const origin = { locX, locY, locZ };
+            const visible = posts.filter(post => locZ - post.locZ >= 160
+                && Math.hypot(locX - post.locX, locY - post.locY) <= 850 && sees(post, origin));
+            if (visible.length) slots.set(key, visible);
+        }
+        wallPosts.set(posts, slots);
+    }
+    return [...slots].flatMap(([key, points]) => {
+        const guard = siege.guards.get(key);
+        return guard && !guard.isDead() ? [{ guard, points }] : [];
+    });
+}
 
 function threatensAssault(guard, attack, protectedActors, at) {
     const victim = guard.state.fetchCombats() ? guard.fetchCombatTarget() : null;
@@ -202,5 +223,5 @@ function updateFlagReinforcements(siege, attack, at) {
     else orders.delete(attack.clanId);
 }
 
-module.exports = { threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival,
+module.exports = { threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, wallGuards,
     flagAssaultObjective, flagRaidOrder, updateFlagReinforcements };
