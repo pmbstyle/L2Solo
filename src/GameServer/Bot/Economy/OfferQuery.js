@@ -12,6 +12,8 @@ const PartyAdmission = require('../Population/PartyAdmission');
 const GearMarks = require('../AI/GearMarks');
 // lazy: BoardClaims loads the population config, which a planning worker reads later.
 let Claims = null;
+const claims = () => (Claims ||= require('./BoardClaims'));
+const ADMITS_META = Symbol('offerQueryAdmits');
 
 // Whether a bot may buy from a source at all: an NPC shop only for an item the
 // production rule leaves to NPCs, a configured city merchant only for its shots
@@ -25,7 +27,15 @@ function sourceAllowed(offer, fixed = offer.sourceType === 'configured_store' ||
 // The units of a sell line a buyer may take: a board line's count less what other
 // bots' trips claim (BoardClaims.unclaimed), another source's count.
 function takeableUnits(line, buyer) {
-    return line.recordId ? (Claims ||= require('./BoardClaims')).unclaimed(line, buyer?.characterId) : Number(line.count);
+    return line.recordId ? claims().unclaimed(line, buyer?.characterId) : Number(line.count);
+}
+function staticAdmits(line, buyer, excludeEnchant = false) {
+    if (!line || (excludeEnchant && Number(line.enchant || 0))) return false;
+    return sourceAllowed(line, undefined, buyer) && !GearMarks.refused(buyer?.stats, line);
+}
+function liveAdmits(line, buyer, session = null) {
+    if (line.recordId && !(takeableUnits(line, buyer) > 0)) return false;
+    return PartyAdmission.personalOfferAllowed(line, buyer, undefined, session);
 }
 // May `buyer` (a bot's plain state; null for none) buy this sell line or offer:
 // the one admission of the build's offer reader (WishPurchaseEvidence) and of
@@ -38,9 +48,15 @@ function takeableUnits(line, buyer) {
 // a compatible meeting town, a seller that can pay its way there; the other
 // side's state from the thread's trade lookups). session: a main buyer's live session.
 function admits(line, buyer, session = null) {
-    if (!line || !sourceAllowed(line, undefined, buyer) || GearMarks.refused(buyer?.stats, line)) return false;
-    if (line.recordId && !(takeableUnits(line, buyer) > 0)) return false;
-    return PartyAdmission.personalOfferAllowed(line, buyer, undefined, session);
+    return staticAdmits(line, buyer, false) && liveAdmits(line, buyer, session);
+}
+// Reusable admission predicate for a fixed buyer, tagged so townTable/cheapestIn
+// only re-check live lines (conditional offers and claimed lines) instead of
+// re-evaluating static rules on every backed line on every batch query.
+function admitsFor(buyer, { excludeEnchant = false } = {}) {
+    const fn = line => staticAdmits(line, buyer, excludeEnchant) && liveAdmits(line, buyer, null);
+    fn[ADMITS_META] = { buyer, excludeEnchant };
+    return fn;
 }
 
 // options: towns (a list; null: every town), excludeOwner (the buyer's own
@@ -92,27 +108,35 @@ function unclaimedCount(line, claimed) {
     return Math.max(0, Number(line.count) - (claimed?.get(`${line.recordId}:${line.lineId}`) || 0));
 }
 function fill(lines, amount, { npcPrice = 0, money = Infinity, maxPrice = Infinity, excludeOwner = 0,
-    accept = null, acceptFill = null, claimed = null, countOf = lineCount } = {}) {
-    const available = countOf;
-    countOf = line => Math.max(0, available(line) - (claimed?.get(`${line.recordId}:${line.lineId}`) || 0));
+    accept = null, acceptFill = null, claimed = null, countOf = lineCount, admitted = null } = {}) {
+    const ownerExcluded = Number(excludeOwner) || 0;
     let left = Math.max(0, Math.floor(Number(amount) || 0));
     let budget = Math.max(0, Number(money));
     const taken = [];
     let cost = 0;
-    for (const line of lines || []) {
-        if (left <= 0) break;
-        const price = Number(line.price);
-        if (accept && !accept(line)) continue;
-        if (!takeable(line, { npcPrice, maxPrice, excludeOwner, countOf })) continue;
-        const count = Math.min(left, countOf(line), Math.floor(budget / price));
-        if (count <= 0) break;
-        // Some admission evidence covers this exact fill, not the whole
-        // quoted stack or a different remainder after earlier lines.
-        if (acceptFill && !acceptFill(line, count)) continue;
-        taken.push({ line, count, price });
-        left -= count;
-        budget -= count * price;
-        cost += count * price;
+    if (lines && lines.length && left > 0) {
+        for (let i = 0; i < lines.length; i++) {
+            if (left <= 0) break;
+            const line = lines[i];
+            if (admitted) {
+                if (!admitted[i]) continue;
+            } else if (accept && !accept(line)) continue;
+            const price = Number(line.price);
+            if (!(price > 0) || price > maxPrice || (npcPrice > 0 && price > npcPrice)) continue;
+            if (ownerExcluded && Number(line.ownerId ?? line.sourceId) === ownerExcluded) continue;
+            const rawAvail = countOf(line);
+            const avail = claimed ? Math.max(0, rawAvail - (claimed.get(`${line.recordId}:${line.lineId}`) || 0)) : rawAvail;
+            if (!(avail > 0)) continue;
+            const count = Math.min(left, avail, Math.floor(budget / price));
+            if (count <= 0) break;
+            // Some admission evidence covers this exact fill, not the whole
+            // quoted stack or a different remainder after earlier lines.
+            if (acceptFill && !acceptFill(line, count)) continue;
+            taken.push({ line, count, price });
+            left -= count;
+            budget -= count * price;
+            cost += count * price;
+        }
     }
     const npc = npcPrice > 0 && npcPrice <= maxPrice ? Math.max(0, Math.min(left, Math.floor(budget / npcPrice))) : 0;
     cost += npc * npcPrice;
@@ -129,6 +153,13 @@ function quoteTowns(view, options) {
     const reserve = options.requireRepeatable && view.npcPrice.size > 0;
     const towns = options.towns || (reserve ? view.npcPrice.keys() : [...view.listed, ...view.npcPrice.keys()]);
     return reserve ? new Set([...towns].filter(town => view.npcPrice.has(town))) : new Set(towns);
+}
+
+function validTownList(towns) {
+    if (!towns) return null;
+    const out = [];
+    for (const town of towns) if (town && !out.includes(town)) out.push(town);
+    return out;
 }
 
 // The town where a buyer gets `amount` units of an item for the least, its
@@ -168,28 +199,61 @@ function boardView(index, selfId, options, amount = 0) {
         const price = Number(offer.price);
         if (offer.town && price > 0 && (!npcPrice.has(offer.town) || price < npcPrice.get(offer.town))) npcPrice.set(offer.town, price);
     }
-    const inspected = options.quoteDepth > 0 ? new Map() : null;
-    const board = inspected ? index ? index.list(selfId, SELL) : [] : null;
+    const validTowns = validTownList(options.towns);
+    const quoteDepth = Number(options.quoteDepth) || 0;
+    const inspected = quoteDepth > 0 ? new Map() : null;
+    if (validTowns && validTowns.length === 0) {
+        return { npcPrice, inspected, board: inspected ? [] : null, read: 0, listed: [] };
+    }
+    const board = inspected ? (index ? index.list(selfId, SELL) : []) : null;
     // Only a town the query names counts, and an NPC shop there never runs out:
     // it already answers the amount.
     const maxPrice = options.maxPrice ?? Infinity;
-    const named = town => town && (!options.towns || options.towns.includes(town))
-        && (!options.cost || Number.isFinite(Number(options.cost(town))));
-    let met = !amount || [...npcPrice].some(([town, price]) => named(town) && price <= maxPrice), read = 0;
+    const onlyTown = validTowns?.length === 1 ? validTowns[0] : null;
+    const townSet = validTowns?.length > 1 ? new Set(validTowns) : null;
+    const tripCache = options.cost ? new Map() : null;
+    const named = (town) => {
+        if (!town) return false;
+        if (onlyTown !== null) { if (town !== onlyTown) return false; }
+        else if (townSet && !townSet.has(town)) return false;
+        if (!tripCache) return true;
+        let ok = tripCache.get(town);
+        if (ok === undefined) tripCache.set(town, ok = Number.isFinite(Number(options.cost(town))));
+        return ok;
+    };
+    let met = !amount;
+    if (!met) {
+        for (const [town, price] of npcPrice) {
+            if (price <= maxPrice && named(town)) { met = true; break; }
+        }
+    }
+    let read = 0;
     const held = new Map();
-    if (inspected) for (const line of board) {
-        if (read >= options.quoteDepth && (met || Number(line.price) > maxPrice)) break;
+    const baseCountOf = options.countOf || lineCount;
+    const claimed = options.claimed || null;
+    const ownerExcluded = Number(options.excludeOwner) || 0;
+    const accept = options.accept || null;
+    const acceptFill = options.acceptFill || null;
+    if (inspected) for (let i = 0; i < board.length; i++) {
+        const line = board[i];
+        const price = Number(line.price);
+        if (read >= quoteDepth && (met || price > maxPrice)) break;
         read++;
-        if (!inspected.has(line.town)) inspected.set(line.town, []);
-        inspected.get(line.town).push(line);
-        const countOf = line => Math.max(0, (options.countOf || lineCount)(line)
-            - (options.claimed?.get(`${line.recordId}:${line.lineId}`) || 0));
-        if (met || !named(line.town) || !takeable(line, { maxPrice, excludeOwner: options.excludeOwner, countOf })
-            || options.accept && !options.accept(line)) continue;
-        const before = held.get(line.town) || 0;
-        if (options.acceptFill && !options.acceptFill(line, Math.min(countOf(line), amount - before))) continue;
-        const units = before + countOf(line);
-        held.set(line.town, units);
+        const town = line.town;
+        if (!named(town)) continue;
+        let townLines = inspected.get(town);
+        if (!townLines) inspected.set(town, townLines = []);
+        townLines.push(line);
+        if (met || !(price > 0) || price > maxPrice) continue;
+        if (ownerExcluded && Number(line.ownerId ?? line.sourceId) === ownerExcluded) continue;
+        const rawAvail = baseCountOf(line);
+        const avail = claimed ? Math.max(0, rawAvail - (claimed.get(`${line.recordId}:${line.lineId}`) || 0)) : rawAvail;
+        if (!(avail > 0)) continue;
+        if (accept && !accept(line)) continue;
+        const before = held.get(town) || 0;
+        if (acceptFill && !acceptFill(line, Math.min(avail, amount - before))) continue;
+        const units = before + avail;
+        held.set(town, units);
         met = units >= amount;
     }
     return { npcPrice, inspected, board, read, listed: inspected ? inspected.keys() : index ? index.towns(selfId, SELL) : [] };
@@ -197,11 +261,12 @@ function boardView(index, selfId, options, amount = 0) {
 
 // One town's fill for `amount` against the best so far: a whole fill first,
 // then the least landed price a unit, then the town name.
-function betterOffer(best, options, amount, town, trip, price, lines) {
+function betterOffer(best, options, amount, town, trip, price, lines, admitted = null) {
     const money = options.moneyForTown ? options.moneyForTown(town, price, lines) : options.money ?? Infinity;
     const filled = fill(lines, amount, {
         npcPrice: price, money, maxPrice: options.maxPrice ?? Infinity,
-        excludeOwner: options.excludeOwner, accept: options.accept, acceptFill: options.acceptFill, countOf: options.countOf, claimed: options.claimed
+        excludeOwner: options.excludeOwner, accept: admitted ? null : options.accept,
+        acceptFill: options.acceptFill, countOf: options.countOf, claimed: options.claimed, admitted
     });
     if (!filled.units) return best;
     const landed = filled.cost + trip;
@@ -220,14 +285,230 @@ function topPrice(plan) {
     return top;
 }
 
+function addSingleTownLine(st, line, options, admitsMeta) {
+    const idx = st.lines.length;
+    st.lines.push(line);
+    if (!options.accept || st.admitted === null) return;
+    if (admitsMeta) {
+        const sOk = staticAdmits(line, admitsMeta.buyer, admitsMeta.excludeEnchant);
+        st.staticOk.push(sOk);
+        if (!sOk) {
+            st.admitted.push(false);
+            return;
+        }
+        const conditional = !!(line.conditional || line.custodyPolicy === 1);
+        if (conditional) st.conditionalIdx.push(idx);
+        const c = claims();
+        const claimed = line.recordId ? c.claimedLine(line) : false;
+        let avail = Number(line.count);
+        if (claimed) {
+            avail = c.unclaimed(line, admitsMeta.buyer?.characterId);
+            st.claimedIdx.push(idx);
+            st.claimedCounts.push(avail);
+        }
+        const ok = avail > 0 && (!conditional || PartyAdmission.personalOfferAllowed(line, admitsMeta.buyer, undefined, null));
+        st.admitted.push(ok);
+    } else {
+        st.admitted.push(!!options.accept(line));
+    }
+}
+
+function syncSingleTownAdmission(table, memo) {
+    const st = table.singleTown;
+    const options = table.options;
+    const admitsMeta = table.admitsMeta;
+    const accept = options.accept;
+    if (!accept) return;
+    const lines = st.lines;
+    if (st.admitted === null) {
+        const len = lines.length;
+        st.admitted = new Array(len);
+        if (admitsMeta) {
+            st.staticOk = new Array(len);
+            const c = claims();
+            st.claimsVersion = c.version();
+            const hasRows = c.hasRows();
+            st.conditionalIdx.length = 0;
+            st.claimedIdx.length = 0;
+            st.claimedCounts.length = 0;
+            for (let i = 0; i < len; i++) {
+                const line = lines[i];
+                const sOk = staticAdmits(line, admitsMeta.buyer, admitsMeta.excludeEnchant);
+                st.staticOk[i] = sOk;
+                if (!sOk) { st.admitted[i] = false; continue; }
+                const conditional = !!(line.conditional || line.custodyPolicy === 1);
+                if (conditional) st.conditionalIdx.push(i);
+                let avail = Number(line.count);
+                if (hasRows && line.recordId && c.claimedLine(line)) {
+                    avail = c.unclaimed(line, admitsMeta.buyer?.characterId);
+                    st.claimedIdx.push(i);
+                    st.claimedCounts.push(avail);
+                }
+                st.admitted[i] = avail > 0 && (!conditional || PartyAdmission.personalOfferAllowed(line, admitsMeta.buyer, undefined, null));
+            }
+            st.hadClaims = st.claimedIdx.length > 0;
+        } else {
+            for (let i = 0; i < len; i++) st.admitted[i] = !!accept(lines[i]);
+        }
+        return;
+    }
+    let changed = false;
+    if (admitsMeta) {
+        const c = claims();
+        const ver = c.version();
+        const hasRows = c.hasRows();
+        if (ver !== st.claimsVersion) {
+            st.claimsVersion = ver;
+            const prevHadClaims = st.hadClaims;
+            st.claimedIdx.length = 0;
+            st.claimedCounts.length = 0;
+            if (hasRows || prevHadClaims) {
+                for (let i = 0; i < lines.length; i++) {
+                    if (!st.staticOk[i]) continue;
+                    const line = lines[i];
+                    let avail = Number(line.count);
+                    if (hasRows && line.recordId && c.claimedLine(line)) {
+                        avail = c.unclaimed(line, admitsMeta.buyer?.characterId);
+                        st.claimedIdx.push(i);
+                        st.claimedCounts.push(avail);
+                    }
+                    const conditional = !!(line.conditional || line.custodyPolicy === 1);
+                    st.admitted[i] = avail > 0 && (!conditional || PartyAdmission.personalOfferAllowed(line, admitsMeta.buyer, undefined, null));
+                }
+                changed = true;
+            }
+            st.hadClaims = st.claimedIdx.length > 0;
+        } else if (st.claimedIdx.length > 0) {
+            for (let k = 0; k < st.claimedIdx.length; k++) {
+                const idx = st.claimedIdx[k];
+                const line = lines[idx];
+                const avail = c.unclaimed(line, admitsMeta.buyer?.characterId);
+                if (avail !== st.claimedCounts[k]) {
+                    st.claimedCounts[k] = avail;
+                    const conditional = !!(line.conditional || line.custodyPolicy === 1);
+                    st.admitted[idx] = avail > 0 && (!conditional || PartyAdmission.personalOfferAllowed(line, admitsMeta.buyer, undefined, null));
+                    changed = true;
+                }
+            }
+        }
+        for (let k = 0; k < st.conditionalIdx.length; k++) {
+            const idx = st.conditionalIdx[k];
+            const line = lines[idx];
+            const ok = liveAdmits(line, admitsMeta.buyer, null);
+            if (ok !== st.admitted[idx]) {
+                st.admitted[idx] = ok;
+                changed = true;
+            }
+        }
+    } else {
+        for (let i = 0; i < lines.length; i++) {
+            const ok = !!accept(lines[i]);
+            if (ok !== st.admitted[i]) {
+                st.admitted[i] = ok;
+                changed = true;
+            }
+        }
+    }
+    if (changed) {
+        memo.clear();
+        st.heldDirty = true;
+    }
+}
+
+function recomputeSingleTownHeld(table) {
+    const st = table.singleTown;
+    const countOf = table.options.countOf || lineCount;
+    const lines = st.lines;
+    const admitted = st.admitted;
+    const maxPrice = st.maxPrice;
+    const ownerExcluded = st.excludeOwner;
+    const depthCount = st.depthLinesCount;
+    let heldAtDepth = 0;
+    let heldTotal = 0;
+    for (let i = 0; i < lines.length; i++) {
+        if (admitted && !admitted[i]) continue;
+        const line = lines[i];
+        const price = Number(line.price);
+        if (!(price > 0) || price > maxPrice) continue;
+        if (ownerExcluded && Number(line.ownerId ?? line.sourceId) === ownerExcluded) continue;
+        const avail = countOf(line);
+        if (!(avail > 0)) continue;
+        heldTotal += avail;
+        if (i < depthCount) heldAtDepth += avail;
+    }
+    st.heldAtDepth = heldAtDepth;
+    st.heldTotal = heldTotal;
+    st.heldDirty = false;
+}
+
+function advanceSingleTown(table, amount) {
+    const st = table.singleTown;
+    const board = table.board;
+    const options = table.options;
+    const countOf = options.countOf || lineCount;
+    const admitsMeta = table.admitsMeta;
+    const maxPrice = st.maxPrice;
+    const ownerExcluded = st.excludeOwner;
+    const onlyTown = st.town;
+    let cursor = st.scanCursor;
+    while (cursor < board.length && st.heldTotal < amount) {
+        const line = board[cursor];
+        const price = Number(line.price);
+        if (price > maxPrice) { st.exhausted = true; break; }
+        cursor++;
+        if (line.town !== onlyTown) continue;
+        const idx = st.lines.length;
+        addSingleTownLine(st, line, options, admitsMeta);
+        if (st.admitted && !st.admitted[idx]) continue;
+        if (!(price > 0)) continue;
+        if (ownerExcluded && Number(line.ownerId ?? line.sourceId) === ownerExcluded) continue;
+        const avail = countOf(line);
+        if (avail > 0) st.heldTotal += avail;
+    }
+    st.scanCursor = cursor;
+    if (cursor >= board.length) st.exhausted = true;
+}
+
 // The amount-free part of cheapestTown: each town's trip, NPC price and
 // lines, in the query's town order. A buyer that prices one item for several
 // amounts within one plan (craft batches 1..64 over one board snapshot) reads
 // the board and the trips once and fills each amount from this table.
 function townTable(index, selfId, options = {}) {
+    const validTowns = validTownList(options.towns);
+    if (validTowns && validTowns.length === 0) {
+        return { index, selfId, options, rows: [], board: null, depthRead: 0, lines: [], emptyTowns: true };
+    }
     const view = boardView(index, selfId, options);
-    return { index, selfId, options, rows: townRows(index, selfId, options, view),
-        board: view.board, depthRead: view.read, lines: view.board?.slice(0, view.read) || [] };
+    const rows = townRows(index, selfId, options, view);
+    const quoteDepth = Number(options.quoteDepth) || 0;
+    const admitsMeta = options.accept?.[ADMITS_META] || null;
+    if (quoteDepth > 0 && validTowns?.length === 1 && !options.moneyForTown && !options.acceptFill && !options.claimed) {
+        if (!rows.length) {
+            return { index, selfId, options, rows, board: null, depthRead: view.read, lines: [], emptyTowns: true };
+        }
+        const row0 = rows[0];
+        const maxPrice = options.maxPrice ?? Infinity;
+        const singleLines = row0.lines.slice();
+        const exhausted = view.read >= view.board.length
+            || (view.read >= quoteDepth && Number(view.board[view.read]?.price) > maxPrice);
+        return {
+            index, selfId, options, rows,
+            board: view.board, depthRead: view.read, lines: singleLines,
+            admitsMeta,
+            singleTown: {
+                town: row0.town, trip: row0.trip, npcPrice: row0.price,
+                npcMet: row0.price > 0 && row0.price <= maxPrice,
+                maxPrice, excludeOwner: Number(options.excludeOwner) || 0,
+                depthLinesCount: singleLines.length, lines: singleLines,
+                scanCursor: view.read, exhausted,
+                heldAtDepth: 0, heldTotal: 0, heldDirty: true,
+                staticOk: null, admitted: null, conditionalIdx: [], claimedIdx: [], claimedCounts: [],
+                claimsVersion: -1, hadClaims: false
+            }
+        };
+    }
+    return { index, selfId, options, rows,
+        board: view.board, depthRead: view.read, lines: view.board?.slice(0, view.read) || [], admitsMeta };
 }
 function townRows(index, selfId, options, view) {
     const rows = [];
@@ -247,8 +528,11 @@ function rowsPastDepth(table, amount) {
     const view = boardView(table.index, table.selfId, table.options, amount);
     if (view.read <= table.depthRead) return null;
     if (view.read > table.lines.length) {
+        const previousLen = table.lines.length;
         table.lines = view.board.slice(0, view.read);
-        if (table.admitted) table.admitted = table.lines.map(line => !!table.options.accept(line));
+        if (table.admitted) {
+            for (let i = previousLen; i < table.lines.length; i++) table.admitted.push(!!table.options.accept(table.lines[i]));
+        }
     }
     return townRows(table.index, table.selfId, table.options, view);
 }
@@ -264,13 +548,47 @@ function rowsPastDepth(table, amount) {
 function cheapestIn(table, amount) {
     const options = table.options;
     amount = Math.max(1, Math.floor(Number(amount) || 1));
+    if (table.emptyTowns) {
+        if (!options.moneyForTown && !options.acceptFill && !options.claimed) {
+            (table.byAmount ||= new Map()).set(amount, null);
+        }
+        return null;
+    }
+    if (table.singleTown) {
+        const memo = table.byAmount ||= new Map();
+        syncSingleTownAdmission(table, memo);
+        let best = memo.get(amount);
+        if (best !== undefined) return best;
+        const st = table.singleTown;
+        if (!st.npcMet && st.heldDirty) recomputeSingleTownHeld(table);
+        let usedDeep = false;
+        if (!st.npcMet && amount > st.heldAtDepth) {
+            if (!st.exhausted && st.heldTotal < amount) advanceSingleTown(table, amount);
+            usedDeep = st.scanCursor > table.depthRead;
+        }
+        const lines = usedDeep ? st.lines : table.rows[0].lines;
+        best = betterOffer(null, options, amount, st.town, st.trip, st.npcPrice, lines, st.admitted);
+        if (best?.whole && usedDeep) pastDepth++;
+        memo.set(amount, best);
+        return best;
+    }
     let memo = null;
     if (!options.moneyForTown && !options.acceptFill && !options.claimed) {
         memo = table.byAmount ||= new Map();
         if (options.accept) {
-            const admitted = table.lines.map(line => !!options.accept(line));
-            if (table.admitted && table.admitted.some((value, at) => value !== admitted[at])) memo.clear();
-            table.admitted = admitted;
+            const lines = table.lines;
+            let admitted = table.admitted;
+            if (!admitted) {
+                admitted = table.admitted = new Array(lines.length);
+                for (let i = 0; i < lines.length; i++) admitted[i] = !!options.accept(lines[i]);
+            } else {
+                let changed = false;
+                for (let i = 0; i < lines.length; i++) {
+                    const ok = !!options.accept(lines[i]);
+                    if (ok !== admitted[i]) { admitted[i] = ok; changed = true; }
+                }
+                if (changed) memo.clear();
+            }
         }
     }
     let best = memo?.get(amount);
@@ -294,4 +612,4 @@ function othersIn(towns, fixed = [], npc = []) {
     ].filter((offer) => offer.available !== false);
 }
 
-module.exports = { admits, sourceAllowed, takeableUnits, bestSellOffer, cheapestTown, townTable, cheapestIn, fill, unclaimedCount, topPrice, othersIn, pastDepthCount: () => pastDepth };
+module.exports = { admits, admitsFor, sourceAllowed, takeableUnits, bestSellOffer, cheapestTown, townTable, cheapestIn, fill, unclaimedCount, topPrice, othersIn, pastDepthCount: () => pastDepth };

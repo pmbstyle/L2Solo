@@ -6,6 +6,7 @@ const Rules = require('./ClanRules');
 const Roles = require('./ClanSimulationPolicy');
 const Equipment = require('./ClanEquipmentPolicy');
 const Capabilities = require('./ClanCandidateCapabilities');
+let AllianceRules = null, ItemTemplateIndex = null, ClanHallPolicy = null, ContributionPolicy = null, RaidFailurePolicy = null;
 
 const TRAITS = ['sociability', 'commitment', 'caution', 'ambition', 'assertiveness', 'empathy', 'resilience'];
 const REASONS = ['progression', 'readiness', 'leader_preference', 'member_welfare', 'opportunity', 'recovery', 'keep_course'];
@@ -21,7 +22,7 @@ function targetKey(strategy) {
         ? strategy.target.upgrades.map(upgradeKey).sort() : strategy.target]);
 }
 function trialReady(clan) {
-    const level = require('./ClanAllianceRules').BOT_LEVEL;
+    const level = (AllianceRules ||= require('./ClanAllianceRules')).BOT_LEVEL;
     return clan.members.some(member => id(member) === Number(clan.leaderId) && member.level >= level)
         && clan.members.filter(member => member.level >= level).length >= 4;
 }
@@ -41,11 +42,15 @@ function leader(clan) {
 function equipped(member, target) {
     const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
     const catalog = invoke('GameServer/DataCache').items;
+    const Index = (ItemTemplateIndex ||= require('../Item/ItemTemplateIndex'));
     return Equipment.targetFulfilled(member, { target }, Gear.equippedSlotsFor,
-        itemId => require('../Item/ItemTemplateIndex').findFinite(catalog, itemId));
+        itemId => Index.findFinite(catalog, itemId));
 }
 
-const hallRows = inputs => (inputs.halls || []).map(hall => ({ ...require('../ClanHall/Policy').definition(hall.id), ...hall }));
+const hallRows = inputs => {
+    const Policy = (ClanHallPolicy ||= require('../ClanHall/Policy'));
+    return (inputs.halls || []).map(hall => ({ ...Policy.definition(hall.id), ...hall }));
+};
 
 function summary(clan, inputs = {}) {
     const members = clan.members || [];
@@ -57,7 +62,7 @@ function summary(clan, inputs = {}) {
         .reduce((sum, row) => sum + Math.max(0, n(row.amount) - n(row.reservedAmount)), 0);
     const levels = members.map(member => n(member.level));
     const hall = hallRows(inputs).find(row => Number(row.ownerId) === Number(clan.id));
-    const maintenance = hall ? require('../ClanHall/Policy').reserve(hall, hall.functions || {}) : 0;
+    const maintenance = hall ? (ClanHallPolicy ||= require('../ClanHall/Policy')).reserve(hall, hall.functions || {}) : 0;
     return { leader: leader(clan), level: n(clan.level), members: members.length,
         capacity: Rules.memberLimit(clan.level), available: available.length,
         levels: levels.length ? [Math.min(...levels), Math.round(levels.reduce((a, b) => a + b, 0) / levels.length), Math.max(...levels)] : [0, 0, 0],
@@ -92,7 +97,7 @@ function snapshot(clan, inputs = {}) {
     if (state.level < 3 || state.level === 3 && trialReady(clan)) {
         const requirement = Rules.LEVEL_REQUIREMENTS[state.level];
         add('advance_clan', { level: state.level + 1 }, 'More member capacity and clan progression',
-            state.level < 2 ? require('./ClanContributionPolicy').scaledAdenaRequirement(state.level) : 0);
+            state.level < 2 ? (ContributionPolicy ||= require('./ClanContributionPolicy')).scaledAdenaRequirement(state.level) : 0);
     }
     const targets = equipmentTargets(clan, inputs);
     if (targets.length) add('equip_roster', { upgrades: targets.slice(0, 3) }, 'Improve the weakest equipped members',
@@ -106,9 +111,10 @@ function snapshot(clan, inputs = {}) {
     const reserve = Math.ceil(Math.max(100000 * Math.max(1, state.level), state.maintenance * 1.5,
         state.income * (2 + state.leader.traits.caution / 5)) / 10000) * 10000;
     if (state.wallet < reserve) add('treasury', { adena: reserve }, 'Fund a reserve before discretionary spending', reserve - state.wallet);
+    const HallPolicy = (ClanHallPolicy ||= require('../ClanHall/Policy'));
     const lots = hallRows(inputs).filter(hall => !Number(hall.ownerId) && state.level >= 2)
-        .map(hall => ({ hallId: Number(hall.id), price: n(hall.minimumBid) + require('../ClanHall/Policy').reserve(hall,
-            require('../ClanHall/Policy').desired(hall, clan.members || [])) }))
+        .map(hall => ({ hallId: Number(hall.id), price: n(hall.minimumBid) + HallPolicy.reserve(hall,
+            HallPolicy.desired(hall, clan.members || [])) }))
         .sort((a, b) => a.price - b.price || a.hallId - b.hallId);
     if (!state.hallId && lots.length) add('clan_hall', { hallId: lots[0].hallId, adena: lots[0].price },
         'Acquire a residence with its maintenance reserve', lots[0].price);
@@ -132,7 +138,7 @@ function progress(strategy, clan, inputs = {}) {
     let done = 0, required = 1, unit = 'milestone';
     switch (strategy.objective) {
         case 'advance_clan': done = n(clan.level) >= target.level ? 1 : 0;
-        if (!done && n(clan.level) < 2) { required = require('./ClanContributionPolicy').scaledAdenaRequirement(clan.level);
+        if (!done && n(clan.level) < 2) { required = (ContributionPolicy ||= require('./ClanContributionPolicy')).scaledAdenaRequirement(clan.level);
             done = Math.min(required - 1, n(inputs.contributed)); unit = 'Adena contributed'; }
             else if (!done && clan.state.goal?.plan?.kind === 'alliance_trial')
                 done = Math.min(0.95, n(clan.state.goal.progress) / Math.max(1, n(clan.state.goal.required)) * 0.95);
@@ -149,7 +155,7 @@ function progress(strategy, clan, inputs = {}) {
     const unavailable = (target.upgrades || []).some(row => !clan.members.some(member => id(member) === row.memberId))
         || strategy.objective === 'advance_clan' && target.level === 4 && n(clan.level) === 3 && !trialReady(clan)
         || strategy.objective === 'raid_preparation'
-            && require('./ClanRaidFailurePolicy').blockedSpotIds(null, clan.state).has(target.sourceId)
+            && (RaidFailurePolicy ||= require('./ClanRaidFailurePolicy')).blockedSpotIds(null, clan.state).has(target.sourceId)
         || strategy.objective === 'clan_hall' && !s.hallId
             && !(inputs.halls || []).some(row => Number(row.id) === target.hallId && !Number(row.ownerId));
     return { progress: Math.min(done, required), required, unit, percent: Math.min(100, Math.floor(done / Math.max(1, required) * 100)),

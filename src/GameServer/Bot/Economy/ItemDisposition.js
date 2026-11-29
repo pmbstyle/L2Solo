@@ -1017,12 +1017,13 @@ function isWarehouseCandidate(item, template = templateFor(item?.selfId)) {
         && basePrice(item, template) > WAREHOUSE_GEAR_MIN_BASE_PRICE;
 }
 
+let CraftWarehousePolicy = null;
 function warehouseCandidates(state) {
     // Personal surplus finances equipment. Craft inputs and accepted native
     // obligations are already protected by reservations, not spare storage.
     if (invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state)) {
         const retained = retainedEquipmentAmounts(state);
-        const Policy = require('./CraftWarehousePolicy');
+        const Policy = (CraftWarehousePolicy ||= require('./CraftWarehousePolicy'));
         const active = Policy.planFor(state);
         if (!active && !Object.keys(retained).length) return [];
         const Warehouse = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');

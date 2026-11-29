@@ -143,13 +143,22 @@ const stubs = new Map([
     }],
     ['GameServer/World/Generics/NpcShopBuyLists', { allEntries: () => context.shopEntries || [] }]
 ]);
+const resolvedModules = new Map();
 global.invoke = (name) => {
-    if (stubs.has(name)) return stubs.get(name);
+    const cached = resolvedModules.get(name);
+    if (cached !== undefined) return cached;
+    if (stubs.has(name)) {
+        const stub = stubs.get(name);
+        resolvedModules.set(name, stub);
+        return stub;
+    }
     if (name === 'Database' || name === 'Server'
         || /GameServer\/(World\/World$|Bot\/BotManager|Network|Persistence)/.test(name)) {
         throw new Error(`clan planning worker forbidden dependency: ${name}`);
     }
-    return originalInvoke(name);
+    const loaded = originalInvoke(name);
+    resolvedModules.set(name, loaded);
+    return loaded;
 };
 invoke('GameServer/Bot/Economy/StaticMerchantPricing').useBoard(() => tables.ready('board') ? boardIndex : null);
 invoke('GameServer/Bot/Economy/MarketCounters').useTable(() => tables.rows('market'));

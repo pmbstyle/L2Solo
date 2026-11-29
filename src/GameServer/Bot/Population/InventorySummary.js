@@ -9,15 +9,35 @@ function completeInstances(item = {}) {
     // A physical stack owns its whole quantity. Per-unit identities belong
     // only to non-stackable gear, never to Adena, shots or materials.
     if (item.stackable === true) return item;
-    if (!Array.isArray(item.instances)) return item;
+    const rawInstances = item.instances;
+    if (!Array.isArray(rawInstances)) return item;
     const amount = Math.max(0, Math.floor(Number(item.amount) || 0));
+    if (amount === 1 && rawInstances.length === 1) {
+        const inst = rawInstances[0];
+        let slot = 0;
+        if (Array.isArray(item.equippedSlots)) {
+            for (let i = 0; i < item.equippedSlots.length; i++) {
+                const s = Number(item.equippedSlots[i]);
+                if (s > 0) { slot = s; break; }
+            }
+        } else if (inst.equipped && Number(inst.slot) > 0) {
+            slot = Number(inst.slot);
+        }
+        const equipped = slot > 0;
+        const enchant = Math.max(0, Number(inst.enchant ?? item.enchant ?? 0) || 0);
+        if (inst.enchant === enchant && inst.equipped === equipped && inst.slot === slot
+            && inst.amount === 1 && item.enchant === enchant) {
+            return item;
+        }
+        return { ...item, instances: [{ ...inst, amount: 1, enchant, equipped, slot }], enchant };
+    }
     const slots = Array.isArray(item.equippedSlots)
         ? [...new Set(item.equippedSlots.map(Number).filter((slot) => slot > 0))].slice(0, amount)
-        : item.instances.filter((instance) => instance.equipped && Number(instance.slot) > 0)
+        : rawInstances.filter((instance) => instance.equipped && Number(instance.slot) > 0)
             .map((instance) => Number(instance.slot)).slice(0, amount);
     // When selling surplus, keep worn copies even if they are not first in
     // instance order. Preserve the slot of each surviving equipped copy.
-    const instances = item.instances.map((instance) => ({
+    const instances = rawInstances.map((instance) => ({
         ...instance, enchant: Math.max(0, Number(instance.enchant ?? item.enchant ?? 0) || 0)
     }))
         .sort((a, b) => Number(b.equipped && slots.includes(Number(b.slot)))
@@ -42,11 +62,14 @@ function completeInstances(item = {}) {
 }
 
 function canonicalize(inventory = {}) {
-    return Object.entries(inventory || {}).reduce((summary, [key, item]) => {
-        if (!item || !Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0) return summary;
+    const summary = {};
+    if (!inventory || typeof inventory !== 'object') return summary;
+    for (const key in inventory) {
+        const item = inventory[key];
+        if (!item || !Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0) continue;
         summary[key] = completeInstances(item);
-        return summary;
-    }, {});
+    }
+    return summary;
 }
 
 // What a step did to the bag, shaped as the proposal fields main's commit
@@ -120,7 +143,7 @@ function fieldsOf(selfId) {
 }
 
 function packItem(item) {
-    if (!item || typeof item !== 'object' || Object.hasOwn(item, 't')) return item;
+    if (!item || typeof item !== 'object' || (item.t !== undefined && Object.hasOwn(item, 't'))) return item;
     const fields = fieldsOf(Number(item.selfId));
     if (!fields || item.name !== fields.name || item.kind !== fields.kind || item.rank !== fields.rank) return item;
     const rest = {};
@@ -130,7 +153,7 @@ function packItem(item) {
 }
 
 function unpackItem(item) {
-    if (item?.t !== 1 || Object.hasOwn(item, 'name')) return item;
+    if (!item || item.t !== 1 || (item.name !== undefined && Object.hasOwn(item, 'name'))) return item;
     const rest = {};
     for (const key in item) if (key !== 't') rest[key] = item[key];
     const fields = fieldsOf(Number(item.selfId));

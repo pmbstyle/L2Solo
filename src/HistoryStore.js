@@ -65,7 +65,7 @@ function pathFor(worldPath, configured = '', base = process.cwd()) {
 function open(file) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const connection = new DatabaseSync(file, { timeout: 5000 });
-    connection.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
+    connection.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16384;');
     connection.exec(fs.readFileSync(SCHEMA_FILE, 'utf8'));
     // A history file made before pvp_conflicts had the fight's actions.
     if (!connection.prepare('PRAGMA table_info(pvp_conflicts)').all().some((column) => column.name === 'actions')) {

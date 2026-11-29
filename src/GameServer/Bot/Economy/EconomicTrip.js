@@ -78,6 +78,8 @@ function* forwardTrip(state, from, to) {
 }
 
 
+let returnTelePoints = null;
+const returnTeleCache = new Map(), MAX_RETURN_TELE = 4096;
 function* returnMs(state, from, to, tailScope = null) {
     let best = Trip.runMs(from, to);
     if (Karma.closesTowns(state.stats?.karma)) return best;
@@ -86,16 +88,25 @@ function* returnMs(state, from, to, tailScope = null) {
     const lead = Math.hypot(from.locX - start.locX, from.locY - start.locY) <= Trip.TOWN_RADIUS
         ? Trip.runMs(from, start) : Payment.SCROLL_CAST_MS;
     const teleports = Routes.teleportPoints();
+    if (returnTelePoints !== teleports) { returnTelePoints = teleports; returnTeleCache.clear(); }
+    const startKey = townKeys.get(start);
+    const toX = Number(to?.locX || 0), toY = Number(to?.locY || 0);
+    const cacheKey = `${startKey}|${toX}|${toY}`;
+    const cachedMinTele = returnTeleCache.get(cacheKey);
+    if (cachedMinTele !== undefined) {
+        yield 'edge';
+        return Math.min(best, lead + cachedMinTele);
+    }
     if (tailScope) {
-        const x = Number(to?.locX || 0), y = Number(to?.locY || 0);
-        if (tailScope.points !== teleports || !Object.is(tailScope.x, x) || !Object.is(tailScope.y, y)) {
-            tailScope.points = teleports; tailScope.x = x; tailScope.y = y;
+        if (tailScope.points !== teleports || !Object.is(tailScope.x, toX) || !Object.is(tailScope.y, toY)) {
+            tailScope.points = teleports; tailScope.x = toX; tailScope.y = toY;
             tailScope.durations = null; tailScope.ready = null;
         }
     }
-    let index = 0;
-    for (const teleport of teleports) {
-        const hops = teleport.hops[townKeys.get(start)];
+    let minTele = Infinity;
+    for (let index = 0; index < teleports.length; index++) {
+        const teleport = teleports[index];
+        const hops = teleport.hops[startKey];
         if (hops !== undefined) {
             let tail;
             if (tailScope) {
@@ -109,11 +120,15 @@ function* returnMs(state, from, to, tailScope = null) {
                 }
                 tail = tailScope.durations[index];
             } else tail = Trip.runMs(teleport, to);
-            best = Math.min(best, lead + hops * Trip.HOP_MS + tail);
+            const candidate = hops * Trip.HOP_MS + tail;
+            if (candidate < minTele) minTele = candidate;
+            const total = lead + candidate;
+            if (total < best) best = total;
         }
-        index++;
         yield 'edge';
     }
+    if (returnTeleCache.size >= MAX_RETURN_TELE) returnTeleCache.delete(returnTeleCache.keys().next().value);
+    returnTeleCache.set(cacheKey, minTele);
     return best;
 }
 function* details(state, town, { origin = null } = {}, tailScope = null) {

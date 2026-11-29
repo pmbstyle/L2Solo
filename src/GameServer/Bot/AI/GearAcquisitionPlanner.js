@@ -129,12 +129,35 @@ function pairedSlots(slot) {
 
 function equippedSlotsFor(entry = {}, fallbackSlot = 0) {
     const amount = Math.max(0, Number(entry.amount ?? (entry.equipped ? 1 : 0)));
+    const rawExplicit = entry.equippedSlots;
+    if (Array.isArray(rawExplicit) && rawExplicit.length > 0) {
+        if (rawExplicit.length === 1) {
+            const v = Number(rawExplicit[0]);
+            if (v > 0) return [v];
+        } else if (rawExplicit.length === 2) {
+            const v0 = Number(rawExplicit[0]), v1 = Number(rawExplicit[1]);
+            if (v0 > 0 && v1 > 0) {
+                if (v0 === v1) return [v0];
+                if (amount === 1) return [v0];
+                return v0 < v1 ? [v0, v1] : [v1, v0];
+            }
+            if (v0 > 0) return [v0];
+            if (v1 > 0) return [v1];
+        } else {
+            const explicit = [];
+            for (let i = 0; i < rawExplicit.length; i++) {
+                const v = Number(rawExplicit[i]);
+                if (v > 0 && !explicit.includes(v)) explicit.push(v);
+            }
+            if (explicit.length) {
+                const sliced = amount && amount < explicit.length ? explicit.slice(0, amount) : explicit;
+                return sliced.sort((a, b) => a - b);
+            }
+        }
+    }
+    if (!entry.equipped || amount < 1) return [];
     const slot = Number(entry.slot || fallbackSlot || 0);
-    const explicit = Array.isArray(entry.equippedSlots)
-        ? [...new Set(entry.equippedSlots.map(Number).filter((value) => value > 0))]
-        : [];
-    if (explicit.length) return explicit.slice(0, amount || explicit.length).sort((a, b) => a - b);
-    if (!entry.equipped || amount < 1 || slot <= 0) return [];
+    if (slot <= 0) return [];
     // Legacy cold snapshots only had one boolean for a selfId. If two copies
     // of paired jewellery are present, both paperdoll sides are the useful and
     // native interpretation; the next physical sync persists them separately.
@@ -179,16 +202,43 @@ function equippedInventoryItems(inventory = {}) {
 }
 
 function hasEquippedTwoHandedWeapon(state = {}) {
-    return equippedInventoryItems(state.inventory).some((item) => (
-        Number(item.etc?.slot || 0) === 14
-        && String(item.template?.kind || '').startsWith('Weapon.')
-    ));
+    const inv = state.inventory;
+    if (!inv) return false;
+    const checkRow = (row) => {
+        if (!row || Number(row.amount || 0) < 1) return false;
+        if (!row.equipped && !(Array.isArray(row.equippedSlots) && row.equippedSlots.length > 0)) return false;
+        const item = catalogItem(row.selfId);
+        if (!item || !String(item.template?.kind || '').startsWith('Weapon.')) return false;
+        const slots = equippedSlotsFor(row, item.etc?.slot);
+        for (let i = 0; i < slots.length; i++) if (slots[i] === 14) return true;
+        return false;
+    };
+    if (Array.isArray(inv)) {
+        for (let i = 0; i < inv.length; i++) if (checkRow(inv[i])) return true;
+    } else {
+        for (const key in inv) if (checkRow(inv[key])) return true;
+    }
+    return false;
 }
 
 function missingRequiredDualSword(state = {}, role = roleFor(state), classId = classIdFor(state)) {
     const allowedKinds = BotEquipmentCompatibility.weaponKindsFor(role, classId);
     if (allowedKinds.length !== 1 || allowedKinds[0] !== 'Weapon.Dual') return false;
-    return !equippedInventoryItems(state.inventory).some((item) => item.template?.kind === 'Weapon.Dual');
+    const inv = state.inventory;
+    if (!inv) return true;
+    const checkRow = (row) => {
+        if (!row || Number(row.amount || 0) < 1) return false;
+        if (!row.equipped && !(Array.isArray(row.equippedSlots) && row.equippedSlots.length > 0)) return false;
+        const item = catalogItem(row.selfId);
+        if (!item || item.template?.kind !== 'Weapon.Dual') return false;
+        return equippedSlotsFor(row, item.etc?.slot).length > 0;
+    };
+    if (Array.isArray(inv)) {
+        for (let i = 0; i < inv.length; i++) if (checkRow(inv[i])) return false;
+    } else {
+        for (const key in inv) if (checkRow(inv[key])) return false;
+    }
+    return true;
 }
 
 function itemScore(item, role, classId) {

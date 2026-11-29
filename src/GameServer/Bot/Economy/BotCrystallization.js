@@ -49,13 +49,14 @@ function free(state, id) {
 // The ways to make crystals of a rank: an owned or bought input per row (or a bundle of owned
 // spares), each with `free` { [input id]: units the bot may break now }, read by the one
 // reader the native command checks (freeReader): the wish network's command batch reads it.
+let InventoryLimitsMod = null;
 function choices(state, purchase, trip, incomePerHour = 0, rank = 'd') {
     const self = canSelf(state, rank);
     if (!self && !trip?.known) return [];
     const operation = self ? { known: true, hours: 0, fees: 0 } : trip;
     const Data = invoke('GameServer/DataCache');
     const rows = [], seen = new Set(catalog(rank)), bundle = [], readFree = freeReader(state);
-    const capacity = Math.max(0, Math.min(BATCH_LIMIT, require('../../Inventory/InventoryLimits').forState(state)
+    const capacity = Math.max(0, Math.min(BATCH_LIMIT, (InventoryLimitsMod ||= require('../../Inventory/InventoryLimits')).forState(state)
         - invoke('GameServer/Bot/Economy/ItemDisposition').inventorySlotCount(state)));
     let bundleAmount = 0, bundleNet = 0;
     for (const row of Object.values(state.inventory || {})) { const template = Index.find(Data.items, row.selfId); if (template?.etc?.rank === rank && reward(template)) seen.add(Number(row.selfId)); }

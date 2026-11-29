@@ -294,6 +294,7 @@ function decide(state, index, knownRecipeIds = []) {
 // Heavy shot planning uses the same bounded basket/outcome iterator as wealth.
 // Source adapters provide one indexed quote/route per yield; native rechecks
 // use the synchronous convenience adapter only for the selected recipe/quantity.
+let NpcSellRulesMod = null, CraftEligibilityMod = null, StaticMerchantPricingMod = null;
 function* recipeShotSearch(state, recipe, context, options = {}) {
     const rank = SHOT_RANK_BY_ID[Number(recipe.productId)], crystalId = CRYSTAL_BY_RANK[rank];
     const output = options.itemTemplate?.(recipe.productId) || invoke('GameServer/Item/ItemTemplateIndex')
@@ -326,39 +327,57 @@ function* recipeShotSearch(state, recipe, context, options = {}) {
     };
     const templateOf = id => options.itemTemplate?.(id) || invoke('GameServer/Item/ItemTemplateIndex')
         .find(invoke('GameServer/DataCache').items, Number(id));
-    const crystalResidualPrice = require('../../Items/NpcSellRules').npcBuyPrice(templateOf(crystalId)?.template?.price);
-    const canBreakGear = require('./CraftEligibility').canCrystallize(state, rank);
+    const crystalResidualPrice = (NpcSellRulesMod ||= require('../../Items/NpcSellRules')).npcBuyPrice(templateOf(crystalId)?.template?.price);
+    const canBreakGear = (CraftEligibilityMod ||= require('./CraftEligibility')).canCrystallize(state, rank);
     const sourceAllowed = gear => !Object.hasOwn(options, 'planningGear') || Horizon.sameSource(gear, options.planningGear);
     const gearKind = template => /^(Weapon|Armor)\./.test(String(template?.template?.kind || ''));
     // Null edges and own lines never pass consider; only the rest are held,
     // as the row and its score once a batch has scored it.
     const gearRows = function* () {
         const rows = [];
+        let maxCrystals = 0;
         for (const row of options.gearRowsFor?.(rank) || []) {
             yield 'edge';
-            if (row && Number(row.ownerId) !== Number(state.characterId)) rows.push({ row, scored: undefined });
+            if (row && Number(row.ownerId) !== Number(state.characterId)) {
+                const c = Number(row.crystals) || 0;
+                if (c > maxCrystals) maxCrystals = c;
+                rows.push({ row, crystals: c, gear: null, scored: undefined });
+            }
         }
+        rows.maxCrystals = maxCrystals;
         return rows;
     };
     const ownedRows = function* () {
         const rows = [];
+        let maxCrystals = 0;
         for (const [selfId, held] of ownStock) {
             yield 'stock';
             const template = templateOf(selfId);
-            if (template?.etc?.rank === rank && gearKind(template)) rows.push([selfId, held, Number(template.etc.cristals)]);
+            if (template?.etc?.rank === rank && gearKind(template)) {
+                const c = Number(template.etc.cristals) || 0;
+                if (c > maxCrystals) maxCrystals = c;
+                rows.push([selfId, held, c]);
+            }
         }
+        rows.maxCrystals = maxCrystals;
         return rows;
     };
     const scrapRows = function* () {
         const rows = [];
+        let maxCrystals = 0;
         for (const known of options.knownRecipes || []) {
             const scrap = Recipes.resolveByRecipeId(Number(known.recipeId ?? known));
             yield 'recipe';
             if (!scrap || scrap.type !== 'dwarven' || Number(scrap.successRate) !== 100 || Number(scrap.productCount) !== 1
                 || !CraftShopService.canCraft(state, scrap) || Number(scrap.mpCost) >= Number(state.vitals?.mp || 0)) continue;
             const template = templateOf(scrap.productId);
-            if (template?.etc?.rank === rank && gearKind(template)) rows.push({ scrap, template });
+            if (template?.etc?.rank === rank && gearKind(template)) {
+                const c = Number(template.etc.cristals) || 0;
+                if (c > maxCrystals) maxCrystals = c;
+                rows.push({ scrap, template, crystals: c });
+            }
         }
+        rows.maxCrystals = maxCrystals;
         return rows;
     };
     // The batch-independent part of a crystal source: its trip and score.
@@ -376,15 +395,23 @@ function* recipeShotSearch(state, recipe, context, options = {}) {
         return { details, cash, ownedValue, mp, processingHours, travel,
             score: cash + ownedValue + travel + processingHours * Number(context.hourAdena) };
     };
+    const monotonicPurchase = options.preparePurchase?.monotonic === true;
+    let crystalsExhaustedAt = Infinity;
     const prepareCrystal = function* (id, missing, allocation = {}) {
         const availableOwn = inputId => {
             const stock = ownFor(inputId);
             return stock ? { ...stock, count: Math.max(0, stock.count - Number(allocation.allocated?.get(inputId) || 0)) } : null;
         };
-        let best = options.preparePurchase ? yield* options.preparePurchase(state, id, missing, { npc: false, cost: trip }) : null;
-        if (best?.whole) best = { ...best, gear: { selfId: id, source: 'crystals', price: best.cost / missing,
-            cash: best.cost, crystals: missing, town: best.town }, score: best.landed };
-        else best = null;
+        let best = null;
+        if (options.preparePurchase && missing < crystalsExhaustedAt) {
+            best = yield* options.preparePurchase(state, id, missing, { npc: false, cost: trip });
+            if (best?.whole) best = { ...best, gear: { selfId: id, source: 'crystals', price: best.cost / missing,
+                cash: best.cost, crystals: missing, town: best.town }, score: best.landed };
+            else {
+                best = null;
+                if (monotonicPurchase && missing < crystalsExhaustedAt) crystalsExhaustedAt = missing;
+            }
+        }
         if (best && !sourceAllowed(best.gear)) best = null;
         // Buying ready crystals does not require Crystallize. Breaking gear
         // does: a C recipe alone cannot make an Artisan break C equipment.
@@ -407,58 +434,97 @@ function* recipeShotSearch(state, recipe, context, options = {}) {
         };
         // Same order as the uncached walk: the strict score test keeps the first
         // best, and a row's trip is first read where that walk first read it.
-        const gearSource = row => ({ ...row, cash: Number(row.price), ownedValue: 0 });
+        const gearSource = entry => entry.gear || (entry.gear = { ...entry.row, cash: Number(entry.row.price), ownedValue: 0 });
         const rows = yield* perRank('gear', gearRows);
         let scoredNow = false;
-        for (const entry of rows) {
-            if (!sourceAllowed(gearSource(entry.row))) continue;
-            if (Number(entry.row.crystals) < missing) continue;
-            if (entry.scored === undefined) { entry.scored = yield* scoreGear(gearSource(entry.row)); scoredNow = true; }
-            if (entry.scored && (!best || entry.scored.score < best.score)) take(gearSource(entry.row), entry.scored);
+        if (rows.length && !(rows.maxCrystals < missing)) {
+            for (let i = 0; i < rows.length; i++) {
+                const entry = rows[i];
+                if (entry.crystals < missing) continue;
+                if (!sourceAllowed(entry.row)) continue;
+                if (entry.scored === undefined) { entry.scored = yield* scoreGear(gearSource(entry)); scoredNow = true; }
+                if (entry.scored && (!best || entry.scored.score < best.score)) take(gearSource(entry), entry.scored);
+            }
         }
         // A scored row can never be taken when it failed scoring, or when an
         // earlier scored row has at least its crystals and at most its score:
         // whenever it passes, that row passed first. Unscored rows stay.
         if (memo && scoredNow) {
             const kept = [], frontier = [];
-            for (const entry of rows) {
+            let maxCrystals = 0;
+            for (let i = 0; i < rows.length; i++) {
+                const entry = rows[i];
                 if (entry.scored === null) continue;
                 if (entry.scored) {
-                    const crystals = Number(entry.row.crystals), score = entry.scored.score;
-                    if (frontier.some(other => Number(other.row.crystals) >= crystals && other.scored.score <= score)) continue;
+                    const crystals = entry.crystals, score = entry.scored.score;
+                    if (frontier.some(other => other.crystals >= crystals && other.scored.score <= score)) continue;
                     frontier.push(entry);
                 }
+                if (entry.crystals > maxCrystals) maxCrystals = entry.crystals;
                 kept.push(entry);
             }
+            kept.maxCrystals = maxCrystals;
             memo.set(`gear:${rank}`, kept);
         }
-        for (const [selfId, held, crystals] of yield* perRank('owned', ownedRows)) {
-            if (!(availableOwn(selfId)?.count > 0) || !(crystals >= missing)) continue;
-            yield* consider({ selfId, source: 'owned', crystals, cash: 0,
-                price: Number(held.unitValue), ownedValue: Number(held.unitValue), town: state.currentRegion,
-                ownedInputs: [{ selfId, count: 1, unitValue: Number(held.unitValue) }] });
+        const ownedList = yield* perRank('owned', ownedRows);
+        if (ownedList.length && !(ownedList.maxCrystals < missing)) {
+            for (let i = 0; i < ownedList.length; i++) {
+                const [selfId, held, crystals] = ownedList[i];
+                if (!(crystals >= missing) || !(availableOwn(selfId)?.count > 0)) continue;
+                yield* consider({ selfId, source: 'owned', crystals, cash: 0,
+                    price: Number(held.unitValue), ownedValue: Number(held.unitValue), town: state.currentRegion,
+                    ownedInputs: [{ selfId, count: 1, unitValue: Number(held.unitValue) }] });
+            }
         }
-        for (const { scrap, template } of yield* perRank('scraps', scrapRows)) {
-            if (!(Number(template.etc.cristals) >= missing)) continue;
-            const inputs = yield* Basket.prepareBasket(scrap, () => null, availableOwn, 1, {
-                ...context, preparePurchase: (inputId, amount) => options.preparePurchase(state, inputId, amount, { npc: true, cost: trip }) });
-            if (!inputs) continue;
-            const materialInputs = [], materialAmounts = new Map(), inputQuotes = new Map();
-            for (const purchase of inputs.purchases) { inputQuotes.set(purchase.selfId, purchase); yield 'quote'; }
-            for (const row of scrap.materials || []) {
-                materialAmounts.set(Number(row.selfId), Number(materialAmounts.get(Number(row.selfId)) || 0) + Number(row.amount));
-                yield 'ingredient';
+        const scrapList = yield* perRank('scraps', scrapRows);
+        if (scrapList.length && !(scrapList.maxCrystals < missing)) {
+            const scrapMemoAllowed = !!memo && monotonicPurchase;
+            for (let i = 0; i < scrapList.length; i++) {
+                const { scrap, crystals } = scrapList[i];
+                if (!(crystals >= missing)) continue;
+                let overlapsAllocated = false;
+                if (scrapMemoAllowed && allocation.allocated?.size) {
+                    for (const row of scrap.materials || []) {
+                        if (Number(allocation.allocated.get(Number(row.selfId)) || 0) > 0) { overlapsAllocated = true; break; }
+                    }
+                }
+                const scrapKey = scrapMemoAllowed && !overlapsAllocated
+                    ? `scrap:${scrap.recipeId}:${state.activity}:${state.currentRegion}` : null;
+                if (scrapKey && memo.has(scrapKey)) {
+                    const cached = memo.get(scrapKey);
+                    if (cached && sourceAllowed(cached.gear) && (!best || cached.scored.score < best.score)) take(cached.gear, cached.scored);
+                    continue;
+                }
+                const inputs = yield* Basket.prepareBasket(scrap, () => null, availableOwn, 1, {
+                    ...context, preparePurchase: (inputId, amount) => options.preparePurchase(state, inputId, amount, { npc: true, cost: trip }) });
+                if (!inputs) {
+                    if (scrapKey) memo.set(scrapKey, null);
+                    continue;
+                }
+                const materialInputs = [], materialAmounts = new Map(), inputQuotes = new Map();
+                for (const purchase of inputs.purchases) { inputQuotes.set(purchase.selfId, purchase); yield 'quote'; }
+                for (const row of scrap.materials || []) {
+                    materialAmounts.set(Number(row.selfId), Number(materialAmounts.get(Number(row.selfId)) || 0) + Number(row.amount));
+                    yield 'ingredient';
+                }
+                for (const [selfId, amount] of materialAmounts) {
+                    const purchase = inputQuotes.get(selfId);
+                    materialInputs.push({ selfId, amount, maxPrice: purchase ? purchase.cost / purchase.count : Infinity });
+                    yield 'ingredient';
+                }
+                const gear = { selfId: Number(scrap.productId), source: 'craft', recipe: scrap,
+                    crystals, cash: inputs.cashCost + inputs.actualCashFees,
+                    price: inputs.cost, ownedValue: inputs.ownedValue, travelHours: inputs.travelHours,
+                    town: state.currentRegion, inputs: materialInputs, ownedInputs: inputs.owned,
+                    purchases: inputs.purchases };
+                if (scrapKey) {
+                    const scored = yield* scoreGear(gear);
+                    memo.set(scrapKey, scored ? { gear, scored } : null);
+                    if (scored && sourceAllowed(gear) && (!best || scored.score < best.score)) take(gear, scored);
+                } else {
+                    yield* consider(gear);
+                }
             }
-            for (const [selfId, amount] of materialAmounts) {
-                const purchase = inputQuotes.get(selfId);
-                materialInputs.push({ selfId, amount, maxPrice: purchase ? purchase.cost / purchase.count : Infinity });
-                yield 'ingredient';
-            }
-            yield* consider({ selfId: Number(scrap.productId), source: 'craft', recipe: scrap,
-                crystals: Number(template.etc.cristals), cash: inputs.cashCost + inputs.actualCashFees,
-                price: inputs.cost, ownedValue: inputs.ownedValue, travelHours: inputs.travelHours,
-                town: state.currentRegion, inputs: materialInputs, ownedInputs: inputs.owned,
-                purchases: inputs.purchases });
         }
         return best;
     };
@@ -483,7 +549,7 @@ function* recipeShotSearch(state, recipe, context, options = {}) {
         adena: PurchaseFunding.spendable(state, 0, { upperBound: true }) }, recipe, exits, ownedFor: ownFor,
         planFor: () => null, context: { ...context, requireOutputBenefit: true, existingOutput: ownedOutput + postedOutput
             + (options.ownIncludesIncoming ? 0 : Number(state.acceptedIncoming?.[recipe.productId] || 0)),
-            outputReserve, outputReplacePrice: invoke('GameServer/Bot/Economy/StaticMerchantPricing').botBuyPrice(recipe.productId), reservedOutputUnitHours: Number(personal?.benefitHours || 0) / Math.max(1, Number(personal?.target || 0)), preparePurchase,
+            outputReserve, outputReplacePrice: (StaticMerchantPricingMod ||= invoke('GameServer/Bot/Economy/StaticMerchantPricing')).botBuyPrice(recipe.productId), reservedOutputUnitHours: Number(personal?.benefitHours || 0) / Math.max(1, Number(personal?.target || 0)), monotonicSupply: monotonicPurchase, preparePurchase,
             ...(options.horizonFirst ? { valueCandidate: candidate => Horizon.value(candidate,
                 options.horizonState, options.horizonFirst, context) } : {}),
             ...(options.prepareCandidate ? { prepareCandidate: options.prepareCandidate } : {}),

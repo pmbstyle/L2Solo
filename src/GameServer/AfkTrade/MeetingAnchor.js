@@ -10,7 +10,7 @@
 // preparation (TradeMeetingService.prepareTrade, over the fresh meeting rows).
 // A side whose participant row names a meeting that is no longer accepted.
 const UNKNOWN = Object.freeze({ unknown: true });
-const samePoint = (a, b) => a.town === b.town && ['locX', 'locY', 'locZ'].every(k => a[k] === b[k]);
+const samePoint = (a, b) => a.town === b.town && a.locX === b.locX && a.locY === b.locY && a.locZ === b.locZ;
 // The life-state marker stats.tradeMeeting = [meetingId, revision, town, locX, locY, locZ]
 // (TradeMeeting.fence writes it; readers of [0]/[1] predate the anchor).
 function marker(row) {
@@ -36,4 +36,20 @@ function compatible(town, anchors) {
     }
     return true;
 }
-module.exports = { UNKNOWN, samePoint, marker, fromMarker, of, compatible };
+function compatibleTwo(town, aState, aPlayer, bState, bPlayer) {
+    const am = aState ? aState.stats?.tradeMeeting : null;
+    const bm = bState ? bState.stats?.tradeMeeting : null;
+    const hasA = aState ? Array.isArray(am) : !!aPlayer;
+    const hasB = bState ? Array.isArray(bm) : !!bPlayer;
+    if (!hasA && !hasB) return true;
+    const a = aState ? (hasA ? fromMarker(am) : null) : (aPlayer || null);
+    const b = bState ? (hasB ? fromMarker(bm) : null) : (bPlayer || null);
+    if (a) {
+        if (a === UNKNOWN || !town || a.town !== town) return false;
+        if (b && (b === UNKNOWN || !samePoint(a, b))) return false;
+    } else if (b) {
+        if (b === UNKNOWN || !town || b.town !== town) return false;
+    }
+    return true;
+}
+module.exports = { UNKNOWN, samePoint, marker, fromMarker, of, compatible, compatibleTwo };

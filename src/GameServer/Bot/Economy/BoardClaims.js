@@ -19,7 +19,15 @@ const { isMainThread } = require('node:worker_threads');
 const CombinedErrands = require('../Population/CombinedErrandPolicy');
 const TableChannel = require('../Population/ColdTableChannel').shared;
 
-const lineKey = line => `${Number(line.recordId)}:${Number(line.lineId)}`;
+const keyCache = new WeakMap();
+function lineKey(line) {
+    if (line && typeof line === 'object') {
+        let key = keyCache.get(line);
+        if (key === undefined) keyCache.set(line, key = `${Number(line.recordId)}:${Number(line.lineId)}`);
+        return key;
+    }
+    return `${Number(line.recordId)}:${Number(line.lineId)}`;
+}
 // A trip's identity: an errand's (its kind and decision time), a visit's (its town and start).
 const errandTrip = errand => `${CombinedErrands.key(errand)}@${Number(errand.at)}`;
 const visitTrip = visit => `visit:${visit.town}@${Number(visit.startedAt)}`;
@@ -44,19 +52,26 @@ const subscribe = () => { unsubscribe ||= invoke('GameServer/Bot/Population/BotL
 // lazy: cycle Situations loads the economy modules.
 const note = key => invoke('GameServer/Bot/Situations').note(key);
 // The worker: the mirrored table (useRows).
+let localVersion = 0;
 let readRows = () => rows;
+let readVersion = () => localVersion;
 
 // The units of a line this buyer may take: its count less other bots' live claims (0: gone).
-function unclaimed(line, ownerId, timestamp = Date.now()) {
-    const row = readRows().get(lineKey(line));
-    let claimed = 0;
-    for (const [owner, count, , errandAt] of row?.claims || []) {
-        if (owner !== Number(ownerId) && !(errandAt > 0 && CombinedErrands.lapsed(errandAt, timestamp))) claimed += count;
+function unclaimed(line, ownerId, timestamp) {
+    const table = readRows();
+    if (!table.size) return Number(line.count);
+    const row = table.get(lineKey(line));
+    if (!row || !row.claims?.length) return Number(line.count);
+    let claimed = 0, now;
+    const id = Number(ownerId);
+    for (const [owner, count, , errandAt] of row.claims) {
+        if (owner !== id && !(errandAt > 0 && CombinedErrands.lapsed(errandAt, now ??= (timestamp ?? Date.now())))) claimed += count;
     }
     return Math.max(0, Number(line.count) - claimed);
 }
 
 function publish(key) {
+    localVersion++;
     TableChannel.changed('board_claims', rows.get(key) || { key, removed: true });
 }
 
@@ -134,5 +149,9 @@ function published({ characterId, state, kind }) {
 
 if (isMainThread) TableChannel.register('board_claims', { key: row => row.key, allRows: () => [...rows.values()] });
 
-module.exports = { unclaimed, claimErrand, claimVisit, ownerChanged, useRows: reader => { readRows = reader; },
+module.exports = { unclaimed, claimErrand, claimVisit, ownerChanged,
+    useRows: (reader, versionReader = null) => { readRows = reader; readVersion = versionReader || (() => ++localVersion); },
+    version: () => readVersion(),
+    hasRows: () => readRows().size > 0,
+    claimedLine: line => { const table = readRows(); return table.size > 0 && table.has(lineKey(line)); },
     size: () => ({ lines: rows.size, owners: owners.size, decided: decided.size, trips: [...owners.values()].reduce((sum, held) => sum + held.size, 0) }) };

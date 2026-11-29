@@ -5,6 +5,7 @@ const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const SpotRisk = invoke('GameServer/Bot/Population/SpotRiskPolicy');
 const Priority = require('../Bot/Population/RaidRosterPriority');
 const Expedition = require('./ClanRaidExpedition');
+let GrandBossRules = null, CandidateCapabilities = null, RaidEstimate = null;
 
 const MIN_MEMBERS = 7;
 const MAX_MEMBERS = 9;
@@ -60,7 +61,7 @@ function availableMember(member, profile, retained = new Set()) {
         if (!reclaimableEquipmentParty) return false;
     }
     if (bossLevel && (level < bossLevel - MAX_LEVEL_BELOW_BOSS
-        || level > require('../RaidBoss/GrandBossRules').maxLevel(profile, bossLevel + MAX_LEVEL_ABOVE_BOSS))) return false;
+        || level > (GrandBossRules ||= require('../RaidBoss/GrandBossRules')).maxLevel(profile, bossLevel + MAX_LEVEL_ABOVE_BOSS))) return false;
     if ((member?.stats?.clanHuntBackoffs || []).some((entry) => (
         String(entry?.spotId || '') === String(profile?.id || '')
         && SpotRisk.markActive(entry, member)
@@ -166,7 +167,7 @@ function feasibility(members = [], profile = {}, readinessCache = null) {
 function composition(members = [], options = {}) {
     const desiredMembers = Math.max(MIN_MEMBERS, Math.min(MAX_MEMBERS, number(options.desiredMembers, MIN_MEMBERS)));
     const capability = (member, kind) => !options.requireCapabilities
-        || require('./ClanCandidateCapabilities').contextualCapability(member, kind, { beneficiaries: members });
+        || (CandidateCapabilities ||= require('./ClanCandidateCapabilities')).contextualCapability(member, kind, { beneficiaries: members });
     const roles = ClanPolicy.roleCounts(members);
     const classified = members.map(raidRole);
     const tanks = classified.filter((role) => role === 'tank').length;
@@ -246,7 +247,7 @@ function selectRaidMembers(members = [], readinessCache = null, beneficiary = nu
     const bufferPriority = member => Roles.roleClassId(member) === 52 ? 0
         : Roles.roleClassId(member) === 51 ? 1 : 2;
     const capable = (member, kind) => !options.requireCapabilities
-        || require('./ClanCandidateCapabilities').contextualCapability(member, kind, { beneficiaries: ranked });
+        || (CandidateCapabilities ||= require('./ClanCandidateCapabilities')).contextualCapability(member, kind, { beneficiaries: ranked });
     const supportPriority = (left, right) => preference(left, right) || bufferPriority(left) - bufferPriority(right);
     const buffers = ranked.filter(member => raidRole(member) === 'buffer' && capable(member, 'mainBuffer'))
         .sort(supportPriority);
@@ -333,7 +334,7 @@ function assessment(clan = {}, profile = {}, previousGoal = null, options = {}) 
     const structuralReady = raidComposition.ready && power.ready;
     // Preparation is cached per immutable roster for this planning job. The
     // same native forecast as random raids checks duration and supply.
-    let forecast = structuralReady ? require('./ClanRaidEstimate').estimate(eligible, profile, readinessCache,
+    let forecast = structuralReady ? (RaidEstimate ||= require('./ClanRaidEstimate')).estimate(eligible, profile, readinessCache,
         { ...options, clanId: clan.id }) : null;
     let coreMemberIds = options.coreMemberIds;
     if (structuralReady && eligible.length === 9 && (coreMemberIds || options.allowHelpers !== false && clan.id > 0
@@ -360,7 +361,7 @@ function assessment(clan = {}, profile = {}, previousGoal = null, options = {}) 
         if (!coreMemberIds) for (let offset = 0; offset < helpers.length; offset += MAX_MEMBERS) {
             const group = helpers.slice(offset, offset + MAX_MEMBERS);
             const capable = member => raidRole(member) === 'buffer'
-                && require('./ClanCandidateCapabilities').contextualCapability(member, 'mainBuffer', { beneficiaries: group });
+                && (CandidateCapabilities ||= require('./ClanCandidateCapabilities')).contextualCapability(member, 'mainBuffer', { beneficiaries: group });
             if (group.length < 2 || group.some(capable)) continue;
             const buffer = helperCandidates.find(member => capable(member)
                 && (helpers.indexOf(member) < 0 || helpers.indexOf(member) >= offset + group.length));
@@ -373,7 +374,7 @@ function assessment(clan = {}, profile = {}, previousGoal = null, options = {}) 
         if (helpers.length) {
             coreMemberIds = mainIds;
             eligible.push(...helpers);
-            forecast = require('./ClanRaidEstimate').estimate(eligible, profile, readinessCache,
+            forecast = (RaidEstimate ||= require('./ClanRaidEstimate')).estimate(eligible, profile, readinessCache,
                 { ...options, clanId: clan.id, coreMemberIds });
         }
     }

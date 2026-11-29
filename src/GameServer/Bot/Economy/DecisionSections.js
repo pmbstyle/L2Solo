@@ -315,12 +315,13 @@ function roundView(state, kitHashes = null, was = null, moved = null) {
 // A member hears what its clan asks for, not how much is left, near a player and far
 // alike: one reading, so a baseline taken in one place compares with a state in another.
 // owner: { characterId, clanId, stats } (a state is one).
+let ClanCrystalSupply = null, ClanDyeStock = null;
 function storesOf(owner) {
     const demand = owner.stats?.clanMaterialDemand ?? null;
     const into = [demand && Object.keys(demand), ClanSupply.requestIdentity(owner), ClanSupply.hasWarehouse(owner)];
-    const crystals = owner.stats?.equipmentPlan?.clanGoal?.clanId && require('./ClanCrystalSupply').identity(owner);
+    const crystals = owner.stats?.equipmentPlan?.clanGoal?.clanId && (ClanCrystalSupply ||= require('./ClanCrystalSupply')).identity(owner);
     if (crystals) into.push(crystals);
-    const dyes = require('../../Clan/ClanDyeStock').version(owner);
+    const dyes = (ClanDyeStock ||= require('../../Clan/ClanDyeStock')).version(owner);
     const refill = owner.stats?.clanShotRefill;
     if (dyes || refill) into.push([dyes, refill || null]);
     return into;

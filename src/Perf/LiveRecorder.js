@@ -66,21 +66,28 @@ const stampOf = (date) => `${dayOf(date)}-${pad(date.getHours())}${pad(date.getM
 const mb = (bytes) => Math.round(bytes / 1048576);
 const fileLabel = (thread) => thread.label.replace(/[^\w.-]+/g, '_');
 
-// A profile handle of a thread: main's is synchronous, a worker's answers through its Worker.
-const startProfile = (thread) => (thread.worker ? thread.worker.startCpuProfile() : Promise.resolve(v8.startCpuProfile()));
+// Native overlapping CPU profiler (Node 24+), with inspector Profiler fallback for Node 22.
+const hasNativeCpuProfile = () => typeof v8.startCpuProfile === 'function' && typeof Worker.prototype.startCpuProfile === 'function';
+const startNativeProfile = (thread) => (thread.worker ? thread.worker.startCpuProfile() : Promise.resolve(v8.startCpuProfile()));
 
 class LiveRecorder {
     constructor() {
         this.running = false;
     }
 
+    startCpu(thread) {
+        if (this.nativeCpu) return startNativeProfile(thread);
+        return this.threads.post(thread, 'Profiler.enable')
+            .then(() => this.threads.post(thread, 'Profiler.start'))
+            .then(() => ({
+                stop: () => this.threads.post(thread, 'Profiler.stop').then(result => JSON.stringify(result?.profile || {}))
+            }));
+    }
+
     start(config = options.default.Perf || {}) {
         const s = settings(config);
         if (!s.live || this.running) return false;
-        if (typeof v8.startCpuProfile !== 'function' || typeof Worker.prototype.startCpuProfile !== 'function') {
-            utils.infoWarn('Perf', 'live recorder off: Node %s has no v8.startCpuProfile / Worker#startCpuProfile', process.version);
-            return false;
-        }
+        this.nativeCpu = hasNativeCpuProfile();
         try {
             this.settings = s;
             this.bootDir = path.join(s.dir, stampOf(new Date()));
@@ -158,7 +165,7 @@ class LiveRecorder {
         if (!this.wanted(thread, this.settings.cpuThreads)) return;
         const state = { thread, handle: null, startedAt: Date.now(), rotating: false, lastEnd: 0 };
         this.profiled.set(thread.threadId, state);
-        startProfile(thread).then(handle => {
+        this.startCpu(thread).then(handle => {
             if (this.profiled.get(thread.threadId) !== state) return handle.stop();
             state.handle = handle;
             state.startedAt = Date.now();
@@ -256,16 +263,30 @@ class LiveRecorder {
         const { thread } = state, startedAt = state.startedAt, last = state.handle;
         let text;
         try {
-            const next = await startProfile(thread);
-            if (this.profiled.get(thread.threadId) !== state) {
-                await Promise.allSettled([next.stop(), last.stop()]);
-                return;
+            if (this.nativeCpu) {
+                const next = await this.startCpu(thread);
+                if (this.profiled.get(thread.threadId) !== state) {
+                    await Promise.allSettled([next.stop(), last.stop()]);
+                    return;
+                }
+                state.handle = next;
+                state.startedAt = Date.now();
+                const began = performance.now();
+                text = await last.stop();
+                if (!thread.worker) this.costMs += performance.now() - began;
+            } else {
+                const began = performance.now();
+                text = await last.stop();
+                if (!thread.worker) this.costMs += performance.now() - began;
+                if (this.profiled.get(thread.threadId) !== state || !this.running) return;
+                const next = await this.startCpu(thread);
+                if (this.profiled.get(thread.threadId) !== state || !this.running) {
+                    await Promise.allSettled([next.stop()]);
+                    return;
+                }
+                state.handle = next;
+                state.startedAt = Date.now();
             }
-            state.handle = next;
-            state.startedAt = Date.now();
-            const began = performance.now();
-            text = await last.stop();
-            if (!thread.worker) this.costMs += performance.now() - began;
         } catch (error) {
             if (this.profiled.has(thread.threadId)) this.warn(`cpu chunk of ${thread.label}`, error);
             return;
