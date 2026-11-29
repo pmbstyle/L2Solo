@@ -9,6 +9,7 @@ const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 
 const SIMPLE_ACTIVITIES = new Set(['hunting', 'resting', 'traveling', 'dead']);
 const LEGACY_PLAN_STRATEGIES = new Set(['market', 'craft']);
+let ClanRaidExpeditionMod = null;
 
 function Metrics() {
     return invoke('GameServer/Bot/Population/PopulationMetrics');
@@ -156,7 +157,8 @@ function commitBatch(entries = [], options = {}) {
     const rejected = [];
     const accepted = [];
     const groupedEntries = new Map();
-    (entries || []).slice(0, require('../../Clan/ClanRaidExpedition').MAX_MEMBERS).forEach((entry) => {
+    const maxMembers = (ClanRaidExpeditionMod ||= require('../../Clan/ClanRaidExpedition')).MAX_MEMBERS;
+    (entries || []).slice(0, maxMembers).forEach((entry) => {
         const nextState = entry.nextState;
         const partition = eligibility(nextState, entry.options || options);
         const groupId = entry.atomicGroup?.id ? String(entry.atomicGroup.id) : null;

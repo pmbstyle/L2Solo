@@ -33,9 +33,10 @@ function traderContext(state, deps = {}) {
     const trader = PriceDecision.traderOf(persona, { hourAdena: hour, moneyPrice: economy.moneyPrice, gapHorizonHours: economy.gapHorizonHours });
     // The bot's own trip to a town: none to the town it is shopping in.
     const here = state?.activity === 'shopping' ? state.currentRegion || null : null;
+    let MarketDemandMod = null;
     const demandFor = (id, enchant, town, askingPrice) => {
         const board = deps.board || economy.board;
-        const demand = !enchant ? require('./MarketDemand').forecast(id, town,
+        const demand = !enchant ? (MarketDemandMod ||= require('./MarketDemand')).forecast(id, town,
             { board, ownerId: state.characterId, timestamp }) : null;
         if (!demand || !(askingPrice > 0)) return demand;
         const belief = PriceBelief.prior(id, { board, characterId: Number(state.characterId),

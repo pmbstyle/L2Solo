@@ -43,15 +43,16 @@ function canFund(state, route, context) {
     return !!funding && funding.cash <= Funding.spendable(state, 0, funding.terms);
 }
 
+let ItemAcquisitionCatalog = null, ShotProductionHorizon = null, MarketCounters = null, WealthCraftDecision = null;
 function recipePaths(state, recipe, options) {
     const missing = !options.known && !(Number(state.inventory?.[recipe.recipeItemId]?.amount) > 0)
         && options.acquisition?.available !== true;
     let seeking = false, acquisition = options.acquisition;
     if (missing && options.allowSeeking
-        && require('../../Items/ItemAcquisitionCatalog').hasNonRaidSource(Number(recipe.recipeItemId))) {
-        const hours = require('./ShotProductionHorizon').HOURS;
+        && (ItemAcquisitionCatalog ||= require('../../Items/ItemAcquisitionCatalog')).hasNonRaidSource(Number(recipe.recipeItemId))) {
+        const hours = (ShotProductionHorizon ||= require('./ShotProductionHorizon')).HOURS;
         const affordable = investment(options.route, options.context, { hours });
-        const reference = require('./MarketCounters').firstPrice(Number(recipe.recipeItemId));
+        const reference = (MarketCounters ||= require('./MarketCounters')).firstPrice(Number(recipe.recipeItemId));
         const price = Math.floor(Math.min(Number(reference), Number(affordable?.maxExtraCash)));
         if (price > 0 && Number.isFinite(price)) {
             // A funded WTB / collection target, never an executable seller.
@@ -59,7 +60,7 @@ function recipePaths(state, recipe, options) {
             acquisition = { available: true, price, hours }; seeking = true;
         }
     }
-    const decision = require('./WealthCraftDecision').recipePaths(state, recipe, { ...options, acquisition,
+    const decision = (WealthCraftDecision ||= require('./WealthCraftDecision')).recipePaths(state, recipe, { ...options, acquisition,
         fundingFor: ({ route, acquireCash, scrollValue, acquisitionHours, acquisitionFees, context }) => {
             const funding = investment(route, context, { cash: acquireCash + acquisitionFees, opportunity: scrollValue,
                 hours: acquisitionHours + Number(context.learningHours || 0) });

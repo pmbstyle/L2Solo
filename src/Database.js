@@ -3319,7 +3319,10 @@ function heldSkillCurrent(held, fresh) {
 // re-serializes stats only after a skill move (a level-up, a grant).
 function nativeColdCombatSkillsUnsafe(characterId, combat) {
     if (!combat || typeof combat !== 'object' || Array.isArray(combat)) return combat;
-    const learned = ColdCombatProfile.skillSnapshotsFromRecords(all('SELECT selfId, level FROM skills WHERE characterId = ? ORDER BY selfId', [characterId]));
+    const rows = all('SELECT selfId, level FROM skills WHERE characterId = ? ORDER BY selfId', [characterId]);
+    if (combat.version === ColdCombatProfile.PROFILE_VERSION && combat.skillSource === 'database'
+        && SavedSkills.matchesRows(combat.skills, rows)) return combat;
+    const learned = ColdCombatProfile.skillSnapshotsFromRecords(rows);
     const held = Array.isArray(combat.skills) ? SavedSkills.unpack(combat.skills) : null;
     if (held && combat.version === ColdCombatProfile.PROFILE_VERSION && combat.skillSource === 'database'
         && held.length === learned.length && learned.every((skill, index) => heldSkillCurrent(held[index], skill))) return combat;
@@ -4876,10 +4879,11 @@ function mergeBoardSettlementsUnsafe(characterId) {
     return { changedIds, inventorySummary, adena };
 }
 
+let InteractionMemoryRowsMod = null, ClanWarRepositoryMod = null;
 function commitInteractionMemoryUnsafe(batch, timestamp) {
     const snapshots = new Map();
     const before = new Map();
-    const Rows = require('./GameServer/Social/InteractionMemoryRows');
+    const Rows = (InteractionMemoryRowsMod ||= require('./GameServer/Social/InteractionMemoryRows'));
     const changed = new Set();
     const statuses = [];
     for (const event of batch) {
@@ -4907,14 +4911,37 @@ function commitInteractionMemoryUnsafe(batch, timestamp) {
 
 function commitClanSocialUnsafe(batch, timestamp) {
     const clanSnapshots = new Map(), clanContexts = new Map(), changedClans = new Set();
+    const targetLeaders = new Map(), memberClans = new Map();
+    let warRepo = null;
     for (let i = 0; i < batch.length; i++) {
         const event = batch[i];
         if (!event.clan) continue;
-        for (const clanId of new Set([event.clan.sourceClanId, event.clan.targetClanId].filter(Boolean))) {
+        const sourceClanId = event.clan.sourceClanId;
+        const targetClanId = event.clan.targetClanId;
+        if (!sourceClanId && !targetClanId) continue;
+        let targetLeaderId;
+        if (targetLeaders.has(targetClanId)) targetLeaderId = targetLeaders.get(targetClanId);
+        else {
+            targetLeaderId = one('SELECT leaderId FROM clans WHERE id = ?', [targetClanId])?.leaderId;
+            targetLeaders.set(targetClanId, targetLeaderId);
+        }
+        let currentTargetClanId;
+        if (memberClans.has(event.targetId)) currentTargetClanId = memberClans.get(event.targetId);
+        else {
+            currentTargetClanId = Number(one('SELECT clanId FROM characters WHERE id = ?', [event.targetId])?.clanId || 0);
+            memberClans.set(event.targetId, currentTargetClanId);
+        }
+        warRepo ||= (ClanWarRepositoryMod ||= require('./GameServer/Clan/ClanWarRepository'));
+        const authorisedWar = warRepo.authorisedEvidence(one, event);
+        const clanIds = sourceClanId && targetClanId && sourceClanId !== targetClanId
+            ? [sourceClanId, targetClanId]
+            : [sourceClanId || targetClanId];
+        for (let c = 0; c < clanIds.length; c++) {
+            const clanId = clanIds[c];
             if (!clanContexts.has(clanId)) {
                 const clan = one(`SELECT c.leaderId, p.traitsJson FROM clans c
                     LEFT JOIN bot_personas p ON p.characterId = c.leaderId WHERE c.id = ?`, [clanId]);
-                clanContexts.set(clanId, clan || null);
+                clanContexts.set(clanId, clan ? { leaderId: clan.leaderId, leaderTraits: jsonObject(clan.traitsJson) } : null);
             }
             const clan = clanContexts.get(clanId);
             if (!clan) continue;
@@ -4922,14 +4949,12 @@ function commitClanSocialUnsafe(batch, timestamp) {
                 const row = one('SELECT snapshotJson FROM clan_social_memory WHERE clanId = ?', [clanId]);
                 clanSnapshots.set(clanId, row ? JSON.parse(row.snapshotJson) : ClanSocialPolicy.empty(clanId));
             }
-            const targetLeader = one('SELECT leaderId FROM clans WHERE id = ?', [event.clan.targetClanId]);
-            const currentMember = one('SELECT clanId FROM characters WHERE id = ?', [event.targetId]);
             const previous = clanSnapshots.get(clanId);
             const previousRevision = previous.revision;
             const next = ClanSocialPolicy.apply(previous, event, timestamp, {
-                authorisedWar: require('./GameServer/Clan/ClanWarRepository').authorisedEvidence(one, event),
-                leaderTraits: jsonObject(clan.traitsJson), targetLeaderId: targetLeader?.leaderId,
-                currentTargetClanId: Number(currentMember?.clanId || 0), mutable: true
+                authorisedWar,
+                leaderTraits: clan.leaderTraits, targetLeaderId,
+                currentTargetClanId, mutable: true
             });
             if (next.revision !== previousRevision) changedClans.add(clanId);
             clanSnapshots.set(clanId, next);
@@ -5162,7 +5187,7 @@ const Database = {
             // SQLite's built-in auto-checkpoint runs synchronously inside the
             // unlucky gameplay write that crosses its frame threshold. Keep
             // WAL durability, but move checkpoint I/O to a dedicated worker.
-            connection.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA wal_autocheckpoint = 0;');
+            connection.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536; PRAGMA wal_autocheckpoint = 0;');
             connection.exec(fs.readFileSync(path.join(process.cwd(), 'database', 'sql', 'sqlite.sql'), 'utf8'));
             applySchemaMigrations();
             pendingSettlementOwners.clear();

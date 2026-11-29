@@ -69,6 +69,7 @@ const PartyMarketBreak = require('./PartyMarketBreak');
 const { SpotOccupancyIndex, stateKey, huntersOn } = require('./SpotOccupancyIndex');
 const C4Unseal = require('../../Items/C4Unseal');
 const StepLateness = require('./StepLateness');
+let PartyStayModule = null, PartyRewardMathModule = null;
 
 class DueHeap {
     constructor() {
@@ -1954,8 +1955,8 @@ class ColdSimulationKernel {
     // anything moved), leaving: Map(id -> reason), trips: [{ characterId, reason }] }.
     partyStay(run, timestamp, { meetingPending = false, rescuing = false } = {}) {
         Situations ||= require('../Situations');
-        const Stay = require('./PartyStay'), party = run.party;
-        const eligible = new Set(require('../../Actor/PartyRewardMath').validMemberIndexes(run.members.map(member => Number(member.level || 1))));
+        const Stay = (PartyStayModule ||= require('./PartyStay')), party = run.party;
+        const eligible = new Set((PartyRewardMathModule ||= require('../../Actor/PartyRewardMath')).validMemberIndexes(run.members.map(member => Number(member.level || 1))));
         const decides = !meetingPending && !rescuing && !party.stats?.warOperation && !BackgroundPartyLifecycle.raidStarted(party)
             && !CraftMaterialPartyRoute.evacuating(party);
         const duty = PartyMarketBreak.clanDuty(party);

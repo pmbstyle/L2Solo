@@ -83,6 +83,21 @@ function unpack(skills) {
     return out;
 }
 
+function matchesRows(skills, rows) {
+    if (!Array.isArray(skills) || !Array.isArray(rows) || skills.length !== rows.length) return false;
+    if (skills.length === 0) return true;
+    if (!packed(skills)) return false;
+    const byRank = currentRecords();
+    for (let i = 0; i < rows.length; i++) {
+        const pair = skills[i];
+        const selfId = Number(rows[i].selfId), level = Number(rows[i].level);
+        if (!Array.isArray(pair) || pair[0] !== selfId || pair[1] !== level) return false;
+        if (!Number.isSafeInteger(selfId) || selfId <= 0 || !Number.isInteger(level) || level < 0 || level >= LEVELS) return false;
+        if (!record(byRank, selfId, level)) return false;
+    }
+    return true;
+}
+
 function kit(combat) {
     return combat && typeof combat === 'object' && !Array.isArray(combat) && Array.isArray(combat.skills);
 }
@@ -104,4 +119,4 @@ function packStats(stats) {
     return saved === combat ? stats : { ...stats, coldCombat: saved };
 }
 
-module.exports = { pack, unpack, packed, packKit, unpackKit, packStats };
+module.exports = { pack, unpack, packed, matchesRows, packKit, unpackKit, packStats };

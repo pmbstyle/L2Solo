@@ -8,6 +8,7 @@ const Funding = require('./PurchaseFunding');
 const Packet = require('./StatsPacket');
 const { MAX_DEPTH } = require('./WishNetwork');
 const { admits } = require('./OfferQuery');
+let ClanCraftingPolicyMod = null;
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 // Selected NPC and configured shot quotes already have a native purchase owner.
 // Public BUY ads describe alternative player supply, not a duplicate store job.
@@ -121,7 +122,7 @@ function retainedProjectIntents(state, network, worth, board = null, routeDetail
         if (!['active', 'component_ready', 'ready_to_craft'].includes(plan?.status) || plan.strategy !== 'craft') continue;
         const recipe = invoke('GameServer/Items/C4RecipeItems').resolveByRecipeId(plan.recipeId);
         if (!recipe) continue;
-        const inputs = require('../../Clan/ClanCraftingPolicy').recipeForProvider(recipe, plan.craftProviders?.[recipe.recipeId]).materials || [];
+        const inputs = (ClanCraftingPolicyMod ||= require('../../Clan/ClanCraftingPolicy')).recipeForProvider(recipe, plan.craftProviders?.[recipe.recipeId]).materials || [];
         const part = recipe.materials.find(row => Number(row.selfId) !== Number(recipe.recipeItemId));
         if (!part) continue;
         const ids = new Set([Number(part.selfId), Number(recipe.recipeItemId)]);

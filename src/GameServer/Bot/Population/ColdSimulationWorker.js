@@ -189,7 +189,7 @@ invoke('GameServer/Bot/AI/SpotValueTable').useSpots(() => planningSpots);
 // The sale retry reads the buyers of a bot's unsold goods on this thread's board.
 invoke('GameServer/Bot/Economy/ItemDisposition').useBoard(() => boardReady());
 // The bots' claimed board lines: main's 'board_claims' table (BoardClaims).
-require('../Economy/BoardClaims').useRows(() => tables.rows('board_claims'));
+require('../Economy/BoardClaims').useRows(() => tables.rows('board_claims'), () => tables.version('board_claims'));
 invoke('GameServer/Bot/Economy/StaticMerchantPricing').useBoard(() => boardReady());
 invoke('GameServer/Bot/Population/RaidSupplyPolicy').useMarket(() => ({ board: boardReady(),
     npcOffersFor: id => [...OccupationSources.npcOffersFor(id),
@@ -270,10 +270,17 @@ function changeWorkshop(key, row) {
             scoped.xor = (scoped.xor ^ hash) >>> 0; scoped.sum = (scoped.sum + step * hash) >>> 0; scoped.count += step; };
         if (previous) updateScope(scalar(previous), -1); if (row) updateScope(row, 1);
         if (scoped.count) workshopScopeDigests.set(scope, scoped); else workshopScopeDigests.delete(scope);
+        workshopRevisions.set(productId, (workshopRevisions.get(productId) || 0) + 1);
+        itemTokenCache.delete(productId);
+        meetingTokenCache.delete(scope);
         occupationPlanner.groupChanged(scope);
-        workshopRevisions.set(productId, (workshopRevisions.get(productId) || 0) + 1); occupationPlanner.sourceChanged(productId); }
+        occupationPlanner.sourceChanged(productId); }
 }
 const EDGE_STEPS = 64;
+const MICRO_STEPS = 16;
+const MICRO_YIELDS = new Set(['ingredient', 'owned', 'without', 'success', 'utility', 'stock']);
+const itemTokenCache = new Map();
+const meetingTokenCache = new Map();
 const WORK_STAGES = Object.freeze(['stock', 'recipe', 'ingredient', 'owned', 'quote', 'trip', 'exit', 'without', 'success', 'utility', 'candidate', 'funding', 'edge']);
 // A planner job's inputs (ColdOccupationPlanner): a short key of the inputs
 // beside the state (inputKey) and, compared only when that one matches, the
@@ -337,9 +344,24 @@ const occupationPlanner = new ColdOccupationPlanner({
         reason: 'occupation_publication_failed', characterId, mode: input.mode,
         stack: String(error?.stack || error).slice(0, 4096)
     }),
-    sourceToken: (id, mode) => mode === 'meeting'
-        ? `${boardIndex.groupFingerprint(MarketCounters.counterOf(id))}|${MarketCounters.meetingRevisionOf(MarketCounters.counterOf(id))}|${digestToken(workshopScopeDigests.get(MarketCounters.counterOf(id)))}`
-        : `${boardIndex.itemRevision(id)}:${tables.rows('market').get(`i:${id}`)?.[1] || 0}:${tables.rows('market').get(`h:${id}`)?.[1] || 0}:${MarketCounters.revisionOf(MarketCounters.counterOf(id))}:${workshopRevisions.get(id) || 0}`,
+    sourceToken: (id, mode) => {
+        if (mode === 'meeting') {
+            const scope = MarketCounters.counterOf(id);
+            let token = meetingTokenCache.get(scope);
+            if (token === undefined) {
+                token = `${boardIndex.groupFingerprint(scope)}|${MarketCounters.meetingRevisionOf(scope)}|${digestToken(workshopScopeDigests.get(scope))}`;
+                meetingTokenCache.set(scope, token);
+            }
+            return token;
+        }
+        let token = itemTokenCache.get(id);
+        if (token === undefined) {
+            const marketRows = tables.rows('market');
+            token = `${boardIndex.itemRevision(id)}:${marketRows.get(`i:${id}`)?.[1] || 0}:${marketRows.get(`h:${id}`)?.[1] || 0}:${MarketCounters.revisionOf(MarketCounters.counterOf(id))}:${workshopRevisions.get(id) || 0}`;
+            itemTokenCache.set(id, token);
+        }
+        return token;
+    },
     sourceScope: id => MarketCounters.counterOf(id),
     sourceScopeToken: scope => OccupationSources.recipeIndex(boardIndex).revision(scope),
     // The kernel's state the job was asked on, or a later one it reads the
@@ -696,7 +718,11 @@ const occupationPlanner = new ColdOccupationPlanner({
     // unit. Other yields still end the unit, so the 4 ms slice check is unchanged.
     step: work => {
         let next = work.iterator.next(); work.units++;
-        for (let edges = 1; next.value === 'edge' && edges < EDGE_STEPS; edges++) { next = work.iterator.next(); work.units++; }
+        if (next.value === 'edge') {
+            for (let edges = 1; next.value === 'edge' && edges < EDGE_STEPS; edges++) { next = work.iterator.next(); work.units++; }
+        } else if (MICRO_YIELDS.has(next.value)) {
+            for (let micro = 1; !next.done && MICRO_YIELDS.has(next.value) && micro < MICRO_STEPS; micro++) { next = work.iterator.next(); work.units++; }
+        }
         work.stage = typeof next.value === 'number' ? next.value
             : WORK_STAGES.indexOf(next.value) + 1;
         if (next.done) { work.done = true; work.value = next.value; work.iterator = null; }
@@ -956,9 +982,12 @@ function changedItems(previous, next) {
     for (const row of previous || []) ids.add(Number(row.selfId));
     for (const row of next || []) ids.add(Number(row.selfId));
     for (const id of ids) {
+        const scope = MarketCounters.counterOf(id);
+        itemTokenCache.delete(id);
+        meetingTokenCache.delete(scope);
         const admission = OccupationSources.recipeIndex(boardIndex);
-        for (const scope of admission.update(id)) occupationPlanner.scopeChanged(scope);
-        occupationPlanner.sourceChanged(id); occupationPlanner.groupChanged(MarketCounters.counterOf(id));
+        for (const s of admission.update(id)) occupationPlanner.scopeChanged(s);
+        occupationPlanner.sourceChanged(id); occupationPlanner.groupChanged(scope);
     }
 }
 // A bot's buy-order escrow: the sum of its board records' escrow (row[9]),
@@ -1038,7 +1067,7 @@ function nearArrival(id, previous, row) {
     if (verdict.event) Situations.note('spot:contest:pvp_hot_skipped');
 }
 tables.watch('board', {
-    reset: () => { escrowByRecord.clear(); escrowByOwner.clear(); publicWorkshopIndex.clear(); publicWorkshopKeys.clear(); workshopRevisions.clear(); workshopDigests.clear(); workshopScopeDigests.clear(); boardReplacing = true; boardFollower.reset(); OccupationSources.recipeIndex(boardIndex).reset(); invoke('GameServer/Bot/Economy/MeetingPriceRefusals').clear(); },
+    reset: () => { itemTokenCache.clear(); meetingTokenCache.clear(); escrowByRecord.clear(); escrowByOwner.clear(); publicWorkshopIndex.clear(); publicWorkshopKeys.clear(); workshopRevisions.clear(); workshopDigests.clear(); workshopScopeDigests.clear(); boardReplacing = true; boardFollower.reset(); OccupationSources.recipeIndex(boardIndex).reset(); invoke('GameServer/Bot/Economy/MeetingPriceRefusals').clear(); },
     put: (key, row) => {
         if (String(key).startsWith('w:')) { changeWorkshop(key, typeof row[0] === 'string' ? row.slice(1) : row); return; }
         const previous = boardIndex.records.get(Number(key)) || [];
@@ -1085,28 +1114,32 @@ tables.watch('clan_wars', {
 MarketCounters.useTable(() => tables.rows('market'));
 MarketCounters.useSpots(() => planningSpots);
 tables.watch('market', {
-    reset: () => { marketReplacing = true; MarketCounters.movesChanged(); },
+    reset: () => { itemTokenCache.clear(); meetingTokenCache.clear(); marketReplacing = true; MarketCounters.movesChanged(); },
     put: key => {
-        if (String(key).startsWith('c:')) MarketCounters.movesChanged();
-        if (String(key).startsWith('h:')) {
-            const id = Number(String(key).slice(2));
+        const k = String(key);
+        if (k.startsWith('c:')) { itemTokenCache.clear(); meetingTokenCache.clear(); MarketCounters.movesChanged(); }
+        if (k.startsWith('h:')) {
+            const id = Number(k.slice(2));
+            itemTokenCache.delete(id);
             for (const scope of OccupationSources.recipeIndex(boardIndex).update(id)) occupationPlanner.scopeChanged(scope);
             occupationPlanner.sourceChanged(id);
         }
-        if (String(key).startsWith('i:')) occupationPlanner.sourceChanged(Number(String(key).slice(2)));
-        else if (String(key).startsWith('f:')) occupationPlanner.groupChanged(String(key).slice(2));
-        else if (String(key).startsWith('c:')) occupationPlanner.scopeChanged(String(key).slice(2));
+        if (k.startsWith('i:')) { const id = Number(k.slice(2)); itemTokenCache.delete(id); occupationPlanner.sourceChanged(id); }
+        else if (k.startsWith('f:')) { const scope = k.slice(2); meetingTokenCache.delete(scope); occupationPlanner.groupChanged(scope); }
+        else if (k.startsWith('c:')) occupationPlanner.scopeChanged(k.slice(2));
     },
     remove: key => {
-        if (String(key).startsWith('c:')) MarketCounters.movesChanged();
-        if (String(key).startsWith('h:')) {
-            const id = Number(String(key).slice(2));
+        const k = String(key);
+        if (k.startsWith('c:')) { itemTokenCache.clear(); meetingTokenCache.clear(); MarketCounters.movesChanged(); }
+        if (k.startsWith('h:')) {
+            const id = Number(k.slice(2));
+            itemTokenCache.delete(id);
             for (const scope of OccupationSources.recipeIndex(boardIndex).update(id)) occupationPlanner.scopeChanged(scope);
             occupationPlanner.sourceChanged(id);
         }
-        if (String(key).startsWith('i:')) occupationPlanner.sourceChanged(Number(String(key).slice(2)));
-        else if (String(key).startsWith('f:')) occupationPlanner.groupChanged(String(key).slice(2));
-        else if (String(key).startsWith('c:')) occupationPlanner.scopeChanged(String(key).slice(2));
+        if (k.startsWith('i:')) { const id = Number(k.slice(2)); itemTokenCache.delete(id); occupationPlanner.sourceChanged(id); }
+        else if (k.startsWith('f:')) { const scope = k.slice(2); meetingTokenCache.delete(scope); occupationPlanner.groupChanged(scope); }
+        else if (k.startsWith('c:')) occupationPlanner.scopeChanged(k.slice(2));
     }
 });
 // The player's meeting waits ('meetings'): the bots a player waits for. A
@@ -1888,7 +1921,7 @@ function startKernel(config = {}) {
                 // Merged before the event check, whose dirty bits follow it.
                 ? { ...base, statsPacket: lifecyclePlan.statsPacket, statsPacketBeforeResolve: true }
                 : { ...base,
-                    economyDepsFor: async projected => ({ spots: planningSpots, routeRows: await occupationFor(projected, timestamp, { caller: 'member' }, 'wish'),
+                    economyDepsFor: async () => ({ spots: planningSpots,
                         board: boardReady(), buyOrderEscrow: escrowFor(state.characterId), caller: 'member' }),
                     economyFor: async (projected, deps) => {
                         // The workshop decision first when woken (the far step's order). The build
@@ -1909,7 +1942,10 @@ function startKernel(config = {}) {
                         refreshed = !woken ? ColdEconomyDecision.refreshAdvisory(planned, owner?.wishAdvisory, deps,
                             { afterResult: true, carried: kernel.cardInFlight(planned.characterId, owner?.wishAdvisory) }) : null;
                         if (refreshed && economyDiagnostics.active()) economyDiagnostics.count('advisory', 'reuse', 'result');
-                        return { economy: refreshed ? refreshed.economy : EconomyContext.forState(planned, { ...deps, decide: true }),
+                        if (refreshed) return { economy: refreshed.economy,
+                            stats: workshop || rebuff ? { ...workshop, ...rebuff } : workshop };
+                        const routeRows = await occupationFor(projected, timestamp, { caller: 'member' }, 'wish');
+                        return { economy: EconomyContext.forState(planned, { ...deps, routeRows, decide: true }),
                             stats: workshop || rebuff ? { ...workshop, ...rebuff } : workshop };
                     },
                     onEconomy: (built, seen) => {

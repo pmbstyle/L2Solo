@@ -6,13 +6,16 @@ const Price = require('./PriceDecision');
 const MAX_BATCHES = 64;
 const count = value => Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? Number(value) : NaN;
 
-function* prepareBasket(recipe, planFor, ownedFor = () => null, batches = 1, context = {}) {
+function* prepareBasket(recipe, planFor, ownedFor = () => null, batches = 1, context = {}, meta = null) {
     // Learning consumes one scroll for this whole decision, never one per
     // manufactured batch. Its purchase joins the same town/fee allocation.
     const entry = Number(context.recipeInput || 0);
     const facts = yield* Profit.prepareCraftFacts(recipe, { batches, recipeInput: entry,
         executor: context.executor, mpCapacity: context.mpCapacity, mpPerHour: context.mpPerHour });
-    if (facts.status !== 'ready' && facts.reason !== 'mp_regen') return null;
+    if (facts.status !== 'ready' && facts.reason !== 'mp_regen') {
+        if (meta) meta.monotonicFail = true;
+        return null;
+    }
     const required = facts.gross;
     const purchases = [], owned = [], trips = new Map(), allocated = new Map();
     let cashCost = 0, ownedValue = 0, actualCashFees = 0, travelHours = 0, processingHours = 0,
@@ -20,7 +23,8 @@ function* prepareBasket(recipe, planFor, ownedFor = () => null, batches = 1, con
     for (const [selfId, needed] of required) {
         let missing = needed;
         const stock = (selfId === entry ? context.recipeStock : ownedFor(selfId)) || {};
-        const available = count(Math.max(0, Number(stock.count ?? 0) - Number(allocated.get(selfId) || 0)));
+        const prevAllocated = Number(allocated.get(selfId) || 0);
+        const available = count(Math.max(0, Number(stock.count ?? 0) - prevAllocated));
         if (!Number.isFinite(available)) return null;
         // The Core quantity reader subtracts held units once, as for a wish.
         const ownCount = needed - remainingQuantity({ required: needed, freePhysical: available }).toOrder;
@@ -28,7 +32,7 @@ function* prepareBasket(recipe, planFor, ownedFor = () => null, batches = 1, con
             const unitValue = Number(stock.unitValue);
             if (!Number.isFinite(unitValue) || unitValue < 0) return null;
             owned.push({ selfId, count: ownCount, unitValue });
-            allocated.set(selfId, Number(allocated.get(selfId) || 0) + ownCount);
+            allocated.set(selfId, prevAllocated + ownCount);
             ownedValue += ownCount * unitValue;
             missing -= ownCount;
         }
@@ -38,7 +42,13 @@ function* prepareBasket(recipe, planFor, ownedFor = () => null, batches = 1, con
             : planFor(selfId, missing);
         if (!context.preparePurchase) yield 'quote';
         if (!plan?.whole || Number(plan.units ?? missing) < missing || !Number.isFinite(Number(plan.cost))
-            || Number(plan.cost) < 0 || !Number.isFinite(Number(plan.landed))) return null;
+            || Number(plan.cost) < 0 || !Number.isFinite(Number(plan.landed))) {
+            if (meta && (context.monotonicSupply === true || context.monotonicPurchase === true) && prevAllocated === 0
+                && (!plan?.whole || Number(plan.units ?? missing) < missing)) {
+                meta.monotonicFail = true;
+            }
+            return null;
+        }
         for (const input of plan.ownedInputs || []) {
             const inputId = Number(input.selfId), used = Number(input.count), stock = ownedFor(inputId);
             const total = Number(allocated.get(inputId) || 0) + used;
@@ -198,17 +208,47 @@ function evaluateBasket(args, recipe, planFor, exit, ownedFor, context, batches 
 }
 function* searchQuantity({ state, recipe, planFor, exits = [], ownedFor = () => null, context = {}, refusal = null }) {
     let best = null;
+    if (!exits.length && !refusal) return null;
     // Complete bounded search also handles discontinuous quote/fee breakpoints.
     // Zero is the without-case; never force production when every value is <=0.
     const mp = Number(recipe?.mpCost || 0);
-    const limit = Math.min(MAX_BATCHES, mp > 0 ? Math.floor(Number(state?.vitals?.mp || 0) / mp) : MAX_BATCHES,
+    let limit = Math.min(MAX_BATCHES, mp > 0 ? Math.floor(Number(state?.vitals?.mp || 0) / mp) : MAX_BATCHES,
         Math.max(0, Math.floor(Number(context.maxBatches ?? MAX_BATCHES))));
+    const productCount = Number(recipe?.productCount);
+    if (!refusal && productCount > 0) {
+        const destCap = Number(context.destinationCapacity);
+        if (Number.isFinite(destCap)) limit = Math.min(limit, Math.max(0, Math.floor(destCap / productCount)));
+        const assignedCap = Number(context.assignedCapacity);
+        if (Number.isFinite(assignedCap)) limit = Math.min(limit, Math.max(0, Math.floor(assignedCap / productCount)));
+    }
+    if (!refusal && exits.length && exits.every(exit => exit && typeof exit.forQuantity !== 'function')) {
+        let maxExitBatches = 0;
+        for (let i = 0; i < exits.length; i++) {
+            const exit = exits[i];
+            if (exit.unknownJoint) continue;
+            const bound = exit.trial === true ? 1 : Number(exit.maxBatches ?? MAX_BATCHES);
+            if (Number.isFinite(bound) && bound > maxExitBatches) maxExitBatches = Math.floor(bound);
+        }
+        limit = Math.min(limit, Math.max(0, maxExitBatches));
+    }
     const first = context.fixedBatches === undefined ? 1 : Number(context.fixedBatches);
     const end = context.fixedBatches === undefined ? limit : Math.min(limit, first);
     if (!Number.isSafeInteger(first) || first < 1 || first > MAX_BATCHES) return null;
+    const adenaLimit = Number(state?.adena || 0);
+    const monotonic = context.monotonicPurchase === true;
+    const meta = { monotonicFail: false };
     for (let batches = first; batches <= end; batches++) {
-        const basket = yield* prepareBasket(recipe, planFor, ownedFor, batches, context);
-        if (!basket) { if (refusal) refusal.reason = 'no_basket'; continue; }
+        meta.monotonicFail = false;
+        const basket = yield* prepareBasket(recipe, planFor, ownedFor, batches, context, meta);
+        if (!basket) {
+            if (refusal) refusal.reason = 'no_basket';
+            if (meta.monotonicFail) break;
+            continue;
+        }
+        if (monotonic && basket.cashCost + basket.actualCashFees > adenaLimit) {
+            if (refusal && exits.length) refusal.reason = 'no_outcome';
+            break;
+        }
         for (const exit of exits) {
             yield 'exit';
             const pricedExit = typeof exit.forQuantity === 'function' ? exit.forQuantity(batches) : exit;

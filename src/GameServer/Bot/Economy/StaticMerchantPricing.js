@@ -104,15 +104,16 @@ function refreshFixedOffers() {
 // rows: FixedShotOffers), the one price every bot purchase path reads; a graded
 // shot's is the crafters' ask ceiling (CrafterStock.shotCeiling: they alone sell
 // it to bots).
+let CrafterStockMod = null, PriceAnchorMod = null;
 function cheapestPurchase(selfId, { forBot = false } = {}) {
     refreshFixedOffers();
     const id = Number(selfId);
-    if (forBot && production.GRADED_SHOTS.has(id)) return require('./CrafterStock').shotCeiling(id);
+    if (forBot && production.GRADED_SHOTS.has(id)) return (CrafterStockMod ||= require('./CrafterStock')).shotCeiling(id);
     const minimum = forBot ? FixedShotOffers.lowestPrice(id) : fixedMinimums.get(id) ?? Infinity;
     // A reserve piece reaches a bot only through a supplier's board line, priced up to
     // the suppliers' ask ceiling (its anchor), never at the suppliers' consignment cost.
-    if (forBot && Number.isFinite(minimum) && require('./PriceAnchor').anchor(id) > 0)
-        return require('./CrafterStock').askCeiling(id);
+    if (forBot && Number.isFinite(minimum) && (PriceAnchorMod ||= require('./PriceAnchor')).anchor(id) > 0)
+        return (CrafterStockMod ||= require('./CrafterStock')).askCeiling(id);
     return forBot && !production.allowsNpcShot(id) ? minimum : Math.min(minimum, npcPriceOf(id));
 }
 

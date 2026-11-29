@@ -1475,6 +1475,7 @@ function planOf(context, base, { key, tripHour, projection = null, knowledgeEnab
 }
 // What a review's stock reader, usefulness, worth and purchase budget read:
 // one copy for the build and every later view of its plan.
+let ClanCrystalSupplyMod = null, CraftWarehousePolicyMod = null;
 function stockReader(state, rootItem, board = null) {
     board ||= isMainThread ? invoke('GameServer/AfkTrade/AfkTradeService').boardIndex() : null;
     const reserved = invoke('GameServer/Bot/AI/PersonalGearProgression').preparedAmounts(state);
@@ -1482,10 +1483,11 @@ function stockReader(state, rootItem, board = null) {
     // Their purchase graph must see that same free stock, or an input trip
     // reaches the seller with no surviving need for its own reserved goods.
     let productionReserved;
-    const supply = state.stats?.equipmentPlan?.clanGoal?.clanId && require('./ClanCrystalSupply').requirement(state);
+    const supply = state.stats?.equipmentPlan?.clanGoal?.clanId && (ClanCrystalSupplyMod ||= require('./ClanCrystalSupply')).requirement(state);
     const Warehouse = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');
-    const active = Warehouse.ready() && Warehouse.hasItems(state) && require('./CraftWarehousePolicy').planFor(state);
-    const bank = active ? require('./CraftWarehousePolicy').available(state, Object.values(Warehouse.inventory(state))).warehouse : null;
+    const WarehousePolicy = (CraftWarehousePolicyMod ||= require('./CraftWarehousePolicy'));
+    const active = Warehouse.ready() && Warehouse.hasItems(state) && WarehousePolicy.planFor(state);
+    const bank = active ? WarehousePolicy.available(state, Object.values(Warehouse.inventory(state))).warehouse : null;
     const bankRoot = active && `power:${Number(active.plan.target.selfId)}:${Number(active.plan.target.slot)}`;
     const escrow = new Map();
     for (const line of board?.ownerLines?.(Number(state.characterId)) || []) {

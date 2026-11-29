@@ -19,6 +19,7 @@ const ClanRaidFailurePolicy = require('./ClanRaidFailurePolicy');
 const BackgroundPartyState = invoke('GameServer/Bot/Population/BackgroundPartyState');
 const DataCache = invoke('GameServer/DataCache');
 const { planForMember } = require('./ClanEquipmentPlanner');
+let CandidateCapabilities = null;
 const PlanningWorker = require('./ClanPlanningCoordinator');
 const RosterDemand = require('./ClanRosterDemand');
 const RaidEncounterScope = require('../RaidBoss/RaidEncounterScope');
@@ -715,7 +716,7 @@ async function prepareRecruitment(clan, profiles, previousGoal, options) {
         const pageLimit = remaining;
         const page = await LifeState.clanOperationCandidates({ targetClanId: clan.id, unclanned: true,
             excludeTradeMeetings: true,
-            classIds: require('./ClanCandidateCapabilities').classIdsForRequirements(request.kinds),
+            classIds: (CandidateCapabilities ||= require('./ClanCandidateCapabilities')).classIdsForRequirements(request.kinds),
             minLevel: request.minLevel, maxLevel: request.maxLevel, cursor: scan.cursor, limit: remaining });
         searched = true;
         remaining -= page.length;
@@ -732,7 +733,7 @@ async function prepareRecruitment(clan, profiles, previousGoal, options) {
     scan.goalKey = previousGoal?.goalKey || null;
     scan.sources = RosterDemand.scanSources(profiles);
     const watchRequests = prepared.requests;
-    scan.classIds = require('./ClanCandidateCapabilities').classIdsForRequirements([...new Set(watchRequests.flatMap(row => row.kinds))]);
+    scan.classIds = (CandidateCapabilities ||= require('./ClanCandidateCapabilities')).classIdsForRequirements([...new Set(watchRequests.flatMap(row => row.kinds))]);
     scan.minLevel = watchRequests.length ? Math.min(...watchRequests.map(row => row.minLevel)) : 1;
     scan.maxLevel = watchRequests.length ? Math.max(...watchRequests.map(row => row.maxLevel)) : 100;
     return { ...prepared, scan, ownerSection: section, prospects, remaining, clan, profiles, previousGoal,

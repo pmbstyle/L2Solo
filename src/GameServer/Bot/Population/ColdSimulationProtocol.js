@@ -122,12 +122,21 @@ function stringifiedBytes(value, key) {
     return text.length === 2 ? -1 : Buffer.byteLength(text) - stringBytes(name) - 3;
 }
 
+const keyBytesCache = new Map();
+function keyBytes(text) {
+    let bytes = keyBytesCache.get(text);
+    if (bytes !== undefined) return bytes;
+    bytes = stringBytes(text) + 2;
+    if (keyBytesCache.size < 4096) keyBytesCache.set(text, bytes);
+    return bytes;
+}
+
 // -1: a value JSON leaves out (undefined, a function, a symbol).
 const WALK_DEPTH = 64;
 function valueBytes(value, key, depth) {
     const type = typeof value;
-    if (type === 'string') return stringBytes(value);
     if (type === 'number') return numberBytes(value);
+    if (type === 'string') return stringBytes(value);
     if (type === 'boolean') return value ? 4 : 5;
     if (type !== 'object') {
         // JSON.stringify calls a toJSON on a callable or a bigint too.
@@ -141,8 +150,17 @@ function valueBytes(value, key, depth) {
             if (proto === Object.prototype || proto === null) {
                 let bytes = 1;
                 for (const field in value) {
-                    const size = valueBytes(value[field], field, depth + 1);
-                    if (size >= 0) bytes += stringBytes(field) + 2 + size;
+                    const v = value[field];
+                    const t = typeof v;
+                    if (t === 'number') bytes += keyBytes(field) + numberBytes(v);
+                    else if (t === 'string') bytes += keyBytes(field) + stringBytes(v);
+                    else if (t === 'boolean') bytes += keyBytes(field) + (v ? 4 : 5);
+                    else if (v === null) bytes += keyBytes(field) + 4;
+                    else if (t === 'undefined') continue;
+                    else {
+                        const size = valueBytes(v, field, depth + 1);
+                        if (size >= 0) bytes += keyBytes(field) + size;
+                    }
                 }
                 return bytes === 1 ? 2 : bytes;
             }
@@ -150,8 +168,16 @@ function valueBytes(value, key, depth) {
             const length = value.length;
             let bytes = length > 1 ? length + 1 : 2;
             for (let i = 0; i < length; i++) {
-                const size = valueBytes(value[i], i, depth + 1);
-                bytes += size < 0 ? 4 : size;
+                const v = value[i];
+                const t = typeof v;
+                if (t === 'number') bytes += numberBytes(v);
+                else if (t === 'string') bytes += stringBytes(v);
+                else if (t === 'boolean') bytes += v ? 4 : 5;
+                else if (v === null) bytes += 4;
+                else {
+                    const size = valueBytes(v, i, depth + 1);
+                    bytes += size < 0 ? 4 : size;
+                }
             }
             return bytes;
         }

@@ -4,6 +4,7 @@
 // This projects a finite, fully financed series. Native commands retain
 // their own MP/quantity limits and recheck every subsequent purchase.
 const HOURS = .5;
+let WealthCraftPolicyMod = null;
 
 function projectState(state, recipe, context) {
     const mp = Number(state.vitals?.mp), capacity = Number(state.vitals?.maxMp ?? context.mpCapacity);
@@ -13,7 +14,7 @@ function projectState(state, recipe, context) {
     // next command; it does not give one recipe extra free forecast time.
     // Thus existing native MP bands also remain exact for this projection.
     return { ...state, vitals: { ...state.vitals,
-        mp: Math.min(require('./WealthCraftPolicy').MAX_BATCHES * cost, regen * HOURS) } };
+        mp: Math.min((WealthCraftPolicyMod ||= require('./WealthCraftPolicy')).MAX_BATCHES * cost, regen * HOURS) } };
 }
 
 function sameSource(left, right) {

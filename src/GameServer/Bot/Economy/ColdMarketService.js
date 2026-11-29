@@ -19,6 +19,7 @@ const Trace = require('../DecisionTrace');
 const BoardClaims = require('./BoardClaims');
 const GearMarks = require('../AI/GearMarks');
 const FailureLog = invoke('FailureLog');
+let FixedShotOffersMod = null, SupplierRolesMod = null, MarketDemandMod = null, PlanDemandMod = null;
 
 function purchaseObservation(state, selfId, requested, budget, phase, reason, extra) {
     if (!Diagnostics.active()) return;
@@ -492,7 +493,7 @@ async function crafterStock(state) {
         current = require('./NpcPurchaseBasket').acceptResult(current, result);
         // The store row paid: its own role's row of its town, else any store row of the item
         // (a shot has none: the journal names the crafter's town).
-        const stores = require('./FixedShotOffers').offers(pay.selfId, current, { consignment: true }),
+        const stores = (FixedShotOffersMod ||= require('./FixedShotOffers')).offers(pay.selfId, current, { consignment: true }),
             ownRows = stores.filter(entry => Array.isArray(entry.buyerClasses) || entry.buyerRole);
         const rows = ownRows.length ? ownRows : stores;
         observePurchase({ ...(rows.find(entry => entry.town === current.currentRegion) || rows[0]),
@@ -500,14 +501,14 @@ async function crafterStock(state) {
     }
     // Its store town (SupplierRoles.storeTown), decided here and held until its next
     // restock; the restock stocks for that town's demand, where it lists.
-    const storeTown = require('./SupplierRoles').storeTown(current);
+    const storeTown = (SupplierRolesMod ||= require('./SupplierRoles')).storeTown(current);
     const seated = storeTown && storeTown !== current.stats?.storeTown?.town ? { town: storeTown, at: now } : null;
     if (seated && Diagnostics.active()) Diagnostics.count('supplier_town', current.stats?.storeTown ? 'moved' : 'seated', storeTown);
     const town = storeTown || current.stats?.storeTown?.town || current.currentRegion;
     const plan = Stock.restock(current, { offers: Stock.townOffers(current), heldFor, now,
         ...Stock.townSupply(board, town, current.characterId),
-        demandFor: id => require('./MarketDemand').forecast(id, town,
-            { board, ownerId: Number(current.characterId), timestamp: now, plans: require('./PlanDemand').units })?.applicableUnits || 0 });
+        demandFor: id => (MarketDemandMod ||= require('./MarketDemand')).forecast(id, town,
+            { board, ownerId: Number(current.characterId), timestamp: now, plans: (PlanDemandMod ||= require('./PlanDemand')).units })?.applicableUnits || 0 });
     const allowance = plan.allowance && Object.fromEntries(Object.entries(plan.allowance).map(([grade, pool]) => [grade, { ...pool }]));
     for (const row of plan.rows) {
         const bought = await buyNpcStack(current, row.selfId, row.amount, row.unit, { free: true }, null, false, { consigned: true })
