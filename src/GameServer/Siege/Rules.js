@@ -26,7 +26,7 @@ const MANAGED_NPCS = new Set(CASTLES.flatMap(castle => [
 ]));
 
 const MINUTE = 60000;
-const WEEK = 7 * 24 * 60 * MINUTE;
+const DAY = 24 * 60 * MINUTE;
 const SUNDAY_UTC = Date.UTC(2026, 1, 15, 20);
 const MIN_CLAN_LEVEL = 4;
 const SEAL = 246;
@@ -40,7 +40,7 @@ function settings(config = {}, castle = GLUDIO) {
         enabled: config.enabled !== false && String(config.enabled).toLowerCase() !== 'false',
         firstStart: Date.parse(config[castle.name.toLowerCase() + 'FirstStartAt'] || config.firstStartAt || ''),
         offset: (castle.scheduleOffsetHours || 0) * 60 * MINUTE,
-        interval: positive(config.intervalDays, 14) * WEEK / 7,
+        interval: positive(config.intervalDays, 7) * DAY,
         applicationLead: Math.max(0, Number(config.registrationLeadMinutes ?? 1440) || 0) * MINUTE,
         duration: positive(config.durationMinutes, 120) * MINUTE
     };

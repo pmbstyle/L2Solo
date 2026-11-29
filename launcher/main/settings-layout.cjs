@@ -21,7 +21,14 @@ const hiddenFields = {
     ClanWars: new Set(['reviewMs', 'intelTtlMs'])
 };
 
-const sectionOrder = ['General', 'Progression', 'Enchant', 'BotPopulation', 'ClanSimulation', 'ClanWars', 'AI', 'GameServer', 'AuthServer', 'WorldObserver', 'Database'];
+const siegeLabels = {
+    enabled: 'Enable castle sieges',
+    botSieges: 'Autonomous bot sieges',
+    intervalDays: 'Repeat interval (hours)',
+    registrationLeadMinutes: 'Registration cutoff (hours)',
+    durationMinutes: 'Siege duration (minutes)'
+};
+const sectionOrder = ['General', 'Progression', 'Enchant', 'BotPopulation', 'ClanSimulation', 'ClanWars', 'Sieges', 'AI', 'GameServer', 'AuthServer', 'WorldObserver', 'Database'];
 const groups = {
     General: [
         ['Progression', ['maxLevel', 'progressionPreset']],
@@ -55,6 +62,10 @@ const groups = {
         ['Parties & campaigns', ['minMembers', 'maxMembers', 'maxActiveOperations', 'operationMs', 'operationCooldownMs']],
         ['Loss response', ['lossWindowMs', 'counterattackCooldownMs']]
     ],
+    Sieges: [
+        ['Participation', ['enabled', 'botSieges']],
+        ['Schedule', ['intervalDays', 'registrationLeadMinutes', 'durationMinutes']]
+    ],
     AI: [
         ['Provider connection', ['enabled', 'apiUrl', 'apiKey']],
         ['Models', ['model', 'partyRouterModel']],
@@ -80,13 +91,14 @@ const hiddenSections = new Set(['Perf']);
 
 function fieldVisible(section, key) {
     if (hiddenSections.has(section)) return false;
+    if (section === 'Sieges') return Object.hasOwn(siegeLabels, key);
     return section === 'Database' ? key === 'path' : !hiddenFields[section]?.has(key);
 }
 function fieldLayout(section, key) {
     let order = 0;
     for (const [group, keys] of groups[section] || []) {
         const index = keys.indexOf(key);
-        if (index >= 0) return { group, order: order + index };
+        if (index >= 0) return { group, order: order + index, label: section === 'Sieges' ? siegeLabels[key] : undefined };
         order += keys.length;
     }
     return { group: 'Other options', order: 10000 };

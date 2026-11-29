@@ -15,7 +15,7 @@ const releaseMarkdown = window.markdownit({ html: false, linkify: false, maxNest
 releaseMarkdown.renderer.rules.image = (tokens, index) => releaseMarkdown.utils.escapeHtml(tokens[index].content);
 const names = { General: 'Rates & gameplay', BotPopulation: 'Bot population', AI: 'AI',
     WorldObserver: 'World Observer', GameServer: 'Game server', AuthServer: 'Login server', Database: 'Database',
-    ClanSimulation: 'Clan simulation', ClanWars: 'Clan wars', Enchant: 'Enchanting' };
+    ClanSimulation: 'Clan simulation', ClanWars: 'Clan wars', Sieges: 'Castle sieges', Enchant: 'Enchanting' };
 const labels = { progressionPreset: 'Progression preset', expRate: 'Experience multiplier', spRate: 'Skill point multiplier',
     adenaRate: 'Adena multiplier', dropChanceRate: 'Drop multiplier', epicDropChanceRate: 'Epic jewelry drop multiplier',
     spoilRate: 'Spoil multiplier', maxLevel: 'Maximum level',
@@ -364,13 +364,14 @@ function renderFields() {
     const target = $('settings-fields');
     target.replaceChildren();
     for (const section of sections) {
-        let fields = section.fields.filter(field => search ? `${section.id} ${field.key} ${humanize(field.key)} ${field.description || ''}`.toLowerCase().includes(search)
+        const sectionName = names[section.id] || section.id;
+        let fields = section.fields.filter(field => search ? `${sectionName} ${section.id} ${field.key} ${field.label || humanize(field.key)} ${field.description || ''}`.toLowerCase().includes(search)
             : selectedSection === 'Quick setup' ? field.featured && ['General', 'BotPopulation', 'AI', 'WorldObserver'].includes(section.id)
                 : section.id === selectedSection);
         if (!fields.length) continue;
         fields = fields.slice().sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
         const group = element('div', 'settings-group');
-        group.append(element('h3', '', names[section.id] || section.id));
+        group.append(element('h3', '', sectionName));
         const showSubgroups = new Set(fields.map(field => field.group)).size > 1;
         let previousGroup = null;
         for (const field of fields) {
@@ -380,7 +381,7 @@ function renderFields() {
             const value = dirty.get(key)?.value ?? field.value;
             const row = element('div', 'field-row');
             const text = element('div', 'field-label');
-            const label = element('label', '', humanize(field.key));
+            const label = element('label', '', field.label || humanize(field.key));
             label.htmlFor = `setting-${key}`;
             text.append(label);
             const description = element('small', '', field.description);
