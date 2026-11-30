@@ -413,12 +413,11 @@ assert.throws(() => KitHours.gameKitHours({ snapshot }), /anchor .* required/);
 const wrongBest = { ...snapshot, gearLadder: { lines: { ...snapshot.gearLadder.lines, [fighter]: snapshot.gearLadder.lines[fighter].map(row => ({ ...row, best: '1' })) } } };
 assert.throws(() => KitHours.gameKitHours({ snapshot: wrongBest, anchor }).hour(fighter, 32, firstKit), new RegExp(`line ${fighter} band 1 .*best spot 1 in the snapshot`));
 
-// (14) The cell is chosen at the anchor price: at x1 a line 23 body at level 27
+// (14) The cell is chosen at the anchor price: at x1 a line 8 body at level 27
 // fires fewer shots at a spot that nets more once the shot costs its price.
 // Last: it boots x1.
 {
-    // A line whose cheapest-shot cell is not its best cell at free shots (lines 8 and 46 at 27 once were; its cells move with the table).
-    const line = '23', level = 27, x1 = { header: { preset: 'x1' }, gearLadder: { lines: {} } };
+    const line = '8', level = 27, x1 = { header: { preset: 'x1' }, gearLadder: { lines: {} } };
     Boot.boot('x1');
     x1.gearLadder.lines[line] = [band(line, 25, 29, 1, false)];
     const classId = Table.roleClass(line, level);
