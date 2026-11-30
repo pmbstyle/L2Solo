@@ -34,10 +34,13 @@ function die(session, actor, context = {}) {
     const killer = context.killer ?? context.source;
     const killerPlayable = !!killer && killer !== actor && !killer.fetchKind;
     const ArenaDuelService = invoke('GameServer/World/ArenaDuelService');
+    const siegeRuntime = require('../../Siege/Runtime');
+    const siege = siegeRuntime.restartOptions(actor);
+    const castleRestart = siege?.castle || siegeRuntime.castleDestination(actor);
     // The death's consequences (killEffect: `death.<what>`) run before and after the death itself
     // (the actor's timers, charges and effects cleared, dead state, the die packet), which is not
     // guarded: a failed PK drop or EXP loss still leaves a dead body, not one alive at 0 HP.
-    if (!ArenaDuelService.duelForActor?.(actor)) killEffect('death.pk_drop', () => require('./PkDeathDrop').drop(victimSession, actor));
+    if (!siege && !ArenaDuelService.duelForActor?.(actor)) killEffect('death.pk_drop', () => require('./PkDeathDrop').drop(victimSession, actor));
     if (typeof actor.fetchExp === 'function' && typeof actor.setExpSp === 'function' && !actor.fetchKind) {
         killEffect('death.exp_penalty', () => invoke('GameServer/Progression/DeathExperience').applyDeathPenalty(victimSession, actor, {
             timestamp: context.timestamp,
@@ -50,15 +53,16 @@ function die(session, actor, context = {}) {
             festival: context.festival === true,
             event: context.event === true,
             pvpZone: context.pvpZone === true,
-            siegeZone: context.siegeZone === true,
-            siegeParticipant: context.siegeParticipant === true,
-            killerSiegeNpc: context.killerSiegeNpc === true
+            siegeZone: !!siege || context.siegeZone === true,
+            siegeParticipant: !!siege || context.siegeParticipant === true,
+            killerSiegeNpc: killer?.siegeType === 'guard' || context.killerSiegeNpc === true
         }));
     }
 
     if ((actor.fetchMounted?.() || actor.mounted) && actor.pet?.petData) {
         killEffect('death.mount', () => invoke('GameServer/Pets/PetRuntime').die(actor.pet));
     }
+    if (actor.isFlying?.()) killEffect('death.wyvern', () => require('../../Pets/PetMount').dismount(session, actor, true));
     actor.destructor();
     ChargeLifecycle.clear(session, actor);
     clearEffectsOnDeath(session, actor);
@@ -68,7 +72,8 @@ function die(session, actor, context = {}) {
     // have been cancelled.
     actor.state.destructor();
     actor.state.setDead(true);
-    session.dataSendToMeAndOthers(ServerResponse.die(actor.fetchId(), false, !!require('../../ClanHall/Runtime').destination(actor)), actor);
+    session.dataSendToMeAndOthers(ServerResponse.die(actor.fetchId(), false,
+        !siege && !!require('../../ClanHall/Runtime').destination(actor), !!castleRestart, !!siege?.headquarters), actor);
     killEffect('death.alliance', () => invoke('GameServer/Clan/ClanAllianceService').onDeath(victimSession));
     // ReceivedHit is invoked with the attacker's session, while the actor
     // being killed owns the authoritative victim session. Arena death must

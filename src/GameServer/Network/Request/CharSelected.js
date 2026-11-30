@@ -1,6 +1,7 @@
 const ServerResponse = invoke('GameServer/Network/Response');
 const Shared         = invoke('GameServer/Network/Shared');
 const ReceivePacket  = invoke('Packet/Receive');
+const Siege = require('../../Siege/Runtime');
 
 function charSelected(session, buffer) {
     const packet = new ReceivePacket(buffer);
@@ -31,6 +32,8 @@ function consume(session, data) {
             session.setActor({
                 ...character, ...utils.crushOb(classInfo)
             });
+            const exit = Siege.entryDestination(session.actor);
+            if (exit) session.actor.setLocXYZH(exit);
 
             session.dataSendToMe(
                 ServerResponse.charSelected(session.actor)

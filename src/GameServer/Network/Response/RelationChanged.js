@@ -24,7 +24,7 @@ function relationFor(actor, viewer = null) {
         if (war.mutual) relation |= RELATION_MUTUAL_WAR;
     }
 
-    return relation;
+    return relation | require('../../Siege/Runtime').relation(actor, viewer);
 }
 
 function relationChanged(actor, viewer = null) {
@@ -34,7 +34,8 @@ function relationChanged(actor, viewer = null) {
     packet
         .writeD(actor.fetchId())
         .writeD(relation)
-        .writeD((actor.fetchKarma() > 0 || actor.fetchPvpFlag() > 0) ? 1 : 0) // C4 still uses force attack for white war targets
+        .writeD((actor.fetchKarma() > 0 || actor.fetchPvpFlag() > 0 ||
+            viewer && require('../../Siege/Runtime').enemies(viewer, actor)) ? 1 : 0)
         .writeD(actor.fetchKarma())
         .writeD(actor.fetchPvpFlag());
 

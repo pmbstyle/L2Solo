@@ -34,9 +34,11 @@ function skillExec(session, actor, data) {
         // Target lookups and approaches outlive the request's initial action
         // check. A different request may have started casting or swinging.
         if (!canStartSkill(session, actor, data) || !actor.attack.validateSkillTarget(session, actor, target, skill)) return;
-        actor.automation.scheduleAction(session, actor, target, skill.fetchDistance(), () => {
+        const range = skill.fetchDistance();
+        const rangedSiegeSkill = target.siegeType === 'guard' && skill.fetchTargetKind() === 'enemy' && range > 70;
+        actor.automation.scheduleAction(session, actor, target, range, () => {
             if (canStartSkill(session, actor, data)) callback();
-        }, options);
+        }, rangedSiegeSkill ? { ...options, rangedSiegeSkill: true } : options);
     }
 
     if (skill.fetchTargetKind() === 'self') {
@@ -98,7 +100,10 @@ function skillExec(session, actor, data) {
                 return;
             }
 
-            if (skill.fetchTargetKind() === 'corpse_mob' && npc.fetchAttackable?.() && npc.isDead?.()) {
+            if (skill.fetchTargetKind() === 'holy') {
+                actor.attack.remoteHit(session, npc, skill);
+            }
+            else if (skill.fetchTargetKind() === 'corpse_mob' && npc.fetchAttackable?.() && npc.isDead?.()) {
                 actor.attack.remoteHit(session, npc, skill);
             }
             else if (skill.fetchTargetKind() === 'enemy' && (enemySummon || npc.fetchAttackable?.() === true || data.ctrl === true)) {
@@ -112,7 +117,8 @@ function skillExec(session, actor, data) {
                 if (skill.fetchTargetKind() !== 'enemy') {
                     actor.attack.remoteHit(session, user, skill);
                 }
-                else if (data.ctrl || user.fetchPvpFlag?.() > 0 || user.fetchKarma?.() > 0) {
+                else if (data.ctrl || user.fetchPvpFlag?.() > 0 || user.fetchKarma?.() > 0
+                    || require('../../Siege/Runtime').enemies(actor, user)) {
                     if (!ArenaCombatRules.canInteract(actor, user)) return;
                     if (utils.isInPeaceZone(actor.fetchLocX(), actor.fetchLocY()) || utils.isInPeaceZone(user.fetchLocX(), user.fetchLocY())) {
                         const ServerResponse = invoke('GameServer/Network/Response');

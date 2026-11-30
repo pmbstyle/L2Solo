@@ -26,6 +26,7 @@ const Opcodes = {
         table[0x16] = ClientRequest.addTradeItem;
         table[0x17] = ClientRequest.tradeDone;
         table[0x1b] = ClientRequest.socialAction;
+        table[0x1d] = require('./Request/ChangeWaitType');
         table[0x1e] = ClientRequest.sell;
         table[0x1f] = ClientRequest.purchase;
         table[0x21] = ClientRequest.htmlLink;

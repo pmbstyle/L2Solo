@@ -215,8 +215,12 @@ function actionMix(mob, target, at = 0, fight = mobChoice(mob)) {
     const hitChance = Profile.expectedHitChance(mob.accur, profile.evasion);
     const modifier = mobHitModifier(mob, target, at);
     const critical = Math.min(1, Math.max(0, attacker.critRate) / 1000);
-    const plain = HitRules.expectedMelee(CombatantView.view({ ...attacker, critRate: 0 }), defender, { bow, modifier });
-    const crit = HitRules.expectedMelee(CombatantView.view({ ...attacker, critRate: 1000 }), defender, { bow, modifier });
+    const reflect = bow ? 0 : Profile.hitStatAdd(target, 'reflectDam', at);
+    const expectedMelee = critRate => {
+        const damage = HitRules.expectedMelee(CombatantView.view({ ...attacker, critRate }), defender, { bow, modifier });
+        return HitRules.meleeReflection(damage, reflect, profile.maxHp, bow).damage;
+    };
+    const plain = expectedMelee(0), crit = expectedMelee(1000);
     const spread = 1 + Math.pow(Number(attacker.pAtkRnd) || 0, 2) / 3 / 10000;
     let left = 1, mean = 0, square = 0, ms = 0, spellDamage = 0, spellSquare = 0;
     const pack = Pull.packOf(mob);
@@ -275,7 +279,7 @@ function reachOf(mob, fight) {
 // holds the fighter (fight.held; a stun or sleep also its readyAt): a sleep
 // until the monster's next blow wakes it. A pull's skills strike as its
 // weapon hits do (BotPullEstimate.pullView: x its pack). pAtk: a raid's boss
-// share. Returns { damage, delayMs } (delayMs: to the monster's next action).
+// share. Returns damage, delayMs and, on a normal hit, reflected damage.
 function coldMobAction(mob, fight, target, { time, at, rng, mobHp = mob.maxHp, pAtk = null }) {
     const profile = target.profile;
     const id = target.state?.characterId;
@@ -301,7 +305,8 @@ function coldMobAction(mob, fight, target, { time, at, rng, mobHp = mob.maxHp, p
         const damage = Profile.hitSucceeds(mob.accur, profile.evasion, rng)
             ? HitRules.melee(attacker, defender, { bow, spreadRng: rng, modifier: mobHitModifier(mob, target, at) }, rng).damage
             : 0;
-        return { damage, delayMs: meleeMs };
+        const reflect = bow || damage <= 0 ? 0 : Profile.hitStatAdd(target, 'reflectDam', at);
+        return { ...HitRules.meleeReflection(damage, reflect, profile.maxHp, bow), delayMs: meleeMs };
     }
     const skill = choice.skill, semantic = skill.fetchSemantic?.() || {};
     const spell = skill.fetchSpell?.() === true;

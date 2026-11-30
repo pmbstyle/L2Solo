@@ -27,7 +27,7 @@ button, a, input, select { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
-.app-navigation { position: fixed; z-index: 50; inset: 0 auto 0 0; display: flex; flex-direction: column; width: 224px; padding: 24px 14px 20px; border-right: 1px solid var(--line-soft); background: var(--app-nav); }
+.app-navigation { position: fixed; z-index: 50; inset: 0 auto 0 0; display: flex; flex-direction: column; width: 224px; padding: 24px 14px 20px; overflow-y: auto; border-right: 1px solid var(--line-soft); background: var(--app-nav); }
 .app-brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 28px; color: var(--text); text-decoration: none; }
 .app-brand img { flex: 0 0 auto; object-fit: contain; }
 .app-brand strong { display: block; font-size: 16px; letter-spacing: -.04em; }
@@ -258,6 +258,26 @@ button { cursor: pointer; }
 .overview-card header a { color: var(--gold); text-decoration: none; font-size: 11px; }
 .overview-card .population-bars { margin: 16px 0; }
 .overview-card .population-bar-row { grid-template-columns: 140px 1fr 50px; }
+.castle-siege-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; max-width: 1440px; }
+.castle-siege-card.is-active { border-color: var(--amber); }
+.castle-siege-card header { flex-wrap: wrap; margin-bottom: 16px; }
+.castle-siege-status { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 11px; }
+.castle-siege-card.is-active .castle-siege-status { color: var(--amber); border-color: var(--amber); }
+.castle-siege-timing { display: grid; gap: 12px; padding: 14px 16px; border-radius: 8px; background: var(--surface-soft); }
+.castle-siege-timing > div { display: grid; gap: 6px; }
+.castle-siege-timing > div + div { padding-top: 12px; border-top: 1px solid var(--line); }
+.castle-siege-timing span, .castle-siege-timing time, .castle-siege-facts dt { color: var(--muted); font-size: 12px; }
+.castle-siege-timing strong { color: var(--gold); font-size: 23px; font-variant-numeric: tabular-nums; }
+.castle-siege-facts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; margin: 16px 0 0; }
+.castle-siege-facts dd { margin: 5px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.castle-siege-card a { color: var(--gold); text-underline-offset: 3px; }
+.castle-siege-registrations { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.castle-siege-registrations h3 { margin: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.castle-siege-registrations ul { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; overflow-wrap: anywhere; }
+.castle-siege-registrations li { min-width: 0; }
+.castle-siege-card > .castle-siege-empty { margin: 16px 0 0; }
+.castle-siege-message { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.castle-siege-message:empty { display: none; }
 .overview-list { display: grid; }
 .overview-list a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); color: var(--text); text-decoration: none; font-size: 12px; }
 .overview-list a:last-child { border-bottom: 0; }
@@ -426,8 +446,9 @@ button { cursor: pointer; }
     .pvp-totals dd { font-size: 24px; }
     .pvp-enemy-metrics { width: 100%; }
 }
-body[data-view="overview"], body[data-view="characters"], body[data-view="parties"], body[data-view="dungeon"], body[data-view="profile"] { overflow: auto; }
-body[data-view="overview"] .observer-shell, body[data-view="characters"] .observer-shell, body[data-view="parties"] .observer-shell, body[data-view="dungeon"] .observer-shell { display: none; }
+body[data-view="overview"], body[data-view="characters"], body[data-view="parties"], body[data-view="dungeon"], body[data-view="sieges"], body[data-view="profile"] { overflow: auto; }
+body[data-view="overview"] .observer-shell, body[data-view="characters"] .observer-shell, body[data-view="parties"] .observer-shell, body[data-view="dungeon"] .observer-shell, body[data-view="sieges"] .observer-shell { display: none; }
+body[data-view="sieges"] #liveToggle { display: none; }
 body[data-view="profile"] .observer-shell { display: block; height: auto; max-width: 1120px; margin: 0 auto; padding: 28px; }
 body[data-view="profile"] .map-panel, body[data-view="profile"] .side-panel > section:not(.inspector-section) { display: none; }
 body[data-view="profile"] .side-panel { display: block; overflow: visible; }
@@ -556,7 +577,7 @@ body[data-view="profile"] .inspector-section:has(.inspector-empty) { display: bl
 .map-destination-marker circle { fill: #dfbd79; stroke: #22362e; }
 .map-destination-marker text { fill: #fff7dc; stroke: #22362e; paint-order: stroke; text-anchor: middle; font-weight: 750; }
 @media (max-width: 680px) {
-    .app-navigation { visibility: hidden; overflow-y: auto; }
+    .app-navigation { visibility: hidden; }
     .navigation-open .app-navigation { visibility: visible; }
 }
 .has-app-shell .clan-directory { grid-template-columns: minmax(0, 1fr); }

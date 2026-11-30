@@ -50,7 +50,7 @@ function charInfo(actor) {
         .writeD(actor.backpack.fetchPaperdollSelfId(12)) // Feet
         .writeD(0x00)  // Back
         .writeD(weaponDisplayId) // Two-hand weapon display
-        .writeD(0x00)  // Hair
+        .writeD(actor.backpack.fetchPaperdollSelfId(16) || 0) // Hair
         .writeD(pvpFlag)  // Purple = 0x01
         .writeD(karma)
         .writeD(actor.fetchCollectiveCastSpd())
@@ -83,7 +83,7 @@ function charInfo(actor) {
         .writeC(combatState)  // Combat = 1
         .writeC(deadState)  // Dead = 1
         .writeC(0x00)  // Invisible = 1
-        .writeC(actor.fetchMounted?.() || actor.mounted ? 1 : 0)  // Mount
+        .writeC(actor.isFlying?.() ? 2 : actor.fetchMounted?.() || actor.mounted ? 1 : 0) // Mount
         .writeC(privateStoreType)  // Private store type
         .writeH((actor.cubics instanceof Map ? actor.cubics.size : 0));  // Cubic count
 

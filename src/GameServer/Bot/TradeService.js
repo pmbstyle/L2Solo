@@ -143,6 +143,7 @@ function fetchAdena(actor) {
 
 function isSellableInventoryItem(item) {
     return item && !BeginnerShots.isRestricted(item.fetchSelfId?.()) && !item.fetchPetLocked?.()
+        && !require('../Siege/CastleServices').isRegalia(item.fetchSelfId())
         && !item.fetchEquipped() && item.fetchSelfId() !== 57 && item.fetchSelfId() !== CLAN_AMBITION_SEAL;
 }
 

@@ -2158,7 +2158,8 @@ function applySchemaMigrations() {
                 rosterJson TEXT NOT NULL,
                 updatedAt INTEGER NOT NULL
             );
-        `)]
+        `)],
+        ['gludio-castle-siege', () => require('./GameServer/Siege/Repository').install(connection)]
     ];
     const migrate = (apply, record) => {
         connection.exec('BEGIN IMMEDIATE');
@@ -8231,7 +8232,7 @@ const Database = {
         }, { operation: 'warehouse:withdrawal-record' });
     },
 
-    transferPlayerInventoryBatchToClanWarehouse({ clanId, characterId, transfers = [] } = {}) {
+    transferPlayerInventoryBatchToClanWarehouse({ clanId, characterId, transfers = [], validate } = {}) {
         const clan = Number(clanId);
         const character = Number(characterId);
         const normalized = (transfers || []).map((transfer) => ({
@@ -8251,6 +8252,7 @@ const Database = {
             return Promise.reject(new Error('invalid clan warehouse deposit'));
         }
         return withCharacterFlush(character, () => inTransaction(() => {
+            validate?.();
             const clanRow = one('SELECT id, leaderId FROM clans WHERE id = ?', [clan]);
             const member = one('SELECT id, clanId FROM characters WHERE id = ?', [character]);
             if (!clanRow || !member || Number(member.clanId) !== clan) throw new Error('character is no longer in this clan');
@@ -8326,7 +8328,7 @@ const Database = {
         }).then((results) => results[0]);
     },
 
-    transferClanWarehouseToPlayerInventory({ clanId, characterId, item = {}, amount, resolveKey } = {}) {
+    transferClanWarehouseToPlayerInventory({ clanId, characterId, item = {}, amount, resolveKey, validate } = {}) {
         const clan = Number(clanId);
         const character = Number(characterId);
         const warehouseItemId = Number(item.id || 0);
@@ -8337,6 +8339,7 @@ const Database = {
             return Promise.reject(new Error('invalid clan warehouse withdrawal'));
         }
         return withCharacterFlush(character, () => inTransaction(() => {
+            validate?.();
             const clanRow = one('SELECT id, leaderId FROM clans WHERE id = ?', [clan]);
             const member = one('SELECT id, clanId FROM characters WHERE id = ?', [character]);
             if (!clanRow || !member || Number(member.clanId) !== clan) throw new Error('character is no longer in this clan');
@@ -12326,6 +12329,9 @@ const Database = {
 
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
+Object.assign(Database, require('./GameServer/Siege/Repository').create({
+    one, all, write, enqueue, performTransaction, withCharacterFlush
+}));
 const Recommendations = require('./DatabaseRecommendations').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, now });
 for (const name of ['refreshRecommendations', 'giveRecommendation', 'fetchRecommendationEvents', 'recommendationHead', 'pruneRecommendations']) {
     Database[name] = Recommendations[name];

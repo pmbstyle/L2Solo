@@ -41,6 +41,7 @@ function posture(session, actor, seated) {
     if (actor.state.fetchSeated() === seated) return false;
     if (seated && !canSit(actor)) return false;
 
+    if (actor.castleChair != null) actor.castleChair = null;
     actor.state.setSeated(seated);
     actor.state.setAnimated(true);
     session.dataSendToMeAndOthers(invoke('GameServer/Network/Response').sitAndStand(actor), actor);

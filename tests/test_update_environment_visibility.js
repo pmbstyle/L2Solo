@@ -26,6 +26,7 @@ function actorAt(x, y) {
         previousXY: null,
         fetchLocX: () => x,
         fetchLocY: () => y,
+        fetchLocZ: () => 0,
         fetchPrivateStoreType: () => 0,
         fetchPrivateStore: () => null,
         fetchTitle: () => '',

@@ -11,6 +11,7 @@ const ITEM_ICON_CATALOG_DIR = path.join(PUBLIC_DIR, 'item-icons');
 const ITEM_ICON_MANIFEST_PATH = path.join(ITEM_ICON_CATALOG_DIR, 'index.json');
 const KNOWLEDGE_BASE_DIR = path.join(__dirname, '..', '..', 'data', 'KnowledgeBase');
 const { searchPlayers } = require('./CharacterSearch');
+const CastleSieges = require('./CastleSieges');
 const { createKnowledgeBaseService } = require('./KnowledgeBaseService');
 const { createExportedCatalogue } = require('../GameServer/Knowledge/ExportedCatalogueAdapter');
 const GameCatalogue = require('../GameServer/Knowledge/GameDataCatalogue');
@@ -2778,7 +2779,7 @@ function redirectObserverRoot(response, url) {
     return false;
 }
 
-// World reads: the cached snapshot, the bootstrap frame, character search, clan social state and world status. Returns true when it answered the request.
+// World reads: snapshots, character search, clan social state, castle sieges and world status.
 function serveWorldReads(request, response, url) {
     if (url.pathname === '/observer/api/snapshot') {
         snapshotJson()
@@ -2813,6 +2814,15 @@ function serveWorldReads(request, response, url) {
     if (url.pathname === '/observer/api/clans/social') {
         if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(); return true; }
         sendJson(response, (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) ? invoke('GameServer/Clan/ClanSocialRuntime').inspect() : { enabled: false });
+        return true;
+    }
+    if (url.pathname === '/observer/api/sieges') {
+        if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(); return true; }
+        try {
+            sendJson(response, CastleSieges.snapshot());
+        } catch (err) {
+            sendJson(response, { error: err.message }, 500);
+        }
         return true;
     }
     if (url.pathname === '/observer/api/world/status') {
@@ -3192,7 +3202,7 @@ function serveStatic(request, response, url) {
         return true;
     }
 
-    if (/^\/observer\/(?:world|overview|characters|parties|dungeons\/[a-z0-9_-]+|rankings|raid-bosses(?:\/\d+)?|clans(?:\/\d+)?(?:\/map)?|actors\/(?:bot|player)\/\d+)\/?$/.test(url.pathname)) {
+    if (/^\/observer\/(?:world|overview|characters|parties|sieges|dungeons\/[a-z0-9_-]+|rankings|raid-bosses(?:\/\d+)?|clans(?:\/\d+)?(?:\/map)?|actors\/(?:bot|player)\/\d+)\/?$/.test(url.pathname)) {
         sendFile(request, response, path.join(PUBLIC_DIR, 'index.html'));
         return true;
     }

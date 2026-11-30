@@ -6,23 +6,15 @@ const C4GradePenalty = invoke('GameServer/Items/C4GradePenalty');
 const C4EquipmentItemSkills = invoke('GameServer/Items/C4EquipmentItemSkills');
 const LEGACY_BUFFS = ['might', 'shield', 'haste', 'windwalk'];
 
-function effectiveBaseStat(actor, stat, fallback) {
-    const base = Number(fallback()) || 0;
-    // Henna symbols rewrite base stats directly, before buffs and multipliers.
-    const henna = Number(actor?.hennaStats?.[stat]) || 0;
-    const added = base + henna + EffectStats.add(actor, stat);
-    return Math.max(1, Math.round(added * EffectStats.multiplier(actor, `${stat}Mul`)));
-}
-
 function setCollectiveTotalHp(actor) {
-    const con = effectiveBaseStat(actor, 'CON', () => actor.fetchCon());
+    const con = EffectStats.baseStat(actor, 'CON');
     const base = (Formulas.calcHp(actor.fetchLevel(), actor.fetchClassId(), con) * EffectStats.multiplier(actor, 'maxHpMul')) + EffectStats.add(actor, 'maxHpAdd');
     actor.setMaxHp(base);
     actor.setHp(Math.min(actor.fetchHp(), actor.fetchMaxHp()));
 }
 
 function setCollectiveTotalMp(actor) {
-    const men = effectiveBaseStat(actor, 'MEN', () => actor.fetchMen());
+    const men = EffectStats.baseStat(actor, 'MEN');
     const base  = Formulas.calcMp(actor.fetchLevel(), actor.fetchClassId(), men);
     const bonus = actor.backpack.fetchTotalArmorBonusMp();
     actor.setMaxMp(((base + bonus) * EffectStats.multiplier(actor, 'maxMpMul')) + EffectStats.add(actor, 'maxMpAdd'));
@@ -33,7 +25,7 @@ function setCollectiveTotalCp(actor) {
     if (typeof actor.setMaxCp !== 'function' || typeof actor.setCp !== 'function') return;
 
     const previousMaxCp = Number(actor.fetchMaxCp?.()) || 0;
-    const con = effectiveBaseStat(actor, 'CON', () => actor.fetchCon());
+    const con = EffectStats.baseStat(actor, 'CON');
     const base = Formulas.calcCp(actor.fetchLevel(), actor.fetchClassId(), con);
     actor.setMaxCp((base * EffectStats.multiplier(actor, 'maxCpMul')) + EffectStats.add(actor, 'maxCpAdd'));
 
@@ -45,7 +37,7 @@ function setCollectiveTotalCp(actor) {
 }
 
 function setCollectiveTotalLoad(actor) {
-    const con = effectiveBaseStat(actor, 'CON', () => actor.fetchCon());
+    const con = EffectStats.baseStat(actor, 'CON');
     const base = Formulas.calcMaxLoad(con) * EffectStats.multiplier(actor, 'maxLoadMul');
     actor.setMaxLoad(base + EffectStats.add(actor, 'maxLoad'));
     actor.setLoad(actor.backpack.fetchTotalLoad());
@@ -53,7 +45,7 @@ function setCollectiveTotalLoad(actor) {
 
 function setCollectiveTotalPAtk(actor) {
     const pAtk = actor.backpack.fetchTotalWeaponPAtk() ?? actor.fetchPAtk();
-    const str = effectiveBaseStat(actor, 'STR', () => actor.fetchStr());
+    const str = EffectStats.baseStat(actor, 'STR');
     let base = Formulas.calcPAtk(actor.fetchLevel(), str, pAtk);
     base = Math.round(base * legacyBuffMultiplier(actor, 'might', 'pAtkMul'));
     base = Math.round(base * EffectStats.multiplier(actor, 'pAtkMul'));
@@ -63,7 +55,7 @@ function setCollectiveTotalPAtk(actor) {
 
 function setCollectiveTotalMAtk(actor) {
     const mAtk = actor.backpack.fetchTotalWeaponMAtk() ?? actor.fetchMAtk();
-    const int = effectiveBaseStat(actor, 'INT', () => actor.fetchInt());
+    const int = EffectStats.baseStat(actor, 'INT');
     let base = Formulas.calcMAtk(actor.fetchLevel(), int, mAtk);
     base = Math.round(base * EffectStats.multiplier(actor, 'mAtkMul'));
     base += EffectStats.add(actor, 'mAtkAdd');
@@ -81,7 +73,7 @@ function setCollectiveTotalPDef(actor) {
 
 function setCollectiveTotalMDef(actor) {
     const mDef = actor.backpack.fetchTotalArmorMDef() ?? actor.fetchMDef();
-    const men = effectiveBaseStat(actor, 'MEN', () => actor.fetchMen());
+    const men = EffectStats.baseStat(actor, 'MEN');
     let base = Formulas.calcMDef(actor.fetchLevel(), men, mDef);
     base = Math.round(base * EffectStats.multiplier(actor, 'mDefMul'));
     base += EffectStats.add(actor, 'mDefAdd');
@@ -90,14 +82,14 @@ function setCollectiveTotalMDef(actor) {
 
 function setCollectiveTotalAccur(actor) {
     const accur = actor.backpack.fetchTotalWeaponAccur() ?? actor.fetchAccur();
-    const dex = effectiveBaseStat(actor, 'DEX', () => actor.fetchDex());
+    const dex = EffectStats.baseStat(actor, 'DEX');
     const base  = Formulas.calcAccur(actor.fetchLevel(), dex, accur) + EffectStats.add(actor, 'pAccuracyCombatAdd');
     actor.setCollectiveAccur(base);
 }
 
 function setCollectiveTotalEvasion(actor) {
     const evasion = actor.backpack.fetchTotalArmorEvasion() ?? actor.fetchEvasion();
-    const dex = effectiveBaseStat(actor, 'DEX', () => actor.fetchDex());
+    const dex = EffectStats.baseStat(actor, 'DEX');
     let base = Formulas.calcEvasion(actor.fetchLevel(), dex, evasion) + EffectStats.add(actor, 'pEvasionRateAdd');
     base = Math.round(base * EffectStats.multiplier(actor, 'pEvasionMul'));
     actor.setCollectiveEvasion(base);
@@ -105,14 +97,14 @@ function setCollectiveTotalEvasion(actor) {
 
 function setCollectiveTotalCritical(actor) {
     const critical = actor.backpack.fetchTotalWeaponCritical() ?? actor.fetchCritical();
-    const dex = effectiveBaseStat(actor, 'DEX', () => actor.fetchDex());
+    const dex = EffectStats.baseStat(actor, 'DEX');
     const base    = (Formulas.calcCritical(dex, critical) * EffectStats.multiplier(actor, 'pCritRateMul')) + EffectStats.add(actor, 'pCritRateAdd');
     actor.setCollectiveCritical(base);
 }
 
 function setCollectiveTotalAtkSpd(actor) {
     const atkSpd = actor.backpack.fetchTotalWeaponAtkSpd() ?? actor.fetchAtkSpd();
-    const dex = effectiveBaseStat(actor, 'DEX', () => actor.fetchDex());
+    const dex = EffectStats.baseStat(actor, 'DEX');
     let base   = Formulas.calcAtkSpd(dex, atkSpd);
     base = Math.round(base * legacyBuffMultiplier(actor, 'haste', 'pAtkSpdMul'));
     base = Math.round(base * EffectStats.multiplier(actor, 'pAtkSpdMul'));
@@ -120,7 +112,7 @@ function setCollectiveTotalAtkSpd(actor) {
 }
 
 function setCollectiveTotalCastSpd(actor) {
-    const wit = effectiveBaseStat(actor, 'WIT', () => actor.fetchWit());
+    const wit = EffectStats.baseStat(actor, 'WIT');
     // Kept for the magic critical rate, so a cast does not recompute WIT.
     actor.setCollectiveWit?.(wit);
     let base = Formulas.calcCastSpd(wit);
@@ -131,7 +123,7 @@ function setCollectiveTotalCastSpd(actor) {
 // Lisvus CharStat.getMoveSpeed applies RUN_SPEED to the active template
 // speed, including walking. Keep both modes ready before they are selected.
 function movementSpeed(actor, templateSpeed) {
-    const dex = effectiveBaseStat(actor, 'DEX', () => actor.fetchDex());
+    const dex = EffectStats.baseStat(actor, 'DEX');
     let base = Formulas.calcSpeed(dex, templateSpeed);
     base += legacyBuffAdd(actor, 'windwalk', 'runSpdAdd');
     base += EffectStats.add(actor, 'runSpdAdd');

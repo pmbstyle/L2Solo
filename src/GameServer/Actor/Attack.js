@@ -112,12 +112,18 @@ class Attack {
         return true;
     }
 
-    meleeHit(session, creature) {
+    meleeHit(session, creature, siegeContext = null) {
         if (!invoke('GameServer/Bot/AI/ClanCommandParty').canAttack(session, creature)) return;
         const commandScope = HotPartyCastTracker.scopeFor(session);
         if (session?.partyCompanion && commandScope && HotPartyCastTracker.protectedControl(commandScope, creature)) return;
         if (session?.pvpHandoffPending) return;
         const actor = session.actor;
+        const siege = require('../Siege/Runtime');
+        siegeContext ??= siege.pvpContext(actor, creature);
+        if (!siege.allowsPvpImpact(siegeContext, actor, creature) || !siege.canHarm(actor, creature)) {
+            session.dataSendToMe?.(ServerResponse.actionFailed());
+            return;
+        }
         if (SummonPvp.blockReason(actor, creature)) return;
         const raidParty = invoke('GameServer/Clan/ClanRaidRoster').offensiveParty(session);
 
@@ -126,7 +132,7 @@ class Attack {
         // one network chunk would otherwise start a second loop that a ground
         // click cannot stop.
         if (actor.state.fetchHits?.()) {
-            this.repeatTarget = creature;
+            this.repeatTarget = { target: creature, siegeContext };
             return;
         }
         if (this.blockedPvpDefense(session, actor, creature) || this.checkParticipants(actor, creature)) {
@@ -138,16 +144,16 @@ class Attack {
         if (rangedAttack && this.bowReloading) {
             // Movement and other actions are legal after the arrow is released,
             // but another arrow must still wait for the weapon reuse phase.
-            this.repeatTarget = creature;
+            this.repeatTarget = { target: creature, siegeContext };
             return;
         }
         if (!AttackRange.isWithinRange(actor, creature, attackRange)
-            || invoke('GameServer/Automation').needsGeodataApproach(session, actor, creature)) {
+            || invoke('GameServer/Automation').needsGeodataApproach(session, actor, creature, attackRange)) {
             actor.state.setHits(false);
             // Auto-attacks and chase arrivals both return here. The target
             // may have moved since the initial attack request or last swing.
             actor.automation.scheduleAction(session, actor, creature, attackRange,
-                () => this.meleeHit(session, creature), { collisionAware: true, action: 'attack' });
+                () => this.meleeHit(session, creature, siegeContext), { collisionAware: true, action: 'attack' });
             return;
         }
         if (rangedAttack && !invoke('GameServer/Actor/BowResources').consume(session, actor)) return;
@@ -193,7 +199,7 @@ class Attack {
                 secondaryDamageMultiplier /= 1.15;
             }
 
-            return { target, hitLanded, usedSoulshot, hit };
+            return { target, hitLanded, usedSoulshot, hit, siegeContext: siege.pvpContext(actor, target) };
         });
         const primary = hits[0];
         const usedSoulshot = hits.some((entry) => entry.usedSoulshot);
@@ -248,6 +254,7 @@ class Attack {
 
             hits.forEach((entry, index) => {
                 const target = entry.target;
+                if (!siege.allowsPvpImpact(entry.siegeContext, actor, target)) return;
                 if (!this.commandImpactAllowed(session, actor, target)) return;
                 if (index > 0 && RaidCurse.normalAttackBlocked(session, actor, target)) return;
                 if (target?.state?.fetchDead?.() || target?.isDead?.()) return;
@@ -260,7 +267,7 @@ class Attack {
                 if (!entry.hitLanded || entry.hit.damage <= 0) this.recordPlayerAggression(session, actor, target);
                 if (entry.hitLanded) {
                     const beforeHp = Number(target.fetchHp?.()) || 0;
-                    this.hit(session, actor, target, entry.hit.damage);
+                    this.hit(session, actor, target, entry.hit.damage, { bow: rangedAttack });
                     const hpDamage = Math.max(0, beforeHp - (Number(target.fetchHp?.()) || 0));
                     this.applyDamageAbsorb(session, actor, hpDamage);
                     if (entry.hit.flags & ServerResponse.attack.HITFLAG_CRIT) {
@@ -278,13 +285,13 @@ class Attack {
         }, timing.drawMs); // Until hit point
 
         this.queueTimer(() => {
-            const repeatTarget = this.repeatTarget;
-            const nextTarget = repeatTarget || creature;
+            const repeat = this.repeatTarget;
+            const nextTarget = repeat?.target || creature;
             this.repeatTarget = null;
             if (rangedAttack) this.bowReloading = false;
             // A completed bow release may already have handed control to a
             // newer movement. Do not let the old victim's death abort it.
-            if (rangedAttack && !repeatTarget && !this.queue.name
+            if (rangedAttack && !repeat && !this.queue.name
                 && Number(session.moveRouteGeneration || 0) !== movementGeneration) return;
             if (this.blockedPvpDefense(session, actor, nextTarget)) return;
             // The swing ends here whether or not its victim lived: a drop
@@ -300,8 +307,8 @@ class Attack {
                 return;
             }
 
-            if (repeatTarget) {
-                this.meleeHit(session, nextTarget);
+            if (repeat) {
+                this.meleeHit(session, nextTarget, repeat.siegeContext);
                 return;
             }
 
@@ -310,7 +317,7 @@ class Attack {
                 || actor.isBlocked?.()
             )) return;
 
-            this.meleeHit(session, creature);
+            this.meleeHit(session, creature, siegeContext);
 
         }, timing.cycleMs); // Until end of combat move or bow reload
     }
@@ -349,7 +356,8 @@ class Attack {
             return;
         }
 
-        const conditionFailure = this.skillUseConditionFailure(session, actor, skill);
+        const conditionFailure = require('../Siege/Runtime').castFailure(actor, creature, skill)
+            || this.skillUseConditionFailure(session, actor, skill);
         if (conditionFailure) {
             invoke('GameServer/Bot/AI/BotActionFeedback').record(session, actor, creature, skill, 'rejected', conditionFailure.code || conditionFailure.reason || 'condition');
             this.rejectSkillUseCondition(session, actor, conditionFailure);
@@ -368,11 +376,12 @@ class Attack {
         const launchLead = magicSkill && castTime > 420 ? 400 : 0;
         const recoveryMs = !actor.fetchKind && skill.fetchSemantic?.()?.nextActionAttack
             ? this.calculatedSkillCoolTime(actor, skill, magicSkill) : 0;
-        const cast = { raidParty, corpseTarget, mpCost, magicSkill, launchLead, castWeapon, recoveryMs };
+        const siegeContext = skill.fetchTargetKind?.() === 'enemy' ? require('../Siege/Runtime').pvpContext(actor, creature) : null;
+        const cast = { raidParty, corpseTarget, mpCost, magicSkill, launchLead, castWeapon, recoveryMs, siegeContext };
         const land = () => this.landRemoteCast(session, actor, creature, skill, cast);
 
         if (launchLead) {
-            this.queueTimer(() => this.launchRemoteCast(session, actor, creature, skill, corpseTarget),
+            this.queueTimer(() => this.launchRemoteCast(session, actor, creature, skill, cast),
                 castTime - launchLead);
         }
         // Schedule from the same start time: a delayed launch callback must
@@ -416,7 +425,7 @@ class Attack {
         return magicSkill;
     }
 
-    launchRemoteCast(session, actor, creature, skill, corpseTarget) {
+    launchRemoteCast(session, actor, creature, skill, { corpseTarget, siegeContext }) {
         if (this.blockedPvpDefense(session, actor, creature, skill)
             || this.checkParticipants(actor, creature, { allowDeadTarget: corpseTarget })) {
             this.clearTimers();
@@ -425,7 +434,7 @@ class Attack {
             invoke('GameServer/Bot/AI/BotPartyChat').cancelExpectedSkillResult(session, actor, creature, skill);
             return;
         }
-        if (this.cancelCastOnProtectedSummon(session, actor, creature, skill)) return;
+        if (this.cancelCastOnLostEnemy(session, actor, creature, skill, siegeContext)) return;
         const targets = this.resolveSkillTargets(session, actor, creature, skill);
         const semantic = skill.fetchSemantic?.() || {};
         const animationTargets = !targets.length && semantic.sourceTarget === 'aura' && semantic.selfEffect
@@ -435,7 +444,10 @@ class Attack {
         }
     }
 
-    landRemoteCast(session, actor, creature, skill, { raidParty, corpseTarget, mpCost, magicSkill, launchLead, castWeapon, recoveryMs = 0 }) {
+    landRemoteCast(session, actor, creature, skill, { raidParty, corpseTarget, mpCost, magicSkill, launchLead, castWeapon, recoveryMs = 0, siegeContext }) {
+        if (skill.fetchSkillType?.() === C4SkillRules.SIEGE_FLAG) {
+            return this.landHeadquartersCast(session, actor, skill, { mpCost, magicSkill, launchLead });
+        }
         this.activeCast = null;
         // Once the landing callback owns the turn, no other damage event
         // can interleave before MP and effects resolve. Stop watching the
@@ -446,7 +458,14 @@ class Attack {
             invoke('GameServer/Bot/AI/BotPartyChat').cancelExpectedSkillResult(session, actor, creature, skill);
             return;
         }
-        if (this.cancelCastOnProtectedSummon(session, actor, creature, skill)) return;
+        if (this.cancelCastOnLostEnemy(session, actor, creature, skill, siegeContext)) return;
+
+        const siegeFailure = require('../Siege/Runtime').castFailure(actor, creature, skill);
+        if (siegeFailure) {
+            actor.state.setCasts(false);
+            this.rejectSkillUseCondition(session, actor, siegeFailure);
+            return;
+        }
 
         const { corpseAreaCast, selfEffectOnly, executionTargets, emptyEnemyAuraCast } = this.remoteCastTargets(session, actor, creature, skill);
 
@@ -494,15 +513,44 @@ class Attack {
         }
         executionTargets.forEach((target) => this.applyRemoteCastEffect(session, actor, target, skill,
             { corpseAreaCast, raidParty, shotState, magicSkill, selfEffectOnly, castWeapon, openingPayment }));
-        const finish = () => this.finishRemoteCast(session, actor, skill, magicSkill, creature);
+        const finish = () => this.finishRemoteCast(session, actor, skill, magicSkill, creature, siegeContext);
         // Keep the action slot until the C4 recovery ends. Requests arriving
         // after impact still queue ahead of the automatic weapon attack.
         if (recoveryMs > 0) this.queueTimer(finish, recoveryMs);
         else finish();
     }
 
-    cancelCastOnProtectedSummon(session, actor, target, skill) {
-        if (skill.fetchTargetKind?.() !== 'enemy' || !SummonPvp.blockReason(actor, target)) return false;
+    async landHeadquartersCast(session, actor, skill, { mpCost, magicSkill, launchLead }) {
+        const cast = this.activeCast;
+        const current = () => cast?.skill === skill && this.activeCast === cast && session.actor === actor &&
+            !session.characterLeaving && !session.socket?.destroyed && !actor.isDead();
+        if (!current()) return;
+        const siege = require('../Siege/Runtime');
+        const finish = () => {
+            this.activeCast = null;
+            HotPartyCastTracker.clear(actor);
+            this.payRemoteCast(session, actor, skill, { magicSkill, launchLead, executionTargets: [actor], mpCost });
+            this.finishRemoteCast(session, actor, skill, magicSkill, actor);
+        };
+        let failure = siege.castFailure(actor, actor, skill);
+        if (!failure) {
+            try {
+                failure = await siege.buildHeadquarters(session, actor, skill, () => current() && actor.fetchMp() >= mpCost, finish);
+            } catch (error) {
+                utils.infoWarn('Siege', 'headquarters transaction failed: %s', error.message);
+                failure = 'Could not place headquarters. Try again.';
+            }
+        }
+        if (!failure || !current()) return;
+        this.rejectSkillUseCondition(session, actor, failure);
+        this.abortCast(session, actor, { preserveQueue: true });
+        if (!invoke('GameServer/Bot/AI/PartyCompanionService').startQueuedGroundPickup(session) && this.queue.name)
+            this.dequeueEvent(session);
+    }
+
+    cancelCastOnLostEnemy(session, actor, target, skill, siegeContext) {
+        if (skill.fetchTargetKind?.() !== 'enemy' || !SummonPvp.blockReason(actor, target) &&
+            require('../Siege/Runtime').allowsPvpImpact(siegeContext, actor, target)) return false;
         if (this.abortCast(session, actor, { preserveQueue: true })) {
             invoke('GameServer/Bot/AI/BotPartyChat').cancelExpectedSkillResult(session, actor, target, skill);
             if (!invoke('GameServer/Bot/AI/PartyCompanionService').startQueuedGroundPickup(session) && this.queue.name) {
@@ -621,17 +669,17 @@ class Attack {
         }
     }
 
-    finishRemoteCast(session, actor, skill, magicSkill, target = null) {
+    finishRemoteCast(session, actor, skill, magicSkill, target = null, siegeContext = null) {
         delete actor.activeSkillChargeCount;
         this.clearLoadedShot(actor, magicSkill);
         actor.state.setCasts(false);
         invoke('GameServer/Bot/AI/BotSupportPlanner').finishSupportCast(session, actor, skill);
 
         actor.automation.replenishVitals(actor);
-        this.finishSkillAction(session, actor, skill, target);
+        this.finishSkillAction(session, actor, skill, target, siegeContext);
     }
 
-    finishSkillAction(session, actor, skill, target) {
+    finishSkillAction(session, actor, skill, target, siegeContext) {
         // Lisvus onMagicFinalizer starts/renews stance after an offensive
         // cast completes, including a resisted spell, rather than at acceptance.
         if (!actor.fetchKind && skill.fetchTargetKind?.() === 'enemy') {
@@ -657,7 +705,7 @@ class Attack {
 
         // The accepted cast already validated this target's attack permission.
         // meleeHit rechecks participants, PvP defense, weapon range and chase.
-        this.meleeHit(session, target);
+        this.meleeHit(session, target, siegeContext);
     }
 
     captureShotState(actor) {
@@ -891,6 +939,10 @@ class Attack {
     validateSkillTarget(session, actor, target, skill) {
         const semantic = skill.fetchSemantic?.();
         const targetKind = skill.fetchTargetKind?.();
+        if (require('../Siege/Runtime').blocksSkill(actor, target, skill)) {
+            session.dataSendToMe?.(ServerResponse.actionFailed());
+            return false;
+        }
         const protectedSummon = targetKind === 'enemy' && SummonPvp.blockReason(actor, target);
         const restricted = targetKind === 'corpse_player'
             || (semantic?.undeadOnly && semantic.sourceTarget !== 'aura');
@@ -906,6 +958,7 @@ class Attack {
     isValidSkillTarget(target, skill, actor = null) {
         if (!target) return false;
         const targetKind = skill.fetchTargetKind?.();
+        if (require('../Siege/Runtime').blocksSkill(actor, target, skill)) return false;
         if (targetKind === 'enemy' && SummonPvp.blockReason(actor, target)) return false;
 
         const semantic = skill.fetchSemantic?.();
@@ -1113,7 +1166,8 @@ class Attack {
         return [
             C4SkillRules.DAMAGE,
             C4SkillRules.EFFECT,
-            C4SkillRules.HEAL_PERCENT
+            C4SkillRules.HEAL_PERCENT,
+            C4SkillRules.SIEGE_FLAG
         ].includes(skill.fetchSkillType?.());
     }
 
@@ -1195,8 +1249,7 @@ class Attack {
 
         const position = this.targetPosition(actor, creature);
         // Only a skill with a critical rate reads STR (physicalSkillCritRate).
-        const str = Number(semantic.baseCritRate) > 0
-            ? ((Number(actor?.fetchStr?.()) || 1) + EffectStats.add(actor, 'STR')) * EffectStats.multiplier(actor, 'STRMul') : 1;
+        const str = Number(semantic.baseCritRate) > 0 ? EffectStats.baseStat(actor, 'STR', 1) : 1;
         const attacker = CombatantView.view({
             pAtk: actor.fetchCollectivePAtk(),
             pAtkRnd: actor.backpack?.fetchTotalWeaponPAtkRnd?.() ?? 0,
@@ -1229,7 +1282,7 @@ class Attack {
             pDef: creature.fetchCollectivePDef(),
             shieldPDef: shieldRate > 0 ? this.fetchShieldPDef(creature) : 0,
             shieldRate,
-            dex: creature.fetchDex ? creature.fetchDex() : 0
+            dex: shieldRate > 0 ? EffectStats.baseStat(creature, 'DEX') : 0
         });
     }
 
@@ -1439,6 +1492,7 @@ class Attack {
     }
 
     commandImpactAllowed(session, actor, target, skill = null) {
+        if (!require('../Siege/Runtime').canHarm(actor, target, skill)) return false;
         if (SummonPvp.blockReason(actor, target)) return false;
         if (this.blockedPvpDefense(session, actor, target, skill)) return false;
         if (session?.partyCompanion && session.actor === actor) {
@@ -1499,37 +1553,27 @@ class Attack {
     }
 
     hit(session, actor, creature, hit, context = {}) {
-        ConsoleText.transmit(session, ConsoleText.caption.actorHit, [{ kind: ConsoleText.kind.number, value: hit }]);
-        this.tryBreakCast(creature, hit);
+        const siege = require('../Siege/Runtime');
+        if (!siege.canHarm(actor, creature, context.skill) || siege.hitStructure(actor, creature, hit, context.skill)) return;
+        const playerTarget = creature.fetchId() >= 2000000;
+        if (playerTarget && !invoke('GameServer/World/ArenaCombatRules').canInteract(actor, creature)) return;
+        const { damage, reflected } = context.skill ? { damage: hit, reflected: 0 }
+            : this.meleeDamage(actor, creature, hit, context.bow);
+        ConsoleText.transmit(session, ConsoleText.caption.actorHit, [{ kind: ConsoleText.kind.number, value: damage }]);
+        this.tryBreakCast(creature, damage);
 
-        if (creature.fetchId() >= 2000000) {
-            if (actor?.fetchKind) {
-                if (creature?.session) {
-                    creature.session.incomingThreatId = actor.fetchId();
-                    creature.session.incomingThreatAt = Date.now();
-                }
-                invoke(path.actor).receivedHit(session, creature, hit, { source: actor });
-                return;
+        if (playerTarget) {
+            if (actor.fetchKind && creature.session) {
+                creature.session.incomingThreatId = actor.fetchId();
+                creature.session.incomingThreatAt = Date.now();
             }
-
-            const ArenaCombatRules = invoke('GameServer/World/ArenaCombatRules');
-            if (!ArenaCombatRules.canInteract(actor, creature)) return;
-
-            if (ArenaCombatRules.suppressConsequences(actor, creature)) {
-                invoke(path.actor).receivedHit(session, creature, hit, { source: actor });
-                if (!context.skill && hit > 0 && !actor.state.fetchDead?.()) {
-                    invoke(path.actor).enterCombatState(session, actor);
-                }
-                return;
-            }
-
-            invoke(path.actor).receivedHit(session, creature, hit, { source: actor });
+            invoke(path.actor).receivedHit(session, creature, damage, { source: actor });
         }
         else {
-            invoke(path.npc).receivedHit(session, actor, creature, hit, context);
+            invoke(path.npc).receivedHit(session, actor, creature, damage, context);
         }
 
-        this.applyReflectedDamage(session, actor, creature, hit);
+        this.applyReflectedDamage(session, actor, creature, reflected);
         // A landed normal attack is the stance event. A skill renews stance
         // in finishRemoteCast; a missed or cancelled swing does not renew it.
         if (!actor.fetchKind && !context.skill && hit > 0 && !actor.state.fetchDead?.()) {
@@ -1546,22 +1590,29 @@ class Attack {
         if (!cast?.skill || !this.isMagicSkill(cast.skill)) return false;
         const chance = Formulas.calcCastBreakChance({
             damage,
-            men: creature.fetchMen?.(),
+            men: EffectStats.baseStat(creature, 'MEN'),
             cancelAdd: EffectStats.add(creature, 'cancelAdd')
         });
         if (rng() * 100 >= chance) return false;
         return creature.attack?.abortCast?.(creature.session, creature) === true;
     }
 
-    applyReflectedDamage(session, actor, creature, hit) {
-        if (!actor || actor === creature || actor.isDead?.() || creature?.isDead?.()) return;
-        const reflected = HitRules.reflectedDamage(EffectStats.add(creature, 'reflectDam'), hit);
-        if (reflected <= 0) return;
+    meleeDamage(attacker, defender, damage, bow = this.isBowAttack(attacker)) {
+        if (bow || !(damage > 0) || attacker === defender) return { damage, reflected: 0 };
+        const percent = EffectStats.add(defender, 'reflectDam');
+        if (!(percent > 0) || defender.isDead?.() || EffectStore.hasDebuff(defender, 'petrification')) {
+            return { damage, reflected: 0 };
+        }
+        return HitRules.meleeReflection(damage, percent, defender.fetchMaxHp?.(), false);
+    }
+
+    applyReflectedDamage(session, actor, creature, reflected) {
+        if (!(reflected > 0) || actor.isDead?.()) return;
 
         if (Number(actor.fetchId?.()) >= 2000000) {
-            invoke(path.actor).receivedHit(session, actor, reflected, { source: creature });
+            invoke(path.actor).receivedHit(actor.session || session, actor, reflected, { source: creature });
         } else {
-            invoke(path.npc).receivedHit(session, creature, actor, reflected);
+            invoke(path.npc).receivedHit(creature.session || session, creature, actor, reflected);
         }
     }
 }

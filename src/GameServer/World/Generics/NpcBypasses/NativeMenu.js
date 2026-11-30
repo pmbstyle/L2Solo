@@ -13,7 +13,8 @@ const COMMANDS = Object.freeze([
     [8, 'trade', 'Stop AFK shop', '.afkstop', 'Close your active AFK shop.'],
     [9, 'trade', 'Sell unused items', '.sell', 'Immediately sell eligible unequipped items.'],
     [10, 'actions', 'Dismiss companions', '.leave', 'Release bots from your party.'],
-    [11, 'actions', 'Start arena duel', '.go', 'Prepared opponent; enter arena first.']
+    [11, 'actions', 'Start arena duel', '.go', 'Prepared opponent; enter arena first.'],
+    [12, 'windows', 'Siege tactics', '.siege', 'Prepare and issue orders to your clan parties.']
 ].map(([id, group, label, command, hint]) => Object.freeze({ id, group, label, command, hint })));
 const HUB_COMMANDS = Object.freeze([
     Object.freeze({ ...COMMANDS[0], label: 'Party', hint: 'Party, friends and recruitment.' }),

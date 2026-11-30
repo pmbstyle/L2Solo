@@ -86,6 +86,40 @@ async function main() {
     assert(duel.started);
     assert.deepStrictEqual(run(JSON.parse(original)), duel);
     assert.strictEqual(JSON.stringify(sides), original);
+    // A worn Nightmare shield redirects part of an incoming melee hit before CP,
+    // even when the defender never takes a turn of its own.
+    const striker = structuredClone(left);
+    const guard = structuredClone(right);
+    for (const fighter of [striker, guard]) {
+        fighter.inventory = undefined;
+        Object.assign(fighter.stats.coldCombat, { skills: [], cp: 0, effects: [] });
+    }
+    const singleSwing = () => Pvp.resolve({
+        sides: [{ principal: striker, members: [striker] }, { principal: guard, members: [guard] }],
+        roles: new Map(), timestamp: at, rng: () => 0.5, personaFor, openingSide: 0,
+        step: { until: at + 1, expiresAt: at + 30000, maxActions: 1 }
+    });
+    const withoutShield = singleSwing();
+    assert.equal(withoutShield.actions, 1);
+    const share = Math.floor((guard.vitals.hp - withoutShield.fighters[1].hp) * 0.05);
+    assert(share > 0);
+    guard.stats.coldCombat.effects = [{ key: 'armor_set:374:3551:shield', id: 3551, category: 'armor_set',
+        type: 'item_passive', stats: { reflectDam: 5 } }];
+    const withShield = singleSwing();
+    assert.equal(withShield.fighters[0].hp, withoutShield.fighters[0].hp - share);
+    assert.equal(withShield.fighters[1].hp, withoutShield.fighters[1].hp + share);
+    // The Chain Mail passive changes the actual cold PvP hit against the
+    // same defenses. A sword ignores dagger vulnerability.
+    striker.stats.coldCombat.equipment.weaponKind = 'Weapon.Knife';
+    guard.stats.coldCombat.effects = [];
+    const bareDaggerHit = guard.vitals.hp - singleSwing().fighters[1].hp;
+    guard.stats.coldCombat.effects = [{ key: 'armor_set:354:3509:set', id: 3509, category: 'armor_set',
+        type: 'item_passive', stats: {} }];
+    const protectedDaggerHit = guard.vitals.hp - singleSwing().fighters[1].hp;
+    assert(bareDaggerHit > protectedDaggerHit);
+    assert(Math.abs(protectedDaggerHit - bareDaggerHit * 0.9476) <= 1);
+    striker.stats.coldCombat.equipment.weaponKind = 'Weapon.Sword';
+    assert.equal(singleSwing().fighters[1].hp, withoutShield.fighters[1].hp);
     // C4 (Lisvus updatePvPStatus, onKillUpdatePvPKarma): hitting a character
     // with karma flags nobody and killing it is PvP; a killer with karma gets
     // nothing for a flagged victim.

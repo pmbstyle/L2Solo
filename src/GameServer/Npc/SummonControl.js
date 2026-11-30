@@ -152,7 +152,8 @@ function startLifetime(session, actor, summon, skill) {
     summon.summonTotalLifeTime = total;
     summon.summonTimeLostIdle = timeLostIdle(skill);
     summon.summonTimeLostActive = Number(skill.fetchSummonTimeLostActive?.()) || summon.summonTimeLostIdle;
-    const botOwned = isBotSummonSession(session);
+    const botOwned = isBotSummonSession(session)
+        && !require('../Siege/Rules').SIEGE_SUMMONS.includes(Number(skill.fetchSelfId?.()));
     summon.summonItemConsumeId = botOwned ? 0 : Number(skill.fetchOngoingItemConsumeId?.()) || 0;
     summon.summonItemConsumeCount = botOwned ? 0 : Number(skill.fetchOngoingItemConsumeCount?.()) || 0;
     summon.summonItemConsumeSteps = botOwned ? 0 : Number(skill.fetchOngoingItemConsumeSteps?.()) || 0;
@@ -369,9 +370,12 @@ function attackTick(session, summon, target) {
         if (!isValidEnemyTarget(session.actor, target) || !Restrictions.canAttack(summon) ||
             AttackRange.lostFromView(summon, target)) return;
         if (hitLanded) {
-            if (target.fetchKind) invoke(path.npc).receivedHit(session, summon, target, hit.damage);
-            else invoke(path.actor).receivedHit(session, target, hit.damage, { source: summon });
-            attackHelper.applyDamageAbsorb(session, summon, hit.damage);
+            const { damage, reflected } = attackHelper.meleeDamage(summon, target, hit.damage);
+            attackHelper.tryBreakCast(target, damage);
+            if (target.fetchKind) invoke(path.npc).receivedHit(session, summon, target, damage);
+            else invoke(path.actor).receivedHit(session, target, damage, { source: summon });
+            attackHelper.applyReflectedDamage(session, summon, target, reflected);
+            attackHelper.applyDamageAbsorb(session, summon, damage);
         } else if (!target.fetchKind) invoke('GameServer/Bot/AI/BotPvpThreats').record(target, summon);
     }, speed * 0.644);
 
@@ -497,7 +501,7 @@ function isValidEnemyTarget(actor, target) {
         !Threats.inPeace(actor) && !Threats.inPeace(target) &&
         !Risk.sameParty(actor.session, target.session) && !Risk.sameClan(actor, target) &&
         !(actor.session?.pvpDefense && Threats.protectedTarget(actor.session, target)) &&
-        (target.fetchPvpFlag?.() > 0 || target.fetchKarma?.() > 0 ||
+        (target.fetchPvpFlag?.() > 0 || target.fetchKarma?.() > 0 || require('../Siege/Runtime').enemies(actor, target) ||
             invoke('GameServer/Bot/AI/BotRevenge').allows(actor.session, target));
 }
 
@@ -509,10 +513,10 @@ function isPartySkillTarget(session, actor, summon, target) {
     return PartyAwareness.partyActors(leader).some(member => member === target || activeSummon(member) === target);
 }
 
-function resolveSkillTarget(session, actor, summon, config) {
+function resolveSkillTarget(session, actor, summon, config, explicitTarget) {
     if (config.target === 'owner') return Promise.resolve(actor);
     if (config.target === 'self') return Promise.resolve(summon);
-    return selectedTarget(actor).then((target) => {
+    return (explicitTarget ? Promise.resolve(explicitTarget) : selectedTarget(actor)).then((target) => {
         if (config.target === 'partyMember') {
             return isPartySkillTarget(session, actor, summon, target) ? target : null;
         }
@@ -525,7 +529,7 @@ function resolveSkillTarget(session, actor, summon, config) {
     });
 }
 
-function useSkillAction(session, actor, summon, actionId) {
+function useSkillAction(session, actor, summon, actionId, explicitTarget = null) {
     const config = SummonSkillActions.get(Number(actionId));
     if (!config) return false;
 
@@ -548,7 +552,7 @@ function useSkillAction(session, actor, summon, actionId) {
         return true;
     }
 
-    resolveSkillTarget(session, actor, summon, config).then((target) => {
+    resolveSkillTarget(session, actor, summon, config, explicitTarget).then((target) => {
         if (!target || activeSummon(actor) !== summon || !canUseActionSkill(summon, skill) ||
             (config.approach && !canSeeSkillTarget(summon, target))) {
             session.dataSendToMe(ServerResponse.actionFailed());

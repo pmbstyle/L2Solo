@@ -160,6 +160,27 @@ function crowded(loc) {
     return invoke('GameServer/World/World').actorSessionsNear(loc, BODY_GAP).length > 0;
 }
 
+function recoverSiegeLocation(source, { accept = () => true } = {}) {
+    if (!finiteLocation(source)) return null;
+    const locX = Number(source.locX), locY = Number(source.locY), locZ = Number(source.locZ);
+    const anchor = floor(source, PLACE_ABOVE, CELL_STEP);
+    const barriers = require('../../Siege/Barriers');
+    for (const radius of [16, 32, 48, 64, 96, 128]) {
+        for (let i = 0; i < 8; i++) {
+            const angle = i * Math.PI / 4;
+            const loc = clear(floor({ locX: locX + Math.cos(angle) * radius,
+                locY: locY + Math.sin(angle) * radius, locZ }, PLACE_ABOVE, CELL_STEP));
+            if (!loc || barriers.blocks(locX, locY, locZ, loc.locX, loc.locY, loc.locZ) || crowded(loc)) continue;
+            // An anchor at the edge of an obstacle may allow an exit in only one
+            // direction. Avoid relocating to the far side of the obstacle.
+            if (anchor && !Geo.canWalkStraight(anchor.locX, anchor.locY, anchor.locZ, loc.locX, loc.locY, loc.locZ)) continue;
+            if (!accept(loc)) continue;
+            return { loc, spot: SpotService.findCurrentSpot(loc) || null };
+        }
+    }
+    return null;
+}
+
 function resolve(state, options = {}) {
     const fixed = options.keepStoreLocation === true;
     const summoned = options.forceNearPlayer === true && !fixed;
@@ -295,4 +316,4 @@ function resolveGroup(states, leadIndex, options, spread) {
         && Math.abs(p.loc.locZ - lead.loc.locZ) <= GROUP_FLOOR) ? placements : null;
 }
 
-module.exports = { resolve, resolveGroup };
+module.exports = { resolve, resolveGroup, recoverSiegeLocation };

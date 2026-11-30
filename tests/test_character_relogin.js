@@ -109,6 +109,12 @@ async function loginCompletions() {
         } });
         const enter = load('GameServer/Network/Request/EnterWorld', {
             'GameServer/Network/Response': response,
+            'GameServer/Siege/Runtime': { entryDestination: () => null },
+            'GameServer/Siege/CastleServices': { revalidateRegalia(current, options) {
+                assert.equal(current, session);
+                assert.equal(options.publish, false);
+                assert.equal(sent.length, 0, 'regalia is validated before inventory is displayed');
+            } },
             Database: { fetchMacros(id) { reads.push(id); return macros.promise; },
                 fetchShortcuts(id) { reads.push(id); return shortcuts.promise; } },
             'GameServer/Henna/HennaService': { restore: async () => {} },
@@ -176,7 +182,7 @@ function delayedNpcs() {
             'GameServer/Npc/TownGuard': { engageNearby() {} },
             'GameServer/Npc/NpcAggro': { engageNearby() {} },
             'GameServer/AfkTrade/AfkTradeService': { refreshVisibility() {} }
-        }, { require: () => ({ sync() {} }), setTimeout: callback => timers.push(callback) });
+        }, { require: () => ({ sync() {}, syncDoors() {}, syncRelation() {} }), setTimeout: callback => timers.push(callback) });
         environment(session, actor, { forceRefresh: true });
         assert.equal(timers.length, 1);
         if (finish === 'switch') session.actor = {};

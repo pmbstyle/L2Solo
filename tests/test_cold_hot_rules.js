@@ -78,8 +78,8 @@ function soloFight({ classId, level, skills = [], effects = [], hp = null, mp = 
 }
 
 // 1. One modifier (HitRules.targetModifier): a weapon's weakness, the
-// attacker's race and undead bonuses; a knife's normal hit reads no dagger
-// weakness, a skill does. Hot, cold and the gate's channels agree.
+// attacker's race and undead bonuses. A dagger's normal hit and skills
+// both read dagger vulnerability. Hot, cold and the gate's channels agree.
 {
     const terms = { kind: 'Weapon.Knife', stats: { 'pAtk-monsters': 1.25, pAtkUndeadMul: 1.5 } };
     const weak = { race: 'beast', undead: true, stats: { daggerWpnVuln: 1.4 } };
@@ -90,7 +90,7 @@ function soloFight({ classId, level, skills = [], effects = [], hp = null, mp = 
         / Resolver.combat.attackDamage(fighter, selected, mob, constant(0.5), { vsMob: false });
     const hotNormal = Attack.hitModifier(hotActor(terms), hotTarget(weak));
     const hotSkill = Attack.hitModifier(hotActor(terms), hotTarget(weak), { skill: true, trait: 'dagger' });
-    assert.ok(Math.abs(hotNormal - 1.25 * 1.5) < 1e-9, 'a knife hit meets the race and undead bonuses, not the dagger weakness');
+    assert.ok(Math.abs(hotNormal - 1.4 * 1.25 * 1.5) < 1e-9, 'a knife hit meets the dagger weakness and the race and undead bonuses');
     assert.ok(Math.abs(hotSkill - 1.4 * 1.25 * 1.5) < 1e-9, 'a dagger skill also meets the dagger weakness');
     assert.ok(Math.abs(ratio(null) - hotNormal) < 0.01, `cold normal hit modifier ${ratio(null)} = hot ${hotNormal}`);
     // Power Strike (3): a physical skill with the knife reads the dagger weakness (hot prepareSkillDamage).
@@ -180,14 +180,19 @@ function soloFight({ classId, level, skills = [], effects = [], hp = null, mp = 
     assert.strictEqual(archer.result.hp, 100, 'a bow steals none');
 }
 
-// 7. A monster's reflect (reflectDam: its damage shield) sends a share of each hit back, while it lives.
+// 7. A monster's damage shield redirects a share of a normal melee hit.
 {
+    const bare = soloFight({ classId: 0, level: 20, hp: 500, mob: coldMob({ level: 20 }) });
+    const reflected = Math.floor((5000 - bare.mobHp) * 0.2);
+    assert.ok(reflected > 0);
     const cold = soloFight({ classId: 0, level: 20, hp: 500, mob: coldMob({ level: 20, reflectDam: 20 }) });
-    const damage = 5000 - cold.mobHp;
-    assert.strictEqual(cold.hp - cold.result.hp, HitRules.reflectedDamage(20, damage), 'the bot takes 20% of its hit back');
+    assert.strictEqual(cold.hp - cold.result.hp, reflected, 'the bot takes 20% of its hit back');
+    assert.strictEqual(cold.mobHp - bare.mobHp, reflected, 'the monster takes only the unreflected damage');
     const killer = soloFight({ classId: 0, level: 20, hp: 500, mob: coldMob({ level: 20, reflectDam: 20 }), mobHp: 1 });
     assert.strictEqual(killer.result.won, true);
-    assert.strictEqual(killer.result.hp, killer.hp, 'a killed monster sends nothing back');
+    assert.strictEqual(killer.hp - killer.result.hp, reflected, 'a lethal swing still reflects');
+    const archer = soloFight({ classId: 9, level: 40, hp: 500, mob: coldMob({ reflectDam: 20 }) });
+    assert.strictEqual(archer.result.hp, archer.hp, 'a bow hit is not reflected');
 }
 
 // 8. The effect part of a damage+effect skill lands on the cold monster: Stun Shot (101) holds it,

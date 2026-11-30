@@ -36,7 +36,7 @@ function levelUp(session, actor, nextLevel) {
     awardSkills.then(() => {
         invoke(path.actor).calculateStats(session, actor);
         actor.fillupVitals();
-        session.dataSendToMe(ServerResponse.skillsList(actor.skillset.fetchSkills()));
+        session.dataSendToMe(ServerResponse.skillsList(actor.skillset.fetchSkills(), actor));
         invoke('GameServer/Shortcuts').refreshSkills(session, actor);
         session.dataSendToMe(ServerResponse.exStorageMaxCount(actor));
         if (isBot) {

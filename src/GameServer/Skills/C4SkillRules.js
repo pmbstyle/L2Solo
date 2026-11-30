@@ -683,6 +683,8 @@ const RULES = {
     1155: { skillType: DAMAGE, trait: 'magic', target: 'corpse_mob', sourceTarget: 'area', radius: 200, ssBoost: 1, baseLandRate: 92, castRange: 400, effectRange: 900 },
     1156: { skillType: AGGRO_REDUCE_CHAR, trait: 'derangement', target: 'enemy', ssBoost: 0, baseLandRate: 50, castRange: 400, effectRange: 900 },
     4025: { skillType: MANA_RECHARGE, trait: 'mana', target: 'friendly', ssBoost: 0 },
+    4026: { skillType: DAMAGE, trait: 'fire', target: 'enemy', ssBoost: 0 },
+    4027: { skillType: HEAL, trait: 'heal', target: 'friendly', ssBoost: 0 },
     4260: { skillType: DRAIN, trait: 'dark', target: 'enemy', ssBoost: 1, absorbPart: 0.2, baseLandRate: 92, levelDepend: 1, magicLevelByLevel: [10, 20, 30, 40, 50, 60, 70, 75, 80, 85, 90, 95], castRangeByLevel: [600, 750, 750, 900, 900, 900, 900, 900, 900, 900, 900, 900], effectRange: 1400 },
     4261: { skillType: DAMAGE, trait: 'magic', target: 'enemy', ssBoost: 1, baseLandRate: 92 },
     1157: { skillType: MANA_HEAL, trait: 'mana', target: 'self', ssBoost: 0, manaPowerByLevel: [22, 35, 47, 53, 61] },

@@ -74,7 +74,8 @@ function resolveInventoryItem(backpack, identifier) {
 }
 
 function isSafeOfferItem(item) {
-    if (!item || BeginnerShots.isRestricted(item.fetchSelfId?.()) || item.fetchPetLocked?.() || item.fetchEquipped?.()) return false;
+    if (!item || BeginnerShots.isRestricted(item.fetchSelfId?.()) || item.fetchPetLocked?.() || item.fetchEquipped?.()
+        || require('../Siege/CastleServices').isRegalia(item.fetchSelfId?.())) return false;
     const kind = String(item.fetchKind?.() || '');
     if (kind === 'Other.Quest' || kind.endsWith('.Quest')) return false;
     if (item.model?.quest === true || item.model?.reserved === true) return false;

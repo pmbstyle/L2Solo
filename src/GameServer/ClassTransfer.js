@@ -79,7 +79,7 @@ async function refresh(session, { restoreVitals = true, celebrate = true } = {})
     if (restoreVitals) actor.fillupVitals();
 
     if (celebrate) session.dataSendToMeAndOthers?.(ServerResponse.socialAction(actor.fetchId(), 15), actor);
-    session.dataSendToMe?.(ServerResponse.skillsList(actor.skillset.fetchSkills()));
+    session.dataSendToMe?.(ServerResponse.skillsList(actor.skillset.fetchSkills(), actor));
     await invoke('GameServer/Shortcuts').refreshSkills(session, actor);
     if (session.actor !== actor) return;
     session.dataSendToMe?.(ServerResponse.exStorageMaxCount(actor));

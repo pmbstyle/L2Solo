@@ -81,11 +81,11 @@ class BackpackModel {
     }
 
     fetchPaperdollId(slot) {
-        return this.paperdoll[slot].id;
+        return this.paperdoll[slot]?.id;
     }
 
     fetchPaperdollSelfId(slot) {
-        return this.paperdoll[slot].selfId;
+        return this.paperdoll[slot]?.selfId;
     }
 
     // Abstract

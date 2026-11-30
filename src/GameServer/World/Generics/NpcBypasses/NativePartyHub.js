@@ -52,7 +52,7 @@ function memberRows(session, hub) {
     if (hub.scope !== 'main' && !selected) return [];
     const views = hub.scope === 'main' ? control().views(session)
         : command().roster(selected).map(member => {
-            const presentation = invoke('GameServer/Bot/AI/BotRoles').presentation(member);
+            const presentation = invoke('GameServer/Bot/AI/BotRoles').presentation(member.actor);
             return { id: id(member), name: member.actor.fetchName(), level: member.actor.fetchLevel(),
                 classId: presentation.classId, className: presentation.className,
                 note: member.actor.isDead?.() ? 'Dead' : member.botStay ? 'Hold' : 'Follow',

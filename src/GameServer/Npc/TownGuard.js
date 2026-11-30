@@ -4,6 +4,7 @@ const TOWN_GUARD_NAME = /^(?:Gludio|Dion|Giran|Oren|Aden|Goddard|Rune|Innadril|H
 const AGGRO_RADIUS = 1000;
 
 function isTownGuard(npc) {
+    if (npc?.siegeType === 'guard') return false;
     return npc?.fetchKind?.() === 'Guard' || !!(npc?.fetchName?.() && TOWN_GUARD_NAME.test(npc.fetchName()));
 }
 

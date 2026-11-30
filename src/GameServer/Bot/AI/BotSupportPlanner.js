@@ -6,6 +6,7 @@ const HotBotPolicyOverlay = invoke('GameServer/Bot/AI/HotBotPolicyOverlay');
 const World = invoke('GameServer/World/World');
 const BotRaidSafety = invoke('GameServer/Bot/AI/BotRaidSafety');
 const Intent = invoke('GameServer/Bot/AI/BotSkillIntent');
+const Geo = invoke('GameServer/Geodata/GeodataEngine');
 const Attack = invoke('GameServer/Actor/Attack');
 const WeaponMask = invoke('GameServer/Skills/WeaponMask');
 const BuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
@@ -799,6 +800,12 @@ function missingRecoveryFamilies(target) {
 
 function actionAllowed(action, options = {}) {
     if (options.musicOnly && !isPartyMusic(action.skill)) return false;
+    if (options.castInPlace) {
+        const { provider, target, skill } = action;
+        if (!Intent.inRange(provider, target, skill)) return false;
+        if (provider !== target && !Geo.hasLineOfSight(provider.fetchLocX(), provider.fetchLocY(), provider.fetchLocZ(),
+            target.fetchLocX(), target.fetchLocY(), target.fetchLocZ())) return false;
+    }
     if (!options.raidRecovery) return true;
     const semantic = action.skill.fetchSemantic?.();
     const family = BuffLoadout.family(semantic?.effect, semantic?.stackFamily);
@@ -837,7 +844,7 @@ function hasPendingAction(members, providers = members.map((member) => member.ac
 function nextAction(caster, members, providers = members.map((member) => member.actor).filter(Boolean), options = {}) {
     const cacheOwner = partyActionCacheOwner(members);
     const preferGroupBuffs = options.preferGroupBuffs ?? raidBuffPreference(members);
-    const cacheKey = `${partyActionCacheKey(members, providers)}|${options.partyMusicLast === true ? 'music_last' : 'default'}|${preferGroupBuffs}|${options.musicOnly === true}|${options.allowAttackInterrupt === true}|${options.raidRecovery === true}`;
+    const cacheKey = `${partyActionCacheKey(members, providers)}|${options.partyMusicLast === true ? 'music_last' : 'default'}|${preferGroupBuffs}|${options.musicOnly === true}|${options.allowAttackInterrupt === true}|${options.raidRecovery === true}|${options.castInPlace === true}`;
     const now = Date.now();
     const cached = cacheOwner && partyActionCache.get(cacheOwner);
     let next;

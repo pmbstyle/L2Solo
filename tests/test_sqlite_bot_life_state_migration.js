@@ -562,7 +562,7 @@ if (process.argv[2] === '--bootstrap') {
 
     // Sorted, as the world reports them.
     const namedMigrations = ['bot-economy-intents', 'bot-items-synced', 'c4-grand-boss-respawn-windows', 'character-party-presets', 'drop-bot-goal-state', 'drop-capacity-backoffs-and-solo-avoid',
-        'drop-kit-targets', 'drop-revenge-and-conflict-windows', 'drop-unused-bot-life-indexes', 'drop-war-supply-tickets'];
+        'drop-kit-targets', 'drop-revenge-and-conflict-windows', 'drop-unused-bot-life-indexes', 'drop-war-supply-tickets', 'gludio-castle-siege'];
     const freshPath = path.join(outputDir, 'fresh.sqlite');
     bootstrap(freshPath);
     const fresh = open(freshPath);

@@ -5,12 +5,17 @@ const ManufactureShop = invoke('GameServer/Crafting/ManufactureShop');
 const posture = require('./Posture');
 
 function sitAndStand(session, actor, data) {
+    if (actor.fetchMounted?.()) return session.dataSendToMe(ServerResponse.actionFailed());
+    const seated = data.seated ?? !actor.state.fetchSeated();
+    if (seated === actor.state.fetchSeated()) return session.dataSendToMe(ServerResponse.actionFailed());
     if (actor.state.fetchHits() || actor.state.fetchCasts() || actor.state.inMotion()) {
         invoke(path.actor).queueRequest(session, actor, 'sit', data);
         return;
     }
 
-    posture(session, actor, !actor.state.fetchSeated());
+    if (posture(session, actor, seated) && seated && session.visibleCastleThrones?.size) {
+        require('../../Siege/Thrones').seat(session, actor);
+    }
 }
 
 function walkAndRun(session, actor) {

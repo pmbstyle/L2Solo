@@ -203,6 +203,10 @@ class ActorModel extends CreatureModel {
         return this.model.mountNpcId || 0;
     }
 
+    isFlying() {
+        return this.fetchMounted() && this.fetchMountNpcId() === 12621;
+    }
+
     setPrivateStore(data) {
         this.model.privateStore = data;
     }

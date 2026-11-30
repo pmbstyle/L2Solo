@@ -4,6 +4,7 @@ const EffectStats = invoke('GameServer/Effects/EffectStats');
 const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
 const Response = invoke('GameServer/Network/Response');
 const GardenOfEvaBarriers = require('../../Geodata/GardenOfEvaBarriers');
+const Siege = require('../../Siege/Runtime');
 
 const FALL_HEIGHT = 333;
 const FALL_THROUGH_TOLERANCE = 100;
@@ -49,13 +50,18 @@ function consume(session, data) {
         return false;
     }
     const actor = session.actor;
-    if (GardenOfEvaBarriers.blocks(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ(),
-        data.locX, data.locY, data.locZ)) {
+    const segment = [actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ(), data.locX, data.locY, data.locZ];
+    if (GardenOfEvaBarriers.blocks(...segment)) {
         actor.automation?.abortAll?.(actor);
         EffectRestrictions.stopMovement(session, actor);
         return false;
     }
     if (invoke('GameServer/Geodata/PlayerTransitionRecovery').observe(session, data)) return false;
+    if (!Siege.admitMovement(actor, data)) {
+        actor.automation?.abortAll?.(actor);
+        EffectRestrictions.stopMovement(session, actor);
+        return false;
+    }
     session.actor.updatePosition(data);
     return true;
 }

@@ -372,4 +372,4 @@ function handleCommand(player, text, isCurrent) {
 }
 
 module.exports = { groupFor, commanderFor, authorized, current, roster, combatSessions, memberAttached, memberDetached,
-    dismiss, dismissAll, recruit, movement, applyMemberOrder, formationTarget, followBody, followLeader, syncLoot, prepareRaid, handleMovement, canAttack, canTaunt, handleCommand };
+    dismiss, dismissAll, recruit, movement, applyMemberOrder, formationTarget, followBody, followLeader, syncLoot, prepareRaid, regrouping, handleMovement, canAttack, canTaunt, handleCommand };

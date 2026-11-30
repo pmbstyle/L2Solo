@@ -280,7 +280,8 @@ assert.strictEqual(marketNoGradePlan.recipeId, null, 'no-grade market purchases 
 const filledWeakNoGradeState = {
     level: 14,
     adena: 100000,
-    stats: { classId: 0, role: 'dps' },
+    stats: { classId: 0, role: 'dps',
+        money: Packet.money({ hourAdena: 1000, moneyPrice: 0.001, refillReserve: 10000, firstUnfundedPrice: 0 }) },
     inventory: {
         57: { selfId: 57, amount: 100000 },
         2369: { selfId: 2369, amount: 1, equipped: true, slot: 7, equippedSlots: [7] },

@@ -90,6 +90,7 @@ async function drainServices(progress) {
     const steps = [
         ['cold simulation drain', () => invoke('GameServer/Bot/Population/PopulationService').stop()],
         ['Garden of Eva doors', () => invoke('GameServer/World/GardenOfEvaDoors').stop()],
+        ['castle sieges', () => invoke('GameServer/Siege/Runtime').stop()],
         ['pathfinding workers', () => PathfindingWorkerPool.shutdown()],
         ['clan planning worker', () => invoke('GameServer/Clan/ClanPlanningCoordinator').shutdown()],
         ['tracing', () => LangfuseTracing.shutdown()],
@@ -230,6 +231,7 @@ async function startServer() {
         GeodataEngine.init();
         invoke('GameServer/Geodata/NpcInteractionGeometry').init();
         await World.init();
+        invoke('GameServer/Siege/Runtime').start(World);
         await invoke('GameServer/Recommendations/Runtime').start();
         await invoke('GameServer/ClanHall/Runtime').start();
         // The bot life cache before any boot pass writes life rows: its init

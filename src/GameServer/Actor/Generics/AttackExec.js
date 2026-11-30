@@ -52,7 +52,8 @@ function attackExec(session, actor, data) {
     }).catch(() => {
         World.fetchUser(data.id).then((user) => {
             scheduleAttack(user, () => {
-                if (data.ctrl || user.fetchPvpFlag?.() > 0 || user.fetchKarma?.() > 0) {
+                if (data.ctrl || user.fetchPvpFlag?.() > 0 || user.fetchKarma?.() > 0
+                    || require('../../Siege/Runtime').enemies(actor, user)) {
                     if (!ArenaCombatRules.canInteract(actor, user)) return;
                     if (utils.isInPeaceZone(actor.fetchLocX(), actor.fetchLocY()) || utils.isInPeaceZone(user.fetchLocX(), user.fetchLocY())) {
                         const ServerResponse = invoke('GameServer/Network/Response');

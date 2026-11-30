@@ -2,6 +2,8 @@ const ServerResponse = invoke('GameServer/Network/Response');
 const Database       = invoke('Database');
 const ClanService    = invoke('GameServer/Clan/ClanService');
 const GameTime       = invoke('GameServer/World/GameTime');
+const Siege = invoke('GameServer/Siege/Runtime');
+const CastleServices = invoke('GameServer/Siege/CastleServices');
 
 function sendClanWindow(session) {
     const clan = ClanService.clanForActor(session.actor);
@@ -20,6 +22,9 @@ function enterWorld(session, buffer) {
     const current = () => !failed && session.actor === actor && !session.characterLeaving && !session.socket?.destroyed;
     const continueEnter = async () => {
         if (!current()) return;
+        const exit = Siege.entryDestination(actor);
+        if (exit) actor.setLocXYZH(exit);
+        CastleServices.revalidateRegalia(session, { publish: false });
         // C4 establishes the local player before inventory, skills or nearby
         // objects. This is especially important after the client clears a scene.
         session.dataSendToMe(ServerResponse.userInfo(actor));

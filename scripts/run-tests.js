@@ -97,6 +97,8 @@ const tests = [
     'tests/test_clan_hall_progression_reserve.js',
     'tests/test_clan_hall_npc.js',
     'tests/test_clan_hall_castle_escape.js',
+    'tests/test_castle_siege.js',
+    'tests/test_siege_lab_control.js',
     'tests/test_clan_hall_bot_services.js',
     'tests/test_clan_hall_notifications.js',
     'tests/test_clan_hall_doors.js',
@@ -295,6 +297,7 @@ const tests = [
     'tests/test_shot_market_restock.js',
     'tests/test_cold_shot_economy.js',
     'tests/test_cold_armor_set_effects.js',
+    'tests/test_armor_set_runtime.js',
     'tests/test_finite_market_income.js',
     'tests/test_shot_economy_persistence.js',
     'tests/test_cold_shot_consumption.js',
@@ -1354,6 +1357,7 @@ const tests = [
 // Real map loading and worker pathfinding are kept in an explicit integration run.
 // Tests with optional map assertions still run their ordinary checks in npm test.
 const geodataTests = new Set([
+    'tests/test_castle_siege.js',
     'tests/test_clan_war_return_geodata.js',
     'tests/test_companion_equipment_shopping.js',
     'tests/test_path_obstacle.js',

@@ -31,6 +31,7 @@ const c4LegacyMonsterIds = new Set(c4LegacyMonsterSkillRows.map((row) => Number(
 const phantomSummons = require('../../../data/Npcs/Skills/c4_phantom_summons.json');
 const phantomSummonIds = new Set(phantomSummons.rows.map(row => row.npcId));
 const npcSkillRows = [
+    ...require('../Siege/Rules').guardSkills,
     ...require('../../../data/Pets/c4-quest-npcs.json').skills,
     ...require('../../../data/Npcs/Skills/skills.json').filter((row) => !c4LegacyMonsterIds.has(Number(row.npcId)) && !phantomSummonIds.has(Number(row.npcId))),
     ...phantomSummons.rows,
@@ -98,6 +99,7 @@ const summonActionSkills = [
 ];
 
 const summonActionSkillIds = new Map([
+    [13, [4079]],
     [299, [4230]],
     [301, [4139]],
     [1276, [4378]],

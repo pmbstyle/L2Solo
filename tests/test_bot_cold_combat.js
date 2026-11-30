@@ -886,6 +886,40 @@ assert.deepStrictEqual(
     'minion pressure must disappear before damage proceeds through the boss HP pool'
 );
 
+const raidInventory = ids => Object.fromEntries(ids.map(selfId => {
+    const slot = DataCache.items.find(item => item.selfId === selfId).etc.slot;
+    return [selfId, { selfId, slot, amount: 1, equipped: true, equippedCount: 1, equippedSlots: [slot] }];
+}));
+const reflectRaidMembers = [
+    { characterId: 811201, level: 76, stats: { classId: 5, role: 'tank' },
+        inventory: raidInventory([356, 2414, 2497]), vitals: { hp: 10000, mp: 0 } },
+    { characterId: 811202, level: 76, stats: { classId: 0, role: 'damage' },
+        inventory: raidInventory([374, 2418, 5771, 5783, 2498]), vitals: { hp: 10000, mp: 0 } }
+];
+const reflectRaid = (meleeShare, hp = 20000, raidMinionPAtk = 1100) => {
+    const mob = {
+        level: 76, maxHp: 20000, raidBossMaxHp: 10000, raidBossPAtk: 1, pAtk: 1, raidMinionHp: 10000,
+        raidMinionCount: 2, raidMinionPAtk, raidMinionMeleeShare: meleeShare,
+        pDef: 900, mDef: 900, accur: 999, evasion: 0, critical: 0, atkSpd: 60, weaponKind: 'Weapon.Sword'
+    };
+    const key = 'raid:minion-reflection';
+    return BackgroundResolver.resolvePartyFight({
+        members: reflectRaidMembers, spot: { id: key }, timestamp, rng: () => 0.5, sharedEncounter: true, encounterKey: key,
+        encounter: { version: 1, key, at: timestamp, slices: 1, hp, mob, readyAt: { 811201: 16000, 811202: 16000 } }
+    });
+};
+const bowRaid = reflectRaid(0), mixedRaid = reflectRaid(0.5), meleeRaid = reflectRaid(1);
+const minionDamageTaken = raid => raid.members[1].vitals.maxHp - raid.members[1].vitals.hp;
+assert.equal(minionDamageTaken(bowRaid), 200);
+assert.equal(minionDamageTaken(meleeRaid), 190);
+assert.equal(meleeRaid.debug.remainingHp, 19990);
+assert.equal(bowRaid.debug.remainingHp, 20000, 'bow pressure cannot reflect');
+assert(minionDamageTaken(meleeRaid) < minionDamageTaken(mixedRaid) && minionDamageTaken(mixedRaid) < minionDamageTaken(bowRaid));
+assert.equal(20000 - mixedRaid.debug.remainingHp, 200 - minionDamageTaken(mixedRaid));
+const lastMinion = reflectRaid(1, 10003, 22000);
+assert.equal(lastMinion.debug.remainingHp, 10000, 'reflected overkill stops at the remaining minion HP');
+assert.equal(lastMinion.debug.raidMinionPressure.activeMinions, 0);
+
 const originalNpcForSpot = ColdCombatProfile.npcForSpot;
 ColdCombatProfile.npcForSpot = () => ({
     selfId: 9001,
@@ -895,13 +929,20 @@ ColdCombatProfile.npcForSpot = () => ({
     raidBossPAtk: 300,
     raidMinionHp: 600,
     raidMinionPAtk: 200,
+    raidMinionMeleeShare: 0.5,
     raidMinionCount: 3
 });
 const upgradedRaid = BackgroundResolver.combat.coldRaidEncounterProfile({
     mob: { selfId: 9001, maxHp: 1000, pAtk: 300, raidMinionCount: 3 },
     hp: 750
 }, { raidBoss: true, raidBossTemplateId: 9001 }, 9001);
+const resumedRaid = BackgroundResolver.combat.coldRaidEncounterProfile({
+    mob: { ...upgradedRaid.mob, raidMinionMeleeShare: undefined },
+    hp: 1150
+}, { raidBoss: true, raidBossTemplateId: 9001 }, 9001);
 ColdCombatProfile.npcForSpot = originalNpcForSpot;
+assert.equal(resumedRaid.mob.raidMinionMeleeShare, 0.5, 'older encounters pick up the minions’ melee share');
+assert.equal(resumedRaid.hp, 1150, 'restoring the melee share preserves the existing raid HP');
 assert.strictEqual(upgradedRaid.upgraded, true,
     'persisted raid encounters from before the tactical profile must be upgraded on their next slice');
 assert.strictEqual(upgradedRaid.mob.raidBossMaxHp, 1000,

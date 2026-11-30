@@ -76,12 +76,12 @@ const SET_SKILLS = {
     3522: { name: 'Tunic of Zubei Robe Set', stats: { mAtkMul: 1.1, regMp: 0.95 } },
     3523: { name: 'Avadon Robe Set', stats: { pDefMul: 1.0547, castSpdMul: 1.15 } },
     3524: { name: 'Blue Wolf Heavy Armor Set', stats: { runSpdAdd: 7, regHp: 1.0524, STR: 3, CON: -1, DEX: -2 } },
-    3525: { name: 'Doom Heavy Armor Set', stats: { maxHpAdd: 320, breath: 200, STR: -3, CON: 3 } },
+    3525: { name: 'Doom Heavy Armor Set', stats: { maxHpAdd: 320, breathAdd: 200, STR: -3, CON: 3 } },
     3526: { name: 'Blue Wolf Light Armor Set', stats: { pDefMul: 1.0524, castSpdMul: 1.15, INT: -2, MEN: 3, WIT: -1 } },
-    3527: { name: 'Doom Light Armor Set', stats: { breath: 200, pAtkMul: 1.027, regMp: 1.025, STR: -1, CON: -2, DEX: 3, poisonVuln: 0.8 } },
+    3527: { name: 'Doom Light Armor Set', stats: { breathAdd: 200, pAtkMul: 1.027, regMp: 1.025, STR: -1, CON: -2, DEX: 3, poisonVuln: 0.8 } },
     3528: { name: 'Blue Wolf Robe Set', stats: { maxMpAdd: 206, regMp: 1.0524, INT: -2, MEN: -1, WIT: 3 } },
-    3529: { name: 'Doom Robe Set', stats: { runSpdAdd: 7, breath: 200, regMp: 1.0524, INT: 2, MEN: 1, WIT: -3 } },
-    3530: { name: 'Dark Crystal Breastplate Heavy Armor Set', stats: { gainHp: 1.04, paralyzeVuln: 0.5, STR: -2, CON: 2 } },
+    3529: { name: 'Doom Robe Set', stats: { runSpdAdd: 7, breathAdd: 200, regMp: 1.0524, INT: 2, MEN: 1, WIT: -3 } },
+    3530: { name: 'Dark Crystal Breastplate Heavy Armor Set', stats: { gainHpMul: 1.04, paralyzeVuln: 0.5, STR: -2, CON: 2 } },
     3531: { name: 'Tallum Heavy Armor Set', stats: { pAtkSpdMul: 1.08, maxLoad: 5759, poisonVuln: 0.2, bleedVuln: 0.2, STR: 2, CON: -2 } },
     3532: { name: 'Dark Crystal Light Armor Set', stats: { pAtkSpdMul: 1.04, pAtkMul: 1.04, paralyzeVuln: 0.5, STR: 1, CON: -1 } },
     3533: { name: 'Tallum Light Armor Set', stats: { regMp: 1.08, maxMpAdd: 222, poisonVuln: 0.2, bleedVuln: 0.2, MEN: 2, WIT: -2 } },
@@ -90,7 +90,11 @@ const SET_SKILLS = {
     3536: { name: 'Nightmare Heavy Armor Set', stats: { pAtkMul: 1.04, sleepVuln: 0.3, rootVuln: 0.3, CON: 2, DEX: -2 } },
     3537: { name: 'Majestic Heavy Armor Set', stats: { pAtkMul: 1.04, pAccuracyCombatAdd: 3, stunVuln: 0.5, STR: 2, CON: -2 } },
     3538: { name: 'Nightmarish Leather Light Armor Set', stats: { mDefMul: 1.04, sleepVuln: 0.3, rootVuln: 0.3, absorbDam: 3, DEX: 1, CON: -1 } },
-    3539: { name: 'Majestic Light Armor Set', stats: { maxMpAdd: 240, maxLoad: 5759, stunVuln: 0.5, DEX: 1, CON: -1 } },
+    3539: {
+        name: 'Majestic Light Armor Set',
+        stats: { maxMpAdd: 240, maxLoad: 5759, stunVuln: 0.5, DEX: 1, CON: -1 },
+        conditionalStats: [{ requires: { weaponKinds: ['Weapon.Bow', 'Weapon.Crossbow'] }, stats: { pAtkMul: 1.08 } }]
+    },
     3540: { name: 'Nightmare Robe Set', stats: { regMp: 1.04, mAtkMul: 1.08, sleepVuln: 0.3, rootVuln: 0.3, INT: 2, WIT: -2 } },
     3541: { name: 'Majestic Robe Set', stats: { maxMpAdd: 240, castSpdMul: 1.15, regMp: 1.08, stunVuln: 0.5, MEN: 1, INT: -1 } },
     3543: { name: 'Equipped with Shield', stats: { maxHpAdd: 126 } },
@@ -157,7 +161,8 @@ function effectForSkill(set, skillId, suffix) {
         name: suffix === 'shield' ? `${set.name} Shield Bonus` : set.name,
         category: CATEGORY,
         dispellable: false,
-        stats: { ...skill.stats }
+        stats: { ...skill.stats },
+        conditionalStats: skill.conditionalStats || []
     };
 }
 
@@ -182,6 +187,11 @@ function sync(actor, items = []) {
         .map(effect => EffectStore.apply(actor, effect)).filter(Boolean);
 }
 
+function skillIds(actor) {
+    return EffectStore.list(actor).filter(effect => effect.category === CATEGORY)
+        .map(effect => effect.id);
+}
+
 module.exports = {
     CATEGORY,
     ARMOR_SETS,
@@ -190,5 +200,6 @@ module.exports = {
     activeSetsForEquippedIds,
     effectsForEquippedIds,
     resolveSkill,
-    sync
+    sync,
+    skillIds
 };

@@ -105,9 +105,9 @@ function castRaidSkill(session, bot, target, skill, Generics) {
     Generics.skillExec(session, bot, { id: target.fetchId(), selfId: skill.fetchSelfId(), ctrl: true });
 }
 
-function combatRaidBuffs(session, owner, members, Generics, now) {
-    const supportMembers = members.filter(s => !['tank', 'healer'].includes(Roles.inferRole(s.actor)));
-    const recoveryOptions = { raidRecovery: true, allowAttackInterrupt: true };
+function combatRaidBuffs(session, owner, members, Generics, now, { regularProviders } = {}) {
+    const supportMembers = regularProviders ?? members.filter(s => !['tank', 'healer'].includes(Roles.inferRole(s.actor)));
+    const recoveryOptions = { raidRecovery: true, allowAttackInterrupt: true, castInPlace: Boolean(regularProviders) };
     for (const member of members.filter(s => s.hotRaidNeedsRebuff)) {
         member.hotRaidRebuffUntil ||= now + RAID_RECOVERY_BUFF_WAIT_MS;
         if (now >= member.hotRaidRebuffUntil || !Support.hasPendingAction(
@@ -119,9 +119,14 @@ function combatRaidBuffs(session, owner, members, Generics, now) {
     const recovering = members.filter(s => s.hotRaidNeedsRebuff);
     const providers = supportMembers.filter(s => !s.actor.state.fetchCasts?.() && !s.pendingSupportCast
         && Restrictions.canCast(s.actor)).map(s => s.actor);
-    const recipients = (recovering.length ? recovering : members).map(s => ({ actor: s.actor, leader: s === owner }));
-    const action = Support.nextPartyAction(recipients, providers, recovering.length
-        ? recoveryOptions : { musicOnly: true, allowAttackInterrupt: true });
+    const recipient = member => ({ actor: member.actor, leader: member === owner });
+    let action = recovering.length && Support.nextPartyAction(recovering.map(recipient), providers, recoveryOptions);
+    if (!action && (regularProviders || !recovering.length)) {
+        const options = regularProviders
+            ? { preferGroupBuffs: true, allowAttackInterrupt: true, castInPlace: true }
+            : { musicOnly: true, allowAttackInterrupt: true };
+        action = Support.nextPartyAction(members.map(recipient), providers, options);
+    }
     if (!action || action.provider !== session.actor) return false;
     // Battle rebuffs never drag a provider through the encounter to reach an
     // outlying recipient. Other members keep their native attack cycles.

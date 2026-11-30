@@ -334,8 +334,8 @@ async function run() {
         ...state,
         characterId: 87,
         level: 14,
-        adena: 100000,
-        inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 100000 } },
+        adena: 1000000,
+        inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 1000000 } },
         stats: {
             ...state.stats,
             equipmentPlan: {

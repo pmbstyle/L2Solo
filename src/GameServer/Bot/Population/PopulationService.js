@@ -1914,7 +1914,7 @@ const PopulationService = {
                 // Scripted PK encounters stay hot; ordinary chaotic bots can
                 // continue hunting and washing karma in the cold simulation.
                 if (session.pkProfile || session.plan === 'pk_hunting') return false;
-                if (session.clanAllianceQuest || session.partyCompanion === true || session.followPlayerSession) return false;
+                if (session.botSiegeParty || session.clanAllianceQuest || session.partyCompanion === true || session.followPlayerSession) return false;
                 if (session.hotBackgroundPartyId && require('./GrandBossRaidLifecycle')
                     .keepHot(BackgroundPartyState.find(session.hotBackgroundPartyId))) return false;
                 let distance = Infinity;

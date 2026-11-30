@@ -31,6 +31,7 @@ function isOnlineActor(actor) {
 }
 
 function isPartySession(session, leaderSession) {
+    if (leaderSession?.botSiegeParty) return session?.botSiegeParty === leaderSession.botSiegeParty;
     if (leaderSession?.hotBackgroundPartyId) {
         return invoke('GameServer/Bot/AI/HotBackgroundParty').partyRoster(leaderSession).includes(session);
     }
@@ -48,6 +49,12 @@ function isPartySession(session, leaderSession) {
 // first. Default keeps online, living members; includeDead keeps all of them.
 function partySessions(leaderSession, { includeDead = false } = {}) {
     if (!leaderSession) return [];
+    const siegeParty = leaderSession.botSiegeParty;
+    if (siegeParty) {
+        const members = siegeParty.map(id => world().registeredActorById(id)?.session)
+            .filter(session => session?.botSiegeParty === siegeParty);
+        return includeDead ? members : members.filter(session => isOnlineActor(session.actor));
+    }
     const group = leaderSession.clanCommandParty;
     if (group?.active) {
         const roster = invoke('GameServer/Bot/AI/ClanCommandParty').roster(group);

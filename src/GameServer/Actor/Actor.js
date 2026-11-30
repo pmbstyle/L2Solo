@@ -18,7 +18,7 @@ class Actor extends ActorModel {
         super(data);
 
         // Local
-        this.skillset   = new Skillset();
+        this.skillset   = new Skillset(this);
         this.backpack   = new Backpack(data);
         this.backpack.onInventoryChange = selfId => {
             const clanId = this.fetchClanId();
@@ -45,7 +45,9 @@ class Actor extends ActorModel {
         // body that is no longer in the world.
         invoke('GameServer/Effects/EffectTicker').clearAll(this);
         require('./CombatStance').clear(this);
+        invoke('GameServer/Actor/Generics/UnderwaterCheck').stop(this, this.session);
         invoke('GameServer/Skills/ChargeLifecycle').dispose(this);
+        require('../Pets/PetMount').clearWyvernFeed(this);
         // A player-owned summon retains follow/feed/lifetime timers. Dispose it
         // while the owner and session are still valid; otherwise a timer can
         // fire after Session.error() clears session.actor.
@@ -67,6 +69,15 @@ class Actor extends ActorModel {
     }
 
     // Request packets
+
+    setLocXYZ(coords) {
+        super.setLocXYZ(coords);
+        // Player position reports and server-driven bot movement share the
+        // same water entry and exit checks.
+        if (this.session?.actor === this && this.fetchIsOnline()) {
+            invoke(path.actor).underwaterCheck(this.session, this);
+        }
+    }
 
     enterWorld() {
         return invoke(path.actor).enterWorld(

@@ -33,7 +33,8 @@ function* search(request) {
             debug: false,
             goalRadius: request.goalRadius,
             goalZTolerance: request.goalZTolerance,
-            heuristicWeight: request.heuristicWeight
+            heuristicWeight: request.heuristicWeight,
+            preserveTurns: request.preserveTurns
         }
     );
     return request.townCorridor ? yield* TownPathCorridor.buildSteps(path) : path;

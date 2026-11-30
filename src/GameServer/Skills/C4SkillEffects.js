@@ -25,6 +25,11 @@ function isBotSummonActor(session, actor) {
         || actor?.isBot === true;
 }
 
+function summonRequiresItems(session, actor, skill) {
+    return require('../Siege/Rules').SIEGE_SUMMONS.includes(Number(skill.fetchSelfId?.()))
+        || !isBotSummonActor(session, actor);
+}
+
 function execute(session, actor, target, skill, context = {}) {
     const semantic = skill.fetchSemantic();
     const magicSkill = context.magicSkill ?? skill.fetchSpell();
@@ -69,6 +74,12 @@ function execute(session, actor, target, skill, context = {}) {
         result.aggroPointsApplied = applyAggroPoints(session, actor, target, skill, semantic);
         return result;
     };
+
+    if (semantic.skillType === C4SkillRules.TAKE_CASTLE) {
+        const siege = require('../Siege/Runtime');
+        result.applied = !siege.castFailure(actor, target, skill) && siege.capture(actor, target);
+        return finish();
+    }
 
     if (context.selfEffectOnly === true && semantic.selfEffect) {
         result.selfEffect = applyEffect(session, actor, skill, {
@@ -471,13 +482,14 @@ function applyHeal(session, actor, target, skill, semantic, magicSkill, attack) 
     const usedSpiritshot = !!actor.spiritshotLoaded;
     const usedBlessedSpiritshot = usedSpiritshot && !!actor.blessedSpiritshotLoaded;
     const shotBoostsHeal = magicSkill && C4SkillRules.shotBoostsHeal(semantic.skillType);
+    const receivedMultiplier = semantic.skillType === C4SkillRules.HEAL_STATIC ? 1 : EffectStats.multiplier(target, 'gainHpMul');
     const amount = Math.round(Formulas.calcHealAmount(
         semantic.healPower ?? skill.fetchPower(),
         {
             spiritshot: usedSpiritshot && shotBoostsHeal,
             blessedSpiritshot: usedBlessedSpiritshot && shotBoostsHeal
         }
-    ) * EffectStats.multiplier(target, 'gainHpMul'));
+    ) * receivedMultiplier);
 
     const maxHp = Number(target.fetchMaxHp?.()) || 0;
     const currentHp = Number(target.fetchHp?.()) || 0;
@@ -565,7 +577,7 @@ function applyCombatPointHeal(session, actor, target, skill, semantic, magicSkil
 
 // A recall always moves the target, as in C4 (MapRegionTable.getTeleToLocation):
 // a Clan Hall escape to the clan's own hall, a Castle escape to the clan's own
-// castle (this server has no castle owners), otherwise to the town by the
+// castle when reachable, otherwise to the town by the
 // region rule, which sends a character with karma to the region's PK point.
 function applyRecall(session, target, semantic) {
     const targetSession = target?.session || (session?.actor === target ? session : null);
@@ -581,8 +593,9 @@ function applyRecall(session, target, semantic) {
     const hall = semantic.teleportWhereType === 'ClanHall'
         ? require('../ClanHall/Runtime').destination(target)
         : null;
-    const coords = hall || invoke('GameServer/World/TownRespawn').restartCoords(target);
-    invoke('GameServer/Actor/Generics/TeleportTo')(targetSession, target, coords);
+    const castle = semantic.teleportWhereType === 'Castle' ? require('../Siege/Runtime').castleDestination(target) : null;
+    const coords = hall || castle || invoke('GameServer/World/TownRespawn').restartCoords(target);
+    invoke('GameServer/Actor/Generics/TeleportTo')(targetSession, target, coords, { followCompanions: !castle });
     return true;
 }
 
@@ -740,6 +753,9 @@ function placeSummon(session, actor, skill, npcData, coords, { hp = null, remain
 
     actor.summon = npc;
     session.summon = npc;
+    if (require('../Siege/Rules').SIEGE_SUMMONS.includes(Number(skill.fetchSelfId()))) {
+        require('../Siege/Runtime').trackSummon(npc, session);
+    }
 
     session.dataSendToMeAndOthers?.(ServerResponse.npcInfo(npc), npc);
     const SummonControl = invoke('GameServer/Npc/SummonControl');
@@ -779,7 +795,7 @@ function validateSummonUse(actor, target, skill, session) {
         return 'You already have a servitor.';
     }
 
-    if (!isBotSummonActor(session, actor) && !hasRequiredSkillItems(actor, skill)) {
+    if (summonRequiresItems(session, actor, skill) && !hasRequiredSkillItems(actor, skill)) {
         return 'Not enough required items.';
     }
 
@@ -845,7 +861,7 @@ function summonDisplayName(skill, fallbackName) {
 }
 
 function consumeSkillItems(session, actor, skill, callback) {
-    if (isBotSummonActor(session, actor)) return callback();
+    if (!summonRequiresItems(session, actor, skill)) return callback();
 
     const itemId = Number(skill.fetchItemConsumeId?.()) || 0;
     const count = Number(skill.fetchItemConsumeCount?.()) || 0;
@@ -906,6 +922,11 @@ function applyEffect(session, target, skill, semantic, source = session?.actor) 
     const durationMs = Number(semantic.durationMs ?? skill.fetchBuffTime()) || 0;
     if (!durationMs || !semantic.effect) return null;
 
+    const dot = dotFromSkill(skill, semantic);
+    if (dot) {
+        const siegeContext = require('../Siege/Runtime').pvpContext(source, target);
+        if (siegeContext) dot.siegeContext = siegeContext;
+    }
     const effect = EffectStore.apply(target, {
         key: semantic.effect,
         id: skill.fetchSelfId(),
@@ -921,7 +942,7 @@ function applyEffect(session, target, skill, semantic, source = session?.actor) 
         stats: semantic.stats || {},
         conditionalStats: semantic.conditionalStats || [],
         situationalStats: semantic.situationalStats || [],
-        dot: dotFromSkill(skill, semantic),
+        dot,
         manaDot: manaDotFromSkill(skill, semantic),
         manaHot: manaHotFromSkill(skill, semantic),
         hot: hotFromSkill(skill, semantic),
@@ -941,7 +962,7 @@ function applyEffect(session, target, skill, semantic, source = session?.actor) 
     }
 
     if (effect?.dot) {
-        EffectTicker.applyDot(session, session?.actor, target, effect);
+        EffectTicker.applyDot(session, effect.dot.siegeContext ? source : session?.actor, target, effect);
     }
 
     if (effect?.manaDot) {
@@ -1115,7 +1136,7 @@ function rollBlow(actor, target, semantic, attack, rng) {
     if (HitRules.blowLandChance(semantic, { behind, rateMul: 0 }) >= 100) return true;
     if (!(HitRules.blowLandChance(semantic, { behind }) > 0)) return false;
     const front = !behind && attack?.isFacing?.(target, actor, 120) === true;
-    return HitRules.blowLands(semantic, { dex: Number(actor?.fetchDex?.()) || 20, behind, front,
+    return HitRules.blowLands(semantic, { dex: EffectStats.baseStat(actor, 'DEX', 20), behind, front,
         rateMul: EffectStats.multiplier(actor, 'blowRateMul')
             * EffectStats.situationalMultiplier(actor, 'blowRateMul', { behind, front }) }, rng);
 }

@@ -442,6 +442,7 @@ const BotAI = {
         const nativeActors = ActorQueries.native(World);
         lodContext = HotActorLodPolicy.evaluate(session, nativeActors ? World : realPlayerSessions(World) || [], tickStartedAt);
         PopulationService.recordHotTick(session);
+        if (session.botSiegeParty && require('../Siege/BotAssault').tick(session, bot, this, tickStartedAt)) return;
         invoke('GameServer/Bot/Population/BotGlobalChat').offerReply(session, tickStartedAt);
         const botDead = bot.isDead();
         if (botDead) {
@@ -800,7 +801,7 @@ const BotAI = {
         if (!basicAttackOnly && trySpoil(session, bot, npc, Generics)) {
             return true;
         }
-        if (BotRangedCombatPositioning.reposition(session, bot, npc, { role })) {
+        if (!options.holdPosition && BotRangedCombatPositioning.reposition(session, bot, npc, { role })) {
             return true;
         }
         const BOW_ATTACK_RANGE = 700;

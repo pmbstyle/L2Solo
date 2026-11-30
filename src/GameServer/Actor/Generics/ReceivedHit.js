@@ -108,6 +108,8 @@ function creditKill(session, source, victim) {
     const attacker = Threats.character(source), owner = Threats.character(victim);
     if (!attacker || !owner || attacker === owner
         || invoke('GameServer/World/ArenaCombatRules').suppressConsequences(attacker, owner)) return null;
+    const siege = require('../../Siege/Runtime');
+    if (victim === owner ? siege.recordFieldDefeat(attacker, owner) : siege.enemies(attacker, owner)) return null;
     const attackerSession = attacker.session || session;
     const Database = invoke('Database');
     const ServerResponse = invoke('GameServer/Network/Response');
@@ -179,7 +181,12 @@ function receivedHit(session, actor, hit, options = {}) {
         }
         invoke('GameServer/Bot/AI/BotPvpThreats').record(actor, source);
     }
+    const siegeGuard = source?.siegeType === 'guard';
+    const cpBefore = siegeGuard ? Number(actor.fetchCp?.() || 0) : 0;
     const hpDamage = source ? applyCombatPointShield(session, actor, applyTransferPain(session, actor, hit), source) : hit;
+    if (source && hit > 0 && actor.attack?.activeCast?.skill?.fetchSelfId?.() === require('../../Siege/Rules').SEAL) {
+        actor.attack.abortCast(actor.session || session, actor);
+    }
 
     if (options.wakeSleep !== false) {
         EffectRestrictions.wakeOnDamage(actor, victimSession || session);
@@ -190,6 +197,10 @@ function receivedHit(session, actor, hit, options = {}) {
         Knowledge.recordActor(actor, source); Knowledge.recordActor(source, actor);
     }
     actor.setHp(Math.max(0, hpBefore - hpDamage)); // HP bar would disappear if less than zero
+    if (siegeGuard) {
+        const damage = hpBefore - actor.fetchHp() + cpBefore - Number(actor.fetchCp?.() || 0);
+        if (damage > 0) source.siegeLastHit = { at: Date.now(), memberId: actor.fetchId() };
+    }
     invoke('GameServer/Social/CombatHelpMemory').recordDamage(source, actor, hpBefore - actor.fetchHp());
     actor.statusUpdateVitals(actor);
 
