@@ -1398,6 +1398,7 @@ const optionalGeodataTests = new Set([
 const geodataOnly = process.argv.includes('--geodata');
 // Fixtures that rely on the checked-in configuration.
 const defaultConfigTests = new Set([
+    'tests/test_economy_model_fight_matchup.js',
     'tests/test_clan_war_operations.js',
     'tests/test_bot_background_drops.js',
     'tests/test_spot_value_table.js',

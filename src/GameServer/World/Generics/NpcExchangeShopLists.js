@@ -1,7 +1,9 @@
 // Lisvus C4 multisell/7097.xml and 7098.xml, revision
 // fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975.
+const DualSwords = require('../../Items/C4DualSwordCombinations');
 const CRYSTAL_D = 1458;
 const CRYSTAL_C = 1459;
+const dualSwordSmiths = new Set(Object.values(DualSwords.STATIONS).map(station => station.npcId));
 
 const c = (amount) => ({ selfId: CRYSTAL_C, amount, name: 'Crystal: C-Grade' });
 const d = (amount) => ({ selfId: CRYSTAL_D, amount, name: 'Crystal: D-Grade' });
@@ -56,8 +58,16 @@ const LISTS = {
     ]
 };
 
+function isDualSwordSmith(npcSelfId) {
+    return dualSwordSmiths.has(Number(npcSelfId));
+}
+
 function fetchForNpc(npcSelfId) {
-    return LISTS[npcSelfId] || [];
+    if (!isDualSwordSmith(npcSelfId)) return LISTS[npcSelfId] || [];
+    return DualSwords.loadRecipes().filter(recipe => recipe.station.npcId === Number(npcSelfId)).map(recipe => ({
+        result: { selfId: recipe.productId, amount: recipe.productCount },
+        required: recipe.materials
+    }));
 }
 
 function resolve(npcSelfId, entryId) {
@@ -69,5 +79,6 @@ function resolve(npcSelfId, entryId) {
 
 module.exports = {
     fetchForNpc,
+    isDualSwordSmith,
     resolve
 };

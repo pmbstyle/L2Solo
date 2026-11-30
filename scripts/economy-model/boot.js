@@ -65,12 +65,15 @@ function recordReads() {
     return { stop: () => { fs.readFileSync = real; }, files: () => [...seen].map(treeRelative).filter(Boolean).sort() };
 }
 
-// The contents of these tree files; a file gone hashes as missing.
-function sourcesHash(files) {
+// Snapshots preserve exact bytes. Callers hashing known text files can use LF
+// so Git checkout settings do not change the stamp.
+function sourcesHash(files, { normalizeLineEndings = false } = {}) {
     const hash = crypto.createHash('sha256');
     for (const file of files) {
         const full = path.join(common.root, file);
-        hash.update(`${file}\n`).update(fs.existsSync(full) ? fs.readFileSync(full) : 'missing').update('\n');
+        const contents = fs.existsSync(full) ? fs.readFileSync(full) : 'missing';
+        const input = normalizeLineEndings ? contents.toString().replace(/\r\n/g, '\n') : contents;
+        hash.update(`${file}\n`).update(input).update('\n');
     }
     return hash.digest('hex').slice(0, 16);
 }

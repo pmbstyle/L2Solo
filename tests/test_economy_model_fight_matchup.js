@@ -28,7 +28,11 @@ const sample = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/economy
 assert.equal(sample.stamp, HuntTable.stamp(), 'the frozen sample was replayed on this combat code (replay it with engagements.js --fixture)');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fight-matchup-test-'));
+const previousGeodataDir = process.env.L2NODE_GEODATA_DIR;
 try {
+    // The frozen sample was recorded without raw geodata. Local maps change
+    // spawn floors and the timestamps of the sampled starts.
+    process.env.L2NODE_GEODATA_DIR = dir;
     const catalogue = path.join(dir, 'catalogue.json');
     const built = Generator.buildCatalogue();
     fs.writeFileSync(catalogue, JSON.stringify({ spots: built.spots, profiles: built.profiles }));
@@ -91,6 +95,8 @@ try {
     assert.equal(harmless.taken.mean, 0, 'a mob that cannot hurt the bot deals nothing');
     assert.equal(harmless.taken.square, 0, 'and its damage has no spread');
 } finally {
+    if (previousGeodataDir === undefined) delete process.env.L2NODE_GEODATA_DIR;
+    else process.env.L2NODE_GEODATA_DIR = previousGeodataDir;
     fs.rmSync(dir, { recursive: true, force: true });
 }
 console.log('test_economy_model_fight_matchup: ok');

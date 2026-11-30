@@ -262,8 +262,8 @@ assert.equal(snapshot.items[1341]?.name, 'Bone Arrow', 'the arrows ride in items
     const scratch = fs.mkdtempSync(path.join(Boot.root, 'tmp', 'economy-stamp-')), dir = path.join(scratch, 'snapshots');
     fs.mkdirSync(dir);
     const fares = path.join(scratch, 'TravelRoutes.js');
-    fs.copyFileSync(path.join(Boot.root, 'src/GameServer/Bot/Travel/TravelRoutes.js'), fares);
-    const files = [...loaded, path.relative(Boot.root, fares).split(path.sep).join('/')];
+    const fareSource = path.relative(Boot.root, fares).split(path.sep).join('/');
+    const files = [...loaded, fareSource];
     const write = (name, mtime) => {
         const file = path.join(dir, name);
         fs.writeFileSync(file, JSON.stringify({ header: { preset: 'x50', ...Boot.dataStamp(files), sourceFiles: files } }));
@@ -271,6 +271,17 @@ assert.equal(snapshot.items[1341]?.name, 'Bone Arrow', 'the arrows ride in items
         return file;
     };
     try {
+        const source = [fareSource];
+        const lineEndings = { normalizeLineEndings: true };
+        fs.writeFileSync(fares, 'fare\n');
+        const stamp = Boot.sourcesHash(source, lineEndings);
+        fs.writeFileSync(fares, 'fare\r\n');
+        assert.equal(Boot.sourcesHash(source, lineEndings), stamp, 'text fingerprints match across checkouts');
+        assert.notEqual(Boot.sourcesHash(source), stamp, 'byte fingerprints still preserve line endings');
+        fs.writeFileSync(fares, 'edited fare\r\n');
+        assert.notEqual(Boot.sourcesHash(source, lineEndings), stamp, 'text fingerprints still detect edits');
+        fs.copyFileSync(path.join(Boot.root, 'src/GameServer/Bot/Travel/TravelRoutes.js'), fares);
+
         // inputs.js builds the header: the stamp of a built x1 snapshot holds
         // the files the extract read through fs, not only its modules.
         const built = childProcess.spawnSync(process.execPath, ['scripts/economy-model/inputs.js', '--preset', 'x1', '--out', path.join(scratch, 'built')], { cwd: Boot.root, encoding: 'utf8', maxBuffer: 1 << 28 });
