@@ -9012,7 +9012,8 @@ const Database = {
 
     exchangeLuxuryItems(characterId, { listId, entryId, amount, validate }) {
         return withCharacterFlush(characterId, () => inTransaction(() => {
-            const recipe = invoke('GameServer/World/Generics/NpcExchangeShopLists').resolve(listId, entryId);
+            const catalog = invoke('GameServer/World/Generics/NpcExchangeShopLists');
+            const recipe = catalog.resolve(listId, entryId);
             const product = recipe && ItemTemplateIndex.find(DataCache.items, recipe.result.selfId);
             if (!product || !Number.isInteger(amount) || amount < 1 || amount > 5000) throw Error('invalid_multisell_selection');
             validate?.();
@@ -9022,8 +9023,10 @@ const Database = {
             const skill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [characterId]);
             const capacity = require('./GameServer/Inventory/InventoryLimits').capacity(character?.race, skill?.level);
             const consumed = [];
+            const enchantFilter = catalog.isDualSwordSmith(listId) ? ' AND enchant = 0' : '';
             for (const ingredient of recipe.required) {
-                const rows = all('SELECT id, selfId, amount, equipped FROM items WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0 ORDER BY id',
+                const rows = all(`SELECT id, selfId, amount, equipped FROM items
+                    WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0${enchantFilter} ORDER BY id`,
                     [characterId, ingredient.selfId]);
                 validate?.(rows);
                 let remaining = ingredient.amount * amount;

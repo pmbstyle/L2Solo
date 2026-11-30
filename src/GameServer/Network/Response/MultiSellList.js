@@ -3,18 +3,20 @@ const Data = invoke('GameServer/DataCache');
 const Item = invoke('GameServer/Item/Item');
 const ItemSlot = invoke('GameServer/Item/ItemSlot');
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
+const PAGE_SIZE = 40;
 
-// Lisvus C4 MultiSellList: 0xd0, one final page of up to 40 entries.
-module.exports = function multiSellList(listId, rows) {
+// Lisvus C4 MultiSellList: 0xd0, up to 40 entries per page.
+function multiSellList(listId, rows, page = 1, finished = true) {
     const packet = new SendPacket(0xd0)
-        .writeD(listId).writeD(1).writeD(1).writeD(40).writeD(rows.length);
+        .writeD(listId).writeD(page).writeD(finished ? 1 : 0).writeD(PAGE_SIZE).writeD(rows.length);
     const itemFor = entry => {
         const template = ItemTemplateIndex.find(Data.items, entry.selfId);
         if (!template) throw Error(`Missing multisell item ${entry.selfId}`);
         return new Item(0, utils.crushOb(template));
     };
     rows.forEach((row, index) => {
-        packet.writeD((index + 1) * 100000).writeC(1).writeH(1).writeH(row.required.length);
+        const entryId = ((page - 1) * PAGE_SIZE + index + 1) * 100000;
+        packet.writeD(entryId).writeC(1).writeH(1).writeH(row.required.length);
         const product = itemFor(row.result);
         // A shop template fits either ear/finger; an equipped instance has one slot.
         const slot = product.fetchSlot();
@@ -28,4 +30,7 @@ module.exports = function multiSellList(listId, rows) {
         }
     });
     return packet.fetchBuffer();
-};
+}
+
+multiSellList.PAGE_SIZE = PAGE_SIZE;
+module.exports = multiSellList;
