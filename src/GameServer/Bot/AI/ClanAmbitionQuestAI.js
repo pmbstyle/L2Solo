@@ -171,4 +171,4 @@ async function requestLeader(clan) {
     return pending;
 }
 
-module.exports = { tick, requestLeader };
+module.exports = { tick, requestLeader, release };

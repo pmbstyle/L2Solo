@@ -2,6 +2,7 @@
 
 const Siege = require('./Runtime');
 const Movement = require('./BotSiegeMovement');
+const Travel = require('./BotSiegeTravel');
 const { isBot } = require('./CastleSiege');
 const { overwhelmed, openedApproach, towerIntact, selectApproach, canAttackGateByHand } = require('./BotAttackPlan');
 const { profileFor, advanceBetween } = require('./BotSiegeProfiles');
@@ -642,7 +643,7 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
     const onField = contains(position(bot), siege.definition.battlefield);
     if (onField) session.siegeEnteredField = true;
     if ((order || session.siegeReturning || session.siegeEnteredField) && (!onField || session.siegeMarch)) {
-        if (require('./BotSiegeTravel').returnToCamp(session, bot, camp, ai, profile)) {
+        if (Travel.returnToCamp(session, bot, camp, ai, profile)) {
             session.lastDecision = { action: 'siege_returning', at };
             return true;
         }
@@ -809,7 +810,10 @@ function tick(session, bot, ai, at) {
     const flag = siege.state.battle?.flags[attack.clanId];
     const active = siege.active();
     const headquarters = active && !flag && headquartersSkill(attack);
-    const preparing = !active || Boolean(headquarters);
+    const assemblyCamp = attack.camp || profile.camp;
+    if (Travel.gather(siege, session, bot, assemblyCamp, at)) return true;
+    const gathering = session.siegeRally && !session.siegeRally.arrived;
+    const preparing = !active || Boolean(headquarters) || gathering;
     const group = attack.parties.findIndex(ids => ids.includes(bot.fetchId()));
     const flagOrder = flagRaidOrder(siege, attack, attack.parties[group], at);
     const rivalClan = flagOrder?.clanId;
@@ -827,7 +831,7 @@ function tick(session, bot, ai, at) {
     const role = attack.partyRoles?.[group];
     const engineer = attack.engineers.includes(bot.fetchId());
     const breachParty = engineer || role === 'siege' || role === 'assault';
-    const camp = flag?.position || attack.camp || profile.camp;
+    const camp = gathering ? assemblyCamp : flag?.position || assemblyCamp;
     const onField = contains(position(bot), siege.definition.battlefield);
     if (rivalClan && !preparing && onField && !session.siegeMarch)
         return followFlagOrder(siege, session, bot, ai, members, camp, group, flagOrder, at);
@@ -839,8 +843,7 @@ function tick(session, bot, ai, at) {
             contact: !preparing && breachParty && !engineer ? 220 : 0, interruptGolem: !preparing && !engineer };
     if (fightRivals(siege, session, bot, ai, members, at, policy)) return true;
     const leader = bot.fetchId() === attack.leaderId;
-    if ((session.siegeMarch || !onField)
-        && require('./BotSiegeTravel').returnToCamp(session, bot, camp, ai, profile)) return true;
+    if ((session.siegeMarch || !onField) && Travel.returnToCamp(session, bot, camp, ai, profile)) return true;
     if (preparing) {
         if (go(session, bot, camp, leader ? 38 : 180)) return true;
         if (leader && headquarters && cast(session, bot, bot, headquarters)) return true;

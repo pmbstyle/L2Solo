@@ -350,7 +350,7 @@ function planPurchase(state, selfId, amount, options = {}) {
     // A personal estimate never becomes a second purse held across the trip.
     let fundingContext;
     const accept = line => {
-        if (options.npcOnly) return false;
+        if (options.npcOnly || options.backedOnly && (line.conditional || line.custodyPolicy === 1)) return false;
         // The lines the bot's build quotes (OfferQuery.admits, the build's reader); a
         // raid's supply too: graded shots sell to bots only from crafters' lines, most
         // of them conditional ads bought in a meeting.
@@ -437,7 +437,7 @@ function worthwhileTravel(state, plan, options = {}) {
     if (!plan || !(plan.units > 0)) return false;
     if (CRAFT_PURPOSES.has(options.purpose)) return true;
     if (options.purpose === 'raid_supply' && require('../Population/RaidSupplyPolicy').held(state)?.id === options.raidPreparationId) return true;
-    if (options.purpose === 'clan') return true;
+    if (options.purpose === 'clan' || options.purpose === 'siege_supply') return true;
     const context = options.economy || ColdEconomyDecision.economyFor(state);
     const route = context.trip?.details ? context.trip.details(plan.town)
         : EconomicTrip.read(state, plan.town, {
@@ -555,7 +555,7 @@ async function buyHere(state, plan, options = {}) {
         const count = Math.max(0, Math.min(entry.count, plan.amount - units,
             Math.floor(purchaseMoney(current, plan, spent, Number(offer.price)) / Number(offer.price))));
         if (!(count > 0)) continue;
-        const bought = await buyOffer(current, offer, { qty: count, autoEquip: false, ...purchaseTerms(current, plan, spent) });
+        const bought = await buyOffer(current, offer, { qty: count, autoEquip: options.autoEquip === true, ...purchaseTerms(current, plan, spent) });
         current = bought.state || current;
         if (bought.pending) return result({ state: current, units, spent, pending: true, meetingId: bought.meetingId, preparation: bought.preparation || null });
         if (!bought.purchased) {
@@ -612,7 +612,7 @@ async function buyHere(state, plan, options = {}) {
                     spent: Number(line?.amount || 0) * npcPrice } : null;
             }
         } else bought = await buyNpcStack(current, plan.selfId, rest, npcPrice, purchaseTerms(current, plan, spent),
-            null, false, { errand: options.errand });
+            null, options.autoEquip === true, { errand: options.errand });
         if (bought) {
             current = bought.state;
             units += bought.units;
@@ -727,6 +727,9 @@ function savedRoute(errand) {
 // the state unsaved (a caller that saves it). A bot in a party keeps the
 // errand: its party's market break takes it there (NeedsEvaluator).
 async function acquire(state, selfId, amount, options = {}) {
+    const current = LifeState.cachedState(state.characterId) || state;
+    if (require('../Population/RaidSupplyPolicy').siege(current)) return { state: current, bought: false, units: 0,
+        traveling: false, plan: null, reason: 'siege_supply_reserved' };
     // ARCH-NOTE: a saved cap outlives the packet that admitted it. Recheck
     // at planning, arrival and each debit using the originating valuation.
     options = { ...options, currentFunding: true };

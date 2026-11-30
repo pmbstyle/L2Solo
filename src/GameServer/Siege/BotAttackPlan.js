@@ -109,13 +109,32 @@ function siegeSkill(member) {
     return matches.find(skill => skill.selfId === 13)?.selfId || matches.find(skill => skill.selfId === 299)?.selfId;
 }
 
+function siegeMaterials(member, leaderId, engineers) {
+    const requirements = new Map();
+    const add = (id, count) => {
+        if (id > 0 && count > 0) requirements.set(id, (requirements.get(id) || 0) + count);
+    };
+    if (member.characterId === leaderId) add(2131, 300);
+    if (engineers.includes(member.characterId)) {
+        const skill = invoke('GameServer/DataCache').skills.find(row => row.selfId === siegeSkill(member));
+        const level = skill?.levels[0];
+        if (level && skill.summon) {
+            const attempts = engineers.length === 1 ? 2 : 1;
+            add(level.itemId, level.itemCount * attempts);
+            add(skill.summon.itemIdOT, level.itemCountOT * skill.summon.itemConsumeSteps * attempts);
+        }
+    }
+    return [...requirements].map(([id, count]) => ({ id, count, purpose: 'siege_supply' }));
+}
+
 function supplyList(member, leaderId, engineers) {
     const shots = invoke('GameServer/Inventory/ShotStock');
     const potions = invoke('GameServer/Bot/AI/HealingPotionStock');
     const arrows = invoke('GameServer/Inventory/ArrowStock');
     const shot = shots.planForState(member);
     const ranged = invoke('GameServer/Bot/AI/BotRoles').isRanged(member);
-    const result = [{ id: 736, count: 1, purpose: 'siege_supply' }];
+    const result = siegeMaterials(member, leaderId, engineers);
+    result.push({ id: 736, count: 1, purpose: 'siege_supply' });
     if (shot.selfId) {
         const actionsPerMinute = ranged ? 25 : 40;
         const count = actionsPerMinute * 25 * shot.perAction - shots.beginnerAmount(member, shot);
@@ -128,17 +147,6 @@ function supplyList(member, leaderId, engineers) {
         + (member.inventory?.[potion.selfId]?.amount || 0), purpose: 'siege_supply' });
     const arrow = arrows.currentId(member);
     if (arrow) result.push({ id: arrow, count: arrows.KEEP_FLOOR, purpose: 'siege_supply' });
-    if (member.characterId === leaderId) result.push({ id: 2131, count: 300, purpose: 'siege_supply' });
-    if (engineers.includes(member.characterId)) {
-        const skill = invoke('GameServer/DataCache').skills.find(row => row.selfId === siegeSkill(member));
-        const level = skill.levels[0];
-        const attempts = engineers.length === 1 ? 2 : 1;
-        result.push({ id: level.itemId, count: level.itemCount * attempts, purpose: 'siege_supply' });
-        const fuel = result.find(entry => entry.id === skill.summon.itemIdOT);
-        const amount = level.itemCountOT * skill.summon.itemConsumeSteps * attempts;
-        if (fuel) fuel.count += amount;
-        else result.push({ id: skill.summon.itemIdOT, count: amount, purpose: 'siege_supply' });
-    }
     return result.filter(item => (member.inventory?.[item.id]?.amount || 0) < item.count);
 }
 
@@ -179,5 +187,5 @@ function overwhelmed(memberCount, outsideCount, flag) {
     return flag?.hp === 0 && outsideCount * 5 > memberCount * 4;
 }
 
-module.exports = { formPartyPlan, campGuard, siegeSkill, supplyList, openedApproach, towerIntact, selectApproach,
+module.exports = { formPartyPlan, campGuard, siegeSkill, siegeMaterials, supplyList, openedApproach, towerIntact, selectApproach,
     overwhelmed, canAttackGateByHand, handBreachSeconds };

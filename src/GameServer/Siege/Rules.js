@@ -42,6 +42,7 @@ function settings(config = {}, castle = GLUDIO) {
         offset: (castle.scheduleOffsetHours || 0) * 60 * MINUTE,
         interval: positive(config.intervalDays, 7) * DAY,
         applicationLead: Math.max(0, Number(config.registrationLeadMinutes ?? 1440) || 0) * MINUTE,
+        botAssemblyLead: positive(config.botAssemblyLeadMinutes, 20) * MINUTE,
         duration: positive(config.durationMinutes, 120) * MINUTE
     };
 }

@@ -1,6 +1,6 @@
 'use strict';
 
-const { GLUDIO, position, distance } = require('./Rules');
+const { GLUDIO, position, distance, contains } = require('./Rules');
 const { GATEKEEPER_TOWNS, townKey, landingTown } = require('../Bot/Travel/TravelRoutes');
 const Town = require('../World/TownRespawn');
 const { towns } = Town;
@@ -14,6 +14,10 @@ const gludioRoutes = require('../../../data/World/gludio_siege_routes.json');
 const otherRoutes = require('../../../data/World/castle_siege_roads.json');
 const gateByTown = new Map(Object.entries(GATEKEEPER_TOWNS).map(([id, town]) => [town, Number(id)]));
 const townApproachRange = 6000;
+const rallyRadius = 1400;
+const rallyRings = Array.from({ length: 24 }, (_, index) => 64 + 56 * index);
+const rallyStallMs = 90000;
+const rallyTravelLimitMs = 10 * 60000;
 const point = ([locX, locY, locZ]) => ({ locX, locY, locZ });
 const gludio = profileFor(GLUDIO.id);
 const floranToDion = walkingRoad(otherRoutes.floran_to_dion.map(point));
@@ -144,9 +148,7 @@ function resumeRoad(roads, from) {
 }
 
 function escapeLanding(from, camp) {
-    if (distance(from, camp) <= 8000) return null;
-    const landing = landingTown(from);
-    return distance(landing, camp) + 3000 < distance(from, camp) ? landing : null;
+    return distance(from, camp) > 8000 ? landingTown(from) : null;
 }
 
 function approachTown(profile, from, town) {
@@ -164,11 +166,10 @@ function spotTown(from, spotId) {
         && TownWays.wayPoint(way, from, true, false, town) ? town : null;
 }
 
-function transportNeeds(castle, member) {
+function transportNeeds(castle, member, camp = profileFor(castle.id)?.camp) {
     const profile = profileFor(castle.id);
     const from = member.loc;
     if (!profile || !from || ![from.locX, from.locY, from.locZ].every(Number.isFinite)) return null;
-    const { camp } = profile;
     const onFoot = { fee: 0, scroll: false };
     if (distance(from, camp) <= 38) return onFoot;
     const Geo = invoke('GameServer/Geodata/GeodataEngine');
@@ -195,6 +196,51 @@ function transportNeeds(castle, member) {
     const path = Geo.findPath(...coords, profile.pathMaxNodes || 18000);
     if (path?.length && distance(path.at(-1), camp) <= 24) return onFoot;
     return null;
+}
+
+function inRallyArea(castle, camp, loc) {
+    return distance(loc, camp) <= rallyRadius && contains(loc, castle.battlefield) && !contains(loc, castle.castleGrounds);
+}
+
+function campPlacement(castle, camp) {
+    const placement = invoke('GameServer/Bot/Population/ActivationPlacement');
+    return placement.recoverSiegeLocation(camp, {
+        accept: loc => inRallyArea(castle, camp, loc),
+        radii: rallyRings,
+        directions: 32,
+        bodyGap: 48
+    });
+}
+
+function gather(siege, session, bot, camp, at) {
+    const rally = session.siegeRally;
+    if (!rally || rally.arrived) return false;
+    const here = position(bot);
+    if (inRallyArea(siege.definition, camp, here)) {
+        rally.arrived = true;
+        return false;
+    }
+    rally.startedAt ??= at;
+    if (!rally.lastPosition || distance(here, rally.lastPosition) >= 64) {
+        rally.lastPosition = here;
+        rally.lastMovedAt = at;
+    }
+    const late = at - rally.startedAt >= rallyTravelLimitMs;
+    if ((!late && at - rally.lastMovedAt < rallyStallMs) || at < (rally.retryAt || 0)
+        || session.pendingActorTeleport || bot.state.fetchCombats()) return false;
+    const travel = invoke('GameServer/Bot/AI/BotTownTravel');
+    if (travel.inCombat(session, bot) || !invoke('GameServer/Effects/EffectRestrictions').canMove(bot)) return false;
+    rally.retryAt = at + 10000;
+    const landing = campPlacement(siege.definition, camp);
+    if (!landing) return false;
+    session.siegeMarch = null;
+    session.siegeTravel = null;
+    delete session.siegeDestination;
+    travel.clearCombatTrip(session);
+    if (!invoke(path.actor).teleportTo(session, bot, landing.loc, { immediate: true })) return false;
+    rally.arrived = true;
+    session.lastDecision = { action: 'siege_rally_teleport', at };
+    return true;
 }
 
 function returnToCamp(session, bot, camp, ai, profile) {
@@ -236,8 +282,13 @@ function returnToCamp(session, bot, camp, ai, profile) {
                 if (townRoad) return march(session, bot, from, townRoad, true);
             }
         }
-        const landing = !start && payment.hasActorScroll(bot) && escapeLanding(from, camp);
-        if (landing) {
+        const spotId = session.spotRelocation?.spotId ?? session.currentSpot?.id;
+        const walk = !start && spotTown(from, spotId);
+        if (walk && townRoute(profile, townKey(walk), walk, camp, canUse, speed, adena)) {
+            session.siegeTravel.walk = walk;
+        }
+        const landing = !session.siegeTravel.walk && !start && payment.hasActorScroll(bot) && escapeLanding(from, camp);
+        if (landing && townRoute(profile, townKey(landing), landing, camp, canUse, speed, adena)) {
             const result = invoke('GameServer/Bot/AI/BotTownTravel').request(session, bot, ai, 'castle_siege', {
                 forceScrollOfEscape: true, announce: false,
                 destinationTown: { name: landing.name, x: landing.locX, y: landing.locY, z: landing.locZ },
@@ -246,10 +297,6 @@ function returnToCamp(session, bot, camp, ai, profile) {
             });
             if (result === 'escape') return true;
         }
-        const spotId = session.spotRelocation?.spotId ?? session.currentSpot?.id;
-        const walk = !start && spotTown(from, spotId);
-        if (walk && townRoute(profile, townKey(walk), walk, camp, canUse, speed, adena))
-            session.siegeTravel.walk = walk;
     }
     const { hop, gate, walk } = session.siegeTravel;
     if (walk) {
@@ -274,4 +321,4 @@ function returnToCamp(session, bot, camp, ai, profile) {
     return true;
 }
 
-module.exports = { nextHop, transportNeeds, returnToCamp };
+module.exports = { nextHop, transportNeeds, returnToCamp, campPlacement, gather };

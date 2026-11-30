@@ -627,7 +627,7 @@ function commitPartyMembership(party, members = [], event = null, options = {}) 
     const selected = (members || []).filter(Boolean);
     if (!party || !selected.length) return Promise.resolve({ party: null, assigned: [], failed: selected });
     if (selected.some(member => {
-        const held = require('./RaidSupplyPolicy').held(LifeState.cachedState(member.characterId) || member);
+        const held = require('./RaidSupplyPolicy').occupation(LifeState.cachedState(member.characterId) || member);
         return held && held.id !== party.stats?.objective?.preparationId;
     })) return Promise.resolve({ party: null, assigned: [], failed: selected, reason: 'raid_supply_reserved' });
     if (selected.some(member => !member.party?.partyId && !member.partyId
@@ -681,22 +681,25 @@ function commitPartyMembership(party, members = [], event = null, options = {}) 
     });
 }
 
-async function releaseForClanHelp(state) {
+async function releaseOrdinaryPartyMember(state, reason) {
     state = LifeState.cachedState(state.characterId) || state;
     const partyId = state.party?.partyId;
     if (!partyId) return state;
     const previous = BackgroundPartyState.find(partyId);
     if (!previous || previous.status !== 'active' || previous.stats?.objective?.clanGoalKey) return null;
-    const released = await LifeState.leaveParty(state, 'clan_rescue', { ownerHandoff: true });
+    if (reason === 'siege_supply' && previous.stats?.objective?.sourceKind === 'raid') return null;
+    const released = await LifeState.leaveParty(state, reason, { ownerHandoff: true });
     if (!released) return null;
     const remaining = await LifeState.statesForParty(partyId);
     if (remaining.length < Config.partyMinSize) {
-        await dissolveBackgroundParty(previous, 'clan_rescue', remaining.length);
+        await dissolveBackgroundParty(previous, reason, remaining.length);
     } else {
         await commitPartyMembership(partyWithRoster(previous, remaining), remaining);
     }
     return LifeState.cachedState(state.characterId) || released;
 }
+
+const releaseForClanHelp = state => releaseOrdinaryPartyMember(state, 'clan_rescue');
 
 // options (forming's): every roster dropped here says why, none silently: onRefused
 // (forming's no: the roster cannot stand, its requests close), onDeferred (the verdict
@@ -1215,6 +1218,10 @@ const PopulationService = {
     cooldownSession(session, reason = 'manual', options = {}) {
         if (Config.enabled === false) return Promise.resolve({ ok: false, reason: 'disabled' });
         return Cooldown.cooldown(session, reason, options);
+    },
+
+    releaseForSiegeSupply(state) {
+        return releaseOrdinaryPartyMember(state, 'siege_supply');
     },
 
     requestActivation(stateOrName, reason = 'manual', options = {}) {
@@ -2630,7 +2637,17 @@ const PopulationService = {
         // The worker's plan of the step: the projection reads its held leaf (arrived_town:own).
         if (workerRequest?.precomputedPlan) options = { ...options, stepPlan: workerRequest.precomputedPlan };
         const startedAt = Date.now();
-        if (require('./RaidSupplyPolicy').held(state, startedAt)) {
+        const supply = require('./RaidSupplyPolicy');
+        if (supply.siege(state, startedAt)) {
+            const result = workerRequest?.precomputedResult || supply.waitForSiegeSupplies(state, startedAt)
+                || BackgroundResolver.resolveSolo({ state, timestamp: startedAt });
+            return LifeState.applyResolve(state, result, options).then(async saved => {
+                if (!saved) return { ok: false, reason: 'state_write_rejected', state };
+                await LifeEvents.recordMany(state.characterId, result.events || []);
+                return { ok: true, state: saved, debug: result.debug };
+            });
+        }
+        if (supply.held(state, startedAt)) {
             const result = workerRequest.precomputedResult;
             return LifeState.applyResolve(state, result, options).then(async saved => {
                 if (!saved) return { ok: false, reason: 'state_write_rejected', state };
@@ -3210,6 +3227,7 @@ const PopulationService = {
     },
 
     async reviewColdOutcomeAfterCommit(state, outcome, options) {
+        if (require('./RaidSupplyPolicy').siege(outcome?.state || state)) return outcome;
         if (outcome?.ok && !options.workerAdmission
             && !invoke('GameServer/AfkTrade/TradeMeetingService').hasPreparation(state.characterId)) {
             const current = LifeState.cachedState(state.characterId) || outcome.state;
@@ -3231,7 +3249,7 @@ const PopulationService = {
             if (!request.precomputedResult) {
                 return Promise.resolve({ ok: false, reason: 'worker_result_required', state });
             }
-            if (state.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting' || require('./RaidSupplyPolicy').held(state))
+            if (state.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting' || require('./RaidSupplyPolicy').occupation(state))
                 return await this.resolveColdState(state, request, options);
             const card = request.precomputedPlan?.economyDecision;
             const acquisitionLeaf = card && invoke('GameServer/Bot/Population/ColdEconomyDecision').compact(card).activity;

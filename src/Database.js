@@ -12391,7 +12391,9 @@ const TradeMeetings = require('./GameServer/AfkTrade/TradeMeeting').create({
     canStartTrade: (id, state, playerTrade) => {
         const session = invoke('GameServer/World/World').registeredActorById(id)?.session;
         const Admission = require('./GameServer/Bot/Population/PartyAdmission');
-        if (jsonObject(state?.statsJson).partyMarketReturn?.cleanupReason === 'trade_meeting') return false;
+        const stats = jsonObject(state?.statsJson);
+        if (stats.partyMarketReturn?.cleanupReason === 'trade_meeting'
+            || require('./GameServer/Bot/Population/RaidSupplyPolicy').siege({ stats }, now())) return false;
         if (Admission.partyTradeAllowed('trade', state, session)) return true;
         if (!playerTrade || session || state?.playerPartyId) return false;
         const group = tradeMeetingPartyUnsafe(state?.partyId, id);

@@ -237,7 +237,8 @@ async function syncActors(row) {
 }
 function canStartTrade(id, source, playerTrade) {
     const state = life().cachedState(id) || source, session = sessionFor(id);
-    if (state?.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting') return false;
+    if (state?.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting'
+        || require('../Bot/Population/RaidSupplyPolicy').siege(state)) return false;
     if (partyTradeAllowed('trade', state, session)) return true;
     if (!playerTrade || session || state?.playerPartyId || state?.stats?.playerPartyTakeover) return false;
     const party = invoke('GameServer/Bot/Population/BackgroundPartyState').find(state?.party?.partyId || state?.partyId);

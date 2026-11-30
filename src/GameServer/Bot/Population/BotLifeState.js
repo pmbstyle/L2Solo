@@ -3765,6 +3765,7 @@ const BotLifeState = {
 
     applyNpcLiquidation(state, candidates = []) {
         if (!state || !Array.isArray(candidates) || !candidates.length) return Promise.resolve(state);
+        if (require('./RaidSupplyPolicy').siege(this.cachedState(state.characterId) || state)) return Promise.resolve(state);
         const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
         const Arrows = require('../../Inventory/ArrowStock');
         const reserved = Disposition.reservedEquipmentAmounts(state);

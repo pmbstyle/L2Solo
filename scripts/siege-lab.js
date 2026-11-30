@@ -10,9 +10,8 @@ const { setTimeout: delay } = require('node:timers/promises');
 const root = path.resolve(__dirname, '..');
 const directory = path.join(root, 'tmp', 'siege-lab');
 const live = path.join(directory, 'current.json');
-const ports = { auth: 2106, game: 17777, observer: 18088 };
+const defaultPorts = { auth: 2106, game: 17777, observer: 18088 };
 const observerAccount = 'siegewatch';
-const observerPassword = 'siege';
 const operation = process.argv[2];
 const squads = [
     { role: 'siege', lineup: [['Bastion', 5], ['Anvil', 57], ['Rivet', 57], ['Lantern', 30], ['Cantor', 17],
@@ -63,7 +62,7 @@ function labRunning(state) {
     return snapshot?.instance === state.instance && age >= 0 && age <= 15000;
 }
 
-async function seed(run, castle, rival, { weakerRival = false, weakRival = false, playerLed = false } = {}) {
+async function seed(run, castle, rival, observerPassword, { weakerRival = false, weakRival = false, playerLed = false, procurement = false } = {}) {
     process.env.L2NODE_CONFIG_FILE = path.join(run, 'world.ini');
     delete process.env.L2NODE_SHARED_CONFIG_FILE;
     require('../src/Global');
@@ -72,6 +71,7 @@ async function seed(run, castle, rival, { weakerRival = false, weakRival = false
     const life = invoke('GameServer/Bot/Population/BotLifeState');
     const combat = invoke('GameServer/Bot/Population/ColdCombatProfile');
     const placement = invoke('GameServer/Bot/Population/ActivationPlacement');
+    const arrows = invoke('GameServer/Inventory/ArrowStock');
     const { siegeSkill, supplyList } = require('../src/GameServer/Siege/BotAttackPlan');
     const { profileFor } = require('../src/GameServer/Siege/BotSiegeProfiles');
     const { ARMOR_SETS } = require('../src/GameServer/Items/C4ArmorSets');
@@ -158,13 +158,14 @@ async function seed(run, castle, rival, { weakerRival = false, weakRival = false
         }
         for (const member of members) {
             await db.updateCharacterClan(member.characterId, clanId, member.characterId === leaderId ? CP_ALL : 0, 0, 0);
-            for (const { id, count } of supplyList(member, leaderId, engineers)) {
+            for (const { id, count, purpose } of supplyList(member, leaderId, engineers)) {
+                if (procurement && purpose === 'siege_supply' && id !== 736 && !arrows.isArrow({ selfId: id })) continue;
                 const amount = count - Number(member.inventory[id]?.amount || 0);
                 await db.setItem(member.characterId, { selfId: id, name: templates.get(id).template.name, amount });
             }
             member.inventory = life.inventorySummaryFromItems(await db.fetchItems(member.characterId));
             member.stats.clanId = clanId;
-            if (supplyList(member, leaderId, engineers).length
+            if ((!procurement && supplyList(member, leaderId, engineers).length)
                 || (member.accountName !== observerAccount && !await life.upsertState(member, 'siege_lab_seed'))) {
                 throw Error(`Could not prepare ${member.name}`);
             }
@@ -184,10 +185,21 @@ async function seed(run, castle, rival, { weakerRival = false, weakRival = false
         await db.createAccount(observerAccount, observerPassword);
         const vanguard = await seedClan('', '', { weaponEnchant: 5, commander: playerLed });
         const rivals = rival ? [await seedClan('Rivals', 'R', { weaponEnchant: weakRival ? 0 : weakerRival ? 3 : 5, weak: weakRival })] : [];
+        if (procurement) {
+            const loc = { locX: 81000, locY: 148000, locZ: -3466 };
+            const { insertId: merchant } = await db.createCharacter(observerAccount, { name: 'SiegeSupplier', classId: 0, race: 0,
+                maxHp: 100, maxMp: 50, sex: 0, face: 0, hair: 0, hairColor: 0, ...loc });
+            const selfId = 1459;
+            const name = templates.get(selfId).template.name;
+            const count = 600 * (1 + rivals.length);
+            const item = await db.setItem(merchant, { selfId, name, amount: count });
+            await db.createAfkTradeShop(merchant, { kind: 'shop', storeType: 1, title: name, town: 'Giran', ...loc,
+                lines: [{ objectId: item.insertId, selfId, name, count, price: 2400, stackable: true }] });
+        }
         const locX = profile.camp.locX + 480, locY = profile.camp.locY + 300;
         await db.createCharacter(observerAccount, { name: 'SiegeWitness', classId: 0, race: 0,
             maxHp: 100, maxMp: 50, sex: 0, face: 0, hair: 0, hairColor: 0, locX, locY, locZ: geo.getHeight(locX, locY, profile.camp.locZ) });
-        return { castleId: castle.id, ...vanguard, rivals };
+        return { castleId: castle.id, ...vanguard, rivals, procurement };
     } finally {
         await db.close();
     }
@@ -201,7 +213,10 @@ async function start() {
     const weakerRival = args.includes('--weaker-rival');
     const weakRival = args.includes('--weak-rival');
     const playerLed = args.includes('--player-led');
-    const selection = (args.find(arg => !['--rival', '--weaker-rival', '--weak-rival', '--player-led'].includes(arg)) || 'gludio').toLowerCase();
+    const procurement = args.includes('--procurement');
+    if (procurement && playerLed) throw Error('Procurement requires an autonomous commander');
+    const ports = procurement ? { ...defaultPorts, auth: 12106 } : defaultPorts;
+    const selection = (args.find(arg => !['--rival', '--weaker-rival', '--weak-rival', '--player-led', '--procurement'].includes(arg)) || 'gludio').toLowerCase();
     const castle = CASTLES.find(entry => entry.name.toLowerCase() === selection);
     if (!castle) throw Error(`Unknown castle ${selection}`);
     await Promise.all(Object.values(ports).map(available));
@@ -226,7 +241,7 @@ port = ${ports.observer}
 enabled = true
 maxPlayingPopulation = 0
 phasePolicyEnabled = false
-backgroundResolverEnabled = false
+backgroundResolverEnabled = ${procurement}
 backgroundPartyEnabled = false
 opportunisticRaidsEnabled = false
 ambientScenesEnabled = false
@@ -240,13 +255,25 @@ enabled = true
 botSieges = true
 firstStartAt = ${new Date(Date.now() + 7 * 86400000).toISOString()}
 registrationLeadMinutes = 0
+${procurement ? `botAssemblyLeadMinutes = 4
+[Perf]
+live = true
+dir = ${path.join(run, 'perf')}
+cpuThreads = main
+heapThreads = none
+cpuChunkSeconds = 30
+keepProfileMs = 0` : ''}
 `);
-    const roster = await seed(run, castle, weakRival || weakerRival || args.includes('--rival'), { weakerRival, weakRival, playerLed });
+    // C4's login packet reserves 16 bytes for the password.
+    const observerPassword = randomBytes(8).toString('hex');
+    const roster = await seed(run, castle, weakRival || weakerRival || args.includes('--rival'), observerPassword,
+        { weakerRival, weakRival, playerLed, procurement });
+    fs.writeFileSync(path.join(run, 'login.txt'), `${observerAccount}\n${observerPassword}\n`, { mode: 0o600, flag: 'wx' });
     fs.writeFileSync(path.join(run, 'roster.json'), JSON.stringify(roster, null, 2));
-    return launch(run, castle);
+    return launch(run, castle, ports);
 }
 
-async function launch(run, castle) {
+async function launch(run, castle, ports) {
     const ini = path.join(run, 'world.ini');
     const log = fs.openSync(path.join(run, 'server.log'), 'a');
     const instance = randomBytes(16).toString('hex');
@@ -266,7 +293,6 @@ async function launch(run, castle) {
         }
         if (!readyForChild()) throw Error(`Lab did not become ready. See ${path.join(run, 'server.log')}`);
         const state = { run, pid: child.pid, instance, ports, castle: castle.name, observerAccount, nodePath: process.execPath };
-        fs.writeFileSync(path.join(run, 'login.txt'), `${observerAccount}\n${observerPassword}\n`, { mode: 0o600 });
         fs.writeFileSync(`${live}.tmp`, JSON.stringify(state, null, 2));
         fs.renameSync(`${live}.tmp`, live);
         console.log(JSON.stringify(state, null, 2));
@@ -280,7 +306,7 @@ async function launch(run, castle) {
 }
 
 async function main() {
-    const usage = 'Usage: node scripts/siege-lab.js start [castle] [--player-led] [--rival|--weaker-rival|--weak-rival]|resume|status|arm [minutes]|stop';
+    const usage = 'Usage: node scripts/siege-lab.js start [castle] [--player-led|--procurement] [--rival|--weaker-rival|--weak-rival]|resume|status|arm [minutes]|stop';
     if (!['start', 'resume', 'status', 'arm', 'stop'].includes(operation)) throw Error(usage);
     process.chdir(root);
     fs.mkdirSync(directory, { recursive: true });
@@ -295,8 +321,9 @@ async function main() {
         const { castleId } = JSON.parse(fs.readFileSync(path.join(run, 'roster.json'), 'utf8'));
         const castle = require('../src/GameServer/Siege/Rules').CASTLES.find(entry => entry.id === castleId);
         if (!castle) throw Error('No castle in the saved lab roster');
+        const ports = state.ports || defaultPorts;
         await Promise.all(Object.values(ports).map(available));
-        return launch(run, castle);
+        return launch(run, castle, ports);
     }
     if (!labRunning(state)) throw Error('No running siege lab');
     if (operation === 'status') {

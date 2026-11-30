@@ -156,21 +156,23 @@ function huntedMobs(state, spot) {
     return mobs.sort((a, b) => distance(a, from) - distance(b, from)).slice(0, MOB_ANCHORS);
 }
 
-function crowded(loc) {
-    return invoke('GameServer/World/World').actorSessionsNear(loc, BODY_GAP).length > 0;
+function crowded(loc, gap = BODY_GAP) {
+    return invoke('GameServer/World/World').actorSessionsNear(loc, gap).length > 0;
 }
 
-function recoverSiegeLocation(source, { accept = () => true } = {}) {
+function recoverSiegeLocation(source, {
+    accept = () => true, radii = [16, 32, 48, 64, 96, 128], directions = 8, bodyGap = BODY_GAP
+} = {}) {
     if (!finiteLocation(source)) return null;
     const locX = Number(source.locX), locY = Number(source.locY), locZ = Number(source.locZ);
     const anchor = floor(source, PLACE_ABOVE, CELL_STEP);
     const barriers = require('../../Siege/Barriers');
-    for (const radius of [16, 32, 48, 64, 96, 128]) {
-        for (let i = 0; i < 8; i++) {
-            const angle = i * Math.PI / 4;
+    for (const radius of radii) {
+        for (let i = 0; i < directions; i++) {
+            const angle = i * 2 * Math.PI / directions;
             const loc = clear(floor({ locX: locX + Math.cos(angle) * radius,
                 locY: locY + Math.sin(angle) * radius, locZ }, PLACE_ABOVE, CELL_STEP));
-            if (!loc || barriers.blocks(locX, locY, locZ, loc.locX, loc.locY, loc.locZ) || crowded(loc)) continue;
+            if (!loc || barriers.blocks(locX, locY, locZ, loc.locX, loc.locY, loc.locZ) || crowded(loc, bodyGap)) continue;
             // An anchor at the edge of an obstacle may allow an exit in only one
             // direction. Avoid relocating to the far side of the obstacle.
             if (anchor && !Geo.canWalkStraight(anchor.locX, anchor.locY, anchor.locZ, loc.locX, loc.locY, loc.locZ)) continue;

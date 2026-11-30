@@ -1,6 +1,7 @@
 const MeetingFare = require('../../AfkTrade/MeetingFare');
 const MeetingAnchor = require('../../AfkTrade/MeetingAnchor');
 const { isMainThread } = require('node:worker_threads');
+let supplyPolicy;
 
 // The safety bound on background parties, derived from the population: a quarter
 // of maxPlayingPopulation (half the bots in two-member parties; 425 at 1700). A
@@ -68,7 +69,8 @@ function partyTradeAllowed(direction, state = {}, session = null, preparing = fa
     if (direction === 'party') return !preparing && !accepted && !state?.stats?.tradeMeeting;
     if (direction === 'trade') return !(state?.party?.partyId || state?.partyId || state?.playerPartyId || state?.stats?.playerPartyTakeover?.playerId
         || state?.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting'
-        || session?.hotBackgroundPartyId || session?.partyCompanion || session?.followPlayerSession);
+        || session?.hotBackgroundPartyId || session?.partyCompanion || session?.followPlayerSession
+        || (supplyPolicy ||= require('./RaidSupplyPolicy')).siege(state));
     throw new TypeError('invalid_party_trade_direction');
 }
 let tradeStateFor = id => typeof invoke === 'function'

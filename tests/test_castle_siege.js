@@ -600,17 +600,51 @@ async function verifySiegePurchase(Director, supplyList) {
     const buyer = life.cachedState(characterId);
     assert.equal(funding.spendable(buyer, 0, { itemId: 2131 }), 0, 'the normal money packet does not fund Gemstone C');
     const attack = { clanId: 3, leaderId: characterId, engineers: [] };
-    const director = new Director({ definition: GLUDIO, state: { botAttacks: { [attack.clanId]: attack } } }, attack.clanId);
-    assert(director.canSupply([buyer], characterId, []), 'enlistment can quote the required stack with the siege purchase rank');
-    assert.equal(director.canSupply([{ ...buyer, adena: 700000,
-        inventory: { ...buyer.inventory, 57: { selfId: 57, amount: 700000 } } }], characterId, []), false);
-    assert.equal(director.canSupply([buyer], characterId, [], new Map([[characterId, { fee: buyer.adena - 989999 }]])), false,
-        'supply quotes leave the money needed for travel in the wallet');
-    await director.prepare(buyer, attack, life);
+    const director = new Director({ definition: GLUDIO, state: { startsAt: Date.now() + 60000,
+        botAttacks: { [attack.clanId]: attack } } }, attack.clanId);
+    const routes = require('../src/GameServer/Siege/BotSiegeTravel');
+    const routeGuard = mock.method(routes, 'transportNeeds', () => assert.fail('shopping does not need a siege route'));
+    try {
+        await director.prepare(buyer, attack, life);
+    } finally {
+        routeGuard.mock.restore();
+    }
     const after = await Database.fetchItems(characterId);
     assert.equal(native.amount(after, 2131), 300, 'registered siege buys the entire stack through the native NPC writer');
     assert.equal(native.amount(after, 57), adena - 300 * 3300);
+    const stocked = life.cachedState(characterId);
+    const reservation = require('../src/GameServer/Bot/Population/RaidSupplyPolicy').siege(stocked);
+    assert(reservation, 'native purchase keeps siege ownership on the inventory row');
+    const ordinarySale = invoke('GameServer/Bot/Economy/ItemDisposition');
+    assert.deepEqual(ordinarySale.saleCandidates(stocked), [], 'the ordinary sale leaves reserved supplies alone');
+    const market = invoke('GameServer/Bot/Economy/ColdMarketService');
+    const ordinaryPurchase = await market.acquire(buyer, 1061, 1, { purpose: 'potions' });
+    assert.equal(ordinaryPurchase.reason, 'siege_supply_reserved', 'an ordinary planner holding the old row cannot start a competing purchase');
+    const activation = await invoke('GameServer/Bot/Population/HotActivation').activate(buyer, 'near_player');
+    assert.equal(activation.reason, 'siege_supply_reserved');
+    await director.prepare(life.cachedState(characterId), attack, life);
+    const equipped = await Database.fetchItems(characterId);
+    assert.equal(native.amount(equipped, 123), 1, 'siege shopping buys the class-compatible Saber for the unarmed leader');
+    assert(equipped.find(item => item.selfId === 123).equipped, 'the purchased weapon is ready before activation');
+    assert.equal(native.amount(equipped, 57), adena - 300 * 3300 - 449900);
+    await Director.releaseStaleSupplies(life, (id, order) => id === characterId && order === reservation.id);
+    assert.equal(life.cachedState(characterId).stats.siegeSupplyPreparation.id, reservation.id, 'a live order retains its reservation');
     director.stop();
+    await Siege.reconcileBotSupplies();
+    const released = life.cachedState(characterId);
+    assert(!released.stats.siegeSupplyPreparation, 'a cancelled order releases its reservation before expiry');
+    assert(released.timing.nextResolveAt <= Date.now(), 'the ordinary scheduler may resume immediately');
+
+    const arrivalAt = Date.now() + 30000;
+    const activeTrip = { arrivalAt, townName: 'Giran', arrivalActivity: 'shopping', to: loc };
+    await life.upsertState({ ...released, activity: 'traveling', stats: { ...released.stats, travel: activeTrip,
+        siegeSupplyPreparation: reservation }, timing: { ...released.timing, nextResolveAt: arrivalAt } }, 'siege_supply_trip_fixture');
+    await Siege.reconcileBotSupplies();
+    const traveler = life.cachedState(characterId);
+    assert(!traveler.stats.siegeSupplyPreparation);
+    assert.equal(traveler.activity, 'traveling', 'cancellation preserves an existing trip');
+    assert.equal(traveler.timing.nextResolveAt, arrivalAt);
+    assert.equal(traveler.stats.travel.townName, 'Giran');
 }
 
 function verifySiegeTravel(Travel, gludio, actor) {
@@ -725,6 +759,7 @@ async function verifySiegeActivation(Director, member, clan, siege) {
 
     const population = invoke('GameServer/Bot/Population/PopulationService');
     const life = invoke('GameServer/Bot/Population/BotLifeState');
+    const Travel = require('../src/GameServer/Siege/BotSiegeTravel');
     const attack = { clanId: clan.id, leaderId: member.characterId, memberIds: [member.characterId],
         parties: [[member.characterId]], engineers: [] };
     const startsAt = 1000000;
@@ -743,8 +778,10 @@ async function verifySiegeActivation(Director, member, clan, siege) {
         clan.members = [{ id: member.characterId }];
         population.started = true;
         life.cachedState = () => stocked;
-        population.requestActivation = async (_bot, reason) => {
+        const activationOptions = [];
+        population.requestActivation = async (_bot, reason, options) => {
             assert.equal(reason, 'castle_siege');
+            activationOptions.push(options);
             return { ok: false, reason: 'no_safe_activation_placement' };
         };
         await director.advance(startsAt - 10 * 60000);
@@ -752,22 +789,50 @@ async function verifySiegeActivation(Director, member, clan, siege) {
         await director.advance(startsAt + 4 * 60000);
         assert(fixture.state.botAttacks[clan.id], 'the clan stays registered during placement retries');
         await director.advance(startsAt + 5 * 60000);
-        assert.equal(fixture.state.botAttacks[clan.id], undefined, 'a persistent placement failure releases the clan');
+        assert(fixture.state.botAttacks[clan.id], 'an activation refusal keeps the clan registered');
+        assert.equal(activationOptions.length, 4);
+        assert(!activationOptions[0].forceSiegeRally, 'a bot at camp takes the normal activation path');
+        const landing = activationOptions[0].siegeRallyPlacement().loc;
+        assert(contains(landing, siege.definition.battlefield));
+        assert(!contains(landing, siege.definition.castleGrounds));
 
-        fixture.state.botAttacks[clan.id] = attack;
         const returning = new Director(fixture, clan.id);
         const stranded = { ...stocked, loc: null, adena: 0, inventory: {} };
-        let activations = 0;
         life.cachedState = () => stranded;
-        population.requestActivation = async () => { activations++; };
+        activationOptions.length = 0;
         await returning.advance(startsAt - 10 * 60000);
         stranded.loc = require('../src/GameServer/World/TownRespawn').towns.ti_village;
         await returning.advance(startsAt + 4 * 60000);
-        assert(fixture.state.botAttacks[clan.id], 'travel failure keeps the full grace period after siege start');
-        await returning.advance(startsAt + 5 * 60000);
-        assert.equal(fixture.state.botAttacks[clan.id], undefined, 'unaffordable travel cannot keep a leader’s clan registered indefinitely');
-        assert.equal(activations, 0, 'the siege never activates a leader who cannot pay for the route');
+        assert.equal(activationOptions.length, 2);
+        assert(activationOptions.every(options => options.forceSiegeRally),
+            'missing location and unaffordable travel both activate at the camp');
+        assert(fixture.state.botAttacks[clan.id]);
+        const hot = player(2000031, clan.id, stranded.loc, 'bot_siege_rally_recovery');
+        hot.siegeRally = {};
+        const at = startsAt - 10 * 60000;
+        try {
+            assert.equal(Travel.gather(fixture, hot, hot.actor, stocked.loc, at), false, 'normal travel gets the first attempt');
+            assert.equal(Travel.gather(fixture, hot, hot.actor, stocked.loc, at + 80000), false);
+            const combat = mock.method(hot.actor.state, 'fetchCombats', () => true);
+            try {
+                assert.equal(Travel.gather(fixture, hot, hot.actor, stocked.loc, at + 90000), false,
+                    'assembly cannot teleport a fighter out of combat');
+            } finally {
+                combat.mock.restore();
+            }
+            assert.equal(Travel.gather(fixture, hot, hot.actor, stocked.loc, at + 90000), true);
+            assert(distance(position(hot.actor), stocked.loc) <= 500);
+            assert(hot.siegeRally.arrived);
+            hot.actor.setLocXYZ(stranded.loc);
+            assert.equal(Travel.gather(fixture, hot, hot.actor, stocked.loc, at + 900000), false,
+                'a fighter never gets another assembly teleport after arriving');
+        } finally {
+            hot.actor.destructor();
+        }
         returning.stop();
+        fixture.state.battle = { flags: {}, formerOwners: [] };
+        await director.advance(startsAt + 10 * 60000);
+        assert(!fixture.state.botAttacks[clan.id], 'a clan whose leader never arrives is withdrawn at the deadline');
     } finally {
         clan.members = previousMembers;
         population.started = old.started;
@@ -922,6 +987,8 @@ function verifySiegeReadiness(leaderId, accountName) {
     const fullMixed = siegeRoster(leaderId, accountName, [...mixed, ...Array(6).fill('b'), ...Array(7).fill('c')]);
     const veterans = siegeRoster(leaderId, accountName, mixed, 74);
     assert(planRoster(GLUDIO, clan, leaderId), 'the measured mixed level-65 clan qualifies for Gludio');
+    assert(planRoster(GLUDIO, siegeRoster(leaderId, accountName, mixed, 64), leaderId),
+        'a clan close to the measured strength can register and prepare');
     assert.equal(planRoster(dion, clan, leaderId), null, 'the slow and costly level-65 mixed Dion assault is below the enrollment margin');
     assert(planRoster(dion, fullB, leaderId), 'three full B parties qualify for Dion at level 65');
     assert(planRoster(dion, fullMixed, leaderId), 'a full mixed clan qualifies for Dion at level 65');
@@ -1028,11 +1095,8 @@ async function verifyBotAttack(store, clans) {
         }));
         assert.equal(formPartyPlan(rangedRoster, captainId).parties.length, 1, 'the ranged roster has valid party support');
         clan.members = rangedRoster.map(member => ({ id: member.characterId }));
-        const canSupply = director.canSupply;
-        director.canSupply = () => assert.fail('a roster unable to breach should be rejected before supply quotes');
         await director.select(now, { cachedState: id => rangedRoster.find(member => member.characterId === id) });
         assert.equal(siege.state.botAttacks?.[clan.id], undefined, 'a ranged-only clan without a golem cannot register');
-        director.canSupply = canSupply;
         const entireClan = [...roster, ...reinforcements];
         const weakerSupport = entireClan.map((member, index) => {
             if (![4, 5].includes(index)) return member;
@@ -1054,20 +1118,34 @@ async function verifyBotAttack(store, clans) {
                 'the stronger overflow still joins with whatever combat supplies it has');
         }
         clan.members = entireClan.map(member => ({ id: member.characterId }));
-        director.canSupply = function (members, ...args) {
-            assert.deepEqual(members.map(member => member.characterId), roster.map(member => member.characterId));
-            return canSupply.call(this, members, ...args);
-        };
         const towns = require('../src/GameServer/World/TownRespawn').towns;
         const remote = reinforcements[0];
         remote.loc = towns.ti_village;
+        const gearBuyer = entireClan[0];
+        const inventory = gearBuyer.inventory;
+        gearBuyer.inventory = { ...inventory };
+        delete gearBuyer.inventory[2131];
         const available = { cachedState: id => entireClan.find(member => member.characterId === id) };
-        await director.select(now, available);
-        assert.equal(siege.state.botAttacks?.[clan.id], undefined, 'enrollment waits for the fare of a reinforcement on Talking Island');
-        remote.adena = 18000;
-        remote.inventory[57] = { selfId: 57, amount: remote.adena };
-        await director.select(now, available);
+        const market = invoke('GameServer/Bot/Economy/ColdMarketService');
+        const routeGuard = mock.method(Travel, 'transportNeeds', () => assert.fail('registration must not plan routes'));
+        const supplyGuard = mock.method(market, 'planPurchase', () => assert.fail('registration must not quote supplies'));
+        try {
+            await director.select(now, available);
+        } finally {
+            routeGuard.mock.restore();
+            supplyGuard.mock.restore();
+            gearBuyer.inventory = inventory;
+        }
         assert.equal(siege.state.registrations[clan.id], 'attacker');
+        assert.deepEqual(siege.state.botAttacks[clan.id].camp, gludio.camp, 'the default field camp permits enrollment');
+        const rivalClan = { id: 6900001, leaderId: 2100001, level: 4 };
+        const noAlternativeCamp = mock.method(siege, 'findBotCamp', () => null);
+        try {
+            assert.equal(siege.enlistBots(rivalClan, [rivalClan.leaderId], [[rivalClan.leaderId]], []), false);
+            assert.equal(siege.state.registrations[rivalClan.id], undefined, 'no rival can share the first clan camp');
+        } finally {
+            noAlternativeCamp.mock.restore();
+        }
         assert.equal(Siege.battlefield(2).enlistBots(clan, party, [party], party), false,
             'an autonomous clan cannot be recruited by two castle directors');
         const [main] = siege.state.botAttacks[clan.id].parties;
@@ -1094,33 +1172,32 @@ async function verifyBotAttack(store, clans) {
             population.started = true;
             const states = new Map([recruit, stranded, newcomer].map(member => [member.characterId, member]));
             life.cachedState = id => states.get(id) || null;
-            population.requestActivation = async (member, reason) => {
+            population.requestActivation = async (member, reason, options) => {
                 assert.equal(reason, 'castle_siege');
+                if (member === stranded) assert(options.forceSiegeRally, 'a reinforcement without fare is rallied');
                 activated.push(member.characterId);
                 return { ok: true };
             };
             await director.advance(now);
-            assert.deepEqual(activated, [recruit.characterId], 'a reinforcement with an empty backpack still joins the siege');
+            assert.deepEqual(activated, [stranded.characterId], 'a bot without fare still activates');
             clan.members.push({ id: newcomer.characterId });
             await director.advance(now + 10000);
             assert.equal(siege.state.registrations[clan.id], 'attacker', 'recruitment does not cancel the registration');
             const actual = store.loadCastleSiege(siege.definition.id).botAttacks[clan.id];
             assert(actual.memberIds.includes(newcomer.characterId));
             assert(actual.parties.at(-1).includes(newcomer.characterId));
-            assert.deepEqual(activated, [recruit.characterId, newcomer.characterId], 'a recruit with no consumables still activates');
+            assert.deepEqual(activated, [stranded.characterId, recruit.characterId], 'a reinforcement with an empty backpack still joins');
+            await director.advance(now + 20000);
+            assert.deepEqual(activated, [stranded.characterId, recruit.characterId, newcomer.characterId], 'a recruit also activates');
 
             arrival.actor.setIsOnline(true);
             World.registeredActorById = id => id === newcomer.characterId
                 ? { actor: arrival.actor, session: arrival } : registeredActor(id);
             newcomer.phase = 'hot';
-            stranded.adena = 18000;
-            stranded.inventory[57] = { selfId: 57, amount: stranded.adena };
-            await director.advance(now + 20000);
-            assert.equal(arrival.botSiegeCastleId, siege.definition.id, 'missing stock does not block hot squad attachment');
-            assert.deepEqual(activated, [recruit.characterId, newcomer.characterId, stranded.characterId],
-                'a late reinforcement joins once the fare is covered');
-            clan.members = clan.members.filter(({ id }) => id !== newcomer.characterId);
             await director.advance(now + 20001);
+            assert.equal(arrival.botSiegeCastleId, siege.definition.id, 'missing stock does not block hot squad attachment');
+            clan.members = clan.members.filter(({ id }) => id !== newcomer.characterId);
+            await director.advance(now + 20002);
             assert.equal(arrival.botSiegeParty, undefined, 'a departing member is detached from the assault');
             assert.equal(siege.state.registrations[clan.id], 'attacker');
         } finally {

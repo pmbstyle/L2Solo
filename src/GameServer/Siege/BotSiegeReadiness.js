@@ -20,6 +20,8 @@ const B_RANK = Grade.rankOf('b');
 const GLUDIO_STRENGTH = 12 + 15 * C_GEAR;
 const DION_STRENGTH = 27;
 const STRENGTH_EPSILON = 1e-9;
+// Allow a near-ready clan to make up the difference while preparing.
+const MIN_ENROLLMENT_STRENGTH = 0.9;
 const GUARD_RANGE = 950;
 const ARMOR_SLOTS = new Set([6, 9, 10, 11, 12, 15]);
 const FRIENDLY_TARGETS = new Set(['friendly', 'party', 'ally']);
@@ -127,7 +129,7 @@ function planRoster(castle, members, leaderId, duration = settings({}, castle).d
     }).sort((a, b) => b.strength - a.strength || a.member.characterId - b.member.characterId);
     const required = requiredStrength(castle, profile);
     const strength = fighters.reduce((sum, entry) => sum + entry.strength, 0);
-    if (strength + STRENGTH_EPSILON < required) return null;
+    if (strength + STRENGTH_EPSILON < required * MIN_ENROLLMENT_STRENGTH) return null;
     if (!fighters.some(({ member, strength, skills }) =>
         strength >= C_GEAR && Roles.isTank(member) && skills.some(skill => skill.selfId === 28))
         || !fighters.some(({ skills, strength }) => strength >= C_GEAR && canHealOthers(skills))) return null;
@@ -145,7 +147,7 @@ function planRoster(castle, members, leaderId, duration = settings({}, castle).d
     // Surplus recruits and fighters outside the supported parties can bring
     // whatever combat supplies they have. The supplied group must still
     // meet the threshold and be able to breach the gate.
-    let surplus = strength - required + STRENGTH_EPSILON;
+    let surplus = Math.max(0, strength - required) + STRENGTH_EPSILON;
     const reinforcements = [];
     const optional = new Set([...extraIds, ...overflow]);
     let supplied = fighters;
