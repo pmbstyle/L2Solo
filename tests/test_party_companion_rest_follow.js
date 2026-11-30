@@ -106,10 +106,12 @@ function authoredKitInputs(actor, session) {
     const tableRole = role === 'melee' ? 'dps' : role === 'nuker' ? 'mage' : role === 'crafter' ? 'spoiler' : role;
     const hunt = Hunt.huntIncome(state, timestamp);
     const spotId = hunt.spotId || state.spotId;
-    const tableRow = (spotId && Table.value(spotId, tableRole, state.level, true)) || Table.best(tableRole, state.level, true);
+    const Shots = invoke('GameServer/Inventory/ShotStock');
+    const plan = Shots.planForState(state);
+    const charged = Shots.shotRows(plan);
+    const tableRow = (spotId && Table.value(spotId, tableRole, state.level, charged)) || Table.best(tableRole, state.level, charged);
     assert(tableRow, 'the authored role/level table must supply the ordinary hunt');
     const without = spotId && Table.value(spotId, tableRole, state.level, false);
-    const plan = invoke('GameServer/Inventory/ShotStock').planForState(state);
     const persona = invoke('GameServer/Bot/AI/BotPersona').of(state);
     const priceContext = { characterId: state.characterId, understanding: persona?.understanding ?? 0.3,
         marketTrades: state.marketTrades, board: AfkTrade.boardIndex(), timestamp,
@@ -123,27 +125,18 @@ function authoredKitInputs(actor, session) {
     };
     const positive = value => Math.max(0, Number(value) || 0);
     const shotPrice = price(plan.selfId);
-    const rawShots = plan.perAction > 0 ? positive(tableRow.shots) : 0;
     const benefit = Math.max(0, 1 - positive(without?.exp) / Math.max(1, positive(tableRow.exp)));
     const hourAdena = Hunt.huntHour(hunt, state);
     // Rates at the precision the kit keeps them (StatsPacket.roundRate).
     const roundRate = invoke('GameServer/Bot/Economy/StatsPacket').roundRate;
     // The use per hour is the table's at the spot the bot stands on (the income row its hour is priced on
     // without one): the fixture holds no earning answer (EquipmentIncomeRoute.spotUseOf); the shot verdict is the hunt's.
-    const useRow = (state.spotId && Table.value(state.spotId, Table.roleFor(state), state.level, true))
+    const useRow = (state.spotId && Table.value(state.spotId, Table.roleFor(state), state.level, charged))
         || Hunt.incomeRow(state);
-    // Shots pay while the exp they add (the role and level's best spot with
-    // them against the best without) covers what they cost against the hour
-    // before them: their NPC buy-back for paid shots (a bought shot resells
-    // there), nothing for beginner shots held.
-    const Shots = invoke('GameServer/Inventory/ShotStock');
-    const farm = Math.max(0, 1 - positive(Table.best(tableRole, state.level, false)?.exp)
-        / Math.max(1, positive(Table.best(tableRole, state.level, Shots.shotRows(plan))?.exp)));
-    const datapackPrice = Number(DataCache.items.find(row => row.selfId === plan.selfId)?.template?.price || 0);
-    const shotCost = Shots.beginnerAmount(state, plan) >= plan.perAction ? 0
-        : invoke('GameServer/Items/NpcSellRules').npcBuyPrice(datapackPrice);
-    const grossHour = hourAdena + rawShots * invoke('GameServer/Bot/Economy/StaticMerchantPricing').botBuyPrice(plan.selfId);
-    const shotUse = roundRate(rawShots > 0 && grossHour > 0 && farm >= rawShots * shotCost / grossHour ? positive(useRow.shots) : 0);
+    // The shot policy judges the hunt's gross earnings. Price the quantities
+    // independently below so the fixture can check the purchase reserve.
+    const shotPolicy = Shots.usePolicy(state, { hunt, plan });
+    const shotUse = roundRate(shotPolicy.usePerHour > 0 ? positive(useRow.shots) : 0);
     const potionId = invoke('GameServer/Bot/AI/HealingPotionStock').purchasePotionFor(state).selfId;
     const potionUse = roundRate(positive(useRow.potions));
     const potionPrice = price(potionId);

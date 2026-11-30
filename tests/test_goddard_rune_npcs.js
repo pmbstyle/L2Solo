@@ -6,6 +6,7 @@ const SpawnNpcs = invoke('GameServer/World/Generics/SpawnNpcs');
 const NpcTalk = invoke('GameServer/World/Generics/NpcTalk');
 const BuyShop = invoke('GameServer/World/Generics/NpcBypasses/BuyShop');
 const Shops = invoke('GameServer/World/Generics/NpcShopBuyLists');
+const SiegeRules = require('../src/GameServer/Siege/Rules');
 DataCache.init();
 
 const groups = DataCache.npcSpawns.filter(group => ['c4_goddard', 'c4_rune'].includes(group.selfId));
@@ -24,7 +25,9 @@ for (const id of [8256, 8275, 8300, 8320]) {
 DataCache.npcSpawns = groups;
 const world = { npc: { nextId: 1000000, spawns: [], periodMode: 'day' } };
 SpawnNpcs.call(world);
-assert.strictEqual(world.npc.spawns.length, 182);
+const staticSpawns = groups.flatMap(group => group.spawns)
+    .filter(spawn => !SiegeRules.settings(options.default.Sieges).enabled || !SiegeRules.MANAGED_NPCS.has(spawn.selfId));
+assert.deepStrictEqual(world.npc.spawns.map(npc => npc.fetchSelfId()), staticSpawns.map(spawn => spawn.selfId));
 const NpcInfo = invoke('GameServer/Network/Response/NpcInfo');
 const guildDisplayIds = new Map([[8833, 8735], [8834, 8729], [8835, 8733], [8836, 8730],
     [8837, 8731], [8838, 8738], [8839, 8730], [8840, 8732], [8841, 8734]]);
@@ -111,4 +114,4 @@ for (const [npcId, routeIds] of [[8698, [131, 122]], [8699, [131, 123]]]) {
     assert.strictEqual(packets[1][0], 0x25);
 }
 assert.deepStrictEqual(Gatekeeper.destination(8698, 131), { locX: 43799, locY: -47727, locZ: -798, price: 150 });
-console.log('Goddard/Rune: 182 new spawns, 24 shops, 9 warehouses, guard PK rules and internal Rune routes passed');
+console.log('Goddard/Rune: static spawns, 24 shops, 9 warehouses, guard PK rules and internal Rune routes passed');

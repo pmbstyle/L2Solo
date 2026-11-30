@@ -147,7 +147,13 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
     const rejectRoute = () => {
         pathfinding.routeUsable = false;
         pathfinding.movementRejected = true;
-        EffectRestrictions.stopMovement(session, actor);
+        if (session.activeMoveSegment) {
+            EffectRestrictions.stopMovement(session, actor);
+        } else {
+            clearTimeout(session.moveTimer);
+            session.moveTimer = null;
+            actor.state.setTowards(false);
+        }
         if (moveGoal?.town) TownTraffic.remove(Number(actor.fetchId()));
         clearMoveGoal(session, moveGoal);
     };

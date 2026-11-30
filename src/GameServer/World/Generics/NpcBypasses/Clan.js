@@ -206,6 +206,9 @@ function levelUp(session) {
             await invoke('GameServer/Clan/ClanAllianceService').syncInventory(session);
             if (session.actor !== actor) return result;
             session.dataSendToMe(ServerResponse.userInfo(actor));
+            if (require('../../../Siege/Runtime').enabled()) {
+                session.dataSendToMe(ServerResponse.skillsList(actor.skillset.fetchSkills(), actor));
+            }
             sendHtml(session, page('Clan level increased to <font color="LEVEL">4</font>.' + returnLink()));
             return result;
         }).catch(error => {
@@ -245,7 +248,6 @@ function levelUp(session) {
             if (session.actor !== actor) return;
             session.dataSendToMe(ServerResponse.statusUpdate(actor.fetchId(), statusParams(actor)));
             session.dataSendToMe(ServerResponse.userInfo(actor));
-            session.dataSendToMe(ServerResponse.skillsList(actor.skillset.fetchSkills(), actor));
             speak(session, `Clan level increased to ${clan.level}.`);
             sendHtml(session, page(`Clan level increased to <font color="LEVEL">${clan.level}</font>.` + returnLink()));
         });

@@ -209,7 +209,9 @@ assert.strictEqual(attack.consumeSkillItems({}, reagentActor, cachedSkill(1346))
 assert.strictEqual(consumedOre, 10, 'Warrior Servitor should consume exactly 10 Spirit Ore');
 reagentActor.backpack.fetchItemFromSelfId = () => null;
 assert.strictEqual(attack.skillUseConditionFailure(reagentActor, cachedSkill(1349)), 'Not enough required items.', 'Final Servitor should reject casts without 20 Spirit Ore');
-assert.strictEqual(attack.shouldConsumeSkillItems(cachedSkill(247)), false, 'unimplemented Build Headquarters must not consume 300 Crystals without creating a headquarters');
+const headquarters = cachedSkill(247);
+assert.strictEqual(attack.shouldConsumeSkillItems(headquarters), true, 'Build Headquarters requires its crystal reagent');
+assert.match(require('../src/GameServer/Siege/Runtime').castFailure(reagentActor, reagentActor, headquarters), /active siege battlefield/);
 
 const petSkill = cachedSkill(1127, 1);
 const ownSummon = { fetchId: () => 1005001, state: { fetchDead: () => false }, isDead: () => false };
