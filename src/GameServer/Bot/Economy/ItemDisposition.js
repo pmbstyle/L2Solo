@@ -835,6 +835,7 @@ function keptStock(state) {
 const SALE_WALKS = 4;
 const saleWalks = new WeakMap();
 function saleCandidates(state, options = {}) {
+    if (require('../Population/RaidSupplyPolicy').siege(state, options.now)) return [];
     const limit = options.unlimited
         ? Number.MAX_SAFE_INTEGER
         : Math.max(1, Math.min(20, Number(options.limit) || 8));

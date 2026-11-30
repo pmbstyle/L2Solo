@@ -1,10 +1,10 @@
 const Rules = require('./Rules');
 const cache = new WeakMap();
 const ids = [Rules.SEAL, Rules.HEADQUARTERS];
+let runtime;
 
 function available(actor) {
-    const runtime = require('./Runtime');
-    if (!runtime.enabled() || !actor || actor.fetchKind) return [];
+    if (!actor || actor.fetchKind || !(runtime ||= require('./Runtime')).enabled()) return [];
     if ((actor.session?.botSession || String(actor.session?.accountId || '').startsWith('bot_'))
         && !runtime.admitsBot(actor)) return [];
     const clanId = Number(actor.fetchClanId?.() || 0);

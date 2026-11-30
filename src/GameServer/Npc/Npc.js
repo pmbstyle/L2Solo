@@ -20,6 +20,9 @@ const NpcHate = invoke('GameServer/Npc/NpcHate');
 const NpcWander = invoke('GameServer/Npc/NpcWander');
 const PathfindingWorkerPool = invoke('GameServer/Geodata/PathfindingWorkerPool');
 const AttackHelper   = new Attack();
+// Runtime depends on NPC construction. Resolve it once after both modules load.
+let siegeRuntime;
+const siege = () => (siegeRuntime ||= require('../Siege/Runtime'));
 // Dropped chases, chase path requests that gave no usable way (noPath), and mobs
 // left out of combat still hating (fake death).
 const hateStats = { outOfReach: 0, noPath: 0, idleWithHate: 0, attackTimeout: 0 };
@@ -183,7 +186,7 @@ class Npc extends NpcModel {
 
     isValidAggroTarget(actor) {
         if (!actor || Number(actor.fetchId?.()) <= 0) return false;
-        if (this.siegeType === 'guard' && !require('../Siege/Runtime').canGuardAttack(this, actor.ownerSession?.actor || actor)) return false;
+        if (this.siegeType === 'guard' && !siege().canGuardAttack(this, actor.ownerSession?.actor || actor)) return false;
         // NPC combat can target players and player-owned summons, but not
         // another ordinary NPC, except the target selected by active confusion.
         // That exception uses its own NPC damage path, never the player pipeline.
@@ -503,7 +506,7 @@ class Npc extends NpcModel {
                 const siegeHeal = this.siegeHealSkill;
                 if (siegeHeal && this.canUseSkill(siegeHeal) && this.fetchMp() >= siegeHeal.fetchConsumedMp()
                     && EffectRestrictions.canCast(this)) {
-                    const ally = require('../Siege/Runtime').guardHealTarget(this, siegeHeal);
+                    const ally = siege().guardHealTarget(this, siegeHeal);
                     if (ally) {
                         this.stopForCombatAction(session);
                         this.castSkill(session, ally, siegeHeal);
@@ -1028,7 +1031,7 @@ class Npc extends NpcModel {
     hit(session, actor, hit) {
         if (this.siegeType === 'guard' && !this.isValidAggroTarget(actor)) return;
         if (this.siegeType === 'guard' && actor.siegeType === 'flag') {
-            require('../Siege/Runtime').hitStructure(this, actor, hit);
+            siege().hitStructure(this, actor, hit);
             return;
         }
         const { damage, reflected } = AttackHelper.meleeDamage(this, actor, hit);

@@ -516,6 +516,8 @@ async function assignPartyObjective(member, clan, goal, plan, priority = 'prefer
     await LifeState.init();
     let current = await LifeState.findByCharacterId(id);
     if (!current) return { ok: false, code: 'member_state_missing', memberId: id };
+    if (objective && require('../Bot/Population/RaidSupplyPolicy').siege(current))
+        return { ok: false, code: 'member_busy', memberId: id };
     objective = memberObjective(current, objective);
     const currentPartyId = current.partyId || current.party?.partyId || null;
     if (objective && currentPartyId) {
@@ -570,6 +572,7 @@ async function assignPlan(member, plan, clan, goal) {
     await LifeState.init();
     const current = await LifeState.findByCharacterId(id);
     if (!current) return { ok: false, code: 'member_state_missing', memberId: id };
+    if (require('../Bot/Population/RaidSupplyPolicy').siege(current)) return { ok: false, code: 'member_busy', memberId: id };
     // The member's request for this goal closed (its party never formed): the goal's
     // route waits for the member's next build, no reassignment hands it back meanwhile.
     // Stocked crafts need no farming party: the closed request must not prevent

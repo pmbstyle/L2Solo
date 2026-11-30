@@ -433,6 +433,7 @@ function lifecycleKind(state = {}, facts = NO_FACTS) {
     // resolver. The test is repeated here: ColdKarmaPolicy loads spot modules.
     if (Number(state.stats?.karma || 0) > 0) return resolverOrHeld(state);
     if (leads) return 'party';
+    if (require('./RaidSupplyPolicy').siege(state)) return 'resolver';
     if (state.activity === 'crafting' && state.stats?.craftShop) return 'event_driven';
     // A station trader (SupplierRoles.isStationTrader) steps when a raise wakes it, as a craft shop.
     if (state.stats?.stationTrader) return 'event_driven';
@@ -1740,7 +1741,8 @@ class ColdSimulationKernel {
         // run-past goes on from its end, it lives that time once.
         const { timestamp, elapsedMs } = ColdClock.step(current.state, this.now());
         try {
-            const raidPreparing = require('./RaidSupplyPolicy').held(current.state, timestamp);
+            const supply = require('./RaidSupplyPolicy');
+            const raidPreparing = supply.occupation(current.state, timestamp);
             const hallVisit = !raidPreparing && mainVisit(current.state, this);
             const guide = !hallVisit && !raidPreparing && guideRound(current.state, timestamp);
             const lifecyclePlan = !hallVisit && !raidPreparing && !guide && this.planLifecycle
@@ -1751,7 +1753,8 @@ class ColdSimulationKernel {
             const spot = this.spotOf(current.state);
             const result = hallVisit
                 ? { patch: {}, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt: timestamp + 30000 }
-                : guide || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(id)) || await this.resolveSolo({
+                : guide || supply.waitForSiegeSupplies(resolveState, timestamp)
+                || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(id)) || await this.resolveSolo({
                 assessRelationship: this.interactionMemory.assess.bind(this.interactionMemory),
                 state: resolveState,
                 spot,
@@ -2504,7 +2507,7 @@ class ColdSimulationKernel {
             // Never before the bot's own clock: a step woken inside a hunt window
             // goes on from its end, it lives that time once.
             const { timestamp, elapsedMs } = ColdClock.step(active.state, Math.max(startedAt, active.dueAt || 0));
-            const raidPreparing = require('./RaidSupplyPolicy').held(active.state, timestamp);
+            const raidPreparing = require('./RaidSupplyPolicy').occupation(active.state, timestamp);
             const guide = !raidPreparing && guideRound(active.state, timestamp);
             const lifecyclePlan = !raidPreparing && !guide && this.planLifecycle
                 ? await this.planLifecycle({ state: active.state, timestamp })
@@ -2525,7 +2528,8 @@ class ColdSimulationKernel {
                 targetNpcId: Number(lifecyclePlan?.targetNpcId
                     || PartyHuntingTarget.soloNpcId(lifecyclePlan?.acquisitionPlan, lifecyclePlan?.activityPick))
             };
-            let result = guide || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(Number(characterId))) || await this.resolveSolo({
+            let result = require('./RaidSupplyPolicy').waitForSiegeSupplies(resolveState, timestamp)
+                || guide || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(Number(characterId))) || await this.resolveSolo({
                 ...roundOptions,
                 state: resolveState,
                 lastFight: lastFight(resolveState, lifecyclePlan, this.states.get(Number(characterId))),
@@ -2555,7 +2559,7 @@ class ColdSimulationKernel {
             // to town), held until it starts: once the bot is free after the fight, over a trip
             // this step started (main starts the trip and drops the hold). No step reads the bag else.
             const cleanupDue = projectedState?.stats?.cleanupDue;
-            const cleanupNeed = cleanupDue && !require('./RaidSupplyPolicy').held(active.state, timestamp)
+            const cleanupNeed = cleanupDue && !raidPreparing
                 && PartyMarketBreak.cleanupFree(PartyMarketBreak.withoutStartedTrip(active.state, projectedState)) ? cleanupDue : null;
             const priority = playerWaitingTransition(active.state, null, this) ? 'P0'
                 : projection?.durable ? 'P1' : priorityForResult(active.state, round.loot || round.result);

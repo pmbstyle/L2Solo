@@ -30,7 +30,9 @@ function fixture({ snapshotInstance = instance, age = 0 } = {}) {
 
 function runScript(file, modules, globals) {
     const filename = path.join(scripts, file);
-    return vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    const source = fs.readFileSync(filename, 'utf8');
+    const script = file === 'siege-lab-runtime.js' ? `(function () {\n${source}\n})()` : source;
+    return vm.runInNewContext(script, {
         __dirname: scripts,
         require: name => Object.hasOwn(modules, name) ? modules[name] : require(name),
         ...globals
@@ -50,6 +52,8 @@ async function stop(fixture, waitForRuntime = () => assert.fail('Unexpected wait
 }
 
 async function main() {
+    // A worker inherits the preload, but must never initialize the lab's world hooks.
+    assert.equal(runScript('siege-lab-runtime.js', { 'node:worker_threads': { isMainThread: false } }, {}), undefined);
     const marker = path.join(run, `stop-${instance}`);
     for (const stale of [fixture({ age: 60000 }), fixture({ snapshotInstance: priorInstance })]) {
         // Even a live, reused PID with a matching ready.pid cannot authorize shutdown.

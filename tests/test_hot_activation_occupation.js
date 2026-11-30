@@ -115,6 +115,27 @@ invoke('GameServer/Bot/Economy/EquipmentIncomeRoute').search = () => { throw Err
     assert.equal((await Activation.activate(moved, 'near_player')).ok, true);
     assert.equal(spawned.locX, moved.loc.locX + 500, 'placement follows the fenced physical state too');
 
+    const placement = invoke('GameServer/Bot/Population/ActivationPlacement');
+    const resolve = placement.resolve;
+    const recover = placement.recoverSiegeLocation;
+    const camp = { locX: -16240, locY: 116360, locZ: -3144 };
+    Coordinator.fenceBot = originalFence;
+    try {
+        for (const forceSiegeRally of [true, false]) {
+            const stranded = accept(row(nextId++));
+            placement.resolve = forceSiegeRally ? () => assert.fail('a forced rally skips the old position') : () => null;
+            placement.recoverSiegeLocation = () => null;
+            const joined = await Activation.activate(stranded, 'castle_siege', {
+                interruptBackgroundActivity: true, forceSiegeRally, siegeRallyPlacement: () => ({ loc: camp, spot: null })
+            });
+            assert.equal(joined.ok, true);
+            assert.deepEqual({ locX: spawned.locX, locY: spawned.locY, locZ: spawned.locZ }, camp);
+        }
+    } finally {
+        placement.resolve = resolve;
+        placement.recoverSiegeLocation = recover;
+    }
+
     const empty = body(row(nextId++), null);
     assert.equal(Decision.suggest(status, empty).action, 'search_locally', 'waiting for the first worker answer cannot cause a field trip');
     assert.equal(Decision.suggest({ ...status, blockers: ['low_hp'] }, empty).action, 'rest', 'survival still wins');

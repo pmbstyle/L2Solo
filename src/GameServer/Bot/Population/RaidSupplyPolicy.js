@@ -48,6 +48,23 @@ function held(state, now = Date.now()) {
     return value?.id && Number(value.expiresAt) > now ? value : null;
 }
 
+function siege(state, now = Date.now()) {
+    const value = state?.stats?.siegeSupplyPreparation;
+    return value?.id && value.expiresAt > now ? value : null;
+}
+
+function occupation(state, now = Date.now()) {
+    return siege(state, now) || held(state, now);
+}
+
+function waitForSiegeSupplies(state, now) {
+    const assignment = siege(state, now);
+    if (!assignment || ['traveling', 'dead'].includes(state.activity) || !(state.vitals?.hp > 0)) return null;
+    return { patch: {}, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] },
+        nextResolveAt: assignment.expiresAt, eventWait: 'siege_supply_preparing',
+        debug: { reason: 'siege_supply_preparing', fights: 0, wins: 0 } };
+}
+
 function cash(state) { return Funding.spendable(state, 0, { upperBound: true }); }
 
 function supplies(members, shotPlans, timestamp = Date.now()) {
@@ -81,4 +98,5 @@ function purchaseBudget(state, terms, now = Date.now()) {
         missing * Math.max(0, Number(supply.priceCap) || 0));
 }
 
-module.exports = { held, cash, quote, quoteBudget, supplies, purchaseBudget, useMarket: source => { marketSource = source; } };
+module.exports = { held, siege, occupation, waitForSiegeSupplies, cash, quote, quoteBudget, supplies, purchaseBudget,
+    useMarket: source => { marketSource = source; } };

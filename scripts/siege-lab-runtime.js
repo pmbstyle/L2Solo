@@ -1,6 +1,8 @@
 'use strict';
 
 // This preload is used only by siege-lab.js. The ordinary server never loads it.
+if (!require('node:worker_threads').isMainThread) return;
+
 const fs = require('node:fs');
 const path = require('node:path');
 const run = process.env.L2NODE_SIEGE_LAB;
@@ -26,7 +28,7 @@ const geo = invoke('GameServer/Geodata/GeodataEngine');
 const population = invoke('GameServer/Bot/Population/PopulationService');
 const life = invoke('GameServer/Bot/Population/BotLifeState');
 const clans = invoke('GameServer/Clan/ClanService');
-const { supplyList } = require('../src/GameServer/Siege/BotAttackPlan');
+const { siegeMaterials, supplyList } = require('../src/GameServer/Siege/BotAttackPlan');
 const roster = JSON.parse(fs.readFileSync(path.join(run, 'roster.json'), 'utf8'));
 const rosters = [roster, ...(roster.rivals || [])];
 // Native startup also creates static vendor bots. Keep the lab to its seeded clans and witness.
@@ -74,7 +76,11 @@ function observe(siege, member) {
     const actor = live?.actor;
     if (!actor) {
         const cold = life.cachedState(member.characterId);
-        return { ...member, online: false, location: cold?.loc, activity: cold?.activity,
+        const order = cold?.stats?.siegeSupplyPreparation;
+        const supplies = roster.procurement && cold && [roster.members[0].characterId, ...roster.engineers].includes(member.characterId)
+            ? siegeMaterials(cold, roster.members[0].characterId, roster.engineers)
+                .map(({ id, count }) => ({ id, count, onHand: cold.inventory?.[id]?.amount || 0 })) : undefined;
+        return { ...member, online: false, location: cold?.loc, activity: cold?.activity, supplyOrder: order, supplies,
             activation: activations.get(member.characterId) };
     }
     const { session } = live;
@@ -98,6 +104,7 @@ let armed = false;
 let lastJournal = 0;
 let previous = '';
 let previousError = '';
+let hotLeader;
 const request = path.join(run, 'arm.json');
 const resumed = fs.existsSync(path.join(run, 'ready.pid'));
 const snapshot = path.join(run, 'state.json');
@@ -127,12 +134,19 @@ const timer = setInterval(() => {
             const members = order.members.map(member => life.cachedState(member.characterId));
             const ids = order.members.map(member => member.characterId);
             if (!clan || clan.members.length !== ids.length || !clan.members.every(member => ids.includes(member.id))
-                || members.some(member => !member || supplyList(member, clan.leaderId, order.engineers).length)) {
+                || members.some(member => !member || !roster.procurement && supplyList(member, clan.leaderId, order.engineers).length)) {
                 throw new Error('The live siege roster or supplies do not match the fixture');
             }
             if (!siege.enlistBots(clan, ids, order.parties, order.engineers, order.reserve, order.plan)) {
                 throw new Error(`Could not register ${clan.name} for ${siege.definition.name}`);
             }
+        }
+        if (!ready && !resumed && roster.procurement) {
+            hotLeader ||= population.requestActivation(life.cachedState(roster.members[0].characterId), 'manual', { readyOnActivation: true })
+                .then(result => {
+                    if (!result?.ok) throw Error(`Could not activate the procurement fixture leader: ${result?.reason}`);
+                    fs.writeFileSync(path.join(run, 'leader-hot.json'), JSON.stringify({ at: Date.now(), id: roster.members[0].characterId }));
+                }).catch(error => console.error('[SiegeLab]', error.stack));
         }
         if (!armed && fs.existsSync(request)) {
             const { at } = JSON.parse(fs.readFileSync(request, 'utf8'));

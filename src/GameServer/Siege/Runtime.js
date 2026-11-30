@@ -7,6 +7,8 @@ const sieges = new Map();
 let world;
 let timer;
 const botSieges = new Map();
+let supplySweep;
+let nextSupplySweepAt = 0;
 
 function botAttackFor(clanId) {
     return [...sieges.values()].find(siege => siege.state.botAttacks?.[clanId]);
@@ -98,6 +100,26 @@ function tick() {
         }
         selector.tick(at);
     }
+    if (Date.now() >= nextSupplySweepAt && invoke('GameServer/Bot/Population/PopulationService').started) {
+        nextSupplySweepAt = Date.now() + 5000;
+        reconcileBotSupplies().catch(error => utils.infoWarn('BotSiege', 'supply release: %s', error.message));
+    }
+}
+
+function reconcileBotSupplies() {
+    if (supplySweep) return supplySweep;
+    const life = invoke('GameServer/Bot/Population/BotLifeState');
+    supplySweep = require('./BotSiege').releaseStaleSupplies(life, isBotSupplyOrderCurrent).finally(() => { supplySweep = null; });
+    return supplySweep;
+}
+
+function isBotSupplyOrderCurrent(characterId, orderId) {
+    if (typeof orderId !== 'string') return false;
+    const [castleId, startsAt, clanId] = orderId.split(':').map(Number);
+    if (!botSieges.has(castleId)) return false;
+    const { state } = sieges.get(castleId);
+    return state.startsAt === startsAt && state.owner !== clanId
+        && Boolean(state.botAttacks?.[clanId]?.memberIds?.includes(characterId));
 }
 
 function active(castleId = GLUDIO.id) {
@@ -354,7 +376,7 @@ function trackSummon(summon, session) {
     siege.summons.add(summon);
 }
 
-module.exports = { start, stop, tick, status, apply, active, participant, castleFor, castleDestination, restartOptions,
+module.exports = { start, stop, tick, reconcileBotSupplies, isBotSupplyOrderCurrent, status, apply, active, participant, castleFor, castleDestination, restartOptions,
     syncDoors, syncRelation, relation, enemies, recordFieldDefeat, canGuardAttack, guardHealTarget, canHarm, blocksSkill, hitStructure,
     pvpContext, allowsPvpImpact, entryDestination, admitMovement, guardDied, castFailure, buildHeadquarters, capture,
     changeGates, townTeleportBlocked, siegeTeleportBlocked, trackSummon, admitsBot, enabled: () => sieges.size > 0,

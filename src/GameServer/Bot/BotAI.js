@@ -481,6 +481,12 @@ const BotAI = {
         if (!botDead && !defendingPvp
             && BotTradeService.activeTradeSummary(session)) return;
 
+        if (!botDead && !defendingPvp && session.siegeSupply && !bot.state.fetchCombats()) {
+            const { id, expiresAt } = session.siegeSupply;
+            if (expiresAt > tickStartedAt && require('../Siege/Runtime').isBotSupplyOrderCurrent(bot.fetchId(), id)) return;
+            delete session.siegeSupply;
+        }
+
         if (!botDead && !defendingPvp && (session.clanAmbitionActive || bot.fetchClanId?.())
             && invoke('GameServer/Bot/AI/ClanAmbitionQuestAI').tick(session, bot, invoke(path.actor), this)) return;
 

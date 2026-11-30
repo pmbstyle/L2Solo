@@ -242,6 +242,9 @@ async function startServer() {
         // init logs and leaves no population, as before; it does not stop the
         // server. PopulationService.init (BotManager.init) reuses this init.
         await invoke('GameServer/Bot/Population/BotLifeState').init();
+        await invoke('GameServer/Siege/Runtime').reconcileBotSupplies().catch(error => {
+            utils.infoWarn('BotSiege', 'initial supply release: %s', error.message);
+        });
         const AfkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
         await AfkTrade.init();
         // Every bot's persona before any bot decides (BotPersona.of).

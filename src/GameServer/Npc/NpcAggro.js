@@ -11,6 +11,7 @@ const SCAN_RADIUS = Math.max(AggroRange.MAX_RANGE, 1200);
 const AttackRange = invoke('GameServer/Actor/AttackRange');
 const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
 const TownGuard = invoke('GameServer/Npc/TownGuard');
+let siegeRuntime;
 
 function isHotBotSession(session) {
     return !!(
@@ -79,7 +80,7 @@ function engages(npc, actor, now, silent) {
         if (horizontal + dz * dz > range * range) return false;
     } else if (horizontal > range * range || Math.abs(dz) > MAX_AGGRO_Z_DIFFERENCE) return false;
     if (!isEligible(npc, now)) return false;
-    if (siegeGuard && !require('../Siege/Runtime').canGuardAttack(npc, actor)) return false;
+    if (siegeGuard && !(siegeRuntime ||= require('../Siege/Runtime')).canGuardAttack(npc, actor)) return false;
     if (silent && npc.fetchIsRaidBoss?.() !== true && (!siegeGuard || horizontal > 250 * 250)) return false;
 
     return GeodataEngine.hasLineOfSight(

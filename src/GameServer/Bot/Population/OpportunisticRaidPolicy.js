@@ -48,6 +48,7 @@ function available(s, timestamp = Date.now(), preparationId = null) {
         && !BASE_CLASSES.has(Number(s.classId ?? s.stats?.classId))
         && ['hunting', 'resting', 'party_wait'].includes(s.activity)
         && !s.party?.partyId && !s.partyId && Number(s.vitals?.hp) > 0
+        && !Supply.siege(s, timestamp)
         && (!Supply.held(s, timestamp) || Supply.held(s, timestamp).id === preparationId)
         && !criminal(s)
         && !s.stats?.travel && !s.stats?.tradeMeeting && !s.stats?.supplyErrand
