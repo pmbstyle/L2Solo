@@ -702,9 +702,11 @@ async function verifySeatedSiegeLanding(Travel, gludio, clanId) {
         assert(Travel.returnToCamp(session, bot, gludio.camp, {}, gludio));
         assert.equal(session.siegeMarch.index, 1);
         assert.equal(bot.state.fetchSeated(), false, 'the march stands the bot up before requesting movement');
+        assert.equal(bot.attack.queue.name, 'move', 'the march waits through the stand-up animation');
+        assert.equal(distance(position(bot), landing), 0);
+        await new Promise(resolve => setTimeout(resolve, 2900));
         assert.equal(session.lastPathfinding?.routeUsable, true);
-        assert(bot.state.fetchTowards() && session.activeMoveSegment, 'the native first leg starts after teleporting');
-        await new Promise(resolve => setTimeout(resolve, 400));
+        assert(bot.state.fetchTowards() && session.activeMoveSegment, 'the native first leg starts after standing');
         assert(distance(position(bot), landing) > 0, 'the fighter actually walks away from the landing');
     } finally {
         bot.automation.abortAll(bot);
@@ -1223,8 +1225,14 @@ async function verifyBotAttack(store, clans) {
         assert.equal(noFallback.state.botAttacks[clan.id], undefined, 'a golem-only assault withdraws if it cannot breach');
         siege.revise(next => { next.botAttacks[clan.id].reserve = [captainId]; });
         leader.state.setSeated(true);
-        Assault.tick(captain, leader, tactics, now);
-        assert.equal(leader.state.fetchSeated(), false, 'the headquarters reserve stands guard even with no enemy in reach');
+        mock.timers.enable({ apis: ['setTimeout'] });
+        try {
+            Assault.tick(captain, leader, tactics, now);
+            assert.equal(leader.state.fetchSeated(), false, 'the headquarters reserve stands guard even with no enemy in reach');
+            mock.timers.tick(2500);
+        } finally {
+            mock.timers.reset();
+        }
         siege.revise(next => { next.botAttacks[clan.id].reserve = []; });
         leader.setLocXYZH(gludio.approaches[0].outside);
         leader.state.setDead(true);

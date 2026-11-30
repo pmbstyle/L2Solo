@@ -7,7 +7,7 @@ const { towns } = Town;
 const teleports = require('../World/C4GatekeeperTeleports');
 const payment = require('../Bot/Travel/TripPayment');
 const TownWays = require('../Bot/Travel/TownWays');
-const { standForAction } = require('../Bot/AI/PartyRaidCombat');
+const posture = require('../Actor/Generics/Posture');
 const Siege = require('./Runtime');
 const { profileFor } = require('./BotSiegeProfiles');
 const gludioRoutes = require('../../../data/World/gludio_siege_routes.json');
@@ -102,7 +102,7 @@ function nextHop(profile, start, from, camp, canUse, speed, adena) {
 
 function walkSegment(session, bot, from, to, options) {
     // A bot activated while resting can still be seated after teleporting.
-    standForAction(session, bot);
+    posture(session, bot, false);
     bot.moveTo({ from, to: { ...to }, pathMaxNodes: 18000, ...options });
 }
 

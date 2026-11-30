@@ -8,6 +8,7 @@ const { profileFor, advanceBetween } = require('./BotSiegeProfiles');
 const { distance, position, contains, SEAL, HEADQUARTERS, SIEGE_SUMMONS } = require('./Rules');
 const { RESURRECT } = require('../Skills/C4SkillRules');
 const Skills = require('./Skills');
+const posture = require('../Actor/Generics/Posture');
 const { threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, flagRaidOrder, wallGuards,
     flagAssaultObjective, updateFlagReinforcements } = require('./BotSiegeTargets');
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
@@ -49,7 +50,7 @@ function go(session, bot, destination, radius = 90, exactRouteLeg = false, route
     session.siegeMoveAgainAt = now + 1200;
     delete session.siegeFocusId;
     Tactics.stop(session, bot);
-    Raid.standForAction(session, bot);
+    posture(session, bot, false);
     const pathMaxNodes = profileFor(session.botSiegeCastleId)?.pathMaxNodes || 18000;
     bot.moveTo({ from: position(bot), to: { ...destination }, pathMaxNodes,
         arrivalRadius: Math.min(radius, 72), exactRouteLeg, routeGuard });
@@ -95,7 +96,7 @@ function followGateApproach(session, bot, route, heading, bankOnly = false) {
 function cast(session, bot, target, skill, action = null) {
     if (!Intent.usable(bot, skill) || !Intent.inRange(bot, target, skill) || !sees(bot, target)) return false;
     Tactics.stop(session, bot);
-    Raid.standForAction(session, bot);
+    if (posture(session, bot, false) || bot.state.fetchAnimated?.()) return true;
     if (action) Support.queueSupportCast(session, action);
     bot.attack.remoteHit(session, target, skill);
     return true;
@@ -881,7 +882,7 @@ function tick(session, bot, ai, at) {
     const assistsGolem = melee && (role ? role === 'assault' : !escort);
     const unassistedGate = gateUnderSiege && op.target.siegeDoor.group !== 'wall' && !golems.length && !approachGuards.length;
     const supportsBreach = assistsGolem && (breachUnderway || unassistedGate);
-    if (reserve) Raid.standForAction(session, bot);
+    if (reserve) posture(session, bot, false);
     if (deploy && golemAction(session, bot, attack, op, approachGuards.length > 0)) return true;
     const waitingForTank = clearingApproach && tank && tank !== bot
         && !close(tank, pull.point, 80);
