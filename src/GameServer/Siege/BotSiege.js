@@ -8,7 +8,7 @@ const { profileFor } = require('./BotSiegeProfiles');
 const Errands = require('../Bot/Population/CombinedErrandPolicy');
 const Supply = require('../Bot/Population/RaidSupplyPolicy');
 const Payment = require('../Bot/Travel/TripPayment');
-const { MIN_CLAN_LEVEL, contains, position } = require('./Rules');
+const { MIN_CLAN_LEVEL, contains, position, isSiegeBotMember } = require('./Rules');
 const minute = 60000;
 const preparationLead = 120 * minute;
 const leaderArrivalGrace = 10 * minute;
@@ -87,7 +87,7 @@ class BotSiege {
             if (!clan || clan.level < MIN_CLAN_LEVEL || clan.dissolvingExpiryTime > 0 || clan.members.length < 9
                 || siege.runtime.castleFor(clan.id) || siege.runtime.botAttackFor?.(clan.id)) continue;
             const members = clan.members.map(member => life.cachedState(member.id));
-            if (!members.every(member => member?.accountName?.startsWith('bot_'))) continue;
+            if (!members.every(member => member && isSiegeBotMember(member.accountName, member.stats?.generatedCold))) continue;
             const plan = planRoster(siege.definition, members, clan.leaderId, siege.state.endsAt - startsAt);
             if (!plan) continue;
             const { parties, engineers, reserve, reinforcements } = plan;

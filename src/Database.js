@@ -2,6 +2,7 @@ const FailureLog = require('./FailureLog');
 const ItemTemplateIndex = require('./GameServer/Item/ItemTemplateIndex');
 const BeginnerShots = require('./GameServer/Items/C4BeginnerShots');
 const InventoryLimits = require('./GameServer/Inventory/InventoryLimits');
+const CastleFinance = require('./GameServer/Siege/CastleFinance');
 const fs = require('fs');
 const DiagnosticConfig = require('./GameServer/Bot/Population/PopulationConfig');
 const { DiagnosticMetricMap } = require('./GameServer/Bot/Population/DiagnosticMetricMap');
@@ -655,8 +656,12 @@ function performTransaction(work, operation) {
         }
 }
 
-async function inTransaction(work, operation = 'transaction') {
-    return enqueue(() => performTransaction(work, operation), { operation, read: false });
+async function inTransaction(work, operation = 'transaction', afterCommit) {
+    return enqueue(() => {
+        const result = performTransaction(work, operation);
+        afterCommit?.();
+        return result;
+    }, { operation, read: false });
 }
 
 // ARCH-NOTE: Hall input reads/planning join the existing write queue before
@@ -8876,15 +8881,11 @@ const Database = {
             const row = step ? completeEconomyStepUnsafe(characterId, step, receipt, [...changed], null, null, patch)
                 : syncEconomySnapshotUnsafe(characterId, coldState, [...changed]);
             if (seller && total && step) publishCastleIncome =
-                require('./GameServer/Siege/CastleFinance').creditBotPurchase(Database, seller, total, now());
+                CastleFinance.creditTax(Database, CastleFinance.territoryTax(seller, total), now());
             return { ok: true, committed: true, ...receipt, amount: units, lines,
                 ...(row ? { coldLifeRow: row, economyCommit: jsonObject(row.statsJson).economyCommit } : {}) };
         };
-        return withCharacterFlush(characterId, () => enqueue(() => {
-            const result = performTransaction(purchase, operation);
-            publishCastleIncome?.();
-            return result;
-        }, { operation }));
+        return withCharacterFlush(characterId, () => inTransaction(purchase, operation, () => publishCastleIncome?.()));
     },
 
     // A crafter pays the store the cost of consigned units it no longer holds
@@ -8973,7 +8974,8 @@ const Database = {
         }, 'craft:self'));
     },
 
-    exchangeWeaponSA(characterId, { npcId, recipeId, sourceObjectId, expectedSelfId, expectedEnchant, validate }) {
+    exchangeWeaponSA(characterId, { npcId, recipeId, sourceObjectId, expectedSelfId, expectedEnchant, validate, smith, expectedOwner, expectedTax }) {
+        let publishIncome;
         return withCharacterFlush(characterId, () => inTransaction(() => {
             validate();
             const catalog = invoke('GameServer/Items/C4WeaponSAExchange');
@@ -8983,7 +8985,9 @@ const Database = {
             if (!recipe || !target || !weapon || weapon.selfId !== expectedSelfId || weapon.selfId !== recipe.sourceId
                 || weapon.enchant !== expectedEnchant || weapon.amount !== 1 || weapon.equipped) throw Error('weapon_sa_source_changed');
             const consumed = [];
-            for (const cost of catalog.costs(recipe)) {
+            const quote = CastleFinance.territoryTax(smith, recipe.taxBase);
+            if (expectedOwner !== quote.owner || expectedTax !== quote.tax) throw Error('weapon_sa_tax_changed');
+            for (const cost of catalog.costs(recipe, quote.tax)) {
                 const rows = all('SELECT * FROM items WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0 ORDER BY id', [characterId, cost.selfId]);
                 validate(rows);
                 let remaining = cost.amount;
@@ -9003,8 +9007,9 @@ const Database = {
             // removal preserve the selected instance rather than creating +0 gear.
             write('UPDATE items SET selfId = ?, name = ?, slot = ? WHERE id = ? AND characterId = ?',
                 [target.selfId, target.template.name, target.etc.slot, sourceObjectId, characterId]);
+            publishIncome = CastleFinance.creditTax(Database, quote, now());
             return { weapon: { ...weapon, selfId: target.selfId, name: target.template.name, slot: target.etc.slot }, consumed };
-        }, 'item:weapon-sa'));
+        }, 'item:weapon-sa', () => publishIncome?.()));
     },
 
     unsealInventoryItem(characterId, sourceId, productId, validate) {
@@ -9201,6 +9206,7 @@ const Database = {
         const admission = captureWriteAdmission(options, 'invalid_improvement_before_write', characterId);
         const state = options.coldState;
         const rng = typeof options.rng === 'function' ? options.rng : Math.random;
+        let publishIncome;
         return withCharacterFlush(characterId, () => inTransaction(() => {
             const guard = () => {
                 checkCapturedWriteAdmission(admission, characterId);
@@ -9237,6 +9243,7 @@ const Database = {
             let result, changedIds = [], hennas, equipmentPatch;
             const Policy = invoke('GameServer/Bot/Economy/BotImprovementPolicy');
             const side = proposal.soulCrystalGoal != null;
+            let installationBudget;
             if (side) {
                 const life = one('SELECT * FROM bot_life_state WHERE characterId = ?', [characterId]);
                 const BotCrystal = invoke('GameServer/Bot/Economy/BotSoulCrystal');
@@ -9245,6 +9252,7 @@ const Database = {
                 const source = life && reserveStateUnsafe(life, SavedStats.merge(life.statsJson, life.mindJson), physical);
                 if (!source || !BotCrystal.validateStep(source, proposal)) throw Error('improvement_source_changed');
                 if (proposal.kind === 'sa') {
+                    installationBudget = BotCrystal.installationBudget(source);
                     const reservations = invoke('GameServer/Bot/Economy/ItemDisposition').reservedEquipmentAmounts(source);
                     for (const cost of BotCrystal.costsFor(proposal)) {
                         if (Number(physical[cost.selfId]?.amount || 0) - Number(reservations[cost.selfId] || 0) < cost.amount)
@@ -9374,7 +9382,11 @@ const Database = {
                     || item.enchant !== proposal.from) throw Error('improvement_source_changed');
                 const product = ItemTemplateIndex.findStrictRequired(DataCache.items, recipe.productId);
                 if (!product) throw Error('improvement_missing_template');
-                for (const cost of SA.costs(recipe)) { consume(cost.selfId, cost.amount); changedIds.push(cost.selfId); }
+                const smith = state ? invoke('GameServer/Bot/Economy/TownServiceCatalog').smithForTown(state.currentRegion) : options.smith;
+                const quote = CastleFinance.territoryTax(smith, recipe.taxBase);
+                if (side && quote.tax > installationBudget) throw Error('economy_funding_changed');
+                for (const cost of SA.costs(recipe, quote.tax)) { consume(cost.selfId, cost.amount); changedIds.push(cost.selfId); }
+                publishIncome = CastleFinance.creditTax(Database, quote, now());
                 mutate('UPDATE items SET selfId = ?, name = ?, slot = ? WHERE id = ? AND characterId = ?',
                     [product.selfId, product.template.name, product.etc.slot, item.id, characterId]);
                 changedIds.push(item.selfId, product.selfId); result = 'sa';
@@ -9428,7 +9440,7 @@ const Database = {
             return { result, coldLifeRow, hennas, questStarted: result === 'crystal_quest', changedIds,
                 ...(side ? { soulCrystalGoal: result === 'sa' ? null : proposal.soulCrystalGoal } : {}),
                 items: all('SELECT * FROM items WHERE characterId = ? ORDER BY id', [characterId]) };
-        }, 'bot:improvement'));
+        }, 'bot:improvement', () => publishIncome?.()));
     },
 
     enchantInventoryItem(characterId, {

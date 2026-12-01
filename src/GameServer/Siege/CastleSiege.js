@@ -100,7 +100,7 @@ class CastleSiege {
         const registrationClosesAt = startsAt - this.config.applicationLead;
         return {
             startsAt, endsAt, active,
-            nextSiegeAt: active ? Rules.nextStartAt(startsAt, endsAt, this.config.interval) : startsAt,
+            nextSiegeAt: active ? Rules.nextStartAt(startsAt, endsAt, this.config.interval, this.config.applicationLead) : startsAt,
             registrationClosesAt,
             registrationOpen: now < registrationClosesAt
         };
@@ -209,7 +209,7 @@ class CastleSiege {
         if (!isBot(actor)) return false;
         const clanId = clanIdOf(actor);
         return Boolean(this.state.botAttacks?.[clanId]?.memberIds.includes(actor.fetchId())
-            || this.playerSieges.get(clanId)?.sessions.has(actor.session));
+            || actor.session?.playerSiegeCastle === this.definition.id && this.playerSieges.get(clanId)?.sessions.has(actor.session));
     }
 
     setBotApproach(clanId, door, useGolem) {
@@ -337,16 +337,26 @@ class CastleSiege {
     }
 
     refreshGuards() {
-        const battle = this.state.battle;
+        let battle = this.state.battle;
         if (!battle) return;
         if (this.state.owner) {
-            if (!battle.captured) for (const [index, mercenary] of (this.state.residence?.mercenaries || []).entries()) {
+            if (battle.captured) return;
+            if (battle.garrisonFee === undefined || battle.garrisonFee === 0) {
+                // One contract hires the castle's native roster for this siege.
+                const fee = Math.min(...this.definition.residence.mercenaries.map(([, price]) => price));
+                const hired = this.store.hireCastleGarrison(this.definition.id, this.state.startsAt, fee, this.clock());
+                if (hired) {
+                    this.state = hired;
+                    battle = hired.battle;
+                }
+            }
+            for (const [index, mercenary] of (this.state.residence?.mercenaries || []).entries()) {
                 const key = -1 - index;
                 if (this.guards.has(key) || Object.hasOwn(battle.deadGuards, key)) continue;
                 const { npcId, locX, locY, locZ, head } = mercenary;
                 this.spawnGuard([key, npcId, locX, locY, locZ, head]);
             }
-            return;
+            if (!battle.garrisonFee) return;
         }
         const respawning = [];
         for (const slot of this.definition.guards) {
@@ -503,9 +513,17 @@ class CastleSiege {
         return castleId !== 0 && castleId !== this.definition.id;
     }
 
+    isAttacker(clanId, state = this.state) {
+        return side(state, clanId) === 'attacker' && !this.ownsAnotherCastle(clanId);
+    }
+
+    attackingClans(state = this.state) {
+        const clans = new Set([...Object.keys(state.registrations).map(Number), ...(state.battle?.formerOwners || [])]);
+        return [...clans].filter(id => this.isAttacker(id, state));
+    }
+
     hasAttackers(state) {
-        const clans = [...Object.keys(state.registrations).map(Number), ...(state.battle?.formerOwners || [])];
-        return clans.some(id => side(state, id) === 'attacker' && !this.ownsAnotherCastle(id) && clanService().findById(id));
+        return this.attackingClans(state).some(id => clanService().findById(id));
     }
 
     canEnterInterior(actor) {

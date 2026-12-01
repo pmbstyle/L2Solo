@@ -128,7 +128,19 @@ async function main() {
         assert(selected); const costs=SA.costs(selected);assert(costs.some(row=>[2131,2132].includes(row.selfId)));
         state=await seed([{selfId:selected.sourceId,name:'SA weapon',amount:1,equipped:true,slot:10,enchant:2},...costs.map(row=>({...row,name:'SA material'}))]);
         const source=(await DB.fetchItems(state.characterId)).find(row=>row.selfId===selected.sourceId);
-        action=await apply(state,{kind:'sa',npcId:7300,recipeId:selected.id,objectId:source.id,itemId:source.selfId,from:2});
+        const smith = invoke('GameServer/Bot/Economy/TownServiceCatalog').smithForTown('Giran');
+        const castleId = require('../src/GameServer/Siege/Rules').territoryCastleId(smith);
+        assert.equal(castleId, 3);
+        const castle = { definition: { id: castleId }, state: { owner: 123, residence: { tax: 15, treasury: 0 } } };
+        const runtime = require('../src/GameServer/Siege/Runtime');
+        const field = require('node:test').mock.method(runtime, 'battlefield', id => id === castleId ? castle : undefined);
+        try {
+            action=await apply(state,{kind:'sa',npcId:7300,recipeId:selected.id,objectId:source.id,itemId:source.selfId,from:2});
+            const tax = Math.floor(selected.taxBase * 15 / 100);
+            assert(tax > 0);
+            assert.equal(action.state.adena, cash.amount - tax);
+            assert.equal(DB.loadCastleSiege(castleId).residence.treasury, tax);
+        } finally { field.mock.restore(); }
         assert.equal(action.state.inventory[selected.productId].instances[0].id,source.id);
         assert.equal(action.state.inventory[selected.productId].instances[0].enchant,2);
         assert(Profile.profileFor(action.state).effects.some(effect=>effect.category==='equipment_item_skill'));
@@ -322,15 +334,44 @@ async function main() {
         const reserved = await Improvements.reviewColdCrystalVisit(state);
         assert.equal(reserved.stats.lastImprovement.kind, 'crystal_quest');
         assert.equal(reserved.adena, cash.amount, 'the gemstone cannot borrow from the protected gear budget');
-        state = await Life.upsertState({ ...reserved, stats: { ...reserved.stats, money: [10000, .001, 10000, 0] } }, 'fixture_free_sa_budget');
-        state = await Improvements.reviewColdCrystalVisit(state);
+        const gem = SA.costs(install).find(cost => cost.selfId !== target);
+        const gemPrice = gem.amount * invoke('GameServer/Bot/Economy/NpcRestockPlan').quoteFor(gem.selfId, 'Giran').price;
+        const fee = Math.floor(install.taxBase * castle.state.residence.tax / 100);
+        const treasuryBefore = castle.state.residence.treasury;
+        const atSmith = require('node:test').mock.method(runtime, 'battlefield', id => id === castleId ? castle : undefined);
+        const visitBudget = (current, free) => Life.upsertState({ ...current, stats: { ...current.stats,
+            money: [10000, .001, current.adena - free, 0] } }, 'fixture_sa_budget');
+        try {
+            state = await visitBudget(reserved, gemPrice + fee - 1);
+            state = await Improvements.reviewColdCrystalVisit(state);
+            assert.equal(state.adena, cash.amount, 'the visit buys no gems if the combined price exceeds its budget by one');
+            assert(!state.inventory[gem.selfId]);
+
+            await DB.setItem(state.characterId, { selfId: gem.selfId, amount: gem.amount });
+            const holdings = async () => Life.inventorySummaryFromItems(await DB.fetchItems(state.characterId));
+            state = await visitBudget({ ...state, inventory: await holdings() }, 0);
+            const step = BotCrystal.visitStep(state, { smith: true });
+            assert.equal(step.kind, 'sa');
+            assert.equal((await Improvements.reviewColdCrystalVisit(state)).stats.lastImprovement.kind, 'crystal_quest');
+            await assert.rejects(apply(state, step), /economy_funding_changed/);
+            state = await Life.upsertState({ ...state, phase: 'hot' }, 'fixture_sa_hot');
+            await assert.rejects(DB.applyBotImprovement(state.characterId, step, { smith }), /economy_funding_changed/);
+            state = await Life.upsertState({ ...state, phase: 'cold' }, 'fixture_sa_cold', { releaseHot: true });
+            assert.equal((await holdings())[57].amount, cash.amount);
+            assert.equal(castle.state.residence.treasury, treasuryBefore);
+            const gemRow = (await DB.fetchItems(state.characterId)).find(row => row.selfId === gem.selfId);
+            await DB.deleteItem(state.characterId, gemRow.id);
+
+            state = await visitBudget({ ...state, inventory: await holdings() }, gemPrice + fee);
+            state = await Improvements.reviewColdCrystalVisit(state);
+            assert.equal(state.adena, cash.amount - gemPrice - fee, 'the exact free budget covers the purchase and the installation');
+        } finally { atSmith.mock.restore(); }
         assert.equal(state.stats.lastImprovement.kind, 'sa');
         assert.equal(state.stats.soulCrystalGoal, null);
         assert.equal(state.stats.activityLeaf, 12345, 'installation leaves the held gear step in place');
         assert.equal(state.inventory[install.productId].instances[0].id, commitment[0]);
         assert.equal(state.inventory[install.productId].instances[0].enchant, 2);
         assert(state.adena < cash.amount, 'the missing gemstone is bought from a real town NPC');
-        const gem = SA.costs(install).find(cost => cost.selfId !== target);
         const matchingFundedRow = [10000, .001, 10000, 0, .01, 300000, gem.selfId];
         assert.deepEqual(invoke('GameServer/Bot/Economy/PurchaseFunding').packetAfterPurchase(matchingFundedRow, 5000,
             { itemId: gem.selfId, side: .001 }), matchingFundedRow, 'a same-item side purchase leaves funded rows intact');

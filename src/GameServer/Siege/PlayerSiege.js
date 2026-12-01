@@ -1,14 +1,13 @@
 'use strict';
 
 const { clanIdOf, isBot, isPlayer } = require('./CastleSiege');
-const { MIN_CLAN_LEVEL, SIEGE_SUMMONS, contains, position, side } = require('./Rules');
+const { MIN_CLAN_LEVEL, SIEGE_SUMMONS, contains, position, distance } = require('./Rules');
 const { profileFor } = require('./BotSiegeProfiles');
 const { wallGuards } = require('./BotSiegeTargets');
 
 const commandParties = () => invoke('GameServer/Bot/AI/ClanCommandParty');
 const companions = () => invoke('GameServer/Bot/AI/PartyCompanionService');
 const idOf = session => session.actor.fetchId();
-const registered = (siege, clanId) => side(siege.state, clanId) === 'attacker' && !siege.ownsAnotherCastle(clanId);
 const alive = actor => actor?.fetchIsOnline?.() && !actor.isDead();
 const hasGolemSkill = actor => SIEGE_SUMMONS.some(id => invoke('GameServer/Bot/AI/BotSkillCapabilities').learnedSkill(actor, id));
 const canClear = route => Boolean(route?.defenses?.length || route?.counterfire?.length);
@@ -20,7 +19,8 @@ function authorized(session) {
 
 function parties(session) {
     const clanId = clanIdOf(session.actor);
-    const inClan = member => isBot(member.actor) && !member.characterLeaving && clanIdOf(member.actor) === clanId;
+    const inClan = member => isBot(member.actor) && !member.characterLeaving && clanIdOf(member.actor) === clanId
+        && (!member.botSiegeCastleId || member.playerSiegeCastle === member.botSiegeCastleId);
     const main = companions().membersForLeader(session);
     const groups = [{ key: 'main', leader: session, members: [session, ...main.filter(inClan)],
         excluded: main.filter(member => !inClan(member)).map(member => member.actor.fetchName()) }];
@@ -172,11 +172,72 @@ function removeContext(siege, clanId, context) {
     siege.playerSieges.delete(clanId);
 }
 
+function nearestBattle(battles, actor) {
+    const here = position(actor);
+    return battles.find(battle => contains(here, battle.definition.battlefield))
+        || battles.reduce((nearest, battle) => distance(here, battle.definition.herald.position) <
+            distance(here, nearest.definition.herald.position) ? battle : nearest);
+}
+
+function saveOrders(store, updates) {
+    store.saveSiegeOrders(Array.from(updates, ([battle, state]) => [battle.definition.id, state]));
+    for (const [battle, state] of updates) battle.state = state;
+}
+
+// Earlier saves could assign the same party to several castles. Resolve that choice
+// before completing or releasing its order so a discarded order cannot take over.
+function reconcileOrders(battles, commander) {
+    if (battles.length < 2) return;
+    const clanId = clanIdOf(commander.actor);
+    const claims = new Map();
+    for (const battle of battles) {
+        const plan = battle.state.playerPlans?.[clanId];
+        if (plan?.leaderId !== idOf(commander)) continue;
+        const keys = new Set([...plan.active.flatMap(order => order.groups), ...(plan.pendingReleases || [])]);
+        for (const key of keys) {
+            if (!claims.has(key)) claims.set(key, []);
+            claims.get(key).push(battle);
+        }
+    }
+    const updates = new Map();
+    const unresolved = new Set();
+    let groups;
+    for (const [key, candidates] of claims) {
+        let keep = candidates[0];
+        if (candidates.length > 1) {
+            groups ??= parties(commander);
+            const group = groups.find(group => group.key === key);
+            if (!group) {
+                unresolved.add(key);
+                continue;
+            }
+            keep = nearestBattle(candidates, group.leader.actor);
+        }
+        for (const battle of candidates) {
+            if (battle === keep && !battle.state.playerPlans[clanId].pendingReleases?.includes(key)) continue;
+            if (!updates.has(battle)) updates.set(battle, structuredClone(battle.state));
+            dropGroups(updates.get(battle).playerPlans[clanId], [key]);
+        }
+    }
+    if (updates.size) saveOrders(battles[0].store, updates);
+    return unresolved;
+}
+
+function partyBattle(battles, commander, group) {
+    if (battles.length === 1) return battles[0];
+    const clanId = clanIdOf(commander.actor);
+    return battles.find(battle => {
+        const plan = battle.state.playerPlans?.[clanId];
+        return plan?.leaderId === idOf(commander) && plan.active.some(order => order.groups.includes(group.key));
+    }) || nearestBattle(battles, group.leader.actor);
+}
+
 function sync(siege, session) {
     const clanId = clanIdOf(session.actor);
     const plan = siege.state.playerPlans?.[clanId];
     const previous = siege.playerSieges.get(clanId);
-    if (!siege.active() || !registered(siege, clanId) || !authorized(session)) {
+    const battles = siege.runtime.attackingBattles(clanId);
+    if (!battles.includes(siege) || !authorized(session)) {
         if (previous) removeContext(siege, clanId, previous);
         return;
     }
@@ -185,7 +246,8 @@ function sync(siege, session) {
     const context = { commander: session, groups: new Map(), sessions: new Map(),
         attack: { clanId, leaderId: idOf(session), memberIds: [], parties: [], engineers: [] } };
     for (const group of groups) {
-        const members = group.members.filter(member => !member.botSiegeCastleId || member.playerSiegeCastle === siege.definition.id);
+        if (partyBattle(battles, session, group) !== siege) continue;
+        const members = group.members;
         const currentIds = members.map(idOf);
         const prior = previous?.groups.get(group.key);
         const ids = prior?.ids.length === currentIds.length && currentIds.every((id, index) => prior.ids[index] === id) ? prior.ids : currentIds;
@@ -194,6 +256,10 @@ function sync(siege, session) {
         context.attack.parties.push(ids);
         context.attack.memberIds.push(...ids);
         for (const member of members) {
+            if (member.playerSiegeCastle && member.playerSiegeCastle !== siege.definition.id) {
+                const last = require('./Runtime').battlefield(member.playerSiegeCastle);
+                if (last) release(last, member);
+            }
             if (isBot(member.actor) && previous?.sessions.get(member)?.run !== order?.run) {
                 stopAssignment(member);
                 const old = previous?.sessions.get(member);
@@ -220,10 +286,19 @@ function completed(siege, clanId, order) {
         !guard.isDead() && route.defenses?.some(zone => contains(guard.spawnOrigin, zone)));
 }
 
-function finishCompleted(siege, clanId, plan) {
-    const done = plan.active.filter(order => completed(siege, clanId, order));
-    if (!done.length) return;
-    siege.revise(next => { next.playerPlans[clanId].active = plan.active.filter(order => !done.includes(order)); });
+function retireOrders(plan, ids, unresolved) {
+    plan.active = plan.active.filter(order => {
+        if (!ids.has(order.id)) return true;
+        // A stopped or completed order must still rule out older orders at other
+        // castles if the returning party leader turns out to be at this one.
+        for (const key of order.groups) if (unresolved?.has(key)) (plan.pendingReleases ??= []).push(key);
+        return false;
+    });
+}
+
+function finishCompleted(siege, clanId, plan, unresolved) {
+    const done = new Set(plan.active.filter(order => completed(siege, clanId, order)).map(order => order.id));
+    if (done.size) siege.revise(next => retireOrders(next.playerPlans[clanId], done, unresolved));
 }
 
 function tick(siege) {
@@ -233,15 +308,14 @@ function tick(siege) {
     }
     const live = new Set();
     const clans = invoke('GameServer/Clan/ClanService');
-    for (const [id, side] of Object.entries(siege.state.registrations)) {
-        if (side !== 'attacker') continue;
-        const clanId = Number(id);
+    for (const clanId of siege.attackingClans()) {
         const leaderId = clans.findById(clanId)?.leaderId;
         const commander = leaderId && siege.world.registeredActorById(leaderId)?.session;
         if (!commander?.actor?.fetchIsOnline?.() || clanIdOf(commander.actor) !== clanId || !authorized(commander)) continue;
         live.add(clanId);
+        const unresolved = reconcileOrders(siege.runtime.attackingBattles(clanId), commander);
         const plan = siege.state.playerPlans?.[clanId];
-        if (plan?.leaderId === leaderId) finishCompleted(siege, clanId, plan);
+        if (plan?.leaderId === leaderId) finishCompleted(siege, clanId, plan, unresolved);
         sync(siege, commander);
     }
     for (const [clanId, context] of siege.playerSieges) if (!live.has(clanId)) removeContext(siege, clanId, context);
@@ -251,21 +325,26 @@ function stop(siege) {
     for (const [clanId, context] of siege.playerSieges) removeContext(siege, clanId, context);
 }
 
+function dropGroups(plan, keys) {
+    for (const order of plan.active) order.groups = order.groups.filter(key => !keys.includes(key));
+    plan.active = plan.active.filter(order => order.groups.length);
+    if (plan.pendingReleases) {
+        plan.pendingReleases = plan.pendingReleases.filter(key => !keys.includes(key));
+        if (!plan.pendingReleases.length) delete plan.pendingReleases;
+    }
+}
+
 function execute(siege, session, action, args) {
     const clanId = clanIdOf(session.actor);
-    if (!authorized(session) || !registered(siege, clanId)) return 'Register as an attacker with the castle messenger first.';
+    if (!authorized(session) || !siege.isAttacker(clanId)) return 'Register as an attacker with the castle messenger first.';
+    const battles = siege.runtime.attackingBattles(clanId);
+    if (!battles.includes(siege)) return 'Orders are available once the siege starts.';
+    const unresolved = reconcileOrders(battles, session);
     const current = siege.state.playerPlans?.[clanId];
-    if (!siege.active()) return 'Orders are available once the siege starts.';
-    const plan = { leaderId: idOf(session), sequence: 0, active: [] };
-    if (current?.leaderId === plan.leaderId) {
-        plan.sequence = current.sequence;
-        plan.active = structuredClone(current.active);
-    }
+    const leaderId = idOf(session);
+    const plan = current?.leaderId === leaderId ? structuredClone(current) : { leaderId, sequence: 0, active: [] };
     const groups = new Map(parties(session).map(group => [group.key, group]));
-    const dropGroups = keys => {
-        for (const order of plan.active) order.groups = order.groups.filter(key => !keys.includes(key));
-        plan.active = plan.active.filter(order => order.groups.length);
-    };
+    let assigned;
 
     if (action === 'now') {
         const [kind, target, scope, engineer, backup] = args;
@@ -284,7 +363,8 @@ function execute(siege, session, action, args) {
         const id = ++plan.sequence;
         const order = { id, run: id, kind, target, groups: [scope],
             ...(kind === 'golem' ? { engineer: Number(engineer), backup: Number(backup) || null } : {}) };
-        dropGroups(order.groups);
+        assigned = scope;
+        dropGroups(plan, order.groups);
         plan.active.push(order);
     } else {
         const [number, scope] = args;
@@ -292,18 +372,28 @@ function execute(siege, session, action, args) {
         if (action === 'reinforce') {
             if (!active || !groups.get(scope)?.members.some(member => isBot(member.actor))) return 'Select an active order and a party with bots.';
             if (active.groups.includes(scope)) return 'That party is already assigned.';
-            dropGroups([scope]);
+            assigned = scope;
+            dropGroups(plan, [scope]);
             active.groups.push(scope);
         } else if (action === 'release') {
             if (!groups.has(number)) return 'Select a party.';
-            dropGroups([number]);
+            dropGroups(plan, [number]);
         } else if (action === 'stop') {
             if (!active) return 'This order is no longer active.';
-            plan.active = plan.active.filter(entry => entry !== active);
+            retireOrders(plan, new Set([active.id]), unresolved);
         } else return 'Unknown siege order.';
     }
-    siege.revise(next => { (next.playerPlans ??= {})[clanId] = plan; });
-    sync(siege, session);
+    const updates = new Map();
+    for (const battle of battles) {
+        const old = battle.state.playerPlans?.[clanId];
+        if (battle !== siege && (!assigned || !old?.active.some(order => order.groups.includes(assigned)))) continue;
+        const next = structuredClone(battle.state);
+        if (battle === siege) (next.playerPlans ??= {})[clanId] = plan;
+        else dropGroups(next.playerPlans[clanId], [assigned]);
+        updates.set(battle, next);
+    }
+    saveOrders(siege.store, updates);
+    for (const battle of battles) sync(battle, session);
     return { now: 'Order issued.', reinforce: 'Reinforcements assigned.', release: 'Party back on field duty.', stop: 'Order stopped.' }[action];
 }
 
@@ -331,12 +421,13 @@ function memberAction(member, order, target, at) {
 
 function snapshot(siege, session) {
     const clanId = clanIdOf(session.actor);
+    if (siege.active() && authorized(session)) reconcileOrders(siege.runtime.attackingBattles(clanId), session);
     const saved = siege.state.playerPlans?.[clanId];
     const plan = saved?.leaderId === idOf(session) ? saved : null;
     const objectives = targets(siege, clanId);
     const at = Date.now();
     const groups = parties(session);
-    return { castle: siege.definition.name, active: siege.active(), registered: registered(siege, clanId),
+    return { castle: siege.definition.name, active: siege.active(), registered: siege.isAttacker(clanId),
         plan, ready: groups.some(group => group.members.some(member => isBot(member.actor))), parties: groups.map(group => {
             const order = plan?.active.find(entry => entry.groups.includes(group.key));
             const target = order && objectives.find(objective => objective.key === order.target)?.target;

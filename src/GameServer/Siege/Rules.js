@@ -1,12 +1,17 @@
 const gludio = require('../../../data/World/gludio_siege.json');
 const catalog = require('../../../data/World/c4_castle_sieges.json');
 const services = require('../../../data/World/c4_castle_services.json');
+const { isBotAccount } = require('../AfkTrade/BoardRules');
 const residenceFor = id => services.castles.find(entry => entry.id === id);
 const taxRegions = new Map(Object.entries(services.taxRegions)
     .flatMap(([castleId, cells]) => cells.map(cell => [cell, Number(castleId)])));
 
 function territoryCastleId({ locX, locY }) {
     return taxRegions.get(`${(locX >> 15) + 20}_${(locY >> 15) + 18}`);
+}
+
+function isSiegeBotMember(accountName, generatedCold) {
+    return isBotAccount(accountName) || Number(generatedCold) === 1;
 }
 
 const GLUDIO = { ...gludio, residence: residenceFor(gludio.id), artifacts: [gludio.artifact], town: 'gludio_town', gatekeeperIds: [7256],
@@ -104,13 +109,13 @@ function firstState(now, config) {
     return { startsAt, endsAt: startsAt + config.duration, owner: 0, registrations: {}, battle: null };
 }
 
-function nextStartAt(startsAt, now, interval) {
-    const skipped = Math.max(1, Math.floor((now - startsAt) / interval) + 1);
+function nextStartAt(startsAt, now, interval, applicationLead = 0) {
+    const skipped = Math.max(1, Math.floor((now + applicationLead - startsAt) / interval) + 1);
     return startsAt + skipped * interval;
 }
 
 function nextState(state, now, config) {
-    const startsAt = nextStartAt(state.startsAt, now, config.interval);
+    const startsAt = nextStartAt(state.startsAt, now, config.interval, config.applicationLead);
     return { startsAt, endsAt: startsAt + config.duration, owner: state.owner, registrations: {}, battle: null,
         ...(state.residence ? { residence: structuredClone(state.residence) } : {}) };
 }
@@ -123,5 +128,5 @@ module.exports = {
     GLUDIO, CASTLES, NPC_TEMPLATES, MANAGED_NPCS, guardSkills: catalog.guardSkills,
     MIN_CLAN_LEVEL, SEAL, HEADQUARTERS, SIEGE_SUMMONS, SIEGE_WEAPON_SKILLS,
     settings, position, contains, distance, side, rivalHeadquarters, freshBattle, firstState, nextStartAt, nextState, exitRestart,
-    territoryCastleId
+    territoryCastleId, isSiegeBotMember
 };

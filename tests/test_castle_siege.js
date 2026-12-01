@@ -43,7 +43,7 @@ function object(type, key) {
     return World.npc.spawns.find(npc => npc.siegeType === type && (key === undefined || npc.siegeKey === key));
 }
 
-function verifyPlayerOrders(store, clans) {
+async function verifyPlayerOrders(store, clans) {
     const panel = invoke('GameServer/World/Generics/NpcBypasses/SiegeTactics');
     const party = invoke('GameServer/Bot/AI/PartyCompanionService');
     const manager = invoke('GameServer/Bot/BotManager');
@@ -567,6 +567,99 @@ function verifyPlayerOrders(store, clans) {
             main.actor.moveTo = mainMove;
             invoke(path.actor).teleportTo = teleport;
             siege.updateBarriers();
+        }
+        const goddardSiege = Siege.battlefield(7);
+        goddardSiege.revise(next => {
+            next.startsAt = start;
+            next.endsAt = start + 120000;
+            next.owner = 0;
+            next.battle = null;
+            next.registrations = { 41: 'attacker' };
+        });
+        goddardSiege.tick();
+        p2.actor.setLocXYZH(goddardSiege.definition.artifacts[0].position);
+        Siege.tick();
+        assert.equal(p2.playerSiegeCastle, 7, 'a party on a second battlefield enters field duty there');
+        const issue = (battle, group) => commands.execute(battle, leader, 'now', ['hold', 'artifact-' + battle.definition.artifacts[0].npcId, group]);
+        assert.equal(issue(siege, 'p2'), 'Order issued.');
+        await store.execute(["CREATE TEMP TRIGGER fail_order BEFORE UPDATE ON castle_sieges WHEN NEW.castleId = 7 BEGIN SELECT RAISE(ABORT,'order transfer rollback'); END"]);
+        try {
+            assert.throws(() => issue(goddardSiege, 'p2'), /order transfer rollback/);
+            assert(read().active.some(order => order.groups.includes('p2')));
+            assert.equal(p2.playerSiegeCastle, 1);
+        } finally { await store.execute(['DROP TRIGGER fail_order']); }
+        assert.equal(issue(goddardSiege, 'p2'), 'Order issued.');
+        assert.equal(p2.playerSiegeCastle, 7);
+        assert(!read().active.some(order => order.groups.includes('p2')), 'old castle releases the transferred party');
+        assert.equal(p3.playerSiegeCastle, 1, 'other parties keep their orders at Gludio');
+        Siege.tick();
+        assert.equal(p2.playerSiegeCastle, 7);
+        const savedOrder = goddardSiege.state.playerPlans[41].active[0].run;
+        // Older saves could put the same party into an active order in both castles.
+        const addLegacyClaim = battle => battle.revise(next => {
+            next.playerPlans[41].active.find(order => order.groups.includes('p3')).groups.push('p2');
+        });
+        addLegacyClaim(siege);
+        Siege.stop(World);
+        const savedParty = leader.commandParties.get(2);
+        leader.commandParties.delete(2);
+        leader.actor.setLocXYZH(GLUDIO.artifacts[0].position);
+        Siege.start(World, store, config, () => now);
+        const lost = Siege.battlefield(1);
+        const restored = Siege.battlefield(7);
+        const hasP2Order = battle => store.loadCastleSiege(battle.definition.id).playerPlans[41].active
+            .some(order => order.groups.includes('p2'));
+        commands.snapshot(lost, leader);
+        Siege.tick();
+        assert(hasP2Order(lost) && hasP2Order(restored), 'both saved claims survive until the additional party returns');
+        assert(!restored.playerSieges.get(41).sessions.has(p2));
+        leader.commandParties.set(2, savedParty);
+        Siege.tick();
+        assert.equal(p2.playerSiegeCastle, 7);
+        assert.equal(restored.playerSieges.get(41).sessions.get(p2).run, savedOrder);
+        assert.deepEqual(read().active.find(order => order.groups.includes('p3')).groups, ['p3'],
+            'the losing castle persists only the groups it still commands');
+        assert.equal(commands.execute(restored, leader, 'release', ['p2']), 'Party back on field duty.');
+        Siege.tick();
+        assert.equal(restored.playerSieges.get(41).sessions.get(p2).run, undefined);
+        assert(!commands.snapshot(lost, leader).plan.active.some(order => order.groups.includes('p2')));
+        assert.equal(issue(restored, 'p2'), 'Order issued.');
+        addLegacyClaim(lost);
+        const stopId = restored.state.playerPlans[41].active.find(order => order.groups.includes('p2')).id;
+        assert.equal(commands.execute(restored, leader, 'stop', [String(stopId)]), 'Order stopped.');
+        assert(!read().active.some(order => order.groups.includes('p2')), 'a stop before the first tick also discards the duplicate');
+        for (const finished of [lost, restored]) {
+            assert.equal(issue(lost, 'p3'), 'Order issued.');
+            assert.equal(issue(restored, 'p2'), 'Order issued.');
+            addLegacyClaim(lost);
+            leader.commandParties.delete(2);
+            const order = finished.state.playerPlans[41].active.find(entry => entry.groups.includes('p2'));
+            if (finished === lost) {
+                assert.equal(commands.execute(lost, leader, 'stop', [String(order.id)]), 'Order stopped.');
+            } else {
+                finished.revise(next => { next.playerPlans[41].active.find(entry => entry.id === order.id).target = 'camp'; });
+                Siege.tick(); // Goddard has no headquarters left to defend.
+            }
+            assert(!hasP2Order(finished));
+            assert(hasP2Order(finished === lost ? restored : lost));
+            leader.commandParties.set(2, savedParty);
+            Siege.tick();
+            assert(!hasP2Order(lost));
+            assert.equal(hasP2Order(restored), finished !== restored,
+                'only the outcome at the actual party leader’s castle determines whether its order survives');
+            assert.equal(p2.playerSiegeCastle, 7);
+        }
+        for (const originalDefender of [false, true]) {
+            lost.revise(next => {
+                next.owner = 2;
+                next.battle.captured = true;
+                next.battle.originalOwner = originalDefender ? 43 : 41;
+                next.battle.formerOwners = [next.battle.originalOwner];
+                next.registrations = originalDefender ? { 41: 'defender' } : {};
+            });
+            assert.equal(issue(lost, 'p3'), 'Order issued.');
+            Siege.tick();
+            assert(lost.playerSieges.get(41).sessions.get(p3).run, 'the counterattack retains its order on the next tick');
         }
         leader.characterLeaving = true;
         Siege.tick();
@@ -2926,6 +3019,11 @@ async function main() {
     const member = player(2000002, 1, GLUDIO.herald.position);
     const rival = player(2000003, 2, GLUDIO.herald.position);
     const outsider = player(2000004, 0, GLUDIO.herald.position);
+    const rules = require('../src/GameServer/Siege/Rules');
+    const daily = rules.settings({ intervalDays: 1, durationMinutes: 120, registrationLeadMinutes: 1440 });
+    const first = rules.firstState(START, daily);
+    const after = rules.nextState(first, first.endsAt, daily);
+    assert(after.startsAt - daily.applicationLead > first.endsAt, 'legacy daily schedules reopen registration');
     const bot = player(2000005, 1, GLUDIO.herald.position, 'bot_siege_test');
     const straggler = player(2000006, 1, GLUDIO.artifact.position);
     const clans = new Map([
@@ -3236,7 +3334,7 @@ async function main() {
         await verifyBotAttack(store, clans);
         await verifyRivals(store, clans);
         verifyBotProfiles();
-        verifyPlayerOrders(store, clans);
+        await verifyPlayerOrders(store, clans);
         console.log('Gludio siege lifecycle, native casts, geometry and persistence checks passed');
         console.log('All other C4 castles: independent registration, geometry, guards, capture and restart checks passed');
     } finally {

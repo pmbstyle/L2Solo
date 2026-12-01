@@ -51,7 +51,7 @@ async function verifySieges(origin) {
         assert(Number.isFinite(data.serverTime));
         assert.deepStrictEqual(data.castles.map(castle => castle.id), [2, 1, 3, 4, 5, 6, 7]);
         assert.deepStrictEqual(data.castles[0], {
-            id: 2, name: 'Dion', startsAt: now - 30000, endsAt: now + 30000, nextSiegeAt: now + 60000,
+            id: 2, name: 'Dion', startsAt: now - 30000, endsAt: now + 30000, nextSiegeAt: now + 105000,
             active: true, registrationOpen: false,
             owner: { id: 10, name: 'Keepers' }, taxRate: 12, treasury: 6400, taxIncome24h: 1280, registrations: [
                 { id: 11, name: 'Vanguard', side: 'attacker' }, { id: 12, name: 'Allies', side: 'defender' },
