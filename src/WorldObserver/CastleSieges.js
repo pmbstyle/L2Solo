@@ -25,6 +25,7 @@ function roster(siege, active, clan) {
 
 function snapshot() {
     const serverTime = Date.now();
+    const income = new Map(Runtime.taxIncome24h(serverTime).map(row => [row.castleId, row.amount]));
     const clans = invoke('GameServer/Clan/ClanService');
     const clan = id => ({ id, name: clans.findById(id)?.name || null });
     const castles = [];
@@ -38,6 +39,8 @@ function snapshot() {
             id, name, startsAt, endsAt, nextSiegeAt, active, registrationOpen,
             owner: owner ? clan(owner) : null,
             taxRate: owner ? residence?.tax ?? 0 : 0,
+            treasury: owner ? residence?.treasury ?? 0 : 0,
+            taxIncome24h: income.get(id) || 0,
             registrations: roster(siege, active, clan)
         });
     }

@@ -458,6 +458,7 @@ class CastleSiege {
         }
         require('./CastleServices').tick(this, now);
         require('./CastleManor').tick(this, now);
+        require('./CastleFinance').review(this, now);
     }
 
     syncDoors(session, actor, force = false) {
@@ -620,6 +621,7 @@ class CastleSiege {
         if (next.residence) {
             delete next.residence.functions;
             delete next.residence.mercenaries;
+            delete next.residence.botFinance;
         }
         if (previousOwner && !battle.formerOwners.includes(previousOwner)) battle.formerOwners.push(previousOwner);
         battle.captured = true;

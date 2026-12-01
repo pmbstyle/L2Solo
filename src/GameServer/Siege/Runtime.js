@@ -130,6 +130,10 @@ function status(castleId = GLUDIO.id) {
     return sieges.get(castleId)?.status();
 }
 
+function taxIncome24h(now) {
+    return sieges.get(GLUDIO.id)?.store.castleTaxIncome24h?.(now) || [];
+}
+
 function apply(actor, action, targetId = 0, castleId = GLUDIO.id) {
     return sieges.get(castleId)?.apply(actor, action, targetId) ?? 'Castle sieges are unavailable.';
 }
@@ -376,7 +380,7 @@ function trackSummon(summon, session) {
     siege.summons.add(summon);
 }
 
-module.exports = { start, stop, tick, reconcileBotSupplies, isBotSupplyOrderCurrent, status, apply, active, participant, castleFor, castleDestination, restartOptions,
+module.exports = { start, stop, tick, reconcileBotSupplies, isBotSupplyOrderCurrent, status, taxIncome24h, apply, active, participant, castleFor, castleDestination, restartOptions,
     syncDoors, syncRelation, relation, enemies, recordFieldDefeat, canGuardAttack, guardHealTarget, canHarm, blocksSkill, hitStructure,
     pvpContext, allowsPvpImpact, entryDestination, admitMovement, guardDied, castFailure, buildHeadquarters, capture,
     changeGates, townTeleportBlocked, siegeTeleportBlocked, trackSummon, admitsBot, enabled: () => sieges.size > 0,

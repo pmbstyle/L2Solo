@@ -1039,7 +1039,7 @@ async function verifyBotAttack(store, clans) {
     const Effects = invoke('GameServer/Skills/C4SkillEffects');
     const writes = invoke('GameServer/Persistence/CharacterWriteQueue');
     await verifySiegePurchase(Director, supplyList);
-    const account = 'bot_siege_captain';
+    const account = 'bot_pop_siege_captain';
     await Database.createAccount(account, 'fixture');
     const { insertId: captainId } = await Database.createCharacter(account, {
         name: 'SiegeCaptain', race: 4, classId: 57, maxHp: 2000, maxMp: 2000, sex: 0, face: 0, hair: 0, hairColor: 0,
@@ -1088,6 +1088,7 @@ async function verifyBotAttack(store, clans) {
         });
         clan.members = roster.map(member => ({ id: member.characterId }));
         await Database.execute(['INSERT INTO clans(id, name, leaderId, level) VALUES (3, ?, ?, 4)', [clan.name, captainId]]);
+        await Database.execute(['UPDATE characters SET clanId = 3 WHERE id = ?', [captainId]]);
         await Database.execute(["INSERT INTO clan_simulation_clans(clanId,mode,createdAt,updatedAt) VALUES (3,'autonomous',0,0)"]);
         await verifySiegeActivation(Director, roster[0], clan, siege);
         const rangedRoster = [9, 9, 9, 12, 12, 12, 12, 17, 43].map((classId, index) => ({
@@ -1833,6 +1834,8 @@ async function verifyBotAttack(store, clans) {
         assert.equal(Siege.castleFor(clan.id), 1);
         assert.equal(Siege.active(), false);
         assert.equal(siege.state.botGarrison.clanId, clan.id);
+        siege.tick();
+        assert.equal(store.loadCastleSiege(GLUDIO.id).residence.tax, 15, 'the bot owner sets the tax after winning the siege');
         assert.equal(overwhelmed(25, 20, { hp: 0 }), false);
         assert.equal(overwhelmed(25, 21, { hp: 0 }), true);
         assert.equal(overwhelmed(25, 25, { hp: 1 }), false);
@@ -2798,6 +2801,7 @@ async function verifyCastleResidence(leader, member, rival, phase) {
         leader.activeNpcShop = shop;
         await economy.purchaseTaxedShop(leader, shop, [{ selfId: 1835, amount: 2 }, { selfId: 1, amount: 2 }]);
         assert.equal(Siege.status().residence.treasury, 40021, 'tax is rounded once on the 212 Adena basket');
+        assert.equal(Siege.taxIncome24h(now).find(row => row.castleId === castle.definition.id).amount, 21);
         assert.equal(actor.backpack.fetchTotalAdena(), 460000 - 233);
         assert.equal(actor.backpack.fetchItemFromSelfId(1835).fetchAmount(), 2);
         assert.deepEqual(actor.backpack.fetchItems().filter(item => item.fetchSelfId() === 1).map(item => item.fetchAmount()), [1, 1]);

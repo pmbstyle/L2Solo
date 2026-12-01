@@ -43,6 +43,7 @@ async function verifySieges(origin) {
         return [castle.id, siege];
     }));
     const lookupSiege = mock.method(SiegeRuntime, 'battlefield', id => sieges.get(id));
+    const taxIncome = mock.method(SiegeRuntime, 'taxIncome24h', () => [{ castleId: 2, amount: 1280 }]);
     const lookupClan = mock.method(ClanService, 'findById', id => clans.has(id) ? { id, name: clans.get(id) } : null);
     try {
         const data = await read();
@@ -52,13 +53,15 @@ async function verifySieges(origin) {
         assert.deepStrictEqual(data.castles[0], {
             id: 2, name: 'Dion', startsAt: now - 30000, endsAt: now + 30000, nextSiegeAt: now + 60000,
             active: true, registrationOpen: false,
-            owner: { id: 10, name: 'Keepers' }, taxRate: 12, registrations: [
+            owner: { id: 10, name: 'Keepers' }, taxRate: 12, treasury: 6400, taxIncome24h: 1280, registrations: [
                 { id: 11, name: 'Vanguard', side: 'attacker' }, { id: 12, name: 'Allies', side: 'defender' },
                 { id: 13, name: 'Applicants', side: 'pending' }, { id: 10, name: 'Keepers', side: 'defender' }
             ]
         });
         assert.strictEqual(data.castles[1].owner, null);
         assert.strictEqual(data.castles[1].taxRate, 0);
+        assert.strictEqual(data.castles[1].treasury, 0);
+        assert.strictEqual(data.castles[1].taxIncome24h, 0);
         assert.strictEqual(data.castles[1].registrationOpen, true);
         assert.strictEqual(data.castles[1].nextSiegeAt, data.castles[1].startsAt);
         assert.deepStrictEqual(data.castles[1].registrations, []);
@@ -76,6 +79,7 @@ async function verifySieges(origin) {
     } finally {
         lookupClan.mock.restore();
         lookupSiege.mock.restore();
+        taxIncome.mock.restore();
     }
 }
 
@@ -119,6 +123,8 @@ async function verifySiegePage(origin, data) {
     assert.match(list.innerHTML, new RegExp(`Siege ends in[\\s\\S]*data-siege-deadline="${active.endsAt}"`));
     assert.match(list.innerHTML, new RegExp(`Next siege in[\\s\\S]*data-siege-deadline="${active.nextSiegeAt}"`));
     assert.match(list.innerHTML, /Unapproved defender requests<\/h3><ul><li><a [^>]+>Applicants<\/a>/);
+    assert.match(list.innerHTML, /Treasury<\/dt><dd>6,400 Adena/);
+    assert.match(list.innerHTML, /Tax income \(24h\)<\/dt><dd>1,280 Adena/);
 }
 
 (async () => {

@@ -2159,7 +2159,9 @@ function applySchemaMigrations() {
                 updatedAt INTEGER NOT NULL
             );
         `)],
-        ['gludio-castle-siege', () => require('./GameServer/Siege/Repository').install(connection)]
+        ['gludio-castle-siege', () => require('./GameServer/Siege/Repository').install(connection)],
+        ['castle-tax-income', () => require('./GameServer/Siege/Repository').installTaxIncome(connection)],
+        ['castle-autonomous-finances', () => require('./GameServer/Siege/Repository').migrateAutonomousFinances(connection, generatedBotRow, now())]
     ];
     const migrate = (apply, record) => {
         connection.exec('BEGIN IMMEDIATE');
@@ -8704,7 +8706,9 @@ const Database = {
             funding: { ...line.funding }, fundingParts: line.fundingParts?.map(part => ({ ...part, funding: { ...part.funding } })),
             errands: (line.errands || []).map(entry => ({ ...entry,
                 errand: JSON.parse(JSON.stringify(entry.errand)) })) })) : [];
-        return withCharacterFlush(characterId, () => inTransaction(() => {
+        const operation = 'bot:npc-purchase';
+        let publishCastleIncome;
+        const purchase = () => {
             const step = economyStepUnsafe(characterId, economyCommand, EconomyCommit.KINDS.npcBuy);
             if (step?.replay) return { ...step.replay, ok: step.replay.success };
             if (!captured.length || captured.length > 12) throw Error('invalid npc basket');
@@ -8871,9 +8875,16 @@ const Database = {
             const receipt = { units, spent: total, nativeId: Number(seller?.sourceId || lines[0].selfId) };
             const row = step ? completeEconomyStepUnsafe(characterId, step, receipt, [...changed], null, null, patch)
                 : syncEconomySnapshotUnsafe(characterId, coldState, [...changed]);
+            if (seller && total && step) publishCastleIncome =
+                require('./GameServer/Siege/CastleFinance').creditBotPurchase(Database, seller, total, now());
             return { ok: true, committed: true, ...receipt, amount: units, lines,
                 ...(row ? { coldLifeRow: row, economyCommit: jsonObject(row.statsJson).economyCommit } : {}) };
-        }, 'bot:npc-purchase'));
+        };
+        return withCharacterFlush(characterId, () => enqueue(() => {
+            const result = performTransaction(purchase, operation);
+            publishCastleIncome?.();
+            return result;
+        }, { operation }));
     },
 
     // A crafter pays the store the cost of consigned units it no longer holds
@@ -12333,7 +12344,7 @@ const Database = {
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
 Object.assign(Database, require('./GameServer/Siege/Repository').create({
-    one, all, write, enqueue, performTransaction, withCharacterFlush
+    one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow
 }));
 const Recommendations = require('./DatabaseRecommendations').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, now });
 for (const name of ['refreshRecommendations', 'giveRecommendation', 'fetchRecommendationEvents', 'recommendationHead', 'pruneRecommendations']) {

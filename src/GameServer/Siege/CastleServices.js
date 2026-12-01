@@ -6,10 +6,10 @@ const NpcIndex = require('../World/NpcObjectIndex');
 const MercTickets = require('../Items/C4MercTickets');
 const GroundItems = require('../World/GroundItems');
 const GroundItemVisibility = require('../World/GroundItemVisibility');
+const { MAX_ADENA, taxQuote, distributeTax } = require('./CastleFinance');
 
 const CROWN = 6841;
 const DAY = 86400000;
-const MAX_ADENA = 2147483647;
 const functions = {
     hp: { 80: 1000, 120: 1500, 180: 2250, 240: 3270, 300: 5166 },
     mp: { 5: 2000, 15: 6500, 30: 13750, 40: 20000 },
@@ -168,6 +168,7 @@ function exchange(session, siege, validate, build) {
         return {
             take: plan.take || [], give, state: plan.save ? state : null, capacity: InventoryLimits.forActor(actor),
             otherCastles: (plan.otherCastles || []).map(([castle, state]) => [castle.definition.id, state]),
+            taxIncome: plan.taxIncome || [], taxAt: siege.clock(),
             usable(row) {
                 const item = backpack.fetchItemRaw(row.id);
                 return item && item.fetchSelfId() === row.selfId && !item.fetchEquipped() && !item.fetchPetLocked?.();
@@ -200,10 +201,6 @@ function treasury(data, adjustment) {
     data.treasury = balance;
 }
 
-function taxQuote(siege, price) {
-    return Math.floor(price * (siege.state.residence?.tax || 0) / 100);
-}
-
 function shopTaxes(session, entries = []) {
     const npc = NpcIndex.find(invoke('GameServer/World/World'), session.activeNpcTalk?.objectId);
     if (!npc) return null;
@@ -232,21 +229,10 @@ function purchaseTaxedShop(session, context, lines) {
             counts.set(selfId, bounded((counts.get(selfId) || 0) + count, 5000));
             subtotal = bounded(subtotal + quote.basePrices.get(selfId) * count);
         }
-        let tax = taxQuote(quote.siege, subtotal);
+        const tax = taxQuote(quote.siege, subtotal);
         const charge = bounded(subtotal + tax);
-        const otherCastles = [];
-        const aden = require('./Runtime').battlefield(5);
-        if (aden && aden !== quote.siege) {
-            const tribute = taxQuote(aden, tax);
-            tax -= tribute;
-            if (tribute && aden.state.owner) {
-                const next = structuredClone(aden.state);
-                next.residence.treasury = Math.min(MAX_ADENA, (next.residence.treasury || 0) + tribute);
-                otherCastles.push([aden, next]);
-            }
-        }
-        residence.treasury = Math.min(MAX_ADENA, (residence.treasury || 0) + tax);
-        return { take: charge ? [[57, charge]] : [], give: [...counts], save: true, otherCastles };
+        const { income, otherCastles } = distributeTax(quote.siege, residence, tax);
+        return { take: charge ? [[57, charge]] : [], give: [...counts], save: true, otherCastles, taxIncome: income };
     });
 }
 

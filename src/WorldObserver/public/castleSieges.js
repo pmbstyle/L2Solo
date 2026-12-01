@@ -4,6 +4,7 @@
     const dateFormat = new Intl.DateTimeFormat('en', {
         month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
     });
+    const adenaFormat = new Intl.NumberFormat('en');
     const sides = [
         ['attacker', 'Attackers', 'Registered attackers'],
         ['defender', 'Defenders', 'Approved defenders'],
@@ -56,6 +57,8 @@
             <dl class="castle-siege-facts">
                 <div><dt>Castle owner</dt><dd>${castle.owner ? clanLink(castle.owner) : 'NPC garrison'}</dd></div>
                 <div><dt>Tax rate</dt><dd>${Number(castle.taxRate)}%</dd></div>
+                <div><dt>Treasury</dt><dd>${adenaFormat.format(castle.treasury)} Adena</dd></div>
+                <div><dt>Tax income (24h)</dt><dd>${adenaFormat.format(castle.taxIncome24h)} Adena</dd></div>
             </dl>
             ${registrations(castle.registrations, castle.active)}
         </article>`;
