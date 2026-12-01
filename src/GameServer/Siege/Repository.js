@@ -1,3 +1,14 @@
+const { MAX_ADENA, STARTING_TAX, SETTLEMENT_MS } = require('./CastleFinance');
+const MINUTE = 60000;
+const DAY_MINUTES = 24 * 60;
+const AUTONOMOUS_LORD = `
+    SELECT c.leaderId, leader.username, life.accountName, life.statsJson FROM clans c
+    JOIN clan_simulation_clans s ON s.clanId = c.id
+    JOIN characters leader ON leader.id = c.leaderId AND leader.clanId = c.id
+    LEFT JOIN bot_life_state life ON life.characterId = leader.id
+    WHERE s.mode = 'autonomous' AND c.id = ?
+`;
+
 function install(connection) {
     connection.exec(`
         CREATE TABLE IF NOT EXISTS castle_sieges (
@@ -7,18 +18,139 @@ function install(connection) {
     `);
 }
 
-function create({ one, all, write, enqueue, performTransaction, withCharacterFlush }) {
+function installTaxIncome(connection) {
+    connection.exec(
+        'CREATE TABLE IF NOT EXISTS castle_tax_income (' +
+        'minute INTEGER NOT NULL, castleId INTEGER NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (minute, castleId)' +
+        ') WITHOUT ROWID'
+    );
+}
+
+function migrateAutonomousFinances(connection, generatedBotRow, now) {
+    const findLord = connection.prepare(AUTONOMOUS_LORD);
+    const save = connection.prepare('UPDATE castle_sieges SET state = ? WHERE castleId = ?');
+    for (const row of connection.prepare('SELECT castleId, state FROM castle_sieges').all()) {
+        const state = JSON.parse(row.state);
+        if (!state?.owner) continue;
+        const lord = findLord.get(state.owner);
+        if (!lord || !generatedBotRow(lord)) continue;
+
+        const residence = state.residence ??= {};
+        if (residence.botFinance?.owner === state.owner) {
+            if (residence.tax !== 5) continue;
+            residence.tax = STARTING_TAX;
+        } else {
+            // The siege still owns the transition to the new owner's rate.
+            if (state.battle?.captured) continue;
+            residence.tax ??= STARTING_TAX;
+            residence.botFinance = { owner: state.owner, settleAt: now + SETTLEMENT_MS };
+        }
+        save.run(JSON.stringify(state), row.castleId);
+    }
+}
+
+function create({ one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow }) {
+    let pruneTaxAt = 0;
+
+    function loadCastleSiege(castleId) {
+        const row = one('SELECT state FROM castle_sieges WHERE castleId = ?', [castleId]);
+        return row ? JSON.parse(row.state) : null;
+    }
+
     function saveCastleSiege(castleId, state) {
         write(`INSERT INTO castle_sieges (castleId, state) VALUES (?, ?)
             ON CONFLICT(castleId) DO UPDATE SET state = excluded.state`, [castleId, JSON.stringify(state)]);
     }
 
+    function recordCastleTax(castleId, amount, now) {
+        const minute = Math.floor(now / MINUTE);
+        write(
+            'INSERT INTO castle_tax_income (minute, castleId, amount) VALUES (?, ?, ?) ' +
+            'ON CONFLICT (minute, castleId) DO UPDATE SET amount = amount + excluded.amount',
+            [minute, castleId, amount]
+        );
+        if (minute < pruneTaxAt) return;
+        write('DELETE FROM castle_tax_income WHERE minute <= ?', [minute - DAY_MINUTES]);
+        pruneTaxAt = minute + 60;
+    }
+
+    function autonomousLord(clanId) {
+        const lord = one(AUTONOMOUS_LORD, [clanId]);
+        return lord && generatedBotRow(lord) ? lord : null;
+    }
+
+    function transferSurplus(castleId, clanId, leaderId, treasury, reserve, now) {
+        if (treasury <= reserve) return 0;
+        const adena = one('SELECT id, amount FROM clan_warehouse_items WHERE clanId = ? AND selfId = 57 AND enchant = 0', [clanId]);
+        const transferred = Math.min(treasury - reserve, MAX_ADENA - (adena?.amount ?? 0));
+        if (transferred <= 0) return 0;
+
+        if (adena) {
+            write('UPDATE clan_warehouse_items SET amount = amount + ?, updatedAt = ? WHERE id = ?', [
+                transferred, now, adena.id
+            ]);
+        } else {
+            write('INSERT INTO clan_warehouse_items (clanId, selfId, name, kind, amount, enchant, createdAt, updatedAt) ' +
+                "VALUES (?, 57, 'Adena', 'Other.Currency', ?, 0, ?, ?)", [clanId, transferred, now, now]);
+        }
+        const latest = one(
+            'SELECT MAX(warehouseRevision) AS revision FROM clan_warehouse_ledger WHERE clanId = ?', [clanId]
+        );
+        const simulation = one(
+            "SELECT json_extract(stateJson, '$.warehouseRevision') AS revision FROM clan_simulation_clans WHERE clanId = ?", [clanId]
+        );
+        const revision = Math.max(Number(latest?.revision) || 0, Number(simulation?.revision) || 0) + 1;
+        write(
+            "UPDATE clan_simulation_clans SET stateJson = json_set(stateJson, '$.warehouseRevision', ?, '$.updatedAt', ?), " +
+            'updatedAt = ? WHERE clanId = ?', [revision, now, now, clanId]
+        );
+        write(
+            'INSERT INTO clan_warehouse_ledger (clanId, characterId, selfId, amount, operation, resolveKey, warehouseRevision, createdAt) ' +
+            "VALUES (?, ?, 57, ?, 'castle_tax', ?, ?, ?)",
+            [clanId, leaderId, transferred, 'castle:' + castleId + ':' + revision, revision, now]
+        );
+        return transferred;
+    }
+
     return {
-        loadCastleSiege(castleId) {
-            const row = one('SELECT state FROM castle_sieges WHERE castleId = ?', [castleId]);
-            return row ? JSON.parse(row.state) : null;
-        },
+        loadCastleSiege,
         saveCastleSiege,
+        recordCastleTax,
+        castleTaxIncome24h(now) {
+            const minute = Math.floor(now / MINUTE);
+            return all(
+                'SELECT castleId, SUM(amount) AS amount FROM castle_tax_income WHERE minute > ? AND minute <= ? GROUP BY castleId',
+                [minute - DAY_MINUTES, minute]
+            );
+        },
+        settleCastleFinances(castleId, owner, now, { startingTax, reserve, period }) {
+            const state = loadCastleSiege(castleId);
+            if (state?.owner !== owner || state.battle) return null;
+            const { residence } = state;
+            const finance = residence?.botFinance;
+            if (finance?.owner === owner && now < finance.settleAt) return null;
+            const lord = autonomousLord(owner);
+            if (!lord && !finance) return null;
+
+            return performTransaction(() => {
+                const next = { ...state, residence: { ...residence } };
+                let transferred = 0;
+                if (!lord) {
+                    delete next.residence.botFinance;
+                } else {
+                    if (finance?.owner === owner) {
+                        const treasury = residence.treasury || 0;
+                        transferred = transferSurplus(castleId, owner, lord.leaderId, treasury, reserve, now);
+                        if (transferred) next.residence.treasury = treasury - transferred;
+                    } else {
+                        next.residence.tax = startingTax;
+                    }
+                    next.residence.botFinance = { owner, settleAt: now + period };
+                }
+                saveCastleSiege(castleId, next);
+                return { state: next, transferred };
+            }, 'castle:finance-settlement');
+        },
         transferCastleOwnership(castleId, state, formerOwner, circletId) {
             performTransaction(() => {
                 saveCastleSiege(castleId, state);
@@ -29,8 +161,12 @@ function create({ one, all, write, enqueue, performTransaction, withCharacterFlu
         renewCastleFunctions(castleId, state, now, update) {
             performTransaction(() => {
                 const rows = all('SELECT id, amount, reservedAmount FROM clan_warehouse_items WHERE clanId = ? AND selfId = 57 ORDER BY id', [state.owner]);
+                const useTreasury = state.owner && autonomousLord(state.owner);
                 update(amount => {
+                    const treasuryShare = useTreasury ? Math.min(amount, state.residence.treasury || 0) : 0;
+                    amount -= treasuryShare;
                     if (!state.owner || rows.reduce((sum, row) => sum + row.amount - row.reservedAmount, 0) < amount) return false;
+                    if (treasuryShare) state.residence.treasury -= treasuryShare;
                     for (const row of rows) {
                         const debit = Math.min(amount, row.amount - row.reservedAmount);
                         if (!debit) continue;
@@ -96,6 +232,7 @@ function create({ one, all, write, enqueue, performTransaction, withCharacterFlu
                     }
                     if (plan.state) saveCastleSiege(castleId, plan.state);
                     for (const [id, state] of plan.otherCastles) saveCastleSiege(id, state);
+                    for (const [id, amount] of plan.taxIncome) recordCastleTax(id, amount, plan.taxAt);
                     return { changed, inserted };
                 }, operation);
                 plan.publish(result);
@@ -124,4 +261,4 @@ function create({ one, all, write, enqueue, performTransaction, withCharacterFlu
     };
 }
 
-module.exports = { install, create };
+module.exports = { install, installTaxIncome, migrateAutonomousFinances, create };
