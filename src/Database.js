@@ -2166,7 +2166,11 @@ function applySchemaMigrations() {
         `)],
         ['gludio-castle-siege', () => require('./GameServer/Siege/Repository').install(connection)],
         ['castle-tax-income', () => require('./GameServer/Siege/Repository').installTaxIncome(connection)],
-        ['castle-autonomous-finances', () => require('./GameServer/Siege/Repository').migrateAutonomousFinances(connection, generatedBotRow, now())]
+        ['castle-autonomous-finances', () => require('./GameServer/Siege/Repository').migrateAutonomousFinances(connection, generatedBotRow, now())],
+        ['player-autopilot-goals', () => connection.exec(`CREATE TABLE IF NOT EXISTS player_autopilot (
+            characterId INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+            goal TEXT NOT NULL, result TEXT NOT NULL, collected INTEGER NOT NULL DEFAULT 0
+        )`)]
     ];
     const migrate = (apply, record) => {
         connection.exec('BEGIN IMMEDIATE');

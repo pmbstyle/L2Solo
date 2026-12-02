@@ -535,6 +535,13 @@ function endCompanionErrand(session, bot) {
 module.exports = {
     endCompanionErrand, workshopTarget, stockWorkshopTarget, craftAtWorkshop, arrive,
     tick(session, bot, Generics, BotAI) {
+        // Player property uses the player store transactions, not a population wallet.
+        if (session.playerAutopilot) {
+            if (session.townEscape) return;
+            session.plan = 'hunting';
+            session.pendingTownTrip = null;
+            return;
+        }
         const errandKind = session.companionShopping?.kind;
         if (!InventoryCleanup.canContinue(session, bot, errandKind, session.shoppingTarget)) {
             endCompanionErrand(session, bot);

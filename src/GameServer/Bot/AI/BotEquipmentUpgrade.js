@@ -332,6 +332,7 @@ function findBestUpgrades(session) {
 }
 
 function canApplyNow(session, options = {}) {
+    if (session?.playerAutopilot && (!session.autopilotPermissions?.changeEquipment || session.characterLeaving)) return false;
     if (!options.force && !isBotSession(session)) return false;
     const actor = session?.actor;
     if (!actor?.backpack || actor.isDead?.()) return false;
@@ -376,7 +377,8 @@ function refreshAfterEquipment(session, upgrades) {
     // A weapon upgrade can change both the grade and the compatible shot kind.
     // Restock and re-enable after equipping; bots cannot send a client hotbar
     // toggle themselves.
-    invoke('GameServer/Clan/ClanConsumableSupply').afterWeaponChange(actor, upgrades.map(({ slot }) => slot), 'BotGear');
+    if (session.playerAutopilot) invoke('GameServer/Inventory/ShotStock').enableAutoShot(actor);
+    else invoke('GameServer/Clan/ClanConsumableSupply').afterWeaponChange(actor, upgrades.map(({ slot }) => slot), 'BotGear');
 
     if (session.dataSendToOthers) {
         session.dataSendToOthers(ServerResponse.charInfo(actor), actor);

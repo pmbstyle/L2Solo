@@ -26,6 +26,7 @@ const MAIN_TYPES = new Set([
     'command_ack',
     'command_request',
     'party_goal_request',
+    'autopilot_plan_request',
     'fence',
     'fence_ack',
     'pause',
@@ -45,6 +46,7 @@ const WORKER_TYPES = new Set([
     'command_request',
     'command_ack',
     'party_goal_result',
+    'autopilot_plan_result',
     'heartbeat',
     'fence_ack',
     'drained',
@@ -336,6 +338,12 @@ function validateEnvelope(message, direction, options = {}) {
     }
     if (!message.payload || typeof message.payload !== 'object' || Array.isArray(message.payload)) {
         return { ok: false, reason: 'invalid_payload' };
+    }
+    if (message.type === 'autopilot_plan_request') {
+        const { state, permissions } = message.payload;
+        if (!Number.isSafeInteger(state?.characterId) || state.characterId <= 0 || !Number.isInteger(state.level)
+            || !state.stats || !state.inventory || typeof permissions?.changeEquipment !== 'boolean' || typeof permissions?.marketTrade !== 'boolean')
+            return { ok: false, reason: 'invalid_autopilot_request' };
     }
     if (message.type === 'party_goal_request') {
         const payload = message.payload;

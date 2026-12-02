@@ -60,6 +60,9 @@ assert.strictEqual(
 
 const outsideFrom = { locX: -7000, locY: 0 }, outsideTo = { locX: 7000, locY: 0 };
 const centerPlayer = { fetchLocX: () => 0, fetchLocY: () => 0 };
+assert.equal(moveTo.shouldUseLowLodWarp({ startDistance: Infinity, destinationDistance: Infinity,
+    playerAutopilot: true, isCompanion: false, plan: 'shopping' }), false,
+    'an offline player character still walks its route when nobody is watching');
 assert.equal(moveTo.crossesPlayerVisibility(centerPlayer, outsideFrom, outsideTo), true,
     'an offscreen-to-offscreen segment can cross the player visible area');
 assert.equal(moveTo.shouldUseLowLodWarp({ startDistance: 7000, destinationDistance: 7000,

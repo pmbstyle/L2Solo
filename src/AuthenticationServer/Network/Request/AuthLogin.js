@@ -39,7 +39,7 @@ function consume(session, data) {
 
         // Username exists in database
         if (password) {
-            data.password === password ? passwordMatch(session, account.username) : failure(session, 0x02);
+            return data.password === password ? passwordMatch(session, account.username) : failure(session, 0x02);
         }
         else { // User account does not exist, create if needed
             const optn = options.default.AuthServer;
@@ -59,7 +59,9 @@ function consume(session, data) {
     });
 }
 
-function passwordMatch(session, username) {
+async function passwordMatch(session, username) {
+    const handoff = require('../../../GameServer/PlayerAutopilot/Runtime').onAuthenticated(username, session);
+    if (handoff) await handoff;
     session.setAccountId(username);
     session.dataSend(ServerResponse.loginSuccess(session));
 }

@@ -6,6 +6,7 @@
         ['overview', 'Overview', 'history', '/observer/overview'],
         ['world', 'World map', 'map', '/observer/'],
         ['characters', 'Characters', 'users', '/observer/characters'],
+        ['autopilot', 'Autopilot', 'robot', '/observer/autopilot'],
         ['parties', 'Parties', 'users', '/observer/parties'],
         ['clans', 'Clans', 'shield', '/observer/clans'],
         ['sieges', 'Castle Sieges', 'castle', '/observer/sieges'],

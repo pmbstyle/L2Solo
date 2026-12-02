@@ -881,6 +881,7 @@ class ColdSimulationCoordinator {
         case 'proposal_batch':
             this.handleProposalBatch(message, worker, epoch);
             break;
+        case 'autopilot_plan_result':
         case 'party_goal_result': {
             const waiter = this.waiters.get(message.msgId);
             if (waiter && (!waiter.expectedType || waiter.expectedType === message.type)) {
@@ -988,6 +989,22 @@ class ColdSimulationCoordinator {
             heartbeatMs: Math.max(250, Number(Config.coldWorkerHeartbeatMs) || 1000),
             loopIntervalMs: Math.max(5, Number(Config.coldWorkerLoopIntervalMs) || 20)
         };
+    }
+
+    async requestAutopilotPlan(state, permissions) {
+        if (!this.worker || !this.ready || !this.snapshotsLoaded || this.stopping) return null;
+        const msgId = randomUUID();
+        let timer;
+        try {
+            return await new Promise((resolve, reject) => {
+                this.waiters.set(msgId, { resolve, reject, expectedType: 'autopilot_plan_result' });
+                timer = setTimeout(() => resolve(null), 10000).unref();
+                if (!this.post('autopilot_plan_request', { state, permissions }, msgId)) resolve(null);
+            });
+        } finally {
+            clearTimeout(timer);
+            this.waiters.delete(msgId);
+        }
     }
 
     async requestPartyGoals(party, members, options = {}) {

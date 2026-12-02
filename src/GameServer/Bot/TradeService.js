@@ -322,7 +322,7 @@ function findAfkBuyerForActor(actor, town, state = null, options = {}) {
     for (const record of records.values()) {
         if (best && record.score <= best.score) continue;
         const offer = record.line.liveOffer || AfkTrade.offerOf(record.line, town.name);
-        if (offer) best = { offer, score: record.score, sale: record.sale };
+        if (offer && (!options.accept || options.accept(offer))) best = { offer, score: record.score, sale: record.sale };
     }
     return best;
 }
@@ -369,6 +369,8 @@ function previewSaleToStore(actor, store, options = {}) {
 }
 
 async function buyFromStore(actor, store, selfId, qty, options = {}) {
+    if (actor.session?.playerAutopilot && (!actor.session.autopilotPermissions?.marketTrade || actor.session.characterLeaving))
+        throw Error('autopilot_trade_cancelled');
     if (BeginnerShots.isRestricted(selfId)) throw new Error("Beginner shots cannot be traded.");
     if (!store || store.storeType !== 1) {
         throw new Error("This store is not selling items.");
@@ -458,6 +460,8 @@ async function buyFromStore(actor, store, selfId, qty, options = {}) {
 }
 
 async function sellToStore(actor, store, selfId, qty, options = {}) {
+    if (actor.session?.playerAutopilot && (!actor.session.autopilotPermissions?.marketTrade || actor.session.characterLeaving))
+        throw Error('autopilot_trade_cancelled');
     if (!store || store.storeType !== 3) {
         throw new Error("This store is not buying items.");
     }

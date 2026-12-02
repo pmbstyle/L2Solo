@@ -81,6 +81,14 @@ let coordinator = null;
         snapshot = coordinator.snapshot();
     }
     assert(snapshot.ready && snapshot.snapshotsLoaded, 'real worker must complete bootstrap and snapshot loading');
+    const player = { characterId: 900001, level: 20, stats: { classId: 0 }, adena: 2500000,
+        loc: { locX: -84191, locY: 244577, locZ: -3729 }, currentRegion: 'Talking Island',
+        inventory: { 57: { selfId: 57, amount: 2500000, stackable: true } } };
+    const playerPlan = await coordinator.requestAutopilotPlan(player, { changeEquipment: true, marketTrade: true });
+    assert(playerPlan?.equipmentPlan?.target?.selfId, JSON.stringify(playerPlan));
+    assert(playerPlan.card.data instanceof ArrayBuffer);
+    assert.equal((await coordinator.requestAutopilotPlan(player, { changeEquipment: false, marketTrade: false })).equipmentPlan, null);
+    assert.deepEqual(await Database.execute(['SELECT characterId FROM bot_life_state WHERE characterId = ?', [player.characterId]]), []);
     assert(Number(snapshot.worker.resolved || 0) >= 1, 'worker thread must perform the resolve');
     assert(Number(snapshot.queue.committed || 0) >= 1, 'main gateway must durably commit worker progress');
     assert(Number(row.simulationRevision) >= 2, 'claim plus commit/release must advance revision twice');

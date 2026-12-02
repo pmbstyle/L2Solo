@@ -7,6 +7,7 @@ const TownNavigation = invoke('GameServer/Bot/AI/TownNavigation');
 const TownTransitPolicy = invoke('GameServer/Bot/AI/TownTransitPolicy');
 const TownTraffic = invoke('GameServer/Bot/AI/TownTraffic');
 const Siege = require('../../Siege/Runtime');
+const { hasPlayerClient } = require('../../Bot/Population/PlayerActivitySignal');
 
 // World.fetchVisibleUsers broadcasts movement to observers inside this same
 // radius.  Low-detail simulation must never silently relocate a bot that is
@@ -336,8 +337,8 @@ function crossesPlayerVisibility(player, from, to) {
     return inClientView(px, py, t * dx, t * dy);
 }
 
-function shouldUseLowLodWarp({ startDistance, destinationDistance, isCompanion, plan, crossesVisibility = false }) {
-    return !isCompanion &&
+function shouldUseLowLodWarp({ startDistance, destinationDistance, isCompanion, playerAutopilot, plan, crossesVisibility = false }) {
+    return !playerAutopilot && !isCompanion &&
         !crossesVisibility &&
         plan !== 'pk_hunting' &&
         startDistance > CLIENT_VISIBILITY_RADIUS &&
@@ -438,8 +439,7 @@ function moveTo(session, actor, coords) {
             .filter(s =>
                 s.actor &&
                 s.actor.fetchIsOnline() &&
-                s.accountId &&
-                !s.accountId.startsWith('bot_')
+                hasPlayerClient(s)
             );
         const onlinePlayers = onlinePlayerSessions.map((playerSession) => playerSession.actor);
         const distanceToPlayer = distanceToClosestPlayer(onlinePlayers, {
@@ -476,6 +476,7 @@ function moveTo(session, actor, coords) {
             startDistance: distanceToPlayer,
             destinationDistance: destinationDistanceToPlayer,
             isCompanion,
+            playerAutopilot: session.playerAutopilot,
             plan: session.plan,
             crossesVisibility: routeVisibleTo.size > 0
         })) {

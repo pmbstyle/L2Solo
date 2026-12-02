@@ -962,6 +962,14 @@ async function sellToShop(characterId, store, selfId, amount, options = {}) {
 
 async function admitBotTrade(characterId, kind, options) {
     const session = onlineSession(characterId);
+    if (session?.playerAutopilot) {
+        const validate = () => {
+            if (session.characterLeaving || !session.autopilotPermissions?.marketTrade || onlineSession(characterId) !== session ||
+                session.actor.isDead()) throw Error('autopilot_trade_cancelled');
+        };
+        validate();
+        return { validate };
+    }
     if (!options.coldState && !isBotSession(session) && !options.economyCommand) return {};
     const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
     const state = options.coldState || LifeState.cachedState(characterId);

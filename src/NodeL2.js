@@ -88,6 +88,7 @@ function exitAfterFinalWrites() {
 // left when the budget runs out are named and skipped.
 async function drainServices(progress) {
     const steps = [
+        ['player autopilots', () => invoke('GameServer/PlayerAutopilot/Runtime').shutdown()],
         ['cold simulation drain', () => invoke('GameServer/Bot/Population/PopulationService').stop()],
         ['Garden of Eva doors', () => invoke('GameServer/World/GardenOfEvaDoors').stop()],
         ['castle sieges', () => invoke('GameServer/Siege/Runtime').stop()],

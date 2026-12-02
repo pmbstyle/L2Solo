@@ -31,13 +31,13 @@ function townFor(actor) {
 }
 function clearQuote(playerSession) { quotes.delete(id(playerSession)); }
 
-function buildQuote(playerSession, providerSession, { trade = null } = {}) {
+function buildQuote(playerSession, providerSession, { trade = null, previewVisit = false } = {}) {
     const player = playerSession?.actor, provider = providerSession?.actor;
     if (!player || !provider || !id(playerSession) || !id(providerSession)) return { ok: false, reason: 'Select a nearby buffer.' };
     if (player.isDead?.() || provider.isDead?.() || player.state?.fetchCombats?.() || provider.state?.fetchCombats?.()) {
         return { ok: false, reason: 'Buff service is unavailable during combat.' };
     }
-    if (distance(player, provider) > MAX_DISTANCE) return { ok: false, reason: 'Come closer to the buffer.' };
+    if (!previewVisit && distance(player, provider) > MAX_DISTANCE) return { ok: false, reason: 'Come closer to the buffer.' };
     if (busy.has(id(playerSession)) || busy.has(id(providerSession))) return { ok: false, reason: 'The buffer is busy.' };
     const ownTrade = trade && playerSession.activeTrade === trade && providerSession.activeTrade === trade;
     if ((providerSession.activeTrade && !ownTrade) || providerSession.merchantStoreMutation || providerSession.hotBackgroundPartyId
@@ -45,7 +45,7 @@ function buildQuote(playerSession, providerSession, { trade = null } = {}) {
         || provider.state?.fetchCasts?.() || (provider.state?.fetchMoves?.() && !ownTrade)) return { ok: false, reason: 'The buffer is busy.' };
     const usefulSkills = Policy.hotSkills(provider, player);
     if (!usefulSkills.length) return { ok: false, reason: 'This buffer has no useful missing buffs for you.' };
-    const skills = usefulSkills.filter(skill => skillInRange(provider, player, skill));
+    const skills = previewVisit ? usefulSkills : usefulSkills.filter(skill => skillInRange(provider, player, skill));
     if (!skills.length) {
         const reach = Math.max(...usefulSkills.map(skillReach));
         return { ok: false, reason: `Come within ${reach} of the buffer to receive these buffs.` };
@@ -110,8 +110,9 @@ function releaseNativeTrade(trade) {
     busy.delete(trade.buffService.providerId);
 }
 
-function waitForCast(milliseconds) {
-    return new Promise(resolve => setTimeout(resolve, milliseconds));
+async function waitForCast(milliseconds, signal) {
+    try { await require('node:timers/promises').setTimeout(milliseconds, undefined, { signal }); }
+    catch (error) { if (!signal?.aborted) throw error; }
 }
 
 function castInterrupted(playerSession, providerSession, player, provider, skill) {
@@ -122,7 +123,8 @@ function castInterrupted(playerSession, providerSession, player, provider, skill
         || Number(provider.fetchMp()) < Number(skill.fetchConsumedMp());
 }
 
-async function castPaidBuff(playerSession, providerSession, skill, wait = waitForCast) {
+async function castPaidBuff(playerSession, providerSession, skill, wait = waitForCast, signal) {
+    if (signal?.aborted) return { effect: null, interrupted: true };
     const player = playerSession.actor, provider = providerSession.actor;
     const calculated = provider.attack?.calculatedSkillHitTime?.(provider, skill, skill.fetchSpell?.());
     if (Number.isFinite(calculated)) skill.setCalculatedHitTime?.(calculated);
@@ -131,8 +133,8 @@ async function castPaidBuff(playerSession, providerSession, skill, wait = waitFo
     providerSession.dataSendToMeAndOthers?.(ServerResponse.skillStarted(provider, player.fetchId(), skill), provider);
     if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BuffService :: cast started player=%s provider=%s skill=%d castMs=%d',
         player.fetchName?.() || player.fetchId(), provider.fetchName?.() || provider.fetchId(), skill.fetchSelfId(), castMs);
-    await wait(castMs);
-    if (castInterrupted(playerSession, providerSession, player, provider, skill)) {
+    await wait(castMs, signal);
+    if (signal?.aborted || castInterrupted(playerSession, providerSession, player, provider, skill)) {
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BuffService :: cast interrupted player=%s provider=%s skill=%d',
             player.fetchName?.() || player.fetchId(), provider.fetchName?.() || provider.fetchId(), skill.fetchSelfId());
         return { effect: null, interrupted: true };
@@ -233,24 +235,23 @@ function syncPayment(payerSession, providerSession, result) {
     }
 }
 
-async function pay(playerSession, providerSession, amount) {
-    if (amount === 0) return { ok: true };
-    const result = await Database.transferBuffServiceAdena({
-        payerId: id(playerSession), providerId: id(providerSession), amount
-    });
-    if (result.ok) syncPayment(playerSession, providerSession, result);
-    return result;
+function pay(payer, recipient, amount) {
+    if (!amount) return Promise.resolve({ ok: true });
+    const transfer = async () => {
+        const result = await Database.transferBuffServiceAdena({
+            payerId: id(payer), providerId: id(recipient), amount
+        });
+        if (result.ok) syncPayment(payer, recipient, result);
+        return result;
+    };
+    const pilot = payer.playerAutopilot ? payer : recipient.playerAutopilot ? recipient : null;
+    return pilot ? require('../../Inventory/InventoryMutationQueue').run(pilot.actor.backpack, transfer) : transfer();
 }
 async function refund(playerSession, providerSession, amount) {
-    if (amount <= 0) return true;
-    const result = await Database.transferBuffServiceAdena({
-        payerId: id(providerSession), providerId: id(playerSession), amount
-    });
-    if (result.ok) syncPayment(providerSession, playerSession, result);
-    return result.ok;
+    return (await pay(providerSession, playerSession, amount)).ok;
 }
 
-async function buy(playerSession, { wait = waitForCast } = {}) {
+async function buy(playerSession, { wait = waitForCast, signal } = {}) {
     const playerId = id(playerSession);
     const offer = quotes.get(playerId);
     clearQuote(playerSession);
@@ -273,7 +274,7 @@ async function buy(playerSession, { wait = waitForCast } = {}) {
     try {
         for (let index = 0; index < offer.skills.length; index++) {
             const skill = provider.skillset.fetchSkill(offer.skills[index]);
-            if (providerSession.actor !== provider || !playerSession.actor
+            if (signal?.aborted || providerSession.actor !== provider || !playerSession.actor
                 || provider.state?.fetchCombats?.() || playerSession.actor.state?.fetchCombats?.()) {
                 failureText = 'The cast was interrupted.';
                 break;
@@ -292,7 +293,7 @@ async function buy(playerSession, { wait = waitForCast } = {}) {
             }
             paid += portion;
             try {
-                const outcome = await castPaidBuff(playerSession, providerSession, skill, wait);
+                const outcome = await castPaidBuff(playerSession, providerSession, skill, wait, signal);
                 if (!outcome?.effect) {
                     if (await refund(playerSession, providerSession, portion)) paid -= portion;
                     if (outcome?.interrupted) failureText = 'The cast was interrupted.';
@@ -327,30 +328,62 @@ function command(playerSession, text) {
 // within its price read (BuffServicePolicy.affordable); none near holds it done, counted
 // rebuff:buffer:none. Main's sessions are the buffers a body sees (a far bot's are read
 // by its decision, ColdBuffOffer.providerFor).
-function buyOnAnswer(session) {
+function canShopForBuffs(session) {
     const buyer = session?.actor;
     const buyerId = id(session);
-    if (session?.buffServicePending) return true;
-    if (!buyer || !buyerId || busy.has(buyerId)
-        || session.partyCompanion || session.hotBackgroundPartyId || session.activeTrade
-        || ['merchant', 'shopping', 'pk_hunting'].includes(session.plan)
-        || buyer.isDead?.() || buyer.state?.fetchCombats?.() || buyer.state?.fetchCasts?.()
-        || buyer.state?.fetchMoves?.()) return false;
-    if (!invoke('GameServer/Bot/AI/HotTownRebuff').takeAnswer(session, 'buffer')) return false;
+    return buyer && buyerId && !busy.has(buyerId)
+        && !session.partyCompanion && !session.hotBackgroundPartyId && !session.activeTrade
+        && !['merchant', 'shopping', 'pk_hunting'].includes(session.plan)
+        && !buyer.isDead?.() && !buyer.state?.fetchCombats?.() && !buyer.state?.fetchCasts?.()
+        && !buyer.state?.fetchMoves?.();
+}
+
+function providersAround(session, radius) {
+    const manager = invoke('GameServer/Bot/BotManager'), buyer = session.actor;
+    const candidates = session.playerAutopilot
+        ? require('../../World/ActorSpatialQueries').near(invoke('GameServer/World/World'), buyer, radius,
+            candidate => candidate.botSession && !candidate.playerAutopilot)
+        : manager.sessions || [];
+    return candidates.filter(candidate => candidate !== session && candidate?.actor && !candidate.partyCompanion
+        && distance(buyer, candidate.actor) <= radius && Policy.serviceClass(candidate.actor)
+        && (!session.playerAutopilot || manager.findSessionById(id(candidate)) === candidate));
+}
+
+function buyNearby(session, options) {
+    if (!canShopForBuffs(session)) return null;
+    const buyer = session.actor;
     const wallet = Number(buyer.backpack?.fetchItemFromSelfId(57)?.fetchAmount?.() || 0);
-    const providers = invoke('GameServer/Bot/BotManager').sessions || [];
-    const offer = providers.filter(candidate => candidate !== session && candidate?.actor && !candidate.partyCompanion
-            && Policy.serviceClass(candidate.actor) && distance(buyer, candidate.actor) <= MAX_DISTANCE)
+    const offer = providersAround(session, MAX_DISTANCE)
         .map(candidate => buildQuote(session, candidate))
         .filter(candidate => candidate.ok && Policy.affordable(candidate.price, wallet, buyer))
         .sort((a, b) => a.price - b.price)[0];
-    if (!offer) { invoke('GameServer/Bot/Situations').note('rebuff:buffer:none'); return false; }
-    quotes.set(buyerId, offer);
+    if (!offer) return null;
+    quotes.set(id(session), offer);
+    return buy(session, options);
+}
+
+function nearbyProvider(session) {
+    if (!canShopForBuffs(session)) return null;
+    const buyer = session.actor;
+    const wallet = Number(buyer.backpack.fetchItemFromSelfId(57)?.fetchAmount() || 0);
+    const nearby = providersAround(session, 3500).filter(candidate => Math.abs(buyer.fetchLocZ() - candidate.actor.fetchLocZ()) < 300);
+    for (const candidate of nearby.sort((a, b) => distance(buyer, a.actor) - distance(buyer, b.actor))) {
+        const preview = buildQuote(session, candidate, { previewVisit: true });
+        if (preview.ok && Policy.affordable(preview.price, wallet, buyer)) return candidate;
+    }
+    return null;
+}
+
+function buyOnAnswer(session) {
+    if (session?.buffServicePending) return true;
+    if (!canShopForBuffs(session) || !invoke('GameServer/Bot/AI/HotTownRebuff').takeAnswer(session, 'buffer')) return false;
+    const purchase = buyNearby(session);
+    if (!purchase) { invoke('GameServer/Bot/Situations').note('rebuff:buffer:none'); return false; }
     session.buffServicePending = true;
-    buy(session).catch(error => FailureLog.note('buff.bot_purchase', error))
+    purchase.catch(error => FailureLog.note('buff.bot_purchase', error))
         .finally(() => { session.buffServicePending = false; });
     return true;
 }
 
-module.exports = { buildQuote, quote, buy, command, clearQuote, townFor, buyOnAnswer,
+module.exports = { buildQuote, quote, buy, command, clearQuote, townFor, buyOnAnswer, buyNearby, nearbyProvider,
     reserveNativeTrade, releaseNativeTrade, completeNativeTrade };
