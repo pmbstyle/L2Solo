@@ -32,10 +32,12 @@ function distributeTax(siege, residence, tax) {
     return { income, otherCastles };
 }
 
-function creditBotPurchase(store, seller, paid, now) {
-    const siege = require('./Runtime').battlefield(territoryCastleId(seller));
-    if (!siege?.state.owner) return;
-    const tax = taxQuote(siege, paid);
+function territoryTax(seller, base) {
+    const siege = seller && base > 0 ? require('./Runtime').battlefield(territoryCastleId(seller)) : null;
+    return siege?.state.owner ? { siege, owner: siege.state.owner, tax: taxQuote(siege, base) } : { owner: 0, tax: 0 };
+}
+
+function creditTax(store, { siege, tax }, now) {
     if (!tax) return;
 
     const next = { ...siege.state, residence: { ...siege.state.residence } };
@@ -66,4 +68,4 @@ function review(siege, now) {
     if (result.transferred) require('../Clan/ClanReviewEvents').changed(owner, 'warehouse');
 }
 
-module.exports = { MAX_ADENA, STARTING_TAX, SETTLEMENT_MS, taxQuote, distributeTax, creditBotPurchase, review };
+module.exports = { MAX_ADENA, STARTING_TAX, SETTLEMENT_MS, taxQuote, distributeTax, territoryTax, creditTax, review };

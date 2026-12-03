@@ -4,9 +4,14 @@ const state = {
 
 function isSimulatedSession(session) {
     if (!session) return true;
-    if (session.isSimPlayer === true || session.simPlayer === true) return true;
+    if (session.playerAutopilot || session.isSimPlayer === true || session.simPlayer === true) return true;
     const constructorName = String(session.constructor?.name || '');
     return constructorName === 'BotSession' || constructorName === 'SimPlayer';
+}
+
+// An autopilot is a player character in the world, with no client watching it.
+function hasPlayerClient(session) {
+    return !!session?.accountId && !session.playerAutopilot && !String(session.accountId).startsWith('bot_');
 }
 
 function isRealPlayerSession(session) {
@@ -15,8 +20,7 @@ function isRealPlayerSession(session) {
         && !isSimulatedSession(session)
         && session.actor
         && session.actor.fetchIsOnline?.() !== false
-        && session.accountId
-        && !String(session.accountId).startsWith('bot_')
+        && hasPlayerClient(session)
     );
 }
 
@@ -77,6 +81,7 @@ function reset() {
 }
 
 module.exports = {
+    hasPlayerClient,
     isRealPlayerSession,
     isPotentialRealPlayerSession,
     observe,

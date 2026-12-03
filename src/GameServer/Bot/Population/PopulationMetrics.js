@@ -470,6 +470,7 @@ const PopulationMetrics = {
             mode: profile.idle ? 'idle' : 'player',
             lagMs: Math.max(0, Number(profile.lagMs) || 0),
             playerMode: profile.activity?.mode || 'idle',
+            playerSiege: Boolean(profile.activity?.playerSiege),
             realPlayers: Math.max(0, Number(profile.activity?.realPlayers) || 0),
             connectingPlayers: Math.max(0, Number(profile.activity?.connectingPlayers) || 0),
             companions: Math.max(0, Number(profile.activity?.companionCount) || 0)

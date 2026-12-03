@@ -29,6 +29,7 @@ const SoloSelfHeal = invoke('GameServer/Bot/AI/SoloSelfHeal');
 const BotClassPolicy = invoke('GameServer/Bot/AI/BotClassPolicy');
 const { performance } = require('perf_hooks');
 const ActorQueries = require('../World/ActorSpatialQueries');
+const { hasPlayerClient } = require('./Population/PlayerActivitySignal');
 const BotTownTravel = invoke('GameServer/Bot/AI/BotTownTravel');
 const CompanionInventoryCleanup = require('./AI/CompanionInventoryCleanup');
 
@@ -56,8 +57,7 @@ function isRealPlayerSession(session) {
         session &&
         session.actor &&
         session.actor.fetchIsOnline() &&
-        session.accountId &&
-        !String(session.accountId).startsWith('bot_')
+        hasPlayerClient(session)
     );
 }
 
@@ -441,7 +441,9 @@ const BotAI = {
         const World = invoke('GameServer/World/World');
         const nativeActors = ActorQueries.native(World);
         lodContext = HotActorLodPolicy.evaluate(session, nativeActors ? World : realPlayerSessions(World) || [], tickStartedAt);
-        PopulationService.recordHotTick(session);
+        if (!session.playerAutopilot) PopulationService.recordHotTick(session);
+        if (!session.playerAutopilot && (session.botSiegeParty || session.partyCompanion) && session.lastPathfinding?.routeUsable === false
+            && require('../Siege/BotSiegeMovement').recoverGateFloor(session, bot, tickStartedAt)) return;
         if (session.botSiegeParty && require('../Siege/BotAssault').tick(session, bot, this, tickStartedAt)) return;
         invoke('GameServer/Bot/Population/BotGlobalChat').offerReply(session, tickStartedAt);
         const botDead = bot.isDead();
@@ -492,7 +494,7 @@ const BotAI = {
 
         if (!botDead && !defendingPvp) {
             const BuffServiceChat = invoke('GameServer/Bot/Economy/BuffServiceChat');
-            if (BuffServiceChat.onDuty(session, tickStartedAt)) {
+            if (!session.playerAutopilot && BuffServiceChat.onDuty(session, tickStartedAt)) {
                 BuffServiceChat.maybeAnnounce(session, tickStartedAt);
                 return;
             }
@@ -527,7 +529,7 @@ const BotAI = {
         }
 
         // Its rebuff answered a buffer: it buys once, at a free moment (BuffService).
-        if (!botDead && invoke('GameServer/Bot/Economy/BuffService').buyOnAnswer(session)) return;
+        if (!botDead && !session.playerAutopilot && invoke('GameServer/Bot/Economy/BuffService').buyOnAnswer(session)) return;
 
         const isCompanion = !!session.followPlayerSession && session.partyCompanion === true;
 

@@ -124,6 +124,75 @@ async function verifyCastleSettlement({ castle: beforeRestart, owner, successor 
     assert(castle.state.residence.functions.hp?.until > at + 7260000, 'upkeep renews even before finance initialization');
     assert.equal(treasury(), 9000, 'service upkeep can spend the reserve');
     assert.equal(await wallet(successor), 200);
+    // The default garrison is hired once on a contested defense, even across restarts.
+    const fee = Math.min(...definition.residence.mercenaries.map(([, price]) => price));
+    castle.revise(next => {
+        next.battle = freshBattle(successor);
+        next.residence.treasury = fee - 100;
+    });
+    const spawn = current => { current.spawnGuard = ([key]) => current.guards.set(key, true); current.refreshGuards(); };
+    spawn(castle);
+    assert.equal(castle.guards.size, definition.guards.length);
+    assert.equal(treasury(), 0);
+    assert.equal(await wallet(successor), 100);
+    const restarted = new CastleSiege(definition, {}, DB, {}, () => at, {});
+    spawn(restarted);
+    assert.equal(restarted.guards.size, definition.guards.length);
+    assert.equal(await wallet(successor), 100);
+    restarted.revise(next => { next.battle.captured = true; });
+    restarted.guards.clear();
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0);
+    restarted.revise(next => {
+        next.battle = freshBattle(successor);
+        next.residence.treasury = fee - 100;
+    });
+    await DB.execute(['UPDATE clan_warehouse_items SET reservedAmount = 1 WHERE clanId = ? AND selfId = 57', [successor]]);
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0);
+    assert.equal(await wallet(successor), 100);
+    assert.equal(treasury(), fee - 100, 'reserved funds cannot cover a contract and a failed hire takes no partial payment');
+    restarted.revise(next => { next.battle.garrisonFee = 0; next.residence.treasury = 50000; });
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0, 'a previously eligible owner keeps its original funding decision for the siege');
+    assert.equal(treasury(), 50000);
+
+    const legacyLeader = 9503, playerMember = 9504, legacyClan = 154;
+    await Native.character(DB, legacyLeader, 'SiegeLord', 'bot_siege1');
+    await DB.execute(['INSERT INTO clans (id, name, leaderId, level) VALUES (?, ?, ?, 4)', [legacyClan, 'SiegeLab', legacyLeader]]);
+    await DB.execute(['UPDATE characters SET clanId = ? WHERE id = ?', [legacyClan, legacyLeader]]);
+    await DB.execute(["INSERT INTO clan_simulation_clans (clanId, mode, createdAt, updatedAt) VALUES (?, 'autonomous', ?, ?)",
+        [legacyClan, at, at]]);
+    const defend = () => restarted.revise(next => {
+        next.owner = legacyClan;
+        next.battle = freshBattle(legacyClan);
+        next.residence.treasury = 50000;
+    });
+    defend();
+    spawn(restarted);
+    assert.equal(restarted.guards.size, definition.guards.length, 'a siege-lab clan buys the full NPC roster');
+    assert.equal(treasury(), 50000 - fee);
+    spawn(restarted);
+    assert.equal(treasury(), 50000 - fee, 'the contract is charged once');
+    defend();
+    restarted.revise(next => { next.battle.garrisonFee = 0; });
+    const recovered = new CastleSiege(definition, {}, DB, {}, () => at, {});
+    spawn(recovered);
+    assert.equal(recovered.guards.size, definition.guards.length, 'a saved rejection under the old eligibility rule is recovered');
+    assert.equal(treasury(), 50000 - fee);
+    await DB.execute(["UPDATE clan_simulation_clans SET mode = 'player_managed' WHERE clanId = ?", [legacyClan]]);
+    restarted.guards.clear();
+    defend();
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0, 'a player-managed clan hires its own defenders');
+    assert.equal(treasury(), 50000);
+    await DB.execute(["UPDATE clan_simulation_clans SET mode = 'autonomous' WHERE clanId = ?", [legacyClan]]);
+    await Native.character(DB, playerMember, 'HumanMember', 'siege_player');
+    await DB.execute(['UPDATE characters SET clanId = ? WHERE id = ?', [legacyClan, playerMember]]);
+    defend();
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0, 'a mixed clan keeps control of its money');
+    assert.equal(treasury(), 50000);
 }
 
 async function run() {

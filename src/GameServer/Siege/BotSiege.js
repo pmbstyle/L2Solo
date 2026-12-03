@@ -8,7 +8,7 @@ const { profileFor } = require('./BotSiegeProfiles');
 const Errands = require('../Bot/Population/CombinedErrandPolicy');
 const Supply = require('../Bot/Population/RaidSupplyPolicy');
 const Payment = require('../Bot/Travel/TripPayment');
-const { MIN_CLAN_LEVEL, contains, position } = require('./Rules');
+const { MIN_CLAN_LEVEL, contains, position, isSiegeBotMember } = require('./Rules');
 const minute = 60000;
 const preparationLead = 120 * minute;
 const leaderArrivalGrace = 10 * minute;
@@ -53,6 +53,9 @@ class BotSiege {
         delete session.siegeDestination;
         delete session.siegeMoveAgainAt;
         delete session.siegeFocusId;
+        delete session.siegeMonsterId;
+        delete session.siegeBuffApproach;
+        delete session.siegeSupportFailures;
         delete session.siegePvpFocus;
         delete session.siegeRivalFlagClan;
         delete session.siegeGuardClaim;
@@ -87,7 +90,7 @@ class BotSiege {
             if (!clan || clan.level < MIN_CLAN_LEVEL || clan.dissolvingExpiryTime > 0 || clan.members.length < 9
                 || siege.runtime.castleFor(clan.id) || siege.runtime.botAttackFor?.(clan.id)) continue;
             const members = clan.members.map(member => life.cachedState(member.id));
-            if (!members.every(member => member?.accountName?.startsWith('bot_'))) continue;
+            if (!members.every(member => member && isSiegeBotMember(member.accountName, member.stats?.generatedCold))) continue;
             const plan = planRoster(siege.definition, members, clan.leaderId, siege.state.endsAt - startsAt);
             if (!plan) continue;
             const { parties, engineers, reserve, reinforcements } = plan;
@@ -206,7 +209,8 @@ class BotSiege {
         const members = new Set(clan.members.map(member => member.id));
         const registered = new Set(attack.memberIds);
         const retained = attack.memberIds.filter(id => members.has(id));
-        const recruits = clan.members.map(member => member.id).filter(id =>
+        // A preselected expedition keeps its own roster if the director restarts.
+        const recruits = attack.fixedRoster ? [] : clan.members.map(member => member.id).filter(id =>
             !registered.has(id) && life.cachedState(id)?.accountName?.startsWith('bot_'));
         if (retained.length === registered.size && !recruits.length) return attack;
 

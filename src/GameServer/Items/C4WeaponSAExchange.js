@@ -38,15 +38,14 @@ function options(npcId, sourceId, operation) {
     const id = Number(sourceId);
     return Number.isNaN(id) || Number.isNaN(operation) ? [] : (sources.get(id)?.get(operation) || []).slice();
 }
-// Lisvus tax-only Adena ingredients are a tax base, not a service fee. The
-// current world has no castle tax service, so its effective rate is zero.
-function costs(recipe) {
+function costs(recipe, tax = 0) {
     // Ordinary C/B smiths charge the sourced C4 gemstones as well as the
     // exact crystal. Mammon's A/S catalogue remains its separate service.
-    return recipe.operation === 'install'
+    const materials = recipe.operation === 'install'
         ? recipe.costs.filter(cost => crystalIds.has(cost.selfId)
             || recipe.station === 'blacksmith' && [2131, 2132].includes(cost.selfId))
         : recipe.costs;
+    return tax ? [...materials, { selfId: 57, amount: tax }] : materials;
 }
 function links(npcId) {
     const kind = station(npcId);

@@ -27,12 +27,16 @@ function authLogin(session, buffer) {
     });
 }
 
-function consume(session, data) { // TODO: Need to match the Session Keys
-    session.setAccountId(data.username);
-
-    Shared.fetchCharacters(session.accountId).then((characters) => {
-        Shared.enterCharacterHall(session, characters);
-    }).catch((error) => dropSession(session, error));
+function consume(session, data) {
+    try {
+        return require('../../PlayerAutopilot/Runtime').enterGame(data, (account) => {
+            if (session.socket?.destroyed) return;
+            session.setAccountId(account);
+            return Shared.fetchCharacters(session.accountId).then((characters) => {
+                if (!session.socket?.destroyed) Shared.enterCharacterHall(session, characters);
+            });
+        })?.catch((error) => dropSession(session, error));
+    } catch (error) { dropSession(session, error); }
 }
 
 function dropSession(session, error) {

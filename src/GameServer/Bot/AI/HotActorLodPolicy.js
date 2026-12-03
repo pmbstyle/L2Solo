@@ -1,5 +1,6 @@
 const { DiagnosticMetricMap } = require('../Population/DiagnosticMetricMap');
 const Config = require('../Population/PopulationConfig');
+const { hasPlayerClient } = require('../Population/PlayerActivitySignal');
 const { CLIENT_VISIBILITY_RADIUS, inClientView } = invoke('GameServer/World/WorldConstants');
 const ActorQueries = require('../../World/ActorSpatialQueries');
 const FULL_ENTER_RADIUS = 3500;
@@ -13,15 +14,10 @@ const FAR_VISIBLE_STATUS_MS = 15000;
 const FULL_STATUS_MS = 3000;
 const FAR_VISIBLE_TICK_BUDGET_MS = 6;
 
-function isBotSession(session) {
-    return !!session?.accountId && String(session.accountId).startsWith('bot_');
-}
-
 function isRealPlayerSession(session) {
     return !!(
         session?.actor?.fetchIsOnline?.() === true &&
-        session.accountId &&
-        !isBotSession(session)
+        hasPlayerClient(session)
     );
 }
 
@@ -161,6 +157,9 @@ function evaluate(session, sessions = [], now = Date.now()) {
     if (combat) {
         tier = 'full';
         reason = 'combat';
+    } else if (session.autopilotPermissions) {
+        tier = 'full';
+        reason = 'player_autopilot';
     } else if (heldPromotion) {
         tier = 'full';
         reason = state.lastPromotionReason || 'promotion_hold';
@@ -251,7 +250,7 @@ function snapshot(sessions = []) {
     if (!Config.developerDiagnostics) return { enabled: false };
     const population = { full: 0, visible: 0, preload: 0 };
     (Array.isArray(sessions) ? sessions : []).forEach((session) => {
-        if (!isBotSession(session) || !session.actor) return;
+        if (!String(session?.accountId || '').startsWith('bot_') || !session.actor) return;
         const tier = session.hotActorLod?.tier || 'preload';
         population[tier] = Number(population[tier] || 0) + 1;
     });

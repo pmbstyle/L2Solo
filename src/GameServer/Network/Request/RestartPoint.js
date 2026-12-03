@@ -47,7 +47,7 @@ function consume(session, data) {
     });
     session.dataSendToMe(ServerResponse.userInfo(actor));
 
-    Generics.teleportTo(session, actor, destination, { followCompanions: !(castleRestart || flagRestart) });
+    Generics.teleportTo(session, actor, destination, { followCompanions: !(castleRestart || flagRestart), siegeReason: 'respawn' });
     if (arenaDeath) ArenaDuelService.release(session, 'player_death');
 }
 

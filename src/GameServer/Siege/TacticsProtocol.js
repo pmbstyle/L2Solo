@@ -6,8 +6,10 @@ const xyz = point => [point.locX, point.locY, point.locZ].map(Math.round);
 
 function encode(model, castleId, revision, message) {
     const plan = model?.plan;
+    const waiting = model?.parties.find(group => group.members.some(member => member.action === 'siege_waiting_for_ranged'));
+    const notice = waiting && `${waiting.leader}'s party needs ranged support. Reinforce its clear order.`;
     const lines = [['state', revision, castleId, text(model?.castle, 24), Number(Boolean(model?.active)),
-        Number(Boolean(model?.registered)), Number(Boolean(model?.ready)), text(message, 96)]];
+        Number(Boolean(model?.registered)), Number(Boolean(model?.ready)), text(message || notice, 96)]];
     if (model?.registered) {
         for (const group of model.parties) {
             lines.push(['party', group.key, text(group.leader, 24), text(group.excluded?.join(', '), 80)]);

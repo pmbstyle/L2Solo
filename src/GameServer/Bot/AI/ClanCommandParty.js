@@ -197,8 +197,11 @@ function canAttack(session, target) {
         if (Safety.isProtectedRaidEntity(target) && !Safety.canEngagePlayerPartyRaid(session, target, commander)) return false;
     }
     if (!group) return true;
-    if (regrouping(group)) return false;
-    return !session.botStay || !session.stayLocation || distance(session.stayLocation, loc(target)) <= 900;
+    // The siege controller temporarily suspends movement orders for this attacker.
+    if (session.botSiegeParty && session.siegeMonsterId && session.siegeMonsterId === target.fetchId?.()) return true;
+    if (!regrouping(group) && (!session.botStay || !session.stayLocation || distance(session.stayLocation, loc(target)) <= 900)) return true;
+    return Boolean(session.botSiegeParty && target.siegeType === 'guard'
+        && require('../../Siege/BotSiegeTargets').guardAttackingParty(session, target));
 }
 
 function canTaunt(session, target) {

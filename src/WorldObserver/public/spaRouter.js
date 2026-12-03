@@ -25,6 +25,7 @@
         const params = new URLSearchParams(search);
         if (pathname === `${BASE}/overview`) return { name: 'overview' };
         if (pathname === `${BASE}/market`) return { name: 'market' };
+        if (pathname === `${BASE}/autopilot`) return { name: 'autopilot' };
         if (pathname === `${BASE}/characters` || pathname === `${BASE}/parties`) {
             const route = { name: pathname.endsWith('/parties') ? 'parties' : 'characters' };
             if (params.get('q')) route.query = params.get('q');
@@ -62,6 +63,7 @@
     function href(route = {}) {
         if (route.name === 'overview') return `${BASE}/overview`;
         if (route.name === 'market') return `${BASE}/market`;
+        if (route.name === 'autopilot') return `${BASE}/autopilot`;
         if (route.name === 'dungeon' && /^[a-z0-9_-]+$/.test(route.id)) return `${BASE}/dungeons/${route.id}`;
         if (route.name === 'characters' || route.name === 'parties') {
             const params = new URLSearchParams();

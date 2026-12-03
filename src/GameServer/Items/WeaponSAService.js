@@ -1,6 +1,8 @@
 const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
 const { randomBytes } = require('node:crypto');
 const Catalog = require('./C4WeaponSAExchange');
+const Finance = require('../Siege/CastleFinance');
+const { position } = require('../Siege/Rules');
 const NpcIndex = require('../World/NpcObjectIndex');
 const Data = invoke('GameServer/DataCache');
 const Database = invoke('Database');
@@ -53,12 +55,14 @@ function preview(session, objectId, recipeId) {
     const recipe = Catalog.resolve(npc.fetchSelfId(), recipeId);
     if (!usable(item) || !recipe || item.fetchSelfId() !== recipe.sourceId || !template(recipe.productId)) throw Error('This weapon cannot be exchanged here.');
     const token = randomBytes(16).toString('hex');
+    const { owner, tax } = Finance.territoryTax(position(npc), recipe.taxBase);
     session.activeWeaponSA = { token, actor, item, npcId: npc.fetchSelfId(), npcObjectId: npc.fetchId(),
+        owner, tax,
         recipeId, sourceId: item.fetchSelfId(), enchant: item.fetchEnchantLevel(), expiresAt: Date.now() + 120000 };
     const costs = Catalog.costs(recipe).map(cost => `${cost.amount} × ${escape(itemName(cost.selfId))}`).join('<br>');
     render(session, npc, `+${item.fetchEnchantLevel()} ${escape(item.fetchName())}<br>→<br>
         +${item.fetchEnchantLevel()} ${escape(itemName(recipe.productId))}<br><br>
-        Required materials:<br>${costs || 'None.'}<br><br>Enchantment +${item.fetchEnchantLevel()} is preserved.<br>
+        Required materials:<br>${costs || 'None.'}<br>${tax ? `Castle tax: ${tax} Adena<br>` : ''}<br>Enchantment +${item.fetchEnchantLevel()} is preserved.<br>
         ${recipe.operation === 'remove' ? 'The Soul Crystal and gemstones will not be returned.<br>' : ''}
         <a action="bypass -h weapon-sa apply ${token}">Confirm ${recipe.operation === 'install' ? 'installation' : 'removal'}</a><br>
         <a action="bypass -h weapon-sa menu ${recipe.operation}">Back</a>`);
@@ -85,7 +89,8 @@ async function exchange(session, token) {
     };
     try {
         const result = await Database.exchangeWeaponSA(actor.fetchId(), { npcId, recipeId,
-            sourceObjectId: item.fetchId(), expectedSelfId: sourceId, expectedEnchant: enchant, validate });
+            sourceObjectId: item.fetchId(), expectedSelfId: sourceId, expectedEnchant: enchant, validate,
+            smith: position(npc), expectedOwner: context.owner, expectedTax: context.tax });
         for (const row of result.consumed) {
             const material = actor.backpack.fetchItemRaw(row.id);
             if (row.remaining) material.setAmount(row.remaining);

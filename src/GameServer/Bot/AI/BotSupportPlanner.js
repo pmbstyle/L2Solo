@@ -88,13 +88,7 @@ function supportSkills(actor) {
         });
 }
 
-function normalizedEffect(value) {
-    return String(value || '')
-        .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-        .trim()
-        .toLowerCase()
-        .replace(/\s+/g, '_');
-}
+const normalizedEffect = BuffLoadout.normalize;
 
 function actorPoint(actor) {
     if (
@@ -603,22 +597,36 @@ function raidPreparationActionCompare(a, b) {
 function allActions(members, providers, respectReservations = true, planning = createPlanningContext(members)) {
     const context = cachedEncounterContext(members);
     const loadout = desiredLoadout(members,providers,context,planning);
+    const beneficiaries = new Map();
+    for (const choice of loadout.chosen) {
+        const key = choice.key + ':' + Number(choice.skill.fetchLevel?.() || 1);
+        if (!beneficiaries.has(key)) beneficiaries.set(key, new Set());
+        const recipients = beneficiaries.get(key);
+        for (const actor of choice.beneficiaries) recipients.add(actor);
+    }
+    const eligibleSkills = new Map();
     providers.forEach((provider) => {
         if (!planning.providerSkills.has(provider)) {
             // Availability is shared by every recipient during this synchronous
             // planning pass. Recheck it again immediately before dispatch.
             planning.providerSkills.set(provider, supportSkills(provider).filter(skill => canCast(provider, skill)));
         }
+        const eligible = [];
+        for (const skill of planning.providerSkills.get(provider)) {
+            const effect = normalizedEffect(skill.fetchSemantic().effect);
+            const recipients = beneficiaries.get(effect + ':' + Number(skill.fetchLevel?.() || 1));
+            if (recipients && partyAuraRecipients(members, provider, skill, planning).every(actor => loadout.selected.get(actor)?.has(effect))) {
+                eligible.push({ skill, recipients });
+            }
+        }
+        eligibleSkills.set(provider, eligible);
     });
     return members
         .filter((member) => Intent.alive(member?.actor))
-        .flatMap((member) => providers.flatMap((provider) => planning.providerSkills.get(provider)
-            .filter((skill) => loadout.chosen.some(c=>c.key===BuffLoadout.normalize(skill.fetchSemantic().effect)
-                && Number(c.skill.fetchLevel?.()||1)===Number(skill.fetchLevel?.()||1) && c.beneficiaries.includes(member.actor))
-                && partyAuraRecipients(members,provider,skill,planning).every(actor=>
-                    loadout.selected.get(actor)?.has(BuffLoadout.normalize(skill.fetchSemantic().effect)))
+        .flatMap((member) => providers.flatMap((provider) => eligibleSkills.get(provider)
+            .filter(({ skill, recipients }) => recipients.has(member.actor)
                 && isUsefulForTarget(member.actor, skill, provider, context, planning) && needsSkill(member.actor, skill, planning) && canPlanSupportAction(member.actor, provider, skill, members, planning) && (!respectReservations || !isReserved(member.actor, skill)))
-            .map((skill) => ({
+            .map(({ skill }) => ({
                 provider,
                 target: member.actor,
                 leader: member.leader === true,

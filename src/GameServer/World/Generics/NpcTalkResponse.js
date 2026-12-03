@@ -43,7 +43,7 @@ function npcTalkResponse(session, data) {
 
         if (utils.fileExists(filename)) {
             session.dataSendToMe(
-                ServerResponse.npcHtml(session.activeNpcTalk?.objectId ?? 7146, utils.parseRawFile(filename))
+                ServerResponse.npcHtml(activeNpc?.objectId ?? session.actor?.fetchId?.() ?? 0, utils.parseRawFile(filename))
             );
             session.dataSendToMe(ServerResponse.actionFailed());
             return;

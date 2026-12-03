@@ -1306,6 +1306,8 @@ const PopulationService = {
     refreshSchedulerTelemetry() {
         if (Config.enabled === false || Config.backgroundResolverEnabled === false) return null;
         const activity = this.playerActivityProfile();
+        activity.playerSiege = activity.realPlayers > 0 && this.realPlayerSessions().some(session =>
+            require('../../Siege/Runtime').participant(session.actor));
         const profile = { idle: !activity.protected, activity, lagMs: Math.max(0, Number(Metrics.currentEventLoopLag()) || 0) };
         Metrics.recordSchedulerProfile(profile);
         return profile;
@@ -2503,8 +2505,7 @@ const PopulationService = {
         const configuredBusyMs = Math.max(1, Math.min(250, Number(options.default.Database?.checkpointResetBusyTimeoutMs) || 50));
         const busyTimeoutMs = activity.protected ? Math.min(20, configuredBusyMs) : configuredBusyMs;
         const estimateMs = Math.ceil(Math.max(busyTimeoutMs, this.walTruncateEstimateMs || WAL_TRUNCATE_FIRST_ESTIMATE_MS));
-        const playerBudgetMs = Math.max(1, Math.min(WAL_TRUNCATE_PLAYER_TURN_MS,
-            Number(Config.backgroundGovernorPlayerBudgetMs) || WAL_TRUNCATE_PLAYER_TURN_MS));
+        const playerBudgetMs = Math.min(WAL_TRUNCATE_PLAYER_TURN_MS, BackgroundWorkGovernor.budgetMs(true));
         // Over one turn with a player: skipped, but tried once per retry period
         // (with that budget; the governor records the overrun).
         let ranAs = forced ? 'forced_over_ceiling' : null;

@@ -152,6 +152,27 @@ try {
     }];
     const combatHeldResult = PartyRevivalService.tick(healerSession, leaderSession, { skillExec() {} });
     assert.strictEqual(combatHeldResult.handled, false, 'a monster still fighting a fallen party member must block resurrection');
+    const commander = session(actor(2000110), 'player_remote_commander');
+    commander.actor.fetchLocX = () => 5000;
+    const group = { active: true, commander, owner: leaderSession, members: new Set([leaderSession, healerSession, fallenSession]) };
+    for (const member of group.members) member.clanCommandParty = group;
+    World.npc.spawns[0].fetchDestId = () => fallen.fetchId();
+    try {
+        assert.equal(PartyCombatState.combatState(leaderSession).reason, 'hostile_combat_record');
+        const rescue = PartyRevivalService.tick(healerSession, leaderSession, { skillExec() {} });
+        assert.equal(rescue.blockedBy, 'hostile_combat_record', 'the healer checks the corpse even when its commander is far away');
+        fallenSession.deathTimerStart = Date.now() - 120000;
+        assert.equal(PartyRevivalService.shouldTownRespawn(leaderSession, fallenSession), false, 'combat pauses the local rescue deadline');
+        assert(fallenSession.partyReviveCombatPauseStartedAt);
+        World.npc.spawns[0].fetchStateAttack = () => false;
+        assert(PartyRevivalService.tick(healerSession, leaderSession, { skillExec() {} }).handled,
+            'the local party can resurrect once the attacker stops');
+    } finally {
+        for (const member of group.members) delete member.clanCommandParty;
+        delete fallenSession.partyReviveCombatPauseStartedAt;
+        delete fallenSession.deathTimerStart;
+        leaderSession.partyRevivalAttempt = null;
+    }
     World.npc.spawns = [{
         fetchAttackable: () => true,
         isDead: () => false,

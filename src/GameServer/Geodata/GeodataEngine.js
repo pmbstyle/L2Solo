@@ -847,6 +847,7 @@ const GeodataEngine = {
             console.log(`findPath :: nodesExpanded = ${nodesExpanded}, targetNodeFound = ${!!targetNode}`);
         }
 
+        if (options.searchStats) options.searchStats.exhausted = !targetNode && !openList.length && nodesExpanded <= maxNodes;
         let node = targetNode;
         if (!node) {
             return null;

@@ -60,6 +60,9 @@ assert.strictEqual(
 
 const outsideFrom = { locX: -7000, locY: 0 }, outsideTo = { locX: 7000, locY: 0 };
 const centerPlayer = { fetchLocX: () => 0, fetchLocY: () => 0 };
+assert.equal(moveTo.shouldUseLowLodWarp({ startDistance: Infinity, destinationDistance: Infinity,
+    playerAutopilot: true, isCompanion: false, plan: 'shopping' }), false,
+    'an offline player character still walks its route when nobody is watching');
 assert.equal(moveTo.crossesPlayerVisibility(centerPlayer, outsideFrom, outsideTo), true,
     'an offscreen-to-offscreen segment can cross the player visible area');
 assert.equal(moveTo.shouldUseLowLodWarp({ startDistance: 7000, destinationDistance: 7000,
@@ -330,6 +333,23 @@ try {
     advanceClock(4000);
     assert.strictEqual(servitor.fetchLocX(), firstSwingX, 'the original arrival deadline must not snap the summon to the old mob position');
     servitor.automation.abortAll(servitor);
+
+    const fighter = makeActor(803), guard = makeActor(804);
+    delete guard.fetchIsOnline;
+    guard.siegeType = 'guard';
+    guard.setLocXYZ({ locX: 900, locY: 0, locZ: 0 });
+    const siegePackets = [];
+    const fighterSession = { actor: fighter, accountId: 'bot_storm', botSiegeParty: [803],
+        dataSendToMeAndOthers(packet) { siegePackets.push(packet[0]); } };
+    fighter.session = fighterSession;
+    let struck = false;
+    fighter.automation.scheduleAction(fighterSession, fighter, guard, 40, () => { struck = true; }, { action: 'attack' });
+    advanceClock(3500, () => guard.setLocXYZ({ locX: Math.max(450, guard.fetchLocX() - 15), locY: 0, locZ: 0 }));
+    assert(struck && Math.abs(fighter.fetchLocX() - guard.fetchLocX()) <= 40);
+    assert.deepEqual(siegePackets, [0x60], 'the guard and fighter meet on a continuous chase');
+    const landed = fighter.fetchLocX();
+    advanceClock(4000);
+    assert.equal(fighter.fetchLocX(), landed, 'a stale arrival cannot reset the fighter to the old guard position');
 
     // A moving owner can outlive the first arrival estimate and turn away.
     // Both servitors and item pets must keep following at their actual speed.

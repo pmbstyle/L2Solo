@@ -2550,6 +2550,17 @@ async function handle(message) {
     case 'command_ack':
         (payload.results || []).forEach(result => kernel?.completeCommand(result));
         break;
+    case 'autopilot_plan_request': {
+        // A read-only snapshot. The player stays outside the simulated population.
+        try {
+            const plan = require('../../PlayerAutopilot/Planning').choose(payload.state, payload.permissions,
+                planningSpots, planningNpcCatalog.plannerOptions, { board: boardReady(), npcOffersFor: OccupationSources.npcOffersFor });
+            send('autopilot_plan_result', plan, message.msgId);
+        } catch (error) {
+            send('autopilot_plan_result', { error: error.message }, message.msgId);
+        }
+        break;
+    }
     case 'party_goal_request':
         if (payload.pageIndex !== undefined) admitPartyGoalPages(payload, message.msgId);
         else requestPartyGoals(payload, message.msgId);

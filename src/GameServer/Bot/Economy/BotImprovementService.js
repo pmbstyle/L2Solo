@@ -2,7 +2,6 @@
 const DiagnosticConfig = require('../Population/PopulationConfig');
 const Policy = require('./BotImprovementPolicy');
 const BotCrystal = require('./BotSoulCrystal');
-const Funding = require('./PurchaseFunding');
 const Packet = require('./StatsPacket');
 const DecisionEvents = require('../AI/DecisionEvents');
 const Approach = invoke('GameServer/Bot/AI/TownNpcApproach');
@@ -54,8 +53,12 @@ function acquisitionTravel(state, leaf, timestamp = Date.now()) {
     return travel;
 }
 
-function crystalBasket(state, step, town) {
+function crystalBasket(state, step, town, smith) {
     if (step.kind !== 'sa') return null;
+    const recipe = require('../../Items/C4WeaponSAExchange').resolve(step.npcId, step.recipeId);
+    const { tax } = require('../../Siege/CastleFinance').territoryTax(smith || catalog().smithForTown(town), recipe.taxBase);
+    const budget = BotCrystal.installationBudget(state);
+    if (tax > budget) return false;
     const reserved = require('./ItemDisposition').reservedEquipmentAmounts(state);
     for (const cost of BotCrystal.costsFor(step)) {
         const amount = cost.amount - Math.max(0, Number(state.inventory?.[cost.selfId]?.amount || 0) - Number(reserved[cost.selfId] || 0));
@@ -64,7 +67,7 @@ function crystalBasket(state, step, town) {
         if (![2131, 2132].includes(cost.selfId) || reserved[cost.selfId]) return false;
         const offer = require('./NpcRestockPlan').quoteFor(cost.selfId, town);
         const packet = state.stats?.money;
-        if (!offer || !Packet.hasMoney(packet) || amount * offer.price > Funding.budgetFor(packet, state.adena, 0, -Infinity)) return false;
+        if (!offer || amount * offer.price + tax > budget) return false;
         return { seller: offer, lines: [{ selfId: cost.selfId, amount, unitPrice: offer.price,
             autoEquip: false, funding: { side: Packet.moneyPrice(packet) } }] };
     }
@@ -123,7 +126,7 @@ async function reviewHotCrystalVisit(session, current) {
     const town = invoke('GameServer/Bot/AI/TownTransitPolicy').townAt(actor);
     if (!town) return;
     const near = invoke('GameServer/World/World').fetchNpcsInRadius(actor.fetchLocX(), actor.fetchLocY(), 300);
-    const atStation = kind => near.some(npc => stationMatches(npc, { kind })
+    const atStation = kind => near.find(npc => stationMatches(npc, { kind })
         && Approach.canInteract(Approach.pointOf(actor), Approach.npcTarget(npc)));
     const roles = { magister: atStation('crystal_quest'), smith: atStation('sa') };
     if (!roles.magister && !roles.smith) return;
@@ -131,7 +134,7 @@ async function reviewHotCrystalVisit(session, current) {
     try {
         const step = BotCrystal.visitStep(state, roles);
         if (!step) return;
-        const basket = crystalBasket(state, step, town);
+        const basket = crystalBasket(state, step, town, roles.smith && Approach.pointOf(roles.smith));
         if (basket === false) return;
         if (basket) {
             const purchase = await require('./NpcPurchaseBasket').purchaseForActor(actor, basket);
@@ -230,13 +233,18 @@ function reviewHot(session, options = {}) {
         activityLeaf: packet.activityLeaf, wishFocus: packet.wishFocus, wishSections: packet.wishSections } };
     // Smiths and symbol makers use the actual town interaction, never a
     // remote synthetic NPC grant. Enchant itself has no NPC requirement.
+    let smith;
     if (improvement.kind !== 'enchant' && !selfCrystallization(improvement)) {
         const candidates = World.fetchNpcsInRadius(actor.fetchLocX(),actor.fetchLocY(),300);
-        const target = candidates.find(npc => stationMatches(npc, improvement));
-        if (!target || !Approach.canInteract(Approach.pointOf(actor), Approach.npcTarget(target))) return Promise.resolve(null);
-        if (improvement.kind === 'sa') improvement.npcId = target.fetchSelfId();
+        const target = candidates.find(npc => stationMatches(npc, improvement)
+            && Approach.canInteract(Approach.pointOf(actor), Approach.npcTarget(npc)));
+        if (!target) return Promise.resolve(null);
+        if (improvement.kind === 'sa') {
+            improvement.npcId = target.fetchSelfId();
+            smith = Approach.pointOf(target);
+        }
     }
-    const work = invoke('Database').applyBotImprovement(actor.fetchId(),improvement,{beforeWrite() {
+    const work = invoke('Database').applyBotImprovement(actor.fetchId(),improvement,{smith, beforeWrite() {
         if (!current()) throw Error('improvement_actor_retired');
     }}).then(result => {
         // A body gone during the write (cooled, logged off, dead) took its bag along: the

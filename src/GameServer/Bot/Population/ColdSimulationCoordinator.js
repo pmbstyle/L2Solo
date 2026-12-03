@@ -881,6 +881,7 @@ class ColdSimulationCoordinator {
         case 'proposal_batch':
             this.handleProposalBatch(message, worker, epoch);
             break;
+        case 'autopilot_plan_result':
         case 'party_goal_result': {
             const waiter = this.waiters.get(message.msgId);
             if (waiter && (!waiter.expectedType || waiter.expectedType === message.type)) {
@@ -988,6 +989,22 @@ class ColdSimulationCoordinator {
             heartbeatMs: Math.max(250, Number(Config.coldWorkerHeartbeatMs) || 1000),
             loopIntervalMs: Math.max(5, Number(Config.coldWorkerLoopIntervalMs) || 20)
         };
+    }
+
+    async requestAutopilotPlan(state, permissions) {
+        if (!this.worker || !this.ready || !this.snapshotsLoaded || this.stopping) return null;
+        const msgId = randomUUID();
+        let timer;
+        try {
+            return await new Promise((resolve, reject) => {
+                this.waiters.set(msgId, { resolve, reject, expectedType: 'autopilot_plan_result' });
+                timer = setTimeout(() => resolve(null), 10000).unref();
+                if (!this.post('autopilot_plan_request', { state, permissions }, msgId)) resolve(null);
+            });
+        } finally {
+            clearTimeout(timer);
+            this.waiters.delete(msgId);
+        }
     }
 
     async requestPartyGoals(party, members, options = {}) {
@@ -2345,15 +2362,16 @@ class ColdSimulationCoordinator {
         const throttleMs = Math.max(0, Number(Config.schedulerLagThrottleMs) || 0);
         const abortMs = Math.max(0, Number(Config.schedulerLagAbortMs) || 0);
         let maxInFlight = player ? playerLimit : idleLimit;
+        if (player && scheduler.playerSiege) maxInFlight = Math.max(1, Math.floor(playerLimit / 2));
         // The worker limit follows sustained lag only. The raw max above (the latest 1 s reading, or the same reading
         // held 5 s in schedulerState) dropped the limit 32 -> 2 on one GC or burst task: 14% of summaries at 2 on
         // 2026-10-14. Early-flush admission and the governor still read the raw lagMs returned below.
         const limitLagMs = Number(Metrics.sustainedEventLoopLag?.() || 0);
 
         if (abortMs > 0 && limitLagMs >= abortMs) {
-            maxInFlight = lagLimit;
+            maxInFlight = Math.min(maxInFlight, lagLimit);
         } else if (throttleMs > 0 && limitLagMs > throttleMs) {
-            maxInFlight = Math.max(lagLimit, Math.floor(maxInFlight / 2));
+            maxInFlight = Math.min(maxInFlight, Math.max(lagLimit, Math.floor(maxInFlight / 2)));
         }
 
         return { maxInFlight, lagMs, player };

@@ -14,6 +14,10 @@ function botAttackFor(clanId) {
     return [...sieges.values()].find(siege => siege.state.botAttacks?.[clanId]);
 }
 
+function attackingBattles(clanId) {
+    return [...sieges.values()].filter(siege => siege.active() && siege.isAttacker(clanId));
+}
+
 function castleAt(coords, zone = 'battlefield') {
     for (const siege of sieges.values()) {
         if (siege.active() && contains(coords, siege.definition[zone])) return siege;
@@ -39,7 +43,7 @@ function start(nextWorld, store = invoke('Database'), config = global.options?.d
     stop();
     if (!Rules.settings(config).enabled) return;
     world = nextWorld;
-    const services = { syncRelation, castleFor, botAttackFor, isCurrent: siege => sieges.get(siege.definition.id) === siege };
+    const services = { syncRelation, castleFor, botAttackFor, attackingBattles, isCurrent: siege => sieges.get(siege.definition.id) === siege };
     try {
         for (const castle of CASTLES) {
             sieges.set(castle.id, new CastleSiege(castle, world, store, Rules.settings(config, castle), clock, services));
@@ -75,12 +79,21 @@ function stop(targetWorld) {
 }
 
 function tick() {
+    const ready = [];
     for (const siege of sieges.values()) {
         try {
             siege.tick();
-            require('./PlayerSiege').tick(siege);
+            ready.push(siege);
         } catch (error) {
             utils.infoWarn('Siege', '%s tick: %s', siege.definition.name, error.message);
+        }
+    }
+    // Every battlefield must have entered its current phase before allocating parties.
+    for (const siege of ready) {
+        try {
+            require('./PlayerSiege').tick(siege);
+        } catch (error) {
+            utils.infoWarn('Siege', '%s player orders: %s', siege.definition.name, error.message);
         }
     }
     for (const [id, { selector, clans }] of botSieges) {
@@ -165,7 +178,7 @@ function admitMovement(actor, to) {
     const segment = [from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ];
     if (Barriers.blocks(...segment)) return false;
     const assault = actor.session?.botSiegeParty && isBot(actor) && sieges.get(actor.session.botSiegeCastleId);
-    if (assault?.active() && contains(to, assault.definition.battlefield)
+    if (assault && assault.active() && contains(to, assault.definition.battlefield)
         && !require('./BotSiegeMovement').allowsStep(from, to)) return false;
     const siege = castleAt(to, 'castleGrounds');
     return !siege || contains(from, siege.definition.castleGrounds) || siege.admitEntry(actor, from, segment);

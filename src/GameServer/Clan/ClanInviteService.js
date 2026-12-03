@@ -48,7 +48,8 @@ function refreshAppearance(session) {
 }
 
 function accept(session, options = {}) {
-    const answer = options.answer === undefined ? 1 : Number(options.answer);
+    const allowedToJoin = !session.playerAutopilot || (session.autopilotPermissions?.joinClan && !session.characterLeaving);
+    const answer = allowedToJoin && (options.answer === undefined ? 1 : Number(options.answer));
     const invite = session.pendingClanInvite;
     session.pendingClanInvite = null;
 
@@ -74,7 +75,7 @@ function accept(session, options = {}) {
     // The join is the invited character's even if the connection selects
     // another one meanwhile; only its UI is skipped then.
     const actor = session.actor;
-    return ClanService.addMember(clan, actor, 0).then((result) => {
+    const joining = ClanService.addMember(clan, actor, 0).then((result) => {
         if (!result.ok) return result;
         const current = session.actor === actor;
         if (current) {
@@ -106,6 +107,8 @@ function accept(session, options = {}) {
         if (session.actor === actor) session.dataSendToMe(ServerResponse.actionFailed());
         return { ok: false, code: 'join_failed' };
     });
+    if (session.playerAutopilot) session.autopilotClanJoin = joining;
+    return joining;
 }
 
 module.exports = {

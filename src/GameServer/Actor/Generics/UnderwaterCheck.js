@@ -72,8 +72,13 @@ function updateWaterState(session, actor, underwater) {
 }
 
 function underwaterCheck(session, actor) {
+    const wasUnderwater = actor.stateWater === true;
     updateWaterState(session, actor, inWaterZone(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ()));
+    if (wasUnderwater !== (actor.stateWater === true)) {
+        session.dataSendToOthers?.(ServerResponse.charInfo(actor), actor);
+    }
 }
 
 module.exports = underwaterCheck;
 module.exports.stop = stop;
+module.exports.inWaterZone = inWaterZone;

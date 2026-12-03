@@ -4,9 +4,15 @@ require('../src/Global');
 const Response = invoke('GameServer/Network/Response');
 const check = invoke('GameServer/Actor/Generics/UnderwaterCheck');
 const original = Response.skillDurationBar;
+const originalCharInfo = Response.charInfo;
 Response.skillDurationBar = (duration, color) => ({ duration, color });
 const packets = [];
-const session = { dataSendToMe: packet => packets.push(packet) };
+const observedWaterStates = [];
+Response.charInfo = actor => ({ swimming: actor.stateWater });
+const session = {
+    dataSendToMe: packet => packets.push(packet),
+    dataSendToOthers: packet => observedWaterStates.push(packet.swimming)
+};
 const actor = {
     x: -44015, y: 80000, z: -3900, stateWater: false,
     fetchLocX() { return this.x; },
@@ -30,6 +36,7 @@ try {
     assert.equal(packets.length, 0, 'movement underwater must not reset the timer');
     at(-44015, 80000, -3900, false);
     assert.deepEqual(packets, [{ duration: 0, color: 2 }], 'returning to the altar clears the gauge');
+    assert.deepEqual(observedWaterStates, [true, false], 'observers receive one update on water entry and one on exit');
     at(-60000, 70000, -3800, false); // Above the sea surface.
     at(-55000, 79100, -5000, true); // Necropolis horizontal passage.
     at(-55000, 79100, -4800, false);
@@ -62,6 +69,8 @@ try {
 } finally {
     check.stop(actor);
     Response.skillDurationBar = original;
+    Response.charInfo = originalCharInfo;
+    delete session.dataSendToOthers;
 }
 
 const Sets = invoke('GameServer/Items/C4ArmorSets');

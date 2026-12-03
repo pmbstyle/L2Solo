@@ -276,7 +276,8 @@ function findPreferredMonster(session, bot, radius, options = {}) {
     // Each gate in turn; the one that empties the list is why the scan found nothing.
     const gates = [
         ['no_mob', npc => npc.fetchAttackable() && !npc.isDead()],
-        ['protected', npc => BotHuntingTargetPolicy.canHunt(npc)],
+        ['protected', npc => BotHuntingTargetPolicy.canHunt(npc) && (!session.playerAutopilot ||
+            npc.fetchKind() === 'Monster' && !npc.fetchIsSummon() && !npc.siegeType && !npc.questSpawn?.ownerId && !npc.questSpawn?.questId)],
         ['off_ground', npc => !options.spotOnly || SpotService.containsLocation(options.spotOnly, botLocation(npc))
             || (options.nearbyRadius > 0
                 && SpotService.distance2d(botLocation(bot), botLocation(npc)) <= options.nearbyRadius)],

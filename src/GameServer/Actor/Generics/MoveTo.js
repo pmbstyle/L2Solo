@@ -7,6 +7,7 @@ const TownNavigation = invoke('GameServer/Bot/AI/TownNavigation');
 const TownTransitPolicy = invoke('GameServer/Bot/AI/TownTransitPolicy');
 const TownTraffic = invoke('GameServer/Bot/AI/TownTraffic');
 const Siege = require('../../Siege/Runtime');
+const { hasPlayerClient } = require('../../Bot/Population/PlayerActivitySignal');
 
 // World.fetchVisibleUsers broadcasts movement to observers inside this same
 // radius.  Low-detail simulation must never silently relocate a bot that is
@@ -179,6 +180,7 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
             session.moveTimer = null;
             actor.state.setTowards(false);
             clearMoveGoal(session, moveGoal);
+            if (session.botSiegeParty && session.aiActive) invoke('GameServer/Bot/BotAI').wakeup(session);
             return;
         }
 
@@ -258,6 +260,10 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
             // leg. Integrate distance at the body's current speed rather than
             // retaining the duration from before its latest CharInfo.
             segment.speed = movementSpeed(actor);
+            if (session.playerSiegeCastle && now - segment.updatedAt >= 750) {
+                require('../../Siege/MovementReport').record(session, 'lateMoveMs', now - segment.updatedAt,
+                    { from: locOf(actor), to: nextLoc, speed: segment.speed });
+            }
             segment.travelled += Math.max(0, now - segment.updatedAt) * segment.speed / 1000;
             segment.updatedAt = now;
             const ratio = Math.min(1, segment.travelled / distance);
@@ -336,8 +342,8 @@ function crossesPlayerVisibility(player, from, to) {
     return inClientView(px, py, t * dx, t * dy);
 }
 
-function shouldUseLowLodWarp({ startDistance, destinationDistance, isCompanion, plan, crossesVisibility = false }) {
-    return !isCompanion &&
+function shouldUseLowLodWarp({ startDistance, destinationDistance, isCompanion, playerAutopilot, plan, crossesVisibility = false }) {
+    return !playerAutopilot && !isCompanion &&
         !crossesVisibility &&
         plan !== 'pk_hunting' &&
         startDistance > CLIENT_VISIBILITY_RADIUS &&
@@ -438,8 +444,7 @@ function moveTo(session, actor, coords) {
             .filter(s =>
                 s.actor &&
                 s.actor.fetchIsOnline() &&
-                s.accountId &&
-                !s.accountId.startsWith('bot_')
+                hasPlayerClient(s)
             );
         const onlinePlayers = onlinePlayerSessions.map((playerSession) => playerSession.actor);
         const distanceToPlayer = distanceToClosestPlayer(onlinePlayers, {
@@ -476,6 +481,7 @@ function moveTo(session, actor, coords) {
             startDistance: distanceToPlayer,
             destinationDistance: destinationDistanceToPlayer,
             isCompanion,
+            playerAutopilot: session.playerAutopilot,
             plan: session.plan,
             crossesVisibility: routeVisibleTo.size > 0
         })) {
@@ -506,7 +512,8 @@ function moveTo(session, actor, coords) {
         const isClose = isCompanion || distanceToPlayer <= 500;
 
         let pathTarget = { ...requestedTo };
-        const pathStartedAt = invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true ? Date.now() : null;
+        const pathStartedAt = session.playerSiegeCastle || invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true
+            ? Date.now() : null;
         const moveGoal = previewOnly ? null : beginMoveGoal(session, actor, requestedTo, coords.targetActor, coords.routeGuard);
         if (preserveTurns) moveGoal.preserveTurns = true;
         if (moveGoal && townName) {
@@ -634,6 +641,7 @@ function moveTo(session, actor, coords) {
                     distanceToPlayer,
                     destinationDistanceToPlayer,
                     strategy,
+                    ...(session.playerSiegeCastle ? { elapsedMs: Date.now() - pathStartedAt } : {}),
                     ...(preserveTurns ? { preserveTurns, retryWithTurns: !alreadyInRange } : {}),
                     worker: true,
                     arrivalRadius: pathArrivalRadius,
@@ -817,6 +825,7 @@ function moveTo(session, actor, coords) {
             distanceToPlayer,
             destinationDistanceToPlayer,
             strategy: pathStrategy,
+            ...(session.playerSiegeCastle ? { elapsedMs: Date.now() - pathStartedAt } : {}),
             ...(preserveTurns ? { preserveTurns, retryWithTurns: true } : {}),
             at: Date.now()
         };

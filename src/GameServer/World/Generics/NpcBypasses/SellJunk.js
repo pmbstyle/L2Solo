@@ -25,28 +25,8 @@ function playerSales(session) {
 async function botSales(session) {
     await BotWarehouse.learnActorRecipes(session.actor, session.coldLifeState, session);
     const selling = MarketListingPolicy.npcSaleCandidatesForActor(session);
-    const sales = [];
-    // The live policy already subtracts project/equipment reserves. Applying
-    // those quantities again by bag order can exclude the selected free copy.
-    const items = session.actor.backpack.items;
-    const sold = new Map();
-    for (const candidate of selling) {
-        let left = Number(candidate.count || 0);
-        const ids = candidate.objectIds ? new Set(candidate.objectIds.map(Number)) : null;
-        for (const item of items) {
-            if (left <= 0) break;
-            if (Number(item.fetchSelfId()) !== Number(candidate.selfId)
-                || Number(item.fetchEnchantLevel?.() || 0) !== Number(candidate.enchant || 0)
-                || (ids && !ids.has(Number(item.fetchId())))
-                || item.fetchEquipped() || !NpcSellRules.canSell(item)) continue;
-            const amount = Math.min(item.fetchAmount() - Number(sold.get(item) || 0), left);
-            if (amount <= 0) continue;
-            sold.set(item, Number(sold.get(item) || 0) + amount);
-            left -= amount;
-        }
-    }
-    for (const [item, amount] of sold) sales.push({ item, amount });
-    return sales;
+    return Array.from(MarketListingPolicy.actorLots(session.actor.backpack.items, selling, NpcSellRules.canSell),
+        ([item, amount]) => ({ item, amount }));
 }
 
 async function sellJunk(session) {

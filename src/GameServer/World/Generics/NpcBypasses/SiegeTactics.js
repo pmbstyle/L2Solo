@@ -15,6 +15,7 @@ function render(session, message = '', refresh = false) {
     const view = session.nativeSiegeTactics;
     const siege = Siege.battlefield(view.castleId);
     const model = siege && Commands.authorized(session) ? Commands.snapshot(siege, session) : null;
+    message ||= model?.materialNotice || '';
     const revision = view.native && refresh ? session.nativeSiegeRevision : ++session.nativeSiegeRevision;
     if (view.native) {
         return session.dataSendToMe(invoke('GameServer/Network/Response').npcHtml(0,

@@ -134,7 +134,8 @@ async function persistState(current) {
         Coordinator.markDirty = originalMarkDirty;
     }
 
-    const initialProviderAdena = 20000, initialBuyerAdena = 30000;
+    const initialProviderAdena = 20000;
+    let initialBuyerAdena = 30000;
     const hotProviderId = await character('buff_service_hot_seller', 'HotBuffSeller', initialProviderAdena);
     const playerId = await character('buff_service_hot_buyer', 'HotBuffBuyer', initialBuyerAdena);
     const skill = {
@@ -182,8 +183,11 @@ async function persistState(current) {
         NativeTrade.startBuffTrade = () => ({ ok: true });
         const quote = Hot.quote(playerSession, providerSession);
         assert(quote.ok && quote.price > 0);
+        initialBuyerAdena = Math.max(initialBuyerAdena, 3 * quote.price);
+        await Database.execute(['UPDATE items SET amount=? WHERE characterId=? AND selfId=57', [initialBuyerAdena, playerId]]);
+        hotPlayer.backpack.fetchItemFromSelfId(57).setAmount(initialBuyerAdena);
         const result = await Hot.buy(playerSession, { wait: async () => {} });
-        assert.strictEqual(result.ok, true);
+        assert.strictEqual(result.ok, true, JSON.stringify({ result, quote }));
         assert.strictEqual(result.applied, 1);
         assert.strictEqual(result.paid, quote.price);
         assert.strictEqual(hotProvider.fetchMp(), 1980);
@@ -201,6 +205,14 @@ async function persistState(current) {
         assert.strictEqual(hotPlayer.backpack.fetchItemFromSelfId(57).fetchAmount(), initialBuyerAdena - quote.price);
         assert.strictEqual((await Database.fetchItems(hotProviderId)).find(item => item.selfId === 57).amount, initialProviderAdena + quote.price);
         assert.strictEqual(inventoryPackets, 6, 'payment and refund both refresh inventories');
+        playerSession.playerAutopilot = true;
+        Hot.quote(playerSession, providerSession);
+        const cancel = new AbortController();
+        const interrupted = await Hot.buy(playerSession, { signal: cancel.signal, wait: async () => cancel.abort() });
+        assert.equal(interrupted.applied, 0);
+        assert.equal(interrupted.paid, 0);
+        assert.equal((await Database.fetchItems(playerId)).find(item => item.selfId === 57).amount, initialBuyerAdena - quote.price);
+        delete playerSession.playerAutopilot;
         hotPlayer.fetchLocX = () => 500;
         const distantQuote = Hot.buildQuote(playerSession, providerSession);
         assert.strictEqual(distantQuote.ok, false, 'sale respects native skill range');

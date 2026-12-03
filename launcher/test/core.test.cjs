@@ -191,6 +191,9 @@ test('castle siege settings display hours and preserve the server INI units and 
     assert.equal(siegeFields(), undefined);
     await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));
     const values = () => siegeFields().map(field => field.value);
+    assert.throws(() => previewConfig(root, [change('intervalDays', '24')]), /time to register/);
+    await assert.rejects(saveSettings(root, [change('intervalDays', '26')]), /time to register/);
+    assert.equal(previewConfig(root, [change('intervalDays', '24'), change('registrationLeadMinutes', '12')]).Sieges.intervalDays, '1');
     assert.deepEqual(siegeFields().map(field => field.type), ['boolean', 'boolean', 'text', 'text', 'text']);
     assert.deepEqual(values(), ['true', 'true', '168', '24', '120']);
     await put(root, 'config/local.ini', '; Keep this comment\n[Sieges]\nbotSieges = FALSE\nintervalDays = 14\nregistrationLeadMinutes = 90\n' +

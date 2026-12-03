@@ -159,6 +159,13 @@ function validatedIniChanges(root, changes) {
         if (field.type === 'boolean' && !['true', 'false'].includes(change.value)) throw new Error('Expected true or false.');
         edits.push({ ...change, value });
     }
+    const schedule = edits.filter(edit => edit.section === 'Sieges' && Object.hasOwn(siegeTimeUnits, edit.key));
+    if (schedule.length) {
+        const values = { ...readConfig(root).Sieges, ...Object.fromEntries(schedule.map(edit => [edit.key, edit.value])) };
+        if (Number(values.intervalDays) * 1440 <= Number(values.registrationLeadMinutes) + Number(values.durationMinutes)) {
+            throw new Error('The siege interval must leave time to register after the previous siege ends. Increase the interval or reduce the registration lead or siege duration.');
+        }
+    }
     return edits;
 }
 

@@ -68,10 +68,12 @@ function improvementRoles(npcSelfId, title) {
 // so a far visit finds the NPC exactly where a near body would. Built once per spawn list:
 // inputs DataCache.npcSpawns (identity, length).
 let improvementSpawns = null, improvementSpawnsLength = null, improvementByRole = new Map();
+const townSmiths = new Map();
 function improvementTowns(role) {
     const spawns = DataCache.npcSpawns;
     if (improvementSpawns !== spawns || improvementSpawnsLength !== spawns?.length) {
         improvementByRole = new Map(Object.values(IMPROVEMENT_ROLES).map(name => [name, new Set()]));
+        townSmiths.clear();
         const towns = Object.values(TownRespawn.towns || {});
         for (const zone of Array.isArray(spawns) ? spawns : []) for (const spawn of zone?.spawns || []) {
             const npcSelfId = Number(spawn?.selfId || 0);
@@ -80,6 +82,7 @@ function improvementTowns(role) {
             if (!roles.length) continue;
             for (const coords of spawn.coords || []) for (const town of towns) {
                 if (distance(coords, town) > MAX_TOWN_DISTANCE) continue;
+                if (SMITHS.has(npcSelfId) && !townSmiths.has(town.name)) townSmiths.set(town.name, coords);
                 for (const name of roles) improvementByRole.get(name).add(town.name);
             }
         }
@@ -89,6 +92,11 @@ function improvementTowns(role) {
     return improvementByRole.get(String(role)) || EMPTY_SET;
 }
 const EMPTY_SET = Object.freeze(new Set());
+
+function smithForTown(town) {
+    improvementTowns(IMPROVEMENT_ROLES.SMITH);
+    return townSmiths.get(town);
+}
 
 function build() {
     const spawns = DataCache.npcSpawns;
@@ -248,6 +256,7 @@ module.exports = {
     candidates,
     improvementRoles,
     improvementTowns,
+    smithForTown,
     rows,
     rowsForTown,
     targetFor,

@@ -11,6 +11,7 @@ function rejectCapacity(session, reason, item) {
     session.dataSendToMe(ServerResponse.actionFailed());
     if (reason === 'slots' || reason === 'weight') {
         item.partyLootRefusedBags = PartyCompanionService.lootBagsKey(PartyCompanionService.groundLootLeader(session));
+        session.onFarmPickupRefused?.(item);
         ConsoleText.transmit(session, reason === 'slots'
             ? ConsoleText.caption.inventoryFull : ConsoleText.caption.loadLimitExceeded);
     }
@@ -77,7 +78,7 @@ function pickupItem(session, actor, item) {
             const award = this.purchaseItem(entry.session, selfId, entry.amount, selfId === 57 ? {} : {
                 enchant: claimedItem.fetchEnchantLevel?.() ?? 0,
                 ...(claimedItem.fetchPetData?.() ? { petData: claimedItem.fetchPetData() } : {})
-            });
+            }, entry.session.onFarmLoot);
             scheduled++;
             if (award && typeof award.then === 'function') award.then(releases[index], releases[index]);
             else releases[index]();

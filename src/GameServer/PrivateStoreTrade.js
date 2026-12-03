@@ -108,7 +108,7 @@ async function buy(buyer, sellerSession, store, selfId, quantity, options = {}) 
             || item.fetchPetLocked?.() || Number(item.fetchAmount()) < amount) throw Error('private_store_stock_changed');
     };
     validate();
-    const botBuyer = buyerSession.botSession === true || String(buyerSession.accountId || '').startsWith('bot_');
+    const botBuyer = !buyerSession.playerAutopilot && (buyerSession.botSession === true || String(buyerSession.accountId || '').startsWith('bot_'));
     const funding = { ...options.funding, itemId: Number(selfId) };
     const result = await Database.buyFromLivePrivateStore(buyer.fetchId(), {
         sellerId: seller.fetchId(), objectId, selfId, amount, price, validate,

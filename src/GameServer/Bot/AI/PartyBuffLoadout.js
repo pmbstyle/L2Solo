@@ -41,7 +41,16 @@ const situational = {
     resist_wind:'wind', dance_of_earth_guard:'earth',
     elemental_protection:'elemental', resist_shock:'stun'
 };
-function normalize(key) { return String(key || '').replace(/([a-z0-9])([A-Z])/g,'$1_$2').trim().toLowerCase().replace(/\s+/g,'_'); }
+const normalizedKeys = new Map();
+function normalize(value) {
+    const key = String(value || '');
+    const cached = normalizedKeys.get(key);
+    if (cached !== undefined) return cached;
+    const normalized = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').trim().toLowerCase().replace(/\s+/g, '_');
+    if (normalizedKeys.size >= 2048) normalizedKeys.clear();
+    normalizedKeys.set(key, normalized);
+    return normalized;
+}
 function family(key, stackFamily = null) {
     if(stackFamily)return stackFamilies[stackFamily] || `stack:${stackFamily}`;
     key=normalize(key);return aliases[key] || key;
