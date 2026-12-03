@@ -15,7 +15,11 @@ const CombatUtility = invoke('GameServer/Bot/AI/BotCombatUtility');
 const ClassPolicy = invoke('GameServer/Bot/AI/BotClassPolicy');
 const Feedback = invoke('GameServer/Bot/AI/BotActionFeedback');
 const Restrictions = invoke('GameServer/Effects/EffectRestrictions');
-const { isDamageSkill } = invoke('GameServer/Bot/AI/HotPartyCastTracker');
+const { isDamageSkill, scopeFor, protectedControl } = invoke('GameServer/Bot/AI/HotPartyCastTracker');
+const Party = invoke('GameServer/Bot/AI/PartyAwareness');
+const RaidSafety = invoke('GameServer/Bot/AI/BotRaidSafety');
+const monsterAssistRange = 1200;
+const guardScanRange = 950;
 const guardHitWindowMs = 10000;
 const claimLifetimeMs = 4000;
 const guardAttackers = 2;
@@ -26,6 +30,48 @@ const nearbyPosts = new WeakMap();
 const online = actor => actor?.fetchIsOnline();
 const alive = actor => online(actor) && !actor.state.fetchDead();
 const sees = (from, to) => Geo.hasLineOfSight(from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ);
+
+function guardAttackingParty(session, guard, members = Party.partySessions(session), at = Date.now()) {
+    if (guard.siegeType !== 'guard' || guard.siegeCastleId !== session.botSiegeCastleId || guard.isDead()) return false;
+    const here = position(session.actor);
+    if (distance(here, position(guard)) > guardScanRange) return false;
+    const victim = guard.state.fetchCombats() && guard.fetchCombatTarget();
+    const id = guard.fetchId();
+    return members.some(member => (member.actor === victim || member.incomingThreatId === id && at - member.incomingThreatAt < 4000)
+        && alive(member.actor) && distance(here, position(member.actor)) <= guardScanRange);
+}
+
+function attackingMonster(session, members) {
+    const bot = session.actor;
+    const here = position(bot);
+    const local = [session, ...members.filter(member => member !== session && alive(member.actor)
+        && distance(here, position(member.actor)) <= monsterAssistRange)];
+    const scope = scopeFor(session);
+    const reachable = npc => npc?.fetchKind?.() === 'Monster' && !npc.siegeType && !npc.fetchIsSummon?.()
+        && npc.fetchAttackable?.() && !npc.isDead() && !RaidSafety.isProtectedRaidEntity(npc)
+        && Party.withinCombatHeight(bot, npc) && distance(here, position(npc)) <= monsterAssistRange
+        && !(scope && protectedControl(scope, npc)) && sees(here, position(npc));
+
+    for (const member of local) {
+        const npc = Party.recentIncomingNpc(member, monsterAssistRange);
+        if (reachable(npc)) return npc;
+    }
+    // One local scan also catches a monster closing on the party before its first hit.
+    let best;
+    let priority = Infinity;
+    for (const npc of World.fetchNpcsInRadius(here.locX, here.locY, monsterAssistRange)) {
+        if (!npc.state?.fetchCombats?.() || npc.siegeType) continue;
+        const victim = local.find(member => member.actor.fetchId() === npc.fetchDestId?.());
+        if (!victim || !Party.withinCombatHeight(victim.actor, npc)
+            || distance(position(victim.actor), position(npc)) > monsterAssistRange) continue;
+        const score = (victim === session ? 0 : monsterAssistRange + 1) + distance(here, position(npc));
+        if (score < priority && reachable(npc)) {
+            best = npc;
+            priority = score;
+        }
+    }
+    return best;
+}
 
 function firingPositions(siege, origin, radii, inside = contains(origin, siege.definition.castleGrounds)) {
     const points = [];
@@ -77,6 +123,7 @@ function wallGuards(siege, route) {
     if (!slots) {
         const origin = route.outside;
         const posts = [...(route.counterfire || []), ...(route.firingPoints || []), origin];
+        for (const zone of route.defenses || []) posts.push(...[zone.muster, zone.rally, zone.point, ...(zone.flanks || [])].filter(Boolean));
         // Sample the same walkable floor as the assault approach. This also
         // finds firing angles for castle layouts without authored archer posts.
         posts.push(...firingPositions(siege, origin, [240, 480]));
@@ -116,7 +163,7 @@ function clearTargets(siege, route) {
             const sameFloor = Math.abs(outside.locZ - post.locZ) < 96 && contains(post, grounds) === inside;
             if (!sameFloor && !require('./BotSiegeMovement').allowsStep(outside, post)) continue;
         }
-        const points = zone ? [zone.point, ...(zone.flanks || []), zone.rally, route.outside] : [route.outside];
+        const points = zone ? [zone.point, ...(zone.flanks || []), zone.rally, route.outside].filter(Boolean) : [route.outside];
         targets.push({ guard, points, ground: true });
     }
     return targets;
@@ -366,5 +413,5 @@ function updateFlagReinforcements(siege, attack, at) {
     else orders.delete(attack.clanId);
 }
 
-module.exports = { threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, rangedReach, canFireFrom, wallGuards, nearbyFiringPositions, clearTargets, clearOptions,
+module.exports = { guardScanRange, guardAttackingParty, attackingMonster, threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, rangedReach, canFireFrom, wallGuards, nearbyFiringPositions, clearTargets, clearOptions,
     flagAssaultObjective, flagRaidOrder, updateFlagReinforcements };

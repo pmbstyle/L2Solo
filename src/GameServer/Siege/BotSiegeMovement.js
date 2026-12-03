@@ -1,13 +1,14 @@
 'use strict';
 
 const Barriers = require('./Barriers');
-const { contains, distance, position } = require('./Rules');
+const { CASTLES, contains, distance, position } = require('./Rules');
 const Geo = invoke('GameServer/Geodata/GeodataEngine');
 const Restrictions = invoke('GameServer/Effects/EffectRestrictions');
 const Tactics = invoke('GameServer/Bot/AI/BotPvpTactics');
 const { recoverSiegeLocation } = invoke('GameServer/Bot/Population/ActivationPlacement');
 
 const recovery = new WeakMap();
+const gateChecks = new WeakMap();
 const retryMs = 4000;
 const failureWindowMs = 8000;
 const localRadius = 128;
@@ -19,8 +20,104 @@ function grounded(point) {
     return cell.nswe !== 0 && Math.abs(cell.z - point.locZ) <= 64;
 }
 
+// A narrow lower layer under a gate ramp can have valid NSWE edges but no
+// exit to the surface. A budget-limited or failed long route is not proof.
+function recoverGateFloor(session, bot, at) {
+    const failure = session.lastPathfinding;
+    if (failure?.routeUsable !== false || !failure.requestedTo || at - failure.at > failureWindowMs
+        || bot.isDead() || session.pendingActorTeleport || bot.state.fetchCasts() || bot.state.fetchHits()
+        || session.pendingPathRequest || bot.state.fetchTowards() || !Restrictions.canMove(bot)) return false;
+    const checked = gateChecks.get(session);
+    if (checked?.failure === failure || at < (checked?.retryAt || 0)) return false;
+    gateChecks.set(session, { failure, retryAt: at + retryMs });
+    const here = position(bot);
+    const castle = CASTLES.find(c => contains(here, c.battlefield));
+    const gate = castle?.doors.find(door => ['inner', 'outer'].includes(door.group) && distance(here, door.position) < 192);
+    if (!gate) return false;
+    const upper = Geo.getCellData(here.locX, here.locY, gate.position.locZ);
+    const rise = upper.z - here.locZ;
+    if (!upper.nswe || rise < 24 || rise > 64) return false;
+    const surface = { ...here, locZ: upper.z };
+    const profile = require('./BotSiegeProfiles').profileFor(castle.id);
+    const routes = [...profile.approaches, ...profile.steps.filter(step => step.gate).map(step => step.gate)];
+    if (!routes.some(route => [route.outside, route.inside].some(point =>
+        point && distance(surface, point) <= 350 && line(surface, point)))) return false;
+    const searchStats = {};
+    Geo.findPath(...xyz(here), ...xyz(surface), 256, { searchStats, debug: false });
+    if (!searchStats.exhausted) return false;
+    delete session.lastPathfinding;
+    delete session.siegeDestination;
+    delete session.siegeFocusId;
+    Tactics.stop(session, bot);
+    return invoke(path.actor).teleportTo(session, bot, surface,
+        { immediate: true, followCompanions: false, siegeReason: 'isolated gate floor' });
+}
+
 function allowsStep(from, to) {
     return grounded(to) && line(from, to);
+}
+
+// Explore neighbouring posts from the commander's floor. A dais or a corner
+// may have only one exit even when there is room for several parties nearby.
+function* nearbyFieldPosts(center, field, step) {
+    const posts = [center];
+    const seen = new Set([`${center.locX},${center.locY}`]);
+    for (const from of posts) {
+        for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+            const locX = from.locX + dx, locY = from.locY + dy;
+            const key = `${locX},${locY}`;
+            if (seen.has(key) || Math.hypot(locX - center.locX, locY - center.locY) > 448) continue;
+            const point = { locX, locY, locZ: Geo.getHeight(locX, locY, from.locZ) };
+            if (Math.abs(point.locZ - from.locZ) > 64 || Math.abs(point.locZ - center.locZ) > 192
+                || !contains(point, field) || !allowsStep(from, point) || !line(point, from)) continue;
+            seen.add(key);
+            posts.push(point);
+            if (step >= 48 || (locX - center.locX) % 48 === 0 && (locY - center.locY) % 48 === 0) yield point;
+        }
+    }
+}
+
+function fieldPost(formation, session, center, preferred, siege) {
+    const field = siege.definition.battlefield;
+    const doors = Barriers.closedMask(siege.definition.id);
+    if (!formation.center || distance(center, formation.center) > 24 || formation.doors !== doors) {
+        Object.assign(formation, { center, doors, posts: new Map(), nearby: null, fine: null });
+    }
+    const wanted = preferred || center;
+    const last = formation.posts.get(session);
+    if (last && (last.point || Date.now() < last.retryAt) && distance(last.wanted, wanted) <= 16) return last.point;
+    formation.posts.delete(session);
+    const occupied = [center, ...Array.from(formation.posts.values(), entry => entry.point).filter(Boolean)];
+    const vacant = point => occupied.every(other => distance(point, other) >= 48);
+    let point;
+    if (preferred) {
+        const floor = { ...preferred, locZ: Geo.getHeight(preferred.locX, preferred.locY, preferred.locZ) };
+        if (Math.abs(floor.locZ - center.locZ) <= 64 && contains(floor, field) && vacant(floor)
+            && allowsStep(center, floor) && line(floor, center)) point = floor;
+    }
+    if (!point) {
+        formation.nearby ??= [...nearbyFieldPosts(formation.center, field, 56)];
+        let best = Infinity;
+        for (const candidate of formation.nearby) {
+            const score = distance(candidate, wanted);
+            if (score < best && vacant(candidate)) {
+                best = score;
+                point = candidate;
+            }
+        }
+        // A one-cell stair entrance can fall between coarse samples. Walk the
+        // native grid only as far as the next free post, shared by the clan.
+        if (!point) {
+            formation.fine ??= nearbyFieldPosts(formation.center, field, 16);
+            let next;
+            while (!(next = formation.fine.next()).done) {
+                formation.nearby.push(next.value);
+                if (vacant(next.value)) { point = next.value; break; }
+            }
+        }
+    }
+    formation.posts.set(session, { wanted, point, retryAt: point ? 0 : Date.now() + retryMs });
+    return point;
 }
 
 function spreadPoint(session, bot, anchor, heading, accept = () => true) {
@@ -130,4 +227,4 @@ function recover(siege, session, bot, members, pathMaxNodes, at) {
     return true;
 }
 
-module.exports = { allowsStep, grounded, spreadPoint, gateLane, recover, reset: session => recovery.delete(session) };
+module.exports = { allowsStep, grounded, fieldPost, spreadPoint, gateLane, recover, recoverGateFloor, reset: session => recovery.delete(session) };

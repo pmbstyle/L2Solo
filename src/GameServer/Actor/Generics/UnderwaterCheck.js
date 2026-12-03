@@ -81,3 +81,4 @@ function underwaterCheck(session, actor) {
 
 module.exports = underwaterCheck;
 module.exports.stop = stop;
+module.exports.inWaterZone = inWaterZone;

@@ -442,6 +442,8 @@ const BotAI = {
         const nativeActors = ActorQueries.native(World);
         lodContext = HotActorLodPolicy.evaluate(session, nativeActors ? World : realPlayerSessions(World) || [], tickStartedAt);
         if (!session.playerAutopilot) PopulationService.recordHotTick(session);
+        if (!session.playerAutopilot && (session.botSiegeParty || session.partyCompanion) && session.lastPathfinding?.routeUsable === false
+            && require('../Siege/BotSiegeMovement').recoverGateFloor(session, bot, tickStartedAt)) return;
         if (session.botSiegeParty && require('../Siege/BotAssault').tick(session, bot, this, tickStartedAt)) return;
         invoke('GameServer/Bot/Population/BotGlobalChat').offerReply(session, tickStartedAt);
         const botDead = bot.isDead();

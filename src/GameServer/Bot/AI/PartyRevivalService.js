@@ -150,7 +150,7 @@ function noteCompanionDeath(leaderSession, deadSession, now = Date.now()) {
     };
 }
 
-function partyCombatInProgress(leaderSession) {
+function partyCombatInProgress(leaderSession, observer) {
     if (leaderSession?.hotBackgroundPartyId && !leaderSession.partyCompanion) {
         const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
         const living = partySessions(leaderSession).filter(isAlive);
@@ -159,7 +159,7 @@ function partyCombatInProgress(leaderSession) {
         // another monster while a party member needs resurrection.
         return PartyCombatState.isActive(leaderSession, { ignoreLeaderSelection: true });
     }
-    return PartyCombatState.isActive(leaderSession);
+    return PartyCombatState.isActive(leaderSession, { observer });
 }
 
 function learnedResurrectionSkills(actor) {
@@ -350,7 +350,7 @@ function tick(session, leaderSession, Generics) {
     }
     const combat = background
         ? { active: partyCombatInProgress(leaderSession), reason: 'party_combat' }
-        : PartyCombatState.combatState(leaderSession);
+        : PartyCombatState.combatState(leaderSession, { observer: session });
     const combatRescue = combatResurrectionAllowed(leaderSession);
     if (combat.active && !combatRescue) {
         cancelAttempt(leaderSession);
@@ -491,7 +491,7 @@ function shouldTownRespawn(leaderSession, deadSession, now = Date.now()) {
     // fighting. Pause the actual wait budget instead of letting wall-clock
     // time expire behind the fight and forcing an immediate town restart as
     // soon as combat ends.
-    if (partyCombatInProgress(leaderSession) && !combatResurrectionAllowed(leaderSession)) {
+    if (partyCombatInProgress(leaderSession, deadSession) && !combatResurrectionAllowed(leaderSession)) {
         if (!deadSession.partyReviveCombatPauseStartedAt) {
             deadSession.partyReviveCombatPauseStartedAt = now;
         }

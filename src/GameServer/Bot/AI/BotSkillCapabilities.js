@@ -32,8 +32,9 @@ function healName(skill) {
     return String(skill?.fetchName?.() || skill?.model?.name || '').toLowerCase();
 }
 
-function selectHealSkill(actor, { emergency = false, group = false, target = null, fallbackGroup = false } = {}) {
+function selectHealSkill(actor, { emergency = false, group = false, target = null, fallbackGroup = false, readyOnly = false } = {}) {
     const usable = healSkills(actor).filter((skill) => {
+        if (readyOnly && !invoke('GameServer/Bot/AI/BotSkillIntent').usable(actor, skill)) return false;
         if (!target) return true;
         const semantic = skill.fetchSemantic?.() || {};
         if (semantic.hot && invoke('GameServer/Bot/AI/BotSkillIntent').equivalentActive(target, skill, { emergency })) return false;

@@ -53,6 +53,9 @@ class BotSiege {
         delete session.siegeDestination;
         delete session.siegeMoveAgainAt;
         delete session.siegeFocusId;
+        delete session.siegeMonsterId;
+        delete session.siegeBuffApproach;
+        delete session.siegeSupportFailures;
         delete session.siegePvpFocus;
         delete session.siegeRivalFlagClan;
         delete session.siegeGuardClaim;

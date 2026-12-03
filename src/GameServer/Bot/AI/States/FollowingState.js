@@ -552,13 +552,14 @@ function partyActorIds(leaderSession) {
         .filter((id) => id !== null && id !== undefined));
 }
 
-function partyAggroMonsters(leaderSession) {
+function partyAggroMonsters(leaderSession, observer) {
     return timedFollowingStage('partyAggro', () => {
-        const ids = partyActorIds(leaderSession);
+        const localMembers = PartyAwareness.defenseMembers(leaderSession, observer).map(member => member.actor);
+        const ids = new Set(localMembers.map(actor => actor.fetchId()));
         if (ids.size === 0) return [];
 
         const seen = new Set();
-        return PartyAwareness.combatActors(leaderSession).flatMap((actor) => (
+        return localMembers.flatMap((actor) => (
             // Match PartyAwareness' full NPC combat envelope. A ranged mob can
             // continue attacking from beyond the old 900-unit support check.
             World.fetchNpcsInRadius(actor.fetchLocX(), actor.fetchLocY(), 1500)
@@ -570,7 +571,8 @@ function partyAggroMonsters(leaderSession) {
                 return true;
             })
             .filter((npc) => !BotRaidSafety.isProtectedRaidEntity(npc) || BotRaidSafety.isEngagedPlayerPartyRaidTarget(leaderSession, npc))
-            .filter((npc) => npc.fetchAttackable() && !npc.isDead() && ids.has(npc.fetchDestId()));
+            .filter((npc) => npc.fetchAttackable() && !npc.isDead() && ids.has(npc.fetchDestId())
+                && PartyAwareness.withinPartyDefenseRange(leaderSession, npc, observer));
     });
 }
 
@@ -1001,20 +1003,21 @@ const FollowingState = {
         if (partyRaid) {
             pulling = { enabled: false, target: null, puller: null, engageable: false, phase: null };
         }
-        let rawPartyThreat = PartyAwareness.findThreatTargetingPartyProjected(playerSession);
+        const observer = PartyAwareness.withinPartyDefenseRange(playerSession, bot) ? null : session;
+        let rawPartyThreat = observer ? PartyAwareness.findThreatTargetingParty(playerSession, { observer })
+            : PartyAwareness.findThreatTargetingPartyProjected(playerSession);
         session.partyCombatLootReadyAt = 0;
-        // The party projection may prefer the puller's mob. Personal incoming
-        // hits or an NPC actively targeting this support still require defense.
+        // Support and separated companions also check for attacks on themselves.
         // Hate alone is insufficient: the tank may already own that attacker.
-        const personalSupportThreat = ['healer', 'buffer'].includes(role)
+        const supportRole = ['healer', 'buffer'].includes(role);
+        const personalThreat = supportRole || observer
             ? PartyAwareness.recentIncomingNpc(session, 1500)
-                || World.fetchNpcsInRadius(bot.fetchLocX(), bot.fetchLocY(), 1500).find(npc =>
-                    npc.fetchAttackable?.() && !npc.isDead?.()
-                    && Number(npc.fetchDestId?.()) === Number(bot.fetchId()))
+                || PartyAwareness.npcsAttackingActor(bot, 1500)[0]
             : null;
-        if (personalSupportThreat) rawPartyThreat = {
-            type: BotRaidSafety.isProtectedRaidEntity(personalSupportThreat) ? 'raid' : 'npc',
-            actor: personalSupportThreat, targetId: bot.fetchId(), source: 'personal_attack'
+        const personalSupportThreat = supportRole && personalThreat;
+        if (personalThreat) rawPartyThreat = {
+            type: BotRaidSafety.isProtectedRaidEntity(personalThreat) ? 'raid' : 'npc',
+            actor: personalThreat, targetId: bot.fetchId(), source: 'personal_attack'
         };
         if (rawPartyThreat?.type === 'raid' && !BotRaidSafety.canEngagePlayerPartyRaid(
             session,
@@ -1047,7 +1050,7 @@ const FollowingState = {
         const rawThreatOnlyTargetsTravellingPuller = pullerAwayFromCamp &&
             Number(rawPartyThreat?.targetId || 0) === Number(pulling.puller?.actor?.fetchId?.() || 0) &&
             ratio(pulling.puller.actor.fetchHp(), pulling.puller.actor.fetchMaxHp()) >= CRITICAL_COMBAT_HP_RATIO;
-        let partyThreat = personalSupportThreat ? rawPartyThreat : pulling.engageable && pulling.target
+        let partyThreat = personalThreat ? rawPartyThreat : pulling.engageable && pulling.target
             ? {
                 type: 'npc',
                 actor: pulling.target,
@@ -1058,13 +1061,24 @@ const FollowingState = {
             ? null
             : rawPartyThreat);
         let partyAggroCache = null;
+        ctx.defendingAwayFromCommander = Boolean(observer && partyThreat && partyThreat.actor === rawPartyThreat?.actor);
         const currentPartyAggroMonsters = () => {
-            if (partyAggroCache === null) partyAggroCache = partyAggroMonsters(playerSession);
+            if (partyAggroCache === null) partyAggroCache = partyAggroMonsters(playerSession, observer);
             return partyAggroCache;
         };
         const leaderTargetId = partyRaid?.phase === 'combat'
             ? Number(partyRaid.targetId || partyRaid.bossId)
             : (pulling.enabled ? undefined : configuredLeaderTargetId);
+        const previous = session.roleDecision;
+        if (previous?.reason === 'party_under_attack' && previous.targetType === 'npc'
+            && session.currentTargetId && session.currentTargetId === previous.targetId
+            && session.currentTargetId !== partyThreat?.actor?.fetchId() && session.currentTargetId !== leaderTargetId
+            && session.currentTargetId !== pulling.target?.fetchId() && !session.pendingSupportApproach && !bot.state.fetchCasts()
+            && (bot.state.fetchTowards() || session.pendingPathRequest)) {
+            bot.automation.abortAll(bot);
+            session.currentTargetId = undefined;
+            bot.unselect();
+        }
         Object.assign(ctx, { role, leader, distance, leaderSeated, restFormationDistance, partySettings, partyRaid, pulling, personalSupportThreat, rawThreatOnlyTargetsTravellingPuller, partyThreat, currentPartyAggroMonsters, leaderTargetId });
         return false;
     },
@@ -1154,6 +1168,7 @@ const FollowingState = {
             recordRoleDecision(session, bot, 'hold_position', 'rooted');
             return true;
         }
+        if (ctx.defendingAwayFromCommander) return false;
 
         // Pulling has its own route recovery.  Generic stuck samples must not
         // teleport the assigned puller: between geodata waypoints they can

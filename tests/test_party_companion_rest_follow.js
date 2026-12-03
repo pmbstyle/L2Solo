@@ -658,8 +658,50 @@ try {
         mob.locX = 40050;
         delete courier.clanAllianceQuest;
         PartyAwareness.invalidateThreatProjection(campLeader);
-        assert.strictEqual(PartyAwareness.findThreatTargetingParty(campLeader).actor, mob,
-            'ordinary party member protection remains unchanged');
+        assert.strictEqual(PartyAwareness.findThreatTargetingParty(campLeader), null,
+            'a split party does not share a remote incoming hit or a mob targeting the straggler');
+        assert.strictEqual(PartyCombatState.isActive(campLeader), false);
+        const ctx = { session: courier, bot: courier.actor, playerSession: campLeader };
+        FollowingState.tickPartyContext(ctx);
+        assert.strictEqual(ctx.partyThreat?.actor, mob, 'the separated fighter can still defend itself');
+
+        returned.actor.locX = 39950;
+        const helper = { session: returned, bot: returned.actor, playerSession: campLeader };
+        FollowingState.tickPartyContext(helper);
+        assert.strictEqual(helper.partyThreat?.actor, mob, 'a separated companion assists a nearby party member under attack');
+        assert.strictEqual(helper.partyThreat.targetId, courier.actor.fetchId());
+        assert(helper.currentPartyAggroMonsters().includes(mob));
+        let assisted;
+        FollowingState.tick(returned, returned.actor, {}, {
+            say() {}, executeCombat(_session, _actor, target) { assisted = target; }, executePvPCombat() {}
+        });
+        assert.strictEqual(assisted, mob, 'the companion fights locally before attempting a catch-up teleport');
+        assert.strictEqual(PartyAwareness.findThreatTargetingPartyProjected(campLeader), null);
+        returned.actor.locX = 100;
+
+        courier.actor.locX = 1200;
+        mob.locX = 1250;
+        PartyAwareness.invalidateThreatProjection(campLeader);
+        assert.strictEqual(PartyAwareness.findThreatTargetingPartyProjected(campLeader)?.actor, mob,
+            'the party assists a nearby ordinary fighter');
+        courier.actor.locX = 2200;
+        mob.locX = 3200;
+        PartyAwareness.invalidateThreatProjection(campLeader);
+        assert.strictEqual(PartyAwareness.findThreatTargetingPartyProjected(campLeader), null,
+            'a nearby victim does not extend the chase past the group defense radius');
+        returned.currentTargetId = mob.fetchId();
+        returned.roleDecision = { targetId: mob.fetchId(), targetType: 'npc', reason: 'party_under_attack' };
+        returned.actor.select({ id: mob.fetchId() });
+        returned.actor.state.setTowards(true);
+        let stopped = false;
+        returned.actor.automation.abortAll = () => { stopped = true; returned.actor.state.setTowards(false); };
+        FollowingState.tickPartyContext({ session: returned, bot: returned.actor, playerSession: campLeader });
+        assert(stopped && !returned.currentTargetId, 'the old defensive chase is cancelled even near the leader');
+        campLeader.actor.select({ id: mob.fetchId() });
+        const ordered = { session: returned, bot: returned.actor, playerSession: campLeader };
+        FollowingState.tickPartyContext(ordered);
+        assert.strictEqual(ordered.leaderTargetId, mob.fetchId(), 'the leader can still explicitly designate this target');
+        campLeader.actor.unselect();
         World.npc = originalNpcs;
         BotManager.sessions = originalBotSessions;
     }

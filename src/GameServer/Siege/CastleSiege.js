@@ -32,6 +32,21 @@ const isBot = actor => isCharacter(actor) && (actor.session?.botSession === true
     || String(actor.session?.accountId || '').startsWith('bot_'));
 const isPlayer = actor => isCharacter(actor) && !isBot(actor);
 
+// A headquarters needs room for its clan to assemble and respawn. The centre
+// of a steep bank can be walkable even when the next few steps enter the moat.
+function campGround(site) {
+    const geo = invoke('GameServer/Geodata/GeodataEngine');
+    const { inWaterZone } = require('../Actor/Generics/UnderwaterCheck');
+    const { locX, locY, locZ } = site;
+    if (inWaterZone(locX, locY, locZ)) return false;
+    for (const [dx, dy] of [[128, 0], [-128, 0], [0, 128], [0, -128], [90, 90], [-90, 90], [90, -90], [-90, -90]]) {
+        const x = locX + dx, y = locY + dy;
+        const z = geo.getHeight(x, y, locZ);
+        if (Math.abs(z - locZ) > 64 || inWaterZone(x, y, z) || !geo.canWalkStraight(locX, locY, locZ, x, y, z)) return false;
+    }
+    return true;
+}
+
 class CastleSiege {
     constructor(definition, world, store, config, clock, runtime) {
         this.definition = definition;
@@ -59,6 +74,14 @@ class CastleSiege {
 
     start() {
         const { herald, doormen = [], residence } = this.definition;
+        for (const attack of Object.values(this.state.botAttacks || {})) {
+            if (this.state.battle?.flags[attack.clanId]) continue;
+            const site = attack.camp || require('./BotSiegeProfiles').profileFor(this.definition.id)?.camp;
+            if (site && !campGround(site)) {
+                const camp = this.findBotCamp(attack.clanId);
+                if (camp) this.revise(next => { next.botAttacks[attack.clanId].camp = camp; });
+            }
+        }
         this.spawn(herald.npcId, herald.position, 'herald', 0, {
             template: { title: 'Castle Messenger', kind: 'Citizen' }
         });
@@ -181,24 +204,30 @@ class CastleSiege {
         return true;
     }
 
-    findBotCamp() {
+    findBotCamp(excludeClanId) {
         const origin = require('./BotSiegeProfiles').profileFor(this.definition.id)?.camp;
         if (!origin) return null;
-        const occupied = Object.values(this.state.botAttacks || {}).map(attack => attack.camp || origin);
-        if (!occupied.length) return origin;
+        const occupied = Object.entries(this.state.botAttacks || {}).filter(([id]) => Number(id) !== excludeClanId)
+            .map(([, attack]) => attack.camp || origin);
+        // The player clan has no bot attack record; its rally point still belongs to it.
+        for (const [id, side] of Object.entries(this.state.registrations || {})) {
+            if (side === 'attacker' && !this.state.botAttacks?.[id]) occupied.push(this.state.battle?.flags[id]?.position || origin);
+        }
         const geo = invoke('GameServer/Geodata/GeodataEngine');
         const { battlefield, headquartersField, noHeadquarters, castleGrounds } = this.definition;
-        for (const radius of [2560, 3200, 3840, 2240]) {
-            for (let direction = 0; direction < 16; direction++) {
-                const angle = direction * Math.PI / 8;
+        const radii = occupied.length ? [2560, 3200, 3840, 2240] : [0, 192, 384, 768, 1280, 1920, 2560];
+        for (const radius of radii) {
+            const directions = radius ? 64 : 1;
+            for (let direction = 0; direction < directions; direction++) {
+                const angle = direction * 2 * Math.PI / directions;
                 const locX = origin.locX + Math.round(radius * Math.cos(angle));
                 const locY = origin.locY + Math.round(radius * Math.sin(angle));
-                const locZ = geo.getHeight(locX, locY, origin.locZ);
-                const camp = { locX, locY, locZ };
+                const locZ = radius ? geo.getHeight(locX, locY, origin.locZ) : origin.locZ;
+                const camp = radius ? { locX, locY, locZ } : origin;
                 if (!contains(camp, battlefield) || headquartersField && !contains(camp, headquartersField)
                     || contains(camp, noHeadquarters || castleGrounds)
-                    || occupied.some(site => distance(site, camp) < 2000)) continue;
-                if (geo.canWalkStraight(origin.locX, origin.locY, origin.locZ, locX, locY, locZ)) return camp;
+                    || occupied.some(site => distance(site, camp) < (radius >= 2560 ? 2400 : 2000))) continue;
+                if (campGround(camp) && (!radius || geo.canWalkStraight(origin.locX, origin.locY, origin.locZ, locX, locY, locZ))) return camp;
             }
         }
         return null;
@@ -569,6 +598,9 @@ class CastleSiege {
             const { headquartersField, noHeadquarters, castleGrounds } = this.definition;
             if (headquartersField && !contains(site, headquartersField)) return 'Place headquarters within the siege grounds.';
             if (contains(site, noHeadquarters || castleGrounds)) return 'Place headquarters outside the castle walls.';
+            if (require('../Actor/Generics/UnderwaterCheck').inWaterZone(site.locX, site.locY, site.locZ))
+                return 'Place headquarters on dry ground.';
+            if (isBot(actor) && !campGround(site)) return 'Find dry, level ground for the headquarters.';
             return null;
         }
         if (!this.artifacts.has(target) || distance(position(actor), position(target)) > 120

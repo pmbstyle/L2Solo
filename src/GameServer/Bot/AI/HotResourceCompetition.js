@@ -90,7 +90,7 @@ function blockedTarget(session, mob, now = Date.now()) {
 }
 
 function beforeAttack(session, mob, now = Date.now(), rng = Math.random) {
-    if (!autonomous(session) || mob?.fetchKind?.() !== 'Monster'
+    if (session?.botSiegeParty || !autonomous(session) || mob?.fetchKind?.() !== 'Monster'
         || !threats().alive(mob) || !(mob.fetchHp() > 0)
         || invoke('GameServer/Bot/AI/BotRaidSafety').isProtectedRaidEntity(mob)) return false;
     const Claims = invoke('GameServer/Bot/AI/BotMobCompetition');
