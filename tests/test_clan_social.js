@@ -137,15 +137,16 @@ async function run() {
     const Service = invoke('GameServer/Clan/ClanService'), Runtime = invoke('GameServer/Clan/ClanSocialRuntime');
     await Service.reload();
     const { CastleSiege } = require('../src/GameServer/Siege/CastleSiege');
-    const hasAttackers = () => CastleSiege.prototype.hasAttackers.call({ ownsAnotherCastle: () => false },
-        { registrations: { 10: 'attacker', 20: 'attacker' }, owner: 0, battle: { formerOwners: [] } });
+    const siegeState = { registrations: { 10: 'attacker', 20: 'attacker' }, owner: 0, battle: { formerOwners: [] } };
+    const siege = new CastleSiege({ id: 1 }, null, { loadCastleSiege: () => siegeState },
+        null, null, { castleFor: () => 0 });
     const fetchClans = DB.fetchClans;
     const oldRows = (await fetchClans.call(DB)).filter(clan => clan.id !== 20);
     let releaseOldSnapshot, reload;
     try {
         DB.fetchClans = () => new Promise(resolve => { releaseOldSnapshot = resolve; });
         reload = Service.reload();
-        assert(hasAttackers(), 'the siege still sees its attackers while a clan reload waits for SQLite');
+        assert(siege.hasAttackers(siege.state), 'the siege still sees its attackers while a clan reload waits for SQLite');
         assert.strictEqual(Service.clanOfMember(3)?.id, 20, 'the previous member index remains available');
         DB.fetchClans = fetchClans;
         await Service.reload();

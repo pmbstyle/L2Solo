@@ -563,7 +563,8 @@ if (process.argv[2] === '--bootstrap') {
     // Sorted, as the world reports them.
     const namedMigrations = ['bot-economy-intents', 'bot-items-synced', 'c4-grand-boss-respawn-windows', 'castle-autonomous-finances',
         'castle-tax-income', 'character-party-presets', 'drop-bot-goal-state', 'drop-capacity-backoffs-and-solo-avoid',
-        'drop-kit-targets', 'drop-revenge-and-conflict-windows', 'drop-unused-bot-life-indexes', 'drop-war-supply-tickets', 'gludio-castle-siege'];
+        'drop-kit-targets', 'drop-revenge-and-conflict-windows', 'drop-unused-bot-life-indexes', 'drop-war-supply-tickets',
+        'gludio-castle-siege', 'player-autopilot-goals'];
     const freshPath = path.join(outputDir, 'fresh.sqlite');
     bootstrap(freshPath);
     const fresh = open(freshPath);
@@ -601,7 +602,7 @@ if (process.argv[2] === '--bootstrap') {
     const rewindTo83 = (databasePath, { stray84 = false } = {}) => {
         bootstrap(databasePath);
         const db = open(databasePath);
-        db.exec('DROP TABLE named_migrations; DROP TABLE castle_tax_income');
+        db.exec('DROP TABLE named_migrations; DROP TABLE castle_tax_income; DROP TABLE player_autopilot');
         if (stray84) {
             db.exec('INSERT INTO schema_migrations(version, appliedAt) VALUES (84, 0)');
         } else {
