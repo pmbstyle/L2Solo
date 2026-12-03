@@ -53,29 +53,21 @@ function currentCombatTargetId(target) {
     return null;
 }
 
-function isCurrentlyAttackingBoss(target, boss) {
-    const bossId = Number(boss?.fetchId?.() || 0);
-    // Only the live combat target counts: a support caster that retargets or
-    // leaves combat stops counting as attacking the boss.
-    return currentCombatTargetId(target) === bossId;
-}
-
-function raidBossesAttackedBy(target) {
+function raidBossAttackedBy(target) {
     const targetId = actorId(target);
-    if (!targetId) return [];
+    const bossId = currentCombatTargetId(target);
+    if (!targetId || !bossId) return null;
 
     try {
         const World = invoke('GameServer/World/World');
-        return (World.npc?.spawns || []).filter((boss) => (
-            isRaidBoss(boss) &&
-            isCurrentlyAttackingBoss(target, boss) &&
-            (boss.model?.raidAttackers instanceof Set
-                ? boss.model.raidAttackers.has(targetId)
-                : Array.isArray(boss.model?.raidAttackers) && boss.model.raidAttackers.includes(targetId))
-        ));
+        const boss = require('../World/RaidEntityIndex').bossByObjectId(World, bossId);
+        if (!isRaidBoss(boss)) return null;
+        const attackers = boss.model?.raidAttackers;
+        const attacked = attackers instanceof Set ? attackers.has(targetId) : Array.isArray(attackers) && attackers.includes(targetId);
+        return attacked ? boss : null;
     } catch (error) {
         FailureLog.note('raid.curse_lookup', error);
-        return [];
+        return null;
     }
 }
 
@@ -147,9 +139,8 @@ function skillBlocked(session, actor, targets, skill) {
     const offensive = offensiveTargets.has(semantic.target) && semantic.effectType !== 'buff';
     if (!offensive) {
         for (const target of targets || []) {
-            const boss = raidBossesAttackedBy(target)
-                .find((candidate) => isAboveRaidThreshold(actor, candidate));
-            if (boss) {
+            const boss = raidBossAttackedBy(target);
+            if (boss && isAboveRaidThreshold(actor, boss)) {
                 applyRaidCurse(session, actor, boss);
                 return true;
             }

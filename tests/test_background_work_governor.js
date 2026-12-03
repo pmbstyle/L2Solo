@@ -86,6 +86,18 @@ function main() {
         assert.strictEqual(snapshot.deferralReasons.database_queue, 1);
         assert.strictEqual(snapshot.deferralReasons.event_loop_lag, 1);
         assert.strictEqual(snapshot.jobs.clan_actions.overruns, 1);
+        const metrics = invoke('GameServer/Bot/Population/PopulationMetrics');
+        const scheduler = metrics.schedulerState;
+        try {
+            metrics.schedulerState = { ...scheduler, playerSiege: true };
+            const siegeJob = Governor.admit({ job: 'clan_actions', requestedBudgetMs: 30, minimumBudgetMs: 10,
+                playerProtected: true, timestamp: 5004, lagMs: 0, dbPending: 0 });
+            assert.equal(siegeJob.budgetMs, 22);
+            Governor.complete(siegeJob.lease, { durationMs: 22, timestamp: 5026 });
+            assert.equal(Governor.snapshot(5026).availableMs, 0);
+            metrics.schedulerState = scheduler;
+            assert.equal(Governor.snapshot(5027).availableMs, 8);
+        } finally { metrics.schedulerState = scheduler; }
         console.log('Background work governor checks passed');
     } finally {
         Object.assign(Config, original);

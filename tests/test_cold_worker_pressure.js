@@ -56,6 +56,11 @@ try {
         lagMs: 0,
         player: true
     }, 'a live player must reduce cold-worker concurrency without pausing the world');
+    Metrics.schedulerState.playerSiege = true;
+    assert.strictEqual(coordinator.desiredWorkerPressure().maxInFlight, 4);
+    readings(130, 130, 0);
+    assert.strictEqual(coordinator.desiredWorkerPressure().maxInFlight, 2);
+    Metrics.schedulerState.playerSiege = false;
 
     readings(0, 0, 130);
     assert.deepStrictEqual(coordinator.desiredWorkerPressure(), { maxInFlight: 8, lagMs: 130, player: true },

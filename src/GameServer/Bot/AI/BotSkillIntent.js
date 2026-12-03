@@ -7,8 +7,8 @@ function alive(actor) {
     return !!actor && actor.isDead?.() !== true && actor.state?.fetchDead?.() !== true && !(actor.fetchHp?.() <= 0);
 }
 
-function usable(actor, skill, reserve = 0) {
-    if (!skill || skill.fetchPassive?.() || !alive(actor) || !invoke('GameServer/Effects/EffectRestrictions').canCast(actor) || actor.canUseSkill?.(skill) === false) return false;
+function usable(actor, skill, reserve = 0, readyAt) {
+    if (!skill || skill.fetchPassive?.() || !alive(actor) || !invoke('GameServer/Effects/EffectRestrictions').canCast(actor) || actor.canUseSkill?.(skill, readyAt) === false) return false;
     const semantic = skill.fetchSemantic?.() || {};
     if (semantic.notUsedInC4) return false;
     const mp = Number(actor.fetchMp?.() || 0), maxMp = Math.max(1, Number(actor.fetchMaxMp?.() || mp || 1));

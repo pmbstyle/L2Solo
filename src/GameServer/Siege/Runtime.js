@@ -178,7 +178,7 @@ function admitMovement(actor, to) {
     const segment = [from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ];
     if (Barriers.blocks(...segment)) return false;
     const assault = actor.session?.botSiegeParty && isBot(actor) && sieges.get(actor.session.botSiegeCastleId);
-    if (assault?.active() && contains(to, assault.definition.battlefield)
+    if (assault && assault.active() && contains(to, assault.definition.battlefield)
         && !require('./BotSiegeMovement').allowsStep(from, to)) return false;
     const siege = castleAt(to, 'castleGrounds');
     return !siege || contains(from, siege.definition.castleGrounds) || siege.admitEntry(actor, from, segment);

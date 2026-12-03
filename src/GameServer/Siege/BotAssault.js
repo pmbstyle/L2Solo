@@ -10,8 +10,8 @@ const { distance, position, contains, SEAL, HEADQUARTERS, SIEGE_SUMMONS } = requ
 const { RESURRECT } = require('../Skills/C4SkillRules');
 const Skills = require('./Skills');
 const posture = require('../Actor/Generics/Posture');
-const { threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, flagRaidOrder, wallGuards,
-    flagAssaultObjective, updateFlagReinforcements } = require('./BotSiegeTargets');
+const { threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, flagRaidOrder, rangedReach, canFireFrom, wallGuards,
+    nearbyFiringPositions, clearOptions, flagAssaultObjective, updateFlagReinforcements } = require('./BotSiegeTargets');
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const Capabilities = invoke('GameServer/Bot/AI/BotSkillCapabilities');
 const CombatUtility = invoke('GameServer/Bot/AI/BotCombatUtility');
@@ -40,7 +40,7 @@ const hpRatio = actor => actor.fetchHp() / Math.max(1, actor.fetchMaxHp());
 const sees = (actor, target) => Geo.hasLineOfSight(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ(),
     target.fetchLocX(), target.fetchLocY(), target.fetchLocZ());
 
-function go(session, bot, destination, radius = 90, exactRouteLeg = false, routeGuard) {
+function go(session, bot, destination, radius = 90, exactRouteLeg = false, routeGuard, pathMaxNodes = profileFor(session.botSiegeCastleId)?.pathMaxNodes || 18000) {
     if (close(bot, destination, radius)) return false;
     const last = session.siegeDestination;
     const sameDestination = last && distance(last, destination) <= 12;
@@ -52,7 +52,6 @@ function go(session, bot, destination, radius = 90, exactRouteLeg = false, route
     delete session.siegeFocusId;
     Tactics.stop(session, bot);
     posture(session, bot, false);
-    const pathMaxNodes = profileFor(session.botSiegeCastleId)?.pathMaxNodes || 18000;
     bot.moveTo({ from: position(bot), to: { ...destination }, pathMaxNodes,
         arrivalRadius: Math.min(radius, 72), exactRouteLeg, routeGuard });
     return true;
@@ -73,13 +72,43 @@ function goInFormation(session, bot, members, anchor, narrow = false) {
     return go(session, bot, anchor, 32, narrow);
 }
 
+function passGate(session, bot, route, heading, radius, exact = false) {
+    const { inside, outside } = Movement.gateLane(session, bot, route, heading);
+    const entering = session.siegeDestination && distance(session.siegeDestination, inside) <= 12;
+    return go(session, bot, entering || close(bot, outside, 170) ? inside : outside, radius, exact);
+}
+
+function approachStrike(session, bot, target, strike) {
+    const range = AttackRange.fetchNormalAttackRange(bot);
+    if (AttackRange.isWithinRange(bot, target, range) && sees(bot, target)) return false;
+    const center = position(target);
+    if (session.botSiegeParty?.indexOf(bot.fetchId()) > 0) {
+        // Deploy along the attackable face. An arc also gives short weapons
+        // distinct reachable positions when a full-width lane is out of range.
+        const facing = Math.atan2(strike.locY - center.locY, strike.locX - center.locX);
+        const id = bot.fetchId();
+        const angle = facing + ((id % 17) / 16 - 0.5) * 2.7;
+        const reach = Math.min(140, AttackRange.effectiveRange(bot, target, range) * 0.83);
+        const x = center.locX + Math.round(Math.cos(angle) * reach);
+        const y = center.locY + Math.round(Math.sin(angle) * reach);
+        const floor = Geo.straightMoveEnd(strike.locX, strike.locY, strike.locZ, x, y, strike.locZ);
+        if (floor.reached && Movement.grounded(floor) && Geo.hasLineOfSight(x, y, floor.locZ, center.locX, center.locY, center.locZ)) {
+            return go(session, bot, floor, 8, true);
+        }
+    }
+    return go(session, bot, strike, 10);
+}
+
 function followGateApproach(session, bot, route, heading, bankOnly = false) {
     const here = position(bot);
     if (route.via) {
         if (session.siegeApproach?.door !== route.door) session.siegeApproach = { door: route.door, index: 0 };
         const progress = session.siegeApproach;
         while (progress.index < route.via.length) {
-            if (go(session, bot, route.via[progress.index], 10, true)) return true;
+            const point = route.via[progress.index];
+            const next = route.via[progress.index + 1] || route.outside;
+            const lane = Movement.spreadPoint(session, bot, point, heading, to => Movement.allowsStep(to, next));
+            if (go(session, bot, lane, 10, true)) return true;
             progress.index++;
         }
     }
@@ -91,7 +120,7 @@ function followGateApproach(session, bot, route, heading, bankOnly = false) {
     const deck = route.outside;
     if (advanceBetween(entry, here, heading) >= -18 && Math.abs(here.locZ - deck.locZ) <= 24
         && Geo.canWalkStraight(here.locX, here.locY, here.locZ, deck.locX, deck.locY, deck.locZ)) return false;
-    return go(session, bot, entry, 18, true);
+    return go(session, bot, Movement.spreadPoint(session, bot, entry, heading, to => Movement.allowsStep(to, deck)), 18, true);
 }
 
 function cast(session, bot, target, skill, action = null) {
@@ -103,7 +132,7 @@ function cast(session, bot, target, skill, action = null) {
     return true;
 }
 
-function support(session, bot, members, at, combat, { stationary = false } = {}) {
+function support(session, bot, members, at, combat, { stationary = false, underAttack = combat } = {}) {
     const living = members.filter(member => alive(member.actor));
     const wounded = living.map(member => member.actor)
         .filter(actor => hpRatio(actor) < 0.72 && close(bot, position(actor), 850)).sort((a, b) => hpRatio(a) - hpRatio(b));
@@ -111,7 +140,7 @@ function support(session, bot, members, at, combat, { stationary = false } = {})
         const skill = Capabilities.selectHealSkill(bot, { target, emergency: hpRatio(target) < 0.35 });
         if (cast(session, bot, target, skill)) return true;
     }
-    if (!combat) {
+    if (!underAttack) {
         const skill = Revival.resurrectionSkill(bot);
         if (skill) for (const member of members.filter(member => member.actor.isDead())) {
             if (cast(session, bot, member.actor, skill)) return true;
@@ -119,7 +148,10 @@ function support(session, bot, members, at, combat, { stationary = false } = {})
     }
     const leader = living[0] || session;
     if (Raid.rechargeParty(session, bot, invoke(path.actor), { owner: leader,
-        members: living, anchor: leader.actor, underAttack: combat, combat: !stationary }, at)) return true;
+        members: living, anchor: leader.actor, underAttack, combat: !stationary }, at)) return true;
+    // A fighter with no party buffs cannot execute the planner's choice.
+    // Healing, resurrection and recharge above still react on every tick.
+    if (!Support.supportSkills(bot).length) return false;
     if (combat) return Raid.combatRaidBuffs(session, leader, living, invoke(path.actor), at, {
         regularProviders: living.filter(member => isBot(member.actor)),
     });
@@ -321,6 +353,7 @@ function threat({ siege, session, bot, attack, protectedActors, at }, waypoint,
     const range = ranged ? rangedReach(bot) : 0;
     const guards = [];
     const blocking = [];
+    const elevated = [];
     for (const guard of candidates) {
         if (!isCastleGuard(siege, guard)) continue;
         const to = position(guard);
@@ -333,24 +366,21 @@ function threat({ siege, session, bot, attack, protectedActors, at }, waypoint,
         if (!threatening && !postedGuards.has(guard) && !onPath && !nearby) continue;
         if (objective && (onPath || distance(objective, to) <= 550)) blocking.push(guard);
         if (!sees(bot, guard)) continue;
+        if (to.locZ >= from.locZ + 96 && !Movement.allowsStep(from, to)) {
+            elevated.push({ guard, points: [] });
+            continue;
+        }
         if (!inRange && (ranged && !(advance && (onPath || separation <= 550))
             || !Geo.canWalkStraight(from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ))) continue;
         guards.push({ guard, threatening, distance: separation });
     }
-    const guard = selectGuard(session, attack, guards, at)?.guard;
-    if (guard || !blocking.length) return { guard, clearing: false };
+    for (const shot of clearOptions(bot, elevated, [], true)) {
+        guards.push({ ...shot, shot, threatening: threatensAssault(shot.guard, attack, protectedActors, at) });
+    }
+    const chosen = selectGuard(session, attack, guards, at);
+    if (chosen || !blocking.length) return { guard: chosen?.guard, shot: chosen?.shot, clearing: false };
     const assignments = guardAssignments(attack, at, session);
     return { clearing: blocking.some(other => assignments.has(other.fetchId())) };
-}
-
-function rangedReach(bot, target) {
-    if (!Roles.isRanged(bot)) return 0;
-    const weaponRange = AttackRange.weaponKind(bot) === 'Weapon.Bow' ? AttackRange.fetchNormalAttackRange(bot) : 0;
-    return (bot.skillset?.skills || []).reduce((range, skill) => {
-        const reach = Number(skill.fetchDistance?.()) || 0;
-        return skill.fetchTargetKind?.() === 'enemy' && reach > range && Intent.usable(bot, skill)
-            && (!target || Siege.canHarm(bot, target, skill)) ? reach : range;
-    }, weaponRange);
 }
 
 function canReachPullPoint(actor, defense, point, at, maxNodes) {
@@ -462,21 +492,10 @@ function gateGuard({ siege, session, bot, attack, protectedActors, at }, op, esc
     return selectGuard(session, attack, candidates, at);
 }
 
-function wallCounterfire({ session, bot, attack, protectedActors, at }, guards, ai, members) {
-    const range = rangedReach(bot);
-    if (range <= 0) return false;
-    const from = position(bot);
-    const candidates = [];
-    for (const { guard, points } of guards) {
-        const to = position(guard);
-        const canFire = AttackRange.distance2d(bot, guard) <= range && sees(bot, guard);
-        const post = canFire ? null : points.filter(point =>
-            Math.hypot(point.locX - to.locX, point.locY - to.locY) <= range &&
-            Geo.hasLineOfSight(point.locX, point.locY, point.locZ, to.locX, to.locY, to.locZ))
-            .sort((a, b) => distance(from, a) - distance(from, b))[0];
-        if (canFire || post) candidates.push({ guard, post, distance: distance(from, to),
-            threatening: threatensAssault(guard, attack, protectedActors, at) });
-    }
+function wallCounterfire({ siege, session, bot, attack, protectedActors, at }, guards, members) {
+    if (!guards.length) return false;
+    const candidates = clearOptions(bot, guards, [], true);
+    for (const shot of candidates) shot.threatening = threatensAssault(shot.guard, attack, protectedActors, at);
     const inRange = candidates.filter(candidate => !candidate.post);
     const shot = selectGuard(session, attack, inRange.length ? inRange : candidates, at);
     if (!shot) return false;
@@ -484,12 +503,53 @@ function wallCounterfire({ session, bot, attack, protectedActors, at }, guards, 
     Potions.tryUseInCombat(session, bot, shot.guard);
     if (!support(session, bot, members, at, true)) {
         claimGuard(session, shot.guard, at);
-        if (!shot.post || !go(session, bot, shot.post, 12, true)) fight(session, bot, ai, shot.guard, true);
+        const target = position(shot.guard);
+        let post = shot.post;
+        if (post) {
+            const grounds = siege.definition.castleGrounds;
+            const inside = contains(post, grounds);
+            post = Movement.spreadPoint(session, bot, post, profileFor(siege.definition.id).heading,
+                point => contains(point, grounds) === inside && canFireFrom(point, target, shot.firingRange));
+        }
+        if (!post || canFireFrom(position(bot), target, shot.firingRange)) fireFromPost(session, bot, shot);
+        else go(session, bot, post, 0, true);
     }
     return true;
 }
 
-function fight(session, bot, ai, target, holdPosition = false) {
+function engageOnApproach(combat, ai, members, counterfire = true, clearChoices) {
+    const { siege, bot, session, at } = combat;
+    if (session.incomingThreatId && at - session.incomingThreatAt < 4000) {
+        const guard = require('../World/NpcObjectIndex').find(World, session.incomingThreatId);
+        if (guard && isCastleGuard(siege, guard) && close(bot, position(guard), guardScanRange) && sees(bot, guard)) {
+            const elevated = guard.fetchLocZ() >= bot.fetchLocZ() + 96;
+            const shot = clearChoices?.find(choice => choice.guard === guard)
+                || (elevated && clearOptions(bot, [{ guard, points: [] }], [], true)[0]);
+            const range = shot ? shot.firingRange : elevated ? 0 : rangedReach(bot, { damageOnly: true });
+            const inRange = range > 0 && AttackRange.distance2d(bot, guard) <= range;
+            const reachable = inRange || Movement.allowsStep(position(bot), position(guard));
+            if (reachable) {
+                Potions.tryUseInCombat(session, bot, guard);
+                if (!support(session, bot, members, at, true)) {
+                    claimGuard(session, guard, at);
+                    if (shot && inRange) fireFromPost(session, bot, shot);
+                    else fight(session, bot, ai, guard);
+                }
+                return true;
+            }
+        }
+    }
+    if (!counterfire || !Roles.isRanged(bot)) return false;
+    const here = position(bot);
+    const guards = World.fetchNpcsInRadius(here.locX, here.locY, guardScanRange)
+        .filter(guard => isCastleGuard(siege, guard) && guard.fetchLocZ() >= here.locZ + 96);
+    if (!guards.length) return false;
+    const posts = nearbyFiringPositions(siege, session, here, at);
+    return wallCounterfire(combat, guards.map(guard => ({ guard, points: posts })), members);
+}
+
+function fight(session, bot, ai, target, holdPosition = false, shot) {
+    if (shot) return fireFromPost(session, bot, shot);
     const id = target?.fetchId();
     if (session.siegeFocusId !== id) {
         Tactics.stop(session, bot);
@@ -502,6 +562,21 @@ function fight(session, bot, ai, target, holdPosition = false) {
     } else {
         generics.attackExec(session, bot, { id, ctrl: true });
     }
+}
+
+function fireFromPost(session, bot, choice) {
+    const { guard, bowRange, shots } = choice;
+    if (!Siege.canHarm(bot, guard)) return;
+    const id = guard.fetchId();
+    if (bowRange && AttackRange.distance2d(bot, guard) <= bowRange) {
+        if (session.siegeFocusId !== id || bot.state.fetchTowards()) Tactics.stop(session, bot);
+        if (!bot.state.fetchHits()) invoke(path.actor).attackExec(session, bot, { id, ctrl: true });
+    } else {
+        // The normal party rotation may conserve the only shot that reaches.
+        const skill = shots.find(skill => Intent.inRange(bot, guard, skill) && Intent.usable(bot, skill));
+        if (skill) cast(session, bot, guard, skill);
+    }
+    session.siegeFocusId = id;
 }
 
 function fireAtGate(session, bot, ai, gate, route) {
@@ -573,7 +648,7 @@ function approachFlag(siege, destination, camp, group) {
 function followFlagOrder(siege, session, bot, ai, members, camp, group, order, at) {
     const { target, destination } = order;
     const visible = target && Siege.canHarm(bot, target) && sees(bot, target);
-    const reach = visible && Math.max(AttackRange.fetchNormalAttackRange(bot), rangedReach(bot, target));
+    const reach = visible && Math.max(AttackRange.fetchNormalAttackRange(bot), rangedReach(bot, { target }));
     const canHit = visible && AttackRange.isWithinRange(bot, target, reach);
     // Fire on the headquarters whenever there is a shot. The frontline and
     // fighters still approaching it engage opponents blocking the route.
@@ -602,11 +677,18 @@ function approachTower(session, bot, tower, post) {
     const onPlatform = Math.abs(here.locZ - post.locZ) <= 80;
     if (session.siegeTowerApproach === tower.fetchId() && onPlatform && distance(here, post) <= 450) return false;
     const inRange = Roles.isRanged(bot)
-        ? rangedReach(bot, tower) >= AttackRange.distance2d(bot, tower)
+        ? rangedReach(bot, { target: tower }) >= AttackRange.distance2d(bot, tower)
         : onPlatform && AttackRange.isWithinRange(bot, tower, AttackRange.fetchNormalAttackRange(bot));
     if (inRange && sees(bot, tower)
         && Geo.canWalkStraight(here.locX, here.locY, here.locZ, tower.fetchLocX(), tower.fetchLocY(), tower.fetchLocZ())) return false;
-    if (go(session, bot, post, 32)) return true;
+    const usualBudget = profileFor(session.botSiegeCastleId)?.pathMaxNodes || 18000;
+    const last = session.lastPathfinding;
+    const failed = last?.routeUsable === false && last.requestedTo && distance(last.requestedTo, post) <= 16;
+    if (failed && last.maxNodes > usualBudget && Date.now() - last.at < 12000
+        && (!last.movementRejected || last.preserveTurns)) return true;
+    // A nearby tower on another floor may require going back through a gate.
+    // Ask the worker for a larger search only after its ordinary route failed.
+    if (go(session, bot, post, 32, true, undefined, failed ? Math.min(120000, usualBudget * 3) : usualBudget)) return true;
     session.siegeTowerApproach = tower.fetchId();
     return false;
 }
@@ -663,8 +745,12 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
     if (fightRivals(siege, session, bot, ai, members, at, pvpPolicy)) return true;
     const protectedActors = [context.commander.actor];
     const combat = { siege, session, bot, attack, protectedActors, at };
+    const attackGate = order?.kind === 'attack' && objective?.target?.siegeType === 'door';
+    const clear = order?.kind === 'clear' ? context.clears.get(order.run) : null;
+    if (order && order.kind !== 'hold' && order.engineer !== bot.fetchId() && order.backup !== bot.fetchId()
+        && engageOnApproach(combat, ai, members, !attackGate && order.kind !== 'clear', clear?.choices.get(session))) return true;
     if (!order) {
-        const { guard } = threat(combat, null, { local: true, advance: true, post: fieldPost });
+        const { guard, shot } = threat(combat, null, { local: true, advance: true, post: fieldPost });
         if (!guard) {
             claimGuard(session, null, at);
             fight(session, bot, ai, null);
@@ -674,7 +760,7 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
         Potions.tryUseInCombat(session, bot, guard);
         if (!support(session, bot, members, at, true)) {
             claimGuard(session, guard, at);
-            fight(session, bot, ai, guard);
+            fight(session, bot, ai, guard, false, shot);
         }
         return true;
     }
@@ -690,11 +776,42 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
             return true;
         }
         if (followGateApproach(session, bot, entrance, profile.heading)) return true;
-        const entry = session.siegeDestination === entrance.inside || close(bot, entrance.outside, 180) ? entrance.inside : entrance.outside;
-        if (go(session, bot, entry, 42, true)) return true;
+        if (passGate(session, bot, entrance, profile.heading, 42, true)) return true;
     }
     if (!inside && objective.outer && followGateApproach(session, bot, route, profile.heading, order.kind === 'golem')) return true;
-    const defended = route?.defenses?.map(zone => ({ zone, guards: guardsIn(siege, zone) })).find(entry => entry.guards.length);
+    if (order.kind === 'clear') {
+        const choices = (clear?.choices.get(session) || []).filter(choice => alive(choice.guard));
+        const nearby = choices.filter(choice => !choice.post);
+        const reachable = nearby.length ? nearby : choices.filter(choice => !choice.needsPath);
+        const shot = selectGuard(session, attack, reachable.length ? reachable : choices, at);
+        session.lastDecision = { action: clear?.waiting ? 'siege_waiting_for_ranged' : 'siege_clearing_approach',
+            targetId: shot?.guard.fetchId(), at };
+        if (shot) Potions.tryUseInCombat(session, bot, shot.guard);
+        if (support(session, bot, members, at, Boolean(shot))) return true;
+        claimGuard(session, shot?.guard, at);
+        if (shot) {
+            let post = shot.post;
+            if (post && shot.firingRange) {
+                const to = position(shot.guard);
+                const inside = contains(post, siege.definition.castleGrounds);
+                post = Movement.spreadPoint(session, bot, post, profile.heading, point =>
+                    contains(point, siege.definition.castleGrounds) === inside && canFireFrom(point, to, shot.firingRange)
+                    && !session.siegeClearFailures?.some(failed => distance(failed, point) <= 16));
+            }
+            const canFire = shot.firingRange && canFireFrom(position(bot), position(shot.guard), shot.firingRange);
+            if (post && !canFire && go(session, bot, post, shot.firingRange ? 0 : 10, true)) {
+                if (!session.siegeClearMove || distance(session.siegeClearMove.to, post) > 12) {
+                    session.siegeClearMove = { to: post, at };
+                }
+            } else {
+                delete session.siegeClearMove;
+                if (canFire) fireFromPost(session, bot, shot);
+                else if (!shot.firingRange) fight(session, bot, ai, shot.guard);
+            }
+        } else if (!goInFormation(session, bot, members, point, true)) fight(session, bot, ai, null);
+        return true;
+    }
+    const defended = !attackGate && route?.defenses?.map(zone => ({ zone, guards: guardsIn(siege, zone) })).find(entry => entry.guards.length);
     let waitingForEngineer = false;
 
     if (order.kind === 'golem') {
@@ -711,8 +828,8 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
         else waitingForEngineer = true;
     }
 
-    const wall = order.kind === 'hold' ? [] : wallGuards(siege, route);
-    if (wall.length && wallCounterfire(combat, wall, ai, members)) return true;
+    const wall = order.kind === 'hold' || attackGate ? [] : wallGuards(siege, route);
+    if (wall.length && wallCounterfire(combat, wall, members)) return true;
     if (defended && order.kind !== 'hold') {
         const assigned = order.groups.map(key => context.groups.get(key)?.ids || []);
         const eligible = { ...attack, parties: assigned, memberIds: assigned.flat(), engineers: [order.engineer, order.backup] };
@@ -727,7 +844,7 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
     const beforePassage = passage?.inside && advanceBetween(from, passage.inside, profile.heading) > 80;
     const waitingForPassage = beforePassage && !openPassage;
     const waypoint = beforePassage ? (openPassage?.inside || passage.outside) : session.activeMoveSegment?.to || point;
-    const { guard: enemy, clearing } = threat(combat, waypoint, {
+    const { guard: enemy, clearing, shot } = attackGate ? {} : threat(combat, waypoint, {
         sweeping, objective: point, local: true, advance: sweeping,
     });
     if (enemy) Potions.tryUseInCombat(session, bot, enemy);
@@ -735,16 +852,15 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
     session.lastDecision = { action: clearingGuards ? 'siege_clearing_approach' :
         waitingForPassage ? 'siege_waiting_for_breach' :
             waitingForEngineer ? 'siege_waiting_for_engineer' : `siege_order_${order.kind}`, at };
-    if (support(session, bot, members, at, Boolean(enemy))) return true;
+    const underAttack = Boolean(enemy) || attackGate && members.some(member => Party.recentIncomingNpc(member, guardScanRange));
+    if (support(session, bot, members, at, Boolean(enemy || attackGate), { underAttack })) return true;
     claimGuard(session, enemy, at);
     if (!enemy && beforePassage) {
         if (waitingForPassage) {
             if (!goInFormation(session, bot, members, passage.outside, true)) fight(session, bot, ai, null);
             return true;
         }
-        const entry = session.siegeDestination === openPassage.inside || close(bot, openPassage.outside, 170)
-            ? openPassage.inside : openPassage.outside;
-        if (go(session, bot, entry, 75)) return true;
+        if (passGate(session, bot, openPassage, profile.heading, 75)) return true;
     }
     let focus = enemy;
     if (!enemy && !objective.done && order.kind === 'attack' && objective.towerPost
@@ -757,11 +873,10 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
         }
     }
     if (focus) {
-        if (focus === target && route?.strike && (!AttackRange.isWithinRange(bot, target, AttackRange.fetchNormalAttackRange(bot))
-            || !sees(bot, target)) && go(session, bot, route.strike, 10)) return true;
-        fight(session, bot, ai, focus, order.kind === 'hold' || focus.siegeType === 'tower');
+        if (focus === target && route?.strike && approachStrike(session, bot, target, route.strike)) return true;
+        fight(session, bot, ai, focus, order.kind === 'hold' || focus.siegeType === 'tower', shot);
     } else {
-        const takingCover = order.kind === 'golem' || (order.kind === 'clear' && wall.length);
+        const takingCover = order.kind === 'golem';
         const anchor = takingCover ? route?.golemDeploy || point : point;
         if (!goInFormation(session, bot, members, anchor, Boolean(route?.bridgeEntry))) fight(session, bot, ai, null);
     }
@@ -879,6 +994,7 @@ function tick(session, bot, ai, at) {
         if (headquarters) protectedUnits.push(headquarters);
     }
     const combat = { siege, session, bot, attack, protectedActors: protectedUnits, at };
+    if (!reserve && !engineer && engageOnApproach(combat, ai, members)) return true;
     const breachUnderway = gateUnderSiege && golems.some(summon => summon.siegeLastDoorHit === op.target.fetchId()
         && close(summon, op.anchor, 160));
     const melee = canAttackGateByHand(bot, role);
@@ -893,7 +1009,7 @@ function tick(session, bot, ai, at) {
     let clearing = false;
     if (waitingForTank || sweeping && !clearingApproach) {
         const waypoint = session.activeMoveSegment?.to || op.anchor;
-        const { guard, clearing: alliesClearing } = threat(combat, waypoint, {
+        const { guard, clearing: alliesClearing, shot } = threat(combat, waypoint, {
             posted: clearingApproach ? [] : op.guards,
             sweeping: !clearingApproach,
             objective: !clearingApproach && op.target ? op.anchor : null,
@@ -905,7 +1021,7 @@ function tick(session, bot, ai, at) {
                 claimGuard(session, null, at);
             } else {
                 claimGuard(session, guard, at);
-                fight(session, bot, ai, guard, Roles.isRanged(bot));
+                fight(session, bot, ai, guard, Roles.isRanged(bot), shot);
             }
             return true;
         }
@@ -915,6 +1031,9 @@ function tick(session, bot, ai, at) {
         return true;
     }
     if (!reserve && !inside && !(escort && deploy) && followGateApproach(session, bot, op.route, profile.heading)) return true;
+    const firingRoute = op.gate || (op.phase === 'outer' ? op.route : null);
+    if (firingRoute && !reserve && !escort && !engineer && Roles.isRanged(bot)
+        && wallCounterfire(combat, wallGuards(siege, firingRoute), members)) return true;
     if (clearingApproach) {
         clearGateApproach(combat, ai, members, defense, approachGuards, pull);
         return true;
@@ -936,18 +1055,14 @@ function tick(session, bot, ai, at) {
     }
     if (!reserve && op.phase !== 'outer' && !inside) {
         session.siegeYardReached = false;
-        const entry = session.siegeDestination === op.route.inside || close(bot, op.route.outside, 180)
-            ? op.route.inside : op.route.outside;
-        if (go(session, bot, entry, 75)) return true;
+        if (passGate(session, bot, op.route, profile.heading, 75)) return true;
     }
     if (!reserve && op.entry && !session.siegeYardReached) {
-        if (go(session, bot, op.entry, 80)) return true;
+        if (go(session, bot, Movement.spreadPoint(session, bot, op.entry, profile.heading), 80)) return true;
         session.siegeYardReached = true;
     }
     if (!reserve && op.passage && advanceBetween(position(bot), op.passage.inside, profile.heading) > 80) {
-        const entry = session.siegeDestination === op.passage.inside || close(bot, op.passage.outside, 170)
-            ? op.passage.inside : op.passage.outside;
-        if (go(session, bot, entry, 75)) return true;
+        if (passGate(session, bot, op.passage, profile.heading, 75)) return true;
     }
     const ranged = !reserve && !escort && Roles.isRanged(bot);
     const firingPoint = (role === 'ranged' || ranged) && defense?.rally;
@@ -983,8 +1098,7 @@ function tick(session, bot, ai, at) {
     if (counter && target === guard) {
         if (counter.move && go(session, bot, counter.move, 10)) return true;
     } else if (target && target === structure && op.strike) {
-        const range = AttackRange.fetchNormalAttackRange(bot);
-        if ((!AttackRange.isWithinRange(bot, target, range) || !sees(bot, target)) && go(session, bot, op.strike, 10)) return true;
+        if (approachStrike(session, bot, target, op.strike)) return true;
     } else if (guard ? go(session, bot, rally, 530) : goInFormation(session, bot, members, anchor,
         op.phase === 'outer' && Boolean(op.route.bridgeEntry) && !reserve && !escort)) return true;
     fight(session, bot, ai, target, Boolean(counter && Roles.isRanged(bot)));

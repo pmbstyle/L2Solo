@@ -206,7 +206,8 @@ class BotSiege {
         const members = new Set(clan.members.map(member => member.id));
         const registered = new Set(attack.memberIds);
         const retained = attack.memberIds.filter(id => members.has(id));
-        const recruits = clan.members.map(member => member.id).filter(id =>
+        // A preselected expedition keeps its own roster if the director restarts.
+        const recruits = attack.fixedRoster ? [] : clan.members.map(member => member.id).filter(id =>
             !registered.has(id) && life.cachedState(id)?.accountName?.startsWith('bot_'));
         if (retained.length === registered.size && !recruits.length) return attack;
 

@@ -8,7 +8,9 @@ const Formulas       = invoke('GameServer/Formulas');
 const Siege = require('./Siege/Runtime');
 
 function moveCreature(actor, coords) {
-    if (Siege.admitMovement(actor, coords)) actor.setLocXYZ(coords);
+    if (!Siege.admitMovement(actor, coords)) return false;
+    actor.setLocXYZ(coords);
+    return true;
 }
 
 class Automation extends SelectedModel {
@@ -241,19 +243,28 @@ class Automation extends SelectedModel {
             move.to = this.actionStopCoords(move.actor, move.followTarget, move.followRadius);
             const distance = Math.hypot(move.to.locX - move.from.locX,
                 move.to.locY - move.from.locY, move.to.locZ - move.from.locZ);
-            const step = Math.max(0, Date.now() - move.updatedAt) * move.actor.fetchCollectiveRunSpd() / 1000;
+            const speed = move.session && move.actor.state.fetchWalkin?.()
+                ? move.actor.fetchCollectiveWalkSpd() : move.actor.fetchCollectiveRunSpd();
+            const now = Date.now();
+            const elapsed = Math.max(0, now - move.updatedAt);
+            if (move.session?.playerSiegeCastle && elapsed >= 750) {
+                require('./Siege/MovementReport').record(move.session, 'lateChaseMs', elapsed,
+                    { from: move.from, to: move.to, target: move.followTarget.fetchId(), speed });
+            }
+            const step = elapsed * speed / 1000;
             ratio = distance > 0 ? Math.min(1, step / distance) : 1;
-            move.updatedAt = Date.now();
+            move.updatedAt = now;
         } else {
             ratio = Math.min(1, Math.max(0, (Date.now() - move.startedAt) / move.duration));
         }
-        moveCreature(move.actor, {
+        const advanced = moveCreature(move.actor, {
             locX: Math.round(move.from.locX + (move.to.locX - move.from.locX) * ratio),
             locY: Math.round(move.from.locY + (move.to.locY - move.from.locY) * ratio),
             locZ: move.horizontal ? move.actor.fetchLocZ()
                 : Math.round(move.from.locZ + (move.to.locZ - move.from.locZ) * ratio)
         });
         move.onPosition?.();
+        return advanced;
     }
 
     stopMoveInterpolation({ updatePosition = true } = {}) {
@@ -266,7 +277,7 @@ class Automation extends SelectedModel {
     }
 
     startMoveInterpolation(session, actor, to, duration, onPosition, {
-        horizontal = false, followTarget = null, followRadius = 0, arrivalRange = followRadius, onArrival
+        horizontal = false, followTarget = null, followRadius = 0, arrivalRange = followRadius, onArrival, onBlocked
     } = {}) {
         this.stopMoveInterpolation();
         // NPCs and summons borrow a recipient's session to broadcast. Keep
@@ -284,13 +295,22 @@ class Automation extends SelectedModel {
         };
         const advance = () => {
             if (this.moveInterpolation !== move) return;
-            this.updateMovePosition();
+            if (onBlocked && (followTarget.isDead() || followTarget.siegeRemoved)) {
+                onBlocked();
+                return;
+            }
+            const advanced = this.updateMovePosition();
+            if (!advanced && onBlocked) {
+                onBlocked();
+                return;
+            }
             if (followTarget) {
                 if (AttackRange.distance2d(actor, followTarget) <= arrivalRange) {
                     onArrival();
                     return;
                 }
                 move.timer = setTimeout(advance, 100);
+                if (ownSession) ownSession.moveTimer = move.timer;
                 return;
             }
             const remaining = move.duration - (Date.now() - move.startedAt);
@@ -328,11 +348,12 @@ class Automation extends SelectedModel {
             ? AttackRange.effectiveRange(src, dst, radius)
             : Math.max(0, Number(radius) || 0);
         const movingSelf = session?.actor === src;
-        const followingPawn = !movingSelf && (src.fetchIsSummon?.() === true || src.fetchIsPet?.() === true);
         const movingBot = movingSelf && (
             session.constructor.name === 'BotSession'
             || session.accountId?.startsWith('bot_')
         );
+        const siegeChase = movingBot && session.botSiegeParty && dst.siegeType === 'guard';
+        const followingPawn = siegeChase || !movingSelf && (src.fetchIsSummon?.() === true || src.fetchIsPet?.() === true);
         if (AttackRange.distance2d(src, dst) <= actionRange) {
             this.abortAll(src);
             callback();
@@ -422,7 +443,12 @@ class Automation extends SelectedModel {
         if (followingPawn) {
             Timer.clear(this.timer.action);
             this.startMoveInterpolation(session, src, stopCoords, ticks, undefined, {
-                followTarget: dst, followRadius: movementRadius, arrivalRange: actionRange, onArrival: arrive
+                followTarget: dst, followRadius: movementRadius, arrivalRange: actionRange, onArrival: arrive,
+                onBlocked: siegeChase ? () => {
+                    this.stopMoveInterpolation({ updatePosition: false });
+                    this.abortMovement(src);
+                    if (session.aiActive) invoke('GameServer/Bot/BotAI').wakeup(session);
+                } : null
             });
         } else if (approach) {
             approach.finish = arrive;

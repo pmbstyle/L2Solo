@@ -107,6 +107,8 @@ async function verifySiegeStepRetries() {
             const goal = point(target);
             const options = { pathMaxNodes: 100000, exactRouteLeg: true };
             subject.session.botSiegeParty = 1;
+            subject.session.aiActive = true;
+            const wake = mock.method(invoke('GameServer/Bot/BotAI'), 'wakeup', () => {});
             subject.actor.fetchCollectiveRunSpd = () => 160;
             Siege.admitMovement = (_, to) => SiegeMovement.allowsStep(subject.position, to);
             mock.timers.enable({ apis: ['Date', 'setTimeout'] });
@@ -140,7 +142,10 @@ async function verifySiegeStepRetries() {
                 assert.deepStrictEqual(subject.position, goal, `${castle}: every movement sample must pass and reach the requested endpoint`);
                 assert.strictEqual(subject.session.moveTimer, null, `${castle}: movement must complete`);
                 assert.strictEqual(subject.session.lastPathfinding.retryWithTurns, false, `${castle}: arrival clears the retry`);
+                assert.deepEqual(wake.mock.calls.map(call => call.arguments[0]), [subject.session],
+                    `${castle}: arrival wakes the assault once after a completed route`);
             } finally {
+                wake.mock.restore();
                 mock.timers.reset();
             }
         }

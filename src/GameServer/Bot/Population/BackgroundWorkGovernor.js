@@ -54,9 +54,12 @@ function windowMs() {
 }
 
 function budgetMs(playerProtected) {
-    return Math.max(1, Math.floor(number(playerProtected
+    const base = Math.max(1, Math.floor(number(playerProtected
         ? Config.backgroundGovernorPlayerBudgetMs
         : Config.backgroundGovernorIdleBudgetMs, playerProtected ? 80 : 250)));
+    if (!playerProtected || !Metrics.schedulerState?.playerSiege) return base;
+    // Leave room for one clan-action slice even on a small configured budget.
+    return Math.min(base, Math.max(10, Math.floor(base * 0.75)));
 }
 
 function refreshWindow(timestamp) {
@@ -263,4 +266,4 @@ function reset() {
     metrics.jobs.clear();
 }
 
-module.exports = { admit, complete, pressureSnapshot, snapshot, reset };
+module.exports = { admit, complete, budgetMs, pressureSnapshot, snapshot, reset };

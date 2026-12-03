@@ -180,6 +180,7 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
             session.moveTimer = null;
             actor.state.setTowards(false);
             clearMoveGoal(session, moveGoal);
+            if (session.botSiegeParty && session.aiActive) invoke('GameServer/Bot/BotAI').wakeup(session);
             return;
         }
 
@@ -259,6 +260,10 @@ function startPathMovement({ session, actor, path, isClose, approachingObservers
             // leg. Integrate distance at the body's current speed rather than
             // retaining the duration from before its latest CharInfo.
             segment.speed = movementSpeed(actor);
+            if (session.playerSiegeCastle && now - segment.updatedAt >= 750) {
+                require('../../Siege/MovementReport').record(session, 'lateMoveMs', now - segment.updatedAt,
+                    { from: locOf(actor), to: nextLoc, speed: segment.speed });
+            }
             segment.travelled += Math.max(0, now - segment.updatedAt) * segment.speed / 1000;
             segment.updatedAt = now;
             const ratio = Math.min(1, segment.travelled / distance);
@@ -507,7 +512,8 @@ function moveTo(session, actor, coords) {
         const isClose = isCompanion || distanceToPlayer <= 500;
 
         let pathTarget = { ...requestedTo };
-        const pathStartedAt = invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true ? Date.now() : null;
+        const pathStartedAt = session.playerSiegeCastle || invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true
+            ? Date.now() : null;
         const moveGoal = previewOnly ? null : beginMoveGoal(session, actor, requestedTo, coords.targetActor, coords.routeGuard);
         if (preserveTurns) moveGoal.preserveTurns = true;
         if (moveGoal && townName) {
@@ -635,6 +641,7 @@ function moveTo(session, actor, coords) {
                     distanceToPlayer,
                     destinationDistanceToPlayer,
                     strategy,
+                    ...(session.playerSiegeCastle ? { elapsedMs: Date.now() - pathStartedAt } : {}),
                     ...(preserveTurns ? { preserveTurns, retryWithTurns: !alreadyInRange } : {}),
                     worker: true,
                     arrivalRadius: pathArrivalRadius,
@@ -818,6 +825,7 @@ function moveTo(session, actor, coords) {
             distanceToPlayer,
             destinationDistanceToPlayer,
             strategy: pathStrategy,
+            ...(session.playerSiegeCastle ? { elapsedMs: Date.now() - pathStartedAt } : {}),
             ...(preserveTurns ? { preserveTurns, retryWithTurns: true } : {}),
             at: Date.now()
         };

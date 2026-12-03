@@ -1156,8 +1156,18 @@ const PartyCompanionService = {
 
     bringToLeader(leaderSession, companionSession) {
         if (!isActiveCompanion(companionSession, leaderSession)) return false;
-        const destination = formationTargetFor(companionSession);
-        if (!destination || staysOutOfTown(companionSession.actor, destination)) return false;
+        let destination = formationTargetFor(companionSession);
+        if (!destination) return false;
+        // A formation offset inherits the leader's height. Follow the actual floor
+        // from the leader before placing a body on a slope or beside a wall.
+        const anchor = companionSession.clanCommandParty?.commander?.actor || leaderSession.actor;
+        const geo = invoke('GameServer/Geodata/GeodataEngine');
+        if (geo.hasGeo(anchor.fetchLocX(), anchor.fetchLocY())) {
+            const floor = geo.straightMoveEnd(anchor.fetchLocX(), anchor.fetchLocY(), anchor.fetchLocZ(),
+                destination.locX, destination.locY, destination.locZ);
+            destination = { ...destination, locX: floor.locX, locY: floor.locY, locZ: floor.locZ };
+        }
+        if (staysOutOfTown(companionSession.actor, destination)) return false;
 
         companionSession.lastFollowMoveTarget = null;
         companionSession.stuckTicks = 0;
@@ -1166,7 +1176,7 @@ const PartyCompanionService = {
                 companionSession,
                 companionSession.actor,
                 destination,
-                { urgentWakeup: true }
+                { urgentWakeup: true, siegeReason: 'party regroup' }
             ) !== false;
         } catch (err) {
             utils.infoWarn(

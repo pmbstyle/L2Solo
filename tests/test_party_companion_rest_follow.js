@@ -751,6 +751,16 @@ try {
                 'joining a player in town still pulls a white companion to the player');
             assert.deepStrictEqual(teleports.map(entry => entry.id), [2000902]);
 
+            Object.assign(karmaLeader, { locX: 79235, locY: 147342, locZ: -3528 });
+            const slot = PartyCompanionService.formationTargetFor(red);
+            assert(!utils.isInPeaceZone(slot.locX, slot.locY), 'the intended formation slot is outside Giran');
+            const clipped = invoke('GameServer/Geodata/GeodataEngine').straightMoveEnd(
+                karmaLeader.locX, karmaLeader.locY, karmaLeader.locZ, slot.locX, slot.locY, slot.locZ);
+            assert(!clipped.reached && utils.isInPeaceZone(clipped.locX, clipped.locY));
+            assert.strictEqual(PartyCompanionService.bringToLeader(karmaLeaderSession, red), false);
+            assert.deepStrictEqual(teleports.map(entry => entry.id), [2000902], 'the clipped town position cannot receive a red companion');
+            Object.assign(karmaLeader, dion);
+
             teleports.length = 0;
             FollowingState.tick(white, white.actor, {}, ai);
             FollowingState.tick(red, red.actor, {}, ai);

@@ -93,6 +93,13 @@ function teleportTo(session, actor, coords, options = {}) {
 
     actor.clearDestId();
     actor.automation.abortAll(actor);
+    if (session.playerSiegeCastle) {
+        const from = { locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() };
+        require('../../Siege/MovementReport').record(session, 'teleport', Math.round(Math.hypot(
+            coords.locX - from.locX, coords.locY - from.locY, coords.locZ - from.locZ)), {
+            from, to: coords, reason: options.siegeReason || 'unspecified', previousAction: session.lastDecision?.action
+        });
+    }
     const PetTravel = invoke('GameServer/Pets/PetTravel');
     const movedPets = PetTravel.begin(session, actor);
     const teleportId = actor.teleportSequence = (actor.teleportSequence || 0) + 1;

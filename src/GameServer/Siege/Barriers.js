@@ -56,6 +56,10 @@ function setClosed(castleId, ids) {
     Atomics.store(state, index, doors.reduce((mask, door, bit) => ids.has(door.id) ? mask | (1 << bit) : mask, 0));
 }
 
+function closedMask(castleId) {
+    return Atomics.load(state, slots.get(castleId).index);
+}
+
 function attach(buffer) {
     if (!(buffer instanceof SharedArrayBuffer) || buffer.byteLength !== state.byteLength) {
         throw new Error('Invalid shared castle barrier state');
@@ -63,4 +67,4 @@ function attach(buffer) {
     state = new Int32Array(buffer);
 }
 
-module.exports = { setClosed, blocks, sharedBuffer: () => state.buffer, attach };
+module.exports = { setClosed, closedMask, blocks, sharedBuffer: () => state.buffer, attach };
