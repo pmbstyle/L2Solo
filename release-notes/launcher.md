@@ -1,10 +1,10 @@
-🤖 **AI settings and diagnostics**
+## Castle siege settings
 
-- Clan goal and member title controls are now in the **AI** settings. Existing settings carry over.
-- Find **Local clan crest generation** under **AI → Clan AI features**.
-- **Test AI** checks the current form values before you save them. It tests chat, game actions, the party routing model and enabled clan features. It can also check native API function calling.
-- Each result shows the model, response time and reply or error. Diagnostics send requests to your configured provider and use simulated game data, so your world is unaffected.
+- Open **Settings → Castle sieges** to turn sieges on or off and choose whether bot clans can launch assaults on NPC-held castles.
+- Set the repeat interval and registration cutoff in hours and the siege duration in minutes. Set the cutoff to zero to keep registration open until the siege begins. The launcher checks that the schedule leaves time to register between sieges.
+- Find these controls by searching for **Castle sieges** or by entering a field label such as **Registration cutoff**.
 
-🎲 **Rates & gameplay**
+## Diagnostics and reliability
 
-- Find **Epic jewelry drop multiplier** under **Economy & drops**.
+- **Test AI** now includes the clan topic in its simulated game queries.
+- The launcher waits for server helpers to finish reporting results before handling geodata checks and world backup, restore or wipe operations. This prevents a successful helper run from being reported as a failure when its output arrives as it exits.

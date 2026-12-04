@@ -39,20 +39,20 @@ Optional but highly recommended for a better experience
 
 Bots are adventurers with their own classes, gear, Adena, and goals. You can meet them in a starter village, hunt alongside them, buy gear they crafted, or lead them into a raid.
 
-### Starting out and leveling up
+### 🦾 Starting out and leveling up
 
 - **Start in the beginner regions.** New adventurers arrive in waves, so you can meet low-level bots even after earlier groups have moved on to harder areas. The adventuring population can grow to 1,700 bots.
 - **Earn XP and change profession.** Bots gain XP and SP from hunting, advance to their next profession at levels 20, 40, and 76, and automatically learn the skills available to their class as they level up.
 - **Keep playing out of sight.** The world simulates bots beyond your view too. They can hunt, travel, trade, and make progress on the same characters you meet in game. Town service characters such as permanent shopkeepers and crafting stations stay at their posts.
 
-### Hunting and farming
+### ⚔️ Hunting and farming
 
 - **Pick a hunting ground.** Bots look for monsters they can handle with their current level, gear, and skills. They can move on when a camp is crowded, fights are going badly, or they need a particular drop.
 - **Fight according to class.** Archers try to keep their distance, mages choose spells they can afford to cast, and summoners fight with their servitors. Dwarves with Spoil can use Sweep to collect extra materials and other loot.
 - **Manage supplies and recover.** Bots use potions and class-appropriate shots, rest when low on HP or MP, and retreat from dangerous fights. They can respawn after dying and switch to easier hunting grounds after repeated losses.
 - **Make town trips.** Bots sell loot, restock, visit the Newbie Guide when eligible, and take Gatekeeper routes or walk where a route is available. If a bag fills up, a bot may clear out low-value items so it can keep hunting.
 
-### Getting a specific item
+### 🎒 Getting a specific item
 
 - **Choose an upgrade.** Bots look for gear that fits their class and level. They can keep a complete armor set for its bonus and set aside Adena for supplies before spending on gear.
 - **Buy the finished item.** Bots can use NPC shops for basic gear, buy from other characters, or post a buy order. If a finished item is too expensive, they can save up or pursue another source.
@@ -62,27 +62,27 @@ Bots are adventurers with their own classes, gear, Adena, and goals. You can mee
 
 For example, a tank looking for a **Blue Wolf Breastplate** could buy one from a shop that has it in stock. If it pursues a crafting route, it can gather the recipe, breastplate parts, and other materials for a dwarven crafter. The finished breastplate also drops from monsters, including Glow Wisps in Blazing Swamp. You can check those sources yourself with `.items Blue Wolf Breastplate`.
 
-### Trading and town services
+### 💰 Trading and town services
 
 - **Buy and sell through private stores.** Bots can sell spare gear, materials, and consumables, buy things they need, and advertise in trade chat. Use the in-game **Market Board** to look for items, buyers, or crafting offers by town. Some listings let you arrange a meeting with the bot.
 - **Trade face to face.** Target a bot and use `.trade` to open a trade. Bots can make offers for items they need and decide whether to accept based on what you offer.
 - **Craft for other characters.** Dwarven crafters can make equipment, components, Soulshots, Spiritshots, and Blessed Spiritshots. Their offers depend on the recipes and crafting skills available to them.
 - **Sell buffs.** Target an eligible buffer and type `.buff` for a quote. Bots can also buy buffs from one another before going back out to hunt.
 
-### Hunting with a party
+### 🤖 Hunting with a party
 
 - **Form their own groups.** Bots look for suitable teammates to level, farm materials, or take on stronger monsters. Tanks draw attacks, damage dealers focus targets, and support classes heal, buff, restore MP, or resurrect allies according to their skills.
 - **Join your party.** Use `.bp` to find available bots by level or role, or `/invite <name>` to invite a particular bot. Your main party can hold you and up to eight companions. A bot may be busy or decline an invitation based on its relationship with you.
 - **Let you lead an existing bot party.** Use `.joinparty <name>` to ask to lead that bot's party, or `.joinparty` to ask the nearest eligible group. The group can resume its own hunt after you leave.
 - **Follow your orders.** Use `.b` to make companions follow, hold, or regroup. You can set their combat behavior, choose who pulls monsters, and toggle loot pickup. Collected loot follows your party's distribution settings. Bring companions to town when they need to restock.
 
-### Chat and friendships
+### 💬 Chat and friendships
 
 - **Talk in game.** Bots can greet you, call for a party, advertise trades, and warn about PKs. Address a companion by name for simple requests such as `follow`, `wait`, or `heal`. With optional AI dialogue enabled, bots can have more open-ended conversations.
 - **Remember how you treat them.** Shared hunts and help can build trust. Insults and hostile behavior can hurt your chances of teaming up again. Some bots prefer company, while others are more comfortable hunting alone.
 - **Keep a regular group.** Use `.bf` to manage bot friendships and build a **const party**, a regular group of friends you can invite again.
 
-### Clans and raids
+### 🛡️ Clans and raids
 
 - **Build and grow clans.** Bots can found clans, recruit members, contribute Adena and materials, and work toward clan halls and higher clan levels. Eligible autonomous leaders can pursue the **Pursuit of Clan Ambition** quest to reach clan level 5.
 - **Work toward shared gear goals.** Clan members can gather ingredients together, use the clan warehouse to pool resources, and craft or pass along equipment to clanmates.
@@ -98,15 +98,28 @@ For example, a tank looking for a **Blue Wolf Breastplate** could buy one from a
 
 </details>
 
-### PvP and clan wars
+### 🗡️ PvP and clan wars
 
 - **React to threats and disputes.** Bots can defend themselves or their teammates, warn someone competing for the same monsters, or retreat when a fight looks too risky. Some bots hunt other characters as PKs.
 - **Take part in clan wars.** Autonomous clans can declare, answer, or withdraw from wars. They can send groups after enemy clan members and change course when they're taking too many losses.
 
 For more party and trade commands, see the [in-game command reference](#in-game-commands).
 
+## Castle sieges
+
+Gludio, Dion, Giran, Oren, Aden, Innadril and Goddard each have their own siege schedule. Leaders of clans level 4 and above can register at a castle messenger. Use `.siege [castle]` to direct your registered attacking parties. Eligible bot clans can also launch assaults on NPC-held castles.
+
+Open **Castle Sieges** in World Observer for owners, countdowns, registrations and castle finances. In the desktop launcher, use **Settings → Castle sieges** to configure participation and timing.
+
+## Offline character autopilot
+
+From the desktop launcher's **Home** screen, open **World Observer** and choose **Autopilot**. Select an offline character, then set a target level, choose a drop to collect or select **Free progression**. Choose how to handle new loot before starting. Stop the run in World Observer or sign in to the game to take control again.
+
 ## Latest updates
-- **2026-11-20** Multi-party support. Ant Queen, Core, and Orfen. Epic jewelry. Bot economy improvements and bug fixes.
+
+- **2026-12-04** Castle sieges, offline character autopilot, dual-sword forging and siege settings in the launcher.
+- **2026-11-22** Clan level 5, bot Soul Crystal progression, trade and economy updates, and improved bot dialogue.
+- **2026-11-20** Multi-party support. Ant Queen, Core, and Orfen. Epic jewelry. Bot economy improvements and bug fixes
 - **2026-11-13** Bot AI improvements, clan raid expeditions, party and movement fixes
 - **2026-11-09** Shot production and recipe supply, bot recovery, inventory and cross-floor combat fixes, Windows launcher updates
 - **2026-11-08** Bug fixes, bot progression, garden of eva doors, launcher update
@@ -127,11 +140,11 @@ For more party and trade commands, see the [in-game command reference](#in-game-
 - **2026-09-08** Pets, striders, clan lvl 4, fixes and updates
 - **2026-09-06** Bot PvP, save game, save TP location, optimization, chat, navigation
 - **2026-09-04** Player clan warehouse use for equipment exchange, bug fixes
-- **2026-09-02** AFK trade, market observer, xN mob fix
 
 <details>
 <summary>Earlier</summary>
 
+- **2026-09-02** AFK trade, market observer, xN mob fix
 - **2026-08-31** Expand bot world simulation, arena duels, and server knowledge tools
 - **2026-08-28** Skills, bot behavior, gear planning, and seeder fixes and improvements
 - **2026-08-27** Add LLM-driven clan management
@@ -153,63 +166,7 @@ For more party and trade commands, see the [in-game command reference](#in-game-
 
 </details>
 
-See the full update log on our [Discord](https://discord.gg/dXsQ8SJA7k) server.
-
-## Game Checklist
-
-### ✅ What's done
-
-**Server:**
-- Server launcher
-- Authentication: create account, login (C4 client, protocol 656)
-- Character creation
-- Variable server rates for each server start: (x1/x10/x50) XP, SP, party XP/SP, drop/adena/spoil multipliers
-- Real-time player web map that shows bots and players
-- Partial or full wipe anytime
-
-**World:**
-- Complete geodata for all locations
-- Complete live economy
-- Teleports via NPC or .admin menu
-- Live world / local / party / trade chats
-- NPC shops in towns
-- Profession change (first to third)
-- Auto-learn skills (no books or NPC needed)
-- Quests (0-20lvl + 1st profession change)
-- Private trade or craft
-- Clans, including bot clans
-- PK system
-- Save game
-- Clan halls
-- SA
-
-**Character:**
-- Progression depending on chosen rates
-- Full C4 skill coverage: self, targeted, AoE, effects, items, and class skills
-- Potions, scrolls, spoil, SA, manor, etc
-- Party with bots with native (/invite, /leave), plus `.botparty` / `.bp` to find bots and invite them to the party
-- All armor sets
-- Soulshots/Spiritshots
-- Death, respawn
-
-**Mobs:**
-- Attack
-- Skill usage
-- Drop table (scales from server rates)
-- Social agro
-- AoE agro
-- Party loot
-- Raid bosses
-- AQ, Core, Orfen
-
-### ✴️ Will be added
-
-- Olympiad, heroes
-- Sieges (bot- or player -driven)
-- World bosses
-- Full quests, including profession change
-- Better bot AI brain
-- Complete Lineage 2 C4 experience
+See the full update log on our Discord server.
 
 <p align="center">
 <img src="https://github.com/user-attachments/assets/ddb9c791-63ef-4c9f-861a-be822340a866" />
@@ -222,12 +179,14 @@ See the full update log on our [Discord](https://discord.gg/dXsQ8SJA7k) server.
 
 👉 **[Download the latest release](https://github.com/pmbstyle/L2Solo/releases/latest)**
 
+In **Assets**, choose the `L2Solo-Launcher` installer ending in the filename suffix for your platform.
+
 <!-- STABLE_DOWNLOADS -->
-| Platform | Download |
-|----------|----------|
-| **Windows** | [L2Solo-Launcher-0.2.4-windows-x64-Setup.exe](https://github.com/pmbstyle/L2Solo/releases/download/server-v0.2.0/L2Solo-Launcher-0.2.4-windows-x64-Setup.exe) |
-| **macOS** | [L2Solo-Launcher-0.2.4-mac-arm64.dmg](https://github.com/pmbstyle/L2Solo/releases/download/server-v0.2.0/L2Solo-Launcher-0.2.4-mac-arm64.dmg) |
-| **Linux** | [L2Solo-Launcher-0.2.4-linux-x86_64.AppImage](https://github.com/pmbstyle/L2Solo/releases/download/server-v0.2.0/L2Solo-Launcher-0.2.4-linux-x86_64.AppImage) |
+| Platform | Installer |
+| --- | --- |
+| **Windows x64** | `windows-x64-Setup.exe` |
+| **macOS** | `mac-arm64.dmg` for Apple Silicon or `mac-x64.dmg` for Intel |
+| **Linux x64** | `linux-x86_64.AppImage` or `linux-amd64.deb` |
 <!-- STABLE_DOWNLOADS_END -->
 
 On Windows, if you see the standard warning that the app publisher is unknown, click 'More info' and 'Run anyway'.
@@ -235,18 +194,18 @@ On Windows, if you see the standard warning that the app publisher is unknown, c
 On Mac, after installing, run `xattr -dr com.apple.quarantine "/Applications/L2Solo Launcher.app"`
 
 
-### From source (remote server setup)
+### Run from source
+
+The stable release uses Node.js 22.23.0.
 
 ```bash
 git clone https://github.com/pmbstyle/L2Solo.git
 cd L2Solo
-npm install
+npm ci
 npm start
 ```
 
-This command starts the L2Solo Launcher. You can access it on the web at `<server-ip>:8090` 
-
-Press `Start` in the launcher to run the server. 
+Open the browser launcher at `http://127.0.0.1:8090` and click **Start**. For desktop launcher development, see the [launcher setup](launcher/README.md#development).
 
 Before opening the game server, L2Solo verifies `data/Geodata`, downloads and unpacks it if needed.
 
@@ -349,6 +308,7 @@ Already assembled members are skipped. Unavailable characters are reported in ch
 | --- | --- |
 | `.menu` | Open the main in-game menu. |
 | `.admin` | Open the admin menu. |
+| `.siege [castle]` | Open **Siege tactics** for the named castle or your clan's current siege target. |
 | `.go` | Start arena PvP. |
 
 ## Credits

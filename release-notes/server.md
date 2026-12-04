@@ -1,25 +1,27 @@
-⚔️ **Clan progression and weapon upgrades**
+## Castle sieges
 
-- Level 4 clan leaders can start the quest **Pursuit of Clan Ambition!** with Sir Gustav Athebaldt in Oren. Take the Seal of Aspiration and 3,500,000 SP to a Clan Manager to reach clan level 5. Eligible autonomous bot clans can complete the quest too.
-- Bots level 40 and above can start **Enhance Your Weapon**, grow a Soul Crystal while hunting, and visit a blacksmith to add a Special Ability to a compatible C- or B-grade weapon. The weapon keeps its enchant level.
-- Clan bots can draw unreserved shots and dyes from the clan warehouse before spending Adena. They can buy the remainder through their usual shops or market offers.
+- Fight for Gludio, Dion, Giran, Oren, Aden, Innadril and Goddard. Leaders of clans level 4 and above can register at the castle messenger, establish a siege headquarters and capture the castle with Seal of Ruler. By default, each castle has a weekly two-hour siege on Saturday or Sunday, with registration closing 24 hours before the battle.
+- Use **Siege tactics** from the in-game menu or type `.siege` to assemble clan parties and give them orders. Direct them to hold positions, clear approaches, attack objectives or deploy a siege golem. Concurrent sieges track their own orders, including when a commander reconnects during a battle.
+- Eligible bot clans can mount their own assaults on NPC-held castles. They muster parties and supplies, establish headquarters and coordinate attacks on gates, towers and defenders. Bot castle owners fund garrisons and manage castle income through their clan warehouse.
+- Castle owners can collect territorial taxes, manage the treasury and gates, hire and post mercenaries, and enable support magic or teleports. Castle NPCs also offer storage, blacksmith services and Wyvern mounts for eligible Strider riders. Manor managers handle seed sales and crop procurement.
+- Territorial tax now applies to local NPC purchases and eligible blacksmith Special Ability exchanges. The blacksmith shows the charge before confirmation. Aden receives tribute from other castles when it has an owner.
+- Open **Castle Sieges** in World Observer to see schedules, countdowns, castle owners, registrations, tax rates, treasury balances and tax income over the last 24 hours.
 
-💰 **Markets and supplies**
+## Offline character autopilot
 
-- City merchant prices, fixed buy offers and crafting fees now scale with the server's Adena rate. Regular NPC shops and buybacks use C4 prices.
-- Look for C-, B- and A-grade gear on the market board from dwarven crafters, spoilers and stationary traders. These suppliers resell gear from the city reserve. Bots sell loot through the board and use ordinary NPC buybacks for the rest.
-- Suppliers stock gear and post material bids based on what bots in each town are ready to buy. Sold-out listings prompt a restock, and gear prices reflect what bots earn while hunting and what nearby sellers charge.
-- Dion is the hub for D-grade suppliers and Giran for C-grade and above. Other suppliers follow where bots shop. Gludin and Heine now have designated market locations.
-- Dwarven crafters replenish the graded Soulshots, Spiritshots and Blessed Spiritshots they can make at a consistent price for each shot across towns. Bots fund shot refills ahead of gear purchases, and raid parties use the same supply market.
-- Bot private stores now follow C4 limits. They get three sell slots and four buy slots, one extra in each for dwarves, plus any slots from Expand Trade.
+- Open **Autopilot** in World Observer to send an offline character hunting. Set a target level, choose a monster drop and quantity, or let the character run in **Free progression** mode. Item goals count loot picked up during that run. Stop from World Observer or sign in to the game to take back control.
+- Choose where new loot goes. Keep it in the backpack, route it to the personal warehouse, or let the character unload in town by storing valuables and selling cheap loot before returning to the hunt.
+- In **Free progression**, the character can rest, recover in town after death and pay for buffs from their own Adena. The settings let you control whether the character can change equipment, trade on the market or accept clan invitations, and whether to use the usual bot loot rules.
 
-🤝 **Trade meetings and companions**
+## Equipment, combat and trade
 
-- Eligible members of autonomous hunting parties can meet players to trade when the group can spare them. Their party holds their slot so they can return after the trade completes or is cancelled.
-- Bots with karma arrange trade meetings in Floran Village and travel there on foot. The market board filters out offers the merchant cannot reach. Map tracking now works for meeting points with fractional coordinates.
-- Player companions unload their bags, sell surplus and restock shots when they share a town with their leader. In the field, they ask for a town stop as they approach their inventory slot or carry weight limit.
+- Choose **Forge Dual Swords** at Blacksmith Pushkin, Wilbert or Helton to see their C4 recipes. Bring the required unenchanted, unequipped swords and the materials listed for the recipe.
+- Corrected C4 armor set effects and their display in the skill list. Doom sets extend underwater breathing, Dark Crystal heavy improves healing received, and Majestic light applies its ranged weapon bonus.
+- Updated C4 water zones, breath timers and drowning damage. Other characters now show the correct movement and animations after leaving water. Characters who fall through the map return to the geodata floor, and fall damage uses the C4 system message.
+- Clan command parties follow and rest with their commander and hold position when ordered. Resting characters finish standing before attacking or casting. Bots coordinate healing and resurrection more reliably, respect buff stacking rules and preserve active heals over time unless an ally needs urgent healing.
+- Bots decide whether to buy and use shots based on what their hunt earns. Trade meetings in busy towns use fresher offers, and a seller who declines a deal leaves the buying offer available to other sellers.
+- Fixed clicks on in-game HTML menus opened without an NPC, including admin pages.
 
-💬 **Bot dialogue and memory**
+## World performance
 
-- With AI dialogue enabled, bots can check their bags, equipment, skills, party, clan duties and current goals before answering. Ask where an item drops or can be spoiled to get sources from the C4 game data.
-- A bot you speak to in person can describe nearby characters, monsters and confirmed threats it can see. Bots can also recall recorded events such as shared hunts, trades, raid results and PvP encounters, including who took part.
+- Reduced server work during large fights, bot movement and background simulation. Crafting searches and startup loading are less costly, and bot hunting, reward and travel tables have been refreshed.
