@@ -105,7 +105,9 @@ module.exports.nativeMeetingPreparation = async (id, timestamp, request) => {
     let trace, refreshInjected = false, flowInjected = false, flowInvalidated = false;
     if (workerData.duringMeetingRefresh || workerData.duringMeetingMarket?.length) occupationPlanner.step = work => {
         const done = originalStep(work);
-        const captured = work.stage === WORK_STAGES.indexOf('candidate') + 1;
+        // The hot bot's background plan can reach the candidate stage first.
+        const meeting = occupationPlanner.entry(Number(id), 'meeting');
+        const captured = meeting?.work === work && work.stage === WORK_STAGES.indexOf('candidate') + 1;
         if (captured && workerData.duringMeetingRefresh && !refreshInjected) {
             refreshInjected = true;
             const current = kernel.states.get(Number(id)).state;
