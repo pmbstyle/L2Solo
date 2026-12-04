@@ -6,6 +6,7 @@ const HotBotPolicyOverlay = invoke('GameServer/Bot/AI/HotBotPolicyOverlay');
 const World = invoke('GameServer/World/World');
 const BotRaidSafety = invoke('GameServer/Bot/AI/BotRaidSafety');
 const Intent = invoke('GameServer/Bot/AI/BotSkillIntent');
+const Geo = invoke('GameServer/Geodata/GeodataEngine');
 const Attack = invoke('GameServer/Actor/Attack');
 const WeaponMask = invoke('GameServer/Skills/WeaponMask');
 const BuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
@@ -87,13 +88,7 @@ function supportSkills(actor) {
         });
 }
 
-function normalizedEffect(value) {
-    return String(value || '')
-        .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-        .trim()
-        .toLowerCase()
-        .replace(/\s+/g, '_');
-}
+const normalizedEffect = BuffLoadout.normalize;
 
 function actorPoint(actor) {
     if (
@@ -602,22 +597,36 @@ function raidPreparationActionCompare(a, b) {
 function allActions(members, providers, respectReservations = true, planning = createPlanningContext(members)) {
     const context = cachedEncounterContext(members);
     const loadout = desiredLoadout(members,providers,context,planning);
+    const beneficiaries = new Map();
+    for (const choice of loadout.chosen) {
+        const key = choice.key + ':' + Number(choice.skill.fetchLevel?.() || 1);
+        if (!beneficiaries.has(key)) beneficiaries.set(key, new Set());
+        const recipients = beneficiaries.get(key);
+        for (const actor of choice.beneficiaries) recipients.add(actor);
+    }
+    const eligibleSkills = new Map();
     providers.forEach((provider) => {
         if (!planning.providerSkills.has(provider)) {
             // Availability is shared by every recipient during this synchronous
             // planning pass. Recheck it again immediately before dispatch.
             planning.providerSkills.set(provider, supportSkills(provider).filter(skill => canCast(provider, skill)));
         }
+        const eligible = [];
+        for (const skill of planning.providerSkills.get(provider)) {
+            const effect = normalizedEffect(skill.fetchSemantic().effect);
+            const recipients = beneficiaries.get(effect + ':' + Number(skill.fetchLevel?.() || 1));
+            if (recipients && partyAuraRecipients(members, provider, skill, planning).every(actor => loadout.selected.get(actor)?.has(effect))) {
+                eligible.push({ skill, recipients });
+            }
+        }
+        eligibleSkills.set(provider, eligible);
     });
     return members
         .filter((member) => Intent.alive(member?.actor))
-        .flatMap((member) => providers.flatMap((provider) => planning.providerSkills.get(provider)
-            .filter((skill) => loadout.chosen.some(c=>c.key===BuffLoadout.normalize(skill.fetchSemantic().effect)
-                && Number(c.skill.fetchLevel?.()||1)===Number(skill.fetchLevel?.()||1) && c.beneficiaries.includes(member.actor))
-                && partyAuraRecipients(members,provider,skill,planning).every(actor=>
-                    loadout.selected.get(actor)?.has(BuffLoadout.normalize(skill.fetchSemantic().effect)))
+        .flatMap((member) => providers.flatMap((provider) => eligibleSkills.get(provider)
+            .filter(({ skill, recipients }) => recipients.has(member.actor)
                 && isUsefulForTarget(member.actor, skill, provider, context, planning) && needsSkill(member.actor, skill, planning) && canPlanSupportAction(member.actor, provider, skill, members, planning) && (!respectReservations || !isReserved(member.actor, skill)))
-            .map((skill) => ({
+            .map(({ skill }) => ({
                 provider,
                 target: member.actor,
                 leader: member.leader === true,
@@ -639,24 +648,6 @@ function desiredLoadout(members,providers,context=cachedEncounterContext(members
         recipients:(rows,provider,skill)=>partyAuraRecipients(rows,provider,skill,planning),
         useful:(actor,skill,provider,encounter)=>isUsefulForTarget(actor,skill,provider,encounter,planning)
     });
-}
-
-const loadoutMaintenance = new WeakMap();
-function reconcileLoadout(members,providers) {
-    const owner=partyActionCacheOwner(members),now=Date.now();
-    if(!owner || now-Number(loadoutMaintenance.get(owner)||0)<1000) return [];
-    if(members.some(({actor})=>actor?.state?.fetchCasts?.()
-        || Number(actor?.session?.pendingSupportCast?.expiresAt||0)>now)) return [];
-    loadoutMaintenance.set(owner,now);
-    const loadout=desiredLoadout(members,providers),removed=[];
-    for(const [actor,wanted] of loadout.selected) {
-        const discarded=EffectStore.list(actor).filter(e=>e.type==='buff' && e.dispellable!==false && !e.toggle
-            && loadout.managedByActor.get(actor).has(BuffLoadout.family(e.key,e.stackFamily)) && !wanted.has(BuffLoadout.normalize(e.key)));
-        for(const effect of discarded) if(EffectStore.remove(actor,effect.key)) removed.push({actorId:actor.fetchId(),effect:effect.key});
-        if(discarded.length) invoke('GameServer/Effects/EffectTicker').refreshEffects(actor.session,actor);
-    }
-    if(removed.length) invalidatePartyActionCache();
-    return removed;
 }
 
 function queueSupportCast(session, action) {
@@ -811,14 +802,21 @@ function cancelSupportCast(session, provider) {
 
 function missingRecoveryFamilies(target) {
     const active = new Set(EffectStore.list(target).filter(effect => effect.type === 'buff')
-        .map(effect => BuffLoadout.family(effect.key)));
+        .map(effect => BuffLoadout.family(effect.key, effect.stackFamily)));
     return BuffLoadout.raidRecoveryFamilies(target).filter(family => !active.has(family));
 }
 
 function actionAllowed(action, options = {}) {
     if (options.musicOnly && !isPartyMusic(action.skill)) return false;
+    if (options.castInPlace) {
+        const { provider, target, skill } = action;
+        if (!Intent.inRange(provider, target, skill)) return false;
+        if (provider !== target && !Geo.hasLineOfSight(provider.fetchLocX(), provider.fetchLocY(), provider.fetchLocZ(),
+            target.fetchLocX(), target.fetchLocY(), target.fetchLocZ())) return false;
+    }
     if (!options.raidRecovery) return true;
-    const family = BuffLoadout.family(action.skill.fetchSemantic?.()?.effect);
+    const semantic = action.skill.fetchSemantic?.();
+    const family = BuffLoadout.family(semantic?.effect, semantic?.stackFamily);
     return missingRecoveryFamilies(action.target).includes(family)
         && Intent.inRange(action.provider, action.target, action.skill);
 }
@@ -854,7 +852,7 @@ function hasPendingAction(members, providers = members.map((member) => member.ac
 function nextAction(caster, members, providers = members.map((member) => member.actor).filter(Boolean), options = {}) {
     const cacheOwner = partyActionCacheOwner(members);
     const preferGroupBuffs = options.preferGroupBuffs ?? raidBuffPreference(members);
-    const cacheKey = `${partyActionCacheKey(members, providers)}|${options.partyMusicLast === true ? 'music_last' : 'default'}|${preferGroupBuffs}|${options.musicOnly === true}|${options.allowAttackInterrupt === true}|${options.raidRecovery === true}`;
+    const cacheKey = `${partyActionCacheKey(members, providers)}|${options.partyMusicLast === true ? 'music_last' : 'default'}|${preferGroupBuffs}|${options.musicOnly === true}|${options.allowAttackInterrupt === true}|${options.raidRecovery === true}|${options.castInPlace === true}`;
     const now = Date.now();
     const cached = cacheOwner && partyActionCache.get(cacheOwner);
     let next;
@@ -921,7 +919,6 @@ module.exports = {
     MIN_SUPPORT_MP_RATIO,
     supportSkills,
     desiredLoadout,
-    reconcileLoadout,
     isUsefulForTarget,
     situationalBuffUseful,
     partyAuraCanReach,

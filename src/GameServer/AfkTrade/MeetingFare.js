@@ -11,7 +11,9 @@ const fares = new WeakMap();
 // require per offer of a board scan stats the path.
 let TripPayment = null;
 function sellerCanReach(offer, seller) {
-    const trade = [1, 3].includes(Number(offer?.storeType)) || ['afk_bot_store', 'afk_player_store'].includes(offer?.sourceType);
+    const storeType = Number(offer?.storeType);
+    const sourceType = offer?.sourceType;
+    const trade = storeType === 1 || storeType === 3 || sourceType === 'afk_bot_store' || sourceType === 'afk_player_store';
     if (!trade || seller?.phase !== 'cold' || !seller.loc || !offer.town || !Number.isFinite(Number(seller.adena))
         || seller.stats?.tradeMeeting) return true;
     const origin = seller.activity === 'traveling' && seller.stats?.travel?.to || seller.loc;

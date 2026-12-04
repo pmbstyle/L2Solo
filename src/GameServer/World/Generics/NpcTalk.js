@@ -1,4 +1,5 @@
 const ServerResponse = invoke('GameServer/Network/Response');
+const NpcExchangeShopLists = require('./NpcExchangeShopLists');
 
 function npcTalk(session, npc) {
     const title = npc.fetchTitle?.() || '';
@@ -16,6 +17,12 @@ function npcTalk(session, npc) {
         name: npc.fetchName(),
         title
     };
+
+    if (npc.siegeType === 'herald' || npc.siegeType === 'doorman') {
+        return require('../../Siege/Herald').render(session, npc);
+    }
+    if (require('../../Siege/CastleManor').render(session, npc)) return;
+    if (npc.siegeType === 'service' && require('../../Siege/CastleNpc').render(session, npc, 'home')) return;
 
     const ClanHallNpc = require('../../ClanHall/Npc');
     if (ClanHallNpc.handles(npc.fetchSelfId())) {
@@ -75,7 +82,6 @@ function npcTalk(session, npc) {
     // quest service can still render the stateful branch on demand.
     const QuestService = invoke('GameServer/Quest/QuestService');
     const NpcShopBuyLists = invoke('GameServer/World/Generics/NpcShopBuyLists');
-    const NpcExchangeShopLists = invoke('GameServer/World/Generics/NpcExchangeShopLists');
     const hasNpcShop = NpcShopBuyLists.fetchForNpc(npc.fetchSelfId()).length > 0
         || NpcExchangeShopLists.fetchForNpc(npc.fetchSelfId()).length > 0
         || !!invoke('GameServer/Items/C4WeaponSAExchange').station(npc.fetchSelfId());
@@ -143,6 +149,10 @@ function showDefaultTalk(session, npc, options = {}) {
         html = html.replace(/<\/body>/i, '<br><a action="bypass -h second-profession">Second profession transfer (3 marks)</a><br></body>');
     }
     html = html.replace(/<\/body>/i, weaponServices.links(npc.fetchSelfId()) + '</body>');
+    if (NpcExchangeShopLists.isDualSwordSmith(npc.fetchSelfId())) {
+        html = html.replace(/<\/body>/i, `<br><a action="bypass -h multisell ${npc.fetchSelfId()}">Forge Dual Swords</a><br>` +
+            'Bring two unequipped +0 swords for the combination.<br></body>');
+    }
     if (invoke('GameServer/Pets/PetExchangeData').managers.has(npc.fetchSelfId())) {
         html = html.replace(/<\/body>/i, '<br><a action="bypass -h pet-exchange">Exchange a Pet Ticket</a><br></body>');
     }

@@ -4,6 +4,8 @@ const SkillModel = invoke('GameServer/Model/Skill');
 const DataCache  = invoke('GameServer/DataCache');
 const Database   = invoke('Database');
 const CommonCraftSkills = invoke('GameServer/Crafting/CommonCraftSkills');
+let siegeSkills;
+const siege = () => (siegeSkills ||= require('../Siege/Skills'));
 
 function definedLevel(skill, requestedLevel) {
     const levels = skill?.levels || [];
@@ -11,7 +13,10 @@ function definedLevel(skill, requestedLevel) {
 }
 
 class Skillset {
-    constructor() {
+    #actor;
+
+    constructor(actor = null) {
+        this.#actor = actor;
         this.resetSkills();
     }
 
@@ -20,11 +25,14 @@ class Skillset {
     }
 
     fetchSkills() {
-        return this.skills;
+        const siegeSkills = siege().available(this.#actor);
+        return siegeSkills.length ? [...this.skills, ...siegeSkills.filter(skill =>
+            !this.skills.some(owned => owned.fetchSelfId() === skill.fetchSelfId()))] : this.skills;
     }
 
     fetchSkill(selfId) {
-        return this.skills.find((ob) => ob.fetchSelfId() === selfId);
+        const owned = this.skills.find((ob) => ob.fetchSelfId() === selfId);
+        return owned || siege().find(this.#actor, selfId);
     }
 
     // Arena opponents are runtime-only actors. Populate their skillbook from

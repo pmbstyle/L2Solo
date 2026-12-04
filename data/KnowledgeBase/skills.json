@@ -3658,7 +3658,7 @@
       "skillType": "damage",
       "sourceTarget": null,
       "spoilOnHit": false,
-      "ssBoost": 1,
+      "ssBoost": 0,
       "stackFamily": null,
       "stackOrder": null,
       "staticHitTime": false,
@@ -3671,7 +3671,7 @@
       "toggleIntervalMs": null,
       "toggleMpConsume": null,
       "toggleMpPerLevel": false,
-      "trait": "magic",
+      "trait": "fire",
       "turnBack": false,
       "undeadOnly": false,
       "unlockDoorChance": null

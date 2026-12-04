@@ -507,11 +507,12 @@ function canRelease(state, options = {}) {
         && !(state.party?.partyId || state.partyId) && ['hunting', 'resting', 'shopping', 'merchant'].includes(state.activity);
 }
 
+let CraftWarehousePolicy = null;
 function materialRequests(state, warehouseItems) {
     // ARCH-NOTE: the legacy plan and captured worker materials can describe
     // the same recipe gap. Reserve/withdraw that gap once across both readers.
     const merged = new Map();
-    const Policy = require('./CraftWarehousePolicy');
+    const Policy = (CraftWarehousePolicy ||= require('./CraftWarehousePolicy'));
     const craft = Policy.planFor(state) ? Policy.stage(state, warehouseItems)?.requests || [] : craftRequests(state, warehouseItems);
     for (const request of [...craft, ...ColdSafeEnchantService.warehouseRequests(state, warehouseItems)]) {
         const key = `${request.selfId}:${request.reason}${request.reason === 'market' ? `:${Number(request.enchant || 0)}` : ''}`;
@@ -558,7 +559,7 @@ function storedReservations(state, warehouseItems, materials) {
     ), new Map());
     // A not-yet-ready stage stays in custody, including crystals and other
     // supplements that the clan's material-withdrawal helper omits.
-    const policy = require('./CraftWarehousePolicy'), active = policy.planFor(state);
+    const policy = (CraftWarehousePolicy ||= require('./CraftWarehousePolicy')), active = policy.planFor(state);
     if (active) {
         const stock = policy.available(state, warehouseItems);
         const demand = ItemDisposition.equipmentMaterialAmounts({ ...state, inventory: stock.combined }, state.stats.equipmentPlan);

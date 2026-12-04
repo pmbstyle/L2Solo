@@ -138,8 +138,9 @@ function partnerFor(state) {
 // PartyGoalPolicy.formingMembers), none with a spot, or a support's grey ground
 // (PartyRequestPlanner.supportWithoutGround: no solo ground, its solo hunt is none).
 // values: the comparison's reader of the bot (soloValues), when it values its party hour beside.
+let PartyRequestPlannerMod = null;
 function heldSoloRoute(state, spots, timestamp, values = null) {
-    if (require('./PartyRequestPlanner').supportWithoutGround(state, spots)) return null; // lazy: the planner's chain loads this module
+    if ((PartyRequestPlannerMod ||= require('./PartyRequestPlanner')).supportWithoutGround(state, spots)) return null; // lazy: the planner's chain loads this module
     return invoke('GameServer/Bot/Economy/EquipmentIncomeRoute').heldRoute(soloState(state), { spots, timestamp, values });
 }
 // The bot's one spot reader for both sides (EquipmentIncomeRoute.valuesFor of its solo copy).
@@ -194,9 +195,9 @@ function soloRoute(state, spots, timestamp, peers = [], choice = heldSoloRoute(s
 
 function withEffects(state, effects) {
     const Loadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
-    const families = new Set(effects.map(effect => Loadout.family(effect.key)));
+    const families = new Set(effects.map(effect => Loadout.family(effect.key, effect.stackFamily)));
     return { ...state, stats: { ...state.stats, coldCombat: { ...state.stats?.coldCombat,
-        effects: [...(state.stats?.coldCombat?.effects || []).filter(effect => !families.has(Loadout.family(effect.key))), ...effects] } } };
+        effects: [...(state.stats?.coldCombat?.effects || []).filter(effect => !families.has(Loadout.family(effect.key, effect.stackFamily))), ...effects] } } };
 }
 
 // A party's kills per hour from its members' kills (prepare's cycles: fight, rest,
@@ -265,7 +266,7 @@ function prepare(members, { objective, party, spots, timestamp } = {}) {
         const Shots = invoke('GameServer/Inventory/ShotStock');
         const shots = Shots.shotRows(Shots.planForState(member));
         const row = Table.value(spot.id, own, member.level, shots, options);
-        if (row || !require('./PartyRequestPlanner').supportWithoutGround(member, spots)) return { role: own, shots, row }; // lazy: the planner's chain loads this module
+        if (row || !(PartyRequestPlannerMod ||= require('./PartyRequestPlanner')).supportWithoutGround(member, spots)) return { role: own, shots, row }; // lazy: the planner's chain loads this module
         return { role: 'dps', shots: false, row: Table.value(spot.id, 'dps', member.level, false, options) };
     });
     const values = lines.map(line => line.row);

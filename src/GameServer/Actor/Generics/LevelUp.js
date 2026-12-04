@@ -33,10 +33,11 @@ function levelUp(session, actor, nextLevel) {
         : actor.skillset.awardSkills(id, classId, level);
 
     // Check for new skills
-    awardSkills.then(() => {
+    const refreshed = awardSkills.then(() => {
+        if (session.playerAutopilot && session.characterLeaving) return;
         invoke(path.actor).calculateStats(session, actor);
         actor.fillupVitals();
-        session.dataSendToMe(ServerResponse.skillsList(actor.skillset.fetchSkills()));
+        session.dataSendToMe(ServerResponse.skillsList(actor.skillset.fetchSkills(), actor));
         invoke('GameServer/Shortcuts').refreshSkills(session, actor);
         session.dataSendToMe(ServerResponse.exStorageMaxCount(actor));
         if (isBot) {
@@ -47,7 +48,11 @@ function levelUp(session, actor, nextLevel) {
             // After the new skills: one post carries the level and the kit.
             BotLifeState.notifyNearFacts(session, 'level');
         }
-    })
+    });
+    if (session.playerAutopilot) {
+        session.levelSkillsReady = Promise.all([session.levelSkillsReady, refreshed]).catch(error =>
+            utils.infoWarn('Autopilot', 'level skills for %d: %s', id, error.message));
+    }
 
     // Level up effect
     session.dataSendToMeAndOthers(ServerResponse.socialAction(id, 15), actor);

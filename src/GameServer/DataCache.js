@@ -208,6 +208,7 @@ const DataCache = {
             ...validateModel(path + 'Items/Weapons/c4_necropolis_of_sacrifice'),
             ...validateModel(path + 'Items/Weapons/c4_raid_bosses'),
             ...validateModel(path + 'Items/Others/others'),
+            ...require('../../data/Items/Others/c4_castle_services.json'),
             ...validateModel(path + 'Items/Others/c4_soul_crystals'),
             ...validateModel(path + 'Items/Others/c4_sa_exchange_materials'),
             ...validateModel(path + 'Items/Others/c4_a_grade'),
@@ -288,9 +289,9 @@ const DataCache = {
     },
 
     // The shared frozen row; callers that write take fetchNpcFromSelfId's copy.
-    npcRow(selfId) {
+    npcRow(selfId, warn = true) {
         const row = ItemTemplateIndex.findStrict(DataCache.npcs, selfId);
-        if (!row) utils.infoWarn('Datapack', 'unknown Npc SelfId %d', selfId);
+        if (!row && warn) utils.infoWarn('Datapack', 'unknown Npc SelfId %d', selfId);
         return row;
     },
 

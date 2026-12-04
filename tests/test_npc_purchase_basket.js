@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs');
+const { mock } = require('node:test');
 const Packet = require('../src/GameServer/Bot/Economy/StatsPacket');
 require('./helpers/databaseIsolation');
 const fixture = require('./helpers/isolatedSocialDatabase')('npc-basket');
@@ -11,6 +12,11 @@ const Commit = require('../src/GameServer/Bot/Economy/EconomyCommit');
 const Basket = require('../src/GameServer/Bot/Economy/NpcPurchaseBasket');
 const SavedStats = require('../src/GameServer/Bot/SavedStats');
 const Native = require('./helpers/nativeMarketFixture');
+const Siege = require('../src/GameServer/Siege/Runtime');
+const { CASTLES, freshBattle, territoryCastleId } = require('../src/GameServer/Siege/Rules');
+const { CastleSiege } = require('../src/GameServer/Siege/CastleSiege');
+const Finance = require('../src/GameServer/Siege/CastleFinance');
+const CastleServices = require('../src/GameServer/Siege/CastleServices');
 Data.init();
 const seller = Basket.sellerFor(2509, 'Dion', 18);
 assert(seller, 'actual default C4 NPC quote exists');
@@ -32,9 +38,167 @@ async function native(state, settings) {
         { seller, lines, ...settings, coldState: admitted.state, economyCommand: admitted.command }) }; }
     finally { Commit.finish(state.characterId, admitted.command); }
 }
+
+async function castleFinance(at) {
+    const dion = CASTLES.find(castle => castle.id === territoryCastleId(seller));
+    assert.equal(dion.name, 'Dion');
+    const owner = 151, successor = 152;
+    for (const [clanId, leaderId] of [[owner, 9501], [successor, 9502]]) {
+        const name = 'CastleLord' + leaderId;
+        const accountName = clanId === owner ? 'castle_lord_9501' : 'bot_pop_castle_9502';
+        await Native.character(DB, leaderId, name, accountName);
+        await DB.execute(['INSERT INTO clans (id, name, leaderId, level) VALUES (?, ?, ?, 4)', [clanId, 'CastleClan' + clanId, leaderId]]);
+        await DB.execute(['UPDATE characters SET clanId = ? WHERE id = ?', [clanId, leaderId]]);
+        await DB.execute(["INSERT INTO clan_simulation_clans (clanId, mode, createdAt, updatedAt) VALUES (?, 'autonomous', ?, ?)",
+            [clanId, at, at]]);
+        if (clanId === owner) await Life.upsertState({ characterId: leaderId, name, accountName,
+            phase: 'cold', level: 1, stats: { generatedCold: true, clanId } }, 'castle_lord_fixture');
+        assert(await DB.isAutonomousBotMember(leaderId, clanId));
+    }
+    const schedule = { startsAt: at + 86400000, endsAt: at + 90000000, registrations: {}, battle: null };
+    const settleAt = at + 3600000;
+    DB.saveCastleSiege(dion.id, { ...schedule, owner, residence: { tax: 5, treasury: 10500, botFinance: { owner, settleAt } } });
+    const giran = CASTLES.find(castle => castle.name === 'Giran');
+    DB.saveCastleSiege(giran.id, { ...schedule, owner: successor, residence: { tax: 8, treasury: 11000 } });
+    const oren = CASTLES.find(castle => castle.name === 'Oren');
+    DB.saveCastleSiege(oren.id, { ...schedule, startsAt: at - 1, endsAt: at + 60000, owner: successor,
+        battle: { ...freshBattle(owner), captured: true }, residence: { tax: 8 } });
+    await DB.execute(["DELETE FROM named_migrations WHERE name = 'castle-autonomous-finances'"]);
+    await DB.close(); await DB.init();
+    assert.deepEqual(DB.loadCastleSiege(dion.id).residence, {
+        tax: 15, treasury: 10500, botFinance: { owner, settleAt }
+    }, 'startup raises the existing 5% rate without resetting the treasury or settlement clock');
+    const legacyCastle = new CastleSiege(giran, {}, DB, {}, () => at, {});
+    assert.equal(legacyCastle.state.residence.botFinance?.owner, successor, 'the upgrade initializes the existing owner');
+    const clanLookup = mock.method(invoke('GameServer/Clan/ClanService'), 'findById', id => id === successor ? { id } : null);
+    try { legacyCastle.tick(); }
+    finally { clanLookup.mock.restore(); }
+    assert.equal(DB.loadCastleSiege(giran.id).residence.tax, 8, 'the first tick preserves the pre-upgrade rate');
+    assert.deepEqual(DB.loadCastleSiege(oren.id).residence, { tax: 8 }, 'a pending capture sets its initial rate after the siege');
+    DB.saveCastleSiege(giran.id, { ...schedule, owner: 0 });
+    DB.saveCastleSiege(oren.id, { ...schedule, owner: 0 });
+    const castle = new CastleSiege(dion, {}, DB, {}, () => at, {});
+    Finance.review(castle, at);
+    assert.equal(castle.state.residence.tax, 15);
+    mock.method(Siege, 'battlefield', id => id === dion.id ? castle : undefined);
+    return { castle, owner, successor };
+}
+
+async function verifyCastleSettlement({ castle: beforeRestart, owner, successor }, at) {
+    const { definition } = beforeRestart;
+    const id = definition.id;
+    const treasury = () => DB.loadCastleSiege(id).residence.treasury;
+    const income = () => DB.castleTaxIncome24h(Date.now()).find(row => row.castleId === id)?.amount || 0;
+    assert.equal(income(), 1122, 'each successful cold or hot payment is recorded once');
+    assert.equal(treasury(), 11622);
+    assert.equal(beforeRestart.state.residence.treasury, treasury(), 'the runtime sees the durable credit immediately');
+    assert.deepEqual(DB.castleTaxIncome24h(Date.now() + 86460000), []);
+    const wallet = async clan => (await DB.fetchClanWarehouseItems(clan)).find(row => row.selfId === 57)?.amount || 0;
+    Finance.review(beforeRestart, at + 3600000);
+    assert.equal(treasury(), 10000);
+    assert.equal(await wallet(owner), 1622);
+    await DB.close(); await DB.init();
+    const castle = new CastleSiege(definition, {}, DB, {}, () => at + 3600001, {});
+    Finance.review(castle, at + 3600001);
+    assert.equal(await wallet(owner), 1622, 'a restart does not repeat the settlement');
+    assert.equal(castle.state.residence.tax, 15, 'the rate survives subsequent restarts');
+    const ledger = await DB.execute(["SELECT clanId, amount, warehouseRevision FROM clan_warehouse_ledger WHERE operation = 'castle_tax'"]);
+    assert.deepEqual(ledger, [{ clanId: owner, amount: 1622, warehouseRevision: 1 }]);
+
+    castle.revise(next => { next.owner = successor; next.residence.treasury = 10200; next.residence.tax = 12; });
+    Finance.review(beforeRestart, at + 7260000);
+    assert.equal(await wallet(owner), 1622, 'a stale review cannot pay a previous owner');
+    Finance.review(castle, at + 3660000);
+    assert.equal(castle.state.residence.tax, 15, 'a new bot owner gets its own starting rate');
+    assert.equal(await wallet(successor), 0);
+    Finance.review(castle, at + 7260000);
+    assert.equal(await wallet(owner), 1622, 'an overdue review cannot keep paying a previous owner');
+    assert.equal(await wallet(successor), 200);
+    assert.equal(treasury(), 10000);
+    assert.equal(income(), 1122, 'cash transfers do not count as tax revenue');
+    castle.revise(next => {
+        delete next.residence.botFinance;
+        next.residence.functions = { hp: { level: 80, until: at + 7260000 } };
+    });
+    CastleServices.tick(castle, at + 7260000);
+    assert(castle.state.residence.functions.hp?.until > at + 7260000, 'upkeep renews even before finance initialization');
+    assert.equal(treasury(), 9000, 'service upkeep can spend the reserve');
+    assert.equal(await wallet(successor), 200);
+    // The default garrison is hired once on a contested defense, even across restarts.
+    const fee = Math.min(...definition.residence.mercenaries.map(([, price]) => price));
+    castle.revise(next => {
+        next.battle = freshBattle(successor);
+        next.residence.treasury = fee - 100;
+    });
+    const spawn = current => { current.spawnGuard = ([key]) => current.guards.set(key, true); current.refreshGuards(); };
+    spawn(castle);
+    assert.equal(castle.guards.size, definition.guards.length);
+    assert.equal(treasury(), 0);
+    assert.equal(await wallet(successor), 100);
+    const restarted = new CastleSiege(definition, {}, DB, {}, () => at, {});
+    spawn(restarted);
+    assert.equal(restarted.guards.size, definition.guards.length);
+    assert.equal(await wallet(successor), 100);
+    restarted.revise(next => { next.battle.captured = true; });
+    restarted.guards.clear();
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0);
+    restarted.revise(next => {
+        next.battle = freshBattle(successor);
+        next.residence.treasury = fee - 100;
+    });
+    await DB.execute(['UPDATE clan_warehouse_items SET reservedAmount = 1 WHERE clanId = ? AND selfId = 57', [successor]]);
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0);
+    assert.equal(await wallet(successor), 100);
+    assert.equal(treasury(), fee - 100, 'reserved funds cannot cover a contract and a failed hire takes no partial payment');
+    restarted.revise(next => { next.battle.garrisonFee = 0; next.residence.treasury = 50000; });
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0, 'a previously eligible owner keeps its original funding decision for the siege');
+    assert.equal(treasury(), 50000);
+
+    const legacyLeader = 9503, playerMember = 9504, legacyClan = 154;
+    await Native.character(DB, legacyLeader, 'SiegeLord', 'bot_siege1');
+    await DB.execute(['INSERT INTO clans (id, name, leaderId, level) VALUES (?, ?, ?, 4)', [legacyClan, 'SiegeLab', legacyLeader]]);
+    await DB.execute(['UPDATE characters SET clanId = ? WHERE id = ?', [legacyClan, legacyLeader]]);
+    await DB.execute(["INSERT INTO clan_simulation_clans (clanId, mode, createdAt, updatedAt) VALUES (?, 'autonomous', ?, ?)",
+        [legacyClan, at, at]]);
+    const defend = () => restarted.revise(next => {
+        next.owner = legacyClan;
+        next.battle = freshBattle(legacyClan);
+        next.residence.treasury = 50000;
+    });
+    defend();
+    spawn(restarted);
+    assert.equal(restarted.guards.size, definition.guards.length, 'a siege-lab clan buys the full NPC roster');
+    assert.equal(treasury(), 50000 - fee);
+    spawn(restarted);
+    assert.equal(treasury(), 50000 - fee, 'the contract is charged once');
+    defend();
+    restarted.revise(next => { next.battle.garrisonFee = 0; });
+    const recovered = new CastleSiege(definition, {}, DB, {}, () => at, {});
+    spawn(recovered);
+    assert.equal(recovered.guards.size, definition.guards.length, 'a saved rejection under the old eligibility rule is recovered');
+    assert.equal(treasury(), 50000 - fee);
+    await DB.execute(["UPDATE clan_simulation_clans SET mode = 'player_managed' WHERE clanId = ?", [legacyClan]]);
+    restarted.guards.clear();
+    defend();
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0, 'a player-managed clan hires its own defenders');
+    assert.equal(treasury(), 50000);
+    await DB.execute(["UPDATE clan_simulation_clans SET mode = 'autonomous' WHERE clanId = ?", [legacyClan]]);
+    await Native.character(DB, playerMember, 'HumanMember', 'siege_player');
+    await DB.execute(['UPDATE characters SET clanId = ? WHERE id = ?', [legacyClan, playerMember]]);
+    defend();
+    spawn(restarted);
+    assert.equal(restarted.guards.size, 0, 'a mixed clan keeps control of its money');
+    assert.equal(treasury(), 50000);
+}
+
 async function run() {
     await DB.init();
     const at = Date.now(), first = { selfId: 2509, town: 'Dion', amount: 120, at, purpose: 'shots', money: 2160 };
+    const castle = await castleFinance(at);
     const unrelated = { selfId: 736, town: 'Giran', amount: 2, at, purpose: 'scrolls' };
     let state = await seed(9511, 5000, { marketErrands: [first, unrelated], marketErrand: first });
     const chosen = lines.map(line => ({ ...line }));
@@ -44,6 +208,7 @@ async function run() {
     assert.equal(await amount(9511, 57), 2504);
     assert.equal(await amount(9511, 2509), 100); assert.equal(await amount(9511, 1060), 2); assert.equal(await amount(9511, 736), 1);
     assert.equal(purchased.state.adena, 2504); assert.equal(purchased.state.inventory[2509].amount, 100);
+    assert.equal(castle.castle.state.residence.treasury, 10874, 'the castle gets 15% of the base price');
     assert.equal(purchased.state.stats.marketErrands[0].amount, 20);
     assert.equal(purchased.state.stats.marketErrands[0].money, 360);
     assert.deepEqual(purchased.state.stats.marketErrands[1], unrelated);
@@ -54,16 +219,19 @@ async function run() {
     await DB.close(); await DB.init();
     const restarted = await Basket.purchase(replay.state, { seller, lines: [], original: purchased.economyCommand });
     assert(restarted.replayed); assert.equal(await amount(9511, 2509), 100);
+    assert.equal(castle.castle.state.residence.treasury, 10874);
 
     state = await seed(9512, 5000, { marketErrands: [first], marketErrand: first });
     const rollbackLines = lines.map(line => ({ ...line }));
     rollbackLines[0].errands = [{ errand: first, units: 100, spent: 1800 }];
     const admission = await Commit.admit(state, Commit.KINDS.npcBuy);
-    await DB.execute(["CREATE TEMP TRIGGER fail_basket BEFORE INSERT ON items WHEN NEW.characterId=9512 AND NEW.selfId=1060 BEGIN SELECT RAISE(ABORT,'basket rollback'); END"]);
+    await DB.execute(["CREATE TEMP TRIGGER fail_basket BEFORE INSERT ON castle_tax_income BEGIN SELECT RAISE(ABORT,'basket rollback'); END"]);
     try { await assert.rejects(DB.purchaseNpcInventoryBasket(9512, { seller, lines: rollbackLines,
         economyCommand: admission.command }), /basket rollback/); }
     finally { Commit.finish(9512, admission.command); }
     assert.equal(await amount(9512, 57), 5000); assert.equal(await amount(9512, 2509), 0);
+    assert.equal(castle.castle.state.residence.treasury, 10874);
+    assert.equal(DB.loadCastleSiege(castle.castle.definition.id).residence.treasury, 10874);
     const row = (await DB.execute(['SELECT statsJson FROM bot_life_state WHERE characterId=9512']))[0];
     const [intent] = await DB.execute(['SELECT tuple FROM bot_economy_intents WHERE characterId=9512']);
     assert.equal(JSON.parse(intent.tuple)[1], 0, 'the rolled-back purchase leaves its intent pending');
@@ -114,6 +282,8 @@ async function run() {
     finally { DB.fetchItems = fetch; }
     assert(delivered.ok && delivered.replayed, 'postcommit actor failure preserves saved success');
     assert.equal(await amount(9516, 57), 2504);
+    await verifyCastleSettlement(castle, at);
+    mock.restoreAll();
     const changedErrand = { ...first, amount: 40 };
     state = await seed(9517, 5000, { marketErrands: [changedErrand], marketErrand: changedErrand });
     const unchanged = await Basket.purchase(state, { seller, lines: [{ ...chosen[0] }] });
@@ -364,4 +534,5 @@ async function run() {
     }
     console.log('Native NPC basket: actual seller, multi-item debit, partial progress, restart/replay, aggregate funding, rollback and hot delivery passed');
 }
-run().then(() => DB.close()).catch(async error => { console.error(error); process.exitCode = 1; await DB.close(); });
+run().then(() => DB.close()).catch(async error => { console.error(error); process.exitCode = 1; await DB.close(); })
+    .finally(() => mock.restoreAll());

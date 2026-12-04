@@ -1,4 +1,5 @@
 const FailureLog = require('../../../FailureLog');
+const posture = invoke('GameServer/Actor/Generics/Posture');
 const refreshPartyMemberships = require('../../World/PartyMembershipPublication');
 const ServerResponse = invoke('GameServer/Network/Response');
 const PartyAwareness = invoke('GameServer/Bot/AI/PartyAwareness');
@@ -613,8 +614,7 @@ function startQueuedGroundPickup(pickerSession) {
     // while attacking). The drop is its next action; the swing's end runs it.
     if (picker.state?.fetchHits?.()) return true;
     if (picker.state?.fetchSeated?.()) {
-        picker.state.setSeated(false);
-        pickerSession.dataSendToMeAndOthers?.(ServerResponse.sitAndStand(picker), picker);
+        posture(pickerSession, picker, false);
     }
     const Generics = invoke(path.actor);
     Generics.stopAutomation(pickerSession, picker);
@@ -658,20 +658,33 @@ function queueRandomGroundPickup(looterSession, item) {
     return pickerSession;
 }
 
-function formationSlotFor(companionSession) {
-    const leaderSession = companionSession?.followPlayerSession;
-    const members = membersForLeader(leaderSession);
-    const index = Math.max(0, members.indexOf(companionSession));
-    const role = BotRoles.inferRole(companionSession?.actor);
+function roleFormationSlot(session, members, { distinct = false } = {}) {
+    const index = Math.max(0, members.indexOf(session));
+    const role = BotRoles.inferRole(session?.actor);
     const sameRoleIndex = members
         .filter((memberSession) => BotRoles.inferRole(memberSession.actor) === role)
         .sort((a, b) => Number(a.actor?.fetchId?.()) - Number(b.actor?.fetchId?.()))
-        .indexOf(companionSession);
+        .indexOf(session);
     const offsets = ROLE_FORMATION_OFFSETS[role] || FORMATION_OFFSETS;
+    const ordinal = Math.max(0, sameRoleIndex);
+    const offset = offsets[ordinal % offsets.length];
+    const row = distinct ? Math.floor(ordinal / offsets.length) : 0;
+    return { index, role, offset: row ? { ...offset, locX: offset.locX - 110 * row } : offset };
+}
+
+function formationSlotFor(companionSession) {
+    return roleFormationSlot(companionSession, membersForLeader(companionSession?.followPlayerSession));
+}
+
+function formationPosition(center, offset, head, scale = 1) {
+    // C4 heading is a 16-bit turn where zero faces +X.
+    const radians = (Number(head || 0) / 65536) * Math.PI * 2;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
     return {
-        index,
-        role,
-        offset: offsets[Math.max(0, sameRoleIndex) % offsets.length] || FORMATION_OFFSETS[index % FORMATION_OFFSETS.length]
+        locX: Math.round(center.locX + scale * (offset.locX * cos - offset.locY * sin)),
+        locY: Math.round(center.locY + scale * (offset.locX * sin + offset.locY * cos)),
+        locZ: center.locZ
     };
 }
 
@@ -697,20 +710,8 @@ function formationTargetFor(companionSession) {
             regroup: true
         };
     }
-    // C4 heading is a 16-bit turn where zero faces +X. Formation offsets are
-    // authored in leader-local space, so the group stays behind/beside the
-    // leader as they change direction instead of forming against world north.
-    const radians = (Number(leader.fetchHead?.() || 0) / 65536) * Math.PI * 2;
-    const cos = Math.cos(radians);
-    const sin = Math.sin(radians);
-    const locX = (slot.offset.locX * cos) - (slot.offset.locY * sin);
-    const locY = (slot.offset.locX * sin) + (slot.offset.locY * cos);
-    return {
-        locX: Math.round(leader.fetchLocX() + locX),
-        locY: Math.round(leader.fetchLocY() + locY),
-        locZ: leader.fetchLocZ(),
-        slot: slot.index
-    };
+    const center = { locX: leader.fetchLocX(), locY: leader.fetchLocY(), locZ: leader.fetchLocZ() };
+    return { ...formationPosition(center, slot.offset, leader.fetchHead?.()), slot: slot.index };
 }
 
 function regroupDirective(leaderSession, now = Date.now()) {
@@ -916,8 +917,7 @@ function restoreJoiningCompanion(session, bot) {
     }
 
     if (bot.state?.fetchSeated?.() === true) {
-        bot.state.setSeated(false);
-        session?.dataSendToMeAndOthers?.(ServerResponse.sitAndStand(bot), bot);
+        posture(session, bot, false);
     }
 }
 
@@ -1011,6 +1011,8 @@ const PartyCompanionService = {
     },
 
     formationSlotFor,
+    roleFormationSlot,
+    formationPosition,
 
     formationTargetFor,
 
@@ -1154,8 +1156,18 @@ const PartyCompanionService = {
 
     bringToLeader(leaderSession, companionSession) {
         if (!isActiveCompanion(companionSession, leaderSession)) return false;
-        const destination = formationTargetFor(companionSession);
-        if (!destination || staysOutOfTown(companionSession.actor, destination)) return false;
+        let destination = formationTargetFor(companionSession);
+        if (!destination) return false;
+        // A formation offset inherits the leader's height. Follow the actual floor
+        // from the leader before placing a body on a slope or beside a wall.
+        const anchor = companionSession.clanCommandParty?.commander?.actor || leaderSession.actor;
+        const geo = invoke('GameServer/Geodata/GeodataEngine');
+        if (geo.hasGeo(anchor.fetchLocX(), anchor.fetchLocY())) {
+            const floor = geo.straightMoveEnd(anchor.fetchLocX(), anchor.fetchLocY(), anchor.fetchLocZ(),
+                destination.locX, destination.locY, destination.locZ);
+            destination = { ...destination, locX: floor.locX, locY: floor.locY, locZ: floor.locZ };
+        }
+        if (staysOutOfTown(companionSession.actor, destination)) return false;
 
         companionSession.lastFollowMoveTarget = null;
         companionSession.stuckTicks = 0;
@@ -1164,7 +1176,7 @@ const PartyCompanionService = {
                 companionSession,
                 companionSession.actor,
                 destination,
-                { urgentWakeup: true }
+                { urgentWakeup: true, siegeReason: 'party regroup' }
             ) !== false;
         } catch (err) {
             utils.infoWarn(
@@ -1232,8 +1244,7 @@ const PartyCompanionService = {
             cancelCompanionAction(companionSession);
             bot.automation?.stopReplenish?.();
             if (bot.state?.fetchSeated?.() === true) {
-                bot.state.setSeated(false);
-                companionSession.dataSendToMeAndOthers?.(ServerResponse.sitAndStand(bot), bot);
+                posture(companionSession, bot, false);
             }
             companionSession.hotBackgroundPartyId = null;
             companionSession.coldLifeState = statesById.get(Number(bot.fetchId?.())) || companionSession.coldLifeState;

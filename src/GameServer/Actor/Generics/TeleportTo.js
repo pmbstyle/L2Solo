@@ -80,7 +80,7 @@ function syncPartyCompanions(leaderSession, destination, Generics, companions = 
 function teleportTo(session, actor, coords, options = {}) {
     const Generics = invoke(path.actor);
 
-    if (actor.isDead()) {
+    if (actor.isDead() && !options.allowDead) {
         return false;
     }
     if (!isBotSession(session)) invoke('GameServer/Bot/AI/BotRaidSafety').endPlayerPartyRaid(session);
@@ -93,6 +93,13 @@ function teleportTo(session, actor, coords, options = {}) {
 
     actor.clearDestId();
     actor.automation.abortAll(actor);
+    if (session.playerSiegeCastle) {
+        const from = { locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() };
+        require('../../Siege/MovementReport').record(session, 'teleport', Math.round(Math.hypot(
+            coords.locX - from.locX, coords.locY - from.locY, coords.locZ - from.locZ)), {
+            from, to: coords, reason: options.siegeReason || 'unspecified', previousAction: session.lastDecision?.action
+        });
+    }
     const PetTravel = invoke('GameServer/Pets/PetTravel');
     const movedPets = PetTravel.begin(session, actor);
     const teleportId = actor.teleportSequence = (actor.teleportSequence || 0) + 1;
@@ -100,7 +107,7 @@ function teleportTo(session, actor, coords, options = {}) {
     session.dataSendToMeAndOthers(ServerResponse.teleportToLocation(actor.fetchId(), coords), actor);
 
     // Turns out to be a viable solution
-    setTimeout(() => {
+    const arrive = () => {
         if (actor.teleportSequence !== teleportId || session.actor !== actor) {
             if (session.pendingActorTeleport === pendingTeleport) {
                 delete session.pendingActorTeleport;
@@ -117,7 +124,7 @@ function teleportTo(session, actor, coords, options = {}) {
         // The leader must be at the destination before companions receive an
         // AI wakeup. Otherwise their follow tick still reads the old leader
         // position and immediately schedules a catch-up teleport backwards.
-        syncPartyCompanions(session, coords, Generics);
+        if (options.followCompanions !== false) syncPartyCompanions(session, coords, Generics);
         if (session.pendingActorTeleport === pendingTeleport) {
             delete session.pendingActorTeleport;
             invoke('GameServer/World/World').notifyUserStateChanged(session);
@@ -134,7 +141,9 @@ function teleportTo(session, actor, coords, options = {}) {
             const BotAI = invoke('GameServer/Bot/BotAI');
             BotAI.wakeup(session, { urgent: options.urgentWakeup === true });
         }
-    }, 1000);
+    };
+    if (options.immediate) arrive();
+    else setTimeout(arrive, 1000);
     return true;
 }
 

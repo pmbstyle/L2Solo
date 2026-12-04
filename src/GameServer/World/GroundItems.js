@@ -3,7 +3,7 @@
 // Ground items of the world (`World.items`): the spawns list, and the items a
 // party drop was made for, by its leader's id (NpcRewards `partyLootLeaderId`),
 // so a party's loot scan reads its own drops instead of every item on the
-// ground. `put` (SpawnItem) and `take` (PickupItem) are the only writers; a
+// ground. `put` and `take` are the only writers; a
 // drop's leader is fixed when it spawns.
 const NONE = new Set();
 

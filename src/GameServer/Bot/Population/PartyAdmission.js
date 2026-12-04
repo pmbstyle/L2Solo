@@ -1,6 +1,7 @@
 const MeetingFare = require('../../AfkTrade/MeetingFare');
 const MeetingAnchor = require('../../AfkTrade/MeetingAnchor');
 const { isMainThread } = require('node:worker_threads');
+let supplyPolicy;
 
 // The safety bound on background parties, derived from the population: a quarter
 // of maxPlayingPopulation (half the bots in two-member parties; 425 at 1700). A
@@ -68,7 +69,8 @@ function partyTradeAllowed(direction, state = {}, session = null, preparing = fa
     if (direction === 'party') return !preparing && !accepted && !state?.stats?.tradeMeeting;
     if (direction === 'trade') return !(state?.party?.partyId || state?.partyId || state?.playerPartyId || state?.stats?.playerPartyTakeover?.playerId
         || state?.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting'
-        || session?.hotBackgroundPartyId || session?.partyCompanion || session?.followPlayerSession);
+        || session?.hotBackgroundPartyId || session?.partyCompanion || session?.followPlayerSession
+        || (supplyPolicy ||= require('./RaidSupplyPolicy')).siege(state));
     throw new TypeError('invalid_party_trade_direction');
 }
 let tradeStateFor = id => typeof invoke === 'function'
@@ -85,17 +87,18 @@ function configureTradeAdmission(stateFor, sessionFor = () => null, anchorFor = 
 }
 function personalOfferAllowed(offer, ownState, otherState, ownSession = null, otherSession = null) {
     if (!(offer?.conditional || offer?.custodyPolicy === 1)) return true;
-    const otherId = Number(offer.ownerId ?? offer.sourceId);
     if (ownSession === null && ownState?.characterId) ownSession = tradeSessionFor(ownState.characterId);
+    if (!partyTradeAllowed('trade', ownState, ownSession)) return false;
+    const otherId = Number(offer.ownerId ?? offer.sourceId);
     if (otherState === undefined) otherState = tradeStateFor(otherId);
     if (otherSession === null) otherSession = tradeSessionFor(otherId);
+    if (!partyTradeAllowed('trade', otherState, otherSession)) return false;
     const seller = Number(offer.storeType) === 3 ? ownState : otherState;
     // A side already committed to a meeting elsewhere cannot meet in this
     // offer's town until that meeting ends (its marker is rewritten then).
-    return partyTradeAllowed('trade', ownState, ownSession) && partyTradeAllowed('trade', otherState, otherSession)
-        && MeetingAnchor.compatible(offer.town, [
-            MeetingAnchor.of(ownState, ownState || !ownSession?.actor ? null : playerAnchorFor(Number(ownSession.actor.fetchId()))),
-            MeetingAnchor.of(otherState, otherState ? null : playerAnchorFor(otherId))])
+    return MeetingAnchor.compatibleTwo(offer.town,
+        ownState, ownState || !ownSession?.actor ? null : playerAnchorFor(Number(ownSession.actor.fetchId())),
+        otherState, otherState ? null : playerAnchorFor(otherId))
         && MeetingFare.sellerCanReach(offer, seller);
 }
 module.exports = { PartyAdmission, limit, priority, partyTradeAllowed, personalOfferAllowed, configureTradeAdmission };

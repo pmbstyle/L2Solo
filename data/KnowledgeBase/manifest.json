@@ -40,7 +40,7 @@
   },
   "counts": {
     "dropEntries": 16754,
-    "items": 5725,
+    "items": 6057,
     "knownReachableMobs": 1776,
     "knownReachableSourcedItems": 1709,
     "mobs": 2321,
@@ -116,9 +116,9 @@
   },
   "schemaVersion": 1,
   "sha256": {
-    "items.json": "a687eeb17ccfb3c47decd2b5a1600deb77371bf85a2861badec0bb76cad3bca9",
-    "mobs.json": "b94e081cc37ee68a6e87cc234ca8d1259c1a3add0d905105c6bd561c81be90a6",
-    "skills.json": "0f41bb8bf89eedada0cf8dd4851b56a18103eeebb7eb51116645673c120ae488",
+    "items.json": "58573490e26d1d918be6264e2c1068c3d5998d1df95a8b92ce54e4137a42a8ab",
+    "mobs.json": "d3985bc3805746a5126efd6c2de0d365679f75a65a0ad70e83ecd42c7ffeda10",
+    "skills.json": "55bdae09cf14792ec94071be7d8ba0d14738b94f938d425829f57038d6f26663",
     "spawns.json": "c5b610e26345eda14d01e1f5ea99619186f7ff69bf1a2ecaff23eec338129af1"
   }
 }

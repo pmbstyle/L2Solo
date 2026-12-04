@@ -213,6 +213,35 @@ async function run() {
     const recipe = Catalog.recipes.find(r => r.id === '1005:1');
     assert.deepEqual(recipe.costs, [{ selfId: 4634, amount: 1 }, { selfId: 2131, amount: 97 }]);
     assert.equal(recipe.taxBase, 291000, 'Adena field is a tax base, not a fixed service fee');
+    const runtime = require('../src/GameServer/Siege/Runtime');
+    const { position, territoryCastleId } = require('../src/GameServer/Siege/Rules');
+    const local = { definition: { id: territoryCastleId(position(smith)) }, state: { owner: 71, residence: { tax: 10, treasury: 0 } } };
+    const aden = { definition: { id: 5 }, state: { owner: 72, residence: { tax: 10, treasury: 0 } } };
+    const battlefield = require('node:test').mock.method(runtime, 'battlefield', id => id === local.definition.id ? local : id === 5 ? aden : undefined);
+    try {
+        const taxable = await setup(a, recipe);
+        const charge = 29100;
+        const stale = Service.preview(a, taxable.fetchId(), recipe.id);
+        assert.match(html(a), /Castle tax: 29100 Adena/);
+        local.state.residence.tax = 15;
+        await Bypass(a, ['weapon-sa', 'apply', stale]);
+        assert.match(html(a), /castle tax changed/);
+        local.state.residence.tax = 10;
+        await assert.rejects(apply(a, taxable, recipe), /missing_materials/);
+        await add(a, 57, charge);
+        const before = await Database.fetchItems(1);
+        await Database.execute(["CREATE TEMP TRIGGER reject_smith_tax BEFORE INSERT ON castle_tax_income BEGIN SELECT RAISE(ABORT,'smith tax rollback'); END"]);
+        await assert.rejects(apply(a, taxable, recipe), /smith tax rollback/);
+        assert.deepEqual(await Database.fetchItems(1), before);
+        assert.equal(local.state.residence.treasury, 0);
+        await Database.execute(['DROP TRIGGER reject_smith_tax']);
+        await apply(a, taxable, recipe);
+        assert.equal(a.actor.backpack.fetchItemFromSelfId(57), undefined);
+        assert.equal(Database.loadCastleSiege(local.definition.id).residence.treasury, 26190);
+        assert.equal(local.state.residence.treasury, 26190);
+        assert.equal(aden.state.residence.treasury, 2910);
+        assert.equal(Database.castleTaxIncome24h(Date.now()).reduce((sum, row) => sum + row.amount, 0), charge);
+    } finally { battlefield.mock.restore(); }
     let item = await setup(a, recipe, 16);
     const other = await add(a, recipe.sourceId, 1, 3);
     Service.menu(a);

@@ -67,10 +67,11 @@ function canSell(state, lines) {
 
 const EconomicTrip = require('../Economy/EconomicTrip');
 const { regionalTown, details: tripDetails } = EconomicTrip;
+let ShotTradeDemandMod = null;
 function recipeIndex(board) {
     initialise();
     return invoke('GameServer/Bot/Economy/RecipeProductionIndex').forBoard(board, {
-        standingDemand: recipe => !!require('../Economy/ShotTradeDemand').forecast(recipe.productId) });
+        standingDemand: recipe => !!(ShotTradeDemandMod ||= require('../Economy/ShotTradeDemand')).forecast(recipe.productId) });
 }
 
 // One value of an owned item for the wish and the producer:
@@ -218,7 +219,7 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
             yield 'quote';
             // The units other bots' trips claim are gone for this buyer (OfferQuery.takeableUnits).
             table = OfferQuery.townTable(board, id, { towns: [here], quoteDepth: QUOTE_DEPTH, excludeOwner: owner.characterId,
-                accept: line => !Number(line.enchant || 0) && OfferQuery.admits(line, owner),
+                accept: OfferQuery.admitsFor(owner, { excludeEnchant: true }),
                 countOf: line => OfferQuery.takeableUnits(line, owner), npcOffers, cost: trip });
             purchaseTables.set(tableKey, table);
         }
@@ -226,6 +227,7 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
         yield 'candidate';
         return best ? { ...best, tripDetails: trip.details(best.town), routeKey: best.town } : null;
     };
+    preparePurchase.monotonic = true;
     const gearRowsFor = function* (rank) {
         for (const gear of gearByRank.get(rank) || []) {
             // Null is one static adjacency edge. The consumer yields before

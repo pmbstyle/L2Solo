@@ -11,6 +11,7 @@ const ITEM_ICON_CATALOG_DIR = path.join(PUBLIC_DIR, 'item-icons');
 const ITEM_ICON_MANIFEST_PATH = path.join(ITEM_ICON_CATALOG_DIR, 'index.json');
 const KNOWLEDGE_BASE_DIR = path.join(__dirname, '..', '..', 'data', 'KnowledgeBase');
 const { searchPlayers } = require('./CharacterSearch');
+const CastleSieges = require('./CastleSieges');
 const { createKnowledgeBaseService } = require('./KnowledgeBaseService');
 const { createExportedCatalogue } = require('../GameServer/Knowledge/ExportedCatalogueAdapter');
 const GameCatalogue = require('../GameServer/Knowledge/GameDataCatalogue');
@@ -263,9 +264,11 @@ function isPkActor(actor) {
     return Number(actor?.fetchKarma?.() || 0) > 0;
 }
 
-function realPlayerSessions() {
+function playerCharacterSessions() {
     const World = invoke('GameServer/World/World');
-    return (World.user?.sessions || []).filter(PlayerActivitySignal.isRealPlayerSession);
+    return (World.user?.sessions || []).filter(session => session.playerAutopilot
+        ? !session.characterLeaving && session.actor?.fetchIsOnline() === true
+        : PlayerActivitySignal.isRealPlayerSession(session));
 }
 
 function observerCacheTtl(now = Date.now()) {
@@ -310,6 +313,7 @@ function compactPlayer(session) {
         } : null,
         vitals: actorVitals(actor),
         online: !!actor.fetchIsOnline(),
+        intent: session.playerAutopilot ? 'autopilot' : actor.fetchIsOnline() ? 'online' : 'offline',
         isPk: isPkActor(actor)
     };
 }
@@ -1781,7 +1785,7 @@ async function collectionSubject(kind, id) {
         const state = session?.coldLifeState || await invoke('GameServer/Bot/Population/BotLifeState').findByCharacterId(id);
         return session?.actor || state ? { actor: session?.actor || null, state, session } : null;
     }
-    const session = realPlayerSessions().find(row => Number(row.actor?.fetchId?.()) === id);
+    const session = playerCharacterSessions().find(row => Number(row.actor?.fetchId?.()) === id);
     if (session?.actor) return { actor: session.actor, state: null, session };
     const rows = await Database.execute(['SELECT id, username FROM characters WHERE id = ?', [id]], 'observer:profile-owner');
     return rows[0] && !/^(bot_|afk_trade_)/.test(rows[0].username) ? { actor: null, state: null } : null;
@@ -1836,8 +1840,7 @@ function compactPlayerDetail(session) {
         kind: 'player',
         clan: compactActorClan(actor),
         phase: 'player',
-        mode: compact.online ? 'online' : 'offline',
-        intent: compact.online ? 'online' : 'offline',
+        mode: compact.intent,
         role: 'player',
         region: compact.area?.name || null,
         vitals: {
@@ -2071,7 +2074,7 @@ async function collectWorldActors() {
         stateById.get(coldLeaderId(state))
     ))).filter(Boolean);
     const bots = [...hotBots, ...stateBots];
-    const players = realPlayerSessions().map(compactPlayer);
+    const players = playerCharacterSessions().map(compactPlayer);
     return { hotBots, bots, players, states, stateById };
 }
 
@@ -2082,7 +2085,7 @@ function projectionActor(actor, kind) {
         name: actor.name || (kind === 'player' ? 'Player' : 'Bot'),
         phase: kind === 'player' ? 'player' : actor.phase,
         mode: kind === 'player' ? 'player' : actor.mode,
-        intent: kind === 'player' ? (actor.online ? 'online' : 'offline') : actor.intent,
+        intent: actor.intent,
         role: kind === 'player' ? 'player' : actor.role,
         level: Number(actor.level || 1),
         classId: actor.classId,
@@ -2196,7 +2199,7 @@ async function refreshDynamicProjection() {
             pkHotIds,
             BotManager.findSessionById(Number(status.id))
         ), 'bot'));
-    const players = realPlayerSessions().map((session) => projectionActor(compactPlayer(session), 'player'));
+    const players = playerCharacterSessions().map((session) => projectionActor(compactPlayer(session), 'player'));
     const nextDynamicKeys = new Set([
         ...hot.map((actor) => `bot:${Number(actor.id)}`),
         ...players.map((actor) => `player:${Number(actor.id)}`)
@@ -2532,7 +2535,7 @@ async function actorDetail(kind, characterId) {
     const id = Number(characterId);
     if (!Number.isSafeInteger(id) || id <= 0) return null;
     if (kind === 'player') {
-        const playerSession = realPlayerSessions()
+        const playerSession = playerCharacterSessions()
             .find((session) => Number(session.actor?.fetchId?.()) === id);
         return playerSession ? compactPlayerDetail(playerSession) : persistedPlayerDetail(id);
     }
@@ -2778,7 +2781,7 @@ function redirectObserverRoot(response, url) {
     return false;
 }
 
-// World reads: the cached snapshot, the bootstrap frame, character search, clan social state and world status. Returns true when it answered the request.
+// World reads: snapshots, character search, clan social state, castle sieges and world status.
 function serveWorldReads(request, response, url) {
     if (url.pathname === '/observer/api/snapshot') {
         snapshotJson()
@@ -2798,7 +2801,7 @@ function serveWorldReads(request, response, url) {
         if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(); return true; }
         searchPlayers({ execute: (query) => Database.execute(query, 'observer:character-search'),
             query: url.searchParams.get('q'), limit: url.searchParams.get('limit'), classes: classCatalog(),
-            onlineIds: realPlayerSessions().map((session) => session.actor.fetchId()) })
+            onlineIds: playerCharacterSessions().map((session) => session.actor.fetchId()) })
             .then((characters) => sendJson(response, { characters }))
             .catch((err) => sendJson(response, { error: err.message }, 500));
         return true;
@@ -2813,6 +2816,15 @@ function serveWorldReads(request, response, url) {
     if (url.pathname === '/observer/api/clans/social') {
         if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(); return true; }
         sendJson(response, (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) ? invoke('GameServer/Clan/ClanSocialRuntime').inspect() : { enabled: false });
+        return true;
+    }
+    if (url.pathname === '/observer/api/sieges') {
+        if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(); return true; }
+        try {
+            sendJson(response, CastleSieges.snapshot());
+        } catch (err) {
+            sendJson(response, { error: err.message }, 500);
+        }
         return true;
     }
     if (url.pathname === '/observer/api/world/status') {
@@ -3160,6 +3172,10 @@ function serveDetailReads(request, response, url) {
 
 // Static delivery: item icons, application pages and public files under /observer/. Returns true when it answered the request.
 function serveStatic(request, response, url) {
+    if (/^\/observer\/autopilot\/?$/.test(url.pathname)) {
+        sendFile(request, response, path.join(PUBLIC_DIR, 'autopilot.html'));
+        return true;
+    }
     if (url.pathname === '/observer/item-icons/supplemental.json') {
         sendFile(request, response, path.join(ITEM_ICON_CATALOG_DIR, 'supplemental.json')); return true;
     }
@@ -3192,7 +3208,7 @@ function serveStatic(request, response, url) {
         return true;
     }
 
-    if (/^\/observer\/(?:world|overview|characters|parties|dungeons\/[a-z0-9_-]+|rankings|raid-bosses(?:\/\d+)?|clans(?:\/\d+)?(?:\/map)?|actors\/(?:bot|player)\/\d+)\/?$/.test(url.pathname)) {
+    if (/^\/observer\/(?:world|overview|characters|parties|sieges|dungeons\/[a-z0-9_-]+|rankings|raid-bosses(?:\/\d+)?|clans(?:\/\d+)?(?:\/map)?|actors\/(?:bot|player)\/\d+)\/?$/.test(url.pathname)) {
         sendFile(request, response, path.join(PUBLIC_DIR, 'index.html'));
         return true;
     }
@@ -3215,6 +3231,7 @@ function serveStatic(request, response, url) {
 // Checks run in this exact order; each group answers or passes the request on.
 function route(request, response) {
     const url = new URL(request.url, 'http://localhost');
+    if (require('./PlayerAutopilotRoutes')(request, response, url, { readJsonBody, sendJson, loopbackRequest })) return;
     if (redirectObserverRoot(response, url)) return;
     if (serveWorldReads(request, response, url)) return;
     if (handleTeleportControl(request, response, url)) return;

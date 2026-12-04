@@ -140,6 +140,14 @@ function fakeActor(id, name, options = {}) {
         assert.strictEqual(botSession.pendingClanInvite, null, 'bot invite should be consumed');
         assert.ok(leaderSession.sent.some((packet) => packet[0] === 0x55), 'leader should receive PledgeShowMemberListAdd');
         assert.strictEqual(botTellText, `I'll join Nocturne.`, 'bot should acknowledge the clan invite to the player');
+        bot.setClanId(0);
+        clan.members = clan.members.filter(member => member.id !== bot.fetchId());
+        botSession.playerAutopilot = true;
+        assert.equal((await RequestJoinPledge.consume(leaderSession, { targetId: bot.fetchId() })).code, 'declined');
+        assert.equal(bot.fetchClanId(), 0);
+        botSession.autopilotPermissions = { joinClan: true };
+        assert((await RequestJoinPledge.consume(leaderSession, { targetId: bot.fetchId() })).ok);
+        assert.equal(bot.fetchClanId(), clan.id);
     } finally {
         World.user = { sessions: originalWorldSessions || [] };
         ClanService.findById = originalFindById;

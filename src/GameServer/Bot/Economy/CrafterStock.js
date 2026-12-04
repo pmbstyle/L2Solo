@@ -56,7 +56,8 @@ const CRAFTER_CLASSES = ROLES.crafter.classes;
 const GEAR_GRADES = new Set(['c', 'b', 'a']);
 const PIECES_PER_HOUR = 6, STOCK_HOURS = 2, HOUR_MS = 3600000, OWED_PIECES = 12, OWED_MONEY = 60000000;
 const SHOT_GROUP = 'Shot', SHOT_STOCK_UNITS = 20000;
-const isShot = selfId => require('./ProductionPolicy').GRADED_SHOTS.has(Number(selfId));
+let ProductionPolicyMod = null, PriceAnchorMod = null, FixedShotOffersMod = null;
+const isShot = selfId => (ProductionPolicyMod ||= require('./ProductionPolicy')).GRADED_SHOTS.has(Number(selfId));
 
 function isCrafter(state) {
     return CRAFTER_CLASSES.includes(Number(invoke('GameServer/Bot/AI/BotRoles').classIdOf(state)));
@@ -64,7 +65,7 @@ function isCrafter(state) {
 // The most a crafter or trader asks for a piece: its price anchor, what a bot of the
 // grade can afford.
 function askCeiling(selfId) {
-    return require('./PriceAnchor').anchor(selfId);
+    return (PriceAnchorMod ||= require('./PriceAnchor')).anchor(selfId);
 }
 
 // A grade's allowance at `now`: one hour's worth for a crafter that never stocked it.
@@ -86,42 +87,77 @@ function allowance(state, grade, now) {
 // ProductionPolicy.shotsDisabled).
 // A C/B/A weapon's or armour piece's display slot: { grade, group } (group: its weapon
 // type, or Armor:<slot>), else null.
+let gearSlotItems = null, gearSlotCache = new Map();
 function gearSlot(selfId) {
-    const found = ItemTemplateIndex.find(invoke('GameServer/DataCache').items, selfId);
+    const items = invoke('GameServer/DataCache').items;
+    if (gearSlotItems !== items) { gearSlotItems = items; gearSlotCache = new Map(); }
+    const id = Number(selfId);
+    let cached = gearSlotCache.get(id);
+    if (cached !== undefined) return cached;
+    const found = ItemTemplateIndex.find(items, id);
     const grade = String(found?.etc?.rank || '').toLowerCase(), kind = String(found?.template?.kind || '');
-    if (!GEAR_GRADES.has(grade) || !(kind.startsWith('Weapon.') || kind.startsWith('Armor.'))) return null;
-    return { grade, group: kind.startsWith('Weapon.') ? kind : `Armor:${Number(found?.etc?.slot || 0)}` };
+    if (!GEAR_GRADES.has(grade) || !(kind.startsWith('Weapon.') || kind.startsWith('Armor.'))) {
+        cached = null;
+    } else {
+        const group = kind.startsWith('Weapon.') ? kind : `Armor:${Number(found?.etc?.slot || 0)}`;
+        cached = Object.freeze({ grade, group, gradeGroup: `${grade}|${group}` });
+    }
+    gearSlotCache.set(id, cached);
+    return cached;
 }
+let townOffersCacheKey = null, townOffersCache = new Map();
 function townOffers(state) {
     const role = roleOf(state);
     if (!role) return [];
-    const Fixed = require('./FixedShotOffers');
+    const Fixed = (FixedShotOffersMod ||= require('./FixedShotOffers'));
+    const Production = (ProductionPolicyMod ||= require('./ProductionPolicy'));
+    const DataCache = invoke('GameServer/DataCache');
+    const spotRev = invoke('GameServer/Bot/AI/SpotValueTable').revision();
+    const fixedVer = Fixed.version();
+    const disabled = Production.shotsDisabled();
+    const globalKey = `${fixedVer}:${disabled ? 1 : 0}:${spotRev}`;
+    if (townOffersCacheKey !== globalKey || townOffersCache.items !== DataCache.items || townOffersCache.exp !== DataCache.experience) {
+        townOffersCache = new Map();
+        townOffersCache.items = DataCache.items;
+        townOffersCache.exp = DataCache.experience;
+        townOffersCacheKey = globalKey;
+    }
+    const classId = Number(invoke('GameServer/Bot/AI/BotRoles').classIdOf(state)) || 0;
+    const region = state.currentRegion || '';
+    const cacheKey = `${role}:${classId}:${region}`;
+    const cached = townOffersCache.get(cacheKey);
+    if (cached !== undefined) return cached;
     const Recipes = invoke('GameServer/Items/C4RecipeItems');
+    const Anchor = (PriceAnchorMod ||= require('./PriceAnchor'));
     const ownRow = role === 'trader' ? row => row.buyerRole === 'trader' : row => Array.isArray(row.buyerClasses);
-    const gear = Fixed.offers(null, state, { consignment: true }).filter(row => ownRow(row) && row.town === state.currentRegion)
+    const gear = Fixed.townOffers(region, state, { consignment: true }).filter(ownRow)
         .flatMap(row => {
             const slot = gearSlot(row.selfId);
             if (!slot) return [];
-            return [{ selfId: Number(row.selfId), price: Number(row.price), ceiling: askCeiling(row.selfId),
-                recipeLevel: Number(Recipes.resolveByProductId(row.selfId)?.level || 0), ...slot }];
+            return [Object.freeze({ selfId: Number(row.selfId), price: Number(row.price), ceiling: askCeiling(row.selfId),
+                recipeLevel: Number(Recipes.resolveByProductId(row.selfId)?.level || 0), grade: slot.grade, group: slot.group })];
         });
-    if (!ROLES[role].shots) return gear;
-    const Production = require('./ProductionPolicy');
-    const shots = Production.shotsDisabled() ? [] : [...Production.GRADED_SHOTS].flatMap(id => {
-        const anchor = require('./PriceAnchor').shotAnchor(id);
-        if (!(anchor > 0)) return [];
-        return [{ selfId: id, price: Math.max(1, Math.floor(anchor * COST_RATE)), ceiling: shotCeiling(id),
-            recipeLevel: Number(Recipes.resolveByProductId(id)?.level || 0), group: SHOT_GROUP }];
-    });
-    return [...gear, ...shots];
+    let result = gear;
+    if (ROLES[role].shots) {
+        const shots = disabled ? [] : [...Production.GRADED_SHOTS].flatMap(id => {
+            const anchor = Anchor.shotAnchor(id);
+            if (!(anchor > 0)) return [];
+            return [Object.freeze({ selfId: id, price: Math.max(1, Math.floor(anchor * COST_RATE)), ceiling: shotCeiling(id),
+                recipeLevel: Number(Recipes.resolveByProductId(id)?.level || 0), group: SHOT_GROUP })];
+        });
+        result = [...gear, ...shots];
+    }
+    Object.freeze(result);
+    townOffersCache.set(cacheKey, result);
+    return result;
 }
 
 // The most a crafter asks for a graded shot, its anchor (Infinity
 // while the switch removes the reserve): the bots' price of the shot
 // (StaticMerchantPricing.cheapestPurchase).
 function shotCeiling(selfId) {
-    if (require('./ProductionPolicy').shotsDisabled()) return Infinity;
-    const price = require('./PriceAnchor').shotAnchor(selfId);
+    if ((ProductionPolicyMod ||= require('./ProductionPolicy')).shotsDisabled()) return Infinity;
+    const price = (PriceAnchorMod ||= require('./PriceAnchor')).shotAnchor(selfId);
     return price > 0 ? price : Infinity;
 }
 
@@ -191,22 +227,29 @@ function gated(state, gate) {
 // item's lines per item asked.
 function townSupply(board, town, ownerId) {
     const SELL = 1, own = Number(ownerId), units = new Map(), shown = new Set();
-    const others = function* (selfId) {
-        for (const line of board?.lines?.(selfId, SELL, town) || []) if (line.ownerId !== own) yield line;
-    };
-    for (const selfId of board?.itemIds?.(SELL, town) || []) {
-        const slot = gearSlot(selfId);
-        if (!slot || others(selfId).next().done) continue;
-        shown.add(slot.group).add(`${slot.grade}|${slot.group}`);
+    if (board?.itemIds) {
+        for (const selfId of board.itemIds(SELL, town)) {
+            const slot = gearSlot(selfId);
+            if (!slot) continue;
+            let hasOther = false;
+            for (const line of board.lines?.(selfId, SELL, town) || []) {
+                if (line.ownerId !== own) { hasOther = true; break; }
+            }
+            if (!hasOther) continue;
+            shown.add(slot.group).add(slot.gradeGroup);
+        }
     }
     const listedFor = (selfId) => {
         const id = Number(selfId);
-        if (!units.has(id)) {
-            let count = 0;
-            for (const line of others(id)) count += Number(line.count || 0);
+        let count = units.get(id);
+        if (count === undefined) {
+            count = 0;
+            for (const line of board?.lines?.(id, SELL, town) || []) {
+                if (line.ownerId !== own) count += Number(line.count || 0);
+            }
             units.set(id, count);
         }
-        return units.get(id);
+        return count;
     };
     return { listedFor, shown };
 }

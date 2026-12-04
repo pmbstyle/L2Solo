@@ -121,6 +121,9 @@ const HotActivation = {
 
         return loadState.then((state) => {
             if (!state) return { ok: false, reason: 'missing_state' };
+            const supply = require('./RaidSupplyPolicy');
+            const reserved = LifeState.cachedState(state.characterId) || state;
+            if (reason !== 'castle_siege' && supply.siege(reserved)) return refused('siege_supply_reserved', reserved);
             if (state.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting') return refused('party_meeting_trip', state);
             if (playerInvitations.has(state.characterId) && !options.clanLeaderInvite) return { ok: false, reason: 'player_invite_pending', state };
             const playerInvite = ['remote_invite', 'party_invite'].includes(reason);
@@ -161,6 +164,15 @@ const HotActivation = {
                 ...(walker && onRoad(s) ? { roadFrom: s.stats.travel.run.from,
                     roadFromLanding: s.stats.travel.method === 'gatekeeper_spot' } : {})
             });
+            const resolvePlacement = (s) => {
+                const placement = placementOptions(s, craftShop?.loc || s.loc);
+                const siege = reason === 'castle_siege' && !placement.keepStoreLocation && !placement.playerLoc
+                    && !placement.forceNearPlayer;
+                if (siege && options.forceSiegeRally) return options.siegeRallyPlacement?.();
+                return ActivationPlacement.resolve(s, placement) || (siege
+                    ? ActivationPlacement.recoverSiegeLocation(s.loc) || options.siegeRallyPlacement?.()
+                    : null);
+            };
             const leavesTrip = walker || options.interruptBackgroundActivity === true
                 || (['remote_invite', 'party_invite', 'remote_chat_come'].includes(reason)
                     && state.activity === 'traveling');
@@ -170,10 +182,11 @@ const HotActivation = {
             if (pendingActivations.has(state.characterId)) {
                 return { ok: false, reason: 'activation_pending', state };
             }
-            const mammonVisit = state.activity === 'crafting' && !!state.stats?.mammonReturn;
-            const craftShop = state.activity === 'crafting' && !mammonVisit && state.stats?.craftShop
+            const rallying = reason === 'castle_siege' && !!options.siegeRallyPlacement;
+            const mammonVisit = !rallying && state.activity === 'crafting' && !!state.stats?.mammonReturn;
+            const craftShop = !rallying && state.activity === 'crafting' && !mammonVisit && state.stats?.craftShop
                 ? CraftShopService.profileFor(state) : null;
-            let placement = ActivationPlacement.resolve(state, placementOptions(state, craftShop?.loc || state.loc));
+            let placement = resolvePlacement(state);
             // A failed placement must not dissolve a party, remove a market
             // listing or hand ownership away from the cold worker.
             // With playerLoc only a point within the activation radius of the
@@ -198,6 +211,8 @@ const HotActivation = {
                     utils.infoWarn('ColdWorker', 'activation fence fallback for %s: %s', state.name, fence.reason);
                 }
                 const current = appearance(LifeState.cachedState(state.characterId) || state);
+                if (reason !== 'castle_siege' && supply.siege(current))
+                    throw Object.assign(Error('siege_supply_reserved'), { activationRefusal: 'siege_supply_reserved' });
                 if (current.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting')
                     throw Object.assign(Error('party_meeting_trip'), { activationRefusal: 'party_meeting_trip' });
                 if (playerInvite && current.party?.partyId) throw Object.assign(Error('already_grouped'), { partyRefusal: true });
@@ -216,7 +231,7 @@ const HotActivation = {
                     walkTo = spotId ? { spotId, destination: { ...travel.run.to }, trip: travel } : null;
                 }
                 if (moved) {
-                    placement = ActivationPlacement.resolve(current, placementOptions(current, craftShop?.loc || current.loc));
+                    placement = resolvePlacement(current);
                     if (!placement) throw Object.assign(Error('no_safe_activation_placement'),
                         { activationRefusal: 'no_safe_activation_placement' });
                 }
@@ -231,7 +246,11 @@ const HotActivation = {
                     ...state,
                     simulation: { ...state.simulation, revision: handoff.revision }
                 };
-                if (leavesTrip && ['traveling', 'pk_hunting'].includes(state.activity)) {
+                if (rallying && state.stats?.siegeSupplyPreparation) {
+                    state = { ...state, stats: { ...state.stats, siegeSupplyPreparation: null, marketReturn: null } };
+                }
+                if (leavesTrip && (['traveling', 'pk_hunting'].includes(state.activity)
+                    || rallying && ['crafting', 'merchant', 'shopping'].includes(state.activity))) {
                     state = {
                         ...state,
                         activity: 'hunting',

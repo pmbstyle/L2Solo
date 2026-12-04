@@ -69,6 +69,7 @@ const PartyMarketBreak = require('./PartyMarketBreak');
 const { SpotOccupancyIndex, stateKey, huntersOn } = require('./SpotOccupancyIndex');
 const C4Unseal = require('../../Items/C4Unseal');
 const StepLateness = require('./StepLateness');
+let PartyStayModule = null, PartyRewardMathModule = null;
 
 class DueHeap {
     constructor() {
@@ -354,6 +355,46 @@ function nearHeld(record, row) {
     return row.phase === 'hot' && record.phase === 'hot' && Number(row.nearSeq || 0) < Number(record.nearSeq || 0);
 }
 
+function meetingFacts(state) {
+    // nearEvents has already applied the events in the transport envelope to stats.
+    const { updatedAt, nearSeq, raise, ...facts } = state;
+    if (!facts.stats) return facts;
+    const { lastReason, playedHours, ...stats } = facts.stats;
+    if (stats.coldCombat) {
+        const { capturedAt, cpAt, ...combat } = stats.coldCombat;
+        stats.coldCombat = combat;
+    }
+    facts.stats = stats;
+    return facts;
+}
+
+// A hot post refreshes the play clock and combat stamps even when the bot is idle.
+// Compare actual CP and physical stock, including changes at the same revision.
+function sameMeetingState(before, after) {
+    return before === after || Boolean(before && after && isDeepStrictEqual(meetingFacts(before), meetingFacts(after)));
+}
+
+// A refusal reports a few paths from the same projection used to compare the rows.
+function meetingChangePaths(before, after) {
+    if (!before || !after) return ['state'];
+    const paths = [];
+    const record = value => value && typeof value === 'object' && !Array.isArray(value);
+    function visit(left, right, parent, depth) {
+        for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+            if (paths.length === 6) break;
+            const both = Object.hasOwn(left, key) && Object.hasOwn(right, key);
+            const a = left[key], b = right[key];
+            if (both && isDeepStrictEqual(a, b)) continue;
+            const path = parent ? `${parent}.${key}` : key;
+            const previousCount = paths.length;
+            if (both && depth > 0 && record(a) && record(b)) visit(a, b, path, depth - 1);
+            if (paths.length === previousCount) paths.push(path.slice(0, 56));
+        }
+    }
+    visit(meetingFacts(before), meetingFacts(after), '', 2);
+    return paths.length ? paths : ['state'];
+}
+
 // The decision bits a raise set since the bot's last state (its woken bits as
 // raised, Situations: a step answers them).
 const newlyWoken = (before, after) => !!(Number(after?.stats?.woken || 0) & ~Number(before?.stats?.woken || 0));
@@ -392,6 +433,7 @@ function lifecycleKind(state = {}, facts = NO_FACTS) {
     // resolver. The test is repeated here: ColdKarmaPolicy loads spot modules.
     if (Number(state.stats?.karma || 0) > 0) return resolverOrHeld(state);
     if (leads) return 'party';
+    if (require('./RaidSupplyPolicy').siege(state)) return 'resolver';
     if (state.activity === 'crafting' && state.stats?.craftShop) return 'event_driven';
     // A station trader (SupplierRoles.isStationTrader) steps when a raise wakes it, as a craft shop.
     if (state.stats?.stationTrader) return 'event_driven';
@@ -1541,7 +1583,7 @@ class ColdSimulationKernel {
             attempt.frames = []; attempt.preparing = true;
             Promise.resolve(this.prepareMeeting?.(id, input, attempt)).then(result => {
                 if (this.commandStartedAt.get(id) !== attempt) return;
-                if (!result || this.states.get(id)?.state !== attempt.state) throw Error('trade_meeting_stale_worker');
+                if (!result || !sameMeetingState(attempt.state, this.states.get(id)?.state)) throw Error('trade_meeting_stale_worker');
                 const frames = this.meetingResultPages(result, id, identity.commandId);
                 attempt.output = frames; attempt.acked = new Set(); attempt.sent = true;
                 for (const frame of frames) if (this.emit('command_request', { requests: [{ ...identity, frame }] },
@@ -1551,6 +1593,7 @@ class ColdSimulationKernel {
                 if (!this.cancelCommand(id, attempt)) return;
                 const result = { ...identity, pageIndex: -1, ok: false, reason: String(error.message || error) };
                 if (error.priceEvidence || error.priceFallback) result.priceEvidence = error.priceEvidence || error.priceFallback;
+                if (error.saleFingerprint) result.saleFingerprint = error.saleFingerprint;
                 // The sender checks the full envelope and can use the smaller
                 // evidence or omit it without losing the refusal itself.
                 this.emit('command_ack', { results: [result] }, null, null, error.priceFallback);
@@ -1659,10 +1702,15 @@ class ColdSimulationKernel {
         const id = Number(characterId), attempt = this.commandStartedAt.get(id), current = this.states.get(id);
         if (!attempt || typeof attempt !== 'object') return;
         if (attempt.kind === 'meeting') {
-            if (current?.state !== attempt.state) {
+            if (sameMeetingState(attempt.state, current?.state)) {
+                attempt.state = current.state;
+            } else {
+                const ownerChange = { paths: meetingChangePaths(attempt.state, current?.state) };
+                const postReason = current?.state.stats?.lastReason;
+                if (typeof postReason === 'string') ownerChange.postReason = postReason.slice(0, 56);
                 this.cancelCommand(id, attempt);
                 this.emit('command_ack', { results: [{ kind: 'meeting', characterId: id, commandId: attempt.commandId,
-                    pageIndex: -1, ok: false, reason: 'trade_meeting_owner_changed' }] });
+                    pageIndex: -1, ok: false, reason: 'trade_meeting_owner_changed', ownerChange }] });
             }
             return;
         }
@@ -1693,7 +1741,8 @@ class ColdSimulationKernel {
         // run-past goes on from its end, it lives that time once.
         const { timestamp, elapsedMs } = ColdClock.step(current.state, this.now());
         try {
-            const raidPreparing = require('./RaidSupplyPolicy').held(current.state, timestamp);
+            const supply = require('./RaidSupplyPolicy');
+            const raidPreparing = supply.occupation(current.state, timestamp);
             const hallVisit = !raidPreparing && mainVisit(current.state, this);
             const guide = !hallVisit && !raidPreparing && guideRound(current.state, timestamp);
             const lifecyclePlan = !hallVisit && !raidPreparing && !guide && this.planLifecycle
@@ -1704,7 +1753,8 @@ class ColdSimulationKernel {
             const spot = this.spotOf(current.state);
             const result = hallVisit
                 ? { patch: {}, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt: timestamp + 30000 }
-                : guide || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(id)) || await this.resolveSolo({
+                : guide || supply.waitForSiegeSupplies(resolveState, timestamp)
+                || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(id)) || await this.resolveSolo({
                 assessRelationship: this.interactionMemory.assess.bind(this.interactionMemory),
                 state: resolveState,
                 spot,
@@ -1908,8 +1958,8 @@ class ColdSimulationKernel {
     // anything moved), leaving: Map(id -> reason), trips: [{ characterId, reason }] }.
     partyStay(run, timestamp, { meetingPending = false, rescuing = false } = {}) {
         Situations ||= require('../Situations');
-        const Stay = require('./PartyStay'), party = run.party;
-        const eligible = new Set(require('../../Actor/PartyRewardMath').validMemberIndexes(run.members.map(member => Number(member.level || 1))));
+        const Stay = (PartyStayModule ||= require('./PartyStay')), party = run.party;
+        const eligible = new Set((PartyRewardMathModule ||= require('../../Actor/PartyRewardMath')).validMemberIndexes(run.members.map(member => Number(member.level || 1))));
         const decides = !meetingPending && !rescuing && !party.stats?.warOperation && !BackgroundPartyLifecycle.raidStarted(party)
             && !CraftMaterialPartyRoute.evacuating(party);
         const duty = PartyMarketBreak.clanDuty(party);
@@ -2457,7 +2507,7 @@ class ColdSimulationKernel {
             // Never before the bot's own clock: a step woken inside a hunt window
             // goes on from its end, it lives that time once.
             const { timestamp, elapsedMs } = ColdClock.step(active.state, Math.max(startedAt, active.dueAt || 0));
-            const raidPreparing = require('./RaidSupplyPolicy').held(active.state, timestamp);
+            const raidPreparing = require('./RaidSupplyPolicy').occupation(active.state, timestamp);
             const guide = !raidPreparing && guideRound(active.state, timestamp);
             const lifecyclePlan = !raidPreparing && !guide && this.planLifecycle
                 ? await this.planLifecycle({ state: active.state, timestamp })
@@ -2478,7 +2528,8 @@ class ColdSimulationKernel {
                 targetNpcId: Number(lifecyclePlan?.targetNpcId
                     || PartyHuntingTarget.soloNpcId(lifecyclePlan?.acquisitionPlan, lifecyclePlan?.activityPick))
             };
-            let result = guide || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(Number(characterId))) || await this.resolveSolo({
+            let result = require('./RaidSupplyPolicy').waitForSiegeSupplies(resolveState, timestamp)
+                || guide || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(Number(characterId))) || await this.resolveSolo({
                 ...roundOptions,
                 state: resolveState,
                 lastFight: lastFight(resolveState, lifecyclePlan, this.states.get(Number(characterId))),
@@ -2508,7 +2559,7 @@ class ColdSimulationKernel {
             // to town), held until it starts: once the bot is free after the fight, over a trip
             // this step started (main starts the trip and drops the hold). No step reads the bag else.
             const cleanupDue = projectedState?.stats?.cleanupDue;
-            const cleanupNeed = cleanupDue && !require('./RaidSupplyPolicy').held(active.state, timestamp)
+            const cleanupNeed = cleanupDue && !raidPreparing
                 && PartyMarketBreak.cleanupFree(PartyMarketBreak.withoutStartedTrip(active.state, projectedState)) ? cleanupDue : null;
             const priority = playerWaitingTransition(active.state, null, this) ? 'P0'
                 : projection?.durable ? 'P1' : priorityForResult(active.state, round.loot || round.result);
@@ -3200,6 +3251,7 @@ class ColdSimulationKernel {
 
 module.exports = {
     ColdSimulationKernel,
+    sameMeetingState,
     DueHeap,
     PLAYER_FLUSH_TARGET_MS,
     deterministicRandom,

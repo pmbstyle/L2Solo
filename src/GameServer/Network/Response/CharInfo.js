@@ -11,6 +11,9 @@ function boatObjectId(actor) {
 
 function charInfo(actor) {
     const packet = new SendPacket(0x03);
+    const boatId = boatObjectId(actor);
+    const flying = actor.isFlying?.();
+    const swimming = actor.stateWater === true && !boatId && !flying;
     const weaponDisplayId = actor.backpack.fetchPaperdollSelfId(7) || actor.backpack.fetchPaperdollSelfId(14) || 0;
     const pvpFlag = actor.fetchPvpFlag();
     const karma = actor.fetchKarma();
@@ -34,7 +37,7 @@ function charInfo(actor) {
         // C4 reserves this field for the boat object id, not the character
         // heading. A non-zero heading made every ordinary character appear
         // attached to a non-existent vehicle on the client.
-        .writeD(boatObjectId(actor))
+        .writeD(boatId)
         .writeD(actor.fetchId())
         .writeS(actor.fetchName())
         .writeD(actor.fetchRace())
@@ -50,7 +53,7 @@ function charInfo(actor) {
         .writeD(actor.backpack.fetchPaperdollSelfId(12)) // Feet
         .writeD(0x00)  // Back
         .writeD(weaponDisplayId) // Two-hand weapon display
-        .writeD(0x00)  // Hair
+        .writeD(actor.backpack.fetchPaperdollSelfId(16) || 0) // Hair
         .writeD(pvpFlag)  // Purple = 0x01
         .writeD(karma)
         .writeD(actor.fetchCollectiveCastSpd())
@@ -83,7 +86,7 @@ function charInfo(actor) {
         .writeC(combatState)  // Combat = 1
         .writeC(deadState)  // Dead = 1
         .writeC(0x00)  // Invisible = 1
-        .writeC(actor.fetchMounted?.() || actor.mounted ? 1 : 0)  // Mount
+        .writeC(flying ? 2 : actor.fetchMounted?.() || actor.mounted ? 1 : 0) // Mount
         .writeC(privateStoreType)  // Private store type
         .writeH((actor.cubics instanceof Map ? actor.cubics.size : 0));  // Cubic count
 
@@ -94,7 +97,7 @@ function charInfo(actor) {
     packet
         .writeC(0x00)  // Party matching
         .writeD(EffectStore.abnormalMask(actor))  // Abnormal effect
-        .writeC(actor.fetchRecRemain?.() || 0)  // Recommendations left
+        .writeC(swimming ? 1 : 0)  // C4 Pawn.Environment selects WaterSpeed at 1.
         .writeH(actor.fetchEvalScore?.() || 0)  // Client derives blue name intensity
         .writeD(1000000 + (actor.fetchMountNpcId?.() || actor.mountNpcId || 0))  // Mount NPC ID
         .writeD(actor.fetchClassId())

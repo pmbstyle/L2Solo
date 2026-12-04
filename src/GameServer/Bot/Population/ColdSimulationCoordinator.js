@@ -568,15 +568,28 @@ class ColdSimulationCoordinator {
         // commit_ack clears in_flight in the worker. Wait for this owner's ACK,
         // independently of unrelated commits and the lifecycle command tail.
         const commitAck = this.commitAcknowledgements.get(id)?.promise;
-        Promise.all([this.commandTail, commitAck]).then(([, acknowledged]) => {
+        Promise.all([this.commandTail, commitAck]).then(async ([, acknowledged]) => {
             if (promise.settled) return;
             if (acknowledged === false) throw Error('trade_meeting_source_retired');
+            // Shopping can raise its arrival and request consent on the same turn.
+            // Let the body's coalesced post finish building before selecting the source.
+            if (LifeState.cachedState(id)?.phase === 'hot' && World.registeredActorById(id)?.session?.nearPost) {
+                await yieldToLoop();
+                if (promise.settled) return;
+            }
             if (!this.commandInflight.has(id)) this.commandInflight.set(id, promise);
             if (this.commandInflight.get(id) !== promise || this.worker !== worker || this.workerEpoch !== epoch || this.stopping)
                 throw Error('trade_meeting_source_retired');
             const state = LifeState.cachedState(id);
             if (!state) throw Error('trade_meeting_missing_state');
-            this.postCollections('snapshot_page', { rows: [{ state }] });
+            const queued = this.snapshotQueue.dirty.get(id)?.state;
+            // An arrival post may still be waiting in the critical publisher. Put it
+            // on this worker's FIFO before consent. The publisher still owns its queue
+            // entry and any recipe or memory publications associated with delivery.
+            const source = state.phase === 'hot' && queued?.nearSeq > (state.nearSeq || 0)
+                && EconomyCommit.sameAuthority(EconomyCommit.authority(state), EconomyCommit.authority(queued)) ? queued : state;
+            if (!this.post('snapshot_page', { rows: [StateWire.packEntry({ state: source })] }))
+                throw Error('trade_meeting_send_failed');
             const codec = invoke('GameServer/AfkTrade/TradeMeetingCodec');
             const msgId = `meeting:${id}:${token}`;
             const envelope = frame => Protocol.envelope('command_request', epoch,
@@ -778,6 +791,8 @@ class ColdSimulationCoordinator {
                 if (held?.meetingToken === result.commandId && result.ok === false) {
                     const error = Error(result.reason || 'trade_meeting_preparation_refused');
                     if (result.reason === 'trade_meeting_purchase_price_changed') error.priceEvidence = result.priceEvidence;
+                    if (result.reason === 'trade_meeting_sale_changed') error.saleFingerprint = result.saleFingerprint;
+                    if (result.reason === 'trade_meeting_owner_changed') error.ownerChange = { ...result.ownerChange, actorId: result.characterId };
                     this.finishMeetingPreparation(result.characterId, held, null, error);
                 }
             }
@@ -866,6 +881,7 @@ class ColdSimulationCoordinator {
         case 'proposal_batch':
             this.handleProposalBatch(message, worker, epoch);
             break;
+        case 'autopilot_plan_result':
         case 'party_goal_result': {
             const waiter = this.waiters.get(message.msgId);
             if (waiter && (!waiter.expectedType || waiter.expectedType === message.type)) {
@@ -973,6 +989,22 @@ class ColdSimulationCoordinator {
             heartbeatMs: Math.max(250, Number(Config.coldWorkerHeartbeatMs) || 1000),
             loopIntervalMs: Math.max(5, Number(Config.coldWorkerLoopIntervalMs) || 20)
         };
+    }
+
+    async requestAutopilotPlan(state, permissions) {
+        if (!this.worker || !this.ready || !this.snapshotsLoaded || this.stopping) return null;
+        const msgId = randomUUID();
+        let timer;
+        try {
+            return await new Promise((resolve, reject) => {
+                this.waiters.set(msgId, { resolve, reject, expectedType: 'autopilot_plan_result' });
+                timer = setTimeout(() => resolve(null), 10000).unref();
+                if (!this.post('autopilot_plan_request', { state, permissions }, msgId)) resolve(null);
+            });
+        } finally {
+            clearTimeout(timer);
+            this.waiters.delete(msgId);
+        }
     }
 
     async requestPartyGoals(party, members, options = {}) {
@@ -2330,15 +2362,16 @@ class ColdSimulationCoordinator {
         const throttleMs = Math.max(0, Number(Config.schedulerLagThrottleMs) || 0);
         const abortMs = Math.max(0, Number(Config.schedulerLagAbortMs) || 0);
         let maxInFlight = player ? playerLimit : idleLimit;
+        if (player && scheduler.playerSiege) maxInFlight = Math.max(1, Math.floor(playerLimit / 2));
         // The worker limit follows sustained lag only. The raw max above (the latest 1 s reading, or the same reading
         // held 5 s in schedulerState) dropped the limit 32 -> 2 on one GC or burst task: 14% of summaries at 2 on
         // 2026-10-14. Early-flush admission and the governor still read the raw lagMs returned below.
         const limitLagMs = Number(Metrics.sustainedEventLoopLag?.() || 0);
 
         if (abortMs > 0 && limitLagMs >= abortMs) {
-            maxInFlight = lagLimit;
+            maxInFlight = Math.min(maxInFlight, lagLimit);
         } else if (throttleMs > 0 && limitLagMs > throttleMs) {
-            maxInFlight = Math.max(lagLimit, Math.floor(maxInFlight / 2));
+            maxInFlight = Math.min(maxInFlight, Math.max(lagLimit, Math.floor(maxInFlight / 2)));
         }
 
         return { maxInFlight, lagMs, player };

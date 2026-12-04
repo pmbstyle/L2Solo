@@ -404,15 +404,15 @@ try {
 
     const actorGenerics = invoke(path.actor);
     const originalReceivedHit = actorGenerics.receivedHit;
-    let reflected = 0;
-    actorGenerics.receivedHit = (session, target, damage) => { reflected += damage; };
+    const hits = [];
+    actorGenerics.receivedHit = (session, target, damage) => hits.push([target === b ? 'defender' : 'attacker', damage]);
     try {
         use(b, riposte);
-        b.attack.applyReflectedDamage(enemy.castSession, enemy, b, 100);
-        near(reflected, 30, 'Riposte reflects 30 percent of an ordinary hit');
+        b.attack.hit(enemy.castSession, enemy, b, 100);
+        assert.deepEqual(hits.splice(0), [['defender', 70], ['attacker', 30]], 'Riposte redirects 30 percent of an ordinary hit');
         use(b, riposte);
-        b.attack.applyReflectedDamage(enemy.castSession, enemy, b, 100);
-        near(reflected, 30, 'Riposte OFF stops ordinary damage reflection');
+        b.attack.hit(enemy.castSession, enemy, b, 100);
+        assert.deepEqual(hits, [['defender', 100]], 'Riposte OFF stops ordinary damage reflection');
     } finally { actorGenerics.receivedHit = originalReceivedHit; }
 
     const npcAggro = invoke('GameServer/Npc/NpcAggro');

@@ -221,7 +221,12 @@ assert.deepStrictEqual(capturedPrivateStoreSell, { packaged: false, rows: [{ obj
     });
     Object.assign(shopActor.state, {
         fetchSeated: () => seated,
-        setSeated: (value) => { seated = value; }
+        setSeated: (value) => { seated = value; },
+        // Packet order only: the 2.5 s posture lock is pinned by test_posture_lock.
+        fetchAnimated: () => false,
+        setAnimated() {},
+        fetchCasts: () => false,
+        fetchHits: () => false
     });
     Object.assign(shopActor.backpack, {
         fetchItems: () => [stock],
@@ -252,7 +257,7 @@ assert.deepStrictEqual(capturedPrivateStoreSell, { packaged: false, rows: [{ obj
             GameOpcodes.table[manageOpcode](owner, Buffer.from([manageOpcode]));
             assert.strictEqual(storeType, type + 1);
             assert.strictEqual(seated, false);
-            assert.strictEqual(ownStoreType(ownerPackets[1]), type + 1, 'opening setup synchronizes the owner store mode');
+            assert.strictEqual(ownStoreType(ownerPackets[0]), type + 1, 'opening setup synchronizes the owner store mode');
             assert(!observerPackets.some(packet => packet[0] === 0x04), 'private UserInfo never reaches observers');
             ownerPackets.length = observerPackets.length = 0;
             GameOpcodes.table[titleOpcode](owner, new SendPacket(titleOpcode).writeS(title).fetchBuffer());
@@ -437,20 +442,23 @@ assert.strictEqual(etcStatusUpdate.readInt32LE(5), 0, 'C4 EtcStatusUpdate should
 const userInfo = ServerResponse.userInfo(actor);
 assert.strictEqual(userInfo[0], 0x04);
 assert.strictEqual(userInfo.readInt32LE(13), 0, 'C4 UserInfo must send boat object id, not character heading');
-assert.deepStrictEqual(actor.paperdollIdSlots, [7, ...Array.from({ length: 14 }, (_, i) => i).filter(slot => slot !== 7)]);
-assert.deepStrictEqual(actor.paperdollSelfIdSlots, [7, ...Array.from({ length: 14 }, (_, i) => i).filter(slot => slot !== 7)]);
+const userInfoSlots = [7, ...Array.from({ length: 14 }, (_, i) => i).filter(slot => slot !== 7), 16];
+assert.deepStrictEqual(actor.paperdollIdSlots, userInfoSlots);
+assert.deepStrictEqual(actor.paperdollSelfIdSlots, userInfoSlots);
 assert.ok(userInfo.includes(0xff), 'C4 UserInfo should include trailing name-color bytes');
 
-const fullBodyActor = fakeActor();
+const fullBodyPaperdoll = fakePaperdoll();
+fullBodyPaperdoll[16] = { id: 4000016, selfId: 1016 };
+const fullBodyActor = fakeActor(fullBodyPaperdoll);
 const fullBodyUserInfo = ServerResponse.userInfo(fullBodyActor);
 assert.ok(fullBodyUserInfo, 'full-body equipment should still produce UserInfo');
 assert.ok(!fullBodyActor.paperdollIdSlots.includes(15), 'internal full-body slot must not be serialized as a C4 equipment field');
 assert.ok(!fullBodyActor.paperdollSelfIdSlots.includes(15), 'internal full-body item slot must not be serialized as a C4 equipment field');
 const userInfoEquipmentOffset = 1 + 20 + Buffer.byteLength('C4Tester\0', 'ucs2') + (19 * 4);
 assert.strictEqual(userInfo.readInt32LE(userInfoEquipmentOffset + (14 * 4)), 4000007, 'C4 UserInfo must repeat the right-hand weapon before the hair field');
-assert.strictEqual(userInfo.readInt32LE(userInfoEquipmentOffset + (15 * 4)), 0, 'C4 UserInfo hair field must not receive a weapon or full-body armor');
+assert.strictEqual(fullBodyUserInfo.readInt32LE(userInfoEquipmentOffset + (15 * 4)), 4000016, 'C4 UserInfo sends the hair object ID after the repeated weapon');
 assert.strictEqual(userInfo.readInt32LE(userInfoEquipmentOffset + (30 * 4)), 1007, 'C4 UserInfo must repeat the right-hand weapon display id before the hair field');
-assert.strictEqual(userInfo.readInt32LE(userInfoEquipmentOffset + (31 * 4)), 0, 'C4 UserInfo hair display id must remain empty');
+assert.strictEqual(fullBodyUserInfo.readInt32LE(userInfoEquipmentOffset + (31 * 4)), 1016, 'C4 UserInfo sends the hair display ID after the repeated weapon');
 actor.effects = { stun: { key: 'stun', id: 100, type: 'debuff', expiresAt: Date.now() + 10000 } };
 assert.ok(ServerResponse.userInfo(actor).includes(0x40), 'C4 UserInfo should expose the stun abnormal-effect mask');
 
@@ -510,7 +518,18 @@ assert.strictEqual(ServerResponse.charInfo(boatActor).readInt32LE(13), 7000001, 
 const nameColorOffset = charInfo.lastIndexOf(Buffer.from([0xff, 0xff, 0xff, 0x00]));
 assert.ok(nameColorOffset > 0, 'C4 CharInfo should end its meaningful payload with name color');
 const charInfoTail = charInfo.subarray(nameColorOffset + 4 - 37, nameColorOffset + 4);
-assert.strictEqual(charInfo.readUInt8(nameColorOffset + 4 - 40), 9, 'C4 public recommendation allowance');
+const environmentOffset = nameColorOffset + 4 - 40;
+assert.strictEqual(charInfo[environmentOffset], 0, 'C4 observers use ground speed on land');
+const swimmer = fakeActor();
+swimmer.fetchRecRemain = () => 1;
+assert.strictEqual(ServerResponse.charInfo(swimmer)[environmentOffset], 0, 'one recommendation left must not select water speed on land');
+swimmer.stateWater = true;
+assert.strictEqual(ServerResponse.charInfo(swimmer)[environmentOffset], 1, 'C4 observers use water speed underwater');
+swimmer.isFlying = () => true;
+assert.strictEqual(ServerResponse.charInfo(swimmer)[environmentOffset], 0, 'flight bypasses water speed');
+swimmer.isFlying = () => false;
+swimmer.fetchBoatId = () => 7000001;
+assert.strictEqual(ServerResponse.charInfo(swimmer)[environmentOffset], 0, 'boat passengers do not swim');
 assert.strictEqual(charInfo.readUInt16LE(nameColorOffset + 4 - 39), 2, 'C4 public recommendation score drives blue names');
 const ownNameColorOffset = userInfo.lastIndexOf(Buffer.from([0xff, 0xff, 0xff, 0x00]));
 assert.strictEqual(userInfo.readUInt16LE(ownNameColorOffset + 4 - 51), 9, 'C4 own recommendation allowance');

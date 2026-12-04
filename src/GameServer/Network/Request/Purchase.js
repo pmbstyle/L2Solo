@@ -129,6 +129,20 @@ async function consume(session, data) {
     }
 
     if (session.activeNpcShop) {
+        if (session.activeNpcShop.castleTax) {
+            try {
+                await require('../../Siege/CastleServices').purchaseTaxedShop(session, session.activeNpcShop, data.list);
+            } catch (error) {
+                session.dataSendToMe(ServerResponse.speak(session.actor, { kind: 0, text: error.message }));
+                session.dataSendToMe(ServerResponse.actionFailed());
+            }
+            return;
+        }
+        if (require('../../Siege/CastleServices').shopTaxes(session, [])) {
+            session.dataSendToMe(ServerResponse.speak(session.actor, { kind: 0, text: 'The shop quote has changed. Reopen the buy list.' }));
+            session.dataSendToMe(ServerResponse.actionFailed());
+            return;
+        }
         const allowed = data.list.every((item) => session.activeNpcShop.itemIds.has(item.selfId));
         if (!allowed) {
             session.activeNpcShop = null;
@@ -140,6 +154,10 @@ async function consume(session, data) {
         return;
     }
 
+    if (require('../../Siege/CastleServices').shopTaxes(session, [])) {
+        session.dataSendToMe(ServerResponse.actionFailed());
+        return;
+    }
     World.purchaseItems(session, data.list);
 }
 

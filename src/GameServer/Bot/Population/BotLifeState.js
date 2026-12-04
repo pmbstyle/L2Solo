@@ -26,6 +26,7 @@ const NativeWriteCheckpoint = require('./NativeWriteCheckpoint');
 const Uptime = require('./Uptime');
 const EconomyCommit = require('../Economy/EconomyCommit');
 const SavedStats = require('../SavedStats');
+let ProductionPolicyModule = null;
 
 const TABLE = 'bot_life_state';
 const BotClassProgression = invoke('GameServer/Bot/BotClassProgression');
@@ -186,6 +187,16 @@ function notifyNearFacts(session, reason) {
             // The cached row owns the revision (the handoff moved it);
             // session.coldLifeState may lag it.
             row.simulation = current.simulation;
+            // A body post observes this activation; it does not start a new one.
+            const lastHotAt = current.timing?.lastHotAt ?? null;
+            const previous = session.nearActivity?.lastHotAt === lastHotAt ? session.nearActivity
+                : { activity: current.activity, startedAt: current.timing?.activityStartedAt };
+            const observedAt = row.timing.activityStartedAt;
+            const startedAt = previous.activity === row.activity ? previous.startedAt ?? observedAt : observedAt;
+            session.nearActivity = { activity: row.activity, startedAt, lastHotAt };
+            row.timing.activityStartedAt = startedAt;
+            row.timing.lastHotAt = lastHotAt;
+            if (row.stats.restUntil != null) row.stats.restUntil += startedAt - observedAt;
             // The spot the bot was given, as a far traveler counts at its
             // travel spot; loc stays physical. A body that left its spot stands on none.
             row.spotId = session.currentSpot?.id ?? (spotReason === 'near_left' ? null : row.spotId);
@@ -267,15 +278,23 @@ function levelBand(level) {
 const { itemTemplate, itemName, itemStackable } = RoundLoot;
 
 function normalizeInventoryStackability(inventory = {}) {
-    const normalizedInventory = Object.fromEntries(Object.entries(inventory || {}).map(([key, item]) => {
-        if (!item) return [key, item];
-        const selfId = Number(item?.selfId || key);
-        const normalized = { ...(item || {}), stackable: itemStackable(selfId, item) };
-        // A formerly non-stackable type (dyes, recipes) now has one physical
-        // stack. Old per-copy identities must not keep counting as bag slots.
-        if (normalized.stackable) delete normalized.instances;
-        return [key, normalized];
-    }));
+    if (!inventory || typeof inventory !== 'object') return {};
+    const normalizedInventory = {};
+    for (const key in inventory) {
+        const item = inventory[key];
+        if (!item) { normalizedInventory[key] = item; continue; }
+        const selfId = Number(item.selfId || key);
+        const stackable = itemStackable(selfId, item);
+        if (item.stackable === stackable && !(stackable && item.instances !== undefined)) {
+            normalizedInventory[key] = item;
+        } else {
+            const normalized = { ...item, stackable };
+            // A formerly non-stackable type (dyes, recipes) now has one physical
+            // stack. Old per-copy identities must not keep counting as bag slots.
+            if (normalized.stackable) delete normalized.instances;
+            normalizedInventory[key] = normalized;
+        }
+    }
     // Repair legacy flags before completion can expand a count into copies.
     return InventorySummary.canonicalize(normalizedInventory);
 }
@@ -673,22 +692,29 @@ function targetCombatTelemetry(previous = {}, debug = {}, timestamp = now()) {
 // which the new state then shares (a state is replaced, never edited). Costs the
 // two texts per cached state (~6 KB a bot in a 1731-bot world).
 const parsedColumns = new WeakMap();
+const rowParts = new WeakMap();
 
 function normalize(row) {
     const parsed = parsedColumns.get(row);
     if (parsed) parsedColumns.delete(row);
     const prior = parsedColumns.get(cache.get(Number(row.characterId)));
     const body = parsed && parsed.statsJson === row.statsJson ? parsed.stats : row.statsJson;
-    const mind = prior && prior.mindJson === row.mindJson ? prior.mind : SavedStats.parsedObject(row.mindJson);
+    const mind = parsed && parsed.mindJson === row.mindJson ? parsed.mind
+        : prior && prior.mindJson === row.mindJson ? prior.mind : SavedStats.parsedObject(row.mindJson);
     const stats = SpotRiskPolicy.marksInSteps(SavedStats.merge(body, mind), Date.now());
     delete stats.marketTrades;
     delete stats.priceBeliefs;
     // The retired combat profile hold record and last round's debug copy (no reader).
-    if (stats.coldCombat) delete stats.coldCombat.profileHold;
+    if (stats.coldCombat && Object.hasOwn(stats.coldCombat, 'profileHold')) {
+        stats.coldCombat = { ...stats.coldCombat };
+        delete stats.coldCombat.profileHold;
+    }
     delete stats.lastResolveDebug;
     // The bag is a pure function of its text (item templates do not change at run time).
-    const inventory = prior && prior.inventorySummary === row.inventorySummary ? prior.inventory
-        : normalizeInventoryStackability(InventorySummary.read(row.inventorySummary));
+    const inventory = parsed && parsed.inventorySummary === row.inventorySummary
+        ? normalizeInventoryStackability(parsed.inventory)
+        : prior && prior.inventorySummary === row.inventorySummary ? prior.inventory
+            : normalizeInventoryStackability(InventorySummary.read(row.inventorySummary));
 
     const state = ClanMembershipPolicy.reconcileState({
         characterId: Number(row.characterId),
@@ -882,7 +908,10 @@ function rowFromState(state) {
         ...state,
         inventory
     });
-    return {
+    const persistedInventory = persistedState.inventory || {};
+    const inventorySummary = InventorySummary.saved(persistedInventory);
+    const cols = SavedStats.splitAndSerialize(persistedState.stats);
+    const row = {
         characterId: persistedState.characterId,
         accountName: persistedState.accountName || '',
         characterName: persistedState.name || '',
@@ -911,8 +940,9 @@ function rowFromState(state) {
         targetLevelBand: persistedState.levelBand || levelBand(persistedState.level),
         deathCount: persistedState.stats?.deaths || 0,
         partyId: persistedState.party?.partyId || null,
-        inventorySummary: InventorySummary.saved(persistedState.inventory || {}),
-        ...SavedStats.statsColumns(persistedState.stats),
+        inventorySummary,
+        statsJson: cols.statsJson,
+        mindJson: cols.mindJson,
         // `save()` does not bind the revision: a far row's revision moves in
         // SQL and save() writes the moved number back here. Until then the row
         // carries the state's own, so normalize(row) never resets the cached
@@ -921,6 +951,15 @@ function rowFromState(state) {
         equipmentAdvance,
         updatedAt: now()
     };
+    rowParts.set(row, {
+        statsJson: cols.statsJson,
+        body: cols.body,
+        mindJson: cols.mindJson,
+        mind: cols.mind,
+        inventorySummary,
+        inventory: persistedInventory
+    });
+    return row;
 }
 
 // The session's own snapshots carry the authority of its row just saved
@@ -945,7 +984,8 @@ function setSessionSnapshotsAuthority(session, saved) {
 let saveSql = null;
 function save(row, options = {}) {
     // ARCH-NOTE: strip retired counters even when an old caller supplies them on a new row.
-    const proposedStats = parseJson(row.statsJson, {});
+    const pre = rowParts.get(row);
+    const proposedStats = pre && pre.statsJson === row.statsJson ? { ...pre.body } : parseJson(row.statsJson, {});
     // Whether proposedStats is still the parse of the text bound below.
     let boundParse = !!proposedStats && typeof proposedStats === 'object' && !Array.isArray(proposedStats);
     if (proposedStats.marketTrades || proposedStats.priceBeliefs) {
@@ -1118,8 +1158,25 @@ function save(row, options = {}) {
         }
         Metrics.recordDbFlush();
         row.statsJson = result.statsJson;
-        if (parsed) parsedColumns.set(row, parsed);
         if (result.mindJson !== undefined) row.mindJson = result.mindJson;
+        const cached = {};
+        let hasCached = false;
+        if (parsed && parsed.statsJson === row.statsJson) {
+            cached.statsJson = parsed.statsJson;
+            cached.stats = parsed.stats;
+            hasCached = true;
+        }
+        if (pre && pre.mindJson === row.mindJson) {
+            cached.mindJson = pre.mindJson;
+            cached.mind = pre.mind;
+            hasCached = true;
+        }
+        if (pre && pre.inventorySummary === row.inventorySummary) {
+            cached.inventorySummary = pre.inventorySummary;
+            cached.inventory = pre.inventory;
+            hasCached = true;
+        }
+        if (hasCached) parsedColumns.set(row, cached);
         // The cache built from this row takes the row's revision (moved by
         // this write on a far row), not the older one the caller's state carried.
         if (result.simulationRevision !== undefined) row.simulationRevision = Number(result.simulationRevision);
@@ -3708,6 +3765,7 @@ const BotLifeState = {
 
     applyNpcLiquidation(state, candidates = []) {
         if (!state || !Array.isArray(candidates) || !candidates.length) return Promise.resolve(state);
+        if (require('./RaidSupplyPolicy').siege(this.cachedState(state.characterId) || state)) return Promise.resolve(state);
         const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
         const Arrows = require('../../Inventory/ArrowStock');
         const reserved = Disposition.reservedEquipmentAmounts(state);
@@ -3902,13 +3960,30 @@ const BotLifeState = {
             const wanted = state.stats?.shotRecipeDemand;
             const shot = wanted && invoke('GameServer/Items/C4RecipeItems').resolveByRecipeId(Number(wanted.recipeId));
             if (shot && Number(shot.recipeItemId) === Number(wanted.itemId)
-                && require('../Economy/ProductionPolicy').GRADED_SHOTS.has(Number(shot.productId))) {
+                && (ProductionPolicyModule ||= require('../Economy/ProductionPolicy')).GRADED_SHOTS.has(Number(shot.productId))) {
                 recipeIds = [...new Set([...recipeIds, Number(shot.recipeId)])];
             }
         }
         if (!recipeIds.length) return Promise.resolve(state);
+        const reserved = ItemDisposition.reservedEquipmentAmounts(state);
+        const scrollFree = (item) => {
+            if (!item || item.protected || item.acceptedCustomer || item.assignedClan || item.available === false) return false;
+            const selfId = Number(item.selfId || 0);
+            const goalReserve = state.stats?.equipmentPlan?.status === 'active'
+                && Number(state.stats.equipmentPlan.target?.selfId) === selfId ? 1 : 0;
+            const reserve = Math.max(
+                Number(state.stats?.clanMaterialDemand?.[selfId] || 0),
+                goalReserve,
+                Number(reserved?.[selfId] || 0),
+                Number(item.protectedAmount || 0),
+                Number(item.starterMobLootAmount || 0),
+                Number(item.reservedAmount || 0)
+            );
+            const equipped = Number(item.equippedCount || (item.equipped ? item.amount ?? 1 : 0));
+            return Math.max(0, Number(item.amount || 0) - equipped) - reserve >= 1;
+        };
         const candidates = Object.values(state.inventory || {})
-            .filter((item) => ItemDisposition.canLearnRecipe(state, item))
+            .filter((item) => ItemDisposition.canLearnRecipe(state, item) && scrollFree(item))
             .sort((left, right) => Number(left.selfId || 0) - Number(right.selfId || 0));
         if (!candidates.length) return Promise.resolve(state);
 
@@ -4046,7 +4121,8 @@ const BotLifeState = {
             if (state.phase !== 'cold'
                 || state.activity === 'pk_hunting'
                 || state.party?.partyId
-                || (state.activity === 'crafting' && state.stats?.craftShop)) {
+                || (state.activity === 'crafting' && state.stats?.craftShop)
+                || invoke('GameServer/Bot/AI/BotServiceIdentity').isStaticService(state)) {
                 return;
             }
             // An arrived trader waits on the native meeting event, a clan

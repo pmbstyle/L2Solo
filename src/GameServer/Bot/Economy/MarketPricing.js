@@ -15,6 +15,7 @@ const { MAX_INSPECTED } = require('./ReadyTradeChoice');
 const PartyAdmission = require('../Population/PartyAdmission');
 const ColdEconomyDecision = require('../Population/ColdEconomyDecision');
 const BoardLook = require('./BoardLook');
+const SaleRefusals = require('./MeetingSaleRefusals');
 
 // A bot as a trader: its persona's parameters, its hour and its money, its
 // trips, and what its thread knows of the board. deps: { board, persona,
@@ -32,9 +33,10 @@ function traderContext(state, deps = {}) {
     const trader = PriceDecision.traderOf(persona, { hourAdena: hour, moneyPrice: economy.moneyPrice, gapHorizonHours: economy.gapHorizonHours });
     // The bot's own trip to a town: none to the town it is shopping in.
     const here = state?.activity === 'shopping' ? state.currentRegion || null : null;
+    let MarketDemandMod = null;
     const demandFor = (id, enchant, town, askingPrice) => {
         const board = deps.board || economy.board;
-        const demand = !enchant ? require('./MarketDemand').forecast(id, town,
+        const demand = !enchant ? (MarketDemandMod ||= require('./MarketDemand')).forecast(id, town,
             { board, ownerId: state.characterId, timestamp }) : null;
         if (!demand || !(askingPrice > 0)) return demand;
         const belief = PriceBelief.prior(id, { board, characterId: Number(state.characterId),
@@ -106,6 +108,7 @@ function traderContext(state, deps = {}) {
         adena,
         timestamp,
         board: deps.board || economy.board,
+        firstSaleUnits: deps.firstSaleUnits,
         npcOffersFor: deps.npcOffersFor || (() => []),
         purchaseNpcOffersFor: deps.purchaseNpcOffersFor || deps.npcOffersFor || (() => []),
         demandFor: deps.demandFor || economy.demandFor || demandFor,
@@ -140,8 +143,10 @@ function bestAnswer(selfId, ctx, { units = 1, enchant = 0, residualUnitValue = 0
     // physical answer still offers the bid's count; the trade checks money.
     const lines = (ctx.board?.list(selfId, BUY) || []).slice(0, MAX_INSPECTED);
     const seller = { characterId: Number(ctx.characterId), marketTrades: ctx.marketTrades || {} };
+    const firstSaleUnits = Math.min(units, ctx.firstSaleUnits?.get(Number(selfId)) ?? units);
     for (const line of lines) {
         if (line.ownerId === Number(ctx.characterId) || line.enchant !== Number(enchant || 0)) continue;
+        if (SaleRefusals.rejects(ctx.board, line, Math.min(firstSaleUnits, line.count), ctx.characterId)) continue;
         if (line.custodyPolicy === 1 && !PartyAdmission.personalOfferAllowed(line, ctx.state)) continue;
         const sale = PriceDecision.bidSale(seller, line, { board: ctx.board, persona: ctx.persona,
             timestamp: ctx.timestamp, units, residualUnitValue, belief });

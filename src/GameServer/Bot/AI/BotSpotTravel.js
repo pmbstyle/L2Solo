@@ -39,8 +39,14 @@ function partyReturnInCombat(session) {
     }
     // Damage invalidates the victim's projection; autonomous siblings have
     // their own cached views. Cast completion needs the current party threat.
-    invoke('GameServer/Bot/AI/PartyAwareness').invalidateThreatProjection(session);
-    return invoke('GameServer/Bot/AI/PartyRevivalService').partyCombatInProgress(session);
+    const leader = invoke('GameServer/Bot/AI/HotBackgroundParty').partyLeader(session);
+    const awareness = invoke('GameServer/Bot/AI/PartyAwareness');
+    const revival = invoke('GameServer/Bot/AI/PartyRevivalService');
+    awareness.invalidateThreatProjection(leader);
+    if (revival.partyCombatInProgress(leader)) return true;
+    if (leader === session) return false;
+    awareness.invalidateThreatProjection(session);
+    return revival.partyCombatInProgress(session);
 }
 
 function cancel(session, bot, reason = 'cancelled') {

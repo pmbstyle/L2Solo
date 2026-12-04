@@ -71,17 +71,18 @@ function traderGrades(town) {
 const HUB_SHARE = Object.freeze({ d: 0.25, 'c+': 0.5 });
 const HUBS = Object.freeze({ d: 'Dion', 'c+': 'Giran' });
 const SEAT_STEP = (Math.sqrt(5) - 1) / 2;
+let TownArrivals = null, ProductionPolicy = null;
 
 // The grade group a supplier serves, else null: a crafter the top grade of the graded
 // shots its Create Item level reaches, a spoiler the grade its level wears.
 function gradeGroupOf(state) {
-    const role = roleOf(state), Arrivals = require('./TownArrivals');
+    const role = roleOf(state), Arrivals = (TownArrivals ||= require('./TownArrivals'));
     if (role === 'spoiler') return Arrivals.gradeGroup(invoke('GameServer/Bot/AI/GearGradeRule').gradeForLevel(state?.level));
     if (role !== 'crafter') return null;
     const level = Number(invoke('GameServer/Bot/Economy/CraftEligibility').craftLevelFor(state)) || 0;
     const Recipes = invoke('GameServer/Items/C4RecipeItems'), Counters = invoke('GameServer/Bot/Economy/MarketCounters');
     let group = null;
-    for (const id of require('./ProductionPolicy').GRADED_SHOTS) {
+    for (const id of (ProductionPolicy ||= require('./ProductionPolicy')).GRADED_SHOTS) {
         const recipeLevel = Number(Recipes.resolveByProductId(id)?.level || 0);
         if (!(recipeLevel > 0) || recipeLevel > level) continue;
         const next = Arrivals.gradeGroup(Counters.gradeOf(id));
@@ -107,7 +108,7 @@ function seatTown(group, seat, arrivals, towns) {
     return hub;
 }
 // A crafter's or spoiler's store town now, else null (no grade served, or no supplier).
-function storeTown(state, arrivals = group => require('./TownArrivals').arrivals(group)) {
+function storeTown(state, arrivals = group => (TownArrivals ||= require('./TownArrivals')).arrivals(group)) {
     if (isStationTrader(state)) return null;
     const group = gradeGroupOf(state);
     if (!group) return null;

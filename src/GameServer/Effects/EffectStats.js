@@ -18,6 +18,14 @@ function add(actor, stat, fallback = 0, posture = undefined) {
         .reduce((total, value) => total + value, fallback);
 }
 
+// Lisvus applies henna and additive skill modifiers before multipliers.
+function baseStat(actor, stat, fallback = 0) {
+    const getter = `fetch${stat[0]}${stat.slice(1).toLowerCase()}`;
+    const base = Number(actor?.[getter]?.()) || fallback;
+    const henna = Number(actor?.hennaStats?.[stat]) || 0;
+    return Math.max(1, Math.round((base + henna + add(actor, stat)) * multiplier(actor, `${stat}Mul`)));
+}
+
 function situationalMultiplier(actor, stat, context = {}, fallback = 1) {
     const position = context.behind
         ? 'behind'
@@ -149,6 +157,7 @@ class SituationContext {
 module.exports = {
     multiplier,
     add,
+    baseStat,
     situationalMultiplier,
     inputKey
 };

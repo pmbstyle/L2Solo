@@ -66,8 +66,12 @@ function buyback(selfId) {
 function saleOutcome({ units, applicableUnits, willingUnits, cheaperUnits, price,
     residualUnitValue = 0, delayHours = 0, discountRate = 0 } = {}) {
     if (!Number.isSafeInteger(units) || units < 0 || !Number.isSafeInteger(cheaperUnits) || cheaperUnits < 0
-        || ![applicableUnits, willingUnits, price, residualUnitValue, delayHours, discountRate]
-            .every(value => Number.isFinite(value) && value >= 0)) {
+        || !(Number.isFinite(applicableUnits) && applicableUnits >= 0)
+        || !(Number.isFinite(willingUnits) && willingUnits >= 0)
+        || !(Number.isFinite(price) && price >= 0)
+        || !(Number.isFinite(residualUnitValue) && residualUnitValue >= 0)
+        || !(Number.isFinite(delayHours) && delayHours >= 0)
+        || !(Number.isFinite(discountRate) && discountRate >= 0)) {
         return { known: false, sold: NaN, residual: NaN, receipts: NaN, residualValue: NaN };
     }
     const demand = Math.max(0, Math.min(applicableUnits, willingUnits) - cheaperUnits);
@@ -286,66 +290,135 @@ function nearBest(candidates, rollKey, base = 0) {
     return near[near.length - 1];
 }
 
+// Precomputes the units-independent price grid for chooseAsk so callers evaluating
+// the same (belief, market, trader) across many lot sizes (e.g. batches 1..64)
+// avoid repeating exp/log/phi/rival scans for every batch while keeping exact math.
+function prepareAskGrid(belief, market, trader) {
+    const width = PriceBelief.sigma(belief);
+    const reference = Math.exp(belief.mu);
+    const npcValue = saleUtility(market.buyback, reference, trader.caution);
+    const keep = market.keepValue > market.buyback ? market.keepValue : market.buyback;
+    const keepValue = keep === market.buyback ? npcValue : saleUtility(keep, reference, trader.caution);
+    const known = market.known !== false && Number.isFinite(market.applicableUnits)
+        && Number.isFinite(market.delayHours) && market.delayHours >= 0 && !market.truncated;
+    const hasDemandMeta = !!(market.demand?.atPrice || market.demand?.alternatives);
+    const entries = [];
+    if (known && Number.isFinite(keep) && keep >= 0 && Number.isFinite(trader.wait) && trader.wait >= 0) {
+        const rivals = market.rivals || [];
+        const ownTrip = market.ownTrip;
+        let prevPrice = -1;
+        for (let g = 0; g < GRID.length; g++) {
+            const price = Math.max(1, Math.round(Math.exp(belief.mu + GRID[g] * width)));
+            if (price <= market.buyback || price === prevPrice) continue;
+            prevPrice = price;
+            const landed = price + ownTrip;
+            let ahead = 0;
+            for (let r = 0; r < rivals.length; r++) if (rivals[r].landed < landed) ahead += rivals[r].units;
+            if (!Number.isSafeInteger(ahead) || ahead < 0) continue;
+            const rawUtility = saleUtility(price, reference, trader.caution);
+            const demands = demandAtPrice(belief, market, trader, price);
+            const preparedDemands = [];
+            for (let d = 0; d < demands.length; d++) {
+                const demand = demands[d];
+                if (!(Number.isFinite(demand.applicableUnits) && demand.applicableUnits >= 0)
+                    || !(Number.isFinite(demand.willingUnits) && demand.willingUnits >= 0)
+                    || !(Number.isFinite(demand.delayHours) && demand.delayHours >= 0)) continue;
+                const netDemand = Math.max(0, Math.min(demand.applicableUnits, demand.willingUnits) - ahead);
+                const discount = Math.exp(-trader.wait * demand.delayHours);
+                preparedDemands.push({
+                    source: demand.source,
+                    applicableUnits: demand.applicableUnits,
+                    willingUnits: demand.willingUnits,
+                    delayHours: demand.delayHours,
+                    netDemand,
+                    discount
+                });
+            }
+            if (preparedDemands.length) entries.push({ price, rawUtility, demands: preparedDemands });
+        }
+    }
+    return { width, reference, npcValue, keep, keepValue, known, hasDemandMeta, entries };
+}
+
 // The ask: { price, value, money, npc } with npc true when the NPC buy-back
 // now is worth more than any ask (price is then the buy-back). value is the
 // bot's utility per unit, money the Adena per unit discounted by the wait;
 // a unit left unsold keeps the market's keepValue.
 // `current`: the line's ask now; it stands while it is still among the
 // near-best ones (the roll is for a new ask, not for a jitter of the old).
-function chooseAsk(belief, market, trader, rollKey, current = 0) {
-    const width = PriceBelief.sigma(belief);
-    const reference = Math.exp(belief.mu);
-    const known = market.known !== false && Number.isFinite(market.applicableUnits)
-        && Number.isSafeInteger(market.units) && market.units >= 0 && Number.isFinite(market.delayHours)
-        && market.delayHours >= 0 && !market.truncated;
-    const npcValue = saleUtility(market.buyback, reference, trader.caution);
-    const keep = market.keepValue > market.buyback ? market.keepValue : market.buyback;
-    const keepValue = keep === market.buyback ? npcValue : saleUtility(keep, reference, trader.caution);
-    if (!known) {
+function chooseAsk(belief, market, trader, rollKey, current = 0, askGrid = null) {
+    const units = market.units;
+    const validUnits = Number.isSafeInteger(units) && units >= 0;
+    const grid = askGrid || prepareAskGrid(belief, market, trader);
+    const { width, reference, npcValue, keep, keepValue, hasDemandMeta } = grid;
+    if (!grid.known || !validUnits) {
         // An unavailable forecast does not invalidate an already accepted line.
         return current > market.buyback ? { price: current, value: NaN, money: NaN, npc: false, npcValue, known: false }
             : { price: market.buyback, value: npcValue, money: market.buyback, npc: true, npcValue, known: false };
     }
-    const valueAt = (price) => {
-        const landed = price + market.ownTrip;
-        let ahead = 0;
-        for (const rival of market.rivals) if (rival.landed < landed) ahead += rival.units;
-        // Finite rival stock occurs only in A. The infinite NPC alternative
-        // keeps the existing perception assessment, never a second rival share.
-        let best = null;
-        for (const demand of demandAtPrice(belief, market, trader, price)) {
-            const outcome = saleOutcome({ units: market.units, applicableUnits: demand.applicableUnits,
-                willingUnits: demand.willingUnits, cheaperUnits: ahead, price,
-                residualUnitValue: keep, delayHours: demand.delayHours, discountRate: trader.wait });
-            if (!outcome.known) continue;
-            const discount = Math.exp(-trader.wait * demand.delayHours);
-            const candidate = { price, value: market.units > 0 ? (outcome.sold * saleUtility(price, reference, trader.caution) * discount
-                + outcome.residual * keepValue) / market.units : 0,
-                money: market.units > 0 ? (outcome.receipts + outcome.residualValue) / market.units : 0,
-                sold: outcome.sold, residual: outcome.residual, known: true,
-                ...(market.demand?.atPrice || market.demand?.alternatives ? { demandOrigin: demand.source.origin,
-                    demandRevision: demand.source.authority.revision, applicableUnits: demand.applicableUnits,
-                    willingUnits: demand.willingUnits, delayHours: demand.delayHours } : {}) };
-            if (!best || candidate.value > best.value) best = candidate;
-        }
-        return best;
-    };
     const candidates = [];
-    for (const z of GRID) {
-        const price = Math.max(1, Math.round(Math.exp(belief.mu + z * width)));
-        if (price <= market.buyback || candidates.some((candidate) => candidate.price === price)) continue;
-        const candidate = valueAt(price);
-        if (candidate) candidates.push(candidate);
-    }
     let bestValue = -Infinity;
-    for (const candidate of candidates) bestValue = Math.max(bestValue, candidate.value);
+    for (let i = 0; i < grid.entries.length; i++) {
+        const entry = grid.entries[i];
+        const price = entry.price, rawUtility = entry.rawUtility, demands = entry.demands;
+        let best = null;
+        for (let d = 0; d < demands.length; d++) {
+            const demand = demands[d];
+            const sold = Math.min(units, demand.netDemand);
+            const residual = units - sold;
+            const receipts = sold * price * demand.discount;
+            const residualValue = residual * keep;
+            if (!Number.isFinite(receipts) || !Number.isFinite(residualValue)) continue;
+            const value = units > 0 ? (sold * rawUtility * demand.discount + residual * keepValue) / units : 0;
+            if (!best || value > best.value) {
+                best = hasDemandMeta ? {
+                    price, value,
+                    money: units > 0 ? (receipts + residualValue) / units : 0,
+                    sold, residual, known: true,
+                    demandOrigin: demand.source.origin,
+                    demandRevision: demand.source.authority.revision,
+                    applicableUnits: demand.applicableUnits,
+                    willingUnits: demand.willingUnits,
+                    delayHours: demand.delayHours
+                } : {
+                    price, value,
+                    money: units > 0 ? (receipts + residualValue) / units : 0,
+                    sold, residual, known: true
+                };
+            }
+        }
+        if (best) {
+            candidates.push(best);
+            if (best.value > bestValue) bestValue = best.value;
+        }
+    }
     if (!candidates.length || bestValue <= npcValue) {
         return { price: market.buyback, value: npcValue, money: market.buyback, npc: true, npcValue, known: true };
     }
     // Near-best is judged on what a sale adds over keeping the whole stack: a large stack's
     // kept units would otherwise make every ask near-best and hold any standing one.
-    const standing = current > market.buyback ? valueAt(current) : null;
-    if (standing && standing.value >= nearFloor(bestValue, keepValue)) return { ...standing, npc: false, npcValue };
+    if (current > market.buyback) {
+        const landed = current + market.ownTrip;
+        let ahead = 0;
+        for (const rival of market.rivals) if (rival.landed < landed) ahead += rival.units;
+        let standing = null;
+        for (const demand of demandAtPrice(belief, market, trader, current)) {
+            const outcome = saleOutcome({ units, applicableUnits: demand.applicableUnits,
+                willingUnits: demand.willingUnits, cheaperUnits: ahead, price: current,
+                residualUnitValue: keep, delayHours: demand.delayHours, discountRate: trader.wait });
+            if (!outcome.known) continue;
+            const discount = Math.exp(-trader.wait * demand.delayHours);
+            const candidate = { price: current, value: units > 0 ? (outcome.sold * saleUtility(current, reference, trader.caution) * discount
+                + outcome.residual * keepValue) / units : 0,
+                money: units > 0 ? (outcome.receipts + outcome.residualValue) / units : 0,
+                sold: outcome.sold, residual: outcome.residual, known: true,
+                ...(hasDemandMeta ? { demandOrigin: demand.source.origin,
+                    demandRevision: demand.source.authority.revision, applicableUnits: demand.applicableUnits,
+                    willingUnits: demand.willingUnits, delayHours: demand.delayHours } : {}) };
+            if (!standing || candidate.value > standing.value) standing = candidate;
+        }
+        if (standing && standing.value >= nearFloor(bestValue, keepValue)) return { ...standing, npc: false, npcValue };
+    }
     const best = nearBest(candidates, rollKey, keepValue);
     return { ...best, npc: false, npcValue };
 }
@@ -464,4 +537,4 @@ function chooseSlots(candidates, slots, seed) {
 }
 
 module.exports = { GRID, NEAR_BEST, PERCEPTION, waitRate, traderOf, phi, saleUtility, purchaseCost, marketFor, demandAtPrice, saleOutcome, willingUnitsAt, prospectiveExit, QUOTE_DEPTH, productionBids, cheaperAsks, exitCompetition, bidSale,
-    chooseAsk, chooseBid, chooseByValue, chooseByWeight, chooseSlots };
+    prepareAskGrid, chooseAsk, chooseBid, chooseByValue, chooseByWeight, chooseSlots };

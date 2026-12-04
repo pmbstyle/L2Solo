@@ -6,8 +6,12 @@ const AggroRange = invoke('GameServer/Npc/NpcAggroRange');
 // The author's range for an NPC without a C4 one (NpcAggroRange).
 const AGGRO_RADIUS = AggroRange.DEFAULT_RANGE;
 const MAX_AGGRO_Z_DIFFERENCE = 400;
+// The longest C4 siege bow range is 1100, plus both collision radii.
+const SCAN_RADIUS = Math.max(AggroRange.MAX_RANGE, 1200);
+const AttackRange = invoke('GameServer/Actor/AttackRange');
 const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
 const TownGuard = invoke('GameServer/Npc/TownGuard');
+let siegeRuntime;
 
 function isHotBotSession(session) {
     return !!(
@@ -54,6 +58,7 @@ function isSilentMoving(actor, now = Date.now()) {
 
 // How far this NPC sees a target (NpcAggroRange: its C4 range, else 500).
 function aggroRadius(npc) {
+    if (npc?.siegeType === 'guard') return Number(npc.fetchAtkRadius?.()) || 0;
     return AggroRange.of(Number(npc?.fetchSelfId?.() || 0));
 }
 
@@ -65,11 +70,18 @@ function canEngage(npc, actor, now = Date.now()) {
 // floor), so the many NPCs a radius query returns out of their own reach cost
 // no state or effect reads; the actor's SilentMove is read once per sweep.
 function engages(npc, actor, now, silent) {
-    const range = aggroRadius(npc);
-    if (distanceSquared(npc, actor) > range * range) return false;
-    if (Math.abs(npc.fetchLocZ() - actor.fetchLocZ()) > MAX_AGGRO_Z_DIFFERENCE) return false;
+    const siegeGuard = npc.siegeType === 'guard';
+    const horizontal = distanceSquared(npc, actor);
+    const dz = npc.fetchLocZ() - actor.fetchLocZ();
+    let range = aggroRadius(npc);
+    if (siegeGuard) {
+        // Lisvus L2SiegeGuardAI searches by physical attack range in 3D.
+        range = AttackRange.effectiveRange(npc, actor, range);
+        if (horizontal + dz * dz > range * range) return false;
+    } else if (horizontal > range * range || Math.abs(dz) > MAX_AGGRO_Z_DIFFERENCE) return false;
     if (!isEligible(npc, now)) return false;
-    if (silent && npc.fetchIsRaidBoss?.() !== true) return false;
+    if (siegeGuard && !(siegeRuntime ||= require('../Siege/Runtime')).canGuardAttack(npc, actor)) return false;
+    if (silent && npc.fetchIsRaidBoss?.() !== true && (!siegeGuard || horizontal > 250 * 250)) return false;
 
     return GeodataEngine.hasLineOfSight(
         npc.fetchLocX(), npc.fetchLocY(), npc.fetchLocZ(),
@@ -77,13 +89,12 @@ function engages(npc, actor, now, silent) {
     );
 }
 
-// The query reaches the farthest-seeing NPC (MAX_RANGE); the grid scan costs
-// the same at any radius (3x3 cells), and each NPC is then judged at its own
-// range before anything else is read.
+// Cover the farthest bow guard as well as regular mobs. Each NPC is then
+// judged at its own range.
 function engageNearby(session, actor, { world = invoke('GameServer/World/World'), now = Date.now(), npcs = null } = {}) {
     if (!isAlive(actor)) return [];
 
-    const nearby = npcs || world.fetchNpcsInRadius(actor.fetchLocX(), actor.fetchLocY(), AggroRange.MAX_RANGE);
+    const nearby = npcs || world.fetchNpcsInRadius(actor.fetchLocX(), actor.fetchLocY(), SCAN_RADIUS);
     const silent = isSilentMoving(actor, now);
     // All tests before any NPC enters combat: an engagement may change another's state.
     const engaging = nearby.filter((npc) => engages(npc, actor, now, silent));

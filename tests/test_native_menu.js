@@ -17,9 +17,9 @@ bypass('run 1 9');assert(!packets.length, 'no execution before opening');
 speak(' .MeNu ');assert(body().includes('<title>Server Menu</title>'));
 for (const entry of Menu.COMMANDS) assert(body().includes(entry.command) && body().includes(entry.label));
 assert(!body().includes('.admin') && !body().includes('.trade<') && !body().includes('.bpath'));
-assert.strictEqual(Menu.COMMANDS.length, 11);
+assert.strictEqual(Menu.COMMANDS.length, 12);
 bypass('open 1');assert(body().startsWith(Menu.PREFIX));
-assert.strictEqual(body().split('\n').length, 13);
+assert.strictEqual(body().split('\n').length, 14);
 assert(body().includes('\t.bp\t') && body().includes('\t.bf\t'), 'legacy native shortcuts remain available');
 const epoch = session.nativeMenuEpoch;
 bypass(`close ${epoch}`);const before = packets.length;bypass('open 1');assert.strictEqual(packets.length, before);
@@ -31,7 +31,7 @@ try {
     Speak.consume = (s, data) => { assert.strictEqual(s, session);calls.push(data); };
     for (const entry of Menu.COMMANDS) {
         speak('.menu'); const generation = session.nativeMenuEpoch;
-        for (const bad of [`run ${generation} 0`, `run ${generation} 12`, `run ${generation} .admin`,
+        for (const bad of [`run ${generation} 0`, `run ${generation} 13`, `run ${generation} .admin`,
             `run ${generation} ${entry.id} extra`, `run ${generation - 1} ${entry.id}`, `run 0${generation} ${entry.id}`]) {
             const count = calls.length; bypass(bad); assert.strictEqual(calls.length, count);
         }
@@ -58,7 +58,7 @@ try {
 const Hub = invoke('GameServer/World/Generics/NpcBypasses/NativePartyHub');
 Hub(session, ['native-party-hub', 'open', '2', 'party']);
 speak('.menu');bypass('open 1');
-assert.strictEqual(body().split('\n').length, 11);
+assert.strictEqual(body().split('\n').length, 12);
 assert(!body().includes('\t.bp\t') && !body().includes('\t.bf\t'), 'negotiated hub uses a single Party entry');
 fixtures.push(body());
 bypass(`run ${session.nativeMenuEpoch} 2`);

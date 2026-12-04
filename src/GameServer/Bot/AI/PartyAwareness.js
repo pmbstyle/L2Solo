@@ -16,7 +16,7 @@ const THREAT_PROJECTION_MAX_AGE_MS = 150;
 // discovery must cover that full envelope: a ranged/social add at 1401-1499
 // can still be hitting the puller and therefore must wake the camp.
 const NPC_THREAT_RADIUS = 1500;
-const QUEST_COURIER_PARTY_RADIUS = 2500;
+const PARTY_DEFENSE_RADIUS = 2500;
 const threatProjections = new WeakMap();
 
 // World loads bot controls as part of its own initialization. Resolving it at
@@ -31,6 +31,7 @@ function isOnlineActor(actor) {
 }
 
 function isPartySession(session, leaderSession) {
+    if (leaderSession?.botSiegeParty) return session?.botSiegeParty === leaderSession.botSiegeParty;
     if (leaderSession?.hotBackgroundPartyId) {
         return invoke('GameServer/Bot/AI/HotBackgroundParty').partyRoster(leaderSession).includes(session);
     }
@@ -48,6 +49,12 @@ function isPartySession(session, leaderSession) {
 // first. Default keeps online, living members; includeDead keeps all of them.
 function partySessions(leaderSession, { includeDead = false } = {}) {
     if (!leaderSession) return [];
+    const siegeParty = leaderSession.botSiegeParty;
+    if (siegeParty) {
+        const members = siegeParty.map(id => world().registeredActorById(id)?.session)
+            .filter(session => session?.botSiegeParty === siegeParty);
+        return includeDead ? members : members.filter(session => isOnlineActor(session.actor));
+    }
     const group = leaderSession.clanCommandParty;
     if (group?.active) {
         const roster = invoke('GameServer/Bot/AI/ClanCommandParty').roster(group);
@@ -95,9 +102,19 @@ function isCombatAlly(leaderSession, target, targetSession = target?.session) {
     return !!owner && Commands.commanderFor(owner) === Commands.commanderFor(otherOwner);
 }
 
+function withinPartyDefenseRange(leaderSession, actor, observer) {
+    const center = observer?.actor || invoke('GameServer/Bot/AI/ClanCommandParty').commanderFor(leaderSession)?.actor;
+    return !!center && !!actor && (actor === center || distance2d(actorLoc(actor), actorLoc(center)) <= PARTY_DEFENSE_RADIUS
+        && (!observer || withinCombatHeight(center, actor)));
+}
+
+function defenseMembers(leaderSession, observer) {
+    const roster = observer ? partySessions(observer.clanCommandParty?.active ? observer : leaderSession) : combatSessions(leaderSession);
+    return roster.filter(member => withinPartyDefenseRange(leaderSession, member.actor, observer));
+}
+
 function isDistantQuestCourier(session, leaderSession) {
-    return session !== leaderSession && !!session?.actor && !!session.clanAllianceQuest && !!leaderSession?.actor
-        && distance2d(actorLoc(session.actor), actorLoc(leaderSession.actor)) > QUEST_COURIER_PARTY_RADIUS;
+    return !!session?.clanAllianceQuest && !withinPartyDefenseRange(leaderSession, session.actor);
 }
 
 function partyActorIds(leaderSession) {
@@ -243,10 +260,10 @@ function underDirectNpcAttack(session, npcRadius = 2500) {
         .some(npc => directlyAttacking(npc, actor));
 }
 
-function recentIncomingNpcThreat(leaderSession, memberSessions, npcRadius) {
+function recentIncomingNpcThreat(leaderSession, memberSessions, npcRadius, observer) {
     for (const memberSession of memberSessions) {
         const npc = recentIncomingNpc(memberSession, npcRadius);
-        if (!npc) continue;
+        if (!npc || !withinPartyDefenseRange(leaderSession, npc, observer)) continue;
         if (isControlledRaidMinion(leaderSession, npc)) continue;
 
         return {
@@ -294,10 +311,7 @@ function isControlledRaidMinion(leaderSession, npc) {
 
 function findThreatTargetingParty(leaderSession, options = {}) {
     leaderSession = invoke('GameServer/Bot/AI/ClanCommandParty').commanderFor(leaderSession);
-    // Couriers defend themselves through npcThreateningActor. Their remote
-    // quest fights must not send returned companions out of the camp and
-    // into a repeated assist / catch-up teleport cycle.
-    const memberSessions = combatSessions(leaderSession).filter(session => !isDistantQuestCourier(session, leaderSession));
+    const memberSessions = defenseMembers(leaderSession, options.observer);
     const members = memberSessions.map((session) => session.actor);
     if (members.length === 0) return null;
 
@@ -305,7 +319,8 @@ function findThreatTargetingParty(leaderSession, options = {}) {
     const npcRadius = options.npcRadius || NPC_THREAT_RADIUS;
     const playerRadius = options.playerRadius || 1800;
 
-    const nearbyNpcs = npcsTargetingMembers(members, npcRadius, memberIds);
+    const nearbyNpcs = npcsTargetingMembers(members, npcRadius, memberIds)
+        .filter(npc => withinPartyDefenseRange(leaderSession, npc, options.observer));
     BotRaidSafety.syncPlayerPartyRaid(leaderSession);
     const raidThreat = nearbyNpcs
         .filter((npc) => (
@@ -324,7 +339,7 @@ function findThreatTargetingParty(leaderSession, options = {}) {
         };
     }
 
-    const recentThreat = recentIncomingNpcThreat(leaderSession, memberSessions, npcRadius);
+    const recentThreat = recentIncomingNpcThreat(leaderSession, memberSessions, npcRadius, options.observer);
     if (recentThreat) return recentThreat;
 
     const npcThreat = nearbyNpcs
@@ -472,6 +487,7 @@ module.exports = {
     isCombatAlly,
     combatSessions, combatActors,
     withinCombatHeight,
+    withinPartyDefenseRange, defenseMembers,
     underDirectNpcAttack,
     npcsAttackingActor,
     isDistantQuestCourier,

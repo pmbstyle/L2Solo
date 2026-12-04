@@ -14,20 +14,27 @@ function isBotSession(session) {
 }
 
 function updateEnvironment(session, actor, { immediateNpcInfo = false, forceRefresh = false } = {}) {
+    const siege = require('../../Siege/Runtime');
+    siege.syncRelation(session, actor);
     const actorArea = new SpeckMath.Circle(actor.fetchLocX(), actor.fetchLocY(), CLIENT_VISIBILITY_RADIUS);
     const npcs = World.fetchNpcsInRadius(actor.fetchLocX(), actor.fetchLocY(), CLIENT_VISIBILITY_RADIUS).filter((ob) => ob.state.fetchDead() === false) ?? [];
 
     if (forceRefresh || new SpeckMath.Point(actor.previousXY?.locX ?? 0, actor.previousXY?.locY ?? 0).distance(new SpeckMath.Point(actor.fetchLocX(), actor.fetchLocY())) >= 1000) {
         require('../../ClanHall/Doors').sync(session, actor, true);
         require('../../World/GardenOfEvaDoors').sync(session, actor, true);
+        siege.syncDoors(session, actor, true);
+        const thrones = require('../../Siege/Thrones');
+        thrones.sync(session, actor, true);
         invoke('GameServer/AfkTrade/AfkTradeService').refreshVisibility(session, actor);
         const sourceIsBot = isBotSession(session);
         const teleportSequence = actor.teleportSequence;
         // A bot's session discards packets (BotSession.dataSendToMe): no NpcInfo or timer for it.
         if (!sourceIsBot) npcs.forEach((npc) => {
+            if (npc.siegeType === 'door') return;
             const sendNpcInfo = () => {
                 if (session.actor !== actor || session.characterLeaving || session.socket?.destroyed
-                    || actor.fetchIsOnline?.() === false || actor.teleportSequence !== teleportSequence) return;
+                    || actor.fetchIsOnline?.() === false || actor.teleportSequence !== teleportSequence
+                    || npc.siegeType && npc.siegeRemoved) return;
                 session.dataSendToMe(ServerResponse.npcInfo(npc));
             };
             if (immediateNpcInfo) {
@@ -56,6 +63,8 @@ function updateEnvironment(session, actor, { immediateNpcInfo = false, forceRefr
                     invoke('GameServer/Bot/BotAI').wakeup(user);
                 }
                 session.dataSendToMe(ServerResponse.charInfo(user.actor));
+                const chair = thrones.chairPacket(user.actor);
+                if (chair) session.dataSendToMe(chair);
                 session.dataSendToMe(ServerResponse.relationChanged(user.actor));
 
                 const visibleStoreType = user.actor.fetchPrivateStoreType && user.actor.fetchPrivateStoreType();

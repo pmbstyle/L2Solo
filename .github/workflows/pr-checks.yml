@@ -35,3 +35,22 @@ jobs:
         env:
           L2NODE_TEST_TIMEOUT_MS: 180000
         run: npm test -- --keep-going --shard=${{ matrix.shard }}/12
+
+  castle-siege-geodata:
+    name: Castle siege geodata tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - uses: actions/cache@v4
+        with:
+          path: data/Geodata
+          key: geodata-${{ hashFiles('scripts/geodata-release.json') }}
+      - run: npm run geodata
+      - name: Run castle siege and pathfinding tests
+        run: npm test -- --only=castle_siege,companion_pathfinding_worker

@@ -29,6 +29,7 @@ const CLIENT_PACKET_NAMES = {
     0x16: 'AddTradeItem',
     0x17: 'TradeDone',
     0x1b: 'SocialAction',
+    0x1d: 'ChangeWaitType',
     0x1e: 'Sell',
     0x1f: 'Purchase',
     0x21: 'HtmlLink',

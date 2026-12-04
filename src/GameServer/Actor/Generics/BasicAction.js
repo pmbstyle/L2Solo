@@ -2,20 +2,20 @@ const ServerResponse = invoke('GameServer/Network/Response');
 const EffectRestrictions = invoke('GameServer/Effects/EffectRestrictions');
 const SummonControl = invoke('GameServer/Npc/SummonControl');
 const ManufactureShop = invoke('GameServer/Crafting/ManufactureShop');
+const posture = require('./Posture');
 
 function sitAndStand(session, actor, data) {
-    if (actor.state.fetchHits() || actor.state.fetchCasts() || actor.state.fetchAnimated() || actor.state.inMotion()) {
+    if (actor.fetchMounted?.()) return session.dataSendToMe(ServerResponse.actionFailed());
+    const seated = data.seated ?? !actor.state.fetchSeated();
+    if (seated === actor.state.fetchSeated()) return session.dataSendToMe(ServerResponse.actionFailed());
+    if (actor.state.fetchHits() || actor.state.fetchCasts() || actor.state.inMotion()) {
         invoke(path.actor).queueRequest(session, actor, 'sit', data);
         return;
     }
 
-    actor.state.setAnimated(true);
-    actor.state.setSeated(!actor.state.fetchSeated());
-    session.dataSendToMeAndOthers(ServerResponse.sitAndStand(actor), actor);
-
-    setTimeout(() => {
-        actor.state.setAnimated(false);
-    }, 2500);
+    if (posture(session, actor, seated) && seated && session.visibleCastleThrones?.size) {
+        require('../../Siege/Thrones').seat(session, actor);
+    }
 }
 
 function walkAndRun(session, actor) {

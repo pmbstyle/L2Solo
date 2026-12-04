@@ -29,6 +29,7 @@ const SoloSelfHeal = invoke('GameServer/Bot/AI/SoloSelfHeal');
 const BotClassPolicy = invoke('GameServer/Bot/AI/BotClassPolicy');
 const { performance } = require('perf_hooks');
 const ActorQueries = require('../World/ActorSpatialQueries');
+const { hasPlayerClient } = require('./Population/PlayerActivitySignal');
 const BotTownTravel = invoke('GameServer/Bot/AI/BotTownTravel');
 const CompanionInventoryCleanup = require('./AI/CompanionInventoryCleanup');
 
@@ -56,8 +57,7 @@ function isRealPlayerSession(session) {
         session &&
         session.actor &&
         session.actor.fetchIsOnline() &&
-        session.accountId &&
-        !String(session.accountId).startsWith('bot_')
+        hasPlayerClient(session)
     );
 }
 
@@ -341,7 +341,7 @@ const BotAI = {
             };
         }
 
-        const leader = session.followPlayerSession?.actor;
+        const leader = invoke('GameServer/Bot/AI/ClanCommandParty').followBody(session)?.actor;
         if (wasCompanion && leader?.fetchIsOnline?.()) {
             return session.botStay && session.stayLocation ? {
                 locX: session.stayLocation.locX,
@@ -441,7 +441,10 @@ const BotAI = {
         const World = invoke('GameServer/World/World');
         const nativeActors = ActorQueries.native(World);
         lodContext = HotActorLodPolicy.evaluate(session, nativeActors ? World : realPlayerSessions(World) || [], tickStartedAt);
-        PopulationService.recordHotTick(session);
+        if (!session.playerAutopilot) PopulationService.recordHotTick(session);
+        if (!session.playerAutopilot && (session.botSiegeParty || session.partyCompanion) && session.lastPathfinding?.routeUsable === false
+            && require('../Siege/BotSiegeMovement').recoverGateFloor(session, bot, tickStartedAt)) return;
+        if (session.botSiegeParty && require('../Siege/BotAssault').tick(session, bot, this, tickStartedAt)) return;
         invoke('GameServer/Bot/Population/BotGlobalChat').offerReply(session, tickStartedAt);
         const botDead = bot.isDead();
         if (botDead) {
@@ -480,12 +483,18 @@ const BotAI = {
         if (!botDead && !defendingPvp
             && BotTradeService.activeTradeSummary(session)) return;
 
+        if (!botDead && !defendingPvp && session.siegeSupply && !bot.state.fetchCombats()) {
+            const { id, expiresAt } = session.siegeSupply;
+            if (expiresAt > tickStartedAt && require('../Siege/Runtime').isBotSupplyOrderCurrent(bot.fetchId(), id)) return;
+            delete session.siegeSupply;
+        }
+
         if (!botDead && !defendingPvp && (session.clanAmbitionActive || bot.fetchClanId?.())
             && invoke('GameServer/Bot/AI/ClanAmbitionQuestAI').tick(session, bot, invoke(path.actor), this)) return;
 
         if (!botDead && !defendingPvp) {
             const BuffServiceChat = invoke('GameServer/Bot/Economy/BuffServiceChat');
-            if (BuffServiceChat.onDuty(session, tickStartedAt)) {
+            if (!session.playerAutopilot && BuffServiceChat.onDuty(session, tickStartedAt)) {
                 BuffServiceChat.maybeAnnounce(session, tickStartedAt);
                 return;
             }
@@ -520,7 +529,7 @@ const BotAI = {
         }
 
         // Its rebuff answered a buffer: it buys once, at a free moment (BuffService).
-        if (!botDead && invoke('GameServer/Bot/Economy/BuffService').buyOnAnswer(session)) return;
+        if (!botDead && !session.playerAutopilot && invoke('GameServer/Bot/Economy/BuffService').buyOnAnswer(session)) return;
 
         const isCompanion = !!session.followPlayerSession && session.partyCompanion === true;
 
@@ -800,7 +809,7 @@ const BotAI = {
         if (!basicAttackOnly && trySpoil(session, bot, npc, Generics)) {
             return true;
         }
-        if (BotRangedCombatPositioning.reposition(session, bot, npc, { role })) {
+        if (!options.holdPosition && BotRangedCombatPositioning.reposition(session, bot, npc, { role })) {
             return true;
         }
         const BOW_ATTACK_RANGE = 700;

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Character autopilot · World Observer</title>
+    <script src="/observer/appearance.js"></script>
+    <link rel="icon" href="/observer/world-observer-logo.png">
+    <link rel="stylesheet" href="/observer/styles.css">
+    <link rel="stylesheet" href="/observer/application.css">
+    <link rel="stylesheet" href="/observer/autopilot.css">
+</head>
+<body class="pilot-page">
+<main class="app-content pilot-workspace">
+    <header class="page-intro">
+        <div><h1>Character autopilot</h1>
+            <p>Set a farming goal for an offline character. Signing in to the game returns control to you.</p></div>
+    </header>
+    <div class="pilot-layout">
+        <section class="pilot-roster" aria-labelledby="rosterTitle">
+            <header><h2 id="rosterTitle">Characters</h2><span id="rosterCount"></span></header>
+            <div id="roster" role="radiogroup" aria-labelledby="rosterTitle"></div>
+            <p id="rosterMessage" role="status">Loading characters…</p>
+        </section>
+        <form id="farm" class="pilot-sheet" hidden>
+            <header class="pilot-identity">
+                <div class="pilot-emblem"><svg aria-hidden="true"><use href="/observer/ui-icons.svg#robot"></use></svg></div>
+                <div class="pilot-character"><span id="status" class="pilot-status"></span>
+                    <h2 id="characterName"></h2><span id="characterLevel"></span></div>
+                <a id="profile" class="pilot-profile">View profile <span aria-hidden="true">↗</span></a>
+            </header>
+            <div id="report" class="pilot-report" hidden>
+                <div><h3 id="activityLabel">Current activity</h3><p id="activity" role="status"></p></div>
+                <div id="goalReport" hidden><h3 id="goalLabel">Current goal</h3>
+                    <p id="goalName"></p><small id="goalProgress"></small>
+                    <progress id="itemProgress" aria-label="Items collected towards goal" hidden></progress></div>
+            </div>
+            <fieldset id="settings">
+                <div class="pilot-config">
+                    <section aria-labelledby="goalHeading">
+                        <h3 id="goalHeading"><svg aria-hidden="true"><use href="/observer/ui-icons.svg#target"></use></svg>Farming goal</h3>
+                        <label>Goal type<select id="kind"><option value="level" id="levelOption">Reach a level</option><option value="item">Collect an item or resource</option><option value="progression" id="progressionOption" hidden disabled>Free progression</option></select></label>
+                        <label id="itemLabel" hidden>Item or resource<input id="item" list="items" placeholder="Search by name or enter item ID" autocomplete="off"><datalist id="items"></datalist></label>
+                        <label id="amountField"><span id="amountLabel">Target level</span><input id="amount" type="number" min="1" step="1" required></label>
+                        <p id="quantityHelp" class="pilot-help" hidden>Autopilot stops when this run collects the requested quantity.</p>
+                        <p id="progressionHelp" class="pilot-help" hidden>Hunt, rest and recover in town after death. Buff services use the character’s Adena.</p>
+                        <fieldset id="permissions" hidden>
+                            <legend>Allow this character to</legend>
+                            <label><input type="checkbox" id="changeEquipment"> Choose and equip upgrades</label>
+                            <label><input type="checkbox" id="marketTrade"> Buy and sell items on the market</label>
+                            <label><input type="checkbox" id="joinClan"> Accept clan invitations</label>
+                        </fieldset>
+                    </section>
+                    <section aria-labelledby="lootHeading">
+                        <h3 id="lootHeading"><svg aria-hidden="true"><use href="/observer/ui-icons.svg#warehouse"></use></svg>Loot handling</h3>
+                        <label>Newly collected loot<select id="lootPolicy">
+                            <option value="bot" id="botLootOption" hidden disabled>Use bot loot rules</option>
+                            <option value="unload">Unload in town</option>
+                            <option value="warehouse">Send to personal warehouse</option>
+                            <option value="keep">Keep in backpack</option>
+                        </select></label>
+                        <p id="unloadHelp" class="pilot-help">When space or weight runs short, store resources, valuables and the target item. Sell cheap loot to an NPC, then resume farming.</p>
+                        <p id="lootHelp" class="pilot-help" hidden></p>
+                    </section>
+                </div>
+            </fieldset>
+            <div id="runLoot" class="pilot-run-loot" hidden><svg aria-hidden="true"><use href="/observer/ui-icons.svg#warehouse"></use></svg>
+                <span>Loot handling</span><strong id="runLootName"></strong></div>
+            <footer class="pilot-actions">
+                <p id="availability" class="pilot-help"></p>
+                <button id="start" type="submit" class="app-button pilot-start"><span aria-hidden="true">▶</span> Start autopilot</button>
+                <button id="stop" type="button" class="app-button pilot-stop" hidden><span aria-hidden="true">■</span> Stop autopilot</button>
+            </footer>
+        </form>
+    </div>
+    <p id="problem" role="alert"></p>
+</main>
+<script src="/observer/spaRouter.js"></script><script src="/observer/worldState.js"></script>
+<script src="/observer/appShell.js"></script><script src="/observer/autopilot.js"></script>
+</body>
+</html>

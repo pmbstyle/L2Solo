@@ -34,9 +34,10 @@ function acquisitionFallbackEvent(state, previousPlan, failure, nextPlan) {
 // stands against it (GearAcquisitionPlanner.clanPlanKeptAgainst) nor does it serve
 // another clan's goal (ClanMembershipPolicy.foreignGoal). A clan write landing after
 // the worker read moves the member's revision: the commit carrying the plan is refused.
+let GearAcquisitionPlannerMod = null, ClanMembershipPolicyMod = null, GearPlanSelectionMod = null, PartyRequestPlannerMod = null, PartyStayMod = null;
 function mayHold(member, plan) {
-    return !require('../AI/GearAcquisitionPlanner').clanPlanKeptAgainst(member, plan)
-        && !require('../../Clan/ClanMembershipPolicy').foreignGoal(member, plan);
+    return !(GearAcquisitionPlannerMod ||= require('../AI/GearAcquisitionPlanner')).clanPlanKeptAgainst(member, plan)
+        && !(ClanMembershipPolicyMod ||= require('../../Clan/ClanMembershipPolicy')).foreignGoal(member, plan);
 }
 
 // The member's plan at its party's re-plan: the selection's, unless the member may
@@ -45,7 +46,7 @@ function mayHold(member, plan) {
 // belongs to the plan not taken.
 function plan(state, options) {
     const current = state.stats?.equipmentPlan;
-    const selection = require('../AI/GearPlanSelection').selectAcquisitionPlan(state, current, options);
+    const selection = (GearPlanSelectionMod ||= require('../AI/GearPlanSelection')).selectAcquisitionPlan(state, current, options);
     return mayHold(state, selection.acquisitionPlan) ? selection : { acquisitionPlan: current };
 }
 
@@ -54,7 +55,7 @@ function plan(state, options) {
 // its open request, its clan's call, its plan); none when no member holds one.
 // acquisitionGoal: that member's active plan.
 function partyObjective(members) {
-    const Request = require('./PartyRequestPlanner'), Stay = require('./PartyStay');
+    const Request = (PartyRequestPlannerMod ||= require('./PartyRequestPlanner')), Stay = (PartyStayMod ||= require('./PartyStay'));
     const owner = members.find(member => Stay.needsParty(member.stats?.equipmentPlan) && Request.memberObjective(member))
         || members.find(member => Request.memberObjective(member));
     return { objective: owner ? Request.memberObjective(owner) : null,

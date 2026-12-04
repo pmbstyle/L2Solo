@@ -14,6 +14,10 @@ module.exports = function gatekeeperTeleport(session, parts) {
     const actor = session?.actor;
     const destination = C4GatekeeperTeleports.destination(session?.activeNpcTalk?.selfId, Number(parts?.[1]));
     if (!actor || !destination) return session?.dataSendToMe?.(ServerResponse.actionFailed());
+    if (require('../../../Siege/Runtime').townTeleportBlocked(actor, destination, session.activeNpcTalk.selfId)) {
+        session.dataSendToMe(ServerResponse.speak(actor, { kind: 0, text: 'This route is closed during a castle siege.' }));
+        return session.dataSendToMe(ServerResponse.actionFailed());
+    }
     if (refuseKarmaTeleport(session, actor)) return;
 
     const adena = actor.backpack?.fetchItemFromSelfId?.(57);

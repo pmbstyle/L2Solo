@@ -535,6 +535,13 @@ function endCompanionErrand(session, bot) {
 module.exports = {
     endCompanionErrand, workshopTarget, stockWorkshopTarget, craftAtWorkshop, arrive,
     tick(session, bot, Generics, BotAI) {
+        // Player property uses the player store transactions, not a population wallet.
+        if (session.playerAutopilot) {
+            if (session.townEscape) return;
+            session.plan = 'hunting';
+            session.pendingTownTrip = null;
+            return;
+        }
         const errandKind = session.companionShopping?.kind;
         if (!InventoryCleanup.canContinue(session, bot, errandKind, session.shoppingTarget)) {
             endCompanionErrand(session, bot);
@@ -1374,7 +1381,7 @@ module.exports = {
 
             let returnTarget = null;
             if (returningToCompanion) {
-                const leader = companionResume.followPlayerSession.actor;
+                const leader = invoke('GameServer/Bot/AI/ClanCommandParty').followBody(session, companionResume.followPlayerSession).actor;
                 returnTarget = {
                     locX: leader.fetchLocX(),
                     locY: leader.fetchLocY(),

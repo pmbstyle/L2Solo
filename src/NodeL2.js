@@ -88,8 +88,10 @@ function exitAfterFinalWrites() {
 // left when the budget runs out are named and skipped.
 async function drainServices(progress) {
     const steps = [
+        ['player autopilots', () => invoke('GameServer/PlayerAutopilot/Runtime').shutdown()],
         ['cold simulation drain', () => invoke('GameServer/Bot/Population/PopulationService').stop()],
         ['Garden of Eva doors', () => invoke('GameServer/World/GardenOfEvaDoors').stop()],
+        ['castle sieges', () => invoke('GameServer/Siege/Runtime').stop()],
         ['pathfinding workers', () => PathfindingWorkerPool.shutdown()],
         ['clan planning worker', () => invoke('GameServer/Clan/ClanPlanningCoordinator').shutdown()],
         ['tracing', () => LangfuseTracing.shutdown()],
@@ -230,6 +232,7 @@ async function startServer() {
         GeodataEngine.init();
         invoke('GameServer/Geodata/NpcInteractionGeometry').init();
         await World.init();
+        invoke('GameServer/Siege/Runtime').start(World);
         await invoke('GameServer/Recommendations/Runtime').start();
         await invoke('GameServer/ClanHall/Runtime').start();
         // The bot life cache before any boot pass writes life rows: its init
@@ -240,6 +243,9 @@ async function startServer() {
         // init logs and leaves no population, as before; it does not stop the
         // server. PopulationService.init (BotManager.init) reuses this init.
         await invoke('GameServer/Bot/Population/BotLifeState').init();
+        await invoke('GameServer/Siege/Runtime').reconcileBotSupplies().catch(error => {
+            utils.infoWarn('BotSiege', 'initial supply release: %s', error.message);
+        });
         const AfkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
         await AfkTrade.init();
         // Every bot's persona before any bot decides (BotPersona.of).

@@ -341,11 +341,11 @@ function buyersOf(board, ids, characterId) {
 // not walk back to try X because he picked up Y; he sells Y, and X only when someone new
 // shouts WTB X. Before the worker's board is ready only the kinds are compared.
 // The kinds are read with the whole kit kept (its potions, its Scroll of
-// Escape; shots are the bot's own), not the kit targets: restocking the kit
-// in town is no new goods to sell.
+// Escape, its shots: a bot's own, or a service crafter's kit, past which they
+// are goods), not the potion target: restocking the kit in town is no new goods to sell.
 function retryKinds(state) {
     const keptAmounts = { ...invoke('GameServer/Bot/AI/HealingPotionStock').keptAmounts(state, { targetAmount: Infinity }),
-        736: Number(state.inventory?.[736]?.amount || 0) };
+        ...invoke('GameServer/Inventory/ShotStock').keptAmounts(state), 736: Number(state.inventory?.[736]?.amount || 0) };
     return [...new Set(saleCandidates(state, { unlimited: true, keptAmounts })
         .map(item => Number(item.selfId)))].sort((a, b) => a - b);
 }
@@ -835,6 +835,7 @@ function keptStock(state) {
 const SALE_WALKS = 4;
 const saleWalks = new WeakMap();
 function saleCandidates(state, options = {}) {
+    if (require('../Population/RaidSupplyPolicy').siege(state, options.now)) return [];
     const limit = options.unlimited
         ? Number.MAX_SAFE_INTEGER
         : Math.max(1, Math.min(20, Number(options.limit) || 8));
@@ -1017,12 +1018,13 @@ function isWarehouseCandidate(item, template = templateFor(item?.selfId)) {
         && basePrice(item, template) > WAREHOUSE_GEAR_MIN_BASE_PRICE;
 }
 
+let CraftWarehousePolicy = null;
 function warehouseCandidates(state) {
     // Personal surplus finances equipment. Craft inputs and accepted native
     // obligations are already protected by reservations, not spare storage.
     if (invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state)) {
         const retained = retainedEquipmentAmounts(state);
-        const Policy = require('./CraftWarehousePolicy');
+        const Policy = (CraftWarehousePolicy ||= require('./CraftWarehousePolicy'));
         const active = Policy.planFor(state);
         if (!active && !Object.keys(retained).length) return [];
         const Warehouse = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');

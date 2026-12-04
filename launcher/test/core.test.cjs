@@ -10,7 +10,7 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const archiver = require('archiver');
 const { readJson, writeJson, managedPath, sha256, acquireLock } = require('../main/files.cjs');
-const { readConfig, settings, saveSettings } = require('../main/config.cjs');
+const { readConfig, settings, saveSettings, previewConfig } = require('../main/config.cjs');
 const { assetUrl, validateManifest, latestRelease, download } = require('../main/releases.cjs');
 const { applyRelease, extractRelease, markerPath, recover } = require('../main/installer.cjs');
 const { Controller } = require('../main/controller.cjs');
@@ -182,6 +182,42 @@ test('every bundled launcher setting has scoped help, with units and comment fal
     await fs.promises.appendFile(path.join(root, 'config/default.ini'), '\n[Extension]\n; Controls the test extension service.\ncustomEnabled = true\n');
     const extended = settings(root).find(group => group.id === 'Extension');
     assert.equal(extended.fields[0].description, 'Controls the test extension service.');
+});
+
+test('castle siege settings display hours and preserve the server INI units and schedule overrides', async () => {
+    const root = await installed();
+    const siegeFields = () => settings(root).find(section => section.id === 'Sieges')?.fields;
+    const change = (key, value) => ({ section: 'Sieges', key, value });
+    assert.equal(siegeFields(), undefined);
+    await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));
+    const values = () => siegeFields().map(field => field.value);
+    assert.throws(() => previewConfig(root, [change('intervalDays', '24')]), /time to register/);
+    await assert.rejects(saveSettings(root, [change('intervalDays', '26')]), /time to register/);
+    assert.equal(previewConfig(root, [change('intervalDays', '24'), change('registrationLeadMinutes', '12')]).Sieges.intervalDays, '1');
+    assert.deepEqual(siegeFields().map(field => field.type), ['boolean', 'boolean', 'text', 'text', 'text']);
+    assert.deepEqual(values(), ['true', 'true', '168', '24', '120']);
+    await put(root, 'config/local.ini', '; Keep this comment\n[Sieges]\nbotSieges = FALSE\nintervalDays = 14\nregistrationLeadMinutes = 90\n' +
+        'firstStartAt = 2027-01-16T20:00:00Z\ngiranFirstStartAt = 2027-01-17T20:00:00Z\n');
+    assert.deepEqual(siegeFields().map(field => field.key), ['enabled', 'botSieges', 'intervalDays', 'registrationLeadMinutes', 'durationMinutes']);
+    assert.deepEqual(values(), ['true', 'false', '336', '1.5', '120']);
+    const edits = [change('intervalDays', '84'), change('registrationLeadMinutes', '0'), change('durationMinutes', '90.5')];
+    const expected = {
+        enabled: 'true', botSieges: 'FALSE', intervalDays: '3.5', registrationLeadMinutes: '0', durationMinutes: '90.5',
+        firstStartAt: '2027-01-16T20:00:00Z', giranFirstStartAt: '2027-01-17T20:00:00Z'
+    };
+    assert.deepEqual({ ...previewConfig(root, edits).Sieges }, expected);
+    await saveSettings(root, edits);
+    assert.deepEqual({ ...readConfig(root).Sieges }, expected);
+    assert.deepEqual(values(), ['true', 'false', '84', '0', '90.5']);
+    const file = path.join(root, 'config/local.ini');
+    const saved = await fs.promises.readFile(file, 'utf8');
+    assert.match(saved, /^; Keep this comment/);
+    for (const invalid of [change('enabled', 'yes'), change('intervalDays', '0'), change('durationMinutes', 'Infinity'),
+        change('registrationLeadMinutes', '-1')]) {
+        await assert.rejects(saveSettings(root, [invalid]));
+    }
+    await assert.rejects(saveSettings(root, [change('giranFirstStartAt', '')]), /Unknown server setting/);
+    assert.equal(await fs.promises.readFile(file, 'utf8'), saved);
 });
 
 test('presentation hides the requested settings, groups related fields and preserves all hidden INI values', async () => {

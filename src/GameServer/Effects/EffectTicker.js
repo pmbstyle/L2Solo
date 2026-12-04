@@ -147,7 +147,8 @@ function applyDot(session, source, target, effect) {
     const timers = ensureTimers(target);
     clear(target, effect.key);
     timers[effect.key] = setInterval(() => {
-        if (target.state?.fetchDead?.()) {
+        if (target.state?.fetchDead?.() || dot.siegeContext && (!casterPresent(session, source) ||
+            !require('../Siege/Runtime').allowsPvpImpact(dot.siegeContext, source, target))) {
             clearRuntime(target, effect.key);
             return;
         }

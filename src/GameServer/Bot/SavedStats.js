@@ -41,18 +41,45 @@ function compact(stats = {}) {
 const MIND_KEYS = Object.freeze(['decisionSeq', 'activityLeaf', 'wishFocus', 'wishSections',
     'dormantWishes', 'craftHold', 'money', 'kitRates', 'dangerPrice', 'wishAdvisory', 'woken', 'waiting', 'situationSeq', 'earning',
     'spotMarks', 'gearMarks', 'cleanupDue', 'rebuff', 'huntSpot', 'offerWake']);
+const MIND_KEY_SET = new Set(MIND_KEYS);
 
 // A whole stats object (or a stats patch) as its two saved halves.
 // Keys no owner keeps any more, dropped as an old row saves again: wishDirty (the build's
 // sections, gone with the build on situations).
 const RETIRED_KEYS = Object.freeze(['wishDirty', 'mammonRetryAt']);
+const DROPPED_KEY_SET = new Set(['marketTrades', 'priceBeliefs', ...RETIRED_KEYS]);
+function compactField(key, value) {
+    if (key === 'equipmentPlan' && value) {
+        const plan = {};
+        for (const k in value) if (k !== 'economyInputKey' && k !== 'inputKey') plan[k] = value[k];
+        return plan;
+    }
+    if (key === 'coldCombat' && value) return SavedSkills.packKit(value);
+    if (key === 'lastWarehouseWithdrawal' && value) return LastOperations.normalize(value);
+    if (key === 'lastNpcLiquidation' && value) return LastOperations.normalize(value, { field: 'sold' });
+    if (key === 'huntEfficiency' && Array.isArray(value)) {
+        const out = new Array(value.length);
+        for (let i = 0; i < value.length; i++) {
+            const row = value[i], rounded = { ...row };
+            if (typeof rounded.exp === 'number') rounded.exp = significant(rounded.exp);
+            if (typeof rounded.kills === 'number') rounded.kills = significant(rounded.kills);
+            if (Number.isFinite(rounded.adena)) rounded.adena = Math.round(rounded.adena);
+            if (Number.isFinite(rounded.loot)) rounded.loot = Math.round(rounded.loot);
+            out[i] = rounded;
+        }
+        return out;
+    }
+    return value;
+}
 function split(stats = {}) {
-    const body = compact(stats), mind = {};
-    for (const key of RETIRED_KEYS) delete body[key];
-    for (const key of MIND_KEYS) {
-        if (!Object.hasOwn(body, key)) continue;
-        mind[key] = body[key];
-        delete body[key];
+    const body = {}, mind = {};
+    if (!stats || typeof stats !== 'object') return { body, mind };
+    for (const key in stats) {
+        if (!Object.hasOwn(stats, key) || DROPPED_KEY_SET.has(key)) continue;
+        const val = stats[key];
+        if (val === undefined) continue;
+        if (MIND_KEY_SET.has(key)) mind[key] = val;
+        else body[key] = compactField(key, val);
     }
     return { body, mind };
 }
@@ -90,4 +117,9 @@ function statsColumns(stats) {
     return { statsJson: JSON.stringify(body), mindJson: JSON.stringify(mind) };
 }
 
-module.exports = { compact, MIND_KEYS, split, parsedObject, body, merge, statsColumns };
+function splitAndSerialize(stats) {
+    const { body, mind } = split(stats || {});
+    return { body, mind, statsJson: JSON.stringify(body), mindJson: JSON.stringify(mind) };
+}
+
+module.exports = { compact, MIND_KEYS, split, parsedObject, body, merge, statsColumns, splitAndSerialize };

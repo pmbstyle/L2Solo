@@ -23,6 +23,7 @@ const modules = {
     'GameServer/World/World': { init: async () => {} }, 'GameServer/DataCache': { init: noop, items: [] },
     'GameServer/Clan/ClanService': { init: async () => {} }, 'AuthenticationServer/Session': Session, 'GameServer/Session': Session,
     'GameServer/Bot/Population/SpotProfiles': { ensure: noop },
+    'GameServer/Siege/Runtime': { ...service, reconcileBotSupplies: async () => {} },
     'GameServer/ProgressionRates': { profile: () => ({}) },
     'WorldObserver/WorldObserverServer': { init: () => process.send({ type: 'fixture:observer' }), stopCrestGeneration: noop }
 };

@@ -2,6 +2,7 @@
 const Profile = invoke('GameServer/Bot/Population/ColdCombatProfile');
 const { combat } = invoke('GameServer/Bot/Population/BackgroundResolver');
 const Rules = invoke('GameServer/Skills/C4SkillRules');
+const HitRules = invoke('GameServer/Combat/HitRules');
 const Aid = require('../../Social/OpponentAidPolicy');
 const Config = require('./PopulationConfig');
 const Aggression = require('../../Social/PvpAggression');
@@ -129,7 +130,7 @@ function resolve({ sides, roles, timestamp, rng, personaFor, step = null, openin
             combat.addCharges(next, 1, Rules.resolve(preparation).maxCharges, timestamp + time);
             next.preparations++;
         } else if (heal) {
-            for (const event of combat.applyAllyHeal(next, allies, heal)) {
+            for (const event of combat.applyAllyHeal(next, allies, heal, null, timestamp + time)) {
                 help.set(`${event.sourceId}:${event.targetId}:${event.type}`, event);
                 const recipient = allies.find(f => f.id === event.sourceId);
                 const victim = opponents.find(f => f.id === Aid.victimId(recipient, next.id, timestamp + time));
@@ -143,39 +144,47 @@ function resolve({ sides, roles, timestamp, rng, personaFor, step = null, openin
             }
             next.attacks++;
             incident(target, next);
-            // A player target: no monster weaknesses. PvP does not count shots yet.
-            let damage = combat.attackDamage(next, selected, target.profile, rng);
+            const at = timestamp + time;
+            let damage = combat.attackDamage(next, selected, target.profile, rng, { at });
             combat.settleCharges(next, skill ? Rules.resolve(skill) : {}, timestamp + time);
             damage = Math.max(0, Math.round(damage));
+            const reflectedHit = skill ? { damage, reflected: 0 }
+                : HitRules.meleeReflection(damage, Profile.hitStatAdd(target, 'reflectDam', at),
+                    target.vitals.maxHp, next.profile.equipment?.weaponKind === 'Weapon.Bow');
             // Every cold PvP attacker is a character: CP first.
-            const shielded = PvpRules.shieldDamage(target.cp, damage, true);
+            const shielded = PvpRules.shieldDamage(target.cp, reflectedHit.damage, true);
             target.cp = shielded.cp;
             const hpBefore = target.vitals.hp;
             target.vitals.hp = Math.max(0, target.vitals.hp - shielded.hp);
             if (target.vitals.hp < hpBefore) { next.lastVictimId = target.id; next.lastVictimAt = timestamp + time; }
-            if (target.vitals.hp <= 0) {
-                const rescued = fighters.find(f => f.id === target.lastVictimId && f.side === next.side && f.id !== next.id);
+            if (reflectedHit.reflected) {
+                const recoil = PvpRules.shieldDamage(next.cp, reflectedHit.reflected, true);
+                next.cp = recoil.cp;
+                next.vitals.hp = Math.max(0, next.vitals.hp - recoil.hp);
+                incident(next, target);
+            }
+            for (const [victim, killer] of [[target, next], [next, target]]) {
+                if (victim.vitals.hp > 0) continue;
+                const rescued = fighters.find(f => f.id === victim.lastVictimId && f.side === killer.side && f.id !== killer.id);
                 const Help = require('../../Social/CombatHelpPolicy');
-                if (rescued && timestamp + time >= target.lastVictimAt && timestamp + time - target.lastVictimAt < Help.THREAT_MS
+                if (rescued && at >= victim.lastVictimAt && at - victim.lastVictimAt < Help.THREAT_MS
                     && Help.injured(rescued.vitals.hp, rescued.vitals.maxHp)) {
-                    help.set(`${rescued.id}:${next.id}:helped_in_combat`, { sourceId: rescued.id, targetId: next.id, type: 'helped_in_combat' });
+                    help.set(`${rescued.id}:${killer.id}:helped_in_combat`, { sourceId: rescued.id, targetId: killer.id, type: 'helped_in_combat' });
                 }
-                incident(target, next, true);
+                incident(victim, killer, true);
                 // { victimId, victimLevel, outcome: PvpRules.KILL_OUTCOMES }
                 // goes to the main thread as durable.pvpKills; the cold commit
                 // applies the outcome (PvpRules.tallyAfterKill). The killer's
                 // karma is the one it came with: a kill ends the fight, except
                 // a war campaign's, whose kills are all war kills.
-                next.kills.push({ victimId: target.id, victimLevel: target.state.level,
-                    outcome: PvpRules.killOutcome({ killerKarma: next.state.stats?.karma, victimKarma: target.state.stats?.karma,
-                        victimFlagged: target.flagged, mutualWar: !!wars?.between(clan(next.state), clan(target.state)).mutual }) });
+                killer.kills.push({ victimId: victim.id, victimLevel: victim.state.level,
+                    outcome: PvpRules.killOutcome({ killerKarma: killer.state.stats?.karma, victimKarma: victim.state.stats?.karma,
+                        victimFlagged: victim.flagged, mutualWar: !!wars?.between(clan(killer.state), clan(victim.state)).mutual }) });
                 // Stepped encounters close on a casualty; campaigns can engage
                 // survivors again without materializing a dead actor at handoff.
-                if (!war || step || !fighters.some(f => f.side === target.side && f.vitals.hp > 0)) {
-                    losingSide = target.side; outcome = 'killed'; time += delay;
-                    break;
-                }
+                if (!war || step || !fighters.some(f => f.side === victim.side && f.vitals.hp > 0)) losingSide ??= victim.side;
             }
+            if (losingSide !== null) { outcome = 'killed'; time += delay; break; }
         }
         next.readyAt = time + delay;
     }

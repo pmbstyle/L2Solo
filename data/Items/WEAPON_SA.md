@@ -69,8 +69,8 @@ also states that SA does not alter weapon enchantment.
   returns only the weapon, never the consumed materials, and retains its fees.
 - The 1005 `isTaxIngredient` Adena amounts are **tax bases**, not fixed fees:
   Lisvus `L2Multisell.prepareEntry` multiplies them by the castle tax rate.
-  This world currently has no castle-tax service, so these amounts yield zero
-  Adena tax. Tax bases remain in the catalog for future tax integration.
+  The smith quotes the territorial castle tax before confirmation. The exchange
+  debits that amount in Adena and credits the castle, including Aden's tribute.
 
 The source has 36 installation entries outside this project's C4 catalog;
 they are explicitly listed as excluded and cannot be produced. Four canonical

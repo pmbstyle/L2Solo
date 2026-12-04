@@ -3,6 +3,9 @@ const CP_CL_GIVE_TITLE = 2;
 const CP_CL_VIEW_WAREHOUSE = 4;
 const CP_CL_MANAGE_CREST = 8;
 const CP_CH_OPEN_DOOR = 16;
+const CP_CS_OPEN_DOOR = 128;
+const CP_CS_OTHER_RIGHTS = 256;
+const CP_CS_DISMISS = 512;
 const CP_CL_CLAN_WAR = 1024;
 const CP_ALL = 2047;
 // Wall-clock milliseconds; independent of game time and progression rates.
@@ -46,6 +49,9 @@ module.exports = {
     CP_CL_VIEW_WAREHOUSE,
     CP_CL_MANAGE_CREST,
     CP_CH_OPEN_DOOR,
+    CP_CS_OPEN_DOOR,
+    CP_CS_OTHER_RIGHTS,
+    CP_CS_DISMISS,
     CP_CL_CLAN_WAR,
     CP_ALL,
     JOIN_COOLDOWN_MS,

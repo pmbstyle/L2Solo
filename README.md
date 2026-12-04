@@ -105,8 +105,20 @@ For example, a tank looking for a **Blue Wolf Breastplate** could buy one from a
 
 For more party and trade commands, see the [in-game command reference](#in-game-commands).
 
+## Castle sieges
+
+Gludio, Dion, Giran, Oren, Aden, Innadril and Goddard each have their own siege schedule. Leaders of clans level 4 and above can register at a castle messenger. Use `.siege [castle]` to direct your registered attacking parties. Eligible bot clans can also launch assaults on NPC-held castles.
+
+Open **Castle Sieges** in World Observer for owners, countdowns, registrations and castle finances. In the desktop launcher, use **Settings → Castle sieges** to configure participation and timing.
+
+## Offline character autopilot
+
+From the desktop launcher's **Home** screen, open **World Observer** and choose **Autopilot**. Select an offline character, then set a target level, choose a drop to collect or select **Free progression**. Choose how to handle new loot before starting. Stop the run in World Observer or sign in to the game to take control again.
+
 ## Latest updates
-- **2026-11-20** Clans lvl 5, Better chat AI, economy, bots SA growing, bug fixes
+
+- **2026-12-04** Castle sieges, offline character autopilot, dual-sword forging and siege settings in the launcher.
+- **2026-11-22** Clan level 5, bot Soul Crystal progression, trade and economy updates, and improved bot dialogue.
 - **2026-11-20** Multi-party support. Ant Queen, Core, and Orfen. Epic jewelry. Bot economy improvements and bug fixes
 - **2026-11-13** Bot AI improvements, clan raid expeditions, party and movement fixes
 - **2026-11-09** Shot production and recipe supply, bot recovery, inventory and cross-floor combat fixes, Windows launcher updates
@@ -131,7 +143,7 @@ For more party and trade commands, see the [in-game command reference](#in-game-
 
 <details>
 <summary>Earlier</summary>
-  
+
 - **2026-09-02** AFK trade, market observer, xN mob fix
 - **2026-08-31** Expand bot world simulation, arena duels, and server knowledge tools
 - **2026-08-28** Skills, bot behavior, gear planning, and seeder fixes and improvements
@@ -154,7 +166,7 @@ For more party and trade commands, see the [in-game command reference](#in-game-
 
 </details>
 
-See the full update log on our [Discord](https://discord.gg/dXsQ8SJA7k) server.
+See the full update log on our Discord server.
 
 <p align="center">
 <img src="https://github.com/user-attachments/assets/ddb9c791-63ef-4c9f-861a-be822340a866" />
@@ -167,12 +179,14 @@ See the full update log on our [Discord](https://discord.gg/dXsQ8SJA7k) server.
 
 👉 **[Download the latest release](https://github.com/pmbstyle/L2Solo/releases/latest)**
 
+In **Assets**, choose the `L2Solo-Launcher` installer ending in the filename suffix for your platform.
+
 <!-- STABLE_DOWNLOADS -->
-| Platform | Download |
-|----------|----------|
-| **Windows** | [L2Solo-Launcher-0.2.4-windows-x64-Setup.exe](https://github.com/pmbstyle/L2Solo/releases/download/server-v0.2.1/L2Solo-Launcher-0.2.4-windows-x64-Setup.exe) |
-| **macOS** | [L2Solo-Launcher-0.2.4-mac-arm64.dmg](https://github.com/pmbstyle/L2Solo/releases/download/server-v0.2.1/L2Solo-Launcher-0.2.4-mac-arm64.dmg) |
-| **Linux** | [L2Solo-Launcher-0.2.4-linux-x86_64.AppImage](https://github.com/pmbstyle/L2Solo/releases/download/server-v0.2.1/L2Solo-Launcher-0.2.4-linux-x86_64.AppImage) |
+| Platform | Installer |
+| --- | --- |
+| **Windows x64** | `windows-x64-Setup.exe` |
+| **macOS** | `mac-arm64.dmg` for Apple Silicon or `mac-x64.dmg` for Intel |
+| **Linux x64** | `linux-x86_64.AppImage` or `linux-amd64.deb` |
 <!-- STABLE_DOWNLOADS_END -->
 
 On Windows, if you see the standard warning that the app publisher is unknown, click 'More info' and 'Run anyway'.
@@ -180,18 +194,18 @@ On Windows, if you see the standard warning that the app publisher is unknown, c
 On Mac, after installing, run `xattr -dr com.apple.quarantine "/Applications/L2Solo Launcher.app"`
 
 
-### From source (remote server setup)
+### Run from source
+
+The stable release uses Node.js 22.23.0.
 
 ```bash
 git clone https://github.com/pmbstyle/L2Solo.git
 cd L2Solo
-npm install
+npm ci
 npm start
 ```
 
-This command starts the L2Solo Launcher. You can access it on the web at `<server-ip>:8090` 
-
-Press `Start` in the launcher to run the server. 
+Open the browser launcher at `http://127.0.0.1:8090` and click **Start**. For desktop launcher development, see the [launcher setup](launcher/README.md#development).
 
 Before opening the game server, L2Solo verifies `data/Geodata`, downloads and unpacks it if needed.
 
@@ -294,6 +308,7 @@ Already assembled members are skipped. Unavailable characters are reported in ch
 | --- | --- |
 | `.menu` | Open the main in-game menu. |
 | `.admin` | Open the admin menu. |
+| `.siege [castle]` | Open **Siege tactics** for the named castle or your clan's current siege target. |
 | `.go` | Start arena PvP. |
 
 ## Credits

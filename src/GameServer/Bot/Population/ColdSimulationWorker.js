@@ -35,6 +35,8 @@ const stubs = new Map([
             && effect?.toggle !== true
             && !['hp_recover', 'life_force_orc'].includes(effect?.stackFamily),
         list: () => [],
+        // The stack rule is pure: cold buff landings call the real one.
+        displacedBy: (effects, next) => originalInvoke('GameServer/Effects/EffectStore').displacedBy(effects, next),
         // A cold actor carries no live effects: nothing impairs it (PetHealRule.choose).
         impairments: () => ({ disabled: false, afraid: false, confused: false, rooted: false, silenced: false,
             physicalMuted: false, magicMuted: false })
@@ -131,7 +133,7 @@ const EquipmentIncomeRoute = invoke('GameServer/Bot/Economy/EquipmentIncomeRoute
 const LevelingRoutes = invoke('GameServer/Bot/AI/LevelingRoutes');
 const { SpotContestOutbox } = require('./SpotContestOutbox');
 const FailureLog = require('../../../FailureLog');
-const { ColdSimulationKernel, PLAYER_FLUSH_TARGET_MS } = require('./ColdSimulationKernel');
+const { ColdSimulationKernel, PLAYER_FLUSH_TARGET_MS, sameMeetingState } = require('./ColdSimulationKernel');
 const PartyGoalCalculation = require('./PartyGoalCalculation');
 const { beginHuntingTrip } = require('./HuntingTravel');
 const PveEncounter = require('./ColdPveEncounter');
@@ -152,6 +154,7 @@ const CraftEligibility = require('../Economy/CraftEligibility');
 const CraftShopService = require('../Economy/CraftShopService');
 const RecipeBookCodec = require('../Economy/RecipeBookCodec');
 const EconomyCommit = require('../Economy/EconomyCommit');
+const SaleRefusals = require('../Economy/MeetingSaleRefusals');
 const VisitNeed = require('../../ClanHall/VisitNeed');
 const Rebuff = require('../AI/Rebuff');
 const BotBuffs = invoke('GameServer/Bot/AI/BotBuffs');
@@ -188,7 +191,7 @@ invoke('GameServer/Bot/AI/SpotValueTable').useSpots(() => planningSpots);
 // The sale retry reads the buyers of a bot's unsold goods on this thread's board.
 invoke('GameServer/Bot/Economy/ItemDisposition').useBoard(() => boardReady());
 // The bots' claimed board lines: main's 'board_claims' table (BoardClaims).
-require('../Economy/BoardClaims').useRows(() => tables.rows('board_claims'));
+require('../Economy/BoardClaims').useRows(() => tables.rows('board_claims'), () => tables.version('board_claims'));
 invoke('GameServer/Bot/Economy/StaticMerchantPricing').useBoard(() => boardReady());
 invoke('GameServer/Bot/Population/RaidSupplyPolicy').useMarket(() => ({ board: boardReady(),
     npcOffersFor: id => [...OccupationSources.npcOffersFor(id),
@@ -269,10 +272,17 @@ function changeWorkshop(key, row) {
             scoped.xor = (scoped.xor ^ hash) >>> 0; scoped.sum = (scoped.sum + step * hash) >>> 0; scoped.count += step; };
         if (previous) updateScope(scalar(previous), -1); if (row) updateScope(row, 1);
         if (scoped.count) workshopScopeDigests.set(scope, scoped); else workshopScopeDigests.delete(scope);
+        workshopRevisions.set(productId, (workshopRevisions.get(productId) || 0) + 1);
+        itemTokenCache.delete(productId);
+        meetingTokenCache.delete(scope);
         occupationPlanner.groupChanged(scope);
-        workshopRevisions.set(productId, (workshopRevisions.get(productId) || 0) + 1); occupationPlanner.sourceChanged(productId); }
+        occupationPlanner.sourceChanged(productId); }
 }
 const EDGE_STEPS = 64;
+const MICRO_STEPS = 16;
+const MICRO_YIELDS = new Set(['ingredient', 'owned', 'without', 'success', 'utility', 'stock']);
+const itemTokenCache = new Map();
+const meetingTokenCache = new Map();
 const WORK_STAGES = Object.freeze(['stock', 'recipe', 'ingredient', 'owned', 'quote', 'trip', 'exit', 'without', 'success', 'utility', 'candidate', 'funding', 'edge']);
 // A planner job's inputs (ColdOccupationPlanner): a short key of the inputs
 // beside the state (inputKey) and, compared only when that one matches, the
@@ -336,9 +346,24 @@ const occupationPlanner = new ColdOccupationPlanner({
         reason: 'occupation_publication_failed', characterId, mode: input.mode,
         stack: String(error?.stack || error).slice(0, 4096)
     }),
-    sourceToken: (id, mode) => mode === 'meeting'
-        ? `${boardIndex.groupFingerprint(MarketCounters.counterOf(id))}|${MarketCounters.meetingRevisionOf(MarketCounters.counterOf(id))}|${digestToken(workshopScopeDigests.get(MarketCounters.counterOf(id)))}`
-        : `${boardIndex.itemRevision(id)}:${tables.rows('market').get(`i:${id}`)?.[1] || 0}:${tables.rows('market').get(`h:${id}`)?.[1] || 0}:${MarketCounters.revisionOf(MarketCounters.counterOf(id))}:${workshopRevisions.get(id) || 0}`,
+    sourceToken: (id, mode) => {
+        if (mode === 'meeting') {
+            const scope = MarketCounters.counterOf(id);
+            let token = meetingTokenCache.get(scope);
+            if (token === undefined) {
+                token = `${boardIndex.groupFingerprint(scope)}|${MarketCounters.meetingRevisionOf(scope)}|${digestToken(workshopScopeDigests.get(scope))}`;
+                meetingTokenCache.set(scope, token);
+            }
+            return token;
+        }
+        let token = itemTokenCache.get(id);
+        if (token === undefined) {
+            const marketRows = tables.rows('market');
+            token = `${boardIndex.itemRevision(id)}:${marketRows.get(`i:${id}`)?.[1] || 0}:${marketRows.get(`h:${id}`)?.[1] || 0}:${MarketCounters.revisionOf(MarketCounters.counterOf(id))}:${workshopRevisions.get(id) || 0}`;
+            itemTokenCache.set(id, token);
+        }
+        return token;
+    },
     sourceScope: id => MarketCounters.counterOf(id),
     sourceScopeToken: scope => OccupationSources.recipeIndex(boardIndex).revision(scope),
     // The kernel's state the job was asked on, or a later one it reads the
@@ -482,7 +507,8 @@ const occupationPlanner = new ColdOccupationPlanner({
                     const item = input.state.inventory?.[line.selfId];
                     const free = invoke('GameServer/Bot/Economy/WealthCraftDecision').freeAmount(input.state, item || {});
                     if (free < sold.get(line.selfId)) throw Error('trade_meeting_protected_stock');
-                    const quote = input.board?.records.get(line.adId)?.find(row => row.selfId === line.selfId);
+                    const quotes = input.board?.records.get(line.adId) || [];
+                    const quote = quotes.find(row => row.selfId === line.selfId);
                     if (Number(quote?.ownerId) !== ownId) {
                         if (!sellerDecision) {
                             const listing = invoke('GameServer/Bot/Economy/MarketListingPolicy');
@@ -495,7 +521,19 @@ const occupationPlanner = new ColdOccupationPlanner({
                         }
                         const answer = sellerDecision.answers.find(row => row.item.selfId === line.selfId
                             && Number(row.line.recordId) === line.adId && row.count >= line.count);
-                        if (!answer) throw Error('trade_meeting_sale_changed');
+                        if (!answer) {
+                            const matching = quotes.filter(row => row.selfId === line.selfId && row.revision === line.adRevision
+                                && Number(row.enchant || 0) === Number(line.enchant || 0) && row.price === line.price);
+                            const error = Error('trade_meeting_sale_changed');
+                            if (matching.length === 1 && matching[0].custodyPolicy === 1 && matching[0].storeType === 3) {
+                                error.saleFingerprint = input.board.itemFingerprint(line.selfId);
+                                if (SaleRefusals.remember(input.board, matching[0], sold.get(line.selfId), ownId, error.saleFingerprint)) {
+                                    occupationPlanner.cancel(ownId, 'action');
+                                    occupationPlanner.cancel(ownId, 'showcase');
+                                }
+                            }
+                            throw error;
+                        }
                     }
                 }
                 yield 'funding';
@@ -682,7 +720,11 @@ const occupationPlanner = new ColdOccupationPlanner({
     // unit. Other yields still end the unit, so the 4 ms slice check is unchanged.
     step: work => {
         let next = work.iterator.next(); work.units++;
-        for (let edges = 1; next.value === 'edge' && edges < EDGE_STEPS; edges++) { next = work.iterator.next(); work.units++; }
+        if (next.value === 'edge') {
+            for (let edges = 1; next.value === 'edge' && edges < EDGE_STEPS; edges++) { next = work.iterator.next(); work.units++; }
+        } else if (MICRO_YIELDS.has(next.value)) {
+            for (let micro = 1; !next.done && MICRO_YIELDS.has(next.value) && micro < MICRO_STEPS; micro++) { next = work.iterator.next(); work.units++; }
+        }
         work.stage = typeof next.value === 'number' ? next.value
             : WORK_STAGES.indexOf(next.value) + 1;
         if (next.done) { work.done = true; work.value = next.value; work.iterator = null; }
@@ -942,9 +984,12 @@ function changedItems(previous, next) {
     for (const row of previous || []) ids.add(Number(row.selfId));
     for (const row of next || []) ids.add(Number(row.selfId));
     for (const id of ids) {
+        const scope = MarketCounters.counterOf(id);
+        itemTokenCache.delete(id);
+        meetingTokenCache.delete(scope);
         const admission = OccupationSources.recipeIndex(boardIndex);
-        for (const scope of admission.update(id)) occupationPlanner.scopeChanged(scope);
-        occupationPlanner.sourceChanged(id); occupationPlanner.groupChanged(MarketCounters.counterOf(id));
+        for (const s of admission.update(id)) occupationPlanner.scopeChanged(s);
+        occupationPlanner.sourceChanged(id); occupationPlanner.groupChanged(scope);
     }
 }
 // A bot's buy-order escrow: the sum of its board records' escrow (row[9]),
@@ -975,7 +1020,11 @@ function nearEvents(id, previous, entry, applied) {
     const row = entry.state, stats = row.stats ||= {}, posted = stats.rebuff;
     // The worker owns the near mind: a post's mind keys are discarded and the
     // record's stand, so a late post cannot roll back a raise.
-    for (const key of SavedStats.MIND_KEYS) stats[key] = previous.stats?.[key];
+    const mind = previous.stats || {};
+    for (const key of SavedStats.MIND_KEYS) {
+        if (Object.hasOwn(mind, key)) stats[key] = mind[key];
+        else delete stats[key];
+    }
     // But for the one fact a body's executor writes there: it carried out its held
     // rebuff answer (HotTownRebuff.takeAnswer, done on main): the same answer is held
     // done here, or the bot would carry it out again once far.
@@ -1020,7 +1069,7 @@ function nearArrival(id, previous, row) {
     if (verdict.event) Situations.note('spot:contest:pvp_hot_skipped');
 }
 tables.watch('board', {
-    reset: () => { escrowByRecord.clear(); escrowByOwner.clear(); publicWorkshopIndex.clear(); publicWorkshopKeys.clear(); workshopRevisions.clear(); workshopDigests.clear(); workshopScopeDigests.clear(); boardReplacing = true; boardFollower.reset(); OccupationSources.recipeIndex(boardIndex).reset(); invoke('GameServer/Bot/Economy/MeetingPriceRefusals').clear(); },
+    reset: () => { itemTokenCache.clear(); meetingTokenCache.clear(); escrowByRecord.clear(); escrowByOwner.clear(); publicWorkshopIndex.clear(); publicWorkshopKeys.clear(); workshopRevisions.clear(); workshopDigests.clear(); workshopScopeDigests.clear(); boardReplacing = true; boardFollower.reset(); OccupationSources.recipeIndex(boardIndex).reset(); invoke('GameServer/Bot/Economy/MeetingPriceRefusals').clear(); },
     put: (key, row) => {
         if (String(key).startsWith('w:')) { changeWorkshop(key, typeof row[0] === 'string' ? row.slice(1) : row); return; }
         const previous = boardIndex.records.get(Number(key)) || [];
@@ -1067,28 +1116,32 @@ tables.watch('clan_wars', {
 MarketCounters.useTable(() => tables.rows('market'));
 MarketCounters.useSpots(() => planningSpots);
 tables.watch('market', {
-    reset: () => { marketReplacing = true; MarketCounters.movesChanged(); },
+    reset: () => { itemTokenCache.clear(); meetingTokenCache.clear(); marketReplacing = true; MarketCounters.movesChanged(); },
     put: key => {
-        if (String(key).startsWith('c:')) MarketCounters.movesChanged();
-        if (String(key).startsWith('h:')) {
-            const id = Number(String(key).slice(2));
+        const k = String(key);
+        if (k.startsWith('c:')) { itemTokenCache.clear(); meetingTokenCache.clear(); MarketCounters.movesChanged(); }
+        if (k.startsWith('h:')) {
+            const id = Number(k.slice(2));
+            itemTokenCache.delete(id);
             for (const scope of OccupationSources.recipeIndex(boardIndex).update(id)) occupationPlanner.scopeChanged(scope);
             occupationPlanner.sourceChanged(id);
         }
-        if (String(key).startsWith('i:')) occupationPlanner.sourceChanged(Number(String(key).slice(2)));
-        else if (String(key).startsWith('f:')) occupationPlanner.groupChanged(String(key).slice(2));
-        else if (String(key).startsWith('c:')) occupationPlanner.scopeChanged(String(key).slice(2));
+        if (k.startsWith('i:')) { const id = Number(k.slice(2)); itemTokenCache.delete(id); occupationPlanner.sourceChanged(id); }
+        else if (k.startsWith('f:')) { const scope = k.slice(2); meetingTokenCache.delete(scope); occupationPlanner.groupChanged(scope); }
+        else if (k.startsWith('c:')) occupationPlanner.scopeChanged(k.slice(2));
     },
     remove: key => {
-        if (String(key).startsWith('c:')) MarketCounters.movesChanged();
-        if (String(key).startsWith('h:')) {
-            const id = Number(String(key).slice(2));
+        const k = String(key);
+        if (k.startsWith('c:')) { itemTokenCache.clear(); meetingTokenCache.clear(); MarketCounters.movesChanged(); }
+        if (k.startsWith('h:')) {
+            const id = Number(k.slice(2));
+            itemTokenCache.delete(id);
             for (const scope of OccupationSources.recipeIndex(boardIndex).update(id)) occupationPlanner.scopeChanged(scope);
             occupationPlanner.sourceChanged(id);
         }
-        if (String(key).startsWith('i:')) occupationPlanner.sourceChanged(Number(String(key).slice(2)));
-        else if (String(key).startsWith('f:')) occupationPlanner.groupChanged(String(key).slice(2));
-        else if (String(key).startsWith('c:')) occupationPlanner.scopeChanged(String(key).slice(2));
+        if (k.startsWith('i:')) { const id = Number(k.slice(2)); itemTokenCache.delete(id); occupationPlanner.sourceChanged(id); }
+        else if (k.startsWith('f:')) { const scope = k.slice(2); meetingTokenCache.delete(scope); occupationPlanner.groupChanged(scope); }
+        else if (k.startsWith('c:')) occupationPlanner.scopeChanged(k.slice(2));
     }
 });
 // The player's meeting waits ('meetings'): the bots a player waits for. A
@@ -1870,7 +1923,7 @@ function startKernel(config = {}) {
                 // Merged before the event check, whose dirty bits follow it.
                 ? { ...base, statsPacket: lifecyclePlan.statsPacket, statsPacketBeforeResolve: true }
                 : { ...base,
-                    economyDepsFor: async projected => ({ spots: planningSpots, routeRows: await occupationFor(projected, timestamp, { caller: 'member' }, 'wish'),
+                    economyDepsFor: async () => ({ spots: planningSpots,
                         board: boardReady(), buyOrderEscrow: escrowFor(state.characterId), caller: 'member' }),
                     economyFor: async (projected, deps) => {
                         // The workshop decision first when woken (the far step's order). The build
@@ -1891,7 +1944,10 @@ function startKernel(config = {}) {
                         refreshed = !woken ? ColdEconomyDecision.refreshAdvisory(planned, owner?.wishAdvisory, deps,
                             { afterResult: true, carried: kernel.cardInFlight(planned.characterId, owner?.wishAdvisory) }) : null;
                         if (refreshed && economyDiagnostics.active()) economyDiagnostics.count('advisory', 'reuse', 'result');
-                        return { economy: refreshed ? refreshed.economy : EconomyContext.forState(planned, { ...deps, decide: true }),
+                        if (refreshed) return { economy: refreshed.economy,
+                            stats: workshop || rebuff ? { ...workshop, ...rebuff } : workshop };
+                        const routeRows = await occupationFor(projected, timestamp, { caller: 'member' }, 'wish');
+                        return { economy: EconomyContext.forState(planned, { ...deps, routeRows, decide: true }),
                             stats: workshop || rebuff ? { ...workshop, ...rebuff } : workshop };
                     },
                     onEconomy: (built, seen) => {
@@ -2247,6 +2303,11 @@ function startKernel(config = {}) {
             // the state object), a finished one keyed on the step clock.
             const routeKey = EconomicTrip.key(entry.state);
             for (const held of occupationPlanner.entriesOf(id)) {
+                if (held.mode === 'meeting' && sameMeetingState(held.input.sourceState, entry.state)) {
+                    // Rebase ownership without replacing the prepared inputs, which include the meeting's incoming stock.
+                    occupationPlanner.rebase(held, { ...held.input, sourceState: entry.state });
+                    continue;
+                }
                 const keep = held.mode === 'wish' ? routeKey === held.fingerprint
                     : !IDENTITY_MODES.has(held.mode) && !(held.done && CLOCK_MODES.has(held.mode));
                 const incoming = !keep ? null : held.mode === 'wish'
@@ -2288,6 +2349,7 @@ function startKernel(config = {}) {
                     const error = Error(result?.reason || 'trade_meeting_preparation_pending');
                     if (result?.priceEvidence) error.priceEvidence = result.priceEvidence;
                     if (result?.priceFallback) error.priceFallback = result.priceFallback;
+                    if (result?.saleFingerprint) error.saleFingerprint = result.saleFingerprint;
                     throw error;
                 }
                 return result;
@@ -2488,6 +2550,17 @@ async function handle(message) {
     case 'command_ack':
         (payload.results || []).forEach(result => kernel?.completeCommand(result));
         break;
+    case 'autopilot_plan_request': {
+        // A read-only snapshot. The player stays outside the simulated population.
+        try {
+            const plan = require('../../PlayerAutopilot/Planning').choose(payload.state, payload.permissions,
+                planningSpots, planningNpcCatalog.plannerOptions, { board: boardReady(), npcOffersFor: OccupationSources.npcOffersFor });
+            send('autopilot_plan_result', plan, message.msgId);
+        } catch (error) {
+            send('autopilot_plan_result', { error: error.message }, message.msgId);
+        }
+        break;
+    }
     case 'party_goal_request':
         if (payload.pageIndex !== undefined) admitPartyGoalPages(payload, message.msgId);
         else requestPartyGoals(payload, message.msgId);

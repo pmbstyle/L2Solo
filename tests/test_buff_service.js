@@ -86,6 +86,24 @@ async function persistState(current) {
         amount: 100, expectedSpotId: 'another-spot' });
     assert.strictEqual(wrongSpot.reason, 'spot_or_activity_changed');
 
+    // A bought buff lands by the store's stack rule: Death Whisper 2 (stack order
+    // 1.4) is not sold over a held Eye of Paagrio (1.5) of the same C4 type.
+    const eyeProviderId = await character('buff_service_eye_seller', 'EyeBuffSeller');
+    const eyeBuyerId = await character('buff_service_eye_buyer', 'EyeBuffBuyer');
+    const eyeProvider = state(eyeProviderId, 17);
+    const eyeBuyer = state(eyeBuyerId, 0);
+    const Offer = invoke('GameServer/Bot/Economy/ColdBuffOffer');
+    eyeBuyer.stats.coldCombat.effects = Offer.effectsFor([Cold.skillAdapter({ selfId: 1364, level: 1 })], Date.now());
+    const eyeOffer = Cold.coldOffer(eyeProvider, eyeBuyer);
+    assert(eyeOffer, 'the prophet still sells an Eye of Paagrio holder what he lacks');
+    assert(!eyeOffer.effects.some(effect => effect.key === 'death_whisper'),
+        'a weaker Death Whisper is not offered over Eye of Paagrio');
+    assert(eyeOffer.effects.length > 0, 'the other buffs of the offer are sold');
+    for (const current of [eyeProvider, eyeBuyer]) await persistState(current);
+    const eyeSale = await Database.purchaseColdBuffs({ payerId: eyeBuyerId, providerId: eyeProviderId, spotId: 'test-spot',
+        payerRevision: 0, providerRevision: 0, price: 100, mpCost: 10, effects: eyeOffer.effects, timestamp: Date.now() });
+    assert.strictEqual(eyeSale.ok, true, 'the rest of the offer is sold to the Eye holder');
+
     const tickProviderId = await character('buff_service_tick_seller', 'TickBuffSeller');
     const tickBuyerId = await character('buff_service_tick_buyer', 'TickBuffBuyer');
     const tickProvider = state(tickProviderId, 17);
@@ -116,7 +134,8 @@ async function persistState(current) {
         Coordinator.markDirty = originalMarkDirty;
     }
 
-    const initialProviderAdena = 20000, initialBuyerAdena = 30000;
+    const initialProviderAdena = 20000;
+    let initialBuyerAdena = 30000;
     const hotProviderId = await character('buff_service_hot_seller', 'HotBuffSeller', initialProviderAdena);
     const playerId = await character('buff_service_hot_buyer', 'HotBuffBuyer', initialBuyerAdena);
     const skill = {
@@ -164,8 +183,11 @@ async function persistState(current) {
         NativeTrade.startBuffTrade = () => ({ ok: true });
         const quote = Hot.quote(playerSession, providerSession);
         assert(quote.ok && quote.price > 0);
+        initialBuyerAdena = Math.max(initialBuyerAdena, 3 * quote.price);
+        await Database.execute(['UPDATE items SET amount=? WHERE characterId=? AND selfId=57', [initialBuyerAdena, playerId]]);
+        hotPlayer.backpack.fetchItemFromSelfId(57).setAmount(initialBuyerAdena);
         const result = await Hot.buy(playerSession, { wait: async () => {} });
-        assert.strictEqual(result.ok, true);
+        assert.strictEqual(result.ok, true, JSON.stringify({ result, quote }));
         assert.strictEqual(result.applied, 1);
         assert.strictEqual(result.paid, quote.price);
         assert.strictEqual(hotProvider.fetchMp(), 1980);
@@ -183,6 +205,14 @@ async function persistState(current) {
         assert.strictEqual(hotPlayer.backpack.fetchItemFromSelfId(57).fetchAmount(), initialBuyerAdena - quote.price);
         assert.strictEqual((await Database.fetchItems(hotProviderId)).find(item => item.selfId === 57).amount, initialProviderAdena + quote.price);
         assert.strictEqual(inventoryPackets, 6, 'payment and refund both refresh inventories');
+        playerSession.playerAutopilot = true;
+        Hot.quote(playerSession, providerSession);
+        const cancel = new AbortController();
+        const interrupted = await Hot.buy(playerSession, { signal: cancel.signal, wait: async () => cancel.abort() });
+        assert.equal(interrupted.applied, 0);
+        assert.equal(interrupted.paid, 0);
+        assert.equal((await Database.fetchItems(playerId)).find(item => item.selfId === 57).amount, initialBuyerAdena - quote.price);
+        delete playerSession.playerAutopilot;
         hotPlayer.fetchLocX = () => 500;
         const distantQuote = Hot.buildQuote(playerSession, providerSession);
         assert.strictEqual(distantQuote.ok, false, 'sale respects native skill range');

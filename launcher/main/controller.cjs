@@ -208,7 +208,7 @@ class Controller extends EventEmitter {
                 onMessage(message);
             });
             child.on('error', reject);
-            child.on('exit', code => code === 0 && result ? resolve(result)
+            child.on('close', code => code === 0 && result ? resolve(result)
                 : reject(new Error(reportedError || stderr || `Server helper failed (${code}).`)));
         });
     }

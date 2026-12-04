@@ -23,10 +23,13 @@ function exit(state, id, { board, town, timestamp = Date.now(), trip, npcOffers 
     const market = preparedQuote ? { ...preparedQuote.market, units: Math.max(1, pricedUnits) }
         : Price.marketFor(id, { board, ownerId: state.characterId, town, tripCost: trip,
             npcOffers, timestamp, demand, units: pricedUnits });
-    const ask = Price.chooseAsk(belief, market, trader, ['shot-production', state.characterId, id, demand.authority.revision], current);
+    const askGrid = preparedQuote?.askGrid || Price.prepareAskGrid(belief, market, trader);
+    const ask = Price.chooseAsk(belief, market, trader, ['shot-production', state.characterId, id, demand.authority.revision], current, askGrid);
     if (!ask.known || ask.npc || !(ask.sold > 0)) return null;
     const landed = ask.price + market.ownTrip;
-    const cheaperUnits = market.rivals.reduce((sum, rival) => sum + (rival.landed < landed ? rival.units : 0), 0);
+    let cheaperUnits = 0;
+    const rivals = market.rivals;
+    for (let i = 0; i < rivals.length; i++) if (rivals[i].landed < landed) cheaperUnits += rivals[i].units;
     if (ask.demandOrigin) demand = (demand.alternatives || [demand]).find(row => row.origin === ask.demandOrigin);
     const applicableUnits = ask.applicableUnits ?? demand.applicableUnits;
     const willingUnits = ask.willingUnits ?? Price.willingUnitsAt(belief, trader, { price: ask.price,
@@ -38,26 +41,36 @@ function exit(state, id, { board, town, timestamp = Date.now(), trip, npcOffers 
         maxBatches: Math.ceil((remaining + Math.max(0, Number(reserve) || 0)) / lot),
         residualUnitValue: market.buyback, delayHours: demand.delayHours,
         repeatable: false, forecast: demand, trip: trip(town), tripDetails: trip.details(town) };
-    Object.defineProperty(result, 'quoteInputs', { value: preparedQuote || { market, persona, belief, trader } });
+    Object.defineProperty(result, 'quoteInputs', { value: preparedQuote || { market, persona, belief, trader, askGrid } });
     return result;
 }
 function* exits(state, recipe, { board, timestamp, trip, prepareTrip, npcOffersFor, read = () => {}, existing = 0, reserve = 0 } = {}) {
     const id = Number(recipe.productId);
     read(id);
     const result = [];
+    const lot = Number(recipe.productCount);
+    const baseExisting = Math.max(0, Number(existing) || 0);
+    const reserveCount = Math.max(0, Number(reserve) || 0);
     for (const town of isShot(id) ? Demand.towns(id, board, timestamp) : board?.demandTowns?.(id) || []) {
         if (prepareTrip) yield* prepareTrip(town);
         yield 'trip';
         const terms = { board, town, timestamp, trip,
-            npcOffers: npcOffersFor?.(id) || [], lot: Number(recipe.productCount), reserve,
-            units: Number(recipe.productCount) + Math.max(0, Number(existing) || 0) };
+            npcOffers: npcOffersFor?.(id) || [], lot, reserve,
+            units: lot + baseExisting };
         const value = exit(state, id, terms);
         if (value) {
             // A larger lot may need a lower ask to reach its observed buyers.
             // This local adapter never enters the worker command; only the
             // selected price, quantity and public forecast revision do.
-            Object.defineProperty(value, 'forQuantity', { value: batches => exit(state, id,
-                { ...terms, preparedQuote: value.quoteInputs, productionUnits: batches * Number(recipe.productCount) }) });
+            const byUnits = new Map();
+            Object.defineProperty(value, 'forQuantity', { value: batches => {
+                const productionUnits = batches * lot;
+                const pricedUnits = baseExisting + Math.max(0, productionUnits - reserveCount);
+                if (byUnits.has(pricedUnits)) return byUnits.get(pricedUnits);
+                const computed = exit(state, id, { ...terms, preparedQuote: value.quoteInputs, productionUnits });
+                byUnits.set(pricedUnits, computed);
+                return computed;
+            } });
             result.push(value);
         }
         yield 'exit';

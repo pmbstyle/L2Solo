@@ -21,6 +21,7 @@ function consume(session, data) {
         const optn = options.default.GameServer;
 
         if (optn.id === data.serverId) {
+            session.gameServerSelected = true;
             session.dataSend(
                 ServerResponse.gameSuccess(session)
             );

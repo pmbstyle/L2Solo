@@ -7,13 +7,18 @@ const Automation     = invoke('GameServer/Automation');
 const EffectStats    = invoke('GameServer/Effects/EffectStats');
 const ClanReviewEvents = require('../Clan/ClanReviewEvents');
 
+// The ms until the skill's reuse ends, 0 when it is ready.
+function skillReadyInMs(actor, skill, now) {
+    return Math.max(0, (actor.skillReuseUntil.get(skill.fetchSelfId()) || 0) - now);
+}
+
 class Actor extends ActorModel {
     constructor(session, data) {
         // Parent inheritance
         super(data);
 
         // Local
-        this.skillset   = new Skillset();
+        this.skillset   = new Skillset(this);
         this.backpack   = new Backpack(data);
         this.backpack.onInventoryChange = selfId => {
             const clanId = this.fetchClanId();
@@ -40,7 +45,9 @@ class Actor extends ActorModel {
         // body that is no longer in the world.
         invoke('GameServer/Effects/EffectTicker').clearAll(this);
         require('./CombatStance').clear(this);
+        invoke('GameServer/Actor/Generics/UnderwaterCheck').stop(this, this.session);
         invoke('GameServer/Skills/ChargeLifecycle').dispose(this);
+        require('../Pets/PetMount').clearWyvernFeed(this);
         // A player-owned summon retains follow/feed/lifetime timers. Dispose it
         // while the owner and session are still valid; otherwise a timer can
         // fire after Session.error() clears session.actor.
@@ -62,6 +69,15 @@ class Actor extends ActorModel {
     }
 
     // Request packets
+
+    setLocXYZ(coords) {
+        super.setLocXYZ(coords);
+        // Player position reports and server-driven bot movement share the
+        // same water entry and exit checks.
+        if (this.session?.actor === this && this.fetchIsOnline()) {
+            invoke(path.actor).underwaterCheck(this.session, this);
+        }
+    }
 
     enterWorld() {
         return invoke(path.actor).enterWorld(
@@ -111,8 +127,12 @@ class Actor extends ActorModel {
         );
     }
 
+    skillReadyInMs(skill, now = Date.now()) {
+        return skillReadyInMs(this, skill, now);
+    }
+
     canUseSkill(skill, now = Date.now()) {
-        return (this.skillReuseUntil.get(skill.fetchSelfId()) || 0) <= now;
+        return skillReadyInMs(this, skill, now) <= 0;
     }
 
     markSkillReuse(skill, now = Date.now()) {

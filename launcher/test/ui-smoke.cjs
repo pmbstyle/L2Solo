@@ -123,6 +123,21 @@ module.exports = async function smoke({ window, controller, directory }) {
     await js("document.getElementById('settings-search').value='checkpointIntervalMs';document.getElementById('settings-search').dispatchEvent(new Event('input'))");
     await wait("document.getElementById('settings-fields').textContent.includes('No settings match')");
     assert.equal(await js("document.getElementById('setting-Database.checkpointIntervalMs') === null"), true);
+    await js("Array.from(document.querySelectorAll('#settings-nav button')).find(button => button.textContent === 'Castle sieges').click()");
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('#settings-fields input')).map(input => input.type === 'checkbox' ? input.checked : input.value)"),
+        [true, true, '168', '24', '120']);
+    await capture('settings-sieges');
+    await js(`(() => {
+        window.previousSiegeField = document.getElementById('setting-Sieges.registrationLeadMinutes');
+        window.previousSiegeField.value = '12';
+        window.previousSiegeField.dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('setting-Sieges.botSieges').click();
+        document.getElementById('save-settings').click();
+    })()`);
+    await wait("document.getElementById('setting-Sieges.registrationLeadMinutes') !== window.previousSiegeField");
+    assert.equal(await js("document.getElementById('setting-Sieges.registrationLeadMinutes').value"), '12');
+    const savedSieges = await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8');
+    assert.match(savedSieges, /\[Sieges\]\nregistrationLeadMinutes = 720\nbotSieges = false/);
     await js("Array.from(document.querySelectorAll('#settings-nav button')).find(button => button.textContent === 'AI').click()");
     await wait("document.getElementById('setting-AI.reasoningEffort') !== null");
     const enumControls = await js(`(() => {

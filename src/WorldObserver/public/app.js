@@ -8,6 +8,7 @@ const Router = window.WorldObserverSpaRouter;
 const UiLanguage = window.WorldObserverUiLanguage;
 const Relationships = window.WorldObserverRelationships;
 const ClanWars = window.WorldObserverClanWars;
+const castleSiegesPage = window.WorldObserverCastleSieges.create(document.getElementById('castleSiegesPage'));
 
 let playerPages = null;
 let mapControls = null;
@@ -130,8 +131,9 @@ function setApplicationView(route) {
     if (state.applicationRoute !== key) { state.applicationRoute = key; window.scrollTo(0, 0); }
     document.body.dataset.view = route.name === 'actor' ? 'profile' : route.name;
     playerPages?.show(route);
+    castleSiegesPage.show(route.name === 'sieges');
     window.WorldObserverShell?.update(route);
-    const names = { overview: 'Overview', characters: 'Characters', parties: 'Parties', dungeon: 'Dungeon', actor: 'Character', world: 'World map', clans: 'Clans', rankings: 'Rankings', 'raid-bosses': 'Raid bosses' };
+    const names = { overview: 'Overview', characters: 'Characters', parties: 'Parties', dungeon: 'Dungeon', actor: 'Character', world: 'World map', clans: 'Clans', sieges: 'Castle Sieges', rankings: 'Rankings', 'raid-bosses': 'Raid bosses' };
     document.title = `${names[route.name] || 'World'} · World Observer`;
     if (route.name === 'world' || route.name === 'actor') requestAnimationFrame(() => { renderSelected(); renderLabels(); renderPoints(); });
 }
@@ -176,7 +178,7 @@ function applyRoute(route = Router.parse(`${window.location.pathname}${window.lo
     state.applyingRoute = true;
     state.pendingRoute = null;
     try {
-        if (['overview', 'characters', 'parties', 'dungeon'].includes(route.name)) {
+        if (['overview', 'characters', 'parties', 'dungeon', 'sieges'].includes(route.name)) {
             closeRankings({ updateRoute: false });
             closeRaidBosses({ updateRoute: false });
             closeClans({ updateRoute: false });
@@ -536,7 +538,7 @@ function setSvgViewBox() {
     }
 
     const locs = filteredActors().filter(isSurfaceActor).map(mapLocation).filter(Boolean);
-    if (locs.length < 2) {
+    if (!locs.length) {
         state.viewport = { x: 0, y: 0, width: tiles.width, height: tiles.height };
         setViewBox();
         return;
@@ -598,20 +600,31 @@ function phaseColor(item) {
     return COLORS[item.phase] || COLORS.cold;
 }
 
+// Each world delta replaces changed rows and retains the other row objects.
+const mapActorRows = new WeakMap();
+function asMapActor(row, kind) {
+    let actor = mapActorRows.get(row);
+    if (!actor) {
+        actor = kind === 'bot' ? { ...row, kind } : {
+            ...row, kind, phase: 'player', mode: 'player', role: 'player',
+            intent: row.intent || (row.online ? 'online' : 'offline')
+        };
+        mapActorRows.set(row, actor);
+    }
+    return actor;
+}
+
+let actorList;
 function actors() {
     const snap = state.snapshot;
     if (!snap) return [];
-    return [
-        ...snap.bots.map((bot) => ({ ...bot, kind: 'bot' })),
-        ...snap.players.map((player) => ({
-            ...player,
-            kind: 'player',
-            phase: 'player',
-            mode: 'player',
-            role: 'player',
-            intent: player.online ? 'online' : 'offline'
-        }))
-    ];
+    if (!actorList || actorList.bots !== snap.bots || actorList.players !== snap.players) {
+        actorList = { bots: snap.bots, players: snap.players, rows: [
+            ...snap.bots.map(row => asMapActor(row, 'bot')),
+            ...snap.players.map(row => asMapActor(row, 'player'))
+        ] };
+    }
+    return actorList.rows;
 }
 
 function clanMapName(clanId) {
@@ -2148,8 +2161,12 @@ function eligibleActors() {
     return actors().filter(ActorFilters.isEligible);
 }
 
+const searchTextByActor = new WeakMap();
 function actorSearchText(actor) {
-    return [
+    const classes = state.snapshot?.classes;
+    const cached = searchTextByActor.get(actor);
+    if (cached && cached.classes === classes) return cached.text;
+    const text = [
         actor.name,
         actor.phase,
         phaseLabel(actor.phase),
@@ -2167,6 +2184,8 @@ function actorSearchText(actor) {
         actor.spot?.name,
         actor.classId
     ].filter(Boolean).join(' ').toLowerCase();
+    searchTextByActor.set(actor, { classes, text });
+    return text;
 }
 
 function isVisible(actor) {
@@ -2850,6 +2869,7 @@ function renderMarket() {
 }
 
 function displayActivity(actor) {
+    if (actor.kind === 'player' && actor.intent === 'autopilot') return 'Autopilot';
     if (actor.kind === 'player') return actor.online ? 'Online' : 'Offline';
     return activityLabel(actor.intent || actor.mode || 'idle');
 }
@@ -3660,7 +3680,8 @@ function applyWorldChanges(data) {
     if (!state.snapshot) return false;
     const mapChanged = Boolean(data.reset || data.removals?.length || data.upserts?.some((next) => {
         const kind = next.kind || 'bot';
-        return mapActorSignature(actorById(next.id, kind)) !== mapActorSignature(next);
+        const previous = actorById(next.id, kind);
+        return !previous || mapActorSignature(asMapActor(previous, kind)) !== mapActorSignature(next);
     }));
     const applied = WorldState.applyChanges(state.snapshot, data, Date.now());
     state.worldRevision = applied.revision;
@@ -4235,9 +4256,10 @@ els.filterStrip.addEventListener('click', (event) => {
     renderSelected();
 });
 
+const scheduleActorSearch = MapViewport.frameRenderer(renderFilteredActorViews, render => requestAnimationFrame(render));
 els.actorSearch.addEventListener('input', (event) => {
     state.search = String(event.target.value || '').trim().toLowerCase();
-    renderFilteredActorViews();
+    scheduleActorSearch();
 });
 
 els.minLevelFilter.addEventListener('input', () => updateLevelFilter());
@@ -4366,7 +4388,7 @@ mapControls = window.WorldObserverMapControls.create({ state, getMeta: mapMeta, 
     applyViewport, renderViewport: scheduleMapViewportRender, renderLabels, renderRaids: renderRaidBossPoints,
     getActors: actors, getSelected: selectedActor, navigate: (route) => { commitRoute(route); if (route.name !== 'world') applyRoute(route); } });
 window.addEventListener('observer:navigate', (event) => {
-    if (event.detail.name === 'not-found' || event.detail.name === 'market' || event.detail.name.startsWith('knowledge-')) return;
+    if (['not-found', 'market', 'autopilot'].includes(event.detail.name) || event.detail.name.startsWith('knowledge-')) return;
     event.preventDefault(); commitRoute(event.detail); applyRoute(event.detail);
 });
 window.addEventListener('popstate', () => applyRoute());

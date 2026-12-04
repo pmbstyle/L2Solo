@@ -97,6 +97,8 @@ const tests = [
     'tests/test_clan_hall_progression_reserve.js',
     'tests/test_clan_hall_npc.js',
     'tests/test_clan_hall_castle_escape.js',
+    'tests/test_castle_siege.js',
+    'tests/test_siege_lab_control.js',
     'tests/test_clan_hall_bot_services.js',
     'tests/test_clan_hall_notifications.js',
     'tests/test_clan_hall_doors.js',
@@ -295,6 +297,7 @@ const tests = [
     'tests/test_shot_market_restock.js',
     'tests/test_cold_shot_economy.js',
     'tests/test_cold_armor_set_effects.js',
+    'tests/test_armor_set_runtime.js',
     'tests/test_finite_market_income.js',
     'tests/test_shot_economy_persistence.js',
     'tests/test_cold_shot_consumption.js',
@@ -661,6 +664,7 @@ const tests = [
     'tests/test_ready_trade_execution.js',
     'tests/test_bot_quest_item_eligibility.js',
     'tests/test_owned_stock_quotes.js',
+    'tests/test_shot_purchase_pays.js',
     'tests/test_shot_use_policy.js',
     'tests/test_group_f_player_pricing.js',
     'tests/test_group_f_bot_routing.js',
@@ -841,6 +845,7 @@ const tests = [
     'tests/test_potion_npc_price.js',
     'tests/test_solo_gate_fight_model.js',
     'tests/test_player_combat_stance.js',
+    'tests/test_posture_lock.js',
     'tests/test_effect_restrictions.js',
     'tests/test_effect_store_c4_slots.js',
     'tests/test_effect_ticker.js',
@@ -943,6 +948,7 @@ const tests = [
     'tests/test_sell_junk_packet_bounds.js',
     'tests/test_personal_warehouse.js',
     'tests/test_account_warehouse.js',
+    'tests/test_player_autopilot.js',
     'tests/test_clan_player_warehouse.js',
     'tests/test_clan_warehouse_equipment_exchange.js',
     'tests/test_clan_warehouse_gear_shots.js',
@@ -1352,6 +1358,7 @@ const tests = [
 // Real map loading and worker pathfinding are kept in an explicit integration run.
 // Tests with optional map assertions still run their ordinary checks in npm test.
 const geodataTests = new Set([
+    'tests/test_castle_siege.js',
     'tests/test_clan_war_return_geodata.js',
     'tests/test_companion_equipment_shopping.js',
     'tests/test_path_obstacle.js',
@@ -1392,6 +1399,7 @@ const optionalGeodataTests = new Set([
 const geodataOnly = process.argv.includes('--geodata');
 // Fixtures that rely on the checked-in configuration.
 const defaultConfigTests = new Set([
+    'tests/test_economy_model_fight_matchup.js',
     'tests/test_clan_war_operations.js',
     'tests/test_bot_background_drops.js',
     'tests/test_spot_value_table.js',

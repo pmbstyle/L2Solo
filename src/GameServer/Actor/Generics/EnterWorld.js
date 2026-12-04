@@ -6,7 +6,7 @@ const ServerResponse = invoke('GameServer/Network/Response');
 
 function refreshLoadedSkillState(session, actor, Generics, response = ServerResponse) {
     Generics.calculateStats(session, actor);
-    session.dataSendToMe?.(response.skillsList(actor.skillset.fetchSkills()));
+    session.dataSendToMe?.(response.skillsList(actor.skillset.fetchSkills(), actor));
     session.dataSendToMe?.(ServerResponse.exStorageMaxCount(actor));
     session.dataSendToMe?.(response.userInfo(actor));
     session.dataSendToMe?.(response.abnormalStatusUpdate.fromActor(actor));
@@ -26,6 +26,12 @@ async function enterWorld(session, actor) {
     if (!current()) return;
     await invoke('GameServer/Recommendations/Runtime').refresh(actor);
     if (!current()) return;
+
+    const exit = require('../../Siege/Runtime').entryDestination(actor);
+    if (exit) {
+        actor.setLocXYZH(exit);
+        session.dataSendToMe?.(ServerResponse.teleportToLocation(actor.fetchId(), exit));
+    }
 
     // Set character as online
     actor.setIsOnline(true);

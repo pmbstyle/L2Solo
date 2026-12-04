@@ -86,7 +86,7 @@ function refreshActorPresence(runtime, record) {
     const targetId = Number(record.actor.fetchDestId?.() || 0);
     return runtime.index.updateActorPresence(record.id, record, {
         online: record.actor.fetchIsOnline?.() === true,
-        realPlayer: !!record.session.accountId && !String(record.session.accountId).startsWith('bot_'),
+        realPlayer: PlayerActivitySignal.hasPlayerClient(record.session),
         targetId: Number.isFinite(targetId) && targetId > 0 ? targetId : 0
     });
 }
@@ -327,6 +327,7 @@ const World = {
         RaidBossMinionManager.stop(this);
         DayNightSpawnManager.stop(this);
         GardenOfEvaDoors.stop(this);
+        require('../Siege/Runtime').stop(this);
         this.user  = { sessions : [], revision: 0 };
         createUserLocationIndex(this.user);
         this.gameTime = GameTime;

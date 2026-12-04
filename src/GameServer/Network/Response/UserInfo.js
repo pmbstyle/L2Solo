@@ -2,6 +2,7 @@ const SendPacket = invoke('Packet/Send');
 const Pledge = invoke('GameServer/Network/Response/PledgeHelpers');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const EffectStore = invoke('GameServer/Effects/EffectStore');
+const EffectStats = invoke('GameServer/Effects/EffectStats');
 const weaponEnchantEffect = invoke('GameServer/Network/Response/WeaponEnchantEffect');
 const movementInfo = require('./CharacterMovementInfo');
 
@@ -13,7 +14,7 @@ function boatObjectId(actor) {
 function userInfo(actor) {
     const packet = new SendPacket(0x04);
     const clan = Pledge.clan(actor);
-    const relation = ClanService.isLeader(actor, clan) ? 0x40 : 0x00;
+    const relation = (ClanService.isLeader(actor, clan) ? 0x40 : 0x00) | require('../../Siege/Runtime').relation(actor);
     const movement = movementInfo(actor);
     const paperdollId = (slot) => actor.backpack.fetchPaperdollId(slot) || 0;
     const paperdollSelfId = (slot) => actor.backpack.fetchPaperdollSelfId(slot) || 0;
@@ -33,12 +34,12 @@ function userInfo(actor) {
         .writeD(actor.fetchClassId())
         .writeD(actor.fetchLevel())
         .writeD(actor.fetchExp())
-        .writeD(actor.fetchStr())
-        .writeD(actor.fetchDex())
-        .writeD(actor.fetchCon())
-        .writeD(actor.fetchInt())
-        .writeD(actor.fetchWit())
-        .writeD(actor.fetchMen())
+        .writeD(EffectStats.baseStat(actor, 'STR'))
+        .writeD(EffectStats.baseStat(actor, 'DEX'))
+        .writeD(EffectStats.baseStat(actor, 'CON'))
+        .writeD(EffectStats.baseStat(actor, 'INT'))
+        .writeD(EffectStats.baseStat(actor, 'WIT'))
+        .writeD(EffectStats.baseStat(actor, 'MEN'))
         .writeD(actor.fetchMaxHp())
         .writeD(actor.fetchHp())
         .writeD(actor.fetchMaxMp())
@@ -52,13 +53,13 @@ function userInfo(actor) {
             packet.writeD(i === 7 ? weaponId : paperdollId(i));
         }
         packet.writeD(weaponId) // C4 repeats the right-hand weapon here
-            .writeD(0x00); // Hair equipment is not modelled locally
+            .writeD(paperdollId(16));
 
         for (let i = 0; i < 14; i++) {
             packet.writeD(i === 7 ? weaponSelfId : paperdollSelfId(i));
         }
         packet.writeD(weaponSelfId) // C4 repeats the right-hand weapon here
-            .writeD(0x00); // Hair equipment is not modelled locally
+            .writeD(paperdollSelfId(16));
 
     packet
         .writeD(actor.fetchCollectivePAtk())
@@ -95,7 +96,7 @@ function userInfo(actor) {
         .writeD(Pledge.allyId(actor))  // Ally ID
         .writeD(Pledge.allyCrestId(actor))  // Ally Crest ID
         .writeD(relation)  // Clan leader / siege relation flags
-        .writeC(0x00)  // ?
+        .writeC(actor.isFlying?.() ? 2 : actor.fetchMounted?.() || actor.mounted ? 1 : 0) // Mount type
         .writeC(actor.fetchPrivateStoreType())  // Private Store Type
         .writeC(actor.fetchIsCrafter())
         .writeD(actor.fetchPk())

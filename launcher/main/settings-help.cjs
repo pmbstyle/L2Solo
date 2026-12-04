@@ -170,6 +170,13 @@ const help = {
         minMembers: 'Minimum party size for a clan war operation. The runtime requires at least 3 members.',
         maxMembers: 'Maximum party size for a clan war operation, up to 9 and never below its minimum.',
         maxActiveOperations: 'Maximum number of simultaneous clan war operations.'
+    },
+    Sieges: {
+        enabled: 'Enables castle sieges, including clan registration and castle capture.',
+        botSieges: 'Allows eligible bot clans to launch their own assaults on castles held by NPCs. Requires castle sieges to be enabled.',
+        intervalDays: 'Hours between siege starts at the same castle. This interval is used when the server schedules the next siege.',
+        registrationLeadMinutes: 'How many hours before a siege starts that clan registration closes. With 0, registration stays open until the siege starts.',
+        durationMinutes: 'Scheduled duration in minutes for newly created siege windows.'
     }
 };
 

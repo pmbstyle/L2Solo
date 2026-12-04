@@ -598877,6 +598877,2181 @@
   },
   {
     "grade": "none",
+    "id": 5016,
+    "kind": "Other.Seed",
+    "name": "Seed: Dark Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5016,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Dark Coda",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5017,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5017,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Coda",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5018,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5018,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Coda",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5019,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5019,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Coda",
+        "price": 10
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5020,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5020,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Coda",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5021,
+    "kind": "Other.Seed",
+    "name": "Seed: Lute Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5021,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Lute Coda",
+        "price": 30
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5022,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5022,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Coda",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5023,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5023,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5024,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5024,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Coda",
+        "price": 10
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5025,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5025,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Coda",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5026,
+    "kind": "Other.Seed",
+    "name": "Seed: Lute Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5026,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Lute Coda",
+        "price": 30
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5027,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5027,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Coda",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5028,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5028,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Cobol",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5029,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5029,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Cobol",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5030,
+    "kind": "Other.Seed",
+    "name": "Seed: Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5030,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Thorn Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5031,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5031,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5032,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5032,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5033,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5033,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Cobol",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5034,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5034,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Cobol",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5035,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5035,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5036,
+    "kind": "Other.Seed",
+    "name": "Seed: Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5036,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Thorn Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5037,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5037,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5038,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5038,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5039,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5039,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5040,
+    "kind": "Other.Seed",
+    "name": "Seed: Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5040,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Twin Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5041,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5041,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Codran",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5042,
+    "kind": "Other.Seed",
+    "name": "Seed: Dark Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5042,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Dark Coda",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5043,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5043,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Coda",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5044,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5044,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Coda",
+        "price": 10
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5045,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5045,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Cobol",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5046,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5046,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Cobol",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5047,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5047,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5048,
+    "kind": "Other.Seed",
+    "name": "Seed: Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5048,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Thorn Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5049,
+    "kind": "Other.Seed",
+    "name": "Seed: Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5049,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Sea Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5050,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5050,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5051,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5051,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5052,
+    "kind": "Other.Seed",
+    "name": "Seed: Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5052,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Twin Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5053,
+    "kind": "Other.Seed",
+    "name": "Seed: Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5053,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Thorn Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5054,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5054,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5055,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5055,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5056,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5056,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5057,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5057,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5058,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5058,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5059,
+    "kind": "Other.Seed",
+    "name": "Seed: Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5059,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Twin Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5060,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5060,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Codran",
+        "price": 75
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5061,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5061,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Codran",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5065,
+    "kind": "Other.None",
+    "name": "Chilly Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5065,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Chilly Coda",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5067,
+    "kind": "Other.None",
+    "name": "Blue Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5067,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Blue Coda",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5068,
+    "kind": "Other.None",
+    "name": "Red Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5068,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Red Coda",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5069,
+    "kind": "Other.None",
+    "name": "Golden Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5069,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Golden Coda",
+        "price": 200
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5070,
+    "kind": "Other.None",
+    "name": "Desert Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5070,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Desert Coda",
+        "price": 200
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5071,
+    "kind": "Other.None",
+    "name": "Lute Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5071,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Lute Coda",
+        "price": 300
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5073,
+    "kind": "Other.None",
+    "name": "Dark Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5073,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Dark Coda",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5075,
+    "kind": "Other.None",
+    "name": "Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5075,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Chilly Cobol",
+        "price": 250
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5077,
+    "kind": "Other.None",
+    "name": "Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5077,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Blue Cobol",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5078,
+    "kind": "Other.None",
+    "name": "Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5078,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Red Cobol",
+        "price": 200
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5079,
+    "kind": "Other.None",
+    "name": "Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5079,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Golden Cobol",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5082,
+    "kind": "Other.None",
+    "name": "Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5082,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Thorn Cobol",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5084,
+    "kind": "Other.None",
+    "name": "Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5084,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Great Cobol",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5085,
+    "kind": "Other.None",
+    "name": "Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5085,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Chilly Codran",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5087,
+    "kind": "Other.None",
+    "name": "Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5087,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Blue Codran",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5088,
+    "kind": "Other.None",
+    "name": "Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5088,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Red Codran",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5090,
+    "kind": "Other.None",
+    "name": "Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5090,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Desert Codran",
+        "price": 1000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5091,
+    "kind": "Other.None",
+    "name": "Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5091,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Sea Codran",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5092,
+    "kind": "Other.None",
+    "name": "Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5092,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Twin Codran",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5094,
+    "kind": "Other.None",
+    "name": "Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5094,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Great Codran",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5095,
+    "kind": "Other.None",
+    "name": "Mature Chilly Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5095,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Chilly Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5097,
+    "kind": "Other.None",
+    "name": "Mature Blue Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5097,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Blue Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5098,
+    "kind": "Other.None",
+    "name": "Mature Red Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5098,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Red Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5099,
+    "kind": "Other.None",
+    "name": "Mature Golden Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5099,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Golden Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5100,
+    "kind": "Other.None",
+    "name": "Mature Desert Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5100,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Desert Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5101,
+    "kind": "Other.None",
+    "name": "Mature Lute Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5101,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Lute Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5103,
+    "kind": "Other.None",
+    "name": "Mature Dark Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5103,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Dark Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5105,
+    "kind": "Other.None",
+    "name": "Mature Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5105,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Chilly Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5107,
+    "kind": "Other.None",
+    "name": "Mature Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5107,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Blue Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5108,
+    "kind": "Other.None",
+    "name": "Mature Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5108,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Red Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5109,
+    "kind": "Other.None",
+    "name": "Mature Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5109,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Golden Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5112,
+    "kind": "Other.None",
+    "name": "Mature Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5112,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Thorn Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5114,
+    "kind": "Other.None",
+    "name": "Mature Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5114,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Great Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5115,
+    "kind": "Other.None",
+    "name": "Mature Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5115,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Chilly Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5117,
+    "kind": "Other.None",
+    "name": "Mature Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5117,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Blue Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5118,
+    "kind": "Other.None",
+    "name": "Mature Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5118,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Red Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5120,
+    "kind": "Other.None",
+    "name": "Mature Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5120,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Desert Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5121,
+    "kind": "Other.None",
+    "name": "Mature Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5121,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Sea Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5122,
+    "kind": "Other.None",
+    "name": "Mature Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5122,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Twin Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5124,
+    "kind": "Other.None",
+    "name": "Mature Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5124,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Great Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5126,
+    "kind": "Other.None",
+    "name": "Dualsword Craft Stamp",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5126,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 20,
+        "name": "Dualsword Craft Stamp",
+        "price": 10000
+      }
+    }
+  },
+  {
+    "grade": "none",
     "id": 5134,
     "kind": "Other.Shot",
     "name": "Compressed Package of Soulshots: No Grade",
@@ -604257,6 +606432,256 @@
   },
   {
     "grade": "none",
+    "id": 5205,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Sword/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5205,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Sword/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5206,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Spear/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5206,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Spear/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5207,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Bow/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5207,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Bow/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5208,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Cleric/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5208,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Cleric/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5209,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Wizard/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5209,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Wizard/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5210,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Sword/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5210,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Sword/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5211,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Spear/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5211,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Spear/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5212,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Bow/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5212,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Bow/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5213,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Cleric/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5213,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Cleric/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5214,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Wizard/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5214,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Wizard/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
     "id": 5220,
     "kind": "Other.Material",
     "name": "Metal Hardener",
@@ -606736,6 +609161,181 @@
         "mass": 2,
         "name": "Metal Hardener",
         "price": 5000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5221,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5221,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Cobol",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5222,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5222,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5223,
+    "kind": "Other.Seed",
+    "name": "Seed: Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5223,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Thorn Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5224,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5224,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5225,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5225,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5226,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5226,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5227,
+    "kind": "Other.Seed",
+    "name": "Seed: Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5227,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Sea Codran",
+        "price": 50
       }
     }
   },
@@ -672449,6 +675049,1331 @@
     }
   },
   {
+    "grade": "none",
+    "id": 5650,
+    "kind": "Other.Seed",
+    "name": "Alternative Dark Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5650,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Dark Coda Seed",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5651,
+    "kind": "Other.Seed",
+    "name": "Alternative Red Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5651,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Red Coda Seed",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5652,
+    "kind": "Other.Seed",
+    "name": "Alternative Chilly Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5652,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Chilly Coda Seed",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5653,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5653,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Coda Seed",
+        "price": 10
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5654,
+    "kind": "Other.Seed",
+    "name": "Alternative Golden Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5654,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Golden Coda Seed",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5655,
+    "kind": "Other.Seed",
+    "name": "Alternative Lute Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5655,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Lute Coda Seed",
+        "price": 30
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5656,
+    "kind": "Other.Seed",
+    "name": "Alternative Desert Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5656,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Desert Coda Seed",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5657,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5657,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5658,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5658,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Coda Seed",
+        "price": 10
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5659,
+    "kind": "Other.Seed",
+    "name": "Alternative Golden Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5659,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Golden Coda Seed",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5660,
+    "kind": "Other.Seed",
+    "name": "Alternative Lute Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5660,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Lute Coda Seed",
+        "price": 30
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5661,
+    "kind": "Other.Seed",
+    "name": "Alternative Desert Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5661,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Desert Coda Seed",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5662,
+    "kind": "Other.Seed",
+    "name": "Alternative Red Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5662,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Red Cobol Seed",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5663,
+    "kind": "Other.Seed",
+    "name": "Alternative Chilly Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5663,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Chilly Cobol Seed",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5664,
+    "kind": "Other.Seed",
+    "name": "Alternative Thorn Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5664,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Thorn Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5665,
+    "kind": "Other.Seed",
+    "name": "Alternative Golden Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5665,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Golden Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5666,
+    "kind": "Other.Seed",
+    "name": "Alternative Great Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5666,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Great Cobol Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5667,
+    "kind": "Other.Seed",
+    "name": "Alternative Red Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5667,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Red Cobol Seed",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5668,
+    "kind": "Other.Seed",
+    "name": "Alternative Chilly Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5668,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Chilly Cobol Seed",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5669,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5669,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5670,
+    "kind": "Other.Seed",
+    "name": "Alternative Thorn Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5670,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Thorn Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5671,
+    "kind": "Other.Seed",
+    "name": "Alternative Golden Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5671,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Golden Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5672,
+    "kind": "Other.Seed",
+    "name": "Alternative Great Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5672,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Great Cobol Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5673,
+    "kind": "Other.Seed",
+    "name": "Alternative Red Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5673,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Red Codran Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5674,
+    "kind": "Other.Seed",
+    "name": "Alternative Twin Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5674,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Twin Codran Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5675,
+    "kind": "Other.Seed",
+    "name": "Alternative Desert Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5675,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Desert Codran Seed",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5676,
+    "kind": "Other.Seed",
+    "name": "Alternative Dark Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5676,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Dark Coda Seed",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5677,
+    "kind": "Other.Seed",
+    "name": "Alternative Red Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5677,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Red Coda Seed",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5678,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Coda Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5678,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Coda Seed",
+        "price": 10
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5679,
+    "kind": "Other.Seed",
+    "name": "Alternative Red Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5679,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Red Cobol Seed",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5680,
+    "kind": "Other.Seed",
+    "name": "Alternative Chilly Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5680,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Chilly Cobol Seed",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5681,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5681,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5682,
+    "kind": "Other.Seed",
+    "name": "Alternative Thorn Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5682,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Thorn Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5683,
+    "kind": "Other.Seed",
+    "name": "Alternative Sea Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5683,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Sea Codran Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5684,
+    "kind": "Other.Seed",
+    "name": "Alternative Chilly Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5684,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Chilly Codran Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5685,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5685,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Codran Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5686,
+    "kind": "Other.Seed",
+    "name": "Alternative Twin Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5686,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Twin Codran Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5687,
+    "kind": "Other.Seed",
+    "name": "Alternative Thorn Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5687,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Thorn Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5688,
+    "kind": "Other.Seed",
+    "name": "Alternative Golden Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5688,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Golden Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5689,
+    "kind": "Other.Seed",
+    "name": "Alternative Great Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5689,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Great Cobol Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5690,
+    "kind": "Other.Seed",
+    "name": "Alternative Red Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5690,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Red Codran Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5691,
+    "kind": "Other.Seed",
+    "name": "Alternative Chilly Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5691,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Chilly Codran Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5692,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5692,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Codran Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5693,
+    "kind": "Other.Seed",
+    "name": "Alternative Twin Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5693,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Twin Codran Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5694,
+    "kind": "Other.Seed",
+    "name": "Alternative Great Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5694,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Great Codran Seed",
+        "price": 75
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5695,
+    "kind": "Other.Seed",
+    "name": "Alternative Desert Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5695,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Desert Codran Seed",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5696,
+    "kind": "Other.Seed",
+    "name": "Alternative Chilly Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5696,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Chilly Cobol Seed",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5697,
+    "kind": "Other.Seed",
+    "name": "Alternative Blue Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5697,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Blue Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5698,
+    "kind": "Other.Seed",
+    "name": "Alternative Thorn Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5698,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Thorn Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5699,
+    "kind": "Other.Seed",
+    "name": "Alternative Golden Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5699,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Golden Cobol Seed",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5700,
+    "kind": "Other.Seed",
+    "name": "Alternative Great Cobol Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5700,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Great Cobol Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5701,
+    "kind": "Other.Seed",
+    "name": "Alternative Red Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5701,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Red Codran Seed",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5702,
+    "kind": "Other.Seed",
+    "name": "Alternative Sea Codran Seed",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5702,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Alternative Sea Codran Seed",
+        "price": 50
+      }
+    }
+  },
+  {
     "grade": "a",
     "id": 5704,
     "kind": "Weapon.Dual",
@@ -674788,6 +678713,1031 @@
         "mass": 120,
         "name": "Spellbook: Advanced Block",
         "price": 6750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5818,
+    "kind": "Other.None",
+    "name": "Alternative Dark Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5818,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Dark Coda",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5819,
+    "kind": "Other.None",
+    "name": "Alternative Red Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5819,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Red Coda",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5820,
+    "kind": "Other.None",
+    "name": "Alternative Chilly Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5820,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Chilly Coda",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5821,
+    "kind": "Other.None",
+    "name": "Alternative Blue Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5821,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Blue Coda",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5822,
+    "kind": "Other.None",
+    "name": "Alternative Golden Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5822,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Golden Coda",
+        "price": 200
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5823,
+    "kind": "Other.None",
+    "name": "Alternative Lute Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5823,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Lute Coda",
+        "price": 300
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5824,
+    "kind": "Other.None",
+    "name": "Alternative Desert Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5824,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Desert Coda",
+        "price": 200
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5825,
+    "kind": "Other.None",
+    "name": "Alternative Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5825,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Red Cobol",
+        "price": 200
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5826,
+    "kind": "Other.None",
+    "name": "Alternative Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5826,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Chilly Cobol",
+        "price": 250
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5827,
+    "kind": "Other.None",
+    "name": "Alternative Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5827,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Blue Cobol",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5828,
+    "kind": "Other.None",
+    "name": "Alternative Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5828,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Thorn Cobol",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5829,
+    "kind": "Other.None",
+    "name": "Alternative Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5829,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Golden Cobol",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5830,
+    "kind": "Other.None",
+    "name": "Alternative Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5830,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Great Cobol",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5831,
+    "kind": "Other.None",
+    "name": "Alternative Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5831,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Red Codran",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5832,
+    "kind": "Other.None",
+    "name": "Alternative Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5832,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Sea Codran",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5833,
+    "kind": "Other.None",
+    "name": "Alternative Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5833,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Chilly Codran",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5834,
+    "kind": "Other.None",
+    "name": "Alternative Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5834,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Blue Codran",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5835,
+    "kind": "Other.None",
+    "name": "Alternative Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5835,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Twin Codran",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5836,
+    "kind": "Other.None",
+    "name": "Alternative Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5836,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Great Codran",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5837,
+    "kind": "Other.None",
+    "name": "Alternative Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5837,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Desert Codran",
+        "price": 1000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5838,
+    "kind": "Other.None",
+    "name": "Mature Alternative Dark Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5838,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Dark Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5839,
+    "kind": "Other.None",
+    "name": "Mature Alternative Red Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5839,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Red Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5840,
+    "kind": "Other.None",
+    "name": "Mature Alternative Chilly Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5840,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Chilly Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5841,
+    "kind": "Other.None",
+    "name": "Mature Alternative Blue Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5841,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Blue Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5842,
+    "kind": "Other.None",
+    "name": "Mature Alternative Golden Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5842,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Golden Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5843,
+    "kind": "Other.None",
+    "name": "Mature Alternative Lute Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5843,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Lute Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5844,
+    "kind": "Other.None",
+    "name": "Mature Alternative Desert Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5844,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Desert Coda",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5845,
+    "kind": "Other.None",
+    "name": "Mature Alternative Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5845,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Red Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5846,
+    "kind": "Other.None",
+    "name": "Mature Alternative Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5846,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Chilly Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5847,
+    "kind": "Other.None",
+    "name": "Mature Alternative Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5847,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Blue Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5848,
+    "kind": "Other.None",
+    "name": "Mature Alternative Thorn Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5848,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Thorn Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5849,
+    "kind": "Other.None",
+    "name": "Mature Alternative Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5849,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Golden Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5850,
+    "kind": "Other.None",
+    "name": "Mature Alternative Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5850,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Great Cobol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5851,
+    "kind": "Other.None",
+    "name": "Mature Alternative Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5851,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Red Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5852,
+    "kind": "Other.None",
+    "name": "Mature Alternative Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5852,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Sea Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5853,
+    "kind": "Other.None",
+    "name": "Mature Alternative Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5853,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Chilly Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5854,
+    "kind": "Other.None",
+    "name": "Mature Alternative Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5854,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Blue Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5855,
+    "kind": "Other.None",
+    "name": "Mature Alternative Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5855,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Twin Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5856,
+    "kind": "Other.None",
+    "name": "Mature Alternative Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5856,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Great Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5857,
+    "kind": "Other.None",
+    "name": "Mature Alternative Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5857,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Mature Alternative Desert Codran",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5859,
+    "kind": "Other.Scroll",
+    "name": "Blessed Scroll of Escape: Castle",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5859,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Scroll",
+        "mass": 120,
+        "name": "Blessed Scroll of Escape: Castle",
+        "price": 0
       }
     }
   },
@@ -678515,6 +683465,31 @@
         "mass": 950,
         "name": "Homunkulus's Sword - Magic Paralyze",
         "price": 4300000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6316,
+    "kind": "Other.None",
+    "name": "Food for Wyvern",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6316,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Food for Wyvern",
+        "price": 300
       }
     }
   },
@@ -690744,6 +695719,706 @@
   },
   {
     "grade": "none",
+    "id": 6541,
+    "kind": "Other.None",
+    "name": "Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6541,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Blue Coba",
+        "price": 1250
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6542,
+    "kind": "Other.None",
+    "name": "Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6542,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Red Coba",
+        "price": 1500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6543,
+    "kind": "Other.None",
+    "name": "Gold Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6543,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Gold Coba",
+        "price": 1750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6544,
+    "kind": "Other.None",
+    "name": "Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6544,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Desert Coba",
+        "price": 2000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6545,
+    "kind": "Other.None",
+    "name": "Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6545,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Sea Coba",
+        "price": 2250
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6546,
+    "kind": "Other.None",
+    "name": "Twin Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6546,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Twin Coba",
+        "price": 2500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6547,
+    "kind": "Other.None",
+    "name": "King Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6547,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "King Coba",
+        "price": 2750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6548,
+    "kind": "Other.None",
+    "name": "Alternative Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6548,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Blue Coba",
+        "price": 1250
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6549,
+    "kind": "Other.None",
+    "name": "Alternative Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6549,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Red Coba",
+        "price": 1500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6550,
+    "kind": "Other.None",
+    "name": "Alternative Gold Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6550,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Gold Coba",
+        "price": 1750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6551,
+    "kind": "Other.None",
+    "name": "Alternative Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6551,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Desert Coba",
+        "price": 2000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6552,
+    "kind": "Other.None",
+    "name": "Alternative Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6552,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Sea Coba",
+        "price": 2250
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6553,
+    "kind": "Other.None",
+    "name": "Alternative Twin Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6553,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative Twin Coba",
+        "price": 2500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6554,
+    "kind": "Other.None",
+    "name": "Alternative King Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6554,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 2,
+        "name": "Alternative King Coba",
+        "price": 2750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6555,
+    "kind": "Other.None",
+    "name": "Ripe Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6555,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Blue Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6556,
+    "kind": "Other.None",
+    "name": "Ripe Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6556,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Red Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6557,
+    "kind": "Other.None",
+    "name": "Ripe Gold Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6557,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Gold Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6558,
+    "kind": "Other.None",
+    "name": "Ripe Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6558,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Desert Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6559,
+    "kind": "Other.None",
+    "name": "Ripe Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6559,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Sea Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6560,
+    "kind": "Other.None",
+    "name": "Ripe Twin Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6560,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Twin Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6561,
+    "kind": "Other.None",
+    "name": "Ripe King Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6561,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe King Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6562,
+    "kind": "Other.None",
+    "name": "Ripe Alternative Clue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6562,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Alternative Clue Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6563,
+    "kind": "Other.None",
+    "name": "Ripe Alternative Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6563,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Alternative Red Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6564,
+    "kind": "Other.None",
+    "name": "Ripe Alternative Gold Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6564,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Alternative Gold Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6565,
+    "kind": "Other.None",
+    "name": "Ripe Alternative Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6565,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Alternative Desert Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6566,
+    "kind": "Other.None",
+    "name": "Ripe Alternative Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6566,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Alternative Sea Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6567,
+    "kind": "Other.None",
+    "name": "Ripe Alternative Twin Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6567,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Alternative Twin Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6568,
+    "kind": "Other.None",
+    "name": "Ripe Alternative King Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6568,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 1,
+        "name": "Ripe Alternative King Coba",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
     "id": 6569,
     "kind": "Other",
     "name": "Blessed Scroll: Enchant Weapon (A)",
@@ -696130,6 +701805,31 @@
         "mass": 1300,
         "name": "Arcana Mace - Mana Up",
         "price": 48800000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6622,
+    "kind": "Other.None",
+    "name": "Secret Book of Giants",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": false
+      },
+      "selfId": 6622,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Secret Book of Giants",
+        "price": 500000
       }
     }
   },
@@ -706880,6 +712580,1587 @@
   },
   {
     "grade": "none",
+    "id": 6727,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Great Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6727,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Great Coba",
+        "price": 1200
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6728,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6728,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Sea Coba",
+        "price": 900
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6729,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6729,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Sea Coba",
+        "price": 900
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6730,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6730,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Sea Coba",
+        "price": 900
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6731,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6731,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Red Coba",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6732,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6732,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Red Coba",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6733,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6733,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Red Coba",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6736,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6736,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Desert Coba",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6737,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6737,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Desert Coba",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6738,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6738,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Desert Coba",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6739,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6739,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Desert Coba",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6741,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Twin Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6741,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Twin Coba",
+        "price": 1000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6742,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6742,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Blue Coba",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6743,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6743,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Blue Coba",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6744,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6744,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Blue Coba",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6745,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6745,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Blue Coba",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6747,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6747,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6748,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6748,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6749,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6749,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6750,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6750,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6751,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6751,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6753,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6753,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Coba",
+        "price": 1200
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6754,
+    "kind": "Other.Seed",
+    "name": "Seed: Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6754,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Sea Coba",
+        "price": 900
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6755,
+    "kind": "Other.Seed",
+    "name": "Seed: Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6755,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Sea Coba",
+        "price": 900
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6756,
+    "kind": "Other.Seed",
+    "name": "Seed: Sea Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6756,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Sea Coba",
+        "price": 900
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6757,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6757,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Coba",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6758,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6758,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Coba",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6759,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6759,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Coba",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6760,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6760,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Coba",
+        "price": 500
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6762,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6762,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Coba",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6763,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6763,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Coba",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6764,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6764,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Coba",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6765,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6765,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Coba",
+        "price": 750
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6767,
+    "kind": "Other.Seed",
+    "name": "Seed: Twin Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6767,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Twin Coba",
+        "price": 1000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6768,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6768,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Coba",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6769,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6769,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Coba",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6770,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6770,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Coba",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6771,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6771,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Coba",
+        "price": 400
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6773,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6773,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6774,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6774,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6775,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6775,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6776,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6776,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6777,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Coba",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 6777,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Coba",
+        "price": 650
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6779,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Sword/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6779,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Sword/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6780,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Spear/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6780,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Spear/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6781,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Bow/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6781,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Bow/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6782,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Cleric/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6782,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Cleric/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6783,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Wizard/Stationary)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6783,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Wizard/Stationary)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6784,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Sword/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6784,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Sword/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6785,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Spear/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6785,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Spear/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6786,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Bow/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6786,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Bow/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6787,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Cleric/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6787,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Cleric/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6788,
+    "kind": "Other.CastleGuard",
+    "name": "Mercenary Posting Ticket (Wizard/Mobile)",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6788,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.CastleGuard",
+        "mass": 0,
+        "name": "Mercenary Posting Ticket (Wizard/Mobile)",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6834,
+    "kind": "Armor.Wear",
+    "name": "Circlet of Innadril",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 6834,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Wear",
+        "mass": 10,
+        "name": "Circlet of Innadril",
+        "price": 500000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6835,
+    "kind": "Armor.Wear",
+    "name": "Circlet of Dion",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 6835,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Wear",
+        "mass": 10,
+        "name": "Circlet of Dion",
+        "price": 500000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6836,
+    "kind": "Armor.Wear",
+    "name": "Circlet of Goddard",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 6836,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Wear",
+        "mass": 10,
+        "name": "Circlet of Goddard",
+        "price": 500000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6837,
+    "kind": "Armor.Wear",
+    "name": "Circlet of Oren",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 6837,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Wear",
+        "mass": 10,
+        "name": "Circlet of Oren",
+        "price": 500000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6838,
+    "kind": "Armor.Wear",
+    "name": "Circlet of Gludio",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 6838,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Wear",
+        "mass": 10,
+        "name": "Circlet of Gludio",
+        "price": 500000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6839,
+    "kind": "Armor.Wear",
+    "name": "Circlet of Giran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 6839,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Wear",
+        "mass": 10,
+        "name": "Circlet of Giran",
+        "price": 500000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6840,
+    "kind": "Armor.Wear",
+    "name": "Circlet of Aden",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 6840,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Wear",
+        "mass": 10,
+        "name": "Circlet of Aden",
+        "price": 500000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6841,
+    "kind": "Armor.Wear",
+    "name": "The Lord's Crown",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 6841,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Wear",
+        "mass": 10,
+        "name": "The Lord's Crown",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
     "id": 6847,
     "kind": "Other.Recipe",
     "name": "Recipe: Sealed Tateossian Earring (70%)",
@@ -708738,6 +716019,1089 @@
         "mass": 30,
         "name": "Recipe: Shining Arrow (100%)",
         "price": 200000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7015,
+    "kind": "Armor.Shield",
+    "name": "Shield of Castle Pledge",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 8
+      },
+      "selfId": 7015,
+      "stats": {
+        "evasion": -8,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 90,
+        "shieldRate": 20
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.Shield",
+        "mass": 1380,
+        "name": "Shield of Castle Pledge",
+        "price": 12900
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7016,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7016,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7017,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7017,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7018,
+    "kind": "Other.Seed",
+    "name": "Seed: Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7018,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Blue Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7019,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7019,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Cobol",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7020,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7020,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Coda",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7021,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7021,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7022,
+    "kind": "Other.Seed",
+    "name": "Seed: Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7022,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Chilly Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7023,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7023,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Codran",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7024,
+    "kind": "Other.Seed",
+    "name": "Seed: Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7024,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Desert Codran",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7025,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7025,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7026,
+    "kind": "Other.Seed",
+    "name": "Seed: Golden Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7026,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Golden Coda",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7027,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7027,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7028,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7028,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Codran",
+        "price": 75
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7029,
+    "kind": "Other.Seed",
+    "name": "Seed: Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7029,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Great Codran",
+        "price": 75
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7030,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Blue Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7030,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Blue Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7031,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7031,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Blue Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7032,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Blue Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7032,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Blue Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7033,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Chilly Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7033,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Chilly Cobol",
+        "price": 25
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7034,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Chilly Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7034,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Chilly Coda",
+        "price": 5
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7035,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7035,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Chilly Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7036,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Chilly Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7036,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Chilly Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7037,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7037,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Desert Codran",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7038,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Desert Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7038,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Desert Codran",
+        "price": 100
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7039,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Golden Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7039,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Golden Cobol",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7040,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Golden Coda",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7040,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Golden Coda",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7041,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Great Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7041,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Great Cobol",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7042,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7042,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Great Codran",
+        "price": 75
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7043,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Great Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7043,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Great Codran",
+        "price": 75
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7044,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7044,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Red Cobol",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7045,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7045,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Red Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7046,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7046,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Red Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7047,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7047,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Sea Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7048,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7048,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Sea Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7049,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7049,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Sea Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7050,
+    "kind": "Other.Seed",
+    "name": "Seed: Alternative Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7050,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Alternative Twin Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7051,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Cobol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7051,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Cobol",
+        "price": 20
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7052,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7052,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7053,
+    "kind": "Other.Seed",
+    "name": "Seed: Red Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7053,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Red Codran",
+        "price": 40
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7054,
+    "kind": "Other.Seed",
+    "name": "Seed: Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7054,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Sea Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7055,
+    "kind": "Other.Seed",
+    "name": "Seed: Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7055,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Sea Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7056,
+    "kind": "Other.Seed",
+    "name": "Seed: Sea Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7056,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Sea Codran",
+        "price": 50
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7057,
+    "kind": "Other.Seed",
+    "name": "Seed: Twin Codran",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 7057,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Seed",
+        "mass": 1,
+        "name": "Seed: Twin Codran",
+        "price": 50
       }
     }
   },

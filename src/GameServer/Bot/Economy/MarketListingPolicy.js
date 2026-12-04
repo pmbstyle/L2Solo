@@ -91,6 +91,7 @@ function traderContext(state, options = {}) {
         knowledgeEnabled: options.knowledgeEnabled,
         demandFor: options.demandFor,
         ownStock: options.ownStock,
+        firstSaleUnits: options.firstSaleUnits,
         canSell: options.canSell,
         derivedDemandValue: options.derivedDemandValue,
         derivedDemandSupported: options.derivedDemandSupported
@@ -401,7 +402,30 @@ function npcSaleCandidatesForActor(session) {
     return evaluate(actorState(session), { unlimited: true, allowPreTradeCleanup: true }).npc;
 }
 
+// The policy has already subtracted reserves. Match its chosen copies, enchants
+// and quantities to real inventory objects before making a transfer.
+function actorLots(items, candidates, allowed) {
+    const amounts = new Map();
+    for (const candidate of candidates) {
+        let left = Number(candidate.count || 0);
+        const ids = candidate.objectIds ? new Set(candidate.objectIds.map(Number)) : null;
+        for (const item of items) {
+            if (left <= 0) break;
+            if (Number(item.fetchSelfId()) !== Number(candidate.selfId)
+                || Number(item.fetchEnchantLevel?.() || 0) !== Number(candidate.enchant || 0)
+                || (ids && !ids.has(Number(item.fetchId()))) || item.fetchEquipped() || !allowed(item)) continue;
+            const used = amounts.get(item) || 0;
+            const amount = Math.min(item.fetchAmount() - used, left);
+            if (amount <= 0) continue;
+            amounts.set(item, used + amount);
+            left -= amount;
+        }
+    }
+    return amounts;
+}
+
 module.exports = {
+    actorLots,
     classify,
     evaluate,
     ownSaleInputs,

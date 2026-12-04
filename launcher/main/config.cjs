@@ -18,6 +18,13 @@ const extras = {
     GameServer: { advertisedHostname: '' },
     AI: { enabled: 'false', apiUrl: '', apiKey: '', model: '', partyRouterModel: '', temperature: '', reasoningEffort: 'off', completionLimitParam: 'max_tokens', strictSchema: 'false', maxConcurrentRequests: '32' }
 };
+const siegeSwitches = { enabled: value => !/^false$/i.test(value), botSieges: value => /^true$/i.test(value) };
+// Keep the server's INI units so overrides work with older installations.
+const siegeTimeUnits = {
+    intervalDays: { storedMinutes: 1440, displayMinutes: 60 },
+    registrationLeadMinutes: { storedMinutes: 1, displayMinutes: 60 },
+    durationMinutes: { storedMinutes: 1, displayMinutes: 1 }
+};
 const clanAiDefaults = { llmGoalManagementEnabled: 'true', llmTitleManagementEnabled: 'false' };
 const clanAiKeys = new Set([...Object.keys(clanAiDefaults), 'localCrestGenerationEnabled']);
 const sourceSection = (section, key) => section === 'AI' && clanAiKeys.has(key) ? 'ClanSimulation' : section;
@@ -61,6 +68,18 @@ function readConfig(root) {
     return base;
 }
 
+function fieldInput(section, key, value) {
+    const options = enumOptions[`${section}.${key}`];
+    if (options) return { type: 'select', options: options.slice() };
+    if (section === 'Sieges') {
+        if (Object.hasOwn(siegeSwitches, key)) return { type: 'boolean', value: String(siegeSwitches[key](value)) };
+        const { storedMinutes, displayMinutes } = siegeTimeUnits[key];
+        const displayed = Number(value) * storedMinutes / displayMinutes;
+        return { type: 'text', value: storedMinutes !== displayMinutes && value.trim() && Number.isFinite(displayed) ? String(displayed) : value };
+    }
+    return { type: /^(true|false)$/i.test(value) ? 'boolean' : /key|secret|password/i.test(key) ? 'password' : 'text' };
+}
+
 function settings(root) {
     const config = readConfig(root);
     const comments = {};
@@ -88,15 +107,14 @@ function settings(root) {
             key, section: sourceSection(section, key), value: String(section === 'General' && values[key] === undefined && key === 'spRate' ? values.expRate || '1'
                 : section === 'General' && values[key] === undefined && key === 'spoilRate' ? values.dropChanceRate || '1' : value),
             ...settingHelp(sourceSection(section, key), key, comments[`${sourceSection(section, key)}.${key}`]),
-            type: enumOptions[`${section}.${key}`] ? 'select' : /^(true|false)$/i.test(String(value)) ? 'boolean' : /key|secret|password/i.test(key) ? 'password' : 'text',
-            options: enumOptions[`${section}.${key}`]?.slice(),
+            ...fieldInput(section, key, value),
             ...fieldLayout(section, key),
             featured: featured[section]?.includes(key) || false
         })).sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
     })).filter(section => section.fields.length);
 }
 
-function validate(section, key, value) {
+function validate(section, key, value, label) {
     if (typeof value !== 'string' || value.length > 8192 || /[\r\n\0]/.test(value)) throw new Error(`Invalid value for ${section}.${key}`);
     const numbers = {
         'General.maxLevel': [1, 78, true], 'General.expRate': [0.01, 10000], 'General.spRate': [0.01, 10000],
@@ -109,44 +127,65 @@ function validate(section, key, value) {
         || Number(value) > range[1] || (range[2] && !Number.isInteger(Number(value))))) {
         throw new Error(`${key} must be ${range[2] ? 'a whole number' : 'a number'} between ${range[0]} and ${range[1]}.`);
     }
+    if (section === 'Sieges' && Object.hasOwn(siegeTimeUnits, key)) {
+        const { storedMinutes, displayMinutes } = siegeTimeUnits[key];
+        const minutes = Number(value) * displayMinutes;
+        const stored = minutes / storedMinutes;
+        const allowZero = key === 'registrationLeadMinutes';
+        if (!value.trim() || !Number.isFinite(minutes * 60000) || stored < 0 || (!allowZero && stored === 0)) {
+            throw new Error(`${label} must be ${allowZero ? 'zero or a positive number' : 'a positive number'}.`);
+        }
+        if (storedMinutes !== displayMinutes) return String(stored);
+    }
     if (key === 'apiUrl' && value) {
         let url;
         try { url = new URL(value); } catch { throw new Error('Enter a complete AI endpoint URL.'); }
         if (!['http:', 'https:'].includes(url.protocol)) throw new Error('AI endpoint must use HTTP or HTTPS.');
     }
+    return value;
 }
 
-function validateChanges(root, changes) {
+function validatedIniChanges(root, changes) {
     if (!Array.isArray(changes) || changes.length > 1000) throw new Error('Invalid settings request.');
     const schema = new Map(settings(root).flatMap(section => section.fields.map(field => [`${field.section}.${field.key}`, field])));
+    const edits = [];
     for (const change of changes) {
         const field = schema.get(`${change?.section}.${change?.key}`);
         if (!field) throw new Error('Unknown server setting.');
-        validate(change.section, change.key, change.value);
+        const value = validate(change.section, change.key, change.value, field.label || change.key);
         if (field.options && !field.options.includes(change.value)) {
             throw new Error(`Choose one of ${field.options.map(value => value || 'default').join(', ')} for ${change.key}.`);
         }
         if (field.type === 'boolean' && !['true', 'false'].includes(change.value)) throw new Error('Expected true or false.');
+        edits.push({ ...change, value });
     }
+    const schedule = edits.filter(edit => edit.section === 'Sieges' && Object.hasOwn(siegeTimeUnits, edit.key));
+    if (schedule.length) {
+        const values = { ...readConfig(root).Sieges, ...Object.fromEntries(schedule.map(edit => [edit.key, edit.value])) };
+        if (Number(values.intervalDays) * 1440 <= Number(values.registrationLeadMinutes) + Number(values.durationMinutes)) {
+            throw new Error('The siege interval must leave time to register after the previous siege ends. Increase the interval or reduce the registration lead or siege duration.');
+        }
+    }
+    return edits;
 }
 
 function previewConfig(root, changes = []) {
-    validateChanges(root, changes);
+    const edits = validatedIniChanges(root, changes);
     const config = readConfig(root);
-    if (changes.some(change => change.section === 'AI') && !config.AI) config.AI = aiConfig(config);
-    for (const { section, key, value } of changes) (config[section] ||= Object.create(null))[key] = value;
+    if (edits.some(change => change.section === 'AI') && !config.AI) config.AI = aiConfig(config);
+    for (const { section, key, value } of edits) (config[section] ||= Object.create(null))[key] = value;
     return config;
 }
 
 async function saveSettings(root, changes) {
-    validateChanges(root, changes);
+    const edits = validatedIniChanges(root, changes);
     const config = readConfig(root);
     // Creating [AI] changes provider precedence. Carry the complete legacy
     // configuration across before applying edits, including hidden routing keys.
-    const writes = changes.some(change => change.section === 'AI') && !config.AI
-        ? [...new Map([...Object.entries(aiConfig(config)).map(([key, value]) => ({ section: 'AI', key, value })), ...changes]
+    const writes = edits.some(change => change.section === 'AI') && !config.AI
+        ? [...new Map([...Object.entries(aiConfig(config)).map(([key, value]) => ({ section: 'AI', key, value })), ...edits]
             .map(change => [`${change.section}.${change.key}`, change])).values()]
-        : changes;
+        : edits;
     const filename = path.join(root, 'config/local.ini');
     try { if ((await fs.promises.lstat(filename)).isSymbolicLink()) throw new Error('config/local.ini must not be a symbolic link when editing settings.'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }

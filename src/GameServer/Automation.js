@@ -5,15 +5,32 @@ const SpeckMath      = invoke('GameServer/SpeckMath');
 const EffectStats    = invoke('GameServer/Effects/EffectStats');
 const AttackRange    = invoke('GameServer/Actor/AttackRange');
 const Formulas       = invoke('GameServer/Formulas');
+const Siege = require('./Siege/Runtime');
+
+function moveCreature(actor, coords) {
+    if (!Siege.admitMovement(actor, coords)) return false;
+    actor.setLocXYZ(coords);
+    return true;
+}
 
 class Automation extends SelectedModel {
-    static needsGeodataApproach(session, src, dst) {
+    static needsGeodataApproach(session, src, dst, attackRange = null, rangedSkillRange = null) {
         const bot = session?.actor === src && (session.constructor?.name === 'BotSession'
             || session.accountId?.startsWith?.('bot_'));
-        return !!bot && src !== dst && !invoke('GameServer/Geodata/GeodataEngine').canWalkStraight(
-            src.fetchLocX(), src.fetchLocY(), src.fetchLocZ(),
-            dst.fetchLocX(), dst.fetchLocY(), dst.fetchLocZ()
-        );
+        if (!bot || src === dst) return false;
+        const geo = invoke('GameServer/Geodata/GeodataEngine');
+        const fromX = src.fetchLocX(), fromY = src.fetchLocY(), fromZ = src.fetchLocZ();
+        const toX = dst.fetchLocX(), toY = dst.fetchLocY(), toZ = dst.fetchLocZ();
+        // A closed leaf and an archer on a wall can be hit from sight without
+        // a walkable path to the target's position.
+        const siegeGuard = dst.siegeType === 'guard';
+        const canReachWithWeapon = attackRange !== null && (dst.siegeType === 'door'
+            || (siegeGuard && AttackRange.weaponKind(src) === 'Weapon.Bow')) && AttackRange.isWithinRange(src, dst, attackRange);
+        const canReachWithSkill = siegeGuard && rangedSkillRange !== null && AttackRange.distance2d(src, dst) <= rangedSkillRange;
+        if (canReachWithWeapon || canReachWithSkill) {
+            return !geo.hasLineOfSight(fromX, fromY, fromZ, toX, toY, toZ);
+        }
+        return !geo.canWalkStraight(fromX, fromY, fromZ, toX, toY, toZ);
     }
 
     constructor() {
@@ -79,8 +96,11 @@ class Automation extends SelectedModel {
             && typeof creature.setCp === 'function';
         const maxCp = hasCp ? creature.fetchMaxCp() : 0;
         const hall = require('./ClanHall/Runtime');
-        const minHp = Math.min(creature.fetchHp() + this.fetchRevHpAmount(creature) * hall.regen(creature, 'hp'), maxHp);
-        const minMp = Math.min(creature.fetchMp() + this.fetchRevMpAmount(creature) * hall.regen(creature, 'mp'), maxMp);
+        const castle = require('./Siege/CastleServices');
+        const hpRate = hall.regen(creature, 'hp') + castle.recovery(creature, 'hp') / 100;
+        const mpRate = hall.regen(creature, 'mp') + castle.recovery(creature, 'mp') / 100;
+        const minHp = Math.min(creature.fetchHp() + this.fetchRevHpAmount(creature) * hpRate, maxHp);
+        const minMp = Math.min(creature.fetchMp() + this.fetchRevMpAmount(creature) * mpRate, maxMp);
         const minCp = hasCp
             ? Math.min(creature.fetchCp() + this.fetchRevCpAmount(creature), maxCp)
             : 0;
@@ -148,13 +168,7 @@ class Automation extends SelectedModel {
         // template regeneration values.
         if (typeof creature?.fetchClassId !== 'function') return base;
 
-        const rawStat = stat === 'CON'
-            ? Number(creature.fetchCon?.()) || 0
-            : Number(creature.fetchMen?.()) || 0;
-        const adjustedStat = Math.max(1, Math.round(
-            (rawStat + EffectStats.add(creature, stat))
-            * EffectStats.multiplier(creature, `${stat}Mul`)
-        ));
+        const adjustedStat = EffectStats.baseStat(creature, stat);
         const level = Number(creature.fetchLevel?.()) || 1;
         const statModifier = invoke('GameServer/Formulas').calcBaseMod[stat](adjustedStat);
         return base * invoke('GameServer/Formulas').calcLevelMod(level) * statModifier;
@@ -229,19 +243,28 @@ class Automation extends SelectedModel {
             move.to = this.actionStopCoords(move.actor, move.followTarget, move.followRadius);
             const distance = Math.hypot(move.to.locX - move.from.locX,
                 move.to.locY - move.from.locY, move.to.locZ - move.from.locZ);
-            const step = Math.max(0, Date.now() - move.updatedAt) * move.actor.fetchCollectiveRunSpd() / 1000;
+            const speed = move.session && move.actor.state.fetchWalkin?.()
+                ? move.actor.fetchCollectiveWalkSpd() : move.actor.fetchCollectiveRunSpd();
+            const now = Date.now();
+            const elapsed = Math.max(0, now - move.updatedAt);
+            if (move.session?.playerSiegeCastle && elapsed >= 750) {
+                require('./Siege/MovementReport').record(move.session, 'lateChaseMs', elapsed,
+                    { from: move.from, to: move.to, target: move.followTarget.fetchId(), speed });
+            }
+            const step = elapsed * speed / 1000;
             ratio = distance > 0 ? Math.min(1, step / distance) : 1;
-            move.updatedAt = Date.now();
+            move.updatedAt = now;
         } else {
             ratio = Math.min(1, Math.max(0, (Date.now() - move.startedAt) / move.duration));
         }
-        move.actor.setLocXYZ({
+        const advanced = moveCreature(move.actor, {
             locX: Math.round(move.from.locX + (move.to.locX - move.from.locX) * ratio),
             locY: Math.round(move.from.locY + (move.to.locY - move.from.locY) * ratio),
             locZ: move.horizontal ? move.actor.fetchLocZ()
                 : Math.round(move.from.locZ + (move.to.locZ - move.from.locZ) * ratio)
         });
         move.onPosition?.();
+        return advanced;
     }
 
     stopMoveInterpolation({ updatePosition = true } = {}) {
@@ -254,7 +277,7 @@ class Automation extends SelectedModel {
     }
 
     startMoveInterpolation(session, actor, to, duration, onPosition, {
-        horizontal = false, followTarget = null, followRadius = 0, arrivalRange = followRadius, onArrival
+        horizontal = false, followTarget = null, followRadius = 0, arrivalRange = followRadius, onArrival, onBlocked
     } = {}) {
         this.stopMoveInterpolation();
         // NPCs and summons borrow a recipient's session to broadcast. Keep
@@ -272,13 +295,22 @@ class Automation extends SelectedModel {
         };
         const advance = () => {
             if (this.moveInterpolation !== move) return;
-            this.updateMovePosition();
+            if (onBlocked && (followTarget.isDead() || followTarget.siegeRemoved)) {
+                onBlocked();
+                return;
+            }
+            const advanced = this.updateMovePosition();
+            if (!advanced && onBlocked) {
+                onBlocked();
+                return;
+            }
             if (followTarget) {
                 if (AttackRange.distance2d(actor, followTarget) <= arrivalRange) {
                     onArrival();
                     return;
                 }
                 move.timer = setTimeout(advance, 100);
+                if (ownSession) ownSession.moveTimer = move.timer;
                 return;
             }
             const remaining = move.duration - (Date.now() - move.startedAt);
@@ -291,10 +323,13 @@ class Automation extends SelectedModel {
     }
 
     scheduleAction(session, src, dst, radius, callback, options = {}) {
+        const weaponAttack = options.action === 'attack';
+        const approachRange = weaponAttack ? radius : null;
+        const rangedSkillRange = options.rangedSiegeSkill ? radius : null;
         // MoveToPawn interpolates a straight line. Bot actions must not use
         // it to cross a wall, even when the target is already in hit range.
         // The AI retries the action after the ordinary geodata route ends.
-        if (Automation.needsGeodataApproach(session, src, dst)) {
+        if (Automation.needsGeodataApproach(session, src, dst, approachRange, rangedSkillRange)) {
             if (invoke('GameServer/Effects/EffectRestrictions').canMove(src)) {
                 // moveTo owns cancellation and deduplicates an active route.
                 // Aborting first would restart that route on every AI retry.
@@ -312,13 +347,13 @@ class Automation extends SelectedModel {
         const actionRange = options.collisionAware
             ? AttackRange.effectiveRange(src, dst, radius)
             : Math.max(0, Number(radius) || 0);
-        const weaponAttack = options.action === 'attack';
         const movingSelf = session?.actor === src;
-        const followingPawn = !movingSelf && (src.fetchIsSummon?.() === true || src.fetchIsPet?.() === true);
         const movingBot = movingSelf && (
             session.constructor.name === 'BotSession'
             || session.accountId?.startsWith('bot_')
         );
+        const siegeChase = movingBot && session.botSiegeParty && dst.siegeType === 'guard';
+        const followingPawn = siegeChase || !movingSelf && (src.fetchIsSummon?.() === true || src.fetchIsPet?.() === true);
         if (AttackRange.distance2d(src, dst) <= actionRange) {
             this.abortAll(src);
             callback();
@@ -388,7 +423,7 @@ class Automation extends SelectedModel {
             // fall. Keep the player's latest accepted height at arrival.
             const arrivalCoords = approach ? approach.stopCoords : stopCoords;
             if (!followingPawn) {
-                src.setLocXYZ(movingSelf && !movingBot
+                moveCreature(src, movingSelf && !movingBot
                     ? { ...arrivalCoords, locZ: src.fetchLocZ() }
                     : arrivalCoords);
             }
@@ -398,7 +433,7 @@ class Automation extends SelectedModel {
                     session.moveTimer = null;
                 }
             }
-            if (Automation.needsGeodataApproach(session, src, dst)) {
+            if (Automation.needsGeodataApproach(session, src, dst, approachRange, rangedSkillRange)) {
                 this.scheduleAction(session, src, dst, radius, callback, options);
                 return;
             }
@@ -408,7 +443,12 @@ class Automation extends SelectedModel {
         if (followingPawn) {
             Timer.clear(this.timer.action);
             this.startMoveInterpolation(session, src, stopCoords, ticks, undefined, {
-                followTarget: dst, followRadius: movementRadius, arrivalRange: actionRange, onArrival: arrive
+                followTarget: dst, followRadius: movementRadius, arrivalRange: actionRange, onArrival: arrive,
+                onBlocked: siegeChase ? () => {
+                    this.stopMoveInterpolation({ updatePosition: false });
+                    this.abortMovement(src);
+                    if (session.aiActive) invoke('GameServer/Bot/BotAI').wakeup(session);
+                } : null
             });
         } else if (approach) {
             approach.finish = arrive;
@@ -561,7 +601,7 @@ class Automation extends SelectedModel {
         Timer.start(this.timer.action, () => {
             this.stopMoveInterpolation();
             src.state.setTowards(false);
-            src.setLocXYZ(destination);
+            moveCreature(src, destination);
             options.onPosition?.();
             callback(destination);
         }, ticks);
@@ -625,7 +665,7 @@ class Automation extends SelectedModel {
         Timer.start(this.timer.pickup, () => {
             Timer.clear(this.timer.pickup);
             this.stopMoveInterpolation();
-            src.setLocXYZ(to);
+            moveCreature(src, to);
             this.pickupTargetId = null;
             src.state.setTowards(false);
             callback();

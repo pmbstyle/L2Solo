@@ -9,7 +9,9 @@ module.exports = async function weaponSA(session, parts) {
         else throw Error('Unknown weapon service.');
     } catch (error) {
         session.dataSendToMe(invoke('GameServer/Network/Response').actionFailed());
-        try { Service.menu(session, 'install', 0, 'Exchange unavailable. Check your materials, unequip the weapon and select it again.'); } catch (_) {}
+        const message = error.message === 'weapon_sa_tax_changed' ? 'The castle tax changed. Select the weapon to see the new price.'
+            : 'Exchange unavailable. Check your materials, unequip the weapon and select it again.';
+        try { Service.menu(session, 'install', 0, message); } catch (_) {}
         utils.infoWarn('WeaponSA', 'exchange rejected: %s', error.message);
     }
 };

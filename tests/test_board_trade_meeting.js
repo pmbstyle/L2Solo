@@ -59,6 +59,15 @@ const point = { locX: 83396, locY: 147904, locZ: -3400 };
         const difference = (after, before) => Object.fromEntries([...new Set([...Object.keys(after), ...Object.keys(before)])]
             .map(key => [key, Number(after[key] || 0) - Number(before[key] || 0)]).filter(row => row[1]));
         const holdings = await held(), journal = await flows();
+        const { partyTradeAllowed } = require('../src/GameServer/Bot/Population/PartyAdmission');
+        const siegeSupplyPreparation = { id: '1:1:1', expiresAt: Date.now() + 60000 };
+        assert.equal(partyTradeAllowed('trade', { stats: { siegeSupplyPreparation } }), false);
+        await Database.execute(["UPDATE bot_life_state SET statsJson=json_set(statsJson,'$.siegeSupplyPreparation',json(?)) WHERE characterId=?",
+            [JSON.stringify(siegeSupplyPreparation), ids[1]]]);
+        await assert.rejects(Database.acceptTradeMeeting(request), /party_busy/);
+        assert.deepEqual(await held(), holdings, 'a standing sell ad cannot commit a reserved siege bag');
+        await Database.execute(["UPDATE bot_life_state SET statsJson=json_remove(statsJson,'$.siegeSupplyPreparation') WHERE characterId=?", [ids[1]]]);
+
         // A fresh native membership wins over an earlier unassigned projection.
         for (const phase of ['cold', 'hot']) {
             await Database.execute(['UPDATE bot_life_state SET partyId=?,phase=? WHERE characterId=?', ['native-party', phase, ids[1]]]);

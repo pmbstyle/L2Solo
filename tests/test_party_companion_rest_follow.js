@@ -106,10 +106,12 @@ function authoredKitInputs(actor, session) {
     const tableRole = role === 'melee' ? 'dps' : role === 'nuker' ? 'mage' : role === 'crafter' ? 'spoiler' : role;
     const hunt = Hunt.huntIncome(state, timestamp);
     const spotId = hunt.spotId || state.spotId;
-    const tableRow = (spotId && Table.value(spotId, tableRole, state.level, true)) || Table.best(tableRole, state.level, true);
+    const Shots = invoke('GameServer/Inventory/ShotStock');
+    const plan = Shots.planForState(state);
+    const charged = Shots.shotRows(plan);
+    const tableRow = (spotId && Table.value(spotId, tableRole, state.level, charged)) || Table.best(tableRole, state.level, charged);
     assert(tableRow, 'the authored role/level table must supply the ordinary hunt');
     const without = spotId && Table.value(spotId, tableRole, state.level, false);
-    const plan = invoke('GameServer/Inventory/ShotStock').planForState(state);
     const persona = invoke('GameServer/Bot/AI/BotPersona').of(state);
     const priceContext = { characterId: state.characterId, understanding: persona?.understanding ?? 0.3,
         marketTrades: state.marketTrades, board: AfkTrade.boardIndex(), timestamp,
@@ -123,27 +125,18 @@ function authoredKitInputs(actor, session) {
     };
     const positive = value => Math.max(0, Number(value) || 0);
     const shotPrice = price(plan.selfId);
-    const rawShots = plan.perAction > 0 ? positive(tableRow.shots) : 0;
     const benefit = Math.max(0, 1 - positive(without?.exp) / Math.max(1, positive(tableRow.exp)));
     const hourAdena = Hunt.huntHour(hunt, state);
     // Rates at the precision the kit keeps them (StatsPacket.roundRate).
     const roundRate = invoke('GameServer/Bot/Economy/StatsPacket').roundRate;
     // The use per hour is the table's at the spot the bot stands on (the income row its hour is priced on
     // without one): the fixture holds no earning answer (EquipmentIncomeRoute.spotUseOf); the shot verdict is the hunt's.
-    const useRow = (state.spotId && Table.value(state.spotId, Table.roleFor(state), state.level, true))
+    const useRow = (state.spotId && Table.value(state.spotId, Table.roleFor(state), state.level, charged))
         || Hunt.incomeRow(state);
-    // Shots pay while the exp they add (the role and level's best spot with
-    // them against the best without) covers what they cost against the hour
-    // before them: their NPC buy-back for paid shots (a bought shot resells
-    // there), nothing for beginner shots held.
-    const Shots = invoke('GameServer/Inventory/ShotStock');
-    const farm = Math.max(0, 1 - positive(Table.best(tableRole, state.level, false)?.exp)
-        / Math.max(1, positive(Table.best(tableRole, state.level, Shots.shotRows(plan))?.exp)));
-    const datapackPrice = Number(DataCache.items.find(row => row.selfId === plan.selfId)?.template?.price || 0);
-    const shotCost = Shots.beginnerAmount(state, plan) >= plan.perAction ? 0
-        : invoke('GameServer/Items/NpcSellRules').npcBuyPrice(datapackPrice);
-    const grossHour = hourAdena + rawShots * invoke('GameServer/Bot/Economy/StaticMerchantPricing').botBuyPrice(plan.selfId);
-    const shotUse = roundRate(rawShots > 0 && grossHour > 0 && farm >= rawShots * shotCost / grossHour ? positive(useRow.shots) : 0);
+    // The shot policy judges the hunt's gross earnings. Price the quantities
+    // independently below so the fixture can check the purchase reserve.
+    const shotPolicy = Shots.usePolicy(state, { hunt, plan });
+    const shotUse = roundRate(shotPolicy.usePerHour > 0 ? positive(useRow.shots) : 0);
     const potionId = invoke('GameServer/Bot/AI/HealingPotionStock').purchasePotionFor(state).selfId;
     const potionUse = roundRate(positive(useRow.potions));
     const potionPrice = price(potionId);
@@ -277,6 +270,7 @@ class FakeState {
     fetchCasts() { return this.casts; }
     setCasts(value) { this.casts = value; }
     fetchAnimated() { return this.animated; }
+    setAnimated(value) { this.animated = value; }
     fetchPickinUp() { return false; }
     setCombats() {}
     isBlocked() { return this.hits || this.casts || this.animated || this.seated; }
@@ -664,8 +658,50 @@ try {
         mob.locX = 40050;
         delete courier.clanAllianceQuest;
         PartyAwareness.invalidateThreatProjection(campLeader);
-        assert.strictEqual(PartyAwareness.findThreatTargetingParty(campLeader).actor, mob,
-            'ordinary party member protection remains unchanged');
+        assert.strictEqual(PartyAwareness.findThreatTargetingParty(campLeader), null,
+            'a split party does not share a remote incoming hit or a mob targeting the straggler');
+        assert.strictEqual(PartyCombatState.isActive(campLeader), false);
+        const ctx = { session: courier, bot: courier.actor, playerSession: campLeader };
+        FollowingState.tickPartyContext(ctx);
+        assert.strictEqual(ctx.partyThreat?.actor, mob, 'the separated fighter can still defend itself');
+
+        returned.actor.locX = 39950;
+        const helper = { session: returned, bot: returned.actor, playerSession: campLeader };
+        FollowingState.tickPartyContext(helper);
+        assert.strictEqual(helper.partyThreat?.actor, mob, 'a separated companion assists a nearby party member under attack');
+        assert.strictEqual(helper.partyThreat.targetId, courier.actor.fetchId());
+        assert(helper.currentPartyAggroMonsters().includes(mob));
+        let assisted;
+        FollowingState.tick(returned, returned.actor, {}, {
+            say() {}, executeCombat(_session, _actor, target) { assisted = target; }, executePvPCombat() {}
+        });
+        assert.strictEqual(assisted, mob, 'the companion fights locally before attempting a catch-up teleport');
+        assert.strictEqual(PartyAwareness.findThreatTargetingPartyProjected(campLeader), null);
+        returned.actor.locX = 100;
+
+        courier.actor.locX = 1200;
+        mob.locX = 1250;
+        PartyAwareness.invalidateThreatProjection(campLeader);
+        assert.strictEqual(PartyAwareness.findThreatTargetingPartyProjected(campLeader)?.actor, mob,
+            'the party assists a nearby ordinary fighter');
+        courier.actor.locX = 2200;
+        mob.locX = 3200;
+        PartyAwareness.invalidateThreatProjection(campLeader);
+        assert.strictEqual(PartyAwareness.findThreatTargetingPartyProjected(campLeader), null,
+            'a nearby victim does not extend the chase past the group defense radius');
+        returned.currentTargetId = mob.fetchId();
+        returned.roleDecision = { targetId: mob.fetchId(), targetType: 'npc', reason: 'party_under_attack' };
+        returned.actor.select({ id: mob.fetchId() });
+        returned.actor.state.setTowards(true);
+        let stopped = false;
+        returned.actor.automation.abortAll = () => { stopped = true; returned.actor.state.setTowards(false); };
+        FollowingState.tickPartyContext({ session: returned, bot: returned.actor, playerSession: campLeader });
+        assert(stopped && !returned.currentTargetId, 'the old defensive chase is cancelled even near the leader');
+        campLeader.actor.select({ id: mob.fetchId() });
+        const ordered = { session: returned, bot: returned.actor, playerSession: campLeader };
+        FollowingState.tickPartyContext(ordered);
+        assert.strictEqual(ordered.leaderTargetId, mob.fetchId(), 'the leader can still explicitly designate this target');
+        campLeader.actor.unselect();
         World.npc = originalNpcs;
         BotManager.sessions = originalBotSessions;
     }
@@ -756,6 +792,24 @@ try {
             assert.strictEqual(PartyCompanionService.bringToLeader(karmaLeaderSession, white), true,
                 'joining a player in town still pulls a white companion to the player');
             assert.deepStrictEqual(teleports.map(entry => entry.id), [2000902]);
+
+            Object.assign(karmaLeader, { locX: 79235, locY: 147342, locZ: -3528 });
+            const slot = PartyCompanionService.formationTargetFor(red);
+            assert(!utils.isInPeaceZone(slot.locX, slot.locY), 'the intended formation slot is outside Giran');
+            const geo = invoke('GameServer/Geodata/GeodataEngine');
+            const { hasGeo, straightMoveEnd } = geo;
+            const clipped = { locX: karmaLeader.locX, locY: karmaLeader.locY, locZ: karmaLeader.locZ, reached: false };
+            assert(utils.isInPeaceZone(clipped.locX, clipped.locY), 'the clipped position is inside Giran');
+            try {
+                geo.hasGeo = () => true;
+                geo.straightMoveEnd = () => clipped;
+                assert.strictEqual(PartyCompanionService.bringToLeader(karmaLeaderSession, red), false);
+            } finally {
+                geo.hasGeo = hasGeo;
+                geo.straightMoveEnd = straightMoveEnd;
+            }
+            assert.deepStrictEqual(teleports.map(entry => entry.id), [2000902], 'the clipped town position cannot receive a red companion');
+            Object.assign(karmaLeader, dion);
 
             teleports.length = 0;
             FollowingState.tick(white, white.actor, {}, ai);
@@ -3465,6 +3519,7 @@ try {
     assert.strictEqual(toolSession.plan, 'following', 'fully recovered companion should return to following');
 
     toolBot.setMp(50);
+    toolBot.state.setAnimated(false); // the 2.5 s stand-up has played: C4 refuses a sit during it
     const orderedRestResult = BotAgentTools.execute(toolSession, {
         action: 'rest',
         confidence: 0.9,

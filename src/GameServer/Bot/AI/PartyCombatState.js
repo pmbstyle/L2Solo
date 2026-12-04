@@ -38,6 +38,17 @@ function distance2d(a, b) {
 // to the normal threat radius so a stale target cannot strand a party forever.
 const CORPSE_COMBAT_DANGER_DISTANCE = 1400;
 
+function fightingCorpse(npc, corpse) {
+    return isHostileNpc(npc) && npc.state?.fetchCombats?.() === true && npc.fetchStateAttack?.() === true
+        && Number(npc.fetchDestId?.()) === actorId(corpse)
+        && distance2d(npc, corpse) <= CORPSE_COMBAT_DANGER_DISTANCE && PartyAwareness.withinCombatHeight(corpse, npc);
+}
+
+function corpseUnderAttack(corpse) {
+    return world().fetchNpcsInRadius(corpse.fetchLocX(), corpse.fetchLocY(), CORPSE_COMBAT_DANGER_DISTANCE)
+        .some(npc => fightingCorpse(npc, corpse));
+}
+
 function travellingPull(leaderSession) {
     const pull = leaderSession?.partyPullState || {};
     return {
@@ -65,15 +76,19 @@ function activeActionTarget(session) {
 }
 
 function combatState(leaderSession, options = {}) {
+    const anchor = options.observer || leaderSession;
+    const separated = !!anchor?.actor && !PartyAwareness.withinPartyDefenseRange(leaderSession, anchor.actor);
+    const observer = options.observer || (separated ? anchor : undefined);
     const members = partySessions(leaderSession, { includeDead: true })
-        .filter(session => !PartyAwareness.isDistantQuestCourier(session, leaderSession));
+        .filter(session => PartyAwareness.withinPartyDefenseRange(leaderSession, session.actor, observer));
     const living = members.filter(isAlive);
     const pull = travellingPull(leaderSession);
     const ignoredTargetIds = new Set((options.ignoreTargetIds || [])
         .map((id) => Number(id || 0))
         .filter(Boolean));
 
-    const threat = PartyAwareness.findThreatTargetingPartyProjected(leaderSession);
+    const threat = separated ? PartyAwareness.findThreatTargetingParty(leaderSession, { observer })
+        : PartyAwareness.findThreatTargetingPartyProjected(leaderSession);
     if (threat?.actor && !ignoredTargetIds.has(actorId(threat.actor))) {
         const isTravellingPullTarget = pull.active &&
             options.ignoreTravellingPuller === true &&
@@ -84,7 +99,7 @@ function combatState(leaderSession, options = {}) {
         }
     }
 
-    const leaderTargetId = options.ignoreLeaderSelection ? null : PartyAwareness.leaderCombatTargetId(leaderSession);
+    const leaderTargetId = options.ignoreLeaderSelection || separated ? null : PartyAwareness.leaderCombatTargetId(leaderSession);
     if (leaderTargetId && !ignoredTargetIds.has(Number(leaderTargetId))) {
         return { active: true, reason: 'leader_targeting_hostile', target: npcById(leaderTargetId) };
     }
@@ -102,16 +117,11 @@ function combatState(leaderSession, options = {}) {
     // in front of that mob, while still ignoring stale action flags.
     const fallenMembers = members.filter((member) => !isAlive(member));
     if (fallenMembers.length > 0) {
-        const fallenIds = new Set(fallenMembers.map((member) => actorId(member.actor)).filter(Boolean));
-        const attackingCorpse = (world().npc?.spawns || []).find((npc) => (
-            isHostileNpc(npc) &&
-            npc.state?.fetchCombats?.() === true &&
-            npc.fetchStateAttack?.() === true &&
-            fallenIds.has(Number(npc.fetchDestId?.() || 0)) &&
-            fallenMembers.some((member) => distance2d(npc, member.actor) <= CORPSE_COMBAT_DANGER_DISTANCE
-                && PartyAwareness.withinCombatHeight(member.actor, npc)) &&
-            !ignoredTargetIds.has(actorId(npc))
-        ));
+        const fallenById = new Map(fallenMembers.map(member => [actorId(member.actor), member.actor]));
+        const attackingCorpse = (world().npc?.spawns || []).find(npc => {
+            const corpse = fallenById.get(Number(npc.fetchDestId?.()));
+            return corpse && fightingCorpse(npc, corpse) && !ignoredTargetIds.has(actorId(npc));
+        });
         if (attackingCorpse) {
             return { active: true, reason: 'hostile_combat_record', target: attackingCorpse };
         }
@@ -122,6 +132,7 @@ function combatState(leaderSession, options = {}) {
 
 module.exports = {
     partySessions,
+    corpseUnderAttack,
     combatState,
     isActive(leaderSession, options) {
         return combatState(leaderSession, options).active;

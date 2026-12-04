@@ -87,6 +87,7 @@ function* decisionSearch(state, knownRecipes, context, options) {
     const budgetState = { ...state, adena: PurchaseFunding.spendable(state, 0, { upperBound: true }) };
     const trip = context.trip || Profit.tripFor(state, context);
     const evaluationContext = { ...context, trip, ...(options.preparePurchase ? {
+        monotonicPurchase: options.preparePurchase.monotonic === true,
         preparePurchase: (id, missing) => options.preparePurchase(state, id, missing, { npc: true, cost: trip }) } : {}) };
     const reserved = options.reserved || ItemDisposition.reservedEquipmentAmounts(state);
     const ownStock = options.ownStock || new Map(), seenPhysical = new Set();
@@ -162,7 +163,10 @@ function* decisionSearch(state, knownRecipes, context, options) {
         }
         const learning = !learned.has(id);
         if (learning && !ItemDisposition.canLearnRecipe(state, { selfId: Number(recipe.recipeItemId) })) continue;
-        if (!exits.length && options.heldExit) { options.refusal.reason = 'exit_gone'; continue; }
+        if (!exits.length) {
+            if (options.heldExit && options.refusal) options.refusal.reason = 'exit_gone';
+            continue;
+        }
         const recipeContext = { ...evaluationContext,
             ...(learning ? { recipeInput: Number(recipe.recipeItemId),
                 recipeStock: ownStock.get(Number(recipe.recipeItemId)),
@@ -202,10 +206,16 @@ const STAGES = Object.freeze(['stock', 'recipe', 'ingredient', 'owned', 'quote',
 // up to EDGE_STEPS of them run as one step, as the worker batches its own
 // edges; this stage table has no 'edge', so the worker could not batch them.
 const EDGE_STEPS = 64;
+const MICRO_STEPS = 16;
+const MICRO_YIELDS = new Set(['ingredient', 'owned', 'without', 'success', 'utility', 'stock']);
 function stepAction(cursor) {
     if (cursor.done) return true;
     let next = cursor.iterator.next(); cursor.units++;
-    for (let edges = 1; next.value === 'edge' && edges < EDGE_STEPS; edges++) { next = cursor.iterator.next(); cursor.units++; }
+    if (next.value === 'edge') {
+        for (let edges = 1; next.value === 'edge' && edges < EDGE_STEPS; edges++) { next = cursor.iterator.next(); cursor.units++; }
+    } else if (MICRO_YIELDS.has(next.value)) {
+        for (let micro = 1; !next.done && MICRO_YIELDS.has(next.value) && micro < MICRO_STEPS; micro++) { next = cursor.iterator.next(); cursor.units++; }
+    }
     cursor.stage = typeof next.value === 'object' ? Number(next.value?.stage || 0)
         : STAGES.indexOf(next.value) + 1;
     if (next.done) { cursor.done = true; cursor.value = next.value;

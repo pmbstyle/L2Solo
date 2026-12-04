@@ -143,6 +143,7 @@ function fetchAdena(actor) {
 
 function isSellableInventoryItem(item) {
     return item && !BeginnerShots.isRestricted(item.fetchSelfId?.()) && !item.fetchPetLocked?.()
+        && !require('../Siege/CastleServices').isRegalia(item.fetchSelfId())
         && !item.fetchEquipped() && item.fetchSelfId() !== 57 && item.fetchSelfId() !== CLAN_AMBITION_SEAL;
 }
 
@@ -301,9 +302,15 @@ function findAfkBuyerForActor(actor, town, state = null, options = {}) {
     const seller = ListingPolicy.actorState({ actor, coldLifeState: state });
     seller.inventory = { ...LifeState.inventorySummaryFromItems(items),
         ...(seller.inventory['57'] ? { 57: seller.inventory['57'] } : {}) };
+    // Shopping sends the first physical object's lot before any other copy.
+    const firstSaleUnits = new Map();
+    for (const item of items) {
+        const selfId = Number(item.fetchSelfId());
+        if (!firstSaleUnits.has(selfId)) firstSaleUnits.set(selfId, Number(item.fetchAmount()));
+    }
     const records = new Map();
     const board = MarketOpportunity.liveBuyBoard(town?.name, actor.fetchId());
-    for (const answer of ListingPolicy.evaluate(seller, { unlimited: true, now: options.now, board }).answers) {
+    for (const answer of ListingPolicy.evaluate(seller, { unlimited: true, now: options.now, board, firstSaleUnits }).answers) {
         if (answer.line.town !== town?.name) continue;
         const record = records.get(answer.line.recordId) || { line: answer.line, score: 0, sale: {} };
         // Expected receipts: a conditional bid pays only its willing units.
@@ -315,7 +322,7 @@ function findAfkBuyerForActor(actor, town, state = null, options = {}) {
     for (const record of records.values()) {
         if (best && record.score <= best.score) continue;
         const offer = record.line.liveOffer || AfkTrade.offerOf(record.line, town.name);
-        if (offer) best = { offer, score: record.score, sale: record.sale };
+        if (offer && (!options.accept || options.accept(offer))) best = { offer, score: record.score, sale: record.sale };
     }
     return best;
 }
@@ -362,6 +369,8 @@ function previewSaleToStore(actor, store, options = {}) {
 }
 
 async function buyFromStore(actor, store, selfId, qty, options = {}) {
+    if (actor.session?.playerAutopilot && (!actor.session.autopilotPermissions?.marketTrade || actor.session.characterLeaving))
+        throw Error('autopilot_trade_cancelled');
     if (BeginnerShots.isRestricted(selfId)) throw new Error("Beginner shots cannot be traded.");
     if (!store || store.storeType !== 1) {
         throw new Error("This store is not selling items.");
@@ -451,6 +460,8 @@ async function buyFromStore(actor, store, selfId, qty, options = {}) {
 }
 
 async function sellToStore(actor, store, selfId, qty, options = {}) {
+    if (actor.session?.playerAutopilot && (!actor.session.autopilotPermissions?.marketTrade || actor.session.characterLeaving))
+        throw Error('autopilot_trade_cancelled');
     if (!store || store.storeType !== 3) {
         throw new Error("This store is not buying items.");
     }

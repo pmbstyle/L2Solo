@@ -2,6 +2,7 @@ const FailureLog = require('./FailureLog');
 const ItemTemplateIndex = require('./GameServer/Item/ItemTemplateIndex');
 const BeginnerShots = require('./GameServer/Items/C4BeginnerShots');
 const InventoryLimits = require('./GameServer/Inventory/InventoryLimits');
+const CastleFinance = require('./GameServer/Siege/CastleFinance');
 const fs = require('fs');
 const DiagnosticConfig = require('./GameServer/Bot/Population/PopulationConfig');
 const { DiagnosticMetricMap } = require('./GameServer/Bot/Population/DiagnosticMetricMap');
@@ -655,8 +656,12 @@ function performTransaction(work, operation) {
         }
 }
 
-async function inTransaction(work, operation = 'transaction') {
-    return enqueue(() => performTransaction(work, operation), { operation, read: false });
+async function inTransaction(work, operation = 'transaction', afterCommit) {
+    return enqueue(() => {
+        const result = performTransaction(work, operation);
+        afterCommit?.();
+        return result;
+    }, { operation, read: false });
 }
 
 // ARCH-NOTE: Hall input reads/planning join the existing write queue before
@@ -2158,7 +2163,14 @@ function applySchemaMigrations() {
                 rosterJson TEXT NOT NULL,
                 updatedAt INTEGER NOT NULL
             );
-        `)]
+        `)],
+        ['gludio-castle-siege', () => require('./GameServer/Siege/Repository').install(connection)],
+        ['castle-tax-income', () => require('./GameServer/Siege/Repository').installTaxIncome(connection)],
+        ['castle-autonomous-finances', () => require('./GameServer/Siege/Repository').migrateAutonomousFinances(connection, generatedBotRow, now())],
+        ['player-autopilot-goals', () => connection.exec(`CREATE TABLE IF NOT EXISTS player_autopilot (
+            characterId INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+            goal TEXT NOT NULL, result TEXT NOT NULL, collected INTEGER NOT NULL DEFAULT 0
+        )`)]
     ];
     const migrate = (apply, record) => {
         connection.exec('BEGIN IMMEDIATE');
@@ -3319,7 +3331,10 @@ function heldSkillCurrent(held, fresh) {
 // re-serializes stats only after a skill move (a level-up, a grant).
 function nativeColdCombatSkillsUnsafe(characterId, combat) {
     if (!combat || typeof combat !== 'object' || Array.isArray(combat)) return combat;
-    const learned = ColdCombatProfile.skillSnapshotsFromRecords(all('SELECT selfId, level FROM skills WHERE characterId = ? ORDER BY selfId', [characterId]));
+    const rows = all('SELECT selfId, level FROM skills WHERE characterId = ? ORDER BY selfId', [characterId]);
+    if (combat.version === ColdCombatProfile.PROFILE_VERSION && combat.skillSource === 'database'
+        && SavedSkills.matchesRows(combat.skills, rows)) return combat;
+    const learned = ColdCombatProfile.skillSnapshotsFromRecords(rows);
     const held = Array.isArray(combat.skills) ? SavedSkills.unpack(combat.skills) : null;
     if (held && combat.version === ColdCombatProfile.PROFILE_VERSION && combat.skillSource === 'database'
         && held.length === learned.length && learned.every((skill, index) => heldSkillCurrent(held[index], skill))) return combat;
@@ -4876,10 +4891,11 @@ function mergeBoardSettlementsUnsafe(characterId) {
     return { changedIds, inventorySummary, adena };
 }
 
+let InteractionMemoryRowsMod = null, ClanWarRepositoryMod = null;
 function commitInteractionMemoryUnsafe(batch, timestamp) {
     const snapshots = new Map();
     const before = new Map();
-    const Rows = require('./GameServer/Social/InteractionMemoryRows');
+    const Rows = (InteractionMemoryRowsMod ||= require('./GameServer/Social/InteractionMemoryRows'));
     const changed = new Set();
     const statuses = [];
     for (const event of batch) {
@@ -4907,14 +4923,37 @@ function commitInteractionMemoryUnsafe(batch, timestamp) {
 
 function commitClanSocialUnsafe(batch, timestamp) {
     const clanSnapshots = new Map(), clanContexts = new Map(), changedClans = new Set();
+    const targetLeaders = new Map(), memberClans = new Map();
+    let warRepo = null;
     for (let i = 0; i < batch.length; i++) {
         const event = batch[i];
         if (!event.clan) continue;
-        for (const clanId of new Set([event.clan.sourceClanId, event.clan.targetClanId].filter(Boolean))) {
+        const sourceClanId = event.clan.sourceClanId;
+        const targetClanId = event.clan.targetClanId;
+        if (!sourceClanId && !targetClanId) continue;
+        let targetLeaderId;
+        if (targetLeaders.has(targetClanId)) targetLeaderId = targetLeaders.get(targetClanId);
+        else {
+            targetLeaderId = one('SELECT leaderId FROM clans WHERE id = ?', [targetClanId])?.leaderId;
+            targetLeaders.set(targetClanId, targetLeaderId);
+        }
+        let currentTargetClanId;
+        if (memberClans.has(event.targetId)) currentTargetClanId = memberClans.get(event.targetId);
+        else {
+            currentTargetClanId = Number(one('SELECT clanId FROM characters WHERE id = ?', [event.targetId])?.clanId || 0);
+            memberClans.set(event.targetId, currentTargetClanId);
+        }
+        warRepo ||= (ClanWarRepositoryMod ||= require('./GameServer/Clan/ClanWarRepository'));
+        const authorisedWar = warRepo.authorisedEvidence(one, event);
+        const clanIds = sourceClanId && targetClanId && sourceClanId !== targetClanId
+            ? [sourceClanId, targetClanId]
+            : [sourceClanId || targetClanId];
+        for (let c = 0; c < clanIds.length; c++) {
+            const clanId = clanIds[c];
             if (!clanContexts.has(clanId)) {
                 const clan = one(`SELECT c.leaderId, p.traitsJson FROM clans c
                     LEFT JOIN bot_personas p ON p.characterId = c.leaderId WHERE c.id = ?`, [clanId]);
-                clanContexts.set(clanId, clan || null);
+                clanContexts.set(clanId, clan ? { leaderId: clan.leaderId, leaderTraits: jsonObject(clan.traitsJson) } : null);
             }
             const clan = clanContexts.get(clanId);
             if (!clan) continue;
@@ -4922,14 +4961,12 @@ function commitClanSocialUnsafe(batch, timestamp) {
                 const row = one('SELECT snapshotJson FROM clan_social_memory WHERE clanId = ?', [clanId]);
                 clanSnapshots.set(clanId, row ? JSON.parse(row.snapshotJson) : ClanSocialPolicy.empty(clanId));
             }
-            const targetLeader = one('SELECT leaderId FROM clans WHERE id = ?', [event.clan.targetClanId]);
-            const currentMember = one('SELECT clanId FROM characters WHERE id = ?', [event.targetId]);
             const previous = clanSnapshots.get(clanId);
             const previousRevision = previous.revision;
             const next = ClanSocialPolicy.apply(previous, event, timestamp, {
-                authorisedWar: require('./GameServer/Clan/ClanWarRepository').authorisedEvidence(one, event),
-                leaderTraits: jsonObject(clan.traitsJson), targetLeaderId: targetLeader?.leaderId,
-                currentTargetClanId: Number(currentMember?.clanId || 0), mutable: true
+                authorisedWar,
+                leaderTraits: clan.leaderTraits, targetLeaderId,
+                currentTargetClanId, mutable: true
             });
             if (next.revision !== previousRevision) changedClans.add(clanId);
             clanSnapshots.set(clanId, next);
@@ -5162,7 +5199,7 @@ const Database = {
             // SQLite's built-in auto-checkpoint runs synchronously inside the
             // unlucky gameplay write that crosses its frame threshold. Keep
             // WAL durability, but move checkpoint I/O to a dedicated worker.
-            connection.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA wal_autocheckpoint = 0;');
+            connection.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536; PRAGMA wal_autocheckpoint = 0;');
             connection.exec(fs.readFileSync(path.join(process.cwd(), 'database', 'sql', 'sqlite.sql'), 'utf8'));
             applySchemaMigrations();
             pendingSettlementOwners.clear();
@@ -5339,10 +5376,15 @@ const Database = {
                 return { ok: false, reason: 'skill_changed' };
             }
             const currentEffects = (buyerStats.coldCombat?.effects || []).filter(effect => Number(effect.expiresAt || 0) > timestamp);
-            if (effects.some(next => currentEffects.some(effect =>
-                String(effect.stackFamily || effect.key) === String(next.stackFamily || next.key)
+            // A bought buff lands by the store's stack rule: one a stronger buff of its
+            // stack type refuses, or one the buyer holds fresh, is not sold.
+            const EffectStore = invoke('GameServer/Effects/EffectStore');
+            if (effects.some(next => {
+                const displaced = EffectStore.displacedBy(currentEffects, next);
+                return !displaced || displaced.some(effect => effect.key === next.key
                     && Number(effect.level || 0) >= Number(next.level || 0)
-                    && Number(effect.expiresAt || 0) - timestamp > 120000))) {
+                    && Number(effect.expiresAt || 0) - timestamp > 120000);
+            })) {
                 return { ok: false, reason: 'already_buffed' };
             }
             const payerBalance = afkTradeAdenaRowsUnsafe(payer).reduce((sum, row) => sum + Number(row.amount || 0), 0);
@@ -5351,9 +5393,11 @@ const Database = {
                 afkTradeDebitAdenaUnsafe(payer, fee);
                 afkTradeCreditAdenaUnsafe(provider, fee);
             }
-            const nextEffects = currentEffects.filter(effect => !effects.some(next =>
-                String(effect.stackFamily || effect.key) === String(next.stackFamily || next.key)));
-            nextEffects.push(...effects);
+            const nextEffects = effects.reduce((list, next) => {
+                const displaced = EffectStore.displacedBy(list, next);
+                if (!displaced) return list;
+                return [...list.filter(effect => !displaced.includes(effect) && effect.key !== next.key), next];
+            }, currentEffects);
             buyerStats.coldCombat = { ...(buyerStats.coldCombat || {}), effects: nextEffects };
             buyerStats.lastBuffServicePurchase = { providerId: provider, price: fee, count: effects.length, at: timestamp };
             sellerStats.lastBuffService = { buyerId: payer, price: fee, count: effects.length, at: timestamp };
@@ -8199,7 +8243,7 @@ const Database = {
         }, { operation: 'warehouse:withdrawal-record' });
     },
 
-    transferPlayerInventoryBatchToClanWarehouse({ clanId, characterId, transfers = [] } = {}) {
+    transferPlayerInventoryBatchToClanWarehouse({ clanId, characterId, transfers = [], validate } = {}) {
         const clan = Number(clanId);
         const character = Number(characterId);
         const normalized = (transfers || []).map((transfer) => ({
@@ -8219,6 +8263,7 @@ const Database = {
             return Promise.reject(new Error('invalid clan warehouse deposit'));
         }
         return withCharacterFlush(character, () => inTransaction(() => {
+            validate?.();
             const clanRow = one('SELECT id, leaderId FROM clans WHERE id = ?', [clan]);
             const member = one('SELECT id, clanId FROM characters WHERE id = ?', [character]);
             if (!clanRow || !member || Number(member.clanId) !== clan) throw new Error('character is no longer in this clan');
@@ -8294,7 +8339,7 @@ const Database = {
         }).then((results) => results[0]);
     },
 
-    transferClanWarehouseToPlayerInventory({ clanId, characterId, item = {}, amount, resolveKey } = {}) {
+    transferClanWarehouseToPlayerInventory({ clanId, characterId, item = {}, amount, resolveKey, validate } = {}) {
         const clan = Number(clanId);
         const character = Number(characterId);
         const warehouseItemId = Number(item.id || 0);
@@ -8305,6 +8350,7 @@ const Database = {
             return Promise.reject(new Error('invalid clan warehouse withdrawal'));
         }
         return withCharacterFlush(character, () => inTransaction(() => {
+            validate?.();
             const clanRow = one('SELECT id, leaderId FROM clans WHERE id = ?', [clan]);
             const member = one('SELECT id, clanId FROM characters WHERE id = ?', [character]);
             if (!clanRow || !member || Number(member.clanId) !== clan) throw new Error('character is no longer in this clan');
@@ -8669,7 +8715,9 @@ const Database = {
             funding: { ...line.funding }, fundingParts: line.fundingParts?.map(part => ({ ...part, funding: { ...part.funding } })),
             errands: (line.errands || []).map(entry => ({ ...entry,
                 errand: JSON.parse(JSON.stringify(entry.errand)) })) })) : [];
-        return withCharacterFlush(characterId, () => inTransaction(() => {
+        const operation = 'bot:npc-purchase';
+        let publishCastleIncome;
+        const purchase = () => {
             const step = economyStepUnsafe(characterId, economyCommand, EconomyCommit.KINDS.npcBuy);
             if (step?.replay) return { ...step.replay, ok: step.replay.success };
             if (!captured.length || captured.length > 12) throw Error('invalid npc basket');
@@ -8836,9 +8884,12 @@ const Database = {
             const receipt = { units, spent: total, nativeId: Number(seller?.sourceId || lines[0].selfId) };
             const row = step ? completeEconomyStepUnsafe(characterId, step, receipt, [...changed], null, null, patch)
                 : syncEconomySnapshotUnsafe(characterId, coldState, [...changed]);
+            if (seller && total && step) publishCastleIncome =
+                CastleFinance.creditTax(Database, CastleFinance.territoryTax(seller, total), now());
             return { ok: true, committed: true, ...receipt, amount: units, lines,
                 ...(row ? { coldLifeRow: row, economyCommit: jsonObject(row.statsJson).economyCommit } : {}) };
-        }, 'bot:npc-purchase'));
+        };
+        return withCharacterFlush(characterId, () => inTransaction(purchase, operation, () => publishCastleIncome?.()));
     },
 
     // A crafter pays the store the cost of consigned units it no longer holds
@@ -8927,7 +8978,8 @@ const Database = {
         }, 'craft:self'));
     },
 
-    exchangeWeaponSA(characterId, { npcId, recipeId, sourceObjectId, expectedSelfId, expectedEnchant, validate }) {
+    exchangeWeaponSA(characterId, { npcId, recipeId, sourceObjectId, expectedSelfId, expectedEnchant, validate, smith, expectedOwner, expectedTax }) {
+        let publishIncome;
         return withCharacterFlush(characterId, () => inTransaction(() => {
             validate();
             const catalog = invoke('GameServer/Items/C4WeaponSAExchange');
@@ -8937,7 +8989,9 @@ const Database = {
             if (!recipe || !target || !weapon || weapon.selfId !== expectedSelfId || weapon.selfId !== recipe.sourceId
                 || weapon.enchant !== expectedEnchant || weapon.amount !== 1 || weapon.equipped) throw Error('weapon_sa_source_changed');
             const consumed = [];
-            for (const cost of catalog.costs(recipe)) {
+            const quote = CastleFinance.territoryTax(smith, recipe.taxBase);
+            if (expectedOwner !== quote.owner || expectedTax !== quote.tax) throw Error('weapon_sa_tax_changed');
+            for (const cost of catalog.costs(recipe, quote.tax)) {
                 const rows = all('SELECT * FROM items WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0 ORDER BY id', [characterId, cost.selfId]);
                 validate(rows);
                 let remaining = cost.amount;
@@ -8957,8 +9011,9 @@ const Database = {
             // removal preserve the selected instance rather than creating +0 gear.
             write('UPDATE items SET selfId = ?, name = ?, slot = ? WHERE id = ? AND characterId = ?',
                 [target.selfId, target.template.name, target.etc.slot, sourceObjectId, characterId]);
+            publishIncome = CastleFinance.creditTax(Database, quote, now());
             return { weapon: { ...weapon, selfId: target.selfId, name: target.template.name, slot: target.etc.slot }, consumed };
-        }, 'item:weapon-sa'));
+        }, 'item:weapon-sa', () => publishIncome?.()));
     },
 
     unsealInventoryItem(characterId, sourceId, productId, validate) {
@@ -8977,7 +9032,8 @@ const Database = {
 
     exchangeLuxuryItems(characterId, { listId, entryId, amount, validate }) {
         return withCharacterFlush(characterId, () => inTransaction(() => {
-            const recipe = invoke('GameServer/World/Generics/NpcExchangeShopLists').resolve(listId, entryId);
+            const catalog = invoke('GameServer/World/Generics/NpcExchangeShopLists');
+            const recipe = catalog.resolve(listId, entryId);
             const product = recipe && ItemTemplateIndex.find(DataCache.items, recipe.result.selfId);
             if (!product || !Number.isInteger(amount) || amount < 1 || amount > 5000) throw Error('invalid_multisell_selection');
             validate?.();
@@ -8987,8 +9043,10 @@ const Database = {
             const skill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [characterId]);
             const capacity = require('./GameServer/Inventory/InventoryLimits').capacity(character?.race, skill?.level);
             const consumed = [];
+            const enchantFilter = catalog.isDualSwordSmith(listId) ? ' AND enchant = 0' : '';
             for (const ingredient of recipe.required) {
-                const rows = all('SELECT id, selfId, amount, equipped FROM items WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0 ORDER BY id',
+                const rows = all(`SELECT id, selfId, amount, equipped FROM items
+                    WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0${enchantFilter} ORDER BY id`,
                     [characterId, ingredient.selfId]);
                 validate?.(rows);
                 let remaining = ingredient.amount * amount;
@@ -9152,6 +9210,7 @@ const Database = {
         const admission = captureWriteAdmission(options, 'invalid_improvement_before_write', characterId);
         const state = options.coldState;
         const rng = typeof options.rng === 'function' ? options.rng : Math.random;
+        let publishIncome;
         return withCharacterFlush(characterId, () => inTransaction(() => {
             const guard = () => {
                 checkCapturedWriteAdmission(admission, characterId);
@@ -9188,6 +9247,7 @@ const Database = {
             let result, changedIds = [], hennas, equipmentPatch;
             const Policy = invoke('GameServer/Bot/Economy/BotImprovementPolicy');
             const side = proposal.soulCrystalGoal != null;
+            let installationBudget;
             if (side) {
                 const life = one('SELECT * FROM bot_life_state WHERE characterId = ?', [characterId]);
                 const BotCrystal = invoke('GameServer/Bot/Economy/BotSoulCrystal');
@@ -9196,6 +9256,7 @@ const Database = {
                 const source = life && reserveStateUnsafe(life, SavedStats.merge(life.statsJson, life.mindJson), physical);
                 if (!source || !BotCrystal.validateStep(source, proposal)) throw Error('improvement_source_changed');
                 if (proposal.kind === 'sa') {
+                    installationBudget = BotCrystal.installationBudget(source);
                     const reservations = invoke('GameServer/Bot/Economy/ItemDisposition').reservedEquipmentAmounts(source);
                     for (const cost of BotCrystal.costsFor(proposal)) {
                         if (Number(physical[cost.selfId]?.amount || 0) - Number(reservations[cost.selfId] || 0) < cost.amount)
@@ -9325,7 +9386,11 @@ const Database = {
                     || item.enchant !== proposal.from) throw Error('improvement_source_changed');
                 const product = ItemTemplateIndex.findStrictRequired(DataCache.items, recipe.productId);
                 if (!product) throw Error('improvement_missing_template');
-                for (const cost of SA.costs(recipe)) { consume(cost.selfId, cost.amount); changedIds.push(cost.selfId); }
+                const smith = state ? invoke('GameServer/Bot/Economy/TownServiceCatalog').smithForTown(state.currentRegion) : options.smith;
+                const quote = CastleFinance.territoryTax(smith, recipe.taxBase);
+                if (side && quote.tax > installationBudget) throw Error('economy_funding_changed');
+                for (const cost of SA.costs(recipe, quote.tax)) { consume(cost.selfId, cost.amount); changedIds.push(cost.selfId); }
+                publishIncome = CastleFinance.creditTax(Database, quote, now());
                 mutate('UPDATE items SET selfId = ?, name = ?, slot = ? WHERE id = ? AND characterId = ?',
                     [product.selfId, product.template.name, product.etc.slot, item.id, characterId]);
                 changedIds.push(item.selfId, product.selfId); result = 'sa';
@@ -9379,7 +9444,7 @@ const Database = {
             return { result, coldLifeRow, hennas, questStarted: result === 'crystal_quest', changedIds,
                 ...(side ? { soulCrystalGoal: result === 'sa' ? null : proposal.soulCrystalGoal } : {}),
                 items: all('SELECT * FROM items WHERE characterId = ? ORDER BY id', [characterId]) };
-        }, 'bot:improvement'));
+        }, 'bot:improvement', () => publishIncome?.()));
     },
 
     enchantInventoryItem(characterId, {
@@ -12294,6 +12359,9 @@ const Database = {
 
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
+Object.assign(Database, require('./GameServer/Siege/Repository').create({
+    one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow
+}));
 const Recommendations = require('./DatabaseRecommendations').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, now });
 for (const name of ['refreshRecommendations', 'giveRecommendation', 'fetchRecommendationEvents', 'recommendationHead', 'pruneRecommendations']) {
     Database[name] = Recommendations[name];
@@ -12350,7 +12418,9 @@ const TradeMeetings = require('./GameServer/AfkTrade/TradeMeeting').create({
     canStartTrade: (id, state, playerTrade) => {
         const session = invoke('GameServer/World/World').registeredActorById(id)?.session;
         const Admission = require('./GameServer/Bot/Population/PartyAdmission');
-        if (jsonObject(state?.statsJson).partyMarketReturn?.cleanupReason === 'trade_meeting') return false;
+        const stats = jsonObject(state?.statsJson);
+        if (stats.partyMarketReturn?.cleanupReason === 'trade_meeting'
+            || require('./GameServer/Bot/Population/RaidSupplyPolicy').siege({ stats }, now())) return false;
         if (Admission.partyTradeAllowed('trade', state, session)) return true;
         if (!playerTrade || session || state?.playerPartyId) return false;
         const group = tradeMeetingPartyUnsafe(state?.partyId, id);

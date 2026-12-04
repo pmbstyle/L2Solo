@@ -274,59 +274,81 @@ class ColdOccupationPlanner {
         }
         if (!entry.work || entry.dirty) { this.initialise(entry); return; }
         if (entry.validation) {
-            const next = entry.validation.next();
-            if (!next.done) {
-                const [id, token, scope] = next.value;
-                entry.cursor[3]++;
-                if ((scope ? this.sourceScopeToken(id) : this.sourceToken(id, entry.mode)) !== token) {
-                    entry.dirty = true; entry.cursor[14] = 1; DiagnosticConfig.developerDiagnostics && (this.stats.invalidations++);
+            const v = entry.validation;
+            for (let checked = 0; checked < 16; checked++) {
+                const next = v.iter.next();
+                if (!next.done) {
+                    const pair = next.value;
+                    entry.cursor[3]++;
+                    if (this.sourceToken(pair[0], entry.mode) !== pair[1]) {
+                        entry.dirty = true; entry.cursor[14] = 1; DiagnosticConfig.developerDiagnostics && (this.stats.invalidations++);
+                        return;
+                    }
+                    continue;
                 }
-                return;
+                if (v.scopePending) {
+                    v.scopePending = false;
+                    entry.cursor[3]++;
+                    if (this.sourceScopeToken(entry.admissionScope) !== entry.admissionToken) {
+                        entry.dirty = true; entry.cursor[14] = 1; DiagnosticConfig.developerDiagnostics && (this.stats.invalidations++);
+                        return;
+                    }
+                }
+                this.finish(entry, this.result(entry.work)); return;
             }
-            this.finish(entry, this.result(entry.work)); return;
+            return;
         }
         // The cursor keeps the validation, invalidation and unit marks only:
         // nothing reads a per-unit copy of the work's own position fields.
         const done = this.step(entry.work);
         entry.cursor[15]++;
-        if (done) entry.validation = (function* () {
-            yield* entry.reads.entries();
-            if (entry.admissionScope != null) yield [entry.admissionScope, entry.admissionToken, true];
-        })();
+        if (done) entry.validation = { iter: entry.reads.entries(), scopePending: entry.admissionScope != null };
     }
 
     portion() {
         if (this.stopped) return { units: 0, deferred: true };
         this.admit();
-        // One clock read per unit: the end of a unit is the slice check of
-        // the next one and, with diagnostics, the unit's own duration.
+        const diag = DiagnosticConfig.developerDiagnostics;
+        // One clock read per unit with diagnostics; otherwise once per owner
+        // burst (OWNER_UNITS = 4) to avoid calling performance.now() per micro-step.
         let clock = this.now(); const started = clock; let units = 0, owners = 0;
         // Set insertion order supplies round-robin fairness across portions.
-        for (const key of [...this.ready].slice(0, MAX_OWNERS)) {
+        const batch = [];
+        for (const key of this.ready) {
+            batch.push(key);
+            if (batch.length === MAX_OWNERS) break;
+        }
+        for (let b = 0; b < batch.length; b++) {
+            const key = batch[b];
             const entry = this.slots.get(key);
             this.ready.delete(key);
             if (!entry || entry.done) continue;
             owners++;
             for (let count = 0; count < OWNER_UNITS && units < MAX_UNITS; count++) {
-                if (units && clock - started >= SLICE_MS) break;
-                const unitStarted = clock;
+                if (diag && units && clock - started >= SLICE_MS) break;
+                const unitStarted = diag ? clock : 0;
                 try { this.unit(entry); }
                 catch (error) { entry.error = String(error?.message || error); this.reportError(entry, error); this.finish(entry, entry.mode === 'meeting'
                     ? { refused: true, reason: entry.error, ...(error.priceEvidence ? { priceEvidence: error.priceEvidence } : {}),
+                        ...(error.saleFingerprint ? { saleFingerprint: error.saleFingerprint } : {}),
                         ...(error.priceFallback ? { priceFallback: error.priceFallback } : {}) }
                     : UNANSWERED); }
-                clock = this.now();
-                const duration = clock - unitStarted;
-                DiagnosticConfig.developerDiagnostics && (this.stats.maxUnitMs = Math.max(this.stats.maxUnitMs, duration));
-                if (duration > SLICE_MS) DiagnosticConfig.developerDiagnostics && (this.stats.overBudgetUnits++);
-                units++; DiagnosticConfig.developerDiagnostics && (this.stats.units++);
+                if (diag) {
+                    clock = this.now();
+                    const duration = clock - unitStarted;
+                    this.stats.maxUnitMs = Math.max(this.stats.maxUnitMs, duration);
+                    if (duration > SLICE_MS) this.stats.overBudgetUnits++;
+                    this.stats.units++;
+                }
+                units++;
                 if (entry.done || this.slots.get(key) !== entry) break;
             }
+            if (!diag) clock = this.now();
             if (!entry.done && this.slots.get(key) === entry) this.ready.add(key);
             if (units >= MAX_UNITS || clock - started >= SLICE_MS) break;
         }
-        DiagnosticConfig.developerDiagnostics && (this.stats.portions++); DiagnosticConfig.developerDiagnostics && (this.stats.maxPortionUnits = Math.max(this.stats.maxPortionUnits, units));
-        if (this.ready.size || this.waiting.size) { DiagnosticConfig.developerDiagnostics && (this.stats.yields++); this.kick(); }
+        if (diag) { this.stats.portions++; this.stats.maxPortionUnits = Math.max(this.stats.maxPortionUnits, units); }
+        if (this.ready.size || this.waiting.size) { if (diag) this.stats.yields++; this.kick(); }
         return { units, owners, deferred: !units && !!this.waiting.size };
     }
 

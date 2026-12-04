@@ -129,6 +129,11 @@ function dispatchLocalCommand(session, data) {
         invoke('GameServer/World/Generics/NpcBypasses/NativeMenu').open(session);
         return true;
     }
+    const siegeCommand = /^\.siege(?:\s+(\S+))?$/i.exec(String(data.text || '').trim());
+    if (siegeCommand) {
+        invoke('GameServer/World/Generics/NpcBypasses/SiegeTactics').open(session, siegeCommand[1]);
+        return true;
+    }
     const ArenaDuelService = invoke('GameServer/World/ArenaDuelService');
     if (String(data.text || '').trim().toLowerCase() === '.go') {
         ArenaDuelService.handleGo(session, data.text);

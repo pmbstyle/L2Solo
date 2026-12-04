@@ -191,7 +191,8 @@ function weaponTypes(lines, from, to) {
 // release and the hunt tables' common code).
 function stamp({ fightCover = LIMITS.FIGHT_COVER.value } = {}) {
     const TableFingerprint = invoke('GameServer/Bot/AI/TableFingerprint');
-    return crypto.createHash('sha256').update(`${TableFingerprint.compute('spot').hash}\n${Boot.sourcesHash(STAMP_FILES)}\nfightCover ${fightCover}`).digest('hex').slice(0, 12);
+    const sources = Boot.sourcesHash(STAMP_FILES, { normalizeLineEndings: true });
+    return crypto.createHash('sha256').update(`${TableFingerprint.compute('spot').hash}\n${sources}\nfightCover ${fightCover}`).digest('hex').slice(0, 12);
 }
 
 // The server's spot catalogue, saved for the children; built on the geodata

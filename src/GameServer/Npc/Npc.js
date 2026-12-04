@@ -20,6 +20,9 @@ const NpcHate = invoke('GameServer/Npc/NpcHate');
 const NpcWander = invoke('GameServer/Npc/NpcWander');
 const PathfindingWorkerPool = invoke('GameServer/Geodata/PathfindingWorkerPool');
 const AttackHelper   = new Attack();
+// Runtime depends on NPC construction. Resolve it once after both modules load.
+let siegeRuntime;
+const siege = () => (siegeRuntime ||= require('../Siege/Runtime'));
 // Dropped chases, chase path requests that gave no usable way (noPath), and mobs
 // left out of combat still hating (fake death).
 const hateStats = { outOfReach: 0, noPath: 0, idleWithHate: 0, attackTimeout: 0 };
@@ -183,11 +186,12 @@ class Npc extends NpcModel {
 
     isValidAggroTarget(actor) {
         if (!actor || Number(actor.fetchId?.()) <= 0) return false;
+        if (this.siegeType === 'guard' && !siege().canGuardAttack(this, actor.ownerSession?.actor || actor)) return false;
         // NPC combat can target players and player-owned summons, but not
         // another ordinary NPC, except the target selected by active confusion.
         // That exception uses its own NPC damage path, never the player pipeline.
         if (typeof actor.fetchKind === 'function' && actor.fetchIsSummon?.() !== true
-            && !this.isConfusionTarget(actor)) return false;
+            && !(this.siegeType === 'guard' && actor.siegeType === 'flag') && !this.isConfusionTarget(actor)) return false;
         if (actor.state?.fetchDead?.() === true || actor.fakeDeath === true) return false;
 
         // A disconnected player can remain strongly referenced by the hate
@@ -200,6 +204,7 @@ class Npc extends NpcModel {
     }
 
     canEngageCombat() {
+        if (this.siegeType && this.siegeType !== 'guard') return false;
         if (require('../RaidBoss/GrandBossRules').isPassive(this)) return false;
         // Lisvus gives ordinary L2NpcInstance/L2FolkInstance no retaliatory
         // AI. Guards inherit L2Attackable; owned summons have their own AI.
@@ -498,13 +503,27 @@ class Npc extends NpcModel {
 
                 // ConfuseMob orders a physical attack; NPC spell damage must
                 // not enter the caster's player reward/quest pipeline.
-                const combatSkill = this.isConfusionTarget(actor) ? null : this.selectCombatSkill(actor);
+                const siegeHeal = this.siegeHealSkill;
+                if (siegeHeal && this.canUseSkill(siegeHeal) && this.fetchMp() >= siegeHeal.fetchConsumedMp()
+                    && EffectRestrictions.canCast(this)) {
+                    const ally = siege().guardHealTarget(this, siegeHeal);
+                    if (ally) {
+                        this.stopForCombatAction(session);
+                        this.castSkill(session, ally, siegeHeal);
+                        return;
+                    }
+                }
+                const confused = this.isConfusionTarget(actor);
+                const combatSkill = confused ? null : this.selectCombatSkill(actor);
                 if (combatSkill?.fetchTargetKind?.() === 'self') {
                     this.stopForCombatAction(session);
                     this.castSkill(session, this, combatSkill);
                     return;
                 }
-                const actionRange = combatSkill ? this.fetchSkillCastRange(combatSkill, actor) : this.fetchCombatAttackRange(actor);
+                const weaponRange = this.fetchCombatAttackRange(actor);
+                const spellRange = this.siegeType === 'guard' && !confused && !this.isTargetInAttackRange(actor, weaponRange)
+                    ? Math.max(0, ...this.fetchSiegeGuardSpells().map(skill => this.fetchSkillCastRange(skill, actor) - 50)) : 0;
+                const actionRange = combatSkill ? this.fetchSkillCastRange(combatSkill, actor) : Math.max(weaponRange, spellRange);
 
                 // An attack needs the target in sight, a move needs a walk
                 // (Lisvus L2Character.doAttack): a mob that sees its target in
@@ -515,7 +534,7 @@ class Npc extends NpcModel {
                 const sees = this.hasCombatLineOfSight(actor);
                 const inRange = sees && Math.hypot(newDstX - this.fetchLocX(), newDstY - this.fetchLocY(),
                     newDstZ - this.fetchLocZ()) <= actionRange;
-                if (this.fetchSelfId() === 12052 && !inRange) return;
+                if ((this.fetchSelfId() === 12052 || this.siegeStationary) && !inRange) return;
                 if (!sees || !(inRange || GeodataEngine.canWalkStraight(this.fetchLocX(), this.fetchLocY(),
                     this.fetchLocZ(), newDstX, newDstY, newDstZ))) {
                     const now = Date.now();
@@ -784,14 +803,27 @@ class Npc extends NpcModel {
         );
     }
 
+    fetchSiegeGuardSpells() {
+        const profile = this.combatProfile();
+        return profile.siegeSpells ??= profile.skills.filter(skill => skill.fetchSpell() && skill.fetchTargetKind() === 'enemy'
+            && skill.fetchDistance() > 70);
+    }
+
     selectCombatSkill(actor, rng = Math.random) {
         if (!this.fetchCombatSkills().length || !EffectRestrictions.canCast(this)) return null;
         const now = Date.now();
         // A target's impairments and AI type only weigh an enemy skill.
         const profile = this.combatProfile(), aimed = !!actor && profile.enemySkills;
+        const usable = skill => this.fetchMp() >= skill.fetchConsumedMp() && this.canUseSkill(skill);
+        if (this.siegeType === 'guard' && aimed && !this.isTargetInAttackRange(actor) && this.hasCombatLineOfSight(actor)) {
+            // Lisvus siege guards take a usable spell in range before walking up for a weapon hit.
+            const spell = this.fetchSiegeGuardSpells().find(skill => usable(skill)
+                && this.isTargetInAttackRange(actor, this.fetchSkillCastRange(skill, actor)));
+            if (spell) return spell;
+        }
         const picked = NpcCombatChoice.select({
             skills: this.fetchCombatSkills(),
-            usable: (skill) => this.fetchMp() >= skill.fetchConsumedMp() && this.canUseSkill(skill),
+            usable,
             buffNeeded: (skill) => {
                 const semantic = skill.fetchSemantic?.() || {};
                 if (skill.fetchSkillType?.() === 'hot') {
@@ -997,14 +1029,20 @@ class Npc extends NpcModel {
     }
 
     hit(session, actor, hit) {
+        if (this.siegeType === 'guard' && !this.isValidAggroTarget(actor)) return;
+        if (this.siegeType === 'guard' && actor.siegeType === 'flag') {
+            siege().hitStructure(this, actor, hit);
+            return;
+        }
+        const { damage, reflected } = AttackHelper.meleeDamage(this, actor, hit);
         ConsoleText.transmit(session, ConsoleText.caption.monsterHit, [
-            { kind: ConsoleText.kind.npc, value: this.fetchDispSelfId() }, { kind: ConsoleText.kind.number, value: hit }
+            { kind: ConsoleText.kind.npc, value: this.fetchDispSelfId() }, { kind: ConsoleText.kind.number, value: damage }
         ]);
 
         if (this.isConfusionTarget(actor) && typeof actor.fetchKind === 'function'
             && actor.fetchIsSummon?.() !== true) {
             EffectRestrictions.wakeOnDamage(actor);
-            actor.setHp(Math.max(actor.fetchIsKillable?.() === false ? 1 : 0, actor.fetchHp() - hit));
+            actor.setHp(Math.max(actor.fetchIsKillable?.() === false ? 1 : 0, actor.fetchHp() - damage));
             actor.broadcastVitals?.();
             if (actor.fetchHp() <= 0) {
                 // The original caster's session is only a packet transport.
@@ -1013,15 +1051,20 @@ class Npc extends NpcModel {
                     dataSendToMeAndOthers: (packet, source) => session.dataSendToMeAndOthers(packet, source)
                 }, this, actor);
             }
+            AttackHelper.applyReflectedDamage(session, this, actor, reflected);
             return;
         }
 
         if (actor?.fetchIsSummon?.() === true) {
-            actor.setHp(Math.max(0, actor.fetchHp() - hit));
+            if (this.siegeType === 'guard' && hit > 0 && actor.fetchHp() > 0) {
+                this.siegeLastHit = { at: Date.now(), memberId: actor.fetchOwnerId() };
+            }
+            actor.setHp(Math.max(0, actor.fetchHp() - damage));
             actor.broadcastVitals?.();
             if (actor.fetchHp() <= 0) {
                 invoke(path.npc).die(session, this, actor);
             }
+            AttackHelper.applyReflectedDamage(session, this, actor, reflected);
             return;
         }
 
@@ -1042,7 +1085,10 @@ class Npc extends NpcModel {
             actor.session.incomingThreatId = this.fetchId();
             actor.session.incomingThreatAt = Date.now();
         }
-        invoke(path.actor).receivedHit(session, actor, hit, { source: this });
+        if (!invoke('GameServer/World/ArenaCombatRules').canInteract(this, actor)) return;
+        AttackHelper.tryBreakCast(actor, damage);
+        invoke(path.actor).receivedHit(session, actor, damage, { source: this });
+        AttackHelper.applyReflectedDamage(session, this, actor, reflected);
     }
 
     broadcastVitals() {

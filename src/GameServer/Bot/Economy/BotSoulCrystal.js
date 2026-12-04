@@ -120,6 +120,13 @@ function canAdvanceActor(actor, goal, selfId, plan) {
 
 const matchesWeapon = (goal, selfId) => recipes.get(goal?.[1])?.sourceId === selfId;
 
+function installationBudget(state) {
+    const packet = state.stats?.money;
+    const Packet = require('./StatsPacket');
+    return Packet.hasMoney(packet)
+        ? require('./PurchaseFunding').spendable(state, 0, { side: Packet.moneyPrice(packet) }) : 0;
+}
+
 const spotStages = new WeakMap();
 function spotStage(spot) {
     let stage = spotStages.get(spot);
@@ -144,5 +151,5 @@ function spotPreference(state) {
     return spot => spotStage(spot) > stage;
 }
 
-module.exports = { visitStep, validateStep, allowedStage, canAdvance, canAdvanceActor, matchesWeapon, spotPreference,
+module.exports = { visitStep, validateStep, allowedStage, canAdvance, canAdvanceActor, matchesWeapon, spotPreference, installationBudget,
     costsFor: step => recipes.get(step.recipeId)?.costs || [] };

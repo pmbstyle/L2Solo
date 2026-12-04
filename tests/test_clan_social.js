@@ -135,7 +135,84 @@ async function run() {
     }
     await Life.init();
     const Service = invoke('GameServer/Clan/ClanService'), Runtime = invoke('GameServer/Clan/ClanSocialRuntime');
-    await Service.reload(); await Runtime.refresh(true);
+    await Service.reload();
+    const { CastleSiege } = require('../src/GameServer/Siege/CastleSiege');
+    const siegeState = { registrations: { 10: 'attacker', 20: 'attacker' }, owner: 0, battle: { formerOwners: [] } };
+    const siege = new CastleSiege({ id: 1 }, null, { loadCastleSiege: () => siegeState },
+        null, null, { castleFor: () => 0 });
+    const fetchClans = DB.fetchClans;
+    const oldRows = (await fetchClans.call(DB)).filter(clan => clan.id !== 20);
+    let releaseOldSnapshot, reload;
+    try {
+        DB.fetchClans = () => new Promise(resolve => { releaseOldSnapshot = resolve; });
+        reload = Service.reload();
+        assert(siege.hasAttackers(siege.state), 'the siege still sees its attackers while a clan reload waits for SQLite');
+        assert.strictEqual(Service.clanOfMember(3)?.id, 20, 'the previous member index remains available');
+        DB.fetchClans = fetchClans;
+        await Service.reload();
+        releaseOldSnapshot(oldRows);
+        await reload;
+        assert.strictEqual(Service.findById(20)?.id, 20, 'a slower older read cannot replace the published clan snapshot');
+    } finally {
+        DB.fetchClans = fetchClans;
+        releaseOldSnapshot?.(oldRows);
+        await reload;
+    }
+    const { character } = require('./helpers/nativeMarketFixture');
+    async function newClanActor(id, name, account) {
+        await character(DB, id, name, account);
+        return {
+            clanId: 0, fetchClanId() { return this.clanId; }, setClanId(id) { this.clanId = id; },
+            fetchId: () => id, fetchName: () => name, fetchLevel: () => 40,
+            fetchClassId: () => 0, fetchClanPrivileges: () => 0
+        };
+    }
+    const founder = await newClanActor(2000150, 'ReloadFounder', 'player_reload_founder');
+    const fetchClanCharacters = DB.fetchClanCharacters;
+    const initialClans = await fetchClans.call(DB);
+    const initialMembers = await fetchClanCharacters.call(DB);
+    let releaseCreationSnapshot, reloadDuringCreation;
+    try {
+        DB.fetchClans = async () => initialClans;
+        DB.fetchClanCharacters = () => new Promise(resolve => { releaseCreationSnapshot = resolve; });
+        reloadDuringCreation = Service.reload();
+        const result = await Service.create(founder, 'ReloadWatch');
+        assert(result.ok);
+        assert.strictEqual(Service.clanOfMember(founder.fetchId())?.id, founder.clanId);
+        DB.fetchClans = fetchClans;
+        DB.fetchClanCharacters = fetchClanCharacters;
+        releaseCreationSnapshot(initialMembers);
+        await reloadDuringCreation;
+        assert.strictEqual(Service.findById(founder.clanId)?.name, 'ReloadWatch', 'reload retries after a new clan is published');
+        assert.strictEqual(Service.clanOfMember(founder.fetchId())?.id, founder.clanId, 'reload keeps the founder’s membership');
+    } finally {
+        DB.fetchClans = fetchClans;
+        DB.fetchClanCharacters = fetchClanCharacters;
+        releaseCreationSnapshot?.(initialMembers);
+        await reloadDuringCreation;
+    }
+    const recruit = await newClanActor(2000151, 'ReloadRecruit', 'player_reload_recruit');
+    const updateCharacterClan = DB.updateCharacterClan;
+    let releaseJoin, joining;
+    try {
+        DB.updateCharacterClan = async (...args) => {
+            await new Promise(resolve => { releaseJoin = resolve; });
+            return updateCharacterClan.apply(DB, args);
+        };
+        joining = Service.addMember(Service.findById(founder.clanId), recruit);
+        await Service.reload();
+        assert.strictEqual(Service.clanOfMember(recruit.fetchId()), null);
+        releaseJoin();
+        assert((await joining).ok);
+        const clan = Service.findById(founder.clanId);
+        assert(clan.members.some(member => member.id === recruit.fetchId()), 'a join finishing after reload updates the current roster');
+        assert.strictEqual(Service.clanOfMember(recruit.fetchId()), clan, 'the member index and roster point at the same clan');
+    } finally {
+        DB.updateCharacterClan = updateCharacterClan;
+        releaseJoin?.();
+        await joining;
+    }
+    await Runtime.refresh(true);
     const notified = [], fenced = [];
     const coordinator = { competitionActions: { canRun: () => true }, stopping: false,
         fenceBot: async id => { fenced.push(id); return { ok: true }; }, notifyState: state => notified.push(state.characterId) };

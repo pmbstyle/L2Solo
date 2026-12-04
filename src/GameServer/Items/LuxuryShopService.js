@@ -25,12 +25,17 @@ function open(session, listId = session.activeNpcTalk?.selfId) {
     const rows = Catalog.fetchForNpc(listId), talk = session.activeNpcTalk;
     session.activeMultiSell = null;
     if (!rows.length || Number(listId) !== talk?.selfId || !session.actor) throw Error('invalid_multisell_list');
+    if (Catalog.isDualSwordSmith(listId)) nearby(session);
     session.activeMerchantTrade = null;
     session.activeAdminShop = null;
     session.activeNpcShop = null;
     session.activeNpcSellShop = null;
     session.activeMultiSell = { listId: Number(listId), npcObjectId: talk.objectId, actor: session.actor };
-    session.dataSendToMe(Response.multiSellList(Number(listId), rows));
+    const pageSize = Response.multiSellList.PAGE_SIZE;
+    for (let start = 0; start < rows.length; start += pageSize) {
+        session.dataSendToMe(Response.multiSellList(Number(listId), rows.slice(start, start + pageSize),
+            start / pageSize + 1, start + pageSize >= rows.length));
+    }
     session.dataSendToMe(Response.actionFailed());
 }
 
@@ -41,20 +46,30 @@ async function exchange(session, listId, entryId, amount) {
         || listId !== npc.fetchSelfId() || context.npcObjectId !== npc.fetchId()
         || !recipe || !Number.isInteger(amount) || amount < 1 || amount > 5000) throw Error('invalid_multisell_selection');
     const product = ItemTemplateIndex.find(Data.items, recipe.result.selfId);
+    const dualSwordSmith = Catalog.isDualSwordSmith(listId);
+    const productLoad = product.template.mass * amount * recipe.result.amount;
     const validate = (rows = [], consumed = null) => {
-        if (session.actor !== actor || session.activeMultiSell !== context || nearby(session).fetchId() !== context.npcObjectId)
+        if (session.characterLeaving || session.actor !== actor || session.activeMultiSell !== context
+            || nearby(session).fetchId() !== context.npcObjectId)
             throw Error('multisell_interrupted');
         for (const row of rows) {
             const item = actor.backpack.fetchItemRaw(row.id);
             if (!item || item.fetchSelfId() !== row.selfId || item.fetchAmount() !== row.amount
-                || item.fetchEquipped() || item.fetchPetLocked?.()) throw Error('multisell_materials_changed');
+                || item.fetchEquipped() || item.fetchPetLocked?.()
+                || (dualSwordSmith && item.fetchEnchantLevel() !== 0)) throw Error('multisell_materials_changed');
         }
         if (consumed) {
             const freedSlots = consumed.filter(row => row.remaining === 0).length;
             if (actor.backpack.fetchItems().length - freedSlots + amount * recipe.result.amount > InventoryLimits.forActor(actor))
                 throw Error('multisell_inventory_full');
         }
-        if (actor.backpack.fetchTotalLoad() + product.template.mass * amount * recipe.result.amount > actor.fetchMaxLoad())
+        // Forging replaces two swords, so its capacity check uses the resulting load.
+        if (dualSwordSmith && !consumed) return;
+        const removedLoad = dualSwordSmith ? consumed.reduce((load, row) => {
+            const item = actor.backpack.fetchItemRaw(row.id);
+            return load + item.fetchMass() * (item.fetchAmount() - row.remaining);
+        }, 0) : 0;
+        if (actor.backpack.fetchTotalLoad() - removedLoad + productLoad > actor.fetchMaxLoad())
             throw Error('multisell_weight_limit');
     };
     session.multiSellPending = true;
@@ -66,7 +81,7 @@ async function exchange(session, listId, entryId, amount) {
         }
         for (const row of result.products) actor.backpack.insertItem(row.id, row.selfId, row);
         if (session.actor === actor) {
-            actor.statusUpdateVitals?.();
+            actor.statusUpdateVitals?.(actor);
             session.dataSendToMe(Response.userInfo(actor));
             session.dataSendToMe(Response.itemsList(actor.backpack.fetchItems()));
             ConsoleText.transmitPickup(session, recipe.result.selfId, result.products.length);

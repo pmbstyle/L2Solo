@@ -25,6 +25,7 @@
         const params = new URLSearchParams(search);
         if (pathname === `${BASE}/overview`) return { name: 'overview' };
         if (pathname === `${BASE}/market`) return { name: 'market' };
+        if (pathname === `${BASE}/autopilot`) return { name: 'autopilot' };
         if (pathname === `${BASE}/characters` || pathname === `${BASE}/parties`) {
             const route = { name: pathname.endsWith('/parties') ? 'parties' : 'characters' };
             if (params.get('q')) route.query = params.get('q');
@@ -36,6 +37,7 @@
             return route;
         }
         if (pathname === `${BASE}/rankings`) return { name: 'rankings' };
+        if (pathname === `${BASE}/sieges`) return { name: 'sieges' };
         if (pathname === `${BASE}/raid-bosses`) return { name: 'raid-bosses', id: null };
         if (pathname === `${BASE}/clans`) return { name: 'clans', id: null };
         if (pathname === `${BASE}/database` || pathname === `${BASE}/database/items`) return { name: 'knowledge-items', id: null };
@@ -61,6 +63,7 @@
     function href(route = {}) {
         if (route.name === 'overview') return `${BASE}/overview`;
         if (route.name === 'market') return `${BASE}/market`;
+        if (route.name === 'autopilot') return `${BASE}/autopilot`;
         if (route.name === 'dungeon' && /^[a-z0-9_-]+$/.test(route.id)) return `${BASE}/dungeons/${route.id}`;
         if (route.name === 'characters' || route.name === 'parties') {
             const params = new URLSearchParams();
@@ -76,6 +79,7 @@
         if (route.name === 'knowledge-items') return route.id ? `${BASE}/database/items/${Number(route.id)}` : `${BASE}/database/items`;
         if (route.name === 'knowledge-npcs') return route.id ? `${BASE}/database/npcs/${Number(route.id)}` : `${BASE}/database/npcs`;
         if (route.name === 'rankings') return `${BASE}/rankings`;
+        if (route.name === 'sieges') return `${BASE}/sieges`;
         if (route.name === 'world' && Number(route.clanId)) return `${BASE}/clans/${Number(route.clanId)}/map`;
         if (route.name === 'world' && Number(route.npcId)) return `${BASE}/?npc=${Number(route.npcId)}`;
         if (route.name === 'raid-bosses') return route.id ? `${BASE}/raid-bosses/${Number(route.id)}` : `${BASE}/raid-bosses`;

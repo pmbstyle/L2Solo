@@ -11,6 +11,7 @@ function rejectCapacity(session, reason, item) {
     session.dataSendToMe(ServerResponse.actionFailed());
     if (reason === 'slots' || reason === 'weight') {
         item.partyLootRefusedBags = PartyCompanionService.lootBagsKey(PartyCompanionService.groundLootLeader(session));
+        session.onFarmPickupRefused?.(item);
         ConsoleText.transmit(session, reason === 'slots'
             ? ConsoleText.caption.inventoryFull : ConsoleText.caption.loadLimitExceeded);
     }
@@ -19,12 +20,16 @@ function rejectCapacity(session, reason, item) {
 function pickupItem(session, actor, item) {
     if (!actor || session?.actor !== actor || !actor.backpack ||
         actor.isDead?.() || actor.fetchIsOnline?.() === false) return false;
-    if (!PartyCompanionService.canPickupLoot(session)) return false;
     const id     = item.fetchId();
     const spawnIndex = this.items.spawns.findIndex((spawn) => spawn.fetchId() === id);
     if (spawnIndex < 0) return false;
 
     const canonicalItem = this.items.spawns[spawnIndex];
+    if (canonicalItem.castleMercenary) {
+        require('../../Siege/CastleServices').recoverMercenary(session, canonicalItem);
+        return true;
+    }
+    if (!PartyCompanionService.canPickupLoot(session)) return false;
     const selfId = canonicalItem.fetchSelfId();
     const amount = canonicalItem.fetchAmount();
     let capacityFailure;
@@ -73,7 +78,7 @@ function pickupItem(session, actor, item) {
             const award = this.purchaseItem(entry.session, selfId, entry.amount, selfId === 57 ? {} : {
                 enchant: claimedItem.fetchEnchantLevel?.() ?? 0,
                 ...(claimedItem.fetchPetData?.() ? { petData: claimedItem.fetchPetData() } : {})
-            });
+            }, entry.session.onFarmLoot);
             scheduled++;
             if (award && typeof award.then === 'function') award.then(releases[index], releases[index]);
             else releases[index]();
