@@ -189,7 +189,8 @@ function townMerchantTarget(town, bot, selfId = 0, options = {}) {
 
 function alternateTownNpcErrand(session, bot, town) {
     const errand = session.companionShopping;
-    if (!town?.name || !['sell_resources', 'sell_junk', 'restock_shots', 'sell_unused_arrows'].includes(errand?.kind)) return null;
+    if (!town?.name || !(InventoryCleanup.isNpcUnload(errand?.kind)
+        || ['sell_resources', 'sell_junk', 'restock_shots'].includes(errand?.kind))) return null;
     const failedSourceIds = new Set((errand.failedSourceIds || []).map(Number));
     const failedNpcSelfId = Number(session.shoppingTarget?.npcSelfId || 0);
     if (failedNpcSelfId) failedSourceIds.add(failedNpcSelfId);
@@ -246,7 +247,7 @@ function equipmentPurchaseFailed(session, bot, errand, error) {
 
 function usesWarehouseStop(session) {
     const kind = session.companionShopping?.kind;
-    return !kind || kind === 'sell_resources' || kind === 'sell_junk';
+    return !kind || kind === 'sell_resources' || kind === 'sell_junk' || kind === 'restock_shots';
 }
 
 function warehouseTarget(town, bot, options = {}) {
@@ -373,7 +374,10 @@ function prepareEquipmentMarketStop(session, bot, town, BotAI, economy) {
 function prepareWarehouseStop(session, bot, town, BotAI) {
     if (session.shoppingTarget?.liveBuyer) return false;
     if (session.shoppingServicePhase === 'warehouse') return true;
-    if (session.shoppingWarehouseDone || !usesWarehouseStop(session)) return false;
+    if (session.shoppingWarehouseDone) return false;
+    const suppliesEquipmentVisit = session.companionShopping?.kind === 'npc_equipment_purchase'
+        && BotWarehouse.hasActorShotWithdrawal(bot, session.coldLifeState);
+    if (!usesWarehouseStop(session) && !suppliesEquipmentVisit) return false;
     if (!BotWarehouse.hasActorWithdrawalCandidates(bot, session.coldLifeState)
         && !BotWarehouse.hasActorDepositCandidates(bot, session.coldLifeState, shoppingNpcSale(session))) {
         session.shoppingWarehouseDone = true;
@@ -750,7 +754,7 @@ module.exports = {
                 }
 
                 const companionResume = session.resumeAfterShopping;
-                if (session.companionShopping?.kind === 'sell_unused_arrows') {
+                if (InventoryCleanup.isNpcUnload(session.companionShopping?.kind)) {
                     this.finishInventoryUnload(session, bot, BotAI, true);
                     return;
                 }
@@ -853,6 +857,13 @@ module.exports = {
                 return;
             }
             restoreAfterWarehouse(session);
+            if (!session.shoppingTarget && errand?.kind === 'restock_shots') {
+                session.shoppingTarget = ShotStock.restockTarget(bot, target.town || session.coldLifeState?.currentRegion);
+                if (!session.shoppingTarget) {
+                    this.scheduleRestock(session, bot, Generics, BotAI);
+                    return;
+                }
+            }
             TownNpcApproach.reset(session);
             CompanionNavigationRecovery.clear(session);
         } catch (err) {
@@ -924,8 +935,7 @@ module.exports = {
             }
         }
 
-        // The unload's arrows go with the bot's ordinary NPC sale (SellJunk).
-        if (companionErrand?.kind === 'sell_unused_arrows') {
+        if (InventoryCleanup.isNpcUnload(companionErrand?.kind)) {
             let failed = false;
             try {
                 const sale = await invoke(path.world + 'NpcBypasses/SellJunk').sell(session);
@@ -934,7 +944,7 @@ module.exports = {
                 session.lastTradeSummary = `sold ${sale.count} items for ${sale.payout}a`;
             } catch (error) {
                 failed = true;
-                utils.infoWarn('Shopping', 'unused arrow sale failed for %s: %s', bot.fetchName(), error.message);
+                utils.infoWarn('Shopping', 'NPC unload sale failed for %s: %s', bot.fetchName(), error.message);
             }
             if (session.actor === bot && session.companionShopping === companionErrand && session.plan === 'shopping') {
                 this.finishInventoryUnload(session, bot, BotAI, failed);
@@ -1255,7 +1265,7 @@ module.exports = {
                 if (!current()) return;
                 const kit = shoppingKit(session, bot, potionTown);
                 const board = await invoke('GameServer/Clan/ClanConsumableSupply').restockActor(bot, { plan, town: potionTown || null,
-                    unitPrice: shotQuote?.price, potionUnitPrice: potionPrice || undefined, skipNpc: true, kit });
+                    unitPrice: shotQuote?.price, potionUnitPrice: potionPrice || undefined, skipNpc: true, kit, limitLoad: true });
                 if (!current() || !LifeState.hotRow(bot.fetchId())) return;
                 const basket = await NpcRestock.purchaseForActor(bot, { town: potionTown, kit, clanShots: false,
                     shotRefillTarget: board.refillTarget });

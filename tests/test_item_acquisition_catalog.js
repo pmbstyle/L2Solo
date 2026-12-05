@@ -84,7 +84,9 @@ for (const row of Data.newbieItems) for (const grant of row.items) {
 }
 for (const id of [97, 3, 736, 1835, 1458, 1459, 1460, 1461, 1462, 80, 97, 150, 2131, 2132, 6364, 6724, 6674])
     assert(Catalog.hasSource(id), `ordinary source ${id}`);
-for (const id of [1303, 1305, 2605, 4776, 1181, 1182, 1213, 990, 991]) assert(!Catalog.hasSource(id), `control exclusion ${id}`);
+for (const id of [1303, 1305, 4776, 1181, 1182, 1213, 990, 991]) assert(!Catalog.hasSource(id), `control exclusion ${id}`);
+assert(Catalog.hasNonRaidSource(2605), 'Wilbert combines two swords with ordinary sources into Raid Sword*Samurai Long Sword');
+assert(!Catalog.hasSource(2601), 'Helton requires Sword of Limit, which has no native acquisition source');
 // Pinned C4/Lisvus audit controls; this is a regression fixture, not an admission blacklist.
 const auditedUnsupported = [
     104, 105, 106, 108, 109, 111, 117, 359, 360, 361, 362, 363, 364, 366, 367, 368, 369, 370,
@@ -106,11 +108,11 @@ const auditedUnsupported = [
     248, 249, 250, 251, 252, 290, 304, 306, 307, 335, 336, 337, 338, 339, 340, 341, 342, 343,
     344, 345, 346, 738, 743, 744, 747, 748, 754, 946, 975, 981, 989, 1142, 1181, 1182, 1213, 1295,
     1296, 1297, 1298, 1299, 1300, 1301, 1302, 1303, 1304, 1305, 1306, 1307, 1376, 1471, 1472, 1510, 1511, 2372,
-    2373, 2374, 2507, 2605, 2915, 3026, 3027, 3028, 3029, 3471, 3937, 3938, 3939, 4027, 4028, 4202, 4219, 4220,
+    2373, 2374, 2507, 2915, 3026, 3027, 3028, 3029, 3471, 3937, 3938, 3939, 4027, 4028, 4202, 4219, 4220,
     4221, 4862, 4863, 5704, 4720, 4721, 4722, 4756, 4757, 4758, 4764, 4767, 4776, 4782, 4783, 4784, 4785, 4786,
     4787, 4788, 4807, 4808, 4809, 4831, 4832, 4861, 5791, 5792, 5793, 5795, 5796, 5797,
 ];
-assert.equal(auditedUnsupported.length, 392);
+assert.equal(auditedUnsupported.length, 391);
 for (const id of auditedUnsupported) assert(!Catalog.hasSource(id), `audited unsupported item ${id}`);
 for (const id of [97, 3, 736, 1835, 1864]) assert(Catalog.hasNonRaidSource(id), `ordinary native origin ${id}`);
 assert(Catalog.hasNonRaidSource(6724), 'Helvetia gemstones allow the published Tateossian earring craft without raid loot');

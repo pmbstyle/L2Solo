@@ -113,14 +113,14 @@ function isStarterEquipment(item, template = templateFor(item?.selfId)) {
 }
 
 function isSkillBookItem(item, template = templateFor(item?.selfId)) {
-    const kind = kindFor(item, template);
-    const name = String(item?.name || template?.template?.name || '').toLowerCase();
-    // Caster weapons such as Apprentice's Spellbook are equipment, even
-    // when a legacy inventory summary has lost its kind.
-    if (isEquipmentItem(item, template)) return false;
+    const kind = template?.template?.kind || item?.kind || '';
+    const name = String(template?.template?.name || item?.name || '').toLowerCase();
+    if (isQuestItem(item, template) || kind.startsWith('Weapon.') || kind.startsWith('Armor.')) return false;
+    // Some C4 skill books use a generic item kind, including Orc amulets.
     return kind.startsWith('Other.Spellbook')
         || name.includes('spellbook')
-        || /^amulet\b/.test(name);
+        || /^amulet\b/.test(name)
+        || invoke('GameServer/Skills/SkillBookCatalog').isBook(item?.selfId);
 }
 
 function isClanProgressionItem(item) {
@@ -203,19 +203,14 @@ function isNpcOnlyItem(item, template = templateFor(item?.selfId), state = null)
     if (isQuestItem(item, template)) return false;
     if (ArrowStock.isArrow(item)) return true;
     if (isStarterEquipment(item, template)) return true;
+    if (isSkillBookItem(item, template)) return true;
     if (isEquipmentItem(item, template)) return false;
-    if (isSkillBookItem(item, template)
-        || invoke('GameServer/Skills/SkillBookCatalog').isBook(Number(item?.selfId))) return true;
     if (isMarketRecipeItem(item)) return false;
     const kind = kindFor(item, template);
     return kind === 'Other.Tattoo'
         || NPC_ONLY_KINDS.some((prefix) => kind.startsWith(prefix))
         || isSpareConsumable(item, template)
-        || isRecipeItem(item, template)
-        // Some later C4 skill books lost their canonical Other.Spellbook
-        // kind in the source datapack. Orc skill books are named Amulet.
-        // Bots receive skills for free, so all books are NPC cleanup.
-        || isSkillBookItem(item, template);
+        || isRecipeItem(item, template);
 }
 
 // A bot learns a recipe it can craft (crafter class, craft level).
@@ -905,13 +900,12 @@ function walkSale(state, { reserved, arrowSales, personalShot, limit, onlyNpc, p
 
         // Unsupported stock stays owned; neither a board sale nor NPC cleanup
         // may turn a service item's nominal price into bot income.
-        if (isQuestItem(item, template)
-            || !invoke('GameServer/Items/ItemAcquisitionCatalog').hasSource(selfId)) return [];
+        if (isQuestItem(item, template) || (!invoke('GameServer/Items/ItemAcquisitionCatalog').hasSource(selfId)
+            && !(template && isSkillBookItem(item, template)))) return [];
         const kind = kindFor(item, template);
         if (onlyNpc && !npcOnly) return [];
         const clanProgression = isClanProgressionItem(item);
         if (!npcOnly && !clanProgression && !isMarketRecipeItem(item)
-            && !invoke('GameServer/Skills/SkillBookCatalog').isBook(selfId)
             && !isEnchantScroll(item)
             && !CRYSTALS.has(selfId)
             && !SELLABLE_KINDS.some((prefix) => kind.startsWith(prefix))) return [];
@@ -994,6 +988,13 @@ function unusedArrowCandidates(state) {
     if (!ArrowStock.unused(state).length) return [];
     return saleCandidates(state, { unlimited: true, keptAmounts: {} })
         .filter(ArrowStock.isArrow)
+        .map(item => ({ ...item, npcPrice: NpcSellRules.npcBuyPrice(item.basePrice) }));
+}
+
+function skillBookSaleCandidates(state) {
+    if (!Object.values(state.inventory || {}).some(item => item.amount > 0 && isSkillBookItem(item))) return [];
+    return saleCandidates(state, { unlimited: true, onlyNpc: true })
+        .filter(item => isSkillBookItem(item))
         .map(item => ({ ...item, npcPrice: NpcSellRules.npcBuyPrice(item.basePrice) }));
 }
 
@@ -1120,6 +1121,7 @@ module.exports = {
     isWarehouseCandidate,
     npcLiquidationCandidates,
     unusedArrowCandidates,
+    skillBookSaleCandidates,
     priceFor,
     protectedStarterLootAmount,
     recipeDisposition,

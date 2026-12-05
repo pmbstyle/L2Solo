@@ -118,6 +118,32 @@ async function run() {
                 { actorId: 991, npcSelfId: 992, serviceRole: 'warehouse' });
             assert.deepEqual(visit.released.map(row => [row.selfId, row.amount, row.reason]), [[1864, 2, 'craft'], [1869, 2, 'craft']]);
             assert.equal(visit.count, 0, 'the hot warehouse visit does not deposit the released stage again');
+
+            const shotId = 1463, swordId = 129;
+            await Database.setItem(hotId, { selfId: swordId, amount: 1, equipped: true, slot: 7 });
+            await addHot(shotId, 50000);
+            backpack.items = (await Database.fetchItems(hotId)).map(wrap);
+            backpack.fetchEquippedWeapon = () => backpack.items.find(entry => entry.selfId === swordId);
+            backpack.fetchTotalLoad = () => backpack.items.reduce((sum, entry) => sum
+                + entry.amount * Data.items.find(item => item.selfId === entry.selfId).template.mass, 0);
+            actor.fetchMaxLoad = () => 120000;
+            const Packet = invoke('GameServer/Bot/Economy/StatsPacket');
+            const personal = { ...hotState, stats: { classId: 0, earning: { shotsPerHour: 1000, potionsPerHour: 0 },
+                kitRates: Packet.kitRates({ shotId, potionId: 1060, shotsPay: true, shotsCanRestock: true, bagHours: 1 }) } };
+            const session = { actor, coldLifeState: personal, shoppingNpcSale: new Map() };
+            const target = { actorId: 991, npcSelfId: 992, serviceRole: 'warehouse' };
+            const unloaded = await Warehouse.depositActorAtWarehouse(actor, personal, session, target);
+            assert(unloaded.items.some(item => item.selfId === shotId), 'the hot bot banks its heavy personal shots');
+            const shots = backpack.items.find(entry => entry.selfId === shotId);
+            const kept = shots.amount;
+            assert(kept > 1 && backpack.fetchTotalLoad() < actor.fetchMaxLoad() / 2);
+            shots.setAmount(1);
+            await Database.updateItemAmount(hotId, shots.id, 1);
+            hotRows = (await Database.fetchWarehouseItems(hotId)).map(row => [Number(row.selfId), Number(row.amount), Number(row.enchant || 0)]);
+            assert(Warehouse.hasActorShotWithdrawal(actor, personal));
+            const refilled = await Warehouse.depositActorAtWarehouse(actor, personal, session, target);
+            assert.deepEqual(refilled.released, [{ selfId: shotId, amount: kept - 1, reason: 'shots' }]);
+            assert.equal(shots.amount, kept, 'the hot bot refills from the matching physical stack');
         } finally { World.npc = oldNpc; Listing.npcSaleForActor = oldSale; ColdDecision.economyFor = oldEconomy; }
         console.log('Active warehouse SQLite: deposit, protected waiting, component craft, intermediate storage and final release passed');
     } finally {

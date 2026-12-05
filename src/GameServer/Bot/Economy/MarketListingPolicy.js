@@ -66,7 +66,7 @@ function classify(state, item) {
     if (ItemDisposition.isQuestItem(item)) return { action: 'ignore', reason: 'quest_item' };
     if (ArrowStock.isArrow(item) && !(ArrowStock.saleAmounts(state).get(Number(item.selfId)) > 0))
         return { action: 'keep', reason: 'archer_ammunition' };
-    if (!invoke('GameServer/Items/ItemAcquisitionCatalog').hasSource(item.selfId))
+    if (!invoke('GameServer/Items/ItemAcquisitionCatalog').hasSource(item.selfId) && !ItemDisposition.isSkillBookItem(item))
         return { action: 'ignore', reason: 'no_acquisition_source' };
     if (!LotPolicy.viable(item)) return { action: 'ignore', reason: 'invalid_item' };
     if (ItemDisposition.isNpcOnlyItem(item, undefined, state)) {

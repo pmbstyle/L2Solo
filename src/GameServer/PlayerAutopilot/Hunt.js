@@ -3,20 +3,26 @@ const Sources = require('../Knowledge/SourceCatalog');
 const Npcs = require('../World/NpcObjectIndex');
 const Targets = require('../Bot/AI/BotHuntingTargetPolicy');
 const Visibility = require('../Bot/AI/BotHuntingVisibility');
+const PendingSweep = require('../Bot/AI/PendingSweep');
+const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
 const Loot = invoke('GameServer/Bot/AI/PartyCompanionService');
 const Inventory = require('../Inventory/InventoryMutationQueue');
 const PickupCapacity = require('../Inventory/PickupCapacity');
+const { bagMarks } = require('../Bot/Population/SurvivalFloor');
 const GroundItems = require('../World/GroundItems');
 const { canDeposit } = require('../Warehouse/WarehouseItemRules');
 const Cargo = require('./Cargo');
 const UnloadTrip = require('./UnloadTrip');
 const Buffs = require('./Buffs');
 const Progression = require('./Progression');
+const Party = require('./Party');
 
-function sources(itemId) {
+function sources(itemId, canSpoil) {
     const templates = invoke('GameServer/DataCache').npcs;
     const index = require('../Item/ItemTemplateIndex');
-    return new Set((Sources.rawSourcesForItem(itemId, 'drops') || []).map(row => row.npcId).filter(id => {
+    const rows = Sources.rawSourcesForItem(itemId, 'drops') || [];
+    const sources = canSpoil ? [...rows, ...(Sources.rawSourcesForItem(itemId, 'spoils') || [])] : rows;
+    return new Set(sources.map(row => row.npcId).filter(id => {
         const npc = index.find(templates, id);
         return npc?.template?.kind === 'Monster' && Targets.canHunt(npc);
     }));
@@ -63,37 +69,68 @@ function findTarget(run) {
 
 function tick(run) {
     const session = run.session, actor = session.actor;
+    if (session.hotBackgroundPartyId) Party.validate(run);
     if (actor.isDead() || actor.fetchHp() <= 0)
         return run.goal.kind === 'progression' ? Progression.tick(run) : 'Character died';
     if (session.pendingActorTeleport || session.spotRelocation?.arrivalPending || run.buffPurchase || run.marketTrade) return;
     if (run.trip) return UnloadTrip.tick(run);
-    const unloaded = run.unloadResult;
+    const unloadResult = run.unloadResult;
     if (Inventory.hasPending(run.id)) return;
     run.unloadResult = null;
+    let refusalReason;
+    let capacityReason;
     if (run.refusedLoot) {
         // A concurrent deposit may free up the last slot. Check the actual bag
         // after outstanding awards settle, before committing to another kill.
         const item = run.refusedLoot;
-        if (GroundItems.ownedBy(World.items, run.id).has(item)) {
+        // The drop keeps its party owner when the character leaves to unload.
+        if (GroundItems.ownedBy(World.items, GroundItems.ownerOf(item)).has(item)) {
             const { reason } = PickupCapacity.check(actor, item.fetchSelfId(), item.fetchAmount(), item);
             if (reason === 'slots' || reason === 'weight') {
-                if (!unloaded && run.cargo && UnloadTrip.begin(run, true)) return;
-                const message = reason === 'slots' ? 'Inventory full.' : 'Weight limit reached.';
-                if (run.goal.lootPolicy !== 'bot')
-                    return [unloaded, message, 'The drop is on the ground.'].filter(Boolean).join(' ');
+                refusalReason = 'The drop is on the ground.';
+                capacityReason = reason;
             } else {
                 delete item.partyLootRefusedBags;
                 session.lastGroundLootScanAt = 0;
             }
         }
-        run.refusedLoot = null;
+        if (!refusalReason) run.refusedLoot = null;
     }
-    if (!unloaded && run.cargo?.size && UnloadTrip.begin(run, false)) return;
-    Loot.reconcileGroundLoot(session);
-    if (Loot.collectingGroundLoot(session)) { run.activity = 'Collecting loot'; return; }
-    if (run.goal.kind === 'level' && actor.fetchLevel() >= run.goal.amount ||
-        run.goal.kind === 'item' && run.collected >= run.goal.amount) return 'Goal reached';
-    if (Buffs.tick(run)) return;
+    if (!refusalReason && run.refusedSweep) {
+        const { npc, item } = run.refusedSweep;
+        if (Npcs.find(World, npc.fetchId()) === npc && SpoilSweep.isUnswept(npc) && !SpoilSweep.corpseExpired(npc)) {
+            const { reason } = PickupCapacity.check(actor, item.selfId, item.amount, item);
+            if (reason === 'slots' || reason === 'weight') {
+                refusalReason = 'The spoil is on the corpse.';
+                capacityReason = reason;
+            }
+        }
+        if (!refusalReason) run.refusedSweep = null;
+    }
+    const marks = run.cargo ? bagMarks(actor) : null;
+    const full = marks?.full;
+    const goalReached = run.goal.kind === 'level' && actor.fetchLevel() >= run.goal.amount ||
+        run.goal.kind === 'item' && run.collected >= run.goal.amount;
+    if (!unloadResult && run.cargo?.size && UnloadTrip.begin(run, marks, !!(refusalReason || full))) {
+        Party.leave(run);
+        return;
+    }
+    if (refusalReason || full) {
+        if (goalReached) return 'Goal reached';
+        const bagMessage = capacityReason === 'weight' ? 'Weight limit reached.' : 'Inventory full.';
+        return [unloadResult?.problem, bagMessage, refusalReason].filter(Boolean).join(' ');
+    }
+    if (run.goal.kind !== 'progression' && session.pendingSweeps &&
+        PendingSweep.tick(session, actor, invoke(path.actor), invoke('GameServer/Bot/BotAI'))) {
+        run.activity = 'Sweeping spoiled loot';
+        return;
+    }
+    if (!session.hotBackgroundPartyId) {
+        Loot.reconcileGroundLoot(session);
+        if (Loot.collectingGroundLoot(session)) { run.activity = 'Collecting loot'; return; }
+    }
+    if (goalReached) return 'Goal reached';
+    if (!session.hotBackgroundPartyId && Buffs.tick(run)) return;
     if (run.goal.kind === 'progression') return Progression.tick(run);
     if (actor.isBlocked() || session.pendingPathRequest || session.moveTimer || actor.state.inMotion()) return;
     if (!eligible(run, run.target)) run.target = null;
@@ -124,7 +161,7 @@ function tick(run) {
     invoke('GameServer/Bot/BotAI').executeCombat(session, actor, target, invoke(path.actor));
 }
 
-// Called inside the same backpack mutation as the successful ground pickup.
+// Called inside the same backpack mutation as the successful loot award.
 // Only its credited amount can be deposited, including when it joined an older stack.
 async function collect(run, selfId, awards) {
     if (run.goal.kind === 'item' && run.goal.itemId === selfId)

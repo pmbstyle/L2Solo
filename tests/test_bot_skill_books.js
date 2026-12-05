@@ -17,6 +17,43 @@ const Skillset = invoke('GameServer/Actor/Skillset');
 const Profile = invoke('GameServer/Bot/Population/ColdCombatProfile');
 const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 
+async function checkBookSale(id, clanId) {
+    const Life = invoke('GameServer/Bot/Population/BotLifeState');
+    const Market = invoke('GameServer/Bot/Economy/ColdMarketService');
+    const Warehouse = invoke('GameServer/Clan/ClanWarehousePolicy');
+    const Supplies = invoke('GameServer/Clan/ClanSupplyPolicy');
+    const Rules = invoke('GameServer/Items/NpcSellRules');
+    const bookIds = [1047, 1049, 4925]; // Legacy book without a drop source, standard book, Orc amulet.
+    const questId = 5917;
+    for (const selfId of [...bookIds, questId]) {
+        await Database.setItem(id, { selfId, amount: 1, name: Data.items.find(item => item.selfId === selfId).template.name });
+    }
+    const rows = await Database.fetchItems(id);
+    const legacySummary = { selfId: 4925, amount: 1, kind: 'Other.Material', name: 'Unknown Item' };
+    assert.equal(Warehouse.isClanWarehouseCandidate(legacySummary, { demand: { 4925: 1 } }), false);
+    const goal = { type: 'item', status: 'executing', required: 1, target: { itemId: 4925 } };
+    const clan = { id: clanId, level: 1, state: { goal } };
+    assert.deepEqual(Supplies.requirements(clan), {}, 'a stale clan goal cannot reserve the book');
+    const weapon = Data.items.find(item => item.template.kind.startsWith('Weapon.') && /spellbook/i.test(item.template.name));
+    assert(weapon);
+    assert.equal(Disposition.isSkillBookItem({ selfId: weapon.selfId }), false, 'caster weapons can still be equipped');
+    const retry = { items: bookIds, buyers: null };
+    const state = await Life.upsertState({ characterId: id, clanId, level: 45, phase: 'cold', activity: 'shopping',
+        currentRegion: 'Giran', loc: { locX: 83000, locY: 148000, locZ: -3400 },
+        inventory: Life.inventorySummaryFromItems(rows), adena: 0, vitals: { hp: 100, maxHp: 100 },
+        stats: { clanId, classId: 12, marketSellSeen: retry, townVisit: { town: 'Giran', reason: 'restock' } } }, 'spellbook_sale_fixture');
+    assert.deepEqual(Disposition.skillBookSaleCandidates(state).map(row => row.selfId).sort((a, b) => a - b), bookIds);
+    await Market.finishTownErrands({ ...state, loc: { locX: 0, locY: 0, locZ: 0 } });
+    assert((await Database.fetchItems(id)).some(row => row.selfId === 1049), 'a visit outside town cannot sell the books');
+    const visited = await Market.finishTownErrands(state);
+    const stock = await Database.fetchItems(id);
+    assert(!stock.some(row => bookIds.includes(row.selfId)), 'the ordinary town visit sells books even with a sale retry');
+    assert(stock.some(row => row.selfId === questId), 'a quest spellbook stays with the bot');
+    const expected = bookIds.reduce((sum, selfId) => sum + Rules.npcBuyPrice(Data.items.find(item => item.selfId === selfId).template.price), 0);
+    assert.equal(visited.stats.lastNpcLiquidation.payout, expected);
+    assert.deepEqual(visited.stats.marketSellSeen, retry);
+}
+
 async function main() {
     try {
         assert.equal(options.default.Database.path,path.join(directory,'world.sqlite'));
@@ -162,6 +199,7 @@ async function main() {
             assert.equal(session.actor.backpack.fetchItems()[0].fetchAmount(), 2);
             assert.equal(session.actor.skillset.fetchSkill(1184).fetchLevel(), (await Database.fetchSkill(id, 1184))[0].level);
         } finally { Data.skillTree = treeSource; Database.learnBotSkill = realLearn; }
+        await checkBookSale(await supportId('bot_book_vendor', 12), clanId);
         console.log('Free bot skills: zero SP, no books, full trees/professions, native guards, hot rewards and NPC cleanup passed');
     } finally {
         await Database.close(); fs.rmSync(directory, { recursive: true, force: true });

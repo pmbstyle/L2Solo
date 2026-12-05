@@ -8,6 +8,7 @@ const EffectTicker = invoke('GameServer/Effects/EffectTicker');
 const Formulas = invoke('GameServer/Formulas');
 const HotPartyCastTracker = invoke('GameServer/Bot/AI/HotPartyCastTracker');
 const NpcObjectIndex = require('../World/NpcObjectIndex');
+const PickupCapacity = require('../Inventory/PickupCapacity');
 
 const SPOIL_SKILL_ID = 254;
 const SPOIL_FESTIVAL_SKILL_ID = 302;
@@ -187,6 +188,10 @@ const SpoilSweep = {
         return this.isUnswept(npc) && hasSpoils(npc);
     },
 
+    corpseExpired(npc) {
+        return npc.corpseDecayState === 'removed' || Number(npc.corpseDecayAt || Infinity) <= Date.now();
+    },
+
     markSpoiled(session, actor, npc, skill, options) {
         return markSpoiled(session, actor, npc, skill, options);
     },
@@ -241,10 +246,8 @@ const SpoilSweep = {
 
     castSweep(session, actor, npc, skill) {
         // A hot bot may finish its queued approach after the corpse decayed.
-        const expiredBotCorpse = () => String(session?.accountId || '').startsWith('bot_')
-            && (npc.corpseDecayState === 'removed'
-                || Number(npc.corpseDecayAt || Infinity) <= Date.now());
-        if (expiredBotCorpse()) return;
+        const automated = session.playerAutopilot || String(session?.accountId || '').startsWith('bot_');
+        if (automated && this.corpseExpired(npc)) return;
         if (!npc.isDead()) {
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
@@ -261,31 +264,42 @@ const SpoilSweep = {
         }
 
         castUtilitySkill(session, actor, npc, skill, () => {
-            if (expiredBotCorpse() || !this.isSweepable(npc)) {
+            if ((automated && (session.characterLeaving || this.corpseExpired(npc))) || !this.isSweepable(npc)) {
                 session.dataSendToMe(ServerResponse.actionFailed());
                 return;
             }
 
-            const awarded = rollSpoils(npc);
-            npc.model.spoil.swept = true;
-
-            if (awarded.length === 0) {
-                session.dataSendToMe(ServerResponse.actionFailed());
-            } else {
-                awarded.forEach((item) => {
-                    const recipientSession = spoilRecipientSession(session, npc, item.selfId);
-                    invoke('GameServer/World/World').purchaseItem(recipientSession, item.selfId, item.amount);
-                    const textName = { kind: ConsoleText.kind.item, value: item.selfId };
-                    const textAmount = { kind: ConsoleText.kind.number, value: item.amount };
-                    item.amount > 1
-                        ? ConsoleText.transmit(recipientSession, ConsoleText.caption.pickupAmountOf, [textName, textAmount])
-                        : ConsoleText.transmit(recipientSession, ConsoleText.caption.pickup, [textName]);
-                    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('SpoilSweep :: %s swept %d %s from %s', actor.fetchName(), item.amount, item.name, npc.fetchName());
-                });
+            const spoil = npc.model.spoil;
+            const rolled = spoil.remainingAwards || rollSpoils(npc);
+            const awards = [];
+            const remaining = [];
+            for (const item of rolled) {
+                const recipient = spoilRecipientSession(session, npc, item.selfId);
+                const reservation = recipient.playerAutopilot
+                    ? PickupCapacity.reserve(recipient.actor, item.selfId, item.amount, item) : null;
+                if (reservation && !reservation.release) {
+                    remaining.push(item);
+                    recipient.onFarmSweepRefused?.(npc, item);
+                } else awards.push({ item, recipient, release: reservation?.release });
             }
 
-            session.dataSendToMeAndOthers(ServerResponse.deleteOb(npc.fetchId()), npc);
+            // Retain only the unclaimed part of the original roll for a retry.
+            spoil.swept = remaining.length === 0;
+            if (spoil.swept) delete spoil.remainingAwards;
+            else spoil.remainingAwards = remaining;
+            if (!rolled.length) session.dataSendToMe(ServerResponse.actionFailed());
             const World = invoke('GameServer/World/World');
+            for (const { item, recipient, release } of awards) {
+                const award = World.purchaseItem(recipient, item.selfId, item.amount, {}, recipient.onFarmLoot);
+                if (release) Promise.resolve(award).then(release, release);
+            }
+            for (const { item, recipient } of awards) {
+                ConsoleText.transmitPickup(recipient, item.selfId, item.amount);
+                if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('SpoilSweep :: %s swept %d %s from %s', actor.fetchName(), item.amount, item.name, npc.fetchName());
+            }
+            if (!spoil.swept) return;
+
+            session.dataSendToMeAndOthers(ServerResponse.deleteOb(npc.fetchId()), npc);
             NpcObjectIndex.remove(World, npc);
             World.npc.spawns = World.npc.spawns.filter((ob) => ob.fetchId() !== npc.fetchId());
         });

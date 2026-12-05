@@ -37,6 +37,17 @@ function complete(state, errand, timestamp = Date.now()) {
         || Number(existing.at) !== Number(errand.at) || Number(existing.amount) !== Number(errand.amount)));
 }
 
+function supplyFromStock(state, expected, amount) {
+    const errands = pending(state);
+    const index = errands.findIndex(errand => key(errand) === key(expected)
+        && Number(errand.at) === Number(expected.at) && Number(errand.amount) === Number(expected.amount));
+    if (index < 0 || !(amount > 0 && amount <= Number(expected.amount))) return null;
+    const remaining = Number(expected.amount) - amount;
+    if (remaining > 0) errands[index] = { ...errands[index], amount: remaining };
+    else errands.splice(index, 1);
+    return { marketErrands: errands, marketErrand: errands[0] || null };
+}
+
 function edge(previous, current, result = {}) {
     if (!current || ['resting', 'traveling', 'dead'].includes(current.activity)) return null;
     if (!previous || previous.activity !== current.activity) return 'activity';
@@ -64,4 +75,4 @@ function visit(state, town, timestamp = Date.now(), reason = null) {
     return { ...state, stats: { ...(state.stats || {}), townVisit: { town, startedAt: timestamp, reason } } };
 }
 
-module.exports = { ERRAND_MS, key, lapsed, pending, enqueue, complete, withPending, edge, visit };
+module.exports = { ERRAND_MS, key, lapsed, pending, enqueue, complete, supplyFromStock, withPending, edge, visit };

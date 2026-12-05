@@ -130,6 +130,10 @@ function equippedTemplates(state = {}, worn = null) {
         .filter(Boolean);
 }
 
+function hasEquippedShield(state) {
+    return equippedTemplates(state).some((item) => item.etc?.slot === 8 && item.template?.kind === 'Armor.Shield');
+}
+
 function equipmentFromTemplates(items = [], spellcaster = false, fallback = {}) {
     const weapon = items.find((item) => String(item.template?.kind || '').startsWith('Weapon.'));
     const armorAt = (slot) => items.find((item) => Number(item.etc?.slot) === slot && String(item.template?.kind || '').startsWith('Armor.'));
@@ -1598,5 +1602,5 @@ module.exports = {
     hitSources, attackerView, defenderView, forgetViews, hitSucceeds, expectedHitChance, actionDelayMs, summonAttackMs,
     shotSupply, actionShot, openingMs, attackReach,
     // The offline hunt tables (scripts/hunt-tables) sum a kit from their rows through the same numbers pass.
-    profileNumbers, equipmentFromTemplates
+    profileNumbers, equipmentFromTemplates, hasEquippedShield
 };

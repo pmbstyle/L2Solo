@@ -3,7 +3,9 @@
 const Floor = require('../Population/SurvivalFloor');
 const InventoryLimits = require('../../Inventory/InventoryLimits');
 const RETRY_MS = 5 * 60 * 1000;
-const LOCAL_ERRANDS = new Set(['unload_inventory', 'sell_unused_arrows', 'sell_resources', 'sell_junk', 'restock_shots']);
+const NPC_UNLOAD_ERRANDS = new Set(['sell_unused_arrows', 'sell_skill_books']);
+const LOCAL_ERRANDS = new Set(['unload_inventory', ...NPC_UNLOAD_ERRANDS, 'sell_resources', 'sell_junk', 'restock_shots']);
+const isNpcUnload = kind => NPC_UNLOAD_ERRANDS.has(kind);
 
 function playerLeader(session) {
     const leader = session.partyCompanion === true ? session.followPlayerSession : null;
@@ -63,22 +65,24 @@ function errand(session, actor, BotAI) {
     const townName = leader && sharedTown(actor, leader);
     if (leader && !townName) return null;
     const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
-    const sellArrows = Disposition.unusedArrowCandidates(invoke('GameServer/Bot/Economy/MarketListingPolicy').actorState(session)).length > 0;
-    if (!sellArrows && !invoke('GameServer/Bot/Economy/BotWarehouseService')
+    const state = invoke('GameServer/Bot/Economy/MarketListingPolicy').actorState(session);
+    const kind = Disposition.unusedArrowCandidates(state).length ? 'sell_unused_arrows'
+        : Disposition.skillBookSaleCandidates(state).length ? 'sell_skill_books' : 'unload_inventory';
+    if (kind === 'unload_inventory' && !invoke('GameServer/Bot/Economy/BotWarehouseService')
         .hasActorDepositCandidates(actor, session.coldLifeState, null, { unload: true })) {
         session.companionUnloadRetryAt = Date.now() + RETRY_MS;
         return null;
     }
     const town = leader ? { name: townName } : BotAI.getClosestTown(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ());
     const Catalog = invoke('GameServer/Bot/Economy/TownServiceCatalog');
-    const target = Catalog.targetFor(sellArrows ? Catalog.ROLES.GENERIC_MERCHANT : Catalog.ROLES.WAREHOUSE, town?.name, { from: {
+    const target = Catalog.targetFor(isNpcUnload(kind) ? Catalog.ROLES.GENERIC_MERCHANT : Catalog.ROLES.WAREHOUSE, town?.name, { from: {
         locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ()
     } });
     if (!target || invoke('GameServer/Bot/AI/PartyCompanionService').staysOutOfTown(actor, target)) {
         session.companionUnloadRetryAt = Date.now() + RETRY_MS;
         return null;
     }
-    return { kind: sellArrows ? 'sell_unused_arrows' : 'unload_inventory', target, town };
+    return { kind, target, town };
 }
 
-module.exports = { RETRY_MS, announceCapacity, canContinue, errand, playerLeader };
+module.exports = { RETRY_MS, announceCapacity, canContinue, errand, isNpcUnload, playerLeader };

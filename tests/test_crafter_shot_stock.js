@@ -63,11 +63,13 @@ async function seed({ classId, level, adena, items = [], stats = {} }) {
     const shotIds = [1463, 1464, 1465, 2510, 2511, 2512, 3948, 3949, 3950];
     assert.deepStrictEqual(shotIds.filter(shot => units(bag, shot) > 0), [1463, 1464, 2510, 2511, 3948, 3949],
         'the D and C shots in its bag, no B shot');
-    assert.strictEqual(units(bag, D_SS), Stock.SHOT_STOCK_UNITS, 'a lot of D soulshots');
+    const firstLot = units(bag, D_SS);
+    assert(firstLot > 1000 && firstLot < Stock.SHOT_STOCK_UNITS, 'the D soulshot lot is sized to fit the whole bag');
+    assert(Stock.carryRoom(crafter) >= 0, 'the whole consignment stays below the first weight penalty');
     assert.strictEqual(units(bag, 57), adena, 'the consigned shots cost no adena');
     const ceiling = invoke('GameServer/Bot/Economy/PriceAnchor').shotAnchor(D_SS), cost = Math.floor(0.6 * ceiling);
     assert(ceiling > 10, `x50: the D soulshot's anchor ${ceiling} is above its datapack 10`);
-    assert.deepStrictEqual(crafter.stats.gnomeStock[D_SS], { cost, ceiling, owed: Stock.SHOT_STOCK_UNITS },
+    assert.deepStrictEqual(crafter.stats.gnomeStock[D_SS], { cost, ceiling, owed: firstLot },
         'it owes the D soulshots at the suppliers\' cost, 0.6 x the anchor, asking the anchor');
 
     // 2. Its sale lists the D soulshots on the board, one line, at the anchor.
@@ -131,8 +133,10 @@ async function seed({ classId, level, adena, items = [], stats = {} }) {
     const toppedSteps = require('../src/GameServer/Bot/Economy/EconomicTrip').prepare(topped);
     do next = toppedSteps.next(); while (!next.done);
     const packet = Economy.forState(topped, { timestamp: now, routeRows: next.value }).statsPacket;
-    // Short of its target by a twentieth of the crafter's lot, which its line covers.
-    const held = Economy.keptKit({ ...topped, stats: { ...topped.stats, ...packet } }).stock('shots').target - Stock.SHOT_STOCK_UNITS / 20;
+    const shown = (await Database.fetchItems(id)).find(item => Number(item.selfId) === D_SS);
+    // Its shortfall fits the seller's available stack.
+    const held = Economy.keptKit({ ...topped, stats: { ...topped.stats, ...packet } }).stock('shots').target
+        - Math.min(1000, Number(shown.amount));
     await Database.setItem(topped.characterId, { selfId: D_SS, name: 'Soulshot: D-grade', amount: held, equipped: false, slot: 0, enchant: 0 });
     topped = await LifeState.upsertState({ ...topped, stats: { ...topped.stats, ...packet },
         inventory: LifeState.inventorySummaryFromItems(await Database.fetchItems(topped.characterId)) }, 'crafter_shot_topped');
@@ -140,12 +144,77 @@ async function seed({ classId, level, adena, items = [], stats = {} }) {
     assert(before.current === held && held >= before.line && held < before.target,
         `the hunter holds ${held} D soulshots, at or above its line ${before.line}, below its target ${before.target}`);
     // The crafter shows its restocked D soulshots on its board line again.
-    const shown = (await Database.fetchItems(id)).find(item => Number(item.selfId) === D_SS);
     await Afk.publishBot(id, { kind: 'shop', storeType: Afk.SELL, town: 'Giran', title: 'Shots',
         lines: [{ objectId: shown.id, selfId: D_SS, name: shown.name, count: Number(shown.amount), price: line.price, enchant: 0, stackable: true, slot: 0 }] });
     await Cold.finishTownErrands(topped);
     assert.strictEqual(units(await Database.fetchItems(topped.characterId), D_SS), before.target,
         `the hunter leaves Giran with its target ${before.target} D soulshots`);
+
+    // 6. An existing overweight supplier unloads even under a sale retry.
+    const D_BSPS = 3948;
+    const heavyLot = 20000;
+    const consigned = Object.fromEntries([D_SS, D_BSPS].map(shot => {
+        const ceiling = Stock.shotCeiling(shot);
+        return [shot, { cost: Math.floor(0.6 * ceiling), ceiling, owed: heavyLot }];
+    }));
+    let heavy = await seed({ classId: 57, level: 40, adena, items: [D_SS, D_BSPS].map(selfId => ({ selfId, amount: heavyLot })),
+        stats: { gnomeAllowance: noGear, gnomeStock: consigned } });
+    const heavyId = heavy.characterId;
+    const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
+    heavy = await LifeState.upsertState({ ...heavy, stats: { ...heavy.stats, marketSellSeen: Disposition.saleSeen(heavy) } }, 'shot_stock_sale_retry');
+    assert(Stock.carryRoom(heavy) < 0 && Disposition.saleRetryHolds(heavy), 'the saved supplier is overweight and in a sale retry');
+    const Listing = invoke('GameServer/Bot/Economy/ColdMarketListingService');
+    heavy = (await Listing.open(heavy, { forcedCleanup: { cleanupReason: 'overweight' } })).state;
+    const [lightBag, parked] = await Promise.all([Database.fetchItems(heavyId), Database.fetchWarehouseItems(heavyId)]);
+    assert(Stock.carryRoom(heavy) >= 0 && units(parked, D_BSPS) > 0, 'the cleanup banks excess graded shots');
+    for (const shot of [D_SS, D_BSPS]) {
+        assert.equal(units(lightBag, shot) + units(parked, shot), heavyLot, 'unloading preserves the shots');
+        assert.deepStrictEqual(heavy.stats.gnomeStock[shot], consigned[shot], 'unloading preserves the consignment');
+    }
+
+    const sellable = lightBag.find(item => Number(item.selfId) === D_SS);
+    await Afk.publishBot(heavyId, { kind: 'shop', storeType: Afk.SELL, town: 'Giran', title: 'Shots',
+        lines: [{ objectId: sellable.id, selfId: D_SS, name: sellable.name, count: sellable.amount,
+            price: ceiling, enchant: 0, stackable: true, slot: 0 }] });
+    heavy = await Cold.crafterStock(LifeState.cachedState(heavyId));
+    const [refilled, remaining] = await Promise.all([Database.fetchItems(heavyId), Database.fetchWarehouseItems(heavyId)]);
+    assert(Stock.carryRoom(heavy) >= 0, 'withdrawing for sale also respects the bag limit');
+    assert(units(refilled, D_BSPS) > units(lightBag, D_BSPS) && units(remaining, D_BSPS) > 0,
+        'the available room is filled from stored blessed spiritshots, leaving the rest parked');
+    assert.equal(units(refilled, D_BSPS) + units(remaining, D_BSPS), heavyLot, 'no replacement purchase while stock remains parked');
+    assert.deepStrictEqual(heavy.stats.gnomeStock[D_BSPS], consigned[D_BSPS], 'warehouse stock does not settle the debt');
+    assert.equal(units(refilled, 57), adena, 'backing a shop and moving shots through the warehouse cost no adena');
+
+    // 7. A complete visit fits both the travel kit and trading stock below the weight step.
+    const Packet = invoke('GameServer/Bot/Economy/StatsPacket');
+    const kit = await seed({ classId: 57, level: 40, adena,
+        items: [{ selfId: 129, amount: 1, equipped: true, slot: 7 }], stats: { gnomeAllowance: noGear } });
+    const potion = invoke('GameServer/Bot/AI/HealingPotionStock').purchasePotionFor(kit);
+    const beforeVisit = await LifeState.upsertState({ ...kit, stats: { ...kit.stats,
+        kitRates: Packet.kitRates({ shotId: D_SS, potionId: potion.selfId, bagHours: 1, scrollHours: 0.5 }),
+        money: Packet.money({ hourAdena: 1000000, moneyPrice: 0.000001, refillReserve: 0, firstUnfundedPrice: 0 })
+    } }, 'crafter_shot_scroll_budget');
+    const afterVisit = await Cold.finishTownErrands(beforeVisit);
+    const visitBag = await Database.fetchItems(kit.characterId);
+    assert.equal(units(visitBag, 736), 1, 'the travel scroll is bought');
+    assert(units(visitBag, D_SS) > 0 && Stock.carryRoom(afterVisit) >= 0, 'trading stock fits after the travel purchase');
+
+    // 8. A selected buyer gets the carrying room before a speculative listing.
+    const seller = await seed({ classId: 57, level: 40, adena });
+    await Database.setWarehouseItem(seller.characterId, { selfId: D_SS, amount: heavyLot });
+    await Database.setWarehouseItem(seller.characterId, { selfId: D_BSPS, amount: heavyLot });
+    const Market = invoke('GameServer/Bot/Economy/BotAfkMarketService');
+    const decision = Market.saleDecision;
+    try {
+        Market.saleDecision = () => ({ listings: [{ selfId: D_SS, count: heavyLot, enchant: 0 }], npc: [],
+            answers: [{ item: { selfId: D_BSPS, enchant: 0 }, count: 1000, line: { town: 'Giran' } }] });
+        const release = await invoke('GameServer/Bot/Economy/BotWarehouseService').releaseCold(seller, { inTown: true, crafterShotsOnly: true });
+        assert.deepStrictEqual(release.items.map((item) => item.selfId), [D_BSPS, D_SS], 'the selected buyer takes the first withdrawal');
+        assert.equal(release.items[0].amount, 1000, 'the selected buyer gets the full order');
+        assert(release.items[1].amount < heavyLot && Stock.carryRoom(release.state) >= 0, 'only the remainder fits the board listing');
+    } finally {
+        Market.saleDecision = decision;
+    }
 
     console.log('crafter shot stock: ok');
 })().catch((error) => {
