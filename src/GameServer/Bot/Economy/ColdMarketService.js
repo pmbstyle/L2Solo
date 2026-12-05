@@ -473,12 +473,31 @@ async function crafterStock(state) {
     const Stock = require('./CrafterStock');
     let current = state;
     if (!Stock.roleOf(current)) return current;
+    const parked = new Map(), gradedShots = require('./ProductionPolicy').GRADED_SHOTS;
+    if (Stock.isCrafter(current)) {
+        const Warehouse = require('./BotWarehouseService');
+        const unloaded = await Warehouse.unloadShots(current);
+        current = unloaded.state;
+        if (unloaded.aborted || LifeState.hotRow(current.characterId)) return current;
+        for (const row of await invoke('Database').fetchWarehouseItems(current.characterId)) {
+            const id = Number(row.selfId);
+            if (gradedShots.has(id)) parked.set(id, Number(parked.get(id) || 0) + Number(row.amount));
+        }
+        if (parked.size && Stock.carryRoom(current) > 0 && invoke('GameServer/Bot/Economy/BotImprovementService').inTown(current)) {
+            const collected = await Warehouse.releaseCold(current, { inTown: true, crafterShotsOnly: true });
+            if (collected.aborted || collected.reason === 'economy_state_changed' || LifeState.hotRow(current.characterId)) return collected.state;
+            if (collected.released) current = collected.state;
+            for (const item of collected.items) parked.set(item.selfId, parked.get(item.selfId) - item.amount);
+        }
+    }
     const board = invoke('GameServer/AfkTrade/AfkTradeService').boardIndex(), now = Date.now();
     const { SELL } = require('../../AfkTrade/BoardIndex');
     const listed = board.ownerLines(Number(current.characterId)).filter(line => line.storeType === SELL);
+    const parkedFor = id => parked.get(id) || 0;
     const heldFor = id => Math.max(0, Number(current.inventory?.[id]?.amount || 0)
         - Number(current.inventory?.[id]?.equippedCount ?? (current.inventory?.[id]?.equipped ? 1 : 0)))
-        + listed.filter(line => Number(line.selfId) === Number(id)).reduce((sum, line) => sum + Number(line.count || 0), 0);
+        + parkedFor(id) + listed.filter(line => Number(line.selfId) === id && (!gradedShots.has(id) || line.custodyPolicy !== 1))
+            .reduce((sum, line) => sum + Number(line.count || 0), 0);
     for (const pay of Stock.settlement(current, heldFor)) {
         const row = current.stats.gnomeStock[pay.selfId];
         let result;
@@ -505,7 +524,7 @@ async function crafterStock(state) {
     const seated = storeTown && storeTown !== current.stats?.storeTown?.town ? { town: storeTown, at: now } : null;
     if (seated && Diagnostics.active()) Diagnostics.count('supplier_town', current.stats?.storeTown ? 'moved' : 'seated', storeTown);
     const town = storeTown || current.stats?.storeTown?.town || current.currentRegion;
-    const plan = Stock.restock(current, { offers: Stock.townOffers(current), heldFor, now,
+    const plan = Stock.restock(current, { offers: Stock.townOffers(current), heldFor, parkedFor, now,
         ...Stock.townSupply(board, town, current.characterId),
         demandFor: id => (MarketDemandMod ||= require('./MarketDemand')).forecast(id, town,
             { board, ownerId: Number(current.characterId), timestamp: now, plans: (PlanDemandMod ||= require('./PlanDemand')).units })?.applicableUnits || 0 });
@@ -1228,7 +1247,9 @@ const ColdMarketService = {
                 if (bought.hot) return current;
             }
         }
-        if (!options.raidSupplyOnly && current.stats?.townVisit?.completed !== true) {
+        const restockConsignment = !options.raidSupplyOnly && current.stats?.townVisit?.completed !== true;
+        const stocksShots = restockConsignment && require('./CrafterStock').roleOf(current) === 'crafter';
+        if (restockConsignment && !stocksShots) {
             current = await crafterStock(current);
             if (LifeState.hotRow(current.characterId)) return current;
         }
@@ -1247,7 +1268,11 @@ const ColdMarketService = {
             ...(options.raidSupplyOnly ? { shots: false, potions: false, scrolls: false } : {}) });
         current = bought.state;
         if (LifeState.hotRow(current.characterId)) return current;
-        if (!options.raidSupplyOnly) {
+        // The consignment uses the carrying room left by the visit's actual purchases.
+        if (stocksShots) {
+            current = await crafterStock(current);
+            if (LifeState.hotRow(current.characterId)) return current;
+        } else if (!options.raidSupplyOnly && !require('./CrafterStock').isCrafter(current)) {
             const unloaded = await require('./BotWarehouseService').unloadShots(current);
             if (unloaded.aborted || LifeState.hotRow(current.characterId)) return unloaded.state;
             current = unloaded.state;

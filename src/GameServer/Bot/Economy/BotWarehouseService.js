@@ -6,6 +6,8 @@ const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const ColdSafeEnchantService = invoke('GameServer/Bot/Economy/ColdSafeEnchantService');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
+const CrafterStock = require('./CrafterStock');
+const { GRADED_SHOTS } = require('./ProductionPolicy');
 const Floor = require('../Population/SurvivalFloor');
 const ShotStock = require('../../Inventory/ShotStock');
 const { carryRoom } = require('./TownShotLoad');
@@ -163,6 +165,23 @@ function storableActorItems(actor, state = null, npcSale = null, { unload = fals
     return unload ? [...rows, ...weightExcess(actor, state, rows)] : rows;
 }
 
+function crafterShotExcess(state, room) {
+    if (!(room < 0)) return [];
+    const candidates = ItemDisposition.saleCandidates(state, { unlimited: true })
+        .filter(item => GRADED_SHOTS.has(item.selfId))
+        .map(item => ({ item, mass: Number(templateFor(item.selfId)?.template?.mass || 0) }))
+        .filter(row => row.mass > 0)
+        .sort((a, b) => b.mass - a.mass || b.item.count - a.item.count || a.item.selfId - b.item.selfId);
+    const deposits = [];
+    for (const { item, mass } of candidates) {
+        if (room >= 0) break;
+        const amount = Math.min(item.count, Math.ceil(-room / mass));
+        deposits.push({ ...item, amount, stackable: true });
+        room += amount * mass;
+    }
+    return deposits;
+}
+
 function personalShotExcess(state, room) {
     if (!(room < 0)) return [];
     const plan = ShotStock.planForState(state);
@@ -250,7 +269,7 @@ function candidateActorItems(actor, state = null, npcSale = null) {
         const actual = { ...state, inventory };
         const wanted = new Map(ItemDisposition.warehouseCandidates(actual).map(item => [Number(item.selfId), Number(item.amount)]));
         const room = actorCarryRoom(actor);
-        const shots = personalShotExcess(actual, room);
+        const shots = CrafterStock.isCrafter(actual) ? crafterShotExcess(actual, room) : personalShotExcess(actual, room);
         for (const item of shots) wanted.set(item.selfId, item.amount);
         const result = [];
         for (const source of sources) {
@@ -356,7 +375,7 @@ async function releaseActorAtWarehouse(actor, state, session, target) {
             && Number(row.enchant || 0) === Number(request.enchant || 0))) {
             if (!(left > 0)) break;
             const template = templateFor(row.selfId);
-            const cap = request.reason === 'shots'
+            const cap = request.reason === 'shots' || request.reason === 'market' && GRADED_SHOTS.has(request.selfId) && CrafterStock.isCrafter(current)
                 ? loadUnits(actorCarryRoom(actor), template) : Infinity;
             const amount = Math.min(left, Number(row.amount), cap);
             if (!(amount > 0)) continue;
@@ -469,7 +488,7 @@ function unloadShots(state) {
         const current = LifeState.cachedState(state.characterId) || state;
         if (!ready(current)) return { state: current, count: 0, items: [] };
         const room = carryRoom(current);
-        const candidates = personalShotExcess(current, room);
+        const candidates = CrafterStock.isCrafter(current) ? crafterShotExcess(current, room) : personalShotExcess(current, room);
         if (!candidates.length) return { state, count: 0, items: [] };
         const validate = () => {
             if (!ready(LifeState.cachedState(state.characterId) || current)) throw Error('economy_state_changed');
@@ -578,18 +597,28 @@ function marketRequests(state, warehouseItems, reserved = new Map(), options = {
         { ...state, inventory, [Index.STOCK_INCLUDED]: true }, { ...options, economy, stored: reserved });
     const inBag = new Map(ItemDisposition.saleCandidates(state, { unlimited: true })
         .map((item) => [`${Number(item.selfId)}:${Number(item.enchant || 0)}`, Number(item.count)]));
+    const inWarehouse = new Map();
+    for (const row of warehouseItems) {
+        const key = `${Number(row.selfId)}:${Number(row.enchant || 0)}`;
+        inWarehouse.set(key, Number(inWarehouse.get(key) || 0) + Number(row.amount));
+    }
+    // Allocate the bag and warehouse stock to selected buyers before using
+    // the remainder to stock the board or sell to an NPC.
     const choices = [
+        ...decision.answers.map((answer) => ({ ...answer.item, count: answer.count, town: answer.line.town })),
         ...decision.listings,
-        ...decision.npc,
-        ...decision.answers.map((answer) => ({ ...answer.item, count: answer.count, town: answer.line.town }))
+        ...decision.npc
     ];
     return choices.flatMap((item) => {
         const selfId = Number(item.selfId);
         const enchant = Number(item.enchant || 0);
-        const stored = warehouseItems.filter(row => Number(row.selfId) === selfId && Number(row.enchant || 0) === enchant)
-            .reduce((sum, row) => sum + Number(row.amount), 0);
-        const available = Math.max(0, stored - (reserved.get(selfId) || 0));
-        const amount = Math.min(available, Math.max(0, Number(item.count) - (inBag.get(`${selfId}:${enchant}`) || 0)));
+        const key = `${selfId}:${enchant}`;
+        const stored = Number(inWarehouse.get(key) || 0);
+        const carried = Number(inBag.get(key) || 0);
+        const fromBag = Math.min(carried, Number(item.count));
+        const amount = Math.min(Math.max(0, stored - (reserved.get(selfId) || 0)), Number(item.count) - fromBag);
+        if (fromBag > 0) inBag.set(key, carried - fromBag);
+        if (amount > 0) inWarehouse.set(key, stored - amount);
         return amount > 0 ? [{ selfId, amount, enchant, reason: 'market', town: item.town || null }] : [];
     });
 }
@@ -597,7 +626,7 @@ function marketRequests(state, warehouseItems, reserved = new Map(), options = {
 function canRelease(state, options = {}) {
     return options.inTown === true && !!state && state.phase === 'cold'
         && !(state.party?.partyId || state.partyId) && ['hunting', 'resting', 'shopping', 'merchant'].includes(state.activity)
-        && (!options.personalShots || !state.stats?.tradeMeeting
+        && (!(options.crafterShotsOnly || options.personalShots) || !state.stats?.tradeMeeting
             && !invoke('GameServer/AfkTrade/TradeMeetingService').hasPreparation(state.characterId));
 }
 
@@ -653,12 +682,13 @@ async function releaseColdUnlocked(state, options = {}) {
     }
 
     const planStartedAt = Date.now();
-    const materials = materialRequests(state, warehouseItems);
+    const materials = options.crafterShotsOnly ? [] : materialRequests(state, warehouseItems);
     const reserved = storedReservations(state, warehouseItems, materials);
     // options.before: the state the step began from. What a visit fetches to sell is
     // read once, as it arrives (the place of that step hears everything: Situations.place).
     const sells = !options.before || !Situations.gated(Situations.place(state, options.before));
-    const selling = sells ? marketRequests(state, warehouseItems, reserved, options) : [];
+    const stockForSale = options.crafterShotsOnly ? warehouseItems.filter(item => GRADED_SHOTS.has(Number(item.selfId))) : warehouseItems;
+    const selling = sells && stockForSale.length ? marketRequests(state, stockForSale, reserved, options) : [];
     recordStage('item_plan', planStartedAt);
     return releaseRequests(state, warehouseItems, [...materials, ...selling], options);
 }
@@ -692,15 +722,14 @@ async function releaseRequests(state, warehouseItems, requested, options = {}) {
     const current = LifeState.cachedState(state.characterId) || state;
     if (!canRelease(current, options) || current !== state) return { state: current, released: false, items: [], reason: 'economy_state_changed' };
     const recordStage = (stage, startedAt) => options.onStage?.(stage, Date.now() - startedAt);
-    const requests = requested.reduce((merged, request) => {
-        const key = `${request.selfId}:${request.reason}${request.reason === 'market' ? `:${Number(request.enchant || 0)}` : ''}`;
-        const previous = merged.get(key);
-        merged.set(key, previous ? { ...previous, amount: previous.amount + request.amount } : request);
-        return merged;
-    }, new Map());
-    if (!requests.size) return { state, released: false, items: [] };
+    if (!requested.length) return { state, released: false, items: [] };
 
-    const remainingByRequest = new Map([...requests.entries()].map(([key, request]) => [key, Number(request.amount || 0)]));
+    const rowsByItem = new Map();
+    for (const row of warehouseItems) {
+        const id = Number(row.selfId);
+        if (!rowsByItem.has(id)) rowsByItem.set(id, []);
+        rowsByItem.get(id).push(row);
+    }
     const released = [];
     const timestamp = Date.now();
     let shotErrand = options.personalShots?.errand;
@@ -719,20 +748,22 @@ async function releaseRequests(state, warehouseItems, requested, options = {}) {
     };
     const transferStartedAt = Date.now();
     try {
-        for (const row of warehouseItems) {
-            for (const reason of options.personalShots ? ['shots'] : ['craft', 'enchant', 'market']) {
+        for (const request of requested) {
+            const { reason } = request;
+            const selfId = Number(request.selfId);
+            const cappedShot = reason === 'shots' || reason === 'market' && GRADED_SHOTS.has(selfId) && CrafterStock.isCrafter(state);
+            let remaining = Number(request.amount || 0);
+            for (const row of rowsByItem.get(selfId) || []) {
+                if (!(remaining > 0)) break;
+                if (Number(row.amount) <= 0 || (reason === 'market' || reason === 'shots') && Number(row.enchant || 0) !== Number(request.enchant || 0)) continue;
                 const latest = LifeState.cachedState(state.characterId) || state;
                 // The requests are tied to this planning snapshot. A changed
                 // goal between rows waits for another bounded release attempt.
                 if (!canRelease(latest, options) || latest !== state) return stopped();
-                const key = `${Number(row.selfId)}:${reason}${reason === 'market' ? `:${Number(row.enchant || 0)}` : ''}`;
-                const remaining = Number(remainingByRequest.get(key) || 0);
-                if (remaining <= 0 || Number(row.amount || 0) <= 0) continue;
-                if (reason === 'shots' && Number(row.enchant || 0) !== 0) continue;
                 const template = templateFor(row.selfId);
-                const cap = reason === 'shots' ? loadUnits(carryRoom(state), template) : Infinity;
-                const amount = Math.min(remaining, Number(row.amount), cap);
-                if (!(amount > 0)) continue;
+                const amount = Math.min(remaining, Number(row.amount),
+                    cappedShot ? loadUnits(carryRoom(state), template) : Infinity);
+                if (!(amount > 0)) break;
                 const withdrawal = { selfId: Number(row.selfId), name: row.name || template?.template?.name || `Item ${row.selfId}`, amount, reason };
                 const inTown = options.inTown === true
                     && invoke('GameServer/Bot/Economy/BotImprovementService').inTown(state);
@@ -745,7 +776,7 @@ async function releaseRequests(state, warehouseItems, requested, options = {}) {
                     stackable: !!template?.etc?.stackable
                 }, { coldState: state, inTown, shotErrand });
                 row.amount = Number(row.amount) - amount;
-                remainingByRequest.set(key, remaining - amount);
+                remaining -= amount;
                 released.push(withdrawal);
                 if (transfer?.coldLifeRow) {
                     // Physical stock and its projection already committed in
