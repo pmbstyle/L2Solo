@@ -129,7 +129,7 @@ async function checkDualSwordExchange() {
         Bypass(customer, { link: `multisell ${id}` });
         assert.equal(customer.packets.at(-1)[0], 0x25);
         const pages = customer.packets.slice(start, -1);
-        const pageSizes = { 7300: [40, 24], 7846: [26], 7678: [24] }[id];
+        const pageSizes = { 7300: [40, 24], 7846: [26], 7678: [25] }[id];
         const recipes = DualSwords.loadRecipes().filter(recipe => recipe.station.npcId === id);
         assert.equal(pages.length, pageSizes.length);
         let index = 0;
@@ -192,6 +192,25 @@ async function checkDualSwordExchange() {
     const inventory = await Database.fetchItems(8);
     assert.equal(inventory.filter(item => item.selfId === 2516 || item.selfId === 6580).length, 2);
 
+    // Lisvus lists 2601 in both rows, but Wilbert's blades make product 2605.
+    for (const [smith, entryId, secondBlade, productId] of [
+        [smiths[1], 2200000, 135, 2605],
+        [smiths[2], 1200000, 132, 2601]
+    ]) {
+        const listId = smith.fetchSelfId();
+        Talk(customer, smith);
+        Bypass(customer, { link: `multisell ${listId}` });
+        await add(customer, 133, 1);
+        await add(customer, secondBlade, 1);
+        await Opcodes.table[0xa7](customer, choose(listId, entryId, 1));
+        assert.equal(count(customer, 133), 0, 'forging consumes the Raid Sword');
+        assert.equal(count(customer, secondBlade), 0, 'forging consumes the matching second blade');
+        assert.equal(count(customer, productId), 1, 'forging grants the matching B-grade dual sword');
+        assert.deepEqual(receipts(customer).at(-1), Response.consoleText(30, [{ kind: 3, value: productId }]));
+    }
+
+    Talk(customer, smiths[0]);
+    Bypass(customer, { link: 'multisell 7300' });
     await add(customer, 123, 1);
     await add(customer, 123, 1);
     const beforeRestart = await Database.fetchItems(8);
@@ -371,7 +390,7 @@ async function run() {
     await Database.close(); Database.init();
     assert.deepEqual(await Database.fetchItems(1),unchanged,'native purchases survive SQLite reopen');
     assert.deepEqual(await Database.fetchItems(5),dwarfItems);
-    console.log('PASS native multisell: luxury shops and all 114 dual-sword recipes, quantities, guards, atomic rollback and SQLite reopen');
+    console.log('PASS native multisell: luxury shops and all 115 dual-sword recipes, quantities, guards, atomic rollback and SQLite reopen');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
     Database.registerCharacterWriteFlush(WriteQueue.flushCharacter);
