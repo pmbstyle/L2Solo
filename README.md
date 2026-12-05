@@ -7,7 +7,7 @@
 
 Old-school Lineage 2 solo play, locally in a live world with over 1700 bot population.
 
-L2Solo is a local-first Lineage II C4 server emulator, tuned for a solo MMO experiment: one real player, a live world, and bots with AI that makes the server feel alive.
+L2Solo is a local-first Lineage II C4 server emulator, tuned for a solo MMORPG experiment: one real player, a live world, and bots with AI that makes the server feel alive.
 Nothing is auto-generated. Everything in the world is the result of a player's or a bot's actions.
 
 **Project status:** PUBLIC BETA
