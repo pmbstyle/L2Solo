@@ -4,6 +4,7 @@
 // seller separately. No saved basket, second wallet, or catalogue scan.
 const Funding = require('./PurchaseFunding');
 const Economy = require('./EconomyContext');
+const ShotLoad = require('./TownShotLoad');
 const DecisionEvents = invoke('GameServer/Bot/AI/DecisionEvents');
 const Diagnostics = require('./EconomyDiagnostics');
 const ArrowStock = require('../../Inventory/ArrowStock');
@@ -83,7 +84,14 @@ function collect(state, options = {}) {
         const cap = attribution.money == null ? Infinity : Math.max(0, Number(attribution.money));
         const template = require('../../Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, Number(selfId));
         const maximum = template?.etc?.stackable ? Number.MAX_SAFE_INTEGER : 10000;
-        const desired = Math.floor(amount);
+        let desired = Math.floor(amount);
+        if (attribution.errand?.purpose === 'shots') {
+            const plan = Shot.planForState(current);
+            if (Shot.isPersonalShot(current, selfId)) {
+                const held = Number(current.inventory?.[selfId]?.amount || 0) + Shot.beginnerAmount(current, plan);
+                desired = ShotLoad.limitTarget(current, plan, held + desired) - held;
+            }
+        }
         const available = Funding.payable(current, escrow, funding);
         const count = Math.min(maximum, desired, Math.floor(Math.min(cap, available) / price),
             ArrowStock.admitted(current, selfId, desired));
@@ -145,9 +153,11 @@ function collect(state, options = {}) {
         const shot = Shot.planForState(current), offer = quoteFor(shot.selfId, town, null, options.seller);
         if (offer) {
             const context = economics();
+            const shotKit = options.shotRefillTarget === undefined ? kit()
+                : invoke('GameServer/Clan/ClanConsumableSupply').refillKit(kit(), options.shotRefillTarget);
+            const targetAmount = ShotLoad.limitRestock(current, shot, context, shotKit);
             const plan = Shot.restockPlan(current, { plan: shot, unitPrice: offer.price, potionUnitPrice: 0,
-                context, kit: options.shotRefillTarget === undefined ? kit()
-                    : invoke('GameServer/Clan/ClanConsumableSupply').refillKit(kit(), options.shotRefillTarget) });
+                context, kit: shotKit, targetAmount });
             add(shot.selfId, plan.npcAmount, offer, {}, { survival: Funding.survivalTranche(context, shot.selfId, offer.price) });
         }
     }
@@ -178,16 +188,20 @@ async function purchase(state, options = {}) {
     return { state: current, receipts };
 }
 async function purchaseForActor(actor, options = {}) {
+    if (options.shots !== false && require('./BotWarehouseService').hasActorShotWithdrawal(actor, actor.session?.coldLifeState)) {
+        options = { ...options, shots: false };
+    }
     if (options.shots !== false && options.clanShots !== false && Number(actor.fetchClanId?.()) > 0) {
         const plan = invoke('GameServer/Inventory/ShotStock').planForActor(actor);
         if (!options.extras?.some(row => Number(row.selfId) === plan.selfId)) {
-            const withdrawal = await invoke('GameServer/Clan/ClanConsumableSupply').forActorShots(actor, { plan, kit: options.kit });
+            const withdrawal = await invoke('GameServer/Clan/ClanConsumableSupply').forActorShots(actor, { plan, kit: options.kit, limitLoad: true });
             if (withdrawal) options = { ...options, shotRefillTarget: withdrawal.target };
         }
     }
     // The money packet of the decision the body holds (DecisionEvents.held).
     let statsPacket = DecisionEvents.held(actor.session)?.statsPacket;
     const state = Economy.stateForActor(actor);
+    state.maxLoad = actor.fetchMaxLoad?.();
     state.stats = { ...state.stats, ...statsPacket };
     const receipts = [];
     for (const basket of collect(state, options)) {

@@ -572,6 +572,7 @@ const tests = [
     'tests/test_crafter_stock.js',
     'tests/test_station_trader_seed.js',
     'tests/test_crafter_shot_stock.js',
+    'tests/test_personal_shot_warehouse.js',
     'tests/test_crafter_shot_lines.js',
     'tests/test_supplier_store_town.js',
     'tests/test_gnome_material_bids.js',

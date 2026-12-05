@@ -87,6 +87,12 @@ function open(state, options = {}) {
     if (!state || state.phase === 'hot' || state.activity !== 'shopping') {
         return Promise.resolve({ state, listed: false, reason: 'not_shopping' });
     }
+    // An old sale retry can skip the board, but it cannot skip clearing the bag.
+    return BotWarehouse.unloadShots(state).then(warehouse => warehouse.aborted
+        ? stoppedDeposit(warehouse) : openPrepared(warehouse.state, options));
+}
+
+function openPrepared(state, options) {
     const timestamp = Number(options.now) || Date.now();
     // The sale retry: nothing new (goods or a buyer of them) since the last visit.
     if (ItemDisposition.saleRetryHolds(state)) {

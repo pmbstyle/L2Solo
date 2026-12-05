@@ -591,7 +591,12 @@ async function buyHere(state, plan, options = {}) {
         if (realSeller && (options.basket || options.errand)) {
             const offer = realSeller, kit = !!options.basket && !plan.raidPreparationId;
             const shots = kit && ShotStock.planForState(current).selfId !== Number(plan.selfId);
-            const withdrawal = shots && await invoke('GameServer/Clan/ClanConsumableSupply').forColdShots(current);
+            if (shots) {
+                const own = await require('./BotWarehouseService').restockPersonalShots(current);
+                if (own.aborted || LifeState.hotRow(current.characterId)) return result({ state: own.state, units, spent, hot: true });
+                current = own.state;
+            }
+            const withdrawal = shots && await invoke('GameServer/Clan/ClanConsumableSupply').forColdShots(current, { limitLoad: true });
             if (withdrawal) current = withdrawal.state;
             const baskets = NpcRestock.collect(current, { town: plan.town, seller: offer,
                 shots, shotRefillTarget: withdrawal?.target,
@@ -870,6 +875,24 @@ async function buyErrand(state, options = {}) {
     // still describe the whole earlier deficit. Recompute this producer's
     // missing input before asking another seller for it.
     let amount = Number(errand.amount);
+    if (errand.purpose === 'shots') {
+        const plan = ShotStock.planForState(state);
+        if (ShotStock.isPersonalShot(state, errand.selfId)) {
+            const held = Number(state.inventory?.[plan.selfId]?.amount || 0) + ShotStock.beginnerAmount(state, plan);
+            const target = require('./TownShotLoad').limitTarget(state, plan, held + amount);
+            const own = await require('./BotWarehouseService').restockPersonalShots(state, target, errand);
+            if (own.aborted || LifeState.hotRow(state.characterId)) return { state: own.state, purchased: false, reason: 'bot_went_hot' };
+            state = own.state;
+            const collected = own.items.reduce((total, item) => total + item.amount, 0);
+            amount = Math.max(0, target - held - collected);
+            if (collected > 0) {
+                const active = CombinedErrands.pending(state).find(row => CombinedErrands.key(row) === CombinedErrands.key(errand)
+                    && Number(row.at) === Number(errand.at));
+                if (!active) return { state, purchased: false, units: collected, reason: 'warehouse_stock_filled' };
+                errand = active;
+            }
+        }
+    }
     if (['shots', 'raid_supply'].includes(errand.purpose)) {
         const withdrawal = await invoke('GameServer/Clan/ClanConsumableSupply').forShotOrder(state, errand.selfId, amount, errand, errand);
         if (withdrawal) {
@@ -1122,10 +1145,15 @@ const ColdMarketService = {
             current = next?.state || current;
             if (next?.pending || next?.reason === 'bot_went_hot') return current;
         }
-        // a visit already ended plans no shot purchase again (the NPC basket below still runs).
+        if (!options.raidSupplyOnly) {
+            const own = await require('./BotWarehouseService').restockPersonalShots(current);
+            if (own.aborted || LifeState.hotRow(current.characterId)) return own.state;
+            current = own.state;
+        }
+        // A visit already ended leaves any NPC top-up to the basket below.
         if (!options.raidSupplyOnly && current.stats?.townVisit?.completed !== true) {
             const plan = ShotStock.planForState(current);
-            const withdrawal = await invoke('GameServer/Clan/ClanConsumableSupply').forColdShots(current, { plan });
+            const withdrawal = await invoke('GameServer/Clan/ClanConsumableSupply').forColdShots(current, { plan, limitLoad: true });
             if (withdrawal) {
                 current = withdrawal.state;
                 shotRefillTarget = withdrawal.target;
@@ -1134,9 +1162,10 @@ const ColdMarketService = {
             // ceiling), so a bot in a town without a shot NPC still plans its purchase.
             const localPrices = staticOffers(plan.selfId).filter(offer => offer.town === current.currentRegion);
             const unitPrice = localPrices.length ? Math.min(...localPrices.map(offer => Number(offer.price))) : undefined;
-            const kit = withdrawal ? invoke('GameServer/Clan/ClanConsumableSupply').refillKit(
-                invoke('GameServer/Bot/Economy/EconomyContext').keptKit(current), shotRefillTarget) : undefined;
-            const restock = ShotStock.restockPlan(current, { plan, unitPrice, kit });
+            const context = invoke('GameServer/Bot/Economy/EconomyContext').keptKit(current);
+            const kit = withdrawal ? invoke('GameServer/Clan/ClanConsumableSupply').refillKit(context, shotRefillTarget) : undefined;
+            const targetAmount = require('./TownShotLoad').limitRestock(current, plan, context, kit);
+            const restock = ShotStock.restockPlan(current, { plan, unitPrice, kit, context, targetAmount });
             if (restock.needed && restock.amount > 0) {
                 const purchase = planPurchase(current, plan.selfId, restock.targetAmount - restock.currentAmount, {
                     towns: [current.currentRegion], money: restock.cost, purpose: 'shots'
@@ -1218,6 +1247,11 @@ const ColdMarketService = {
             ...(options.raidSupplyOnly ? { shots: false, potions: false, scrolls: false } : {}) });
         current = bought.state;
         if (LifeState.hotRow(current.characterId)) return current;
+        if (!options.raidSupplyOnly) {
+            const unloaded = await require('./BotWarehouseService').unloadShots(current);
+            if (unloaded.aborted || LifeState.hotRow(current.characterId)) return unloaded.state;
+            current = unloaded.state;
+        }
         return endVisit(current);
     },
     buyOffer,

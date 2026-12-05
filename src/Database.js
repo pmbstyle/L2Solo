@@ -3033,10 +3033,9 @@ function writeColdInventorySnapshotUnsafe(characterId, row, changedIds, mp = nul
     const adena = Number(physical[57]?.amount || 0);
     const refillPatch = clearClanShotRefillUnsafe(characterId, row, ids, physical, statsPatch?.clanShotRefill);
     const { body, mind } = SavedStats.split({ ...statsPatch, ...refillPatch, hennas: nativeHennaSlotsUnsafe(characterId) });
-    // An equipment plan is a complete ownership record, not a partial JSON
-    // patch: merging a resumed project into the completed goal leaves stale
-    // target fields and even its nested inputPreparation behind.
-    const statsBase = Object.hasOwn(body, 'equipmentPlan') ? "json_remove(statsJson,'$.equipmentPlan')" : 'statsJson';
+    // A replacement plan or errand takes its own fields from the new record.
+    const replace = ['equipmentPlan', 'marketErrand'].filter(key => Object.hasOwn(body, key));
+    const statsBase = replace.length ? `json_remove(statsJson, ${replace.map(key => `'$.${key}'`).join(', ')})` : 'statsJson';
     const summary = InventorySummary.saved(inventory);
     write(`UPDATE bot_life_state SET inventorySummary = ?, ${bagRevisionSet('?')}, adena = ?, mp = COALESCE(?, mp),
         statsJson = json_patch(${statsBase},json(?)),
@@ -8170,8 +8169,8 @@ const Database = {
         });
     },
 
-    transferWarehouseToInventory(characterId, item, { coldState = null, inTown = false, validate = null } = {}) {
-        if (coldState && inTown !== true) return Promise.reject(new Error('economy_state_changed'));
+    transferWarehouseToInventory(characterId, item, { coldState = null, inTown = false, validate = null, shotErrand = null } = {}) {
+        if ((coldState && inTown !== true) || (shotErrand && !coldState)) return Promise.reject(new Error('economy_state_changed'));
         // ARCH-NOTE: a legacy movement save need not advance simulationRevision.
         // Capture the town intent before the character flush/queue, then compare
         // its scalar location and activity inside the native transaction.
@@ -8181,9 +8180,10 @@ const Database = {
         return withCharacterFlush(characterId, () => inTransaction(() => {
             validate?.();
             let life = null;
+            let errandPatch = null;
             if (coldState) {
                 life = one(`SELECT phase, activity, currentRegion, locX, locY, locZ,
-                    simulationRevision, partyId, inventorySummary,
+                    simulationRevision, partyId, inventorySummary, ${shotErrand ? 'statsJson,' : ''}
                     json_extract(statsJson,'$.equipmentPlan') AS equipmentPlan FROM bot_life_state WHERE characterId=?`, [characterId]);
                 // A queued flush can hand the bot to a worker or add a craft
                 // reservation after the caller planned the withdrawal.
@@ -8209,6 +8209,13 @@ const Database = {
                         throw new Error('economy_state_changed');
                     }
                 }
+                if (shotErrand) {
+                    if (shotErrand.purpose !== 'shots' || Number(shotErrand.selfId) !== Number(item.selfId)
+                        || shotErrand.town !== life.currentRegion) throw new Error('economy_state_changed');
+                    errandPatch = require('./GameServer/Bot/Population/CombinedErrandPolicy')
+                        .supplyFromStock({ stats: jsonObject(life.statsJson) }, shotErrand, Number(item.amount));
+                    if (!errandPatch) throw new Error('economy_state_changed');
+                }
             }
             const source = one('SELECT id, selfId, amount, enchant, petData FROM warehouse_items WHERE id = ? AND characterId = ?', [item.id, characterId]);
             if (!source || Number(source.selfId) !== Number(item.selfId) || Number(source.amount) < Number(item.amount)) throw new Error('warehouse item changed');
@@ -8220,7 +8227,7 @@ const Database = {
             const warehouseAmount = Number(source.amount) - Number(item.amount);
             if (warehouseAmount <= 0) write('DELETE FROM warehouse_items WHERE id = ? AND characterId = ?', [item.id, characterId]);
             else write('UPDATE warehouse_items SET amount = ? WHERE id = ? AND characterId = ?', [warehouseAmount, item.id, characterId]);
-            const coldLifeRow = syncEconomySnapshotUnsafe(characterId, coldState, [item.selfId]);
+            const coldLifeRow = syncEconomySnapshotUnsafe(characterId, coldState, [item.selfId], null, errandPatch);
             stock = warehouseStockUnsafe(characterId);
             return { inventoryId: Number(inventoryId), inventoryAmount, warehouseAmount, petData: source.petData, enchant: sourceEnchant,
                 ...(coldLifeRow ? { coldLifeRow } : {}) };

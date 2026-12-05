@@ -185,6 +185,13 @@ function companionTownErrand(session, bot, player, BotAI) {
 
     if (errandOnCooldown) return null;
 
+    if (invoke('GameServer/Bot/Economy/BotWarehouseService').hasActorShotWithdrawal(bot, session.coldLifeState)) {
+        const target = TownServiceCatalog.targetFor(TownServiceCatalog.ROLES.WAREHOUSE, town.name, { from: {
+            locX: bot.fetchLocX(), locY: bot.fetchLocY(), locZ: bot.fetchLocZ()
+        } });
+        if (target) return { kind: 'restock_shots', target };
+    }
+
     const buyer = TradeService.findBestBuyerForActor(bot, World.user?.sessions || [], {
         town,
         state: session.coldLifeState
@@ -256,7 +263,9 @@ function beginCompanionTownErrand(session, bot, playerSession, errand) {
     session.shoppingTarget = errand.target;
     session.shoppingDoneAnnounced = false;
     session.plan = 'shopping';
-    if (errand.kind === 'unload_inventory') session.shoppingServicePhase = 'warehouse';
+    if (errand.kind === 'unload_inventory' || errand.kind === 'restock_shots' && errand.target.serviceRole === 'warehouse') {
+        session.shoppingServicePhase = 'warehouse';
+    }
     if (errand.kind === 'sell_unused_arrows') session.shoppingServicePhase = 'merchant';
     session.currentTargetId = undefined;
     bot.unselect();
