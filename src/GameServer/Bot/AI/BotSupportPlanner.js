@@ -216,6 +216,7 @@ function actorSupportStateKey(actor) {
         actor?.state?.fetchDead?.() ? 1 : 0,
         Number(actor?.fetchMp?.() || 0),
         isBusy(actor) ? 1 : 0,
+        actor?.backpack?.equipmentRevision || 0,
         effects,
         reservations
     ].join(':');
@@ -454,6 +455,7 @@ function partyAuraRecipients(members, provider, skill, planning = null) {
 }
 
 function canPlanSupportAction(target, provider, skill, members, planning = null) {
+    if (!BuffLoadout.canTarget(target, skill?.fetchSemantic?.()?.effect)) return false;
     const recipients = partyAuraRecipients(members, provider, skill, planning);
     if (skill?.fetchTargetKind?.() === 'ally' && !recipients.includes(target)) return false;
     if (recipients.length === 0) return hasSupportBuffCapacity(target, skill, planning);

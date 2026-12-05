@@ -2,6 +2,7 @@ const FailureLog = require('../../../FailureLog');
 const Database = invoke('Database');
 const Policy = invoke('GameServer/Bot/Economy/BuffServicePolicy');
 const Planner = invoke('GameServer/Bot/AI/BotSupportPlanner');
+const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 const Social = invoke('GameServer/Bot/AI/BotSocialMemory');
 const Effects = invoke('GameServer/Skills/C4SkillEffects');
 const Town = invoke('GameServer/Bot/AI/TownPathfinder');
@@ -120,6 +121,7 @@ function castInterrupted(playerSession, providerSession, player, provider, skill
         || player.isDead?.() || provider.isDead?.()
         || player.state?.fetchCombats?.() || provider.state?.fetchCombats?.()
         || !skillInRange(provider, player, skill)
+        || !PartyBuffLoadout.canTarget(player, skill.fetchSemantic?.()?.effect)
         || Number(provider.fetchMp()) < Number(skill.fetchConsumedMp());
 }
 

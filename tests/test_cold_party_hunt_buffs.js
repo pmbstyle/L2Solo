@@ -62,6 +62,16 @@ assert.strictEqual(plain.buffCasts, 0);
 assert.strictEqual(plain.members, fighters, 'a party without a buffer keeps its members');
 assert(BackgroundResolver.castHuntPartyBuffs(members, timestamp).buffCasts > 0, 'a party with a buffer still casts');
 
+const elder = member(15, 30, 'healer', 72, (id) => id === 1304);
+const shieldInBag = { ...member(16, 9, 'archer', 72, () => false),
+    inventory: { 19: { selfId: 19, slot: 8, amount: 1, equipped: false } } };
+const shieldEquipped = { ...member(17, 6, 'tank', 72, () => false),
+    inventory: { 19: { selfId: 19, slot: 8, amount: 1, equipped: true } } };
+const blocked = BackgroundResolver.castHuntPartyBuffs([elder, shieldInBag, shieldEquipped], timestamp);
+assert.strictEqual(blocked.buffCasts, 1, 'the Elven Elder spends MP on only the shield wearer');
+assert.deepStrictEqual(blocked.members.map((state) => state.stats.coldCombat.effects.some((effect) => effect.id === 1304)),
+    [false, false, true], 'Advanced Block lands only when the shield is equipped');
+
 // A member holding a stronger buff of a C4 stack type keeps it: the weaker
 // Chant of Eagle 2 (a level-60 Warcryer) does not replace Guidance 3, nor Death
 // Whisper 2 (a level-50 Prophet) Eye of Paagrio.

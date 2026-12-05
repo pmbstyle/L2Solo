@@ -2,6 +2,7 @@ const DiagnosticConfig = require('../Population/PopulationConfig');
 const Database = invoke('Database');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const Policy = invoke('GameServer/Bot/Economy/BuffServicePolicy');
+const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 
 const MAX_PURCHASES_PER_TICK = 6;
 
@@ -71,6 +72,7 @@ async function applyOffer(packet, { beforeWrite = () => {}, timestamp = Date.now
     const price = priceOffer(provider, recipient, packet.mpCost, packet.effects.length, timestamp);
     if (price === null) return drop('price_limit');
     const effects = Offer.expand(packet.effects, packet.timestamp);
+    if (effects.some(effect => !PartyBuffLoadout.canTarget(recipient, effect.key))) return drop('stale_offer');
     try { beforeWrite(); } catch (error) { DiagnosticConfig.developerDiagnostics && (counters.dropped++); throw error; }
     // Reserve a slot before awaiting the single native transaction.
     purchased++;

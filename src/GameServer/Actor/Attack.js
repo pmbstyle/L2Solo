@@ -18,6 +18,7 @@ const RaidCurse = invoke('GameServer/RaidBoss/RaidCurse');
 const ChargeLifecycle = invoke('GameServer/Skills/ChargeLifecycle');
 const AttackRange = invoke('GameServer/Actor/AttackRange');
 const HotPartyCastTracker = invoke('GameServer/Bot/AI/HotPartyCastTracker');
+const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 const SummonPvp = require('./SummonPvp');
 const ActorSpatialQueries = require('../World/ActorSpatialQueries');
 
@@ -944,9 +945,11 @@ class Attack {
             return false;
         }
         const protectedSummon = targetKind === 'enemy' && SummonPvp.blockReason(actor, target);
+        const unavailableBuffTarget = (session?.botSession === true || session?.playerAutopilot === true)
+            && !PartyBuffLoadout.canTarget(target, semantic?.effect);
         const restricted = targetKind === 'corpse_player'
             || (semantic?.undeadOnly && semantic.sourceTarget !== 'aura');
-        if (!protectedSummon && (!restricted || this.isValidSkillTarget(target, skill, actor))) return true;
+        if (!protectedSummon && !unavailableBuffTarget && (!restricted || this.isValidSkillTarget(target, skill, actor))) return true;
         ConsoleText.transmit(session, ConsoleText.caption.incorrectTarget);
         session.dataSendToMe(ServerResponse.actionFailed());
         invoke('GameServer/Bot/AI/BotActionFeedback').record(session, actor, target, skill, 'rejected', 'invalid_target');
