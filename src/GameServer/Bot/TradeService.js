@@ -150,8 +150,9 @@ function isSellableInventoryItem(item) {
 // The copies a sale to a buy store may take: not reserved by the bot's
 // plans, not equipped, not pet-locked, not Adena.
 function sellableActorItems(actor, state) {
+    const bot = isBotActor(actor);
     return ItemDisposition.unreservedActorItems(state, actor.backpack.fetchItems())
-        .filter(isSellableInventoryItem);
+        .filter(item => isSellableInventoryItem(item) && (!bot || !ItemDisposition.isSkillBookItem({ selfId: item.fetchSelfId() })));
 }
 
 function normalizeStoreItems(storeCfg, { staticStore = false } = {}) {

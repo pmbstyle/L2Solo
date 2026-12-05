@@ -61,7 +61,7 @@ async function checkLootForm(origin) {
     await delay(0);
     assert(controls.farm.hidden && !controls.rosterMessage.hidden);
     characters.push({ id: 1, name: 'New', level: 4, accountOnline: true },
-        { id: 2, name: 'Saved', level: 5, goal: { kind: 'level', amount: 7, warehouse: true } });
+        { id: 2, name: 'Saved', level: 5, clanLeader: true, goal: { kind: 'level', amount: 7, warehouse: true } });
     poll();
     await delay(0);
     assert.equal(controls.roster.children.length, 2);
@@ -90,21 +90,32 @@ async function checkLootForm(origin) {
     assert.equal(posted.goal.lootPolicy, 'unload');
     controls.kind.value = 'progression';
     controls.kind.onchange();
+    assert(!controls.recruitClanField.hidden && !controls.recruitClan.disabled && !controls.recruitClan.checked);
     assert(controls.amountField.hidden && !controls.permissions.hidden && !controls.progressionOption.disabled);
-    assert(!controls.joinClan.checked && controls.changeEquipment.checked && controls.marketTrade.checked);
+    assert(!controls.joinClan.checked && !controls.joinParty.checked && controls.changeEquipment.checked && controls.marketTrade.checked);
     controls.marketTrade.checked = false;
+    controls.joinParty.checked = true;
+    controls.recruitClan.checked = true;
     controls.farm.onsubmit({ preventDefault() {} });
     await delay(0);
     assert.deepEqual(posted.goal, { kind: 'progression', lootPolicy: 'bot',
-        permissions: { changeEquipment: true, joinClan: false, marketTrade: false } });
+        permissions: { changeEquipment: true, joinClan: false, joinParty: true, marketTrade: false, recruitClan: true } });
     controls.kind.value = 'item';
     controls.kind.onchange();
-    assert(controls.botLootOption.disabled && !controls.amountField.hidden && !controls.amount.disabled);
+    assert(controls.botLootOption.disabled && controls.permissions.hidden && !controls.amountField.hidden && !controls.amount.disabled);
     controls.item.value = 'varnish';
     controls.amount.value = '100';
     controls.farm.onsubmit({ preventDefault() {} });
     await delay(0);
     assert.deepEqual(posted.goal, { kind: 'item', lootPolicy: 'unload', itemId: 1865, amount: 100 });
+    characters[0].goal = { kind: 'progression', permissions: { recruitClan: true } };
+    characters[0].accountOnline = false;
+    controls.roster.children[0].children[0].onchange();
+    assert(controls.recruitClanField.hidden && controls.recruitClan.disabled);
+    controls.farm.onsubmit({ preventDefault() {} });
+    await delay(0);
+    assert.equal(posted.goal.permissions.recruitClan, false);
+    radio.onchange();
     Object.assign(characters[1], { active: true, activity: 'Collecting loot', collected: 4,
         goal: { kind: 'item', itemName: 'Stem', itemId: 1864, amount: 12, lootPolicy: 'keep' } });
     poll();
@@ -133,6 +144,7 @@ async function checkLootForm(origin) {
 }
 
 async function checkUnloadReturn() {
+    const Hunt = invoke('GameServer/PlayerAutopilot/Hunt');
     const UnloadTrip = invoke('GameServer/PlayerAutopilot/UnloadTrip');
     const GroundItems = invoke('GameServer/World/GroundItems');
     const origin = { locX: 5000, locY: 5000, locZ: 0 };
@@ -161,6 +173,7 @@ async function checkUnloadReturn() {
 
     const drop = { partyLootLeaderId: 77, fetchId: () => 99, fetchSelfId: () => 1865, fetchAmount: () => 1,
         fetchLocX: () => dropAt.locX, fetchLocY: () => dropAt.locY, fetchLocZ: () => dropAt.locZ };
+    const partyDrop = { ...drop, partyLootLeaderId: 78, fetchId: () => 100 };
     const realNow = Date.now;
     let now = realNow();
     try {
@@ -195,9 +208,25 @@ async function checkUnloadReturn() {
         assert.equal(await UnloadTrip.tick(expired), undefined);
         assert.equal(expired.trip, null, 'stop walking when the drop disappears');
         assert.equal(expired.collected, 3);
+
+        // The member has left to unload, but the party's drop still has the same owner and weight.
+        GroundItems.put(World.items, partyDrop);
+        actor.isDead = () => false;
+        actor.isBlocked = () => true;
+        actor.fetchHp = () => 100;
+        actor.fetchMaxLoad = () => 1;
+        const failed = start('level', 'unload');
+        failed.goal.amount = 41;
+        failed.cargo = new Map();
+        failed.refusedLoot = partyDrop;
+        failed.trip.problem = 'Warehouse unreachable.';
+        await UnloadTrip.tick(failed);
+        assert.equal(Hunt.tick(failed), 'Warehouse unreachable. Weight limit reached. The drop is on the ground.');
+        assert(GroundItems.ownedBy(World.items, partyDrop.partyLootLeaderId).has(partyDrop));
     } finally {
         Date.now = realNow;
         if (World.items.spawns.includes(drop)) GroundItems.take(World.items, World.items.spawns.indexOf(drop));
+        if (World.items.spawns.includes(partyDrop)) GroundItems.take(World.items, World.items.spawns.indexOf(partyDrop));
     }
 }
 
@@ -210,9 +239,10 @@ async function checkTownUnloading({ begin, api, initialStemCount }) {
     await Database.updateCharacterLocation(3, place);
     const town = require('../src/GameServer/World/TownRespawn').getClosestTown(place.locX, place.locY, place.locZ);
     const catalog = require('../src/GameServer/Bot/Economy/TownServiceCatalog');
+    const navigation = require('../src/GameServer/Bot/AI/CompanionNavigationRecovery');
     const services = [];
-    const npcFor = (role, dx) => {
-        const row = catalog.candidates(role, town.name, { from: place })[0];
+    const npcFor = (role, dx, index = 0) => {
+        const row = catalog.candidates(role, town.name, { from: place })[index];
         assert(row, 'fixture town should have a ' + role);
         const coords = { ...place, locX: place.locX + dx };
         coords.locZ = invoke('GameServer/Geodata/GeodataEngine').getHeight(coords.locX, coords.locY, place.locZ);
@@ -220,6 +250,7 @@ async function checkTownUnloading({ begin, api, initialStemCount }) {
         return World.spawnQuestNpc({ selfId: row.npcSelfId, ...coords });
     };
     const keeper = npcFor(catalog.ROLES.WAREHOUSE, 205);
+    const blockedKeeper = npcFor(catalog.ROLES.WAREHOUSE, -175, 1);
     const merchant = npcFor(catalog.ROLES.GENERIC_MERCHANT, 15);
     Data.npcSpawns = [{ spawns: services }];
     const arrows = { selfId: 17, name: 'Wooden Arrow', min: 1, max: 1, chance: 100 };
@@ -247,7 +278,21 @@ async function checkTownUnloading({ begin, api, initialStemCount }) {
     assert.equal(World.pickupItem(farmer, farmer.actor, waiting), false);
     const guideNpc = World.spawnQuestNpc({ selfId: guide.npcSelfId, ...guide });
     const third = async () => (await api('status')).data.characters.find(row => row.id === 3);
-    await until(async () => !(await third()).active, 'farmer did not unload, visit the guide and resume the refused pickup', 40000);
+    const move = navigation.move;
+    const warehouseTargets = new Set();
+    navigation.move = (session, actor, target, kind, opts) => {
+        if (kind === 'autopilot_warehouse') {
+            warehouseTargets.add(target.locX);
+            if (target.locX === blockedKeeper.fetchLocX()) return { status: 'exhausted' };
+        }
+        return move(session, actor, target, kind, opts);
+    };
+    try {
+        await until(async () => !(await third()).active, 'farmer did not unload, visit the guide and resume the refused pickup', 40000);
+    } finally {
+        navigation.move = move;
+    }
+    assert.deepEqual([...warehouseTargets], [blockedKeeper.fetchLocX(), keeper.fetchLocX()]);
     assert.equal((await third()).activity, 'Goal reached');
     assert.equal((await third()).collected, 5);
     const [saved] = await Database.execute(['SELECT effects FROM characters WHERE id = ?', [3]]);
@@ -268,6 +313,7 @@ async function checkTownUnloading({ begin, api, initialStemCount }) {
     assert.equal(qty(contents, 1865), 1, 'a valuable with no warehouse slot must stay in the backpack');
 
     World.despawnQuestNpc(keeper);
+    World.despawnQuestNpc(blockedKeeper);
     World.despawnQuestNpc(merchant);
     assert.equal((await begin(sort, 3)).status, 200);
     const stranded = World.user.sessions[0];
@@ -311,6 +357,363 @@ async function checkTownUnloading({ begin, api, initialStemCount }) {
     const handedBack = await Database.fetchItems(2);
     assert.equal(qty(handedBack, 1060), 3);
     assert.equal(qty(handedBack, 57), 0);
+}
+
+async function checkFullInventory() {
+    const guide = invoke('GameServer/Bot/AI/BotBuffs').GUIDES.find(row => row.name === 'Elven Village');
+    const catalog = require('../src/GameServer/Bot/Economy/TownServiceCatalog');
+    const navigation = require('../src/GameServer/Bot/AI/CompanionNavigationRecovery');
+    const [row] = catalog.candidates(catalog.ROLES.GENERIC_MERCHANT, guide.name, { from: guide });
+    const merchant = World.spawnQuestNpc({ selfId: row.npcSelfId, locX: row.locX, locY: row.locY, locZ: row.locZ });
+    const place = { locX: row.locX + 200, locY: row.locY, locZ: row.locZ };
+    const move = navigation.move;
+    let triedMerchant = false;
+    navigation.move = (session, actor, target, kind, opts) => {
+        if (kind !== 'autopilot_merchant') return move(session, actor, target, kind, opts);
+        triedMerchant = true;
+        return { status: 'exhausted' };
+    };
+    const id = 6;
+    const bot = { kind: 'progression', lootPolicy: 'bot', permissions: { marketTrade: false, changeEquipment: false } };
+    const result = () => until(async () => {
+        const row = (await Pilot.overview()).characters.find(character => character.id === id);
+        return !row.active && row.activity;
+    }, 'a full inventory should stop farming');
+    try {
+        await Database.execute([`INSERT INTO characters(id, username, name, classId, race, maxHp, hp, maxMp, mp,
+            sex, face, hair, hairColor, locX, locY, locZ) VALUES(?, 'Pilot', 'FullFarmer', 0, 0, 100, 100, 50, 50,
+            0, 0, 0, 0, ?, ?, ?)`, [id, place.locX, place.locY, place.locZ]]);
+        await Database.setItemInstances(id, { selfId: 1, name: 'Short Sword', amount: 79 });
+        await Pilot.start('Pilot', id, bot);
+        const session = World.user.sessions[0];
+        session.actor.fetchMaxLoad = () => 100000000;
+        World.spawnItem(session, 1661, 1, { ...place, partyLootLeaderId: id });
+        assert(World.pickupItem(session, session.actor, World.items.spawns.at(-1)));
+        await Inventory.flushCharacter(id);
+        // All slots are occupied, but no pickup has been refused yet.
+        assert.equal(await result(), 'Merchant unreachable. Inventory full.');
+        assert(triedMerchant, 'try unloading tracked loot before stopping');
+        assert.equal((await Database.fetchItems(id)).length, 80);
+
+        // Across a restart, none of these items are newly collected loot.
+        await Pilot.start('Pilot', id, { kind: 'level', amount: 5, lootPolicy: 'unload' });
+        assert.equal(await result(), 'Inventory full.');
+        await Pilot.start('Pilot', id, bot);
+        const restarted = World.user.sessions[0];
+        World.spawnItem(restarted, 1865, 1, { ...place, partyLootLeaderId: id });
+        const waiting = World.items.spawns.at(-1);
+        assert.equal(World.pickupItem(restarted, restarted.actor, waiting), false);
+        assert.equal(await result(), 'Inventory full. The drop is on the ground.');
+        assert(World.items.spawns.includes(waiting));
+    } finally {
+        navigation.move = move;
+        World.despawnQuestNpc(merchant);
+    }
+}
+
+async function checkDwarfSpoil({ begin, api }) {
+    const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
+    const PendingSweep = invoke('GameServer/Bot/AI/PendingSweep');
+    const Formulas = invoke('GameServer/Formulas');
+    const originals = { npcs: Data.npcs, rewards: Data.npcRewards, lands: Formulas.calcSpoilSuccess,
+        canStartSweep: PendingSweep.canStart };
+    const account = 'Spoiler', id = 7;
+    const place = { locX: 10000, locY: 10000, locZ: -2000 };
+    const varnish = { selfId: 1865, min: 2, max: 2, chance: 100 };
+    const spoil = items => [{ selfId: 1, rewards: [], spoils: [{ overall: 100, items }] }];
+    Data.npcs = Data.npcs.map(row => row.selfId === 1 ? { ...row, template: { ...row.template, level: 40 } } : row);
+    Data.npcRewards = spoil([varnish]);
+    Formulas.calcSpoilSuccess = () => true;
+    const spawn = (at = place) => {
+        const npc = World.spawnQuestNpc({ selfId: 1, ...at, locX: at.locX + 12 });
+        npc.setHp(1);
+        return npc;
+    };
+    const status = async () => (await api('status')).data.characters.find(row => row.id === id);
+    const amount = (rows, selfId = 1865) => rows.filter(row => row.selfId === selfId)
+        .reduce((total, row) => total + row.amount, 0);
+    const level = { kind: 'level', amount: 41, lootPolicy: 'keep' };
+    const item = { kind: 'item', itemId: 1865, amount: 2, lootPolicy: 'warehouse' };
+    let keeper;
+    try {
+        await Database.createAccount(account, 'fixture');
+        await Database.execute([`INSERT INTO characters(id, username, name, classId, race, level, maxHp, hp, maxMp, mp,
+            sex, face, hair, hairColor, locX, locY, locZ) VALUES(?, ?, 'DwarfFarmer', 55, 4, 40, 1000, 1000, 300, 300, 0, 0, 0, 0, ?, ?, ?)`,
+            [id, account, place.locX, place.locY, place.locZ]]);
+        const untrained = await begin(item, id);
+        assert.equal(untrained.status, 400);
+        assert.match(untrained.data.error, /requires a character with Spoil and Sweeper/);
+        await Database.setSkill({ selfId: 254, name: 'Spoil', level: 5 }, id);
+        await Database.setSkill({ selfId: 42, name: 'Sweeper', level: 1 }, id);
+
+        // Force the death notification to defer so the level hunt must dispatch the queued Sweep itself.
+        const levelMob = spawn();
+        PendingSweep.canStart = () => false;
+        assert.equal((await begin(level, id)).status, 200);
+        await until(() => levelMob.model.spoil?.swept, 'level hunt did not sweep the spoiled monster');
+        await Pilot.stop(account, id);
+        PendingSweep.canStart = originals.canStartSweep;
+        assert.equal(amount(await Database.fetchItems(id)), 2);
+
+        const itemMob = spawn();
+        assert.equal((await begin(item, id)).status, 200);
+        await until(async () => !(await status()).active, 'spoil-only item order did not finish');
+        assert.equal((await status()).activity, 'Goal reached');
+        assert.equal((await status()).collected, 2);
+        assert(itemMob.model.spoil?.swept);
+        assert.equal(amount(await Database.fetchItems(id)), 2, 'pre-existing items stay in the bag');
+        assert.equal(amount(await Database.fetchPlayerWarehouseItems(id, account)), 2);
+
+        const catalog = invoke('GameServer/Bot/Economy/TownServiceCatalog');
+        const station = catalog.candidates(catalog.ROLES.WAREHOUSE, 'Elven Village').find(row => row.npcSelfId !== 8225);
+        keeper = World.spawnQuestNpc({ selfId: station.npcSelfId, ...station });
+        await Database.updateCharacterLocation(id, { ...station, locX: station.locX + 70 });
+        const progression = { kind: 'progression', lootPolicy: 'unload', permissions: { marketTrade: false } };
+        assert.equal((await begin(progression, id)).status, 200);
+        const session = World.user.sessions[0];
+        const bag = session.actor.backpack;
+        const weightAtFour = bag.fetchTotalLoad() + 2 * bag.fetchItemFromSelfId(1865).fetchMass();
+        session.actor.fetchMaxLoad = () => 2 * weightAtFour;
+        const corpse = spawn(invoke('GameServer/PlayerAutopilot/Hunt').loc(session.actor));
+        assert(SpoilSweep.markSpoiled(session, session.actor, corpse, session.actor.skillset.fetchSkill(254)));
+        corpse.setHp(0);
+        corpse.state.setDead(true);
+        invoke('GameServer/Actor/Generics/NpcDied')(session, session.actor, corpse);
+        await until(async () => amount(await Database.fetchPlayerWarehouseItems(id, account)) === 4,
+            'free progression did not sweep and unload the spoil with the warehouse keeper');
+        assert(corpse.model.spoil.swept);
+        await Pilot.stop(account, id);
+        assert.equal(amount(await Database.fetchItems(id)), 2);
+
+        Data.npcRewards = spoil([varnish, { selfId: 1864, min: 3, max: 3, chance: 100 }]);
+        await Database.updateCharacterLocation(id, place);
+        await Database.setItemInstances(id, { selfId: 1, name: 'Short Sword', amount: 99 });
+        for (const [goal, reason] of [[level, 'Inventory full. The spoil is on the corpse.'],
+            [{ ...item, lootPolicy: 'keep' }, 'Goal reached']]) {
+            const fullMob = spawn();
+            assert.equal((await begin(goal, id)).status, 200);
+            World.user.sessions[0].actor.fetchMaxLoad = () => 100000000;
+            await until(async () => !(await status()).active, 'full spoiler did not stop');
+            assert.equal((await status()).activity, reason);
+            if (goal.kind === 'item') assert.equal((await status()).collected, goal.amount);
+            assert(SpoilSweep.isUnswept(fullMob));
+            assert.deepEqual(fullMob.model.spoil.remainingAwards.map(row => [row.selfId, row.amount]), [[1864, 3]]);
+        }
+        const contents = await Database.fetchItems(id);
+        assert.equal(contents.length, 100);
+        assert.equal(amount(contents), 6);
+        assert.equal(amount(contents, 1864), 0);
+    } finally {
+        if (keeper) World.despawnQuestNpc(keeper);
+        PendingSweep.canStart = originals.canStartSweep;
+        Formulas.calcSpoilSuccess = originals.lands;
+        Data.npcRewards = originals.rewards;
+        Data.npcs = originals.npcs;
+    }
+}
+
+async function checkAutopilotParty({ begin, api }) {
+    const Parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
+    const Life = invoke('GameServer/Bot/Population/BotLifeState');
+    const Goals = invoke('GameServer/Bot/Population/PartyGoalCalculation');
+    const Lifecycle = invoke('GameServer/Bot/Population/HotPartyLifecycle');
+    const Hot = invoke('GameServer/Bot/AI/HotBackgroundParty');
+    const Shared = invoke('GameServer/Network/Shared');
+    const BotSession = invoke('GameServer/Bot/BotSession');
+    const members = [];
+    const account = 'PartyPilot', id = 8;
+    const place = { locX: 15000, locY: 15000, locZ: -2000 };
+    const partyId = 'autopilot-party-test', botIds = [9, 10];
+    const original = { coldNear: Life.coldNear, cachedState: Life.cachedState, activate: Lifecycle.activate, recruit: Goals.recruitCheck };
+    const publish = status => Parties.acceptRow({ partyId, status, leaderId: botIds[0], memberIdsJson: JSON.stringify(botIds), statsJson: '{}' });
+    const status = async () => (await api('status')).data.characters.find(row => row.id === id);
+    const free = { kind: 'progression', lootPolicy: 'keep', permissions: { marketTrade: false, changeEquipment: false } };
+    const group = { ...free, permissions: { ...free.permissions, joinParty: true } };
+    let checks = 0, willing = false;
+    Goals.recruitCheck = (party, roster) => {
+        assert.equal(party.partyId, partyId);
+        assert.deepEqual(roster.map(state => state.characterId), [...botIds, id]);
+        checks++;
+        return willing ? {} : null;
+    };
+    try {
+        for (const [characterId, name] of [[id, account], ...botIds.map(botId => [botId, 'bot_fixture' + botId])]) {
+            await Database.createAccount(name, 'fixture');
+            await Database.execute([`INSERT INTO characters(id, username, name, classId, race, maxHp, hp, maxMp, mp,
+                sex, face, hair, hairColor, locX, locY, locZ) VALUES(?, ?, ?, 0, 0, 100, 100, 50, 50, 0, 0, 0, 0, ?, ?, ?)`,
+                [characterId, name, name, place.locX, place.locY, place.locZ]]);
+            if (characterId === id) continue;
+            const bot = new BotSession(name);
+            const [character] = await Shared.fetchCharacters(name);
+            bot.setActor({ ...character, ...utils.crushOb(await Shared.fetchClassInformation(character.classId)) });
+            bot.hotBackgroundPartyId = partyId;
+            World.insertUser(bot);
+            await bot.actor.enterWorld();
+            members.push(bot);
+        }
+        const [leader] = members;
+        publish('hot');
+        assert.equal((await begin({ ...free, permissions: { joinParty: 'true' } }, id)).status, 400);
+        assert.equal((await begin(free, id)).status, 200);
+        await until(() => World.user.sessions.find(row => row.playerAutopilot)?.botStatus, 'default autopilot did not tick');
+        assert.deepEqual(Hot.roster(leader), members);
+        assert.equal(checks, 0);
+        await Pilot.stop(account, id);
+
+        assert.equal((await begin(group, id)).status, 200);
+        await until(() => checks > 0, 'autopilot did not consult the usual recruitment policy');
+        assert.deepEqual(Hot.roster(leader), members);
+        await Pilot.stop(account, id);
+        willing = true;
+        assert.equal((await begin(group, id)).status, 200);
+        await until(async () => /^In party with /.test((await status()).activity), 'autopilot did not join the hot party');
+        const pilot = World.user.sessions.find(row => row.playerAutopilot);
+        assert.deepEqual(Hot.roster(leader), [...members, pilot]);
+        assert.deepEqual(Parties.find(partyId).memberIds, botIds);
+        const limit = Math.min(5, invoke('GameServer/Bot/Population/PopulationConfig').partyMaxSize);
+        const recruits = Array.from({ length: limit - members.length }, (_, index) => ({
+            actor: { fetchId: () => 100 + index, fetchLevel: () => pilot.actor.fetchLevel() }
+        }));
+        const result = await invoke('GameServer/Bot/AI/HotCompetitionParty').form([
+            { party: Parties.find(partyId), sessions: members }, { sessions: recruits }
+        ], { at: Date.now() }, () => false);
+        assert.deepEqual(result, { ok: false, reason: 'party_unavailable' }, 'the guest occupies a recruitment slot');
+        assert(World.pvpPartyMembershipKeys(pilot).includes('party:' + partyId));
+        assert.equal(invoke('GameServer/Bot/AI/HotActorLodPolicy').evaluate(leader, []).tier, 'full');
+        World.spawnItem(leader, 57, 30, { ...place, partyLootLeaderId: botIds[0] });
+        assert(World.pickupItem(leader, leader.actor, World.items.spawns.at(-1)));
+        await Inventory.flushCharacter(id);
+        assert.equal((await Database.fetchItems(id)).find(item => item.selfId === 57).amount, 10);
+
+        const before = pilot.actor.fetchExp(), leaderBefore = leader.actor.fetchExp();
+        const mob = World.spawnQuestNpc({ selfId: 1, ...place, locX: place.locX + 12 });
+        mob.setHp(1);
+        leader.backgroundHuntTarget = mob;
+        await until(() => mob.isDead() && pilot.actor.fetchExp() > before && leader.actor.fetchExp() > leaderBefore,
+            'the autopilot did not fight and share experience with the party');
+        await Pilot.stop(account, id);
+        assert.deepEqual(Hot.roster(leader), members);
+        assert.equal(pilot.hotBackgroundPartyId, null);
+
+        publish('active');
+        const cold = botIds.map(characterId => ({ characterId, phase: 'cold', level: 1, loc: place,
+            party: { partyId }, vitals: { hp: 100 } }));
+        Life.cachedState = characterId => cold.find(state => state.characterId === characterId) || original.cachedState.call(Life, characterId);
+        Life.coldNear = async () => cold;
+        let activated = false;
+        Lifecycle.activate = async (found, reason, options) => {
+            assert.equal(found, partyId);
+            assert.equal(reason, 'near_player');
+            assert(options.playerLoc && options.raidFanout === false);
+            activated = true;
+            return { ok: true, party: publish('hot') };
+        };
+        assert.equal((await begin(group, id)).status, 200);
+        await until(async () => /^In party with /.test((await status()).activity), 'autopilot did not activate and join its nearby party');
+        assert(activated && checks >= 2);
+        await Pilot.onAuthenticated(account);
+        assert.equal((await status()).activity, 'Player signed in');
+        assert.deepEqual(Hot.roster(leader), members);
+        assert.deepEqual(await Database.execute(['SELECT characterId FROM bot_life_state WHERE characterId = ?', [id]]), []);
+    } finally {
+        Life.coldNear = original.coldNear;
+        Life.cachedState = original.cachedState;
+        Lifecycle.activate = original.activate;
+        Goals.recruitCheck = original.recruit;
+        await Pilot.stop(account, id);
+        publish('dissolved');
+        for (const member of members) {
+            World.retireUserActor(member, member.actor);
+            World.removeUser(member);
+            member.actor.destructor();
+        }
+    }
+}
+
+async function checkClanRecruitment({ begin, api }) {
+    const Clan = invoke('GameServer/Clan/ClanService');
+    const Rules = invoke('GameServer/Clan/ClanRules');
+    const Memory = invoke('GameServer/Social/InteractionMemoryRuntime');
+    const Shared = invoke('GameServer/Network/Shared');
+    const BotSession = invoke('GameServer/Bot/BotSession');
+    const leaderId = 11, officerId = 12, familiarId = 13, trustOnlyId = 14, huntOnlyId = 15;
+    const bots = [];
+    const accounts = ['RecruitLeader', 'RecruitOfficer', 'bot_pop_familiar', 'bot_pop_trust', 'bot_pop_hunt'];
+    const solo = { kind: 'progression', lootPolicy: 'keep', permissions: { marketTrade: false, changeEquipment: false } };
+    const automatic = { ...solo, permissions: { ...solo.permissions, recruitClan: true } };
+    const status = async id => (await api('status')).data.characters.find(row => row.id === id);
+    const current = id => World.user.sessions.find(row => row.playerAutopilot && row.actor?.fetchId() === id);
+
+    try {
+        for (const [offset, account] of accounts.entries()) {
+            const id = leaderId + offset;
+            await Database.createAccount(account, 'fixture');
+            await Database.execute([`INSERT INTO characters(id, username, name, classId, race, maxHp, hp, maxMp, mp,
+                sex, face, hair, hairColor, locX, locY, locZ) VALUES(?, ?, ?, 0, 0, 100, 100, 50, 50, 0, 0, 0, 0, 15000, 15000, -2000)`,
+                [id, account, account]]);
+            if (id <= officerId) continue;
+            const session = new BotSession(account);
+            const [row] = await Shared.fetchCharacters(account);
+            session.setActor({ ...row, ...utils.crushOb(await Shared.fetchClassInformation(row.classId)) });
+            World.insertUser(session);
+            await session.actor.enterWorld();
+            bots.push(session);
+        }
+        const clanId = (await Database.createClan({ name: 'FellowHunters', leaderId })).insertId;
+        await Database.updateCharacterClan(leaderId, clanId, Rules.CP_ALL, 0, 0);
+        await Database.updateCharacterClan(officerId, clanId, Rules.CP_CL_JOIN_CLAN, 0, 0);
+        await Clan.reload();
+        assert.equal((await status(leaderId)).clanLeader, true);
+        assert.equal((await status(officerId)).clanLeader, false);
+
+        const at = Date.now();
+        const learn = (sourceId, targetId, types) => Memory.recordBatch(types.map((type, i) => ({
+            key: `recruit-fixture:${sourceId}:${targetId}:${type}:${i}`, sourceId, targetId, type, at
+        })));
+        assert((await learn(familiarId, leaderId, ['gift', 'gift', 'gift'])).ok);
+        assert((await learn(trustOnlyId, leaderId, ['gift', 'gift', 'gift', 'gift'])).ok);
+        assert((await learn(huntOnlyId, leaderId, ['hunted_together'])).ok);
+        assert((await learn(familiarId, officerId, ['hunted_together', 'gift', 'gift', 'gift'])).ok);
+
+        assert.equal((await begin(automatic, officerId)).status, 200);
+        await until(() => current(officerId)?.botStatus, 'the officer autopilot did not tick');
+        await Pilot.stop(accounts[1], officerId);
+        assert(bots.every(bot => !bot.actor.fetchClanId()), 'only the clan leader may recruit automatically');
+
+        assert.equal((await begin(automatic, leaderId)).status, 200);
+        await until(() => current(leaderId)?.botStatus, 'the clan leader autopilot did not tick');
+        await Pilot.stop(accounts[0], leaderId);
+        assert(bots.every(bot => !bot.actor.fetchClanId()), 'both trust and a shared hunt are required');
+
+        assert((await learn(familiarId, leaderId, ['hunted_together'])).ok);
+        assert.equal((await begin(solo, leaderId)).status, 200);
+        assert.equal((await status(leaderId)).goal.permissions.recruitClan, false);
+        await until(() => current(leaderId)?.botStatus, 'the default clan leader autopilot did not tick');
+        await Pilot.stop(accounts[0], leaderId);
+        assert(bots.every(bot => !bot.actor.fetchClanId()), 'recruitment is disabled by default');
+
+        assert.equal((await begin(automatic, leaderId)).status, 200);
+        await until(() => bots[0].actor.fetchClanId() === clanId, 'the leader did not recruit the trusted hunting partner');
+        await Pilot.stop(accounts[0], leaderId);
+        assert.equal((await status(leaderId)).goal.permissions.recruitClan, true);
+        assert.deepEqual(Clan.findById(clanId).members.map(member => member.id).sort((a, b) => a - b),
+            [leaderId, officerId, familiarId]);
+        assert.equal((await Database.fetchClanSimulationClans()).find(row => row.clanId === clanId).mode, 'player_managed');
+        assert(bots.slice(1).every(bot => !bot.actor.fetchClanId()));
+
+        const invite = () => Database.updateCharacterClan(trustOnlyId, clanId, 0, 0, 0, { inviterId: leaderId, requireLeader: true });
+        const invites = await Promise.all([invite(), invite()]);
+        assert.equal(invites.filter(result => result.affectedRows === 1).length, 1);
+        assert.equal(invites.find(result => result.ok === false).code, 'target_has_clan');
+    } finally {
+        await Pilot.stop(accounts[0], leaderId).catch(() => {});
+        await Pilot.stop(accounts[1], officerId).catch(() => {});
+        for (const bot of bots) {
+            World.retireUserActor(bot, bot.actor);
+            World.removeUser(bot);
+            bot.actor.destructor();
+        }
+    }
 }
 
 async function checkFreePlay() {
@@ -513,7 +916,7 @@ async function main() {
         assert.equal(automatic.status, 200);
         assert.equal(automatic.data.characters.find(row => row.id === 2).goal.lootPolicy, 'bot');
         const solo = World.user.sessions[0];
-        assert.deepEqual(solo.autopilotPermissions, { joinClan: false, changeEquipment: true, marketTrade: true });
+        assert.deepEqual(solo.autopilotPermissions, { joinClan: false, joinParty: false, recruitClan: false, changeEquipment: true, marketTrade: true });
         await until(() => solo.botStatus, 'an unseen solo player should take ordinary BotAI turns');
         assert.equal(solo.hotActorLod.tier, 'full');
         assert.equal(solo.stateFault, undefined, solo.stateFault?.message);
@@ -655,6 +1058,10 @@ async function main() {
         Data.npcSpawns = nativeSpawns;
         Data.npcRewards = nativeRewards;
         await checkFreePlay();
+        await checkFullInventory();
+        await checkDwarfSpoil({ begin, api });
+        await checkAutopilotParty({ begin, api });
+        await checkClanRecruitment({ begin, api });
         // An authenticated login also wins a race with the very first character read.
         const opening = Pilot.start('Pilot', 1, { ...level, amount: nextLevel + 2 });
         await Promise.all([opening, Pilot.onAuthenticated('PiLoT')]);

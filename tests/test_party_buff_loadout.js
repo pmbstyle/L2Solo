@@ -101,6 +101,28 @@ try {
     assert(!empty.selected.get(leader.actor).has('resist_fire'),'fire resistance is not unconditional');
     assert.strictEqual(Planner.isUsefulForTarget(healer.actor,skill(1032),null,{bleed:true}),true);
 
+    const block=skill(1304,3),elder=member(30,[block]),shieldlessLeader=member(9),shieldTarget=member(6);
+    const Backpack=invoke('GameServer/Model/Backpack'),shieldBag=new Backpack({});
+    let equipped=false;
+    shieldTarget.actor.backpack=shieldBag;
+    shieldBag.items=[{isArmor:()=>true,fetchKind:()=>'Armor.Shield',fetchSlot:()=>8,fetchEquipped:()=>equipped}];
+    const blockRows=[{...shieldlessLeader,leader:true},shieldTarget,elder];
+    const blockProviders=[elder.actor];
+    assert.strictEqual(Planner.nextPartyAction(blockRows,blockProviders),null,'Advanced Block skips a shield in the bag');
+    equipped=true;
+    shieldBag.equipPaperdoll(8,1,19);
+    assert.strictEqual(Planner.nextPartyAction(blockRows,blockProviders)?.target,shieldTarget.actor,
+        'Advanced Block targets the member who equipped a shield');
+    equipped=false;
+    shieldBag.unequipPaperdoll(8);
+    assert.strictEqual(Planner.nextPartyAction(blockRows,blockProviders),null,'unequipping the shield invalidates the planned cast');
+    const AttackModel=invoke('GameServer/Actor/Attack'),attackModel=new AttackModel();
+    const automatedSession={botSession:true,dataSendToMe(){}};
+    assert.strictEqual(attackModel.validateSkillTarget(automatedSession,elder.actor,shieldTarget.actor,block),false,
+        'a bot cast arriving after the target unequips the shield is rejected');
+    assert.strictEqual(attackModel.validateSkillTarget({},elder.actor,shieldTarget.actor,block),true,
+        'a manual cast uses the original skill targeting rules');
+
     // Simulate the actual overfull legacy party and converge by native effects,
     // preserving party-wide landing and the normal nextAction/capacity guards.
     const legacy=[1002,1007,1009,1032,1036,1044,1045,1048,1059,1078,1182,1189,1191,1204,1243,1251,1253,1308,1309,1310];

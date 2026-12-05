@@ -100,6 +100,7 @@ function playerContext(session, realPlayers, now, World = null) {
     if (session.partyCompanion === true && session.followPlayerSession) return 'player_party';
     if (session.hotBackgroundPartyId) {
         const group = invoke('GameServer/Bot/AI/HotBackgroundParty').roster(session);
+        if (group.some(member => member.playerAutopilot)) return 'autopilot_party';
         if (group.some(member => member.actor?.state?.fetchHits?.() || member.actor?.state?.fetchCasts?.()
             || now - Number(member.incomingThreatAt || 0) < PLAYER_THREAT_HOLD_MS
             || (World ? ActorQueries.near(World, member.actor, CLIENT_VISIBILITY_RADIUS, isRealPlayerSession).length > 0

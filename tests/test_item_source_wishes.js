@@ -14,7 +14,7 @@ const { BoardIndex } = require('../src/GameServer/AfkTrade/BoardIndex');
 // Frozen audited C4 rows, rather than a policy blacklist: production discovers
 // their origins from actual data. A legitimate new source must change this test.
 const suspects = require('./fixtures/source_less_c4_gear.json');
-assert.equal(suspects.length, 392);
+assert.equal(suspects.length, 391);
 const forbidden = new Set(suspects);
 const nominated = new Set();
 // The character id picks a split-kit first class's future second class (BotRoles.kitClassId):
@@ -133,4 +133,4 @@ assert(clanContext.network.queue.some(wish => Number(wish.object?.itemId) === 67
     'prepared clan acquisition retains legitimate raid-only equipment');
 ClanEconomy.reset();
 console.log('PASS raid-only price cannot become solo desire; actual supplier and owned equipment remain legal');
-console.log('PASS all 392 source-less C4 gear, fake offers, retained wishes/plans, ordinary gear and owned starter');
+console.log(`PASS all ${suspects.length} source-less C4 gear, fake offers, retained wishes/plans, ordinary gear and owned starter`);

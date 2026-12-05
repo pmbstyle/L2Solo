@@ -10,7 +10,7 @@ const clanOf = state => Number(state?.clanId ?? state?.stats?.clanId);
 const isDecision = leaf => /^(henna:\d+|stock:shots)$/.test(leaf?.rootKey || '');
 const hotChecks = new WeakMap();
 
-function shotRequest(state, { plan = Shots.planForState(state), kit, targetAmount } = {}) {
+function shotRequest(state, { plan = Shots.planForState(state), kit, targetAmount, limitLoad = false } = {}) {
     const selfId = Number(plan?.selfId);
     if (!selfId || BeginnerShots.isRestricted(selfId)) return null;
     const Economy = invoke('GameServer/Bot/Economy/EconomyContext');
@@ -19,7 +19,8 @@ function shotRequest(state, { plan = Shots.planForState(state), kit, targetAmoun
         ? Economy.shotRefillStock(state, { ...kit.stock('shots'), beginnerCurrent: beginner })
         : Economy.keptKit(state).stock('shots');
     if (stock && Number(stock.itemId) !== selfId) return null;
-    const target = count(targetAmount ?? stock?.refillTarget ?? stock?.target);
+    const desired = count(targetAmount ?? stock?.refillTarget ?? stock?.target);
+    const target = limitLoad ? require('../Bot/Economy/TownShotLoad').limitTarget(state, plan, desired) : desired;
     if (!Number.isSafeInteger(target)) return null;
     const incoming = count(state.acceptedIncoming?.[selfId]);
     const held = count(state.inventory?.[selfId]?.amount) + beginner + incoming;
@@ -118,6 +119,7 @@ function forShotOrder(state, selfId, amount, terms, errand = null) {
 function forActorShots(actor, options = {}) {
     if (!(Number(actor?.fetchClanId?.()) > 0)) return null;
     const state = invoke('GameServer/Bot/Economy/EconomyContext').stateForActor(actor);
+    if (options.limitLoad) state.maxLoad = actor.fetchMaxLoad?.();
     return draw(state, shotRequest(state, { ...options, plan: options.plan || Shots.planForActor(actor) }), actor);
 }
 
@@ -132,14 +134,21 @@ function refillKit(kit, target) {
 }
 
 function continueActorRefill(actor, options, withdrawal) {
-    if (!withdrawal) return Shots.purchaseActorRestock(actor, options);
-    if (Shots.planForActor(actor).selfId !== withdrawal.selfId) {
+    if (!withdrawal && !options.limitLoad) return Shots.purchaseActorRestock(actor, options);
+    const plan = Shots.planForActor(actor);
+    if (withdrawal && plan.selfId !== withdrawal.selfId) {
         return { ok: true, changed: true, delta: withdrawal.amount, cost: 0 };
     }
     const Economy = invoke('GameServer/Bot/Economy/EconomyContext');
-    const kit = refillKit(options.kit || Economy.keptKit(Economy.stateForActor(actor)), withdrawal.target);
-    return Shots.purchaseActorRestock(actor, { ...options, kit }).then(result => ({ ...result, changed: true,
-        delta: withdrawal.amount + Number(result.delta || 0), refillTarget: withdrawal.target }));
+    const state = Economy.stateForActor(actor);
+    state.maxLoad = actor.fetchMaxLoad?.();
+    const context = Economy.keptKit(state);
+    const kit = withdrawal ? refillKit(options.kit || context, withdrawal.target) : options.kit;
+    const targetAmount = options.limitLoad
+        ? require('../Bot/Economy/TownShotLoad').limitRestock(state, plan, context, kit, options.targetAmount) : options.targetAmount;
+    const purchased = Shots.purchaseActorRestock(actor, { ...options, kit, targetAmount });
+    return withdrawal ? purchased.then(result => ({ ...result, changed: true,
+        delta: withdrawal.amount + Number(result.delta || 0), refillTarget: withdrawal.target })) : purchased;
 }
 
 async function restockActor(actor, options = {}) {

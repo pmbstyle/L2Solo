@@ -53,6 +53,7 @@ body.pilot-page { overflow: auto; }
 #permissions { margin: 16px 0 0; padding: 0; border: 0; }
 #permissions legend { color: var(--muted); font-size: 12px; }
 #permissions label { display: flex; flex-direction: row; align-items: center; gap: 9px; margin-top: 9px; }
+#permissions label[hidden] { display: none; }
 #permissions input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--gold); }
 .pilot-run-loot { padding: 16px 24px; border-top: 1px solid var(--line-soft); flex-wrap: wrap; font-size: 13px; }
 .pilot-run-loot span { color: var(--muted); }

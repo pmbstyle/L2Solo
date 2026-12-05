@@ -30,12 +30,10 @@ const STATIONS = Object.freeze({
     })
 });
 
-// C4 multisell 1001 plus the Wilbert and Helton dual-sword lists.  Only the
-// two weapon inputs are retained here: cold bots use the native blacksmith
-// journey, but their population progression intentionally waives crystals,
-// stones, stamps, taxes, and service Adena.  The A/S entries below are the
-// C4 Blacksmith of Mammon exchanges; source item 5704 is catalogued separately
-// because its C4 source page has no exchange listing.
+// Lisvus C4 multisell 1001, 78461001 (Wilbert), and 76781001 (Helton).
+// Wilbert's list repeats product 2601, but its blades match product 2605.
+// L2Solo's exchanges require only the two weapon inputs and are shared with bot progression.
+// The A/S entries are from the C4 Blacksmith of Mammon exchanges. Item 5704 has no exchange listing.
 const COMBINATIONS = Object.freeze([
     [2516, 123, 123, 'pushkin'],
     [2517, 123, 69, 'pushkin'],
@@ -118,7 +116,7 @@ const COMBINATIONS = Object.freeze([
     [2581, 73, 135, 'wilbert'],
     [2590, 74, 135, 'wilbert'],
     [2598, 131, 135, 'wilbert'],
-    [2601, 133, 135, 'wilbert'],
+    [2605, 133, 135, 'wilbert'],
     [2611, 75, 135, 'wilbert'],
     [2623, 134, 135, 'wilbert'],
     [2625, 77, 135, 'wilbert'],
@@ -134,6 +132,7 @@ const COMBINATIONS = Object.freeze([
     [2587, 74, 76, 'helton'],
     [2594, 131, 132, 'helton'],
     [2595, 131, 76, 'helton'],
+    [2601, 133, 132, 'helton'],
     [2602, 133, 76, 'helton'],
     [2571, 72, 135, 'helton'],
     [2607, 75, 132, 'helton'],

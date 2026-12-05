@@ -71,12 +71,21 @@ function accept(session, options = {}) {
         session.dataSendToMe(ServerResponse.actionFailed());
         return Promise.resolve({ ok: false, code: allowed.code || 'not_allowed' });
     }
+    const requireLeader = invite.requestorSession.playerAutopilot === true;
+    if (requireLeader && (!invite.requestorSession.autopilotPermissions?.recruitClan ||
+        invite.requestorSession.characterLeaving || !ClanService.isLeader(requestor, clan))) {
+        return Promise.resolve({ ok: false, code: 'no_privilege' });
+    }
 
     // The join is the invited character's even if the connection selects
     // another one meanwhile; only its UI is skipped then.
     const actor = session.actor;
-    const joining = ClanService.addMember(clan, actor, 0).then((result) => {
-        if (!result.ok) return result;
+    const joining = ClanService.addMember(clan, actor, 0, { inviterId: requestor.fetchId(), requireLeader }).then((result) => {
+        if (!result.ok) {
+            notifyRejection(invite.requestorSession, result.code, actor);
+            if (session.actor === actor) session.dataSendToMe(ServerResponse.actionFailed());
+            return result;
+        }
         const current = session.actor === actor;
         if (current) {
             session.dataSendToMe(ServerResponse.joinPledge(clan.id));

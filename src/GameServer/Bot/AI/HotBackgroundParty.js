@@ -19,6 +19,7 @@ const Diagnostics = invoke('GameServer/Bot/Economy/EconomyDiagnostics');
 const NpcObjectIndex = require('../../World/NpcObjectIndex');
 // The cold party resolver's target rule: one answer for hot and cold parties.
 const PartyTarget = invoke('GameServer/Bot/Population/PartyHuntingTarget');
+const Guests = require('../Population/HotPartyGuests');
 
 const RaidCombat = invoke('GameServer/Bot/AI/PartyRaidCombat');
 const RAID_PREPARATION_SETTLE_MS = 1500;
@@ -27,12 +28,13 @@ const RAID_RECOVERY_BUFF_WAIT_MS = 8000;
 function roster(session) {
     const party = session?.hotBackgroundPartyId && Parties.find(session.hotBackgroundPartyId);
     if (party?.status !== 'hot' || session.partyCompanion) return [];
-    return party.memberIds.map(id => {
+    const bots = party.memberIds.map(id => {
         const registered = World.registeredActorById(id);
         const session = registered?.session;
         return registered?.actor && registered.actor.fetchId() === id && session.hotBackgroundPartyId === party.partyId
             && !session.partyCompanion ? session : null;
     }).filter(Boolean);
+    return bots.concat(Guests.members(party));
 }
 
 function leader(session) {

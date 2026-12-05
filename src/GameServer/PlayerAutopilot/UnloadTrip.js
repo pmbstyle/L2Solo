@@ -23,19 +23,24 @@ function distance(a, b) {
     return Math.hypot(a.locX - b.locX, a.locY - b.locY, a.locZ - b.locZ);
 }
 
-function begin(run, refused) {
+function begin(run, marks, required) {
     const { session } = run, actor = session.actor;
-    const marks = bagMarks(actor);
-    const previous = run.lastUnload;
-    if (run.goal.lootPolicy === 'bot') {
-        const now = Date.now();
-        if (!run.cargo.size || run.nextLootReview > now || run.marketVisit ||
-            session.activeTrade || session.plan !== 'hunting' || actor.state.fetchCombats() || actor.isBlocked()) return false;
-        if (!refused && !marks.weight && !marks.full && run.wish?.activity !== 'selling') return false;
-        run.nextLootReview = now + 30000;
-    } else if (!refused && !((marks.weight > (previous?.weight || 0)) || (marks.full > (previous?.full || 0)))) {
-        if (previous) run.lastUnload = marks;
-        return false;
+    if (session.activeTrade) return false;
+    // Capacity failures get an immediate trip even during the ordinary loot review cooldown.
+    if (!required) {
+        if (run.goal.lootPolicy === 'bot') {
+            const now = Date.now();
+            if (run.nextLootReview > now || run.marketVisit || session.plan !== 'hunting' ||
+                actor.state.fetchCombats() || actor.isBlocked()) return false;
+            if (!marks.weight && run.wish?.activity !== 'selling') return false;
+            run.nextLootReview = now + 30000;
+        } else {
+            const previous = run.lastUnload;
+            if (marks.weight <= (previous?.weight || 0)) {
+                if (previous) run.lastUnload = marks;
+                return false;
+            }
+        }
     }
     const loads = Cargo.townLoads(run);
     const stops = Object.keys(roles).filter(role => loads[role].length);
@@ -60,8 +65,10 @@ function service(trip, role, from) {
     for (const row of Catalog.candidates(roles[role], trip.town, { from })) {
         // The Arena Manager uses a warehouse template but offers only duels.
         if (role === 'warehouse' && row.npcSelfId === 8225) continue;
-        const npc = Npcs.nearTemplate(World, row.npcSelfId, row.locX, row.locY, 300);
-        if (npc && !npc.isDead() && !npc.siegeType && !npc.questSpawn?.ownerId && !npc.questSpawn?.questId) return npc;
+        const npc = Npcs.nearestOfTemplate(World, row.npcSelfId, row.locX, row.locY);
+        if (!npc || Math.hypot(npc.fetchLocX() - row.locX, npc.fetchLocY() - row.locY) > 300) continue;
+        if (role === 'warehouse' && trip.skippedWarehouses?.has(npc.fetchId())) continue;
+        if (!npc.isDead() && !npc.siegeType && !npc.questSpawn?.ownerId && !npc.questSpawn?.questId) return npc;
     }
     return null;
 }
@@ -156,20 +163,28 @@ async function tick(run) {
         }
         if (run.goal.lootPolicy === 'bot') run.nextLootReview = Date.now() + 30000;
         run.lastUnload = bagMarks(actor);
-        run.unloadResult = trip.problem || 'Unloaded.';
+        run.unloadResult = { problem: trip.problem };
         return;
     }
     const npc = trip.npc ||= service(trip, role, loc(actor));
-    if (!npc || npc.isDead() || Npcs.find(World, npc.fetchId()) !== npc) {
-        trip.problem = role === 'warehouse' ? 'Warehouse unavailable.' : 'Merchant unavailable.';
+    if (!npc) {
+        trip.problem = role === 'warehouse' ? trip.warehouseFailure || 'Warehouse unavailable.' : 'Merchant unavailable.';
         nextStop(run);
         return;
     }
     run.activity = role === 'warehouse' ? 'Visiting the warehouse keeper' : 'Visiting the NPC merchant';
-    const result = approach(run, npc, RADIUS, role);
+    const available = !npc.isDead() && Npcs.find(World, npc.fetchId()) === npc;
+    const result = available ? approach(run, npc, RADIUS, role) : 'unavailable';
     if (result === 'travelling') return;
-    if (result === 'unreachable') {
-        trip.problem = role === 'warehouse' ? 'Warehouse unreachable.' : 'Merchant unreachable.';
+    if (result !== 'arrived') {
+        if (role === 'warehouse') {
+            (trip.skippedWarehouses ||= new Set()).add(npc.fetchId());
+            if (result === 'unreachable') trip.warehouseFailure = 'Warehouse unreachable.';
+            endWalk(run);
+            delete trip.npc;
+            return;
+        }
+        trip.problem = result === 'unreachable' ? 'Merchant unreachable.' : 'Merchant unavailable.';
     } else {
         const problem = await Inventory.run(actor.backpack, () => Cargo.unload(run, role, () => {
             if (run.reason || actor.isDead() || npc.isDead() || Npcs.find(World, npc.fetchId()) !== npc

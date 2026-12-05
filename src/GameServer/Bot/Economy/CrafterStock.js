@@ -46,10 +46,11 @@
 // shot row sells to a bot), so their stock does not run out: each restock tops every
 // shot up to SHOT_STOCK_UNITS (our choice: a private store's lot, some ten hunters' hour;
 // an unsold unit is owed nothing), neither its town's past sales nor the hourly
-// allowance sizes it, and the owed limit alone bounds it.
-// Held = its bag's unequipped units plus its own board sell lines (listed items leave the bag).
+// allowance sizes it. The owed limit and room below the first weight penalty bound each load.
+// Held = unequipped units in the bag, backed sell lines, and any parked units in the warehouse.
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const Diagnostics = require('./EconomyDiagnostics');
+const { carryRoom } = require('./TownShotLoad');
 
 const { ROLES, COST_RATE, roleOf, isStationTrader } = require('./SupplierRoles');
 const CRAFTER_CLASSES = ROLES.crafter.classes;
@@ -62,6 +63,7 @@ const isShot = selfId => (ProductionPolicyMod ||= require('./ProductionPolicy'))
 function isCrafter(state) {
     return CRAFTER_CLASSES.includes(Number(invoke('GameServer/Bot/AI/BotRoles').classIdOf(state)));
 }
+
 // The most a crafter or trader asks for a piece: its price anchor, what a bot of the
 // grade can afford.
 function askCeiling(selfId) {
@@ -259,7 +261,8 @@ function townSupply(board, town, ownerId) {
 // demandFor(selfId): units its town wants; heldFor(selfId): units it holds (bag and own
 // sell lines); listedFor(selfId) and shown: what other sellers list in its town
 // (townSupply).
-function restock(state, { offers = [], demandFor = () => 0, heldFor = () => 0, listedFor = () => 0, shown = new Set(),
+function restock(state, { offers = [], demandFor = () => 0, heldFor = () => 0, parkedFor = () => 0,
+    listedFor = () => 0, shown = new Set(),
     now = Date.now() } = {}) {
     const role = roleOf(state), terms = ROLES[role];
     if (!role) return { rows: [], allowance: null };
@@ -288,26 +291,43 @@ function restock(state, { offers = [], demandFor = () => 0, heldFor = () => 0, l
     // Weapons first (most of the board's gear demand), then armour, by item id.
     const armour = offer => Number(offer.group.startsWith('Armor:'));
     for (const offer of [...top.values()].sort((a, b) => armour(a) - armour(b) || a.selfId - b.selfId)) targets.push({ offer, units: 1 });
-    // Shots after the gear, by item id: each topped up to its lot.
-    for (const offer of reached.filter(entry => entry.group === SHOT_GROUP).sort((a, b) => a.selfId - b.selfId))
-        targets.push({ offer, units: SHOT_STOCK_UNITS });
+    const items = invoke('GameServer/DataCache').items;
+    const massOf = id => Math.max(0, Number(ItemTemplateIndex.find(items, id)?.template?.mass) || 0);
+    let room = terms.shots ? Math.max(0, carryRoom(state)) : Infinity;
     const allowances = {};
     let { pieces, money } = owed(state);
     const rows = [];
-    for (const { offer, units } of targets) {
+    const take = (offer, wanted) => {
         const shot = offer.group === SHOT_GROUP;
         const pool = shot ? null : allowances[offer.grade] ||= allowance(state, offer.grade, now);
-        const wanted = Math.min(units - Math.max(0, Number(heldFor(offer.selfId) || 0)), shot ? Infinity : Math.floor(pool.pieces));
+        wanted = Math.min(wanted, shot ? Infinity : Math.floor(pool.pieces));
         const piecesRoom = shot ? Infinity : Math.floor(OWED_PIECES * terms.share) - pieces, moneyRoom = Math.floor((OWED_MONEY - money) / offer.price);
-        const amount = Math.min(wanted, piecesRoom, moneyRoom);
-        if (wanted > 0 && amount < wanted && Diagnostics.active())
+        const mass = terms.shots ? massOf(offer.selfId) : 0;
+        const debtRoom = Math.min(piecesRoom, moneyRoom);
+        const amount = Math.min(wanted, debtRoom, mass > 0 ? Math.floor(room / mass) : Infinity);
+        if (wanted > 0 && debtRoom < wanted && Diagnostics.active())
             Diagnostics.count('crafter_stock', 'owed_limit', moneyRoom < piecesRoom ? 'money' : 'pieces');
-        if (!(amount > 0)) continue;
+        if (!(amount > 0)) return;
         rows.push({ selfId: offer.selfId, amount, money: amount * offer.price, unit: offer.price, ceiling: offer.ceiling, grade: offer.grade });
         money += amount * offer.price;
-        if (shot) continue;
-        pool.pieces -= amount;
-        pieces += amount;
+        room -= amount * mass;
+        if (!shot) {
+            pool.pieces -= amount;
+            pieces += amount;
+        }
+    };
+    const held = id => Math.max(0, Math.floor(Number(heldFor(id)) || 0));
+    for (const { offer, units } of targets) take(offer, units - held(offer.selfId));
+
+    // Share the available carrying weight among the missing lots so later grades
+    // and spiritshots can still be stocked when the full assortment is too heavy.
+    const shots = reached.filter(offer => offer.group === SHOT_GROUP && !(parkedFor(offer.selfId) > 0))
+        .sort((a, b) => a.selfId - b.selfId)
+        .map(offer => ({ offer, missing: Math.max(0, SHOT_STOCK_UNITS - held(offer.selfId)) }));
+    const missingMass = shots.reduce((sum, row) => sum + row.missing * massOf(row.offer.selfId), 0);
+    const share = missingMass > 0 ? Math.min(1, room / missingMass) : 1;
+    for (const { offer, missing } of shots) {
+        take(offer, Math.floor(missing * share));
     }
     return { rows, allowance: { ...(state.stats?.gnomeAllowance || {}), ...allowances } };
 }
@@ -393,5 +413,5 @@ function materialBids(state, { board = null, timestamp = Date.now() } = {}) {
     });
 }
 
-module.exports = { isCrafter, isStationTrader, roleOf, askCeiling, allowance, gearSlot, townOffers, townSupply, shotCeiling, consignOffer, restock, owed, consignPatch, settlement, materialBids, CRAFTER_CLASSES, PIECES_PER_HOUR, STOCK_HOURS,
+module.exports = { isCrafter, carryRoom, isStationTrader, roleOf, askCeiling, allowance, gearSlot, townOffers, townSupply, shotCeiling, consignOffer, restock, owed, consignPatch, settlement, materialBids, CRAFTER_CLASSES, PIECES_PER_HOUR, STOCK_HOURS,
     OWED_PIECES, OWED_MONEY, SHOT_STOCK_UNITS, MATERIAL_BID_RATE, MATERIAL_BID_UNITS };

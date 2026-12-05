@@ -24,7 +24,7 @@ const keshanberkKeshanberk = DualSwords.resolveByProductId(5233);
 const keshanberkDamascus = DualSwords.resolveByProductId(5705);
 const damascusDamascus = DualSwords.resolveByProductId(5706);
 const tallumDarkLegion = DualSwords.resolveByProductId(6580);
-assert.strictEqual(DualSwords.loadRecipes().length, 114, 'every C4 blacksmith dual-sword result must be represented');
+assert.strictEqual(DualSwords.loadRecipes().length, 115, 'every C4 blacksmith dual-sword result must be represented');
 assert(DualSwords.loadRecipes().every((recipe) => (
     recipe.materials.reduce((sum, material) => sum + Number(material.amount || 0), 0) === 2
 )), 'bot dual-sword exchanges must contain exactly two swords and no crystals, stones, stamps, or Adena');

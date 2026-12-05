@@ -100,11 +100,12 @@ function autoSweepSpoiledCorpse(npc, Generics) {
     if (!SpoilSweep.isSweepable(npc) || !spoilerId) return false;
 
     const spoilerSession = (World.user?.sessions || []).find((candidate) => (
-        String(candidate?.accountId || '').startsWith('bot_')
+        (candidate?.playerAutopilot || String(candidate?.accountId || '').startsWith('bot_'))
+        && !candidate.characterLeaving
         && Number(candidate.actor?.fetchId?.() || 0) === spoilerId
     ));
     const spoiler = spoilerSession?.actor;
-    if (!spoiler || !BotRoles.isSpoiler(spoiler)) return false;
+    if (!spoiler || !(spoilerSession.playerAutopilot ? spoiler.skillset?.fetchSkill?.(42) : BotRoles.isSpoiler(spoiler))) return false;
 
     const npcId = Number(npc.fetchId?.() || 0);
     if (!npcId) return false;

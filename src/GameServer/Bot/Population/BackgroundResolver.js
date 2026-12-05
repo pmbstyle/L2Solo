@@ -736,6 +736,7 @@ function coldBuffActor(fighter) {
     } : null;
     return {
         fighter,
+        inventory: fighter.state.inventory,
         classId: fighter.profile.classId,
         level: fighter.profile.level,
         fetchId: () => Number(fighter.state.characterId || 0),

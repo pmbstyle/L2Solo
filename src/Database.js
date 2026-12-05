@@ -3033,10 +3033,9 @@ function writeColdInventorySnapshotUnsafe(characterId, row, changedIds, mp = nul
     const adena = Number(physical[57]?.amount || 0);
     const refillPatch = clearClanShotRefillUnsafe(characterId, row, ids, physical, statsPatch?.clanShotRefill);
     const { body, mind } = SavedStats.split({ ...statsPatch, ...refillPatch, hennas: nativeHennaSlotsUnsafe(characterId) });
-    // An equipment plan is a complete ownership record, not a partial JSON
-    // patch: merging a resumed project into the completed goal leaves stale
-    // target fields and even its nested inputPreparation behind.
-    const statsBase = Object.hasOwn(body, 'equipmentPlan') ? "json_remove(statsJson,'$.equipmentPlan')" : 'statsJson';
+    // A replacement plan or errand takes its own fields from the new record.
+    const replace = ['equipmentPlan', 'marketErrand'].filter(key => Object.hasOwn(body, key));
+    const statsBase = replace.length ? `json_remove(statsJson, ${replace.map(key => `'$.${key}'`).join(', ')})` : 'statsJson';
     const summary = InventorySummary.saved(inventory);
     write(`UPDATE bot_life_state SET inventorySummary = ?, ${bagRevisionSet('?')}, adena = ?, mp = COALESCE(?, mp),
         statsJson = json_patch(${statsBase},json(?)),
@@ -8170,8 +8169,8 @@ const Database = {
         });
     },
 
-    transferWarehouseToInventory(characterId, item, { coldState = null, inTown = false, validate = null } = {}) {
-        if (coldState && inTown !== true) return Promise.reject(new Error('economy_state_changed'));
+    transferWarehouseToInventory(characterId, item, { coldState = null, inTown = false, validate = null, shotErrand = null } = {}) {
+        if ((coldState && inTown !== true) || (shotErrand && !coldState)) return Promise.reject(new Error('economy_state_changed'));
         // ARCH-NOTE: a legacy movement save need not advance simulationRevision.
         // Capture the town intent before the character flush/queue, then compare
         // its scalar location and activity inside the native transaction.
@@ -8181,9 +8180,10 @@ const Database = {
         return withCharacterFlush(characterId, () => inTransaction(() => {
             validate?.();
             let life = null;
+            let errandPatch = null;
             if (coldState) {
                 life = one(`SELECT phase, activity, currentRegion, locX, locY, locZ,
-                    simulationRevision, partyId, inventorySummary,
+                    simulationRevision, partyId, inventorySummary, ${shotErrand ? 'statsJson,' : ''}
                     json_extract(statsJson,'$.equipmentPlan') AS equipmentPlan FROM bot_life_state WHERE characterId=?`, [characterId]);
                 // A queued flush can hand the bot to a worker or add a craft
                 // reservation after the caller planned the withdrawal.
@@ -8209,6 +8209,13 @@ const Database = {
                         throw new Error('economy_state_changed');
                     }
                 }
+                if (shotErrand) {
+                    if (shotErrand.purpose !== 'shots' || Number(shotErrand.selfId) !== Number(item.selfId)
+                        || shotErrand.town !== life.currentRegion) throw new Error('economy_state_changed');
+                    errandPatch = require('./GameServer/Bot/Population/CombinedErrandPolicy')
+                        .supplyFromStock({ stats: jsonObject(life.statsJson) }, shotErrand, Number(item.amount));
+                    if (!errandPatch) throw new Error('economy_state_changed');
+                }
             }
             const source = one('SELECT id, selfId, amount, enchant, petData FROM warehouse_items WHERE id = ? AND characterId = ?', [item.id, characterId]);
             if (!source || Number(source.selfId) !== Number(item.selfId) || Number(source.amount) < Number(item.amount)) throw new Error('warehouse item changed');
@@ -8220,7 +8227,7 @@ const Database = {
             const warehouseAmount = Number(source.amount) - Number(item.amount);
             if (warehouseAmount <= 0) write('DELETE FROM warehouse_items WHERE id = ? AND characterId = ?', [item.id, characterId]);
             else write('UPDATE warehouse_items SET amount = ? WHERE id = ? AND characterId = ?', [warehouseAmount, item.id, characterId]);
-            const coldLifeRow = syncEconomySnapshotUnsafe(characterId, coldState, [item.selfId]);
+            const coldLifeRow = syncEconomySnapshotUnsafe(characterId, coldState, [item.selfId], null, errandPatch);
             stock = warehouseStockUnsafe(characterId);
             return { inventoryId: Number(inventoryId), inventoryAmount, warehouseAmount, petData: source.petData, enchant: sourceEnchant,
                 ...(coldLifeRow ? { coldLifeRow } : {}) };
@@ -12111,9 +12118,29 @@ const Database = {
     createClan(data) { return insert('clans', { name: data.name, leaderId: data.leaderId }, 'clan:create'); },
     updateClanCrest(id, crestId) { return update('clans', { crestId }, 'id = ?', [id], 'clan:crest'); },
     updateClanLevel(id, level) { return update('clans', { level }, 'id = ?', [id], 'clan:level'); },
-    updateCharacterClan(id, clanId, clanPrivileges, clanJoinExpiryTime, clanCreateExpiryTime) {
+    updateCharacterClan(id, clanId, clanPrivileges, clanJoinExpiryTime, clanCreateExpiryTime, invitation = null) {
         return withCharacterFlush(id, () => inTransaction(() => {
-            const previousClanId = Number(one('SELECT clanId FROM characters WHERE id = ?', [id])?.clanId || 0);
+            const previous = one('SELECT clanId, clanJoinExpiryTime FROM characters WHERE id = ?', [id]);
+            const previousClanId = Number(previous?.clanId || 0);
+            // A manual invite, another autopilot or a clan change can have written
+            // first while this invite waited for the character write queue.
+            if (invitation) {
+                const clan = one(`SELECT clans.leaderId, clans.level, clans.charPenaltyExpiryTime, inviter.clanPrivileges
+                    FROM clans JOIN characters inviter ON inviter.clanId = clans.id AND inviter.id = ?
+                    WHERE clans.id = ?`, [invitation.inviterId, clanId]);
+                if (!clan) return { ok: false, code: 'no_clan' };
+                if (!(clan.clanPrivileges & ClanRules.CP_CL_JOIN_CLAN) ||
+                    invitation.requireLeader && Number(clan.leaderId) !== Number(invitation.inviterId)) {
+                    return { ok: false, code: 'no_privilege' };
+                }
+                const timestamp = now();
+                if (Number(clan.charPenaltyExpiryTime) > timestamp) return { ok: false, code: 'clan_invite_cooldown' };
+                if (!previous) return { ok: false, code: 'invalid_target' };
+                if (previousClanId) return { ok: false, code: 'target_has_clan' };
+                if (Number(previous.clanJoinExpiryTime) > timestamp) return { ok: false, code: 'target_join_cooldown' };
+                const members = one('SELECT COUNT(*) AS count FROM characters WHERE clanId = ?', [clanId]);
+                if (members.count >= ClanRules.memberLimit(clan.level)) return { ok: false, code: 'clan_full' };
+            }
             const result = write(`UPDATE characters SET clanId = ?, clanPrivileges = ?, clanJoinExpiryTime = ?, clanCreateExpiryTime = ? WHERE id = ?`,
                 [clanId, clanPrivileges, clanJoinExpiryTime, clanCreateExpiryTime, id]);
             return { ...result, previousClanId, nextClanId: Number(clanId), membershipRepair: ClanMembership.repairUnsafe([id]) };

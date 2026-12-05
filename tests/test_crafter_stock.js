@@ -186,15 +186,24 @@ assert(!market.npc.some(entry => Number(entry.selfId) === weapon.selfId), 'never
 
 // 5. Shots: a crafter in Giran stocks each graded shot its Create Item level crafts at
 // 0.6 x the shot's anchor (PriceAnchor.shotAnchor: no static shot row sells to a bot), each topped
-// up to its lot whatever its town's demand, never a grade above its craft level, at any drop rate.
+// up to its lot when it can carry it, never a grade above its craft level, at any drop rate.
 const D_SS = 1463, C_SS = 1464, B_SS = 1465, D_BSPS = 3948;
 const shotRows = plan => new Map(plan.rows.filter(row => shotIds.has(row.selfId)).map(row => [row.selfId, row]));
-const journeyman = warsmith({ level: 40 });
+const journeyman = warsmith({ level: 40, maxLoad: 1000000 });
 assert.strictEqual(invoke('GameServer/Bot/Economy/CraftEligibility').craftLevelFor(journeyman), 4, 'a level-40 Warsmith has Create Item 4');
 const stockedShots = shotRows(Stock.restock(journeyman, { offers, now: t0, demandFor: id => id === D_SS ? 500 : 0 }));
 assert.deepStrictEqual([...stockedShots.keys()].sort((a, b) => a - b), [1463, 1464, 2510, 2511, 3948, 3949],
     'Create Item 4: the D and C soulshots, spiritshots and blessed spiritshots, no B');
 assert(!stockedShots.has(B_SS), 'a B shot is not stocked below its recipe level');
+const ItemIndex = invoke('GameServer/Item/ItemTemplateIndex');
+const mass = id => ItemIndex.find(invoke('GameServer/DataCache').items, id).template.mass;
+const limited = warsmith({ level: 40, maxLoad: 100000,
+    inventory: { [weapon.selfId]: { selfId: weapon.selfId, amount: 5 } } });
+const limitedPlan = Stock.restock(limited, { offers, now: t0 });
+assert.strictEqual(shotRows(limitedPlan).size, 6, 'a light assortment still stocks every unlocked shot type');
+assert(limitedPlan.rows.reduce((total, row) => total + row.amount * mass(row.selfId), 0) <= Stock.carryRoom(limited),
+    'combined new gear and shots fit alongside the existing bag');
+assert(!shotRows(Stock.restock({ ...limited, maxLoad: 1 }, { offers, now: t0 })).size, 'an overweight crafter buys no shots');
 assert.strictEqual(stockedShots.get(D_SS).amount, Stock.SHOT_STOCK_UNITS, 'a town demand of 500: the whole lot');
 assert.strictEqual(stockedShots.get(C_SS).amount, Stock.SHOT_STOCK_UNITS, 'no demand: the whole lot');
 assert.strictEqual(shotRows(Stock.restock(journeyman, { offers, now: t0, demandFor: id => id === D_SS ? 1000000 : 0 })).get(D_SS).amount,

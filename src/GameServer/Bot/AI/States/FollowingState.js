@@ -185,6 +185,13 @@ function companionTownErrand(session, bot, player, BotAI) {
 
     if (errandOnCooldown) return null;
 
+    if (invoke('GameServer/Bot/Economy/BotWarehouseService').hasActorShotWithdrawal(bot, session.coldLifeState)) {
+        const target = TownServiceCatalog.targetFor(TownServiceCatalog.ROLES.WAREHOUSE, town.name, { from: {
+            locX: bot.fetchLocX(), locY: bot.fetchLocY(), locZ: bot.fetchLocZ()
+        } });
+        if (target) return { kind: 'restock_shots', target };
+    }
+
     const buyer = TradeService.findBestBuyerForActor(bot, World.user?.sessions || [], {
         town,
         state: session.coldLifeState
@@ -256,8 +263,10 @@ function beginCompanionTownErrand(session, bot, playerSession, errand) {
     session.shoppingTarget = errand.target;
     session.shoppingDoneAnnounced = false;
     session.plan = 'shopping';
-    if (errand.kind === 'unload_inventory') session.shoppingServicePhase = 'warehouse';
-    if (errand.kind === 'sell_unused_arrows') session.shoppingServicePhase = 'merchant';
+    if (errand.kind === 'unload_inventory' || errand.kind === 'restock_shots' && errand.target.serviceRole === 'warehouse') {
+        session.shoppingServicePhase = 'warehouse';
+    }
+    if (InventoryCleanup.isNpcUnload(errand.kind)) session.shoppingServicePhase = 'merchant';
     session.currentTargetId = undefined;
     bot.unselect();
     bot.automation.abortAll(bot);
@@ -276,7 +285,9 @@ function beginCompanionTownErrand(session, bot, playerSession, errand) {
                     ? `store excess weight with ${errand.target.name}`
                     : errand.kind === 'sell_unused_arrows'
                         ? `sell unused arrows to ${errand.target.name}`
-                        : 'restock my shots';
+                        : errand.kind === 'sell_skill_books'
+                            ? `sell spare spellbooks to ${errand.target.name}`
+                            : 'restock my shots';
     BotPartyChat.announce(session, {
         priority: 'informational',
         key: `town-errand:${bot.fetchId()}:${errand.kind}`,

@@ -14,7 +14,8 @@ function side(session) {
     if (!autonomous(session)) return null;
     const Parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
     const party = session.hotBackgroundPartyId ? Parties.find(session.hotBackgroundPartyId) : null;
-    const sessions = party ? invoke('GameServer/Bot/AI/HotBackgroundParty').roster(session) : [session];
+    const sessions = party ? invoke('GameServer/Bot/AI/HotBackgroundParty').roster(session)
+        .filter(member => !member.playerAutopilot) : [session];
     if (session.hotBackgroundPartyId && (party?.status !== 'hot' || sessions.length !== party.memberIds.length
         || sessions.length < 2 || !sessions.some(s => id(s) === party.leaderId))
         || !party && session.coldLifeState?.party?.partyId

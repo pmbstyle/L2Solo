@@ -6,6 +6,11 @@ const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const ColdSafeEnchantService = invoke('GameServer/Bot/Economy/ColdSafeEnchantService');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
+const CrafterStock = require('./CrafterStock');
+const { GRADED_SHOTS } = require('./ProductionPolicy');
+const Floor = require('../Population/SurvivalFloor');
+const ShotStock = require('../../Inventory/ShotStock');
+const { carryRoom } = require('./TownShotLoad');
 const depositQueues = new Map();
 const craftStageChecks = new Map();
 const CRAFT_STAGE_CACHE_MS = 30000;
@@ -160,11 +165,64 @@ function storableActorItems(actor, state = null, npcSale = null, { unload = fals
     return unload ? [...rows, ...weightExcess(actor, state, rows)] : rows;
 }
 
+function crafterShotExcess(state, room) {
+    if (!(room < 0)) return [];
+    const candidates = ItemDisposition.saleCandidates(state, { unlimited: true })
+        .filter(item => GRADED_SHOTS.has(item.selfId))
+        .map(item => ({ item, mass: Number(templateFor(item.selfId)?.template?.mass || 0) }))
+        .filter(row => row.mass > 0)
+        .sort((a, b) => b.mass - a.mass || b.item.count - a.item.count || a.item.selfId - b.item.selfId);
+    const deposits = [];
+    for (const { item, mass } of candidates) {
+        if (room >= 0) break;
+        const amount = Math.min(item.count, Math.ceil(-room / mass));
+        deposits.push({ ...item, amount, stackable: true });
+        room += amount * mass;
+    }
+    return deposits;
+}
+
+function personalShotExcess(state, room) {
+    if (!(room < 0)) return [];
+    const plan = ShotStock.planForState(state);
+    const item = state.inventory?.[plan.selfId];
+    if (!item || !ShotStock.isPersonalShot(state, plan.selfId)) return [];
+    const template = templateFor(plan.selfId);
+    const mass = Number(template?.template?.mass || 0);
+    if (!(mass > 0)) return [];
+    const stock = invoke('GameServer/Bot/Economy/EconomyContext').keptTargets(state).shots;
+    const beginner = ShotStock.beginnerAmount(state, plan);
+    const charge = Math.max(0, plan.perAction - beginner);
+    const target = Number(stock.refillTarget ?? stock.target ?? item.amount) - beginner;
+    const fitting = Number(item.amount) + Math.floor(room / mass);
+    const keep = Math.max(charge, Math.min(target, fitting));
+    const free = ItemDisposition.saleFreeAmount(state, item, ItemDisposition.saleReservations(state));
+    const amount = Math.min(free, Math.floor(Number(item.amount) - keep));
+    return amount > 0 ? [{ ...item, amount, stackable: true }] : [];
+}
+
+function personalShotRequest(state, { plan = ShotStock.planForState(state), room, targetAmount } = {}) {
+    if (!ShotStock.isPersonalShot(state, plan.selfId)) return null;
+    const stock = invoke('GameServer/Bot/Economy/EconomyContext').keptTargets(state).shots;
+    const target = Number(targetAmount ?? stock.refillTarget ?? stock.target);
+    const held = Number(state.inventory?.[plan.selfId]?.amount || 0) + ShotStock.beginnerAmount(state, plan)
+        + Number(state.acceptedIncoming?.[plan.selfId] || 0);
+    if (!(target > held)) return null;
+    const amount = Math.min(Math.floor(target - held), loadUnits(room ?? carryRoom(state), templateFor(plan.selfId)));
+    return amount > 0 ? { selfId: plan.selfId, amount, reason: 'shots' } : null;
+}
+
+function actorCarryRoom(actor) {
+    const maximum = actor.fetchMaxLoad?.();
+    const load = actor.backpack.fetchTotalLoad?.();
+    return maximum > 0 && Number.isFinite(load) ? Floor.loadLimit(maximum) - load : 0;
+}
+
 // A companion can neither leave its party for a market trip nor list loot, so
 // what keeps it past the penalty is stored, heaviest first, shots last: never
 // worn gear, quest or reserved items (unreservedActorItems), arrows (ArrowStock
-// keeps their stock, the NPC buys the rest), beginner shots, Adena, or the last
-// combat charge of a consumable.
+// keeps their stock, the NPC buys the rest), skill books, beginner shots,
+// Adena, or the last combat charge of a consumable.
 function weightExcess(actor, state, chosen) {
     const backpack = actor?.backpack, maximum = actor?.fetchMaxLoad?.();
     if (!backpack || !(maximum > 0)) return [];
@@ -181,7 +239,8 @@ function weightExcess(actor, state, chosen) {
     const weapon = backpack.fetchEquippedWeapon?.();
     const rows = (current ? ItemDisposition.unreservedActorItems(current, sources) : sources)
         .filter(source => canDeposit(source) && !source.fetchEquipped?.() && !Beginner.isRestricted(source.fetchSelfId())
-            && !Arrows.isArrow(source) && Number(source.fetchMass?.()) > 0)
+            && !Arrows.isArrow(source) && !ItemDisposition.isSkillBookItem({ selfId: source.fetchSelfId() })
+            && Number(source.fetchMass?.()) > 0)
         .map(source => {
             const shot = Shot.SHOT_IDS.includes(source.fetchSelfId());
             const charge = shot ? Number(Shot.kindForSelfId(source.fetchSelfId()) === 'soulshot'
@@ -210,6 +269,9 @@ function candidateActorItems(actor, state = null, npcSale = null) {
         for (const [id, item] of Object.entries(inventory)) inventory[id] = { ...state.inventory?.[id], ...item };
         const actual = { ...state, inventory };
         const wanted = new Map(ItemDisposition.warehouseCandidates(actual).map(item => [Number(item.selfId), Number(item.amount)]));
+        const room = actorCarryRoom(actor);
+        const shots = CrafterStock.isCrafter(actual) ? crafterShotExcess(actual, room) : personalShotExcess(actual, room);
+        for (const item of shots) wanted.set(item.selfId, item.amount);
         const result = [];
         for (const source of sources) {
             const item = itemData(source), id = item.selfId;
@@ -273,8 +335,29 @@ function actorAtWarehouse(actor, session, target) {
 }
 
 function hasActorWithdrawalCandidates(actor, state) {
-    return invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state)
-        && Object.keys(invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').inventory({ characterId: actor?.fetchId?.() })).length > 0;
+    if (!invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state)) return false;
+    const stock = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').inventory({ characterId: actor?.fetchId?.() });
+    const ids = Object.keys(stock).map(Number);
+    if (!ids.length) return false;
+    const plan = ShotStock.planForActor(actor);
+    if (ids.some(id => id !== plan.selfId)) return true;
+    const current = actorShotState(actor, state);
+    return !ShotStock.isPersonalShot(current, plan.selfId) || !!personalShotRequest(current, { plan, room: actorCarryRoom(actor) });
+}
+
+function actorShotState(actor, state) {
+    const current = invoke('GameServer/Bot/Economy/MarketListingPolicy').actorState({ actor, coldLifeState: state });
+    const packet = invoke('GameServer/Bot/AI/DecisionEvents').held(actor.session)?.statsPacket;
+    if (packet) current.stats = { ...current.stats, ...packet };
+    return current;
+}
+
+function hasActorShotWithdrawal(actor, state) {
+    const plan = ShotStock.planForActor(actor);
+    const stock = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').inventory({ characterId: actor.fetchId() });
+    if (!stock[plan.selfId]) return false;
+    const current = actorShotState(actor, state);
+    return !!personalShotRequest(current, { plan, room: actorCarryRoom(actor) });
 }
 async function releaseActorAtWarehouse(actor, state, session, target) {
     if (!hasActorWithdrawalCandidates(actor, state)) return [];
@@ -284,14 +367,20 @@ async function releaseActorAtWarehouse(actor, state, session, target) {
     const policy = require('./CraftWarehousePolicy');
     const craft = policy.planFor(current) ? policy.stage(current, rows)?.requests || [] : [];
     const reserved = storedReservations(current, rows, craft);
-    const requests = [...craft, ...marketRequests(current, rows, reserved)], released = [];
+    const shots = personalShotRequest(actorShotState(actor, state), { plan: ShotStock.planForActor(actor), room: actorCarryRoom(actor) });
+    const requests = [...(shots ? [shots] : []), ...craft, ...marketRequests(current, rows, reserved)], released = [];
     const validate = () => actorAtWarehouse(actor, session, target);
     for (const request of requests.slice(0, 16)) {
         let left = request.amount;
         for (const row of rows.filter(row => Number(row.selfId) === request.selfId
             && Number(row.enchant || 0) === Number(request.enchant || 0))) {
             if (!(left > 0)) break;
-            const item = { ...row, amount: Math.min(left, Number(row.amount)), stackable: templateFor(row.selfId)?.etc?.stackable === true };
+            const template = templateFor(row.selfId);
+            const cap = request.reason === 'shots' || request.reason === 'market' && GRADED_SHOTS.has(request.selfId) && CrafterStock.isCrafter(current)
+                ? loadUnits(actorCarryRoom(actor), template) : Infinity;
+            const amount = Math.min(left, Number(row.amount), cap);
+            if (!(amount > 0)) continue;
+            const item = { ...row, amount, stackable: template?.etc?.stackable === true };
             validate();
             const moved = await Database.transferWarehouseToInventory(id, item, { validate });
             const held = actor.backpack.fetchItemRaw(moved.inventoryId);
@@ -305,7 +394,7 @@ async function releaseActorAtWarehouse(actor, state, session, target) {
     return released;
 }
 
-async function depositColdUnlocked(state, candidates) {
+async function depositColdUnlocked(state, candidates, validate = null) {
     const [rows, warehouseRows] = await Promise.all([
         Database.fetchItems(state.characterId, 'warehouse_deposit_cold'),
         Database.fetchWarehouseItems(state.characterId)
@@ -329,7 +418,7 @@ async function depositColdUnlocked(state, candidates) {
             if (excess) overflow.push(excess);
             let deposited = null;
             const craftDepositTarget = Number(candidate.craftDepositTarget || 0)
-                || (invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state)
+                || (!ShotStock.SHOT_IDS.includes(Number(candidate.selfId)) && invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state)
                     ? Number(state.stats?.equipmentPlan?.inputPreparation?.target?.selfId || 0) : 0);
             for (const source of sources) {
                 if (remaining <= 0) break;
@@ -342,7 +431,7 @@ async function depositColdUnlocked(state, candidates) {
                     amount,
                     stackable: !!candidate.stackable,
                     petData: source.petData
-                }, { coldState: state, craftDepositTarget, craftDepositKind: candidate.craftDepositKind || null });
+                }, { coldState: state, craftDepositTarget, craftDepositKind: candidate.craftDepositKind || null, validate });
                 source.amount = Number(source.amount || 0) - amount;
                 remaining -= amount;
                 if (!deposited) { deposited = { selfId: candidate.selfId, name: candidate.name, amount: 0 }; stored.push(deposited); }
@@ -389,6 +478,29 @@ function depositCold(state) {
         return Promise.resolve({ state, count: 0, items: [] });
     }
     return serializeDeposit(state.characterId, () => depositColdUnlocked(state, candidates));
+}
+
+function unloadShots(state) {
+    const ready = current => current?.phase === 'cold' && current.activity === 'shopping'
+        && !current.stats?.tradeMeeting && !invoke('GameServer/AfkTrade/TradeMeetingService').hasPreparation(current.characterId)
+        && invoke('GameServer/Bot/Economy/BotImprovementService').inTown(current);
+    if (!ready(state) || !Floor.bagFloor(state)?.weightPenalty) return Promise.resolve({ state, count: 0, items: [] });
+    return serializeDeposit(state.characterId, () => {
+        const current = LifeState.cachedState(state.characterId) || state;
+        if (!ready(current)) return { state: current, count: 0, items: [] };
+        const room = carryRoom(current);
+        const candidates = CrafterStock.isCrafter(current) ? crafterShotExcess(current, room) : personalShotExcess(current, room);
+        if (!candidates.length) return { state, count: 0, items: [] };
+        const validate = () => {
+            if (!ready(LifeState.cachedState(state.characterId) || current)) throw Error('economy_state_changed');
+        };
+        return depositColdUnlocked(current, candidates, validate);
+    });
+}
+
+function loadUnits(room, template) {
+    const mass = Number(template?.template?.mass || 0);
+    return mass > 0 ? Math.max(0, Math.floor(room / mass)) : Infinity;
 }
 
 function templateFor(selfId) {
@@ -486,25 +598,37 @@ function marketRequests(state, warehouseItems, reserved = new Map(), options = {
         { ...state, inventory, [Index.STOCK_INCLUDED]: true }, { ...options, economy, stored: reserved });
     const inBag = new Map(ItemDisposition.saleCandidates(state, { unlimited: true })
         .map((item) => [`${Number(item.selfId)}:${Number(item.enchant || 0)}`, Number(item.count)]));
+    const inWarehouse = new Map();
+    for (const row of warehouseItems) {
+        const key = `${Number(row.selfId)}:${Number(row.enchant || 0)}`;
+        inWarehouse.set(key, Number(inWarehouse.get(key) || 0) + Number(row.amount));
+    }
+    // Allocate the bag and warehouse stock to selected buyers before using
+    // the remainder to stock the board or sell to an NPC.
     const choices = [
+        ...decision.answers.map((answer) => ({ ...answer.item, count: answer.count, town: answer.line.town })),
         ...decision.listings,
-        ...decision.npc,
-        ...decision.answers.map((answer) => ({ ...answer.item, count: answer.count, town: answer.line.town }))
+        ...decision.npc
     ];
     return choices.flatMap((item) => {
         const selfId = Number(item.selfId);
         const enchant = Number(item.enchant || 0);
-        const stored = warehouseItems.filter(row => Number(row.selfId) === selfId && Number(row.enchant || 0) === enchant)
-            .reduce((sum, row) => sum + Number(row.amount), 0);
-        const available = Math.max(0, stored - (reserved.get(selfId) || 0));
-        const amount = Math.min(available, Math.max(0, Number(item.count) - (inBag.get(`${selfId}:${enchant}`) || 0)));
+        const key = `${selfId}:${enchant}`;
+        const stored = Number(inWarehouse.get(key) || 0);
+        const carried = Number(inBag.get(key) || 0);
+        const fromBag = Math.min(carried, Number(item.count));
+        const amount = Math.min(Math.max(0, stored - (reserved.get(selfId) || 0)), Number(item.count) - fromBag);
+        if (fromBag > 0) inBag.set(key, carried - fromBag);
+        if (amount > 0) inWarehouse.set(key, stored - amount);
         return amount > 0 ? [{ selfId, amount, enchant, reason: 'market', town: item.town || null }] : [];
     });
 }
 
 function canRelease(state, options = {}) {
     return options.inTown === true && !!state && state.phase === 'cold'
-        && !(state.party?.partyId || state.partyId) && ['hunting', 'resting', 'shopping', 'merchant'].includes(state.activity);
+        && !(state.party?.partyId || state.partyId) && ['hunting', 'resting', 'shopping', 'merchant'].includes(state.activity)
+        && (!(options.crafterShotsOnly || options.personalShots) || !state.stats?.tradeMeeting
+            && !invoke('GameServer/AfkTrade/TradeMeetingService').hasPreparation(state.characterId));
 }
 
 let CraftWarehousePolicy = null;
@@ -527,6 +651,18 @@ function releaseCold(state, options = {}) {
     return serializeDeposit(state.characterId, () => releaseColdUnlocked(state, options));
 }
 
+function restockPersonalShots(state, targetAmount, errand = null) {
+    const options = { inTown: true, personalShots: { targetAmount, errand } };
+    const unchanged = { state, released: false, items: [] };
+    if (state?.activity !== 'shopping' || !canRelease(state, options)
+        || !invoke('GameServer/Bot/Economy/BotImprovementService').inTown(state)) return Promise.resolve(unchanged);
+    const request = personalShotRequest(state, options.personalShots);
+    if (!request) return Promise.resolve(unchanged);
+    const index = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');
+    if (index.ready() && !index.inventory(state)[request.selfId]) return Promise.resolve(unchanged);
+    return releaseCold(state, options);
+}
+
 async function releaseColdUnlocked(state, options = {}) {
     if (!canRelease(state, options)) {
         return { state, released: false, items: [] };
@@ -541,13 +677,19 @@ async function releaseColdUnlocked(state, options = {}) {
     if (!canRelease(state, options)) return { state, released: false, items: [] };
     if (!warehouseItems.length) return { state, released: false, items: [] };
 
+    if (options.personalShots) {
+        const request = personalShotRequest(state, options.personalShots);
+        return releaseRequests(state, warehouseItems, request ? [request] : [], options);
+    }
+
     const planStartedAt = Date.now();
-    const materials = materialRequests(state, warehouseItems);
+    const materials = options.crafterShotsOnly ? [] : materialRequests(state, warehouseItems);
     const reserved = storedReservations(state, warehouseItems, materials);
     // options.before: the state the step began from. What a visit fetches to sell is
     // read once, as it arrives (the place of that step hears everything: Situations.place).
     const sells = !options.before || !Situations.gated(Situations.place(state, options.before));
-    const selling = sells ? marketRequests(state, warehouseItems, reserved, options) : [];
+    const stockForSale = options.crafterShotsOnly ? warehouseItems.filter(item => GRADED_SHOTS.has(Number(item.selfId))) : warehouseItems;
+    const selling = sells && stockForSale.length ? marketRequests(state, stockForSale, reserved, options) : [];
     recordStage('item_plan', planStartedAt);
     return releaseRequests(state, warehouseItems, [...materials, ...selling], options);
 }
@@ -581,17 +723,17 @@ async function releaseRequests(state, warehouseItems, requested, options = {}) {
     const current = LifeState.cachedState(state.characterId) || state;
     if (!canRelease(current, options) || current !== state) return { state: current, released: false, items: [], reason: 'economy_state_changed' };
     const recordStage = (stage, startedAt) => options.onStage?.(stage, Date.now() - startedAt);
-    const requests = requested.reduce((merged, request) => {
-        const key = `${request.selfId}:${request.reason}${request.reason === 'market' ? `:${Number(request.enchant || 0)}` : ''}`;
-        const previous = merged.get(key);
-        merged.set(key, previous ? { ...previous, amount: previous.amount + request.amount } : request);
-        return merged;
-    }, new Map());
-    if (!requests.size) return { state, released: false, items: [] };
+    if (!requested.length) return { state, released: false, items: [] };
 
-    const remainingByRequest = new Map([...requests.entries()].map(([key, request]) => [key, Number(request.amount || 0)]));
+    const rowsByItem = new Map();
+    for (const row of warehouseItems) {
+        const id = Number(row.selfId);
+        if (!rowsByItem.has(id)) rowsByItem.set(id, []);
+        rowsByItem.get(id).push(row);
+    }
     const released = [];
     const timestamp = Date.now();
+    let shotErrand = options.personalShots?.errand;
     let atomicSnapshot = false;
     let recorded = false;
     const recordWithdrawal = async () => {
@@ -607,17 +749,22 @@ async function releaseRequests(state, warehouseItems, requested, options = {}) {
     };
     const transferStartedAt = Date.now();
     try {
-        for (const row of warehouseItems) {
-            for (const reason of ['craft', 'enchant', 'market']) {
+        for (const request of requested) {
+            const { reason } = request;
+            const selfId = Number(request.selfId);
+            const cappedShot = reason === 'shots' || reason === 'market' && GRADED_SHOTS.has(selfId) && CrafterStock.isCrafter(state);
+            let remaining = Number(request.amount || 0);
+            for (const row of rowsByItem.get(selfId) || []) {
+                if (!(remaining > 0)) break;
+                if (Number(row.amount) <= 0 || (reason === 'market' || reason === 'shots') && Number(row.enchant || 0) !== Number(request.enchant || 0)) continue;
                 const latest = LifeState.cachedState(state.characterId) || state;
                 // The requests are tied to this planning snapshot. A changed
                 // goal between rows waits for another bounded release attempt.
                 if (!canRelease(latest, options) || latest !== state) return stopped();
-                const key = `${Number(row.selfId)}:${reason}${reason === 'market' ? `:${Number(row.enchant || 0)}` : ''}`;
-                const remaining = Number(remainingByRequest.get(key) || 0);
-                if (remaining <= 0 || Number(row.amount || 0) <= 0) continue;
-                const amount = Math.min(remaining, Number(row.amount));
                 const template = templateFor(row.selfId);
+                const amount = Math.min(remaining, Number(row.amount),
+                    cappedShot ? loadUnits(carryRoom(state), template) : Infinity);
+                if (!(amount > 0)) break;
                 const withdrawal = { selfId: Number(row.selfId), name: row.name || template?.template?.name || `Item ${row.selfId}`, amount, reason };
                 const inTown = options.inTown === true
                     && invoke('GameServer/Bot/Economy/BotImprovementService').inTown(state);
@@ -628,18 +775,20 @@ async function releaseRequests(state, warehouseItems, requested, options = {}) {
                     name: row.name || template?.template?.name || `Item ${row.selfId}`,
                     amount,
                     stackable: !!template?.etc?.stackable
-                }, { coldState: state, inTown });
+                }, { coldState: state, inTown, shotErrand });
                 row.amount = Number(row.amount) - amount;
-                remainingByRequest.set(key, remaining - amount);
+                remaining -= amount;
                 released.push(withdrawal);
                 if (transfer?.coldLifeRow) {
                     // Physical stock and its projection already committed in
                     // one transaction. Never overwrite a newer cache/owner
                     // with the row returned by an earlier awaited transfer.
                     if ((LifeState.cachedState(state.characterId) || state) !== state) return stopped();
-                    state = LifeState.acceptInventoryProjection(transfer.coldLifeRow) || state;
+                    state = (shotErrand ? LifeState.acceptLifecycleRow(transfer.coldLifeRow)
+                        : LifeState.acceptInventoryProjection(transfer.coldLifeRow)) || state;
                     atomicSnapshot = true;
                 }
+                if (shotErrand) shotErrand = { ...shotErrand, amount: Number(shotErrand.amount) - amount };
             }
         }
     } catch (error) {
@@ -697,12 +846,15 @@ function withdrawalRecord(items, at) {
 
 module.exports = {
     hasActorWithdrawalCandidates,
+    hasActorShotWithdrawal,
     MAX_GEAR_COPIES_PER_TYPE,
     depositActor,
     depositActorAtWarehouse,
     hasActorDepositCandidates,
     isAtWarehouseService,
     depositCold,
+    unloadShots,
+    restockPersonalShots,
     learnActorRecipes,
     itemData,
     retentionAmount,

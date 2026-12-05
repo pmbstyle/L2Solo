@@ -118,6 +118,18 @@ async function persistState(current) {
         LifeState.cachedState = id => [tickProvider, tickBuyer].find(state => state.characterId === Number(id)) || null;
         LifeState.acceptSimulationOwnership = (_id, _revision, committed) => committed;
         Coordinator.markDirty = (_state, options) => { dirtyReasons.push(options.reason); return { ok: true }; };
+        const elder = { ...tickProvider, level: 72, stats: { ...tickProvider.stats, classId: 30, coldCombat: {
+            skillSource: 'database', skills: [{ selfId: 1304, level: 3 }], effects: []
+        } } };
+        const equippedBuyer = { ...tickBuyer, inventory: { ...tickBuyer.inventory,
+            19: { selfId: 19, slot: 8, amount: 1, equipped: true }
+        } };
+        assert.equal(Offer.offer(elder, tickBuyer), null, 'a shieldless cold buyer is not offered Advanced Block');
+        const blockOffer = Offer.offer(elder, equippedBuyer);
+        assert.deepEqual(blockOffer?.effects, [[1304, 3]]);
+        LifeState.cachedState = id => [elder, tickBuyer].find(state => state.characterId === Number(id)) || null;
+        assert.equal((await Cold.applyOffer(blockOffer)).reason, 'stale_offer', 'a cold buyer removed the shield after the offer');
+        LifeState.cachedState = id => [tickProvider, tickBuyer].find(state => state.characterId === Number(id)) || null;
         // The sale a far buyer's rebuff answered (its named provider at its spot).
         const packet = invoke('GameServer/Bot/Economy/ColdBuffOffer').offer(tickProvider, tickBuyer, Date.now());
         const result = await Cold.applyOffer(packet);
@@ -205,6 +217,26 @@ async function persistState(current) {
         assert.strictEqual(hotPlayer.backpack.fetchItemFromSelfId(57).fetchAmount(), initialBuyerAdena - quote.price);
         assert.strictEqual((await Database.fetchItems(hotProviderId)).find(item => item.selfId === 57).amount, initialProviderAdena + quote.price);
         assert.strictEqual(inventoryPackets, 6, 'payment and refund both refresh inventories');
+
+        const block = { ...skill, fetchSelfId: () => 1304, fetchName: () => 'Advanced Block',
+            fetchSemantic: () => ({ ...skill.fetchSemantic(), effect: 'advanced_block' }) };
+        hotProvider.skillset.fetchSkill = () => block;
+        Policy.hotSkills = () => [block];
+        hotPlayer.backpack.fetchEquippedArmors = () => [{ fetchKind: () => 'Armor.Shield' }];
+        let blockApplications = 0;
+        Effects.execute = () => { blockApplications++; return { effect: { key: 'advanced_block' } }; };
+        assert(Hot.quote(playerSession, providerSession).ok);
+        const removedShield = await Hot.buy(playerSession, { wait: async () => {
+            hotPlayer.backpack.fetchEquippedArmors = () => [];
+        } });
+        assert.equal(removedShield.applied, 0);
+        assert.equal(removedShield.paid, 0);
+        assert.equal(blockApplications, 0, 'Advanced Block cannot land after the hot buyer removes the shield');
+        assert.equal(hotProvider.fetchMp(), 1980);
+        hotProvider.skillset.fetchSkill = () => skill;
+        Policy.hotSkills = () => [skill];
+        Effects.execute = () => ({ effect: null });
+
         playerSession.playerAutopilot = true;
         Hot.quote(playerSession, providerSession);
         const cancel = new AbortController();

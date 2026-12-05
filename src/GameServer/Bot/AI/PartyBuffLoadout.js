@@ -1,6 +1,7 @@
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const ClassPolicy = invoke('GameServer/Bot/AI/BotClassPolicy');
 const Effects = invoke('GameServer/Effects/EffectStore');
+const { hasEquippedShield } = invoke('GameServer/Bot/AI/PartyClassTactics');
 
 const aliases = {
     chant_of_battle:'might', power_of_paagrio:'might', soul_shield:'shield', chant_of_shielding:'shield',
@@ -62,8 +63,15 @@ function raidRecoveryFamilies(actor) {
     return Roles.usesCasterWeaponCombat(actor) ? ['acumen', 'empower'] : ['haste', 'might'];
 }
 
+function canTarget(actor, effect) {
+    if (effect !== 'advanced_block') return true;
+    if (actor?.backpack?.fetchEquippedArmors) return hasEquippedShield(actor);
+    return !!actor?.inventory && invoke('GameServer/Bot/Population/ColdCombatProfile').hasEquippedShield(actor);
+}
+
 function useful(actor, skill, context = {}) {
     const key=family(skill.fetchSemantic?.()?.effect);
+    if (!canTarget(actor, key)) return false;
     if (situational[key] && context[situational[key]] !== true) return false;
     if (key==='decrease_weight' || key==='kiss_of_eva') return false;
     if (key==='bless_shield' && actor.backpack?.fetchItems
@@ -151,4 +159,4 @@ function build(members, providers, context, api) {
     return {chosen,selected};
 }
 
-module.exports={build,useful,family,normalize,raidRecoveryFamilies};
+module.exports={build,canTarget,useful,family,normalize,raidRecoveryFamilies};
