@@ -221,8 +221,8 @@ function actorCarryRoom(actor) {
 // A companion can neither leave its party for a market trip nor list loot, so
 // what keeps it past the penalty is stored, heaviest first, shots last: never
 // worn gear, quest or reserved items (unreservedActorItems), arrows (ArrowStock
-// keeps their stock, the NPC buys the rest), beginner shots, Adena, or the last
-// combat charge of a consumable.
+// keeps their stock, the NPC buys the rest), skill books, beginner shots,
+// Adena, or the last combat charge of a consumable.
 function weightExcess(actor, state, chosen) {
     const backpack = actor?.backpack, maximum = actor?.fetchMaxLoad?.();
     if (!backpack || !(maximum > 0)) return [];
@@ -239,7 +239,8 @@ function weightExcess(actor, state, chosen) {
     const weapon = backpack.fetchEquippedWeapon?.();
     const rows = (current ? ItemDisposition.unreservedActorItems(current, sources) : sources)
         .filter(source => canDeposit(source) && !source.fetchEquipped?.() && !Beginner.isRestricted(source.fetchSelfId())
-            && !Arrows.isArrow(source) && Number(source.fetchMass?.()) > 0)
+            && !Arrows.isArrow(source) && !ItemDisposition.isSkillBookItem({ selfId: source.fetchSelfId() })
+            && Number(source.fetchMass?.()) > 0)
         .map(source => {
             const shot = Shot.SHOT_IDS.includes(source.fetchSelfId());
             const charge = shot ? Number(Shot.kindForSelfId(source.fetchSelfId()) === 'soulshot'

@@ -58,7 +58,8 @@ function requirements(clan, warehouse = null) {
             }
             if (id > 0 && unit > 0) materials = [[id, amount]];
         }
-        for (const [id, amount] of materials) if (id > 0 && amount > 0)
+        for (const [id, amount] of materials) if (id > 0 && amount > 0
+            && !invoke('GameServer/Bot/Economy/ItemDisposition').isSkillBookItem({ selfId: id }))
             demand.set(id, positive(demand.get(id)) + amount);
     }
     for (const row of warehouse || []) demand.set(Number(row.selfId), Math.max(0,

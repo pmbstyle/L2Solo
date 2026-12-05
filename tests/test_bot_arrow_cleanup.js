@@ -186,6 +186,25 @@ function companion(saved) {
         assert.equal(light.session.plan, 'following');
         assert.equal(light.session.companionUnloadRetryAt, 0, 'successful unload needs no repeated cleanup cooldown');
 
+        const bookHolder = await persisted(972017, 40, 0);
+        const bookId = 4925; // Orc skill amulet with the generic item kind.
+        const book = Data.items.find(item => item.selfId === bookId);
+        await Database.setItem(bookHolder.characterId, { selfId: bookId, name: book.template.name, amount: 1 });
+        const reader = companion(bookHolder);
+        reader.actor.backpack = new Backpack({ items: await Database.fetchItems(bookHolder.characterId), paperdoll: {} });
+        reader.actor.fetchMaxLoad = () => book.template.mass;
+        assert(!invoke('GameServer/Bot/TradeService').sellableActorItems(reader.actor, bookHolder)
+            .some(item => item.fetchSelfId() === bookId), 'bots reserve skill books for the NPC sale');
+        assert(!invoke('GameServer/Bot/Economy/BotWarehouseService').hasActorDepositCandidates(reader.actor, bookHolder, null, { unload: true }));
+        const bookErrand = Cleanup.errand(reader.session, reader.actor, { getClosestTown: () => ({ name: 'Giran' }) });
+        assert.equal(bookErrand?.kind, 'sell_skill_books', 'an overweight skill book goes to the merchant');
+        reader.session.companionShopping = bookErrand;
+        reader.session.shoppingTarget = target;
+        await Shopping.sellAndRestock(reader.session, reader.actor, {}, {});
+        assert.equal(Native.amount(await Database.fetchItems(bookHolder.characterId), bookId), 0);
+        assert.equal(reader.actor.backpack.fetchTotalAdena(), 100 + Rules.npcBuyPrice(book.template.price));
+        assert.equal(reader.session.plan, 'following');
+
         await Database.close(); await Database.init();
         for (const id of [cold.characterId, hot.characterId]) {
             assert.equal(Native.amount(await Database.fetchItems(id), 1341), 0);

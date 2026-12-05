@@ -3,6 +3,7 @@ const CombinedErrands = require('../Population/CombinedErrandPolicy');
 const Packet = require('./StatsPacket');
 const ShotStock = invoke('GameServer/Inventory/ShotStock');
 const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
+const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const PurchaseFunding = invoke('GameServer/Bot/Economy/PurchaseFunding');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const TradeChat = invoke('GameServer/Bot/Economy/ColdMarketTradeChat');
@@ -1153,6 +1154,17 @@ const ColdMarketService = {
     async finishTownErrands(state, options = {}) {
         if (!state || state.activity !== 'shopping' || state.phase === 'hot') return state;
         let current = state;
+        // A worker's board plan or an old sale retry can skip the normal sale visit.
+        if (state.phase === 'cold' && !options.raidSupplyOnly && !state.stats?.tradeMeeting
+            && !invoke('GameServer/AfkTrade/TradeMeetingService').hasPreparation(state.characterId)) {
+            const books = ItemDisposition.skillBookSaleCandidates(state);
+            if (books.length && invoke('GameServer/Bot/Economy/BotImprovementService').inTown(state)
+                && invoke('GameServer/Bot/Population/ColdOccupationSources').hasNpcSellerInTown(state.currentRegion)) {
+                current = await LifeState.applyNpcLiquidation(state, books) || state;
+                const hot = LifeState.hotRow(state.characterId);
+                if (hot) return hot;
+            }
+        }
         let shotRefillTarget;
         // A finite snapshot; every purchase replans against current quotes and current wallet.
         for (const errand of CombinedErrands.pending(state, Date.now(), state.currentRegion)) {

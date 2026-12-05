@@ -189,7 +189,8 @@ function townMerchantTarget(town, bot, selfId = 0, options = {}) {
 
 function alternateTownNpcErrand(session, bot, town) {
     const errand = session.companionShopping;
-    if (!town?.name || !['sell_resources', 'sell_junk', 'restock_shots', 'sell_unused_arrows'].includes(errand?.kind)) return null;
+    if (!town?.name || !(InventoryCleanup.isNpcUnload(errand?.kind)
+        || ['sell_resources', 'sell_junk', 'restock_shots'].includes(errand?.kind))) return null;
     const failedSourceIds = new Set((errand.failedSourceIds || []).map(Number));
     const failedNpcSelfId = Number(session.shoppingTarget?.npcSelfId || 0);
     if (failedNpcSelfId) failedSourceIds.add(failedNpcSelfId);
@@ -753,7 +754,7 @@ module.exports = {
                 }
 
                 const companionResume = session.resumeAfterShopping;
-                if (session.companionShopping?.kind === 'sell_unused_arrows') {
+                if (InventoryCleanup.isNpcUnload(session.companionShopping?.kind)) {
                     this.finishInventoryUnload(session, bot, BotAI, true);
                     return;
                 }
@@ -934,8 +935,7 @@ module.exports = {
             }
         }
 
-        // The unload's arrows go with the bot's ordinary NPC sale (SellJunk).
-        if (companionErrand?.kind === 'sell_unused_arrows') {
+        if (InventoryCleanup.isNpcUnload(companionErrand?.kind)) {
             let failed = false;
             try {
                 const sale = await invoke(path.world + 'NpcBypasses/SellJunk').sell(session);
@@ -944,7 +944,7 @@ module.exports = {
                 session.lastTradeSummary = `sold ${sale.count} items for ${sale.payout}a`;
             } catch (error) {
                 failed = true;
-                utils.infoWarn('Shopping', 'unused arrow sale failed for %s: %s', bot.fetchName(), error.message);
+                utils.infoWarn('Shopping', 'NPC unload sale failed for %s: %s', bot.fetchName(), error.message);
             }
             if (session.actor === bot && session.companionShopping === companionErrand && session.plan === 'shopping') {
                 this.finishInventoryUnload(session, bot, BotAI, failed);
