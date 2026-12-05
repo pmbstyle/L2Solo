@@ -3,6 +3,7 @@ const Events = require('../Bot/AI/DecisionEvents');
 const Coordinator = require('../Bot/Population/ColdSimulationCoordinator');
 const Market = require('./Market');
 const Party = require('./Party');
+const ClanRecruitment = require('./ClanRecruitment');
 
 function review(run, now) {
     const session = run.session, actor = session.actor;
@@ -44,6 +45,7 @@ function tick(run) {
             return;
         }
         Party.search(run, now);
+        ClanRecruitment.tick(run, now);
     } else run.marketVisit = null;
     invoke('GameServer/Bot/BotAI').tick(session);
     const relocation = session.spotRelocation;

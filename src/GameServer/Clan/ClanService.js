@@ -336,8 +336,9 @@ const ClanService = {
         return { ok: true, clan };
     },
 
-    addMember(clan, actor, privileges = 0) {
-        return Database.updateCharacterClan(actor.fetchId(), clan.id, privileges, 0, 0).then(() => {
+    addMember(clan, actor, privileges = 0, invitation = null) {
+        return Database.updateCharacterClan(actor.fetchId(), clan.id, privileges, 0, 0, invitation).then((result) => {
+            if (result?.ok === false) return result;
             setActorClan(actor, clan.id, privileges);
             actor.setClanJoinExpiryTime?.(0);
             replaceMember(clan, actorMember(actor));

@@ -28,7 +28,8 @@ function accountsInGame() {
 }
 
 async function characters(id) {
-    return Database.execute([`SELECT c.id, c.username, c.name, c.level, p.goal, p.result, p.collected
+    return Database.execute([`SELECT c.id, c.username, c.name, c.level, p.goal, p.result, p.collected,
+        EXISTS (SELECT 1 FROM clans WHERE clans.id = c.clanId AND clans.leaderId = c.id) AS clanLeader
         FROM characters c LEFT JOIN player_autopilot p ON p.characterId = c.id
         WHERE substr(lower(c.username), 1, 4) <> 'bot_'
         AND NOT EXISTS (SELECT 1 FROM bot_life_state b WHERE b.characterId = c.id)
@@ -49,7 +50,7 @@ async function overview() {
         const account = key(row.username);
         const run = runs.get(account);
         const current = run?.id === row.id ? run : null;
-        return { id: row.id, name: row.name, level: current?.session?.actor?.fetchLevel() ?? row.level,
+        return { id: row.id, name: row.name, level: current?.session?.actor?.fetchLevel() ?? row.level, clanLeader: !!row.clanLeader,
             accountOnline: online.has(account), otherActive: !!run && !current,
             goal: current?.goal || (row.goal ? JSON.parse(row.goal) : null),
             active: !!current, activity: current?.activity || row.result || 'Offline',
@@ -69,7 +70,7 @@ function parseGoal(input) {
         fail('Choose a valid farming goal and loot policy.');
     const goal = { kind, warehouse, ...(lootPolicy === undefined ? {} : { lootPolicy }) };
     if (kind === 'progression') {
-        const permissions = { joinClan: false, joinParty: false, changeEquipment: true, marketTrade: true };
+        const permissions = { joinClan: false, joinParty: false, recruitClan: false, changeEquipment: true, marketTrade: true };
         const supplied = input.permissions === undefined ? {} : input.permissions;
         if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)) fail('Invalid autopilot permissions.');
         for (const [name, value] of Object.entries(supplied)) {
@@ -202,7 +203,7 @@ function close(run, reason) {
 async function retire(run) {
     await run.ready.catch(() => {});
     // A cancelled cast refunds its own payment against the original actor before handoff.
-    await Promise.all([run.buffPurchase, run.marketTrade, run.session?.autopilotClanJoin]);
+    await Promise.all([run.buffPurchase, run.marketTrade, run.clanRecruitment, run.session?.autopilotClanJoin]);
     const session = run.session, actor = session?.actor;
     if (actor && !run.retired) {
         session.characterLeaving = true;

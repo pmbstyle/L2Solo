@@ -61,7 +61,7 @@ async function checkLootForm(origin) {
     await delay(0);
     assert(controls.farm.hidden && !controls.rosterMessage.hidden);
     characters.push({ id: 1, name: 'New', level: 4, accountOnline: true },
-        { id: 2, name: 'Saved', level: 5, goal: { kind: 'level', amount: 7, warehouse: true } });
+        { id: 2, name: 'Saved', level: 5, clanLeader: true, goal: { kind: 'level', amount: 7, warehouse: true } });
     poll();
     await delay(0);
     assert.equal(controls.roster.children.length, 2);
@@ -90,14 +90,16 @@ async function checkLootForm(origin) {
     assert.equal(posted.goal.lootPolicy, 'unload');
     controls.kind.value = 'progression';
     controls.kind.onchange();
+    assert(!controls.recruitClanField.hidden && !controls.recruitClan.disabled && !controls.recruitClan.checked);
     assert(controls.amountField.hidden && !controls.permissions.hidden && !controls.progressionOption.disabled);
     assert(!controls.joinClan.checked && !controls.joinParty.checked && controls.changeEquipment.checked && controls.marketTrade.checked);
     controls.marketTrade.checked = false;
     controls.joinParty.checked = true;
+    controls.recruitClan.checked = true;
     controls.farm.onsubmit({ preventDefault() {} });
     await delay(0);
     assert.deepEqual(posted.goal, { kind: 'progression', lootPolicy: 'bot',
-        permissions: { changeEquipment: true, joinClan: false, joinParty: true, marketTrade: false } });
+        permissions: { changeEquipment: true, joinClan: false, joinParty: true, marketTrade: false, recruitClan: true } });
     controls.kind.value = 'item';
     controls.kind.onchange();
     assert(controls.botLootOption.disabled && controls.permissions.hidden && !controls.amountField.hidden && !controls.amount.disabled);
@@ -106,6 +108,14 @@ async function checkLootForm(origin) {
     controls.farm.onsubmit({ preventDefault() {} });
     await delay(0);
     assert.deepEqual(posted.goal, { kind: 'item', lootPolicy: 'unload', itemId: 1865, amount: 100 });
+    characters[0].goal = { kind: 'progression', permissions: { recruitClan: true } };
+    characters[0].accountOnline = false;
+    controls.roster.children[0].children[0].onchange();
+    assert(controls.recruitClanField.hidden && controls.recruitClan.disabled);
+    controls.farm.onsubmit({ preventDefault() {} });
+    await delay(0);
+    assert.equal(posted.goal.permissions.recruitClan, false);
+    radio.onchange();
     Object.assign(characters[1], { active: true, activity: 'Collecting loot', collected: 4,
         goal: { kind: 'item', itemName: 'Stem', itemId: 1864, amount: 12, lootPolicy: 'keep' } });
     poll();
@@ -620,6 +630,92 @@ async function checkAutopilotParty({ begin, api }) {
     }
 }
 
+async function checkClanRecruitment({ begin, api }) {
+    const Clan = invoke('GameServer/Clan/ClanService');
+    const Rules = invoke('GameServer/Clan/ClanRules');
+    const Memory = invoke('GameServer/Social/InteractionMemoryRuntime');
+    const Shared = invoke('GameServer/Network/Shared');
+    const BotSession = invoke('GameServer/Bot/BotSession');
+    const leaderId = 11, officerId = 12, familiarId = 13, trustOnlyId = 14, huntOnlyId = 15;
+    const bots = [];
+    const accounts = ['RecruitLeader', 'RecruitOfficer', 'bot_pop_familiar', 'bot_pop_trust', 'bot_pop_hunt'];
+    const solo = { kind: 'progression', lootPolicy: 'keep', permissions: { marketTrade: false, changeEquipment: false } };
+    const automatic = { ...solo, permissions: { ...solo.permissions, recruitClan: true } };
+    const status = async id => (await api('status')).data.characters.find(row => row.id === id);
+    const current = id => World.user.sessions.find(row => row.playerAutopilot && row.actor?.fetchId() === id);
+
+    try {
+        for (const [offset, account] of accounts.entries()) {
+            const id = leaderId + offset;
+            await Database.createAccount(account, 'fixture');
+            await Database.execute([`INSERT INTO characters(id, username, name, classId, race, maxHp, hp, maxMp, mp,
+                sex, face, hair, hairColor, locX, locY, locZ) VALUES(?, ?, ?, 0, 0, 100, 100, 50, 50, 0, 0, 0, 0, 15000, 15000, -2000)`,
+                [id, account, account]]);
+            if (id <= officerId) continue;
+            const session = new BotSession(account);
+            const [row] = await Shared.fetchCharacters(account);
+            session.setActor({ ...row, ...utils.crushOb(await Shared.fetchClassInformation(row.classId)) });
+            World.insertUser(session);
+            await session.actor.enterWorld();
+            bots.push(session);
+        }
+        const clanId = (await Database.createClan({ name: 'FellowHunters', leaderId })).insertId;
+        await Database.updateCharacterClan(leaderId, clanId, Rules.CP_ALL, 0, 0);
+        await Database.updateCharacterClan(officerId, clanId, Rules.CP_CL_JOIN_CLAN, 0, 0);
+        await Clan.reload();
+        assert.equal((await status(leaderId)).clanLeader, true);
+        assert.equal((await status(officerId)).clanLeader, false);
+
+        const at = Date.now();
+        const learn = (sourceId, targetId, types) => Memory.recordBatch(types.map((type, i) => ({
+            key: `recruit-fixture:${sourceId}:${targetId}:${type}:${i}`, sourceId, targetId, type, at
+        })));
+        assert((await learn(familiarId, leaderId, ['gift', 'gift', 'gift'])).ok);
+        assert((await learn(trustOnlyId, leaderId, ['gift', 'gift', 'gift', 'gift'])).ok);
+        assert((await learn(huntOnlyId, leaderId, ['hunted_together'])).ok);
+        assert((await learn(familiarId, officerId, ['hunted_together', 'gift', 'gift', 'gift'])).ok);
+
+        assert.equal((await begin(automatic, officerId)).status, 200);
+        await until(() => current(officerId)?.botStatus, 'the officer autopilot did not tick');
+        await Pilot.stop(accounts[1], officerId);
+        assert(bots.every(bot => !bot.actor.fetchClanId()), 'only the clan leader may recruit automatically');
+
+        assert.equal((await begin(automatic, leaderId)).status, 200);
+        await until(() => current(leaderId)?.botStatus, 'the clan leader autopilot did not tick');
+        await Pilot.stop(accounts[0], leaderId);
+        assert(bots.every(bot => !bot.actor.fetchClanId()), 'both trust and a shared hunt are required');
+
+        assert((await learn(familiarId, leaderId, ['hunted_together'])).ok);
+        assert.equal((await begin(solo, leaderId)).status, 200);
+        assert.equal((await status(leaderId)).goal.permissions.recruitClan, false);
+        await until(() => current(leaderId)?.botStatus, 'the default clan leader autopilot did not tick');
+        await Pilot.stop(accounts[0], leaderId);
+        assert(bots.every(bot => !bot.actor.fetchClanId()), 'recruitment is disabled by default');
+
+        assert.equal((await begin(automatic, leaderId)).status, 200);
+        await until(() => bots[0].actor.fetchClanId() === clanId, 'the leader did not recruit the trusted hunting partner');
+        await Pilot.stop(accounts[0], leaderId);
+        assert.equal((await status(leaderId)).goal.permissions.recruitClan, true);
+        assert.deepEqual(Clan.findById(clanId).members.map(member => member.id).sort((a, b) => a - b),
+            [leaderId, officerId, familiarId]);
+        assert.equal((await Database.fetchClanSimulationClans()).find(row => row.clanId === clanId).mode, 'player_managed');
+        assert(bots.slice(1).every(bot => !bot.actor.fetchClanId()));
+
+        const invite = () => Database.updateCharacterClan(trustOnlyId, clanId, 0, 0, 0, { inviterId: leaderId, requireLeader: true });
+        const invites = await Promise.all([invite(), invite()]);
+        assert.equal(invites.filter(result => result.affectedRows === 1).length, 1);
+        assert.equal(invites.find(result => result.ok === false).code, 'target_has_clan');
+    } finally {
+        await Pilot.stop(accounts[0], leaderId).catch(() => {});
+        await Pilot.stop(accounts[1], officerId).catch(() => {});
+        for (const bot of bots) {
+            World.retireUserActor(bot, bot.actor);
+            World.removeUser(bot);
+            bot.actor.destructor();
+        }
+    }
+}
+
 async function checkFreePlay() {
     const free = { kind: 'progression', lootPolicy: 'keep', permissions: { marketTrade: false, changeEquipment: false } };
     const buffs = invoke('GameServer/Bot/AI/BotBuffs');
@@ -820,7 +916,7 @@ async function main() {
         assert.equal(automatic.status, 200);
         assert.equal(automatic.data.characters.find(row => row.id === 2).goal.lootPolicy, 'bot');
         const solo = World.user.sessions[0];
-        assert.deepEqual(solo.autopilotPermissions, { joinClan: false, joinParty: false, changeEquipment: true, marketTrade: true });
+        assert.deepEqual(solo.autopilotPermissions, { joinClan: false, joinParty: false, recruitClan: false, changeEquipment: true, marketTrade: true });
         await until(() => solo.botStatus, 'an unseen solo player should take ordinary BotAI turns');
         assert.equal(solo.hotActorLod.tier, 'full');
         assert.equal(solo.stateFault, undefined, solo.stateFault?.message);
@@ -965,6 +1061,7 @@ async function main() {
         await checkFullInventory();
         await checkDwarfSpoil({ begin, api });
         await checkAutopilotParty({ begin, api });
+        await checkClanRecruitment({ begin, api });
         // An authenticated login also wins a race with the very first character read.
         const opening = Pilot.start('Pilot', 1, { ...level, amount: nextLevel + 2 });
         await Promise.all([opening, Pilot.onAuthenticated('PiLoT')]);

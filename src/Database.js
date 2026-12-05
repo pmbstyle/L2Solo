@@ -12118,9 +12118,29 @@ const Database = {
     createClan(data) { return insert('clans', { name: data.name, leaderId: data.leaderId }, 'clan:create'); },
     updateClanCrest(id, crestId) { return update('clans', { crestId }, 'id = ?', [id], 'clan:crest'); },
     updateClanLevel(id, level) { return update('clans', { level }, 'id = ?', [id], 'clan:level'); },
-    updateCharacterClan(id, clanId, clanPrivileges, clanJoinExpiryTime, clanCreateExpiryTime) {
+    updateCharacterClan(id, clanId, clanPrivileges, clanJoinExpiryTime, clanCreateExpiryTime, invitation = null) {
         return withCharacterFlush(id, () => inTransaction(() => {
-            const previousClanId = Number(one('SELECT clanId FROM characters WHERE id = ?', [id])?.clanId || 0);
+            const previous = one('SELECT clanId, clanJoinExpiryTime FROM characters WHERE id = ?', [id]);
+            const previousClanId = Number(previous?.clanId || 0);
+            // A manual invite, another autopilot or a clan change can have written
+            // first while this invite waited for the character write queue.
+            if (invitation) {
+                const clan = one(`SELECT clans.leaderId, clans.level, clans.charPenaltyExpiryTime, inviter.clanPrivileges
+                    FROM clans JOIN characters inviter ON inviter.clanId = clans.id AND inviter.id = ?
+                    WHERE clans.id = ?`, [invitation.inviterId, clanId]);
+                if (!clan) return { ok: false, code: 'no_clan' };
+                if (!(clan.clanPrivileges & ClanRules.CP_CL_JOIN_CLAN) ||
+                    invitation.requireLeader && Number(clan.leaderId) !== Number(invitation.inviterId)) {
+                    return { ok: false, code: 'no_privilege' };
+                }
+                const timestamp = now();
+                if (Number(clan.charPenaltyExpiryTime) > timestamp) return { ok: false, code: 'clan_invite_cooldown' };
+                if (!previous) return { ok: false, code: 'invalid_target' };
+                if (previousClanId) return { ok: false, code: 'target_has_clan' };
+                if (Number(previous.clanJoinExpiryTime) > timestamp) return { ok: false, code: 'target_join_cooldown' };
+                const members = one('SELECT COUNT(*) AS count FROM characters WHERE clanId = ?', [clanId]);
+                if (members.count >= ClanRules.memberLimit(clan.level)) return { ok: false, code: 'clan_full' };
+            }
             const result = write(`UPDATE characters SET clanId = ?, clanPrivileges = ?, clanJoinExpiryTime = ?, clanCreateExpiryTime = ? WHERE id = ?`,
                 [clanId, clanPrivileges, clanJoinExpiryTime, clanCreateExpiryTime, id]);
             return { ...result, previousClanId, nextClanId: Number(clanId), membershipRepair: ClanMembership.repairUnsafe([id]) };
