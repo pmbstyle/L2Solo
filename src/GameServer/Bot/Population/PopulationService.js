@@ -1,5 +1,6 @@
 const FailureLog = require('../../../FailureLog');
 const PartyMarketBreak = require('./PartyMarketBreak');
+const HotPartyGuests = require('./HotPartyGuests');
 const Situations = require('../Situations');
 const ColdClock = require('./ColdClock');
 const { WorkerCommandAdmissionRefusal, checkWorkerCommandAdmission } = require('./WorkerCommandAdmission');
@@ -1924,16 +1925,12 @@ const PopulationService = {
                 // continue hunting and washing karma in the cold simulation.
                 if (session.pkProfile || session.plan === 'pk_hunting') return false;
                 if (session.botSiegeParty || session.clanAllianceQuest || session.partyCompanion === true || session.followPlayerSession) return false;
-                if (session.hotBackgroundPartyId && require('./GrandBossRaidLifecycle')
-                    .keepHot(BackgroundPartyState.find(session.hotBackgroundPartyId))) return false;
+                const party = session.hotBackgroundPartyId && BackgroundPartyState.find(session.hotBackgroundPartyId);
+                if (party && (HotPartyGuests.members(party).length || require('./GrandBossRaidLifecycle').keepHot(party))) return false;
                 let distance = Infinity;
                 for (const playerSession of players) distance = Math.min(distance, distance2d(session.actor, playerSession.actor));
                 nearest.set(session, distance);
-                const failedRaidReady = session.hotBackgroundPartyId
-                    && HotPartyLifecycle.raidFailureReady(
-                        BackgroundPartyState.find(session.hotBackgroundPartyId),
-                        now
-                    );
+                const failedRaidReady = party && HotPartyLifecycle.raidFailureReady(party, now);
                 if (failedRaidReady) return true;
                 const lastHotAt = session.populationHotAt || 0;
                 if (lastHotAt && now - lastHotAt < Config.cooldownGraceMs && !session.pvpEncounter) return false;

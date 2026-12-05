@@ -8,6 +8,7 @@ const Status = require('../Actor/CharacterStatus');
 const Inventory = require('../Inventory/InventoryMutationQueue');
 const Templates = require('../Item/ItemTemplateIndex');
 const Hunt = require('./Hunt');
+const Party = require('./Party');
 
 const runs = new Map();
 const entering = new Map();
@@ -68,7 +69,7 @@ function parseGoal(input) {
         fail('Choose a valid farming goal and loot policy.');
     const goal = { kind, warehouse, ...(lootPolicy === undefined ? {} : { lootPolicy }) };
     if (kind === 'progression') {
-        const permissions = { joinClan: false, changeEquipment: true, marketTrade: true };
+        const permissions = { joinClan: false, joinParty: false, changeEquipment: true, marketTrade: true };
         const supplied = input.permissions === undefined ? {} : input.permissions;
         if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)) fail('Invalid autopilot permissions.');
         for (const [name, value] of Object.entries(supplied)) {
@@ -82,7 +83,7 @@ function parseGoal(input) {
     goal.amount = amount;
     if (kind === 'level') return goal;
     const item = Number.isSafeInteger(itemId) && Templates.find(invoke('GameServer/DataCache').items, itemId);
-    if (!item || item.template?.kind === 'Other.Quest') fail('Choose a monster drop from the item catalogue.');
+    if (!item || item.template?.kind === 'Other.Quest') fail('Choose a monster drop or spoil from the item catalogue.');
     return { ...goal, itemId, itemName: item.template.name };
 }
 
@@ -98,15 +99,20 @@ function stopFromWorld(run, reason) {
 
 async function activate(run) {
     if (key(await characterAccount(run.id)) !== key(run.account)) fail('Character not found.', 404);
-    if (run.goal.kind === 'item') {
-        run.sources = Hunt.sources(run.goal.itemId);
-        if (!run.sources.size) fail('This item has no regular monster drop.');
-    }
     if (run.reason) return;
     await Inventory.flushCharacter(run.id);
     await Writes.flushCharacter(run.id);
     const character = (await Shared.fetchCharacters(run.account)).find(row => row.id === run.id);
     if (!character) fail('Character not found.', 404);
+    if (run.goal.kind === 'item') {
+        const skills = await Database.fetchSkills(run.id);
+        const canSpoil = [254, 42].every(id => skills.some(skill => Number(skill.selfId) === id));
+        run.sources = Hunt.sources(run.goal.itemId, canSpoil);
+        if (!run.sources.size) {
+            if (!canSpoil && Hunt.sources(run.goal.itemId, true).size) fail('This item requires a character with Spoil and Sweeper.');
+            fail('This item has no regular monster drop or spoil.');
+        }
+    }
     if (run.goal.kind === 'level' && character.level >= run.goal.amount) fail('This character has already reached that level.');
     const info = await Shared.fetchClassInformation(character.classId);
     if (run.reason) return;
@@ -118,6 +124,7 @@ async function activate(run) {
     session.onFarmPickupRefused = item => {
         if (run.goal.warehouse || run.cargo || run.goal.itemId === item.fetchSelfId()) run.refusedLoot ||= item;
     };
+    session.onFarmSweepRefused = (npc, item) => { run.refusedSweep ||= { npc, item }; };
     session.onFarmLoot = async (selfId, awards) => {
         try { await Hunt.collect(run, selfId, awards); }
         catch (error) {
@@ -179,6 +186,7 @@ function close(run, reason) {
     run.controller.abort();
     if (run.session) {
         run.session.characterLeaving = true;
+        Party.leave(run);
         run.session.currentTargetId = undefined;
         run.session.activeNpcShop = null;
         run.session.activeNpcTalk = null;

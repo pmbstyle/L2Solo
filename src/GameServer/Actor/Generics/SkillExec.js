@@ -110,7 +110,7 @@ function skillExec(session, actor, data) {
                 actor.attack.remoteHit(session, npc, skill);
             }
         }, { allowDeadTarget: SpoilSweep.isSweepSkill(data.selfId)
-            && String(session?.accountId || '').startsWith('bot_') });
+            && (session.playerAutopilot || String(session?.accountId || '').startsWith('bot_')) });
     }).catch(() => {
         World.fetchUser(data.id).then((user) => {
             scheduleCast(user, () => {

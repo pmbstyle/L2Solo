@@ -8,6 +8,7 @@ const World = invoke('GameServer/World/World');
 const RaidEntityIndex = invoke('GameServer/World/RaidEntityIndex');
 const Database = invoke('Database');
 const ColdClock = require('./ColdClock');
+const Guests = require('./HotPartyGuests');
 const pending = new Set();
 const raidFailures = new Set();
 const RAID_FAILURE_RETREAT_MS = 15000;
@@ -560,6 +561,7 @@ async function cooldown(partyId, reason = 'policy', options = {}) {
         sessions = party.memberIds.map(memberId => Manager.sessions.find(s => id(s) === memberId));
         const Cooldown = invoke('GameServer/Bot/Population/Cooldown');
         const eligible = () => {
+            if (!options.ignoreVisibility && Guests.members(Parties.find(partyId)).length) return false;
             const players = invoke('GameServer/Bot/Population/PopulationService').realPlayerSessions();
             return !sessions.some(s => !s || s.populationStaging || !Cooldown.canCooldown(s, options).ok
             || s.actor.state.fetchHits?.() || s.actor.state.fetchCasts?.()

@@ -160,7 +160,7 @@ function targetIsDead(target) {
 }
 
 function trySpoil(session, bot, npc, Generics) {
-    if (!session || !bot || !npc || !BotRoles.isSpoiler(bot) || targetIsDead(npc)) return false;
+    if (!session || !bot || !npc || (!session.playerAutopilot && !BotRoles.isSpoiler(bot)) || targetIsDead(npc)) return false;
     if (npc.fetchAttackable?.() !== true) return false;
 
     const targetId = targetIdOf(npc);
@@ -193,7 +193,7 @@ function trySpoil(session, bot, npc, Generics) {
 }
 
 function trySweep(session, bot, npc, Generics) {
-    if (!session || !bot || !npc || !BotRoles.isSpoiler(bot) || !targetIsDead(npc)) return false;
+    if (!session || !bot || !npc || (!session.playerAutopilot && !BotRoles.isSpoiler(bot)) || !targetIsDead(npc)) return false;
     if (npc.fetchAttackable?.() !== true) return false;
 
     if (!SpoilSweep.isUnswept(npc)) return false;

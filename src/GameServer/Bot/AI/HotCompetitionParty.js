@@ -1,5 +1,7 @@
 const refreshPartyMemberships = require('../../World/PartyMembershipPublication');
 const { randomUUID } = require('crypto');
+const Config = require('../Population/PopulationConfig');
+const Guests = require('../Population/HotPartyGuests');
 
 // Publish one persistent autonomous roster, never player-companion ownership.
 async function form(sides, context, valid) {
@@ -7,11 +9,14 @@ async function form(sides, context, valid) {
     const Parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
     const Lifecycle = invoke('GameServer/Bot/Population/HotPartyLifecycle');
     const sessions = sides.flatMap(s => s.sessions), grouped = sides.filter(s => s.party);
-    if (grouped.length > 1 || sessions.length < 2 || sessions.length > 5 || sessions.some(s => s.hotCompetitionCommit)) return { ok: false, reason: 'party_unavailable' };
+    const existing = grouped[0]?.party;
+    const hasRoom = () => sessions.length + Guests.members(existing).length <= Math.min(5, Config.partyMaxSize);
+    if (grouped.length > 1 || sessions.length < 2 || !hasRoom() || sessions.some(s => s.hotCompetitionCommit)) {
+        return { ok: false, reason: 'party_unavailable' };
+    }
     if (require('../../Actor/PartyRewardMath').validMemberIndexes(sessions.map(s => s.actor.fetchLevel())).length !== sessions.length) {
         return { ok: false, reason: 'party_experience_mismatch' };
     }
-    const existing = grouped[0]?.party;
     if (existing?.stats?.objective?.clanGoalKey || existing?.stats?.objective?.clanOperation) return { ok: false, reason: 'clan_objective' };
     const Material = require('../Population/CraftMaterialParty');
     if (Material.isObjective(existing?.stats?.objective)) return { ok: false, reason: 'material_party_requires_review' };
@@ -25,7 +30,7 @@ async function form(sides, context, valid) {
         const ids = sessions.map(s => Number(s.actor.fetchId()));
         await Life.settleWrites(ids);
         const states = ids.map(id => Life.cachedState(id));
-        const canCommit = () => valid() && sessions.every(s => s.hotCompetitionCommit === token)
+        const canCommit = () => valid() && hasRoom() && sessions.every(s => s.hotCompetitionCommit === token)
             && Date.now() - context.at <= 10000;
         if (!canCommit() || states.some(s => s?.phase !== 'hot')) return { ok: false, reason: 'hot_party_context_changed' };
         if (states.some(s => Material.requestOf(s))) return { ok: false, reason: 'material_party_requires_review' };
