@@ -23,9 +23,14 @@ function distance(a, b) {
     return Math.hypot(a.locX - b.locX, a.locY - b.locY, a.locZ - b.locZ);
 }
 
+function loadSignature(lines) {
+    return lines.map(({ id, amount }) => `${id}:${amount}`).sort().join(',');
+}
+
 function begin(run, marks, required) {
     const { session } = run, actor = session.actor;
     if (session.activeTrade) return false;
+    const previous = run.lastUnload;
     // Capacity failures get an immediate trip even during the ordinary loot review cooldown.
     if (!required) {
         if (run.goal.lootPolicy === 'bot') {
@@ -35,7 +40,6 @@ function begin(run, marks, required) {
             if (!marks.weight && run.wish?.activity !== 'selling') return false;
             run.nextLootReview = now + 30000;
         } else {
-            const previous = run.lastUnload;
             if (marks.weight <= (previous?.weight || 0)) {
                 if (previous) run.lastUnload = marks;
                 return false;
@@ -43,14 +47,20 @@ function begin(run, marks, required) {
         }
     }
     const loads = Cargo.townLoads(run);
-    const stops = Object.keys(roles).filter(role => loads[role].length);
-    if (!stops.length) return false;
     const origin = loc(actor);
     const town = Towns.getClosestTown(origin.locX, origin.locY, origin.locZ).name;
+    const failures = run.unloadFailures?.get(town);
+    const failedLoads = { ...failures?.failedLoads };
+    const unreachableNpcs = new Set(failures?.unreachableNpcs);
+    const trip = { town, required, failedLoads, unreachableNpcs, plan: session.plan };
+    // Route failures are tied to the NPC. A fresh load can retry a failed transfer.
+    const stops = Object.keys(roles).filter(role => loads[role].length &&
+        (required || (failedLoads[role] !== loadSignature(loads[role]) && service(trip, role, origin))));
+    if (!stops.length) return false;
     const queue = new Set((session.partyGroundPickupQueue || []).map(pickup => pickup.id));
     const pending = queue.size ? [...GroundItems.ownedBy(World.items, run.id)].filter(item => queue.has(item.fetchId())) : [];
     const queuedDrop = pending.find(item => item.fetchSelfId() === run.goal.itemId) || pending[0];
-    run.trip = { town, stops, plan: session.plan, queuedDrop };
+    run.trip = { ...trip, stops, queuedDrop };
     if (session.spotRelocation) require('../Bot/AI/BotSpotTravel').cancel(session, actor, 'autopilot_unload');
     run.marketVisit = null;
     session.plan = 'shopping';
@@ -67,7 +77,8 @@ function service(trip, role, from) {
         if (role === 'warehouse' && row.npcSelfId === 8225) continue;
         const npc = Npcs.nearestOfTemplate(World, row.npcSelfId, row.locX, row.locY);
         if (!npc || Math.hypot(npc.fetchLocX() - row.locX, npc.fetchLocY() - row.locY) > 300) continue;
-        if (role === 'warehouse' && trip.skippedWarehouses?.has(npc.fetchId())) continue;
+        if (trip.skippedNpcs?.has(npc.fetchId())) continue;
+        if (!trip.required && trip.unreachableNpcs.has(npc.fetchId()) && distance(from, loc(npc)) > RADIUS) continue;
         if (!npc.isDead() && !npc.siegeType && !npc.questSpawn?.ownerId && !npc.questSpawn?.questId) return npc;
     }
     return null;
@@ -121,11 +132,17 @@ function endWalk(run) {
     delete run.trip.walk;
 }
 
-function nextStop(run) {
+function nextStop(run, problem) {
     const { trip } = run;
     endWalk(run);
-    trip.stops.shift();
+    const role = trip.stops.shift();
+    if (problem) {
+        trip.problem = problem;
+        trip.failedLoads[role] = loadSignature(Cargo.townLoads(run)[role]);
+    } else delete trip.failedLoads[role];
     delete trip.npc;
+    delete trip.skippedNpcs;
+    delete trip.unreachable;
 }
 
 async function tick(run) {
@@ -163,12 +180,17 @@ async function tick(run) {
         }
         if (run.goal.lootPolicy === 'bot') run.nextLootReview = Date.now() + 30000;
         run.lastUnload = bagMarks(actor);
+        const { town, failedLoads, unreachableNpcs } = trip;
+        if (unreachableNpcs?.size || Object.keys(failedLoads || {}).length) {
+            (run.unloadFailures ||= new Map()).set(town, { failedLoads, unreachableNpcs });
+        } else run.unloadFailures?.delete(town);
         run.unloadResult = { problem: trip.problem };
         return;
     }
     const npc = trip.npc ||= service(trip, role, loc(actor));
     if (!npc) {
-        trip.problem = role === 'warehouse' ? trip.warehouseFailure || 'Warehouse unavailable.' : 'Merchant unavailable.';
+        const serviceName = role === 'warehouse' ? 'Warehouse' : 'Merchant';
+        trip.problem = serviceName + (trip.unreachable ? ' unreachable.' : ' unavailable.');
         nextStop(run);
         return;
     }
@@ -177,22 +199,21 @@ async function tick(run) {
     const result = available ? approach(run, npc, RADIUS, role) : 'unavailable';
     if (result === 'travelling') return;
     if (result !== 'arrived') {
-        if (role === 'warehouse') {
-            (trip.skippedWarehouses ||= new Set()).add(npc.fetchId());
-            if (result === 'unreachable') trip.warehouseFailure = 'Warehouse unreachable.';
-            endWalk(run);
-            delete trip.npc;
-            return;
+        (trip.skippedNpcs ||= new Set()).add(npc.fetchId());
+        if (result === 'unreachable') {
+            trip.unreachable = true;
+            trip.unreachableNpcs.add(npc.fetchId());
         }
-        trip.problem = result === 'unreachable' ? 'Merchant unreachable.' : 'Merchant unavailable.';
-    } else {
-        const problem = await Inventory.run(actor.backpack, () => Cargo.unload(run, role, () => {
-            if (run.reason || actor.isDead() || npc.isDead() || Npcs.find(World, npc.fetchId()) !== npc
-                || distance(loc(actor), loc(npc)) > RADIUS) throw Error('Town visit interrupted');
-        }));
-        if (problem) trip.problem = problem;
+        endWalk(run);
+        delete trip.npc;
+        return;
     }
-    nextStop(run);
+    trip.unreachableNpcs.delete(npc.fetchId());
+    const problem = await Inventory.run(actor.backpack, () => Cargo.unload(run, role, () => {
+        if (run.reason || actor.isDead() || npc.isDead() || Npcs.find(World, npc.fetchId()) !== npc
+            || distance(loc(actor), loc(npc)) > RADIUS) throw Error('Town visit interrupted');
+    }));
+    nextStop(run, problem);
 }
 
 module.exports = { begin, tick };

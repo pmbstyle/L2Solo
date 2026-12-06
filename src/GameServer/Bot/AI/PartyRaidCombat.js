@@ -152,10 +152,11 @@ function raidHealingRange(bot) {
     return Math.min(RAID_HEALER_HOLD_RANGE, SkillCapabilities.healSkill(bot)?.fetchDistance() || RAID_HEALER_HOLD_RANGE);
 }
 
-function rechargeParty(session, bot, Generics, { owner, members, anchor, partyId = null, underAttack, combat = true }, now) {
+function rechargeParty(session, bot, Generics, { owner, members, anchor, anchorHealBelow = PartyHeal.HEAL_BELOW,
+    partyId = null, underAttack, combat = true }, now) {
     const skill = SkillCapabilities.manaRechargeSkill(bot);
     if (!skill || skill.fetchTargetKind() !== 'friendly' || !Intent.usable(bot, skill, 0.6)) return false;
-    const anchorReady = () => Intent.alive(anchor) && ratio(anchor.fetchHp(), anchor.fetchMaxHp()) >= PartyHeal.HEAL_BELOW;
+    const anchorReady = () => Intent.alive(anchor) && ratio(anchor.fetchHp(), anchor.fetchMaxHp()) >= anchorHealBelow;
     if (combat && anchor && !anchorReady()) return false;
 
     const skillId = skill.fetchSelfId();
@@ -286,6 +287,8 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
         }
         if (rechargeParty(session, bot, Generics, {
             owner: supportOwner, members: supportMembers, partyId, anchor: anchor?.actor,
+            anchorHealBelow: anchor === raidTank && SkillCapabilities.healSkills(bot).length
+                ? PartyHeal.RAID_TANK_HEAL_BELOW : PartyHeal.HEAL_BELOW,
             underAttack: attackers.length > 0
         }, now)) return true;
     }
@@ -345,21 +348,25 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
         if (session.currentTargetId || bot.fetchDestId?.()) bot.unselect?.();
         session.currentTargetId = undefined;
         Tactics.followSummon(session, bot);
+        const anchorHealBelow = supportAnchor === raidTank ? PartyHeal.RAID_TANK_HEAL_BELOW : PartyHeal.HEAL_BELOW;
         const woundedAnchor = supportAnchor && supportMembers.includes(supportAnchor)
-            && ratio(supportAnchor.actor.fetchHp(), supportAnchor.actor.fetchMaxHp()) < PartyHeal.HEAL_BELOW;
+            && ratio(supportAnchor.actor.fetchHp(), supportAnchor.actor.fetchMaxHp()) < anchorHealBelow;
         const holdRange = woundedAnchor ? raidHealingRange(bot) : RAID_HEALER_HOLD_RANGE;
-        if (supportAnchor && Threats.distance(bot, supportAnchor.actor) > holdRange && Restrictions.canMove(bot)) {
+        const needsHealRoute = woundedAnchor && SkillCapabilities.healSkills(bot)
+            .some(skill => skill.fetchTargetKind() === 'friendly' && Tactics.usable(bot, skill))
+            && Automation.needsGeodataApproach(session, bot, supportAnchor.actor);
+        if (supportAnchor && (Threats.distance(bot, supportAnchor.actor) > holdRange || needsHealRoute) && Restrictions.canMove(bot)) {
             posture(session, bot, false);
             if (!bot.state.fetchTowards?.()) {
                 Tactics.stop(session, bot);
-                bot.moveTo({ from: point(bot), to: point(supportAnchor.actor) });
+                bot.moveTo({ from: point(bot), to: point(supportAnchor.actor), targetActor: supportAnchor.actor });
             }
             session.lastDecision = { action: 'raid_heal_approach', targetId: supportAnchor.actor.fetchId(), partyId, at: now };
             return true;
         }
         // Regenerate seated only in a safe support position. Hysteresis avoids
         // repeated stand/sit packets near full MP; preserve an active heal route.
-        if (!attackers.length && !Awareness.underDirectNpcAttack(session)
+        if (!woundedAnchor && !attackers.length && !Awareness.underDirectNpcAttack(session)
             && !bot.state.fetchTowards?.() && near.every(s => Threats.distance(bot, s.actor) <= 900)
             && ratio(bot.fetchMp(), bot.fetchMaxMp()) < (bot.state.fetchSeated() ? 0.98 : 0.9)) {
             if (!bot.state.fetchSeated()) {

@@ -8,10 +8,12 @@ const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
 const SkillRules = invoke('GameServer/Skills/C4SkillRules');
 const Intent = invoke('GameServer/Bot/AI/BotSkillIntent');
 const PartyHeal = invoke('GameServer/Bot/AI/PartyHealPolicy');
+const RaidHealQueue = invoke('GameServer/Bot/AI/RaidHealQueue');
 
 const ratio = actor => Number(actor.fetchHp?.() || 0) / Math.max(1, Number(actor.fetchMaxHp?.() || 1));
 
 function stop(session, actor) {
+    RaidHealQueue.cancelRequest(session);
     actor.attack?.abortCast?.(session, actor);
     actor.attack?.clearTimers?.();
     actor.attack?.resetQueuedEvent?.();
@@ -45,7 +47,7 @@ function usable(actor, skill) {
     return true;
 }
 
-function cast(session, actor, target, skill, Generics, reason, hostile = false) {
+function cast(session, actor, target, skill, Generics, reason, hostile = false, raidHeal = null) {
     if (!usable(actor, skill) || invoke('GameServer/Bot/AI/BotActionFeedback').blocked(actor,target,skill)) return false;
     // Cancel the old auto-attack before a control or heal; otherwise the next
     // queued swing can break Sleep or replace a friendly target mid-cast.
@@ -55,7 +57,9 @@ function cast(session, actor, target, skill, Generics, reason, hostile = false) 
     }
     session.lastCombatDecision = { action: hostile ? 'pvp_control' : 'pvp_support', reason,
         skillId: skill.fetchSelfId(), targetId: target.fetchId(), at: Date.now() };
-    Generics.skillExec(session, actor, { id: target.fetchId(), selfId: skill.fetchSelfId(), ctrl: hostile });
+    const data = { id: target.fetchId(), selfId: skill.fetchSelfId(), ctrl: hostile };
+    if (raidHeal) data.raidHealRequestId = RaidHealQueue.reserveRequest(session, target, { ...raidHeal, skill }, raidHeal.now);
+    Generics.skillExec(session, actor, data);
     return true;
 }
 
@@ -70,45 +74,75 @@ function alliedForHeal(provider, target) {
 
 function support(session, bot, context, Generics, now) {
     if (bot.state?.fetchCasts?.()) return false;
-    const wounded = context.members.map(member => member.actor)
+    if (context.raid && RaidHealQueue.pending(session, now)) return true;
+    const wounded = context.raid ? RaidHealQueue.targets(context.members, context.raidTank) : context.members.map(member => member.actor)
         .filter(actor => Intent.alive(actor) && ratio(actor) < PartyHeal.HEAL_BELOW)
         .sort((a, b) => ratio(a) - ratio(b));
+    const available = wounded.length ? Capabilities.healSkills(bot).filter(skill => usable(bot, skill)) : [];
+    const nativeParty = !!session.hotBackgroundPartyId || session.partyCompanion === true
+        || context.members.some(member => member.followPlayerSession === session);
+    const castMembers = context.castMembers || context.members;
     for (const target of wounded) {
-        const nativeParty = !!session.hotBackgroundPartyId || session.partyCompanion === true
-            || context.members.some(member => member.followPlayerSession === session);
+        if (!available.length) break;
+        const maxHp = target.fetchMaxHp();
+        const missingHp = maxHp - target.fetchHp();
+        const rescue = context.raid && target === context.raidTank && ratio(target) <= PartyHeal.RAID_TANK_RESCUE_AT;
+        const emergency = rescue || PartyHeal.emergency(missingHp, maxHp);
+        let canReachFriendly;
         const recipientsFor = skill => {
             const kind = skill.fetchTargetKind();
-            if (kind === 'friendly') return Intent.inRange(bot, target, skill) ? [target] : [];
+            if (kind === 'friendly') {
+                if (!Intent.inRange(bot, target, skill)) return [];
+                canReachFriendly ??= !context.raid || !invoke('GameServer/Automation').needsGeodataApproach(session, bot, target);
+                return canReachFriendly ? [target] : [];
+            }
             if (kind === 'party' && !nativeParty) return [];
             const radius = Number(skill.fetchSemantic?.()?.radius || skill.fetchDistance?.() || 900);
             return wounded.filter(actor => Threats.distance(bot, actor) <= radius
                 && (kind !== 'ally' || alliedForHeal(bot, actor)));
         };
-        const emergency = PartyHeal.emergency(target.fetchMaxHp() - target.fetchHp(), target.fetchMaxHp());
-        const skills = Capabilities.healSkills(bot).filter(skill => usable(bot, skill))
-            .filter(skill => recipientsFor(skill).includes(target))
-            .filter(skill => !skill.fetchSemantic?.()?.hot || !Intent.equivalentActive(target, skill, { emergency }));
-        const chosen = [...skills].sort((a, b) => {
-            const preferred = skill => {
+        const incoming = context.raid ? RaidHealQueue.incoming(castMembers, target, now) : [];
+        const chosen = available
+            .filter(skill => !skill.fetchSemantic?.()?.hot || (rescue && RaidHealQueue.direct(skill))
+                || !Intent.equivalentActive(target, skill, { emergency }))
+            .map(skill => ({
+                skill, recipients: recipientsFor(skill),
+                castMs: context.raid ? RaidHealQueue.castMs(bot, skill) : Number(skill.fetchHitTime?.() || 0)
+            }))
+            .filter(({ skill, recipients, castMs }) => recipients.includes(target)
+                && (!context.raid || RaidHealQueue.mayQueue(incoming, rescue, skill, now + castMs)
+                    && !invoke('GameServer/Bot/AI/BotActionFeedback').blocked(bot, target, skill)))
+            .map(action => {
+                const { skill, recipients, castMs } = action;
                 const semantic = skill.fetchSemantic?.() || {};
                 const power = semantic.skillType === SkillRules.HEAL_PERCENT
-                    ? target.fetchMaxHp() * Number(skill.fetchPower?.() || 0) / 100
+                    ? maxHp * Number(skill.fetchPower?.() || 0) / 100
                     : Number(semantic.hot?.heal ?? semantic.healPower ?? skill.fetchPower?.() ?? 0);
-                return invoke('GameServer/Bot/AI/PartyHealPolicy').score({
-                    missingHp: target.fetchMaxHp() - target.fetchHp(), maxHp: target.fetchMaxHp(),
-                    power, cost: Number(skill.fetchConsumedMp?.() || 0), castMs: Number(skill.fetchHitTime?.() || 0),
-                    periodic: !!semantic.hot, ticks: semantic.hot?.count,
-                    recipients: recipientsFor(skill).length
-                });
-            };
-            return preferred(b) - preferred(a);
-        })[0];
+                const score = PartyHeal.score({ missingHp, maxHp, power, castMs,
+                    cost: Number(skill.fetchConsumedMp?.() || 0), periodic: !!semantic.hot,
+                    ticks: semantic.hot?.count, recipients: recipients.length });
+                return { ...action, score };
+            })
+            .sort((a, b) => (rescue ? Number(RaidHealQueue.direct(b.skill)) - Number(RaidHealQueue.direct(a.skill))
+                || a.castMs - b.castMs : 0) || b.score - a.score)[0];
+        if (context.raid) {
+            if (!chosen) continue;
+            // Reevaluate after the native stand-up animation. A seated healer
+            // cannot promise an impact while a standing healer is ready to cast.
+            if (bot.state?.fetchSeated?.() || bot.state?.fetchAnimated?.()) {
+                posture(session, bot, false);
+                return true;
+            }
+            if (cast(session, bot, target, chosen.skill, Generics, rescue ? 'raid_tank_rescue' : 'wounded_party_member',
+                false, { ...chosen, members: castMembers, raidTank: context.raidTank, now })) return true;
+            continue;
+        }
         const claims = context.owner.pvpHealClaims || (context.owner.pvpHealClaims = new Map());
         for (const [key, expiry] of claims) if (expiry <= now) claims.delete(key);
-        if (chosen && !claims.has(target.fetchId()) && cast(session, bot, target, chosen, Generics, 'wounded_party_member')) {
+        if (chosen && !claims.has(target.fetchId()) && cast(session, bot, target, chosen.skill, Generics, 'wounded_party_member')) {
             // HoT upkeep must not reserve the target away from emergency heals.
-            const duration = chosen.fetchSemantic?.()?.hot ? 250 : Math.max(1500, Number(chosen.fetchHitTime?.() || 0));
-            for (const recipient of recipientsFor(chosen)) claims.set(recipient.fetchId(), now + duration);
+            const duration = chosen.skill.fetchSemantic?.()?.hot ? 250 : Math.max(1500, chosen.castMs);
+            for (const recipient of chosen.recipients) claims.set(recipient.fetchId(), now + duration);
             return true;
         }
     }

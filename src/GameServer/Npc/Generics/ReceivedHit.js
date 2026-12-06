@@ -26,7 +26,11 @@ function receivedHit(session, actor, npc, hit, options = {}) {
     const levels = [attackerLevel, actingPlayerLevel]
         .filter((level) => Number.isFinite(level) && level > 0);
     const dropState = npc.model ?? npc;
-    if (npc.fetchIsRaidBoss?.() === true) {
+    const raidBoss = npc.fetchIsRaidBoss?.() === true;
+    if (hit > 0 && (raidBoss || npc.minionBossObjectId || npc.minionBossTemplateId)) {
+        invoke('GameServer/Bot/AI/BotRaidSafety').recordPlayerRaidHit(questSession, npc);
+    }
+    if (raidBoss) {
         BotRaidMemory.recordHotHit(npc, actor, session, hit);
         if (!(dropState.raidAttackers instanceof Set)) dropState.raidAttackers = new Set();
         const actorId = Number(actor?.fetchId?.() || 0);
