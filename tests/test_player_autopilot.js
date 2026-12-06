@@ -411,6 +411,99 @@ async function checkFullInventory() {
     }
 }
 
+async function checkOverweightUnloading({ begin, api }) {
+    const id = 20, account = 'OverweightFarmer';
+    const guide = invoke('GameServer/Bot/AI/BotBuffs').GUIDES.find(row => row.name === 'Elven Village');
+    const Catalog = require('../src/GameServer/Bot/Economy/TownServiceCatalog');
+    const [first] = Catalog.candidates(Catalog.ROLES.GENERIC_MERCHANT, guide.name, { from: guide });
+    const place = { locX: first.locX + 200, locY: first.locY, locZ: first.locZ };
+    const [blocked, reachable] = Catalog.candidates(Catalog.ROLES.GENERIC_MERCHANT, guide.name, { from: place });
+    const merchant = World.spawnQuestNpc({ ...blocked, selfId: blocked.npcSelfId });
+    const [otherTown] = Catalog.rowsForTown('Oren', Catalog.ROLES.GENERIC_MERCHANT);
+    const Navigation = require('../src/GameServer/Bot/AI/CompanionNavigationRecovery');
+    const Hunt = require('../src/GameServer/PlayerAutopilot/Hunt');
+    const move = Navigation.move, tick = Hunt.tick;
+    const targets = [];
+    let reviews = 0, alternative, otherMerchant;
+    Navigation.move = (session, actor, target, kind, options) => {
+        if (kind !== 'autopilot_merchant' || actor.fetchId() !== id) return move(session, actor, target, kind, options);
+        targets.push(target.locX);
+        if (target.locX !== reachable.locX) return { status: 'exhausted' };
+        actor.setLocXYZ(target);
+        return { status: 'started' };
+    };
+    Hunt.tick = run => {
+        // Run several loot reviews after the failed trip without waiting 30 seconds each time.
+        if (run.id === id && run.lastUnload && !run.trip && !run.unloadResult) {
+            run.nextLootReview = 0;
+            reviews++;
+        }
+        return tick(run);
+    };
+    try {
+        await Database.createAccount(account, 'fixture');
+        await Database.execute([`INSERT INTO characters(id, username, name, classId, race, level, maxHp, hp, maxMp, mp,
+            sex, face, hair, hairColor, locX, locY, locZ) VALUES(?,?,?,0,0,31,100,100,50,50,0,0,0,0,?,?,?)`,
+            [id, account, account, place.locX, place.locY, place.locZ]]);
+        const goal = { kind: 'progression', lootPolicy: 'bot', permissions: { marketTrade: false, changeEquipment: false } };
+        assert.equal((await begin(goal, id)).status, 200);
+        const session = World.user.sessions.find(row => row.actor?.fetchId() === id);
+        const actor = session.actor;
+        const relocate = point => {
+            actor.automation.abortAll(actor);
+            actor.setLocXYZ(point);
+        };
+        const reviewLoot = () => {
+            const nextReview = reviews + 3;
+            return until(() => reviews >= nextReview, 'hunter did not review its cargo');
+        };
+        actor.setHp(actor.fetchMaxHp());
+        actor.setMp(actor.fetchMaxMp());
+        actor.setCp(actor.fetchMaxCp());
+        const award = async amount => {
+            World.spawnItem(session, 1661, amount, { ...place, partyLootLeaderId: id });
+            assert(World.pickupItem(session, actor, World.items.spawns.at(-1)));
+            await Inventory.flushCharacter(id);
+        };
+        const keys = () => actor.backpack.fetchItemFromSelfId(1661)?.fetchAmount() || 0;
+        await award(10);
+        const limit = actor.backpack.fetchTotalLoad() * 2;
+        actor.fetchMaxLoad = () => limit;
+        const bagMarks = require('../src/GameServer/Bot/Population/SurvivalFloor').bagMarks;
+        assert.deepEqual(bagMarks(actor), { weight: 1, full: 0 });
+        await until(() => reviews >= 3, 'overweight hunter did not return from the failed errand');
+        assert.deepEqual(targets, [blocked.locX], 'the same cargo must not send the hunter back to an unreachable merchant');
+        assert((await api('status')).data.characters.find(row => row.id === id).active);
+        assert.equal(keys(), 10);
+
+        await award(1);
+        await reviewLoot();
+        assert.deepEqual(targets, [blocked.locX], 'new loot cannot fix the failed route');
+        assert.equal(keys(), 11);
+
+        otherMerchant = World.spawnQuestNpc({ ...otherTown, selfId: otherTown.npcSelfId });
+        relocate({ ...otherTown, locX: otherTown.locX + 250 });
+        await until(() => targets.includes(otherTown.locX), 'a different town should offer a new route');
+        await reviewLoot();
+        relocate(place);
+        await reviewLoot();
+        assert.deepEqual(targets, [blocked.locX, otherTown.locX], 'returning to town should remember the failed route');
+
+        relocate(place);
+        alternative = World.spawnQuestNpc({ ...reachable, selfId: reachable.npcSelfId });
+        await until(() => keys() === 0, 'cargo did not reach the alternate merchant');
+        assert.deepEqual(targets, [blocked.locX, otherTown.locX, reachable.locX]);
+        assert((await Database.fetchItems(id)).some(item => item.selfId === 57 && item.amount > 0));
+    } finally {
+        Hunt.tick = tick;
+        Navigation.move = move;
+        await Pilot.stop(account, id);
+        World.despawnQuestNpc(merchant);
+        if (alternative) World.despawnQuestNpc(alternative);
+        if (otherMerchant) World.despawnQuestNpc(otherMerchant);
+    }
+}
+
 async function checkDwarfSpoil({ begin, api }) {
     const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
     const PendingSweep = invoke('GameServer/Bot/AI/PendingSweep');
@@ -1062,6 +1155,7 @@ async function main() {
         await checkDwarfSpoil({ begin, api });
         await checkAutopilotParty({ begin, api });
         await checkClanRecruitment({ begin, api });
+        await checkOverweightUnloading({ begin, api });
         // An authenticated login also wins a race with the very first character read.
         const opening = Pilot.start('Pilot', 1, { ...level, amount: nextLevel + 2 });
         await Promise.all([opening, Pilot.onAuthenticated('PiLoT')]);
