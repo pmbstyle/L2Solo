@@ -105,18 +105,19 @@ For example, a tank looking for a **Blue Wolf Breastplate** could buy one from a
 
 For more party and trade commands, see the [in-game command reference](#in-game-commands).
 
-## Castle sieges
+### 🏰 Castle sieges
 
 Gludio, Dion, Giran, Oren, Aden, Innadril and Goddard each have their own siege schedule. Leaders of clans level 4 and above can register at a castle messenger. Use `.siege [castle]` to direct your registered attacking parties. Eligible bot clans can also launch assaults on NPC-held castles.
 
 Open **Castle Sieges** in World Observer for owners, countdowns, registrations and castle finances. In the desktop launcher, use **Settings → Castle sieges** to configure participation and timing.
 
-## Offline character autopilot
+### 🤖 Offline character autopilot
 
 From the desktop launcher's **Home** screen, open **World Observer** and choose **Autopilot**. Select an offline character, then set a target level, choose a drop to collect or select **Free progression**. Choose how to handle new loot before starting. Stop the run in World Observer or sign in to the game to take control again.
 
 ## Latest updates
 
+- **2026-12-06** Bug fixes
 - **2026-12-04** Castle sieges, offline character autopilot, dual-sword forging and siege settings in the launcher.
 - **2026-11-22** Clan level 5, bot Soul Crystal progression, trade and economy updates, and improved bot dialogue.
 - **2026-11-20** Multi-party support. Ant Queen, Core, and Orfen. Epic jewelry. Bot economy improvements and bug fixes
