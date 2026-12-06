@@ -94,6 +94,8 @@ function mayQueue(casts, rescue, skill, landsAt) {
 
 function wakeOnDamage(victim, source, hpBefore) {
     if (!victim || !source?.fetchKind) return;
+    const RaidSafety = invoke('GameServer/Bot/AI/BotRaidSafety');
+    if (!RaidSafety.isProtectedRaidEntity(source)) return;
     const tank = victim.actor;
     const maxHp = Math.max(1, tank.fetchMaxHp());
     const before = hpBefore / maxHp;
@@ -102,8 +104,6 @@ function wakeOnDamage(victim, source, hpBefore) {
     const rescue = PartyHeal.RAID_TANK_RESCUE_AT;
     if (!(before >= early && after < early) && !(before > rescue && after <= rescue)) return;
 
-    const RaidSafety = invoke('GameServer/Bot/AI/BotRaidSafety');
-    if (!RaidSafety.isProtectedRaidEntity(source)) return;
     const owner = victim.followPlayerSession || victim;
     const raid = invoke('GameServer/Bot/AI/ClanCommandParty').commanderFor(owner).partyRaidEngagement;
     if (raid && raid.phase !== 'retreat' && Number(raid.mainTankId) === Number(tank.fetchId()) && RaidSafety.belongsToRaid(source, raid)) {

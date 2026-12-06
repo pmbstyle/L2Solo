@@ -422,7 +422,12 @@ async function checkOverweightUnloading({ begin, api }) {
     const [otherTown] = Catalog.rowsForTown('Oren', Catalog.ROLES.GENERIC_MERCHANT);
     const Navigation = require('../src/GameServer/Bot/AI/CompanionNavigationRecovery');
     const Hunt = require('../src/GameServer/PlayerAutopilot/Hunt');
-    const move = Navigation.move, tick = Hunt.tick;
+    const Progression = require('../src/GameServer/PlayerAutopilot/Progression');
+    const move = Navigation.move, tick = Hunt.tick, progress = Progression.tick;
+    // The route fixture controls where this character can walk between service checks.
+    Progression.tick = run => {
+        if (run.id !== id) return progress(run);
+    };
     const targets = [];
     let reviews = 0, alternative, otherMerchant;
     Navigation.move = (session, actor, target, kind, options) => {
@@ -496,6 +501,7 @@ async function checkOverweightUnloading({ begin, api }) {
         assert((await Database.fetchItems(id)).some(item => item.selfId === 57 && item.amount > 0));
     } finally {
         Hunt.tick = tick;
+        Progression.tick = progress;
         Navigation.move = move;
         await Pilot.stop(account, id);
         World.despawnQuestNpc(merchant);
