@@ -504,6 +504,71 @@ async function checkOverweightUnloading({ begin, api }) {
     }
 }
 
+async function checkDeathRecovery({ begin, api }) {
+    const id = 21, account = 'DeathRecovery';
+    const corpse = { locX: 10000, locY: 10000, locZ: -2000 };
+    const town = require('../src/GameServer/World/TownRespawn').getRespawnCoords(corpse.locX, corpse.locY, corpse.locZ);
+    const { loc } = require('../src/GameServer/PlayerAutopilot/Hunt');
+    const Generics = invoke(path.actor);
+    const state = async () => (await api('status')).data.characters.find(row => row.id === id);
+    const session = () => World.user.sessions.find(row => row.actor?.fetchId() === id);
+    const saved = async () => (await Database.execute(['SELECT hp, locX, locY, locZ FROM characters WHERE id = ?', [id]]))[0];
+    const level = { kind: 'level', amount: 5, lootPolicy: 'keep' };
+    const progression = { kind: 'progression', lootPolicy: 'keep', permissions: { marketTrade: false } };
+    const setSavedCorpse = () => Database.execute(['UPDATE characters SET hp = 0, locX = ?, locY = ?, locZ = ? WHERE id = ?',
+        [corpse.locX, corpse.locY, corpse.locZ, id]]);
+    const checkRevived = actor => {
+        assert.equal(actor.state.fetchDead(), false);
+        assert(actor.fetchHp() > 0);
+        assert.deepEqual(loc(actor), town);
+    };
+    let client;
+    try {
+        await Database.createAccount(account, 'fixture');
+        await Database.execute([`INSERT INTO characters(id, username, name, classId, race, maxHp, hp, maxMp, mp,
+            sex, face, hair, hairColor, locX, locY, locZ) VALUES(?,?,?,0,0,100,100,50,50,0,0,0,0,?,?,?)`,
+            [id, account, account, corpse.locX, corpse.locY, corpse.locZ]]);
+        assert.equal((await begin(level, id)).status, 200);
+        const dying = session();
+        dying.actor.setHp(0);
+        Generics.die(dying, dying.actor);
+        await until(async () => (await state()).activity === 'Character died', 'the level goal should stop on a hunting death');
+        assert.deepEqual({ ...(await saved()) }, { hp: 0, ...corpse });
+
+        // Cover both explicit restart after death and rows left at 0 HP by older servers.
+        for (const goal of [level, progression]) {
+            assert.equal((await begin(goal, id)).status, 200);
+            assert((await state()).active);
+            checkRevived(session().actor);
+            assert.equal(session().pendingActorTeleport, undefined);
+            await Pilot.stop(account, id);
+            const { hp, ...position } = await saved();
+            assert(hp > 0);
+            assert.deepEqual(position, town, 'an immediate handoff must keep the town restart');
+            await setSavedCorpse();
+        }
+
+        const sent = [];
+        client = new Session({ write() {}, destroyed: false });
+        client.setAccountId(account);
+        client.dataSendToMe = packet => sent.push(packet);
+        await invoke('GameServer/Network/Request/CharSelected')(client, Buffer.alloc(5));
+        await invoke('GameServer/Network/Request/EnterWorld')(client);
+        assert.equal(client.actor.fetchHp(), 0);
+        assert.equal(client.actor.state.fetchDead(), true);
+        const deathPacket = invoke('GameServer/Network/Response').die(id);
+        assert(sent.some(packet => Buffer.isBuffer(packet) && packet.equals(deathPacket)), 'the C4 client must receive the restart menu');
+        invoke('GameServer/Network/Request/RestartPoint')(client, Buffer.alloc(5));
+        await until(() => !client.pendingActorTeleport, 'client town restart did not arrive');
+        checkRevived(client.actor);
+        assert(client.actor.canReplenishVitals());
+    } finally {
+        if (client) client.error();
+        await Pilot.stop(account, id);
+        await invoke('GameServer/Persistence/CharacterWriteQueue').flushCharacter(id);
+    }
+}
+
 async function checkDwarfSpoil({ begin, api }) {
     const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
     const PendingSweep = invoke('GameServer/Bot/AI/PendingSweep');
@@ -1156,6 +1221,7 @@ async function main() {
         await checkAutopilotParty({ begin, api });
         await checkClanRecruitment({ begin, api });
         await checkOverweightUnloading({ begin, api });
+        await checkDeathRecovery({ begin, api });
         // An authenticated login also wins a race with the very first character read.
         const opening = Pilot.start('Pilot', 1, { ...level, amount: nextLevel + 2 });
         await Promise.all([opening, Pilot.onAuthenticated('PiLoT')]);

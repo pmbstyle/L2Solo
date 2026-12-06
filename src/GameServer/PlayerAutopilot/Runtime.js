@@ -139,14 +139,20 @@ async function activate(run) {
         }
     };
     session.setActor({ ...character, ...utils.crushOb(info) });
-    session.initialSpawnCoord = Hunt.loc(session.actor);
+    const actor = session.actor;
+    const startsDead = actor.fetchHp() <= 0;
+    session.initialSpawnCoord = Hunt.loc(actor);
     await invoke('GameServer/Henna/HennaService').restore(session);
     if (run.reason) return;
     World.insertUser(session);
     run.published = true;
-    await session.actor.enterWorld();
+    await actor.enterWorld();
     run.entered = true;
     if (run.reason) return;
+    if (startsDead && actor.state.fetchDead()) {
+        invoke('GameServer/Network/Request/RestartPoint').consume(session, { location: 0 });
+        session.initialSpawnCoord = Hunt.loc(actor);
+    }
     await save(run, 'Interrupted by server restart');
     if (run.reason) return;
     run.activity = 'Looking for a monster';

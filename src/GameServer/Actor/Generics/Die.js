@@ -25,6 +25,12 @@ function clearEffectsOnDeath(session, actor) {
     EffectTicker.refreshEffects(session, actor);
 }
 
+function deathPacket(actor, siege = require('../../Siege/Runtime').restartOptions(actor)) {
+    const castle = siege?.castle || require('../../Siege/Runtime').castleDestination(actor);
+    return ServerResponse.die(actor.fetchId(), false, !siege && !!require('../../ClanHall/Runtime').destination(actor),
+        !!castle, !!siege?.headquarters);
+}
+
 function die(session, actor, context = {}) {
     if (actor.isDead()) {
         return;
@@ -34,9 +40,7 @@ function die(session, actor, context = {}) {
     const killer = context.killer ?? context.source;
     const killerPlayable = !!killer && killer !== actor && !killer.fetchKind;
     const ArenaDuelService = invoke('GameServer/World/ArenaDuelService');
-    const siegeRuntime = require('../../Siege/Runtime');
-    const siege = siegeRuntime.restartOptions(actor);
-    const castleRestart = siege?.castle || siegeRuntime.castleDestination(actor);
+    const siege = require('../../Siege/Runtime').restartOptions(actor);
     // The death's consequences (killEffect: `death.<what>`) run before and after the death itself
     // (the actor's timers, charges and effects cleared, dead state, the die packet), which is not
     // guarded: a failed PK drop or EXP loss still leaves a dead body, not one alive at 0 HP.
@@ -72,8 +76,7 @@ function die(session, actor, context = {}) {
     // have been cancelled.
     actor.state.destructor();
     actor.state.setDead(true);
-    session.dataSendToMeAndOthers(ServerResponse.die(actor.fetchId(), false,
-        !siege && !!require('../../ClanHall/Runtime').destination(actor), !!castleRestart, !!siege?.headquarters), actor);
+    session.dataSendToMeAndOthers(deathPacket(actor, siege), actor);
     killEffect('death.alliance', () => invoke('GameServer/Clan/ClanAllianceService').onDeath(victimSession));
     // ReceivedHit is invoked with the attacker's session, while the actor
     // being killed owns the authoritative victim session. Arena death must
@@ -139,3 +142,4 @@ function die(session, actor, context = {}) {
 }
 
 module.exports = die;
+module.exports.packet = deathPacket;
