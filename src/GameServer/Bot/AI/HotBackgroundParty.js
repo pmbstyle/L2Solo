@@ -568,7 +568,10 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
     }
     owner.backgroundHuntTarget = target;
     if (!raidObjective) posture(session, bot, false);
-    if (Tactics.support(session, bot, { owner: groupOwner, members: nearGroup, threats: [], raid: raidObjective }, Generics, now)) return true;
+    const autonomousRaid = raidObjective && target && RaidSafety.canEngageBotClanRaid(session, target);
+    const raidTank = autonomousRaid ? RaidCombat.mainRaidTank(members, party) : null;
+    if (Tactics.support(session, bot, { owner: groupOwner, members: nearGroup, castMembers: group, threats: [],
+        raid: raidObjective, raidTank: nearGroup.includes(raidTank) ? raidTank.actor : null }, Generics, now)) return true;
     // A summoner keeps its pet alive between fights, as alone (PetHealRule).
     if (!target && !bot.state?.fetchCasts?.() && SummonerTactics.healPetBetweenFights(session, bot, Generics)) return true;
     if (raidObjective && session.hotRaidResurrectionRecovery) {
@@ -625,11 +628,10 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
         return true;
     }
     session.backgroundSearchDestination = null;
-    const autonomousRaid = RaidSafety.canEngageBotClanRaid(session, target);
     const raidPlan = autonomousRaid ? RaidSafety.botClanRaidCombatPlan(owner, target) : null;
     if (raidPlan) return RaidCombat.tick(session, bot, Generics, AI, {
         owner, supportOwner: groupOwner, members, near, supportMembers: nearGroup,
-        raidPlan, raidTank: RaidCombat.mainRaidTank(members, party),
+        raidPlan, raidTank,
         partyId: party.partyId, party,
         combatBuffs: (member, _owner, _near, generics, at) => combatRaidBuffs(member, groupOwner, group, generics, at)
     }, now);

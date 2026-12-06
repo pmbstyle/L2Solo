@@ -55,6 +55,8 @@ async function enterWorld(session, actor) {
     // Calculate accumulated statistics
     Generics.calculateStats(session, actor);
     CharacterStatus.restoreVitals(actor, vitals);
+    // The database stores HP, while a newly constructed actor starts alive.
+    if (Number.isFinite(vitals.hp) && actor.fetchHp() <= 0) actor.state.setDead(true);
     const coldCooldowns = session.coldLifeState?.stats?.coldCombat?.cooldowns;
     invoke('GameServer/Skills/SkillReuse').restore(actor, coldCooldowns
         ? Object.entries(coldCooldowns).map(([id, until]) => ({ id: Number(id), until }))

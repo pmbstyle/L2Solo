@@ -222,7 +222,10 @@ function receivedHit(session, actor, hit, options = {}) {
         return;
     }
 
-    if (source) wakeBotOnDamage(victimSession, source);
+    if (source) {
+        wakeBotOnDamage(victimSession, source);
+        invoke('GameServer/Bot/AI/RaidHealQueue').wakeOnDamage(victimSession, source, hpBefore);
+    }
     actor.automation.replenishVitals(actor);
     if (source) Generics.enterCombatState(session, actor);
 }
