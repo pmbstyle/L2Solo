@@ -22,7 +22,7 @@ Support, updates, and communication. Join the Discord to stay up to date with de
 ⚔️ [Game client](https://drive.google.com/file/d/1u0nW3m9c6Hql8sR9POQAcvglxIno23lv/view?usp=sharing)
 Clean C4 client protocol 656
 
-🧩 [L2Solo client mod](https://drive.google.com/file/d/1T1HFhTrkfq0qN7v5rONDbZwD35E82YdS/view?usp=sharing)
+🧩 [L2Solo client mod](https://drive.google.com/file/d/1_iUo8KyVjCErKo82a4Jlm82IDHClLoJf/view?usp=sharing)
 Optional but highly recommended for a better experience
 
 
