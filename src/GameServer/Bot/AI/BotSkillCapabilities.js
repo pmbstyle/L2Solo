@@ -22,10 +22,13 @@ function learnedSkill(actor, selfId) {
     return actor?.skillset?.fetchSkill?.(selfId) || null;
 }
 
+function isHealSkill(skill) {
+    return FRIENDLY_HEAL_TYPES.has(skill?.fetchSkillType?.())
+        && ['friendly', 'party', 'ally'].includes(skill.fetchTargetKind?.());
+}
+
 function healSkills(actor) {
-    return activeSkills(actor)
-        .filter((skill) => FRIENDLY_HEAL_TYPES.has(skill.fetchSkillType?.()))
-        .filter((skill) => ['friendly', 'party', 'ally'].includes(skill.fetchTargetKind?.()));
+    return activeSkills(actor).filter(isHealSkill);
 }
 
 function healName(skill) {
@@ -105,6 +108,7 @@ module.exports = {
     aggressionSkill: (actor) => learnedSkill(actor, 28),
     buffSkill,
     supportBuffs,
+    isHealSkill,
     healSkills,
     selectHealSkill,
     healSkill,

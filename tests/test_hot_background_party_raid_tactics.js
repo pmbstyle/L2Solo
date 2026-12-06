@@ -359,8 +359,9 @@ try {
     assert.deepEqual(casts.pop(), [controller.fetchId(), damage.fetchId(), 1013],
         'autonomous rechargers support a low-MP archer during boss combat');
     assert.equal(sessions[3].lastDecision.action, 'raid_recharge');
-    patch(tank, 'fetchLocX', () => 650);
-    patch(tank, 'fetchHp', () => 40);
+    let tankX = 650;
+    patch(tank, 'fetchLocX', () => tankX);
+    patch(tank, 'fetchHp', () => 84);
     controller.skillset.skills.push(new Skill({ selfId: 1011, level: 1, passive: false, mp: 20, distance: 600, power: 100 }));
     const healMoves = [];
     patch(controller, 'moveTo', move => healMoves.push(move));
@@ -371,6 +372,10 @@ try {
         assert.equal(casts.length, 0, 'an autonomous healer must recover contact with its wounded tank before Recharge');
         assert.equal(sessions[3].lastDecision.action, 'raid_heal_approach');
         assert.equal(healMoves[0].to.locX, tank.fetchLocX());
+        tankX = 550;
+        tick(sessions[3], 47800);
+        assert.deepEqual(casts.pop(), [controller.fetchId(), tank.fetchId(), 1011],
+            'an autonomous raid healer treats its tank below 85% as soon as the tank is in casting range');
     } finally { for (let i = 0; i < 5; i++) restores.pop()(); }
     controller.skillset.skills = [];
     controller.role = 'mage';

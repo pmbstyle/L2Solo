@@ -231,11 +231,11 @@ try {
         f.tick(f.healer, now);
         assert.equal(f.casts.at(-1).selfId, 1011, 'HP healing comes before raid Recharge');
         f.tank.actor.hp = 1000;
-        f.tick(f.healer, now + 1);
+        f.tick(f.healer, now + 251);
         assert.equal(f.casts.at(-1).id, secondHealer.actor.fetchId(), 'a drained healer gets mana first');
         secondHealer.actor.mp = 1000;
         archer.actor.hitting = true;
-        f.tick(f.healer, now + 2);
+        f.tick(f.healer, now + 252);
         assert.equal(f.casts.at(-1).id, archer.actor.fetchId(), 'the lowest-MP ranged DD gets Recharge');
         assert.equal(f.healer.lastDecision.action, 'raid_recharge');
         assert.equal(archer.actor.hitting, true, 'support leaves the recipient’s attack cycle running');
@@ -817,6 +817,159 @@ try {
     {
         const f = fixture();
         f.boss.destId = f.tank.actor.fetchId();
+        const slowHeal = new Skill({ selfId: 1217, level: 1, spell: true, distance: 600, mp: 58, power: 371, hitTime: 5000 });
+        const fastHeal = new Skill({ selfId: 1218, level: 1, spell: true, distance: 600, mp: 87, power: 371, hitTime: 2000 });
+        const backup = session(actor(5, 15), f.owner);
+        const third = session(actor(6, 15), f.owner);
+        for (const healer of [backup, third]) {
+            f.sessions.push(insertSession(healer));
+            Manager.sessions.push(healer);
+        }
+        for (const healer of [f.healer, backup, third]) {
+            healer.actor.skills = [slowHeal, fastHeal];
+            healer.actor.fetchCollectiveCastSpd = () => 500;
+        }
+        Tactics.support = realSupport;
+        const now = Date.now();
+        f.tank.actor.hp = 850;
+        f.tick(f.healer, now);
+        assert.equal(f.casts.length, 0, 'the main tank starts to receive preventive healing below 85%');
+
+        f.tank.actor.hp = 840;
+        f.damage.actor.hp = 600;
+        f.tick(f.healer, now + 1);
+        assert.equal(f.casts.at(-1)?.id, f.tank.actor.fetchId(), 'the tank takes priority over ordinary party healing');
+        assert.equal(f.casts.at(-1)?.selfId, slowHeal.fetchSelfId(), 'preventive healing may use the economical long cast');
+        f.damage.actor.hp = 1000;
+        f.tick(backup, now + 2);
+        assert.equal(f.casts.length, 1, 'the pending native request prevents a duplicate preventive cast');
+
+        f.healer.actor.casting = true;
+        f.healer.actor.attack.activeCast = { target: f.tank.actor, skill: slowHeal, landsAt: now + 3331 };
+        f.tank.actor.hp = 500;
+        f.tick(backup, now + 1100);
+        assert.equal(f.casts.at(-1)?.s, backup);
+        assert.equal(f.casts.at(-1)?.selfId, fastHeal.fetchSelfId(), 'a fast rescue can land ahead of the pending long heal');
+        assert.equal(f.healer.actor.casting, true, 'the rescue leaves the original cast running');
+        f.tick(third, now + 1101);
+        assert.equal(f.casts.length, 2, 'a third healer does not pile onto an already queued rescue');
+
+        f.tick(third, now + 2500);
+        assert.equal(f.casts.length, 2, 'use the remaining cast time instead of starting a rescue that would land later');
+        f.healer.actor.casting = false;
+        f.healer.actor.attack.activeCast = null;
+        f.tick(third, now + 2501);
+        assert.equal(f.casts.at(-1)?.s, third, 'an interrupted native heal releases the tank immediately');
+        assert.equal(f.casts.at(-1)?.selfId, fastHeal.fetchSelfId());
+    }
+    {
+        const f = fixture();
+        f.boss.destId = f.tank.actor.fetchId();
+        f.tank.actor.hp = 840;
+        f.damage.actor.skills = [new Skill({ selfId: 1011, level: 1, spell: true, distance: 600, mp: 30, power: 100 })];
+        const groupHeal = new Skill({ selfId: 1219, level: 1, spell: true, hitTime: 7000, mp: 50, power: 100 });
+        const nativeAttack = new (invoke('GameServer/Actor/Attack'))();
+        nativeAttack.activeCast = { target: f.healer.actor, skill: groupHeal, landsAt: Date.now() + 2000 };
+        f.healer.actor.attack = nativeAttack;
+        f.healer.actor.casting = true;
+        Tactics.support = realSupport;
+        const now = Date.now();
+        f.tick(f.damage, now);
+        assert.equal(f.casts.length, 0, 'a native party heal covers the tank even though the caster is the primary target');
+        nativeAttack.activeCast = null;
+        f.healer.actor.casting = false;
+        f.tick(f.damage, now + 2001);
+        assert.equal(f.casts.at(-1)?.id, f.tank.actor.fetchId(),
+            'additional damage after an impact can trigger the next heal immediately');
+    }
+    {
+        const f = fixture();
+        f.boss.destId = f.tank.actor.fetchId();
+        f.tank.actor.hp = 840;
+        f.tank.actor.x = 500;
+        f.healer.actor.skills = [new Skill({ selfId: 1217, level: 1, spell: true, distance: 600, mp: 58, power: 371 })];
+        Tactics.support = realSupport;
+        patch(Geodata, 'canWalkStraight', fromX => fromX > 0);
+        try {
+            f.tick(f.healer);
+            assert.equal(f.healer.lastDecision.action, 'raid_heal_approach', 'a blocked heal starts a route instead of reserving a cast');
+            assert.equal(f.casts.length, 0);
+            f.healer.actor.moving = true;
+            f.tick(f.healer);
+            assert.equal(f.healer.actor.moves.length, 1, 'retries keep the active heal route');
+            f.healer.actor.moving = false;
+            f.healer.actor.x = 100;
+            f.tick(f.healer);
+            assert.equal(f.casts.at(-1)?.id, f.tank.actor.fetchId());
+        } finally { restores.pop()(); }
+    }
+    {
+        const f = fixture();
+        f.boss.destId = f.tank.actor.fetchId();
+        f.tank.actor.hp = 490;
+        f.healer.actor.seated = true;
+        f.healer.actor.state.setAnimated = value => { f.healer.actor.animated = value; };
+        f.healer.actor.state.fetchAnimated = () => !!f.healer.actor.animated;
+        const heal = new Skill({ selfId: 1218, level: 1, spell: true, distance: 600, mp: 87, power: 371, hitTime: 2000 });
+        f.healer.actor.skills = [heal];
+        f.damage.actor.skills = [heal];
+        Tactics.support = realSupport;
+        const now = Date.now();
+        f.tick(f.healer, now);
+        assert.equal(f.healer.actor.seated, false, 'a seated raid healer stands immediately on a heal decision');
+        f.tick(f.healer, now + 10);
+        assert.equal(f.casts.length, 0, 'the stand-up animation does not queue a stale heal or claim the tank');
+        f.tick(f.damage, now + 11);
+        assert.equal(f.casts.at(-1)?.s, f.damage, 'the standing backup can heal while the first healer is standing up');
+        clearTimeout(f.healer.actor.postureTimer);
+    }
+    {
+        const f = fixture();
+        f.boss.destId = f.tank.actor.fetchId();
+        f.tank.actor.hp = 840;
+        f.healer.actor.skills = [new Skill({ selfId: 1219, level: 1, spell: true, hitTime: 7000, mp: 50, power: 100 })];
+        Tactics.support = realSupport;
+        const started = [];
+        f.healer.actor.attack.remoteHit = (_session, target) => started.push(target);
+        const skillExec = invoke('GameServer/Actor/Generics/SkillExec');
+        f.tick(f.healer, Date.now() - 300);
+        const expired = f.casts.pop();
+        skillExec(f.healer, f.healer.actor, expired);
+        assert.equal(started.length, 0, 'native execution drops a raid heal request after the selection window');
+        f.tick(f.healer);
+        const healedAlready = f.casts.pop();
+        f.tank.actor.hp = 1000;
+        skillExec(f.healer, f.healer.actor, healedAlready);
+        assert.equal(started.length, 0, 'native execution rechecks HP before starting a selected heal');
+        f.tank.actor.hp = 840;
+        f.tick(f.healer);
+        skillExec(f.healer, f.healer.actor, f.casts.pop());
+        assert.deepEqual(started, [f.healer.actor], 'a current raid group heal still starts through native execution');
+    }
+    {
+        const f = fixture();
+        f.boss.destId = f.tank.actor.fetchId();
+        f.boss.fetchKind = () => 'Boss';
+        f.healer.aiActive = true;
+        f.healer.actor.skills = [new Skill({ selfId: 1011, level: 1, spell: true, distance: 600, mp: 30 })];
+        f.tick(f.healer);
+        const RaidHeal = invoke('GameServer/Bot/AI/RaidHealQueue');
+        const woken = [];
+        patch(invoke('GameServer/Bot/BotAI'), 'wakeup', (healer, { urgent }) => woken.push({ healer, urgent }));
+        try {
+            f.tank.actor.hp = 840;
+            RaidHeal.wakeOnDamage(f.tank, f.boss, 890);
+            f.tank.actor.hp = 650;
+            RaidHeal.wakeOnDamage(f.tank, f.boss, 840);
+            f.tank.actor.hp = 500;
+            RaidHeal.wakeOnDamage(f.tank, f.boss, 650);
+            assert.deepEqual(woken, [{ healer: f.healer, urgent: true }, { healer: f.healer, urgent: true }],
+                'damage crossing the early or rescue threshold wakes an idle healer without waiting for its normal tick');
+        } finally { restores.pop()(); }
+    }
+    {
+        const f = fixture();
+        f.boss.destId = f.tank.actor.fetchId();
         f.tank.actor.hp = 200;
         f.healer.actor.mp = 80;
         f.healer.actor.skills = [new Skill({ selfId: 1011, level: 1, passive: false, distance: 600, mp: 50, power: 100 })];
@@ -955,16 +1108,17 @@ try {
         f.tank.actor.hp = 100;
         p.mage.actor.hp = 300;
         Tactics.support = realSupport;
-        f.tick(p.healer);
+        const now = Date.now();
+        f.tick(p.healer, now);
         assert.equal(f.casts.at(-1).id, p.mage.actor.fetchId(), 'additional healers treat only their own party even when the main tank has less HP');
         p.mage.actor.hp = 1000;
         const count = f.casts.length;
-        f.tick(p.healer);
+        f.tick(p.healer, now + 300);
         assert.equal(f.casts.length, count, 'the additional healer does not leak healing into the main party');
         p.healer.actor.skills.push(new Skill({ selfId: 1013, level: 1, passive: false, mp: 100, distance: 400, power: 49 }));
         f.owner.actor.mp = 10;
         p.mage.actor.mp = 350;
-        f.tick(p.healer);
+        f.tick(p.healer, now + 301);
         assert.equal(f.casts.at(-1).selfId, 1013);
         assert.equal(f.casts.at(-1).id, p.mage.actor.fetchId(), 'Recharge stays within the local party');
         f.tank.actor.dead = true;
