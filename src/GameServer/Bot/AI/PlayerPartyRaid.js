@@ -30,34 +30,51 @@ function levelAllowed(actor, boss) {
     return !invoke('GameServer/RaidBoss/RaidCurse').isAboveRaidThreshold(actor, boss);
 }
 
-function retreat(session, bot, owner, raid, boss, members, now) {
-    invoke('GameServer/Bot/AI/PartyPulling').cancel(owner);
+function retreat(session, bot, commander, raid, boss, now) {
+    invoke('GameServer/Bot/AI/PartyPulling').cancel(commander);
     // Wait outside the encounter; keeping the boss selected cannot silently
     // start a second pull after the tank's death. No shared world HP is reset.
     const entities = Safety.raidEntities(raid).filter(Threats.alive);
-    const living = members.filter(member => Threats.alive(member.actor));
-    const safe = living.every(member => entities.every(npc => Threats.distance(member.actor, npc) >= 1800));
-    if (safe && !Safety.raidHasPartyCombat(owner, raid)) {
-        owner.partyRaidPullBlockedBossId = raid.bossId;
-        owner.partyRaidEngagement = undefined;
-        owner.partyRevivalAttempt = null;
-        const group = owner.clanCommandParty;
-        if (group?.active) { group.lastRaid = null; group.raidReadyFor = null; }
-        session.plan = 'following';
-        session.raidSafetyResumePlan = undefined;
+    const living = invoke('GameServer/Bot/AI/ClanCommandParty').combatSessions(commander)
+        .filter(member => Threats.alive(member.actor) && !Awareness.isDistantQuestCourier(member, commander));
+    const safe = living.every(member => entities.every(npc =>
+        Threats.distance(member.actor, npc) >= Safety.RAID_RETREAT_SAFE_DISTANCE));
+    if (safe && !Safety.raidHasPartyCombat(commander, raid)) {
+        commander.partyRaidPullBlockedBossId = raid.bossId;
+        commander.playerRaidHit = undefined;
+        Safety.clearPlayerPartyRaid(commander);
+        commander.partyRevivalAttempt = null;
+        for (const group of commander.commandParties?.values() || []) group.owner.partyRevivalAttempt = null;
+        for (const member of living) {
+            if (member === session || member.lastDecision?.action !== 'raid_retreat_tank_lost') continue;
+            resumeFollowing(member, member.actor);
+            decision(member, 'raid_retreat_complete', boss, now);
+        }
+        resumeFollowing(session, bot);
         return hold(session, bot, 'raid_retreat_complete', boss, now);
     }
-    if (session.plan !== 'fleeing' || (!bot.state.fetchTowards?.()
-        && Threats.distance(bot, boss) < 2200 && now - Number(session.playerRaidRetreatAt || 0) >= 1500)) {
+    const distance = 2200;
+    const threat = Threats.distance(bot, boss) < distance ? boss
+        : entities.find(npc => Threats.distance(bot, npc) < distance);
+    if (session.plan !== 'fleeing' || (threat && !bot.state.fetchTowards?.()
+        && now - Number(session.playerRaidRetreatAt || 0) >= 1500)) {
         // The generic escape helper clears only its threat. A damage dealer
         // may still have an add selected, which is no longer a combat order.
         session.currentTargetId = undefined;
         bot.unselect?.();
-        Safety.retreat(session, bot, boss, { distance: 2200 });
+        Safety.retreat(session, bot, threat || boss, { distance });
         session.playerRaidRetreatAt = now;
     }
     decision(session, 'raid_retreat_tank_lost', boss, now);
     return true;
+}
+
+function resumeFollowing(session, bot) {
+    if (session.plan === 'fleeing') Tactics.stop(session, bot);
+    session.plan = 'following';
+    session.raidSafetyResumePlan = undefined;
+    session.fleeStart = undefined;
+    session.playerRaidRetreatAt = undefined;
 }
 
 function tick(session, bot, Generics, AI, now = Date.now()) {
@@ -66,36 +83,24 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
     const group = Commands.groupFor(session);
     const commander = group?.commander || owner;
     if (!owner?.actor || !session.partyCompanion || bot.isDead?.() || !owner.actor.fetchIsOnline?.()) return false;
-    const liveRaid = Safety.syncPlayerPartyRaid(commander, now);
-    const raid = liveRaid || (group?.lastRaid?.phase === 'retreat' ? group.lastRaid : null);
-    if (!raid) {
-        if (group) { group.lastRaid = null; group.raidReadyFor = null; }
-        return false;
-    }
-    if (group) group.lastRaid = raid;
+    const raid = Safety.syncPlayerPartyRaid(commander, now);
+    if (!raid) return false;
     const boss = Safety.raidBossByObjectId(raid.bossId);
-    if (!boss || boss.isDead?.()) {
-        if (group) { group.lastRaid = null; group.raidReadyFor = null; }
-        return false;
+    if (!boss || boss.isDead?.()) return false;
+    if (raid.phase === 'retreat') return retreat(session, bot, commander, raid, boss, now);
+    const eligible = levelAllowed(bot, boss);
+    if (session.plan === 'fleeing') {
+        const threat = Safety.raidEntityByObjectId(session.lastRetreatPlan?.threatId);
+        if (!eligible || raid.phase !== 'combat' || !Safety.belongsToRaid(threat, raid)) return false;
+        resumeFollowing(session, bot);
     }
     const allMembers = State.partySessions(owner, { includeDead: true })
         .filter(member => !Awareness.isDistantQuestCourier(member, owner));
-    if (!raid.mainTankId) {
-        raid.mainTankId = Roles.inferRole(commander.actor) === 'tank'
-            ? commander.actor.fetchId() : raid.openerId;
-    }
     const combatMembers = group ? State.partySessions(commander, { includeDead: true }) : allMembers;
     const mainTank = combatMembers.find(member => Number(member.actor.fetchId()) === Number(raid.mainTankId));
     const members = allMembers.filter(member => Threats.alive(member.actor)
         && (member === owner || levelAllowed(member.actor, boss)));
-    if (!group && raid.phase !== 'opening' && (!mainTank || !Threats.alive(mainTank.actor))) {
-        const replacement = members.find(member => member !== owner && Roles.inferRole(member.actor) === 'tank'
-            && Number(boss.fetchDestId?.()) === Number(member.actor.fetchId()));
-        if (replacement) raid.mainTankId = replacement.actor.fetchId();
-        else raid.phase = 'retreat';
-    }
-    if (raid.phase === 'retreat') return retreat(session, bot, owner, raid, boss, allMembers, now);
-    if (!levelAllowed(bot, boss)) {
+    if (!eligible) {
         Tactics.stop(session, bot);
         return hold(session, bot, 'raid_level_ineligible', boss, now);
     }
@@ -198,7 +203,7 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
             bot.moveTo?.({ from: location(bot), to: location(boss), previewOnly: true });
             if (session.lastPathfinding !== previous && session.lastPathfinding?.routeUsable === false) {
                 owner.partyRaidPullBlockedBossId = raid.bossId;
-                owner.partyRaidEngagement = undefined;
+                Safety.clearPlayerPartyRaid(owner);
                 invoke('GameServer/Bot/AI/PartyPulling').cancel(owner);
                 return hold(session, bot, 'raid_unreachable', boss, now);
             }

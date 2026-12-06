@@ -89,6 +89,8 @@ function fixture(playerClass = 12) {
     return { owner, tank, damage, healer, boss, add, second, field, sessions, attacks, casts, generics, ai, tick };
 }
 function commandParty(f) {
+    f.owner.actor.fetchClanId = () => 77;
+    patch(invoke('GameServer/Clan/ClanService'), 'findById', id => id === 77 ? { leaderId: f.owner.actor.fetchId() } : null);
     const extra = session(actor(21, 5));
     const mage = session(actor(22, 12), extra);
     const healer = session(actor(23, 15), extra);
@@ -414,6 +416,145 @@ try {
         f.owner.actor.destId = f.healer.actor.fetchId();
         assert.equal(Safety.syncPlayerPartyRaid(f.owner).phase, 'combat',
             'the first confirmed aggro survives a simultaneous player retarget to a party member');
+    }
+    {
+        const f = fixture(5);
+        const now = Date.now();
+        f.owner.actor.destId = f.healer.actor.fetchId();
+        f.owner.actor.actionTarget = f.boss.fetchId();
+        f.boss.destId = f.owner.actor.fetchId();
+        f.tick(f.damage, now);
+        assert.equal(f.owner.partyRaidEngagement.phase, 'combat', 'the active player attack survives retargeting before the first bot tick');
+        assert.equal(f.damage.plan, 'following');
+        assert.equal(f.attacks.at(-1).s, f.damage);
+
+        f.owner.actor.actionTarget = null;
+        f.boss.destId = null;
+        f.damage.actor.hitting = false;
+        assert.equal(Safety.syncPlayerPartyRaid(f.owner, now + 15001), null, 'a quiet fight must still release party orders');
+        f.boss.destId = f.owner.actor.fetchId();
+        assert.equal(Safety.syncPlayerPartyRaid(f.owner, now + 16000)?.phase, 'combat',
+            'renewed pressure from the same boss restores the encounter without requiring target selection');
+        f.tick(f.damage, now + 16000);
+        assert.equal(f.damage.plan, 'following');
+    }
+    for (const pullOff of [false, true]) {
+        const f = fixture(5);
+        const now = Date.now();
+        f.boss.destId = f.owner.actor.fetchId();
+        f.tick(f.damage, now);
+        f.owner.actor.destId = f.healer.actor.fetchId();
+        f.damage.actor.hitting = false;
+        f.boss.destId = null;
+        assert.equal(Safety.syncPlayerPartyRaid(f.owner, now + 15001), null);
+        if (pullOff) f.owner.partyCompanionSettings = { pullMode: 'off' };
+        f.boss.destId = f.damage.actor.fetchId();
+        assert.equal(Safety.syncPlayerPartyRaid(f.owner, now + (pullOff ? 16000 : 31000)), null,
+            'a later accidental pull needs fresh player intent if Pull Off is set or the rejoin window expired');
+    }
+    {
+        const f = fixture(5);
+        const now = Date.now();
+        f.owner.actor.destId = f.healer.actor.fetchId();
+        Safety.recordPlayerRaidHit(f.owner, f.add, now);
+        f.tick(f.damage, now + 1000);
+        assert.equal(f.owner.partyRaidEngagement.phase, 'combat');
+        assert.equal(f.owner.partyRaidEngagement.targetId, f.add.fetchId(), 'a landed hit records the linked raid even after a retarget');
+        assert.equal(Safety.syncPlayerPartyRaid(f.owner, now + 16001), null, 'an earlier hit cannot extend its own activity window');
+        Safety.endPlayerPartyRaid(f.owner);
+        f.boss.destId = f.owner.actor.fetchId();
+        assert.equal(Safety.syncPlayerPartyRaid(f.owner, now + 16002), null, 'travel clears the old raid without admitting an accidental new pull');
+    }
+    {
+        const f = fixture(5);
+        f.owner.actor.destId = f.healer.actor.fetchId();
+        Safety.recordPlayerRaidHit(f.owner, f.add);
+        f.add.dead = true;
+        f.tick(f.damage);
+        assert.equal(f.owner.partyRaidEngagement.phase, 'combat', 'a lethal minion hit still confirms the live boss encounter');
+        assert.equal(f.owner.partyRaidEngagement.targetId, f.boss.fetchId());
+    }
+    {
+        const f = fixture(5);
+        const Following = invoke('GameServer/Bot/AI/States/FollowingState');
+        const Fleeing = invoke('GameServer/Bot/AI/States/FleeingState');
+        f.owner.actor.destId = f.healer.actor.fetchId();
+        f.boss.destId = f.damage.actor.fetchId();
+        assert.equal(Following.tickPartyContext({ session: f.damage, bot: f.damage.actor, playerSession: f.owner }), true);
+        assert.equal(f.damage.plan, 'fleeing', 'an accidental pull still triggers safety retreat');
+        f.owner.actor.destId = f.boss.fetchId();
+        Fleeing.tick(f.damage, f.damage.actor, f.generics, f.ai);
+        assert.equal(f.owner.partyRaidEngagement.phase, 'combat');
+        assert.equal(f.damage.plan, 'following', 'the generic flee state yields once this same fight is authorized');
+        assert.equal(f.damage.lastDecision.action, 'raid_wait_tank', 'the pursued damage dealer does not add more pressure');
+    }
+    {
+        const f = fixture(5);
+        const Following = invoke('GameServer/Bot/AI/States/FollowingState');
+        const Fleeing = invoke('GameServer/Bot/AI/States/FleeingState');
+        f.damage.actor.level = 49;
+        f.owner.actor.destId = f.healer.actor.fetchId();
+        f.boss.destId = f.damage.actor.fetchId();
+        Following.tickPartyContext({ session: f.damage, bot: f.damage.actor, playerSession: f.owner });
+        assert.equal(f.damage.plan, 'fleeing');
+        f.owner.actor.destId = f.boss.fetchId();
+        Fleeing.tick(f.damage, f.damage.actor, f.generics, f.ai);
+        assert.equal(f.owner.partyRaidEngagement.phase, 'combat');
+        assert.equal(f.damage.plan, 'fleeing', 'an ineligible companion keeps escaping even after the raid is authorized');
+        assert.equal(f.attacks.length, 0);
+    }
+    for (const multiParty of [false, true]) {
+        const f = fixture();
+        const damage = multiParty ? commandParty(f).mage : f.damage;
+        const now = Date.now();
+        f.boss.destId = f.owner.actor.fetchId();
+        f.add.dead = true;
+        f.second.dead = true;
+        f.tick(damage, now);
+        assert.equal(damage.lastDecision.action, 'raid_wait_tank', 'the tank gets the first chance to take aggro');
+        f.tick(damage, now + 7000);
+        assert.equal(damage.lastDecision.action, 'raid_damage_boss', 'an active fight cannot wait indefinitely for the first taunt');
+        damage.actor.hitting = false;
+        f.boss.destId = damage.actor.fetchId();
+        f.tick(damage, now + 8000);
+        assert.equal(damage.lastDecision.action, 'raid_wait_tank', 'only the attacked damage dealer stops applying pressure');
+    }
+    {
+        const f = fixture(5);
+        const now = Date.now();
+        f.owner.actor.summon = actor(70);
+        f.boss.destId = f.owner.actor.summon.fetchId();
+        f.second.dead = true;
+        Safety.recordPlayerRaidHit(f.owner, f.boss, now);
+        f.tick(f.damage, now);
+        assert.equal(f.damage.lastDecision.action, 'raid_wait_tank');
+        Safety.recordPlayerRaidHit(f.owner, f.add, now + 7000);
+        f.tick(f.damage, now + 7000);
+        assert.equal(f.damage.lastDecision.action, 'raid_focus_add', 'later minion hits cannot suppress an already-started tank deadline');
+    }
+    {
+        const f = fixture();
+        f.tank.actor.online = false;
+        f.boss.destId = f.owner.actor.fetchId();
+        f.tick(f.damage);
+        assert.equal(f.owner.partyRaidEngagement.mainTankId, f.damage.actor.fetchId());
+        f.tank.actor.online = true;
+        f.boss.destId = f.tank.actor.fetchId();
+        f.tick(f.tank);
+        assert.equal(f.owner.partyRaidEngagement.mainTankId, f.tank.actor.fetchId(),
+            'a real tank already holding the boss replaces the living fallback');
+        assert.equal(f.attacks.at(-1).s, f.tank);
+    }
+    {
+        const f = fixture();
+        f.boss.destId = f.tank.actor.fetchId();
+        f.tick(f.damage);
+        assert.equal(f.owner.partyRaidEngagement.phase, 'combat');
+        f.tank.clanAllianceQuest = {};
+        f.tank.actor.x = 5000;
+        f.boss.destId = f.owner.actor.fetchId();
+        f.tick(f.damage);
+        assert.equal(f.damage.lastDecision.action, 'raid_retreat_tank_lost', 'a distant quest courier cannot keep the party waiting as its tank');
     }
     {
         const f = fixture();
@@ -832,12 +973,20 @@ try {
         assert.equal(p.extra.lastDecision.action, 'raid_retreat_tank_lost');
         assert.equal(p.group.active, true, 'a failed raid preserves the additional party roster');
         assert.equal(p.group.members.size, 3);
-        f.owner.partyRaidEngagement = undefined;
-        f.owner.partyRaidPullBlockedBossId = f.boss.fetchId();
         f.boss.destId = null;
+        for (const member of [f.owner, f.damage, f.healer]) member.actor.x = 4000;
+        f.tick(f.damage);
+        assert.equal(f.owner.partyRaidEngagement.phase, 'retreat', 'main party safety cannot finish retreat while reinforcements are still near the boss');
         for (const member of p.group.members) member.actor.x = 4000;
-        f.tick(p.extra);
+        f.add.x = 3900;
+        f.tick(p.extra, Date.now() + 2000);
+        assert.equal(f.owner.partyRaidEngagement.phase, 'retreat', 'a minion still pursuing a member keeps the retreat active');
+        assert.equal(p.extra.lastRetreatPlan.threatId, f.add.fetchId(), 'a companion who escaped the boss still retreats from its minion');
+        f.add.dead = true;
+        invoke('GameServer/Bot/AI/States/FleeingState').tick(p.extra, p.extra.actor, f.generics, f.ai);
         assert.equal(p.extra.lastDecision.action, 'raid_retreat_complete');
+        assert.equal(f.owner.partyRaidEngagement, undefined);
+        assert.equal(f.owner.partyRaidPullBlockedBossId, f.boss.fetchId());
         assert.equal(f.tick(p.extra), false, 'a completed retreat releases additional parties back to ordinary following');
     }
     {
@@ -894,6 +1043,13 @@ try {
         assert.equal(f.attacks.length, attacks, 'surviving additional parties stop damage after the main tank and main party are lost');
         assert.equal(p.extra.lastDecision.action, 'raid_retreat_tank_lost');
         assert.equal(p.group.active, true);
+        f.boss.destId = null;
+        for (const member of p.group.members) member.actor.x = 4000;
+        invoke('GameServer/Bot/AI/States/FleeingState').tick(p.extra, p.extra.actor, f.generics, f.ai);
+        assert.equal(p.extra.lastDecision.action, 'raid_retreat_complete');
+        assert.equal(f.owner.partyRaidEngagement, undefined, 'an additional party can complete the shared retreat after the main party wipes');
+        assert.equal(p.group.raidReadyFor, undefined);
+        assert.equal(f.tick(p.extra), false, 'the next tick must not restore the completed retreat');
     }
     {
         const f = fixture();

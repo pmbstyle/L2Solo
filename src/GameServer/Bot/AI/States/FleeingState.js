@@ -76,7 +76,8 @@ function defendFromPursuer(session, bot, threat, reason, Generics, BotAI) {
 
 module.exports = {
     tick(session, bot, Generics, BotAI) {
-        if (session.followPlayerSession?.partyRaidEngagement?.phase === 'retreat'
+        const commander = invoke('GameServer/Bot/AI/ClanCommandParty').commanderFor(session.followPlayerSession);
+        if ((session.raidSafetyResumePlan === 'following' || commander?.partyRaidEngagement?.phase === 'retreat')
             && invoke('GameServer/Bot/AI/PlayerPartyRaid').tick(session, bot, Generics, BotAI)) return;
         if (!session.fleeStart) {
             session.fleeStart = Date.now();
