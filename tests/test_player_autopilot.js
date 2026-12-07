@@ -230,6 +230,27 @@ async function checkUnloadReturn() {
     }
 }
 
+async function checkPayoutRetry(farmer) {
+    const Trip = invoke('GameServer/PlayerAutopilot/UnloadTrip');
+    const Cargo = invoke('GameServer/PlayerAutopilot/Cargo');
+    const potion = farmer.actor.backpack.fetchItems().find(item => item.fetchSelfId() === 1060);
+    const items = Array.from({ length: 79 }, (_, i) => ({ fetchId: () => -1 - i, fetchSelfId: () => 1 }));
+    items.push(potion);
+    const actor = { fetchLocX: () => farmer.actor.fetchLocX(), fetchLocY: () => farmer.actor.fetchLocY(),
+        fetchLocZ: () => farmer.actor.fetchLocZ(), backpack: { fetchItems: () => items } };
+    const run = { session: { actor }, account: farmer.accountId, id: farmer.actor.fetchId(), goal: { lootPolicy: 'unload' },
+        cargo: new Map([[potion.fetchId(), { amount: 1, keep: potion.fetchAmount() - 1 }]]) };
+    const retry = { from: invoke('GameServer/PlayerAutopilot/Hunt').loc(actor) };
+    assert.equal(await Cargo.unload(run, 'merchant'), 'No room for the Adena payout.');
+    await Trip.checkRetry(run, retry);
+    await Trip.checkRetry(run, retry);
+    assert.equal(retry.ready, false);
+    // An existing Adena stack can take the payout even with the same cargo and all 80 slots occupied.
+    items[0] = { fetchId: () => -1, fetchSelfId: () => 57 };
+    await Trip.checkRetry(run, retry);
+    assert.equal(retry.ready, true, 'a newly possible payout must wake the waiting farmer');
+}
+
 async function checkTownUnloading({ begin, api, initialStemCount }) {
     // Take a real load of mixed drops to the local NPCs. Two stacks
     // contain player-owned units, and the farming target is normally junk.
@@ -270,6 +291,7 @@ async function checkTownUnloading({ begin, api, initialStemCount }) {
         assert(World.pickupItem(farmer, farmer.actor, drop(farmer, id, count)));
         await Inventory.flushCharacter(3);
     }
+    await checkPayoutRetry(farmer);
     const price = require('../src/GameServer/Items/NpcSellRules').npcBuyPrice(
         bag.fetchItems().find(item => item.fetchSelfId() === 1060).fetchPrice());
     const limit = bag.fetchTotalLoad();
@@ -282,8 +304,10 @@ async function checkTownUnloading({ begin, api, initialStemCount }) {
     const warehouseTargets = new Set();
     navigation.move = (session, actor, target, kind, opts) => {
         if (kind === 'autopilot_warehouse') {
-            warehouseTargets.add(target.locX);
-            if (target.locX === blockedKeeper.fetchLocX()) return { status: 'exhausted' };
+            const x = target.npcSelfId === blockedKeeper.fetchSelfId() ? blockedKeeper.fetchLocX()
+                : target.npcSelfId === keeper.fetchSelfId() ? keeper.fetchLocX() : target.locX;
+            warehouseTargets.add(x);
+            if (x === blockedKeeper.fetchLocX()) return { status: 'exhausted' };
         }
         return move(session, actor, target, kind, opts);
     };
@@ -321,8 +345,10 @@ async function checkTownUnloading({ begin, api, initialStemCount }) {
     await Inventory.flushCharacter(3);
     stranded.actor.fetchMaxLoad = () => 0;
     assert.equal(World.pickupItem(stranded, stranded.actor, drop(stranded, 17, 1)), false);
-    await until(async () => !(await third()).active, 'missing merchant should end a blocked pickup');
-    assert.match((await third()).activity, /Merchant unavailable.*Weight limit/);
+    await until(async () => /Merchant unavailable.*Weight limit.*retry/.test((await third()).activity),
+        'missing merchant should pause a blocked pickup');
+    assert((await third()).active);
+    await Pilot.stop('Pilot', 3);
     assert.equal(qty(await Database.fetchItems(3), 1060), 6);
     assert.equal(qty(await Database.fetchItems(3), 57), price * 3);
 
@@ -367,10 +393,15 @@ async function checkFullInventory() {
     const merchant = World.spawnQuestNpc({ selfId: row.npcSelfId, locX: row.locX, locY: row.locY, locZ: row.locZ });
     const place = { locX: row.locX + 200, locY: row.locY, locZ: row.locZ };
     const move = navigation.move;
-    let triedMerchant = false;
+    let attempts = 0, retry, keeper;
+    const hunt = invoke('GameServer/PlayerAutopilot/Hunt'), tick = hunt.tick;
+    hunt.tick = run => {
+        if (run.id === id && run.unloadRetry) retry = run.unloadRetry;
+        return tick(run);
+    };
     navigation.move = (session, actor, target, kind, opts) => {
         if (kind !== 'autopilot_merchant') return move(session, actor, target, kind, opts);
-        triedMerchant = true;
+        attempts++;
         return { status: 'exhausted' };
     };
     const id = 6;
@@ -391,22 +422,65 @@ async function checkFullInventory() {
         assert(World.pickupItem(session, session.actor, World.items.spawns.at(-1)));
         await Inventory.flushCharacter(id);
         // All slots are occupied, but no pickup has been refused yet.
-        assert.equal(await result(), 'Merchant unreachable. Inventory full.');
-        assert(triedMerchant, 'try unloading tracked loot before stopping');
+        session.actor.state.setSeated(true);
+        await until(() => retry, 'merchant failure should schedule another attempt');
+        assert(!session.actor.state.fetchSeated(), 'a resting farmer must stand before walking to the merchant');
+        assert.match(retry.activity, /Merchant unreachable.*Inventory full.*retry/);
+        assert(retry.at > Date.now() + 50000);
+        assert.equal(attempts, 1);
         assert.equal((await Database.fetchItems(id)).length, 80);
+        retry.at = 0;
+        await until(() => /conditions to change/.test(retry.activity), 'a second failed trip should park the farmer');
+        assert.equal(attempts, 2);
+        const checkWithoutTrip = async () => {
+            const before = attempts, parked = retry;
+            parked.at = 0;
+            await until(() => parked.at > Date.now(), 'the waiting farmer did not check conditions');
+            assert.equal(parked.ready, false);
+            assert.equal(attempts, before);
+            assert.equal(retry, parked);
+        };
+        for (let check = 0; check < 3; check++) await checkWithoutTrip();
+        assert.equal(attempts, 2, 'unchanged NPCs must not send the farmer back to the merchant');
 
+        const [warehouse] = catalog.candidates(catalog.ROLES.WAREHOUSE, guide.name, { from: place });
+        const slots = options.default.GameServer.playerWarehouseSlots;
+        keeper = World.spawnQuestNpc({ ...warehouse, selfId: warehouse.npcSelfId });
+        session.actor.setLocXYZ(warehouse);
+        retry.at = 0;
+        await until(() => /Warehouse full.*conditions to change/.test(retry.activity) && retry.at > Date.now(),
+            'the full warehouse should preserve the sale lot for the next retry');
+        await checkWithoutTrip();
+        assert.equal((await Database.fetchItems(id)).length, 80);
+        options.default.GameServer.playerWarehouseSlots = slots + 1;
+        retry.at = 0;
+        try {
+            await until(async () => (await Database.fetchPlayerWarehouseItems(id, 'Pilot')).some(i => i.selfId === 1661),
+                'the same run should store unsold loot at the keeper');
+        } finally {
+            options.default.GameServer.playerWarehouseSlots = slots;
+        }
+        assert.equal((await Database.fetchItems(id)).length, 79);
+        await until(async () => {
+            const row = (await Pilot.overview()).characters.find(c => c.id === id);
+            return row.active && /monster|hunting|travelling|resting/i.test(row.activity);
+        }, 'farmer should resume after storage frees a slot');
+        await Pilot.stop('Pilot', id);
+        await Database.setItemInstances(id, { selfId: 1, name: 'Short Sword', amount: 1 });
         // Across a restart, none of these items are newly collected loot.
         await Pilot.start('Pilot', id, { kind: 'level', amount: 5, lootPolicy: 'unload' });
         assert.equal(await result(), 'Inventory full.');
         await Pilot.start('Pilot', id, bot);
         const restarted = World.user.sessions[0];
-        World.spawnItem(restarted, 1865, 1, { ...place, partyLootLeaderId: id });
+        World.spawnItem(restarted, 1865, 1, { ...hunt.loc(restarted.actor), partyLootLeaderId: id });
         const waiting = World.items.spawns.at(-1);
         assert.equal(World.pickupItem(restarted, restarted.actor, waiting), false);
         assert.equal(await result(), 'Inventory full. The drop is on the ground.');
         assert(World.items.spawns.includes(waiting));
     } finally {
+        hunt.tick = tick;
         navigation.move = move;
+        if (keeper) World.despawnQuestNpc(keeper);
         World.despawnQuestNpc(merchant);
     }
 }
@@ -432,9 +506,12 @@ async function checkOverweightUnloading({ begin, api }) {
     let reviews = 0, alternative, otherMerchant;
     Navigation.move = (session, actor, target, kind, options) => {
         if (kind !== 'autopilot_merchant' || actor.fetchId() !== id) return move(session, actor, target, kind, options);
-        targets.push(target.locX);
-        if (target.locX !== reachable.locX) return { status: 'exhausted' };
-        actor.setLocXYZ(target);
+        const npc = target.npcSelfId && [merchant, alternative, otherMerchant]
+            .find(candidate => candidate?.fetchSelfId() === target.npcSelfId);
+        const x = npc?.fetchLocX() ?? target.locX;
+        targets.push(x);
+        if (x !== reachable.locX) return { status: 'exhausted' };
+        actor.setLocXYZ(reachable);
         return { status: 'started' };
     };
     Hunt.tick = run => {
@@ -534,14 +611,40 @@ async function checkDeathRecovery({ begin, api }) {
         await Database.execute([`INSERT INTO characters(id, username, name, classId, race, maxHp, hp, maxMp, mp,
             sex, face, hair, hairColor, locX, locY, locZ) VALUES(?,?,?,0,0,100,100,50,50,0,0,0,0,?,?,?)`,
             [id, account, account, corpse.locX, corpse.locY, corpse.locZ]]);
-        assert.equal((await begin(level, id)).status, 200);
-        const dying = session();
-        dying.actor.setHp(0);
-        Generics.die(dying, dying.actor);
-        await until(async () => (await state()).activity === 'Character died', 'the level goal should stop on a hunting death');
-        assert.deepEqual({ ...(await saved()) }, { hp: 0, ...corpse });
+        const item = { kind: 'item', itemId: 1864, amount: 5, lootPolicy: 'keep' };
+        for (const goal of [level, item, progression]) {
+            await Database.updateCharacterLocation(id, corpse);
+            assert.equal((await begin(goal, id)).status, 200);
+            const dying = session();
+            if (goal === item) {
+                World.spawnItem(dying, item.itemId, 2, { ...corpse, partyLootLeaderId: id });
+                assert(World.pickupItem(dying, dying.actor, World.items.spawns.at(-1)));
+                await Inventory.flushCharacter(id);
+            }
+            dying.actor.setHp(0);
+            if (goal !== progression) Generics.die(dying, dying.actor);
+            await until(() => dying.deathTimerStart, 'hunting death should enter recovery');
+            dying.deathTimerStart = Date.now() - 13000;
+            await until(() => !dying.actor.isDead() && dying.actor.fetchHp() > 0, 'town recovery timed out');
+            checkRevived(dying.actor);
+            const row = await state();
+            assert(row.active && row.goal.kind === goal.kind);
+            if (goal === item) {
+                assert.equal(row.collected, 2);
+                World.spawnItem(dying, item.itemId, 3, { ...town, partyLootLeaderId: id });
+                assert(World.pickupItem(dying, dying.actor, World.items.spawns.at(-1)));
+                await until(async () => (await state()).activity === 'Goal reached', 'the original item goal should finish');
+                assert.equal((await state()).collected, 5);
+            } else {
+                await until(async () => {
+                    const recovered = await state();
+                    return recovered.active && recovered.activity !== 'Waiting to restart in town';
+                }, 'the same run should take a farming turn after the town restart');
+            }
+            await Pilot.stop(account, id);
+        }
 
-        // Cover both explicit restart after death and rows left at 0 HP by older servers.
+        await setSavedCorpse();
         for (const goal of [level, progression]) {
             assert.equal((await begin(goal, id)).status, 200);
             assert((await state()).active);
@@ -755,10 +858,27 @@ async function checkAutopilotParty({ begin, api }) {
         leader.backgroundHuntTarget = mob;
         await until(() => mob.isDead() && pilot.actor.fetchExp() > before && leader.actor.fetchExp() > leaderBefore,
             'the autopilot did not fight and share experience with the party');
+        const revival = invoke('GameServer/Bot/AI/PartyRevivalService'), shouldRestart = revival.shouldTownRespawn;
+        let rescueChecks = 0;
+        revival.shouldTownRespawn = () => { rescueChecks++; return false; };
+        try {
+            pilot.actor.setHp(0);
+            invoke(path.actor).die(pilot, pilot.actor);
+            await until(() => pilot.deathTimerStart, 'party member did not enter recovery');
+            pilot.deathTimerStart = Date.now() - 20000;
+            await until(() => rescueChecks > 0, 'party rescue did not get its opportunity');
+            assert(pilot.actor.isDead());
+            pilot.deathTimerStart = Date.now() - 91000;
+            await until(() => !pilot.actor.isDead(), 'endless party combat should fall back to town');
+            assert(pilot.actor.fetchHp() > 0 && (await status()).active);
+        } finally {
+            revival.shouldTownRespawn = shouldRestart;
+        }
         await Pilot.stop(account, id);
         assert.deepEqual(Hot.roster(leader), members);
         assert.equal(pilot.hotBackgroundPartyId, null);
 
+        await Database.updateCharacterLocation(id, place);
         publish('active');
         const cold = botIds.map(characterId => ({ characterId, phase: 'cold', level: 1, loc: place,
             party: { partyId }, vitals: { hp: 100 } }));
@@ -1222,11 +1342,16 @@ async function main() {
         Data.npcSpawns = nativeSpawns;
         Data.npcRewards = nativeRewards;
         await checkFreePlay();
-        await checkFullInventory();
+        // These recovery fixtures model towns with no usable mapped detour.
+        // The Gludin navigation fixture walks the actual mapped alternatives.
+        const ways = invoke('GameServer/Bot/Travel/TownWays'), serviceRoute = ways.serviceRoute;
+        ways.serviceRoute = () => null;
+        try { await checkFullInventory(); } finally { ways.serviceRoute = serviceRoute; }
         await checkDwarfSpoil({ begin, api });
         await checkAutopilotParty({ begin, api });
         await checkClanRecruitment({ begin, api });
-        await checkOverweightUnloading({ begin, api });
+        ways.serviceRoute = () => null;
+        try { await checkOverweightUnloading({ begin, api }); } finally { ways.serviceRoute = serviceRoute; }
         await checkDeathRecovery({ begin, api });
         // An authenticated login also wins a race with the very first character read.
         const opening = Pilot.start('Pilot', 1, { ...level, amount: nextLevel + 2 });

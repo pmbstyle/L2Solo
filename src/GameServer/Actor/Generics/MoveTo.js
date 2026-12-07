@@ -473,7 +473,8 @@ function moveTo(session, actor, coords) {
         // expensive autonomous routes as well.
         const useWorkerPathfinding = isCompanion || pathMaxNodes > COMPANION_PATH_MAX_NODES;
         const exactRouteLeg = session.botSiegeParty && coords.exactRouteLeg === true;
-        const useSegmentedTownRoute = pathMaxNodes > COMPANION_PATH_MAX_NODES && !exactRouteLeg && !preserveTurns;
+        const fixedWaypoint = exactRouteLeg || (session.playerAutopilot && coords.autopilotWaypoint === true);
+        const useSegmentedTownRoute = pathMaxNodes > COMPANION_PATH_MAX_NODES && !fixedWaypoint && !preserveTurns;
         const townName = useSegmentedTownRoute
             ? TownTransitPolicy.routeTown({ locX: startX, locY: startY, locZ: startZ }, requestedTo) : null;
 
@@ -691,7 +692,7 @@ function moveTo(session, actor, coords) {
                 if (!sameLoc(target, requestedTo)) {
                     return finish(candidatePath, `${strategy}_unreachable`);
                 }
-                if (exactRouteLeg || preserveTurns) return finish(candidatePath, strategy);
+                if (fixedWaypoint || preserveTurns) return finish(candidatePath, strategy);
 
                 const TownPathfinder = invoke('GameServer/Bot/AI/TownPathfinder');
                 const routeResult = TownPathfinder.routeWithSession(session, townName ? null : actor, start, requestedTo);

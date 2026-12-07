@@ -73,7 +73,7 @@ function fixture(id, start) {
 async function advance(f, tick, arrived, seconds = 90) {
     for (let step = 0; step < seconds * 10; step++) {
         if (arrived()) return;
-        if (step % 10 === 0) tick();
+        if (step % 10 === 0) await tick();
         if (f.session.pendingPathRequest) await f.session.pendingPathRequest.promise;
         now += 100;
         for (const [id, timer] of [...timers]) {
@@ -81,6 +81,60 @@ async function advance(f, tick, arrived, seconds = 90) {
         }
     }
     assert(arrived(), `route stalled at ${JSON.stringify({ loc: f.loc, path: f.session.lastPathfinding })}`);
+}
+
+async function checkUnloadDetour(role, row, blocked = null) {
+    const Trip = invoke('GameServer/PlayerAutopilot/UnloadTrip');
+    const Cargo = invoke('GameServer/PlayerAutopilot/Cargo');
+    const unload = Cargo.unload, worldNpcs = World.npc;
+    const f = fixture(2003585, { locX: -74361, locY: 124028, locZ: -3936 });
+    // Exercise the ordinary worker dispatch and movement timers from the reported field location.
+    delete f.session.pathfindingWorkerPool;
+    f.session.playerAutopilot = true;
+    f.bot.backpack = { fetchItems: () => [] };
+    const npc = { fetchId: () => 555, fetchSelfId: () => row.npcSelfId, fetchName: () => row.name,
+        fetchLocX: () => row.locX, fetchLocY: () => row.locY, fetchLocZ: () => row.locZ, fetchHead: () => row.head,
+        isDead: () => false };
+    World.npc = { spawns: [npc] };
+    const trip = { town: 'Gludin', stops: [role], failedLoads: {}, unreachableNpcs: new Set(), required: true };
+    const run = { id: f.bot.fetchId(), session: f.session, trip, cargo: new Map() };
+    const requests = [];
+    const move = f.bot.moveTo;
+    f.bot.moveTo = command => {
+        if (command.autopilotWaypoint) {
+            requests.push(command);
+            // An impassable entry and all side approaches fail without moving the body.
+            if (blocked === 'all' || (blocked === 'entry' && command.arrivalRadius === 0)) return;
+        }
+        return move(command);
+    };
+    let transferred = false;
+    Cargo.unload = (current, station, validate) => {
+        assert.equal(current, run);
+        assert.equal(station, role);
+        validate();
+        transferred = true;
+    };
+    try {
+        await advance(f, () => Trip.tick(run), () => trip.stops.length === 0, 900);
+        assert(requests.length > 1, 'the direct route must fail and start the walking detour');
+        assert(trip.joinAttempts <= 16);
+        assert.equal(transferred, !blocked);
+        if (blocked) {
+            const expected = blocked === 'all' ? 6 : 16;
+            assert.equal(requests.length, expected, 'failed approaches must stop at the appropriate limit');
+            assert.match(trip.problem, /unreachable/);
+        } else {
+            assert(requests.some(command => command.arrivalRadius === 64), 'walked a short approach');
+            assert(requests.length > trip.joinAttempts, 'followed the stored route after joining it');
+            assert.equal(f.session.lastPathfinding.lowLodWarp, false);
+        }
+        console.log(`Gludin ${row.name}: ${trip.joinAttempts} entry attempts, ${requests.length} waypoint requests, transferred=${transferred}`);
+    } finally {
+        f.bot.automation.abortAll(f.bot);
+        Cargo.unload = unload;
+        World.npc = worldNpcs;
+    }
 }
 
 async function run() {
@@ -142,12 +196,21 @@ async function run() {
             'the ended departure keeps farming decisions available, no retry');
         assert.equal(moves, walked, 'nor walks for the exit again');
         console.log(`Gludio shop, merchant and departure recovery checks passed: 16 exit variants, ${searches} searches`);
+        invoke('GameServer/DataCache').init({ validate: false });
+        const catalog = invoke('GameServer/Bot/Economy/TownServiceCatalog');
+        const asha = catalog.rowsForTown('Gludin', catalog.ROLES.GENERIC_MERCHANT).find(row => row.name === 'Asha');
+        const raut = catalog.rowsForTown('Gludin', catalog.ROLES.WAREHOUSE).find(row => row.name === 'Raut');
+        await checkUnloadDetour('merchant', asha);
+        await checkUnloadDetour('warehouse', raut);
+        await checkUnloadDetour('merchant', asha, 'all');
+        await checkUnloadDetour('warehouse', raut, 'entry');
     } finally {
         Date.now = original.now;
         global.setTimeout = original.setTimeout;
         global.clearTimeout = original.clearTimeout;
         global.clearInterval = original.clearInterval;
         World.user = original.users;
+        await invoke('GameServer/Geodata/PathfindingWorkerPool').shutdown();
     }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

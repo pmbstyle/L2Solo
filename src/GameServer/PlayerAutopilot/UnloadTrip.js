@@ -6,9 +6,12 @@ const GroundItems = require('../World/GroundItems');
 const Inventory = require('../Inventory/InventoryMutationQueue');
 const PickupCapacity = require('../Inventory/PickupCapacity');
 const Navigation = require('../Bot/AI/CompanionNavigationRecovery');
+const Counter = require('../Bot/AI/TownNpcApproach');
+const WarehouseLimits = require('../Warehouse/PersonalWarehouseLimits');
 const { bagMarks } = require('../Bot/Population/SurvivalFloor');
 const Cargo = require('./Cargo');
 const Buffs = require('./Buffs');
+const Detour = require('./UnloadDetour');
 
 const roles = { warehouse: Catalog.ROLES.WAREHOUSE, merchant: Catalog.ROLES.GENERIC_MERCHANT };
 const RADIUS = 140;
@@ -66,12 +69,13 @@ function begin(run, marks, required) {
     session.plan = 'shopping';
     invoke('GameServer/Bot/AI/PartyCompanionService').cancelGroundPickup(session);
     cancelWalk(session);
+    if (actor.state.fetchSeated()) invoke('GameServer/Actor/Generics/Posture')(session, actor, false);
     session.currentTargetId = undefined;
     run.target = null;
     return true;
 }
 
-function service(trip, role, from) {
+function* services(trip, role, from) {
     for (const row of Catalog.candidates(roles[role], trip.town, { from })) {
         // The Arena Manager uses a warehouse template but offers only duels.
         if (role === 'warehouse' && row.npcSelfId === 8225) continue;
@@ -79,21 +83,51 @@ function service(trip, role, from) {
         if (!npc || Math.hypot(npc.fetchLocX() - row.locX, npc.fetchLocY() - row.locY) > 300) continue;
         if (trip.skippedNpcs?.has(npc.fetchId())) continue;
         if (!trip.required && trip.unreachableNpcs.has(npc.fetchId()) && distance(from, loc(npc)) > RADIUS) continue;
-        if (!npc.isDead() && !npc.siegeType && !npc.questSpawn?.ownerId && !npc.questSpawn?.questId) return npc;
+        if (!npc.isDead() && !npc.siegeType && !npc.questSpawn?.ownerId && !npc.questSpawn?.questId) yield npc;
     }
-    return null;
+}
+
+function service(trip, role, from) {
+    return services(trip, role, from).next().value;
+}
+
+// Probe from where the last trip ended. Walking between two failed counters
+// must not itself count as a change that starts another round.
+async function checkRetry(run, retry) {
+    const actor = run.session.actor, from = loc(actor);
+    const town = Towns.getClosestTown(from.locX, from.locY, from.locZ).name;
+    const loads = Cargo.townLoads(run);
+    const merchants = loads.merchant.length ? [...services({ town, required: true }, 'merchant', from)] : [];
+    const keepers = [...services({ town, required: true }, 'warehouse', from)];
+    const stations = [...merchants, ...keepers].map(npc =>
+        [npc.fetchId(), npc.fetchLocX(), npc.fetchLocY(), npc.fetchLocZ()].join(':')).sort();
+    let deposits = [];
+    if (keepers.length) {
+        const rows = await invoke('Database').fetchPlayerWarehouseItems(run.id, run.account);
+        const freeSlot = rows.length < WarehouseLimits.playerCapacity();
+        deposits = [...loads.warehouse, ...loads.merchant].filter(line => freeSlot || line.stackable && !line.item.fetchPetData()
+            && rows.some(row => row.selfId === line.selfId && !row.petData && row.enchant === line.item.fetchEnchantLevel()));
+    }
+    const canSell = merchants.length > 0 && Cargo.hasRoomForPayout(actor, loads.merchant);
+    const conditions = JSON.stringify([town, stations, canSell, loadSignature(loads.merchant), loadSignature(loads.warehouse),
+        loadSignature(deposits), invoke('GameServer/Geodata/GeodataEngine').navigationRevision]);
+    retry.ready = conditions !== retry.conditions || distance(from, retry.from) > RADIUS;
+    retry.conditions = conditions;
+    retry.at = Date.now() + 60000;
 }
 
 function cancelWalk(session) {
     session.actor.automation.abortAll(session.actor);
     Navigation.clear(session);
-    session.townRoutePlan = null;
+    Counter.reset(session);
 }
 
-function approach(run, target, radius, leg) {
+function approach(run, target, radius, leg, counter = null) {
     const { trip, session } = run, actor = session.actor;
     const from = loc(actor), to = loc(target), range = distance(from, to);
-    if (range <= radius) return 'arrived';
+    if (range <= radius && (!counter || Counter.canInteract(from, counter))) return 'arrived';
+    const plan = counter && Counter.plan(session, actor, counter, 'autopilot_' + leg);
+    if (plan?.ready) return 'arrived';
     const now = Date.now();
     const walk = trip.walk ||= { from, movedAt: now, best: range, closerAt: now, retried: false };
     if (distance(walk.from, from) >= 20) {
@@ -115,11 +149,12 @@ function approach(run, target, radius, leg) {
         }
     }
     if (!problem && !actor.isBlocked()) {
-        const route = Navigation.move(session, actor, to, 'autopilot_' + leg, { targetActor: null, arrivalRadius: Math.floor(radius / 2) });
+        const route = Navigation.move(session, actor, plan?.destination || to, 'autopilot_' + leg,
+            { targetActor: null, arrivalRadius: plan?.arrivalRadius ?? Math.floor(radius / 2) });
         if (route.status === 'exhausted') problem = route.diagnostic?.error || 'route exhausted';
     }
     if (problem) {
-        utils.infoWarn('Autopilot', '%d skipped %s from (%d,%d,%d) to (%d,%d,%d): %s',
+        utils.infoWarn('Autopilot', '%d could not reach %s from (%d,%d,%d) to (%d,%d,%d): %s',
             run.id, leg, from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ, problem);
         return 'unreachable';
     }
@@ -127,22 +162,30 @@ function approach(run, target, radius, leg) {
 }
 
 function endWalk(run) {
-    if (!run.trip.walk) return;
+    if (!run.trip.walk && !run.trip.detour) return;
     cancelWalk(run.session);
     delete run.trip.walk;
+    delete run.trip.detour;
 }
 
-function nextStop(run, problem) {
+function nextStop(run, problem, routeFailed = false) {
     const { trip } = run;
     endWalk(run);
     const role = trip.stops.shift();
-    if (problem) {
-        trip.problem = problem;
+    if (problem) trip.problem = problem;
+    if (problem && !routeFailed) {
         trip.failedLoads[role] = loadSignature(Cargo.townLoads(run)[role]);
     } else delete trip.failedLoads[role];
     delete trip.npc;
+    delete trip.triedDetour;
     delete trip.skippedNpcs;
     delete trip.unreachable;
+    if (role === 'merchant' && trip.required && problem && Cargo.townLoads(run).merchant.length
+        && service(trip, 'warehouse', loc(run.session.actor))) {
+        // An unsold lot can still free up its slot through a physical warehouse deposit.
+        trip.storeSaleLots = true;
+        trip.stops.push('warehouse');
+    }
 }
 
 async function tick(run) {
@@ -190,13 +233,27 @@ async function tick(run) {
     const npc = trip.npc ||= service(trip, role, loc(actor));
     if (!npc) {
         const serviceName = role === 'warehouse' ? 'Warehouse' : 'Merchant';
-        trip.problem = serviceName + (trip.unreachable ? ' unreachable.' : ' unavailable.');
-        nextStop(run);
+        nextStop(run, serviceName + (trip.unreachable ? ' unreachable.' : ' unavailable.'), true);
         return;
     }
     run.activity = role === 'warehouse' ? 'Visiting the warehouse keeper' : 'Visiting the NPC merchant';
     const available = !npc.isDead() && Npcs.find(World, npc.fetchId()) === npc;
-    const result = available ? approach(run, npc, RADIUS, role) : 'unavailable';
+    const counter = Counter.npcTarget(npc);
+    let result = 'unavailable';
+    if (available) {
+        if (trip.detour) {
+            run.activity = 'Following a town route to ' + npc.fetchName();
+            result = Detour.tick(run, counter);
+            if (result === 'arrived' || result === 'at counter') endWalk(run);
+            if (result === 'at counter') result = approach(run, npc, RADIUS, role, counter);
+        } else result = approach(run, npc, RADIUS, role, counter);
+        if (result === 'unreachable' && !trip.triedDetour) {
+            endWalk(run);
+            trip.triedDetour = true;
+            trip.detour = Detour.start(trip, loc(actor), counter);
+            if (trip.detour) return;
+        }
+    }
     if (result === 'travelling') return;
     if (result !== 'arrived') {
         (trip.skippedNpcs ||= new Set()).add(npc.fetchId());
@@ -206,14 +263,19 @@ async function tick(run) {
         }
         endWalk(run);
         delete trip.npc;
+        delete trip.triedDetour;
         return;
     }
     trip.unreachableNpcs.delete(npc.fetchId());
     const problem = await Inventory.run(actor.backpack, () => Cargo.unload(run, role, () => {
         if (run.reason || actor.isDead() || npc.isDead() || Npcs.find(World, npc.fetchId()) !== npc
-            || distance(loc(actor), loc(npc)) > RADIUS) throw Error('Town visit interrupted');
-    }));
+            || !Counter.canInteract(loc(actor), Counter.npcTarget(npc))) throw Error('Town visit interrupted');
+    }, trip.storeSaleLots)).catch(error => {
+        if (error.message !== 'Town visit interrupted') throw error;
+        return 'Town visit interrupted.';
+    });
+    if (run.reason || actor.isDead()) return;
     nextStop(run, problem);
 }
 
-module.exports = { begin, tick };
+module.exports = { begin, tick, checkRetry };

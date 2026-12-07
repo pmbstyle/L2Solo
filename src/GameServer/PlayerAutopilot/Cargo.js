@@ -87,13 +87,19 @@ async function deposit(run, deposits, validate) {
     backpack.inventoryRevision = Number(backpack.inventoryRevision || 0) + 1;
 }
 
-async function unload(run, role, validate) {
-    const selected = townLoads(run)[role];
+function hasRoomForPayout(actor, selected) {
+    const bag = actor.backpack.fetchItems();
+    return bag.length < Limits.forActor(actor) || bag.some(item => item.fetchSelfId() === 57)
+        || selected.some(line => line.amount === line.item.fetchAmount());
+}
+
+async function unload(run, role, validate, storeSaleLots = false) {
+    const loads = townLoads(run);
+    const selected = storeSaleLots && role === 'warehouse' ? loads.merchant : loads[role];
     if (!selected.length) return;
     if (role === 'merchant') {
-        const actor = run.session.actor, bag = actor.backpack.fetchItems();
-        if (bag.length >= Limits.forActor(actor) && !bag.some(item => item.fetchSelfId() === 57)
-            && !selected.some(line => line.amount === line.item.fetchAmount())) return 'No room for the Adena payout.';
+        const actor = run.session.actor;
+        if (!hasRoomForPayout(actor, selected)) return 'No room for the Adena payout.';
         const sale = selected.map(({ id, selfId, item, amount }) => ({ objectId: id, selfId, item, amount,
             expectedAmount: item.fetchAmount(), price: Sale.npcBuyPrice(item.fetchPrice()) }));
         await commitNpcSale(actor, sale, () => {
@@ -136,4 +142,4 @@ function afterMarketSale(run, id) {
     if (!held.amount) run.cargo.delete(id);
 }
 
-module.exports = { record, townLoads, deposit, unload, afterMarketSale };
+module.exports = { record, townLoads, deposit, unload, afterMarketSale, hasRoomForPayout };
