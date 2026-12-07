@@ -7,6 +7,7 @@
     <title>L2Solo Launcher</title>
     <link rel="stylesheet" href="styles.css">
     <script src="vendor/markdown-it.js" defer></script>
+    <script src="i18n.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 <body>
@@ -31,6 +32,10 @@
             <button class="nav-item" data-view="console"><svg><use href="#i-console"/></svg> Console</button>
         </nav>
         <div class="sidebar-bottom">
+            <div class="preferences">
+                <label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+                <label for="language">Language</label><select id="language"><option lang="en" value="en">English</option><option lang="pt" value="pt">Português</option><option lang="fr" value="fr">Français</option><option lang="es" value="es">Español</option></select>
+            </div>
             <div class="sidebar-links"><button data-link="https://l2solo.com">Website <span>↗</span></button><button data-link="https://discord.gg/dXsQ8SJA7k">Community <span>↗</span></button></div>
             <div class="app-version">Version <span id="launcher-version">0.2.0</span><span id="channel-label" class="alpha-label">BETA</span></div>
         </div>

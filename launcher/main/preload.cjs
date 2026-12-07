@@ -5,6 +5,8 @@ const invoke = (action, ...args) => ipcRenderer.invoke('launcher:action', action
 
 contextBridge.exposeInMainWorld('launcher', Object.freeze({
     platform: process.platform,
+    preferences: () => invoke('preferences'),
+    setPreferences: values => invoke('setPreferences', values),
     state: () => invoke('state'),
     chooseFolder: () => invoke('chooseFolder'),
     checkUpdates: () => invoke('checkUpdates'),

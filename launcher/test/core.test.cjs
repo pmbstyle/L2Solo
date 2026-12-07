@@ -173,6 +173,12 @@ test('every bundled launcher setting has scoped help, with units and comment fal
     for (const group of groups) for (const field of group.fields) {
         assert.ok(help[field.section]?.[field.key], `Missing explanation: ${field.section}.${field.key}`);
         assert.ok(field.description.length > 20);
+        for (const language of ['pt', 'fr', 'es']) {
+            const catalog = require(`../main/locales/${language}.json`);
+            const translated = catalog.fields[`${field.section}.${field.key}`];
+            assert.ok(translated?.label && translated.description, `Missing ${language} setting: ${field.section}.${field.key}`);
+            assert.ok(catalog.messages[field.group], `Missing ${language} group: ${field.group}`);
+        }
     }
     const description = section => groups.find(group => group.id === section).fields.find(field => field.key === 'enabled').description;
     assert.notEqual(description('AI'), description('ClanSimulation'));
