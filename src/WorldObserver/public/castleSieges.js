@@ -1,14 +1,14 @@
 (function exposeCastleSieges(root) {
     const { escapeHtml } = root.WorldObserverFormat;
     const Router = root.WorldObserverSpaRouter;
-    const dateFormat = new Intl.DateTimeFormat('en', {
+    const dateFormat = new Intl.DateTimeFormat(globalThis.WorldObserverI18n?.locale || 'en', {
         month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
     });
-    const adenaFormat = new Intl.NumberFormat('en');
+    const adenaFormat = new Intl.NumberFormat(globalThis.WorldObserverI18n?.locale || 'en');
     const sides = [
-        ['attacker', 'Attackers', 'Registered attackers'],
-        ['defender', 'Defenders', 'Approved defenders'],
-        ['pending', 'Unapproved defender requests']
+        ['attacker', observerText('Attackers'), observerText('Registered attackers')],
+        ['defender', observerText('Defenders'), observerText('Approved defenders')],
+        ['pending', observerText('Unapproved defender requests')]
     ];
     const refreshMs = 10000;
     const requestTimeoutMs = 8000;
@@ -19,16 +19,16 @@
         const hours = Math.floor(seconds / 3600) % 24;
         const minutes = Math.floor(seconds / 60) % 60;
         const pad = value => String(value).padStart(2, '0');
-        return `${days ? `${days}d ` : ''}${pad(hours)}h ${pad(minutes)}m ${pad(seconds % 60)}s`;
+        return observerText('{0}{1}h {2}m {3}s', days ? (observerText('{0}d', days) + ' ') : '', pad(hours), pad(minutes), pad(seconds % 60));
     }
 
     function clanLink(clan) {
-        if (!clan.name) return `Clan #${Number(clan.id)}`;
+        if (!clan.name) return observerText('Clan #{0}', Number(clan.id));
         return `<a href="${Router.href({ name: 'clans', id: clan.id })}">${escapeHtml(clan.name)}</a>`;
     }
 
     function registrations(entries, active) {
-        if (!entries.length) return '<p class="castle-siege-empty">No clans registered.</p>';
+        if (!entries.length) return `<p class="castle-siege-empty">${observerText('No clans registered.')}</p>`;
         return sides.map(([side, activeLabel, scheduledLabel = activeLabel]) => {
             const names = entries.filter(clan => clan.side === side);
             if (!names.length) return '';
@@ -47,18 +47,18 @@
     }
 
     function castleCard(castle) {
-        const status = castle.active ? 'In progress' : castle.registrationOpen ? 'Registration open' : 'Registration closed';
+        const status = castle.active ? observerText('In progress') : castle.registrationOpen ? observerText('Registration open') : observerText('Registration closed');
         return `<article class="overview-card castle-siege-card${castle.active ? ' is-active' : ''}">
-            <header><h2>${escapeHtml(castle.name)} Castle</h2><span class="castle-siege-status">${status}</span></header>
+            <header><h2>${observerText('{0} Castle', escapeHtml(castle.name))}</h2><span class="castle-siege-status">${status}</span></header>
             <div class="castle-siege-timing">
-                ${castle.active ? siegeTimer('Siege ends in', castle.endsAt) : ''}
-                ${siegeTimer('Next siege in', castle.nextSiegeAt)}
+                ${castle.active ? siegeTimer(observerText('Siege ends in'), castle.endsAt) : ''}
+                ${siegeTimer(observerText('Next siege in'), castle.nextSiegeAt)}
             </div>
             <dl class="castle-siege-facts">
-                <div><dt>Castle owner</dt><dd>${castle.owner ? clanLink(castle.owner) : 'NPC garrison'}</dd></div>
-                <div><dt>Tax rate</dt><dd>${Number(castle.taxRate)}%</dd></div>
-                <div><dt>Treasury</dt><dd>${adenaFormat.format(castle.treasury)} Adena</dd></div>
-                <div><dt>Tax income (24h)</dt><dd>${adenaFormat.format(castle.taxIncome24h)} Adena</dd></div>
+                <div><dt>${observerText('Castle owner')}</dt><dd>${castle.owner ? clanLink(castle.owner) : observerText('NPC garrison')}</dd></div>
+                <div><dt>${observerText('Tax rate')}</dt><dd>${Number(castle.taxRate)}%</dd></div>
+                <div><dt>${observerText('Treasury')}</dt><dd>${observerText('{0} Adena', adenaFormat.format(castle.treasury))}</dd></div>
+                <div><dt>${observerText('Tax income (24h)')}</dt><dd>${observerText('{0} Adena', adenaFormat.format(castle.taxIncome24h))}</dd></div>
             </dl>
             ${registrations(castle.registrations, castle.active)}
         </article>`;
@@ -88,7 +88,7 @@
             lastRequestAt = performance.now();
             try {
                 const response = await fetch('/observer/api/sieges', { signal: request.signal });
-                if (!response.ok) throw new Error('Siege data is unavailable');
+                if (!response.ok) throw new Error(observerText('Siege data is unavailable'));
                 const { enabled, serverTime, castles } = await response.json();
                 if (controller !== request) return;
                 clockOffset = serverTime - performance.now();
@@ -97,11 +97,11 @@
                     list.innerHTML = castles.map(castleCard).join('');
                     signature = nextSignature;
                 }
-                message.textContent = enabled ? '' : 'Castle sieges are disabled.';
+                message.textContent = enabled ? '' : observerText('Castle sieges are disabled.');
                 updateCountdowns();
             } catch {
                 if (controller === request) {
-                    message.textContent = signature ? 'Live update unavailable. Retrying…' : 'Could not load siege data. Retrying…';
+                    message.textContent = signature ? observerText('Live update unavailable. Retrying…') : observerText('Could not load siege data. Retrying…');
                 }
             } finally {
                 clearTimeout(timeout);
@@ -119,7 +119,7 @@
             if (host.hidden === !visible) return;
             host.hidden = !visible;
             if (visible) {
-                if (!signature) message.textContent = 'Loading siege data…';
+                if (!signature) message.textContent = observerText('Loading siege data…');
                 lastRequestAt = -Infinity;
                 tick();
                 timer = setInterval(tick, 1000);

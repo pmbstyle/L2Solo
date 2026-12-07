@@ -46,6 +46,8 @@ async function checkLootForm(origin) {
     const characters = [];
     let posted, stopped, poll;
     require('node:vm').runInNewContext(script, {
+        WorldObserverI18n: require('../src/WorldObserver/public/i18n'),
+        observerText: require('../src/WorldObserver/public/i18n').text,
         document: { createElement: element, getElementById: id => controls[id] },
         window: { WorldObserverShell: { connection() {} } }, clearTimeout, setTimeout,
         Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },

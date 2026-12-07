@@ -262,7 +262,7 @@ try {
     assert.match(app, /params\.set\('hpMultiplier', state\.hpMultipliers\.join\(','\)\)/);
     assert.match(app, /npcCombatTraitMarkup\(npc\)/,
         'NPC detail cards must show their HP multiplier and weakness badges');
-    assert.match(app, /Weak to \$\{text\(npcWeaknessLabel\(key\)\)\}/,
+    assert.match(app, /observerText\('Weak to \{0\}', text\(npcWeaknessLabel\(key\)\)\)/,
         'NPC detail weakness labels must reuse the searchable filter vocabulary');
     assert.match(app, /\], \{ whole: true \}\)\}/,
         'NPC detail stat grids must render whole values');

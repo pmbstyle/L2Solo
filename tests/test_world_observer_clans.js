@@ -379,6 +379,7 @@ async function databaseBackedChecks() {
 async function clanOrderUiChecks() {
     const vm = require('vm');
     const context = vm.createContext({
+        observerText: require('../src/WorldObserver/public/i18n').text,
         state: { selectedClanId: 7, clanOrderSearchRequest: 0, clanDetail: {
             clan: { id: 7, automated: true, goal: { progress: 1500, required: 3000 } },
             order: { id: 12, revision: 4, itemId: 1419, itemName: 'Blood Mark', amount: 3000,

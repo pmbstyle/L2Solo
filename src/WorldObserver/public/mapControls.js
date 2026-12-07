@@ -59,9 +59,9 @@
             if (signature === destinationSignature) return;
             destinationSignature = signature;
             const selected = destination.value;
-            destination.replaceChildren(new Option('Choose a town or dungeon', ''));
+            destination.replaceChildren(new Option(observerText('Choose a town or dungeon'), ''));
             for (const kind of ['Town', 'Dungeon']) {
-                const group = document.createElement('optgroup'); group.label = kind === 'Town' ? 'Towns & villages' : 'Dungeons';
+                const group = document.createElement('optgroup'); group.label = kind === 'Town' ? observerText('Towns & villages') : observerText('Dungeons');
                 entries.filter((entry) => entry.kind === kind).forEach((entry) => group.append(new Option(entry.name, entry.id)));
                 destination.append(group);
             }
@@ -81,7 +81,7 @@
             const old = document.getElementById('destinationGuide'); old?.remove();
             if (place.kind === 'Dungeon') {
                 const guide = document.createElement('a'); guide.id = 'destinationGuide'; guide.className = 'app-button'; guide.dataset.appRoute = '';
-                guide.href = `/observer/dungeons/${value.slice(5)}`; guide.textContent = 'Explore dungeon →';
+                guide.href = `/observer/dungeons/${value.slice(5)}`; guide.textContent = observerText('Explore dungeon →');
                 destination.closest('.map-tools').append(guide);
             }
             return true;
@@ -113,7 +113,7 @@
         followButton.addEventListener('click', () => {
             if (!getSelected()) return;
             state.followCharacter = !state.followCharacter;
-            followButton.textContent = 'Follow character'; followButton.setAttribute('aria-pressed', String(state.followCharacter));
+            followButton.textContent = observerText('Follow character'); followButton.setAttribute('aria-pressed', String(state.followCharacter));
             if (state.followCharacter) focusSelected();
         });
         document.querySelector('.map-toolbar').addEventListener('input', save);

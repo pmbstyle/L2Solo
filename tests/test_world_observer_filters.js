@@ -73,7 +73,7 @@ assert.strictEqual(Filters.normalizeLevel(''), null);
 const observerApp = fs.readFileSync(path.join(__dirname, '..', 'src', 'WorldObserver', 'public', 'app.js'), 'utf8');
 assert(observerApp.includes('population.active ?? Math.max(0, Number(population.hot || 0) - services)'),
     'population summary must exclude merchant services from the active field count');
-assert(observerApp.includes("{ key: 'services', label: 'Services'"),
+assert(observerApp.includes("{ key: 'services', label: observerText('Services')"),
     'population summary must render static services as their own row');
 
 console.log('World Observer actor filter checks passed');

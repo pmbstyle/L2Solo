@@ -1,8 +1,8 @@
 (function (root, factory) {
-    const model = factory();
+    const model = factory(typeof module === 'object' && module.exports ? require('./i18n').text : root.observerText);
     if (typeof module === 'object' && module.exports) module.exports = model;
     else root.MarketModel = model;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (observerText) {
     'use strict';
 
     function activeOffers(data) {
@@ -14,7 +14,7 @@
                 key: `${store.id}:${selfId}:${index}`,
                 storeId: String(store.id),
                 selfId,
-                name: item.name || line.name || `Item ${selfId}`,
+                name: item.name || line.name || observerText('Item {0}', selfId),
                 grade: item.grade || null,
                 category: item.category || null,
                 iconUrl: item.iconUrl || null,
@@ -24,8 +24,8 @@
                 conditional: !!store.conditional,
                 custodyPolicy: store.custodyPolicy ?? null,
                 expiresAt: store.expiresAt || null,
-                town: store.town || 'Unknown',
-                ownerName: store.ownerName || 'Unknown trader',
+                town: store.town || observerText('Unknown'),
+                ownerName: store.ownerName || observerText('Unknown trader'),
                 ownerId: store.ownerId || null,
                 title: store.title || '',
                 loc: ['sell_ad', 'buy_ad', 'order'].includes(store.kind) ? null : store.loc || null,
