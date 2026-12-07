@@ -1,3 +1,4 @@
+const { speech: botText, formatAlternatives } = require('./BotSpeechLanguage');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const PartyDialogueRouter = invoke('GameServer/Bot/AI/PartyDialogueRouter');
 const PartyLLMRouter = invoke('GameServer/Bot/AI/PartyLLMRouter');
@@ -155,7 +156,7 @@ async function reply(playerSession, clanId, text, state) {
             reason: result.reason, outcome: result.outcome, effect: result.effect } });
     if (clarify) {
         const names = selection.matches?.map(entry => entry.name) || [];
-        response = names.length > 1 ? `Which one do you mean: ${names.join(' or ')}?` : 'Which clan member do you mean?';
+        response = names.length > 1 ? botText("Which one do you mean: {0}?", formatAlternatives(names)) : botText("Which clan member do you mean?");
     } else if (joinRequest) {
         const actionResult = await invoke('GameServer/Bot/AI/PlayerPartyTakeover').request({
             playerSession,

@@ -1,3 +1,4 @@
+const { speech: botText } = require('../Bot/AI/BotSpeechLanguage');
 const View = require('./ClanSocialView');
 const Policy = require('./ClanSocialPolicy');
 const Diagnostics = require('../Bot/Economy/EconomyDiagnostics');
@@ -25,8 +26,8 @@ async function announce(snapshot, previous) {
         if (old?.stageAt === d.stageAt) continue;
         const name = clan.members.find(m => m.id === r.targetId)?.name;
         if (!name) continue;
-        const text = d.stage === 'warned' ? `${name}, your repeated provocations are hurting our clan. This is a warning.`
-            : `${name}, you are on probation. Another serious incident may cost you your place in the clan.`;
+        const text = d.stage === 'warned' ? botText("{0}, your repeated provocations are hurting our clan. This is a warning.", name)
+            : botText("{0}, you are on probation. Another serious incident may cost you your place in the clan.", name);
         const packet = invoke('GameServer/Network/Response').speak({ fetchId: () => leader.id, fetchName: () => leader.name }, { kind: 4, text });
         ClanService.onlineSessions(clan).forEach(s => s.dataSendToMe(packet));
     }

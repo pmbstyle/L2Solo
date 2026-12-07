@@ -1,3 +1,4 @@
+const { speech: botText, intentText } = require('./BotSpeechLanguage');
 // Membership answers use the same server decision as native invitations.
 // Being willing now is not a reservation or a promise about future state.
 const INTENT_SCHEMA = { type: 'string', enum: ['none', 'membership'],
@@ -17,7 +18,7 @@ function otherInvitation(value) {
 }
 
 function membershipText(text) {
-    return String(text || '').split(/[.!?;,]/).map(clause => clause.trim())
+    return intentText(text).split(/[.!?;,]/).map(clause => clause.trim())
         .filter(clause => clause && !otherMembership(clause)).join('. ');
 }
 
@@ -65,7 +66,7 @@ function shouldCheck(text, decision = {}) {
 }
 
 function isArrivalRequest(text) {
-    const value = String(text || '');
+    const value = intentText(text);
     if (/\b(?:don't|do not|never|stop)\s+(?:come|walk|run|move|head|get|teleport|meet)\b/i.test(value)) return false;
     const movement = '(?:come|walk|run|move|head|get|teleport)\\s+(?:here|over(?:\\s+here)?|closer|(?:to|near)\\s+(?:me|us))\\b|meet\\s+(?:me|us)\\s+here\\b';
     return new RegExp(`(?:^|[.!?,;:]\\s*)(?:(?:please|just)\\s+)*(?:${movement})`, 'i').test(value)
@@ -76,10 +77,10 @@ function isArrivalRequest(text) {
 function reply(availability, subject = null, text = '') {
     const level = Number(subject?.actor?.fetchLevel?.() ?? subject?.level);
     const prefix = /\blevel\b|\u0443\u0440\u043e\u0432\u0435\u043d\u044c|\u043b\u0432\u043b/i.test(String(text))
-        && Number.isFinite(level) && level > 0 ? `I'm level ${level}. ` : '';
-    if (availability?.available) return prefix + "I'm open to grouping right now. Send an invite so we can check the party.";
-    if (availability?.reason === 'bot_dead') return prefix + 'I died and need to recover before we can group. Ask me again once I am back.';
-    return prefix + `I cannot join right now: ${availability?.reasonText || availability?.reason || 'I need to check a few things first'}.`;
+        && Number.isFinite(level) && level > 0 ? botText("I'm level {0}. ", level) : '';
+    if (availability?.available) return prefix + botText("I'm open to grouping right now. Send an invite so we can check the party.");
+    if (availability?.reason === 'bot_dead') return prefix + botText("I died and need to recover before we can group. Ask me again once I am back.");
+    return prefix + botText("I cannot join right now: {0}.", availability?.reasonText || availability?.reason || botText("I need to check a few things first"));
 }
 
 function apply(decision, availability, subject = null, text = '') {

@@ -1,3 +1,4 @@
+const { speech: botText } = require('../../Bot/AI/BotSpeechLanguage');
 const ServerResponse = invoke('GameServer/Network/Response');
 const DataCache      = invoke('GameServer/DataCache');
 const ConsoleText    = invoke('GameServer/ConsoleText');
@@ -87,10 +88,10 @@ function levelUp(session, actor, nextLevel) {
         try {
             const BotManager = invoke('GameServer/Bot/BotManager');
             const levelUpPhrases = [
-                `Awesome! I just leveled up to level ${nextLevel}!`,
-                `Lvl ${nextLevel}! I'm getting so strong!`,
-                `Yes! Level ${nextLevel}! Kelters stand no chance!`,
-                `Level up! ${nextLevel}! Time to farm harder!`
+                botText("Awesome! I just leveled up to level {0}!", nextLevel),
+                botText("Lvl {0}! I'm getting so strong!", nextLevel),
+                botText("Yes! Level {0}! Kelters stand no chance!", nextLevel),
+                botText("Level up! {0}! Time to farm harder!", nextLevel)
             ];
             const phrase = levelUpPhrases[Math.floor(Math.random() * levelUpPhrases.length)];
             setTimeout(() => {

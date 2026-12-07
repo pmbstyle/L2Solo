@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
 const Risk = invoke('GameServer/Bot/AI/BotPvpRisk');
 const Revenge = invoke('GameServer/Bot/AI/BotRevenge');
@@ -64,8 +65,8 @@ function record(source, mob, now = Date.now(), rng = Math.random) {
     session.nextMobCompetitionAt = now + COOLDOWN_MS;
     const name = String(attacker.fetchName?.() || 'You').replace(/[\x00-\x1f]/g, '').slice(0, 24);
     const lines = Voice.trait(session, 'assertiveness') > 0.6
-        ? [`${name}, I started on this mob. Back off.`, `Find your own mob, ${name}. I'm not sharing this one.`]
-        : [`${name}, I was already fighting this mob. Please find another.`, `I don't like you taking my mob, ${name}.`];
+        ? [botText("{0}, I started on this mob. Back off.", name), botText("Find your own mob, {0}. I'm not sharing this one.", name)]
+        : [botText("{0}, I was already fighting this mob. Please find another.", name), botText("I don't like you taking my mob, {0}.", name)];
     const attack = rng() < attackChance(session, attacker, now)
         && Risk.defenseDecision(session, [attacker], { key: Revenge.decisionKey(session, attacker, 'mob_competition', now) }).action === 'fight';
     const started = Revenge.request(session, attacker, 'mob_competition', lines, attack, now, rng);

@@ -420,6 +420,7 @@ const tests = [
     'tests/test_bot_chat_text.js',
     'tests/test_bot_chat_location.js',
     'tests/test_bot_speech_templates.js',
+    'tests/test_bot_speech_language.js',
     'tests/test_bot_name_suggestion.js',
     'tests/test_bot_party_chat.js',
     'tests/test_bot_agent_support_confirmation.js',
@@ -1400,6 +1401,7 @@ const optionalGeodataTests = new Set([
 const geodataOnly = process.argv.includes('--geodata');
 // Fixtures that rely on the checked-in configuration.
 const defaultConfigTests = new Set([
+    'tests/test_bot_trade_chat.js',
     'tests/test_economy_model_fight_matchup.js',
     'tests/test_clan_war_operations.js',
     'tests/test_bot_background_drops.js',

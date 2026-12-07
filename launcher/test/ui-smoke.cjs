@@ -129,9 +129,15 @@ module.exports = async function smoke({ window, controller, directory }) {
     await wait("document.querySelectorAll('.backup-row').length === 1 && !document.getElementById('create-backup').disabled");
     await js("document.querySelector('[data-view=settings]').click()");
     await wait("document.getElementById('setting-BotPopulation.maxPlayingPopulation') !== null");
+    const speechField = "document.getElementById('setting-BotPopulation.speechLanguage')";
+    assert.deepEqual(await js(`Array.from(${speechField}.options, option => option.textContent)`),
+        ['English', 'Português', 'Français', 'Español']);
+    await js(`${speechField}.value = 'pt'; ${speechField}.dispatchEvent(new Event('input', { bubbles: true }))`);
     await js("document.getElementById('setting-General.expRate').value = '7'; document.getElementById('setting-General.expRate').dispatchEvent(new Event('input'))");
     await preference('language', 'fr');
     assert.equal(await js("document.getElementById('setting-General.expRate').value"), '7');
+    assert.equal(await js(`${speechField}.value`), 'pt');
+    assert.equal(await js(`${speechField}.labels[0].textContent`), 'Langue des répliques des bots');
     assert.equal(await js("document.getElementById('setting-General.expRate').labels[0].textContent"), 'Multiplicateur d’expérience');
     await js(`(() => {
         const field = document.getElementById('setting-General.maxLevel');
@@ -157,6 +163,7 @@ module.exports = async function smoke({ window, controller, directory }) {
     const population = await js("document.getElementById('setting-BotPopulation.maxPlayingPopulation').value === '600' ? '601' : '600'");
     await js(`const field=document.getElementById('setting-BotPopulation.maxPlayingPopulation');field.value=${JSON.stringify(population)};field.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('save-settings').click()`);
     await wait("document.getElementById('toast').textContent.startsWith('Settings saved')");
+    assert.match(await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8'), /^speechLanguage = pt$/m);
     assert.match(await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8'), new RegExp(`maxPlayingPopulation = ${population}`));
     assert.equal(await js("Array.from(document.querySelectorAll('#settings-nav button')).some(button => ['OpenRouter','Custom AI provider','AI observability','Langfuse'].includes(button.textContent))"), false);
     assert.equal(await js("Array.from(document.querySelectorAll('#settings-fields .field-row')).every(row => row.querySelector('.field-label small')?.textContent.length > 20)"), true);

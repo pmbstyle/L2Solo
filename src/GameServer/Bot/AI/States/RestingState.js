@@ -1,3 +1,4 @@
+const { speech: botText } = require('../BotSpeechLanguage');
 const Speech = invoke('GameServer/Bot/AI/BotSpeechTemplates');
 const posture = invoke('GameServer/Actor/Generics/Posture');
 const SpeckMath      = invoke('GameServer/SpeckMath');
@@ -130,7 +131,7 @@ module.exports = {
             if (!player || !player.fetchIsOnline()) {
                 session.plan = 'hunting';
                 session.roleDecision = null;
-                BotAI.say(session, "My companion has disconnected. Heading back to hunt.");
+                BotAI.say(session, botText("My companion has disconnected. Heading back to hunt."));
                 return;
             }
 
@@ -259,7 +260,7 @@ module.exports = {
             invoke('GameServer/Bot/AI/DecisionEvents').stop(session);
             if (session.followPlayerSession && session.partyCompanion === true) {
                 session.plan = 'following';
-                BotAI.say(session, "Fully rested! Ready to follow you again.");
+                BotAI.say(session, botText("Fully rested! Ready to follow you again."));
             } else {
                 session.plan = 'hunting';
                 BotAI.say(session, Speech.line('combat.rested'), { ambient: true, key: 'rested' });

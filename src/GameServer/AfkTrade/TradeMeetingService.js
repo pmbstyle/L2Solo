@@ -1,4 +1,5 @@
 'use strict';
+const { speech: botText } = require('../Bot/AI/BotSpeechLanguage');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const Karma = require('../Karma');
@@ -61,14 +62,14 @@ function notifyPlayerTravel(row) {
             const finishingTrip = state.activity === 'traveling' && travel && travel.meetingId !== row.id && !atPoint(travel.to);
             const remaining = travel && atPoint(travel.to) ? Math.max(0, travel.arrivalAt - timestamp)
                 : Math.max(0, Number(route.durationMs) || 0) + Math.max(0, Number(state.stats?.restUntil || 0) - timestamp);
-            let text = state.stats?.partyMeeting === row.id ? "All set! I'll come as soon as I can leave my party."
-                : state.activity === 'resting' ? "All set! I'll recover first, then come to you."
-                : state.activity === 'fighting' ? "All set! I'll finish this fight, then come to you."
-                    : finishingTrip ? "All set! I'll finish this trip, then come to you."
-                    : "All set! I'm on my way to you.";
-            text += ' Wait at the meeting point.';
+            let text = state.stats?.partyMeeting === row.id ? botText("All set! I'll come as soon as I can leave my party.")
+                : state.activity === 'resting' ? botText("All set! I'll recover first, then come to you.")
+                : state.activity === 'fighting' ? botText("All set! I'll finish this fight, then come to you.")
+                    : finishingTrip ? botText("All set! I'll finish this trip, then come to you.")
+                    : botText("All set! I'm on my way to you.");
+            text += botText(" Wait at the meeting point.");
             if (remaining > 0 && state.activity !== 'fighting' && !finishingTrip && state.stats?.partyMeeting !== row.id) text += remaining < 60000
-                ? ' About a minute.' : ` About ${Math.ceil(remaining / 60000)} min.`;
+                ? botText(" About a minute.") : botText(" About {0} min.", Math.ceil(remaining / 60000));
             player.dataSendToMe(invoke('GameServer/Network/Response').speak({
                 fetchId: () => id, fetchName: () => state.name
             }, { kind: 2, text }));

@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const Areas = invoke('GameServer/World/WorldAreaCatalog');
 const TownRespawn = invoke('GameServer/World/TownRespawn');
 const { SPOT_CELL_SIZE } = invoke('GameServer/World/WorldConstants');
@@ -31,21 +32,21 @@ function landmark(loc) {
     if (Math.hypot(dx, dy) < 3500) return town.name;
     const directions = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'];
     const direction = directions[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
-    return `the area ${direction} of ${town.name}`;
+    return botText("the area {0} of {1}", botText(direction), town.name);
 }
 
 function describe({ spot = null, spotId = null, loc = null, region = null } = {}) {
     // A real position takes precedence over an assigned destination. A bot
     // travelling to a spot must not report that it has already arrived there.
     const current = location(loc);
-    if (current) return Areas.resolve(current)?.name || landmark(current) || readableName(region) || 'my hunting spot';
+    if (current) return Areas.resolve(current)?.name || landmark(current) || readableName(region) || botText("my hunting spot");
 
     const indexed = spot || (spotId ? invoke('GameServer/Bot/AI/SpotService').findById(spotId) : null);
     const center = location(indexed?.center);
     const area = indexed?.area?.name || (center && Areas.resolve(center)?.name);
     const name = readableName(area) || readableName(indexed?.name);
     if (name) return name;
-    if (center) return landmark(center) || readableName(region) || 'my hunting spot';
+    if (center) return landmark(center) || readableName(region) || botText("my hunting spot");
 
     const partitionId = String(spotId || indexed?.id || '').split(':')[1];
     const partition = Areas.AREAS.find((candidate) => candidate.id === partitionId);
@@ -57,9 +58,9 @@ function describe({ spot = null, spotId = null, loc = null, region = null } = {}
     if (cell) {
         const group = TownRespawn.getRegionGroup((Number(cell[1]) + 0.5) * SPOT_CELL_SIZE, (Number(cell[2]) + 0.5) * SPOT_CELL_SIZE);
         const town = TownRespawn.towns[group];
-        if (town) return `the ${town.name} area`;
+        if (town) return botText("the {0} area", town.name);
     }
-    return readableName(region) || 'my hunting spot';
+    return readableName(region) || botText("my hunting spot");
 }
 
 function forState(state) {

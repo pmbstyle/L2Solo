@@ -236,7 +236,7 @@ test('presentation hides the requested settings, groups related fields and prese
     const fields = section => groups.find(group => group.id === section).fields;
     const keys = section => fields(section).map(field => field.key);
     assert.deepEqual(keys('BotPopulation'), ['maxPlayingPopulation','starterBotsPerRace','generatedColdBatchSize','generatedColdSeedDelayMs',
-        'pvpAggression','knowledgeErrorsEnabled','ambientScenesEnabled','ambientSceneCooldownMs','ambientPairCooldownMs','ambientSceneTtlMs','devLogPlayerChat']);
+        'pvpAggression','knowledgeErrorsEnabled','speechLanguage','ambientScenesEnabled','ambientSceneCooldownMs','ambientPairCooldownMs','ambientSceneTtlMs','devLogPlayerChat']);
     assert.deepEqual(keys('General'), ['maxLevel','progressionPreset','expRate','spRate','adenaRate','dropChanceRate','epicDropChanceRate',
         'spoilRate','newbieRewardPolicy','pkDeathDropChance','showMonsterLevel']);
     assert.deepEqual(keys('GameServer'), ['hostname','port','advertisedHostname','playerWarehouseSlots']);
@@ -280,19 +280,23 @@ test('enum settings publish selectable choices and reject unsupported values wit
     assert.equal(field('Future', 'reasoningEffort').type, 'text', 'enum definitions must be scoped to their sections');
     assert.equal(field('AI', 'model').type, 'text');
     assert.equal(field('AI', 'enabled').type, 'boolean');
+    assert.deepEqual(field('BotPopulation', 'speechLanguage').options, ['en', 'pt', 'fr', 'es']);
     assert.equal(settings(root).some(section => ['OpenRouter', 'Langfuse'].includes(section.id)), false);
     assert.deepEqual(field('General', 'progressionPreset').options, ['x1', 'x10', 'x50']);
     assert.deepEqual(field('General', 'newbieRewardPolicy').options, ['strict', 'grant', 'always']);
     await saveSettings(root, [
+        { section: 'BotPopulation', key: 'speechLanguage', value: 'fr' },
         { section: 'AI', key: 'reasoningEffort', value: 'high' },
         { section: 'AI', key: 'completionLimitParam', value: 'max_completion_tokens' },
         { section: 'General', key: 'newbieRewardPolicy', value: 'grant' }
     ]);
     assert.equal(readConfig(root).OpenRouter.reasoningEffort, 'legacy-value');
     assert.equal(readConfig(root).AI.reasoningEffort, 'high');
+    assert.equal(readConfig(root).BotPopulation.speechLanguage, 'fr');
     assert.equal(readConfig(root).AI.providerSort, 'price', 'hidden legacy routing must survive migration');
     const raw = await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8');
     for (const change of [
+        { section: 'BotPopulation', key: 'speechLanguage', value: 'unknown' },
         { section: 'AI', key: 'reasoningEffort', value: 'xhigh' },
         { section: 'AI', key: 'reasoningEffort', value: 'false' },
         { section: 'AI', key: 'completionLimitParam', value: 'max_output_tokens' },

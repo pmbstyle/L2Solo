@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const ActorQueries = require('../../World/ActorSpatialQueries');
 const Voice = invoke('GameServer/Bot/AI/BotChatVoice');
 const Config = invoke('GameServer/Bot/Population/PopulationConfig');
@@ -280,8 +281,8 @@ function onClanTask(party, members, now = Date.now()) {
     if (names.length !== companions.length) return false;
     let shown = names.slice(0, 2);
     const renderNames = () => shown.length < names.length
-        ? `${shown.join(', ')} and ${names.length - shown.length} others`
-        : shown.length === 1 ? shown[0] : `${shown[0]} and ${shown[1]}`;
+        ? botText("{0} and {1} others", shown.join(', '), names.length - shown.length)
+        : shown.length === 1 ? shown[0] : botText("{0} and {1}", shown[0], shown[1]);
     if (renderNames().length + item.length > 75) shown = names.slice(0, 1);
     const companionsText = renderNames();
     const key = `clan_task:${task.goalKey}:${objective.itemId}:${task.members.join(',')}`;

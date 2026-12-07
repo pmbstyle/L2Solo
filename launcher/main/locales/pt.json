@@ -967,6 +967,10 @@
     "ClanSimulation.operationMaxTargetLevelGap": {
       "label": "Diferença máxima de nível do alvo",
       "description": "Diferença máxima de nível aceita ao avaliar possíveis alvos para uma operação autônoma do clã."
+    },
+    "BotPopulation.speechLanguage": {
+      "label": "Idioma das falas dos bots",
+      "description": "Idioma usado por todos os bots nas falas predefinidas e mensagens privadas."
     }
   }
 }

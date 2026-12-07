@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const ChatterItems = require('./BotChatterItems');
 
 const PRIORITIES = Object.freeze({
@@ -62,15 +63,15 @@ function announceNpcAdd(session, npc, protectedActor) {
     const protectedId = Number(protectedActor?.fetchId?.() || 0);
     if (!npcId || !protectedId) return false;
 
-    const npcName = npc.fetchName?.() || 'A mob';
-    const protectedName = protectedActor.fetchName?.() || 'a party member';
+    const npcName = npc.fetchName?.() || botText("A mob");
+    const protectedName = protectedActor.fetchName?.() || botText("a party member");
     return announce(session, {
         priority: 'critical',
         dedupeMs: 45000,
         key: `add:${npcId}:${protectedId}`,
         templates: [
-            `Add on ${protectedName}: ${npcName}.`,
-            `${npcName} is on ${protectedName} — assist.`
+            botText("Add on {0}: {1}.", protectedName, npcName),
+            botText("{0} is on {1} — assist.", npcName, protectedName)
         ]
     });
 }
@@ -79,14 +80,14 @@ function announceHealManaShortage(session, target) {
     const targetId = Number(target?.fetchId?.() || 0);
     if (!targetId) return false;
 
-    const targetName = target.fetchName?.() || 'the party';
+    const targetName = target.fetchName?.() || botText("the party");
     return announce(session, {
         priority: 'critical',
         dedupeMs: 30000,
         key: `heal-low-mp:${targetId}`,
         templates: [
-            `No MP for a heal on ${targetName}.`,
-            `I need MP before I can heal ${targetName}.`
+            botText("No MP for a heal on {0}.", targetName),
+            botText("I need MP before I can heal {0}.", targetName)
         ]
     });
 }
@@ -168,15 +169,15 @@ function recordSupportCredit(session, request, target, skill) {
 }
 
 function resultEntry(request, target, skill) {
-    const targetName = target.fetchName?.() || 'the party';
+    const targetName = target.fetchName?.() || botText("the party");
     const skillName = skill.fetchName?.() || 'Support';
     if (request.kind === 'emergency_heal') {
         return {
             priority: 'critical',
             key: `emergency-heal:${target.fetchId?.() || targetName}`,
             templates: [
-                `Emergency heal landed on ${targetName}.`,
-                `${targetName} is stabilized.`
+                botText("Emergency heal landed on {0}.", targetName),
+                botText("{0} is stabilized.", targetName)
             ]
         };
     }
@@ -185,8 +186,8 @@ function resultEntry(request, target, skill) {
             priority: 'critical',
             key: `resurrection:${target.fetchId?.() || targetName}`,
             templates: [
-                `${targetName} is back up.`,
-                `Resurrection landed on ${targetName}.`
+                botText("{0} is back up.", targetName),
+                botText("Resurrection landed on {0}.", targetName)
             ]
         };
     }
@@ -196,8 +197,8 @@ function resultEntry(request, target, skill) {
             key: `direct-heal:${target.fetchId?.() || targetName}:${skill.fetchSelfId?.() || skillName}`,
             targetSession: request.targetSession,
             templates: [
-                `${targetName}, ${skillName} landed.`,
-                `${targetName}, you're healed.`
+                botText("{0}, {1} landed.", targetName, skillName),
+                botText("{0}, you're healed.", targetName)
             ]
         };
     }
@@ -206,8 +207,8 @@ function resultEntry(request, target, skill) {
         key: `direct-support:${target.fetchId?.() || targetName}:${skill.fetchSelfId?.() || skillName}`,
         targetSession: request.targetSession,
         templates: [
-            `${skillName} is up on ${targetName}.`,
-            `${targetName} has ${skillName} now.`
+            botText("{0} is up on {1}.", skillName, targetName),
+            botText("{0} has {1} now.", targetName, skillName)
         ]
     };
 }

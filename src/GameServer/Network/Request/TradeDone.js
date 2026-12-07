@@ -1,3 +1,4 @@
+const { speech: botText } = require('../../Bot/AI/BotSpeechLanguage');
 const ReceivePacket = invoke('Packet/Receive');
 const ServerResponse = invoke('GameServer/Network/Response');
 const BotTradeService = invoke('GameServer/Bot/BotTradeService');
@@ -48,7 +49,7 @@ async function tradeDone(session, buffer) {
         if (adenaOnlyToBuffer) {
             BotTradeService.cancel(session, 'buff_payment_requires_command', false);
             BotManager.botTell(botSession, session,
-                'To buy buffs, target me and type .buff. I will open the payment trade for you.');
+                botText("To buy buffs, target me and type .buff. I will open the payment trade for you."));
             session.dataSendToMe(ServerResponse.tradeDone(false));
             return;
         }
@@ -92,19 +93,19 @@ async function tradeDone(session, buffer) {
                     confirmation.trade.botSession,
                     session,
                     result.capacityBlocked?.player && result.capacityBlocked?.bot
-                        ? "We both need more inventory space to complete this trade."
+                        ? botText("We both need more inventory space to complete this trade.")
                         : result.capacityBlocked?.player
-                            ? "You need more inventory space to receive these items."
-                            : "I need more inventory space to receive these items."
+                            ? botText("You need more inventory space to receive these items.")
+                            : botText("I need more inventory space to receive these items.")
                 );
             }
             if (result.reason === 'inventory_weight' && confirmation.trade?.botSession) {
                 BotManager.botTell(confirmation.trade.botSession, session,
                     result.weightBlocked?.player && result.weightBlocked?.bot
-                        ? 'These items would overload both of us. Reduce the trade amounts.'
+                        ? botText("These items would overload both of us. Reduce the trade amounts.")
                         : result.weightBlocked?.player
-                            ? 'These items would overload you. Reduce the trade amounts.'
-                            : 'These items would overload me. Reduce the trade amounts.');
+                            ? botText("These items would overload you. Reduce the trade amounts.")
+                            : botText("These items would overload me. Reduce the trade amounts."));
             }
             BotTradeService.cancel(session);
             session.dataSendToMe(ServerResponse.actionFailed());
@@ -163,12 +164,12 @@ async function tradeDone(session, buffer) {
             result.partnerSession,
             session,
             result.negotiationId
-                ? `The agreed price is settled. I received ${receivedByBot || 'your payment'} for ${receivedByPlayer || 'the item'}.`
+                ? botText("The agreed price is settled. I received {0} for {1}.", receivedByBot || botText("your payment"), receivedByPlayer || botText("the item"))
                 : lootRequest
-                    ? `Thanks, that's exactly what I needed: ${detail}.`
+                    ? botText("Thanks, that's exactly what I needed: {0}.", detail)
                     : result.direction === 'bot_outbound'
-                        ? `Trade complete. I sent ${receivedByPlayer || 'the agreed resources'}.`
-                        : `Thanks for the trade. I got ${detail}.`
+                        ? botText("Trade complete. I sent {0}.", receivedByPlayer || botText("the agreed resources"))
+                        : botText("Thanks for the trade. I got {0}.", detail)
         );
         BotEquipmentUpgrade.applyBestUpgrades(result.partnerSession, { force: true });
 

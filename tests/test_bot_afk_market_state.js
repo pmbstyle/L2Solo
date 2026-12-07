@@ -447,6 +447,15 @@ async function run() {
     assert.strictEqual(restoredFragment.lines.find((line) => line.selfId === 1962).count, 2);
     assert.strictEqual(amount(await Database.fetchItems(fragmentOwnerId), 1962), 0);
     const fragmentState = { characterId: fragmentOwnerId, name: 'FragmentSeller' };
+    for (const locale of ['en-US', 'pt-BR', 'fr-FR', 'es-ES']) {
+        const price = new Intl.NumberFormat(locale).format(1234567);
+        const offer = BotAfkTradeChat.parse(fragmentState, `Karmian: ${price} Adena?`, remotePlayer);
+        assert.equal(offer?.totalPrice, 1234567, `preserve the full ${locale} advertised price`);
+    }
+    for (const invalid of ['72.86', '72,86', '1.23.456']) {
+        const offer = BotAfkTradeChat.parse(fragmentState, `offer ${invalid} Adena for Karmian`, remotePlayer);
+        assert.equal(offer?.action, 'help');
+    }
     const casualOffer = BotAfkTradeChat.parse(fragmentState,
         '47k for karmian?', remotePlayer);
     assert.strictEqual(casualOffer?.action, 'quote', 'natural price shorthand must reach the shop tool');

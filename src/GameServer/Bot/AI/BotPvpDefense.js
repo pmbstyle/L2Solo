@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
 const posture = invoke('GameServer/Actor/Generics/Posture');
 const Risk = invoke('GameServer/Bot/AI/BotPvpRisk');
@@ -22,10 +23,10 @@ function chat(session, threat, action, BotAI, now, rng) {
     if (!budget.canSend(session, 'pvp_attack', now)) return;
     const name = String(threat.fetchName?.() || 'You').replace(/\s+/g, ' ').slice(0, 24);
     const lines = action === 'flee'
-        ? [`${name}, find someone who actually wants to fight.`, `I'm not dying for your entertainment, ${name}.`]
+        ? [botText("{0}, find someone who actually wants to fight.", name), botText("I'm not dying for your entertainment, {0}.", name)]
         : Voice.trait(session, 'assertiveness') > 0.6
-            ? [`You picked the wrong fight, ${name}.`, `${name}, you started this. Now stay and finish it.`]
-            : [`Back off, ${name}. We didn't ask for this.`, `${name}, leave us alone. I'll defend myself.`];
+            ? [botText("You picked the wrong fight, {0}.", name), botText("{0}, you started this. Now stay and finish it.", name)]
+            : [botText("Back off, {0}. We didn't ask for this.", name), botText("{0}, leave us alone. I'll defend myself.", name)];
     const text = lines[Math.floor(rng() * lines.length)];
     // BotAI.say routes companions to party chat. These words address the
     // aggressor, so use the native local channel explicitly.

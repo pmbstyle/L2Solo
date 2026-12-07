@@ -18,6 +18,7 @@ const names = { General: 'Rates & gameplay', BotPopulation: 'Bot population', AI
     WorldObserver: 'World Observer', GameServer: 'Game server', AuthServer: 'Login server', Database: 'Database',
     ClanSimulation: 'Clan simulation', ClanWars: 'Clan wars', Sieges: 'Castle sieges', Enchant: 'Enchanting' };
 const labels = { progressionPreset: 'Progression preset', expRate: 'Experience multiplier', spRate: 'Skill point multiplier',
+    speechLanguage: 'Bot chat language',
     adenaRate: 'Adena multiplier', dropChanceRate: 'Drop multiplier', epicDropChanceRate: 'Epic jewelry drop multiplier',
     spoilRate: 'Spoil multiplier', maxLevel: 'Maximum level',
     maxPlayingPopulation: 'Maximum bot population', pvpAggression: 'PvP aggression', knowledgeErrorsEnabled: 'Bots learn from mistakes',
@@ -444,7 +445,8 @@ function renderFields() {
                     input.append(unknown);
                 }
                 for (const choice of field.options) {
-                    const option = element('option', '', t(choice || 'Default (automatic)'));
+                    const name = field.key === 'speechLanguage' ? { en: 'English', pt: 'Português', fr: 'Français', es: 'Español' }[choice] : null;
+                    const option = element('option', '', name || t(choice || 'Default (automatic)'));
                     option.value = choice;
                     input.append(option);
                 }

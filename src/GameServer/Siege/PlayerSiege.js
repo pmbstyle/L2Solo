@@ -1,4 +1,5 @@
 'use strict';
+const { speech: botText } = require('../Bot/AI/BotSpeechLanguage');
 
 const { clanIdOf, isBot, isPlayer } = require('./CastleSiege');
 const { MIN_CLAN_LEVEL, SIEGE_SUMMONS, contains, position, distance } = require('./Rules');
@@ -303,7 +304,7 @@ function updateClear(siege, clanId, context, order, previous) {
         || ![...choices.keys()].some(member => invoke('GameServer/Bot/AI/BotRoles').isRanged(member.actor)));
     if (readyToCall && !notified) {
         const speaker = choices.keys().next().value.actor;
-        const text = `${objective.label}: ${targets.length} defenders out of reach. We need ranged support!`;
+        const text = botText('{0}: {1} defenders out of reach. We need ranged support!', objective.label, targets.length);
         const packet = invoke('GameServer/Network/Response').speak(speaker, { kind: 4, text });
         for (const member of invoke('GameServer/Clan/ClanService').onlineSessions({ id: clanId })) {
             if (isPlayer(member.actor) && member.actor.fetchIsOnline()) member.dataSendToMe(packet);

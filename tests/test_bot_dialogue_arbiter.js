@@ -37,6 +37,8 @@ function session(accountId, actorValue) {
 
 async function main() {
     BotConversationStore.resetMemory();
+    const populationConfig = invoke('GameServer/Bot/Population/PopulationConfig');
+    const originalLanguage = populationConfig.speechLanguage;
 
     const originalBrain = BotBrain.maybeThink;
     const originalEnabled = BotBrain.isEnabled;
@@ -140,16 +142,19 @@ async function main() {
         player.actor = oldActor;
         BotContextAssembler.assemble = originalAssemble;
         BotBrain.maybeThink = () => false;
+        populationConfig.speechLanguage = 'fr';
         const fallback = await BotDialogueArbiter.route({
             playerSession: player,
             botSession: bot,
             channel: 'client_tell',
             source: 'client_tell',
             turnId: 'arbiter-fallback',
-            text: 'Are you still hunting?'
+            text: 'Tu chasses toujours ?'
         });
         assert.strictEqual(fallback.started, false);
         assert.strictEqual(fallbackReplies.length, 1);
+        assert.strictEqual(fallbackReplies[0], 'Je t’entends. Je suis à la chasse en ce moment.');
+        populationConfig.speechLanguage = originalLanguage;
         const fallbackContext = await BotConversationService.contextFor(player, bot, { limit: 10 });
         assert.ok(
             !fallbackContext.recentTurns.some((turn) => turn.text === fallback.reply),
@@ -226,6 +231,7 @@ async function main() {
         await BotManager.handlePlayerSpeak(player, { kind: 3, text: 'party, regroup' });
         assert.deepStrictEqual(routes, ['Aria'], 'party chat must select one companion responder');
     } finally {
+        populationConfig.speechLanguage = originalLanguage;
         BotBrain.maybeThink = originalBrain;
         BotBrain.isEnabled = originalEnabled;
         BotAI.getStatus = originalStatus;

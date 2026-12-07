@@ -1,3 +1,4 @@
+const { speech: botText } = require('../BotSpeechLanguage');
 const FailureLog = require('../../../../FailureLog');
 const posture = invoke('GameServer/Actor/Generics/Posture');
 const ActorQueries = require('../../../World/ActorSpatialQueries');
@@ -939,7 +940,7 @@ module.exports = {
                     bot.select({ id: spottedPk.fetchId() });
                     
                     if (Math.random() < 0.25) {
-                        BotAI.say(session, `Everyone, attack the PK! Get ${spottedPk.fetchName()}!`);
+                        BotAI.say(session, botText("Everyone, attack the PK! Get {0}!", spottedPk.fetchName()));
                     }
                 }
                 if (!bot.state.fetchTowards() && !bot.state.fetchHits() && !bot.state.fetchCasts()) {
@@ -955,10 +956,10 @@ module.exports = {
                     session.currentTargetId = undefined;
                     
                     const alarmPhrases = [
-                        `Oh no! PK alert! ${spottedPk.fetchName()} is near! Run!`,
-                        `Help! Red name ${spottedPk.fetchName()} is hunting here!`,
-                        `PK! PK spotted! Flee for your lives!`,
-                        `Ahhh! ${spottedPk.fetchName()} is going to PK us! Help!`
+                        botText("Oh no! PK alert! {0} is near! Run!", spottedPk.fetchName()),
+                        botText("Help! Red name {0} is hunting here!", spottedPk.fetchName()),
+                        botText("PK! PK spotted! Flee for your lives!"),
+                        botText("Ahhh! {0} is going to PK us! Help!", spottedPk.fetchName())
                     ];
                     BotAI.say(session, alarmPhrases[Math.floor(Math.random() * alarmPhrases.length)]);
                     

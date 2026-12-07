@@ -1,4 +1,5 @@
 const DEFAULTS = {
+    speechLanguage: 'en',
     enabled: true,
     staticBuyersDisabled: false,
     // Configured shot merchants remain a priced fallback when public stock

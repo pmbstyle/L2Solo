@@ -967,6 +967,10 @@
     "ClanSimulation.operationMaxTargetLevelGap": {
       "label": "Écart maximal de niveau de la cible",
       "description": "Écart de niveau maximal accepté lors de l’évaluation des cibles d’une opération autonome de clan."
+    },
+    "BotPopulation.speechLanguage": {
+      "label": "Langue des répliques des bots",
+      "description": "Langue utilisée par tous les bots pour leurs répliques prédéfinies et leurs messages privés."
     }
   }
 }

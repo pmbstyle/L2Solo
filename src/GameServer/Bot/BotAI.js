@@ -1,3 +1,4 @@
+const { speech: botText } = require('./AI/BotSpeechLanguage');
 const FailureLog = require('../../FailureLog');
 const FaultHold = require('./BotFaultHold');
 const ClassProgression = invoke('GameServer/ClassProgression');
@@ -576,11 +577,11 @@ const BotAI = {
                         key: `party-death:${bot.fetchId()}`,
                         templates: deathReaction.warning
                             ? [
-                                `Down again. I'll wait for a safe resurrection, or restart and return if needed.`
+                                botText("Down again. I'll wait for a safe resurrection, or restart and return if needed.")
                             ]
                             : [
-                                `${bot.fetchName()} is down — waiting for resurrection.`,
-                                `Down at the camp. Waiting for a resurrection.`
+                                botText("{0} is down — waiting for resurrection.", bot.fetchName()),
+                                botText("Down at the camp. Waiting for a resurrection.")
                             ]
                     });
                 } else {
@@ -627,8 +628,8 @@ const BotAI = {
                         key: `party-respawn-timeout:${bot.fetchId()}:${deathStartedAt}`,
                         templates: [
                             session.clanAllianceQuest
-                                ? `No resurrection came. Restarting in town, then continuing my quest assignment.`
-                                : `No resurrection came. Restarting in town, rebuffing if needed, then teleporting back.`
+                                ? botText("No resurrection came. Restarting in town, then continuing my quest assignment.")
+                                : botText("No resurrection came. Restarting in town, rebuffing if needed, then teleporting back.")
                         ]
                     });
                     // Keep the party relationship authoritative through the

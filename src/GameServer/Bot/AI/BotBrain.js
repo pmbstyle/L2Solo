@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const FailureLog = require('../../../FailureLog');
 const DiagnosticConfig = require('../Population/PopulationConfig');
 const SpotService    = invoke('GameServer/Bot/AI/SpotService');
@@ -665,7 +666,7 @@ function applyPartyPolicy(session, decision, requestContext, text) {
         return {
             ...decision,
             action: 'stay_party',
-            reply: String(decision.reply || '').trim() || 'Everyone hold here.',
+            reply: String(decision.reply || '').trim() || botText("Everyone hold here."),
             reason: 'party_policy:whole_party_hold',
             confidence: Math.max(0.95, Number(decision.confidence || 0))
         };
@@ -674,13 +675,13 @@ function applyPartyPolicy(session, decision, requestContext, text) {
         return {
             ...decision,
             action: 'regroup_party',
-            reply: String(decision.reply || '').trim() || 'Regrouping around you.',
+            reply: String(decision.reply || '').trim() || botText("Regrouping around you."),
             reason: 'party_policy:whole_party_regroup',
             confidence: Math.max(0.95, Number(decision.confidence || 0))
         };
     }
     if (!group && decision.action === 'follow_player' && DialogueParty.isArrivalRequest(text)) {
-        return DialogueParty.shouldCheck(text, decision) ? { ...decision, reply: 'I am coming over.' } : decision;
+        return DialogueParty.shouldCheck(text, decision) ? { ...decision, reply: botText("I am coming over.") } : decision;
     }
     if (!DialogueParty.shouldCheck(text, decision)) return decision;
     if (isPlayerJoinRequest(text) && session.hotBackgroundPartyId) {
@@ -696,7 +697,7 @@ function applyPartyPolicy(session, decision, requestContext, text) {
         return {
             ...decision,
             action: 'say',
-            reply: 'I am already with you. Let me know what you need.',
+            reply: botText("I am already with you. Let me know what you need."),
             reason: 'party_policy:already_grouped',
             confidence: Math.max(0.9, Number(decision.confidence || 0))
         };
@@ -789,7 +790,7 @@ async function applyDecision(session, decision, visiblePlayers, requestContext) 
         if (!['buff_target', 'heal_target'].includes(decision.action)) {
             playerVisibleReply = result.outcome === 'pending'
                 ? (result.playerVisibleReply || decision.mutation?.finalReply || BotAgentTools.pendingReply(result))
-                : (result.playerVisibleReply || decision.reply || (decision.mutation ? 'Done.' : null));
+                : (result.playerVisibleReply || decision.reply || (decision.mutation ? botText("Done.") : null));
             if (result.replyDelivered !== true && playerVisibleReply && playerSession?.actor) {
                 invoke('GameServer/Bot/BotManager').botTell(session, playerSession, playerVisibleReply, { channel: requestContext?.channel });
                 result = { ...result, replyDelivered: true, playerVisibleReply };
@@ -877,10 +878,10 @@ function fallbackReply(session, requestContext, outcome, persistMetadata = {}) {
     const BotManager = invoke('GameServer/Bot/BotManager');
     const plan = session.plan || 'hunting';
     const reply = outcome === 'timeout'
-        ? 'Give me a moment. I am still sorting things out.'
+        ? botText("Give me a moment. I am still sorting things out.")
         : String(outcome || '').startsWith('inference_budget_')
-            ? 'Give me a moment. I have a lot to sort through right now.'
-        : `I am ${plan} right now.`;
+            ? botText("Give me a moment. I have a lot to sort through right now.")
+        : botText("I am {0} right now.", botText(plan));
 
     BotManager.botTell(session, playerSession, reply, { channel: requestContext?.channel });
     recordDialogueDelivery(session, reply, requestContext);

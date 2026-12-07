@@ -45,7 +45,7 @@ const groups = {
     BotPopulation: [
         ['Population & seeding', ['maxPlayingPopulation', 'starterBotsPerRace', 'generatedColdBatchSize', 'generatedColdSeedDelayMs']],
         ['Behavior & travel', ['pvpAggression', 'knowledgeErrorsEnabled']],
-        ['Social scenes', ['ambientScenesEnabled', 'ambientSceneCooldownMs', 'ambientPairCooldownMs', 'ambientSceneTtlMs']],
+        ['Social scenes', ['speechLanguage', 'ambientScenesEnabled', 'ambientSceneCooldownMs', 'ambientPairCooldownMs', 'ambientSceneTtlMs']],
         ['Logging', ['devLogPlayerChat']]
     ],
     ClanSimulation: [
