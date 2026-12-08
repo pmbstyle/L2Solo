@@ -117,6 +117,11 @@ assert.strictEqual(compactOrder.iconUrl, '/observer/item-icons/armor_t59_ul_i00.
 assert.deepStrictEqual(compactOrder.memberIds, [42]);
 assert(Observer.clanOrderItems('Avadon Robe', 5).some((item) => item.id === 2406 && item.iconUrl),
     'the order item catalog must expose searchable item icons');
+assert.deepStrictEqual(Observer.clanOrderItems(' StEeL ', 1).map(item => item.id), [1880],
+    'the exact Steel resource must rank first even when only one result is requested');
+const steelItems = Observer.clanOrderItems('steel', 40).map(item => item.name);
+assert(steelItems.indexOf('Steel Mold') > 0 && steelItems.indexOf('Steel Mold') < steelItems.indexOf('Bloodsteel Kris'),
+    'names starting with the query must precede other substring matches');
 
 const overview = Observer.compactClanOverview({
     id: 7,
