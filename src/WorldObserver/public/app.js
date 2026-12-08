@@ -1459,6 +1459,7 @@ function clanCraftPreviewMarkup(plan, loading = false, error = null) {
     const craft = plan.craft;
     if (!craft) return `<section class="clan-craft-preview" data-clan-craft-preview>${text(clanCraftReason(plan.reasonCode))}</section>`;
     const stage = ({ resources: 0, components: 1, crafting: 1, delivery: 2, blocked: -1 })[craft.stage] ?? -1;
+    const selfCraft = !!craft.crafterId && craft.customerId === craft.crafterId;
     const materialRows = craft.materials.map(material => {
         const detail = material.component
             ? (material.missing ? observerText('Craftable component; inputs are listed below') : observerText('Component already available')) : '';
@@ -1468,9 +1469,9 @@ function clanCraftPreviewMarkup(plan, loading = false, error = null) {
         <div class="clan-craft-title"><strong>${observerText('Crafting plan')}</strong><span>${observerText('{0}% success · {1} per batch', number(craft.successRate), number(craft.productCount))}</span></div>
         <ol class="clan-craft-stages">${[observerText('Gather resources'), observerText('Craft'), observerText('Deliver')].map((label, index) => `<li class="${index === stage ? 'is-current' : index < stage ? 'is-done' : ''}"><span>${index + 1}</span>${label}</li>`).join('')}</ol>
         <p>${text(clanCraftReason(plan.reasonCode))}${craft.nextItemName ? (' ' + observerText('Next: {0}.', text(craft.nextItemName))) : ''}</p>
-        ${craft.customerName ? `<p>${observerText('Material carrier: {0}{1}{2}', text(craft.customerName), craft.activity ? ` · ${text(activityLabel(craft.activity))}` : '', craft.sourceName ? `<br>${observerText('Current source: {0}{1}', text(craft.sourceName), craft.sourceKind === 'spoil' ? ' ' + observerText('· Spoil') : '')}` : '')}</p>` : ''}
+        ${craft.customerName && !selfCraft ? `<p>${observerText('Material carrier: {0}{1}{2}', text(craft.customerName), craft.activity ? ` · ${text(activityLabel(craft.activity))}` : '', craft.sourceName ? `<br>${observerText('Current source: {0}{1}', text(craft.sourceName), craft.sourceKind === 'spoil' ? ' ' + observerText('· Spoil') : '')}` : '')}</p>` : ''}
         <div class="clan-craft-meta"><span><small>${observerText('Recipe skill')}</small><strong>${observerText('Level {0}', number(craft.level))}</strong></span><span><small>${observerText('Crafter')}</small><strong>${text(craft.crafterName || observerText('Unavailable'))}</strong></span><span><small>${observerText('Recipe knowledge')}</small><strong>${craft.learned ? observerText('Learned') : craft.materials.some(material => material.selfId === craft.recipeItemId && !material.missing) ? observerText('Ready to learn') : observerText('Recipe scroll needed')}</strong></span></div>
-        ${materialRows ? `<details class="clan-craft-materials" open><summary>${observerText('Inputs for the next batch')} <span>${observerText('Shared stock + carrier’s inventory')}</span></summary><div class="clan-manager-table-wrap"><table><thead><tr><th>${observerText('Material')}</th><th>${observerText('Needed')}</th><th>${observerText('Available')}</th><th>${observerText('Missing')}</th></tr></thead><tbody>${materialRows}</tbody></table></div></details>` : ''}
+        ${materialRows ? `<details class="clan-craft-materials" open><summary>${observerText('Inputs for the next batch')} <span>${selfCraft ? observerText('Shared stock + crafter’s inventory') : observerText('Shared stock + carrier’s inventory')}</span></summary><div class="clan-manager-table-wrap"><table><thead><tr><th>${observerText('Material')}</th><th>${observerText('Needed')}</th><th>${observerText('Available')}</th><th>${observerText('Missing')}</th></tr></thead><tbody>${materialRows}</tbody></table></div></details>` : ''}
         <small>${observerText('Crafting repeats until the total goal is met. Failed attempts consume inputs. Crystals and gemstones are supplied automatically.')}</small>
     </section>`;
 }

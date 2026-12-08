@@ -2736,6 +2736,7 @@ const PopulationService = {
         // fallback too, PartyWaitFallback): main chooses none.
         const routedState = plannedState;
         const travellingState = ColdCraftingService.beginTravel(routedState, Date.now(), { decided: workerPlan?.buildTaken === true }) || routedState;
+        if (travellingState.activity === 'crafting') return this.resolveColdCraft(state, travellingState, startedAt);
         const travel = travellingState.stats?.travel;
         const travelEvents = travellingState !== plannedState && travel?.stationId
             ? [CraftTelemetry.stationTravelEvent(plannedState, travel)]

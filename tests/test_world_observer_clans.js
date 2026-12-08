@@ -433,6 +433,10 @@ async function clanOrderUiChecks() {
     assert(automaticMarkup.includes('<img src="/observer/item-icons/etc_coal_i00.png"'),
         'the material thumbnail must be visible in the crafting table');
     assert(automaticMarkup.includes('Material carrier: Carrier'));
+    const selfCraft = context.clanCraftPreviewMarkup({ ...automaticCraft, craft: {
+        ...automaticCraft.craft, customerId: 42, crafterId: 42, customerName: 'ClanDwarf' } });
+    assert(selfCraft.includes('ClanDwarf') && selfCraft.includes('Shared stock + crafter’s inventory'));
+    assert(!selfCraft.includes('Material carrier:'));
     const adenaMarkup = context.clanAutomaticGoalMarkup(overview.goal, automaticClan);
     assert(adenaMarkup.includes('data-icon="coins"'), 'currency goals must have an icon even without an item thumbnail');
     assert(adenaMarkup.includes('10/100'), 'automatic progress must use the current goal totals');

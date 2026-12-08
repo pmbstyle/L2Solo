@@ -83,10 +83,13 @@ async function main() {
                 activity: customer.stats.travel.arrivalActivity, stats: { ...customer.stats, travel: null } }, 'test_return_arrival');
         }
         const travel = Cold.beginTravel(customer);
-        assert(travel, 'a staged manual order must use native travel to its dwarf');
-        assert.strictEqual(travel.stats.travel.arrivalActivity, 'crafting');
-        customer = await LifeState.upsertState({ ...travel, loc: travel.stats.travel.to, activity: 'crafting',
-            stats: { ...travel.stats, travel: null } }, 'test_craft_arrival');
+        assert(travel, 'a staged manual order must be able to start crafting or travel to its dwarf');
+        if (travel.activity === 'crafting') customer = travel;
+        else {
+            assert.strictEqual(travel.stats.travel.arrivalActivity, 'crafting');
+            customer = await LifeState.upsertState({ ...travel, loc: travel.stats.travel.to, activity: 'crafting',
+                stats: { ...travel.stats, travel: null } }, 'test_craft_arrival');
+        }
         const result = await Cold.craft(customer, random);
         await LifeState.upsertState(result.state, 'test_craft_completed');
         return result;
@@ -113,6 +116,26 @@ async function main() {
             assert.strictEqual((await preview.json()).ok, true);
             assert.strictEqual(await OrderService.current(6300001), null, 'previewing a new goal must not create an order');
         } finally { await new Promise(resolve => newGoalServer.close(resolve)); }
+        const steel = Recipes.resolveByProductId(1880);
+        for (const input of steel.materials) await stock(input.selfId, input.amount);
+        await stock(steel.recipeItemId, 1);
+        const reserveScroll = amount => Database.execute(['UPDATE clan_warehouse_items SET reservedAmount = ? WHERE clanId = 6300001 AND selfId = ?', [amount, steel.recipeItemId]]);
+        await reserveScroll(1);
+        const steelOrder = await OrderService.create(await projection(), { itemId: 1880, amount: 1, strategy: 'craft', memberIds: members }, { source: null });
+        assert.notStrictEqual(steelOrder.goal.plan.craft.customerId, 5300006, 'a reserved learning scroll cannot fund the batch');
+        await reserveScroll(0);
+        await Database.setWarehouseItem(5300006, { selfId: 1865, name: 'Varnish', amount: 5 });
+        const funded = await OrderService.resolveClan(await projection());
+        assert.strictEqual(funded.assignment.memberId, 5300006, 'once fully stocked the existing order goes directly to the dwarf');
+        const smith = await LifeState.findByCharacterId(5300006);
+        assert.strictEqual(smith.inventory[1865]?.amount, 5, 'personal storage must not reduce the requested clan withdrawal');
+        const madeSteel = await invoke('GameServer/Bot/Population/PopulationService').resolveColdState(smith);
+        assert.strictEqual(madeSteel.debug?.crafted, true, 'the normal simulation tick crafts without a carrier or a trip');
+        assert((await Database.fetchCharacterRecipes(5300006)).some(row => row.recipeId === steel.recipeId));
+        assert.strictEqual((await OrderService.syncProgress(await projection())).order.status, 'completed');
+        assert.strictEqual((await Database.fetchClanWarehouseItems(6300001)).find(row => row.selfId === 1880).amount, 1);
+        assert.strictEqual((await Database.fetchWarehouseItems(5300006)).find(row => row.selfId === 1865).amount, 5);
+
         const invalid = await OrderService.create(await projection(), { itemId: 1419, amount: 1, strategy: 'craft', memberIds: members });
         assert.strictEqual(invalid.code, 'clan_craft_recipe_unavailable');
         const recipe = Recipes.resolveByProductId(1879);
@@ -126,7 +149,9 @@ async function main() {
         assert.strictEqual(spoilerPlan.craft.crafterName, 'OrderSpoiler', 'a spoiler with sufficient Create Item is a capable clan provider');
         assert.notStrictEqual(spoilerPlan.reasonCode, 'clan_craft_crafter_unavailable');
 
-        await stock(1870, 6); await stock(1871, 6); await stock(recipe.recipeItemId, 1);
+        await stock(1870, 6); await stock(1871, 6);
+        await Database.setItem(5300002, { selfId: recipe.recipeItemId, name: 'Learning scroll', amount: 1, stackable: true, slot: 0 });
+        await LifeState.upsertState(await LifeState.refreshInventory(await LifeState.findByCharacterId(5300002)), 'test_carried_scroll');
         const created = await OrderService.create(await projection(), { itemId: 1879, amount: 2, strategy: 'craft', memberIds: members });
         assert.strictEqual(created.goal.plan.kind, 'craft');
         assert.strictEqual(created.goal.plan.craft.learned, false);
@@ -143,7 +168,7 @@ async function main() {
             assert.strictEqual(preview.plan.craft.crafterName, 'OrderCrafter');
             assert(!preview.plan.craft.nativePlan, 'the preview must expose player-facing facts only');
             assert.strictEqual((await OrderService.current(6300001)).revision, created.order.revision, 'previewing cannot change an order');
-            assert.strictEqual((await Database.fetchCharacterRecipes(5300006)).length, 0, 'previewing cannot learn recipes');
+            assert(!(await Database.fetchCharacterRecipes(5300006)).some(row => row.recipeId === recipe.recipeId), 'previewing cannot learn recipes');
             assert.strictEqual((await fetch(url)).status, 405);
         } finally { await new Promise(resolve => server.close(resolve)); }
 
@@ -152,10 +177,12 @@ async function main() {
         assert.strictEqual(assigned.assignment.ok, true);
         assert(!assigned.assignment.closedRequest, 'a closed farming request must not block the final recipe either');
         const customerId = assigned.goal.plan.craft.customerId;
+        assert.strictEqual(customerId, 5300002, 'the carrier holds the only learning scroll');
         await closeMaterialRequest(assigned.goal);
         const repeated = await OrderService.resolveClan(await projection());
         assert.strictEqual(repeated.assignment.ok, true);
         const repeatedCarrier = await LifeState.findByCharacterId(customerId);
+        assert.strictEqual(repeated.goal.plan.craft.customerId, customerId, 'replanning must keep the materials already handed out');
         assert.strictEqual(repeatedCarrier.stats.partyRequest, null,
             'an unchanged ready plan must clear a stale closed farming request too');
         assert.strictEqual(repeatedCarrier.stats.clanPartyObjective, null);
@@ -275,6 +302,7 @@ async function main() {
         const compositeOrder = await OrderService.create(await projection(), { itemId: 60, amount: 1,
             strategy: 'craft', memberIds: members }, { source: null });
         assert.strictEqual(compositeOrder.goal.plan.reasonCode, 'clan_craft_component_ready');
+        assert.strictEqual(compositeOrder.goal.plan.craft.customerId, compositeOrder.goal.plan.craft.crafterId);
         assert.strictEqual(compositeOrder.goal.plan.craft.nextItemName, 'Silver Mold');
         const missingMold = compositeOrder.goal.plan.craft.materials.find(row => row.selfId === 1886);
         assert.strictEqual(missingMold.missing, 4);
@@ -358,6 +386,7 @@ async function main() {
         const deliveries = await Database.fetchPlayerManagedClanOrderDeliveries({ clanId: 6300001, orderId: armor.order.id, itemId: 439 });
         assert.strictEqual(deliveries.length, 1);
         assert((await Database.fetchItems(deliveries[0].characterId)).some(row => row.selfId === 439 && row.equipped), 'the compatible recipient must equip the crafted armor');
+
         console.log('Manual clan crafting checks passed');
     } finally { await Database.close(); fs.rmSync(isolated.directory, { recursive: true, force: true }); }
 }
