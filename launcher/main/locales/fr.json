@@ -970,7 +970,7 @@
     },
     "BotPopulation.speechLanguage": {
       "label": "Langue des répliques des bots",
-      "description": "Langue utilisée par tous les bots pour leurs répliques prédéfinies et leurs messages privés."
+      "description": "Langue des répliques prédéfinies et des réponses de l’IA, y compris dans les messages privés. La qualité des réponses de l’IA dépend de la maîtrise de cette langue par le modèle."
     }
   }
 }

@@ -970,7 +970,7 @@
     },
     "BotPopulation.speechLanguage": {
       "label": "Idioma de los diálogos de los bots",
-      "description": "Idioma que usan todos los bots para sus diálogos predefinidos y mensajes privados."
+      "description": "Idioma de las frases predefinidas y de las respuestas de la IA, incluidos los mensajes privados. La calidad de las respuestas de la IA depende de lo bien que el modelo maneje el idioma."
     }
   }
 }

@@ -8,6 +8,7 @@ require('../src/Global');
 const config = invoke('GameServer/Bot/Population/PopulationConfig');
 const Language = invoke('GameServer/Bot/AI/BotSpeechLanguage');
 const Speech = invoke('GameServer/Bot/AI/BotSpeechTemplates');
+const dialogueStyle = invoke('GameServer/Bot/AI/BotDialogueStyle');
 const Remote = invoke('GameServer/Bot/AI/BotRemoteChat');
 const Arbiter = invoke('GameServer/Bot/AI/BotDialogueArbiter');
 const Takeover = invoke('GameServer/Bot/AI/PlayerPartyTakeover');
@@ -54,6 +55,8 @@ const initial = config.speechLanguage;
 try {
     for (const [locale, [where, join, follow, negative, activity]] of Object.entries(fixtures)) {
         config.speechLanguage = locale;
+        const language = { pt: 'Brazilian Portuguese', fr: 'French', es: 'Spanish' }[locale];
+        assert.ok(dialogueStyle().includes('in natural ' + language + ','));
         const translations = require('../src/GameServer/Bot/AI/speech/' + locale + '.json');
         for (const english of authored) assert.ok(translations[english]?.trim(), locale + ' missing ' + english);
         for (const [english, translated] of Object.entries(translations)) {
@@ -79,6 +82,7 @@ try {
     }
     for (const value of ['en', 'unsupported']) {
         config.speechLanguage = value;
+        assert.ok(dialogueStyle().includes('in natural English,'));
         assert.equal(Remote.fallbackReply(state, {}, 'where?'), "Bot_Meriel here. I'm hunting near Cruma Tower.");
     }
 } finally { config.speechLanguage = initial; }

@@ -65,7 +65,7 @@ const help = {
         enabled: 'Enables the persistent dynamic-bot population and its simulation. Permanent service characters are separate from this population.',
         maxPlayingPopulation: 'Target number of dynamic bots across live and background simulation, excluding static services. The runtime caps this at 2000; a larger target uses more memory and CPU.',
         knowledgeErrorsEnabled: 'Lets bots make personal estimation errors and learn from their own actions. Disable for unbiased estimates and no new personal learning points; public evidence still affects decisions.',
-        speechLanguage: 'Language used by all bots for scripted chat and whispers.',
+        speechLanguage: 'Language for scripted chat and AI replies, including whispers. AI replies depend on how well the model supports the language.',
         pvpAggression: 'Autonomous aggression from 0 to 1: 0 stops initiation, 0.5 is balanced, and 1 maximizes eligible escalation. Self-defense remains; higher values also make bots accept more risk.',
         ambientScenesEnabled: 'Allows bots to stage short social scenes and interactions that make towns and parties feel active.',
         ambientSceneCooldownMs: 'Minimum gap between ambient scenes, in milliseconds. Larger values make these social interactions less frequent.',

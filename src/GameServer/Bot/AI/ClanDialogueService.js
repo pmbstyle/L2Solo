@@ -185,7 +185,7 @@ async function reply(playerSession, clanId, text, state) {
             recentClanTurns: state.recentTurns
         };
         const system = [
-                DialogueStyle,
+                DialogueStyle(),
                 'You are one Lineage 2 player chatting with your clan. Speak as the supplied bot with its own personality.',
                 'Reply briefly, at most 240 characters. Do not prefix your name.',
                 'This is public clan chat. Use only the supplied clan conversation and facts; never invent equipment, achievements, locations or live observations.',

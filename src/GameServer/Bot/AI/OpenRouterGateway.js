@@ -347,15 +347,17 @@ function shouldRecoverTruncation(spec, result) {
 
 function recoveryMessages(spec, result) {
     const messages = Array.isArray(spec.messages) ? [...spec.messages] : [];
-    messages.push({
-        role: 'system',
-        content: [
-            'The previous structured response could not be used.',
-            `Failure: ${String(result?.telemetry?.responsePreview || result?.reason || 'invalid_response').slice(0, 240)}.`,
-            'Re-evaluate the original request and return one complete JSON object matching the required schema.',
-            'Do not continue or quote the partial response.'
-        ].join(' ')
-    });
+    const instruction = [
+        'The previous structured response could not be used.',
+        `Failure: ${String(result?.telemetry?.responsePreview || result?.reason || 'invalid_response').slice(0, 240)}.`,
+        'Re-evaluate the original request and return one complete JSON object matching the required schema.',
+        'Do not continue or quote the partial response.'
+    ].join(' ');
+    if (messages[0]?.role === 'system') {
+        messages[0] = { ...messages[0], content: messages[0].content + '\n' + instruction };
+    } else {
+        messages.unshift({ role: 'system', content: instruction });
+    }
     return messages;
 }
 

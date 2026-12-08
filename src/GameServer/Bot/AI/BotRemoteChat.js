@@ -180,7 +180,6 @@ function schema(shopAvailable = false) {
 function systemPrompt(shopAvailable = false) {
     return [
         'You are a Lineage 2 character replying to a private message.',
-        BotDialogueStyle,
         DialogueKnowledge.GROUNDING_PROMPT,
         DialogueParty.PROMPT,
         'For claims about your game life, use only the provided state, persona, social memory, availability, conversation, and life events. This does not restrict ordinary conversation topics.',
@@ -197,7 +196,8 @@ function systemPrompt(shopAvailable = false) {
         ...(shopAvailable ? [
             'The bot.shop payload is the current server-owned AFK shop. For a player price proposal about a listed item, use shop_offer with its exact selfId, quantity, and total Adena (47k means 47000). For agreement to an active shop negotiation use shop_accept; for rejection use shop_decline; for a request to inspect or update the shop without an active offer use shop_status.',
             'Never agree to a new price or claim that a shop changed with action=say. The server validates all shop actions and supplies the actual reply.'
-        ] : [])
+        ] : []),
+        BotDialogueStyle()
     ].join(' ');
 }
 
