@@ -71,13 +71,16 @@ function restoreVitals(actor, vitals) {
 }
 
 function persistenceRecord(actor) {
-    return {
+    const record = {
         hp: Number(actor.fetchHp()),
         mp: Number(actor.fetchMp()),
         cp: Number(actor.fetchCp?.()) || 0,
-        effects: serializeEffects(actor),
-        skillCooldowns: JSON.stringify(invoke('GameServer/Skills/SkillReuse').entries(actor))
+        effects: serializeEffects(actor)
     };
+    // Pilot casts use normal in-world reuse. Keep the player's pre-pilot deadlines in the database for handoff.
+    if (!actor.session?.playerAutopilot)
+        record.skillCooldowns = JSON.stringify(invoke('GameServer/Skills/SkillReuse').entries(actor));
+    return record;
 }
 
 module.exports = {

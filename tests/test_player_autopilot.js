@@ -1244,6 +1244,48 @@ async function checkFreePlay() {
     assert.equal(Number((await Database.fetchItems(2)).find(row => row.selfId === 1).equipped), 1);
 }
 
+async function checkSummonCooldownHandoff() {
+    const account = 'BoxerPilot', id = 27, boxer = 1226;
+    await Database.createAccount(account, 'fixture');
+    await Database.execute([`INSERT INTO characters(id, username, name, classId, race, level, maxHp, hp, maxMp, mp,
+        sex, face, hair, hairColor, locX, locY, locZ) VALUES(?, ?, ?, 26, 1, 30, 1000, 1000, 1000, 1000,
+        0, 0, 0, 0, 44883, 46952, -2981)`, [id, account, account]]);
+    await Database.setSkill({ selfId: boxer, name: 'Summon Unicorn Boxer', level: 3 }, id);
+    await Database.setItem(id, { selfId: 1458, name: 'Crystal: D-Grade', amount: 12 });
+    const manual = { id: 1078, level: 1, duration: 600000, until: Date.now() + 600000 };
+    await Database.execute(['UPDATE characters SET skillCooldowns = ? WHERE id = ?', [JSON.stringify([manual]), id]]);
+    const tactics = invoke('GameServer/Bot/AI/SummonerTactics');
+    for (const exit of ['stop', 'login']) {
+        await Pilot.start(account, id, { kind: 'progression' });
+        const session = World.user.sessions.find(s => s.actor?.fetchId() === id);
+        const actor = session.actor, skill = actor.skillset.fetchSkill(boxer);
+        assert(actor.canUseSkill(skill));
+        assert(tactics.raisePet(session, actor, invoke(path.actor)));
+        assert(!actor.canUseSkill(skill), 'the pilot still pays normal reuse during the hunt');
+        assert.equal(actor.skillReuseUntil.get(manual.id), manual.until);
+        if (exit === 'stop') await Pilot.stop(account, id);
+        else await Pilot.onAuthenticated(account);
+        const [saved] = await Database.fetchCharacters(account);
+        assert.deepEqual(JSON.parse(saved.skillCooldowns), [manual], 'only the original player cooldown may survive');
+    }
+    const client = new Session({ write() {}, destroyed: false });
+    await Pilot.enterGame({ username: account }, name => client.setAccountId(name));
+    try {
+        await invoke('GameServer/Network/Request/CharSelected')(client, Buffer.alloc(5));
+        await invoke('GameServer/Network/Request/EnterWorld')(client, Buffer.from([3]));
+        const packet = Buffer.alloc(10);
+        packet[0] = 0x2f;
+        packet.writeInt32LE(boxer, 1);
+        invoke('GameServer/Network/Request/SkillUse')(client, packet);
+        await until(() => client.actor.summon?.fetchSelfId() === 12065, 'player could not summon Boxer after handoff');
+        assert(!client.actor.canUseSkill(client.actor.skillset.fetchSkill(boxer)), 'manual cast starts its normal reuse');
+    } finally { client.error(); }
+    await until(async () => {
+        const [saved] = await Database.fetchCharacters(account);
+        return JSON.parse(saved.skillCooldowns).some(row => row.id === boxer && row.until > Date.now());
+    }, 'disconnect should persist the manual summon cooldown');
+}
+
 async function main() {
     fixture.assertConfigured(options.default);
     Data.init({ validate: false });
@@ -1473,6 +1515,7 @@ async function main() {
         ways.serviceRoute = () => null;
         try { await checkOverweightUnloading({ begin, api }); } finally { ways.serviceRoute = serviceRoute; }
         await checkDeathRecovery({ begin, api });
+        await checkSummonCooldownHandoff();
         // An authenticated login also wins a race with the very first character read.
         const opening = Pilot.start('Pilot', 1, { ...level, amount: nextLevel + 2 });
         await Promise.all([opening, Pilot.onAuthenticated('PiLoT')]);
