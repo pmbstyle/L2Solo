@@ -14,6 +14,8 @@ Nothing is auto-generated. Everything in the world is the result of a player's o
 
 🏗️ Work in progress. Playable.
 
+Start with the **[Playing with Bots player guide](docs/player-guide/README.md)**. Find your first party, make friends, trade, and lead your clan into raids and sieges.
+
 See [what bots can do](#what-bots-can-do-in-l2solo) and browse the [in-game commands](#in-game-commands).
 
 💬 [Discord](https://discord.gg/dXsQ8SJA7k)
