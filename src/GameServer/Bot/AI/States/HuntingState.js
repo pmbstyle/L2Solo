@@ -895,7 +895,8 @@ module.exports = {
 
         ActorQueries.near(World, bot, 1500).forEach((user) => {
             const other = user.actor;
-            if (other && other !== bot && other.fetchIsOnline() && !other.state.fetchDead() && other.fetchKarma() > 0) {
+            if (other && other !== bot && other.fetchIsOnline() && !other.state.fetchDead() && other.fetchKarma() > 0
+                && !BotPvpRisk.sameClan(bot, other)) {
                 const dist = new SpeckMath.Point3D(other.fetchLocX(), other.fetchLocY(), other.fetchLocZ()).distance(botPt);
                 if (dist < 1500 && dist < pkDistance) {
                     pkDistance = dist;
@@ -1168,7 +1169,10 @@ module.exports = {
             const targetId = session.currentTargetId;
             World.fetchUser(targetId).then((targetActor) => {
                 if (session.currentTargetId !== targetId) return;
-                if (targetActor && targetActor.fetchIsOnline() && !targetActor.state.fetchDead()) {
+                if (BotPvpRisk.sameClan(bot, targetActor)) {
+                    invoke('GameServer/Bot/AI/BotPvpTactics').stop(session, bot);
+                    clearTarget(session, bot, targetId);
+                } else if (targetActor && targetActor.fetchIsOnline() && !targetActor.state.fetchDead()) {
                     if (bot.state.fetchTowards() || bot.state.fetchHits() || bot.state.fetchCasts()) {
                         return;
                     }

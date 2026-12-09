@@ -609,6 +609,62 @@ async function targetLifecycleChecks() {
     Math.random = () => 0.5;
 
     try {
+        const hunter = actor(2000031);
+        const clanmate = actor(2000032);
+        const stranger = actor(2000033);
+        hunter.fetchClanId = clanmate.fetchClanId = () => 10;
+        clanmate.fetchKarma = stranger.fetchKarma = () => 240;
+        clanmate.fetchLocX = () => 50;
+        stranger.fetchLocX = () => 100;
+        const hunting = { actor: hunter, accountId: 'bot_pk_sighting', plan: 'hunting',
+            incomingThreatId: threatNpc.fetchId(), incomingThreatAt: Date.now() };
+        const clanmateSession = { actor: clanmate, accountId: 'bot_pk_clanmate' };
+        const strangerSession = { actor: stranger, accountId: 'bot_pk_stranger' };
+        const npcAttacks = [];
+        const playerAttacks = [];
+        const ai = {
+            say() {},
+            getStatus() { return {}; },
+            executeCombat(_session, _bot, target) { npcAttacks.push(target.fetchId()); },
+            executePvPCombat(_session, _bot, target) { playerAttacks.push(target.fetchId()); }
+        };
+        World.user = { sessions: [], revision: 0 };
+        for (const member of [hunting, clanmateSession, strangerSession]) {
+            member.fetchAccountId = () => member.accountId;
+            member.actor.session = member;
+        }
+        World.insertUser(hunting);
+        World.insertUser(clanmateSession);
+        World.npc = { spawns: [threatNpc] };
+        World.fetchNpcsInRadius = () => [];
+
+        const Tendency = invoke('GameServer/Bot/AI/TendencyRoll');
+        const originalRoll = Tendency.roll;
+        try {
+            Tendency.roll = () => 0;
+            HuntingState.tick(hunting, hunter, {}, ai);
+            assert.deepStrictEqual(playerAttacks, [], 'karma alone must not make a clanmate a PvP target');
+            assert.deepStrictEqual(npcAttacks, [threatNpc.fetchId()], 'a red clanmate does not interrupt mob combat');
+            assert.strictEqual(hunting.pkSighting, undefined);
+
+            World.insertUser(strangerSession);
+            HuntingState.tick(hunting, hunter, {}, ai);
+        } finally {
+            Tendency.roll = originalRoll;
+        }
+        assert.deepStrictEqual(playerAttacks, [stranger.fetchId()], 'a closer clanmate must not hide a hostile PK');
+
+        stranger.fetchClanId = hunter.fetchClanId;
+        hunting.incomingThreatId = undefined;
+        let swinging = true;
+        hunter.state.fetchHits = () => swinging;
+        hunter.state.setHits = value => { swinging = value; };
+        HuntingState.tick(hunting, hunter, {}, ai);
+        await Promise.resolve();
+        assert.strictEqual(hunting.currentTargetId, undefined, 'a PK who joins the hunter\'s clan must be dropped');
+        assert.strictEqual(hunter.selected, undefined);
+        assert.strictEqual(swinging, false, 'the attack against the old target must stop');
+
         const unreachableNpc = {
             fetchId: () => 1201,
             fetchName: () => 'unreachable mob',
