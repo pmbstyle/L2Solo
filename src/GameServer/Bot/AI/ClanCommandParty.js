@@ -200,6 +200,13 @@ function canAttack(session, target) {
     // The siege controller temporarily suspends movement orders for this attacker.
     if (session.botSiegeParty && session.siegeMonsterId && session.siegeMonsterId === target.fetchId?.()) return true;
     if (!regrouping(group) && (!session.botStay || !session.stayLocation || distance(session.stayLocation, loc(target)) <= 900)) return true;
+    // A siege post can be far from the party's ordinary stay position.
+    const id = target.fetchId?.();
+    if (session.playerSiegeCastle && session.siegeDefensePost && id && (session.siegeFocusId === id || session.siegePvpFocus?.id === id)) {
+        const siege = require('../../Siege/Runtime');
+        if (siege.participant(session.actor) === 'defender' && (siege.enemies(session.actor, target)
+            || target.siegeType === 'flag' && siege.canHarm(session.actor, target))) return true;
+    }
     return Boolean(session.botSiegeParty && target.siegeType === 'guard'
         && require('../../Siege/BotSiegeTargets').guardAttackingParty(session, target));
 }

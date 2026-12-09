@@ -32,16 +32,17 @@ function isLord(siege, actor) {
 }
 
 function canManage(siege, actor, privilege = ClanRules.CP_CS_OTHER_RIGHTS) {
-    return isOwner(siege, actor) && (isLord(siege, actor) || ClanRules.hasPrivilege(actor, privilege));
+    return isOwner(siege, actor) && (privilege !== ClanRules.CP_CS_DISMISS || !siege.active())
+        && (isLord(siege, actor) || ClanRules.hasPrivilege(actor, privilege));
 }
 
 function canUse(siege, actor, role) {
     if (!siege || !actor || actor.isDead?.() || actor.state?.fetchDead?.()
         || actor.fetchIsOnline?.() === false && actor.session?.characterLeaving) return false;
-    if (role === 'mass') return siege.active()
+    if (role === 'mass' || role === 'teleporter') return siege.active()
         ? side(siege.state, clanId(actor)) === 'defender' && siege.admitsCharacter(actor)
         : isOwner(siege, actor);
-    if (siege.active() || !isOwner(siege, actor)) return false;
+    if (!isOwner(siege, actor) || siege.active() && !siege.admitsCharacter(actor)) return false;
     return !['mercenary', 'wyvern'].includes(role) || isLord(siege, actor);
 }
 
@@ -51,6 +52,18 @@ function near(actor, npc) {
 
 function teleport(session, destination) {
     invoke(path.actor).teleportTo(session, session.actor, destination, { immediate: true, followCompanions: false });
+}
+
+// Castle teleporter routes belong to the live NPC and are checked again on arrival.
+function useTeleporter(siege, session, npc, routeId) {
+    if (!siege.objects.has(npc) || npc.siegeKey !== 'teleporter' || !near(session.actor, npc)
+        || !canUse(siege, session.actor, 'teleporter')) return false;
+    const route = npc.castleRoutes?.find(row => row[0] === routeId && !row[5]);
+    if (!route || require('./Barriers').blocks(session.actor.fetchLocX(), session.actor.fetchLocY(), session.actor.fetchLocZ(),
+        npc.fetchLocX(), npc.fetchLocY(), npc.fetchLocZ())) return false;
+    const [, , locX, locY, locZ] = route;
+    teleport(session, { locX, locY, locZ, head: 0 });
+    return true;
 }
 
 function inMassZone(siege, coords) {
@@ -344,5 +357,5 @@ function banish(siege) {
 
 module.exports = { CROWN, functions, template, isOwner, isLord, canUse, canManage, near, exchange, taxQuote,
     isRegalia, canWearRegalia, revalidateRegalia,
-    treasury, shopTaxes, purchaseTaxedShop, setTax, setFunction, functionLevel, recovery, bounded, assertPermission, teleport,
+    treasury, shopTaxes, purchaseTaxedShop, setTax, setFunction, functionLevel, recovery, bounded, assertPermission, teleport, useTeleporter,
     requestMass, massDelay, tick, placeMercenary, spawnMercenaryTicket, clearMercenaryTickets, recoverMercenary, banish };

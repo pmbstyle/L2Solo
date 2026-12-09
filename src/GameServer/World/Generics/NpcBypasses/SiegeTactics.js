@@ -1,6 +1,6 @@
 'use strict';
 
-const { CASTLES, side } = require('../../../Siege/Rules');
+const { CASTLES } = require('../../../Siege/Rules');
 const Siege = require('../../../Siege/Runtime');
 const Commands = require('../../../Siege/PlayerSiege');
 const Protocol = require('../../../Siege/TacticsProtocol');
@@ -9,12 +9,15 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const pageSize = 6;
 const nameOf = key => key === 'main' ? 'Main' : key.toUpperCase();
-const verbs = { attack: 'Attack', clear: 'Clear approach', hold: 'Hold position', golem: 'Deploy golem' };
+const assaultVerbs = { attack: 'Attack', clear: 'Clear approach', hold: 'Hold position', golem: 'Deploy golem' };
+const defenseVerbs = { attack: 'Counterattack', hold: 'Defend position' };
 
 function render(session, message = '', refresh = false) {
     const view = session.nativeSiegeTactics;
     const siege = Siege.battlefield(view.castleId);
     const model = siege && Commands.authorized(session) ? Commands.snapshot(siege, session) : null;
+    view.defending = model?.defending;
+    const verbs = model?.defending ? defenseVerbs : assaultVerbs;
     message ||= model?.materialNotice || '';
     const revision = view.native && refresh ? session.nativeSiegeRevision : ++session.nativeSiegeRevision;
     if (view.native) {
@@ -22,10 +25,10 @@ function render(session, message = '', refresh = false) {
             Protocol.encode(model, view.castleId, revision, message || (!model ? 'Clan leader required.' : ''))));
     }
     const link = (text, args) => `<a action="bypass -h siege-tactics ${revision} ${args}">${escape(text)}</a>`;
-    let body = `<center><font color="LEVEL">${escape(model?.castle || 'Castle')} Siege Tactics</font></center><br>`;
+    let body = `<center><font color="LEVEL">${escape(model?.castle || 'Castle')} ${model?.defending ? 'Castle Defense' : 'Siege Tactics'}</font></center><br>`;
     if (message) body += `<font color="LEVEL">${escape(message)}</font><br>`;
     if (!model) body += 'A clan leader of level 4 or higher is required.';
-    else if (!model.registered) body += 'Register as an attacker with the castle messenger first.';
+    else if (!model.registered) body += 'Register your clan with the castle messenger. Defenders need approval from the owner.';
     else {
         const { plan, parties, targets, active } = model;
         const party = parties.find(group => group.key === view.scope) || parties[0];
@@ -104,10 +107,9 @@ function open(session, name, native = false) {
     if (!session?.actor || session.characterLeaving) return;
     const clanId = session.actor.fetchClanId?.();
     const requested = CASTLES.find(castle => castle.name.toLowerCase() === name?.toLowerCase());
-    const castle = requested || CASTLES.find(entry => {
-        const battlefield = Siege.battlefield(entry.id);
-        return battlefield && side(battlefield.state, clanId) === 'attacker';
-    }) || CASTLES[0];
+    const eligible = CASTLES.filter(entry => Siege.battlefield(entry.id)?.commandSide(clanId));
+    const castle = requested || eligible.find(entry => Siege.battlefield(entry.id).active())
+        || eligible.find(entry => Siege.battlefield(entry.id).state.owner === clanId) || eligible[0] || CASTLES[0];
     session.nativeSiegeRevision ||= 0;
     session.nativeSiegeTactics = { actor: session.actor, castleId: castle.id, native, tab: 'parties', scope: 'main', page: 0 };
     return render(session, name && !requested ? 'Unknown castle.' : '');
@@ -125,6 +127,10 @@ function handler(session, parts) {
     if (!siege || !Commands.authorized(session)) return;
     const model = Commands.snapshot(siege, session);
     if (!model.registered) return render(session);
+    if (view.defending !== model.defending) {
+        Object.assign(view, { tab: 'parties', target: null, page: 0 });
+        return render(session, 'Castle ownership changed. Choose a new order.');
+    }
     if (view.native) {
         const message = action === 'refresh' ? '' : Commands.execute(siege, session, action, args);
         return render(session, message, action === 'refresh');

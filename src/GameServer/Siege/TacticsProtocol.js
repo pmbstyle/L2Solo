@@ -9,7 +9,8 @@ function encode(model, castleId, revision, message) {
     const waiting = model?.parties.find(group => group.members.some(member => member.action === 'siege_waiting_for_ranged'));
     const notice = waiting && `${waiting.leader}'s party needs ranged support. Reinforce its clear order.`;
     const lines = [['state', revision, castleId, text(model?.castle, 24), Number(Boolean(model?.active)),
-        Number(Boolean(model?.registered)), Number(Boolean(model?.ready)), text(message || notice, 96)]];
+        Number(Boolean(model?.registered)), Number(Boolean(model?.ready)),
+        text(message || notice || (model?.defending ? 'Castle defense: hold a post or choose a field objective to counterattack.' : ''), 96)]];
     if (model?.registered) {
         for (const group of model.parties) {
             lines.push(['party', group.key, text(group.leader, 24), text(group.excluded?.join(', '), 80)]);

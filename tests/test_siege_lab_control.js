@@ -51,6 +51,54 @@ async function stop(fixture, waitForRuntime = () => assert.fail('Unexpected wait
     return { errors, exitCode: cli.exitCode };
 }
 
+async function verifyDelayedRetake(config) {
+    const { files, fakeFs } = fixture();
+    const rival = { clanId: 2, members: [{ characterId: 22 }], parties: [[22]] };
+    files.set(path.join(run, 'roster.json'), JSON.stringify({ castleId: 1, clanId: 1, members: [{ characterId: 11 }],
+        retakeDelayMs: 120000, defendingClanId: 2, rivals: [rival] }));
+    fakeFs.renameSync = (from, to) => files.set(to, files.get(from));
+    fakeFs.appendFileSync = () => {};
+    let tick, now = Date.now(), activations = 0;
+    class Castle {
+        clock() { return now; }
+        active() { return Boolean(this.state.battle); }
+        commit(next, attacker) { this.state = next; this.lastAttacker = attacker; }
+        revise(change) { const next = structuredClone(this.state); change(next); this.commit(next); }
+    }
+    const castle = Object.assign(new Castle(), { definition: { id: 1 }, world: { registeredActorById: () => null, user: { sessions: [] } },
+        doors: new Map(), objects: [], summons: [], guards: new Map() });
+    const population = { started: true, requestActivation: async () => { activations++; return { ok: true }; } };
+    runScript('siege-lab-runtime.js', {
+        'node:fs': fakeFs, '../src/Global': {}, '../src/GameServer/Siege/Runtime': { battlefield: () => castle },
+        '../src/GameServer/Siege/CastleSiege': { CastleSiege: Castle }, '../src/GameServer/Siege/Rules': {},
+        '../src/GameServer/Siege/BotAttackPlan': {}, '../src/GameServer/Actor/Attack': class {}
+    }, {
+        global: { options: { default: config } }, invoke: name => name.endsWith('/Npc') ? class {} :
+            name.endsWith('/PopulationService') ? population : name.endsWith('/BotLifeState') ? { cachedState: () => null } : {},
+        setInterval(callback) { tick = callback; return { unref() {} }; },
+        process: { pid, env: { L2NODE_SIEGE_LAB: run, L2NODE_CONFIG_FILE: path.join(run, 'world.ini') } },
+        console: { error: (...args) => assert.fail(args.join(' ')) }
+    });
+    castle.commit({ owner: 2, battle: null });
+    assert.equal((await population.requestActivation(rival.members[0])).ok, false);
+    const attack = { clanId: 2, memberIds: [22] };
+    castle.commit({ owner: 1, battle: { captured: true }, botAttacks: { 2: attack } }, 1);
+    assert.equal(castle.lastAttacker, 1);
+    assert.equal(castle.state.battle.labRetake.at, now + 120000);
+    now += 119999;
+    tick();
+    assert.equal(castle.state.botAttacks[2], undefined);
+    assert.equal((await population.requestActivation(rival.members[0])).ok, false);
+    now++;
+    tick();
+    assert.deepEqual(castle.state.botAttacks[2], attack);
+    assert.equal(castle.state.battle.labRetake, undefined);
+    assert.equal((await population.requestActivation(rival.members[0])).ok, true);
+    assert.equal(activations, 1);
+    castle.commit(structuredClone(castle.state), 2);
+    assert.equal(castle.lastAttacker, 2);
+}
+
 async function main() {
     // A worker inherits the preload, but must never initialize the lab's world hooks.
     assert.equal(runScript('siege-lab-runtime.js', { 'node:worker_threads': { isMainThread: false } }, {}), undefined);
@@ -72,6 +120,7 @@ async function main() {
     const loopback = { hostname: '127.0.0.1' };
     const config = { AuthServer: loopback, GameServer: loopback, WorldObserver: loopback,
         Database: { path: path.join(run, 'world.sqlite'), historyPath: path.join(run, 'history.sqlite') } };
+    await verifyDelayedRetake(config);
     runScript('siege-lab-runtime.js', {
         'node:fs': current.fakeFs,
         '../src/Global': {},

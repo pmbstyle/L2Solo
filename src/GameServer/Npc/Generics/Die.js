@@ -16,7 +16,7 @@ function die(session, actor, npc) {
     // Defense in depth for the immortality rule in Model/Npc: no other code
     // path may turn a town NPC that stays alive at 1 HP into a corpse.
     if (npc.fetchIsKillable?.() === false) return;
-    if (require('../../Siege/Runtime').guardDied(npc, session)) return;
+    if (require('../../Siege/Runtime').guardDied(npc, session, actor)) return;
     const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
     const RaidBossMinionManager = invoke('GameServer/World/RaidBossMinionManager');
 

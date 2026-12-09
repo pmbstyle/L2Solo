@@ -1,5 +1,6 @@
 const { MAX_ADENA, STARTING_TAX, SETTLEMENT_MS } = require('./CastleFinance');
 const { isSiegeBotMember } = require('./Rules');
+const Social = require('../Clan/ClanSocialPolicy');
 const MINUTE = 60000;
 const DAY_MINUTES = 24 * 60;
 const AUTONOMOUS_LORD = `
@@ -50,7 +51,7 @@ function migrateAutonomousFinances(connection, generatedBotRow, now) {
     }
 }
 
-function create({ one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow }) {
+function create({ one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow, saveClanSocialSnapshot }) {
     let pruneTaxAt = 0;
 
     function loadCastleSiege(castleId) {
@@ -61,6 +62,16 @@ function create({ one, all, write, enqueue, performTransaction, withCharacterFlu
     function saveCastleSiege(castleId, state) {
         write(`INSERT INTO castle_sieges (castleId, state) VALUES (?, ?)
             ON CONFLICT(castleId) DO UPDATE SET state = excluded.state`, [castleId, JSON.stringify(state)]);
+    }
+
+    function recordAssault(assault) {
+        const rows = all(`SELECT c.id, m.snapshotJson FROM clans c LEFT JOIN clan_social_memory m ON m.clanId = c.id
+            WHERE c.id IN (?, ?)`, [assault.attacker, assault.owner]);
+        if (rows.length !== 2) return;
+        for (const row of rows) {
+            const snapshot = row.snapshotJson ? JSON.parse(row.snapshotJson) : Social.empty(row.id);
+            saveClanSocialSnapshot(Social.castleAssault(snapshot, assault), assault.at);
+        }
     }
 
     function recordCastleTax(castleId, amount, now) {
@@ -148,6 +159,18 @@ function create({ one, all, write, enqueue, performTransaction, withCharacterFlu
     return {
         loadCastleSiege,
         saveCastleSiege,
+        castleSiegeDiplomacy(clanId) {
+            const row = one('SELECT snapshotJson FROM clan_social_memory WHERE clanId = ?', [clanId]);
+            const wars = all('SELECT toClanId AS enemy FROM clan_war_declarations WHERE fromClanId = ? AND active = 1 ' +
+                'UNION SELECT fromClanId AS enemy FROM clan_war_declarations WHERE toClanId = ? AND active = 1', [clanId, clanId]);
+            return { relations: row ? JSON.parse(row.snapshotJson).relations : [], enemies: new Set(wars.map(war => war.enemy)) };
+        },
+        saveCastleAssault(castleId, state, assault) {
+            performTransaction(() => {
+                recordAssault(assault);
+                saveCastleSiege(castleId, state);
+            }, 'castle:assault');
+        },
         saveSiegeOrders(updates) {
             performTransaction(() => {
                 for (const [id, state] of updates) saveCastleSiege(id, state);
@@ -211,8 +234,9 @@ function create({ one, all, write, enqueue, performTransaction, withCharacterFlu
                 return { state: next, transferred };
             }, 'castle:finance-settlement');
         },
-        transferCastleOwnership(castleId, state, formerOwner, circletId) {
+        transferCastleOwnership(castleId, state, formerOwner, circletId, assault) {
             performTransaction(() => {
+                if (assault) recordAssault(assault);
                 saveCastleSiege(castleId, state);
                 write(`DELETE FROM items WHERE selfId IN (?, 6841)
                     AND characterId IN (SELECT id FROM characters WHERE clanId = ?)`, [circletId, formerOwner]);

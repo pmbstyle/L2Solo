@@ -4973,11 +4973,15 @@ function commitClanSocialUnsafe(batch, timestamp) {
     }
     for (const [clanId, snapshot] of clanSnapshots) {
         if (!changedClans.has(clanId)) continue;
-        const changedAt = Math.max(timestamp, Number(one('SELECT MAX(updatedAt) AS at FROM clan_social_memory')?.at || 0) + 1);
-        write(`INSERT INTO clan_social_memory(clanId, snapshotJson, updatedAt) VALUES (?, ?, ?)
-            ON CONFLICT(clanId) DO UPDATE SET snapshotJson = excluded.snapshotJson, updatedAt = MAX(clan_social_memory.updatedAt + 1, excluded.updatedAt)`,
-        [clanId, JSON.stringify(snapshot), changedAt]);
+        saveClanSocialSnapshot(snapshot, timestamp);
     }
+}
+
+function saveClanSocialSnapshot(snapshot, timestamp) {
+    const changedAt = Math.max(timestamp, Number(one('SELECT MAX(updatedAt) AS at FROM clan_social_memory')?.at || 0) + 1);
+    write(`INSERT INTO clan_social_memory(clanId, snapshotJson, updatedAt) VALUES (?, ?, ?)
+        ON CONFLICT(clanId) DO UPDATE SET snapshotJson = excluded.snapshotJson, updatedAt = excluded.updatedAt`,
+    [snapshot.clanId, JSON.stringify(snapshot), changedAt]);
 }
 
 function rememberClanContributionUnsafe(clanId, contributor, leaderId, ledgerId, requested, sourceBefore, at) {
@@ -12449,7 +12453,7 @@ const Database = {
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
 Object.assign(Database, require('./GameServer/Siege/Repository').create({
-    one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow
+    one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow, saveClanSocialSnapshot
 }));
 const Recommendations = require('./DatabaseRecommendations').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, now });
 for (const name of ['refreshRecommendations', 'giveRecommendation', 'fetchRecommendationEvents', 'recommendationHead', 'pruneRecommendations']) {

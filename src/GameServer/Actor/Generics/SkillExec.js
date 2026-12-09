@@ -40,10 +40,12 @@ function skillExec(session, actor, data) {
         // check. A different request may have started casting or swinging.
         if (!canStartSkill(session, actor, data) || !actor.attack.validateSkillTarget(session, actor, target, skill)) return;
         const range = skill.fetchDistance();
-        const rangedSiegeSkill = target.siegeType === 'guard' && skill.fetchTargetKind() === 'enemy' && range > 70;
+        const offensive = skill.fetchTargetKind() === 'enemy';
+        const wallSkill = offensive && session.siegeDefensePost?.kind === 'wall';
+        const rangedSiegeSkill = offensive && range > 70 && (target.siegeType === 'guard' || wallSkill);
         actor.automation.scheduleAction(session, actor, target, range, () => {
             if (canStartSkill(session, actor, data)) callback();
-        }, rangedSiegeSkill ? { ...options, rangedSiegeSkill: true } : options);
+        }, rangedSiegeSkill || wallSkill ? { ...options, rangedSiegeSkill, wallSkill } : options);
     }
 
     if (skill.fetchTargetKind() === 'self') {

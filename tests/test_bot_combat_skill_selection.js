@@ -181,6 +181,16 @@ try {
     BotAI.executeCombat({}, archer, npc(1102), archerGenerics);
     assert.deepStrictEqual(archerGenerics.skills[0], { id: 1102, selfId: 56, ctrl: true });
     assert.strictEqual(archerGenerics.attacks.length, 0, 'archer with learned Power Shot should cast it before ranged attack fallback');
+    const bridgeTarget = { ...npc(1102), fetchLocX: () => 770 };
+    const wallActions = generics();
+    const wallPolicy = { holdPosition: true, inRangeOnly: true };
+    BotAI.executePvPCombat({}, archer, bridgeTarget, wallActions, wallPolicy);
+    assert.equal(wallActions.skills.length, 0, 'the wall bow cannot use a 700-range skill on a target at 770');
+    assert.deepEqual(wallActions.attacks, [{ id: 1102, ctrl: true }], 'the fallback uses the equipped bow range');
+    archer.skillset.skills.push(skill(101, { range: 900, mp: 5 }));
+    BotAI.executePvPCombat({}, archer, bridgeTarget, wallActions, wallPolicy);
+    assert.equal(wallActions.skills[0]?.selfId, 101, 'a longer shot is available from the same post');
+    archer.skillset.skills.pop();
 
     let closeTargetX = 120;
     const closeTarget = {

@@ -321,4 +321,4 @@ function returnToCamp(session, bot, camp, ai, profile) {
     return true;
 }
 
-module.exports = { nextHop, transportNeeds, returnToCamp, campPlacement, gather };
+module.exports = { nextHop, transportNeeds, returnToCamp, campPlacement, gather, rallyTravelLimitMs };
