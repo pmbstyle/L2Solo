@@ -2,7 +2,7 @@
     const el = id => document.getElementById(id);
     const choices = new Map();
     const lootNotes = {
-        bot: observerText('Keep supplies and planned upgrades. Use the bot economy to sell or store surplus.'),
+        bot: observerText('Keep supplies and planned upgrades. Sell or store surplus, including items in a full starting bag. Carry a Scroll of Escape for blocked unloading trips and buy a replacement in town.'),
         warehouse: observerText('New drops go straight to your personal warehouse.'),
         keep: observerText('New drops stay in the character’s inventory.')
     };

@@ -12,6 +12,10 @@ const { bagMarks } = require('../Bot/Population/SurvivalFloor');
 const Cargo = require('./Cargo');
 const Buffs = require('./Buffs');
 const Detour = require('./UnloadDetour');
+const Payment = require('../Bot/Travel/TripPayment');
+const escapeSkill = require('../Items/C4ItemSkills').resolve(Payment.SCROLL_OF_ESCAPE);
+const Transit = require('../Bot/AI/TownTransitPolicy');
+const Market = require('./Market');
 
 const roles = { warehouse: Catalog.ROLES.WAREHOUSE, merchant: Catalog.ROLES.GENERIC_MERCHANT };
 const RADIUS = 140;
@@ -91,6 +95,15 @@ function service(trip, role, from) {
     return services(trip, role, from).next().value;
 }
 
+function canRecall(run) {
+    const actor = run.session.actor;
+    if (run.goal.lootPolicy !== 'bot' || run.unloadEscapeUsed || !Payment.hasActorScroll(actor) ||
+        actor.state.fetchCasts() || actor.state.fetchCombats() || actor.isBlocked() ||
+        invoke('GameServer/Karma').closesTowns(actor.fetchKarma()) || Transit.townAt(actor)) return false;
+    const skill = actor.backpack.buildItemSkill(escapeSkill);
+    return !!skill && actor.canUseSkill(skill);
+}
+
 // Probe from where the last trip ended. Walking between two failed counters
 // must not itself count as a change that starts another round.
 async function checkRetry(run, retry) {
@@ -110,7 +123,7 @@ async function checkRetry(run, retry) {
     }
     const canSell = merchants.length > 0 && Cargo.hasRoomForPayout(actor, loads.merchant);
     const conditions = JSON.stringify([town, stations, canSell, loadSignature(loads.merchant), loadSignature(loads.warehouse),
-        loadSignature(deposits), invoke('GameServer/Geodata/GeodataEngine').navigationRevision]);
+        loadSignature(deposits), canRecall(run), invoke('GameServer/Geodata/GeodataEngine').navigationRevision]);
     retry.ready = conditions !== retry.conditions || distance(from, retry.from) > RADIUS;
     retry.conditions = conditions;
     retry.at = Date.now() + 60000;
@@ -173,6 +186,7 @@ function nextStop(run, problem, routeFailed = false) {
     endWalk(run);
     const role = trip.stops.shift();
     if (problem) trip.problem = problem;
+    if (routeFailed && trip.unreachable) trip.walkFailed = true;
     if (problem && !routeFailed) {
         trip.failedLoads[role] = loadSignature(Cargo.townLoads(run)[role]);
     } else delete trip.failedLoads[role];
@@ -188,10 +202,45 @@ function nextStop(run, problem, routeFailed = false) {
     }
 }
 
+// Keep the original unloading errand through the cast. Spending the last scroll
+// frees a slot, but the surplus still needs to reach a counter after landing.
+function recallForUnload(run) {
+    const { session, trip } = run, actor = session.actor;
+    if (trip.castingEscape) {
+        if (actor.state.fetchCasts() || session.pendingActorTeleport) return true;
+        trip.castingEscape = false;
+        if (actor.teleportSequence !== trip.beforeRecall) {
+            const loads = Cargo.townLoads(run);
+            trip.town = Towns.getClosestTown(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ()).name;
+            trip.stops = Object.keys(roles).filter(role => loads[role].length);
+            trip.unreachableNpcs.clear();
+            trip.failedLoads = {};
+            trip.problem = null;
+            trip.storeSaleLots = false;
+            trip.joinAttempts = 0;
+            run.unloadRetry = null;
+            return true;
+        }
+    }
+    if (!trip.required || !trip.walkFailed || !canRecall(run) ||
+        !(bagMarks(actor).full || run.refusedLoot || run.refusedSweep) ||
+        !Object.values(Cargo.townLoads(run)).some(lines => lines.length)) return false;
+    trip.beforeRecall = actor.teleportSequence;
+    actor.backpack.useItem(session, actor.backpack.fetchItemFromSelfId(Payment.SCROLL_OF_ESCAPE).fetchId());
+    trip.castingEscape = actor.state.fetchCasts();
+    if (trip.castingEscape) {
+        run.unloadEscapeUsed = true;
+        run.activity = 'Using a Scroll of Escape to unload';
+    }
+    return trip.castingEscape;
+}
+
 async function tick(run) {
     const { session, trip } = run, actor = session.actor;
     const role = trip.stops[0];
     if (!role) {
+        if (recallForUnload(run)) return;
+        if (run.goal.lootPolicy === 'bot' && Market.stockScroll(run)) return;
         if (trip.plan === 'hunting' && Buffs.visitNewbieGuide(run)) {
             delete trip.walk;
             return;
@@ -275,6 +324,7 @@ async function tick(run) {
         return 'Town visit interrupted.';
     });
     if (run.reason || actor.isDead()) return;
+    if (!problem) run.nextScrollCheck = 0;
     nextStop(run, problem);
 }
 

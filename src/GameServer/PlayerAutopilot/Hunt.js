@@ -28,6 +28,7 @@ function recoverFromDeath(run) {
         run.trip = null;
         run.unloadResult = null;
         run.unloadRetry = null;
+        run.unloadEscapeUsed = false;
         run.marketVisit = null;
         run.bufferVisit = null;
         run.target = null;
@@ -167,6 +168,7 @@ function tick(run) {
         }
     } else {
         run.unloadRetry = null;
+        run.unloadEscapeUsed = false;
     }
     if (!unloadResult && run.cargo?.size && UnloadTrip.begin(run, marks, !!(refusalReason || full))) {
         Party.leave(run);

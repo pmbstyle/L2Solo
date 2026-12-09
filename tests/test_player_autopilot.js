@@ -468,22 +468,131 @@ async function checkFullInventory() {
             return row.active && /monster|hunting|travelling|resting/i.test(row.activity);
         }, 'farmer should resume after storage frees a slot');
         await Pilot.stop('Pilot', id);
-        await Database.setItemInstances(id, { selfId: 1, name: 'Short Sword', amount: 1 });
-        // Across a restart, none of these items are newly collected loot.
+        const [worn, spare] = await Database.fetchItems(id);
+        await Database.execute(['UPDATE items SET equipped = 1, slot = 7 WHERE id = ?', [worn.id]]);
+        await Database.execute(["UPDATE items SET selfId = 1060, name = 'Lesser Healing Potion', amount = 3 WHERE id = ?", [spare.id]]);
+        await Database.setItemInstances(id, { selfId: 1661, name: 'Thief Key', amount: 1 });
+        // Ordinary unloading still only considers loot collected since starting.
         await Pilot.start('Pilot', id, { kind: 'level', amount: 5, lootPolicy: 'unload' });
         assert.equal(await result(), 'Inventory full.');
+        await Database.updateCharacterLocation(id, row);
+        navigation.move = move;
         await Pilot.start('Pilot', id, bot);
-        const restarted = World.user.sessions[0];
-        World.spawnItem(restarted, 1865, 1, { ...hunt.loc(restarted.actor), partyLootLeaderId: id });
-        const waiting = World.items.spawns.at(-1);
-        assert.equal(World.pickupItem(restarted, restarted.actor, waiting), false);
-        assert.equal(await result(), 'Inventory full. The drop is on the ground.');
-        assert(World.items.spawns.includes(waiting));
+        await until(async () => (await Database.fetchItems(id)).length < 80, 'full starting bag should unload existing surplus');
+        const remaining = await Database.fetchItems(id);
+        assert(remaining.some(item => item.id === worn.id && item.equipped));
+        assert(remaining.some(item => item.id === spare.id && item.amount === 3));
+        assert(remaining.some(item => item.selfId === 57 && item.amount > 0), 'the merchant paid for old surplus');
+        await until(async () => {
+            const character = (await Pilot.overview()).characters.find(c => c.id === id);
+            return character.active && /monster|hunting|travelling|resting/i.test(character.activity);
+        }, 'full starting bag should resume farming after the trip');
+        await Pilot.stop('Pilot', id);
     } finally {
         hunt.tick = tick;
         navigation.move = move;
         if (keeper) World.despawnQuestNpc(keeper);
         World.despawnQuestNpc(merchant);
+    }
+}
+
+async function checkUnloadEscape() {
+    const id = 26, account = 'EscapeFarmer';
+    const field = { locX: -3450, locY: -106245, locZ: -2752 };
+    const Hunt = invoke('GameServer/PlayerAutopilot/Hunt');
+    const Navigation = invoke('GameServer/Bot/AI/CompanionNavigationRecovery');
+    const Payment = invoke('GameServer/Bot/Travel/TripPayment');
+    const [shop] = invoke('GameServer/Bot/Economy/MarketOpportunity').npcOffers(736, 'Orc Village');
+    const seller = World.spawnQuestNpc({ ...shop, selfId: shop.sourceId });
+    const tick = Hunt.tick, move = Navigation.move;
+    let run;
+    Hunt.tick = current => { clearInterval(current.timer); run = current; };
+    Navigation.move = (session, actor, target) => {
+        if (!actor.teleportSequence) return { status: 'exhausted' };
+        actor.setLocXYZ(target);
+        return { status: 'moving' };
+    };
+    try {
+        await Database.createAccount(account, 'fixture');
+        await Database.execute([`INSERT INTO characters(id, username, name, classId, race, level, maxHp, hp, maxMp, mp,
+            sex, face, hair, hairColor, locX, locY, locZ) VALUES(?, ?, 'EscapeFarmer', 0, 0, 31, 100, 100, 50, 50,
+            0, 0, 0, 0, ?, ?, ?)`, [id, account, field.locX, field.locY, field.locZ]]);
+        await Database.setItemInstances(id, { selfId: 1, name: 'Short Sword', amount: 79 });
+        await Database.setItem(id, { selfId: 736, name: 'Scroll of Escape', amount: 2 });
+        for (const interrupt of [true, false]) {
+            run = null;
+            await Pilot.start(account, id, { kind: 'progression', lootPolicy: 'bot', permissions: { marketTrade: false } });
+            await until(() => run, 'autopilot did not start');
+            const actor = run.session.actor;
+            let finishCast;
+            actor.attack.queueTimer = (callback, ms) => {
+                assert.equal(ms, Payment.SCROLL_CAST_MS);
+                assert(!finishCast, 'each failed unloading incident can spend only one scroll');
+                finishCast = callback;
+            };
+            if (!interrupt) {
+                const canUseSkill = actor.canUseSkill;
+                actor.canUseSkill = () => false;
+                try {
+                    for (let i = 0; i < 30 && !run.unloadRetry; ++i) await tick(run);
+                    assert(run.unloadRetry && !finishCast && Payment.hasActorScroll(actor),
+                        'a refused cast must keep the last scroll');
+                    for (let i = 0; i < 30 && !/conditions to change/.test(run.activity); ++i) {
+                        if (run.unloadRetry) run.unloadRetry.at = 0;
+                        await tick(run);
+                    }
+                    assert.match(run.activity, /conditions to change/);
+                } finally { actor.canUseSkill = canUseSkill; }
+                run.unloadRetry.at = 0;
+            }
+            for (let i = 0; i < 30 && !finishCast; ++i) await tick(run);
+            assert(finishCast, 'failed field routes should trigger the native scroll cast');
+            assert.equal(Payment.hasActorScroll(actor), interrupt);
+            await tick(run);
+            assert(run.trip.castingEscape, 'the trip must wait for the cast to land');
+            if (interrupt) actor.state.setCasts(false);
+            finishCast();
+            if (interrupt) {
+                for (let i = 0; i < 40; ++i) {
+                    if (run.unloadRetry) run.unloadRetry.at = 0;
+                    await tick(run);
+                }
+                assert.match(run.activity, /Waiting for unloading conditions to change/);
+                assert.deepEqual(Hunt.loc(actor), field);
+            } else {
+                await until(() => !run.session.pendingActorTeleport, 'recall did not land');
+                let walletBeforeRestock;
+                for (let i = 0; i < 100 && run.trip; ++i) {
+                    const wallet = Payment.actorAdena(actor);
+                    const buying = wallet > 0 && !run.trip.stops.length && !Payment.hasActorScroll(actor);
+                    if (buying) {
+                        // A valid shop counter can be wider than the range of a private stall.
+                        const counter = invoke('GameServer/Bot/AI/TownNpcApproach');
+                        const target = counter.npcTarget(seller);
+                        const point = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map(angle => ({
+                            locX: target.locX + Math.round(165 * Math.cos(angle)),
+                            locY: target.locY + Math.round(165 * Math.sin(angle)), locZ: target.locZ
+                        })).find(point => counter.canInteract(point, target));
+                        assert(point, 'the seller should have a visible counter position in range');
+                        actor.setLocXYZ(point);
+                    }
+                    await tick(run);
+                    if (buying) assert(run.marketTrade, 'buy from the counter without another walk');
+                    if (run.marketTrade) { walletBeforeRestock = wallet; await run.marketTrade; }
+                }
+                assert.equal(run.trip, null, 'the merchant visit should finish from town');
+                const bag = await Database.fetchItems(id);
+                assert(bag.length < 79, 'consuming a scroll alone must not finish unloading');
+                assert.equal(bag.find(row => row.selfId === 736)?.amount, 1, 'buy exactly one replacement at the local seller');
+                assert.equal(bag.find(row => row.selfId === 57).amount, walletBeforeRestock - shop.price);
+            }
+            await Pilot.stop(account, id);
+        }
+    } finally {
+        Hunt.tick = tick;
+        Navigation.move = move;
+        World.despawnQuestNpc(seller);
+        if (run && !run.reason) await Pilot.stop(account, id);
     }
 }
 
@@ -1113,11 +1222,17 @@ async function checkFreePlay() {
         buyer.actor.fetchMaxLoad = () => 1;
         assert(!cargo.townLoads(run).warehouse.length, 'an allowed buyer keeps its lot in hand');
         buyer.autopilotPermissions.marketTrade = false;
+        buyer.actor.fetchMaxLoad = () => 100000000;
+        assert(!cargo.townLoads(run).warehouse.length, 'goods can wait for the market during an ordinary hunt');
+        run.trip = { required: true };
+        assert.equal(cargo.townLoads(run).warehouse.find(line => line.selfId === 1865)?.amount, 2,
+            'freeing a slot with the last escape scroll must preserve a required warehouse stop');
         await Inventory.run(buyer.actor.backpack, () => cargo.unload(run, 'warehouse', () => {}));
         assert.equal(material.fetchAmount(), 3);
         assert.equal(run.cargo.get(material.fetchId()).amount, 2);
         assert((await Database.fetchPlayerWarehouseItems(2, 'Other')).some(row => row.selfId === 1865 && row.amount >= 2));
     } finally {
+        delete run.trip;
         policy.evaluate = evaluate;
         buyer.actor.fetchMaxLoad = maxLoad;
         buyer.autopilotPermissions.marketTrade = true;
@@ -1348,7 +1463,10 @@ async function main() {
         // The Gludin navigation fixture walks the actual mapped alternatives.
         const ways = invoke('GameServer/Bot/Travel/TownWays'), serviceRoute = ways.serviceRoute;
         ways.serviceRoute = () => null;
-        try { await checkFullInventory(); } finally { ways.serviceRoute = serviceRoute; }
+        try {
+            await checkFullInventory();
+            await checkUnloadEscape();
+        } finally { ways.serviceRoute = serviceRoute; }
         await checkDwarfSpoil({ begin, api });
         await checkAutopilotParty({ begin, api });
         await checkClanRecruitment({ begin, api });

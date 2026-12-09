@@ -3,6 +3,11 @@ const Offers = require('../Bot/Economy/MarketOpportunity');
 const Economy = require('../Bot/Economy/EconomyContext');
 const Gear = require('../Bot/AI/GearAcquisitionPlanner');
 const Navigation = require('../Bot/AI/CompanionNavigationRecovery');
+const Counter = require('../Bot/AI/TownNpcApproach');
+const Transit = require('../Bot/AI/TownTransitPolicy');
+const Payment = require('../Bot/Travel/TripPayment');
+const Capacity = require('../Inventory/PickupCapacity');
+const Limits = require('../Inventory/InventoryLimits');
 const Afk = require('../AfkTrade/AfkTradeService');
 const Inventory = require('../Inventory/InventoryMutationQueue');
 const Templates = require('../Item/ItemTemplateIndex');
@@ -18,6 +23,11 @@ function atStall(offer) {
 function trader(offer) {
     return offer.sourceType === 'npc' ? Npcs.nearTemplate(World, offer.sourceId, offer.locX, offer.locY, 300)
         : offer.projection?.actor || offer.session?.actor;
+}
+
+function atScrollCounter(actor, merchant) {
+    return require('../Siege/CastleServices').near(actor, merchant) &&
+        Counter.canInteract(Counter.pointOf(actor), Counter.npcTarget(merchant));
 }
 
 function choose(run) {
@@ -62,9 +72,11 @@ async function buyFromNpc(run, visit) {
     if (!merchant || merchant.isDead()) return;
     const shop = require('../Siege/CastleServices');
     const validate = () => {
-        if (run.reason || actor.isDead() || trader(offer) !== merchant || merchant.isDead() ||
+        const inReach = visit.reserveScroll ? atScrollCounter(actor, merchant) :
             Math.hypot(actor.fetchLocX() - merchant.fetchLocX(), actor.fetchLocY() - merchant.fetchLocY(),
-                actor.fetchLocZ() - merchant.fetchLocZ()) > 150) throw Error('npc_seller_changed');
+                actor.fetchLocZ() - merchant.fetchLocZ()) <= 150;
+        if (!inReach || run.reason || actor.isDead() || trader(offer) !== merchant || merchant.isDead())
+            throw Error('npc_seller_changed');
     };
     validate();
     session.activeNpcTalk = { objectId: merchant.fetchId() };
@@ -90,8 +102,11 @@ async function buyFromNpc(run, visit) {
 function transact(run, visit) {
     const actor = run.session.actor, { offer, itemId, amount, objectId, price, buying } = visit;
     const store = offer.store;
-    if (run.reason || !run.goal.permissions.marketTrade || actor.isDead() || amount < 1) return;
-    if (buying && require('../Inventory/PickupCapacity').check(actor, itemId, amount, {}).reason) return;
+    if (run.reason || actor.isDead() || amount < 1) return;
+    if (visit.reserveScroll) {
+        if (run.goal.lootPolicy !== 'bot' || !needsScroll(actor)) return;
+    } else if (!run.goal.permissions.marketTrade) return;
+    if (buying && Capacity.check(actor, itemId, amount, {}).reason) return;
     if (offer.sourceType === 'npc') return buyFromNpc(run, visit);
     if (buying && offer.storeItem?.count < amount) return;
     if (store.afkTrade) {
@@ -103,10 +118,43 @@ function transact(run, visit) {
     return buying ? Trade.buyFromStore(actor, store, itemId, amount, options) : Trade.sellToStore(actor, store, itemId, amount, options);
 }
 
+function needsScroll(actor) {
+    return !Payment.hasActorScroll(actor) && Payment.actorAdena(actor) > 0 &&
+        actor.backpack.fetchItems().length + 1 < Limits.forActor(actor);
+}
+
+// Buy one return scroll with the character's Adena on a town visit, even if
+// player-market trading is disabled. Leave a free slot for the next hunt.
+function stockScroll(run) {
+    const { session } = run, actor = session.actor, now = Date.now();
+    if (run.goal.lootPolicy !== 'bot' || (!run.marketVisit && (now < run.nextScrollCheck || !needsScroll(actor)))) return false;
+    if (session.activeTrade || session.spotRelocation || session.hotBackgroundPartyId ||
+        actor.state.fetchCombats() || actor.isBlocked() || session.currentTargetId) return false;
+    if (!run.marketVisit) {
+        if (session.pendingPathRequest || actor.state.inMotion()) return false;
+        run.nextScrollCheck = now + RECHECK_MS;
+        const town = Transit.townAt(actor);
+        if (!town || Capacity.check(actor, Payment.SCROLL_OF_ESCAPE, 1, {}).reason) return false;
+        const from = Counter.pointOf(actor);
+        const offers = Offers.npcOffers(Payment.SCROLL_OF_ESCAPE, town)
+            .filter(offer => offer.available && offer.price <= Payment.actorAdena(actor) &&
+                !(run.scrollSellerRetry?.get(offer.sourceId) > now) && trader(offer)?.isDead() === false);
+        const distance = offer => Math.hypot(from.locX - offer.locX, from.locY - offer.locY);
+        offers.sort((a, b) => distance(a) - distance(b));
+        const offer = offers[0];
+        if (!offer) return false;
+        run.marketVisit = { offer, buying: true, reserveScroll: true, itemId: Payment.SCROLL_OF_ESCAPE,
+            amount: 1, price: offer.price, started: now };
+    }
+    return run.marketVisit.reserveScroll ? visitTrader(run) : false;
+}
+
 function tick(run) {
     const { session } = run, actor = session.actor, now = Date.now();
-    if (!run.goal.permissions.marketTrade || session.plan !== 'hunting' || session.spotRelocation ||
+    if (session.plan !== 'hunting' || session.spotRelocation ||
         actor.state.fetchCombats() || actor.isBlocked() || session.currentTargetId || session.activeTrade) return false;
+    if (stockScroll(run)) return true;
+    if (!run.goal.permissions.marketTrade || run.marketVisit?.reserveScroll) return false;
     if (!run.marketVisit) {
         if (now < run.nextMarketCheck || actor.state.inMotion() || session.pendingPathRequest) return false;
         run.nextMarketCheck = now + RECHECK_MS;
@@ -114,12 +162,19 @@ function tick(run) {
         if (!visit) return false;
         run.marketVisit = { ...visit, revision: visit.offer.store?.revision, started: now };
     }
+    return visitTrader(run);
+}
+
+function visitTrader(run) {
+    const { session } = run, actor = session.actor, now = Date.now();
     const visit = run.marketVisit, offer = visit.offer;
     const seller = trader(offer);
     const target = Offers.offerTarget(offer);
     if (seller && seller.fetchIsOnline?.() !== false && !seller.isDead() && now - visit.started < 120000) {
         run.activity = (visit.buying ? 'Buying from ' : 'Selling to ') + target.name;
-        if (Math.hypot(actor.fetchLocX() - seller.fetchLocX(), actor.fetchLocY() - seller.fetchLocY(), actor.fetchLocZ() - seller.fetchLocZ()) <= 140) {
+        const inReach = visit.reserveScroll ? atScrollCounter(actor, seller) :
+            Math.hypot(actor.fetchLocX() - seller.fetchLocX(), actor.fetchLocY() - seller.fetchLocY(), actor.fetchLocZ() - seller.fetchLocZ()) <= 140;
+        if (inReach) {
             run.marketTrade = Inventory.run(actor.backpack, async () => {
                 try { await transact(run, visit); }
                 finally {
@@ -129,9 +184,16 @@ function tick(run) {
                 .then(() => { run.wish = null; run.nextReview = 0; })
                 .catch(error => utils.infoWarn('Autopilot', 'market for %d: %s', run.id, error.message))
                 .finally(() => { run.marketTrade = null; });
-        } else if (Navigation.move(session, actor, target, 'autopilot_market', { targetActor: seller, arrivalRadius: 100 }).status !== 'exhausted') {
-            return true;
+        } else {
+            const plan = visit.reserveScroll && Counter.plan(session, actor, Counter.npcTarget(seller), 'autopilot_market');
+            if (Navigation.move(session, actor, plan?.destination || target, 'autopilot_market',
+                { targetActor: visit.reserveScroll ? null : seller, arrivalRadius: plan?.arrivalRadius ?? 100 }).status !== 'exhausted') return true;
         }
+    }
+    if (visit.reserveScroll) {
+        if (!run.marketTrade) (run.scrollSellerRetry ||= new Map()).set(offer.sourceId, now + 120000);
+        run.nextScrollCheck = run.marketTrade ? now + RECHECK_MS : now;
+        Counter.reset(session);
     }
     Navigation.clear(session);
     run.marketVisit = null;
@@ -139,4 +201,4 @@ function tick(run) {
     return !!run.marketTrade;
 }
 
-module.exports = { tick };
+module.exports = { tick, stockScroll };
