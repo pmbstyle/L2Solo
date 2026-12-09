@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { createExportedCatalogue } = require('../GameServer/Knowledge/ExportedCatalogueAdapter');
 const NpcTraits = require('../GameServer/Npc/NpcTraits');
+const { isEventItem } = require('../GameServer/Events/Christmas');
 const { openRecordFile } = require('./KnowledgeBaseRecords');
 const FailureLog = require('../FailureLog');
 
@@ -134,6 +135,7 @@ function itemSummary(row, iconFor, sources) {
         grade: row.grade,
         price: row.price,
         iconUrl: icon?.url || null,
+        ...(isEventItem(row.id) && { event: 'christmas' }),
         hasDropSources: drops > 0,
         hasSpoilSources: spoils > 0,
         sourceCount: drops + spoils

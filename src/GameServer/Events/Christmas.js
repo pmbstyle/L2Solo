@@ -15,9 +15,11 @@ const worlds = new WeakMap();
 // Reference: L2J_Mobius_C4_ScionsOfDestiny, revision 6674a607, Christmas
 // config.xml and multisell/3186301.xml.
 const STAR = 5556, BEAD = 5557, BRANCH = 5558, POT = 5559;
-const TREE_ITEM = 5560, SPECIAL_TREE_ITEM = 5561;
+const TREE_ITEM = 5560, SPECIAL_TREE_ITEM = 5561, SANTA_HAT_ITEM = 7836;
+const TREE_UPGRADE_COUNT = 10;
 const EXCHANGE_INPUTS = Object.freeze([STAR, BEAD, BRANCH, POT, TREE_ITEM]);
 const CAROLS = [5562, 5563, 5564, 5565, 5566, 5583, 5584, 5585, 5586, 5587];
+const EVENT_ITEMS = new Set([...EXCHANGE_INPUTS, SPECIAL_TREE_ITEM, ...CAROLS, SANTA_HAT_ITEM]);
 const DROPS = [[STAR, 0.04], [BEAD, 0.04], [BRANCH, 0.08], [POT, 0.01],
     ...CAROLS.slice(0, 5).map(id => [id, 0.02])];
 
@@ -25,9 +27,9 @@ const item = (selfId, amount = 1) => ({ selfId, amount });
 const recipe = (result, ...required) => ({ result: item(result), required });
 const EXCHANGES = [
     recipe(TREE_ITEM, item(STAR, 4), item(BEAD, 4), item(BRANCH, 10), item(POT)),
-    recipe(SPECIAL_TREE_ITEM, item(TREE_ITEM, 10)),
+    recipe(SPECIAL_TREE_ITEM, item(TREE_ITEM, TREE_UPGRADE_COUNT)),
     ...CAROLS.map(id => recipe(id, item(STAR), item(BEAD), item(POT, 2))),
-    recipe(7836, item(TREE_ITEM, 10))
+    recipe(SANTA_HAT_ITEM, item(TREE_ITEM, TREE_UPGRADE_COUNT))
 ];
 
 // Map the event NPC effects to the matching levels of the player buffs
@@ -42,6 +44,10 @@ function enabled(key) {
 
 function eventEnabled() {
     return enabled('christmasEvent');
+}
+
+function isEventItem(selfId) {
+    return EVENT_ITEMS.has(Number(selfId));
 }
 
 function exchangeList() {
@@ -196,5 +202,5 @@ function welcome(session, actor) {
         text: 'Christmas is here! Collect holiday items from monsters and visit a Santa Trainee in town.' }));
 }
 
-module.exports = { SANTA_ID, TREE_ITEM, SPECIAL_TREE_ITEM, EXCHANGE_INPUTS, eventEnabled,
+module.exports = { SANTA_ID, TREE_ITEM, SPECIAL_TREE_ITEM, SANTA_HAT_ITEM, TREE_UPGRADE_COUNT, EXCHANGE_INPUTS, TREE_LIFETIME_MS, RECOVERY, eventEnabled, isEventItem,
     exchangeList, rollDrops, start, stop, trackTree, santas, hasPlantedTreeNear, tick, welcome };

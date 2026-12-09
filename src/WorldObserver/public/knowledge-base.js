@@ -241,7 +241,8 @@ function setActiveKind(kind) {
 function itemRow(item) {
     return `<a class="kb-item-row" href="${Router.href(routeFor('items', item.id))}" data-detail-kind="items" data-detail-id="${item.id}">
         ${icon(item.iconUrl, item.name)}
-        <span class="kb-primary"><strong>${text(item.name)}</strong><small>${observerText('ID {0} · {1}', number(item.id), text(readable(item.category)))}</small></span>
+        <span class="kb-primary"><strong>${text(item.name)}</strong><small>${observerText('ID {0} · {1}', number(item.id), text(readable(item.category)))}${item.event === 'christmas'
+            ? ` · ${observerText('Christmas event')}` : ''}</small></span>
         <span class="kb-cell kb-kind"><b>${text(readable(item.kind))}</b><small>${text(String(item.grade).toUpperCase())}</small></span>
         <span class="kb-cell kb-price"><b>${item.price ? `${number(item.price)} A` : '—'}</b><small>${observerText('Base price')}</small></span>
         <span class="kb-cell kb-sources"><b>${number(item.sourceCount)}</b><small>${observerText('Sources')}</small></span>
@@ -401,7 +402,8 @@ function renderItemDetail(item) {
         <a class="kb-detail-return" href="${Router.href(routeFor('items'))}" data-catalog-kind="items">${observerText('← All items')}</a>
         <header class="kb-detail-hero">
             ${icon(item.iconUrl, item.name, 'kb-detail-icon')}
-            <div><span class="kb-detail-id">${observerText('ITEM · {0}', number(item.id))}</span><h2>${text(item.name)}</h2><p>${text(readable(item.kind))} · ${text(String(item.grade).toUpperCase())}</p></div>
+            <div><span class="kb-detail-id">${observerText('ITEM · {0}', number(item.id))}</span><h2>${text(item.name)}</h2><p>${text(readable(item.kind))} · ${text(String(item.grade).toUpperCase())}</p>${item.event === 'christmas'
+                ? `<span class="observer-item-event">${observerText('Christmas event')}</span>` : ''}</div>
         </header>
         <div class="kb-detail-layout">
             <div>

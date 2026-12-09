@@ -94,8 +94,7 @@ global.invoke = (module) => {
 
 const BotMarketPricing = invoke('GameServer/Bot/Economy/BotMarketPricing');
 BotMarketPricing.useNpcOfferSnapshot([]);
-const BackgroundResolver = invoke('GameServer/Bot/Population/BackgroundResolver');
-const BackgroundPartyResolver = invoke('GameServer/Bot/Population/BackgroundPartyResolver');
+const ChristmasBots = require('../../Events/ChristmasBots');
 const Config = invoke('GameServer/Bot/Population/PopulationConfig');
 const GearAcquisitionPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
 const GearPlanSelection = invoke('GameServer/Bot/AI/GearPlanSelection');
@@ -1858,8 +1857,8 @@ function startKernel(config = {}) {
     kernel = new ColdSimulationKernel({
         stateSources: LifeStateProjector.passiveWorkerStateSources(workerProjectorRole),
         shotIndex: invoke('GameServer/Bot/Economy/ShotMarketIndex').native(),
-        resolveSolo: (options) => BackgroundResolver.resolveSolo(options),
-        resolveParty: (options) => BackgroundPartyResolver.resolve(options),
+        resolveSolo: ChristmasBots.resolveColdSolo,
+        resolveParty: ChristmasBots.resolveColdParty,
         partySession: { partyMinSize: Config.partyMinSize },
         partyMinSize: Config.partyMinSize,
         hallNeeded,

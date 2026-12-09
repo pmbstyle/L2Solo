@@ -170,6 +170,41 @@ async function checkBots(characterTemplate, player, santa) {
     }
 }
 
+async function checkHotSantaHat(characterTemplate, santa) {
+    const session = { accountId: 'bot_christmas_hat', botSession: true, plan: 'hunting',
+        dataSendToMe() {}, dataSendToOthers() {}, dataSendToMeAndOthers() {} };
+    const [character] = await Database.fetchCharacters(session.accountId);
+    const actor = session.actor = new Actor(session, { ...utils.crushOb(characterTemplate), ...character,
+        hp: 100, mp: 100, isOnline: true, items: [], paperdoll: {} });
+    const loc = { locX: santa.fetchLocX(), locY: santa.fetchLocY(), locZ: santa.fetchLocZ() };
+    actor.setLocXYZ(loc);
+    const botAI = { getClosestTown: () => ({ name: 'Giran', x: loc.locX, y: loc.locY, z: loc.locZ }) };
+    const now = Date.now();
+    try {
+        const helmet = Data.items.find(item => item.etc?.slot === 6 && item.template?.kind === 'Armor.Wear');
+        await addItem(actor, helmet.selfId, 1);
+        actor.backpack.useItem(session, held(actor, helmet.selfId)[0].fetchId());
+        await addItem(actor, 5560, 20);
+        assert.equal(ChristmasBots.tick(session, actor, botAI, now), true);
+        await session.christmasVisit.exchange;
+        assert.equal(held(actor, 7836).length, 1);
+        assert.equal(held(actor, 5561).length, 1, 'the surplus can still go toward a special tree');
+        assert.equal(actor.backpack.fetchPaperdollSelfId(16), 7836);
+        assert.equal(actor.backpack.fetchPaperdollSelfId(6), helmet.selfId);
+        const written = (await Database.fetchItems(actor.fetchId())).find(item => item.selfId === 7836);
+        assert.equal(Number(written.equipped), 1);
+        assert.equal(written.slot, 16);
+
+        await addItem(actor, 5560, 10);
+        assert.equal(ChristmasBots.tick(session, actor, botAI, now + 61_000), true);
+        await session.christmasVisit.exchange;
+        assert.equal(held(actor, 7836).length, 1, 'a bot wearing a hat does not buy a second one');
+        assert.equal(held(actor, 5561)[0].fetchAmount(), 2);
+    } finally {
+        Ticker.clearAll(actor);
+    }
+}
+
 async function checkColdBots() {
     flags(false, true);
     const mob = Data.npcs.find(npc => npc.template?.kind === 'Monster' && npc.template.level === 30);
@@ -205,6 +240,16 @@ async function checkColdBots() {
     assert.equal(exchanged[5559].amount, 0);
     assert.equal(exchanged[5560].amount, 0);
     assert.equal(exchanged[5561].amount, 1);
+    const hatSeeker = { ...trip, characterId: 3 };
+    const withHat = ChristmasBots.coldInventory(hatSeeker, arrival, fullRecipe, trip.timing.nextResolveAt);
+    assert.equal(withHat[5560].amount, 0);
+    assert.equal(withHat[5561], undefined);
+    assert.deepEqual(withHat[7836].equippedSlots, [16]);
+    assert.equal(withHat[7836].instances[0].equipped, true);
+    const otherHair = { selfId: 999999, amount: 1, equipped: true, slot: 16 };
+    const blocked = ChristmasBots.coldInventory(hatSeeker, arrival, { ...fullRecipe, [otherHair.selfId]: otherHair }, trip.timing.nextResolveAt);
+    assert.equal(blocked[7836], undefined, 'an occupied hair slot keeps its accessory');
+    assert.equal(blocked[5561].amount, 1);
     assert.equal(ChristmasBots.coldTrip({ ...state, inventory: fullRecipe }, {
         ...result, debug: { ...result.debug, pendingFight: true }
     }, timestamp), null);
@@ -216,9 +261,52 @@ async function checkColdBots() {
     assert.equal(planned.stats.travel.reason, 'christmas_exchange');
     const projectedArrival = await Life.prepareResolve(planned, arrival, { ...projection, timestamp: trip.timing.nextResolveAt });
     assert.equal(projectedArrival.inventory[5561].amount, 1);
+
+    const spot = { id: 'christmas-camp', spawns: [] };
+    const resting = { ...huntingState, spotId: spot.id, activity: 'resting',
+        vitals: { hp: 10, mp: 5 }, timing: { lastResolvedAt: timestamp } };
+    const rest = { debug: { activity: 'resting' }, patch: { activity: 'resting' } };
+    const stock = (ordinary, special = 0) => ({ 5560: { selfId: 5560, amount: ordinary, stackable: true },
+        5561: { selfId: 5561, amount: special, stackable: true } });
+    const ordinary = ChristmasBots.coldPlant({ ...resting, inventory: stock(2) }, rest, timestamp);
+    assert.equal(ordinary.inventory[5560].amount, 1);
+    assert.equal(ChristmasBots.coldPlant({ ...resting, characterId: 3, inventory: stock(2) }, rest, timestamp), null,
+        'a bot saving for Santa keeps its incomplete set');
+    assert.equal(ChristmasBots.coldPlant({ ...resting, inventory: stock(10) }, rest, timestamp), null);
+    assert.equal(ChristmasBots.coldPlant({ ...resting, inventory: stock(11) }, rest, timestamp).inventory[5560].amount, 10);
+    assert.equal(ChristmasBots.coldPlant({ ...resting, inventory: stock(0, 1) }, { debug: { wins: 1, pendingFight: true } }, timestamp), null);
+
+    const camp = await Life.prepareResolve({ ...resting, inventory: stock(2, 1) }, rest, { ...projection, timestamp });
+    assert.equal(camp.inventory[5561].amount, 0);
+    assert.equal(camp.inventory[5560].amount, 2);
+    assert.equal(camp.stats.christmasTree.until, timestamp + Christmas.TREE_LIFETIME_MS);
+    assert.equal(ChristmasBots.coldPlant({ ...camp, inventory: stock(2, 1) }, rest, timestamp + 1000), null);
+
+    const elapsedMs = 6000;
+    const recovery = { spot, elapsedMs, timestamp: timestamp + elapsedMs };
+    const base = ChristmasBots.resolveColdSolo({ ...recovery, state: resting });
+    const restored = ChristmasBots.resolveColdSolo({ ...recovery, state: camp });
+    assert.equal(ChristmasBots.resolveColdSolo({ ...recovery, state: { ...resting, ...ordinary } }).patch.vitals.hp, base.patch.vitals.hp);
+    assert.ok(restored.patch.vitals.hp > base.patch.vitals.hp, 'a special tree increases HP recovery');
+    assert.ok(restored.patch.vitals.mp > base.patch.vitals.mp, 'a special tree increases MP recovery');
+    assert.equal(ChristmasBots.resolveColdSolo({ ...recovery, state: camp, spot: { id: 'another-spot' } }).patch.vitals.hp, base.patch.vitals.hp);
+    assert.equal(ChristmasBots.resolveColdSolo({ ...recovery, state: camp, timestamp: camp.stats.christmasTree.until }).patch.vitals.hp, base.patch.vitals.hp);
+
+    const member = { ...resting, characterId: 9 };
+    const party = { partyId: 'christmas-party', leaderId: camp.characterId, memberIds: [camp.characterId, member.characterId], status: 'active', stats: {} };
+    const partyOptions = { ...recovery, party };
+    const partyMemberHp = members => ChristmasBots.resolveColdParty({ ...partyOptions, members })
+        .memberResults.find(entry => entry.state.characterId === member.characterId).result.patch.vitals.hp;
+    assert.ok(partyMemberHp([camp, member]) > partyMemberHp([resting, member]), 'a special tree also helps party members on the same spot');
+    const afterRecovery = await Life.prepareResolve(camp, restored, { ...projection, timestamp: recovery.timestamp });
+    assert.equal(afterRecovery.stats.coldCombat?.effects.some(effect => effect.id === 2139), false,
+        'the local aura does not become a saved character buff');
+
     flags(false, false);
     assert.deepEqual(ChristmasBots.coldInventory(state, result, {}, timestamp, () => () => 0), {});
     assert.equal(ChristmasBots.coldTrip({ ...state, inventory: fullRecipe }, result, timestamp), null);
+    assert.equal(ChristmasBots.coldPlant({ ...resting, inventory: stock(2, 1) }, rest, timestamp), null);
+    assert.equal(ChristmasBots.resolveColdSolo({ ...recovery, state: camp }).patch.vitals.hp, base.patch.vitals.hp);
 }
 
 async function checkEvent() {
@@ -228,11 +316,13 @@ async function checkEvent() {
     seed.exec("INSERT INTO accounts(username, password) VALUES ('bot_christmas_test', 'test')");
     seed.exec("INSERT INTO accounts(username, password) VALUES ('bot_christmas_full', 'test')");
     seed.exec("INSERT INTO accounts(username, password) VALUES ('bot_christmas_pending', 'test')");
+    seed.exec("INSERT INTO accounts(username, password) VALUES ('bot_christmas_hat', 'test')");
     seed.exec(`INSERT INTO characters(id, username, name, classId, race, level, maxHp, maxMp, sex, face, hair, hairColor, locX, locY, locZ)
         VALUES (1, 'christmas_test', 'ChristmasTest', 0, 0, 40, 100, 100, 0, 0, 0, 0, 82218, 148605, -3470),
             (2, 'bot_christmas_test', 'ChristmasBot', 0, 0, 40, 100, 100, 0, 0, 0, 0, 82218, 148605, -3470),
             (3, 'bot_christmas_full', 'ChristmasFull', 0, 0, 40, 100, 100, 0, 0, 0, 0, 82218, 148605, -3470),
-            (4, 'bot_christmas_pending', 'ChristmasQueue', 0, 0, 40, 100, 100, 0, 0, 0, 0, 82218, 148605, -3470);
+            (4, 'bot_christmas_pending', 'ChristmasQueue', 0, 0, 40, 100, 100, 0, 0, 0, 0, 82218, 148605, -3470),
+            (6, 'bot_christmas_hat', 'ChristmasHat', 0, 0, 40, 100, 100, 0, 0, 0, 0, 82218, 148605, -3470);
         INSERT INTO board_settlements (ownerId, selfId, name, amount, stackable, createdAt) VALUES
             (1, 5556, 'Star Ornament', 11, 1, 1),
             (2, 5556, 'Star Ornament', 7, 1, 1), (2, 1864, 'Stem', 1, 1, 1), (2, 57, 'Adena', 5, 1, 1),
@@ -316,6 +406,7 @@ async function checkEvent() {
         Christmas.tick(World, Date.now() + 20 * 60_000);
         assert(!World.npc.spawns.includes(planted));
         assert(session.packets.some(packet => packet[0] === 0x12 && packet.readUInt32LE(1) === planted.fetchId()));
+        await checkHotSantaHat(template, santa);
         await checkBots(template, actor, santa);
         flags(false, false);
         await assert.rejects(shop.exchange(session, 12617, 200000, 1), /luxury_shop_unavailable/);
@@ -326,7 +417,7 @@ async function checkEvent() {
     }
 }
 
-async function checkWorkerExchange() {
+async function checkWorkerChristmas() {
     const workerConfig = path.join(directory, 'christmas-worker.ini');
     fs.writeFileSync(workerConfig, '[SeasonalEvents]\nchristmasEvent=true\n');
     class ChristmasWorker extends Worker {
@@ -366,16 +457,46 @@ async function checkWorkerExchange() {
             statsJson, inventorySummary, updatedAt) VALUES (?, ?, ?, 'cold', 'traveling', 20, ?, ?, ?, ?, ?, ?, ?,
             300, 300, 120, 120, ?, ?, ?)`, [id, account, character.name, experience, travel.startedAt, travel.arrivalAt,
             travel.startedAt, from.locX, from.locY, from.locZ, JSON.stringify({ classId: 0, travel }), JSON.stringify(inventory), now]]);
+        const campAccount = 'bot_christmas_camp';
+        await Database.createAccount(campAccount, 'test');
+        await Database.createCharacter(campAccount, { name: 'ChristmasCamp', race: 0, classId: 0, maxHp: 300, maxMp: 120,
+            sex: 0, face: 0, hair: 0, hairColor: 0, ...from });
+        const [campCharacter] = await Database.fetchCharacters(campAccount);
+        const campId = Number(campCharacter.id);
+        await Database.updateCharacterExperience(campId, 20, experience, 100);
+        await Database.setItem(campId, { selfId: 5561, amount: 1, name: 'Special Christmas Tree' });
+        const bag = Life.inventorySummaryFromItems(await Database.fetchItems(campId));
+        await Database.execute([`INSERT INTO bot_life_state (characterId, accountName, characterName, phase, activity, level, exp,
+            spotId, activityStartedAt, nextResolveAt, lastResolvedAt, locX, locY, locZ, hp, maxHp, mp, maxMp,
+            statsJson, inventorySummary, updatedAt) VALUES (?, ?, ?, 'cold', 'resting', 20, ?, ?, ?, ?, ?, ?, ?, ?,
+            20, 300, 10, 120, ?, ?, ?)`, [campId, campAccount, campCharacter.name, experience, 'christmas-worker-camp',
+            now - 6000, now - 1, now - 6000, from.locX, from.locY, from.locZ, JSON.stringify({ classId: 0 }), JSON.stringify(bag), now]]);
+        const hatId = 2000010, hatAccount = 'bot_christmas_worker_hat', hatName = 'ChristmasWorkerHat';
+        await Database.createAccount(hatAccount, 'test');
+        await Database.execute([`INSERT INTO characters (id, username, name, classId, race, level, maxHp, maxMp,
+            sex, face, hair, hairColor, locX, locY, locZ) VALUES (?, ?, ?, 0, 0, 20, 300, 120, 0, 0, 0, 0, ?, ?, ?)`,
+        [hatId, hatAccount, hatName, from.locX, from.locY, from.locZ]]);
+        await Database.updateCharacterExperience(hatId, 20, experience, 100);
+        await Database.setItem(hatId, { selfId: 5560, amount: 10, name: 'Christmas Tree' });
+        const hatBag = Life.inventorySummaryFromItems(await Database.fetchItems(hatId));
+        await Database.execute([`INSERT INTO bot_life_state (characterId, accountName, characterName, phase, activity, level, exp,
+            activityStartedAt, nextResolveAt, lastResolvedAt, locX, locY, locZ, hp, maxHp, mp, maxMp, statsJson, inventorySummary, updatedAt)
+            SELECT ?, ?, ?, phase, activity, level, exp, activityStartedAt, nextResolveAt, lastResolvedAt, locX, locY, locZ,
+                hp, maxHp, mp, maxMp, statsJson, ?, updatedAt FROM bot_life_state WHERE characterId = ?`,
+        [hatId, hatAccount, hatName, JSON.stringify(hatBag), id]]);
         assert.equal(await Life.init(), true);
         const initial = await Life.reviewTrainingAfterCommit(Life.cachedState(id));
         assert.equal(initial.activity, 'traveling');
+        const initialCamp = await Life.reviewTrainingAfterCommit(Life.cachedState(campId));
+        assert.equal(initialCamp.activity, 'resting');
         await coordinator.start({ executeWorkerLifecycleCommand() { return null; } });
 
         let items;
         const deadline = Date.now() + 25_000;
         do {
             items = await Database.fetchItems(id);
-            if (items.some(item => item.selfId === 5561) && Life.cachedState(id).inventory[5561]?.amount === 1) break;
+            if (items.some(item => item.selfId === 5561) && Life.cachedState(id).inventory[5561]?.amount === 1
+                && Life.cachedState(campId).stats.christmasTree && Life.cachedState(hatId).inventory[7836]?.equipped) break;
             await wait(50);
         } while (Date.now() < deadline);
 
@@ -383,6 +504,13 @@ async function checkWorkerExchange() {
         assert.deepEqual(items.filter(item => item.selfId !== 57).map(item => [item.selfId, item.amount]), [[5561, 1]],
             'arrival through the real worker commits both exchanges to the native bag');
         assert.equal(Life.cachedState(id).inventory[5561]?.amount, 1);
+        const planted = Life.cachedState(campId).stats.christmasTree;
+        assert.equal(planted?.itemId, 5561, 'the real worker notified the main thread of the planted special tree');
+        assert.equal(planted.spotId, 'christmas-worker-camp');
+        assert(!(await Database.fetchItems(campId)).some(item => item.selfId === 5561), 'the worker debits the special tree from the native bag');
+        const hatItems = (await Database.fetchItems(hatId)).filter(item => [5560, 5561, 7836].includes(item.selfId));
+        assert.deepEqual(hatItems.map(item => [item.selfId, item.amount, Number(item.equipped), item.slot]), [[7836, 1, 1, 16]],
+            'the real worker exchanges ten trees for one hat and persists the worn copy');
     } finally {
         await coordinator.stop();
         await Database.close();
@@ -396,8 +524,8 @@ async function main() {
     checkSpawns();
     await checkColdBots();
     await checkEvent();
-    await checkWorkerExchange();
-    console.log('PASS Christmas drops, Santa exchange on the real worker, planted trees and liquidation with board settlements');
+    await checkWorkerChristmas();
+    console.log('PASS Christmas drops, Santa exchange and planting on the real worker, camp recovery and liquidation with board settlements');
 }
 
 main().then(() => {

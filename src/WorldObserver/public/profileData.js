@@ -12,7 +12,8 @@
         market: observerText('Player market'), npc: observerText('NPC shop'), craft: observerText('Craft item'), warehouse: observerText('Withdraw from warehouse') })[value] || label(value);
     const item = row => row ? `<a class="inspector-link" href="/observer/database/items/${Number(row.selfId)}" data-app-route>${escape(row.name)}</a>` : observerText('Unknown');
     const tableItem = row => `<span class="observer-table-item">${row.iconUrl?.startsWith('/observer/item-icons/')
-        ? `<img src="${escape(row.iconUrl)}" width="24" height="24" alt="" loading="lazy" decoding="async">` : ''}${item(row)}</span>`;
+        ? `<img src="${escape(row.iconUrl)}" width="24" height="24" alt="" loading="lazy" decoding="async">` : ''}${item(row)}${row.event === 'christmas'
+        ? `<span class="observer-item-event">${observerText('Christmas event')}</span>` : ''}</span>`;
     const wish = row => {
         if (row?.kind === 'enchant') {
             const level = row.qualifier == null || row.qualifier === '' ? NaN : Number(row.qualifier);

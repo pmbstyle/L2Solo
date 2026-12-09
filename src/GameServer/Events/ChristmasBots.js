@@ -1,8 +1,12 @@
 const Christmas = require('./Christmas');
 const BoardRules = require('../AfkTrade/BoardRules');
-const { seeded } = require('../Bot/AI/TendencyRoll');
-const { SANTA_ID, TREE_ITEM, SPECIAL_TREE_ITEM, EXCHANGE_INPUTS } = Christmas;
-const TREE_COOLDOWN = 20 * 60_000;
+const { roll, seeded } = require('../Bot/AI/TendencyRoll');
+const { SANTA_ID, TREE_ITEM, SPECIAL_TREE_ITEM, SANTA_HAT_ITEM, TREE_UPGRADE_COUNT, EXCHANGE_INPUTS, TREE_LIFETIME_MS, RECOVERY } = Christmas;
+const HAIR_SLOT = 16;
+const TREE_RESERVE_SHARE = 0.25;
+const SANTA_HAT_SHARE = 0.10;
+const FIELD_ACTIVITIES = new Set(['hunting', 'grouped', 'resting']);
+const COLD_RECOVERY = 'christmas_camp_recovery';
 const COLD_VISIT_COOLDOWN = 20 * 60_000;
 const VISIT_TIMEOUT = 6 * 60_000;
 const RETRY_DELAY = 60_000;
@@ -18,12 +22,23 @@ function exchangeOrder(productId, stock) {
     const index = rows.findIndex(recipe => recipe.result.selfId === productId);
     if (index < 0) return null;
     const recipe = rows[index];
-    const amount = Math.min(5000, ...recipe.required.map(item => Math.floor(stock(item.selfId) / item.amount)));
+    const amount = Math.min(productId === SANTA_HAT_ITEM ? 1 : 5000,
+        ...recipe.required.map(item => Math.floor(stock(item.selfId) / item.amount)));
     return amount > 0 ? { recipe, amount, entryId: (index + 1) * 100000 } : null;
 }
 
 function hasOrders(stock) {
     return exchangeOrder(TREE_ITEM, stock) || exchangeOrder(SPECIAL_TREE_ITEM, stock);
+}
+
+function treeReserveRoll(characterId) {
+    return roll('christmas_tree_reserve', characterId);
+}
+
+function santaProducts(characterId, stock, hairOccupied) {
+    // Choose hat wearers from the bots that already save toward a ten-tree exchange.
+    return !stock(SANTA_HAT_ITEM) && treeReserveRoll(characterId) < SANTA_HAT_SHARE && !hairOccupied()
+        ? [TREE_ITEM, SANTA_HAT_ITEM, SPECIAL_TREE_ITEM] : [TREE_ITEM, SPECIAL_TREE_ITEM];
 }
 
 function coldDrops(state, result, timestamp, random = seeded) {
@@ -88,13 +103,26 @@ function coldInventory(state, result, inventory, timestamp, random) {
         if (kept.length) inventory = RoundLoot.addTo(inventory, kept);
     }
     if (inTown) {
-        for (const product of [TREE_ITEM, SPECIAL_TREE_ITEM]) {
+        const products = santaProducts(state.characterId, stock, () => {
+            const { equippedSlotsFor } = require('../Bot/AI/GearAcquisitionPlanner');
+            return Object.values(inventory).some(item => equippedSlotsFor(item).includes(HAIR_SLOT));
+        });
+        for (const product of products) {
             const order = exchangeOrder(product, stock);
             if (!order) continue;
             const spent = order.recipe.required.map(item => ({ selfId: item.selfId, count: item.amount * order.amount }));
             const remaining = RoundLoot.removeFrom(inventory, spent);
             const produced = [{ selfId: product, amount: order.amount * order.recipe.result.amount }];
-            if (RoundLoot.keep(remaining, produced, limit, maxLoad).kept.length) inventory = RoundLoot.addTo(remaining, produced);
+            if (!RoundLoot.keep(remaining, produced, limit, maxLoad).kept.length) {
+                if (product === SANTA_HAT_ITEM) break;
+                continue;
+            }
+            inventory = RoundLoot.addTo(remaining, produced);
+            if (product === SANTA_HAT_ITEM) {
+                const { completeInstances } = require('../Bot/Population/InventorySummary');
+                inventory[product] = completeInstances({ ...inventory[product], equipped: true,
+                    equippedCount: 1, equippedSlots: [HAIR_SLOT] });
+            }
         }
     }
     return inventory;
@@ -120,15 +148,97 @@ function coldTrip(state, result, timestamp) {
     return trip;
 }
 
+function coldPlant(state, result, timestamp) {
+    if (!Christmas.eventEnabled() || !BoardRules.isBotAccount(state.accountName) || !state.spotId
+        || !FIELD_ACTIVITIES.has(state.activity) || !(Number(state.vitals?.hp) > 0)) return null;
+    const stats = state.stats || {};
+    if (stats.travel || stats.tradeMeeting || stats.pveEncounter || result.debug?.pendingFight
+        || Number(stats.christmasTree?.until || 0) > timestamp) return null;
+    if (!result.debug?.wins && !['resting', 'recovered'].includes(result.debug?.activity)) return null;
+
+    const stock = state.inventory || {};
+    const ordinary = Number(stock[TREE_ITEM]?.amount || 0);
+    // Keep a full exchange on hand. A stable quarter of the population also
+    // saves incomplete sets so some bots get to use the special trees.
+    const ordinaryReady = ordinary > TREE_UPGRADE_COUNT || (ordinary > 0 && ordinary < TREE_UPGRADE_COUNT
+        && treeReserveRoll(state.characterId) >= TREE_RESERVE_SHARE);
+    const itemId = Number(stock[SPECIAL_TREE_ITEM]?.amount) > 0 ? SPECIAL_TREE_ITEM : ordinaryReady ? TREE_ITEM : null;
+    if (!itemId) return null;
+
+    const inventory = require('../Bot/Population/RoundLoot').removeFrom(stock, [{ selfId: itemId, count: 1 }]);
+    if (inventory[itemId]?.amount !== stock[itemId].amount - 1) return null;
+    return { inventory, stats: { ...stats, christmasTree: { itemId, spotId: state.spotId, plantedAt: timestamp,
+        until: timestamp + TREE_LIFETIME_MS } } };
+}
+
+function activeSpecialTree(state, spotId, since, timestamp) {
+    const tree = state.stats?.christmasTree;
+    // A cold round samples regeneration for its credited interval as a whole.
+    return tree && tree.itemId === SPECIAL_TREE_ITEM && tree.spotId === spotId && state.spotId === spotId
+        && FIELD_ACTIVITIES.has(state.activity) && tree.plantedAt <= since && tree.until > timestamp ? tree : null;
+}
+
+function withTreeRecovery(state, tree, since) {
+    const coldCombat = state.stats?.coldCombat || require('../Bot/Population/ColdCombatProfile').seedSnapshot(state, since);
+    const effects = (coldCombat.effects || []).filter(effect => !effect.expiresAt || effect.expiresAt > since);
+    const effect = { ...RECOVERY, type: 'buff', category: COLD_RECOVERY, stackFamily: 'HP_REGEN_UP',
+        stackOrder: RECOVERY.stats.regHp, expiresAt: tree.until };
+    const displaced = invoke('GameServer/Effects/EffectStore').displacedBy(effects, effect);
+    if (!displaced) return state;
+    return { ...state, stats: { ...state.stats,
+        coldCombat: { ...coldCombat, effects: [...effects.filter(entry => !displaced.includes(entry)), effect] } } };
+}
+
+function resolveColdSolo(options) {
+    const resolver = require('../Bot/Population/BackgroundResolver');
+    if (!Christmas.eventEnabled()) return resolver.resolveSolo(options);
+    const { state, spot, timestamp = Date.now(), elapsedMs = 60_000 } = options;
+    const since = timestamp - elapsedMs;
+    const tree = activeSpecialTree(state, spot?.id ?? state.spotId, since, timestamp);
+    return resolver.resolveSolo(tree ? { ...options, state: withTreeRecovery(state, tree, since) } : options);
+}
+
+function resolveColdParty(options) {
+    const resolver = require('../Bot/Population/BackgroundPartyResolver');
+    const { members, spot, timestamp = Date.now(), elapsedMs = 60_000 } = options;
+    if (!Christmas.eventEnabled() || !spot || spot.raidBoss) return resolver.resolve(options);
+    const since = timestamp - elapsedMs;
+    let tree;
+    // Read only trees whose owner already committed the inventory debit.
+    for (const member of members) {
+        const candidate = activeSpecialTree(member, spot.id, since, timestamp);
+        if (candidate && (!tree || candidate.until > tree.until)) tree = candidate;
+    }
+    if (!tree) return resolver.resolve(options);
+    return resolver.resolve({ ...options, members: members.map(member => member.spotId === spot.id && FIELD_ACTIVITIES.has(member.activity)
+        ? withTreeRecovery(member, tree, since) : member) });
+}
+
+function withoutColdRecovery(coldCombat) {
+    if (!coldCombat?.effects?.some(effect => effect.category === COLD_RECOVERY)) return coldCombat;
+    return { ...coldCombat, effects: coldCombat.effects.filter(effect => effect.category !== COLD_RECOVERY) };
+}
+
 function actorStock(bot) {
     const stock = new Map();
     for (const item of bot.backpack.fetchItems()) {
         const id = item.fetchSelfId();
-        if ((EXCHANGE_INPUTS.includes(id) || id === SPECIAL_TREE_ITEM) && !item.fetchEquipped()) {
+        if (id === SANTA_HAT_ITEM || ((EXCHANGE_INPUTS.includes(id) || id === SPECIAL_TREE_ITEM) && !item.fetchEquipped())) {
             stock.set(id, (stock.get(id) || 0) + item.fetchAmount());
         }
     }
     return id => stock.get(id) || 0;
+}
+
+function equipSantaHat(session, bot) {
+    if (session.characterLeaving || bot.backpack.fetchPaperdollSelfId(HAIR_SLOT)) return;
+    const hat = bot.backpack.fetchItemFromSelfId(SANTA_HAT_ITEM);
+    if (!hat || hat.fetchEquipped()) return;
+    bot.backpack.useItem(session, hat.fetchId());
+    if (!hat.fetchEquipped()) return;
+    const response = invoke('GameServer/Network/Response');
+    session.dataSendToOthers(response.charInfo(bot), bot);
+    session.dataSendToMe(response.itemsList(bot.backpack.fetchItems()));
 }
 
 function movement() {
@@ -148,11 +258,14 @@ async function exchangeAtSanta(session, visit) {
     session.activeNpcTalk = talk;
     try {
         shop.open(session, SANTA_ID);
-        for (const product of [TREE_ITEM, SPECIAL_TREE_ITEM]) {
+        const products = santaProducts(bot.fetchId(), actorStock(bot), () => bot.backpack.fetchPaperdollSelfId(HAIR_SLOT));
+        for (const product of products) {
             if (session.actor !== bot || session.activeNpcTalk !== talk || session.christmasVisit !== visit
                 || session.plan !== 'shopping') break;
             const order = exchangeOrder(product, actorStock(bot));
-            if (order) await shop.exchange(session, SANTA_ID, order.entryId, order.amount);
+            if (!order) continue;
+            await shop.exchange(session, SANTA_ID, order.entryId, order.amount);
+            if (product === SANTA_HAT_ITEM && session.actor === bot && session.christmasVisit === visit) equipSantaHat(session, bot);
         }
     } finally {
         if (session.activeNpcTalk === talk) {
@@ -216,14 +329,15 @@ function plantTree(world, session, bot, stock, now) {
     const ordinary = stock(TREE_ITEM);
     // Plant the first ordinary tree, then save toward a special one. Special
     // trees take priority because their aura helps the nearby party recover.
-    if (!special && (!ordinary || ordinary >= 10 || session.christmasPlantedTree)) return false;
-    if (session.christmasPlantAt > now || Christmas.hasPlantedTreeNear(world, bot, 500) || bot.isSitting?.()) return false;
+    if (!special && (!ordinary || ordinary >= TREE_UPGRADE_COUNT || session.christmasPlantedTree)) return false;
+    if (session.christmasPlantAt > now || session.coldLifeState?.stats?.christmasTree?.until > now
+        || Christmas.hasPlantedTreeNear(world, bot, 500) || bot.isSitting?.()) return false;
     const tree = bot.backpack.fetchItems().find(item => item.fetchSelfId() === (special ? SPECIAL_TREE_ITEM : TREE_ITEM) && item.fetchAmount() > 0);
     if (!tree) return false;
     session.christmasPlantAt = now + RETRY_DELAY;
     bot.backpack.useItem(session, tree.fetchId());
     if (actorStock(bot)(tree.fetchSelfId()) < stock(tree.fetchSelfId())) {
-        session.christmasPlantAt = now + TREE_COOLDOWN;
+        session.christmasPlantAt = now + TREE_LIFETIME_MS;
         session.christmasPlantedTree = true;
     }
     return true;
@@ -240,6 +354,7 @@ function tick(session, bot, botAI, now = Date.now()) {
         || bot.fetchPrivateStoreType?.() || session.coldLifeState?.stats?.tradeMeeting || session.activeEnchantItem) return false;
     session.christmasCheckAt = now + 1000;
     const stock = actorStock(bot);
+    if (stock(SANTA_HAT_ITEM)) equipSantaHat(session, bot);
     const order = hasOrders(stock);
     if (!order && !stock(TREE_ITEM) && !stock(SPECIAL_TREE_ITEM)) return false;
     const transit = invoke('GameServer/Bot/AI/TownTransitPolicy');
@@ -281,4 +396,4 @@ async function settleEndedEvent() {
     return invoke('Database').sellEndedChristmasStock(prices);
 }
 
-module.exports = { keepsForEvent, coldInventory, coldTrip, tick, settleEndedEvent };
+module.exports = { keepsForEvent, coldInventory, coldTrip, coldPlant, resolveColdSolo, resolveColdParty, withoutColdRecovery, tick, settleEndedEvent };

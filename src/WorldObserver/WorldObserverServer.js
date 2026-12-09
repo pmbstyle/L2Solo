@@ -1761,7 +1761,8 @@ function compactActorClan(subject) {
 function observerItem(selfId) {
     const meta = knowledgeBaseService().itemOverview(Number(selfId));
     return { selfId: Number(selfId), name: meta?.name || `Item ${selfId}`,
-        iconUrl: meta?.iconUrl || null, grade: meta?.grade || null };
+        iconUrl: meta?.iconUrl || null, grade: meta?.grade || null,
+        ...(meta?.event && { event: meta.event }) };
 }
 
 function observerWishName(kind, reference) {
