@@ -246,6 +246,8 @@
     "Clan simulation": "Simulación de clanes",
     "Clan wars": "Guerras de clanes",
     "Castle sieges": "Asedios a castillos",
+    "Seasonal events": "Eventos de temporada",
+    "Christmas": "Navidad",
     "Enchanting": "Encantamiento",
     "Progression": "Progresión",
     "Experience & skills": "Experiencia y habilidades",
@@ -851,6 +853,14 @@
     "ClanWars.counterattackCooldownMs": {
       "label": "Espera para el contraataque",
       "description": "Espera reducida en milisegundos para un contraataque en respuesta a pérdidas recientes."
+    },
+    "SeasonalEvents.christmasDecorations": {
+      "label": "Decoraciones navideñas",
+      "description": "Coloca árboles de Navidad en las ciudades la próxima vez que se inicie el servidor."
+    },
+    "SeasonalEvents.christmasEvent": {
+      "label": "Evento de Navidad",
+      "description": "Añade ayudantes de Papá Noel, botín festivo e intercambios navideños la próxima vez que se inicie el servidor."
     },
     "Sieges.enabled": {
       "label": "Activar asedios a castillos",

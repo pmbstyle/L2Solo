@@ -16,7 +16,7 @@ const releaseMarkdown = window.markdownit({ html: false, linkify: false, maxNest
 releaseMarkdown.renderer.rules.image = (tokens, index) => releaseMarkdown.utils.escapeHtml(tokens[index].content);
 const names = { General: 'Rates & gameplay', BotPopulation: 'Bot population', AI: 'AI',
     WorldObserver: 'World Observer', GameServer: 'Game server', AuthServer: 'Login server', Database: 'Database',
-    ClanSimulation: 'Clan simulation', ClanWars: 'Clan wars', Sieges: 'Castle sieges', Enchant: 'Enchanting' };
+    ClanSimulation: 'Clan simulation', ClanWars: 'Clan wars', Sieges: 'Castle sieges', SeasonalEvents: 'Seasonal events', Enchant: 'Enchanting' };
 const labels = { progressionPreset: 'Progression preset', expRate: 'Experience multiplier', spRate: 'Skill point multiplier',
     speechLanguage: 'Bot chat language',
     adenaRate: 'Adena multiplier', dropChanceRate: 'Drop multiplier', epicDropChanceRate: 'Epic jewelry drop multiplier',

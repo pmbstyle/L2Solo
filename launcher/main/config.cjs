@@ -79,6 +79,9 @@ function fieldInput(section, key, value) {
         const displayed = Number(value) * storedMinutes / displayMinutes;
         return { type: 'text', value: storedMinutes !== displayMinutes && value.trim() && Number.isFinite(displayed) ? String(displayed) : value };
     }
+    if (section === 'SeasonalEvents' && /^christmas(Decorations|Event)$/.test(key)) {
+        return { type: 'boolean', value: String(/^true$/i.test(value)) };
+    }
     return { type: /^(true|false)$/i.test(value) ? 'boolean' : /key|secret|password/i.test(key) ? 'password' : 'text' };
 }
 

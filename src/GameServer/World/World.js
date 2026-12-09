@@ -329,6 +329,7 @@ const World = {
         DayNightSpawnManager.stop(this);
         GardenOfEvaDoors.stop(this);
         require('../Siege/Runtime').stop(this);
+        require('../Events/Christmas').stop(this);
         this.user  = { sessions : [], revision: 0 };
         createUserLocationIndex(this.user);
         this.gameTime = GameTime;
@@ -347,6 +348,7 @@ const World = {
         GardenOfEvaDoors.start(this);
         RaidBossMinionManager.start(this);
         this.indexSpawnsInGrid();
+        require('../Events/Christmas').start(this);
         DayNightSpawnManager.start(this);
         invoke('GameServer/Npc/NpcAggro').startAggroTicker(this);
         return this;

@@ -246,6 +246,8 @@
     "Clan simulation": "Simulation des clans",
     "Clan wars": "Guerres de clans",
     "Castle sieges": "Sièges de châteaux",
+    "Seasonal events": "Événements saisonniers",
+    "Christmas": "Noël",
     "Enchanting": "Enchantement",
     "Progression": "Progression",
     "Experience & skills": "Expérience et compétences",
@@ -851,6 +853,14 @@
     "ClanWars.counterattackCooldownMs": {
       "label": "Délai de contre-attaque",
       "description": "Délai réduit en millisecondes avant une contre-attaque en réponse à des pertes récentes."
+    },
+    "SeasonalEvents.christmasDecorations": {
+      "label": "Décorations de Noël",
+      "description": "Installe des sapins de Noël dans les villes au prochain démarrage du serveur."
+    },
+    "SeasonalEvents.christmasEvent": {
+      "label": "Événement de Noël",
+      "description": "Ajoute les assistants du Père Noël, les butins festifs et les échanges de Noël au prochain démarrage du serveur."
     },
     "Sieges.enabled": {
       "label": "Activer les sièges de châteaux",

@@ -3028,6 +3028,9 @@ const BotLifeState = {
         }
 
         if (consumeFacts) Consumption.attach(result, consumeFacts);
+        const beforeChristmas = inventory;
+        const christmasBots = require('../../Events/ChristmasBots');
+        inventory = christmasBots.coldInventory(state, result, inventory, timestamp);
         const equippedInventory = GearAcquisitionPlanner.equipInventoryUpgrades({
             ...state,
             level,
@@ -3164,6 +3167,8 @@ const BotLifeState = {
         // The slots the step's build chose to destroy (stats.bagClear) leave the bag in the step
         // that decided them, on either thread: its commit or main's write carries the bag without them.
         if (nextState.stats.bagClear) Object.assign(nextState, invoke('GameServer/Bot/Population/PartyMarketBreak').applyClear(nextState));
+        const christmasTrip = christmasBots.coldTrip(nextState, result, nextState.timing.lastResolvedAt);
+        if (christmasTrip) Object.assign(nextState, christmasTrip);
         const knownProfileLevel = Number(nextState.stats?.classProgressionLevel || 0);
         const knownProfileClassId = Number(nextState.stats?.classProgressionClassId ?? nextState.stats?.classId);
         const currentClassId = Number(nextState.stats?.classId || 0);
@@ -3285,6 +3290,7 @@ const BotLifeState = {
                             cache.set(snapshot.characterId, snapshot);
                             notifyColdSnapshot(snapshot, nextActivity === 'dead' ? 'death' : 'resolve', {
                                 critical: nextActivity === 'dead'
+                                    || inventory !== beforeChristmas
                                     || materializedItems.length > 0
                                     || Number(result.materialize?.adena || 0) > 0
                                     || (result.events || []).length > 0

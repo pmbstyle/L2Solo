@@ -197,6 +197,16 @@ module.exports = async function smoke({ window, controller, directory }) {
     assert.equal(await js("document.getElementById('setting-Sieges.registrationLeadMinutes').value"), '12');
     const savedSieges = await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8');
     assert.match(savedSieges, /\[Sieges\]\nregistrationLeadMinutes = 720\nbotSieges = false/);
+    await js("Array.from(document.querySelectorAll('#settings-nav button')).find(button => button.textContent === 'Seasonal events').click()");
+    const christmasDecorations = "document.getElementById('setting-SeasonalEvents.christmasDecorations')";
+    const christmasEvent = "document.getElementById('setting-SeasonalEvents.christmasEvent')";
+    assert.deepEqual(await js(`[${christmasDecorations}.checked, ${christmasEvent}.checked]`), [false, false]);
+    await js(`${christmasDecorations}.click(); document.getElementById('save-settings').click()`);
+    await wait(`${christmasDecorations}.checked && !${christmasEvent}.checked && dirty.size === 0`);
+    const savedChristmas = await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8');
+    assert.match(savedChristmas, /\[SeasonalEvents\]\nchristmasDecorations = true/);
+    assert.doesNotMatch(savedChristmas, /^christmasEvent = true$/m);
+    await capture('settings-christmas');
     await js("Array.from(document.querySelectorAll('#settings-nav button')).find(button => button.textContent === 'AI').click()");
     await wait("document.getElementById('setting-AI.reasoningEffort') !== null");
     const enumControls = await js(`(() => {

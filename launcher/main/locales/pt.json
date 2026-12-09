@@ -246,6 +246,8 @@
     "Clan simulation": "Simulação de clãs",
     "Clan wars": "Guerras de clãs",
     "Castle sieges": "Cercos a castelos",
+    "Seasonal events": "Eventos sazonais",
+    "Christmas": "Natal",
     "Enchanting": "Encantamento",
     "Progression": "Progressão",
     "Experience & skills": "Experiência e habilidades",
@@ -851,6 +853,14 @@
     "ClanWars.counterattackCooldownMs": {
       "label": "Espera para contra-ataque",
       "description": "Espera reduzida em milissegundos para um contra-ataque em resposta a perdas recentes."
+    },
+    "SeasonalEvents.christmasDecorations": {
+      "label": "Decorações de Natal",
+      "description": "Coloca árvores de Natal nas cidades na próxima inicialização do servidor."
+    },
+    "SeasonalEvents.christmasEvent": {
+      "label": "Evento de Natal",
+      "description": "Adiciona ajudantes do Papai Noel, espólios festivos e trocas de Natal na próxima inicialização do servidor."
     },
     "Sieges.enabled": {
       "label": "Ativar cercos a castelos",

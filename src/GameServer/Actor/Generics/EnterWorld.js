@@ -90,6 +90,7 @@ async function enterWorld(session, actor) {
 
     // Default welcome
     ConsoleText.transmit(session, ConsoleText.caption.welcome);
+    require('../../Events/Christmas').welcome(session, actor);
 
     return skillReady;
 }

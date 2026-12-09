@@ -172,6 +172,10 @@ const help = {
         maxMembers: 'Maximum party size for a clan war operation, up to 9 and never below its minimum.',
         maxActiveOperations: 'Maximum number of simultaneous clan war operations.'
     },
+    SeasonalEvents: {
+        christmasDecorations: 'Places festive trees around towns on the next server start.',
+        christmasEvent: 'Adds Santa Trainees, holiday drops and Christmas exchanges on the next server start.'
+    },
     Sieges: {
         enabled: 'Enables castle sieges, including clan registration and castle capture.',
         botSieges: 'Allows eligible bot clans to launch their own assaults on castles held by NPCs. Requires castle sieges to be enabled.',

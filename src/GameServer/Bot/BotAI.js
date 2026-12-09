@@ -700,6 +700,7 @@ const BotAI = {
         if (isCompanion) invoke('GameServer/Bot/AI/PlayerPartyRaidChatter').tick(session.followPlayerSession, tickStartedAt);
         if (!defendingPvp && invoke('GameServer/ClanHall/BotVisit').tick(session, bot)) return;
         if (invoke('GameServer/Bot/AI/HotResourceCompetition').tick(session)) return;
+        if (!defendingPvp && invoke('GameServer/Events/ChristmasBots').tick(session, bot, this, tickStartedAt)) return;
         if (session.hotBackgroundPartyId && invoke('GameServer/Bot/AI/HotBackgroundParty').tick(session, bot, Generics, this)) return;
         const state = States[session.plan];
         if (!['resting', 'shopping'].includes(session.plan)) {
