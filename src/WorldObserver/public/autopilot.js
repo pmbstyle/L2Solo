@@ -2,9 +2,9 @@
     const el = id => document.getElementById(id);
     const choices = new Map();
     const lootNotes = {
-        bot: 'Keep supplies and planned upgrades. Use the bot economy to sell or store surplus.',
-        warehouse: 'New drops go straight to your personal warehouse.',
-        keep: 'New drops stay in the character’s inventory.'
+        bot: observerText('Keep supplies and planned upgrades. Sell or store surplus, including items in a full starting bag. Carry a Scroll of Escape for blocked unloading trips and buy a replacement in town.'),
+        warehouse: observerText('New drops go straight to your personal warehouse.'),
+        keep: observerText('New drops stay in the character’s inventory.')
     };
     let state, selectedId, editingId, working = false, refreshing = false;
     let farmLoot, progressionLoot;
@@ -17,17 +17,17 @@
         };
         const response = await fetch('/observer/api/autopilot/' + op, init);
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Request failed.');
+        if (!response.ok) throw new Error(WorldObserverI18n.serverMessage(result.error) || observerText('Request failed.'));
         return result;
     }
     function statusOf(row) {
-        if (row.active) return ['active', 'On autopilot'];
-        if (row.accountOnline) return ['online', 'Account in game'];
-        if (row.otherActive) return ['busy', 'Account busy'];
-        if (row.activity === 'Goal reached') return ['complete', 'Goal reached'];
-        if (row.activity === 'Character died') return ['interrupted', 'Run interrupted'];
-        if (row.activity && row.activity !== 'Offline') return ['stopped', 'Stopped'];
-        return ['idle', 'Offline'];
+        if (row.active) return ['active', observerText('On autopilot')];
+        if (row.accountOnline) return ['online', observerText('Account in game')];
+        if (row.otherActive) return ['busy', observerText('Account busy')];
+        if (row.activity === 'Goal reached') return ['complete', observerText('Goal reached')];
+        if (row.activity === 'Character died') return ['interrupted', observerText('Run interrupted')];
+        if (row.activity && row.activity !== 'Offline') return ['stopped', observerText('Stopped')];
+        return ['idle', observerText('Offline')];
     }
     function setStatus(node, row) {
         const [status, label] = statusOf(row);
@@ -63,13 +63,13 @@
         for (const row of rows) {
             const { name, level, status } = choices.get(row.id);
             if (name.textContent !== row.name) name.textContent = row.name;
-            const caption = 'Lv ' + row.level;
+            const caption = observerText('Lv') + ' ' + row.level;
             if (level.textContent !== caption) level.textContent = caption;
             setStatus(status, row);
         }
         el('rosterCount').textContent = rows.length;
         el('rosterMessage').hidden = rows.length > 0;
-        if (!rows.length) el('rosterMessage').textContent = 'Create a character in the game to start farming.';
+        if (!rows.length) el('rosterMessage').textContent = observerText('Create a character in the game to start farming.');
     }
     function goalFields() {
         const policy = el('lootPolicy').value;
@@ -87,7 +87,7 @@
         el('recruitClan').disabled = el('recruitClanField').hidden = !selected().clanLeader;
         el('itemLabel').hidden = !item;
         el('item').required = item;
-        el('amountLabel').textContent = item ? 'Quantity to collect' : 'Target level';
+        el('amountLabel').textContent = item ? observerText('Quantity to collect') : observerText('Target level');
         el('amount').min = item ? 1 : selected().level + 1;
         el('amount').max = item ? 2147483647 : state.maxLevel;
     }
@@ -114,33 +114,36 @@
     function showReport(row) {
         const { goal, activity } = row;
         el('report').hidden = !row.active && (!activity || activity === 'Offline') && !goal;
-        el('activityLabel').textContent = row.active ? 'Current activity' : 'Last result';
-        const activityText = activity || 'Offline';
+        el('activityLabel').textContent = row.active ? observerText('Current activity') : observerText('Last result');
+        const activityText = WorldObserverI18n.serverMessage(activity) || observerText('Offline');
         if (el('activity').textContent !== activityText) el('activity').textContent = activityText;
         el('activity').dataset.result = activity === 'Character died' ? 'failure' : activity === 'Goal reached' ? 'success' : '';
         el('goalReport').hidden = !goal;
         if (!goal) return;
-        el('goalLabel').textContent = row.active ? 'Current goal' : 'Last goal';
+        el('goalLabel').textContent = row.active ? observerText('Current goal') : observerText('Last goal');
         const item = goal.kind === 'item';
         el('itemProgress').hidden = !item;
         if (goal.kind === 'progression') {
-            el('goalName').textContent = row.equipmentTarget ? 'Working toward ' + row.equipmentTarget : 'Free progression';
+            el('goalName').textContent = row.equipmentTarget ? observerText('Working toward {0}', row.equipmentTarget) : observerText('Free progression');
             const allowed = goal.permissions || { changeEquipment: true, marketTrade: true };
-            el('goalProgress').textContent = [['changeEquipment', 'Equipment upgrades'], ['marketTrade', 'Market trading'],
-                ['joinClan', 'Clan invitations'], ['joinParty', 'Bot parties'], ['recruitClan', 'Clan recruitment']]
-                .filter(([key]) => allowed[key]).map(([, name]) => name).join(' · ') || 'Hunting only';
+            el('goalProgress').textContent = [['changeEquipment', observerText('Equipment upgrades')], ['marketTrade', observerText('Market trading')],
+                ['joinClan', observerText('Clan invitations')], ['joinParty', observerText('Bot parties')], ['recruitClan', observerText('Clan recruitment')]]
+                .filter(([key]) => allowed[key]).map(([, name]) => name).join(' · ') || observerText('Hunting only');
             return;
         }
         if (item) {
             const collected = row.collected || 0;
-            el('goalName').textContent = goal.itemName || 'Item ' + goal.itemId;
-            el('goalProgress').textContent = collected.toLocaleString() + ' / ' + goal.amount.toLocaleString() + ' collected';
+            el('goalName').textContent = goal.itemName || observerText('Item {0}', goal.itemId);
+            el('goalProgress').textContent = observerText('{0} / {1} collected',
+                collected.toLocaleString(WorldObserverI18n.locale), goal.amount.toLocaleString(WorldObserverI18n.locale));
             el('itemProgress').max = goal.amount;
             el('itemProgress').value = collected;
         } else {
             const remaining = Math.max(0, goal.amount - row.level);
-            el('goalName').textContent = 'Reach level ' + goal.amount;
-            el('goalProgress').textContent = remaining ? remaining + (remaining === 1 ? ' level' : ' levels') + ' to go' : 'Target level reached';
+            el('goalName').textContent = observerText('Reach level {0}', goal.amount);
+            el('goalProgress').textContent = remaining
+                ? observerText(remaining === 1 ? '{0} level to go' : '{0} levels to go', remaining)
+                : observerText('Target level reached');
         }
     }
     function draw() {
@@ -153,7 +156,7 @@
         if (!row) { editingId = null; return; }
         setStatus(el('status'), row);
         el('characterName').textContent = row.name;
-        el('characterLevel').textContent = 'Level ' + row.level;
+        el('characterLevel').textContent = observerText('Level') + ' ' + row.level;
         el('profile').href = '/observer/actors/player/' + row.id;
         showReport(row);
         el('settings').hidden = row.active;
@@ -162,15 +165,15 @@
         if (row.active) {
             const goal = row.goal;
             const policy = goal?.lootPolicy ?? (goal?.warehouse ? 'warehouse' : 'keep');
-            el('runLootName').textContent = { bot: 'Use bot loot rules', unload: 'Unload in town when overloaded', warehouse: 'Send to personal warehouse', keep: 'Keep in backpack' }[policy];
+            el('runLootName').textContent = { bot: observerText('Use bot loot rules'), unload: observerText('Unload in town when overloaded'), warehouse: observerText('Send to personal warehouse'), keep: observerText('Keep in backpack') }[policy];
         } else {
             if (editingId !== row.id) loadGoal(row);
             el('levelOption').disabled = row.level >= state.maxLevel;
             goalFields();
         }
         editingId = row.active ? null : row.id;
-        el('availability').textContent = row.accountOnline ? 'Sign out of the game to start autopilot.'
-            : row.otherActive ? 'Another character on this account is on autopilot.' : '';
+        el('availability').textContent = row.accountOnline ? observerText('Sign out of the game to start autopilot.')
+            : row.otherActive ? observerText('Another character on this account is on autopilot.') : '';
         el('start').hidden = row.active;
         el('start').disabled = row.accountOnline || row.otherActive || working;
         el('stop').hidden = !row.active;
@@ -197,12 +200,12 @@
             if (id !== requestId) return;
             window.WorldObserverShell.connection(false);
             el('rosterMessage').hidden = false;
-            el('rosterMessage').textContent = 'Could not refresh characters. ' + error.message;
+            el('rosterMessage').textContent = observerText('Could not refresh characters.') + ' ' + error.message;
         } finally { refreshing = false; }
     }
     async function itemSuggestions(query) {
         const response = await fetch('/observer/api/knowledge/items?limit=12&q=' + encodeURIComponent(query));
-        if (!response.ok) throw new Error('Item search failed.');
+        if (!response.ok) throw new Error(observerText('Item search failed.'));
         return (await response.json()).items;
     }
     async function action(op, body, itemName) {
@@ -214,7 +217,7 @@
         try {
             if (itemName) {
                 const matches = (await itemSuggestions(itemName)).filter(item => item.name.toLowerCase() === itemName.toLowerCase());
-                if (matches.length !== 1) throw new Error('Choose an item from the suggestions or enter its ID.');
+                if (matches.length !== 1) throw new Error(observerText('Choose an item from the suggestions or enter its ID.'));
                 body.goal.itemId = matches[0].id;
             }
             update(await api(op, body));
@@ -250,7 +253,7 @@
         if (!row || row.active || row.accountOnline || row.otherActive || working) return;
         const kind = el('kind').value, query = el('item').value.trim();
         const match = /^(\d+)(?:\s*·.*)?$/.exec(query);
-        if (kind === 'item' && !query) { el('problem').textContent = 'Enter an item name or ID.'; return; }
+        if (kind === 'item' && !query) { el('problem').textContent = observerText('Enter an item name or ID.'); return; }
         const goal = { kind, lootPolicy: el('lootPolicy').value };
         if (kind !== 'progression') goal.amount = Number(el('amount').value);
         else goal.permissions = { joinClan: el('joinClan').checked, changeEquipment: el('changeEquipment').checked,

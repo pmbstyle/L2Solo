@@ -3,6 +3,7 @@
 // successful delivery, or a sold-out offer from a purchase attempt alone.
 // Edit variants here; eligibility, priorities and cooldowns live in callers.
 // Dialogue entries with { when, yes, no } choose a line using a caller flag.
+const Language = require('./BotSpeechLanguage');
 const catalog = {
     "town.equipment-market-selected": [
         "Might be worth checking {seller} for {item}.",
@@ -946,7 +947,7 @@ function lines(key, values = {}, flags = {}) {
     return variants.map((variant) => {
         const template = typeof variant === 'string' ? variant : variant[flags[variant.when] ? 'yes' : 'no'];
         let complete = true;
-        const text = template.replace(/\{(\w+)\}/g, (_match, name) => {
+        const text = Language.template(template).replace(/\{(\w+)\}/g, (_match, name) => {
             if (values[name] === undefined || values[name] === null || values[name] === '') {
                 complete = false;
                 return '';

@@ -1,14 +1,14 @@
 (function exposeLeaderboards(root, factory) {
-    const leaderboards = factory();
+    const leaderboards = factory(typeof module === 'object' && module.exports ? require('./i18n').text : root.observerText);
     if (typeof module !== 'undefined' && module.exports) module.exports = leaderboards;
     if (root) root.WorldObserverLeaderboards = leaderboards;
-}(typeof globalThis !== 'undefined' ? globalThis : this, () => {
+}(typeof globalThis !== 'undefined' ? globalThis : this, (observerText) => {
     const METRICS = Object.freeze({
-        level: { label: 'Progress', field: 'level' },
-        adena: { label: 'Wealth', field: 'adena' },
-        equipmentValue: { label: 'Gear value', field: 'equipmentValue' }
+        level: { label: observerText('Progress'), field: 'level' },
+        adena: { label: observerText('Wealth'), field: 'adena' },
+        equipmentValue: { label: observerText('Gear value'), field: 'equipmentValue' }
     });
-    const RACE_NAMES = Object.freeze({ 0: 'Human', 1: 'Elf', 2: 'Dark Elf', 3: 'Orc', 4: 'Dwarf' });
+    const RACE_NAMES = Object.freeze({ 0: observerText('Human'), 1: observerText('Elf'), 2: observerText('Dark Elf'), 3: observerText('Orc'), 4: observerText('Dwarf') });
 
     function classKey(actor) {
         const classId = Number(actor?.classId ?? actor?.build?.classId);
@@ -44,7 +44,7 @@
     }
 
     function raceName(actor) {
-        return actor?.raceName || RACE_NAMES[actorRaceId(actor)] || null;
+        return observerText(actor?.raceName) || RACE_NAMES[actorRaceId(actor)] || null;
     }
 
     function actorKind(actor) {
@@ -71,7 +71,7 @@
                 metricValue(right, metric) - metricValue(left, metric)
                 || Number(right.level || 0) - Number(left.level || 0)
                 || Number(right.exp || 0) - Number(left.exp || 0)
-                || String(left.name || '').localeCompare(String(right.name || ''), 'en', { sensitivity: 'base' })
+                || String(left.name || '').localeCompare(String(right.name || ''), globalThis.WorldObserverI18n?.locale || 'en', { sensitivity: 'base' })
             ));
     }
 
@@ -84,7 +84,7 @@
         });
         return [...options.entries()]
             .map(([key, label]) => ({ key, label }))
-            .sort((left, right) => left.label.localeCompare(right.label, 'en', { sensitivity: 'base' }));
+            .sort((left, right) => left.label.localeCompare(right.label, globalThis.WorldObserverI18n?.locale || 'en', { sensitivity: 'base' }));
     }
 
     function raceOptions(actors = []) {
@@ -95,7 +95,7 @@
         const scoped = selectedRace === 'all'
             ? actors
             : actors.filter((actor) => raceKey(actor) === selectedRace);
-        return uniqueOptions(scoped, classKey, (actor) => actor.className || actor.build?.className);
+        return uniqueOptions(scoped, classKey, (actor) => observerText(actor.className || actor.build?.className));
     }
 
     return { METRICS, actorKind, actorRaceId, classKey, classOptions, eligible, metricValue, raceKey, raceName, raceOptions, rankActors };

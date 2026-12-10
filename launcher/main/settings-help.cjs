@@ -65,6 +65,7 @@ const help = {
         enabled: 'Enables the persistent dynamic-bot population and its simulation. Permanent service characters are separate from this population.',
         maxPlayingPopulation: 'Target number of dynamic bots across live and background simulation, excluding static services. The runtime caps this at 2000; a larger target uses more memory and CPU.',
         knowledgeErrorsEnabled: 'Lets bots make personal estimation errors and learn from their own actions. Disable for unbiased estimates and no new personal learning points; public evidence still affects decisions.',
+        speechLanguage: 'Language for scripted chat and AI replies, including whispers. AI replies depend on how well the model supports the language.',
         pvpAggression: 'Autonomous aggression from 0 to 1: 0 stops initiation, 0.5 is balanced, and 1 maximizes eligible escalation. Self-defense remains; higher values also make bots accept more risk.',
         ambientScenesEnabled: 'Allows bots to stage short social scenes and interactions that make towns and parties feel active.',
         ambientSceneCooldownMs: 'Minimum gap between ambient scenes, in milliseconds. Larger values make these social interactions less frequent.',
@@ -170,6 +171,10 @@ const help = {
         minMembers: 'Minimum party size for a clan war operation. The runtime requires at least 3 members.',
         maxMembers: 'Maximum party size for a clan war operation, up to 9 and never below its minimum.',
         maxActiveOperations: 'Maximum number of simultaneous clan war operations.'
+    },
+    SeasonalEvents: {
+        christmasDecorations: 'Places festive trees around towns on the next server start.',
+        christmasEvent: 'Adds Santa Trainees, holiday drops and Christmas exchanges on the next server start.'
     },
     Sieges: {
         enabled: 'Enables castle sieges, including clan registration and castle capture.',

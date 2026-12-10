@@ -1,3 +1,4 @@
+const { speech: botText } = require('../../../Bot/AI/BotSpeechLanguage');
 const BotManager = invoke('GameServer/Bot/BotManager');
 const ServerResponse = invoke('GameServer/Network/Response');
 const TeleportTo = invoke('GameServer/Actor/Generics/TeleportTo');
@@ -166,7 +167,7 @@ function setMemberPuller(session, targetSession) {
         memberSession.autoTaunt = true;
         if (memberSession === targetSession) followLeader(memberSession);
     });
-    BotManager.botSay(targetSession, "I'll pull the next mobs to the party.");
+    BotManager.botSay(targetSession, botText("I'll pull the next mobs to the party."));
     return true;
 }
 
@@ -191,21 +192,21 @@ function handleMemberCommand(session, subCommand, botName) {
     if (subCommand === 'follow') {
         if (isAssignedPuller(targetSession)) clearAssignedPuller(session);
         followLeader(targetSession);
-        BotManager.botSay(targetSession, "Following you again!");
+        BotManager.botSay(targetSession, botText("Following you again!"));
     } else if (subCommand === 'stay') {
         if (invoke('GameServer/Bot/AI/BotSupplyErrand').ownsCompanion(targetSession)) return;
         if (isAssignedPuller(targetSession)) clearAssignedPuller(session);
-        if (stayHere(targetSession)) BotManager.botSay(targetSession, "Holding this position.");
+        if (stayHere(targetSession)) BotManager.botSay(targetSession, botText("Holding this position."));
     } else if (subCommand === 'summon') {
         if (summonNear(session, targetSession)) {
             PartyCompanionService.endTownErrand(targetSession);
-            BotManager.botSay(targetSession, "Summoned to your side!");
+            BotManager.botSay(targetSession, botText("Summoned to your side!"));
         }
     } else if (subCommand === 'dismiss') {
         PartyCompanionService.detach(session, targetSession, {
             event: 'party_kicked',
             source: 'panel',
-            message: 'Leaving the party. Good luck out there!'
+            message: botText("Leaving the party. Good luck out there!")
         });
     }
 }
@@ -397,7 +398,7 @@ function companionControl(session, parts) {
             // "Stop Pull" must disable autonomous pulling rather than
             // silently falling back to the automatic tank puller.
             clearAssignedPuller(session, { nextPullMode: 'off' });
-            BotManager.botSay(targetSession, 'Stopping pull duty and staying with the party.');
+            BotManager.botSay(targetSession, botText("Stopping pull duty and staying with the party."));
         }
     } else if (subCommand === 'regroup') {
         regroup(session);

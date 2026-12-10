@@ -1,3 +1,4 @@
+const { speech: botText } = require('../AI/BotSpeechLanguage');
 const FailureLog = require('../../../FailureLog');
 const Database = invoke('Database');
 const Policy = invoke('GameServer/Bot/Economy/BuffServicePolicy');
@@ -34,25 +35,25 @@ function clearQuote(playerSession) { quotes.delete(id(playerSession)); }
 
 function buildQuote(playerSession, providerSession, { trade = null, previewVisit = false } = {}) {
     const player = playerSession?.actor, provider = providerSession?.actor;
-    if (!player || !provider || !id(playerSession) || !id(providerSession)) return { ok: false, reason: 'Select a nearby buffer.' };
+    if (!player || !provider || !id(playerSession) || !id(providerSession)) return { ok: false, reason: botText("Select a nearby buffer.") };
     if (player.isDead?.() || provider.isDead?.() || player.state?.fetchCombats?.() || provider.state?.fetchCombats?.()) {
-        return { ok: false, reason: 'Buff service is unavailable during combat.' };
+        return { ok: false, reason: botText("Buff service is unavailable during combat.") };
     }
-    if (!previewVisit && distance(player, provider) > MAX_DISTANCE) return { ok: false, reason: 'Come closer to the buffer.' };
-    if (busy.has(id(playerSession)) || busy.has(id(providerSession))) return { ok: false, reason: 'The buffer is busy.' };
+    if (!previewVisit && distance(player, provider) > MAX_DISTANCE) return { ok: false, reason: botText("Come closer to the buffer.") };
+    if (busy.has(id(playerSession)) || busy.has(id(providerSession))) return { ok: false, reason: botText("The buffer is busy.") };
     const ownTrade = trade && playerSession.activeTrade === trade && providerSession.activeTrade === trade;
     if ((providerSession.activeTrade && !ownTrade) || providerSession.merchantStoreMutation || providerSession.hotBackgroundPartyId
         || ['pk_hunting', 'merchant', 'shopping'].includes(providerSession.plan)
-        || provider.state?.fetchCasts?.() || (provider.state?.fetchMoves?.() && !ownTrade)) return { ok: false, reason: 'The buffer is busy.' };
+        || provider.state?.fetchCasts?.() || (provider.state?.fetchMoves?.() && !ownTrade)) return { ok: false, reason: botText("The buffer is busy.") };
     const usefulSkills = Policy.hotSkills(provider, player);
-    if (!usefulSkills.length) return { ok: false, reason: 'This buffer has no useful missing buffs for you.' };
+    if (!usefulSkills.length) return { ok: false, reason: botText("This buffer has no useful missing buffs for you.") };
     const skills = previewVisit ? usefulSkills : usefulSkills.filter(skill => skillInRange(provider, player, skill));
     if (!skills.length) {
         const reach = Math.max(...usefulSkills.map(skillReach));
-        return { ok: false, reason: `Come within ${reach} of the buffer to receive these buffs.` };
+        return { ok: false, reason: botText("Come within {0} of the buffer to receive these buffs.", reach) };
     }
     const mp = skills.reduce((sum, skill) => sum + Math.max(0, Number(skill.fetchConsumedMp() || 0)), 0);
-    if (Number(provider.fetchMp()) < mp) return { ok: false, reason: 'The buffer needs to recover MP first.' };
+    if (Number(provider.fetchMp()) < mp) return { ok: false, reason: botText("The buffer needs to recover MP first.") };
     const relation = Social.peekSnapshot(playerSession, providerSession);
     const price = Policy.priceFor({ provider, recipient: player, skills, town: !!townFor(provider), trust: Number(relation?.trust || 0) });
     return { ok: true, playerId: id(playerSession), providerId: id(providerSession),
@@ -75,10 +76,10 @@ function quote(playerSession, providerSession) {
     }
     const opened = invoke('GameServer/Bot/BotTradeService').startBuffTrade(playerSession, providerSession, offer);
     if (!opened.ok) {
-        tell(providerSession, playerSession, `Could not open buff trade: ${opened.reason}.`);
+        tell(providerSession, playerSession, botText("Could not open buff trade: {0}.", opened.reason));
         return { ok: false, reason: opened.reason };
     }
-    tell(providerSession, playerSession, `${names.join(', ')}: ${offer.price} Adena. Put exactly this amount in the trade and confirm within 2 minutes.`);
+    tell(providerSession, playerSession, botText("{0}: {1} Adena. Put exactly this amount in the trade and confirm within 2 minutes.", names.join(', '), offer.price));
     return offer;
 }
 
@@ -86,18 +87,18 @@ function reserveNativeTrade(trade) {
     const offer = trade?.buffService;
     const playerSession = trade?.playerSession, providerSession = trade?.botSession;
     if (!offer || !playerSession?.actor || !providerSession?.actor || trade.buffServiceCommitting
-        || busy.has(offer.playerId) || busy.has(offer.providerId)) return { ok: false, reason: 'The buffer is busy.' };
-    if (offer.expiresAt < Date.now()) return { ok: false, reason: 'The buff offer expired. Type .buff again.' };
+        || busy.has(offer.playerId) || busy.has(offer.providerId)) return { ok: false, reason: botText("The buffer is busy.") };
+    if (offer.expiresAt < Date.now()) return { ok: false, reason: botText("The buff offer expired. Type .buff again.") };
     if (trade.botItems.size !== 0 || trade.playerItems.size !== 1) {
-        return { ok: false, reason: `Put exactly ${offer.price} Adena in the trade, with no other items.` };
+        return { ok: false, reason: botText("Put exactly {0} Adena in the trade, with no other items.", offer.price) };
     }
     const [line] = trade.playerItems.values();
     if (Number(line.selfId) !== 57 || Number(line.count) !== offer.price) {
-        return { ok: false, reason: `Put exactly ${offer.price} Adena in the trade.` };
+        return { ok: false, reason: botText("Put exactly {0} Adena in the trade.", offer.price) };
     }
     const current = buildQuote(playerSession, providerSession, { trade });
     if (!current.ok || current.price !== offer.price || current.skills.join(',') !== offer.skills.join(',')) {
-        return { ok: false, reason: current.reason || 'The buff offer changed. Type .buff again.' };
+        return { ok: false, reason: current.reason || botText("The buff offer changed. Type .buff again.") };
     }
     trade.buffServiceCommitting = true;
     busy.add(offer.playerId); busy.add(offer.providerId);
@@ -207,9 +208,9 @@ async function completeNativeTrade(trade, { wait = waitForCast } = {}) {
             }
         }
         tell(providerSession, playerSession, refunded
-            ? applied ? `Done: ${applied} buff${applied === 1 ? '' : 's'} for ${charged} Adena.${unused ? ` Refunded ${unused} Adena for buffs not cast.` : ''}`
-                : `No buffs landed; ${unused} Adena refunded.`
-            : `Only ${applied} buffs landed, and ${unused} Adena could not be refunded. Contact an admin.`);
+            ? applied ? botText("Done: {0} buff{1} for {2} Adena.{3}", applied, applied === 1 ? '' : 's', charged, unused ? botText(" Refunded {0} Adena for buffs not cast.", unused) : '')
+                : botText("No buffs landed; {0} Adena refunded.", unused)
+            : botText("Only {0} buffs landed, and {1} Adena could not be refunded. Contact an admin.", applied, unused));
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BuffService :: native trade player=%s provider=%s offered=%d applied=%j skipped=%j charged=%d refunded=%d refundOk=%s',
             player?.fetchName?.() || offer.playerId, provider?.fetchName?.() || offer.providerId,
             offer.skills.length, appliedSkills, skippedSkills, charged, unused, refunded);
@@ -257,17 +258,17 @@ async function buy(playerSession, { wait = waitForCast, signal } = {}) {
     const playerId = id(playerSession);
     const offer = quotes.get(playerId);
     clearQuote(playerSession);
-    if (!offer || offer.expiresAt < Date.now()) return { ok: false, reason: 'Your buff quote expired. Type .buff again.' };
+    if (!offer || offer.expiresAt < Date.now()) return { ok: false, reason: botText("Your buff quote expired. Type .buff again.") };
     const providerSession = invoke('GameServer/Bot/BotManager').findSessionById(offer.providerId);
     const provider = providerSession?.actor;
-    if (!provider) return { ok: false, reason: 'The buffer is no longer here.' };
-    if (busy.has(playerId) || busy.has(offer.providerId)) return { ok: false, reason: 'The buffer is busy.' };
+    if (!provider) return { ok: false, reason: botText("The buffer is no longer here.") };
+    if (busy.has(playerId) || busy.has(offer.providerId)) return { ok: false, reason: botText("The buffer is busy.") };
     const current = buildQuote(playerSession, providerSession);
     if (!current.ok || current.price !== offer.price || current.skills.join(',') !== offer.skills.join(',')) {
-        return { ok: false, reason: 'The buff offer changed. Type .buff for a new quote.' };
+        return { ok: false, reason: botText("The buff offer changed. Type .buff for a new quote.") };
     }
     if (Number(playerSession.actor.backpack?.fetchItemFromSelfId(57)?.fetchAmount?.() || 0) < offer.price) {
-        return { ok: false, reason: `You need ${offer.price} Adena for this buff package.` };
+        return { ok: false, reason: botText("You need {0} Adena for this buff package.", offer.price) };
     }
     busy.add(playerId); busy.add(offer.providerId);
     providerSession.buffServiceCasting = true;
@@ -278,7 +279,7 @@ async function buy(playerSession, { wait = waitForCast, signal } = {}) {
             const skill = provider.skillset.fetchSkill(offer.skills[index]);
             if (signal?.aborted || providerSession.actor !== provider || !playerSession.actor
                 || provider.state?.fetchCombats?.() || playerSession.actor.state?.fetchCombats?.()) {
-                failureText = 'The cast was interrupted.';
+                failureText = botText("The cast was interrupted.");
                 break;
             }
             if (!skill || !Policy.eligibleSkill(skill) || provider.canUseSkill?.(skill) === false
@@ -290,7 +291,7 @@ async function buy(playerSession, { wait = waitForCast, signal } = {}) {
             const payment = await pay(playerSession, providerSession, portion);
             if (!payment.ok) {
                 failureText = payment.reason === 'not_enough_adena'
-                    ? 'You no longer have enough Adena for the quoted buffs.' : 'Payment could not be completed.';
+                    ? botText("You no longer have enough Adena for the quoted buffs.") : botText("Payment could not be completed.");
                 break;
             }
             paid += portion;
@@ -298,7 +299,7 @@ async function buy(playerSession, { wait = waitForCast, signal } = {}) {
                 const outcome = await castPaidBuff(playerSession, providerSession, skill, wait, signal);
                 if (!outcome?.effect) {
                     if (await refund(playerSession, providerSession, portion)) paid -= portion;
-                    if (outcome?.interrupted) failureText = 'The cast was interrupted.';
+                    if (outcome?.interrupted) failureText = botText("The cast was interrupted.");
                     break;
                 }
                 applied += 1;
@@ -308,9 +309,9 @@ async function buy(playerSession, { wait = waitForCast, signal } = {}) {
             }
         }
         tell(providerSession, playerSession, applied
-            ? `Done: ${applied} buff${applied === 1 ? '' : 's'} for ${paid} Adena.${failureText ? ` ${failureText}` : ''}`
-            : paid > 0 ? `The buff failed, and ${paid} Adena could not be refunded. Contact an admin.`
-                : failureText || 'No buffs landed; no fee was charged.');
+            ? botText("Done: {0} buff{1} for {2} Adena.{3}", applied, applied === 1 ? '' : 's', paid, failureText ? ` ${failureText}` : '')
+            : paid > 0 ? botText("The buff failed, and {0} Adena could not be refunded. Contact an admin.", paid)
+                : failureText || botText("No buffs landed; no fee was charged."));
         return { ok: applied > 0, applied, paid };
     } finally {
         providerSession.buffServiceCasting = false;

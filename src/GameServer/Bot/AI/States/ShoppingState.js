@@ -1,3 +1,4 @@
+const { speech: botText, formatNumber } = require('../BotSpeechLanguage');
 const refreshPartyMemberships = require('../../../World/PartyMembershipPublication');
 const { raiseDecision, held, replaceStats, statsFor } = require('../DecisionEvents');
 const GoalExecutor = invoke('GameServer/Bot/Goals/GoalExecutor');
@@ -736,7 +737,7 @@ module.exports = {
                         session.companionShopping = alternate;
                         session.shoppingTarget = alternate.target;
                         CompanionNavigationRecovery.clear(session);
-                        TownChatter.say(session, BotAI, 'alternate-town-shop', Speech.lines('town.alternate-town-shop', { merchant: target.name || 'the shop', alternate: alternate.target.name }), { priority: 'coordination' });
+                        TownChatter.say(session, BotAI, 'alternate-town-shop', Speech.lines('town.alternate-town-shop', { merchant: target.name || botText('the shop'), alternate: alternate.target.name }), { priority: 'coordination' });
                         return;
                     }
                 }
@@ -849,7 +850,7 @@ module.exports = {
                 : `checked storage with ${target.name}; nothing to deposit`;
             if (warehouse.count > 0) {
                 const sample = warehouse.items.slice(0, 2).map((item) => `${item.amount}x ${item.name}`).join(', ');
-                const stored = `${sample}${warehouse.items.length > 2 ? ' and more' : ''}`;
+                const stored = `${sample}${warehouse.items.length > 2 ? botText(" and more") : ''}`;
                 TownChatter.say(session, BotAI, 'warehouse-deposit', Speech.lines('town.warehouse-deposit', { items: stored, merchant: target.name }));
             }
             if (unloading) {
@@ -870,7 +871,7 @@ module.exports = {
             if (!ownsShoppingVisit(session, bot, visit)) return;
             utils.infoWarn('Shopping', 'warehouse deposit failed for %s at %s: %s', bot.fetchName(), target?.name || 'unknown', err.message);
             session.lastTradeSummary = 'kept inventory after warehouse deposit failure';
-            TownChatter.say(session, BotAI, 'warehouse-unavailable', Speech.lines('town.warehouse-unavailable', { merchant: target?.name || 'The warehouse clerk' }), { priority: 'coordination' });
+            TownChatter.say(session, BotAI, 'warehouse-unavailable', Speech.lines('town.warehouse-unavailable', { merchant: target?.name || botText('The warehouse clerk') }), { priority: 'coordination' });
             if (unloading) {
                 if (session.actor === bot && session.companionShopping === errand && session.plan === 'shopping') {
                     this.finishInventoryUnload(session, bot, BotAI, true);
@@ -1200,7 +1201,7 @@ module.exports = {
                         soldToBuyer = true;
                         const sample = result.sold.slice(0, 3).map((line) => `${line.qty}x ${line.name}`).join(', ');
                         session.lastTradeSummary = `sold ${result.itemsSold} to ${buyerName} for ${formatAdena(result.totalAdena)}a`;
-                        TownChatter.say(session, BotAI, 'loot-sold', Speech.lines('town.loot-sold', { items: sample, buyer: buyerName, adena: formatAdena(result.totalAdena) }));
+                        TownChatter.say(session, BotAI, 'loot-sold', Speech.lines('town.loot-sold', { items: sample, buyer: buyerName, adena: formatNumber(result.totalAdena) }));
                     }
                 } catch (err) {
                     if (!current()) return;
@@ -1284,7 +1285,7 @@ module.exports = {
                         { priority: 'coordination', values: { item: ShotStock.describe(plan) } });
                 } else {
                     if (result.delta > 0) {
-                        TownChatter.say(session, BotAI, 'shots-restocked', Speech.lines('town.shots-restocked', { count: result.delta, item: ShotStock.describe(plan), cost: formatAdena(result.cost) }));
+                        TownChatter.say(session, BotAI, 'shots-restocked', Speech.lines('town.shots-restocked', { count: result.delta, item: ShotStock.describe(plan), cost: formatNumber(result.cost) }));
                     } else {
                         TownChatter.say(session, BotAI, 'shots-already-stocked', Speech.lines('town.shots-already-stocked', { item: ShotStock.describe(plan) }));
                     }

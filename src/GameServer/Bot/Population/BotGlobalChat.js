@@ -1,3 +1,4 @@
+const { speech: botText } = require('../AI/BotSpeechLanguage');
 const ActorQueries = require('../../World/ActorSpatialQueries');
 const Speech = invoke('GameServer/Bot/AI/BotSpeechTemplates');
 const Voice = invoke('GameServer/Bot/AI/BotChatVoice');
@@ -133,9 +134,9 @@ module.exports = {
         if (Config.globalChatEnabled === false || !session?.actor || !attacker) return false;
         const name = String(attacker.fetchName?.() || 'Someone').replace(/\s+/g, ' ').slice(0, 24);
         return send(session.actor, 'pvp_attack', [
-            `${name} just jumped me while I was minding my own business.`,
-            `Watch out for ${name}. Attacking people who are just trying to hunt.`,
-            `${name} attacked us out of nowhere. Can't even hunt in peace.`
+            botText("{0} just jumped me while I was minding my own business.", name),
+            botText("Watch out for {0}. Attacking people who are just trying to hunt.", name),
+            botText("{0} attacked us out of nowhere. Can't even hunt in peace.", name)
         ], now, session);
     },
     maybeAnnounce, maybeAmbient, offerReply, TOPIC_INTERVAL_MS, SPEAKER_INTERVAL_MS,

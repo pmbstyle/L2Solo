@@ -124,6 +124,36 @@ function wayInto(way, to) {
     return way.out;
 }
 
+// An unload trip can start outside any assigned hunting spot. Join the closest
+// point of a stored walk that actually has an inbound spur to this service.
+function serviceRoute(townName, from, npc) {
+    const table = load();
+    const key = Object.keys(table?.towns || {}).find(key => TownRespawn.towns[key]?.name === townName);
+    if (!key) return null;
+    const spurs = spursOfTown(key);
+    const spurIndex = (table.towns[key].spurs || []).findIndex((row, i) => row.npc === npc.npcSelfId && spurs.into[i]
+        && flat(spurs.npcs[i], npc) <= SPUR_ENTRY && onFloor(spurs.npcs[i], npc));
+    if (spurIndex < 0) return null;
+    const spur = spurs.into[spurIndex];
+    let best = Infinity, route = null, start = 0;
+    function consider(points) {
+        for (let i = 0; i < points.length; i++) {
+            const p = points[i];
+            const distance = Math.hypot(p.locX - from.locX, p.locY - from.locY, p.locZ - from.locZ);
+            if (distance >= best) continue;
+            best = distance;
+            route = points;
+            start = i;
+        }
+    }
+    consider(spur);
+    for (const [id, row] of Object.entries(table.ways || {})) {
+        if (row.town === key && row.out?.length >= 6) consider(way(id).out);
+    }
+    if (!route) return null;
+    return route === spur ? spur.slice(start) : route.slice(start).concat(spur.slice(1));
+}
+
 // Does the way out still lead the body nearer this target in its town: is the
 // way's town end nearer it than the body? Past that the town's own routing takes
 // the body on, and the way does not pull it back.
@@ -191,4 +221,4 @@ function reset() {
     townSpurs.clear();
 }
 
-module.exports = { way, atStart, wayInto, leadsCloser, reachedOn, next, wayPoint, useFile, reset, ARRIVAL, JOIN, FLOOR, SPUR_ENTRY, DEFAULT_FILE };
+module.exports = { way, atStart, wayInto, serviceRoute, leadsCloser, reachedOn, next, wayPoint, useFile, reset, ARRIVAL, JOIN, FLOOR, SPUR_ENTRY, DEFAULT_FILE };

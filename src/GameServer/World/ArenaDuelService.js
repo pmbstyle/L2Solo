@@ -1,3 +1,4 @@
+const { speech: botText } = require('../Bot/AI/BotSpeechLanguage');
 const FailureLog = require('../../FailureLog');
 const ClassProgression = invoke('GameServer/ClassProgression');
 const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
@@ -478,7 +479,7 @@ function begin(session) {
     if (active.state === 'PREPARED') prepareInside();
     if (active.state !== 'READY') return false;
     active.state = 'FIGHTING';
-    active.botSession.dataSendToOthers(ServerResponse.speak(active.bot, { kind: 0, text: 'Let us begin.' }), active.bot);
+    active.botSession.dataSendToOthers(ServerResponse.speak(active.bot, { kind: 0, text: botText("Let us begin.") }), active.bot);
     invoke('GameServer/World/ArenaBotAI').start(active);
     return true;
 }
@@ -509,7 +510,7 @@ function finishBotDeath() {
     active.bot.fillupVitals();
     active.botSession.dataSendToOthers(ServerResponse.revive(active.bot.fetchId()), active.bot);
     active.botSession.dataSendToOthers(ServerResponse.socialAction(active.bot.fetchId(), 9), active.bot);
-    active.botSession.dataSendToOthers(ServerResponse.speak(active.bot, { kind: 0, text: 'I will be ready for the next round.' }), active.bot);
+    active.botSession.dataSendToOthers(ServerResponse.speak(active.bot, { kind: 0, text: botText("I will be ready for the next round.") }), active.bot);
 }
 
 function onPlayerDeath(session) {
@@ -521,7 +522,7 @@ function onPlayerDeath(session) {
     active.bot.state.setDead(false);
     active.bot.fillupVitals();
     active.bot.setLocXYZH(CLONE_START);
-    active.botSession.dataSendToOthers(ServerResponse.speak(active.bot, { kind: 0, text: 'You fought well. The arena is yours again when you return.' }), active.bot);
+    active.botSession.dataSendToOthers(ServerResponse.speak(active.bot, { kind: 0, text: botText("You fought well. The arena is yours again when you return.") }), active.bot);
     return true;
 }
 

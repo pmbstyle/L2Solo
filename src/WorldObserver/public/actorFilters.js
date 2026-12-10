@@ -1,8 +1,8 @@
 (function exposeActorFilters(root, factory) {
-    const filters = factory();
+    const filters = factory(typeof module === 'object' && module.exports ? require('./i18n').text : root.observerText);
     if (typeof module !== 'undefined' && module.exports) module.exports = filters;
     if (root) root.WorldObserverActorFilters = filters;
-}(typeof globalThis !== 'undefined' ? globalThis : this, () => {
+}(typeof globalThis !== 'undefined' ? globalThis : this, (observerText) => {
     const classDirectories = new WeakMap();
     function firstClass(catalog, classId) {
         // Public directories are mutable exports, with no native-loader ID
@@ -116,8 +116,8 @@
             if (key && label && !byKey.has(key)) byKey.set(key, String(label));
         });
         return [...byKey.entries()]
-            .map(([key, label]) => ({ key, label }))
-            .sort((left, right) => left.label.localeCompare(right.label, 'en', { sensitivity: 'base' }));
+            .map(([key, label]) => ({ key, label: observerText(label) }))
+            .sort((left, right) => left.label.localeCompare(right.label, globalThis.WorldObserverI18n?.locale || 'en', { sensitivity: 'base' }));
     }
 
     return { actorKind, classKey, className, classOptions, isEligible, isSurfaceActor, mapLocation, matches, matchesSelection, normalizeLevel };

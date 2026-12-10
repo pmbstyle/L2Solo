@@ -1,6 +1,5 @@
 const TownPathfinder = invoke('GameServer/Bot/AI/TownPathfinder');
 const TownRespawn = invoke('GameServer/World/TownRespawn');
-const TownServiceCatalog = invoke('GameServer/Bot/Economy/TownServiceCatalog');
 
 const RETRY_MS = 60000;
 const STUCK_MS = 120000;
@@ -15,7 +14,7 @@ function pointOf(actor) {
     };
 }
 
-function townAt(actor) {
+function townAt(actor, { useServiceSpawns = true } = {}) {
     const point = pointOf(actor);
     if (!Object.values(point).every(Number.isFinite)) return null;
     const measured = TownPathfinder.getTown(point);
@@ -26,7 +25,9 @@ function townAt(actor) {
         if (Math.hypot(point.locX - town.locX, point.locY - town.locY) <= 1500
             && Math.abs(point.locZ - town.locZ) <= 256) return town.name;
     }
-    for (const npc of TownServiceCatalog.rows()) {
+    // The cold worker classifies positions without loading the live service catalog.
+    if (!useServiceSpawns) return null;
+    for (const npc of invoke('GameServer/Bot/Economy/TownServiceCatalog').rows()) {
         if (Math.hypot(point.locX - npc.locX, point.locY - npc.locY) <= 512
             && Math.abs(point.locZ - npc.locZ) <= 128) return npc.town;
     }

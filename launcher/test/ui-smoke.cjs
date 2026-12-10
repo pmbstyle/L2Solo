@@ -41,12 +41,34 @@ module.exports = async function smoke({ window, controller, directory }) {
     await put('scripts/geodata-bootstrap.js', 'module.exports = { async inspectDirectory() { return {valid:true,fileCount:141}; }, async ensureGeodata() { return {valid:true,fileCount:141}; } };');
     await put('scripts/run-server.js', "console.log('GameServer :: successful init'); process.send({type:'launcher:population',bots:1700,players:3,capacity:1700}); process.on('message',m=>{if(m.type==='shutdown'){require('fs').writeFileSync('tmp/drained','yes');process.exit(0);}});process.on('disconnect',()=>process.exit(0));");
     prepareWorld(root, controller.nodePath);
+    const preference = async (id, value) => {
+        await js(`document.getElementById('${id}').value = '${value}'; document.getElementById('${id}').dispatchEvent(new Event('change'))`);
+        await wait(`!document.getElementById('${id}').disabled`);
+    };
+    await wait(`document.getElementById('launcher-version').textContent === ${JSON.stringify(require('../package.json').version)}`);
+    await preference('theme', 'light');
+    await wait("getComputedStyle(document.documentElement).colorScheme === 'light'");
+    for (const [locale, home, setup] of [['pt', 'Início', 'Configurar servidor'], ['fr', 'Accueil', 'Configurer le serveur'], ['es', 'Inicio', 'Configurar servidor']]) {
+        await preference('language', locale);
+        assert.equal(await js('document.documentElement.lang'), locale);
+        assert.equal(await js("document.getElementById('page-name').textContent"), home);
+        assert.equal(await js("document.getElementById('primary-label').textContent"), setup);
+        assert.ok(await js("document.getElementById('backup-name').placeholder !== 'Backup name (optional)'"));
+    }
+    await window.loadURL('l2solo://app/index.html');
+    await wait("document.documentElement.lang === 'es' && document.getElementById('primary-label').textContent === 'Configurar servidor'");
+    assert.deepEqual(JSON.parse(await fs.promises.readFile(path.join(directory, 'profile', 'appearance.json'))), { theme: 'light', language: 'es' });
+    assert.equal(await js("getComputedStyle(document.documentElement).colorScheme"), 'light');
+    await preference('theme', 'dark');
+    await wait("getComputedStyle(document.documentElement).colorScheme === 'dark'");
+    await preference('language', 'en');
     await controller.choose(root);
     await wait("document.getElementById('primary-label').textContent === 'Start server'");
     assert.equal(await js("document.getElementById('server-subtitle').textContent"), 'Local server · Chronicle 4');
     assert.equal(await js("document.getElementById('channel-label').textContent"), controller.channel === 'preview' ? 'PREVIEW' : 'BETA');
     assert.equal(await js("document.getElementById('preview-notice').hidden"), controller.channel !== 'preview');
     assert.equal(await js("document.querySelector('.brand > div').firstChild.textContent"), 'L2Solo');
+    await window.webContents.insertCSS('#view-home { animation: none !important; }');
     const layoutBeforeNotifications = await js("[document.getElementById('view-home').getBoundingClientRect().top, document.querySelector('main').scrollHeight]");
     await js("error('Unable to check for updates. Please try again.'); toast('Settings saved.');");
     assert.equal(await js("getComputedStyle(document.querySelector('.notification-stack')).position"), 'fixed');
@@ -85,10 +107,15 @@ module.exports = async function smoke({ window, controller, directory }) {
     await js("document.querySelector('#confirm-dialog button[value=cancel]').click()");
     await wait("!document.getElementById('wipe-button').disabled");
     assert.equal(query(root, controller.nodePath, 'SELECT COUNT(*) n FROM characters')[0].n, 2);
-    await js("document.getElementById('wipe-button').click()");
+    await preference('language', 'es');
+    assert.equal(await js("document.getElementById('wipe-phrase').textContent"), 'BORRAR BOTS');
+    assert.equal(await js("document.getElementById('wipe-button').disabled"), true);
+    await js("document.getElementById('wipe-confirmation').value='BORRAR BOTS'; document.getElementById('wipe-confirmation').dispatchEvent(new Event('input')); document.getElementById('wipe-button').click()");
     await wait("document.getElementById('confirm-dialog').open");
     await js("document.getElementById('confirm-action').click()");
-    await wait("document.getElementById('wipe-result').textContent.includes('Removed 1 characters')");
+    await wait("document.getElementById('wipe-result').textContent.includes('Personajes eliminados: 1')");
+    await preference('language', 'en');
+    assert.ok(await js("document.getElementById('wipe-result').textContent.includes('Removed 1 characters')"));
     assert.equal(query(root, controller.nodePath, 'SELECT COUNT(*) n FROM characters')[0].n, 1);
     await wait("!document.querySelector('[data-backup-action=load]').disabled");
     await js("document.querySelector('[data-backup-action=load]').click()");
@@ -102,9 +129,41 @@ module.exports = async function smoke({ window, controller, directory }) {
     await wait("document.querySelectorAll('.backup-row').length === 1 && !document.getElementById('create-backup').disabled");
     await js("document.querySelector('[data-view=settings]').click()");
     await wait("document.getElementById('setting-BotPopulation.maxPlayingPopulation') !== null");
+    const speechField = "document.getElementById('setting-BotPopulation.speechLanguage')";
+    assert.deepEqual(await js(`Array.from(${speechField}.options, option => option.textContent)`),
+        ['English', 'Português', 'Français', 'Español']);
+    await js(`${speechField}.value = 'pt'; ${speechField}.dispatchEvent(new Event('input', { bubbles: true }))`);
+    await js("document.getElementById('setting-General.expRate').value = '7'; document.getElementById('setting-General.expRate').dispatchEvent(new Event('input'))");
+    await preference('language', 'fr');
+    assert.equal(await js("document.getElementById('setting-General.expRate').value"), '7');
+    assert.equal(await js(`${speechField}.value`), 'pt');
+    assert.equal(await js(`${speechField}.labels[0].textContent`), 'Langue des répliques des bots');
+    assert.equal(await js("document.getElementById('setting-General.expRate').labels[0].textContent"), 'Multiplicateur d’expérience');
+    await js(`(() => {
+        const field = document.getElementById('setting-General.maxLevel');
+        window.originalLevel = field.value;
+        field.value = '79';
+        field.dispatchEvent(new Event('input'));
+        document.getElementById('save-settings').click();
+    })()`);
+    await wait("document.getElementById('error-message').textContent === 'Niveau maximal doit être un entier compris entre 1 et 78.'");
+    await js(`(() => {
+        const field = document.getElementById('setting-General.maxLevel');
+        field.value = window.originalLevel;
+        field.dispatchEvent(new Event('input'));
+        document.getElementById('dismiss-error').click();
+    })()`);
+    await js("document.getElementById('settings-search').value = 'quorum de fondation'; document.getElementById('settings-search').dispatchEvent(new Event('input'))");
+    assert.ok(await js("document.getElementById('help-ClanSimulation.founderQuorum').textContent.includes('5 membres')"));
+    await preference('theme', 'light');
+    await js("document.getElementById('settings-search').value = ''; document.getElementById('settings-search').dispatchEvent(new Event('input'))");
+    await capture('settings-fr-light');
+    await preference('language', 'en');
+    await preference('theme', 'system');
     const population = await js("document.getElementById('setting-BotPopulation.maxPlayingPopulation').value === '600' ? '601' : '600'");
     await js(`const field=document.getElementById('setting-BotPopulation.maxPlayingPopulation');field.value=${JSON.stringify(population)};field.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('save-settings').click()`);
     await wait("document.getElementById('toast').textContent.startsWith('Settings saved')");
+    assert.match(await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8'), /^speechLanguage = pt$/m);
     assert.match(await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8'), new RegExp(`maxPlayingPopulation = ${population}`));
     assert.equal(await js("Array.from(document.querySelectorAll('#settings-nav button')).some(button => ['OpenRouter','Custom AI provider','AI observability','Langfuse'].includes(button.textContent))"), false);
     assert.equal(await js("Array.from(document.querySelectorAll('#settings-fields .field-row')).every(row => row.querySelector('.field-label small')?.textContent.length > 20)"), true);
@@ -138,6 +197,16 @@ module.exports = async function smoke({ window, controller, directory }) {
     assert.equal(await js("document.getElementById('setting-Sieges.registrationLeadMinutes').value"), '12');
     const savedSieges = await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8');
     assert.match(savedSieges, /\[Sieges\]\nregistrationLeadMinutes = 720\nbotSieges = false/);
+    await js("Array.from(document.querySelectorAll('#settings-nav button')).find(button => button.textContent === 'Seasonal events').click()");
+    const christmasDecorations = "document.getElementById('setting-SeasonalEvents.christmasDecorations')";
+    const christmasEvent = "document.getElementById('setting-SeasonalEvents.christmasEvent')";
+    assert.deepEqual(await js(`[${christmasDecorations}.checked, ${christmasEvent}.checked]`), [false, false]);
+    await js(`${christmasDecorations}.click(); document.getElementById('save-settings').click()`);
+    await wait(`${christmasDecorations}.checked && !${christmasEvent}.checked && dirty.size === 0`);
+    const savedChristmas = await fs.promises.readFile(path.join(root, 'config/local.ini'), 'utf8');
+    assert.match(savedChristmas, /\[SeasonalEvents\]\nchristmasDecorations = true/);
+    assert.doesNotMatch(savedChristmas, /^christmasEvent = true$/m);
+    await capture('settings-christmas');
     await js("Array.from(document.querySelectorAll('#settings-nav button')).find(button => button.textContent === 'AI').click()");
     await wait("document.getElementById('setting-AI.reasoningEffort') !== null");
     const enumControls = await js(`(() => {
@@ -340,6 +409,6 @@ module.exports = async function smoke({ window, controller, directory }) {
         assert.equal(await js("document.getElementById('toast').hidden"), true, 'a partial check failure must not show a success notification');
     } finally { controller.catalog.releases = catalogReleases; }
     assert.deepEqual(rendererErrors, []);
-    await fs.promises.writeFile(path.join(directory, 'result.json'), JSON.stringify({ passed: true, checks: ['home', 'compact layout', 'brand casing', 'notification overlay', 'notification dismissal and five-second expiry', 'notification timer reset', 'login address', 'bot target separate from players', 'settings help and units', 'hidden settings excluded from search', 'semantic settings groups', 'stop hover', 'unified AI', 'backup create/restore/delete', 'wipe confirmation/cancel/scope', 'world tools disabled online', 'observer availability', 'navigation', 'settings saved to INI', 'enum selects', 'enum saved to INI', 'start', 'console streaming', 'graceful stop', 'updates', 'no-update state', 'update request failure'], rendererErrors }, null, 2));
+    await fs.promises.writeFile(path.join(directory, 'result.json'), JSON.stringify({ passed: true, checks: ['all four languages', 'theme switching', 'preference persistence', 'translated search and unsaved edits', 'localized wipe confirmation', 'home', 'compact layout', 'brand casing', 'notification overlay', 'notification dismissal and five-second expiry', 'notification timer reset', 'login address', 'bot target separate from players', 'settings help and units', 'hidden settings excluded from search', 'semantic settings groups', 'stop hover', 'unified AI', 'backup create/restore/delete', 'wipe confirmation/cancel/scope', 'world tools disabled online', 'observer availability', 'navigation', 'settings saved to INI', 'enum selects', 'enum saved to INI', 'start', 'console streaming', 'graceful stop', 'updates', 'no-update state', 'update request failure'], rendererErrors }, null, 2));
     console.log('Desktop UI smoke passed: app layout, backups, wipe, settings, start/stop, Markdown notes, single notes panel, safe links and escaped HTML.');
 };

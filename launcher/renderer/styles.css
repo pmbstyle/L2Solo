@@ -247,3 +247,44 @@ dialog p { color: var(--muted); font-size: 12px; line-height: 1.8; margin: 14px 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.sidebar { overflow-y: auto; }
+.preferences { display: grid; gap: 4px; margin-bottom: 16px; }
+.preferences label { color: var(--muted); font-size: 11px; }
+.preferences select { width: 100%; padding: 6px 8px; }
+.preferences select + label { margin-top: 4px; }
+.field-value-hint { text-align: right; }
+.wipe-fields { flex-wrap: wrap; }
+
+/* Electron maps the launcher's explicit or system preference to this query. */
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f5f4ef; --surface: #fffefa; --line: #d2d9cc;
+    --text: #20342e; --muted: #576b62; --faint: #52695f; --gold: #896421;
+    --green: #217754; --red: #aa4234;
+  }
+  .topbar, .sidebar { background: #ecefe5; }
+  .brand > div, .alpha-label, .small-tag, .count-badge { color: var(--gold); }
+  .breadcrumb strong, .quiet-button, .release-notes, .activity-line { color: var(--text); }
+  .nav-item:hover, .quiet-button:hover:enabled { background: #e1e7db; }
+  .nav-item.active, #settings-nav button.active { color: var(--gold); background: #f4eddc; border-color: #d5c59c; }
+  .quiet-button, input:not([type="checkbox"]), select, dialog, .news-card, .settings-group, .plain-panel { background: var(--surface); border-color: var(--line); }
+  .text-button:hover:enabled { color: #63470e; }
+  .server-panel, .update-summary { background: linear-gradient(120deg, #fffefa, #eef1e6); border-color: var(--line); }
+  .server-controls, .download-area, .settings-notice, .settings-subheading, .console-toolbar { background: #ecefe5; color: var(--muted); }
+  .download-label, .settings-subheading { color: var(--text); }
+  progress::-webkit-progress-bar { background: #dce2d6; }
+  progress::-webkit-progress-value { background: linear-gradient(90deg, #617f4d, #997322); }
+  .danger-panel { background: #fff6ef; border-color: #dfc8be; }
+  .danger-panel summary > span, .wipe-content p, .wipe-fields strong { color: #804b3d; }
+  .field-row, .backup-row { border-color: #e3e6dc; }
+  .field-row input[type="checkbox"] { background: #d1d9ce; border-color: #8b9c91; }
+  .field-row input[type="checkbox"]:before { background: #576b62; }
+  .field-row input[type="checkbox"]:checked { background: #786329; }
+  .field-row input[type="checkbox"]:checked:before { background: #fffefa; }
+  #console-output { background: var(--surface); color: var(--text); }
+  .error-banner { background: #ffede5; color: #742f24; border-color: #c49a89; }
+  .toast { background: #e9f1e3; color: #254f38; border-color: #93aa88; }
+  ::-webkit-scrollbar-thumb { background: #a5b4a5; }
+}

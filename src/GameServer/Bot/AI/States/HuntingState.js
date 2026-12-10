@@ -1,3 +1,4 @@
+const { speech: botText } = require('../BotSpeechLanguage');
 const FailureLog = require('../../../../FailureLog');
 const posture = invoke('GameServer/Actor/Generics/Posture');
 const ActorQueries = require('../../../World/ActorSpatialQueries');
@@ -894,7 +895,8 @@ module.exports = {
 
         ActorQueries.near(World, bot, 1500).forEach((user) => {
             const other = user.actor;
-            if (other && other !== bot && other.fetchIsOnline() && !other.state.fetchDead() && other.fetchKarma() > 0) {
+            if (other && other !== bot && other.fetchIsOnline() && !other.state.fetchDead() && other.fetchKarma() > 0
+                && !BotPvpRisk.sameClan(bot, other)) {
                 const dist = new SpeckMath.Point3D(other.fetchLocX(), other.fetchLocY(), other.fetchLocZ()).distance(botPt);
                 if (dist < 1500 && dist < pkDistance) {
                     pkDistance = dist;
@@ -939,7 +941,7 @@ module.exports = {
                     bot.select({ id: spottedPk.fetchId() });
                     
                     if (Math.random() < 0.25) {
-                        BotAI.say(session, `Everyone, attack the PK! Get ${spottedPk.fetchName()}!`);
+                        BotAI.say(session, botText("Everyone, attack the PK! Get {0}!", spottedPk.fetchName()));
                     }
                 }
                 if (!bot.state.fetchTowards() && !bot.state.fetchHits() && !bot.state.fetchCasts()) {
@@ -955,10 +957,10 @@ module.exports = {
                     session.currentTargetId = undefined;
                     
                     const alarmPhrases = [
-                        `Oh no! PK alert! ${spottedPk.fetchName()} is near! Run!`,
-                        `Help! Red name ${spottedPk.fetchName()} is hunting here!`,
-                        `PK! PK spotted! Flee for your lives!`,
-                        `Ahhh! ${spottedPk.fetchName()} is going to PK us! Help!`
+                        botText("Oh no! PK alert! {0} is near! Run!", spottedPk.fetchName()),
+                        botText("Help! Red name {0} is hunting here!", spottedPk.fetchName()),
+                        botText("PK! PK spotted! Flee for your lives!"),
+                        botText("Ahhh! {0} is going to PK us! Help!", spottedPk.fetchName())
                     ];
                     BotAI.say(session, alarmPhrases[Math.floor(Math.random() * alarmPhrases.length)]);
                     
@@ -1167,7 +1169,10 @@ module.exports = {
             const targetId = session.currentTargetId;
             World.fetchUser(targetId).then((targetActor) => {
                 if (session.currentTargetId !== targetId) return;
-                if (targetActor && targetActor.fetchIsOnline() && !targetActor.state.fetchDead()) {
+                if (BotPvpRisk.sameClan(bot, targetActor)) {
+                    invoke('GameServer/Bot/AI/BotPvpTactics').stop(session, bot);
+                    clearTarget(session, bot, targetId);
+                } else if (targetActor && targetActor.fetchIsOnline() && !targetActor.state.fetchDead()) {
                     if (bot.state.fetchTowards() || bot.state.fetchHits() || bot.state.fetchCasts()) {
                         return;
                     }

@@ -4,6 +4,7 @@ const BUFF_LIMIT = 20;
 const DEBUFF_RESERVED_SLOTS = 10;
 const SELF_PACKET_LIMIT = 30;
 const PARTY_PACKET_LIMIT = 20;
+const HP_REGENERATION_SKILLS = new Set([1044, 2139, 4326]);
 
 let effectSequence = 0;
 
@@ -39,6 +40,9 @@ function normalize(effect = {}) {
     const level = Number(effect.level || DEFAULT_EFFECT_LEVEL);
     const durationMs = Number(effect.durationMs || effect.duration || 0);
     const expiresAt = effect.expiresAt || (durationMs > 0 ? now() + durationMs : null);
+    // Normal Regeneration, the special tree and Santa share HP_REGEN_UP.
+    // Resolve it by ID so saved effects from older worlds join the same stack.
+    const stackFamily = effect.stackFamily || (HP_REGENERATION_SKILLS.has(skillId) ? 'HP_REGEN_UP' : null);
 
     return {
         key,
@@ -49,8 +53,8 @@ function normalize(effect = {}) {
         magicLevel: Number(effect.magicLevel) || 0,
         name: effect.name || key,
         category: effect.category || null,
-        stackFamily: effect.stackFamily || null,
-        stackOrder: resolveStackOrder(effect),
+        stackFamily,
+        stackOrder: resolveStackOrder(effect, stackFamily),
         dispellable: effect.dispellable !== false,
         toggle: effect.toggle === true,
         requires: effect.requires || null,
@@ -78,12 +82,13 @@ function claimSequence(value) {
     return effectSequence;
 }
 
-function resolveStackOrder(effect) {
+function resolveStackOrder(effect, stackFamily = effect.stackFamily) {
+    if (stackFamily === 'HP_REGEN_UP') return Number(effect.stats?.regHp) || 0;
     const explicit = Number(effect.stackOrder);
     if (Number.isFinite(explicit)) return explicit;
 
     const stats = effect.stats || {};
-    switch (effect.stackFamily) {
+    switch (stackFamily) {
         case 'SpeedUp': return Number(stats.runSpdAdd) || 0;
         case 'pAtk': return Number(stats.pAtkMul) || 0;
         case 'pDef': return Number(stats.pDefMul) || 0;

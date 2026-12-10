@@ -397,8 +397,9 @@ async function suspendWaitingAssignments(clan, goal, previousGoal) {
 async function handoffWarehouseMaterials(current, plan, clan, goal) {
     // A worker plan can precede a purchase or a personal warehouse transfer.
     // Recheck ownership now and cap each handoff to the planned available stock.
-    const materials = Crafting.warehouseMaterials(plan, current.inventory || {}, plan?.warehouseMaterials || [],
-        PersonalWarehouse.inventory(current))
+    // Manual orders stage their inputs from the clan warehouse into the bag.
+    const storedInventory = goal.orderId ? {} : PersonalWarehouse.inventory(current);
+    const materials = Crafting.warehouseMaterials(plan, current.inventory || {}, plan?.warehouseMaterials || [], storedInventory)
         .map((entry) => ({ selfId: number(entry.selfId), amount: Math.floor(number(entry.amount)) }))
         .filter((entry) => entry.selfId > 0 && entry.amount > 0);
     if (!materials.length) return { state: current, results: [] };

@@ -16,6 +16,43 @@ const UnloadTrip = require('./UnloadTrip');
 const Buffs = require('./Buffs');
 const Progression = require('./Progression');
 const Party = require('./Party');
+const Revival = require('../Bot/AI/PartyRevivalService');
+
+function recoverFromDeath(run) {
+    const { session } = run, actor = session.actor;
+    const now = Date.now();
+    if (!actor.isDead()) invoke(path.actor).die(session, actor);
+    if (!run.deathStartedAt) {
+        run.deathStartedAt = now;
+        // A town restart invalidates the route, but its unsold cargo and goal still belong to this run.
+        run.trip = null;
+        run.unloadResult = null;
+        run.unloadRetry = null;
+        run.unloadEscapeUsed = false;
+        run.marketVisit = null;
+        run.bufferVisit = null;
+        run.target = null;
+        run.nextSearch = 0;
+        run.nextReview = 0;
+        run.lastUnload = null;
+        Loot.cancelGroundPickup(session);
+        require('../Bot/AI/BotSpotTravel').cancel(session, actor, 'death');
+        session.currentTargetId = undefined;
+        session.plan = 'hunting';
+    }
+    run.activity = 'Waiting to restart in town';
+    // A skill resurrection restores HP before the stand-up animation clears the dead flag.
+    if (actor.fetchHp() > 0) {
+        run.standingUpSince ??= now;
+        if (now - run.standingUpSince < 5000) return;
+    }
+    // Let the native AI clean up combat/trade and give the party time for a resurrection.
+    // Its combat pause can last indefinitely. The pilot owns an independent wall-clock deadline.
+    const deadline = session.hotBackgroundPartyId ? Revival.PARTY_REVIVE_TIMEOUT_MS + 30000 : 12000;
+    if (now - Math.min(run.deathStartedAt, session.deathTimerStart ?? now) < deadline)
+        invoke('GameServer/Bot/BotAI').tick(session);
+    else invoke('GameServer/Network/Request/RestartPoint').consume(session, { location: 0 });
+}
 
 function sources(itemId, canSpoil) {
     const templates = invoke('GameServer/DataCache').npcs;
@@ -71,8 +108,14 @@ function tick(run) {
     const session = run.session, actor = session.actor;
     if (session.hotBackgroundPartyId) Party.validate(run);
     if (actor.isDead() || actor.fetchHp() <= 0)
-        return run.goal.kind === 'progression' ? Progression.tick(run) : 'Character died';
+        return recoverFromDeath(run);
     if (session.pendingActorTeleport || session.spotRelocation?.arrivalPending || run.buffPurchase || run.marketTrade) return;
+    if (run.deathStartedAt) {
+        run.deathStartedAt = null;
+        run.standingUpSince = null;
+        session.initialSpawnCoord = loc(actor);
+        if (!session.hotBackgroundPartyId) require('../Bot/AI/SpotService').leaveSpot(session);
+    }
     if (run.trip) return UnloadTrip.tick(run);
     const unloadResult = run.unloadResult;
     if (Inventory.hasPending(run.id)) return;
@@ -111,14 +154,36 @@ function tick(run) {
     const full = marks?.full;
     const goalReached = run.goal.kind === 'level' && actor.fetchLevel() >= run.goal.amount ||
         run.goal.kind === 'item' && run.collected >= run.goal.amount;
+    if (full || refusalReason) {
+        if (goalReached) return 'Goal reached';
+        const retry = run.unloadRetry;
+        if (retry && !unloadResult) {
+            run.activity = retry.activity;
+            if (!retry.ready) {
+                if (Date.now() >= retry.at) return UnloadTrip.checkRetry(run, retry);
+                return;
+            }
+            if (session.activeTrade) return;
+            retry.ready = false;
+        }
+    } else {
+        run.unloadRetry = null;
+        run.unloadEscapeUsed = false;
+    }
     if (!unloadResult && run.cargo?.size && UnloadTrip.begin(run, marks, !!(refusalReason || full))) {
         Party.leave(run);
         return;
     }
     if (refusalReason || full) {
-        if (goalReached) return 'Goal reached';
         const bagMessage = capacityReason === 'weight' ? 'Weight limit reached.' : 'Inventory full.';
-        return [unloadResult?.problem, bagMessage, refusalReason].filter(Boolean).join(' ');
+        const message = [unloadResult?.problem, bagMessage, refusalReason].filter(Boolean).join(' ');
+        if (unloadResult && run.cargo?.size && Object.values(Cargo.townLoads(run)).some(lines => lines.length)) {
+            const conditions = run.unloadRetry?.conditions;
+            run.activity = message + (conditions ? ' Waiting for unloading conditions to change.' : ' Waiting to retry unloading.');
+            run.unloadRetry = { at: Date.now() + 60000, activity: run.activity, from: loc(actor), conditions };
+            return;
+        }
+        return message;
     }
     if (run.goal.kind !== 'progression' && session.pendingSweeps &&
         PendingSweep.tick(session, actor, invoke(path.actor), invoke('GameServer/Bot/BotAI'))) {

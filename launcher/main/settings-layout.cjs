@@ -28,7 +28,8 @@ const siegeLabels = {
     registrationLeadMinutes: 'Registration cutoff (hours)',
     durationMinutes: 'Siege duration (minutes)'
 };
-const sectionOrder = ['General', 'Progression', 'Enchant', 'BotPopulation', 'ClanSimulation', 'ClanWars', 'Sieges', 'AI', 'GameServer', 'AuthServer', 'WorldObserver', 'Database'];
+const christmasLabels = { christmasDecorations: 'Christmas decorations', christmasEvent: 'Christmas event' };
+const sectionOrder = ['General', 'Progression', 'Enchant', 'BotPopulation', 'ClanSimulation', 'ClanWars', 'Sieges', 'SeasonalEvents', 'AI', 'GameServer', 'AuthServer', 'WorldObserver', 'Database'];
 const groups = {
     General: [
         ['Progression', ['maxLevel', 'progressionPreset']],
@@ -45,7 +46,7 @@ const groups = {
     BotPopulation: [
         ['Population & seeding', ['maxPlayingPopulation', 'starterBotsPerRace', 'generatedColdBatchSize', 'generatedColdSeedDelayMs']],
         ['Behavior & travel', ['pvpAggression', 'knowledgeErrorsEnabled']],
-        ['Social scenes', ['ambientScenesEnabled', 'ambientSceneCooldownMs', 'ambientPairCooldownMs', 'ambientSceneTtlMs']],
+        ['Social scenes', ['speechLanguage', 'ambientScenesEnabled', 'ambientSceneCooldownMs', 'ambientPairCooldownMs', 'ambientSceneTtlMs']],
         ['Logging', ['devLogPlayerChat']]
     ],
     ClanSimulation: [
@@ -66,6 +67,7 @@ const groups = {
         ['Participation', ['enabled', 'botSieges']],
         ['Schedule', ['intervalDays', 'registrationLeadMinutes', 'durationMinutes']]
     ],
+    SeasonalEvents: [['Christmas', Object.keys(christmasLabels)]],
     AI: [
         ['Provider connection', ['enabled', 'apiUrl', 'apiKey']],
         ['Models', ['model', 'partyRouterModel']],
@@ -98,7 +100,8 @@ function fieldLayout(section, key) {
     let order = 0;
     for (const [group, keys] of groups[section] || []) {
         const index = keys.indexOf(key);
-        if (index >= 0) return { group, order: order + index, label: section === 'Sieges' ? siegeLabels[key] : undefined };
+        if (index >= 0) return { group, order: order + index,
+            label: { Sieges: siegeLabels, SeasonalEvents: christmasLabels }[section]?.[key] };
         order += keys.length;
     }
     return { group: 'Other options', order: 10000 };

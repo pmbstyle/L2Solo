@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const pending = new Map();
 const Life = () => invoke('GameServer/Bot/Population/BotLifeState');
 const Manager = () => invoke('GameServer/Bot/BotManager');
@@ -33,7 +34,7 @@ async function invite(player, actor, subject, distribution, source, id, options 
     const reservation = { clanBotId: id };
     if (!alreadyJoined && !Companion.reserveCapacity(partyOwner, reservation)) {
         player.dataSendToMe(invoke('GameServer/Network/Response').joinParty(0));
-        if (subject?.actor) Manager().botTell(subject, player, 'Your party is full. Make room, then call me again.');
+        if (subject?.actor) Manager().botTell(subject, player, botText("Your party is full. Make room, then call me again."));
         return false;
     }
     const Coordinator = invoke('GameServer/Bot/Population/ColdSimulationCoordinator');

@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const Memory = invoke('GameServer/Social/InteractionMemoryRuntime');
 const Policy = require('../../Social/RevengePolicy');
 const { hotStanding } = require('../../Social/PvpAggression');
@@ -151,10 +152,10 @@ function ready(session, reason) {
         && invoke('GameServer/Effects/EffectRestrictions').canUseBasicAction(session.actor);
 }
 const LINES = {
-    revenge: name => [`${name}, we still have a score to settle.`, `I remember what you did, ${name}.`,
-        `Remember me, ${name}? I haven't forgotten.`],
+    revenge: name => [botText("{0}, we still have a score to settle.", name), botText("I remember what you did, {0}.", name),
+        botText("Remember me, {0}? I haven't forgotten.", name)],
     // Ours: a war enemy met in the field.
-    clan_war: name => [`${name}, your clan picked this war.`, `For the clan, ${name}!`]
+    clan_war: name => [botText("{0}, your clan picked this war.", name), botText("For the clan, {0}!", name)]
 };
 // An enemy met near a player (enemy_met): the bot starts the fight its rule
 // decided (reason revenge | clan_war, roll: the meeting's seeded roll, key: the meeting's)

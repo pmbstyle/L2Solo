@@ -3028,6 +3028,9 @@ const BotLifeState = {
         }
 
         if (consumeFacts) Consumption.attach(result, consumeFacts);
+        const beforeChristmas = inventory;
+        const christmasBots = require('../../Events/ChristmasBots');
+        inventory = christmasBots.coldInventory(state, result, inventory, timestamp);
         const equippedInventory = GearAcquisitionPlanner.equipInventoryUpgrades({
             ...state,
             level,
@@ -3106,6 +3109,8 @@ const BotLifeState = {
             Object.assign(nextState.stats, keys);
             if (mind) Situations.landMind(nextState.stats, mind, state.stats, round);
         }
+        const coldCombat = christmasBots.withoutColdRecovery(nextState.stats.coldCombat);
+        if (coldCombat !== nextState.stats.coldCombat) nextState.stats.coldCombat = coldCombat;
         let hard = [];
         if (Situations.readsFacts(state, nextState)) {
             // A round records its rewards/resources/sample immediately. It
@@ -3164,6 +3169,10 @@ const BotLifeState = {
         // The slots the step's build chose to destroy (stats.bagClear) leave the bag in the step
         // that decided them, on either thread: its commit or main's write carries the bag without them.
         if (nextState.stats.bagClear) Object.assign(nextState, invoke('GameServer/Bot/Population/PartyMarketBreak').applyClear(nextState));
+        const christmasTrip = christmasBots.coldTrip(nextState, result, nextState.timing.lastResolvedAt);
+        if (christmasTrip) Object.assign(nextState, christmasTrip);
+        const plantedTree = !christmasTrip && christmasBots.coldPlant(nextState, result, nextState.timing.lastResolvedAt);
+        if (plantedTree) Object.assign(nextState, plantedTree);
         const knownProfileLevel = Number(nextState.stats?.classProgressionLevel || 0);
         const knownProfileClassId = Number(nextState.stats?.classProgressionClassId ?? nextState.stats?.classId);
         const currentClassId = Number(nextState.stats?.classId || 0);
@@ -3285,6 +3294,8 @@ const BotLifeState = {
                             cache.set(snapshot.characterId, snapshot);
                             notifyColdSnapshot(snapshot, nextActivity === 'dead' ? 'death' : 'resolve', {
                                 critical: nextActivity === 'dead'
+                                    || inventory !== beforeChristmas
+                                    || !!plantedTree
                                     || materializedItems.length > 0
                                     || Number(result.materialize?.adena || 0) > 0
                                     || (result.events || []).length > 0

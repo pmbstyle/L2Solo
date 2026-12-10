@@ -117,6 +117,11 @@ assert.strictEqual(compactOrder.iconUrl, '/observer/item-icons/armor_t59_ul_i00.
 assert.deepStrictEqual(compactOrder.memberIds, [42]);
 assert(Observer.clanOrderItems('Avadon Robe', 5).some((item) => item.id === 2406 && item.iconUrl),
     'the order item catalog must expose searchable item icons');
+assert.deepStrictEqual(Observer.clanOrderItems(' StEeL ', 1).map(item => item.id), [1880],
+    'the exact Steel resource must rank first even when only one result is requested');
+const steelItems = Observer.clanOrderItems('steel', 40).map(item => item.name);
+assert(steelItems.indexOf('Steel Mold') > 0 && steelItems.indexOf('Steel Mold') < steelItems.indexOf('Bloodsteel Kris'),
+    'names starting with the query must precede other substring matches');
 
 const overview = Observer.compactClanOverview({
     id: 7,
@@ -379,6 +384,7 @@ async function databaseBackedChecks() {
 async function clanOrderUiChecks() {
     const vm = require('vm');
     const context = vm.createContext({
+        observerText: require('../src/WorldObserver/public/i18n').text,
         state: { selectedClanId: 7, clanOrderSearchRequest: 0, clanDetail: {
             clan: { id: 7, automated: true, goal: { progress: 1500, required: 3000 } },
             order: { id: 12, revision: 4, itemId: 1419, itemName: 'Blood Mark', amount: 3000,
@@ -427,6 +433,10 @@ async function clanOrderUiChecks() {
     assert(automaticMarkup.includes('<img src="/observer/item-icons/etc_coal_i00.png"'),
         'the material thumbnail must be visible in the crafting table');
     assert(automaticMarkup.includes('Material carrier: Carrier'));
+    const selfCraft = context.clanCraftPreviewMarkup({ ...automaticCraft, craft: {
+        ...automaticCraft.craft, customerId: 42, crafterId: 42, customerName: 'ClanDwarf' } });
+    assert(selfCraft.includes('ClanDwarf') && selfCraft.includes('Shared stock + crafter’s inventory'));
+    assert(!selfCraft.includes('Material carrier:'));
     const adenaMarkup = context.clanAutomaticGoalMarkup(overview.goal, automaticClan);
     assert(adenaMarkup.includes('data-icon="coins"'), 'currency goals must have an icon even without an item thumbnail');
     assert(adenaMarkup.includes('10/100'), 'automatic progress must use the current goal totals');

@@ -1,3 +1,4 @@
+const { speech: botText } = require('./AI/BotSpeechLanguage');
 const FailureLog = require('../../FailureLog');
 const FaultHold = require('./BotFaultHold');
 const ClassProgression = invoke('GameServer/ClassProgression');
@@ -7,6 +8,7 @@ const { raiseDecision } = require('./AI/DecisionEvents');
 const BotStatus      = invoke('GameServer/Bot/AI/BotStatus');
 const BotRoles       = invoke('GameServer/Bot/AI/BotRoles');
 const BotCombatUtility = invoke('GameServer/Bot/AI/BotCombatUtility');
+const SkillIntent = invoke('GameServer/Bot/AI/BotSkillIntent');
 const PartyArcherCombatPolicy = invoke('GameServer/Bot/AI/PartyArcherCombatPolicy');
 const PopulationService = invoke('GameServer/Bot/Population/PopulationService');
 const BotEquipmentUpgrade = invoke('GameServer/Bot/AI/BotEquipmentUpgrade');
@@ -45,6 +47,19 @@ let realPlayerCache = { world: null, revision: -1, checkedAt: 0, sessions: [] };
 
 function getRandomPhrase(category, ...args) {
     return Speech.line(`combat.${category}`, { target: args[0] });
+}
+
+// Only the stationary ranged PvP rotation needs a second choice when the
+// ordinary planner's preferred attack would require a few steps forward.
+function attackFromPost(bot, target, role, policy, preferred) {
+    if (!preferred || SkillIntent.inRange(bot, target, preferred.skill)) return preferred;
+    let best;
+    for (const skill of bot.skillset.skills) {
+        if (!SkillIntent.inRange(bot, target, skill) || role === 'mage' && !skill.fetchSpell?.()) continue;
+        const candidate = BotCombatUtility.evaluate(bot, target, skill, role, policy);
+        if (candidate && (!best || candidate.score > best.score)) best = candidate;
+    }
+    return best;
 }
 
 function newbieSpawnCoords(classId) {
@@ -305,6 +320,11 @@ const BotAI = {
     calculateNextTickDelay(session) {
         const bot = session.actor;
         if (!bot) return 3000;
+        // A staged leader is waiting for the final defender to fall. An ambient
+        // tick can sleep through the entire gap before the next teleport wave.
+        const action = session.lastDecision?.action;
+        if (session.botSiegeParty && (action === 'siege_prepare_seal' || action === 'siege_seal') &&
+            !bot.isDead() && !bot.state.fetchCasts()) return 1000;
         const World = invoke('GameServer/World/World');
         const context = HotActorLodPolicy.evaluate(session, ActorQueries.native(World) ? World : realPlayerSessions(World) || []);
         const lodDelay = HotActorLodPolicy.nextTickDelay(session, context);
@@ -576,11 +596,11 @@ const BotAI = {
                         key: `party-death:${bot.fetchId()}`,
                         templates: deathReaction.warning
                             ? [
-                                `Down again. I'll wait for a safe resurrection, or restart and return if needed.`
+                                botText("Down again. I'll wait for a safe resurrection, or restart and return if needed.")
                             ]
                             : [
-                                `${bot.fetchName()} is down — waiting for resurrection.`,
-                                `Down at the camp. Waiting for a resurrection.`
+                                botText("{0} is down — waiting for resurrection.", bot.fetchName()),
+                                botText("Down at the camp. Waiting for a resurrection.")
                             ]
                     });
                 } else {
@@ -627,8 +647,8 @@ const BotAI = {
                         key: `party-respawn-timeout:${bot.fetchId()}:${deathStartedAt}`,
                         templates: [
                             session.clanAllianceQuest
-                                ? `No resurrection came. Restarting in town, then continuing my quest assignment.`
-                                : `No resurrection came. Restarting in town, rebuffing if needed, then teleporting back.`
+                                ? botText("No resurrection came. Restarting in town, then continuing my quest assignment.")
+                                : botText("No resurrection came. Restarting in town, rebuffing if needed, then teleporting back.")
                         ]
                     });
                     // Keep the party relationship authoritative through the
@@ -699,6 +719,7 @@ const BotAI = {
         if (isCompanion) invoke('GameServer/Bot/AI/PlayerPartyRaidChatter').tick(session.followPlayerSession, tickStartedAt);
         if (!defendingPvp && invoke('GameServer/ClanHall/BotVisit').tick(session, bot)) return;
         if (invoke('GameServer/Bot/AI/HotResourceCompetition').tick(session)) return;
+        if (!defendingPvp && invoke('GameServer/Events/ChristmasBots').tick(session, bot, this, tickStartedAt)) return;
         if (session.hotBackgroundPartyId && invoke('GameServer/Bot/AI/HotBackgroundParty').tick(session, bot, Generics, this)) return;
         const state = States[session.plan];
         if (!['resting', 'shopping'].includes(session.plan)) {
@@ -907,7 +928,7 @@ const BotAI = {
             });
             return true;
         }
-        const decision = offense?.ready || null;
+        const decision = options.inRangeOnly ? attackFromPost(bot, npc, role, combatPolicy, offense?.ready) : offense?.ready;
         // The pet tanks a solo fight: the chosen hit waits on its hate (PetTankRule).
         if (SummonerTactics.ownerWaits(session, bot, npc, summonAction, decision?.skill)) {
             session.lastCombatDecision = { action: 'summon_tanks', role, targetId: npc.fetchId(), at: Date.now() };
@@ -977,7 +998,7 @@ const BotAI = {
         Generics.attackExec(session, bot, {
             id: npc.fetchId(),
             ctrl: true,
-            ...(hasBow ? { range: BOW_ATTACK_RANGE } : {})
+            ...(hasBow && !options.inRangeOnly ? { range: BOW_ATTACK_RANGE } : {})
         });
         return true;
     },

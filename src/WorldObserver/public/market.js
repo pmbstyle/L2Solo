@@ -71,7 +71,7 @@ function escapeMarketHtml(value) {
 
 function marketNumber(value, fallback = '—') {
     const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed.toLocaleString() : fallback;
+    return Number.isFinite(parsed) ? parsed.toLocaleString(globalThis.WorldObserverI18n?.locale) : fallback;
 }
 
 function compactMarketNumber(value) {
@@ -79,15 +79,15 @@ function compactMarketNumber(value) {
 }
 
 function relativeMarketTime(timestamp) {
-    if (!timestamp) return 'not updated';
+    if (!timestamp) return observerText('not updated');
     const seconds = Math.max(0, Math.round((Date.now() - Number(timestamp)) / 1000));
-    if (seconds < 5) return 'just now';
-    if (seconds < 60) return `${seconds}s ago`;
-    return `${Math.round(seconds / 60)}m ago`;
+    if (seconds < 5) return observerText('just now');
+    if (seconds < 60) return observerText('{0}s ago', seconds);
+    return observerText('{0}m ago', Math.round(seconds / 60));
 }
 
 function marketSourceLabel(source) {
-    return ({ player: 'Online player', afk_player: 'AFK player', bot: 'Bot', afk_bot: 'AFK bot', fixed: 'Fixed trader' })[source] || source;
+    return ({ player: observerText('Online player'), afk_player: observerText('AFK player'), bot: observerText('Bot'), afk_bot: observerText('AFK bot'), fixed: observerText('Fixed trader') })[source] || source;
 }
 
 function itemIcon(item, className = 'market-item-icon') {
@@ -105,7 +105,7 @@ function filteredMarketOffers() {
 }
 
 function marketItemCell(item) {
-    return `<div class="market-item-cell">${itemIcon(item)}<span><strong>${escapeMarketHtml(item.name)}</strong><small>#${Number(item.selfId)} · ${escapeMarketHtml(item.grade || item.category || 'Item')}</small></span></div>`;
+    return `<div class="market-item-cell">${itemIcon(item)}<span><strong>${escapeMarketHtml(item.name)}</strong><small>#${Number(item.selfId)} · ${escapeMarketHtml(item.grade || item.category || observerText('Item'))}</small></span></div>`;
 }
 
 function renderMarketSummary() {
@@ -114,13 +114,13 @@ function renderMarketSummary() {
     const week = marketState.data?.history?.windows?.week || {};
     marketEls.wts.textContent = marketNumber(sales.listings);
     marketEls.wtb.textContent = marketNumber(buys.listings);
-    marketEls.sellUnits.textContent = `${marketNumber(sales.shops)} shops · ${marketNumber(sales.announcements)} ads · ${compactMarketNumber(sales.units)} units`;
-    marketEls.buyUnits.textContent = `${marketNumber(buys.shops)} shops · ${marketNumber(buys.announcements)} ads · ${compactMarketNumber(buys.units)} units`;
+    marketEls.sellUnits.textContent = observerText('{0} shops · {1} ads · {2} units', marketNumber(sales.shops), marketNumber(sales.announcements), compactMarketNumber(sales.units));
+    marketEls.buyUnits.textContent = observerText('{0} shops · {1} ads · {2} units', marketNumber(buys.shops), marketNumber(buys.announcements), compactMarketNumber(buys.units));
     marketEls.trades.textContent = compactMarketNumber(week.trades || 0);
     marketEls.volume.textContent = `${compactMarketNumber(week.adena || 0)} A`;
-    marketEls.tradeUnits.textContent = `${compactMarketNumber(week.units || 0)} units · all channels`;
-    marketEls.volumeScope.textContent = 'includes fixed traders';
-    marketEls.freshness.textContent = `Player and bot shops and announcements · fixed traders shown separately · refreshed ${relativeMarketTime(marketState.data?.generatedAt)}`;
+    marketEls.tradeUnits.textContent = observerText('{0} units · all channels', compactMarketNumber(week.units || 0));
+    marketEls.volumeScope.textContent = observerText('includes fixed traders');
+    marketEls.freshness.textContent = observerText('Player and bot shops and announcements · fixed traders shown separately · refreshed {0}', relativeMarketTime(marketState.data?.generatedAt));
 }
 
 function renderMarketTownOptions() {
@@ -129,7 +129,7 @@ function renderMarketTownOptions() {
     });
     const towns = [...new Set(available.map((offer) => offer.town))].sort();
     const value = marketState.town;
-    const html = `<option value="all">All towns</option>${towns.map((town) => `<option value="${escapeMarketHtml(town)}">${escapeMarketHtml(town)}</option>`).join('')}`;
+    const html = `<option value="all">${observerText('All towns')}</option>${towns.map((town) => `<option value="${escapeMarketHtml(town)}">${escapeMarketHtml(town)}</option>`).join('')}`;
     if (marketEls.town.innerHTML !== html) marketEls.town.innerHTML = html;
     marketEls.town.value = towns.includes(value) ? value : 'all';
     marketState.town = marketEls.town.value;
@@ -139,17 +139,17 @@ function renderMarketTable() {
     const offers = filteredMarketOffers();
     const itemView = marketState.view === 'items';
     const rows = MarketModel.sortRows(itemView ? MarketModel.groupOffers(offers, marketState.side) : offers, marketState);
-    const sideLabel = marketState.side === 'wts' ? 'for sale' : 'wanted';
-    marketEls.orderHeading.textContent = marketState.side === 'wts' ? 'Items for sale' : 'Items being bought';
-    marketEls.resultCount.textContent = `${marketNumber(rows.length)} ${itemView ? 'items' : 'offers'} ${sideLabel} · ${marketNumber(offers.length)} active offers${marketState.source === 'market' ? ' · fixed traders excluded' : ''}`;
+    const sideLabel = marketState.side === 'wts' ? observerText('for sale') : observerText('wanted');
+    marketEls.orderHeading.textContent = marketState.side === 'wts' ? observerText('Items for sale') : observerText('Items being bought');
+    marketEls.resultCount.textContent = observerText('{0} {1} {2} · {3} active offers{4}', marketNumber(rows.length), itemView ? observerText('items') : observerText('offers'), sideLabel, marketNumber(offers.length), marketState.source === 'market' ? ' ' + observerText('· fixed traders excluded') : '');
     marketEls.tableHead.innerHTML = itemView
-        ? `<tr><th>Item</th><th>${marketState.side === 'wts' ? 'Best ask' : 'Best bid'}</th><th>Best offer in</th><th>Offers</th><th>Units</th></tr>`
-        : `<tr><th>Item</th><th>Unit price</th><th>Town</th><th>Trader</th><th>Quantity</th></tr>`;
+        ? `<tr><th>${observerText('Item')}</th><th>${marketState.side === 'wts' ? observerText('Best ask') : observerText('Best bid')}</th><th>${observerText('Best offer in')}</th><th>${observerText('Offers')}</th><th>${observerText('Units')}</th></tr>`
+        : `<tr><th>${observerText('Item')}</th><th>${observerText('Unit price')}</th><th>${observerText('Town')}</th><th>${observerText('Trader')}</th><th>${observerText('Quantity')}</th></tr>`;
     marketEls.more.hidden = rows.length <= marketState.limit;
-    marketEls.more.textContent = `Show more · ${marketNumber(rows.length - marketState.limit)} remaining`;
+    marketEls.more.textContent = observerText('Show more · {0} remaining', marketNumber(rows.length - marketState.limit));
     if (!rows.length) {
         marketState.selectedId = null;
-        marketEls.body.innerHTML = `<tr><td colspan="5" class="list-empty">No active ${sideLabel} offers match these filters.</td></tr>`;
+        marketEls.body.innerHTML = `<tr><td colspan="5" class="list-empty">${observerText('No active {0} offers match these filters.', sideLabel)}</td></tr>`;
         renderMarketDetail();
         return;
     }
@@ -162,10 +162,10 @@ function renderMarketTable() {
         const traders = itemView ? new Set(row.offers.map((offer) => offer.ownerId || offer.ownerName)).size : 0;
         return `<tr class="market-item-row${selected ? ' is-selected' : ''}" data-market-item="${Number(row.selfId)}" tabindex="0" aria-selected="${selected}">
             <td>${marketItemCell(row)}</td>
-            <td data-label="${marketState.side === 'wts' ? 'Best ask' : 'Best bid'}" class="market-price ${marketState.side === 'wts' ? 'ask' : 'bid'}">${marketNumber(best.price)} A${itemView ? `<small>${marketNumber(best.count)} ${best.count === 1 ? 'unit' : 'units'} at this price</small>` : ''}</td>
-            <td data-label="Town"><strong>${escapeMarketHtml(best.town)}</strong>${itemView ? `<small>${escapeMarketHtml(best.ownerName)}</small>` : ''}</td>
-            <td data-label="${itemView ? 'Offers' : 'Trader'}">${itemView ? `<strong>${marketNumber(row.offers.length)}</strong><small>${marketNumber(traders)} ${traders === 1 ? 'trader' : 'traders'}</small>` : `<strong>${escapeMarketHtml(row.ownerName)}</strong><small>${escapeMarketHtml(marketSourceLabel(row.source))}</small>`}</td>
-            <td data-label="Quantity"><strong>${marketNumber(itemView ? row.units : row.count)}</strong>${!itemView && row.enchant ? `<small>+${marketNumber(row.enchant)}</small>` : ''}</td>
+            <td data-label="${marketState.side === 'wts' ? observerText('Best ask') : observerText('Best bid')}" class="market-price ${marketState.side === 'wts' ? 'ask' : 'bid'}">${observerText('{0} A{1}', marketNumber(best.price), itemView ? `<small>${observerText('{0} {1} at this price', marketNumber(best.count), best.count === 1 ? observerText('unit') : observerText('units'))}</small>` : '')}</td>
+            <td data-label="${observerText('Town')}"><strong>${escapeMarketHtml(best.town)}</strong>${itemView ? `<small>${escapeMarketHtml(best.ownerName)}</small>` : ''}</td>
+            <td data-label="${itemView ? observerText('Offers') : observerText('Trader')}">${itemView ? `<strong>${marketNumber(row.offers.length)}</strong><small>${marketNumber(traders)} ${traders === 1 ? observerText('trader') : observerText('traders')}</small>` : `<strong>${escapeMarketHtml(row.ownerName)}</strong><small>${escapeMarketHtml(marketSourceLabel(row.source))}</small>`}</td>
+            <td data-label="${observerText('Quantity')}"><strong>${marketNumber(itemView ? row.units : row.count)}</strong>${!itemView && row.enchant ? `<small>+${marketNumber(row.enchant)}</small>` : ''}</td>
         </tr>`;
     }).join('');
     renderMarketDetail();
@@ -190,8 +190,8 @@ function marketHistoryPrice(value) {
 function marketHistoryTime(timestamp) {
     const date = new Date(Number(timestamp));
     return marketState.historyRange === '7d'
-        ? date.toLocaleDateString([], { month: 'short', day: 'numeric' })
-        : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        ? date.toLocaleDateString(globalThis.WorldObserverI18n?.locale || 'en', { month: 'short', day: 'numeric' })
+        : date.toLocaleTimeString(globalThis.WorldObserverI18n?.locale || 'en', { hour: '2-digit', minute: '2-digit' });
 }
 
 function marketChartSegments(rows, xFor, yFor, key, bucketMs) {
@@ -214,16 +214,16 @@ function renderMarketHistory() {
     const item = selectedMarketItem();
     if (!history || !item || Number(history.selfId) !== Number(item.selfId)) return;
     const summary = history.summary || {};
-    marketEls.historyTitle.textContent = `${item.name} price history`;
-    marketEls.historyMeta.textContent = `${marketState.historyRange} · ${history.bucketMs >= 24 * 60 * 60 * 1000 ? 'daily' : 'hourly'} buckets · ${marketNumber(summary.trades || 0)} trades`;
+    marketEls.historyTitle.textContent = observerText('{0} price history', item.name);
+    marketEls.historyMeta.textContent = observerText('{0} · {1} buckets · {2} trades', marketState.historyRange, history.bucketMs >= 24 * 60 * 60 * 1000 ? observerText('daily') : observerText('hourly'), marketNumber(summary.trades || 0));
     marketEls.historyVwap.textContent = marketHistoryPrice(summary.vwap);
     marketEls.historyMedian.textContent = marketHistoryPrice(summary.median);
-    marketEls.historyPriceRange.textContent = summary.low === null || summary.low === undefined ? '—' : `${compactMarketNumber(summary.low)}–${compactMarketNumber(summary.high)} A`;
-    marketEls.historyVolume.textContent = `${compactMarketNumber(summary.units || 0)} units`;
+    marketEls.historyPriceRange.textContent = summary.low === null || summary.low === undefined ? '—' : observerText('{0}–{1} A', compactMarketNumber(summary.low), compactMarketNumber(summary.high));
+    marketEls.historyVolume.textContent = observerText('{0} units', compactMarketNumber(summary.units || 0));
 
     const rows = (history.buckets || []).filter((row) => Number.isFinite(Number(row.vwap)));
     if (!rows.length) {
-        marketEls.chart.innerHTML = '<div class="market-chart-empty">No completed trades for this item in the selected range.</div>';
+        marketEls.chart.innerHTML = `<div class="market-chart-empty">${observerText('No completed trades for this item in the selected range.')}</div>`;
         return;
     }
 
@@ -276,7 +276,7 @@ function renderMarketHistory() {
     }).join('');
     const lines = `${vwapSegments.map((points) => `<polyline class="chart-vwap" points="${points.join(' ')}"></polyline>`).join('')}${medianSegments.map((points) => `<polyline class="chart-median" points="${points.join(' ')}"></polyline>`).join('')}`;
 
-    marketEls.chart.innerHTML = `<svg class="market-price-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="VWAP, weighted median, and traded volume for ${escapeMarketHtml(item.name)}">
+    marketEls.chart.innerHTML = `<svg class="market-price-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${observerText('VWAP, weighted median, and traded volume for {0}', escapeMarketHtml(item.name))}">
         <defs><linearGradient id="marketPriceArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#d8b96d" stop-opacity=".16"></stop><stop offset="1" stop-color="#d8b96d" stop-opacity="0"></stop></linearGradient></defs>
         ${grid}${volumes}${areas}${lines}${ticks}
         <line class="chart-crosshair" x1="0" y1="${top}" x2="0" y2="${plotBottom}"></line>
@@ -303,7 +303,7 @@ function renderMarketHistory() {
         point.setAttribute('cx', x);
         point.setAttribute('cy', y);
         point.classList.add('is-active');
-        tooltip.innerHTML = `<strong>${escapeMarketHtml(marketHistoryTime(Number(row.at) + Number(history.bucketMs) / 2))}</strong><span>VWAP <b>${escapeMarketHtml(marketHistoryPrice(row.vwap))}</b></span><span>Median <b>${escapeMarketHtml(marketHistoryPrice(row.median))}</b></span><span>Volume <b>${marketNumber(row.units)} units</b></span>`;
+        tooltip.innerHTML = `<strong>${escapeMarketHtml(marketHistoryTime(Number(row.at) + Number(history.bucketMs) / 2))}</strong><span>${observerText('VWAP')} <b>${escapeMarketHtml(marketHistoryPrice(row.vwap))}</b></span><span>${observerText('Median')} <b>${escapeMarketHtml(marketHistoryPrice(row.median))}</b></span><span>${observerText('Volume')} <b>${observerText('{0} units', marketNumber(row.units))}</b></span>`;
         tooltip.classList.add('is-visible');
 
         const edge = 8;
@@ -343,16 +343,16 @@ async function loadMarketHistory(item, { force = false } = {}) {
     }
     const request = ++marketState.historyRequest;
     marketState.historyItemId = Number(item.selfId);
-    marketEls.historyTitle.textContent = `${item.name} price history`;
-    marketEls.historyMeta.textContent = `Loading ${marketState.historyRange} persistent history…`;
+    marketEls.historyTitle.textContent = observerText('{0} price history', item.name);
+    marketEls.historyMeta.textContent = observerText('Loading {0} persistent history…', marketState.historyRange);
     marketEls.historyVwap.textContent = '—';
     marketEls.historyMedian.textContent = '—';
     marketEls.historyPriceRange.textContent = '—';
     marketEls.historyVolume.textContent = '—';
-    marketEls.chart.innerHTML = '<div class="market-chart-empty">Loading completed trades.</div>';
+    marketEls.chart.innerHTML = `<div class="market-chart-empty">${observerText('Loading completed trades.')}</div>`;
     try {
         const response = await fetch(`/observer/api/market/history?itemId=${Number(item.selfId)}&range=${marketState.historyRange}`, { cache: 'no-store' });
-        if (!response.ok) throw new Error(`Market history ${response.status}`);
+        if (!response.ok) throw new Error(observerText('Market history {0}', response.status));
         const history = await response.json();
         if (request !== marketState.historyRequest) return;
         marketState.history = history;
@@ -360,8 +360,8 @@ async function loadMarketHistory(item, { force = false } = {}) {
         renderMarketHistory();
     } catch (error) {
         if (request !== marketState.historyRequest) return;
-        marketEls.historyMeta.textContent = `History unavailable: ${error.message}`;
-        marketEls.chart.innerHTML = '<div class="market-chart-empty">Persistent price history could not be loaded.</div>';
+        marketEls.historyMeta.textContent = observerText('History unavailable: {0}', error.message);
+        marketEls.chart.innerHTML = `<div class="market-chart-empty">${observerText('Persistent price history could not be loaded.')}</div>`;
     }
 }
 
@@ -374,29 +374,29 @@ function marketLocation(offer) {
 function marketOfferRow(offer) {
     const location = marketLocation(offer);
     const announcement = ['sell_ad', 'buy_ad', 'order'].includes(offer.kind);
-    const execution = offer.conditional ? 'Conditional · terms checked at meeting'
-        : offer.custodyPolicy === 0 ? 'Reserved stock / budget' : 'Checked when trading';
+    const execution = offer.conditional ? observerText('Conditional · terms checked at meeting')
+        : offer.custodyPolicy === 0 ? 'Reserved stock / budget' : observerText('Checked when trading');
     return `<div class="market-offer-row ${offer.side}">
-        <span class="market-offer-location"><strong>${escapeMarketHtml(offer.town)}</strong><small>${announcement ? 'Meeting town · announcement' : location ? escapeMarketHtml(location) : 'Shop location'}</small></span>
-        <span class="market-offer-owner"><strong>${escapeMarketHtml(offer.ownerName)}</strong><small>${escapeMarketHtml(marketSourceLabel(offer.source))} · ${announcement ? 'Announcement' : 'Shop'}${offer.title ? ` · ${escapeMarketHtml(offer.title)}` : ''}</small><small>${execution}${offer.expiresAt ? ` · expires ${escapeMarketHtml(new Date(offer.expiresAt).toLocaleString())}` : ''}</small></span>
-        <span class="market-offer-price"><strong>${marketNumber(offer.price)} A</strong><small>${marketNumber(offer.count)} units${offer.enchant ? ` · +${marketNumber(offer.enchant)}` : ''}</small></span>
+        <span class="market-offer-location"><strong>${escapeMarketHtml(offer.town)}</strong><small>${announcement ? observerText('Meeting town · announcement') : location ? escapeMarketHtml(location) : observerText('Shop location')}</small></span>
+        <span class="market-offer-owner"><strong>${escapeMarketHtml(offer.ownerName)}</strong><small>${escapeMarketHtml(marketSourceLabel(offer.source))} · ${announcement ? observerText('Announcement') : observerText('Shop')}${offer.title ? ` · ${escapeMarketHtml(offer.title)}` : ''}</small><small>${execution}${offer.expiresAt ? (' ' + observerText('· expires {0}', escapeMarketHtml(new Date(offer.expiresAt).toLocaleString(globalThis.WorldObserverI18n?.locale)))) : ''}</small></span>
+        <span class="market-offer-price"><strong>${observerText('{0} A', marketNumber(offer.price))}</strong><small>${observerText('{0} units{1}', marketNumber(offer.count), offer.enchant ? ` · +${marketNumber(offer.enchant)}` : '')}</small></span>
     </div>`;
 }
 
 function renderMarketDetail() {
     const item = selectedMarketItem();
     if (!item) {
-        marketEls.detail.innerHTML = '<div class="inspector-empty"><span class="empty-glyph">◎</span><strong>Select an item</strong><p>See exact traders, towns, quantities, and prices.</p></div>';
+        marketEls.detail.innerHTML = `<div class="inspector-empty"><span class="empty-glyph">◎</span><strong>${observerText('Select an item')}</strong><p>${observerText('See exact traders, towns, quantities, and prices.')}</p></div>`;
         delete marketEls.detail.dataset.marketSelectedId;
         marketState.historyRequest += 1;
         marketState.historyItemId = null;
-        marketEls.historyTitle.textContent = 'Select an item for its price history';
-        marketEls.historyMeta.textContent = 'The 90-day journal covers all trade channels, including fixed traders.';
+        marketEls.historyTitle.textContent = observerText('Select an item for its price history');
+        marketEls.historyMeta.textContent = observerText('The 90-day journal covers all trade channels, including fixed traders.');
         marketEls.historyVwap.textContent = '—';
         marketEls.historyMedian.textContent = '—';
         marketEls.historyPriceRange.textContent = '—';
         marketEls.historyVolume.textContent = '—';
-        marketEls.chart.innerHTML = '<div class="market-chart-empty">Select an item to load completed trades.</div>';
+        marketEls.chart.innerHTML = `<div class="market-chart-empty">${observerText('Select an item to load completed trades.')}</div>`;
         return;
     }
     const sameItem = Number(marketEls.detail.dataset.marketSelectedId) === Number(item.selfId);
@@ -407,22 +407,22 @@ function renderMarketDetail() {
     const sales = offers.filter((offer) => offer.side === 'wts').sort((left, right) => left.price - right.price);
     const buys = offers.filter((offer) => offer.side === 'wtb').sort((left, right) => right.price - left.price);
     const spread = sales.length && buys.length ? sales[0].price - buys[0].price : null;
-    const section = (side, rows) => `<section class="market-book-side ${side}"><div class="market-offer-head"><span>${side === 'wts' ? 'For sale' : 'Buying'}</span><span>${marketNumber(rows.length)} offers · ${marketNumber(rows.reduce((total, row) => total + row.count, 0))} units</span></div>
-        <div class="market-offer-list">${rows.length ? rows.map(marketOfferRow).join('') : `<div class="market-book-empty">No active ${side === 'wts' ? 'sellers' : 'buyers'} in these traders and towns.</div>`}</div></section>`;
+    const section = (side, rows) => `<section class="market-book-side ${side}"><div class="market-offer-head"><span>${side === 'wts' ? observerText('For sale') : observerText('Buying')}</span><span>${observerText('{0} offers · {1} units', marketNumber(rows.length), marketNumber(rows.reduce((total, row) => total + row.count, 0)))}</span></div>
+        <div class="market-offer-list">${rows.length ? rows.map(marketOfferRow).join('') : `<div class="market-book-empty">${observerText('No active {0} in these traders and towns.', side === 'wts' ? observerText('sellers') : observerText('buyers'))}</div>`}</div></section>`;
     marketEls.detail.innerHTML = `
         <header class="market-detail-header">
             ${itemIcon(item, 'market-detail-icon')}
-            <div><span class="section-kicker">Active order book</span><h2>${escapeMarketHtml(item.name)}</h2><p>#${Number(item.selfId)} · ${escapeMarketHtml(item.grade || item.category || 'Item')}</p></div>
-            <a href="/observer/database/items/${Number(item.selfId)}" title="Open item database" aria-label="Open ${escapeMarketHtml(item.name)} in database">↗</a>
+            <div><span class="section-kicker">${observerText('Active order book')}</span><h2>${escapeMarketHtml(item.name)}</h2><p>#${Number(item.selfId)} · ${escapeMarketHtml(item.grade || item.category || observerText('Item'))}</p></div>
+            <a href="/observer/database/items/${Number(item.selfId)}" title="${observerText('Open item database')}" aria-label="${observerText('Open {0} in database', escapeMarketHtml(item.name))}">↗</a>
         </header>
         <div class="market-detail-stats">
-            <div><span>Lowest ask</span><strong>${sales.length ? `${marketNumber(sales[0].price)} A` : '—'}</strong></div>
-            <div><span>Highest bid</span><strong>${buys.length ? `${marketNumber(buys[0].price)} A` : '—'}</strong></div>
-            <div><span>Spread</span><strong>${spread === null ? '—' : `${marketNumber(spread)} A`}</strong></div>
+            <div><span>${observerText('Lowest ask')}</span><strong>${sales.length ? `${marketNumber(sales[0].price)} A` : '—'}</strong></div>
+            <div><span>${observerText('Highest bid')}</span><strong>${buys.length ? `${marketNumber(buys[0].price)} A` : '—'}</strong></div>
+            <div><span>${observerText('Spread')}</span><strong>${spread === null ? '—' : `${marketNumber(spread)} A`}</strong></div>
         </div>
-        <p class="market-book-scope">${marketState.source === 'market' ? 'Player and bot offers' : marketEls.source.selectedOptions[0].textContent} · ${marketState.town === 'all' ? 'all towns' : escapeMarketHtml(marketState.town)}. Prices are per unit.</p>
+        <p class="market-book-scope">${observerText('{0} · {1}. Prices are per unit.', marketState.source === 'market' ? observerText('Player and bot offers') : marketEls.source.selectedOptions[0].textContent, marketState.town === 'all' ? observerText('all towns') : escapeMarketHtml(marketState.town))}</p>
         ${marketState.side === 'wtb' ? `${section('wtb', buys)}${section('wts', sales)}` : `${section('wts', sales)}${section('wtb', buys)}`}
-        <div class="market-demand-line"><span>Public buy offers · current filters</span><strong>${marketNumber(buys.reduce((sum, offer) => sum + offer.count, 0))} units</strong><small>${marketNumber(buys.filter(offer => offer.conditional).reduce((sum, offer) => sum + offer.count, 0))} conditional · ${marketNumber(buys.filter(offer => !offer.conditional && offer.custodyPolicy === 0).reduce((sum, offer) => sum + offer.count, 0))} reserved · already included above</small></div>`;
+        <div class="market-demand-line"><span>${observerText('Public buy offers · current filters')}</span><strong>${observerText('{0} units', marketNumber(buys.reduce((sum, offer) => sum + offer.count, 0)))}</strong><small>${observerText('{0} conditional · {1} reserved · already included above', marketNumber(buys.filter(offer => offer.conditional).reduce((sum, offer) => sum + offer.count, 0)), marketNumber(buys.filter(offer => !offer.conditional && offer.custodyPolicy === 0).reduce((sum, offer) => sum + offer.count, 0)))}</small></div>`;
     marketEls.detail.dataset.marketSelectedId = String(item.selfId);
     marketEls.detail.scrollTop = scrollTop;
     marketEls.detail.querySelectorAll('.market-book-side').forEach((entry) => {
@@ -447,8 +447,8 @@ function renderMarketTowns() {
     });
     const rows = [...byTown.values()].sort((left, right) => right.offers - left.offers || left.name.localeCompare(right.name));
     marketEls.towns.innerHTML = rows.length ? rows.map((town) => `<button type="button" class="market-town-ledger-row" data-market-town="${escapeMarketHtml(town.name)}">
-        <strong>${escapeMarketHtml(town.name)}</strong><span><b>${marketNumber(town.offers)}</b> offers</span><span><b>${marketNumber(town.shops.size)}</b> shops · ${marketNumber(town.ads.size)} ads</span><span>${compactMarketNumber(town.units)} units</span>
-    </button>`).join('') : '<div class="list-empty">No active offers for these filters.</div>';
+        <strong>${escapeMarketHtml(town.name)}</strong><span><b>${marketNumber(town.offers)}</b> ${observerText('offers')}</span><span><b>${marketNumber(town.shops.size)}</b> ${observerText('shops · {0} ads', marketNumber(town.ads.size))}</span><span>${observerText('{0} units', compactMarketNumber(town.units))}</span>
+    </button>`).join('') : `<div class="list-empty">${observerText('No active offers for these filters.')}</div>`;
 }
 
 function renderMarketTrades() {
@@ -457,27 +457,27 @@ function renderMarketTrades() {
         const wtb = trade.channel === 'wtb' || trade.channel === 'static_wtb';
         const counterparty = wtb ? trade.buyer?.name : trade.seller?.name;
         return `<div class="market-trade-ledger-row">
-            <b class="${wtb ? 'wtb' : 'wts'}">${wtb ? 'Bought' : 'Sold'}</b>
-            <span><strong>${escapeMarketHtml(trade.itemName || `Item ${trade.selfId}`)} ×${marketNumber(trade.quantity)}</strong><small>${escapeMarketHtml(trade.town || 'Unknown')} · ${escapeMarketHtml(counterparty || trade.sourceType || 'Market')}</small></span>
-            <span><strong>${marketNumber(trade.unitPrice)} A</strong><small>${new Date(Number(trade.at)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></span>
+            <b class="${wtb ? 'wtb' : 'wts'}">${wtb ? observerText('Bought') : observerText('Sold')}</b>
+            <span><strong>${escapeMarketHtml(trade.itemName || observerText('Item {0}', trade.selfId))} ×${marketNumber(trade.quantity)}</strong><small>${escapeMarketHtml(trade.town || observerText('Unknown'))} · ${escapeMarketHtml(counterparty || trade.sourceType || observerText('Market'))}</small></span>
+            <span><strong>${observerText('{0} A', marketNumber(trade.unitPrice))}</strong><small>${new Date(Number(trade.at)).toLocaleTimeString(globalThis.WorldObserverI18n?.locale || 'en', { hour: '2-digit', minute: '2-digit' })}</small></span>
         </div>`;
-    }).join('') : '<div class="list-empty">No trades recorded since server start.</div>';
+    }).join('') : `<div class="list-empty">${observerText('No trades recorded since server start.')}</div>`;
 }
 
 function renderMarketEconomy() {
     const economy = MarketModel.economy(marketState.data);
-    const labels = { gear: 'Equipment', shot: 'Shots', recipe: 'Recipes', material: 'Materials' };
+    const labels = { gear: observerText('Equipment'), shot: observerText('Shots'), recipe: observerText('Recipes'), material: observerText('Materials') };
     marketEls.counterRows.innerHTML = economy.counters.length ? economy.counters.map((row) => `<tr>
-        <td>${escapeMarketHtml(labels[row.kind] || row.kind)}</td><td>${escapeMarketHtml(row.grade === 'none' ? 'No grade' : row.grade.toUpperCase())}</td>
+        <td>${escapeMarketHtml(labels[row.kind] || row.kind)}</td><td>${escapeMarketHtml(row.grade === 'none' ? observerText('No grade') : row.grade.toUpperCase())}</td>
         <td>${row.priceIndex === null ? '—' : Number(row.priceIndex).toFixed(1)}</td>
         <td>${marketNumber(row.deals)}</td><td>${Number(row.buyersPerHour).toFixed(1)}</td>
-    </tr>`).join('') : '<tr><td colspan="5" class="list-empty">Price indices unavailable.</td></tr>';
+    </tr>`).join('') : `<tr><td colspan="5" class="list-empty">${observerText('Price indices unavailable.')}</td></tr>`;
     marketEls.adenaRows.innerHTML = economy.available ? economy.buckets.map((row) => `<tr>
-        <td>${escapeMarketHtml(new Date(row.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit' }))}${row.partial ? ' · partial' : ''}</td>
+        <td>${escapeMarketHtml(new Date(row.at).toLocaleString(globalThis.WorldObserverI18n?.locale || 'en', { month: 'short', day: 'numeric', hour: '2-digit' }))}${row.partial ? ' ' + observerText('· partial') : ''}</td>
         <td>${row.observed ? marketNumber(row.sources) : '—'}</td>
         <td>${row.observed ? marketNumber(row.sinks) : '—'}</td>
         <td>${row.observed ? `${row.net > 0 ? '+' : ''}${marketNumber(row.net)}` : '—'}</td>
-    </tr>`).join('') : '<tr><td colspan="4" class="list-empty">Hourly balance unavailable.</td></tr>';
+    </tr>`).join('') : `<tr><td colspan="4" class="list-empty">${observerText('Hourly balance unavailable.')}</td></tr>`;
 }
 
 function renderMarketPage() {
@@ -497,14 +497,14 @@ async function refreshMarket() {
         const response = await fetch('/observer/api/market', { cache: 'no-store',
             headers: marketState.etag ? { 'If-None-Match': marketState.etag } : {} });
         if (response.status === 304) { window.WorldObserverShell?.connection(true); return; }
-        if (!response.ok) throw new Error(`Market API ${response.status}`);
+        if (!response.ok) throw new Error(observerText('Market API {0}', response.status));
         marketState.data = await response.json();
         marketState.etag = response.headers.get('ETag');
         marketState.offers = MarketModel.activeOffers(marketState.data);
         renderMarketPage();
         window.WorldObserverShell?.connection(true);
     } catch (error) {
-        marketEls.freshness.textContent = 'Trading activity could not load. We will try again shortly.';
+        marketEls.freshness.textContent = observerText('Trading activity could not load. We will try again shortly.');
         window.WorldObserverShell?.connection(false);
     } finally {
         marketState.loading = false;
@@ -532,7 +532,7 @@ marketEls.viewTabs.addEventListener('click', (event) => {
     if (!button) return;
     marketState.view = button.dataset.marketView;
     marketEls.viewTabs.querySelectorAll('button').forEach((entry) => entry.classList.toggle('is-active', entry === button));
-    marketEls.sort.options[0].textContent = marketState.view === 'items' ? 'Most offers' : 'Largest lots';
+    marketEls.sort.options[0].textContent = marketState.view === 'items' ? observerText('Most offers') : observerText('Largest lots');
     marketFiltersChanged();
 });
 marketEls.more.addEventListener('click', () => { marketState.limit += 100; renderMarketTable(); });
@@ -573,9 +573,9 @@ marketEls.towns.addEventListener('click', (event) => {
 marketEls.liveToggle.addEventListener('click', () => {
     marketState.live = !marketState.live;
     marketEls.liveToggle.classList.toggle('is-live', marketState.live);
-    marketEls.liveLabel.textContent = marketState.live ? 'Live' : 'Paused';
+    marketEls.liveLabel.textContent = marketState.live ? observerText('Live') : observerText('Paused');
     marketEls.liveToggle.setAttribute('aria-label', marketEls.liveToggle.title);
-    marketEls.liveToggle.title = marketState.live ? 'Pause live refresh' : 'Resume live refresh';
+    marketEls.liveToggle.title = marketState.live ? observerText('Pause live refresh') : observerText('Resume live refresh');
     if (marketState.live) refreshMarket();
 });
 document.addEventListener('keydown', (event) => {

@@ -136,16 +136,42 @@ function apply(snapshot, event, at, context = {}) {
         const episodes = new Set(histories.filter(e => e.subjectClanId === fact.targetClanId).map(e => e.episode));
         if ((subjects.size >= 2 && episodes.size >= 2) || context.targetLeaderId === event.targetId) update('clan', fact.targetClanId, 0.35);
     }
-    next.relations = Object.entries(LIMITS).filter(([k]) => k !== 'recent').flatMap(([kind, limit]) => {
-        const rows = next.relations.filter(r => r.kind === kind);
-        const priority = r => r.discipline && r.discipline.stage !== 'clear' ? 1000 : 0;
-        return rows.sort((a, b) => priority(b) - priority(a) || Math.max(Math.abs(b.trust), b.hostility) - Math.max(Math.abs(a.trust), a.hostility) || b.at - a.at).slice(0, limit);
-    });
+    next.relations = limitRelations(next.relations);
     const recent = [...next.recent, { key, at: event.at }].sort((a, b) => b.at - a.at);
     next.replayFloor = Math.max(next.replayFloor, ...recent.slice(LIMITS.recent).map(r => r.at));
     next.recent = recent.slice(0, LIMITS.recent).filter(r => r.at > next.replayFloor);
     next.revision++;
     return next;
+}
+function limitRelations(relations) {
+    return Object.entries(LIMITS).filter(([k]) => k !== 'recent').flatMap(([kind, limit]) => {
+        const rows = relations.filter(r => r.kind === kind);
+        const priority = r => r.discipline && r.discipline.stage !== 'clear' ? 1000 : 0;
+        return rows.sort((a, b) => priority(b) - priority(a) || Math.max(Math.abs(b.trust), b.hostility) - Math.max(Math.abs(a.trust), a.hostility) || b.at - a.at).slice(0, limit);
+    });
+}
+
+function castleAssault(snapshot, { attacker, owner, castleId, startsAt, at }) {
+    const defending = snapshot.clanId === owner;
+    const targetId = defending ? attacker : owner;
+    const old = snapshot.relations.find(r => r.kind === 'clan' && r.targetId === targetId);
+    const clock = Math.max(at, old?.at || 0);
+    const row = relation(old, clock) || { kind: 'clan', targetId, trust: 0, hostility: 0, fear: 0, familiarity: 0 };
+    const harm = defending ? 24 : 12;
+    row.at = clock;
+    row.halfLife = Math.max(row.halfLife || 0, 7 * DAY);
+    row.trust = clamp(row.trust - harm / 2, -100);
+    row.hostility = clamp(row.hostility + harm);
+    row.familiarity = clamp(row.familiarity + 1);
+    row.reasons = [{ type: 'castle_assault', at, castleId, subjectClanId: targetId,
+        responsibility: defending ? 'aggression' : 'defense' }, ...(row.reasons || [])].slice(0, 3);
+    if (defending) {
+        const episode = `siege:${castleId}:${startsAt}:${attacker}:${owner}`;
+        row.evidence = [...(row.evidence || []), { episode, category: 'harm', subjectClanId: attacker,
+            at, severity: harm, weight: harm }].slice(-8);
+    }
+    row.stance = stance(row, clock);
+    return { ...snapshot, revision: snapshot.revision + 1, relations: limitRelations([...snapshot.relations.filter(r => r !== old), row]) };
 }
 function assess(snapshot, target, personal, at, impression = null, index = null) {
     const find = (kind, id) => index ? index.get(`${kind}:${id}`) : snapshot?.relations.find(r => r.kind === kind && r.targetId === id);
@@ -166,4 +192,4 @@ function assess(snapshot, target, personal, at, impression = null, index = null)
         hostility: clamp(p.hostility + aggregate('hostility') * weight), fear: clamp(p.fear + aggregate('fear') * weight) };
     return { ready: !!snapshot, revision: snapshot?.revision || 0, individual, collective, effective };
 }
-module.exports = { empty, evidence, apply, relation, stance, discipline, assess, LIMITS, HOUR, DAY };
+module.exports = { empty, evidence, apply, castleAssault, relation, stance, discipline, assess, LIMITS, HOUR, DAY };

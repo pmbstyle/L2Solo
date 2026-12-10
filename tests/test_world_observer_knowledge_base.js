@@ -41,7 +41,7 @@ try {
     assert.strictEqual(weaponDirectory.total, 858);
     assert.strictEqual(weaponDirectory.grades.find((grade) => grade.key === 'd').count, 121);
     assert.deepStrictEqual(meta.itemDirectory.find((entry) => entry.key === 'materials').grades, [
-        { key: 'no-grade', count: 606 }
+        { key: 'no-grade', count: 610 }
     ]);
 
     const itemSearch = service.listItems({ q: 'short sword', limit: 10 });
@@ -107,6 +107,10 @@ try {
     });
     const blackWolf = shortSword.sources.drops.find((npc) => npc.id === 317);
     assert.strictEqual(blackWolf.chancePercent, 1.0393); // Lisvus 317: 10393 / 1e6
+    assert.equal(service.itemDetail(5556).name, 'Star Ornament');
+    assert.equal(service.itemDetail(5556).event, 'christmas');
+    assert.equal(service.itemOverview(5563).name, 'Echo Crystal - 2nd Carol');
+    assert.equal(service.itemOverview(5563).event, 'christmas');
     const exported = service.catalogue();
     nativeSkillService.catalogue();
     assert.equal(sharedExport, ownedExport, 'services over one data directory share one loaded copy (the game dialogs and the observer)');
@@ -262,7 +266,7 @@ try {
     assert.match(app, /params\.set\('hpMultiplier', state\.hpMultipliers\.join\(','\)\)/);
     assert.match(app, /npcCombatTraitMarkup\(npc\)/,
         'NPC detail cards must show their HP multiplier and weakness badges');
-    assert.match(app, /Weak to \$\{text\(npcWeaknessLabel\(key\)\)\}/,
+    assert.match(app, /observerText\('Weak to \{0\}', text\(npcWeaknessLabel\(key\)\)\)/,
         'NPC detail weakness labels must reuse the searchable filter vocabulary');
     assert.match(app, /\], \{ whole: true \}\)\}/,
         'NPC detail stat grids must render whole values');

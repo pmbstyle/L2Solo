@@ -1,3 +1,4 @@
+const { speech: botText, intentText } = require('../AI/BotSpeechLanguage');
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const AfkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
 const Negotiation = invoke('GameServer/Bot/Economy/BotNegotiationService');
@@ -29,15 +30,20 @@ function activeShop(state) {
 }
 
 function priceInMessage(message) {
-    const compact = message.match(/\b(\d+(?:[.,]\d+)?)\s*([km])\b/i);
+    const compact = message.match(/(?<![\w.,+-])(\d+(?:[.,]\d+)?)\s*([km])\b/i);
     if (compact) {
         const multiplier = compact[2].toLowerCase() === 'm' ? 1000000 : 1000;
         const amount = Number(compact[1].replace(',', '.')) * multiplier;
         if (Number.isSafeInteger(amount) && amount > 0) return amount;
     }
-    const plain = message.match(/\b([\d][\d\s,]*)\s*(?:adena|\u0430\u0434\u0435\u043d[\u0430-\u044f]*)(?:\s|$)/i)
-        || message.match(/(?:offer|pay|\u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u044e|\u0434\u0430\u043c|for|\u0437\u0430)\s+([\d][\d\s,]*)\b/i);
-    const amount = plain ? Number(plain[1].replace(/[\s,]/g, '')) : 0;
+    const plain = message.match(/(?<![\w.,+-])(\d+(?:[.,\s]+\d+)*)\s*(?:adena|\u0430\u0434\u0435\u043d[\u0430-\u044f]*)(?![\p{L}\p{N}_])/iu)
+        || message.match(/(?:offer|pay|\u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u044e|\u0434\u0430\u043c|for|\u0437\u0430)\s+(\d+(?:[.,\s]+\d+)*)/i);
+    if (!plain) return 0;
+    // Prices are whole Adena. Read the whole token before validating it so a
+    // decimal or malformed grouping can never turn into a smaller offer.
+    const token = plain[1].replace(/\s/g, ' ');
+    if (!/^\d+$/.test(token) && !/^\d{1,3}([., ])\d{3}(?:\1\d{3})*$/.test(token)) return 0;
+    const amount = Number(token.replace(/[., ]/g, ''));
     return Number.isSafeInteger(amount) && amount > 0 ? amount : 0;
 }
 
@@ -81,7 +87,7 @@ function parse(state, text, playerSession = null) {
     const shop = activeShop(state);
     if (!shop) return null;
     const message = String(text || '').trim();
-    const lower = message.toLowerCase();
+    const lower = intentText(message).toLowerCase();
     const buying = Number(shop.store.storeType) === AfkTrade.BUY;
     const active = buying ? activeBuy(shop, playerSession) : Negotiation.activeSummary(shop.session);
     const ownActive = active && (!active.playerName
@@ -101,8 +107,8 @@ function parse(state, text, playerSession = null) {
     }
     const price = priceInMessage(lower);
     const tradeCue = buying
-        ? /\b(?:sell|offer)\b|\u043f\u0440\u043e\u0434\u0430\u043c|\u043f\u0440\u043e\u0434\u0430\u044e|\u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u044e/i.test(lower)
-        : /\b(?:offer|buy|pay)\b|\u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u044e|\u043a\u0443\u043f\u043b\u044e|\u0434\u0430\u043c\s|\u0442\u043e\u0440\u0433/i.test(lower);
+        ? /\b(?:sell|offer|vendo|vender|vends|vendre|ofrezco|ofereço|propose)\b|\u043f\u0440\u043e\u0434\u0430\u043c|\u043f\u0440\u043e\u0434\u0430\u044e|\u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u044e/i.test(lower)
+        : /\b(?:offer|buy|pay|compro|comprar|achete|achète|acheter|ofrezco|ofereço|propose)\b|\u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u044e|\u043a\u0443\u043f\u043b\u044e|\u0434\u0430\u043c\s|\u0442\u043e\u0440\u0433/i.test(lower);
     const namedLine = mentionedLine(shop.store.items, lower, false);
     // A preposition or an ordinary future shopping remark is not an offer.
     // Incomplete help needs an actual listed item and a trading verb.
@@ -157,37 +163,37 @@ async function handleBuy(playerSession, intent) {
     if (intent.action === 'decline') {
         buyNegotiations.delete(key);
         return { handled: true, ok: true, action: 'shop_decline',
-            reply: 'No deal. My buy shop keeps its current bid.' };
+            reply: botText("No deal. My buy shop keeps its current bid.") };
     }
     if (intent.action === 'accept' && !current) return {
         handled: true, ok: false, action: 'shop_accept', reason: 'shop_offer_changed',
-        reply: 'That offer has changed. Check my shop and send a new price.'
+        reply: botText("That offer has changed. Check my shop and send a new price.")
     };
     if (intent.action === 'accept') {
         const line = shop.items.find((item) => Number(item.afkTradeLineId) === current.lineId);
         if (!line || Number(line.count) < current.quantity) {
             buyNegotiations.delete(key);
             return { handled: true, ok: false, action: 'shop_accept', reason: 'shop_offer_changed',
-                reply: 'That offer has changed. Check my shop and send a new price.' };
+                reply: botText("That offer has changed. Check my shop and send a new price.") };
         }
         try {
             const updated = await AfkTrade.repriceBot(shop.ownerId, current.lineId,
                 current.unitPrice, current.revision, current.quantity);
             buyNegotiations.delete(key);
             return { handled: true, ok: true, action: 'shop_accept',
-                reply: `Deal. My buy shop now offers ${current.unitPrice} Adena each for ${current.quantity}x ${line.name}.`,
+                reply: botText("Deal. My buy shop now offers {0} Adena each for {1}x {2}.", current.unitPrice, current.quantity, line.name),
                 store: updated };
         } catch (error) {
             buyNegotiations.delete(key);
             return { handled: true, ok: false, action: 'shop_accept', reason: error.message,
-                reply: 'I cannot fund that price now. Check my shop and try again.' };
+                reply: botText("I cannot fund that price now. Check my shop and try again.") };
         }
     }
     const line = shop.items.find((item) => Number(item.selfId) === intent.itemId);
     if (!line || intent.quantity < 1 || intent.quantity > Number(line.count)
         || intent.totalPrice % intent.quantity !== 0) return {
         handled: true, ok: false, action: 'shop_quote', reason: 'invalid_shop_offer',
-        reply: 'Tell me: sell Item Name x1 for 500 Adena. Use a whole price per item.'
+        reply: botText("Tell me: sell Item Name x1 for 500 Adena. Use a whole price per item.")
     };
     const proposed = intent.totalPrice / intent.quantity;
     const limit = buyPriceLimit(line);
@@ -198,7 +204,7 @@ async function handleBuy(playerSession, intent) {
     buyNegotiations.set(key, offer);
     return { handled: true, ok: true,
         action: intent.action === 'counter' ? 'shop_counter' : 'shop_quote',
-        reply: `I can pay ${unitPrice * intent.quantity} Adena for ${intent.quantity}x ${line.name}. Reply accept, or send another offer.`,
+        reply: botText("I can pay {0} Adena for {1}x {2}. Reply accept, or send another offer.", unitPrice * intent.quantity, intent.quantity, line.name),
         negotiation: offer };
 }
 
@@ -207,17 +213,17 @@ async function handle(playerSession, state, intent) {
     const bot = intent.session;
     if (intent.action === 'status') {
         const lines = intent.store.items.filter((line) => Number(line.count) > 0)
-            .map((line) => `${line.count}x ${line.name} at ${line.price} Adena each`);
+            .map((line) => botText("{0}x {1} at {2} Adena each", line.count, line.name, line.price));
         return { handled: true, ok: true, action: 'shop_status',
             reply: lines.length
-                ? `My shop currently lists ${lines.join('; ')}. Send me a price offer to change a listing.`
-                : 'My shop has no available stock right now.' };
+                ? botText("My shop currently lists {0}. Send me a price offer to change a listing.", lines.join('; '))
+                : botText("My shop has no available stock right now.") };
     }
     if (intent.action === 'help') return {
         handled: true, ok: false, reason: 'shop_offer_format', action: 'shop_quote',
         reply: Number(intent.store.storeType) === AfkTrade.BUY
-            ? 'Tell me: sell Item Name x1 for 500 Adena. I can negotiate only listed items.'
-            : 'Tell me: offer 500 Adena for Item Name x1. I can negotiate only listed stock.'
+            ? botText("Tell me: sell Item Name x1 for 500 Adena. I can negotiate only listed items.")
+            : botText("Tell me: offer 500 Adena for Item Name x1. I can negotiate only listed stock.")
     };
     if (Number(intent.store.storeType) === AfkTrade.BUY) return handleBuy(playerSession, intent);
     if (['quote', 'counter'].includes(intent.action)) {
@@ -228,7 +234,7 @@ async function handle(playerSession, state, intent) {
         if (line && (!Number.isSafeInteger(unitPrice)
             || !lots.viableSellLine({ ...line, count: quantity, price: unitPrice }))) {
             return { handled: true, ok: false, reason: 'invalid_shop_offer', action: 'shop_quote',
-                reply: 'Offer a positive whole quantity and a whole Adena price per item.' };
+                reply: botText("Offer a positive whole quantity and a whole Adena price per item.") };
         }
     }
     let result;
@@ -248,14 +254,14 @@ async function handle(playerSession, state, intent) {
     if (!result?.ok) return { handled: true, ok: false,
         reason: result?.reason || 'shop_negotiation_failed', action: `shop_${intent.action}`,
         reply: result?.reason === 'price_out_of_bounds'
-            ? 'That price is outside the range I can accept.'
-            : 'That offer is no longer available. Check my shop and try again.' };
+            ? botText("That price is outside the range I can accept.")
+            : botText("That offer is no longer available. Check my shop and try again.") };
     const quote = result.negotiation;
     const reply = intent.action === 'accept'
-        ? `Deal. My shop now lists ${quote.quantity}x ${quote.itemName} for ${quote.currentUnitPrice} Adena each.`
+        ? botText("Deal. My shop now lists {0}x {1} for {2} Adena each.", quote.quantity, quote.itemName, quote.currentUnitPrice)
         : intent.action === 'decline'
-            ? 'No deal. My shop keeps its current price.'
-            : `I can do ${quote.currentTotalPrice} Adena for ${quote.quantity}x ${quote.itemName}. Reply accept, or send another offer.`;
+            ? botText("No deal. My shop keeps its current price.")
+            : botText("I can do {0} Adena for {1}x {2}. Reply accept, or send another offer.", quote.currentTotalPrice, quote.quantity, quote.itemName);
     return { handled: true, ok: true, reason: result.reason || `shop_${intent.action}`,
         action: `shop_${intent.action}`, reply, negotiation: quote };
 }

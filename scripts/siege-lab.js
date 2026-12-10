@@ -9,7 +9,9 @@ const { randomBytes } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const root = path.resolve(__dirname, '..');
 const directory = path.join(root, 'tmp', 'siege-lab');
-const live = path.join(directory, 'current.json');
+const portOffset = Number(process.env?.L2NODE_SIEGE_LAB_PORT_OFFSET || 0);
+if (!Number.isInteger(portOffset) || portOffset < 0 || portOffset > 65535 - 18088) throw Error('Invalid siege lab port offset');
+const live = path.join(directory, portOffset ? `current-${portOffset}.json` : 'current.json');
 const defaultPorts = { auth: 2106, game: 17777, observer: 18088 };
 const observerAccount = 'siegewatch';
 const operation = process.argv[2];
@@ -62,7 +64,7 @@ function labRunning(state) {
     return snapshot?.instance === state.instance && age >= 0 && age <= 15000;
 }
 
-async function seed(run, castle, rival, observerPassword, { weakerRival = false, weakRival = false, playerLed = false, procurement = false } = {}) {
+async function seed(run, castle, rival, observerPassword, { weakerRival = false, weakRival = false, playerLed = false, playerDefense = false, procurement = false, secondAttacker = false, defenderParties, door } = {}) {
     process.env.L2NODE_CONFIG_FILE = path.join(run, 'world.ini');
     delete process.env.L2NODE_SHARED_CONFIG_FILE;
     require('../src/Global');
@@ -84,11 +86,15 @@ async function seed(run, castle, rival, observerPassword, { weakerRival = false,
     geo.init();
     const profile = profileFor(castle.id);
     if (!profile) throw Error(`No autonomous siege route for ${castle.name}`);
+    const approach = door === undefined ? (castle.name === 'Gludio' ? profile.approaches[0] : null)
+        : profile.approaches.find(route => route.door === door);
+    if (door !== undefined && !approach) throw Error(`Unknown outer approach ${door} for ${castle.name}`);
     db.init();
-    async function seedClan(suffix, prefix, { weaponEnchant, commander = false, weak = false }) {
+    async function seedClan(suffix, prefix, { weaponEnchant, commander = false, weak = false, partyCount = squads.length }) {
         const level = weak ? 62 : 74;
         const armorEnchant = weak ? 0 : 3;
-        const lineup = squads.flatMap(squad => squad.lineup);
+        const selectedSquads = squads.slice(0, partyCount);
+        const lineup = selectedSquads.flatMap(squad => squad.lineup);
         const bow = weak ? 285 : 289;
         const staff = weak ? 192 : 212;
         const sword = weak ? 72 : 2500;
@@ -98,20 +104,30 @@ async function seed(run, castle, rival, observerPassword, { weakerRival = false,
         const jewelry = weak ? [[853, 1], [853, 2], [916, 3], [884, 4], [884, 5]]
             : [[862, 1], [862, 2], [924, 3], [893, 4], [893, 5]];
         const members = [];
+        const gludioDefense = commander && playerDefense && castle.name === 'Gludio';
+        let spawn = { ...profile.camp, locX: profile.camp.locX - 2.5 * 45 };
+        if (gludioDefense) {
+            // Start the commander on the open courtyard floor. The center of the
+            // courtyard bounds puts the first rank inside the client's masonry.
+            spawn = { locX: -18887, locY: 112079, locZ: -2752 };
+        } else if (commander && playerDefense) {
+            const { bounds, point } = profile.steps.find(step => step.phase === 'courtyard').zone;
+            spawn = { locX: (bounds[0] + bounds[3]) / 2 - 2.5 * 45, locY: (bounds[1] + bounds[4]) / 2, locZ: point.locZ };
+        }
         for (const [index, [baseName, classId]] of lineup.entries()) {
             const human = commander && index === 0;
             const name = human ? 'SiegeCommander' : `${prefix}${baseName}`;
             const accountName = human ? observerAccount : `bot_siege${suffix}${index + 1}`;
-            const startX = profile.camp.locX + (index % 6 - 2.5) * 45;
-            const startY = profile.camp.locY + Math.floor(index / 6) * 50;
+            const startX = spawn.locX + (index % 6) * 45;
+            const startY = spawn.locY + Math.floor(index / 6) * (gludioDefense ? -50 : 50);
             let loc;
             for (const dx of [0, 16, -16, 32, -32, 48, -48]) {
                 const locX = Math.round(startX + dx);
-                const point = { locX, locY: startY, locZ: geo.getHeight(locX, startY, profile.camp.locZ) };
+                const point = { locX, locY: startY, locZ: geo.getHeight(locX, startY, spawn.locZ) };
                 loc = placement.resolve({ loc: point }, { preferAnchor: true, placementRadius: 0 })?.loc;
                 if (loc) break;
             }
-            if (!loc) throw Error(`No safe spawn near ${castle.name} camp for ${name}`);
+            if (!loc) throw Error(`No safe spawn at ${castle.name} for ${name}`);
             if (!human) await db.createAccount(accountName, randomBytes(12).toString('hex'));
             const { insertId: characterId } = await db.createCharacter(accountName, { name, classId,
                 race: data.classTemplates.find(row => row.classId === classId).template.race,
@@ -130,6 +146,7 @@ async function seed(run, castle, rival, observerPassword, { weakerRival = false,
             const armor = weak ? (robe ? [439, 471, 517, 2454, 2430]
                 : classId === 9 ? [398, 418, 517, 2455, 2431] : [60, 517, 2453, 64])
                 : [chest, 512, gloves, 563];
+            if (roles.isTank(classId)) armor.push(weak ? 107 : 641); // Composite Shield / Dark Crystal Shield
             for (const [id, slot] of [[weapon, null], ...armor.map(id => [id, null]), ...jewelry]) {
                 const item = templates.get(id);
                 if (!item) throw Error(`Missing fixture item ${id}`);
@@ -149,12 +166,12 @@ async function seed(run, castle, rival, observerPassword, { weakerRival = false,
         if (!commander) await db.execute(["INSERT INTO clan_simulation_clans(clanId,mode,createdAt,updatedAt) VALUES (?,'autonomous',?,?)",
             [clanId, Date.now(), Date.now()]]);
         const engineers = members.filter(member => siegeSkill(member)).map(member => member.characterId);
-        const groups = squads.map((_, i) => members.slice(i * 9, (i + 1) * 9));
+        const groups = selectedSquads.map((_, i) => members.slice(i * 9, (i + 1) * 9));
         const parties = groups.map(group => group.map(member => member.characterId));
         if (groups.some(group => group.length !== 9 || !group.some(roles.isHealer) || !group.some(roles.canBuff)
             || (group.some(roles.isRanged) && !group.some(member => combat.skillsFor(member).some(skill => skill.selfId === 1013))))
-            || new Set(parties.flat()).size !== 36 || engineers.length !== 2 || !engineers.every(id => parties[0].includes(id))) {
-            throw Error('Fixture needs four supported parties of nine and two engineers in the siege party');
+            || new Set(parties.flat()).size !== partyCount * 9 || engineers.length !== 2 || !engineers.every(id => parties[0].includes(id))) {
+            throw Error('Fixture needs supported parties of nine and two engineers in the siege party');
         }
         for (const member of members) {
             await db.updateCharacterClan(member.characterId, clanId, member.characterId === leaderId ? CP_ALL : 0, 0, 0);
@@ -175,16 +192,17 @@ async function seed(run, castle, rival, observerPassword, { weakerRival = false,
             await db.savePartyPreset(leaderId, { version: 1, main: groups[0].slice(1).map(reference),
                 additional: groups.slice(1).map(members => ({ leaderId: members[0].characterId, members: members.map(reference) })) });
         }
-        const plan = { partyRoles: squads.map(squad => squad.role) };
-        if (castle.name === 'Gludio') Object.assign(plan, { door: profile.approaches[0].door, useGolem: true });
+        const plan = { partyRoles: selectedSquads.map(squad => squad.role) };
+        if (approach) Object.assign(plan, { door: approach.door, useGolem: Boolean(approach.golem || castle.name === 'Gludio') });
         return { clanId, playerLed: commander, level, weaponEnchant, armorEnchant,
             members: members.map(({ characterId, name, classId }) => ({ characterId, name, classId })),
-            parties, engineers, reserve: parties.at(-1), plan };
+            parties, engineers, reserve: parties.length > 1 ? parties.at(-1) : [], plan };
     }
     try {
         await db.createAccount(observerAccount, observerPassword);
         const vanguard = await seedClan('', '', { weaponEnchant: 5, commander: playerLed });
-        const rivals = rival ? [await seedClan('Rivals', 'R', { weaponEnchant: weakRival ? 0 : weakerRival ? 3 : 5, weak: weakRival })] : [];
+        const rivals = rival ? [await seedClan('Rivals', 'R', { weaponEnchant: weakRival ? 0 : weakerRival ? 3 : 5, weak: weakRival, partyCount: defenderParties })] : [];
+        if (secondAttacker) rivals.push(await seedClan('Raiders', 'S', { weaponEnchant: 5 }));
         if (procurement) {
             const loc = { locX: 81000, locY: 148000, locZ: -3466 };
             const { insertId: merchant } = await db.createCharacter(observerAccount, { name: 'SiegeSupplier', classId: 0, race: 0,
@@ -212,13 +230,30 @@ async function start() {
     const args = process.argv.slice(3);
     const weakerRival = args.includes('--weaker-rival');
     const weakRival = args.includes('--weak-rival');
-    const playerLed = args.includes('--player-led');
+    const delayedRetake = args.includes('--delayed-retake');
+    const playerDefense = args.includes('--player-defense');
+    if (playerDefense && delayedRetake) throw Error('Choose player defense or delayed retake');
+    const playerLed = playerDefense || delayedRetake || args.includes('--player-led');
     const procurement = args.includes('--procurement');
+    const sortie = args.includes('--sortie');
+    const defense = playerDefense || delayedRetake || sortie || args.includes('--defense');
+    const breached = sortie || args.includes('--breached');
+    if (breached && !defense) throw Error('--breached requires --defense');
+    const durationArg = args.find(arg => arg.startsWith('--duration='));
+    const partiesArg = args.find(arg => arg.startsWith('--defender-parties='));
+    const defenderParties = partiesArg && Number(partiesArg.slice('--defender-parties='.length));
+    if (partiesArg && (!defense || !Number.isInteger(defenderParties) || defenderParties < 1 || defenderParties > squads.length))
+        throw Error('--defender-parties requires --defense and 1 to 4 parties');
+    const doorArg = args.find(arg => arg.startsWith('--door='));
+    const duration = durationArg && Number(durationArg.slice('--duration='.length));
+    if (durationArg && (!Number.isSafeInteger(duration) || duration < 1)) throw Error('Use a positive siege duration in minutes');
     if (procurement && playerLed) throw Error('Procurement requires an autonomous commander');
-    const ports = procurement ? { ...defaultPorts, auth: 12106 } : defaultPorts;
-    const selection = (args.find(arg => !['--rival', '--weaker-rival', '--weak-rival', '--player-led', '--procurement'].includes(arg)) || 'gludio').toLowerCase();
+    const ports = { ...defaultPorts, auth: procurement || defense ? 12106 : defaultPorts.auth };
+    for (const service of Object.keys(ports)) ports[service] += portOffset;
+    const selection = (args.find(arg => arg !== durationArg && arg !== doorArg && arg !== partiesArg && !['--rival', '--weaker-rival', '--weak-rival', '--player-led', '--player-defense', '--procurement', '--defense', '--breached', '--sortie', '--delayed-retake'].includes(arg)) || 'gludio').toLowerCase();
     const castle = CASTLES.find(entry => entry.name.toLowerCase() === selection);
     if (!castle) throw Error(`Unknown castle ${selection}`);
+    if (sortie && (castle.id !== 1 || playerLed)) throw Error('The sortie fixture uses autonomous clans at Gludio');
     await Promise.all(Object.values(ports).map(available));
     const run = fs.mkdtempSync(path.join(directory, 'run-'));
     const ini = path.join(run, 'world.ini');
@@ -255,6 +290,7 @@ enabled = true
 botSieges = true
 firstStartAt = ${new Date(Date.now() + 7 * 86400000).toISOString()}
 registrationLeadMinutes = 0
+${duration ? `durationMinutes = ${duration}` : ''}
 ${procurement ? `botAssemblyLeadMinutes = 4
 [Perf]
 live = true
@@ -264,10 +300,14 @@ heapThreads = none
 cpuChunkSeconds = 30
 keepProfileMs = 0` : ''}
 `);
-    // C4's login packet reserves 16 bytes for the password.
-    const observerPassword = randomBytes(8).toString('hex');
-    const roster = await seed(run, castle, weakRival || weakerRival || args.includes('--rival'), observerPassword,
-        { weakerRival, weakRival, playerLed, procurement });
+    const observerPassword = '1234';
+    const roster = await seed(run, castle, defense || weakRival || weakerRival || args.includes('--rival'), observerPassword,
+        { weakerRival, weakRival, playerLed, playerDefense, procurement, defenderParties: defenderParties ?? (playerDefense ? 1 : undefined), secondAttacker: defense && args.includes('--rival'),
+            door: doorArg && Number(doorArg.slice('--door='.length)) });
+    if (defense) roster.defendingClanId = playerDefense ? roster.clanId : roster.rivals[0].clanId;
+    if (delayedRetake) roster.retakeDelayMs = 120000;
+    if (breached) roster.startBreached = true;
+    if (sortie) roster.sortie = true;
     fs.writeFileSync(path.join(run, 'login.txt'), `${observerAccount}\n${observerPassword}\n`, { mode: 0o600, flag: 'wx' });
     fs.writeFileSync(path.join(run, 'roster.json'), JSON.stringify(roster, null, 2));
     return launch(run, castle, ports);
@@ -285,7 +325,7 @@ async function launch(run, castle, ports) {
     try {
         await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
         const ready = path.join(run, 'ready.pid');
-        const deadline = Date.now() + 45000;
+        const deadline = Date.now() + 90000;
         const readyForChild = () => readSnapshot(run)?.instance === instance
             && fs.existsSync(ready) && Number(fs.readFileSync(ready, 'utf8')) === child.pid;
         while (!readyForChild() && child.exitCode === null && child.signalCode === null && Date.now() < deadline) {
@@ -306,7 +346,7 @@ async function launch(run, castle, ports) {
 }
 
 async function main() {
-    const usage = 'Usage: node scripts/siege-lab.js start [castle] [--player-led|--procurement] [--rival|--weaker-rival|--weak-rival]|resume|status|arm [minutes]|stop';
+    const usage = 'Usage: node scripts/siege-lab.js start [castle] [--player-led|--player-defense|--procurement|--delayed-retake] [--defense [--defender-parties=1..4] [--breached]|--sortie] [--door=id] [--duration=minutes] [--rival|--weaker-rival|--weak-rival]|resume|status|arm [minutes]|stop';
     if (!['start', 'resume', 'status', 'arm', 'stop'].includes(operation)) throw Error(usage);
     process.chdir(root);
     fs.mkdirSync(directory, { recursive: true });

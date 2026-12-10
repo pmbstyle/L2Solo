@@ -7,6 +7,7 @@ const Database = invoke('Database');
 const Response = invoke('GameServer/Network/Response');
 const ConsoleText = invoke('GameServer/ConsoleText');
 const World = invoke('GameServer/World/World');
+const { SANTA_ID } = require('../Events/Christmas');
 
 function nearby(session) {
     const actor = session.actor, talk = session.activeNpcTalk;
@@ -25,7 +26,7 @@ function open(session, listId = session.activeNpcTalk?.selfId) {
     const rows = Catalog.fetchForNpc(listId), talk = session.activeNpcTalk;
     session.activeMultiSell = null;
     if (!rows.length || Number(listId) !== talk?.selfId || !session.actor) throw Error('invalid_multisell_list');
-    if (Catalog.isDualSwordSmith(listId)) nearby(session);
+    if (Catalog.isDualSwordSmith(listId) || Number(listId) === SANTA_ID) nearby(session);
     session.activeMerchantTrade = null;
     session.activeAdminShop = null;
     session.activeNpcShop = null;
@@ -48,7 +49,7 @@ async function exchange(session, listId, entryId, amount) {
     const product = ItemTemplateIndex.find(Data.items, recipe.result.selfId);
     const dualSwordSmith = Catalog.isDualSwordSmith(listId);
     const productLoad = product.template.mass * amount * recipe.result.amount;
-    const validate = (rows = [], consumed = null) => {
+    const validate = (rows = [], consumed = null, productSlots = 0) => {
         if (session.characterLeaving || session.actor !== actor || session.activeMultiSell !== context
             || nearby(session).fetchId() !== context.npcObjectId)
             throw Error('multisell_interrupted');
@@ -60,7 +61,7 @@ async function exchange(session, listId, entryId, amount) {
         }
         if (consumed) {
             const freedSlots = consumed.filter(row => row.remaining === 0).length;
-            if (actor.backpack.fetchItems().length - freedSlots + amount * recipe.result.amount > InventoryLimits.forActor(actor))
+            if (actor.backpack.fetchItems().length - freedSlots + productSlots > InventoryLimits.forActor(actor))
                 throw Error('multisell_inventory_full');
         }
         // Forging replaces two swords, so its capacity check uses the resulting load.
@@ -79,12 +80,15 @@ async function exchange(session, listId, entryId, amount) {
             if (row.remaining) actor.backpack.updateAmount(row.id, row.remaining);
             else actor.backpack.items = actor.backpack.items.filter(item => item.fetchId() !== row.id);
         }
-        for (const row of result.products) actor.backpack.insertItem(row.id, row.selfId, row);
+        for (const row of result.products) {
+            if (row.existing) actor.backpack.updateAmount(row.id, row.amount);
+            else actor.backpack.insertItem(row.id, row.selfId, row);
+        }
         if (session.actor === actor) {
             actor.statusUpdateVitals?.(actor);
             session.dataSendToMe(Response.userInfo(actor));
             session.dataSendToMe(Response.itemsList(actor.backpack.fetchItems()));
-            ConsoleText.transmitPickup(session, recipe.result.selfId, result.products.length);
+            ConsoleText.transmitPickup(session, recipe.result.selfId, amount * recipe.result.amount);
         }
         return result;
     } finally { session.multiSellPending = false; }

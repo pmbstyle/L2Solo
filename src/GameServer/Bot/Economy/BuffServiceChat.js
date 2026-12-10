@@ -1,3 +1,4 @@
+const { speech: botText } = require('../AI/BotSpeechLanguage');
 const Policy = invoke('GameServer/Bot/Economy/BuffServicePolicy');
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const Town = invoke('GameServer/Bot/AI/TownPathfinder');
@@ -53,7 +54,7 @@ function maybeAnnounce(session, timestamp = Date.now()) {
     const skills = invoke('GameServer/Bot/AI/BotSupportPlanner').supportSkills(actor).filter(Policy.eligibleSkill);
     const price = Policy.priceFor({ provider: actor, recipient: { fetchClanId: () => 0 }, skills, town: true });
     const className = Roles.className(actor) || 'buffer';
-    const text = `Lv${actor.fetchLevel()} ${className} buffs in ${town.name}: around ${price} Adena. Target me and type .buff; I open the trade.`;
+    const text = botText("Lv{0} {1} buffs in {2}: around {3} Adena. Target me and type .buff; I open the trade.", actor.fetchLevel(), className, town.name, price);
     if (!TradeChat.deliver(session, text, timestamp)) return false;
     lastAt.set(id, timestamp);
     return true;

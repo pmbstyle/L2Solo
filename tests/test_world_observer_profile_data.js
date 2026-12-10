@@ -74,6 +74,13 @@ assert.match(UI.renderEconomy(economy), /Amounts are priorities only/);
     assert.ok(!html.includes('<img onerror=x>')); assert.match(html, /&lt;img/);
     assert.match(UI.renderCollection('warehouse', warehouse), /Next|Previous/);
     assert.match(UI.renderCollection('warehouse', warehouse), /<img src="\/observer\/item-icons\/shield_avadon_shield_i00\.png"/);
+    const holidayItem = { selfId: 5556, name: 'Star Ornament', event: 'christmas', amount: 2 };
+    for (const section of ['inventory', 'warehouse', 'board']) {
+        const holidayHtml = UI.renderCollection(section, { ...inventory, rows: [holidayItem] });
+        assert.match(holidayHtml, /\/observer\/database\/items\/5556[^>]*>Star Ornament<\/a>/);
+        assert.match(holidayHtml, /class="observer-item-event">Christmas event<\/span>/);
+    }
+    assert.doesNotMatch(UI.renderCollection('inventory', inventory), /Christmas event/);
 
     const fs = require('node:fs'), vm = require('node:vm');
     const app = fs.readFileSync(require.resolve('../src/WorldObserver/public/app.js'), 'utf8');

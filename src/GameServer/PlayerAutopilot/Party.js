@@ -52,7 +52,7 @@ function readyToJoin(run, actor) {
     return !run.reason && session.actor === actor && !session.characterLeaving && !actor.isDead()
         && !session.hotBackgroundPartyId && session.plan === 'hunting' && !session.currentTargetId
         && !session.pvpDefense && !session.spotRelocation && !session.pendingActorTeleport && !session.activeTrade
-        && !run.trip && !run.marketVisit && !run.marketTrade && !run.bufferVisit && !run.buffPurchase
+        && !run.trip && !run.unloadRetry && !run.marketVisit && !run.marketTrade && !run.bufferVisit && !run.buffPurchase
         && !actor.state.fetchHits() && !actor.state.fetchCasts();
 }
 

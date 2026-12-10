@@ -1,3 +1,4 @@
+const { speech: botText } = require('../BotSpeechLanguage');
 const FailureLog = require('../../../../FailureLog');
 const refreshPartyMemberships = require('../../../World/PartyMembershipPublication');
 const SpeckMath      = invoke('GameServer/SpeckMath');
@@ -272,32 +273,32 @@ function beginCompanionTownErrand(session, bot, playerSession, errand) {
     bot.automation.abortAll(bot);
 
     const detail = errand.kind === 'dual_component_withdrawal'
-        ? 'collect my swords from the warehouse'
+        ? botText("collect my swords from the warehouse")
         : errand.kind === 'dual_sword_combine'
-            ? `combine my swords at ${errand.target.name}`
+            ? botText("combine my swords at {0}", errand.target.name)
             : ['market_purchase', 'npc_equipment_purchase'].includes(errand.kind)
-        ? `${errand.itemName} from ${errand.target.name}`
+        ? botText("{0} from {1}", errand.itemName, errand.target.name)
         : errand.kind === 'sell_resources'
-            ? `sell these resources to ${errand.target.name}`
+            ? botText("sell these resources to {0}", errand.target.name)
             : errand.kind === 'sell_junk'
-                ? `sell my loot at ${errand.target.name}`
+                ? botText("sell my loot at {0}", errand.target.name)
                 : errand.kind === 'unload_inventory'
-                    ? `store excess weight with ${errand.target.name}`
+                    ? botText("store excess weight with {0}", errand.target.name)
                     : errand.kind === 'sell_unused_arrows'
-                        ? `sell unused arrows to ${errand.target.name}`
+                        ? botText("sell unused arrows to {0}", errand.target.name)
                         : errand.kind === 'sell_skill_books'
-                            ? `sell spare spellbooks to ${errand.target.name}`
-                            : 'restock my shots';
+                            ? botText("sell spare spellbooks to {0}", errand.target.name)
+                            : botText("restock my shots");
     BotPartyChat.announce(session, {
         priority: 'informational',
         key: `town-errand:${bot.fetchId()}:${errand.kind}`,
         templates: [
-            `Quick ${detail}; then I'm back to camp.`,
-            `Taking a moment to ${detail}, then returning.`,
-            `I'll ${detail} while we're here.`,
-            `One town stop: ${detail}.`,
-            `Let me ${detail}; I won't be long.`,
-            `Handling a quick errand — ${detail}.`
+            botText("Quick {0}; then I'm back to camp.", detail),
+            botText("Taking a moment to {0}, then returning.", detail),
+            botText("I'll {0} while we're here.", detail),
+            botText("One town stop: {0}.", detail),
+            botText("Let me {0}; I won't be long.", detail),
+            botText("Handling a quick errand — {0}.", detail)
         ]
     });
     return true;
@@ -836,7 +837,7 @@ function deliverPurchasedResources(session, bot, playerSession) {
             BotPartyChat.announce(session, {
                 priority: 'informational',
                 key: `resource-delivery-wait:${bot.fetchId()}:${delivery.purchasedAt}`,
-                templates: ['I have the supplies. I will open trade as soon as the party is safe.']
+                templates: [botText("I have the supplies. I will open trade as soon as the party is safe.")]
             });
         }
         recordRoleDecision(session, bot, 'deliver_resources', 'wait_for_safe_trade', { targetId: delivery.playerId });
@@ -855,7 +856,7 @@ function deliverPurchasedResources(session, bot, playerSession) {
         BotPartyChat.announce(session, {
             priority: 'informational',
             key: `resource-delivery-failed:${bot.fetchId()}:${delivery.purchasedAt}`,
-            templates: [`I brought ${delivery.itemName}, but could not open trade (${trade.reason}).`]
+            templates: [botText("I brought {0}, but could not open trade ({1}).", delivery.itemName, trade.reason)]
         });
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) WorkflowTelemetry.recordSupply(delivery.workflowId, 'trade', {
             botId: bot.fetchId(),
@@ -869,7 +870,7 @@ function deliverPurchasedResources(session, bot, playerSession) {
     BotPartyChat.announce(session, {
         priority: 'informational',
         key: `resource-delivery:${bot.fetchId()}:${delivery.purchasedAt}`,
-        templates: [`I brought ${delivery.amount} ${delivery.itemName}. Please confirm the trade.`]
+        templates: [botText("I brought {0} {1}. Please confirm the trade.", delivery.amount, delivery.itemName)]
     });
     if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) WorkflowTelemetry.recordSupply(delivery.workflowId, 'trade', {
         botId: bot.fetchId(),
@@ -927,7 +928,7 @@ const FollowingState = {
         if (!playerSession || !playerSession.actor || !playerSession.actor.fetchIsOnline()) {
             session.plan = 'hunting';
             session.roleDecision = null;
-            BotAI.say(session, "My companion has disconnected. Heading back to hunt.");
+            BotAI.say(session, botText("My companion has disconnected. Heading back to hunt."));
             return true;
         }
         Object.assign(ctx, { playerSession });
@@ -1223,7 +1224,7 @@ const FollowingState = {
                 BotPartyChat.announce(session, {
                     priority: 'informational',
                     key: `catch-up:${bot.fetchId()}`,
-                    templates: ['Caught up.']
+                    templates: [botText("Caught up.")]
                 });
             }
             return true;
@@ -1356,7 +1357,7 @@ const FollowingState = {
             BotPartyChat.announce(session, {
                 priority: 'coordination',
                 key: `recover-sit:${bot.fetchId()}`,
-                templates: ['HP/MP is low. Sitting to recover.', 'Need a short sit for HP/MP.']
+                templates: [botText("HP/MP is low. Sitting to recover."), botText("Need a short sit for HP/MP.")]
             });
             return true;
         }
@@ -1401,11 +1402,11 @@ const FollowingState = {
                     priority: 'coordination',
                     key: `newbie-rebuff:${bot.fetchId()}`,
                     templates: [
-                        'Newbie buffs are fading. Refreshing, then returning.',
-                        'Quick Newbie Guide rebuff; I will be right back.',
-                        'My blessing needs a refresh. Rejoining right after.',
-                        'Stopping by the guide for fresh buffs, then returning.',
-                        'Buff check failed; getting a new blessing before I come back.'
+                        botText("Newbie buffs are fading. Refreshing, then returning."),
+                        botText("Quick Newbie Guide rebuff; I will be right back."),
+                        botText("My blessing needs a refresh. Rejoining right after."),
+                        botText("Stopping by the guide for fresh buffs, then returning."),
+                        botText("Buff check failed; getting a new blessing before I come back.")
                     ]
                 });
                 return true;
@@ -1439,11 +1440,11 @@ const FollowingState = {
                 priority: 'informational',
                 key: `town-visit-rebuff:${bot.fetchId()}:${hotTownRebuffVisit.key}`,
                 templates: [
-                    'Town errands are done. Refreshing my blessing before we leave.',
-                    'Getting a fresh Newbie Guide blessing before heading out.',
-                    'Shopping is sorted; one blessing refresh and I am ready.',
-                    'I will use this town stop to renew my buffs.',
-                    'Quick visit to the guide, then town business is finished.'
+                    botText("Town errands are done. Refreshing my blessing before we leave."),
+                    botText("Getting a fresh Newbie Guide blessing before heading out."),
+                    botText("Shopping is sorted; one blessing refresh and I am ready."),
+                    botText("I will use this town stop to renew my buffs."),
+                    botText("Quick visit to the guide, then town business is finished.")
                 ]
             });
             return true;
@@ -1550,8 +1551,8 @@ const FollowingState = {
                 priority: 'coordination',
                 key: `rebuff:${rebuff.provider.fetchId()}:${rebuff.skill.fetchSelfId()}`,
                 templates: [
-                    `${rebuff.provider.fetchName()}, refresh ${rebuff.skill.fetchName()} when safe?`,
-                    `${rebuff.provider.fetchName()}, ${rebuff.skill.fetchName()} is fading.`
+                    botText("{0}, refresh {1} when safe?", rebuff.provider.fetchName(), rebuff.skill.fetchName()),
+                    botText("{0}, {1} is fading.", rebuff.provider.fetchName(), rebuff.skill.fetchName())
                 ]
             });
         }

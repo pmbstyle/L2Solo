@@ -1,8 +1,10 @@
 'use strict';
+const { speech: botText } = require('../Bot/AI/BotSpeechLanguage');
 
 const { clanIdOf, isBot, isPlayer } = require('./CastleSiege');
 const { MIN_CLAN_LEVEL, SIEGE_SUMMONS, contains, position, distance } = require('./Rules');
 const { profileFor } = require('./BotSiegeProfiles');
+const { fallenHeadquarters } = require('./BotDefense');
 const MovementReport = require('./MovementReport');
 const { clearTargets, clearOptions } = require('./BotSiegeTargets');
 
@@ -45,13 +47,14 @@ function sharesPassage(door, other) {
         && Math.abs(door.position.locZ - other.position.locZ) <= 24;
 }
 
-function doorRoute(definition, door, routes) {
+function doorRoute(definition, door, routes, sharedPost = false) {
     const direct = routes.find(entry => entry.door === door.id);
     if (direct) return direct;
     if (!['outer', 'inner'].includes(door.group)) return null;
     for (const route of routes) {
         const leaf = definition.doors.find(entry => entry.id === route.door);
         if (!sharesPassage(door, leaf)) continue;
+        if (sharedPost) return route;
         const dx = door.position.locX - leaf.position.locX;
         const dy = door.position.locY - leaf.position.locY;
         const shift = point => point && { ...point, locX: point.locX + dx, locY: point.locY + dy };
@@ -61,11 +64,11 @@ function doorRoute(definition, door, routes) {
 }
 
 function breachedPassage(siege, route) {
-    if (!route) return null;
-    if (siege.doors.get(route.door)?.isDead()) return route;
+    if (!route || !siege.active()) return null;
+    if (siege.doors.get(route.door)?.siegeOpen) return route;
     const door = siege.definition.doors.find(entry => entry.id === route.door);
     const opened = door && siege.definition.doors.find(entry =>
-        sharesPassage(door, entry) && siege.doors.get(entry.id)?.isDead());
+        sharesPassage(door, entry) && siege.doors.get(entry.id)?.siegeOpen);
     return opened ? doorRoute(siege.definition, opened, [route]) : null;
 }
 
@@ -74,11 +77,15 @@ function resolve(siege, key, clanId) {
     const [type, raw] = key.split('-');
     const id = Number(raw);
     const battle = siege.state.battle;
+    const defending = siege.commandSide(clanId) === 'defender';
+    if (defending && !['door', 'tower', 'artifact', 'teleport', 'flag', 'field'].includes(type)) return null;
     if (type === 'camp' && key === 'camp') {
         const flag = battle?.flags[clanId];
         return flag?.hp > 0 ? { key, label: 'Own headquarters', point: flag.position } : null;
     }
     if (!Number.isSafeInteger(id) || key !== `${type}-${id}`) return null;
+    if (defending && type === 'field' && id === fallenHeadquarters(siege))
+        return { key, label: 'Pursue surviving attackers', point: battle.flags[id].position };
     if (type === 'guards') {
         // The C4 map disables every action on a destroyed structure.
         const gate = resolve(siege, `door-${id}`, clanId);
@@ -99,8 +106,10 @@ function resolve(siege, key, clanId) {
     if (type === 'door') {
         const door = siege.definition.doors.find(entry => entry.id === id && !entry.invulnerable);
         if (!door) return null;
-        const outer = doorRoute(siege.definition, door, profile.approaches);
-        const inner = outer ? null : doorRoute(siege.definition, door, profile.steps.flatMap(step => step.gate ? [step.gate] : []));
+        const outer = doorRoute(siege.definition, door, profile.approaches, defending);
+        const inner = outer ? null : doorRoute(siege.definition, door, profile.steps.flatMap(step => step.gate ? [step.gate] : []), defending);
+        if (door.group === 'service' && !outer && !inner
+            && !siege.definition.artifacts.some(artifact => artifact.requiredDoors?.includes(id))) return null;
         const target = siege.doors.get(id);
         const group = siege.definition.doors.filter(entry => entry.group === door.group && !entry.invulnerable);
         const leaves = group.filter(entry => sharesPassage(door, entry));
@@ -114,35 +123,47 @@ function resolve(siege, key, clanId) {
             label = `${passage} · Side ${leaves.indexOf(door) + 1}`;
         }
         const opened = breachedPassage(siege, outer || inner);
+        const passageId = paired ? siege.definition.doors.indexOf(leaves[0]) + 1 : 0;
+        if (defending) {
+            const route = outer || inner;
+            if (!route) return null;
+            return { key, label: opened ? `Breach · ${label}` : label, mapPoint: door.position,
+                point: route.defensePoint || route.inside, gate: route, outer: Boolean(outer), wall: door.group === 'wall',
+                breach: Boolean(opened), holdOnly: true, passageId, passageOpen: paired && Boolean(opened) };
+        }
         return { key, label, mapPoint: door.position,
             point: (outer || inner)?.outside || door.position, target, route: outer || inner, outer: Boolean(outer),
             wall: door.group === 'wall', interior: Boolean(inner || door.interior || ['inner', 'service'].includes(door.group)),
             holdPoint: opened?.inside,
-            done: target?.isDead(), passageId: paired ? siege.definition.doors.indexOf(leaves[0]) + 1 : 0,
-            passageOpen: paired && leaves.some(leaf => siege.doors.get(leaf.id)?.isDead()) };
+            done: target?.isDead(), passageId,
+            passageOpen: paired && siege.active() && leaves.some(leaf => siege.doors.get(leaf.id)?.siegeOpen) };
     }
     if (type === 'tower') {
         const tower = siege.definition.towers.find(entry => entry.id === id);
         if (!tower) return null;
+        if (defending && battle?.towers[id] === 0) return null;
         const step = profile.steps.find(entry => entry.tower?.id === id);
-        const post = step?.tower.point || tower.position;
+        const post = (defending && profile.crystalRooms?.[id]?.post) || step?.tower.point || tower.position;
         const artifact = siege.definition.lifeTowers.length && siege.definition.artifacts.find(({ position }) =>
             siege.guardTower(position.locX, position.locY, position.locZ) === id);
-        let label = `Tower ${id}`;
+        let label = defending ? `Crystal ${id}` : `Tower ${id}`;
         if (artifact) label += siege.definition.artifacts.length === 1 ? ' · Near seal artifact' : ` · Near artifact ${artifact.npcId}`;
         return { key, label, point: post, mapPoint: tower.position, towerPost: post,
             passage: step?.passage, openPassage: breachedPassage(siege, step?.passage),
-            interior: true, done: battle?.towers[id] === 0,
+            interior: true, done: battle?.towers[id] === 0, holdOnly: defending,
             target: [...siege.objects].find(actor => actor.siegeType === type && actor.siegeKey === id) };
     }
     const rivalFlag = type === 'flag' && id !== clanId && battle?.flags[id];
-    if (rivalFlag?.hp > 0) {
+    if (rivalFlag?.hp > 0 && (!defending || siege.isAttacker(id))) {
         return { key, label: `Rival headquarters ${id}`, point: rivalFlag.position,
             target: [...siege.objects].find(actor => actor.siegeType === type && actor.siegeKey === id) };
     }
-    if (type === 'artifact') {
+    if (type === 'artifact' || defending && type === 'teleport') {
         const artifact = siege.definition.artifacts.find(entry => entry.npcId === id);
         const step = profile.steps.find(entry => entry.seal && (entry.artifact || siege.definition.artifacts[0].npcId) === id);
+        if (type === 'teleport') return step?.teleportApproach && { key,
+            label: siege.definition.artifacts.length === 1 ? 'Teleport approach' : `Teleport approach · ${id}`,
+            point: step.teleportApproach, holdOnly: true };
         if (artifact) return { key, label: siege.definition.artifacts.length === 1 ? 'Seal artifact' : `Seal artifact ${id}`,
             point: step?.anchor || artifact.position, mapPoint: artifact.position,
             passage: step?.passage, openPassage: breachedPassage(siege, step?.passage),
@@ -151,11 +172,13 @@ function resolve(siege, key, clanId) {
     return null;
 }
 
-function entrance(siege) {
+function entrance(siege, group) {
+    if (!siege.active()) return null;
     const profile = profileFor(siege.definition.id);
     for (const [id, door] of siege.doors) {
-        if (!door.isDead()) continue;
+        if (!door.siegeOpen) continue;
         const definition = siege.definition.doors.find(entry => entry.id === id);
+        if (group && definition?.group !== group) continue;
         const route = definition && doorRoute(siege.definition, definition, profile.approaches);
         if (route) return route;
     }
@@ -163,20 +186,23 @@ function entrance(siege) {
 }
 
 function targets(siege, clanId) {
+    const fallen = siege.commandSide(clanId) === 'defender' && fallenHeadquarters(siege);
     return ['camp', ...siege.definition.doors.map(door => `door-${door.id}`),
         ...[...siege.doors].filter(([, door]) => door.isDead()).map(([id]) => `guards-${id}`),
         ...profileFor(siege.definition.id).steps.flatMap((step, index) =>
             ['courtyard', 'inner_yard'].includes(step.phase) ? [`yard-${index}`] : []),
         ...siege.definition.towers.map(tower => `tower-${tower.id}`),
         ...siege.definition.artifacts.map(artifact => `artifact-${artifact.npcId}`),
-        ...Object.keys(siege.state.battle?.flags || {}).map(id => `flag-${id}`)]
+        ...siege.definition.artifacts.map(artifact => `teleport-${artifact.npcId}`),
+        ...Object.keys(siege.state.battle?.flags || {}).map(id => `flag-${id}`), ...(fallen ? [`field-${fallen}`] : [])]
         .map(key => resolve(siege, key, clanId)).filter(Boolean);
 }
 
 function stopAssignment(session) {
     const bot = session.actor;
     for (const key of ['siegeDestination', 'siegeMoveAgainAt', 'siegeApproach', 'siegeTowerApproach',
-        'siegeFocusId', 'siegeMonsterId', 'siegeBuffApproach', 'siegeSupportFailures', 'siegePvpFocus', 'siegeGuardClaim', 'siegeClearMove', 'siegeClearFailures']) {
+        'siegeFocusId', 'siegeMonsterId', 'siegeBuffApproach', 'siegeSupportFailures', 'siegePvpFocus', 'siegeGuardClaim', 'siegeClearMove', 'siegeClearFailures',
+        'siegeDefensePost', 'siegeSortieRoute', 'siegeFlagExit']) {
         delete session[key];
     }
     if (session.lastDecision?.action?.startsWith('siege_')) delete session.lastDecision;
@@ -234,7 +260,7 @@ function reconcileOrders(battles, commander) {
     const clanId = clanIdOf(commander.actor);
     const claims = new Map();
     for (const battle of battles) {
-        const plan = battle.state.playerPlans?.[clanId];
+        const plan = currentPlan(battle, clanId);
         if (plan?.leaderId !== idOf(commander)) continue;
         const keys = new Set([...plan.active.flatMap(order => order.groups), ...(plan.pendingReleases || [])]);
         for (const key of keys) {
@@ -270,7 +296,7 @@ function partyBattle(battles, commander, group) {
     if (battles.length === 1) return battles[0];
     const clanId = clanIdOf(commander.actor);
     return battles.find(battle => {
-        const plan = battle.state.playerPlans?.[clanId];
+        const plan = currentPlan(battle, clanId);
         return plan?.leaderId === idOf(commander) && plan.active.some(order => order.groups.includes(group.key));
     }) || nearestBattle(battles, group.leader.actor);
 }
@@ -303,7 +329,7 @@ function updateClear(siege, clanId, context, order, previous) {
         || ![...choices.keys()].some(member => invoke('GameServer/Bot/AI/BotRoles').isRanged(member.actor)));
     if (readyToCall && !notified) {
         const speaker = choices.keys().next().value.actor;
-        const text = `${objective.label}: ${targets.length} defenders out of reach. We need ranged support!`;
+        const text = botText('{0}: {1} defenders out of reach. We need ranged support!', objective.label, targets.length);
         const packet = invoke('GameServer/Network/Response').speak(speaker, { kind: 4, text });
         for (const member of invoke('GameServer/Clan/ClanService').onlineSessions({ id: clanId })) {
             if (isPlayer(member.actor) && member.actor.fetchIsOnline()) member.dataSendToMe(packet);
@@ -313,18 +339,24 @@ function updateClear(siege, clanId, context, order, previous) {
     context.clears.set(order.run, { choices, waiting, waitingSince, notified });
 }
 
+// Plans saved before defense orders existed belong to the attacking side.
+function currentPlan(siege, clanId) {
+    const plan = siege.state.playerPlans?.[clanId];
+    return plan && (plan.side || 'attacker') === siege.commandSide(clanId) ? plan : null;
+}
+
 function sync(siege, session, assembling = false) {
     const clanId = clanIdOf(session.actor);
-    const plan = siege.state.playerPlans?.[clanId];
+    const plan = currentPlan(siege, clanId);
     const previous = siege.playerSieges.get(clanId);
-    const battles = siege.runtime.attackingBattles(clanId);
+    const battles = siege.runtime.commandBattles(clanId);
     if ((assembling ? battles.length > 0 : !battles.includes(siege)) || !authorized(session)) {
         if (previous) removeContext(siege, clanId, previous);
         return;
     }
     const groups = parties(session);
     const active = !assembling && plan?.leaderId === idOf(session) ? plan.active : [];
-    const context = { commander: session, groups: new Map(), sessions: new Map(), clears: new Map(),
+    const context = { commander: session, side: siege.commandSide(clanId), groups: new Map(), sessions: new Map(), clears: new Map(),
         fieldFormation: previous?.fieldFormation || {},
         attack: { clanId, leaderId: idOf(session), memberIds: [], parties: [], engineers: [] } };
     for (const group of groups) {
@@ -353,7 +385,7 @@ function sync(siege, session, assembling = false) {
                     else delete member.siegeAssemblyPoint;
                 }
             }
-            if (isBot(member.actor) && previous?.sessions.get(member)?.run !== order?.run) {
+            if (isBot(member.actor) && (previous?.sessions.get(member)?.run !== order?.run || previous && previous.side !== context.side)) {
                 stopAssignment(member);
                 const old = previous?.sessions.get(member);
                 if (old?.golem && old.run !== order?.run) siege.dismissBotSiegeSummons({ clanId, memberIds: [idOf(member)] });
@@ -375,11 +407,13 @@ function sync(siege, session, assembling = false) {
 }
 
 function completed(siege, clanId, order) {
-    if (order.target === 'camp' || order.target.startsWith('flag-') || order.target.startsWith('guards-')) return !resolve(siege, order.target, clanId);
-    if (order.kind === 'hold') return false;
     const objective = resolve(siege, order.target, clanId);
-    if (order.kind !== 'clear') return objective?.done;
-    const route = objective?.route;
+    if (!objective) return true;
+    if (siege.commandSide(clanId) === 'defender') return false;
+    if (order.target === 'camp' || order.target.startsWith('flag-') || order.target.startsWith('guards-')) return false;
+    if (order.kind === 'hold') return false;
+    if (order.kind !== 'clear') return objective.done;
+    const route = objective.route;
     return !route || !clearTargets(siege, route).length;
 }
 
@@ -408,15 +442,17 @@ function tick(siege) {
     }
     const live = new Set();
     const clans = invoke('GameServer/Clan/ClanService');
-    for (const clanId of siege.attackingClans()) {
+    const candidates = new Set([siege.state.owner, ...Object.keys(siege.state.registrations).map(Number), ...(siege.state.battle?.formerOwners || [])]);
+    for (const clanId of candidates) {
+        if (!siege.commandSide(clanId)) continue;
         const leaderId = clans.findById(clanId)?.leaderId;
         const commander = leaderId && siege.world.registeredActorById(leaderId)?.session;
         if (!commander?.actor?.fetchIsOnline?.() || clanIdOf(commander.actor) !== clanId || !authorized(commander)) continue;
         if (assembling && !contains(position(commander.actor), siege.definition.battlefield)) continue;
         live.add(clanId);
         if (!assembling) {
-            const unresolved = reconcileOrders(siege.runtime.attackingBattles(clanId), commander);
-            const plan = siege.state.playerPlans?.[clanId];
+            const unresolved = reconcileOrders(siege.runtime.commandBattles(clanId), commander);
+            const plan = currentPlan(siege, clanId);
             if (plan?.leaderId === leaderId) finishCompleted(siege, clanId, plan, unresolved);
         }
         sync(siege, commander, assembling);
@@ -441,13 +477,14 @@ function dropGroups(plan, keys) {
 
 function execute(siege, session, action, args) {
     const clanId = clanIdOf(session.actor);
-    if (!authorized(session) || !siege.isAttacker(clanId)) return 'Register as an attacker with the castle messenger first.';
-    const battles = siege.runtime.attackingBattles(clanId);
+    const side = siege.commandSide(clanId);
+    if (!authorized(session) || !side) return 'Only a participating clan leader can issue orders.';
+    const battles = siege.runtime.commandBattles(clanId);
     if (!battles.includes(siege)) return 'Orders are available once the siege starts.';
     const unresolved = reconcileOrders(battles, session);
-    const current = siege.state.playerPlans?.[clanId];
+    const current = currentPlan(siege, clanId);
     const leaderId = idOf(session);
-    const plan = current?.leaderId === leaderId ? structuredClone(current) : { leaderId, sequence: 0, active: [] };
+    const plan = current?.leaderId === leaderId ? structuredClone(current) : { leaderId, side, sequence: 0, active: [] };
     const groups = new Map(parties(session).map(group => [group.key, group]));
     let assigned;
     let notice;
@@ -458,6 +495,7 @@ function execute(siege, session, action, args) {
         const group = groups.get(scope);
         if (!group?.members.some(member => isBot(member.actor)) || !objective || !['attack', 'hold', 'golem', 'clear'].includes(kind))
             return 'Select a party with bots, an order and an objective.';
+        if (side === 'defender' && !['hold', 'attack'].includes(kind)) return 'Choose a defense or counterattack order.';
         if (kind === 'attack' && (target === 'camp' || objective.wall || objective.holdOnly)) return 'This objective needs a different order.';
         if (kind === 'clear' && !canClear(siege, objective.route)) return 'Select an approach with surviving defenders.';
         if (kind === 'golem' && (!target.startsWith('door-') || !objective.route
@@ -535,8 +573,9 @@ function memberAction(member, order, target, at) {
 
 function snapshot(siege, session) {
     const clanId = clanIdOf(session.actor);
-    if (siege.active() && authorized(session)) reconcileOrders(siege.runtime.attackingBattles(clanId), session);
-    const saved = siege.state.playerPlans?.[clanId];
+    if (siege.active() && authorized(session)) reconcileOrders(siege.runtime.commandBattles(clanId), session);
+    const side = siege.commandSide(clanId);
+    const saved = currentPlan(siege, clanId);
     const plan = saved?.leaderId === idOf(session) ? saved : null;
     const objectives = targets(siege, clanId);
     const at = Date.now();
@@ -545,7 +584,7 @@ function snapshot(siege, session) {
         const members = groups.filter(group => order.groups.includes(group.key)).flatMap(group => group.members);
         return golemSupplyNotice(members, order.engineer, order.backup);
     }).find(Boolean);
-    return { castle: siege.definition.name, active: siege.active(), registered: siege.isAttacker(clanId),
+    return { castle: siege.definition.name, active: siege.active(), registered: Boolean(side), defending: side === 'defender',
         plan, materialNotice, ready: groups.some(group => group.members.some(member => isBot(member.actor))), parties: groups.map(group => {
             const order = plan?.active.find(entry => entry.groups.includes(group.key));
             const target = order && objectives.find(objective => objective.key === order.target)?.target;

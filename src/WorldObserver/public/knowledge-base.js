@@ -55,25 +55,25 @@ function text(value, fallback = '—') {
 
 function number(value, fallback = '—') {
     const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed.toLocaleString() : fallback;
+    return Number.isFinite(parsed) ? parsed.toLocaleString(globalThis.WorldObserverI18n?.locale) : fallback;
 }
 
 function wholeNumber(value, fallback = '—') {
     const parsed = Number(value);
-    return Number.isFinite(parsed) ? Math.round(parsed).toLocaleString() : fallback;
+    return Number.isFinite(parsed) ? Math.round(parsed).toLocaleString(globalThis.WorldObserverI18n?.locale) : fallback;
 }
 
 function compactNumber(value) {
     const parsed = Number(value || 0);
     if (parsed < 1000) return number(parsed);
-    return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(parsed);
+    return new Intl.NumberFormat(globalThis.WorldObserverI18n?.locale || 'en', { notation: 'compact', maximumFractionDigits: 1 }).format(parsed);
 }
 
 function readable(value) {
-    return String(value || '')
+    return observerText(String(value || '')
         .replaceAll(/([a-z])([A-Z])/g, '$1 $2')
         .replaceAll(/[._-]+/g, ' ')
-        .replaceAll(/\b\w/g, (letter) => letter.toUpperCase());
+        .replaceAll(/\b\w/g, (letter) => letter.toUpperCase()));
 }
 
 function npcHpMultiplierLabel(value) {
@@ -83,18 +83,20 @@ function npcHpMultiplierLabel(value) {
         || (multiplier === 0.5 ? 'x½' : `x${number(multiplier)}`);
 }
 
+function npcFilterLabel(entry) {
+    return observerText(entry?.key === 'dark' ? 'Dark element' : entry?.label);
+}
+
 function npcWeaknessLabel(key) {
-    return (state.meta?.npcFilters?.weaknesses || [])
-        .find((entry) => entry.key === key)?.label
-        || readable(key);
+    return npcFilterLabel(state.meta?.npcFilters?.weaknesses?.find(entry => entry.key === key)) || readable(key);
 }
 
 function npcCombatTraitMarkup(npc) {
     const multiplier = Number(npc.hpMultiplier || 1);
     const traits = [];
-    if (multiplier !== 1) traits.push(`<span class="kb-trait hp">${text(npcHpMultiplierLabel(multiplier))} HP</span>`);
-    (npc.weaknesses || []).forEach((key) => traits.push(`<span class="kb-trait weakness">Weak to ${text(npcWeaknessLabel(key))}</span>`));
-    return traits.length ? `<div class="kb-traits" aria-label="Combat traits">${traits.join('')}</div>` : '';
+    if (multiplier !== 1) traits.push(`<span class="kb-trait hp">${observerText('{0} HP', text(npcHpMultiplierLabel(multiplier)))}</span>`);
+    (npc.weaknesses || []).forEach((key) => traits.push(`<span class="kb-trait weakness">${observerText('Weak to {0}', text(npcWeaknessLabel(key)))}</span>`));
+    return traits.length ? `<div class="kb-traits" aria-label="${observerText('Combat traits')}">${traits.join('')}</div>` : '';
 }
 
 function chance(value) {
@@ -113,12 +115,12 @@ function icon(url, name, className = 'kb-icon') {
 }
 
 function rateLabel(profile) {
-    if (!profile) return 'Server rates';
+    if (!profile) return observerText('Server rates');
     const values = [profile.drop, profile.spoil, profile.adena];
     const same = values.every((value) => Number(value) === Number(values[0]));
     return same
-        ? `${profile.preset || `x${values[0]}`} server rates`
-        : `Drop x${profile.drop} · Spoil x${profile.spoil} · Adena x${profile.adena}`;
+        ? observerText('{0} server rates', profile.preset || `x${values[0]}`)
+        : observerText('Drop x{0} · Spoil x{1} · Adena x{2}', profile.drop, profile.spoil, profile.adena);
 }
 
 function routeFor(kind = state.kind, id = null) {
@@ -138,7 +140,7 @@ function showLoading(target) {
 async function requestJson(url) {
     const response = await fetch(url, { cache: 'no-store' });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (!response.ok) throw new Error(observerText(data.error) || observerText('Request failed ({0})', response.status));
     return data;
 }
 
@@ -147,15 +149,15 @@ function renderMeta() {
     const counts = state.meta.counts || {};
     els.rateBadge.textContent = rateLabel(state.meta.rateProfile);
     els.databaseCounts.innerHTML = `
-        <span><b>${compactNumber(counts.items)}</b><small>Items</small></span>
-        <span><b>${compactNumber(counts.mobs)}</b><small>NPCs</small></span>
-        <span><b>${compactNumber(counts.spawnDefinitions)}</b><small>Spawns</small></span>`;
+        <span><b>${compactNumber(counts.items)}</b><small>${observerText('Items')}</small></span>
+        <span><b>${compactNumber(counts.mobs)}</b><small>${observerText('NPCs')}</small></span>
+        <span><b>${compactNumber(counts.spawnDefinitions)}</b><small>${observerText('Spawns')}</small></span>`;
     els.itemDirectoryList.innerHTML = (state.meta.itemDirectory || []).map(itemDirectoryRow).join('');
     renderNpcFilterOptions();
 }
 
 function npcFilterOption(entry, attribute, value) {
-    return `<label><input type="checkbox" ${attribute}="${text(value)}"><span>${text(entry.label)}</span><small>${number(entry.count)}</small></label>`;
+    return `<label><input type="checkbox" ${attribute}="${text(value)}"><span>${text(npcFilterLabel(entry))}</span><small>${number(entry.count)}</small></label>`;
 }
 
 function renderNpcFilterOptions() {
@@ -168,9 +170,9 @@ function renderNpcFilterOptions() {
 }
 
 function selectedFilterSummary(selected, entries, key) {
-    if (!selected.length) return 'Any';
-    if (selected.length === 1) return entries.find((entry) => String(entry[key]) === String(selected[0]))?.label || selected[0];
-    return `${selected.length} selected`;
+    if (!selected.length) return observerText('Any');
+    if (selected.length === 1) return npcFilterLabel(entries.find(entry => String(entry[key]) === String(selected[0]))) || selected[0];
+    return observerText('{0} selected', selected.length);
 }
 
 function syncNpcFilterControls() {
@@ -188,7 +190,7 @@ function syncNpcFilterControls() {
 }
 
 function gradeLabel(grade, { short = false } = {}) {
-    if (grade === 'no-grade') return short ? 'NG' : 'No grade';
+    if (grade === 'no-grade') return short ? 'NG' : observerText('No grade');
     return String(grade || '').toUpperCase();
 }
 
@@ -219,11 +221,11 @@ function itemDirectoryRow(entry, index) {
     const allHref = itemCatalogHref(entry.key);
     return `<section class="kb-directory-row">
         <span class="kb-directory-index">${String(index + 1).padStart(2, '0')}</span>
-        <div class="kb-directory-name"><h3>${text(entry.label)}</h3><p>${text(entry.description)}</p></div>
-        <span class="kb-directory-total"><b>${number(entry.total)}</b><small>items</small></span>
-        <nav class="kb-grade-nav" aria-label="${text(entry.label)} grades">
-            <a href="${text(allHref)}" data-item-category="${text(entry.key)}" data-item-grade="all"><span>All</span><small>${number(entry.total)}</small></a>
-            ${grades.map((grade) => `<a href="${itemCatalogHref(entry.key, grade.key)}" data-item-category="${text(entry.key)}" data-item-grade="${text(grade.key)}" title="${text(`${entry.label} · ${gradeLabel(grade.key)}`)}"><span>${text(gradeLabel(grade.key, { short: true }))}</span><small>${number(grade.count)}</small></a>`).join('')}
+        <div class="kb-directory-name"><h3>${text(observerText(entry.label))}</h3><p>${text(observerText(entry.description))}</p></div>
+        <span class="kb-directory-total"><b>${number(entry.total)}</b><small>${observerText('items')}</small></span>
+        <nav class="kb-grade-nav" aria-label="${observerText('{0} grades', text(observerText(entry.label)))}">
+            <a href="${text(allHref)}" data-item-category="${text(entry.key)}" data-item-grade="all"><span>${observerText('All')}</span><small>${number(entry.total)}</small></a>
+            ${grades.map((grade) => `<a href="${itemCatalogHref(entry.key, grade.key)}" data-item-category="${text(entry.key)}" data-item-grade="${text(grade.key)}" title="${text(`${observerText(entry.label)} · ${gradeLabel(grade.key)}`)}"><span>${text(gradeLabel(grade.key, { short: true }))}</span><small>${number(grade.count)}</small></a>`).join('')}
         </nav>
     </section>`;
 }
@@ -233,28 +235,29 @@ function setActiveKind(kind) {
     els.itemsTab.classList.toggle('is-active', state.kind === 'items');
     els.npcsTab.classList.toggle('is-active', state.kind === 'npcs');
     els.npcFilters.hidden = state.kind !== 'npcs';
-    els.resultContext.textContent = state.kind === 'items' ? 'Sorted alphabetically' : 'Grouped by level';
+    els.resultContext.textContent = state.kind === 'items' ? observerText('Sorted alphabetically') : observerText('Grouped by level');
 }
 
 function itemRow(item) {
     return `<a class="kb-item-row" href="${Router.href(routeFor('items', item.id))}" data-detail-kind="items" data-detail-id="${item.id}">
         ${icon(item.iconUrl, item.name)}
-        <span class="kb-primary"><strong>${text(item.name)}</strong><small>ID ${number(item.id)} · ${text(readable(item.category))}</small></span>
+        <span class="kb-primary"><strong>${text(item.name)}</strong><small>${observerText('ID {0} · {1}', number(item.id), text(readable(item.category)))}${item.event === 'christmas'
+            ? ` · ${observerText('Christmas event')}` : ''}</small></span>
         <span class="kb-cell kb-kind"><b>${text(readable(item.kind))}</b><small>${text(String(item.grade).toUpperCase())}</small></span>
-        <span class="kb-cell kb-price"><b>${item.price ? `${number(item.price)} A` : '—'}</b><small>Base price</small></span>
-        <span class="kb-cell kb-sources"><b>${number(item.sourceCount)}</b><small>Sources</small></span>
+        <span class="kb-cell kb-price"><b>${item.price ? `${number(item.price)} A` : '—'}</b><small>${observerText('Base price')}</small></span>
+        <span class="kb-cell kb-sources"><b>${number(item.sourceCount)}</b><small>${observerText('Sources')}</small></span>
         <span class="kb-chevron">›</span>
     </a>`;
 }
 
 function npcRow(npc, previousLevel) {
-    const divider = Number(previousLevel) === Number(npc.level) ? '' : `<div class="kb-level-divider"><span>Level ${number(npc.level)}</span></div>`;
+    const divider = Number(previousLevel) === Number(npc.level) ? '' : `<div class="kb-level-divider"><span>${observerText('Level {0}', number(npc.level))}</span></div>`;
     return `${divider}<a class="kb-npc-row" href="${Router.href(routeFor('npcs', npc.id))}" data-detail-kind="npcs" data-detail-id="${npc.id}">
         <span class="kb-level">${number(npc.level)}</span>
-        <span class="kb-primary"><strong>${text(npc.name)}</strong><small>ID ${number(npc.id)}${npc.raidBoss ? ' · Raid boss' : ''}</small></span>
-        <span class="kb-cell kb-kind">${npc.raidBoss ? '<i class="kb-tag raid">Raid</i>' : `<b>${text(readable(npc.aiType || npc.kind))}</b>`}<small>${npc.knownReachable ? 'Known in world' : 'No known route'}</small></span>
-        <span class="kb-cell kb-rewards"><b>${number(npc.dropCount)} drop · ${number(npc.spoilCount)} spoil</b><small>Reward entries</small></span>
-        <span class="kb-cell kb-spawns"><b>${number(npc.spawnCount)}</b><small>Spawn groups</small></span>
+        <span class="kb-primary"><strong>${text(npc.name)}</strong><small>${observerText('ID {0}{1}', number(npc.id), npc.raidBoss ? ' ' + observerText('· Raid boss') : '')}</small></span>
+        <span class="kb-cell kb-kind">${npc.raidBoss ? `<i class="kb-tag raid">${observerText('Raid')}</i>` : `<b>${text(readable(npc.aiType || npc.kind))}</b>`}<small>${npc.knownReachable ? observerText('Known in world') : observerText('No known route')}</small></span>
+        <span class="kb-cell kb-rewards"><b>${observerText('{0} drop · {1} spoil', number(npc.dropCount), number(npc.spoilCount))}</b><small>${observerText('Reward entries')}</small></span>
+        <span class="kb-cell kb-spawns"><b>${number(npc.spawnCount)}</b><small>${observerText('Spawn groups')}</small></span>
         <span class="kb-chevron">›</span>
     </a>`;
 }
@@ -269,13 +272,13 @@ function renderPagination(data) {
     const visible = [...new Set([1, page - 1, page, page + 1, pages].filter((value) => value >= 1 && value <= pages))];
     let previous = 0;
     const buttons = [];
-    buttons.push(`<button data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''} aria-label="Previous page">←</button>`);
+    buttons.push(`<button data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''} aria-label="${observerText('Previous page')}">←</button>`);
     visible.forEach((value) => {
         if (previous && value - previous > 1) buttons.push('<button disabled aria-hidden="true">…</button>');
-        buttons.push(`<button class="${value === page ? 'is-active' : ''}" data-page="${value}" aria-label="Page ${value}" ${value === page ? 'aria-current="page"' : ''}>${value}</button>`);
+        buttons.push(`<button class="${value === page ? 'is-active' : ''}" data-page="${value}" aria-label="${observerText('Page {0}', value)}" ${value === page ? 'aria-current="page"' : ''}>${value}</button>`);
         previous = value;
     });
-    buttons.push(`<button data-page="${page + 1}" ${page >= pages ? 'disabled' : ''} aria-label="Next page">→</button>`);
+    buttons.push(`<button data-page="${page + 1}" ${page >= pages ? 'disabled' : ''} aria-label="${observerText('Next page')}">→</button>`);
     els.pagination.innerHTML = buttons.join('');
 }
 
@@ -299,10 +302,10 @@ function itemDirectoryEntry(category = state.category) {
 }
 
 function itemResultContext() {
-    if (state.query) return `Search across every item · “${state.query}”`;
+    if (state.query) return observerText('Search across every item · “{0}”', state.query);
     const category = itemDirectoryEntry();
-    if (!category) return 'Sorted alphabetically';
-    return `${category.label}${state.grade === 'all' ? '' : ` · ${gradeLabel(state.grade)}`}`;
+    if (!category) return observerText('Sorted alphabetically');
+    return `${observerText(category.label)}${state.grade === 'all' ? '' : ` · ${gradeLabel(state.grade)}`}`;
 }
 
 function showItemDirectory() {
@@ -312,7 +315,7 @@ function showItemDirectory() {
     els.itemDirectory.hidden = false;
     els.catalogList.hidden = true;
     els.itemDirectoryReturn.hidden = true;
-    document.title = 'Items · Server Database';
+    document.title = observerText('Items · Server Database');
 }
 
 function shouldShowItemDirectory() {
@@ -340,10 +343,10 @@ async function loadCatalog() {
         const resultLabel = state.kind === 'items'
             ? (data.total === 1 ? 'item' : 'items')
             : (data.total === 1 ? 'NPC' : 'NPCs');
-        els.resultCount.textContent = `${number(data.total)} ${resultLabel}`;
-        els.resultContext.textContent = state.kind === 'items' ? itemResultContext() : 'Grouped by level';
+        els.resultCount.textContent = `${number(data.total)} ${observerText(resultLabel)}`;
+        els.resultContext.textContent = state.kind === 'items' ? itemResultContext() : observerText('Grouped by level');
         if (!data.items.length) {
-            els.catalogResults.innerHTML = '<div class="kb-empty">Nothing matches these filters.</div>';
+            els.catalogResults.innerHTML = `<div class="kb-empty">${observerText('Nothing matches these filters.')}</div>`;
         } else if (state.kind === 'items') {
             els.catalogResults.innerHTML = data.items.map(itemRow).join('');
         } else {
@@ -357,20 +360,20 @@ async function loadCatalog() {
         renderPagination(data);
     } catch (error) {
         if (request !== state.request) return;
-        els.catalogResults.innerHTML = `<div class="kb-error">Could not load the database: ${text(error.message)}</div>`;
-        els.resultCount.textContent = 'Database unavailable';
+        els.catalogResults.innerHTML = `<div class="kb-error">${observerText('Could not load the database: {0}', text(error.message))}</div>`;
+        els.resultCount.textContent = observerText('Database unavailable');
     }
 }
 
 function statGrid(entries, { whole = false } = {}) {
     const normalized = entries.filter(([, value]) => value !== null && value !== undefined && value !== '' && Number(value) !== 0);
     return normalized.length ? `<div class="kb-stat-grid">${normalized.map(([label, value]) => `
-        <div class="kb-stat"><span>${text(label)}</span><strong>${typeof value === 'number' ? (whole ? wholeNumber(value) : number(value)) : text(value)}</strong></div>`).join('')}</div>` : '<div class="kb-empty">No additional values.</div>';
+        <div class="kb-stat"><span>${text(label)}</span><strong>${typeof value === 'number' ? (whole ? wholeNumber(value) : number(value)) : text(value)}</strong></div>`).join('')}</div>` : `<div class="kb-empty">${observerText('No additional values.')}</div>`;
 }
 
 function rewardRows(groups) {
     const items = (groups || []).flatMap((group) => group.items || []);
-    if (!items.length) return '<div class="kb-empty">No entries in this table.</div>';
+    if (!items.length) return `<div class="kb-empty">${observerText('No entries in this table.')}</div>`;
     return `<div class="kb-reward-list">${items.map((item) => `
         <a class="kb-reward" href="${Router.href(routeFor('items', item.itemId))}" data-detail-kind="items" data-detail-id="${item.itemId}">
             ${icon(item.iconUrl, item.name)}
@@ -381,13 +384,13 @@ function rewardRows(groups) {
 }
 
 function sourceRows(items) {
-    if (!items?.length) return '<div class="kb-empty">No known server sources.</div>';
+    if (!items?.length) return `<div class="kb-empty">${observerText('No known server sources.')}</div>`;
     return `<div class="kb-reward-list">${items.map((npc) => `
         <a class="kb-source" href="${Router.href(routeFor('npcs', npc.id))}" data-detail-kind="npcs" data-detail-id="${npc.id}">
             <span class="kb-level">${number(npc.level)}</span>
-            <span class="kb-primary"><strong>${text(npc.name)}</strong><small>ID ${number(npc.id)} · ${npc.spawnCount ? `${number(npc.spawnCount)} spawn groups` : 'no direct spawn'}</small></span>
+            <span class="kb-primary"><strong>${text(npc.name)}</strong><small>${observerText('ID {0} · {1}', number(npc.id), npc.spawnCount ? observerText('{0} spawn groups', number(npc.spawnCount)) : observerText('no direct spawn'))}</small></span>
             <span class="chance">${chance(npc.chancePercent)}</span>
-            <span class="kb-cell"><b>${number(Math.round(Number(npc.expectedAmountPerKill || 0)))}</b><small>Expected / kill</small></span>
+            <span class="kb-cell"><b>${number(Math.round(Number(npc.expectedAmountPerKill || 0)))}</b><small>${observerText('Expected / kill')}</small></span>
             <span class="kb-chevron">›</span>
         </a>`).join('')}</div>`;
 }
@@ -396,22 +399,23 @@ function renderItemDetail(item) {
     const stats = item.stats || {};
     const template = item.template || {};
     return `
-        <a class="kb-detail-return" href="${Router.href(routeFor('items'))}" data-catalog-kind="items">← All items</a>
+        <a class="kb-detail-return" href="${Router.href(routeFor('items'))}" data-catalog-kind="items">${observerText('← All items')}</a>
         <header class="kb-detail-hero">
             ${icon(item.iconUrl, item.name, 'kb-detail-icon')}
-            <div><span class="kb-detail-id">ITEM · ${number(item.id)}</span><h2>${text(item.name)}</h2><p>${text(readable(item.kind))} · ${text(String(item.grade).toUpperCase())}</p></div>
+            <div><span class="kb-detail-id">${observerText('ITEM · {0}', number(item.id))}</span><h2>${text(item.name)}</h2><p>${text(readable(item.kind))} · ${text(String(item.grade).toUpperCase())}</p>${item.event === 'christmas'
+                ? `<span class="observer-item-event">${observerText('Christmas event')}</span>` : ''}</div>
         </header>
         <div class="kb-detail-layout">
             <div>
-                <section class="kb-section"><h3>Properties</h3>${statGrid([
-                    ['Grade', String(item.grade).toUpperCase()], ['Type', readable(item.kind)], ['Base price', template.price ? `${number(template.price)} Adena` : '—'],
-                    ['Weight', template.mass], ['Crystals', template.crystals], ['Soulshots', template.soulshot], ['Spiritshots', template.spiritshot]
+                <section class="kb-section"><h3>${observerText('Properties')}</h3>${statGrid([
+                    [observerText('Grade'), String(item.grade).toUpperCase()], [observerText('Type'), readable(item.kind)], [observerText('Base price'), template.price ? `${number(template.price)} Adena` : '—'],
+                    [observerText('Weight'), template.mass], [observerText('Crystals'), template.crystals], [observerText('Soulshots'), template.soulshot], [observerText('Spiritshots'), template.spiritshot]
                 ])}</section>
-                <section class="kb-section"><h3>Combat stats</h3>${statGrid(Object.entries(stats).map(([key, value]) => [readable(key), value]))}</section>
+                <section class="kb-section"><h3>${observerText('Combat stats')}</h3>${statGrid(Object.entries(stats).map(([key, value]) => [readable(key), value]))}</section>
             </div>
             <div>
-                <section class="kb-section"><h3>Dropped by · ${text(rateLabel(item.rateProfile))}</h3>${sourceRows(item.sources?.drops)}</section>
-                <section class="kb-section"><h3>Spoiled from · ${text(rateLabel(item.rateProfile))}</h3>${sourceRows(item.sources?.spoils)}</section>
+                <section class="kb-section"><h3>${observerText('Dropped by · {0}', text(rateLabel(item.rateProfile)))}</h3>${sourceRows(item.sources?.drops)}</section>
+                <section class="kb-section"><h3>${observerText('Spoiled from · {0}', text(rateLabel(item.rateProfile)))}</h3>${sourceRows(item.sources?.spoils)}</section>
             </div>
         </div>`;
 }
@@ -419,7 +423,7 @@ function renderItemDetail(item) {
 function npcRelations(title, items) {
     if (!items?.length) return '';
     return `<section class="kb-section"><h3>${text(title)}</h3><div class="kb-level-links">${items.map((npc) => `
-        <a href="${Router.href(routeFor('npcs', npc.id))}" data-detail-kind="npcs" data-detail-id="${npc.id}">Lv ${number(npc.level)} · ${text(npc.name)}</a>`).join('')}</div></section>`;
+        <a href="${Router.href(routeFor('npcs', npc.id))}" data-detail-kind="npcs" data-detail-id="${npc.id}">${observerText('Lv {0} · {1}', number(npc.level), text(npc.name))}</a>`).join('')}</div></section>`;
 }
 
 function renderNpcDetail(npc) {
@@ -427,29 +431,29 @@ function renderNpcDetail(npc) {
     const progression = npc.progression || {};
     const mapPoints = (npc.spawns || []).reduce((sum, spawn) => sum + Number(spawn.mapPoints?.length || 0), 0);
     return `
-        <a class="kb-detail-return" href="${Router.href(routeFor('npcs'))}" data-catalog-kind="npcs">← All NPCs</a>
+        <a class="kb-detail-return" href="${Router.href(routeFor('npcs'))}" data-catalog-kind="npcs">${observerText('← All NPCs')}</a>
         <header class="kb-detail-hero">
             <span class="kb-detail-icon kb-icon-placeholder kb-level">${number(npc.level)}</span>
-            <div><span class="kb-detail-id">NPC · ${number(npc.id)}</span><h2>${text(npc.name)}</h2><p>${npc.raidBoss ? 'Raid boss' : text(readable(npc.kind))} · Level ${wholeNumber(npc.level)}${npc.title ? ` · ${text(npc.title)}` : ''}</p>${npcCombatTraitMarkup(npc)}</div>
-            ${mapPoints ? `<a class="kb-map-link" href="${Router.href({ name: 'world', npcId: npc.id })}"><svg aria-hidden="true"><use href="/observer/ui-icons.svg#map"></use></svg>Show ${number(mapPoints)} locations on map</a>` : '<span class="kb-tag">No mapped spawn</span>'}
+            <div><span class="kb-detail-id">${observerText('NPC · {0}', number(npc.id))}</span><h2>${text(npc.name)}</h2><p>${observerText('{0} · Level {1}{2}', npc.raidBoss ? observerText('Raid boss') : text(readable(npc.kind)), wholeNumber(npc.level), npc.title ? ` · ${text(npc.title)}` : '')}</p>${npcCombatTraitMarkup(npc)}</div>
+            ${mapPoints ? `<a class="kb-map-link" href="${Router.href({ name: 'world', npcId: npc.id })}"><svg aria-hidden="true"><use href="/observer/ui-icons.svg#map"></use></svg>${observerText('Show {0} locations on map', number(mapPoints))}</a>` : `<span class="kb-tag">${observerText('No mapped spawn')}</span>`}
         </header>
         <div class="kb-detail-layout">
             <div>
-                <section class="kb-section"><h3>Creature</h3>${statGrid([
-                    ['Level', npc.level], ['Race', readable(npc.race)], ['AI', readable(npc.aiType)], ['Hostile', npc.hostile ? 'Yes' : 'No'],
-                    ['Undead', npc.undead ? 'Yes' : 'No'], ['EXP', progression.baseExp], ['SP', progression.baseSp], ['Spawn groups', npc.spawnCount]
+                <section class="kb-section"><h3>${observerText('Creature')}</h3>${statGrid([
+                    [observerText('Level'), npc.level], [observerText('Race'), readable(npc.race)], [observerText('AI'), readable(npc.aiType)], [observerText('Hostile'), npc.hostile ? observerText('Yes') : observerText('No')],
+                    [observerText('Undead'), npc.undead ? observerText('Yes') : observerText('No')], [observerText('EXP'), progression.baseExp], [observerText('SP'), progression.baseSp], [observerText('Spawn groups'), npc.spawnCount]
                 ], { whole: true })}</section>
-                <section class="kb-section"><h3>Effective stats</h3>${statGrid([
-                    ['HP', stats.maxHp], ['MP', stats.maxMp], ['P. Atk', stats.pAtk], ['M. Atk', stats.mAtk], ['P. Def', stats.pDef], ['M. Def', stats.mDef],
-                    ['Accuracy', stats.accuracy], ['Evasion', stats.evasion], ['Atk. Speed', stats.attackSpeed], ['Cast Speed', stats.castSpeed], ['Run Speed', stats.runSpeed]
+                <section class="kb-section"><h3>${observerText('Effective stats')}</h3>${statGrid([
+                    ['HP', stats.maxHp], ['MP', stats.maxMp], [observerText('P. Atk'), stats.pAtk], [observerText('M. Atk'), stats.mAtk], [observerText('P. Def'), stats.pDef], [observerText('M. Def'), stats.mDef],
+                    [observerText('Accuracy'), stats.accuracy], [observerText('Evasion'), stats.evasion], [observerText('Atk. Speed'), stats.attackSpeed], [observerText('Cast Speed'), stats.castSpeed], [observerText('Run Speed'), stats.runSpeed]
                 ], { whole: true })}</section>
-                ${npc.skills?.length ? `<section class="kb-section"><h3>Skills</h3><div class="kb-level-links">${npc.skills.map((skill) => `<span class="kb-tag">${text(skill.name)} · Lv ${number(skill.level)}</span>`).join('')}</div></section>` : ''}
-                ${npcRelations('Raid minions', npc.minions)}
-                ${npcRelations('Minion of', npc.minionOf)}
+                ${npc.skills?.length ? `<section class="kb-section"><h3>${observerText('Skills')}</h3><div class="kb-level-links">${npc.skills.map((skill) => `<span class="kb-tag">${observerText('{0} · Lv {1}', text(skill.name), number(skill.level))}</span>`).join('')}</div></section>` : ''}
+                ${npcRelations(observerText('Raid minions'), npc.minions)}
+                ${npcRelations(observerText('Minion of'), npc.minionOf)}
             </div>
             <div>
-                <section class="kb-section"><h3>Drop · ${text(rateLabel(npc.rateProfile))}</h3>${rewardRows(npc.drops)}</section>
-                <section class="kb-section"><h3>Spoil · ${text(rateLabel(npc.rateProfile))}</h3>${rewardRows(npc.spoils)}</section>
+                <section class="kb-section"><h3>${observerText('Drop · {0}', text(rateLabel(npc.rateProfile)))}</h3>${rewardRows(npc.drops)}</section>
+                <section class="kb-section"><h3>${observerText('Spoil · {0}', text(rateLabel(npc.rateProfile)))}</h3>${rewardRows(npc.spoils)}</section>
             </div>
         </div>`;
 }
@@ -465,11 +469,11 @@ async function loadDetail(kind, id) {
         if (request !== state.request) return;
         els.rateBadge.textContent = rateLabel(detail.rateProfile);
         els.detailView.innerHTML = kind === 'items' ? renderItemDetail(detail) : renderNpcDetail(detail);
-        document.title = `${detail.name} · Server Database`;
+        document.title = observerText('{0} · Server Database', detail.name);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
         if (request !== state.request) return;
-        els.detailView.innerHTML = `<a class="kb-detail-return" href="${Router.href(routeFor(kind))}" data-catalog-kind="${kind}">← Back to catalog</a><div class="kb-error">Could not load this entry: ${text(error.message)}</div>`;
+        els.detailView.innerHTML = `<a class="kb-detail-return" href="${Router.href(routeFor(kind))}" data-catalog-kind="${kind}">${observerText('← Back to catalog')}</a><div class="kb-error">${observerText('Could not load this entry: {0}', text(error.message))}</div>`;
     }
 }
 
@@ -513,7 +517,7 @@ function applyRoute(route = Router.parse(`${window.location.pathname}${window.lo
         els.npcRaid.value = state.raid;
         syncNpcFilterControls();
     }
-    document.title = `${kind === 'items' ? 'Items' : 'NPCs'} · Server Database`;
+    document.title = observerText('{0} · Server Database', kind === 'items' ? observerText('Items') : observerText('NPCs'));
     refreshCatalogView();
 }
 
@@ -540,7 +544,7 @@ function openCatalog(kind, { updateRoute = true } = {}) {
         syncNpcFilterControls();
     }
     if (updateRoute) commitRoute(routeFor(kind));
-    document.title = `${kind === 'items' ? 'Items' : 'NPCs'} · Server Database`;
+    document.title = observerText('{0} · Server Database', kind === 'items' ? observerText('Items') : observerText('NPCs'));
     refreshCatalogView();
 }
 
@@ -660,7 +664,7 @@ window.addEventListener('popstate', () => applyRoute());
         renderMeta();
         applyRoute();
     } catch (error) {
-        els.catalogResults.innerHTML = `<div class="kb-error">Could not open the server database: ${text(error.message)}</div>`;
-        els.resultCount.textContent = 'Database unavailable';
+        els.catalogResults.innerHTML = `<div class="kb-error">${observerText('Could not open the server database: {0}', text(error.message))}</div>`;
+        els.resultCount.textContent = observerText('Database unavailable');
     }
 }());

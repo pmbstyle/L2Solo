@@ -34,6 +34,7 @@ const DataCache = {
         const C4LateTownGatekeepers = invoke('GameServer/World/C4LateTownGatekeepers');
         const C4SevenSignsDungeonTeleports = invoke('GameServer/World/C4SevenSignsDungeonTeleports');
         DataCache.npcs            = applyNpcAiTypes([
+            ...validateModel(path + 'Npcs/c4_christmas'),
             ...validateModel(path + 'Npcs/c4_heine'),
             ...validateModel(path + 'Npcs/c4_goddard_rune'),
             ...validateModel(path + 'Npcs/c4_symbol_makers'),
@@ -194,6 +195,7 @@ const DataCache = {
         DataCache.adminShop       = validateModel(path + 'Admin/Shop/shop');
 
         DataCache.items = [
+            ...validateModel(path + 'Items/Armors/c4_christmas'),
             ...validateModel(path + 'Items/Armors/armors'),
             ...validateModel(path + 'Items/Armors/c4_b_grade'),
             ...validateModel(path + 'Items/Armors/c4_a_grade'),
@@ -208,6 +210,7 @@ const DataCache = {
             ...validateModel(path + 'Items/Weapons/c4_necropolis_of_sacrifice'),
             ...validateModel(path + 'Items/Weapons/c4_raid_bosses'),
             ...validateModel(path + 'Items/Others/others'),
+            ...validateModel(path + 'Items/Others/c4_christmas'),
             ...require('../../data/Items/Others/c4_castle_services.json'),
             ...validateModel(path + 'Items/Others/c4_soul_crystals'),
             ...validateModel(path + 'Items/Others/c4_sa_exchange_materials'),

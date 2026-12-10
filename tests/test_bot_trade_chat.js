@@ -99,6 +99,18 @@ async function main() {
         Chat.flush(now);
         assert.strictEqual(packets[1].id, 703);
         assert(packets[1].text.startsWith('WTB '), 'funded AFK buy orders also reach trade chat');
+        for (const [language, verb] of [['pt', 'Vendo'], ['fr', 'Vends'], ['es', 'Vendo']]) {
+            reset();
+            Config.speechLanguage = language;
+            AfkTrade.activeShops = () => [bestAsk];
+            Chat.flush(now);
+            assert.equal(packets.length, 1);
+            assert.equal(packets[0].kind, 8);
+            assert.ok(packets[0].text.startsWith(verb + ' Short Sword'));
+            assert.ok(packets[0].text.includes(new Intl.NumberFormat(language).format(72863) + ' Adena'));
+            assert.ok(packets[0].text.includes('Giran'));
+        }
+        Config.speechLanguage = 'en';
         reset();
         const playerBargain = { ...afkShop(799, 1, 1, 50000), ownerAccount: 'player' };
         AfkTrade.activeShops = () => [bestAsk, playerBargain];

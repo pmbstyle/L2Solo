@@ -101,8 +101,13 @@ async function run() {
         for (const [name, store] of Object.entries(Configs)) {
             const actual = normalize(store);
             const shown = snapshot.find((row) => row.ownerName === name).items;
-            assert.deepStrictEqual(shown.map(({ selfId, price }) => ({ selfId, price })),
-                actual.map(({ selfId, price }) => ({ selfId, price })), `${name}: observer/live parity at x${rate}`);
+            const native = TradeService.nativeStoreItems({ items: actual });
+            const quote = ({ selfId, price, count }) => ({ selfId, price, count });
+            assert.deepStrictEqual(shown.map(quote), native.map(quote), `${name}: observer/native window parity at x${rate}`);
+            if (name === 'J3dSanta') {
+                assert.deepStrictEqual(shown.map(line => line.selfId), [1463, 2510, 3948],
+                    'the public Gludin shop offers only D shots');
+            }
             if (store.storeType !== 3) continue;
             for (const line of botLines(store)) {
                 const purchase = cheapest.get(line.selfId);

@@ -1,0 +1,18 @@
+[
+  {"selfId":5556,"template":{"kind":"Other.Material","name":"Star Ornament","class1":4,"class2":5,"mass":0,"price":1},"etc":{"stackable":true,"consumable":false}},
+  {"selfId":5557,"template":{"kind":"Other.Material","name":"Bead Ornament","class1":4,"class2":5,"mass":0,"price":1},"etc":{"stackable":true,"consumable":false}},
+  {"selfId":5558,"template":{"kind":"Other.Material","name":"Fir Tree Branch","class1":4,"class2":5,"mass":0,"price":1},"etc":{"stackable":true,"consumable":false}},
+  {"selfId":5559,"template":{"kind":"Other.Material","name":"Flower Pot","class1":4,"class2":5,"mass":0,"price":1},"etc":{"stackable":true,"consumable":false}},
+  {"selfId":5560,"template":{"kind":"Other.Potion","name":"Christmas Tree","class1":4,"class2":5,"mass":0,"price":1},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5561,"template":{"kind":"Other.Potion","name":"Special Christmas Tree","class1":4,"class2":5,"mass":0,"price":1},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5562,"template":{"kind":"Other.None","name":"Echo Crystal - 1st Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5563,"template":{"kind":"Other.None","name":"Echo Crystal - 2nd Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5564,"template":{"kind":"Other.None","name":"Echo Crystal - 3rd Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5565,"template":{"kind":"Other.None","name":"Echo Crystal - 4th Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5566,"template":{"kind":"Other.None","name":"Echo Crystal - 5th Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5583,"template":{"kind":"Other.None","name":"Echo Crystal - 6th Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5584,"template":{"kind":"Other.None","name":"Echo Crystal - 7th Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5585,"template":{"kind":"Other.None","name":"Echo Crystal - 8th Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5586,"template":{"kind":"Other.None","name":"Echo Crystal - 9th Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5587,"template":{"kind":"Other.None","name":"Echo Crystal - 10th Carol","class1":4,"class2":5,"mass":10,"price":0},"etc":{"stackable":true,"consumable":true}}
+]

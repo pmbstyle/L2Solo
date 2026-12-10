@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const BotConversationService = invoke('GameServer/Bot/AI/BotConversationService');
 const BotContextAssembler = invoke('GameServer/Bot/AI/BotContextAssembler');
 const BotAgentTools = invoke('GameServer/Bot/AI/BotAgentTools');
@@ -14,9 +15,9 @@ function recordDeliveredReply(input, turn, reply) {
 
 function fallbackText(botSession, reason) {
     const plan = botSession?.plan || 'hunting';
-    if (reason === 'timeout') return 'Give me a moment. I am still sorting things out.';
-    if (reason === 'no_visible_real_players') return `I cannot hear you clearly from here. I am ${plan} right now.`;
-    return `I hear you. I am ${plan} right now.`;
+    if (reason === 'timeout') return botText("Give me a moment. I am still sorting things out.");
+    if (reason === 'no_visible_real_players') return botText("I cannot hear you clearly from here. I am {0} right now.", botText(plan));
+    return botText("I hear you. I am {0} right now.", botText(plan));
 }
 
 function deliverFallback(input, turn, reason) {
@@ -138,7 +139,7 @@ async function executePartyJoin(input, turn) {
         source: input.source || input.channel || 'hot_dialogue'
     });
     if (input.playerSession.actor !== playerActor || input.botSession.actor !== botActor) return { ok: false, reason: 'actor_changed' };
-    const reply = result.reply || 'We cannot change the party right now.';
+    const reply = result.reply || botText("We cannot change the party right now.");
     BotManager.botTell(input.botSession, input.playerSession, reply, { channel: turn.channel });
     recordDeliveredReply(input, turn, reply);
     await BotConversationService.recordBotReply({

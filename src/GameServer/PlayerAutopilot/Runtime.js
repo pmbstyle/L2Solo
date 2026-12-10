@@ -8,6 +8,7 @@ const Status = require('../Actor/CharacterStatus');
 const Inventory = require('../Inventory/InventoryMutationQueue');
 const Templates = require('../Item/ItemTemplateIndex');
 const Hunt = require('./Hunt');
+const Cargo = require('./Cargo');
 const Party = require('./Party');
 
 const runs = new Map();
@@ -153,6 +154,7 @@ async function activate(run) {
         invoke('GameServer/Network/Request/RestartPoint').consume(session, { location: 0 });
         session.initialSpawnCoord = Hunt.loc(actor);
     }
+    if (run.goal.lootPolicy === 'bot') Cargo.includeStartingSurplus(run);
     await save(run, 'Interrupted by server restart');
     if (run.reason) return;
     run.activity = 'Looking for a monster';

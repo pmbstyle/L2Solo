@@ -1,3 +1,4 @@
+const { speech: botText, formatList } = require('./BotSpeechLanguage');
 const Protocol = require('./BotDialogueProtocol');
 const { EVENT_TYPES, COMBAT_EVENT_TYPES } = require('./BotCombatMemory');
 const LocalObservation = require('./BotLocalObservation');
@@ -393,9 +394,9 @@ async function execute(decision, context) {
         return Protocol.compact(result, { rows: PAGE_SIZE });
     } catch (_) {
         const terminalReply = decision.directAnswer ? {
-            look_around: "I can't see who or what is nearby from here.",
-            inspect_self: "I can't check that right now.",
-            recall_event: "I can't confirm how that went."
+            look_around: botText("I can't see who or what is nearby from here."),
+            inspect_self: botText("I can't check that right now."),
+            recall_event: botText("I can't confirm how that went.")
         }[decision.action] : undefined;
         return { ok: false, reason: 'knowledge_unavailable',
             ...(terminalReply ? { terminalReply, replyReason: 'knowledge_unavailable' } : {}) };
@@ -456,20 +457,19 @@ function readForQuestion(message = '') {
     return { action: 'recall_event', query, directAnswer: true };
 }
 
-const englishList = new Intl.ListFormat('en');
 function observationReply(view) {
-    if (!view.ok) return "I can't see who or what is nearby from here.";
+    if (!view.ok) return botText("I can't see who or what is nearby from here.");
     const people = view.people.slice(0, 3).map(row => row.name);
     const mobs = view.mobs.slice(0, 3).map(row => row.name);
     const evidence = {
-        targeting_you: 'is targeting me', targeting_your_party: 'is targeting my party',
-        recently_hit_you: 'just hit me', has_aggro_on_you: 'has aggro on me',
-        recently_attacked_you: 'attacked me recently', recently_attacked_your_party: 'attacked my party recently'
+        targeting_you: botText("is targeting me"), targeting_your_party: botText("is targeting my party"),
+        recently_hit_you: botText("just hit me"), has_aggro_on_you: botText("has aggro on me"),
+        recently_attacked_you: botText("attacked me recently"), recently_attacked_your_party: botText("attacked my party recently")
     };
     const threats = view.threats.slice(0, 2).map(row => row.name + ' ' + evidence[row.evidence]);
-    return [people.length ? 'I can see ' + englishList.format(people) + ' nearby.' : "I don't see anyone nearby.",
-        mobs.length ? 'Mobs I can see include ' + englishList.format(mobs) + '.' : "I don't see any mobs.",
-        threats.length ? englishList.format(threats) + '.' : "I don't see an immediate threat."].join(' ');
+    return [people.length ? botText("I can see {0} nearby.", formatList(people)) : botText("I don't see anyone nearby."),
+        mobs.length ? botText("Mobs I can see include {0}.", formatList(mobs)) : botText("I don't see any mobs."),
+        threats.length ? formatList(threats) + '.' : botText("I don't see an immediate threat.")].join(' ');
 }
 
 function goalReply(result, message) {
@@ -477,46 +477,46 @@ function goalReply(result, message) {
     const target = typeof goal?.target === 'string' ? goal.target : goal?.target?.name;
     const errand = result.supplyErrand;
     const activeTarget = target && !['complete', 'abandoned', 'deferred'].includes(goal.status);
-    const reply = activeTarget ? "I'm working on " + target + '.' :
-        errand?.itemName ? "I'm picking up " + errand.itemName + '.' : "I don't have an active gear goal right now.";
+    const reply = activeTarget ? botText("I'm working on {0}.", target) :
+        errand?.itemName ? botText("I'm picking up {0}.", errand.itemName) : botText("I don't have an active gear goal right now.");
     const words = value => ' ' + String(value || '').toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim() + ' ';
     const text = words(message);
     const material = goal?.materials?.find(row => row.name && text.includes(words(row.name)));
     const count = material && Number.isFinite(material.missingFromBag)
-        ? ' I have ' + material.inBag + ' of the ' + material.required + ' ' + material.name + " I need. I'm " + material.missingFromBag + ' short.'
-        : /\bhow (?:much|many)\b/i.test(text) ? " I don't know the count." : '';
-    return reply + count + (result.activityBlocker === 'waiting_for_party' ? " I'm waiting for a party." : '');
+        ? botText(" I have {0} of the {1} {2} I need. I'm {3} short.", material.inBag, material.required, material.name, material.missingFromBag)
+        : /\bhow (?:much|many)\b/i.test(text) ? botText(" I don't know the count.") : '';
+    return reply + count + (result.activityBlocker === 'waiting_for_party' ? botText(" I'm waiting for a party.") : '');
 }
 
 function inventoryReply(result, query) {
-    if (!result.ok) return "I can't check my bag right now.";
+    if (!result.ok) return botText("I can't check my bag right now.");
     const exact = result.rows.filter(row => row.name?.toLowerCase() === query.toLowerCase());
-    if (!exact.length) return result.rows.length ? 'Do you mean ' + result.rows[0].name + '?' : "I don't see that in my bag.";
+    if (!exact.length) return result.rows.length ? botText("Do you mean {0}?", result.rows[0].name) : botText("I don't see that in my bag.");
     const name = exact[0].name;
-    if (result.hasMore || exact.some(row => !Number.isFinite(row.count))) return 'I have ' + name + ", but I'm not sure how many.";
-    return 'I have ' + exact.reduce((sum, row) => sum + row.count, 0) + ' ' + name + ' in my bag.';
+    if (result.hasMore || exact.some(row => !Number.isFinite(row.count))) return botText("I have {0}, but I'm not sure how many.", name);
+    return botText("I have {0} {1} in my bag.", exact.reduce((sum, row) => sum + row.count, 0), name);
 }
 
 function relationshipReply(result, message = '') {
-    if (result.reason === 'private_memory') return "I'd rather talk about that in private.";
+    if (result.reason === 'private_memory') return botText("I'd rather talk about that in private.");
     const row = result.rows?.[0];
-    if (!row) return "I don't remember meeting them.";
+    if (!row) return botText("I don't remember meeting them.");
     const memories = {
-        hunted_together: 'We hunted together.',
-        helped_in_combat: 'They helped me in a fight.',
-        healed: 'They healed me in a fight.',
-        resurrected: 'They brought me back after I died.',
-        attacked: 'They attacked me.',
-        killed: 'They killed me in a fight.',
-        party_formed: 'We partied up.',
-        trade_completed: 'We traded before.',
-        chat: "We've talked before."
+        hunted_together: botText("We hunted together."),
+        helped_in_combat: botText("They helped me in a fight."),
+        healed: botText("They healed me in a fight."),
+        resurrected: botText("They brought me back after I died."),
+        attacked: botText("They attacked me."),
+        killed: botText("They killed me in a fight."),
+        party_formed: botText("We partied up."),
+        trade_completed: botText("We traded before."),
+        chat: botText("We've talked before.")
     };
     const fact = row.reasons?.map(reason => memories[reason.type]).find(Boolean);
     const opening = /\bare you friends\b/i.test(message)
-        ? (row.relationship === 'friendly' ? "We're on good terms. " : "I know them. ") : '';
-    if (!fact) return opening || "I know them, but I don't remember how we met.";
-    return opening + fact + (/\bwhere did you meet\b/i.test(message) ? " I don't remember where." : '');
+        ? (row.relationship === 'friendly' ? botText("We're on good terms. ") : botText("I know them. ")) : '';
+    if (!fact) return opening || botText("I know them, but I don't remember how we met.");
+    return opening + fact + (/\bwhere did you meet\b/i.test(message) ? botText(" I don't remember where.") : '');
 }
 
 function combatDateRange(text) {
@@ -569,21 +569,21 @@ function recalledCombat(row, result, { botId, playerId, publicChat, names, previ
 
 function combatReply(row, query, publicChat) {
     if (EVENT_TYPES.raid.includes(row.type)) {
-        if (row.outcome === 'failed') return 'The attempt on ' + row.bossName + ' failed.';
-        if (row.defeatedByBotParty === true) return 'My party defeated ' + row.bossName + '.';
-        if (row.defeatedByBotParty === false) return 'I took part, but another party defeated ' + row.bossName + '.';
-        return row.bossName + ' was defeated.' + (row.speakerParticipationConfirmed ? ' We were both there.' : '');
+        if (row.outcome === 'failed') return botText("The attempt on {0} failed.", row.bossName);
+        if (row.defeatedByBotParty === true) return botText("My party defeated {0}.", row.bossName);
+        if (row.defeatedByBotParty === false) return botText("I took part, but another party defeated {0}.", row.bossName);
+        return botText("{0} was defeated.{1}", row.bossName, row.speakerParticipationConfirmed ? botText(" We were both there.") : '');
     }
     const side = query.toLowerCase();
     const ally = !publicChat && row.allies?.find(name => name.toLowerCase() === side);
     const opponent = !publicChat && row.opponents?.find(name => name.toLowerCase() === side);
-    const prefix = ally ? ally + ' was on my side. ' : opponent ? opponent + ' was on the opposing side. ' : '';
-    if (row.outcome === 'expired') return prefix + 'The fight ran out of time. No winner was recorded.';
-    if (row.retreatingSide) return prefix + (row.retreatingSide === 'my_side' ? 'My side retreated.' : 'The opposing side retreated.');
-    if (row.scope === 'casualty') return prefix + (row.resultForBot === 'was_killed' ? 'I was killed.' : 'I landed the kill.');
-    if (row.resultForBot === 'won') return prefix + 'My side won.';
-    if (row.resultForBot === 'lost') return prefix + 'My side lost.';
-    return prefix + 'The fight ended without a confirmed winner.';
+    const prefix = ally ? botText("{0} was on my side. ", ally) : opponent ? botText("{0} was on the opposing side. ", opponent) : '';
+    if (row.outcome === 'expired') return botText("{0}The fight ran out of time. No winner was recorded.", prefix);
+    if (row.retreatingSide) return prefix + (row.retreatingSide === 'my_side' ? botText("My side retreated.") : botText("The opposing side retreated."));
+    if (row.scope === 'casualty') return prefix + (row.resultForBot === 'was_killed' ? botText("I was killed.") : botText("I landed the kill."));
+    if (row.resultForBot === 'won') return botText("{0}My side won.", prefix);
+    if (row.resultForBot === 'lost') return botText("{0}My side lost.", prefix);
+    return botText("{0}The fight ended without a confirmed winner.", prefix);
 }
 
 async function recall(decision, { session, playerSession, playerMessage = '', publicChat }) {
@@ -636,12 +636,12 @@ async function recall(decision, { session, playerSession, playerMessage = '', pu
     const response = { ok: true, source: 'personal_journal', rows: result };
     if (!rows.length) {
         if (!playerMessage || decision.directAnswer || raidWord.test(playerMessage) || pvpWord.test(playerMessage)
-            || asksAboutPast.test(playerMessage)) return { ...response, terminalReply: "I don't remember that." };
+            || asksAboutPast.test(playerMessage)) return { ...response, terminalReply: botText("I don't remember that.") };
         return { ...response, ok: false, reason: 'no_match_for_current_question' };
     }
     if (direct && result.every(row => row.outcome && COMBAT_EVENT_TYPES.includes(row.type))) {
         return { ...response, terminalReply: only ? combatReply(only, query, publicChat)
-            : 'I remember more than one fight like that. Which one do you mean?',
+            : botText("I remember more than one fight like that. Which one do you mean?"),
         replyReason: only ? 'recorded_combat_outcome' : 'multiple_recorded_events' };
     }
     return response;

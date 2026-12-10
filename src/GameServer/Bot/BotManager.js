@@ -1,3 +1,4 @@
+const { speech: botText, intentText, formatAlternatives } = require('./AI/BotSpeechLanguage');
 const FailureLog = require('../../FailureLog');
 const StarterItemCatalog = invoke('GameServer/Knowledge/StarterItemCatalog');
 const refreshPartyMemberships = require('../World/PartyMembershipPublication');
@@ -980,8 +981,8 @@ const BotManager = {
             .map((match) => match?.name || match?.actor?.fetchName?.() || match?.session?.actor?.fetchName?.())
             .filter(Boolean))];
         const reply = names.length > 1
-            ? `Which one do you mean: ${names.join(' or ')}?`
-            : 'Which party member do you mean?';
+            ? botText("Which one do you mean: {0}?", formatAlternatives(names))
+            : botText("Which party member do you mean?");
         const botSession = candidate.session;
         const botId = botSession.actor.fetchId?.() || candidate.id || null;
         const observation = LangfuseTracing.startObservation(
@@ -1113,14 +1114,15 @@ const BotManager = {
 
     // Disabled-LLM regex replies and commands for one bot in range.
     applyPlayerSpeechRules(speech, session, distance, directCommandTarget) {
-        const { playerSession, rawText, text, player } = speech;
+        const { playerSession, rawText, player } = speech;
         const bot = session.actor;
+        const text = intentText(speech.text, bot.fetchName()).toLowerCase();
         let handledByRule = false;
         if (directCommandTarget && INSULT_PATTERN.test(rawText)) {
             handledByRule = true;
             BotSocialMemory.recordEvent(playerSession, session, 'insulted', 'chat');
             setTimeout(() => {
-                this.botTell(session, playerSession, `That was uncalled for.`);
+                this.botTell(session, playerSession, botText("That was uncalled for."));
             }, 500 + Math.random() * 500);
         }
 
@@ -1129,9 +1131,9 @@ const BotManager = {
             setTimeout(() => {
                 const currentPlan = session.plan || 'hunting';
                 const phrases = [
-                    `Hey ${player.fetchName()}! I'm currently ${currentPlan}.`,
-                    `Hello there! Ready to kill some keltirs?`,
-                    `Hi! Beautiful day to hunt, isn't it?`
+                    botText("Hey {0}! I'm currently {1}.", player.fetchName(), botText(currentPlan)),
+                    botText("Hello there! Ready to kill some keltirs?"),
+                    botText("Hi! Beautiful day to hunt, isn't it?")
                 ];
                 this.botSay(session, phrases[Math.floor(Math.random() * phrases.length)], playerSession);
             }, 1000 + Math.random() * 1000);
@@ -1145,7 +1147,7 @@ const BotManager = {
         )) {
             handledByRule = true;
             setTimeout(() => {
-                this.botSay(session, `I take no orders, ${player.fetchName()}.`, playerSession);
+                this.botSay(session, botText("I take no orders, {0}.", player.fetchName()), playerSession);
             }, 500 + Math.random() * 500);
         }
 
@@ -1153,10 +1155,10 @@ const BotManager = {
             handledByRule = true;
             setTimeout(() => {
                 if (session.partyCompanion === true && session.followPlayerSession === playerSession) {
-                    this.botSay(session, `Sure! I will follow you and assist in combat.`, playerSession);
+                    this.botSay(session, botText("Sure! I will follow you and assist in combat."), playerSession);
                     session.plan = 'following';
                 } else {
-                    this.botTell(session, playerSession, `I can come closer, but invite me if you want party follow.`);
+                    this.botTell(session, playerSession, botText("I can come closer, but invite me if you want party follow."));
                     bot.moveTo({
                         from: { locX: bot.fetchLocX(), locY: bot.fetchLocY(), locZ: bot.fetchLocZ() },
                         to: {
@@ -1172,7 +1174,7 @@ const BotManager = {
         else if (directCommandTarget && (text.includes("stop") || text.includes("\u0441\u0442\u043e\u0439") || text.includes("wait"))) {
             handledByRule = true;
             setTimeout(() => {
-                this.botSay(session, `Staying here! Let me know if you need help.`, playerSession);
+                this.botSay(session, botText("Staying here! Let me know if you need help."), playerSession);
                 session.plan = 'resting';
                 bot.moveTo({
                     from: { locX: bot.fetchLocX(), locY: bot.fetchLocY(), locZ: bot.fetchLocZ() },
@@ -1184,7 +1186,7 @@ const BotManager = {
         else if (directCommandTarget && (text.includes("hunt") || text.includes("\u0438\u0434\u0438 \u043a\u0430\u0447\u0430\u0439\u0441\u044f") || text.includes("\u043a\u0430\u0447"))) {
             handledByRule = true;
             setTimeout(() => {
-                this.botSay(session, `Alright, returning to hunt keltirs!`, playerSession);
+                this.botSay(session, botText("Alright, returning to hunt keltirs!"), playerSession);
                 if (session.followPlayerSession === playerSession && session.partyCompanion === true) {
                     PartyCompanionService.detach(playerSession, session, {
                         event: 'party_dismissed',
@@ -1219,22 +1221,22 @@ const BotManager = {
         if (!bot || !player) return false;
 
         if (distance > DIRECT_SUPPORT_RANGE) {
-            this.botTell(botSession, playerSession, `You're too far for me to cast safely.`);
+            this.botTell(botSession, playerSession, botText("You're too far for me to cast safely."));
             return false;
         }
 
         if (request.heal) {
             if (!BotRoles.isHealer(bot)) {
-                this.botTell(botSession, playerSession, `I don't have proper healing magic.`);
+                this.botTell(botSession, playerSession, botText("I don't have proper healing magic."));
                 return false;
             }
             const skill = BotSkillCapabilities.healSkill(bot);
             if (!skill) {
-                this.botTell(botSession, playerSession, `I haven't learned a suitable healing spell.`);
+                this.botTell(botSession, playerSession, botText("I haven't learned a suitable healing spell."));
                 return false;
             }
             if (bot.fetchMp() < skill.fetchConsumedMp()) {
-                this.botTell(botSession, playerSession, `I need to recover MP before healing.`);
+                this.botTell(botSession, playerSession, botText("I need to recover MP before healing."));
                 return false;
             }
 

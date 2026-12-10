@@ -420,6 +420,7 @@ const tests = [
     'tests/test_bot_chat_text.js',
     'tests/test_bot_chat_location.js',
     'tests/test_bot_speech_templates.js',
+    'tests/test_bot_speech_language.js',
     'tests/test_bot_name_suggestion.js',
     'tests/test_bot_party_chat.js',
     'tests/test_bot_agent_support_confirmation.js',
@@ -927,6 +928,7 @@ const tests = [
     'tests/test_group_leader_minions.js',
     'tests/test_raid_boss_respawn_persistence.js',
     'tests/test_item_skill_use.js',
+    'tests/test_christmas_event.js',
     'tests/test_enchant_runtime.js',
     'tests/test_karma.js',
     'tests/test_launcher_progression_memory.js',
@@ -1400,6 +1402,7 @@ const optionalGeodataTests = new Set([
 const geodataOnly = process.argv.includes('--geodata');
 // Fixtures that rely on the checked-in configuration.
 const defaultConfigTests = new Set([
+    'tests/test_bot_trade_chat.js',
     'tests/test_economy_model_fight_matchup.js',
     'tests/test_clan_war_operations.js',
     'tests/test_bot_background_drops.js',
@@ -1720,9 +1723,12 @@ const geodataFiles = () => {
 // A test that leaves a worker or timer alive never exits; without a bound one
 // such file holds the whole run until the CI job limit. A timeout is a failure.
 const timeoutMs = Number(process.env.L2NODE_TEST_TIMEOUT_MS) > 0 ? Number(process.env.L2NODE_TEST_TIMEOUT_MS) : 10 * 60 * 1000;
+// Autopilot runs timed world ticks, travel, recovery and account handoff in one process.
+const autopilotTimeoutMs = 240_000;
 const failedTests = [];
 for (const testFile of selectedTests) {
     console.log(`\n> node ${testFile}`);
+    const fileTimeoutMs = testFile === 'tests/test_player_autopilot.js' ? Math.max(timeoutMs, autopilotTimeoutMs) : timeoutMs;
     const env = { ...process.env, L2NODE_SKIP_RAW_GEODATA_TESTS: rawGeodata(testFile) ? '0' : '1' };
     if (defaultConfigTests.has(testFile)) {
         env.L2NODE_CONFIG_FILE = 'config/default.ini';
@@ -1732,14 +1738,14 @@ for (const testFile of selectedTests) {
         cwd: process.cwd(),
         env,
         stdio: 'inherit',
-        timeout: timeoutMs,
+        timeout: fileTimeoutMs,
         killSignal: 'SIGKILL'
     });
     if (rawRequested.has(testFile)) rawReceipt.push({ test: testFile, skipRaw: env.L2NODE_SKIP_RAW_GEODATA_TESTS,
         geodataFiles: geodataFiles(), status: result.status === 0 && !result.signal && !result.error ? 'passed' : 'failed' });
     if (RAW_RECEIPT && rawReceipt.length) fs.writeFileSync(RAW_RECEIPT, JSON.stringify({ sha: process.env.GITHUB_SHA || null, files: rawReceipt }, null, 2));
     if (result.error?.code === 'ETIMEDOUT' || result.signal) {
-        console.log(`\nTIMEOUT after ${Math.round(timeoutMs / 1000)} s or killed (${result.signal || result.error.code}): ${testFile}`);
+        console.log(`\nTIMEOUT after ${Math.round(fileTimeoutMs / 1000)} s or killed (${result.signal || result.error.code}): ${testFile}`);
         if (!keepGoing) process.exit(1);
         failedTests.push(testFile);
         continue;

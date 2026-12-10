@@ -996,11 +996,20 @@ function clanOrderItems(query = '', limit = 40) {
                 && !/^\s*(?:\(not used\)|[_\d]+\s*$)/i.test(item.itemName))
             .sort((left, right) => left.itemName.localeCompare(right.itemName) || left.itemId - right.itemId);
     }
-    return clanOrderItemCatalogCache
-        .filter((item) => !needle
-            || item.itemName.toLowerCase().includes(needle)
-            || String(item.itemId) === needle)
-        .slice(0, safeLimit)
+    let matches = clanOrderItemCatalogCache;
+    if (needle) {
+        const exact = [];
+        const prefixes = [];
+        const substrings = [];
+        for (const item of clanOrderItemCatalogCache) {
+            const name = item.itemName.toLowerCase();
+            if (name === needle || String(item.itemId) === needle) exact.push(item);
+            else if (name.startsWith(needle)) prefixes.push(item);
+            else if (name.includes(needle)) substrings.push(item);
+        }
+        matches = exact.concat(prefixes, substrings);
+    }
+    return matches.slice(0, safeLimit)
         .map((item) => {
             const icon = itemIconFor(null, item.itemId, item.itemName, item.itemKind);
             return {
@@ -1752,7 +1761,8 @@ function compactActorClan(subject) {
 function observerItem(selfId) {
     const meta = knowledgeBaseService().itemOverview(Number(selfId));
     return { selfId: Number(selfId), name: meta?.name || `Item ${selfId}`,
-        iconUrl: meta?.iconUrl || null, grade: meta?.grade || null };
+        iconUrl: meta?.iconUrl || null, grade: meta?.grade || null,
+        ...(meta?.event && { event: meta.event }) };
 }
 
 function observerWishName(kind, reference) {

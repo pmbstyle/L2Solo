@@ -1,3 +1,4 @@
+const { speech: botText, formatNumber } = require('./BotSpeechLanguage');
 const ActorQueries = require('../../World/ActorSpatialQueries');
 const posture = invoke('GameServer/Actor/Generics/Posture');
 const refreshPartyMemberships = require('../../World/PartyMembershipPublication');
@@ -299,7 +300,7 @@ function executeLegacy(session, decision, visiblePlayers, requestContext = null)
             } else {
                 session.plan = 'hunting';
             }
-            const reply = replyOutcome(session, decision.reply || "I'm already recovered.", targetSession, requestContext);
+            const reply = replyOutcome(session, decision.reply || botText("I'm already recovered."), targetSession, requestContext);
             return { applied: true, reason: 'already_recovered', ...reply };
         }
 
@@ -524,7 +525,7 @@ function regroupParty(context) {
         effect: 'pull_paused_and_party_approaching_compact_formation',
         radius: result.radius,
         affected: result.affected,
-        playerVisibleReply: `Regrouping all ${result.affected} companions around you.`
+        playerVisibleReply: botText("Regrouping all {0} companions around you.", result.affected)
     };
 }
 
@@ -538,7 +539,7 @@ function stayParty(context) {
         reason: 'party_hold_started',
         effect: 'pull_paused_and_party_holding_current_positions',
         affected: result.affected,
-        playerVisibleReply: `Holding all ${result.affected} companions here.`
+        playerVisibleReply: botText("Holding all {0} companions here.", result.affected)
     };
 }
 
@@ -660,7 +661,8 @@ function giveResources(context) {
         effect: 'native_trade_open_and_offer_displayed',
         trade: BotTradeService.activeTradeSummary(context.session),
         line,
-        playerVisibleReply: `I put ${line.count} ${line.name} in the trade window. Please confirm the trade when you are ready.`
+        count: result.count,
+        playerVisibleReply: botText("I put {0} {1} in the trade window. Please confirm the trade when you are ready.", result.count, line.name)
     };
 }
 
@@ -687,19 +689,20 @@ function fetchResources(context) {
         amount: result.amount,
         cost: result.cost,
         town: result.town,
-        playerVisibleReply: `I will buy ${result.amount} new ${result.itemName} in ${result.town}, return, and open trade with exactly that amount.`
+        playerVisibleReply: botText("I will buy {0} new {1} in {2}, return, and open trade with exactly that amount.", result.amount, result.itemName, result.town)
     };
 }
 
 function offerResources(context) {
     const itemId = context.decision.tradeItemId || context.decision.itemId;
     const amount = context.decision.tradeAmount || context.decision.amount;
-    const result = BotTradeService.offerBotItem(context.session, itemId, amount);
+    const result = BotTradeService.offerBotItem(context.session, itemId, amount, { batchScrolls: true });
     if (!result.ok) return { applied: false, reason: result.reason };
     return {
         applied: true,
         reason: 'resources_offered',
         trade: BotTradeService.activeTradeSummary(context.session),
+        count: result.count,
         line: { objectId: result.line.objectId, selfId: result.line.selfId, name: result.line.name, count: result.line.count }
     };
 }
@@ -815,11 +818,11 @@ function partyCandidates(playerSession, currentSession = null) {
 function listPartyCandidates(context) {
     const candidates = partyCandidates(context?.requestContext?.playerSession, context.session);
     const reply = candidates.length
-        ? `I can see ${candidates.map((candidate) => {
-            const distance = candidate.distance === null ? 'unknown distance' : `${candidate.distance} away`;
-            return `${candidate.name} (level ${candidate.level}, ${candidate.available ? 'available' : candidate.reasonText || 'busy'}, ${distance})`;
-        }).join('; ')}.`
-        : 'I do not see another bot available for your party right now.';
+        ? botText("I can see {0}.", candidates.map((candidate) => {
+            const distance = candidate.distance === null ? botText("unknown distance") : botText("{0} away", candidate.distance);
+            return botText("{0} (level {1}, {2}, {3})", candidate.name, candidate.level, candidate.available ? botText("available") : candidate.reasonText || botText('busy'), distance);
+        }).join('; '))
+        : botText("I do not see another bot available for your party right now.");
     return {
         applied: true,
         reason: 'party_candidates_listed',
@@ -879,7 +882,7 @@ function registerTools() {
         list_party_candidates: 'List up to five real bot candidates with server-owned availability, level, and distance.',
         request_player_join_party: 'Ask this autonomous bot party to accept the requesting player and transfer the full roster to that player as leader. The server validates roster, level eligibility, clan membership, relationships, and current activity.',
         propose_trade: 'Open a native trade window with the authorized party leader before offering any resources.',
-        give_resources: 'Open native trade and display one validated resource line in the same action; player confirmation is still required.',
+        give_resources: 'Open native trade and display the validated resource offer. The player must confirm it.',
         offer_resources: 'Reserve and display safe bot inventory resources in the open native trade window.',
         update_trade_offer: 'Change one reserved bot trade line after revalidating inventory truth.',
         cancel_trade: 'Cancel the open native trade and release every reservation.',
@@ -1012,113 +1015,113 @@ function worldRevision(session) {
 
 function rejectionReply(result = {}) {
     switch (result.reason) {
-        case 'stale_world_state': return 'The situation changed, so I did not make that move.';
-        case 'one_mutation_per_turn': return 'I can only change one thing at a time.';
-        case 'low_confidence': return 'I am not certain enough to change that safely.';
-        case 'not_authorized': return 'I cannot change that under the current party authority.';
-        case 'pk_hunting_autonomous': return 'I am staying focused on my current fight.';
-        case 'tool_unavailable': return 'That action is not available to me right now.';
-        case 'not_a_party_companion': return 'I can only change hot party policy while I am your companion.';
-        case 'party_companion_cannot_shop_now': return 'I need to stay with the party; I cannot leave for town right now.';
-        case 'target_not_in_autonomous_party': return 'I am not in an autonomous party you can join.';
-        case 'player_party_not_empty': return 'You already have a bot party. Make room before taking over ours.';
+        case 'stale_world_state': return botText("The situation changed, so I did not make that move.");
+        case 'one_mutation_per_turn': return botText("I can only change one thing at a time.");
+        case 'low_confidence': return botText("I am not certain enough to change that safely.");
+        case 'not_authorized': return botText("I cannot change that under the current party authority.");
+        case 'pk_hunting_autonomous': return botText("I am staying focused on my current fight.");
+        case 'tool_unavailable': return botText("That action is not available to me right now.");
+        case 'not_a_party_companion': return botText("I can only change hot party policy while I am your companion.");
+        case 'party_companion_cannot_shop_now': return botText("I need to stay with the party; I cannot leave for town right now.");
+        case 'target_not_in_autonomous_party': return botText("I am not in an autonomous party you can join.");
+        case 'player_party_not_empty': return botText("You already have a bot party. Make room before taking over ours.");
         case 'invalid_party_roster':
         case 'party_roster_changed':
         case 'party_membership_changed':
         case 'party_changed':
-        case 'member_changed': return 'Our roster changed while we were deciding. Ask again.';
-        case 'party_member_unavailable': return 'One of us is unavailable, so we cannot hand over the party safely.';
+        case 'member_changed': return botText("Our roster changed while we were deciding. Ask again.");
+        case 'party_member_unavailable': return botText("One of us is unavailable, so we cannot hand over the party safely.");
         case 'party_special_operation':
-        case 'party_busy': return 'We are committed to a special operation and cannot change leaders now.';
-        case 'level_mismatch': return 'The level spread is too wide for everyone to share experience, so we will pass.';
-        case 'relationship_hostile': return 'Someone in the party does not trust you enough to accept.';
-        case 'recently_abandoned': return 'Someone in the party remembers being abandoned. Not this time.';
-        case 'activation_failed': return 'We agreed, but the whole party could not reach you safely.';
-        case 'persistence_failed': return 'We could not transfer party ownership safely. Ask again in a moment.';
-        case 'unsupported_supply_item': return 'I cannot identify that item in the server shop catalog.';
-        case 'invalid_supply_amount': return 'Tell me a supply amount between 1 and 5,000.';
-        case 'non_stackable_supply_amount': return 'That item is not stackable; request one at a time.';
-        case 'supply_errand_active': return 'I already have a shopping or delivery errand in progress.';
-        case 'supply_not_available': return 'I cannot find a city shop that sells that item right now.';
-        case 'supply_destination_missing': return 'I found the item, but not a valid city destination for it.';
+        case 'party_busy': return botText("We are committed to a special operation and cannot change leaders now.");
+        case 'level_mismatch': return botText("The level spread is too wide for everyone to share experience, so we will pass.");
+        case 'relationship_hostile': return botText("Someone in the party does not trust you enough to accept.");
+        case 'recently_abandoned': return botText("Someone in the party remembers being abandoned. Not this time.");
+        case 'activation_failed': return botText("We agreed, but the whole party could not reach you safely.");
+        case 'persistence_failed': return botText("We could not transfer party ownership safely. Ask again in a moment.");
+        case 'unsupported_supply_item': return botText("I cannot identify that item in the server shop catalog.");
+        case 'invalid_supply_amount': return botText("Tell me a supply amount between 1 and 5,000.");
+        case 'non_stackable_supply_amount': return botText("That item is not stackable; request one at a time.");
+        case 'supply_errand_active': return botText("I already have a shopping or delivery errand in progress.");
+        case 'supply_not_available': return botText("I cannot find a city shop that sells that item right now.");
+        case 'supply_destination_missing': return botText("I found the item, but not a valid city destination for it.");
         case 'configured_store_unavailable':
-        case 'configured_store_stock_changed': return 'That configured shop no longer has enough of the requested item.';
-        case 'configured_store_price_changed': return 'That shop changed its price before I could buy the item.';
-        case 'purchase_quantity_mismatch': return 'The shop could not provide the exact requested amount.';
-        case 'supply_price_invalid': return 'The shop returned an invalid price for that item.';
+        case 'configured_store_stock_changed': return botText("That configured shop no longer has enough of the requested item.");
+        case 'configured_store_price_changed': return botText("That shop changed its price before I could buy the item.");
+        case 'purchase_quantity_mismatch': return botText("The shop could not provide the exact requested amount.");
+        case 'supply_price_invalid': return botText("The shop returned an invalid price for that item.");
         case 'not_enough_adena': {
             const cost = Number(result.cost || 0);
             const adena = Number(result.adena || 0);
-            const format = (value) => Number.isFinite(value) && value > 0 ? value.toLocaleString('en-US') : null;
-            const item = result.itemName ? ` for ${result.itemName}` : '';
+            const format = (value) => Number.isFinite(value) && value > 0 ? formatNumber(value) : null;
+            const item = result.itemName ? botText(" for {0}", result.itemName) : '';
             const amount = format(cost);
             const have = format(adena);
             return amount && have
-                ? `I need ${amount} Adena${item}, but I only have ${have}. Transfer Adena to me and I will retry.`
-                : `I need more Adena${item}. Transfer it to me and I will retry.`;
+                ? botText("I need {0} Adena{1}, but I only have {2}. Transfer Adena to me and I will retry.", amount, item, have)
+                : botText("I need more Adena{0}. Transfer it to me and I will retry.", item);
         }
-        case 'buff_policy_unknown': return 'I have not learned that buff, so I cannot change its rotation.';
-        case 'invalid_buff_policy': return 'Choose allow, deny, or clear for the buff policy.';
-        case 'party_companion_stays_with_party': return 'I need to stay with the party instead of leaving for another spot.';
+        case 'buff_policy_unknown': return botText("I have not learned that buff, so I cannot change its rotation.");
+        case 'invalid_buff_policy': return botText("Choose allow, deny, or clear for the buff policy.");
+        case 'party_companion_stays_with_party': return botText("I need to stay with the party instead of leaving for another spot.");
         case 'incompatible_item':
         case 'not_an_upgrade':
-        case 'no_safe_upgrade': return 'I could not find a safe equipment upgrade for this situation.';
-        case 'reserved_exchange_material': return 'I am keeping that item as material for an equipment exchange.';
-        case 'unsafe_combat_state': return 'I am in combat. I will finish this fight before starting that request.';
+        case 'no_safe_upgrade': return botText("I could not find a safe equipment upgrade for this situation.");
+        case 'reserved_exchange_material': return botText("I am keeping that item as material for an equipment exchange.");
+        case 'unsafe_combat_state': return botText("I am in combat. I will finish this fight before starting that request.");
         case 'skill_not_learned':
         case 'skill_not_combat_eligible':
-        case 'skill_incompatible': return 'That skill cannot be used as a combat preference.';
+        case 'skill_incompatible': return botText("That skill cannot be used as a combat preference.");
         case 'invalid_skill_priority':
-        case 'invalid_combat_stance': return 'That preference is outside my safe combat settings.';
-        case 'not_authorized_relationship': return 'I only open a resource trade with my current party leader.';
+        case 'invalid_combat_stance': return botText("That preference is outside my safe combat settings.");
+        case 'not_authorized_relationship': return botText("I only open a resource trade with my current party leader.");
         case 'item_not_tradable':
         case 'retain_minimum':
-        case 'reservation_lost': return 'I cannot safely offer that inventory item.';
-        case 'gift_budget_exceeded': return 'I need to keep my resource gifts within a safe budget.';
-        case 'trade_line_limit': return 'The trade already has the maximum number of item lines.';
-        case 'no_active_trade': return 'There is no open trade to change.';
-        case 'database_failed': return 'The trade was not committed because persistence failed.';
-        case 'bot_not_trading': return 'I am not offering a negotiated market trade in this state.';
-        case 'merchant_store_unavailable': return 'My public store is not available to reprice right now.';
-        case 'item_not_listed': return 'That item is not listed in my public store.';
-        case 'insufficient_listed_stock': return 'I do not have that much listed in my public store.';
+        case 'reservation_lost': return botText("I cannot safely offer that inventory item.");
+        case 'gift_budget_exceeded': return botText("I need to keep my resource gifts within a safe budget.");
+        case 'trade_line_limit': return botText("The trade already has the maximum number of item lines.");
+        case 'no_active_trade': return botText("There is no open trade to change.");
+        case 'database_failed': return botText("The trade was not committed because persistence failed.");
+        case 'bot_not_trading': return botText("I am not offering a negotiated market trade in this state.");
+        case 'merchant_store_unavailable': return botText("My public store is not available to reprice right now.");
+        case 'item_not_listed': return botText("That item is not listed in my public store.");
+        case 'insufficient_listed_stock': return botText("I do not have that much listed in my public store.");
         case 'item_not_negotiable':
         case 'stock_reserved':
-        case 'insufficient_stock': return 'I cannot safely quote that stock item.';
-        case 'negotiation_active': return 'There is already an active price discussion.';
-        case 'no_active_negotiation': return 'There is no active price discussion to change.';
+        case 'insufficient_stock': return botText("I cannot safely quote that stock item.");
+        case 'negotiation_active': return botText("There is already an active price discussion.");
+        case 'no_active_negotiation': return botText("There is no active price discussion to change.");
         case 'price_out_of_bounds':
         case 'price_must_be_whole_unit':
-        case 'price_mismatch': return 'That price is outside my server-approved negotiation range.';
-        case 'round_limit': return 'We have reached the maximum number of counter-offers.';
+        case 'price_mismatch': return botText("That price is outside my server-approved negotiation range.");
+        case 'round_limit': return botText("We have reached the maximum number of counter-offers.");
         case 'price_not_accepted':
-        case 'negotiation_not_ready': return 'The price must be accepted before I open native trade.';
-        case 'trade_active': return 'I will finish the current native trade before opening another one.';
+        case 'negotiation_not_ready': return botText("The price must be accepted before I open native trade.");
+        case 'trade_active': return botText("I will finish the current native trade before opening another one.");
         case 'negotiated_item_mismatch':
-        case 'negotiated_price_mismatch': return 'The native trade does not match our accepted price.';
+        case 'negotiated_price_mismatch': return botText("The native trade does not match our accepted price.");
         case 'stock_changed':
         case 'listed_stock_changed':
         case 'store_changed':
-        case 'store_repricing': return 'My public listing changed before we could finish the agreement.';
-        case 'store_busy': return 'Someone is buying from my store right now. Ask me again in a moment.';
-        case 'store_persist_failed': return 'I could not safely reopen my public store at that price.';
-        case 'merchant_uses_store': return 'I sell this through my public store, not a private trade window.';
-        case 'insufficient_funds': return 'You need enough Adena for the agreed price while keeping a safe reserve.';
-        default: return 'I cannot do that safely right now.';
+        case 'store_repricing': return botText("My public listing changed before we could finish the agreement.");
+        case 'store_busy': return botText("Someone is buying from my store right now. Ask me again in a moment.");
+        case 'store_persist_failed': return botText("I could not safely reopen my public store at that price.");
+        case 'merchant_uses_store': return botText("I sell this through my public store, not a private trade window.");
+        case 'insufficient_funds': return botText("You need enough Adena for the agreed price while keeping a safe reserve.");
+        default: return botText("I cannot do that safely right now.");
     }
 }
 
 function pendingReply(result = {}) {
-    if (result.effect === 'approach_requested') return 'I am heading over.';
-    if (result.effect === 'travel_requested') return 'I am on my way.';
-    if (result.effect === 'restock_requested') return 'I am going to restock.';
+    if (result.effect === 'approach_requested') return botText("I am heading over.");
+    if (result.effect === 'travel_requested') return botText("I am on my way.");
+    if (result.effect === 'restock_requested') return botText("I am going to restock.");
     if (result.reason === 'resources_offered_pending_confirmation') {
         const line = result.line || {};
         const count = Number(line.count || 0);
-        const name = String(line.name || 'the requested resources');
-        return `I put ${count > 0 ? `${count} ` : ''}${name} in the trade window. Please confirm the trade when you are ready.`;
+        const name = String(line.name || botText("the requested resources"));
+        return botText("I put {0}{1} in the trade window. Please confirm the trade when you are ready.", count > 0 ? `${count} ` : '', name);
     }
-    return 'I have started that request, but it still needs your confirmation.';
+    return botText("I have started that request, but it still needs your confirmation.");
 }
 
 module.exports = {

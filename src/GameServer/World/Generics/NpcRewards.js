@@ -4,6 +4,7 @@ const BotLootEtiquette = invoke('GameServer/Bot/AI/BotLootEtiquette');
 const PartyCompanionService = invoke('GameServer/Bot/AI/PartyCompanionService');
 const ProgressionRates = invoke('GameServer/ProgressionRates');
 const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
+const Christmas = require('../../Events/Christmas');
 
 function isBotSession(session) {
     return !!(session && (session.constructor.name === 'BotSession' || (session.accountId && session.accountId.startsWith('bot_'))));
@@ -46,6 +47,9 @@ function spawnGroundDrop(world, session, npc, selfId, amount) {
 }
 
 function npcRewards(session, npc) {
+    if (session?.actor && session.persistenceMode !== 'ephemeral') {
+        for (const selfId of Christmas.rollDrops(npc, session.actor.fetchLevel?.())) awardDrop(this, session, npc, selfId, 1);
+    }
     DataCache.fetchNpcRewardsFromSelfId(npc.fetchSelfId(), (result) => {
         const rewards = result.rewards ?? [];
         const dropState = npc.model ?? npc;

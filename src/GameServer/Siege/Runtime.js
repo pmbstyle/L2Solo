@@ -14,8 +14,8 @@ function botAttackFor(clanId) {
     return [...sieges.values()].find(siege => siege.state.botAttacks?.[clanId]);
 }
 
-function attackingBattles(clanId) {
-    return [...sieges.values()].filter(siege => siege.active() && siege.isAttacker(clanId));
+function commandBattles(clanId) {
+    return [...sieges.values()].filter(siege => siege.active() && siege.commandSide(clanId));
 }
 
 function castleAt(coords, zone = 'battlefield') {
@@ -43,7 +43,9 @@ function start(nextWorld, store = invoke('Database'), config = global.options?.d
     stop();
     if (!Rules.settings(config).enabled) return;
     world = nextWorld;
-    const services = { syncRelation, castleFor, botAttackFor, attackingBattles, isCurrent: siege => sieges.get(siege.definition.id) === siege };
+    const services = { syncRelation, castleFor, botAttackFor, commandBattles,
+        botSiegeTargets: () => [...botSieges.keys()].map(id => sieges.get(id)),
+        isCurrent: siege => sieges.get(siege.definition.id) === siege };
     try {
         for (const castle of CASTLES) {
             sieges.set(castle.id, new CastleSiege(castle, world, store, Rules.settings(config, castle), clock, services));
@@ -309,7 +311,7 @@ function blocksSkill(actor, target, skill) {
 function hitStructure(actor, target, damage, skill) {
     if (!['door', 'tower', 'flag'].includes(target?.siegeType)) return false;
     if (damage > 0 && canHarm(actor, target, skill)) {
-        npcSiege(target).hitStructure(target, damage);
+        npcSiege(target).hitStructure(target, damage, clanIdOf(siegeActor(actor)));
         if (target.siegeType === 'door' && Rules.SIEGE_WEAPON_SKILLS.includes(Number(skill?.fetchSelfId?.()))) {
             actor.siegeLastDoorHit = target.fetchId();
         }
@@ -317,8 +319,8 @@ function hitStructure(actor, target, damage, skill) {
     return true;
 }
 
-function guardDied(npc, session) {
-    return npc.siegeType === 'guard' && (npcSiege(npc)?.guardDied(npc, session) || npc.siegeRemoved === true);
+function guardDied(npc, session, actor) {
+    return npc.siegeType === 'guard' && (npcSiege(npc)?.guardDied(npc, session, clanIdOf(siegeActor(actor))) || npc.siegeRemoved === true);
 }
 
 function castFailure(actor, target, skill) {

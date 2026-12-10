@@ -235,6 +235,9 @@ async function startServer() {
         invoke('GameServer/Siege/Runtime').start(World);
         await invoke('GameServer/Recommendations/Runtime').start();
         await invoke('GameServer/ClanHall/Runtime').start();
+        const christmasSale = await invoke('GameServer/Events/ChristmasBots').settleEndedEvent();
+        if (christmasSale?.amount) utils.infoSuccess('Christmas', 'bots sold %d unused items for %d adena',
+            christmasSale.amount, christmasSale.adena);
         // The bot life cache before any boot pass writes life rows: its init
         // rebuilds a restart's stale hot rows cold and saves the load repairs
         // (hennas, seeds, skills), which refuse a cold row over a cached hot

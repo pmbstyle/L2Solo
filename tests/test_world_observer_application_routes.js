@@ -95,6 +95,7 @@ async function verifySiegePage(origin, data) {
     };
     let elapsed = 0, tick, timeout, attempts = 0;
     runInNewContext(await script.text(), {
+        observerText: require('../src/WorldObserver/public/i18n').text,
         window, document: { hidden: false }, performance: { now: () => elapsed }, AbortController,
         setTimeout(callback) { timeout = callback; return callback; },
         clearTimeout(callback) { if (timeout === callback) timeout = null; },
