@@ -118,7 +118,7 @@ Open **Castle Sieges** in World Observer for owners, countdowns, registrations a
 From the desktop launcher's **Home** screen, open **World Observer** and choose **Autopilot**. Select an offline character, then set a target level, choose a drop to collect or select **Free progression**. Choose how to handle new loot before starting. Stop the run in World Observer or sign in to the game to take control again.
 
 ## Latest updates
-
+- **2026-12-10** Castle defense, launcher, observer and server localization, Christmas event, bug fixes
 - **2026-12-06** Bug fixes
 - **2026-12-04** Castle sieges, offline character autopilot, dual-sword forging and siege settings in the launcher.
 - **2026-11-22** Clan level 5, bot Soul Crystal progression, trade and economy updates, and improved bot dialogue.
@@ -142,11 +142,11 @@ From the desktop launcher's **Home** screen, open **World Observer** and choose 
 - **2026-09-12** Bot persistent social memory and hot/cold PvP
 - **2026-09-08** Pets, striders, clan lvl 4, fixes and updates
 - **2026-09-06** Bot PvP, save game, save TP location, optimization, chat, navigation
-- **2026-09-04** Player clan warehouse use for equipment exchange, bug fixes
 
 <details>
 <summary>Earlier</summary>
-
+  
+- **2026-09-04** Player clan warehouse use for equipment exchange, bug fixes
 - **2026-09-02** AFK trade, market observer, xN mob fix
 - **2026-08-31** Expand bot world simulation, arena duels, and server knowledge tools
 - **2026-08-28** Skills, bot behavior, gear planning, and seeder fixes and improvements
