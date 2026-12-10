@@ -17,7 +17,6 @@ const TownRespawn = invoke('GameServer/World/TownRespawn');
 const Counters = invoke('GameServer/Bot/Economy/MarketCounters');
 const PriceDecision = invoke('GameServer/Bot/Economy/PriceDecision');
 const ListingPolicy = invoke('GameServer/Bot/Economy/MarketListingPolicy');
-const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const ShopPlaces = invoke('GameServer/Bot/Economy/ShopPlaces');
 const MarketTownPolicy = invoke('GameServer/Bot/Economy/MarketTownPolicy');
 const World = invoke('GameServer/World/World');
@@ -32,11 +31,8 @@ async function check(name, work) {
 async function run() {
     DataCache.init();
     await check('low-grade market does not depend on rate name', () => {
-        const starterIds = new Set((DataCache.newbieItems || []).flatMap((row) => (row.items || []).map((item) => Number(item.selfId))));
-        const item = DataCache.items.find(row => /^(Weapon|Armor)\./.test(row.template?.kind)
-            && Disposition.gradeIndex(row.etc?.rank) < Disposition.gradeIndex('c')
-            && !starterIds.has(Number(row.selfId)));
-        assert(item);
+        const item = DataCache.items.find(row => Number(row.selfId) === 18);
+        assert.equal(item?.template?.name, 'Leather Shield');
         for (const rate of ['x1', 'x10', 'x50']) {
             useRate(rate);
             assert.equal(ListingPolicy.classify({ stats: {} }, { selfId: Number(item.selfId),
