@@ -34,7 +34,7 @@ Eligible autonomous clans can also register and assault castles when bot sieges 
 
 ## Command the castle defense
 
-The castle owner's clan can defend immediately. An allied clan can defend once the owner approves its registration. As clan leader, assemble your parties and open `.siege Gludio` (or use your castle's name). Select a party, then its objective.
+The castle owner's clan is automatically registered to defend. Other clans can request defender registration at the castle messenger and join once the owner approves. As clan leader, assemble your parties and open `.siege Gludio` (or use your castle's name). Select a party, then its objective.
 
 - Hold an outer gate or wall to send ranged fighters to firing positions where available. Melee fighters cover the approach from inside. If the gate is breached, the party holds the opening.
 - Assign separate parties to the inner gate, a crystal, the seal artifact, or the teleport approach. Use **Orders** to reinforce a post or release a party.

@@ -2,7 +2,7 @@
 
 Stable releases build from component tags on commits in `main`. Previously published Preview builds use a separate application profile, server folder and update feed. Release descriptions come from the reviewed [server notes](../release-notes/server.md) and [launcher notes](../release-notes/launcher.md). See [release operations](docs/releases.md) for publication and installed update checks.
 
-Electron desktop application for installing, updating, configuring and running a local L2Solo server. The interface is English and follows World Observer's dark green and gold palette. The supplied L2Solo emblem is bundled locally.
+Electron desktop application for installing, updating, configuring and running a local L2Solo server. Use the sidebar to choose a light, dark or system theme and select English, Brazilian Portuguese, French or Spanish for the launcher interface and server settings.
 
 The compact desktop shell puts server status, uptime, start/stop, World Observer, the latest backup and recent activity on Home. Server operations use the green and gold surface; there are no promotional banners or placeholder news on Home. Navigation, buttons, dialogs and running states have subtle animations that respect the system's reduced-motion setting.
 
@@ -13,6 +13,10 @@ Every visible bundled setting has a section-specific explanation below its label
 The settings presentation groups related fields and orders sections from gameplay and simulation to provider, network and database settings. Low-level bot scheduling, diagnostics, raid admission, activation, database maintenance, protocol and selected clan/enchanting internals are hidden from the desktop controls, Quick setup and search. Database exposes only the world database path. This is a presentation filter: the server continues reading all values from `default.ini` and `local.ini`, and saving visible fields preserves hidden overrides and comments.
 
 **Settings → Castle sieges** controls siege availability and autonomous bot assaults. The repeat interval and registration cutoff are shown in hours, and siege duration is shown in minutes. A zero cutoff keeps registration open until the siege starts.
+
+**Settings → Seasonal events** has separate switches for town decorations and the Christmas event. Both are off by default. Enable the event for Santa Trainees, holiday drops and exchanges. Restart the server after saving.
+
+**Settings → Bot population → Social scenes → Bot chat language** sets the language for scripted bot messages and AI replies, including whispers. This is a server-wide setting. The launcher and World Observer have their own interface language menus.
 
 Server settings expose one generic **AI** section for any OpenAI-compatible URL, including OpenRouter. Existing OpenRouter settings are displayed there until the first AI edit migrates the complete configuration to `[AI]`, preserving credentials, models and routing options. Reading settings or saving unrelated fields does not migrate them. Langfuse developer settings stay in the configuration file and are not exposed in the launcher.
 

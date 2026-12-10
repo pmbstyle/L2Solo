@@ -21,4 +21,4 @@ Autopilot lets your own character hunt while you are out of the game and the ser
 
 Use the permission checkboxes to decide what your character can do. You can allow equipment upgrades, buying and selling on the market, joining bot parties, or accepting clan invitations. A clan leader can also allow the character to invite trusted bots from previous hunts into the clan. Your character can spend its own Adena on buff services.
 
-Free progression can recover in town after death. Check the Autopilot status if the character stops or cannot reach its goal. Use **Stop autopilot** or sign back in to take control again.
+All three run types can recover after death. Autopilot waits for a possible party resurrection, then respawns in town if needed and resumes the run. If your bags fill and the route to unload is blocked, autopilot can use a Scroll of Escape you already carry. Check the Autopilot status if the character stops or cannot reach its goal. Use **Stop autopilot** or sign back in to take control again.
