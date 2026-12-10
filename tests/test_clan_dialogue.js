@@ -66,6 +66,7 @@ async function spinUntil(test) {
 async function main() {
     const initialLanguage = Config.speechLanguage;
     try {
+        Config.speechLanguage = 'en';
         options.default.AI = undefined;
         options.default.OpenRouter = { enabled: true, apiKey: 'clan-test', model: 'test/main', partyRouterModel: 'test/router' };
         Config.devLogPlayerChat = false;
@@ -107,7 +108,7 @@ async function main() {
         await send('Arina, hello');
         assert.strictEqual(requests.length, 1, 'explicit names bypass the LLM router');
         assert.match(requests[0].messages[0].content, /in natural Brazilian Portuguese,/);
-        Config.speechLanguage = initialLanguage;
+        Config.speechLanguage = 'en';
         assert.strictEqual(JSON.parse(requests[0].messages[1].content).bot.id, 201);
 
         f = setup();
