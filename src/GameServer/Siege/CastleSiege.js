@@ -133,11 +133,20 @@ class CastleSiege {
         return { ...structuredClone(this.state), ...this.schedule() };
     }
 
-    commit(next) {
+    commit(next, attacker = 0) {
         const formerOwner = this.state?.owner;
+        let assault;
+        if (attacker && formerOwner && this.active() && this.isAttacker(attacker)) {
+            const key = `${attacker}:${formerOwner}`;
+            if (!this.state.battle.assaults?.includes(key)) {
+                assault = { castleId: this.definition.id, startsAt: this.state.startsAt, owner: formerOwner,
+                    attacker, at: this.clock() };
+                if (next.battle) (next.battle.assaults ??= []).push(key);
+            }
+        }
         if (formerOwner && formerOwner !== next.owner && this.store.transferCastleOwnership) {
             const circlet = this.definition.residence.goods.find(([id]) => id >= 6834 && id <= 6840)?.[0] || 0;
-            this.store.transferCastleOwnership(this.definition.id, next, formerOwner, circlet);
+            this.store.transferCastleOwnership(this.definition.id, next, formerOwner, circlet, assault);
             this.state = next;
             for (const session of this.world.user?.sessions || []) {
                 const actor = session.actor;
@@ -152,14 +161,15 @@ class CastleSiege {
             }
             return;
         }
-        this.store.saveCastleSiege(this.definition.id, next);
+        if (assault) this.store.saveCastleAssault(this.definition.id, next, assault);
+        else this.store.saveCastleSiege(this.definition.id, next);
         this.state = next;
     }
 
-    revise(fn) {
+    revise(fn, attacker = 0) {
         const next = structuredClone(this.state);
         fn(next);
-        this.commit(next);
+        this.commit(next, attacker);
     }
 
     apply(actor, action, targetId = 0) {
@@ -187,7 +197,7 @@ class CastleSiege {
     }
 
     enlistBots(clan, memberIds, parties, engineers, reserve = [], { partyRoles, door, useGolem, reinforcements } = {}) {
-        if (this.state.owner || this.state.registrations[clan.id] || this.state.botAttacks?.[clan.id]
+        if (this.state.owner === clan.id || this.state.registrations[clan.id] || this.state.botAttacks?.[clan.id]
             || this.clock() >= this.state.startsAt - this.config.applicationLead || this.runtime.castleFor(clan.id)
             || this.runtime.botAttackFor?.(clan.id)
             || clan.level < Rules.MIN_CLAN_LEVEL || !memberIds.includes(clan.leaderId)) return false;
@@ -238,6 +248,8 @@ class CastleSiege {
         if (!isBot(actor)) return false;
         const clanId = clanIdOf(actor);
         return Boolean(this.state.botAttacks?.[clanId]?.memberIds.includes(actor.fetchId())
+            || clanId === this.state.owner && this.state.botGarrison?.clanId === clanId
+                && this.clock() < this.state.botGarrison.until && this.state.botGarrison.parties?.some(party => party.includes(actor.fetchId()))
             || actor.session?.playerSiegeCastle === this.definition.id && this.playerSieges.get(clanId)?.sessions.has(actor.session));
     }
 
@@ -334,9 +346,11 @@ class CastleSiege {
                 this.doors.set(def.id, door);
             }
             door.setHp(hp);
+            delete door.siegeLastHitAt;
             door.state.setDead(hp <= 0);
-            door.siegeOpen = hp <= 0 || !this.active() &&
-                (!this.state.owner || def.invulnerable === true || def.defaultOpen === true);
+            const open = this.active() ? this.state.battle.openGates?.[def.id]
+                : !this.state.owner || def.invulnerable || def.defaultOpen;
+            door.siegeOpen = hp <= 0 || Boolean(open);
             door.siegeRevision = (door.siegeRevision || 0) + 1;
         }
         this.updateBarriers();
@@ -458,8 +472,11 @@ class CastleSiege {
     evictInside(allowed, destination = () => Rules.exitRestart(this.definition)) {
         for (const session of this.world.user?.sessions || []) {
             const actor = session.actor;
-            if (!isCharacter(actor) || !actor.fetchIsOnline?.()
-                || !contains(position(actor), this.definition.castleGrounds) || allowed(actor)) continue;
+            if (!isCharacter(actor) || !actor.fetchIsOnline?.()) continue;
+            const here = position(actor);
+            // The raised defender teleport platform can be outside castleGrounds.
+            if ((!contains(here, this.definition.castleGrounds) && !contains(here, this.definition.residence.mass.bounds))
+                || allowed(actor)) continue;
             invoke(path.actor).teleportTo(session, actor, destination(actor), {
                 immediate: true, allowDead: true, followCompanions: false
             });
@@ -527,7 +544,12 @@ class CastleSiege {
     }
 
     isBreached(group) {
-        return this.definition.doors.some(door => door.group === group && !door.interior && this.doors.get(door.id)?.fetchHp() <= 0);
+        return this.definition.doors.some(door => door.group === group && !door.interior && this.doors.get(door.id)?.siegeOpen);
+    }
+
+    innerBreachedFor(artifactId) {
+        const doors = this.definition.artifacts.find(artifact => artifact.npcId === artifactId)?.requiredDoors;
+        return doors ? doors.some(id => this.doors.get(id)?.siegeOpen) : this.isBreached('inner');
     }
 
     participant(actor) {
@@ -544,6 +566,11 @@ class CastleSiege {
 
     isAttacker(clanId, state = this.state) {
         return side(state, clanId) === 'attacker' && !this.ownsAnotherCastle(clanId);
+    }
+
+    commandSide(clanId) {
+        if (side(this.state, clanId) === 'defender') return 'defender';
+        return this.isAttacker(clanId) ? 'attacker' : null;
     }
 
     attackingClans(state = this.state) {
@@ -607,8 +634,7 @@ class CastleSiege {
             || !invoke('GameServer/Geodata/GeodataEngine').hasLineOfSight(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ(),
                 target.fetchLocX(), target.fetchLocY(), target.fetchLocZ())) return 'Select and approach the castle artifact.';
         if (!this.outerBreached()) return 'The outer defenses must be breached first.';
-        const requiredDoors = this.definition.artifacts.find(artifact => artifact.npcId === target.siegeKey)?.requiredDoors;
-        if (requiredDoors ? !requiredDoors.some(id => this.doors.get(id)?.fetchHp() <= 0) : !this.isBreached('inner'))
+        if (!this.innerBreachedFor(target.siegeKey))
             return 'Break through the inner gate first.';
         if (isBot(actor) && this.state.botAttacks?.[clan.id]) {
             const { openedApproach, towerIntact } = require('./BotAttackPlan');
@@ -661,7 +687,7 @@ class CastleSiege {
             battle.seals ??= {};
             battle.seals[target.siegeKey] = clanId;
             if (!this.definition.artifacts.every(altar => battle.seals[altar.npcId] === clanId)) {
-                this.commit(next);
+                this.commit(next, clanId);
                 this.notify(`${clanService().findById(clanId)?.name || 'A clan'} has sealed ${target.fetchName()}.`);
                 return true;
             }
@@ -674,19 +700,44 @@ class CastleSiege {
             delete next.residence.botFinance;
         }
         if (previousOwner && !battle.formerOwners.includes(previousOwner)) battle.formerOwners.push(previousOwner);
+        for (const id of Object.keys(next.playerPlans || {}).map(Number)) {
+            if (side(next, id) !== side(this.state, id)) delete next.playerPlans[id];
+        }
         battle.captured = true;
         battle.takeover = (battle.takeover || 0) + 1;
+        delete battle.lastFallenFlag;
         battle.interiorEntrants = {};
         delete battle.flags[clanId];
         battle.doors = {};
+        delete battle.openGates;
         battle.towers = {};
         // A first conquest is decided as soon as there is no clan left to contest it.
         const uncontested = !previousOwner && !this.hasAttackers(next);
         const now = this.clock();
+        const garrison = next.botGarrison;
+        if (previousOwner && garrison?.clanId === previousOwner && garrison.until === next.endsAt
+            && !next.botAttacks?.[previousOwner]) {
+            const clan = clanService().findById(previousOwner);
+            const parties = garrison.parties;
+            const memberIds = parties.flat();
+            if (clan && memberIds.includes(clan.leaderId)) {
+                const life = invoke('GameServer/Bot/Population/BotLifeState');
+                const members = memberIds.map(id => life.cachedState(id)).filter(Boolean);
+                const { siegeSkill, campGuard } = require('./BotAttackPlan');
+                const engineers = members.filter(siegeSkill).slice(0, 2).map(member => member.characterId);
+                // In a duel the victor's field camp is free. With a third clan
+                // still in play the victor can become an attacker again, too.
+                const vacatedCamp = this.state.battle.flags[clanId]?.position || next.botAttacks?.[clanId]?.camp;
+                const contested = this.attackingClans(next).some(id => id !== previousOwner);
+                const camp = (contested && this.findBotCamp()) || vacatedCamp || this.findBotCamp(clanId);
+                (next.botAttacks ??= {})[previousOwner] = { clanId: previousOwner, leaderId: clan.leaderId,
+                    parties, memberIds, engineers, reserve: campGuard(members, clan.leaderId, engineers), camp };
+            }
+        }
         delete next.botGarrison;
         const attack = next.botAttacks?.[clanId];
         if (attack && !uncontested) next.botGarrison = { clanId, parties: attack.parties, until: next.endsAt };
-        this.commit(uncontested ? this.finish(now, next) : next);
+        this.commit(uncontested ? this.finish(now, next) : next, clanId);
         this.clearBattleObjects();
         if (uncontested) this.replaceDoors();
         else this.rebuildBattle();
@@ -722,11 +773,21 @@ class CastleSiege {
     }
 
     changeDoors(actor, ids, open) {
-        if (this.active() || !isPlayer(actor) || !this.state.owner || this.state.owner !== clanIdOf(actor)) return false;
+        if (!isPlayer(actor) || !this.state.owner || this.state.owner !== clanIdOf(actor)
+            || this.active() && (actor.isDead() || !this.admitsCharacter(actor))) return false;
         const selected = new Set(ids);
-        for (const door of this.doors.values()) {
-            if (!selected.has(door.siegeKey) || door.siegeDoor.group === 'wall' || door.siegeDoor.invulnerable
-                || door.siegeOpen === open) continue;
+        const gates = [...this.doors.values()].filter(door => selected.has(door.siegeKey)
+            && door.siegeDoor.group !== 'wall' && !door.siegeDoor.invulnerable && !door.isDead());
+        if (!gates.length) return false;
+        if (gates.every(door => door.siegeOpen === open)) return true;
+        if (this.active()) this.revise(next => {
+            const opened = next.battle.openGates ??= {};
+            for (const door of gates) {
+                if (open) opened[door.siegeKey] = true;
+                else delete opened[door.siegeKey];
+            }
+        });
+        for (const door of gates) {
             door.siegeOpen = open;
             door.siegeRevision++;
         }
@@ -735,17 +796,20 @@ class CastleSiege {
         return true;
     }
 
-    hitStructure(target, damage) {
+    hitStructure(target, damage, attacker = 0) {
         const hp = Math.max(0, target.fetchHp() - damage);
         const opensOuter = target.siegeType === 'door' && ['wall', 'outer'].includes(target.siegeDoor.group)
             && !target.siegeDoor.interior && hp === 0 && !this.outerBreached();
         this.revise(next => {
             if (target.siegeType === 'door') next.battle.doors[target.siegeKey] = hp;
             if (target.siegeType === 'tower') next.battle.towers[target.siegeKey] = hp;
-            if (target.siegeType === 'flag') next.battle.flags[target.siegeKey].hp = hp;
-        });
+            if (target.siegeType === 'flag') {
+                next.battle.flags[target.siegeKey].hp = hp;
+                if (!hp) next.battle.lastFallenFlag = target.siegeKey;
+            }
+        }, target.siegeType !== 'flag' && damage > 0 ? attacker : 0);
         target.setHp(hp);
-        if (target.siegeType === 'flag') target.siegeLastHitAt = this.clock();
+        if (damage > 0 && (target.siegeType === 'flag' || target.siegeType === 'door')) target.siegeLastHitAt = this.clock();
         if (target.siegeType === 'door') {
             target.state.setDead(hp <= 0);
             if (!hp) {
@@ -765,11 +829,11 @@ class CastleSiege {
         return true;
     }
 
-    guardDied(npc, session) {
+    guardDied(npc, session, attacker = 0) {
         const slot = this.definition.guards.find(guard => guard[0] === npc.siegeKey);
         if (this.active()) this.revise(next => {
             next.battle.deadGuards[npc.siegeKey] = slot?.[6] > 0 ? this.clock() + slot[6] * 1000 : 0;
-        });
+        }, attacker);
         this.guards.delete(npc.siegeKey);
         npc.state.setDead(true);
         session?.dataSendToMeAndOthers?.(packets().die(npc.fetchId()), npc);

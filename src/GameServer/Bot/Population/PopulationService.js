@@ -16,7 +16,7 @@ const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const LifeEvents = invoke('GameServer/Bot/Population/BotLifeEvents');
 const SpotProfiles = invoke('GameServer/Bot/Population/SpotProfiles');
 const SpotService = invoke('GameServer/Bot/AI/SpotService');
-const BackgroundResolver = invoke('GameServer/Bot/Population/BackgroundResolver');
+const { resolveColdSolo } = require('../../Events/ChristmasBots');
 const BackgroundPartyState = invoke('GameServer/Bot/Population/BackgroundPartyState');
 const HotActivation = invoke('GameServer/Bot/Population/HotActivation');
 const Cooldown = invoke('GameServer/Bot/Population/Cooldown');
@@ -2638,7 +2638,7 @@ const PopulationService = {
         const supply = require('./RaidSupplyPolicy');
         if (supply.siege(state, startedAt)) {
             const result = workerRequest?.precomputedResult || supply.waitForSiegeSupplies(state, startedAt)
-                || BackgroundResolver.resolveSolo({ state, timestamp: startedAt });
+                || resolveColdSolo({ state, timestamp: startedAt });
             return LifeState.applyResolve(state, result, options).then(async saved => {
                 if (!saved) return { ok: false, reason: 'state_write_rejected', state };
                 await LifeEvents.recordMany(state.characterId, result.events || []);
@@ -2672,7 +2672,7 @@ const PopulationService = {
         // that money before it restocks.
         if (invoke('GameServer/Bot/Economy/SupplierRoles').isStationTrader(state)) {
             const round = workerRequest?.precomputedResult
-                || BackgroundResolver.resolveSolo({ state, spot: null, elapsedMs: 0, timestamp: startedAt });
+                || resolveColdSolo({ state, spot: null, elapsedMs: 0, timestamp: startedAt });
             return LifeState.applyResolve(state, round, options)
                 .then((saved) => saved ? ColdMarketService.stationTraderReview(saved, startedAt)
                     .then((reviewed) => ({ ok: true, state: reviewed, debug: { activity: 'station_trader' } }))
@@ -2736,6 +2736,7 @@ const PopulationService = {
         // fallback too, PartyWaitFallback): main chooses none.
         const routedState = plannedState;
         const travellingState = ColdCraftingService.beginTravel(routedState, Date.now(), { decided: workerPlan?.buildTaken === true }) || routedState;
+        if (travellingState.activity === 'crafting') return this.resolveColdCraft(state, travellingState, startedAt);
         const travel = travellingState.stats?.travel;
         const travelEvents = travellingState !== plannedState && travel?.stationId
             ? [CraftTelemetry.stationTravelEvent(plannedState, travel)]
@@ -2792,7 +2793,7 @@ const PopulationService = {
         const karmaPlan = karmaPolicy.active(state) ? karmaPolicy.plan(state, SpotProfiles.ensure(), startedAt) : null;
         if (karmaPlan && !joinedBackgroundParty(state)) {
             const { timestamp, elapsedMs } = ColdClock.step(state, startedAt);
-            const result = BackgroundResolver.resolveSolo({ state: karmaPlan.plannedState,
+            const result = resolveColdSolo({ state: karmaPlan.plannedState,
                 spot: karmaPlan.spot, spotHunters: SpotProfiles.spotHunters(karmaPlan.spot),
                 targetNpcId: karmaPlan.targetNpcId, timestamp, elapsedMs });
             return LifeState.applyResolve(karmaPlan.plannedState, result, options)
@@ -2822,7 +2823,7 @@ const PopulationService = {
     },
 
     resolveColdTransition(state, workerRequest, options, precomputedResult, cleanupAfterFight, elapsedMs, startedAt) {
-        const result = precomputedResult || BackgroundResolver.resolveSolo({
+        const result = precomputedResult || resolveColdSolo({
             state,
             spot: null,
             elapsedMs,

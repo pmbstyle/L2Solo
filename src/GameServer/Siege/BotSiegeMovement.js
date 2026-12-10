@@ -43,7 +43,9 @@ function recoverGateFloor(session, bot, at) {
     if (!routes.some(route => [route.outside, route.inside].some(point =>
         point && distance(surface, point) <= 350 && line(surface, point)))) return false;
     const searchStats = {};
-    Geo.findPath(...xyz(here), ...xyz(surface), 256, { searchStats, debug: false });
+    // Gludio's lower inner-gate layer spans more than 1024 search nodes.
+    // Only a completely exhausted search proves that this layer has no exit.
+    Geo.findPath(...xyz(here), ...xyz(surface), 2048, { searchStats, debug: false });
     if (!searchStats.exhausted) return false;
     delete session.lastPathfinding;
     delete session.siegeDestination;

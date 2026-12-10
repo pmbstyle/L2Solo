@@ -1,3 +1,4 @@
+const { speech: botText } = require('../Bot/AI/BotSpeechLanguage');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ServerResponse = invoke('GameServer/Network/Response');
 
@@ -105,7 +106,7 @@ function accept(session, options = {}) {
 
         if (current && options.automated && isBotSession(session)) {
             const BotManager = invoke('GameServer/Bot/BotManager');
-            BotManager.botTell(session, invite.requestorSession, `I'll join ${clan.name}.`);
+            BotManager.botTell(session, invite.requestorSession, botText("I'll join {0}.", clan.name));
         }
 
         if (current && isBotSession(session)) invoke('GameServer/Bot/AI/BotClanChat').onJoined(session, clan.id);

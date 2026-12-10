@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const World = invoke('GameServer/World/World');
 const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
 const BotCombatUtility = invoke('GameServer/Bot/AI/BotCombatUtility');
@@ -382,8 +383,8 @@ function announceNoReachableTargets(session) {
         dedupeMs: 30000,
         key: `pull-no-route:${session.actor.fetchId()}`,
         templates: [
-            "I can't find a safe route to the nearby mobs. Holding here.",
-            'No reachable pull target from here. Waiting for a better route.'
+            botText("I can't find a safe route to the nearby mobs. Holding here."),
+            botText("No reachable pull target from here. Waiting for a better route.")
         ]
     });
 }
@@ -478,8 +479,8 @@ function tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, s
                 priority: 'coordination',
                 key: `pull-aggro:${incoming.fetchId()}`,
                 templates: [
-                    `${incoming.fetchName()} is on me. Bringing it back.`,
-                    `Got aggro from ${incoming.fetchName()} — returning to camp.`
+                    botText("{0} is on me. Bringing it back.", incoming.fetchName()),
+                    botText("Got aggro from {0} — returning to camp.", incoming.fetchName())
                 ]
             });
         }
@@ -600,8 +601,8 @@ function tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, s
                 priority: 'coordination',
                 key: `pull:${target.fetchId()}`,
                 templates: [
-                    `Pulling ${target.fetchName()} to camp.`,
-                    `Bringing ${target.fetchName()} back — hold camp.`
+                    botText("Pulling {0} to camp.", target.fetchName()),
+                    botText("Bringing {0} back — hold camp.", target.fetchName())
                 ]
             });
         }

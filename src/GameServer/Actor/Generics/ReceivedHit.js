@@ -185,7 +185,7 @@ function receivedHit(session, actor, hit, options = {}) {
     const cpBefore = siegeGuard ? Number(actor.fetchCp?.() || 0) : 0;
     const hpDamage = source ? applyCombatPointShield(session, actor, applyTransferPain(session, actor, hit), source) : hit;
     if (source && hit > 0 && actor.attack?.activeCast?.skill?.fetchSelfId?.() === require('../../Siege/Rules').SEAL) {
-        actor.attack.abortCast(actor.session || session, actor);
+        actor.attack.abortCast(actor.session || session, actor, { interruptedBy: source, damage: hit });
     }
 
     if (options.wakeSleep !== false) {

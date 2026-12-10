@@ -1,3 +1,4 @@
+const { speech: botText, intentText } = require('./BotSpeechLanguage');
 const DiagnosticConfig = require('../Population/PopulationConfig');
 const BotAvailability = invoke('GameServer/Bot/AI/BotAvailability');
 const BotSocialMemory = invoke('GameServer/Bot/AI/BotSocialMemory');
@@ -94,43 +95,44 @@ function compactEvents(events) {
 }
 
 function fallbackReply(state, availability, text) {
-    const name = state?.name || 'I';
+    const name = state?.name || botText('I');
     const activity = state?.activity || 'hunting';
     const hpPct = state?.vitals?.maxHp ? Math.round((state.vitals.hp / state.vitals.maxHp) * 100) : null;
-    const lower = String(text || '').toLowerCase();
+    const lower = intentText(text).toLowerCase();
     const persona = personaForState(state);
 
     if (availability?.reason === 'relationship_hostile') {
-        return `I hear you, but I don't trust you enough yet.`;
+        return botText("I hear you, but I don't trust you enough yet.");
     }
     if (availability?.reason === 'recently_abandoned') {
-        return `Not now. Last party ended badly.`;
+        return botText("Not now. Last party ended badly.");
     }
     if (availability?.reason === 'prefers_solo') {
         return persona?.primaryDrive === 'wealth'
-            ? `I'm keeping this run focused on work for now. Let us get to know each other first.`
-            : `I prefer a quiet solo run for now. Let us get to know each other first.`;
+            ? botText("I'm keeping this run focused on work for now. Let us get to know each other first.")
+            : botText("I prefer a quiet solo run for now. Let us get to know each other first.");
     }
     if (activity === 'dead' || availability?.reason === 'bot_dead') {
-        return `I died out here. Running back from town when I can.`;
+        return botText("I died out here. Running back from town when I can.");
     }
     if (activity === 'resting' || (hpPct !== null && hpPct < 35)) {
-        return `I'm recovering for a bit, HP is around ${hpPct ?? 'low'}%.`;
+        return hpPct === null ? botText("I'm taking a moment to recover.")
+            : botText("I'm recovering for a bit, HP is around {0}%.", hpPct);
     }
     if (lower.includes('party') || lower.includes('\u043f\u0430\u0442\u0438') || lower.includes('invite')) {
         if (availability?.available && persona?.primaryDrive === 'social') {
-            return `I am open to a steady party. Invite me by name near ${ChatLocation.forState(state)}.`;
+            return botText("I am open to a steady party. Invite me by name near {0}.", ChatLocation.forState(state));
         }
         if (availability?.available && persona?.primaryDrive === 'wealth') {
-            return `If it is a practical run, invite me by name near ${ChatLocation.forState(state)}.`;
+            return botText("If it is a practical run, invite me by name near {0}.", ChatLocation.forState(state));
         }
         return DialogueParty.reply(availability);
     }
     if (lower.includes('where') || lower.includes('\u0433\u0434\u0435')) {
-        return `${name} here. I'm ${activity} near ${ChatLocation.forState(state)}.`;
+        return botText("{0} here. I'm {1} near {2}.", name, botText(activity), ChatLocation.forState(state));
     }
 
-    return `Hey. I'm ${activity} near ${ChatLocation.forState(state)} right now.`;
+    return botText("Hey. I'm {0} near {1} right now.", botText(activity), ChatLocation.forState(state));
 }
 
 function isPlayerJoinRequest(text) {
@@ -178,7 +180,6 @@ function schema(shopAvailable = false) {
 function systemPrompt(shopAvailable = false) {
     return [
         'You are a Lineage 2 character replying to a private message.',
-        BotDialogueStyle,
         DialogueKnowledge.GROUNDING_PROMPT,
         DialogueParty.PROMPT,
         'For claims about your game life, use only the provided state, persona, social memory, availability, conversation, and life events. This does not restrict ordinary conversation topics.',
@@ -195,7 +196,8 @@ function systemPrompt(shopAvailable = false) {
         ...(shopAvailable ? [
             'The bot.shop payload is the current server-owned AFK shop. For a player price proposal about a listed item, use shop_offer with its exact selfId, quantity, and total Adena (47k means 47000). For agreement to an active shop negotiation use shop_accept; for rejection use shop_decline; for a request to inspect or update the shop without an active offer use shop_status.',
             'Never agree to a new price or claim that a shop changed with action=say. The server validates all shop actions and supplies the actual reply.'
-        ] : [])
+        ] : []),
+        BotDialogueStyle()
     ].join(' ');
 }
 
@@ -642,7 +644,7 @@ function replyForStateNow(playerSession, state, text, channel = 'client_tell') {
                 if (partyCheck && explicitArrival) {
                     // Movement is separately authorized. Its receipt may
                     // acknowledge coming, never admission to a future party.
-                    reply = { ...reply, reply: 'I am coming over.' };
+                    reply = { ...reply, reply: botText("I am coming over.") };
                 } else if (partyCheck && reply.action !== 'request_player_join_party') {
                     reply = DialogueParty.apply(reply, BotAvailability.evaluateState(playerSession,
                         invoke('GameServer/Bot/Population/BotLifeState').cachedState(state.characterId) || state,
@@ -653,7 +655,7 @@ function replyForStateNow(playerSession, state, text, channel = 'client_tell') {
                     const actionResult = intent
                         ? await tradeChat.handle(playerSession, state, intent)
                         : { ok: false, reason: 'shop_unavailable',
-                            reply: 'I have no active AFK shop to change right now.' };
+                            reply: botText("I have no active AFK shop to change right now.") };
                     return deliver({ ...reply, ...actionResult,
                         reason: actionResult.reason || actionResult.action || 'shop_action',
                         action: reply.action }, {
@@ -747,7 +749,7 @@ function commandLost(command) {
     const Situations = invoke('GameServer/Bot/Situations');
     const World = invoke('GameServer/World/World');
     const player = require('../../World/ActorSpatialQueries').byId(World, Number(command.playerId));
-    const text = `${command.holder || 'Someone stronger'} pushed me out of ${command.spotName}. I'll hunt elsewhere.`;
+    const text = botText("{0} pushed me out of {1}. I'll hunt elsewhere.", command.holder || botText("Someone stronger"), command.spotName);
     const told = !!player?.actor && deliverReply(player, { characterId: command.botId, name: command.botName }, text, player.actor);
     Situations.note(told ? 'command_lost:told' : 'command_lost:offline');
     return told;

@@ -1,10 +1,13 @@
-## Castle siege settings
+## Language and theme
 
-- Open **Settings → Castle sieges** to turn sieges on or off and choose whether bot clans can launch assaults on NPC-held castles.
-- Set the repeat interval and registration cutoff in hours and the siege duration in minutes. Set the cutoff to zero to keep registration open until the siege begins. The launcher checks that the schedule leaves time to register between sieges.
-- Find these controls by searching for **Castle sieges** or by entering a field label such as **Registration cutoff**.
+- Use the sidebar's **Language** menu to switch the launcher and its server settings to English, Brazilian Portuguese, French, or Spanish.
+- In the same sidebar, choose **Light**, **Dark**, or **System** to follow your operating system's appearance.
 
-## Diagnostics and reliability
+## New server settings
 
-- **Test AI** now includes the clan topic in its simulated game queries.
-- The launcher waits for server helpers to finish reporting results before handling geodata checks and world backup, restore or wipe operations. This prevents a successful helper run from being reported as a failure when its output arrives as it exits.
+- In **Server settings → Seasonal events**, turn on Christmas decorations, the playable Christmas event, or both. Restart the server to apply the changes.
+- Search **Server settings** for **Bot chat language** to choose the language bots use in chat and whispers. This setting applies to the whole world and can differ from your launcher's language.
+
+## Windows updates
+
+- If a background update cannot write to the installation folder, setup reports the failure without waiting for a hidden prompt.

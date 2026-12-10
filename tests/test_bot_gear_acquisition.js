@@ -1010,19 +1010,19 @@ assert(ColdCraftingService.beginTravel({
     inventory: { ...atubaWithCokesIngredients, 57: { selfId: 57, amount: 1000000 } },
     stats: { equipmentPlan: componentPlan }
 }, 1000), 'a component-ready plan must still travel to its crafting station');
-const resourceStationRecipeIds = new Set(CraftShopService.stationRecipes(
+const expectedResourceRecipeIds = [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 497];
+const resourceStationRecipeIds = CraftShopService.stationRecipes(
     CraftShopService.CraftStations.find((entry) => entry.id === 'resource_core'),
     CraftShopService.availableRecipes({ level: 70, stats: { classId: 57 } })
-).map((recipe) => Number(recipe.recipeId)));
-for (const recipeId of [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]) {
-    assert(resourceStationRecipeIds.has(recipeId), `resource station must publish crafted component recipe ${recipeId}`);
-}
+).map((recipe) => Number(recipe.recipeId));
+assert.deepStrictEqual(resourceStationRecipeIds, expectedResourceRecipeIds,
+    'the resource station must publish every base component recipe');
 const resourceProfile = CraftShopService.profileFor({
     level: 70,
     stats: { classId: 57, generatedIndex: 10026, craftStationId: 'resource_core', craftShop: { entries: [{ recipeId: 32 }] } }
 });
-assert(resourceProfile.entries.some((entry) => Number(entry.recipeId) === 29), 'public resource stations must regenerate their full catalogue instead of retaining stale persisted entries');
-assert.strictEqual(resourceProfile.entries.length, 15, 'public resource stations must retain every published base component recipe');
+assert.deepStrictEqual(resourceProfile.entries.map((entry) => Number(entry.recipeId)), expectedResourceRecipeIds,
+    'public resource stations must regenerate their full catalogue instead of retaining stale persisted entries');
 const resourceState = {
     inventory: {
         1879: { selfId: 1879, amount: 3 },

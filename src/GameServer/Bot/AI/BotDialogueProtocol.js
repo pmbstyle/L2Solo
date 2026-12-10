@@ -98,6 +98,13 @@ function requestSize(messages, responseSchema) {
 
 function fitMessages(input, responseSchema, maxTokens = MAX_PROMPT_TOKENS) {
     const output = input.map(message => ({ ...message }));
+    // Some local chat templates ignore response_format. Describe the effective
+    // wire schema, including fields made required by strict-schema providers.
+    const required = responseSchema?.schema?.required;
+    if (required?.includes('reply') && output[0]?.role === 'system') {
+        output[0].content += ' Return a JSON object with these required keys: ' + required.join(', ')
+            + '. Use null for unused nullable fields.';
+    }
     const firstTool = output.findIndex((message, index) => {
         if (index < 2 || message.role !== 'assistant') return false;
         try { return !!JSON.parse(message.content).action; } catch (_) { return false; }

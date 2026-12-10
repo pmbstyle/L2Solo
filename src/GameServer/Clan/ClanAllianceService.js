@@ -1,3 +1,4 @@
+const { speech: botText } = require('../Bot/AI/BotSpeechLanguage');
 const Rules = require('./ClanAllianceRules');
 const Database = invoke('Database');
 const records = new Map();
@@ -53,7 +54,7 @@ function recoverDeadCourier(session) {
     session.clanAllianceRespawnUntil = Date.now() + 1200;
     invoke('GameServer/Actor/Generics/Revive')(session, actor, { delayMs: 0 });
     invoke('GameServer/Actor/Generics/TeleportTo')(session, actor, destination, { urgentWakeup: true });
-    report(session, 'quest_restart', 'I restarted in town. Continuing my quest assignment.');
+    report(session, 'quest_restart', botText("I restarted in town. Continuing my quest assignment."));
     return true;
 }
 function stopAssignmentAction(session, reason = 'clan_quest_changed') {
@@ -329,8 +330,8 @@ function onDeath(session) {
     if (state?.kind === 'player' && ['loyalty', 'gathering'].includes(state.stage) && state.members.some(m => m.id === idOf(session))) {
         const instantRecovery = botSession(session) && state.stage === 'gathering';
         report(session, 'dead', instantRecovery
-            ? 'I am down. Restarting in town immediately, then continuing my assignment.'
-            : 'The altar offering is complete. I need a resurrection before I can bring you my Symbol of Loyalty.');
+            ? botText("I am down. Restarting in town immediately, then continuing my assignment.")
+            : botText("The altar offering is complete. I need a resurrection before I can bring you my Symbol of Loyalty."));
         if (instantRecovery) {
             const actor = session.actor;
             // Leave the lethal-hit callback and send Die before Revive. Check

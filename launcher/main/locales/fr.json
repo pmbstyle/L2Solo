@@ -1,0 +1,986 @@
+{
+  "messages": {
+    "Home": "Accueil",
+    "Backups & data": "Sauvegardes et données",
+    "Server settings": "Paramètres du serveur",
+    "Updates": "Mises à jour",
+    "Console": "Console",
+    "Server manager": "Gestion du serveur",
+    "Theme": "Thème",
+    "System": "Système",
+    "Light": "Clair",
+    "Dark": "Sombre",
+    "Language": "Langue",
+    "Website": "Site web",
+    "Community": "Communauté",
+    "Version": "Version",
+    "Server": "Serveur",
+    "Settings": "Paramètres",
+    "L2Solo server": "Serveur L2Solo",
+    "Open folder": "Ouvrir le dossier",
+    "Choose folder": "Choisir un dossier",
+    "Change folder": "Changer de dossier",
+    "No installation folder selected": "Aucun dossier d’installation sélectionné",
+    "VERSION": "VERSION",
+    "GEODATA": "GÉODONNÉES",
+    "STATUS": "ÉTAT",
+    "UPTIME": "DURÉE DE FONCTIONNEMENT",
+    "Not installed": "Non installé",
+    "Waiting for setup": "En attente de configuration",
+    "Waiting for population…": "En attente des effectifs…",
+    "Players online: —": "Joueurs en ligne : —",
+    "Install or connect an existing server.": "Installez un serveur ou connectez un serveur existant.",
+    "World Observer": "World Observer",
+    "Set up server": "Configurer le serveur",
+    "Choose a server folder": "Choisissez un dossier pour le serveur",
+    "World backups": "Sauvegardes du monde",
+    "Manage": "Gérer",
+    "No backups yet": "Aucune sauvegarde",
+    "Back up the world database and its history.": "Sauvegardez la base de données du monde et son historique.",
+    "Create backup": "Créer une sauvegarde",
+    "Recent activity": "Activité récente",
+    "No server activity yet.": "Aucune activité du serveur pour le moment.",
+    "Open backups folder": "Ouvrir le dossier des sauvegardes",
+    "Stop the server before creating or restoring a backup.": "Arrêtez le serveur avant de créer ou de restaurer une sauvegarde.",
+    "New world backup": "Nouvelle sauvegarde du monde",
+    "Backup name (optional)": "Nom de la sauvegarde (facultatif)",
+    "Saved backups": "Sauvegardes disponibles",
+    "Refresh": "Actualiser",
+    "No backups yet.": "Aucune sauvegarde pour le moment.",
+    "Wipe world data": "Effacer les données du monde",
+    "Destructive action": "Action irréversible",
+    "Remove bots, players, or the entire world. Create a backup first if you want to restore it later.": "Supprimez les bots, les joueurs ou le monde entier. Créez d’abord une sauvegarde pour pouvoir restaurer ces données.",
+    "Data to remove": "Données à effacer",
+    "Bots only": "Bots uniquement",
+    "Players only": "Joueurs uniquement",
+    "Entire world": "Monde entier",
+    "Type": "Saisissez",
+    "to confirm": "pour confirmer",
+    "Wipe selected data": "Effacer la sélection",
+    "Save changes": "Enregistrer",
+    "No server selected": "Aucun serveur sélectionné",
+    "Connect or install a server to edit its settings.": "Connectez ou installez un serveur pour modifier ses paramètres.",
+    "Go to Home": "Aller à l’accueil",
+    "Find a setting…": "Rechercher un paramètre…",
+    "Search settings": "Rechercher dans les paramètres",
+    "Settings sections": "Rubriques des paramètres",
+    "Changes apply on the next server start.": "Les modifications prendront effet au prochain démarrage du serveur.",
+    "AI compatibility test": "Test de compatibilité de l’IA",
+    "Test AI": "Tester l’IA",
+    "Sends a real chat, checks game tools and chat routing, and tests enabled clan AI features. Uses the current form values without saving. Tools use simulated data.": "Envoie un vrai message et teste les outils du jeu, le routage du chat et les fonctions d’IA de clan activées. Les valeurs du formulaire sont utilisées sans enregistrement. Les outils utilisent des données simulées.",
+    "Ready to test.": "Prêt pour le test.",
+    "Native API function calling is an additional compatibility check; the game uses JSON actions. Sample checks do not guarantee every game request will succeed.": "L’appel natif de fonctions de l’API est un test supplémentaire. Le jeu utilise des actions JSON. Ces essais ne garantissent pas le succès de toutes les requêtes du jeu.",
+    "Check for updates": "Rechercher des mises à jour",
+    "Preview channel · Test builds from develop. Use a separate test world.": "Canal de préversion · Versions de test de develop. Utilisez un monde de test distinct.",
+    "LAUNCHER": "LANCEUR",
+    "L2Solo Launcher": "Lanceur L2Solo",
+    "Checking for application updates.": "Recherche de mises à jour de l’application.",
+    "SERVER · STABLE": "SERVEUR · STABLE",
+    "Server updates": "Mises à jour du serveur",
+    "Check for server updates.": "Recherchez les mises à jour du serveur.",
+    "Install latest release": "Installer la dernière version",
+    "Release notes": "Notes de version",
+    "Check for updates to load release notes.": "Recherchez les mises à jour pour afficher les notes de version.",
+    "View on GitHub ↗": "Voir sur GitHub ↗",
+    "Geodata": "Géodonnées",
+    "Verify and replace missing or damaged geodata.": "Vérifiez et remplacez les géodonnées manquantes ou endommagées.",
+    "Verify & repair": "Vérifier et réparer",
+    "Server files": "Fichiers du serveur",
+    "Updates preserve your world database, backups and local settings.": "Les mises à jour conservent la base du monde, les sauvegardes et les paramètres locaux.",
+    "Open server folder ↗": "Ouvrir le dossier du serveur ↗",
+    "News & Updates": "Actualités et mises à jour",
+    "All news ↗": "Toutes les actualités ↗",
+    "Follow logs": "Suivre le journal",
+    "SERVER OFFLINE": "SERVEUR HORS LIGNE",
+    "Last 250 messages · tmp/logs/desktop-server.log": "250 derniers messages · tmp/logs/desktop-server.log",
+    "Server output will appear here.": "La sortie du serveur s’affichera ici.",
+    "Confirm action": "Confirmer l’action",
+    "Cancel": "Annuler",
+    "Confirm": "Confirmer",
+    "Dismiss error": "Masquer l’erreur",
+    "L2Solo emblem": "Emblème de L2Solo",
+    "Main navigation": "Navigation principale",
+    "Dynamic bot population": "Population de bots dynamiques",
+    "Installation progress": "Progression de l’installation",
+    "Launcher update download": "Téléchargement de la mise à jour du lanceur",
+    "Server offline": "Serveur hors ligne",
+    "Starting server": "Démarrage du serveur",
+    "Server online": "Serveur en ligne",
+    "Saving & stopping": "Sauvegarde et arrêt",
+    "Update installed · start to verify": "Mise à jour installée · démarrez pour vérifier",
+    "Local server · Chronicle 4": "Serveur local · Chronicle 4",
+    "Ready to install the latest stable release.": "Prêt à installer la dernière version stable.",
+    "Select a server folder to get started.": "Choisissez un dossier pour le serveur pour commencer.",
+    "Verified · Chronicle 4": "Vérifiées · Chronicle 4",
+    "Needs verification": "À vérifier",
+    "Managing backup…": "Gestion de la sauvegarde…",
+    "Wiping data…": "Effacement des données…",
+    "Saving settings…": "Enregistrement des paramètres…",
+    "Preparing files…": "Préparation des fichiers…",
+    "Working…": "Opération en cours…",
+    "Starting…": "Démarrage…",
+    "Online": "En ligne",
+    "Saving world…": "Sauvegarde du monde…",
+    "Stopped · ready": "Arrêté · prêt",
+    "Setup required": "Configuration requise",
+    "Preparing…": "Préparation…",
+    "Stopping…": "Arrêt…",
+    "Stop server": "Arrêter le serveur",
+    "Install server": "Installer le serveur",
+    "Prepare server": "Préparer le serveur",
+    "Start server": "Démarrer le serveur",
+    "Login server: {address}": "Serveur de connexion : {address}",
+    "Server files and geodata verified.": "Fichiers du serveur et géodonnées vérifiés.",
+    "Preparing server files and geodata.": "Préparation des fichiers du serveur et des géodonnées.",
+    "Downloading… {percent}%": "Téléchargement… {percent} %",
+    "Stop server to apply": "Arrêter le serveur pour appliquer",
+    "Download server update": "Télécharger la mise à jour",
+    "Update server": "Mettre à jour le serveur",
+    "Verify server files": "Vérifier les fichiers du serveur",
+    "PREVIEW": "PRÉVERSION",
+    "BETA": "BÊTA",
+    "SERVER · PREVIEW": "SERVEUR · PRÉVERSION",
+    "{tag} is ready to install": "{tag} est prête à installer",
+    "{tag} is available": "{tag} est disponible",
+    "The server is up to date.": "Le serveur est à jour.",
+    "Choose a folder to install the server.": "Choisissez un dossier pour installer le serveur.",
+    "Installed: {version}. Your database and settings will be preserved.": "Version installée : {version}. Votre base de données et vos paramètres seront conservés.",
+    "Installed: {tag}. You can verify release files at any time.": "Version installée : {tag}. Vous pouvez vérifier les fichiers à tout moment.",
+    "Update the launcher above before installing this server release.": "Mettez d’abord le lanceur à jour ci-dessus pour installer cette version du serveur.",
+    "Start the server to verify this update.": "Démarrez le serveur pour vérifier cette mise à jour.",
+    "Downloading server release": "Téléchargement de la version du serveur",
+    "{progress}… The running world is unaffected.": "{progress}… Le monde continue de fonctionner.",
+    "{tag} is downloaded and verified. Stop the server to install it.": "{tag} a été téléchargée et vérifiée. Arrêtez le serveur pour l’installer.",
+    "No updates available": "Aucune mise à jour disponible",
+    "Checking for server updates…": "Recherche de mises à jour du serveur…",
+    "Unable to check for updates": "Impossible de rechercher les mises à jour",
+    "SERVER STOPPED": "SERVEUR ARRÊTÉ",
+    "SERVER STARTING": "DÉMARRAGE DU SERVEUR",
+    "SERVER RUNNING": "SERVEUR EN MARCHE",
+    "SERVER STOPPING": "ARRÊT DU SERVEUR",
+    "Stop your server before saving settings. Your edits are kept here until you save.": "Arrêtez le serveur avant d’enregistrer. Vos modifications sont conservées ici en attendant.",
+    "1 unsaved change. Changes apply on the next server start.": "1 modification non enregistrée. Elle prendra effet au prochain démarrage du serveur.",
+    "{count} unsaved changes. Changes apply on the next server start.": "{count} modifications non enregistrées. Elles prendront effet au prochain démarrage du serveur.",
+    "Changes apply the next time you start the server.": "Les modifications prendront effet au prochain démarrage du serveur.",
+    "Testing…": "Test en cours…",
+    "Settings changed. Run the test again for these values.": "Les paramètres ont changé. Relancez le test avec ces valeurs.",
+    "Starting AI checks…": "Démarrage des tests d’IA…",
+    "Testing… Results appear as each check finishes.": "Test en cours… Les résultats s’affichent à la fin de chaque vérification.",
+    "Waiting": "En attente",
+    "Passed": "Réussi",
+    "Failed": "Échec",
+    "Unavailable · optional": "Indisponible · facultatif",
+    "Skipped": "Ignoré",
+    "Launcher {version} is ready": "Lanceur {version} prêt",
+    "Launcher {version} is available": "Lanceur {version} disponible",
+    "Check for launcher updates.": "Recherchez les mises à jour du lanceur.",
+    "Checking for launcher updates…": "Recherche de mises à jour du lanceur…",
+    "The launcher is up to date.": "Le lanceur est à jour.",
+    "Download in the background. The server can keep running.": "Téléchargez en arrière-plan. Le serveur peut continuer de fonctionner.",
+    "Download the DMG, then quit the launcher and replace the app. Your server folder and settings are kept.": "Téléchargez le DMG, quittez le lanceur et remplacez l’application. Le dossier du serveur et vos paramètres seront conservés.",
+    "Download the installer from GitHub to update this build.": "Téléchargez le programme d’installation sur GitHub pour mettre à jour cette version.",
+    "Ready to install. Restarting the launcher will save and stop the server first.": "Prêt à installer. Avant de redémarrer, le lanceur sauvegardera puis arrêtera le serveur.",
+    "Stopping the server and restarting the launcher…": "Arrêt du serveur et redémarrage du lanceur…",
+    "Check for updates to try again.": "Relancez la recherche de mises à jour pour réessayer.",
+    "Update & restart": "Mettre à jour et redémarrer",
+    "Downloading…": "Téléchargement…",
+    "Download update": "Télécharger la mise à jour",
+    "Download DMG ↗": "Télécharger le DMG ↗",
+    "Download installer ↗": "Télécharger le programme d’installation ↗",
+    "No release notes available.": "Aucune note de version disponible.",
+    "No new release notes.": "Aucune nouvelle note de version.",
+    "Bot population": "Population de bots",
+    "Players online: {count}": "Joueurs en ligne : {count}",
+    "{count} of {capacity} dynamic bots": "{count} bots dynamiques sur {capacity}",
+    "Bot population unavailable": "Effectifs des bots indisponibles",
+    "bytes": "octets",
+    "days": "jours",
+    "milliseconds": "millisecondes",
+    "seconds": "secondes",
+    "Select an installed server to manage its world data.": "Sélectionnez un serveur installé pour gérer les données du monde.",
+    "Update this server to enable backups and world management.": "Mettez ce serveur à jour pour activer les sauvegardes et la gestion du monde.",
+    "Stop the server before creating, restoring or deleting backups and wiping data.": "Arrêtez le serveur avant de créer, restaurer ou supprimer des sauvegardes ou d’effacer des données.",
+    "No world database yet. Start and stop the server to create one, or restore a backup.": "Aucune base de données du monde. Démarrez puis arrêtez le serveur pour en créer une, ou restaurez une sauvegarde.",
+    "Backups include the world database and its history. Server settings are kept separately.": "Les sauvegardes comprennent la base du monde et son historique. Les paramètres du serveur sont conservés séparément.",
+    "{date} · {size} · {count} saved": "{date} · {size} · Total : {count}",
+    "Stop the server to create a world backup.": "Arrêtez le serveur pour créer une sauvegarde du monde.",
+    "Restore": "Restaurer",
+    "Delete": "Supprimer",
+    "Restore backup?": "Restaurer la sauvegarde ?",
+    "Delete backup?": "Supprimer la sauvegarde ?",
+    "Restore “{name}”? This replaces the current world and its history. Create a backup first if you want to keep the current world.": "Restaurer « {name} » ? Le monde actuel et son historique seront remplacés. Créez d’abord une sauvegarde pour conserver le monde actuel.",
+    "Permanently delete “{name}”? The current world will stay unchanged.": "Supprimer définitivement « {name} » ? Le monde actuel sera conservé.",
+    "Restore backup": "Restaurer la sauvegarde",
+    "Delete backup": "Supprimer la sauvegarde",
+    "World restored from backup.": "Monde restauré depuis la sauvegarde.",
+    "Backup deleted.": "Sauvegarde supprimée.",
+    "Wiping…": "Effacement…",
+    "World backup created.": "Sauvegarde du monde créée.",
+    "Quick setup": "Configuration rapide",
+    "Unsupported value: {value}": "Valeur non prise en charge : {value}",
+    "(empty)": "(vide)",
+    "Default (automatic)": "Par défaut (automatique)",
+    "No settings match your search.": "Aucun paramètre ne correspond à votre recherche.",
+    "Discard unsaved settings and choose another server folder?": "Abandonner les modifications et choisir un autre dossier pour le serveur ?",
+    "Everything is up to date.": "Tout est à jour.",
+    "Unsaved settings": "Modifications non enregistrées",
+    "Your unsaved settings will be discarded when the launcher restarts.": "Les modifications non enregistrées seront perdues au redémarrage du lanceur.",
+    "Continue": "Continuer",
+    "Update launcher?": "Mettre à jour le lanceur ?",
+    "Save and stop the server, then install the downloaded launcher update and restart the application?": "Sauvegarder et arrêter le serveur, installer la mise à jour téléchargée puis redémarrer le lanceur ?",
+    "Geodata verified. Your world is ready.": "Géodonnées vérifiées. Votre monde est prêt.",
+    "Settings saved. They will apply on the next server start.": "Paramètres enregistrés. Ils prendront effet au prochain démarrage du serveur.",
+    "Wipe world data?": "Effacer les données du monde ?",
+    "Permanently remove the entire world? Your backups will be kept.": "Supprimer définitivement le monde entier ? Vos sauvegardes seront conservées.",
+    "Permanently remove all bots and their data? Your backups will be kept.": "Supprimer définitivement tous les bots et leurs données ? Vos sauvegardes seront conservées.",
+    "Permanently remove all players and their data? Your backups will be kept.": "Supprimer définitivement tous les joueurs et leurs données ? Vos sauvegardes seront conservées.",
+    "Wipe data": "Effacer les données",
+    "Removed {characters} characters and {accounts} accounts.": "Personnages supprimés : {characters}. Comptes supprimés : {accounts}.",
+    "Selected world data wiped.": "Données du monde sélectionnées effacées.",
+    "Open this interface through the L2Solo desktop launcher.": "Ouvrez cette interface depuis le lanceur L2Solo.",
+    "Rates & gameplay": "Taux et règles du jeu",
+    "AI": "IA",
+    "Game server": "Serveur de jeu",
+    "Login server": "Serveur de connexion",
+    "Database": "Base de données",
+    "Clan simulation": "Simulation des clans",
+    "Clan wars": "Guerres de clans",
+    "Castle sieges": "Sièges de châteaux",
+    "Seasonal events": "Événements saisonniers",
+    "Christmas": "Noël",
+    "Enchanting": "Enchantement",
+    "Progression": "Progression",
+    "Experience & skills": "Expérience et compétences",
+    "Economy & drops": "Économie et butin",
+    "Character rules & display": "Règles et affichage des personnages",
+    "Weapons": "Armes",
+    "Armour": "Armures",
+    "Jewellery": "Bijoux",
+    "Safe enchant levels": "Niveaux d’enchantement sûrs",
+    "Population & seeding": "Population et peuplement",
+    "Behavior & travel": "Comportement et déplacements",
+    "Social scenes": "Scènes sociales",
+    "Logging": "Journalisation",
+    "Clans & recruitment": "Clans et recrutement",
+    "Treasury & contributions": "Trésorerie et contributions",
+    "Warehouse & market": "Entrepôt et marché",
+    "Strategy & goals": "Stratégie et objectifs",
+    "Equipment planning": "Planification de l’équipement",
+    "Clan operations": "Opérations de clan",
+    "Processing budgets": "Budgets de traitement",
+    "Diplomacy": "Diplomatie",
+    "Parties & campaigns": "Groupes et campagnes",
+    "Loss response": "Réaction aux pertes",
+    "Participation": "Participation",
+    "Schedule": "Calendrier",
+    "Provider connection": "Connexion au fournisseur",
+    "Models": "Modèles",
+    "Clan AI features": "Fonctions d’IA des clans",
+    "Model responses": "Réponses du modèle",
+    "Request limits": "Limites de requêtes",
+    "Network": "Réseau",
+    "Player storage": "Entrepôt des joueurs",
+    "Accounts": "Comptes",
+    "Connection": "Connexion",
+    "World data": "Données du monde",
+    "Level cap": "Plafond de niveau",
+    "Other options": "Autres options",
+    "strict": "Strict",
+    "grant": "Inclure les statuts inconnus",
+    "always": "Toujours",
+    "off": "Désactivé",
+    "low": "Faible",
+    "medium": "Moyen",
+    "high": "Élevé",
+    "Choose your L2Solo server folder": "Choisissez le dossier du serveur L2Solo",
+    "Use this folder": "Utiliser ce dossier",
+    "An operation is in progress.": "Une opération est en cours.",
+    "Wait for it to finish before closing the launcher.": "Attendez la fin de l’opération avant de fermer le lanceur.",
+    "Could not stop server": "Impossible d’arrêter le serveur",
+    "Server update failed": "Échec de la mise à jour du serveur",
+    "Restore the world database from backup?": "Restaurer la base de données du monde depuis la sauvegarde ?",
+    "The new server failed to start after database migrations began. Restoring the backup taken before this update replaces the current world and history databases. Keeping current data leaves both files unchanged.": "Le nouveau serveur n’a pas démarré après le début des migrations. Restaurer la sauvegarde antérieure à la mise à jour remplacera les bases du monde et de son historique. Conserver les données actuelles préservera les deux fichiers.",
+    "History": "Historique",
+    "World": "Monde",
+    "Yes, restore backup": "Oui, restaurer la sauvegarde",
+    "No, keep current data": "Non, conserver les données",
+    "Test chat": "Test du chat",
+    "Game tools · JSON actions": "Outils du jeu · actions JSON",
+    "Native API function calling": "Appel natif de fonctions de l’API",
+    "Party chat routing": "Routage du chat de groupe",
+    "Clan strategic goals": "Objectifs stratégiques du clan",
+    "Clan goal selection": "Sélection des objectifs du clan",
+    "Clan member titles": "Titres des membres du clan",
+    "Enable AI to run the checks.": "Activez l’IA pour lancer les tests.",
+    "Enter a complete AI endpoint URL.": "Saisissez l’URL complète du point d’accès à l’IA.",
+    "AI endpoint must use HTTP or HTTPS.": "Le point d’accès à l’IA doit utiliser HTTP ou HTTPS.",
+    "Enter a model identifier.": "Saisissez un identifiant de modèle.",
+    "Enter your OpenRouter API key.": "Saisissez votre clé API OpenRouter.",
+    "Test cancelled because the selected settings changed.": "Test annulé car les paramètres ont changé.",
+    "All enabled game features passed the sample checks.": "Toutes les fonctions de jeu activées ont réussi les tests.",
+    "Some game features failed. See the results below.": "Certaines fonctions du jeu ont échoué. Consultez les résultats ci-dessous.",
+    "Verifying installed geodata": "Vérification des géodonnées installées",
+    "All files ready": "Tous les fichiers sont prêts",
+    "Geodata needs installation or repair": "Les géodonnées doivent être installées ou réparées",
+    "Ready to install the latest release": "Prêt à installer la dernière version",
+    "Checking Chronicle 4 geodata": "Vérification des géodonnées de Chronicle 4",
+    "Downloading Chronicle 4 geodata": "Téléchargement des géodonnées de Chronicle 4",
+    "Finding the latest stable release": "Recherche de la dernière version stable",
+    "Verifying server download": "Vérification du téléchargement du serveur",
+    "Server update downloaded": "Mise à jour du serveur téléchargée",
+    "Checking installed server files": "Vérification des fichiers du serveur installés",
+    "Installing server files": "Installation des fichiers du serveur",
+    "Verifying server files": "Vérification des fichiers du serveur",
+    "Clan simulation is disabled.": "La simulation des clans est désactivée.",
+    "AI clan goals are disabled.": "Les objectifs de clan par IA sont désactivés.",
+    "Strategic management is disabled; testing goal selection below.": "La gestion stratégique est désactivée. La sélection des objectifs sera testée ci-dessous.",
+    "Strategic management replaces per-item goal selection.": "La gestion stratégique remplace le choix des objectifs par objet.",
+    "AI clan titles are disabled.": "Les titres de clan par IA sont désactivés.",
+    "Diagnostic cancelled.": "Diagnostic annulé.",
+    "Diagnostic request was cancelled.": "La requête de diagnostic a été annulée.",
+    "Model output was truncated at the token limit.": "La sortie du modèle a été tronquée à la limite de jetons.",
+    "The model refused the diagnostic request.": "Le modèle a refusé la requête de diagnostic.",
+    "The endpoint returned no assistant message.": "Le point d’accès n’a renvoyé aucun message de l’assistant.",
+    "The endpoint returned an empty assistant reply.": "Le point d’accès a renvoyé une réponse vide.",
+    "The model did not return valid JSON.": "Le modèle n’a pas renvoyé de JSON valide.",
+    "The requested inventory filter or page does not include Adena.": "Le filtre ou la page d’inventaire demandée ne contient pas d’adenas.",
+    "The model did not use the inventory amount returned by the game tool in its final reply.": "Le modèle n’a pas utilisé dans sa réponse finale la quantité d’inventaire renvoyée par l’outil.",
+    "The model did not return the requested function call.": "Le modèle n’a pas renvoyé l’appel de fonction demandé.",
+    "Function arguments are not valid JSON.": "Les arguments de la fonction ne sont pas du JSON valide.",
+    "The model requested another function instead of completing its reply.": "Le modèle a demandé une autre fonction au lieu de terminer sa réponse.",
+    "The model did not use the function result in its final reply.": "Le modèle n’a pas utilisé le résultat de la fonction dans sa réponse finale.",
+    "The party routing model is blank. Clear the field to use the main model or enter a model identifier.": "Le modèle de routage est vide. Effacez le champ pour utiliser le modèle principal ou saisissez un identifiant.",
+    "The router did not select the explicitly addressed party member.": "Le routeur n’a pas sélectionné le membre auquel le message était adressé.",
+    "The model selected a route that does not belong to its chosen goal.": "Le modèle a sélectionné un itinéraire qui ne correspond pas à l’objectif choisi.",
+    "Titles contain duplicate members, duplicate titles, or characters the game does not accept.": "Les titres contiennent des membres ou titres en double, ou des caractères refusés par le jeu.",
+    "A database is missing but its journal still exists.": "Une base de données est absente mais son journal existe encore.",
+    "A release file conflicts with a directory.": "Un fichier de la version entre en conflit avec un dossier.",
+    "Automatic server downgrades are not supported.": "Le retour automatique à une version antérieure n’est pas pris en charge.",
+    "Backup name must be 120 characters or fewer.": "Le nom de la sauvegarde est limité à 120 caractères.",
+    "Cached server file checksum mismatch.": "La somme de contrôle du fichier serveur en cache est incorrecte.",
+    "Check for a newer launcher release first.": "Recherchez d’abord une version plus récente du lanceur.",
+    "Check for launcher updates first.": "Recherchez d’abord les mises à jour du lanceur.",
+    "Choose a backup first.": "Choisissez d’abord une sauvegarde.",
+    "Choose an absolute installation folder.": "Choisissez un chemin d’installation absolu.",
+    "Choose an empty folder or an existing L2Solo server.": "Choisissez un dossier vide ou un serveur L2Solo existant.",
+    "Choose an installation folder first.": "Choisissez d’abord un dossier d’installation.",
+    "Choose an installed server first.": "Choisissez d’abord un serveur installé.",
+    "Choose bots, players, or all.": "Choisissez les bots, les joueurs ou l’ensemble.",
+    "Choose whether to restore the world backup before recovering this update.": "Choisissez de restaurer ou non la sauvegarde du monde avant de récupérer cette mise à jour.",
+    "config/local.ini must not be a symbolic link when editing settings.": "Pour modifier les paramètres, config/local.ini ne doit pas être un lien symbolique.",
+    "Confirm this backup operation first.": "Confirmez d’abord cette opération de sauvegarde.",
+    "Could not download launcher update metadata.": "Échec du téléchargement des métadonnées de mise à jour du lanceur.",
+    "Database integrity check failed.": "Échec du contrôle d’intégrité de la base de données.",
+    "Database is busy.": "La base de données est occupée.",
+    "Database recovery is required before this update can continue.": "Récupérez la base de données avant de poursuivre la mise à jour.",
+    "Download checksum mismatch. Please try again.": "La somme de contrôle du téléchargement est incorrecte. Réessayez.",
+    "Download exceeds the expected size.": "Le téléchargement dépasse la taille attendue.",
+    "Download the installer from GitHub and replace this application to update it.": "Téléchargez le programme d’installation sur GitHub et remplacez cette application pour la mettre à jour.",
+    "Download the launcher update first.": "Téléchargez d’abord la mise à jour du lanceur.",
+    "Download this launcher update from GitHub and install it using your platform installer.": "Téléchargez la mise à jour depuis GitHub et utilisez le programme d’installation de votre plateforme.",
+    "Downloads require HTTPS.": "Les téléchargements nécessitent HTTPS.",
+    "Enable World Observer in settings first.": "Activez d’abord World Observer dans les paramètres.",
+    "Expanded release is too large.": "La version décompressée est trop volumineuse.",
+    "Expected true or false.": "La valeur doit être true ou false.",
+    "GitHub request limit reached. Try checking for updates later.": "Limite de requêtes GitHub atteinte. Relancez la recherche plus tard.",
+    "GitHub returned an invalid release list.": "GitHub a renvoyé une liste de versions invalide.",
+    "Install a server first.": "Installez d’abord un serveur.",
+    "Installation lock timed out.": "Délai dépassé pour le verrou d’installation.",
+    "Start the existing server to recover its interrupted backup restoration before updating.": "Avant la mise à jour, démarrez le serveur existant pour reprendre la restauration interrompue.",
+    "Start the server to open World Observer.": "Démarrez le serveur pour ouvrir World Observer.",
+    "Start the server to verify its pending update before changing database settings.": "Avant de modifier les paramètres de la base, démarrez le serveur pour vérifier la mise à jour en attente.",
+    "Start the server to verify its pending update before restoring a backup.": "Avant de restaurer une sauvegarde, démarrez le serveur pour vérifier la mise à jour en attente.",
+    "Start the server to verify its pending update before wiping world data.": "Avant d’effacer le monde, démarrez le serveur pour vérifier la mise à jour en attente.",
+    "Stop the server and wait for the current operation to finish.": "Arrêtez le serveur et attendez la fin de l’opération en cours.",
+    "Stop the server before changing its folder.": "Arrêtez le serveur avant de changer son dossier.",
+    "Stop the server before managing backups.": "Arrêtez le serveur avant de gérer les sauvegardes.",
+    "Stop the server before wiping world data.": "Arrêtez le serveur avant d’effacer les données du monde.",
+    "The launcher release is incomplete.": "La version du lanceur est incomplète.",
+    "The pending update has no valid world snapshot.": "La mise à jour en attente ne contient aucun instantané valide du monde.",
+    "The release archive does not match its manifest.": "L’archive de la version ne correspond pas au manifeste.",
+    "The release manifest is invalid or unsupported.": "Le manifeste de version est invalide ou non pris en charge.",
+    "The selected launcher release changed during the update check.": "La version sélectionnée du lanceur a changé durant la vérification.",
+    "The server has not finished stopping.": "L’arrêt du serveur est en cours.",
+    "The server or another operation is already running.": "Le serveur ou une autre opération est déjà en cours.",
+    "The siege interval must leave time to register after the previous siege ends. Increase the interval or reduce the registration lead or siege duration.": "L’intervalle doit permettre les inscriptions après le siège précédent. Augmentez-le ou réduisez le délai de clôture ou la durée du siège.",
+    "The world is missing its matching history database.": "La base d’historique correspondant au monde est absente.",
+    "This link is not supported.": "Ce lien n’est pas pris en charge.",
+    "This release does not contain launcher installation files.": "Cette version ne contient pas de fichiers d’installation du lanceur.",
+    "Unsupported server startup protocol. Update the launcher first.": "Protocole de démarrage du serveur non pris en charge. Mettez d’abord le lanceur à jour.",
+    "Update information could not be found. Please try again later.": "Informations de mise à jour introuvables. Réessayez plus tard.",
+    "Update the launcher before downloading this server release.": "Mettez à jour le lanceur avant de télécharger cette version du serveur.",
+    "Update the launcher in Updates before installing this server release.": "Mettez à jour le lanceur dans la rubrique Mises à jour avant d’installer cette version du serveur.",
+    "Update this macOS application using its DMG installer.": "Mettez à jour l’application macOS avec son programme d’installation DMG.",
+    "Wait for the current operation or pending update to finish.": "Attendez la fin de l’opération ou de la mise à jour en attente.",
+    "Wait for the current operation to finish.": "Attendez la fin de l’opération en cours.",
+    "Wait for the current server operation to finish.": "Attendez la fin de l’opération du serveur.",
+    "Wait for the server download to finish.": "Attendez la fin du téléchargement du serveur.",
+    "Wipe confirmation does not match.": "La confirmation d’effacement ne correspond pas.",
+    "World and history databases do not belong to the same world.": "Les bases du monde et de l’historique appartiennent à des mondes différents.",
+    "World and history must use different database files.": "Le monde et l’historique doivent utiliser des fichiers de base de données distincts.",
+    "Invalid backup request.": "Requête de sauvegarde invalide.",
+    "Invalid database backup path.": "Chemin de sauvegarde de la base invalide.",
+    "Invalid database restore decision.": "Choix de restauration invalide.",
+    "Invalid installation recovery journal.": "Journal de récupération de l’installation invalide.",
+    "Invalid launcher preferences.": "Préférences du lanceur invalides.",
+    "Invalid launcher release asset.": "Fichier de distribution du lanceur invalide.",
+    "Invalid launcher release manifest.": "Manifeste de distribution du lanceur invalide.",
+    "Invalid launcher update download path.": "Chemin de téléchargement de la mise à jour invalide.",
+    "Invalid launcher update metadata.": "Métadonnées de mise à jour du lanceur invalides.",
+    "Invalid news article": "Article d’actualité invalide",
+    "Invalid release asset.": "Fichier de distribution invalide.",
+    "Invalid release channel or source commit.": "Canal de distribution ou commit source invalide.",
+    "Invalid release compatibility information.": "Informations de compatibilité de version invalides.",
+    "Invalid release file manifest.": "Manifeste des fichiers de version invalide.",
+    "Invalid server runtime or compatibility information.": "Environnement d’exécution du serveur ou informations de compatibilité invalides.",
+    "Invalid settings request.": "Requête de paramétrage invalide.",
+    "Invalid update backup identifier.": "Identifiant de sauvegarde de mise à jour invalide.",
+    "Invalid update recovery request.": "Requête de récupération de mise à jour invalide.",
+    "Invalid version comparison.": "Comparaison de versions invalide.",
+    "Launcher artifact version does not match its release.": "La version du fichier du lanceur ne correspond pas à la version publiée.",
+    "Launcher update metadata checksum mismatch.": "La somme de contrôle des métadonnées de mise à jour du lanceur est incorrecte.",
+    "Launcher update metadata does not match its release.": "Les métadonnées de mise à jour ne correspondent pas à la version du lanceur.",
+    "Launcher update metadata is too large.": "Les métadonnées de mise à jour du lanceur sont trop volumineuses.",
+    "News response too large": "Réponse d’actualités trop volumineuse",
+    "News unavailable": "Actualités indisponibles",
+    "No launcher update is available for this platform.": "Aucune mise à jour du lanceur disponible pour cette plateforme.",
+    "Node.js checksum list is too large.": "La liste des sommes de contrôle de Node.js est trop volumineuse.",
+    "Node.js runtime archive is too large.": "L’archive de l’environnement Node.js est trop volumineuse.",
+    "Node.js runtime checksum mismatch.": "La somme de contrôle de l’environnement Node.js est incorrecte.",
+    "Node.js runtime checksum not found.": "Somme de contrôle de l’environnement Node.js introuvable.",
+    "Release archives must not contain symbolic links.": "Les archives de version ne doivent pas contenir de liens symboliques.",
+    "Release requests require HTTPS.": "Les requêtes de version nécessitent HTTPS.",
+    "Release response is too large.": "La réponse de version est trop volumineuse.",
+    "The launcher release assets do not match their manifest.": "Les fichiers de distribution du lanceur ne correspondent pas à leur manifeste.",
+    "Unknown backup operation.": "Opération de sauvegarde inconnue.",
+    "Unknown launcher action.": "Action du lanceur inconnue.",
+    "Unknown server setting.": "Paramètre du serveur inconnu.",
+    "Unknown update channel.": "Canal de mise à jour inconnu.",
+    "Unknown world data operation.": "Opération sur les données du monde inconnue.",
+    "Unsafe Node.js archive entry.": "Entrée non sûre dans l’archive Node.js.",
+    "Unsupported news response": "Réponse d’actualités non prise en charge",
+    "Unsupported server Node.js runtime.": "Environnement Node.js du serveur non pris en charge.",
+    "Untrusted launcher request.": "Requête du lanceur non fiable.",
+    "Update database backup checksum mismatch.": "La somme de contrôle de la sauvegarde de base de données de la mise à jour est incorrecte.",
+    "The new server did not finish startup. Previous server files and world data were restored.": "Le nouveau serveur n’a pas terminé son démarrage. Les fichiers précédents et les données du monde ont été restaurés.",
+    "The new server did not finish startup. Previous server files were restored; current world data was kept.": "Le nouveau serveur n’a pas terminé son démarrage. Les fichiers précédents ont été restaurés et les données actuelles du monde conservées.",
+    "Server update startup timed out.": "Délai de démarrage de la mise à jour du serveur dépassé.",
+    "This world is in use. Stop the server and any database operations before updating.": "Ce monde est utilisé. Arrêtez le serveur et les opérations sur la base avant la mise à jour.",
+    "Custom setting supplied by this server installation. Its behavior is defined by that server version; keep the existing value unless you know the intended effect.": "Paramètre personnalisé fourni par cette installation. Son comportement dépend de la version du serveur. Conservez la valeur si vous ignorez son effet.",
+    "WIPE BOTS": "EFFACER LES BOTS",
+    "WIPE PLAYERS": "EFFACER LES JOUEURS",
+    "WIPE ALL": "TOUT EFFACER",
+    "Discard changes": "Abandonner les modifications",
+    "{tag} is available.": "{tag} est disponible.",
+    "Launcher {version} is available.": "Lanceur {version} disponible.",
+    "Another launcher is using this installation. Close it before continuing.": "Un autre lanceur utilise cette installation. Fermez-le avant de continuer.",
+    "Could not lock this installation.": "Impossible de verrouiller cette installation.",
+    "fetch failed": "Échec de la connexion réseau"
+  },
+  "formatted": {
+    "Downloading Node.js {version}": "Téléchargement de Node.js {version}",
+    "Verifying geodata ({regions} regions)...": "Vérification des géodonnées ({regions} régions)…",
+    "geodata verified: {regions} regions match": "Géodonnées vérifiées : {regions} régions conformes",
+    "{version} · existing installation": "{version} · installation existante",
+    "Invalid value for {key}": "Valeur invalide pour {key}",
+    "{key} must be a whole number between {min} and {max}.": "{key} doit être un entier compris entre {min} et {max}.",
+    "{key} must be a number between {min} and {max}.": "{key} doit être un nombre compris entre {min} et {max}.",
+    "{key} must be a positive number.": "{key} doit être un nombre positif.",
+    "{key} must be zero or a positive number.": "{key} doit être nul ou positif.",
+    "Choose one of {choices} for {key}.": "Choisissez une valeur parmi {choices} pour {key}.",
+    "Timed out after {seconds} seconds.": "Délai dépassé après {seconds} secondes.",
+    "HTTP {status}: the endpoint did not return JSON.": "HTTP {status} : le point d’accès n’a pas renvoyé de JSON.",
+    "Server exited with code {code}. See the console for details.": "Le serveur s’est arrêté avec le code {code}. Consultez la console pour les détails.",
+    "Release request failed (HTTP {status}).": "Échec de la requête de version (HTTP {status}).",
+    "Download failed (HTTP {status}).": "Échec du téléchargement (HTTP {status}).",
+    "The {name} folder must not be a symbolic link.": "Le dossier {name} ne doit pas être un lien symbolique.",
+    "This server belongs to the {channel} channel. Choose a separate folder for the {target} server.": "Ce serveur appartient au canal {channel}. Choisissez un dossier distinct pour le serveur {target}.",
+    "Type WIPE {scope} to confirm.": "Saisissez WIPE {scope} pour confirmer.",
+    "{at}: expected {type}.": "{at} : type attendu : {type}.",
+    "{at}: value is outside the supplied choices.": "{at} : valeur absente des choix proposés.",
+    "{at}: missing required field.": "{at} : champ obligatoire absent.",
+    "{at}: unexpected field.": "{at} : champ inattendu.",
+    "{at}: wrong number of entries.": "{at} : nombre d’entrées incorrect.",
+    "{at}: number is outside the allowed range.": "{at} : nombre hors de la plage autorisée.",
+    "{at}: invalid text length.": "{at} : longueur de texte invalide.",
+    "Expected inspect_self with topic inventory; received action={action}, topic={topic}.": "inspect_self avec le sujet inventory attendu. Reçu : action={action}, topic={topic}.",
+    "Unsafe release path: {path}": "Chemin de version non sûr : {path}",
+    "Release cannot replace user data: {path}": "La version ne peut pas remplacer les données utilisateur : {path}",
+    "Move this symbolic link before updating: {path}": "Déplacez ce lien symbolique avant la mise à jour : {path}",
+    "Unexpected archive directory: {path}": "Dossier inattendu dans l’archive : {path}",
+    "Unexpected archive file: {path}": "Fichier inattendu dans l’archive : {path}",
+    "Release file checksum mismatch: {path}": "Somme de contrôle du fichier incorrecte : {path}",
+    "A directory blocks a release file: {path}": "Un dossier bloque un fichier de la version : {path}",
+    "Expected Node.js {expected}, found {actual}.": "Version de Node.js attendue : {expected}. Version trouvée : {actual}.",
+    "Cannot fetch Node.js checksums (HTTP {status}).": "Impossible de récupérer les sommes de contrôle de Node.js (HTTP {status}).",
+    "Cannot download Node.js (HTTP {status}).": "Impossible de télécharger Node.js (HTTP {status}).",
+    "Release is missing {file}.": "Il manque {file} dans la version.",
+    "Missing launcher update feed: {target}": "Flux de mise à jour du lanceur absent : {target}",
+    "Missing launcher installers: {target}": "Programmes d’installation du lanceur absents : {target}",
+    "World database schema {version} requires a newer server (this release supports {maximum}).": "Le schéma {version} du monde nécessite un serveur plus récent (cette version accepte {maximum}).",
+    "World database migration {migration} requires a newer server.": "La migration {migration} de la base du monde nécessite un serveur plus récent.",
+    "Server helper failed ({code}).": "Échec du processus auxiliaire du serveur ({code}).",
+    "Update recovery needs attention: {detail}": "La récupération de la mise à jour nécessite une intervention : {detail}",
+    "No {channel} server release is available.": "Aucune version du serveur disponible sur le canal {channel}.",
+    "No compatible {channel} launcher release is available.": "Aucune version compatible du lanceur sur le canal {channel}.",
+    "warning: not in the geodata manifest, the server still loads them: {files}": "Attention : le serveur charge ces fichiers absents du manifeste des géodonnées : {files}"
+  },
+  "fields": {
+    "General.maxLevel": {
+      "label": "Niveau maximal",
+      "description": "Niveau maximal des personnages, de 1 à 78. Le plafond de progression du contenu peut imposer une limite inférieure."
+    },
+    "General.progressionPreset": {
+      "label": "Profil de progression",
+      "description": "Multiplie l’expérience, les points de compétence, les adenas, le butin, le spoil et les récompenses de quête par 1, 10 ou 50. Les multiplicateurs individuels s’appliquent ensuite."
+    },
+    "General.expRate": {
+      "label": "Multiplicateur d’expérience",
+      "description": "Multiplicateur de base avant le profil de progression. Une valeur de 2 avec le profil x10 donne un taux de x20."
+    },
+    "General.spRate": {
+      "label": "Multiplicateur de points de compétence",
+      "description": "Multiplicateur de base avant le profil de progression. En son absence, le multiplicateur d’expérience s’applique."
+    },
+    "General.adenaRate": {
+      "label": "Multiplicateur d’adenas",
+      "description": "Multiplie les gains d’adenas avant le profil de progression. Les prix en boutique restent identiques."
+    },
+    "General.dropChanceRate": {
+      "label": "Multiplicateur de butin",
+      "description": "Multiplicateur de base du butin ordinaire des monstres avant le profil de progression. Une chance supérieure à 100 % peut augmenter la quantité."
+    },
+    "General.epicDropChanceRate": {
+      "label": "Multiplicateur de bijoux épiques",
+      "description": "Multiplie les 30 % de chance de base d’obtenir des bijoux de Queen Ant, Core et Orfen, indépendamment du profil de progression."
+    },
+    "General.spoilRate": {
+      "label": "Multiplicateur de spoil",
+      "description": "Multiplie les récompenses de spoil avant le profil de progression. En son absence, le taux du butin ordinaire s’applique."
+    },
+    "General.newbieRewardPolicy": {
+      "label": "Récompenses de débutant",
+      "description": "Strict exige un statut de débutant enregistré. Inclure les statuts inconnus admet aussi les anciens personnages sans statut. Toujours admet tous les personnages. Les limites de distribution des charges s’appliquent."
+    },
+    "General.pkDeathDropChance": {
+      "label": "Perte d’objets à la mort d’un PK",
+      "description": "Probabilité qu’un personnage rouge ayant au moins 5 PK perde des objets en mourant (C4). Saisissez une valeur de 0 à 1. La valeur 0.7 représente 70 %."
+    },
+    "General.showMonsterLevel": {
+      "label": "Afficher le niveau des monstres",
+      "description": "Ajoute le niveau des monstres aux informations affichées par le client de jeu."
+    },
+    "General.questRewardRate": {
+      "label": "Multiplicateur de récompenses de quête",
+      "description": "Multiplie la monnaie, l’expérience et les points de compétence avant le profil de progression. Les quantités d’objets de quête restent identiques."
+    },
+    "General.questAdenaRate": {
+      "label": "Multiplicateur d’adenas de quête",
+      "description": "Multiplie les adenas de quête avant le profil de progression. Par défaut, suit le taux général des récompenses de quête."
+    },
+    "General.questExpRate": {
+      "label": "Multiplicateur d’expérience de quête",
+      "description": "Multiplie l’expérience de quête avant le profil de progression. Par défaut, suit le taux général des récompenses de quête."
+    },
+    "General.questSpRate": {
+      "label": "Multiplicateur de points de compétence de quête",
+      "description": "Multiplie les points de compétence de quête avant le profil de progression. Par défaut, suit le taux général des récompenses de quête."
+    },
+    "Progression.contentCap": {
+      "label": "Plafond de niveau du contenu",
+      "description": "Plafond actif des étapes de progression. Il ne peut dépasser le niveau maximal et suit ce dernier par défaut."
+    },
+    "Enchant.safeMax": {
+      "label": "Niveau garanti",
+      "description": "Dernier niveau d’enchantement garanti pour l’équipement ordinaire. Avec 3, atteindre +3 est sûr. Au-delà, la chance configurée s’applique."
+    },
+    "Enchant.safeMaxFull": {
+      "label": "Niveau garanti des armures intégrales",
+      "description": "Dernier niveau garanti pour une armure intégrale. Avec 4, l’enchantement jusqu’à +4 est sûr."
+    },
+    "Enchant.weaponChance": {
+      "label": "Chance avec un parchemin ordinaire",
+      "description": "Chance de réussite de 0 à 100 % pour les armes au-delà du niveau garanti avec un parchemin ordinaire."
+    },
+    "Enchant.blessedWeaponChance": {
+      "label": "Chance avec un parchemin béni",
+      "description": "Chance de réussite de 0 à 100 % pour les armes au-delà du niveau garanti avec un parchemin béni."
+    },
+    "Enchant.maxWeapon": {
+      "label": "Enchantement maximal des armes",
+      "description": "Niveau maximal autorisé pour les armes. La valeur 0 désactive ce plafond."
+    },
+    "Enchant.armorChance": {
+      "label": "Chance avec un parchemin ordinaire",
+      "description": "Chance de réussite de 0 à 100 % pour les armures au-delà du niveau garanti avec un parchemin ordinaire."
+    },
+    "Enchant.blessedArmorChance": {
+      "label": "Chance avec un parchemin béni",
+      "description": "Chance de réussite de 0 à 100 % pour les armures au-delà du niveau garanti avec un parchemin béni."
+    },
+    "Enchant.maxArmor": {
+      "label": "Enchantement maximal des armures",
+      "description": "Niveau maximal autorisé pour les armures. La valeur 0 désactive ce plafond."
+    },
+    "Enchant.accessoryChance": {
+      "label": "Chance avec un parchemin ordinaire",
+      "description": "Chance de réussite de 0 à 100 % pour les bijoux au-delà du niveau garanti avec un parchemin ordinaire."
+    },
+    "Enchant.blessedAccessoryChance": {
+      "label": "Chance avec un parchemin béni",
+      "description": "Chance de réussite de 0 à 100 % pour les bijoux au-delà du niveau garanti avec un parchemin béni."
+    },
+    "Enchant.maxAccessory": {
+      "label": "Enchantement maximal des bijoux",
+      "description": "Niveau maximal autorisé pour les bijoux. La valeur 0 désactive ce plafond."
+    },
+    "BotPopulation.maxPlayingPopulation": {
+      "label": "Population maximale de bots",
+      "description": "Nombre cible de bots dynamiques actifs et simulés en arrière-plan, hors services fixes. La limite est de 2000. Un objectif élevé consomme davantage de mémoire et de CPU."
+    },
+    "BotPopulation.starterBotsPerRace": {
+      "label": "Bots initiaux par race",
+      "description": "Moyenne par race à chaque vague. Un total de cinq fois ce nombre est réparti entre les régions de départ selon la répartition des classes."
+    },
+    "BotPopulation.generatedColdBatchSize": {
+      "label": "Bots d’arrière-plan par lot",
+      "description": "Nombre maximal de bots générés examinés par lot de peuplement. Les grands lots peuplent le monde plus vite et augmentent la charge au démarrage."
+    },
+    "BotPopulation.generatedColdSeedDelayMs": {
+      "label": "Intervalle entre les vagues",
+      "description": "Délai en millisecondes entre deux vagues de peuplement. Il détermine à quelle vitesse un nouveau monde atteint la population cible."
+    },
+    "BotPopulation.pvpAggression": {
+      "label": "Agressivité JcJ",
+      "description": "De 0 à 1. À 0, les bots n’engagent pas le combat. 0.5 est équilibré et 1 maximise les agressions permises. La légitime défense reste active. Les valeurs élevées favorisent la prise de risques."
+    },
+    "BotPopulation.knowledgeErrorsEnabled": {
+      "label": "Apprentissage par l’erreur",
+      "description": "Autorise les erreurs d’estimation et l’apprentissage individuel. Désactivez pour obtenir des estimations impartiales et suspendre les nouveaux acquis personnels. Les informations publiques continuent d’influencer les décisions."
+    },
+    "BotPopulation.ambientScenesEnabled": {
+      "label": "Scènes sociales",
+      "description": "Permet aux bots d’animer les villes et les groupes par de courtes interactions."
+    },
+    "BotPopulation.ambientSceneCooldownMs": {
+      "label": "Intervalle entre les scènes",
+      "description": "Délai minimal en millisecondes entre les scènes sociales. Une valeur élevée réduit leur fréquence."
+    },
+    "BotPopulation.ambientPairCooldownMs": {
+      "label": "Intervalle pour un même duo",
+      "description": "Délai minimal en millisecondes avant que deux bots participent de nouveau ensemble à une scène sociale."
+    },
+    "BotPopulation.ambientSceneTtlMs": {
+      "label": "Durée de vie d’une scène",
+      "description": "Durée en millisecondes avant l’expiration d’une scène sociale."
+    },
+    "BotPopulation.devLogPlayerChat": {
+      "label": "Journaliser le chat des joueurs",
+      "description": "Option de développement qui consigne le chat dans les journaux de diagnostic. Tenez compte de la confidentialité avant de les partager."
+    },
+    "ClanSimulation.enabled": {
+      "label": "Activer la simulation des clans",
+      "description": "Permet aux bots de fonder des clans, de recruter, de partager des objectifs et de coordonner leur économie de façon autonome."
+    },
+    "ClanSimulation.maxBotClans": {
+      "label": "Nombre maximal de clans de bots",
+      "description": "Nombre maximal de clans autonomes que la simulation peut fonder."
+    },
+    "ClanSimulation.founderMinLevel": {
+      "label": "Niveau minimal du fondateur",
+      "description": "Niveau exigé du fondateur. Les critères de profession, de personnalité, d’historique et de groupe s’appliquent aussi."
+    },
+    "ClanSimulation.founderTopShare": {
+      "label": "Part des candidats à la direction",
+      "description": "Fraction des meilleurs candidats de chaque profil de personnalité pouvant fonder un clan. 0.05 sélectionne environ les 5 % les mieux classés."
+    },
+    "ClanSimulation.founderQuorum": {
+      "label": "Quorum de fondation",
+      "description": "Taille minimale du groupe fondateur compatible, chef compris. Au moins 5 membres sont requis."
+    },
+    "ClanSimulation.founderMinPartyHistory": {
+      "label": "Historique de groupe minimal",
+      "description": "Nombre minimal de sorties de groupe enregistrées pour un candidat à la fondation."
+    },
+    "ClanSimulation.existingClanSuitabilityThreshold": {
+      "label": "Compatibilité de recrutement",
+      "description": "Score minimal de 0 à 1 pour rejoindre un clan existant. Une valeur élevée rend le recrutement plus sélectif."
+    },
+    "ClanSimulation.levelOneAdenaBase": {
+      "label": "Objectif d’adenas pour le niveau 1",
+      "description": "Objectif de trésorerie pour passer du niveau 0 au niveau 1 avant ajustement au taux d’adenas. Le prix officiel reste inchangé."
+    },
+    "ClanSimulation.levelTwoAdenaBase": {
+      "label": "Objectif d’adenas pour le niveau 2",
+      "description": "Objectif de trésorerie pour passer du niveau 1 au niveau 2 avant ajustement au taux d’adenas."
+    },
+    "ClanSimulation.adenaRateExponent": {
+      "label": "Exposant du taux d’adenas",
+      "description": "L’objectif de trésorerie est le montant de base multiplié par le taux effectif d’adenas élevé à cet exposant."
+    },
+    "ClanSimulation.personalAdenaReserveMultiplier": {
+      "label": "Réserve personnelle d’adenas",
+      "description": "Multiplie la réserve de fonctionnement conservée avant de contribuer. Une valeur élevée laisse davantage d’adenas au membre."
+    },
+    "ClanSimulation.contributionMaxFraction": {
+      "label": "Fraction maximale de contribution",
+      "description": "Part maximale des gains ou fonds admissibles demandée au membre. 0.35 autorise jusqu’à 35 %, sous réserve des autres règles."
+    },
+    "ClanSimulation.warehouseDepositBatchSize": {
+      "label": "Taille des lots de dépôt",
+      "description": "Nombre maximal de lignes d’inventaire traitées par lot de dépôt dans l’entrepôt du clan."
+    },
+    "ClanSimulation.bloodMarkMaxPrice": {
+      "label": "Prix maximal de la Blood Mark",
+      "description": "Prix unitaire maximal en adenas que le clan accepte de payer pour l’objet Blood Mark configuré."
+    },
+    "ClanSimulation.strategicManagementEnabled": {
+      "label": "Gestion stratégique",
+      "description": "Conserve la stratégie entre les révisions et redémarrages pour que les fluctuations ordinaires des objets et du marché ne remplacent pas constamment le plan."
+    },
+    "ClanSimulation.catastrophicFailureThreshold": {
+      "label": "Seuil d’échec de planification",
+      "description": "Après ce nombre d’échecs enregistrés lors de la révision des objectifs, le clan évite de répéter le même type de plan d’acquisition."
+    },
+    "ClanSimulation.strategyMinHoldMs": {
+      "label": "Durée minimale d’une stratégie",
+      "description": "Délai minimal en millisecondes avant le réexamen normal. Les stratégies achevées, bloquées ou invalides suivent d’autres règles."
+    },
+    "ClanSimulation.strategyStallMs": {
+      "label": "Délai de stagnation stratégique",
+      "description": "Durée sans progrès en millisecondes avant de permettre un réexamen pour stagnation."
+    },
+    "ClanSimulation.goalReviewMs": {
+      "label": "Révision des objectifs",
+      "description": "Intervalle en millisecondes entre les révisions autonomes des objectifs du clan."
+    },
+    "ClanSimulation.equipmentReviewMs": {
+      "label": "Révision de l’équipement",
+      "description": "Intervalle en millisecondes entre les révisions du plan d’équipement, au moins égal à celui des objectifs."
+    },
+    "ClanSimulation.equipmentPartyStallMs": {
+      "label": "Stagnation de l’acquisition en groupe",
+      "description": "Durée sans progrès en millisecondes avant de considérer que l’acquisition d’équipement en groupe stagne."
+    },
+    "ClanSimulation.equipmentHardStallMs": {
+      "label": "Réévaluation du plan d’équipement",
+      "description": "Durée sans progrès en millisecondes avant de réévaluer le plan d’acquisition pour stagnation prolongée."
+    },
+    "ClanSimulation.equipmentMaxExpectedKills": {
+      "label": "Maximum de monstres à vaincre",
+      "description": "Nombre maximal estimé de monstres à vaincre pour obtenir de l’équipement. Une valeur élevée autorise des chasses plus longues."
+    },
+    "ClanSimulation.resolveIntervalMs": {
+      "label": "Intervalle de simulation",
+      "description": "Intervalle en millisecondes entre les cycles généraux de simulation des clans."
+    },
+    "ClanSimulation.resolveBatchSize": {
+      "label": "Clans par lot",
+      "description": "Nombre maximal de clans traités par lot de simulation."
+    },
+    "ClanSimulation.resolveBudgetMs": {
+      "label": "Budget de traitement",
+      "description": "Temps disponible en millisecondes pour un cycle normal de traitement des actions de clan."
+    },
+    "ClanSimulation.actionPlayerBudgetMs": {
+      "label": "Budget d’action en présence de joueurs",
+      "description": "Temps réduit en millisecondes pour les actions de clan lorsque des joueurs sont protégés. Il ne peut dépasser le budget normal."
+    },
+    "ClanSimulation.founderResolveBudgetMs": {
+      "label": "Budget de recherche de fondateurs",
+      "description": "Temps en millisecondes consacré à la recherche de fondateurs lorsque le monde est inactif."
+    },
+    "ClanSimulation.founderPlayerBudgetMs": {
+      "label": "Recherche de fondateurs en présence de joueurs",
+      "description": "Temps réduit en millisecondes pour la recherche de fondateurs lorsque des joueurs sont protégés."
+    },
+    "ClanSimulation.llmGoalManagementEnabled": {
+      "label": "Objectifs de clan par IA",
+      "description": "Permet au modèle configuré d’aider au choix des objectifs. Désactivez pour utiliser la sélection déterministe."
+    },
+    "ClanSimulation.llmTitleManagementEnabled": {
+      "label": "Titres des membres par IA",
+      "description": "Permet de générer des titres par IA lorsque l’inférence est configurée. Des requêtes supplémentaires peuvent être envoyées."
+    },
+    "ClanSimulation.localCrestGenerationEnabled": {
+      "label": "Création locale d’emblèmes",
+      "description": "Télécharge un modèle de 272 Mo depuis l2solo.com au prochain démarrage. World Observer traite les instructions localement. Tessera de Jagrat Patel (TheJagStudio), CC BY-NC 4.0."
+    },
+    "ClanWars.enabled": {
+      "label": "Activer les guerres de clans",
+      "description": "Permet la diplomatie et les opérations de guerre entre clans de bots. Les clans de joueurs doivent se déclarer mutuellement la guerre pour l’activer."
+    },
+    "ClanWars.hostilityThreshold": {
+      "label": "Seuil d’hostilité",
+      "description": "Hostilité de base nécessaire pour envisager une guerre, de 20 à 90, ajustée selon le chef. Une valeur élevée exige des griefs plus graves."
+    },
+    "ClanWars.minHarmEpisodes": {
+      "label": "Nombre minimal d’incidents",
+      "description": "Nombre minimal d’incidents préjudiciables distincts avant qu’un clan envisage de déclarer la guerre."
+    },
+    "ClanWars.quietWithdrawMs": {
+      "label": "Accalmie avant le retrait",
+      "description": "Durée en millisecondes sans conflit notable avant qu’un clan envisage de se retirer de la guerre."
+    },
+    "ClanWars.redeclareCooldownMs": {
+      "label": "Délai avant une nouvelle déclaration",
+      "description": "Attente en millisecondes après un cessez-le-feu avant de déclarer à nouveau le même conflit."
+    },
+    "ClanWars.minMembers": {
+      "label": "Nombre minimal de membres",
+      "description": "Taille minimale du groupe pour une opération de guerre. Au moins 3 membres sont requis."
+    },
+    "ClanWars.maxMembers": {
+      "label": "Nombre maximal de membres",
+      "description": "Taille maximale du groupe pour une opération de guerre. Jusqu’à 9 membres, sans descendre sous le minimum défini."
+    },
+    "ClanWars.maxActiveOperations": {
+      "label": "Nombre maximal d’opérations actives",
+      "description": "Nombre maximal d’opérations de guerre simultanées."
+    },
+    "ClanWars.operationMs": {
+      "label": "Durée d’une opération",
+      "description": "Durée prévue d’une opération de guerre en millisecondes."
+    },
+    "ClanWars.operationCooldownMs": {
+      "label": "Intervalle entre opérations",
+      "description": "Attente minimale en millisecondes entre deux opérations de guerre ordinaires."
+    },
+    "ClanWars.lossWindowMs": {
+      "label": "Période des pertes récentes",
+      "description": "Durée en millisecondes pendant laquelle les pertes récentes peuvent influencer la réaction du clan."
+    },
+    "ClanWars.counterattackCooldownMs": {
+      "label": "Délai de contre-attaque",
+      "description": "Délai réduit en millisecondes avant une contre-attaque en réponse à des pertes récentes."
+    },
+    "SeasonalEvents.christmasDecorations": {
+      "label": "Décorations de Noël",
+      "description": "Installe des sapins de Noël dans les villes au prochain démarrage du serveur."
+    },
+    "SeasonalEvents.christmasEvent": {
+      "label": "Événement de Noël",
+      "description": "Ajoute les assistants du Père Noël, les butins festifs et les échanges de Noël au prochain démarrage du serveur."
+    },
+    "Sieges.enabled": {
+      "label": "Activer les sièges de châteaux",
+      "description": "Permet les sièges de châteaux, l’inscription des clans et la capture des châteaux."
+    },
+    "Sieges.botSieges": {
+      "label": "Sièges autonomes des bots",
+      "description": "Permet aux clans de bots admissibles d’attaquer les châteaux tenus par des PNJ. Les sièges doivent être activés."
+    },
+    "Sieges.intervalDays": {
+      "label": "Intervalle entre sièges (heures)",
+      "description": "Nombre d’heures entre les débuts de sièges d’un même château. Le serveur utilise cet intervalle pour programmer le suivant."
+    },
+    "Sieges.registrationLeadMinutes": {
+      "label": "Clôture des inscriptions (heures)",
+      "description": "Nombre d’heures avant le siège où les inscriptions sont closes. Avec 0, elles restent ouvertes jusqu’au début du siège."
+    },
+    "Sieges.durationMinutes": {
+      "label": "Durée du siège (minutes)",
+      "description": "Durée programmée en minutes des nouveaux sièges."
+    },
+    "AI.enabled": {
+      "label": "Activer l’IA",
+      "description": "Active l’inférence des bots si le point d’accès et le modèle sont configurés. Désactivez pour utiliser le comportement déterministe sans requêtes d’IA."
+    },
+    "AI.apiUrl": {
+      "label": "Point d’accès à l’API",
+      "description": "URL complète de Chat Completions compatible OpenAI, chemin de l’API inclus. Accepte OpenRouter et les serveurs locaux comme http://127.0.0.1:1234/v1/chat/completions."
+    },
+    "AI.apiKey": {
+      "label": "Clé API",
+      "description": "Clé d’authentification du fournisseur, enregistrée dans la configuration locale du serveur sélectionné. Un fournisseur local peut accepter une valeur fictive ou aucune clé."
+    },
+    "AI.model": {
+      "label": "Modèle",
+      "description": "Identifiant exact du modèle accepté par le point d’accès. Utilisez l’identifiant du fournisseur plutôt que le nom d’affichage."
+    },
+    "AI.partyRouterModel": {
+      "label": "Modèle de routage du groupe",
+      "description": "Interprète et achemine les messages ambigus du chat de groupe. Laissez vide pour utiliser le modèle principal."
+    },
+    "AI.maxConcurrentRequests": {
+      "label": "Requêtes d’IA simultanées",
+      "description": "Nombre maximal de requêtes en cours pour l’ensemble de l’inférence. Une valeur élevée augmente la charge du fournisseur et les frais d’API possibles."
+    },
+    "AI.temperature": {
+      "label": "Température",
+      "description": "Température d’échantillonnage envoyée au fournisseur. Une valeur élevée diversifie les réponses. Laissez vide pour omettre ce paramètre si nécessaire."
+    },
+    "AI.reasoningEffort": {
+      "label": "Effort de raisonnement",
+      "description": "Effort demandé au modèle : désactivé, faible, moyen ou élevé. Un effort élevé peut augmenter la latence et le nombre de jetons. La prise en charge dépend du modèle."
+    },
+    "AI.completionLimitParam": {
+      "label": "Paramètre de limite de jetons",
+      "description": "Nom du paramètre d’API limitant les jetons générés. Choisissez max_tokens ou max_completion_tokens selon le point d’accès."
+    },
+    "AI.strictSchema": {
+      "label": "Schéma strict",
+      "description": "Exige un schéma JSON strict pour les réponses structurées de l’IA. Désactivez si le fournisseur ne prend pas en charge ce format."
+    },
+    "GameServer.hostname": {
+      "label": "Adresse d’écoute",
+      "description": "Adresse utilisée par le serveur de jeu après la connexion. 0.0.0.0 accepte toutes les interfaces IPv4 et 127.0.0.1 limite l’accès à cet ordinateur."
+    },
+    "GameServer.port": {
+      "label": "Port",
+      "description": "Port TCP utilisé par les clients pour entrer dans le monde et jouer après la connexion. La valeur par défaut est 7777."
+    },
+    "GameServer.advertisedHostname": {
+      "label": "Adresse de connexion des clients",
+      "description": "IPv4 affichée par le lanceur et envoyée aux clients après connexion. Pour le jeu distant, utilisez une adresse LAN, VPN ou publique accessible. Laissez vide pour la détection automatique."
+    },
+    "GameServer.playerWarehouseSlots": {
+      "label": "Places dans l’entrepôt personnel",
+      "description": "Nombre de places, de 1 à 1000, partagées par les personnages d’un même compte. Les bots disposent d’entrepôts séparés."
+    },
+    "AuthServer.hostname": {
+      "label": "Adresse d’écoute",
+      "description": "Adresse du serveur de connexion. 0.0.0.0 accepte toutes les interfaces IPv4 et 127.0.0.1 autorise uniquement cet ordinateur."
+    },
+    "AuthServer.port": {
+      "label": "Port",
+      "description": "Port TCP de connexion du client. La valeur par défaut de Chronicle 4 est 2106. Les joueurs distants doivent pouvoir atteindre ce port."
+    },
+    "AuthServer.autoCreate": {
+      "label": "Créer les comptes automatiquement",
+      "description": "Crée un compte lors d’une connexion avec un nouvel identifiant et un mot de passe. Désactivez pour limiter l’accès aux comptes existants."
+    },
+    "WorldObserver.enabled": {
+      "label": "Activer World Observer",
+      "description": "Lance World Observer dans le navigateur pour examiner le monde en cours. Le suivi de population du lanceur fonctionne indépendamment de cette option."
+    },
+    "WorldObserver.hostname": {
+      "label": "Adresse d’écoute",
+      "description": "Adresse de World Observer. 127.0.0.1 limite l’accès à cet ordinateur. 0.0.0.0 expose le service sur les interfaces réseau accessibles."
+    },
+    "WorldObserver.port": {
+      "label": "Port",
+      "description": "Port HTTP de World Observer. Avec le port par défaut 8088, l’adresse locale est http://127.0.0.1:8088/observer/."
+    },
+    "Database.path": {
+      "label": "Chemin de la base du monde",
+      "description": "Fichier contenant les comptes, les personnages et leur progression. Les chemins relatifs partent du dossier du serveur. Changer de fichier change le monde au prochain démarrage."
+    },
+    "ClanSimulation.operationMinMembers": {
+      "label": "Nombre minimal de participants",
+      "description": "Nombre minimal de participants à une opération autonome de clan. Le serveur limite cette valeur à la plage de 2 à 9."
+    },
+    "ClanSimulation.operationMaxMembers": {
+      "label": "Nombre maximal de participants",
+      "description": "Nombre maximal de participants à une opération autonome. Jusqu’à 9, sans descendre sous le minimum défini."
+    },
+    "ClanSimulation.operationMaxTargetLevelGap": {
+      "label": "Écart maximal de niveau de la cible",
+      "description": "Écart de niveau maximal accepté lors de l’évaluation des cibles d’une opération autonome de clan."
+    },
+    "BotPopulation.speechLanguage": {
+      "label": "Langue des répliques des bots",
+      "description": "Langue des répliques prédéfinies et des réponses de l’IA, y compris dans les messages privés. La qualité des réponses de l’IA dépend de la maîtrise de cette langue par le modèle."
+    }
+  }
+}

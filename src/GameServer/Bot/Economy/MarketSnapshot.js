@@ -116,12 +116,12 @@ function itemMeta(selfId, itemsById = cachedItemsById()) {
     };
 }
 
-function normalizeStoreItems(items = [], itemsById = cachedItemsById(), priceFor = null) {
+function normalizeStoreItems(items = [], itemsById = cachedItemsById()) {
     return (items || []).map((line) => {
         const selfId = Number(line?.selfId || 0);
         const count = Math.max(0, Math.floor(Number(line?.availableCount ?? line?.count ?? 0)));
         const meta = itemMeta(selfId, itemsById);
-        const price = Math.max(0, Math.floor(Number(priceFor ? priceFor(line) : line?.price) || 0));
+        const price = Math.max(0, Math.floor(Number(line?.price) || 0));
         return selfId > 0 && count > 0 ? {
             selfId,
             name: line.name || meta.name,
@@ -156,11 +156,11 @@ function storeRow({ id, source, ownerId = null, ownerName, storeType, title = ''
 }
 
 function fixedStores(itemsById) {
+    const TradeService = invoke('GameServer/Bot/TradeService');
     return Object.entries(MerchantStoreConfigs).flatMap(([ownerName, store]) => {
         if (![1, 3].includes(Number(store?.storeType))) return [];
-        const items = normalizeStoreItems(store.items, itemsById, (line) => (
-            StaticMerchantPricing.priceFor(store, line)
-        )).filter((line) => line.price > 0);
+        const quoted = TradeService.nativeStoreItems(store, line => StaticMerchantPricing.priceFor(store, line));
+        const items = normalizeStoreItems(quoted, itemsById).filter(line => line.price > 0);
         if (!items.length) return [];
         return [storeRow({
             id: `fixed:${ownerName}`,

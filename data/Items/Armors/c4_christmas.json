@@ -1,0 +1,8 @@
+[
+  {
+    "selfId": 7836,
+    "template": { "kind": "Armor.None", "name": "Santa's Hat", "class1": 1, "class2": 1, "mass": 10, "price": 0 },
+    "stats": { "pDef": 0, "mDef": 0, "evasion": 0, "maxMp": 0 },
+    "etc": { "slot": 16, "rank": "none", "cristals": 0 }
+  }
+]

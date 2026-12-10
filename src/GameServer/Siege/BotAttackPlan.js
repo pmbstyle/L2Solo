@@ -151,7 +151,10 @@ function supplyList(member, leaderId, engineers) {
 }
 
 function openedApproach(siege) {
-    return profileFor(siege.definition.id)?.approaches.find(entry => siege.doors.get(entry.door)?.isDead());
+    const routes = profileFor(siege.definition.id)?.approaches;
+    // Both leaves of the main gate lead to the same courtyard entrance.
+    return routes?.find(route => siege.doors.get(route.door)?.siegeOpen || siege.doors.get(route.door)?.isDead())
+        || (siege.definition.doors?.some(door => door.group === 'outer' && (siege.doors.get(door.id)?.siegeOpen || siege.doors.get(door.id)?.isDead())) ? routes?.[0] : undefined);
 }
 
 function towerIntact(siege, tower) {

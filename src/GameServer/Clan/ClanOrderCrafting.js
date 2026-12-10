@@ -18,6 +18,14 @@ function recipesForItem(itemId) {
         .sort((a, b) => b.successRate - a.successRate || a.recipeId - b.recipeId);
 }
 
+function inventoryWithWarehouse(member, warehouse) {
+    const inventory = { ...warehouse };
+    for (const [id, item] of Object.entries(member.inventory || {})) {
+        inventory[id] = { ...item, amount: Number(item.amount || 0) + (warehouse[id]?.amount || 0) };
+    }
+    return inventory;
+}
+
 async function planFor(order, clan, remaining, options = {}) {
     const base = { kind: 'prepare', selectedAt: Date.now() };
     const recipes = recipesForItem(order.itemId);
@@ -39,10 +47,6 @@ async function planFor(order, clan, remaining, options = {}) {
         remaining, crafterId: crafter ? idOf(crafter) : null, crafterName: crafter?.name || null,
         learned: !!crafter && known(crafter, recipe), materials: [], stage: 'blocked' };
     if (!crafter) return { ...base, craft, reasonCode: 'clan_craft_crafter_unavailable' };
-    const customer = states.find(state => state.stats?.equipmentPlan?.clanGoal?.orderId === order.id)
-        || states.filter(state => state.phase === 'cold' && Number(state.vitals?.hp) > 0 && !['dead', 'respawning'].includes(state.activity))
-            .sort((a, b) => Number(idOf(a) === idOf(crafter)) - Number(idOf(b) === idOf(crafter)) || idOf(a) - idOf(b))[0];
-    if (!customer) return { ...base, craft, reasonCode: 'clan_craft_customer_unavailable' };
     const providers = {};
     const componentRecipes = {};
     const allowed = new Set();
@@ -61,14 +65,29 @@ async function planFor(order, clan, remaining, options = {}) {
     };
     visit(recipe);
     const rows = await Database.fetchClanWarehouseItems(clan.id);
-    const inventory = { ...customer.inventory };
+    const warehouse = {};
     for (const row of rows) {
         const selfId = Number(row.selfId);
         const available = Math.max(0, Number(row.amount) - Number(row.reservedAmount));
-        inventory[selfId] = { ...(inventory[selfId] || {}), selfId, name: row.name,
-            amount: Number(inventory[selfId]?.amount || 0) + available };
+        warehouse[selfId] = { selfId, amount: (warehouse[selfId]?.amount || 0) + available };
     }
-    const demand = Crafting.requirements(recipe, inventory, allowed, 1, providers, componentRecipes);
+    // Keep issued materials with their owner across reviews. Before the first
+    // handoff the dwarf can take a whole batch, including craftable components.
+    const assigned = states.find(state => order.id > 0 && state.stats?.equipmentPlan?.clanGoal?.orderId === order.id);
+    let customer = assigned || crafter;
+    let inventory = inventoryWithWarehouse(customer, warehouse);
+    const requirements = stock => Crafting.requirements(recipe, stock, allowed, 1, providers, componentRecipes);
+    let demand = requirements(inventory);
+    if (!assigned && [...demand].some(([id, amount]) => !componentRecipes[id] && (inventory[id]?.amount || 0) < amount)) {
+        const carrier = states.filter(state => idOf(state) !== idOf(crafter) && state.phase === 'cold'
+            && Number(state.vitals?.hp) > 0 && !['dead', 'respawning'].includes(state.activity))
+            .sort((a, b) => idOf(a) - idOf(b))[0];
+        if (carrier) {
+            customer = carrier;
+            inventory = inventoryWithWarehouse(customer, warehouse);
+            demand = requirements(inventory);
+        }
+    }
     craft.customerId = idOf(customer);
     craft.customerName = customer.name;
     craft.materials = [...demand].map(([selfId, required]) => ({ selfId, name: itemName(selfId), required,

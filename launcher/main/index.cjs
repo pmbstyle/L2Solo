@@ -1,9 +1,12 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, session, nativeTheme } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
+const { readJson, writeJson } = require('./files.cjs');
+const catalogs = { en: { messages: {}, fields: {} }, pt: require('./locales/pt.json'), fr: require('./locales/fr.json'), es: require('./locales/es.json') };
+const themes = ['system', 'light', 'dark'];
 const { Controller } = require('./controller.cjs');
 const { confirmDatabaseRestore } = require('./database-recovery.cjs');
 const { news, safeLink } = require('./news.cjs');
@@ -40,11 +43,21 @@ else {
         const bundledNode = path.join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node');
         const developmentNode = path.join(assetsRoot, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node');
         const userData = app.getPath('userData');
+        const preferencesFile = path.join(userData, 'appearance.json');
+        const saved = await readJson(preferencesFile).catch(() => null);
+        let preferences = {
+            theme: themes.includes(saved?.theme) ? saved.theme : 'system',
+            language: typeof saved?.language === 'string' && Object.hasOwn(catalogs, saved.language) ? saved.language : 'en'
+        };
+        const t = key => catalogs[preferences.language].messages[key] ?? key;
+        nativeTheme.themeSource = preferences.theme;
+        const caption = () => nativeTheme.shouldUseDarkColors
+            ? { color: '#0b1417', symbolColor: '#a9bbb3' } : { color: '#ecefe5', symbolColor: '#20342e' };
         const runtimeManager = new RuntimeManager({ userData, bundledNode: app.isPackaged ? bundledNode : developmentNode });
         const nodePath = await runtimeManager.ensure();
         const catalog = new ReleaseCatalog({ userData });
         controller = new Controller({ userData, nodePath, runtimeManager, catalog, channel: releaseChannel,
-            confirmDatabaseRestore: journal => confirmDatabaseRestore(dialog, window, journal) });
+            confirmDatabaseRestore: journal => confirmDatabaseRestore(dialog, window, journal, t) });
         const launcherUpdates = new LauncherUpdates({ controller, catalog, currentVersion: app.getVersion(), packaged: app.isPackaged, channel: releaseChannel,
             beforeInstall: () => { quitting = true; }, installFailed: () => { quitting = false; }, createUpdater: options => {
                 if (process.platform === 'darwin') throw new Error('Update this macOS application using its DMG installer.');
@@ -60,12 +73,17 @@ else {
         }
         window = new BrowserWindow({
             width: 1180, height: 800, minWidth: 960, minHeight: 680,
-            backgroundColor: '#071012', title: applicationName, autoHideMenuBar: true,
+            backgroundColor: nativeTheme.shouldUseDarkColors ? '#091214' : '#f5f4ef', title: applicationName, autoHideMenuBar: true,
             titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 15 },
             // Keep the 44px header's bottom border below the Windows caption buttons.
-            titleBarOverlay: { color: '#0b1417', symbolColor: '#a9bbb3', height: process.platform === 'win32' ? 43 : 44 },
+            titleBarOverlay: { ...caption(), height: process.platform === 'win32' ? 43 : 44 },
             icon: path.join(assetsRoot, 'assets/logo.png'),
             webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true }
+        });
+        nativeTheme.on('updated', () => {
+            if (window.isDestroyed()) return;
+            window.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#091214' : '#f5f4ef');
+            if (process.platform !== 'darwin') window.setTitleBarOverlay(caption());
         });
         window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         window.webContents.on('will-navigate', event => event.preventDefault());
@@ -73,10 +91,19 @@ else {
         ipcMain.handle('launcher:action', async (event, action, ...args) => {
             if (event.sender !== window.webContents || event.senderFrame?.url !== 'l2solo://app/index.html') throw new Error('Untrusted launcher request.');
             switch (action) {
+            case 'setPreferences': {
+                const { theme, language } = args[0] || {};
+                if (!themes.includes(theme) || typeof language !== 'string' || !Object.hasOwn(catalogs, language)) throw new Error('Invalid launcher preferences.');
+                await writeJson(preferencesFile, { theme, language });
+                preferences = { theme, language };
+                nativeTheme.themeSource = theme;
+                return { ...preferences, catalog: catalogs[language] };
+            }
+            case 'preferences': return { ...preferences, catalog: catalogs[preferences.language] };
             case 'state': return { ...controller.snapshot(), launcherVersion: app.getVersion() };
             case 'chooseFolder': {
-                const result = await dialog.showOpenDialog(window, { title: 'Choose your L2Solo server folder',
-                    buttonLabel: 'Use this folder', properties: ['openDirectory', 'createDirectory'] });
+                const result = await dialog.showOpenDialog(window, { title: t('Choose your L2Solo server folder'),
+                    buttonLabel: t('Use this folder'), properties: ['openDirectory', 'createDirectory'] });
                 return result.canceled ? { ...controller.snapshot(), selectionCanceled: true } : controller.choose(result.filePaths[0]);
             }
             case 'checkUpdates': return checkAllUpdates(true);
@@ -118,10 +145,10 @@ else {
             if (quitting) return;
             if (controller.busy || controller.launching || controller.appUpdating) {
                 event.preventDefault();
-                dialog.showMessageBox(window, { type: 'info', message: 'An operation is in progress.', detail: 'Wait for it to finish before closing the launcher.' });
+                dialog.showMessageBox(window, { type: 'info', message: t('An operation is in progress.'), detail: t('Wait for it to finish before closing the launcher.') });
             } else if (controller.child) {
                 event.preventDefault();
-                controller.stop().then(() => { quitting = true; app.quit(); }).catch(error => dialog.showErrorBox('Could not stop server', error.message));
+                controller.stop().then(() => { quitting = true; app.quit(); }).catch(error => dialog.showErrorBox(t('Could not stop server'), error.message));
             }
         });
         await window.loadURL('l2solo://app/index.html');

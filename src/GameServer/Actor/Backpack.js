@@ -808,9 +808,10 @@ class Backpack extends BackpackModel {
                 head: session.actor.fetchHead?.() || 0
             });
 
-            World.npc.spawns.push(npc);
-            World.addNpcToGrid(npc);
             this.deleteItem(session, id, itemSkill.consumeCount || 1, () => {
+                World.npc.spawns.push(npc);
+                World.addNpcToGrid(npc);
+                require('../Events/Christmas').trackTree(World, npc);
                 session.dataSendToMeAndOthers(ServerResponse.npcInfo(npc), npc);
             }, 'item_skill');
         });

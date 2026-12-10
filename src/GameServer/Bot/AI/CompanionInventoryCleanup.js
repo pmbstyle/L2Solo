@@ -1,4 +1,5 @@
 'use strict';
+const { speech: botText } = require('./BotSpeechLanguage');
 
 const Floor = require('../Population/SurvivalFloor');
 const InventoryLimits = require('../../Inventory/InventoryLimits');
@@ -48,11 +49,11 @@ function announceCapacity(session, actor) {
     const previous = session.inventoryCapacityWarning;
     if (previous && previous.leaderId === leaderId && previous.threshold >= threshold) return;
     if (invoke('GameServer/Bot/AI/TownTransitPolicy').townAt(leader.actor)) return;
-    const capacity = weight >= occupied ? 'my carry weight limit' : 'my inventory slots';
+    const capacity = weight >= occupied ? botText("my carry weight limit") : botText("my inventory slots");
     if (invoke('GameServer/Bot/AI/BotPartyChat').announce(session, {
         priority: 'coordination',
         key: `inventory-capacity:${actor.fetchId()}:${threshold}`,
-        text: `I've used ${Math.floor(percent)}% of ${capacity}. Can we head to town so I can unload?`
+        text: botText("I've used {0}% of {1}. Can we head to town so I can unload?", Math.floor(percent), capacity)
     })) session.inventoryCapacityWarning = { leaderId, threshold };
 }
 

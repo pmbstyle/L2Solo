@@ -64,7 +64,9 @@ async function spinUntil(test) {
     assert(test(), 'pending request must reach the provider');
 }
 async function main() {
+    const initialLanguage = Config.speechLanguage;
     try {
+        Config.speechLanguage = 'en';
         options.default.AI = undefined;
         options.default.OpenRouter = { enabled: true, apiKey: 'clan-test', model: 'test/main', partyRouterModel: 'test/router' };
         Config.devLogPlayerChat = false;
@@ -102,8 +104,11 @@ async function main() {
         assert.strictEqual(payload.bot.id, 202);
         assert(requests[0].messages.some(turn => turn.role === 'assistant' && turn.content.endsWith(result.reply)));
         requests.length = 0;
+        Config.speechLanguage = 'pt';
         await send('Arina, hello');
         assert.strictEqual(requests.length, 1, 'explicit names bypass the LLM router');
+        assert.match(requests[0].messages[0].content, /in natural Brazilian Portuguese,/);
+        Config.speechLanguage = 'en';
         assert.strictEqual(JSON.parse(requests[0].messages[1].content).bot.id, 201);
 
         f = setup();
@@ -267,6 +272,7 @@ async function main() {
         assert.strictEqual(Budget.globalStatus().inFlight, 0);
         console.log('Clan dialogue routing, packet delivery, isolation, queue, and no-tools checks passed');
     } finally {
+        Config.speechLanguage = initialLanguage;
         options.default.AI = saved.ai; options.default.OpenRouter = saved.or;
         Clan.findById = saved.find; Manager.sessions = saved.sessions; Life.cachedState = saved.cached;
         Response.speak = saved.speak; World.user = saved.user; Config.devLogPlayerChat = saved.log;

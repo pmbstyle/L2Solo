@@ -4973,11 +4973,15 @@ function commitClanSocialUnsafe(batch, timestamp) {
     }
     for (const [clanId, snapshot] of clanSnapshots) {
         if (!changedClans.has(clanId)) continue;
-        const changedAt = Math.max(timestamp, Number(one('SELECT MAX(updatedAt) AS at FROM clan_social_memory')?.at || 0) + 1);
-        write(`INSERT INTO clan_social_memory(clanId, snapshotJson, updatedAt) VALUES (?, ?, ?)
-            ON CONFLICT(clanId) DO UPDATE SET snapshotJson = excluded.snapshotJson, updatedAt = MAX(clan_social_memory.updatedAt + 1, excluded.updatedAt)`,
-        [clanId, JSON.stringify(snapshot), changedAt]);
+        saveClanSocialSnapshot(snapshot, timestamp);
     }
+}
+
+function saveClanSocialSnapshot(snapshot, timestamp) {
+    const changedAt = Math.max(timestamp, Number(one('SELECT MAX(updatedAt) AS at FROM clan_social_memory')?.at || 0) + 1);
+    write(`INSERT INTO clan_social_memory(clanId, snapshotJson, updatedAt) VALUES (?, ?, ?)
+        ON CONFLICT(clanId) DO UPDATE SET snapshotJson = excluded.snapshotJson, updatedAt = excluded.updatedAt`,
+    [snapshot.clanId, JSON.stringify(snapshot), changedAt]);
 }
 
 function rememberClanContributionUnsafe(clanId, contributor, leaderId, ledgerId, requested, sourceBefore, at) {
@@ -8088,6 +8092,55 @@ const Database = {
     deleteItems(characterId) {
         return withCharacterFlush(characterId, () => remove('items', 'characterId = ?', [characterId], 'item:delete-all'));
     },
+    // Runs on server boot before the hot sessions, cold cache and worker claim
+    // inventory ownership. Account for confirmed board deliveries before
+    // selling the bag and private warehouse stock and updating the snapshot.
+    sellEndedChristmasStock(prices) {
+        const ids = [...prices.keys()];
+        const placeholders = ids.map(() => '?').join(',');
+        return inTransaction(() => {
+            const owners = all(`SELECT stock.characterId FROM (
+                SELECT characterId FROM items WHERE equipped = 0 AND amount > 0 AND selfId IN (${placeholders})
+                UNION
+                SELECT characterId FROM warehouse_items WHERE amount > 0 AND selfId IN (${placeholders})
+                UNION
+                SELECT ownerId FROM board_settlements WHERE selfId IN (${placeholders})
+            ) AS stock JOIN characters AS c ON c.id = stock.characterId
+            WHERE substr(c.username, 1, 4) = 'bot_' ORDER BY stock.characterId`, [...ids, ...ids, ...ids]);
+            let amount = 0, adena = 0;
+            for (const { characterId } of owners) {
+                const changedIds = new Set(creditBoardSettlementsUnsafe(characterId) || []);
+                const rows = all(`SELECT id, selfId, amount, 0 AS stored FROM items
+                    WHERE characterId = ? AND equipped = 0 AND amount > 0 AND selfId IN (${placeholders})
+                    UNION ALL
+                    SELECT id, selfId, amount, 1 AS stored FROM warehouse_items
+                    WHERE characterId = ? AND amount > 0 AND selfId IN (${placeholders})`,
+                    [characterId, ...ids, characterId, ...ids]);
+                const balance = afkTradeAdenaRowsUnsafe(characterId).reduce((sum, row) => sum + Number(row.amount), 0);
+                let payout = 0;
+                for (const row of rows) {
+                    const table = row.stored ? 'warehouse_items' : 'items';
+                    write(`DELETE FROM ${table} WHERE id = ? AND characterId = ?`, [row.id, characterId]);
+                    if (!row.stored) changedIds.add(row.selfId);
+                    amount += row.amount;
+                    payout += prices.get(row.selfId) * row.amount;
+                }
+                if (!Number.isSafeInteger(payout)) throw Error('christmas_sale_payout_overflow');
+                const cash = Math.min(payout, Math.max(0, 0x7fffffff - balance));
+                afkTradeCreditAdenaUnsafe(characterId, cash);
+                // Preserve the entire sale at the native wallet ceiling by
+                // settling any excess in the bot's private warehouse.
+                for (let excess = payout - cash; excess > 0; excess -= 0x7fffffff) {
+                    write(`INSERT INTO warehouse_items (selfId, name, amount, characterId) VALUES (57, 'Adena', ?, ?)`,
+                        [Math.min(excess, 0x7fffffff), characterId]);
+                }
+                const row = coldSimulationRow(characterId);
+                if (row) writeColdInventorySnapshotUnsafe(characterId, row, [...changedIds]);
+                adena += payout;
+            }
+            return { amount, adena };
+        }, 'event:christmas-close');
+    },
     sellItemsToNpc(characterId, lines, validate) {
         const seen = new Set();
         const entries = Array.isArray(lines) ? lines.map(line => ({ ...line })) : [];
@@ -9065,19 +9118,32 @@ const Database = {
                 }
                 if (remaining) throw Error('multisell_missing_materials');
             }
-            validate?.([], consumed);
+            const stackable = product.etc.stackable === true;
+            const stack = stackable && one(`SELECT id, selfId, amount FROM items
+                WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0 ORDER BY id LIMIT 1`,
+                [characterId, product.selfId]);
+            const productSlots = stackable ? Number(!stack) : count;
+            validate?.(stack ? [stack] : [], consumed, productSlots);
             const freedSlots = consumed.filter(row => row.remaining === 0).length;
-            if (slots - freedSlots + count > capacity) throw Error('multisell_inventory_full');
+            if (slots - freedSlots + productSlots > capacity) throw Error('multisell_inventory_full');
+            if (stack && stack.amount + count > 2147483647) throw Error('multisell_stack_full');
             for (const row of consumed) {
                 if (row.remaining) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [row.remaining, row.id, characterId]);
                 else write('DELETE FROM items WHERE id = ? AND characterId = ?', [row.id, characterId]);
             }
-            // Equipment never stacks: each requested unit gets its own +0 instance.
             const products = [];
-            for (let i = 0; i < count; i++) {
-                const id = Number(write('INSERT INTO items(selfId, name, amount, equipped, slot, characterId) VALUES (?, ?, 1, 0, ?, ?)',
-                    [product.selfId, product.template.name, product.etc.slot, characterId]).insertId);
-                products.push({ id, selfId: product.selfId, amount: 1, equipped: false, slot: product.etc.slot });
+            if (stack) {
+                const amount = stack.amount + count;
+                write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [amount, stack.id, characterId]);
+                products.push({ id: stack.id, selfId: product.selfId, amount, existing: true });
+            } else {
+                const amount = stackable ? count : 1;
+                const slot = product.etc.slot ?? 0;
+                for (let i = 0; i < productSlots; i++) {
+                    const id = Number(write('INSERT INTO items(selfId, name, amount, equipped, slot, characterId) VALUES (?, ?, ?, 0, ?, ?)',
+                        [product.selfId, product.template.name, amount, slot, characterId]).insertId);
+                    products.push({ id, selfId: product.selfId, amount, equipped: false, slot });
+                }
             }
             return { consumed, products };
         }, 'item:luxury-exchange'));
@@ -12387,7 +12453,7 @@ const Database = {
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
 Object.assign(Database, require('./GameServer/Siege/Repository').create({
-    one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow
+    one, all, write, enqueue, performTransaction, withCharacterFlush, generatedBotRow, saveClanSocialSnapshot
 }));
 const Recommendations = require('./DatabaseRecommendations').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, now });
 for (const name of ['refreshRecommendations', 'giveRecommendation', 'fetchRecommendationEvents', 'recommendationHead', 'pruneRecommendations']) {

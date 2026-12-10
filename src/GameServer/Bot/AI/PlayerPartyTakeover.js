@@ -1,10 +1,11 @@
+const { speech: botText, intentText } = require('./BotSpeechLanguage');
 const refreshPartyMemberships = require('../../World/PartyMembershipPublication');
 const PartyRewardMath = invoke('GameServer/Actor/PartyRewardMath');
 
 const pending = new Map();
 
 function isJoinRequest(text) {
-    return /\b(?:can|could|may)\s+i\s+join(?:\s+(?:you\s+guys|you|(?:your|the|this)\s+(?:party|group|team)))?\b|\b(?:let|add|take|invite)\s+me\s+(?:join|into|to)\s+(?:your|the|this)\s+(?:party|group|team)\b|\bcan\s+i\s+party\s+with\s+you\b/i.test(String(text || ''));
+    return /\b(?:can|could|may)\s+i\s+join(?:\s+(?:you\s+guys|you|(?:your|the|this)\s+(?:party|group|team)))?\b|\b(?:let|add|take|invite)\s+me\s+(?:join|into|to)\s+(?:your|the|this)\s+(?:party|group|team)\b|\bcan\s+i\s+party\s+with\s+you\b/i.test(intentText(text));
 }
 
 function actorId(subject) {
@@ -28,30 +29,30 @@ function partyIdFor(target) {
 
 function rejection(reason, extra = {}) {
     const replies = {
-        player_unavailable: 'I cannot add you while you are dead or offline.',
-        player_party_not_empty: 'You already have a bot party. Make room before taking over our group.',
-        target_not_in_autonomous_party: 'I am not in an autonomous party you can join.',
-        party_not_available: 'Our party is not available anymore.',
-        invalid_party_roster: 'Our roster is not in a safe state to hand over.',
-        party_roster_changed: 'Our roster changed while we were deciding. Ask again.',
-        party_member_unavailable: 'One of us is unavailable, so we cannot hand over the party safely.',
-        party_member_already_attached: 'One of us already joined another leader.',
-        party_special_operation: 'We are committed to a special operation and cannot change leaders now.',
-        party_busy: 'We are in the middle of a special operation. Ask again later.',
-        level_mismatch: 'The level spread is too wide for everyone to share experience, so we will pass.',
-        relationship_hostile: 'Someone in the party does not trust you enough to accept.',
-        recently_abandoned: 'Someone in the party remembers being abandoned. Not this time.',
-        activation_failed: 'We agreed, but the whole party could not reach you safely.',
-        party_changed: 'The party changed while we were deciding. Ask again.',
-        member_changed: 'One of us changed state while we were deciding. Ask again.',
-        party_membership_changed: 'Our roster changed while we were deciding. Ask again.',
-        persistence_failed: 'We could not transfer party ownership safely. Ask again in a moment.'
+        player_unavailable: botText("I cannot add you while you are dead or offline."),
+        player_party_not_empty: botText("You already have a bot party. Make room before taking over our group."),
+        target_not_in_autonomous_party: botText("I am not in an autonomous party you can join."),
+        party_not_available: botText("Our party is not available anymore."),
+        invalid_party_roster: botText("Our roster is not in a safe state to hand over."),
+        party_roster_changed: botText("Our roster changed while we were deciding. Ask again."),
+        party_member_unavailable: botText("One of us is unavailable, so we cannot hand over the party safely."),
+        party_member_already_attached: botText("One of us already joined another leader."),
+        party_special_operation: botText("We are committed to a special operation and cannot change leaders now."),
+        party_busy: botText("We are in the middle of a special operation. Ask again later."),
+        level_mismatch: botText("The level spread is too wide for everyone to share experience, so we will pass."),
+        relationship_hostile: botText("Someone in the party does not trust you enough to accept."),
+        recently_abandoned: botText("Someone in the party remembers being abandoned. Not this time."),
+        activation_failed: botText("We agreed, but the whole party could not reach you safely."),
+        party_changed: botText("The party changed while we were deciding. Ask again."),
+        member_changed: botText("One of us changed state while we were deciding. Ask again."),
+        party_membership_changed: botText("Our roster changed while we were deciding. Ask again."),
+        persistence_failed: botText("We could not transfer party ownership safely. Ask again in a moment.")
     };
     return {
         ok: false,
         applied: false,
         reason,
-        reply: replies[reason] || 'We cannot accept you into this party right now.',
+        reply: replies[reason] || botText("We cannot accept you into this party right now."),
         ...extra
     };
 }
@@ -208,8 +209,8 @@ async function perform(playerSession, target, source) {
         applied: true,
         reason: policy.clanmate ? 'same_clan_party_taken_over' : 'party_taken_over',
         reply: policy.clanmate
-            ? 'Of course. Clan comes first—you are leading now.'
-            : 'All right. You are leading now; let us keep moving.',
+            ? botText("Of course. Clan comes first—you are leading now.")
+            : botText("All right. You are leading now; let us keep moving."),
         partyId: acceptedParty.partyId,
         count: sessions.length,
         clanmate: policy.clanmate

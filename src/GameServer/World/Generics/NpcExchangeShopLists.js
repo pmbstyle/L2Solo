@@ -1,6 +1,7 @@
 // Lisvus C4 multisell/7097.xml and 7098.xml, revision
 // fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975.
 const DualSwords = require('../../Items/C4DualSwordCombinations');
+const Christmas = require('../../Events/Christmas');
 const CRYSTAL_D = 1458;
 const CRYSTAL_C = 1459;
 const dualSwordSmiths = new Set(Object.values(DualSwords.STATIONS).map(station => station.npcId));
@@ -63,6 +64,7 @@ function isDualSwordSmith(npcSelfId) {
 }
 
 function fetchForNpc(npcSelfId) {
+    if (Number(npcSelfId) === Christmas.SANTA_ID) return Christmas.exchangeList();
     if (!isDualSwordSmith(npcSelfId)) return LISTS[npcSelfId] || [];
     return DualSwords.loadRecipes().filter(recipe => recipe.station.npcId === Number(npcSelfId)).map(recipe => ({
         result: { selfId: recipe.productId, amount: recipe.productCount },

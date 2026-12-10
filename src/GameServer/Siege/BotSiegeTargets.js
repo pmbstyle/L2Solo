@@ -3,7 +3,7 @@
 const World = invoke('GameServer/World/World');
 const Siege = require('./Runtime');
 const Barriers = require('./Barriers');
-const { position, distance, contains, rivalHeadquarters, SIEGE_SUMMONS } = require('./Rules');
+const { position, distance, contains, rivalHeadquarters, SIEGE_SUMMONS, SEAL } = require('./Rules');
 const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
 const Risk = invoke('GameServer/Bot/AI/BotPvpRisk');
 const Arena = invoke('GameServer/World/ArenaCombatRules');
@@ -24,7 +24,8 @@ const guardHitWindowMs = 10000;
 const claimLifetimeMs = 4000;
 const guardAttackers = 2;
 const flagDefenseRange = 1050;
-const supportRoles = new Set(['mage', 'buffer', 'healer']);
+const targetPriority = { healer: 3, buffer: 2, mage: 1 };
+const rivalPriority = actor => targetPriority[Roles.inferRole(actor)] || 0;
 const wallPosts = new WeakMap();
 const nearbyPosts = new WeakMap();
 const online = actor => actor?.fetchIsOnline();
@@ -280,7 +281,7 @@ function onRoute(from, waypoint, target, width = 220) {
         locZ: from.locZ + portion * (waypoint.locZ - from.locZ) }) <= width;
 }
 
-function selectRival(siege, session, bot, at, { reactOnly = false, reach = 950, contact = 0, interruptGolem = true, post, toward } = {}) {
+function selectRival(siege, session, bot, at, { reactOnly = false, reach = 950, contact = 0, interruptGolem = true, post, postRadius = flagDefenseRange, defendSeal = false, protect, toward, fromWall = false } = {}) {
     const from = position(bot);
     if (!siege.participant(bot) || Threats.inPeace(bot)) return null;
     const nearby = World.actorSessionsNear(from, reach);
@@ -304,10 +305,11 @@ function selectRival(siege, session, bot, at, { reactOnly = false, reach = 950, 
             return hit && at - hit.at <= Threats.MEMORY_MS;
         });
         const opponent = Siege.enemies(bot, actor);
+        if (fromWall && !opponent) continue;
         if (!opponent && !(attacked && (actor.fetchPvpFlag() > 0 || actor.fetchKarma() > 0
             || Threats.canDefendWhileChaotic(session, actor, at)))) continue;
         const to = position(actor);
-        const range = distance(from, to);
+        const range = fromWall ? AttackRange.distance2d(bot, actor) : distance(from, to);
         const summoning = interruptGolem && opponent && SIEGE_SUMMONS.includes(actor.attack?.activeCast?.skill?.fetchSelfId());
         const busy = (counts.get(id) || 0) >= 4;
         if (toward && (busy || range > contact && (distance(to, toward) >= distance(from, toward)
@@ -315,20 +317,95 @@ function selectRival(siege, session, bot, at, { reactOnly = false, reach = 950, 
         if (reactOnly && !attacked && !summoning && !(opponent && contact > 0 && range <= contact)) continue;
         if (Risk.sameParty(session, other) || Threats.inPeace(actor) || !Arena.canInteract(bot, actor)
             || Threats.protectedTarget(session, actor, at)) continue;
-        if (range > reach || post && distance(to, post) > flagDefenseRange
+        if (range > reach || post && distance(to, post) > postRadius
             || !contains(to, siege.definition.battlefield) || !sees(from, to)) continue;
-        candidates.push({ actor, attacked, summoning, range, busy,
-            priority: supportRoles.has(Roles.inferRole(actor)), hpAndCp: actor.fetchHp() + (actor.fetchCp() || 0),
+        const sealing = defendSeal && opponent && actor.attack?.activeCast?.skill?.fetchSelfId() === SEAL;
+        const recentHit = protect?.session?.pvpAggressors?.get(id);
+        const threatening = Boolean(protect && (actor.attack?.activeCast?.target === protect
+            || actor.attack?.repeatTarget?.target === protect || actor.fetchCombatTarget?.() === protect
+            || recentHit && at - recentHit.at <= 4000));
+        candidates.push({ actor, attacked, summoning, sealing: Boolean(sealing), threatening, range, busy,
+            priority: rivalPriority(actor), hpAndCp: actor.fetchHp() + (actor.fetchCp() || 0),
             focused: session.siegePvpFocus?.id === id });
     }
-    candidates.sort((a, b) => Number(b.summoning) - Number(a.summoning)
-        || Number(a.busy) - Number(b.busy) || Number(b.priority) - Number(a.priority) || Number(b.attacked) - Number(a.attacked)
+    candidates.sort((a, b) => Number(b.sealing) - Number(a.sealing) || Number(b.summoning) - Number(a.summoning)
+        || Number(b.threatening) - Number(a.threatening) || b.priority - a.priority || Number(a.busy) - Number(b.busy) || Number(b.attacked) - Number(a.attacked)
         || Number(b.focused) - Number(a.focused) || a.hpAndCp - b.hpAndCp || a.range - b.range || a.actor.fetchId() - b.actor.fetchId());
     return candidates[0]?.actor;
 }
 
+// Rank threats from the caster's position so every escort assists the same
+// opponent, regardless of who is closest to an individual escort.
+function sealThreat(siege, leader, at) {
+    const origin = position(leader), id = leader.fetchId();
+    const candidates = [];
+    function consider(actor, session) {
+        if (actor.isDead() || Threats.protectedTarget(leader.session, actor, at)) return;
+        const point = position(actor), range = distance(origin, point);
+        if (range > 1000 || !sees(origin, point)) return;
+        const target = actor.attack?.activeCast?.target;
+        const focused = session?.siegePvpFocus;
+        const aimed = actor.attack?.repeatTarget?.target === leader || actor.fetchCombatTarget?.() === leader
+            || focused?.id === id && focused.until >= at;
+        const recent = leader.session?.pvpAggressors?.get(actor.fetchId());
+        const priority = target === leader ? 0 : aimed ? 1 : recent && at - recent.at < 4000 ? 2 : 3;
+        if (priority < 3 || range <= 320) candidates.push({ actor, priority, range });
+    }
+    for (const other of siege.world.actorSessionsNear(origin, 1000)) {
+        if (Siege.enemies(leader, other.actor) && !Threats.inPeace(other.actor) && Arena.canInteract(leader, other.actor))
+            consider(other.actor, other);
+    }
+    for (const guard of siege.guards.values()) if (Siege.canHarm(leader, guard)) consider(guard);
+    for (const summon of siege.summons) if (Siege.enemies(leader, summon)) consider(summon);
+    return candidates.sort((a, b) => a.priority - b.priority || a.range - b.range
+        || a.actor.fetchId() - b.actor.fetchId())[0]?.actor;
+}
+
+// A defender already in the room can interrupt from the altar steps or from
+// casting range. The castle teleport room and floors without sight are safe.
+function sealRoomThreats(siege, leader, seal, hall) {
+    if (!leader) return [];
+    const candidates = [];
+    function consider(actor) {
+        if (actor.isDead()) return;
+        const point = position(actor), range = distance(seal, point);
+        const hallGuard = hall && actor.siegeType === 'guard' && contains(actor.spawnOrigin, hall)
+            && (contains(point, hall) || distance(point, hall.point) <= guardScanRange);
+        if (contains(point, siege.definition.residence.mass.bounds) || !hallGuard &&
+            (range > 950 || !(hall && contains(point, hall)) && !sees(seal, point))) return;
+        candidates.push({ actor, range, hp: actor.fetchHp() + (actor.fetchCp?.() || 0) });
+    }
+    for (const { actor } of siege.world.actorSessionsNear(seal, 950)) {
+        if (Siege.enemies(leader, actor) && !Threats.inPeace(actor) && Arena.canInteract(leader, actor)) consider(actor);
+    }
+    for (const guard of siege.guards.values()) if (Siege.canHarm(leader, guard)) consider(guard);
+    for (const summon of siege.summons) if (Siege.enemies(leader, summon)) consider(summon);
+    return candidates.sort((a, b) => a.hp - b.hp || a.range - b.range || a.actor.fetchId() - b.actor.fetchId()).map(c => c.actor);
+}
+
 function movableParties(attack) {
     return attack.parties.filter(group => !group.includes(attack.leaderId) && !group.some(id => attack.engineers.includes(id)));
+}
+
+// A sortie shares one assist target, including when more than four fighters
+// can hit it. Use the party's actual contacts and the usual PvP protections.
+function sortieFocus(siege, squad, at, current) {
+    const rivals = new Map();
+    for (const session of squad) {
+        const bot = session.actor;
+        const here = position(bot);
+        for (const { actor } of siege.world.actorSessionsNear(here, 1200)) {
+            if (!alive(actor) || !Siege.enemies(bot, actor) || Threats.inPeace(actor)
+                || Risk.sameParty(session, actor.session) || !Arena.canInteract(bot, actor)
+                || Threats.protectedTarget(session, actor, at)) continue;
+            const point = position(actor);
+            if (distance(here, point) > 1200 || !sees(here, point)) continue;
+            rivals.set(actor.fetchId(), actor);
+        }
+    }
+    const vitals = actor => actor.fetchHp() + actor.fetchCp();
+    return [...rivals.values()].sort((a, b) => rivalPriority(b) - rivalPriority(a)
+        || Number(b === current) - Number(a === current) || vitals(a) - vitals(b) || a.fetchId() - b.fetchId())[0];
 }
 
 function raidingParty(attack) {
@@ -356,7 +433,7 @@ function flagAssaultObjective(siege, attack) {
     return null;
 }
 
-function flagRaidOrder(siege, attack, party, at) {
+function flagRaidOrder(siege, attack, party, at, smallClanResponder = false) {
     const rival = flagAssaultObjective(siege, attack);
     if (rival?.sweep) return rival;
     if (rival) {
@@ -371,7 +448,7 @@ function flagRaidOrder(siege, attack, party, at) {
     const raiders = party && !siege.outerBreached() && party === raidingParty(attack);
     const reinforced = party && siege.flagReinforcements.get(attack.clanId)?.partyId === party[0];
     const underFire = own?.siegeLastHitAt != null && at - own.siegeLastHitAt <= 20000;
-    if (home.hp > 0 && (reinforced || raiders && underFire)) return { destination: home.position };
+    if (home.hp > 0 && (reinforced || (raiders || smallClanResponder) && underFire)) return { destination: home.position };
 
     return null;
 }
@@ -414,4 +491,4 @@ function updateFlagReinforcements(siege, attack, at) {
 }
 
 module.exports = { guardScanRange, guardAttackingParty, attackingMonster, threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, rangedReach, canFireFrom, wallGuards, nearbyFiringPositions, clearTargets, clearOptions,
-    flagAssaultObjective, flagRaidOrder, updateFlagReinforcements };
+    flagAssaultObjective, flagRaidOrder, updateFlagReinforcements, sortieFocus, sealThreat, sealRoomThreats };

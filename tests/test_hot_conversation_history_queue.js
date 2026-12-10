@@ -43,6 +43,8 @@ async function until(check) {
 async function main() {
     const originalConfig = options.default.OpenRouter;
     const originalAI = options.default.AI;
+    const populationConfig = invoke('GameServer/Bot/Population/PopulationConfig');
+    const originalLanguage = populationConfig.speechLanguage;
     const originalWorldUser = World.user;
     const originalWorldNpc = World.npc;
     const originalFetchVisibleUsers = World.fetchVisibleUsers;
@@ -90,6 +92,7 @@ async function main() {
             });
         });
 
+        populationConfig.speechLanguage = 'es';
         const first = BotDialogueArbiter.route({ playerSession, botSession, text: 'first message', channel: 'client_tell' });
         for (let i = 0; i < 20 && requests.length === 0; i++) {
             await new Promise((resolve) => setTimeout(resolve, 10));
@@ -102,6 +105,7 @@ async function main() {
         await new Promise((resolve) => setTimeout(resolve, 30));
 
         assert.strictEqual(requests.length, 2);
+        for (const request of requests) assert.match(request.messages[0].content, /in natural Spanish,/);
         const secondPayload = JSON.parse(requests[1].messages[1].content);
         assert.deepStrictEqual(
             requests[1].messages.slice(2).map((turn) => turn.content),
@@ -168,6 +172,7 @@ async function main() {
         }
         console.log('Hot conversation queue history checks passed');
     } finally {
+        populationConfig.speechLanguage = originalLanguage;
         releaseFirst?.();
         options.default.OpenRouter = originalConfig;
         options.default.AI = originalAI;

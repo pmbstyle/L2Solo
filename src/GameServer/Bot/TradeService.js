@@ -52,9 +52,11 @@ function refreshStorePrices(store, actor = null) {
 // Keep the exact price for HTML and execution; omitted native rows have no quote.
 // The gear reserve lines sell bots only: the player's window (and so his
 // purchase, which buys only quoted rows) leaves them out.
-function nativeStoreItems(store) {
+function nativeStoreItems(store, priceFor = null) {
     const WireD = invoke('Packet/WireD');
-    return (store?.items || []).filter(item => item.reserve !== true && WireD.isRepresentable(item.price));
+    const visible = (store?.items || []).filter(item => item.reserve !== true);
+    const quoted = priceFor ? visible.map(item => ({ ...item, price: priceFor(item) })) : visible;
+    return quoted.filter(item => WireD.isRepresentable(item.price));
 }
 
 // A static buyer takes anything a player sells it and nothing from a bot (our

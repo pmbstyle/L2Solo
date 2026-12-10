@@ -1,5 +1,6 @@
 const FailureLog = require('../../FailureLog');
 const BeginnerShots = require('../Items/C4BeginnerShots');
+const EnchantScrolls = require('../Items/C4EnchantScrolls');
 require('../Item/ItemTemplateIndex');
 invoke('GameServer/DataCache');
 const Database = invoke('Database');
@@ -61,6 +62,10 @@ function lineFor(item, count) {
         enchant: Math.max(0, Number(item.fetchEnchantLevel?.() || 0)),
         petData: item.fetchPetData?.() || null
     };
+}
+
+function isIndividualEnchantScroll(item) {
+    return !item.fetchStackable?.() && !!EnchantScrolls.resolve(item.fetchSelfId());
 }
 
 function resolveInventoryItem(backpack, identifier) {
@@ -311,12 +316,12 @@ function startBotTrade(botSession, playerSession) {
 function startBotTradeWithOffer(botSession, playerSession, objectId, amount, metadata = {}) {
     const opened = openBotTrade(botSession, playerSession, null, metadata);
     if (!opened.ok) return opened;
-    const offered = offerBotItem(botSession, objectId, amount);
+    const offered = offerBotItem(botSession, objectId, amount, { batchScrolls: true });
     if (!offered.ok) {
         cancelTrade(opened.trade, offered.reason, true);
         return offered;
     }
-    return { ok: true, trade: opened.trade, line: offered.line };
+    return { ...offered, trade: opened.trade };
 }
 
 function startNegotiatedTrade(botSession, playerSession, negotiation) {
@@ -335,6 +340,9 @@ function addPlayerItem(playerSession, objectId, amount) {
     const itemLimit = Number(item.fetchSelfId()) === 57 ? MAX_ADENA_AMOUNT : MAX_ITEM_AMOUNT;
     const limit = trade.buffService ? Number(trade.buffService.price) : itemLimit;
     const qty = Math.max(1, Math.min(limit, Math.floor(Number(amount) || 1)));
+    if (isIndividualEnchantScroll(item) && qty > Number(item.fetchAmount()) - (current?.count || 0)) {
+        return { ok: false, reason: 'insufficient_item' };
+    }
     const nextCount = Math.min(item.fetchAmount(), limit, (current?.count || 0) + qty);
     if (nextCount <= 0 || nextCount + minimumRetain(item) > Number(item.fetchAmount())) return { ok: false, reason: 'insufficient_item' };
     const line = lineFor(item, nextCount);
@@ -344,7 +352,7 @@ function addPlayerItem(playerSession, objectId, amount) {
     return { ok: true, line };
 }
 
-function offerBotItem(botSession, objectId, amount) {
+function offerBotItem(botSession, objectId, amount, { batchScrolls = false } = {}) {
     const trade = activeTradeFor(botSession);
     if (!trade || trade.botSession !== botSession) return { ok: false, reason: 'no_active_trade' };
     const item = resolveInventoryItem(botSession.actor.backpack, objectId);
@@ -368,20 +376,49 @@ function offerBotItem(botSession, objectId, amount) {
         return { ok: false, reason: 'insufficient_item' };
     }
 
-    const delta = Math.max(0, nextCount - (current?.count || 0));
+    const line = lineFor(item, nextCount);
+    const lines = [line];
+    if (requested > nextCount && isIndividualEnchantScroll(item)) {
+        if (!batchScrolls) return { ok: false, reason: 'insufficient_item' };
+        let missing = requested - nextCount;
+        const copies = botSession.actor.backpack.fetchItems().filter(candidate => {
+            const id = Number(candidate.fetchId());
+            const reservation = reservations.get(id);
+            return id !== canonicalObjectId && Number(candidate.fetchSelfId()) === line.selfId
+                && Math.max(0, Number(candidate.fetchEnchantLevel?.() || 0)) === line.enchant
+                && isIndividualEnchantScroll(candidate) && isSafeOfferItem(candidate)
+                && (!reservation || reservation.tradeId === trade.id);
+        });
+        // Reuse matching rows already offered before choosing more from the bag.
+        copies.sort((a, b) => Number(trade.botItems.has(Number(b.fetchId()))) - Number(trade.botItems.has(Number(a.fetchId()))));
+        for (const copy of copies) {
+            const count = Math.min(missing, Number(copy.fetchAmount()));
+            lines.push(lineFor(copy, count));
+            missing -= count;
+            if (!missing) break;
+        }
+        if (missing) return { ok: false, reason: 'insufficient_item' };
+        const addedLines = lines.filter(offer => !trade.botItems.has(offer.objectId)).length;
+        if (trade.botItems.size + addedLines > MAX_TRADE_LINES) return { ok: false, reason: 'trade_line_limit' };
+    }
+
     if (!trade.supplyDelivery) {
+        const delta = lines.reduce((sum, offer) => sum
+            + Math.max(0, offer.count - (trade.botItems.get(offer.objectId)?.count || 0)), 0);
         const ledger = botGiftLedger(botSession);
         if (ledger.units + delta > MAX_BOT_GIFT_UNITS) return { ok: false, reason: 'gift_budget_exceeded' };
         ledger.units += delta;
     }
-    const line = lineFor(item, nextCount);
-    trade.botItems.set(canonicalObjectId, line);
-    reservations.set(canonicalObjectId, { tradeId: trade.id, count: nextCount });
+    for (const offer of lines) {
+        trade.botItems.set(offer.objectId, offer);
+        reservations.set(offer.objectId, { tradeId: trade.id, count: offer.count });
+    }
     trade.botConfirmed = true;
     trade.playerConfirmed = false;
-    sendToPlayer(trade, ServerResponse.tradeOtherAdd(line));
-    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info("BotTrade :: %s offered %d %s to %s", actorName(botSession), line.count, item.fetchName(), actorName(trade.playerSession));
-    return { ok: true, line };
+    for (const offer of lines) sendToPlayer(trade, ServerResponse.tradeOtherAdd(offer));
+    const count = lines.reduce((total, offer) => total + offer.count, 0);
+    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info("BotTrade :: %s offered %d %s to %s", actorName(botSession), count, item.fetchName(), actorName(trade.playerSession));
+    return { ok: true, line, count };
 }
 
 function updateOffer(session, objectId, amount) {

@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const DataCache = invoke('GameServer/DataCache');
 const SpeckMath = invoke('GameServer/SpeckMath');
 const BotSocialMemory = invoke('GameServer/Bot/AI/BotSocialMemory');
@@ -283,7 +284,7 @@ const BotLootEtiquette = {
             });
 
             const BotManager = invoke('GameServer/Bot/BotManager');
-            BotManager.botTell(botSession, playerSession, `If you don't need ${info.name}, could you trade it to me? I can use it for ${request.reason}.`);
+            BotManager.botTell(botSession, playerSession, botText("If you don't need {0}, could you trade it to me? I can use it for {1}.", info.name, botText(request.reason)));
             if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info("BotLoot :: %s requested %d %s from %s (%s, score %d)", actorName(botSession), amount, info.name, actorName(playerSession), request.reason, demand.score);
             expireRequest(request);
         });

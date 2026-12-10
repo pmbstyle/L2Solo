@@ -1,7 +1,7 @@
 name: Picked tests
 
 # Runs chosen test files of one commit, each as PR checks runs it
-# (scripts/run-tests.js --only: databaseIsolation, 180 s per file, the raw
+# (scripts/run-tests.js --only: databaseIsolation, default 180 s per file, the raw
 # geodata when a picked file needs it). Started by a push to
 # tests/<name>/<a,b,c> (names as --only takes them: x for tests/test_x.js),
 # or to tests/<name> whose commit holds ci-tests.txt (names by line or comma).

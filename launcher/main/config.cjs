@@ -8,12 +8,13 @@ const { sectionOrder, fieldVisible, fieldLayout } = require('./settings-layout.c
 
 const featured = {
     General: ['progressionPreset', 'maxLevel', 'expRate', 'spRate', 'adenaRate', 'dropChanceRate', 'spoilRate'],
-    BotPopulation: ['maxPlayingPopulation', 'pvpAggression', 'knowledgeErrorsEnabled'],
+    BotPopulation: ['maxPlayingPopulation', 'speechLanguage', 'pvpAggression', 'knowledgeErrorsEnabled'],
     AI: ['enabled', 'apiUrl', 'apiKey', 'model', 'partyRouterModel', 'maxConcurrentRequests'],
     WorldObserver: ['enabled', 'hostname', 'port'],
     GameServer: ['hostname', 'advertisedHostname', 'port']
 };
 const extras = {
+    BotPopulation: { speechLanguage: 'en' },
     General: { spRate: '1', spoilRate: '1' },
     GameServer: { advertisedHostname: '' },
     AI: { enabled: 'false', apiUrl: '', apiKey: '', model: '', partyRouterModel: '', temperature: '', reasoningEffort: 'off', completionLimitParam: 'max_tokens', strictSchema: 'false', maxConcurrentRequests: '32' }
@@ -30,6 +31,7 @@ const clanAiKeys = new Set([...Object.keys(clanAiDefaults), 'localCrestGeneratio
 const sourceSection = (section, key) => section === 'AI' && clanAiKeys.has(key) ? 'ClanSimulation' : section;
 // Keep enum choices in the settings schema so rendering and validation agree.
 const enumOptions = {
+    'BotPopulation.speechLanguage': ['en', 'pt', 'fr', 'es'],
     'General.progressionPreset': ['x1', 'x10', 'x50'],
     'General.newbieRewardPolicy': ['strict', 'grant', 'always']
 };
@@ -76,6 +78,9 @@ function fieldInput(section, key, value) {
         const { storedMinutes, displayMinutes } = siegeTimeUnits[key];
         const displayed = Number(value) * storedMinutes / displayMinutes;
         return { type: 'text', value: storedMinutes !== displayMinutes && value.trim() && Number.isFinite(displayed) ? String(displayed) : value };
+    }
+    if (section === 'SeasonalEvents' && /^christmas(Decorations|Event)$/.test(key)) {
+        return { type: 'boolean', value: String(/^true$/i.test(value)) };
     }
     return { type: /^(true|false)$/i.test(value) ? 'boolean' : /key|secret|password/i.test(key) ? 'password' : 'text' };
 }

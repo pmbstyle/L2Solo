@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const BotSocialMemory = invoke('GameServer/Bot/AI/BotSocialMemory');
 const BotServiceIdentity = invoke('GameServer/Bot/AI/BotServiceIdentity');
 const SpeckMath = invoke('GameServer/SpeckMath');
@@ -37,7 +38,7 @@ function reasonText(reason) {
         in_transit: 'traveling right now',
         pk_encounter_only: 'busy hunting players'
     };
-    return text[reason] || reason;
+    return botText(text[reason] || reason);
 }
 
 function clanIdOf(subject) {

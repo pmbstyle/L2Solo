@@ -22,6 +22,7 @@ const modules = {
     FailureLog: { noteUnnamed: (kind, error) => console.error(kind, error), report: noop },
     'GameServer/World/World': { init: async () => {} }, 'GameServer/DataCache': { init: noop, items: [] },
     'GameServer/Clan/ClanService': { init: async () => {} }, 'AuthenticationServer/Session': Session, 'GameServer/Session': Session,
+    'GameServer/Events/ChristmasBots': { settleEndedEvent: async () => ({ amount: 0, adena: 0 }) },
     'GameServer/Bot/Population/SpotProfiles': { ensure: noop },
     'GameServer/Siege/Runtime': { ...service, reconcileBotSupplies: async () => {} },
     'GameServer/ProgressionRates': { profile: () => ({}) },

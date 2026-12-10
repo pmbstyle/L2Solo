@@ -33,7 +33,7 @@ function record(run, awards) {
     }
 }
 
-function botTownLots(session, items) {
+function botTownLots(session, items, requiredTrip = false) {
     const policy = require('../Bot/Economy/MarketListingPolicy');
     const state = require('../Bot/Economy/EconomyContext').stateForActor(session.actor, session);
     state.inventory = invoke('GameServer/Bot/Population/BotLifeState').inventorySummaryFromItems(items);
@@ -42,7 +42,7 @@ function botTownLots(session, items) {
     const marks = require('../Bot/Population/SurvivalFloor').bagMarks(session.actor);
     // Free market stock can wait in the warehouse if the bag fills. Keep
     // goods in hand for an agreed buyer when market trading is allowed.
-    if (marks.weight || marks.full) {
+    if (requiredTrip || marks.weight || marks.full) {
         const waiting = session.autopilotPermissions?.marketTrade ? decision.listings
             : decision.listings.concat(decision.answers.map(answer => answer.item));
         storage.push(...waiting.filter(lot => Disposition.isWarehouseCandidate({ ...lot, amount: lot.count })));
@@ -51,13 +51,27 @@ function botTownLots(session, items) {
         warehouse: policy.actorLots(items, storage, canDeposit) };
 }
 
+function includeStartingSurplus(run) {
+    const actor = run.session.actor, items = actor.backpack.fetchItems();
+    if (items.length < Limits.forActor(actor)) return;
+    const lots = botTownLots(run.session, items);
+    for (const item of items) {
+        const selected = (lots.merchant.get(item) || 0) + (lots.warehouse.get(item) || 0);
+        if (!selected || item.fetchSelfId() === 57 || !canDeposit(item)) continue;
+        // Only this part of an existing stack is eligible. Recheck the bot rules at the counter.
+        const id = item.fetchId(), total = item.fetchAmount();
+        const keep = Math.min(run.cargo.get(id)?.keep ?? total, Math.max(0, total - selected));
+        run.cargo.set(id, { keep, amount: total - keep });
+    }
+}
+
 function townLoads(run) {
     const result = { merchant: [], warehouse: [] };
     const items = run.session.actor.backpack.fetchItems();
     const ids = new Set(items.map(item => item.fetchId()));
     for (const id of run.cargo.keys()) if (!ids.has(id)) run.cargo.delete(id);
     if (!run.cargo.size) return result;
-    const lots = run.goal.lootPolicy === 'bot' ? botTownLots(run.session, items) : null;
+    const lots = run.goal.lootPolicy === 'bot' ? botTownLots(run.session, items, run.trip?.required) : null;
     for (const item of items) {
         const id = item.fetchId(), held = run.cargo.get(id);
         if (!held) continue;
@@ -87,13 +101,19 @@ async function deposit(run, deposits, validate) {
     backpack.inventoryRevision = Number(backpack.inventoryRevision || 0) + 1;
 }
 
-async function unload(run, role, validate) {
-    const selected = townLoads(run)[role];
+function hasRoomForPayout(actor, selected) {
+    const bag = actor.backpack.fetchItems();
+    return bag.length < Limits.forActor(actor) || bag.some(item => item.fetchSelfId() === 57)
+        || selected.some(line => line.amount === line.item.fetchAmount());
+}
+
+async function unload(run, role, validate, storeSaleLots = false) {
+    const loads = townLoads(run);
+    const selected = storeSaleLots && role === 'warehouse' ? loads.merchant : loads[role];
     if (!selected.length) return;
     if (role === 'merchant') {
-        const actor = run.session.actor, bag = actor.backpack.fetchItems();
-        if (bag.length >= Limits.forActor(actor) && !bag.some(item => item.fetchSelfId() === 57)
-            && !selected.some(line => line.amount === line.item.fetchAmount())) return 'No room for the Adena payout.';
+        const actor = run.session.actor;
+        if (!hasRoomForPayout(actor, selected)) return 'No room for the Adena payout.';
         const sale = selected.map(({ id, selfId, item, amount }) => ({ objectId: id, selfId, item, amount,
             expectedAmount: item.fetchAmount(), price: Sale.npcBuyPrice(item.fetchPrice()) }));
         await commitNpcSale(actor, sale, () => {
@@ -136,4 +156,4 @@ function afterMarketSale(run, id) {
     if (!held.amount) run.cargo.delete(id);
 }
 
-module.exports = { record, townLoads, deposit, unload, afterMarketSale };
+module.exports = { record, includeStartingSurplus, townLoads, deposit, unload, afterMarketSale, hasRoomForPayout };

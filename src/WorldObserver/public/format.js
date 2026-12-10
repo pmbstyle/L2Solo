@@ -17,8 +17,8 @@
     // Negatives clamp to 0; one fraction digit below 10000, none from there on.
     function compactAmount(value) {
         const amount = Math.max(0, Number(value || 0));
-        if (amount < 1000) return amount.toLocaleString();
-        return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: amount < 10000 ? 1 : 0 }).format(amount);
+        if (amount < 1000) return amount.toLocaleString(globalThis.WorldObserverI18n?.locale);
+        return new Intl.NumberFormat(globalThis.WorldObserverI18n?.locale || 'en', { notation: 'compact', maximumFractionDigits: amount < 10000 ? 1 : 0 }).format(amount);
     }
 
     return Object.freeze({ escapeHtml, compactAmount });

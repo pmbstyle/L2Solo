@@ -146,6 +146,12 @@ Function L2SoloCheckInstallAccess
     Return
   ${EndIf}
 
+  ; Silent updates must report the access failure without waiting for UAC.
+  ${If} ${Silent}
+    SetErrorLevel $L2SoloAccessError
+    Quit
+  ${EndIf}
+
   ${If} $L2SoloAccessError == 5
   ${OrIf} $L2SoloAccessError == 1314
     ${IfNot} ${UAC_IsAdmin}

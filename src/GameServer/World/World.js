@@ -1,3 +1,4 @@
+const { speech: botText } = require('../Bot/AI/BotSpeechLanguage');
 const ServerResponse = invoke('GameServer/Network/Response');
 const ConsoleText    = invoke('GameServer/ConsoleText');
 const GameTime       = invoke('GameServer/World/GameTime');
@@ -328,6 +329,7 @@ const World = {
         DayNightSpawnManager.stop(this);
         GardenOfEvaDoors.stop(this);
         require('../Siege/Runtime').stop(this);
+        require('../Events/Christmas').stop(this);
         this.user  = { sessions : [], revision: 0 };
         createUserLocationIndex(this.user);
         this.gameTime = GameTime;
@@ -346,6 +348,7 @@ const World = {
         GardenOfEvaDoors.start(this);
         RaidBossMinionManager.start(this);
         this.indexSpawnsInGrid();
+        require('../Events/Christmas').start(this);
         DayNightSpawnManager.start(this);
         invoke('GameServer/Npc/NpcAggro').startAggroTicker(this);
         return this;
@@ -668,7 +671,7 @@ const World = {
             PartyCompanionService.releaseCapacity(partyOwner, capacityReservation);
             BotSocialMemory.recordEvent(session, targetSession, 'party_refused', availability.reason);
             session.dataSendToMe(ServerResponse.joinParty(0));
-            BotManager.botTell(targetSession, session, `I can't join right now: ${availability.reasonText}.`);
+            BotManager.botTell(targetSession, session, botText("I can't join right now: {0}.", availability.reasonText));
             if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info(
                 'BotParty :: %s refused %s: %s distance=%s',
                 bot?.fetchName() || 'unknown',
@@ -684,7 +687,7 @@ const World = {
             BotSocialMemory.recordEvent(session, targetSession, 'invite_attempt', source);
             BotSocialMemory.recordEvent(session, targetSession, 'party_refused', 'party_full');
             session.dataSendToMe(ServerResponse.joinParty(0));
-            BotManager.botTell(targetSession, session, "Your party is full. Ask me again after making room.");
+            BotManager.botTell(targetSession, session, botText("Your party is full. Ask me again after making room."));
             return false;
         }
 
@@ -725,8 +728,8 @@ const World = {
                     BotSocialMemory.recordEvent(session, targetSession, 'party_refused', refusal?.reason || 'party_full');
                     session.dataSendToMe(ServerResponse.joinParty(0));
                     BotManager.botTell(targetSession, session, refusal
-                        ? `I can't join right now: ${refusal.reasonText}.`
-                        : "Your party is full. Ask me again after making room.");
+                        ? botText("I can't join right now: {0}.", refusal.reasonText)
+                        : botText("Your party is full. Ask me again after making room."));
                 }
                 if (withdrawal?.withdrawn) {
                     const BotMerchantStoreService = invoke('GameServer/Bot/Economy/BotMerchantStoreService');
@@ -742,7 +745,7 @@ const World = {
                 BotManager.botTell(
                     targetSession,
                     session,
-                    `I'm with you. Lead the way.`
+                    botText("I'm with you. Lead the way.")
                 );
             }, 1000);
             return true;
@@ -758,7 +761,7 @@ const World = {
             if (!invitationCurrent()) return false;
             BotSocialMemory.recordEvent(session, targetSession, 'party_refused', withdrawal.reason || 'store_withdrawal_failed');
             session.dataSendToMe(ServerResponse.joinParty(0));
-            BotManager.botTell(targetSession, session, "Give me a moment to finish this trade, then ask me again.");
+            BotManager.botTell(targetSession, session, botText("Give me a moment to finish this trade, then ask me again."));
             return false;
         }).catch(async (error) => {
             PartyCompanionService.releaseCapacity(partyOwner, capacityReservation);
@@ -818,7 +821,7 @@ const World = {
                 BotSocialMemory.recordEvent(session, state, 'invite_attempt', source);
                 BotSocialMemory.recordEvent(session, state, 'party_refused', availability.reason);
                 session.dataSendToMe(ServerResponse.actionFailed());
-                coldBotTell(session, state, `I can't join right now: ${availability.reasonText}.`);
+                coldBotTell(session, state, botText("I can't join right now: {0}.", availability.reasonText));
                 if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info(
                     'BotParty :: %s refused remote invite from %s: %s',
                     state.name || lookup,
@@ -832,7 +835,7 @@ const World = {
             if (!PartyCompanionService.reserveCapacity(partyOwner, capacityReservation)) {
                 BotSocialMemory.recordEvent(session, state, 'party_refused', 'party_full');
                 session.dataSendToMe(ServerResponse.actionFailed());
-                coldBotTell(session, state, `Your party is full. Ask me again after making room.`);
+                coldBotTell(session, state, botText("Your party is full. Ask me again after making room."));
                 return false;
             }
 
@@ -867,7 +870,7 @@ const World = {
                     session.dataSendToMe(ServerResponse.actionFailed());
                     utils.infoWarn('BotParty', 'remote activation failed for %s: reason=%s activity=%s clanmate=%s',
                         state.name || lookup, result.reason || 'activation_failed', state.activity || 'unknown', availability.clanmate);
-                    coldBotTell(session, state, `I can't get to you right now.`);
+                    coldBotTell(session, state, botText("I can't get to you right now."));
                     return false;
                 }
 
@@ -879,7 +882,7 @@ const World = {
                     if (!targetSession) {
                         PartyCompanionService.releaseCapacity(partyOwner, capacityReservation);
                         session.dataSendToMe(ServerResponse.actionFailed());
-                        coldBotTell(session, state, `I tried to come over, but something went wrong.`);
+                        coldBotTell(session, state, botText("I tried to come over, but something went wrong."));
                         return false;
                     }
 
@@ -1074,7 +1077,7 @@ const World = {
                 PartyCompanionService.detach(session, targetSession, {
                     event: 'party_kicked',
                     source: 'oust',
-                    message: 'I have been kicked from the party. Returning to hunt on my own!'
+                    message: botText("I have been kicked from the party. Returning to hunt on my own!")
                 });
             }
         });
@@ -1088,7 +1091,7 @@ const World = {
         const botsDisbanded = PartyCompanionService.detachAll(session, {
             event: 'party_dismissed',
             source: 'dismiss',
-            message: 'Party dismissed! Returning to my farming fields.'
+            message: botText("Party dismissed! Returning to my farming fields.")
         });
         if (botsDisbanded === 0) {
             session.dataSendToMe(ServerResponse.actionFailed());

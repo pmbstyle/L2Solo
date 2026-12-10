@@ -235,7 +235,7 @@ async function main() {
     const repaired = await OpenRouterGateway.request({
         config: { ...baseConfig, maxTokens: 320 },
         requestId: 'gateway-repair',
-        messages: [{ role: 'user', content: 'repair me' }],
+        messages: [{ role: 'system', content: 'Reply in French.' }, { role: 'user', content: 'repair me' }],
         responseSchema: schema,
         repairSchema: true
     });
@@ -243,6 +243,9 @@ async function main() {
     assert.deepStrictEqual(repaired.data, { reply: 'repaired' });
     assert.strictEqual(repairBodies[0].max_completion_tokens, 320);
     assert.strictEqual(repairBodies[1].max_completion_tokens, 2048);
+    assert.deepStrictEqual(repairBodies[1].messages.map(message => message.role), ['system', 'user']);
+    assert.match(repairBodies[1].messages[0].content, /^Reply in French\./);
+    assert.deepStrictEqual(repairBodies[1].messages[1], repairBodies[0].messages[1]);
     assert.strictEqual(repaired.telemetry.attempts, 2);
     assert.strictEqual(repaired.telemetry.repairTriggered, true);
     assert.strictEqual(repaired.telemetry.initialRawContent, '{"reply":');

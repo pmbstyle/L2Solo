@@ -3,34 +3,38 @@
     const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
     const icon = (name) => `<svg aria-hidden="true"><use href="/observer/ui-icons.svg#${name}"></use></svg>`;
     const sections = [
-        ['overview', 'Overview', 'history', '/observer/overview'],
-        ['world', 'World map', 'map', '/observer/'],
-        ['characters', 'Characters', 'users', '/observer/characters'],
-        ['autopilot', 'Autopilot', 'robot', '/observer/autopilot'],
-        ['parties', 'Parties', 'users', '/observer/parties'],
-        ['clans', 'Clans', 'shield', '/observer/clans'],
-        ['sieges', 'Castle Sieges', 'castle', '/observer/sieges'],
-        ['market', 'Market', 'coins', '/observer/market'],
-        ['database', 'Database', 'search', '/observer/database/items'],
-        ['raid-bosses', 'Raid bosses', 'skull', '/observer/raid-bosses'],
-        ['rankings', 'Rankings', 'trophy', '/observer/rankings']
+        ['overview', observerText('Overview'), 'history', '/observer/overview'],
+        ['world', observerText('World map'), 'map', '/observer/'],
+        ['characters', observerText('Characters'), 'users', '/observer/characters'],
+        ['autopilot', observerText('Autopilot'), 'robot', '/observer/autopilot'],
+        ['parties', observerText('Parties'), 'users', '/observer/parties'],
+        ['clans', observerText('Clans'), 'shield', '/observer/clans'],
+        ['sieges', observerText('Castle Sieges'), 'castle', '/observer/sieges'],
+        ['market', observerText('Market'), 'coins', '/observer/market'],
+        ['database', observerText('Database'), 'search', '/observer/database/items'],
+        ['raid-bosses', observerText('Raid bosses'), 'skull', '/observer/raid-bosses'],
+        ['rankings', observerText('Rankings'), 'trophy', '/observer/rankings']
     ];
     const navigation = document.createElement('aside');
     navigation.className = 'app-navigation';
     navigation.id = 'appNavigation';
     navigation.innerHTML = `<a class="app-brand" href="/observer/overview"><img src="/observer/world-observer-logo.png" width="40" height="40" alt=""><span><strong>World Observer</strong><small>LINEAGE II · C4</small></span></a>
-        <p class="app-nav-label">Explore your world</p>
-        <nav aria-label="Main navigation">${sections.map(([key, label, glyph, href]) => `<a href="${href}" data-section="${key}" aria-label="${label}" title="${label}">${icon(glyph)}<span>${label}</span></a>`).join('')}</nav>
-        <div class="app-nav-footer"><label for="appearanceSelect">Appearance</label><select id="appearanceSelect"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><span>A living world, at a glance.</span></div>`;
+        <p class="app-nav-label">${observerText('Explore your world')}</p>
+        <nav aria-label="${observerText('Main navigation')}">${sections.map(([key, label, glyph, href]) => `<a href="${href}" data-section="${key}" aria-label="${label}" title="${label}">${icon(glyph)}<span>${label}</span></a>`).join('')}</nav>
+        <div class="app-nav-footer"><label for="appearanceSelect">${observerText('Appearance')}</label><select id="appearanceSelect"><option value="system">${observerText('System')}</option><option value="light">${observerText('Light')}</option><option value="dark">${observerText('Dark')}</option></select>
+            <label for="languageSelect">${observerText('Language')}</label><select id="languageSelect">${Object.entries(root.WorldObserverI18n.languages).map(([code, name]) => `<option value="${code}" lang="${code}">${name}</option>`).join('')}</select><span>${observerText('A living world, at a glance.')}</span></div>`;
     const header = document.createElement('header');
     header.className = 'app-header';
-    header.innerHTML = `<button class="app-menu-toggle" type="button" aria-label="Open navigation" aria-controls="appNavigation" aria-expanded="false">☰</button><div class="app-page-heading"><span>World Observer</span><strong id="appSectionTitle">World map</strong></div><button class="app-search-button" type="button" aria-label="Search the world">${icon('search')}<span>Search the world</span><kbd>⌘ K</kbd></button><span class="app-connection" role="status"><i></i><span>Live world</span></span>`;
+    header.innerHTML = `<button class="app-menu-toggle" type="button" aria-label="${observerText('Open navigation')}" aria-controls="appNavigation" aria-expanded="false">☰</button><div class="app-page-heading"><span>World Observer</span><strong id="appSectionTitle">${observerText('World map')}</strong></div><button class="app-search-button" type="button" aria-label="${observerText('Search the world')}">${icon('search')}<span>${observerText('Search the world')}</span><kbd>⌘ K</kbd></button><span class="app-connection" role="status"><i></i><span>${observerText('Live world')}</span></span>`;
     const liveToggle = document.getElementById('liveToggle') || document.getElementById('marketLiveToggle');
     if (liveToggle) header.insertBefore(liveToggle, header.querySelector('.app-connection'));
     document.body.prepend(header);
     document.body.prepend(navigation);
     document.body.classList.add('has-app-shell');
-    const select = navigation.querySelector('select');
+    const language = navigation.querySelector('#languageSelect');
+    language.value = root.WorldObserverI18n.language;
+    language.addEventListener('change', () => root.WorldObserverI18n.setLanguage(language.value));
+    const select = navigation.querySelector('#appearanceSelect');
     select.value = root.WorldObserverAppearance.preference;
     select.addEventListener('change', () => root.WorldObserverAppearance.set(select.value));
     const menu = header.querySelector('.app-menu-toggle');
@@ -52,7 +56,7 @@
             if (link.dataset.section === active) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
         });
-        document.getElementById('appSectionTitle').textContent = route.name === 'actor' ? 'Character profile' : sections.find(([key]) => key === active)?.[1] || 'World map';
+        document.getElementById('appSectionTitle').textContent = route.name === 'actor' ? observerText('Character profile') : sections.find(([key]) => key === active)?.[1] || observerText('World map');
     }
     function navigate(href) {
         const route = Router.parse(href);
@@ -105,8 +109,8 @@
 
     const dialog = document.createElement('dialog');
     dialog.className = 'world-search-dialog';
-    dialog.setAttribute('aria-label', 'Search the world');
-    dialog.innerHTML = `<form method="dialog" class="world-search-header"><label>${icon('search')}<input type="search" aria-label="Search characters, items and creatures" placeholder="Characters, items, creatures…" autocomplete="off"></label><button type="submit" aria-label="Close search">Esc</button></form><div class="world-search-results" aria-live="polite">Type at least two characters to search.</div>`;
+    dialog.setAttribute('aria-label', observerText('Search the world'));
+    dialog.innerHTML = `<form method="dialog" class="world-search-header"><label>${icon('search')}<input type="search" aria-label="${observerText('Search characters, items and creatures')}" placeholder="${observerText('Characters, items, creatures…')}" autocomplete="off"></label><button type="submit" aria-label="${observerText('Close search')}">Esc</button></form><div class="world-search-results" aria-live="polite">${observerText('Type at least two characters to search.')}</div>`;
     document.body.append(dialog);
     const input = dialog.querySelector('input'), results = dialog.querySelector('.world-search-results');
     let searchActors = null, actorPromise = null, controller = null, timer = null, revision = 0;
@@ -114,7 +118,7 @@
     async function loadSearchActors() {
         if (root.WorldObserverShell.getActors || searchActors) return;
         actorPromise ||= fetch('/observer/api/world/bootstrap').then((response) => {
-            if (!response.ok) throw new Error('Characters could not load.');
+            if (!response.ok) throw new Error(observerText('Characters could not load.'));
             return response.json();
         }).then((data) => {
             const snapshot = root.WorldObserverWorldState.decodeBootstrap(data);
@@ -128,12 +132,12 @@
     async function search() {
         const ownRevision = ++revision, query = input.value.trim();
         controller?.abort();
-        if (query.length < 2) { results.textContent = 'Type at least two characters to search.'; return; }
+        if (query.length < 2) { results.textContent = observerText('Type at least two characters to search.'); return; }
         controller = new AbortController();
         const signal = controller.signal;
-        results.textContent = 'Searching the world…';
+        results.textContent = observerText('Searching the world…');
         const [characters, items, npcs, players] = await Promise.allSettled([
-            loadSearchActors().then(() => localActors().filter((actor) => `${actor.name} ${actor.className || ''}`.toLowerCase().includes(query.toLowerCase())).slice(0, 6)),
+            loadSearchActors().then(() => localActors().filter((actor) => `${actor.name} ${actor.className || ''} ${observerText(actor.className) || ''}`.toLowerCase().includes(query.toLowerCase())).slice(0, 6)),
             fetch(`/observer/api/knowledge/items?q=${encodeURIComponent(query)}&limit=5`, { signal }).then((response) => { if (!response.ok) throw new Error(); return response.json(); }),
             fetch(`/observer/api/knowledge/npcs?q=${encodeURIComponent(query)}&limit=5`, { signal }).then((response) => { if (!response.ok) throw new Error(); return response.json(); }),
             fetch(`/observer/api/characters/search?q=${encodeURIComponent(query)}&limit=6`, { signal }).then((response) => { if (!response.ok) throw new Error(); return response.json(); })
@@ -144,12 +148,12 @@
         if (characters.status === 'fulfilled') characters.value.forEach(actor => matches.set(`${actor.kind}:${actor.id}`, actor));
         if (players.status === 'fulfilled') players.value.characters.forEach(actor => matches.set(`player:${actor.id}`, actor));
         const characterMatches = [...matches.values()].sort((a, b) => (a.kind === 'player' ? 0 : 1) - (b.kind === 'player' ? 0 : 1)).slice(0, 8);
-        if (characterMatches.length) groups.push(`<h3>Characters</h3>${characterMatches.map((actor) => resultLink(Router.href({ name: 'actor', kind: actor.kind, id: actor.id }), actor.name, `Lv ${actor.level} · ${actor.className || 'Character'}${actor.kind === 'player' ? actor.online === false ? ' · Offline player' : ' · Online player' : ''}`, 'users')).join('')}`);
-        if (items.status === 'fulfilled' && items.value.items?.length) groups.push(`<h3>Items</h3>${items.value.items.map((item) => resultLink(Router.href({ name: 'knowledge-items', id: item.id }), item.name, 'Server database', 'warehouse')).join('')}`);
-        if (npcs.status === 'fulfilled' && npcs.value.items?.length) groups.push(`<h3>Creatures</h3>${npcs.value.items.map((npc) => resultLink(Router.href({ name: 'knowledge-npcs', id: npc.id }), npc.name, `Lv ${npc.level}`, 'skull')).join('')}`);
+        if (characterMatches.length) groups.push(`<h3>${observerText('Characters')}</h3>${characterMatches.map((actor) => resultLink(Router.href({ name: 'actor', kind: actor.kind, id: actor.id }), actor.name, observerText('Lv {0} · {1}{2}', actor.level, observerText(actor.className) || observerText('Character'), actor.kind === 'player' ? actor.online === false ? ' ' + observerText('· Offline player') : ' ' + observerText('· Online player') : ''), 'users')).join('')}`);
+        if (items.status === 'fulfilled' && items.value.items?.length) groups.push(`<h3>${observerText('Items')}</h3>${items.value.items.map((item) => resultLink(Router.href({ name: 'knowledge-items', id: item.id }), item.name, observerText('Server database'), 'warehouse')).join('')}`);
+        if (npcs.status === 'fulfilled' && npcs.value.items?.length) groups.push(`<h3>${observerText('Creatures')}</h3>${npcs.value.items.map((npc) => resultLink(Router.href({ name: 'knowledge-npcs', id: npc.id }), npc.name, observerText('Lv {0}', npc.level), 'skull')).join('')}`);
         const unavailable = [characters, items, npcs, players].some((group) => group.status === 'rejected');
-        results.innerHTML = groups.join('') || '<p class="search-empty">No results found. Try a different name.</p>';
-        if (unavailable) results.insertAdjacentHTML('beforeend', '<p class="search-empty">Some results could not load. Please try again.</p>');
+        results.innerHTML = groups.join('') || `<p class="search-empty">${observerText('No results found. Try a different name.')}</p>`;
+        if (unavailable) results.insertAdjacentHTML('beforeend', `<p class="search-empty">${observerText('Some results could not load. Please try again.')}</p>`);
     }
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 180); });
     dialog.addEventListener('close', () => { revision += 1; controller?.abort(); clearTimeout(timer); });
@@ -176,7 +180,7 @@
         getActors: null,
         connection(connected) {
             header.querySelector('.app-connection').classList.toggle('is-disconnected', !connected);
-            header.querySelector('.app-connection span').textContent = connected ? 'Live world' : 'Reconnecting…';
+            header.querySelector('.app-connection span').textContent = connected ? observerText('Live world') : observerText('Reconnecting…');
         }
     };
     update();

@@ -672937,6 +672937,281 @@
   },
   {
     "grade": "none",
+    "id": 5556,
+    "kind": "Other.Material",
+    "name": "Star Ornament",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5556,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Material",
+        "mass": 0,
+        "name": "Star Ornament",
+        "price": 1
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5557,
+    "kind": "Other.Material",
+    "name": "Bead Ornament",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5557,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Material",
+        "mass": 0,
+        "name": "Bead Ornament",
+        "price": 1
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5558,
+    "kind": "Other.Material",
+    "name": "Fir Tree Branch",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5558,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Material",
+        "mass": 0,
+        "name": "Fir Tree Branch",
+        "price": 1
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5559,
+    "kind": "Other.Material",
+    "name": "Flower Pot",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 5559,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Material",
+        "mass": 0,
+        "name": "Flower Pot",
+        "price": 1
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5560,
+    "kind": "Other.Potion",
+    "name": "Christmas Tree",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5560,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Potion",
+        "mass": 0,
+        "name": "Christmas Tree",
+        "price": 1
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5561,
+    "kind": "Other.Potion",
+    "name": "Special Christmas Tree",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5561,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.Potion",
+        "mass": 0,
+        "name": "Special Christmas Tree",
+        "price": 1
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5562,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 1st Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5562,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 1st Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5563,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 2nd Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5563,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 2nd Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5564,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 3rd Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5564,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 3rd Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5565,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 4th Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5565,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 4th Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5566,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 5th Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5566,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 5th Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
     "id": 5575,
     "kind": "Other.None",
     "name": "Ancient Adena",
@@ -673106,6 +673381,131 @@
         "kind": "Other.Scroll",
         "mass": 20,
         "name": "Blue Soul Crystal - Stage 12",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5583,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 6th Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5583,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 6th Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5584,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 7th Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5584,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 7th Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5585,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 8th Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5585,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 8th Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5586,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 9th Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5586,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 9th Carol",
+        "price": 0
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 5587,
+    "kind": "Other.None",
+    "name": "Echo Crystal - 10th Carol",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": true,
+        "stackable": true
+      },
+      "selfId": 5587,
+      "template": {
+        "class1": 4,
+        "class2": 5,
+        "kind": "Other.None",
+        "mass": 10,
+        "name": "Echo Crystal - 10th Carol",
         "price": 0
       }
     }
@@ -722182,6 +722582,38 @@
         "mass": 120,
         "name": "Amulet: Seal of Disease",
         "price": 11600
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 7836,
+    "kind": "Armor.None",
+    "name": "Santa's Hat",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "cristals": 0,
+        "rank": "none",
+        "slot": 16
+      },
+      "selfId": 7836,
+      "stats": {
+        "evasion": 0,
+        "mDef": 0,
+        "maxMp": 0,
+        "pDef": 0
+      },
+      "template": {
+        "class1": 1,
+        "class2": 1,
+        "kind": "Armor.None",
+        "mass": 10,
+        "name": "Santa's Hat",
+        "price": 0
       }
     }
   }

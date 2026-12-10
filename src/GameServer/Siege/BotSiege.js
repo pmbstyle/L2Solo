@@ -1,7 +1,9 @@
 'use strict';
 
-const { siegeMaterials, supplyList } = require('./BotAttackPlan');
+const { siegeMaterials, supplyList, formPartyPlan } = require('./BotAttackPlan');
+const { defensePost } = require('./BotDefense');
 const { planRoster } = require('./BotSiegeReadiness');
+const Social = require('../Clan/ClanSocialPolicy');
 const Assault = require('./BotAssault');
 const Travel = require('./BotSiegeTravel');
 const { profileFor } = require('./BotSiegeProfiles');
@@ -12,6 +14,33 @@ const { MIN_CLAN_LEVEL, contains, position, isSiegeBotMember } = require('./Rule
 const minute = 60000;
 const preparationLead = 120 * minute;
 const leaderArrivalGrace = 10 * minute;
+
+function enlistmentOpen(siege, at) {
+    const remaining = siege.state.startsAt - siege.config.applicationLead - at;
+    return !siege.state.battle && remaining > 0 && remaining <= 24 * 60 * minute;
+}
+
+function rankedTargets(sieges, clan, clans, at) {
+    const choices = [];
+    let diplomacy;
+    for (const siege of sieges) {
+        const { owner, registrations } = siege.state;
+        if (owner === clan.id || registrations[clan.id] || !enlistmentOpen(siege, at)) continue;
+        let priority = 4; // An unclaimed castle is always the first choice.
+        if (owner) {
+            const lord = clans.findById(owner);
+            if (!lord || clan.allyId > 0 && clan.allyId === lord.allyId) continue;
+            diplomacy ??= siege.store.castleSiegeDiplomacy(clan.id);
+            const row = diplomacy.relations.find(r => r.kind === 'clan' && r.targetId === owner);
+            const stance = Social.stance(row, at);
+            const war = diplomacy.enemies.has(owner);
+            if (!war && stance === 'friendly') continue;
+            priority = war ? 3 : stance === 'hostile' ? 2 : stance === 'wary' ? 1 : 0;
+        }
+        choices.push({ siege, priority });
+    }
+    return choices.sort((a, b) => b.priority - a.priority).map(choice => choice.siege);
+}
 
 function supplyTerms(request, money) {
     // An admitted siege's exact supply deficit takes priority over ordinary
@@ -49,6 +78,10 @@ class BotSiege {
         if (session.botSiegeCastleId !== this.siege.definition.id) return;
         require('./BotSiegeMovement').reset(session);
         delete session.botSiegeParty;
+        delete session.siegeDefensePost;
+        delete session.siegeSortieRoute;
+        delete session.siegeSealRole;
+        delete session.siegeSealWaitSince;
         delete session.botSiegeCastleId;
         delete session.siegeDestination;
         delete session.siegeMoveAgainAt;
@@ -58,10 +91,12 @@ class BotSiege {
         delete session.siegeSupportFailures;
         delete session.siegePvpFocus;
         delete session.siegeRivalFlagClan;
+        delete session.siegeGuardDuty;
         delete session.siegeGuardClaim;
         delete session.siegeRally;
         delete session.siegeYardReached;
         delete session.siegeDeadAt;
+        delete session.siegeCrystalReturn;
         delete session.siegeTravel;
         delete session.siegeMarch;
         delete session.siegeApproach;
@@ -80,22 +115,40 @@ class BotSiege {
     async select(at, life) {
         const siege = this.siege;
         const { startsAt, owner } = siege.state;
-        const registerBy = startsAt - siege.config.applicationLead;
-        if (owner || at >= registerBy || registerBy - at > 24 * 60 * minute) return;
+        const assemble = owner && siege.state.botGarrison?.until !== siege.state.endsAt
+            && startsAt - at <= siege.config.botAssemblyLead && siege.hasAttackers(siege.state);
+        if (!assemble && !enlistmentOpen(siege, at)) return;
         const rows = await invoke('Database').execute(["SELECT clanId FROM clan_simulation_clans WHERE mode='autonomous'"]);
-        if (!this.active || siege.state.startsAt !== startsAt) return;
+        if (!this.active || siege.state.startsAt !== startsAt || siege.state.owner !== owner) return;
         const clans = invoke('GameServer/Clan/ClanService');
+        if (assemble && rows.some(row => row.clanId === owner)) this.musterDefense(clans.findById(owner), life);
+        if (!enlistmentOpen(siege, at)) return;
+        const alternatives = (siege.runtime.botSiegeTargets?.() || []).filter(other => other !== siege);
         for (const { clanId } of rows.sort((a, b) => a.clanId - b.clanId)) {
             const clan = clans.findById(clanId);
             if (!clan || clan.level < MIN_CLAN_LEVEL || clan.dissolvingExpiryTime > 0 || clan.members.length < 9
                 || siege.runtime.castleFor(clan.id) || siege.runtime.botAttackFor?.(clan.id)) continue;
             const members = clan.members.map(member => life.cachedState(member.id));
             if (!members.every(member => member && isSiegeBotMember(member.accountName, member.stats?.generatedCold))) continue;
-            const plan = planRoster(siege.definition, members, clan.leaderId, siege.state.endsAt - startsAt);
-            if (!plan) continue;
-            const { parties, engineers, reserve, reinforcements } = plan;
-            if (siege.enlistBots(clan, members.map(member => member.characterId), parties, engineers, reserve, { reinforcements })) break;
+            for (const target of rankedTargets([siege, ...alternatives], clan, clans, at)) {
+                const plan = planRoster(target.definition, members, clan.leaderId, target.state.endsAt - target.state.startsAt);
+                if (!plan) continue;
+                const { parties, engineers, reserve, reinforcements } = plan;
+                if (target.enlistBots(clan, members.map(member => member.characterId), parties, engineers, reserve, { reinforcements })) return;
+            }
         }
+    }
+
+    musterDefense(clan, life) {
+        const members = clan?.members.map(member => life.cachedState(member.id));
+        if (!members?.length || !members.every(member => member && isSiegeBotMember(member.accountName, member.stats?.generatedCold))) return;
+        let parties = formPartyPlan(members, clan.leaderId)?.parties;
+        if (!parties) {
+            // Even a clan without full support coverage can defend its residence.
+            parties = [];
+            for (let i = 0; i < members.length; i += 9) parties.push(members.slice(i, i + 9).map(member => member.characterId));
+        }
+        this.siege.revise(next => { next.botGarrison = { clanId: clan.id, parties, until: next.endsAt }; });
     }
 
     async prepare(member, attack, life, { criticalOnly = false } = {}) {
@@ -262,13 +315,54 @@ class BotSiege {
         this.sessions = active;
     }
 
+    async assembleDefenders(order, life, population, at) {
+        const siege = this.siege;
+        const profile = profileFor(siege.definition.id);
+        const roster = order.parties.flat();
+        for (let offset = 0; offset < roster.length; offset++) {
+            const index = (this.cursor + offset) % roster.length;
+            const id = roster[index];
+            const member = life.cachedState(id);
+            if (!member || at < (this.retryAt.get(id) || 0)) continue;
+            if (member.phase === 'hot' && !siege.active()) {
+                // Let a distant defender assemble through the normal activation path.
+                const session = siege.world.registeredActorById(id)?.session;
+                if (session && this.sessions.has(session) && !contains(position(session.actor), siege.definition.battlefield)
+                    && !session.actor.state.fetchCombats()) {
+                    this.retryAt.set(id, at + 10000);
+                    await population.cooldownSession(session, 'castle_siege');
+                    return;
+                }
+            }
+            if (member.phase !== 'cold') continue;
+            this.cursor = (index + 1) % roster.length;
+            this.retryAt.set(id, at + 10000);
+            const group = order.parties.findIndex(party => party.includes(id));
+            const post = defensePost(siege, profile, order, group, member);
+            await population.requestActivation(member, 'castle_siege', {
+                interruptBackgroundActivity: true, forceSiegeRally: true,
+                siegeRallyPlacement: () => {
+                    if (!this.active || siege.state.owner !== this.clanId || siege.state.botGarrison?.until !== order.until
+                        || siege.clock() >= order.until || !siege.state.botGarrison.parties.some(party => party.includes(id))) return null;
+                    const placement = invoke('GameServer/Bot/Population/ActivationPlacement');
+                    return placement.recoverSiegeLocation(post.point, {
+                        radii: [16, 48, 80, 128, 176, 240, 320], directions: 24, bodyGap: 48,
+                        accept: loc => contains(loc, siege.definition.battlefield) && Math.abs(loc.locZ - post.point.locZ) < 64
+                    });
+                }
+            });
+            return;
+        }
+    }
+
     async advance(at) {
         const siege = this.siege;
         const population = invoke('GameServer/Bot/Population/PopulationService');
         if (!population.started) return;
         const life = invoke('GameServer/Bot/Population/BotLifeState');
         if (!this.clanId) {
-            if (at >= this.nextAt) {
+            if (at >= this.nextAt || this.progress.startsAt !== siege.state.startsAt || this.progress.owner !== siege.state.owner) {
+                this.progress = { startsAt: siege.state.startsAt, owner: siege.state.owner };
                 this.nextAt = at + minute;
                 await this.select(at, life);
             }
@@ -277,8 +371,16 @@ class BotSiege {
 
         let attack = this.attack;
         const garrison = siege.state.botGarrison;
+        if (this.lastOwner !== undefined && this.lastOwner !== siege.state.owner) {
+            this.syncParties(null);
+            this.rallies.clear();
+            this.retryAt.clear();
+        }
+        this.lastOwner = siege.state.owner;
         if (!attack || this.clanId === siege.state.owner) {
-            this.syncParties(garrison?.clanId === this.clanId && at < garrison.until ? garrison : null);
+            const order = garrison?.clanId === this.clanId && at < garrison.until ? garrison : null;
+            this.syncParties(order);
+            if (order?.until === siege.state.endsAt) await this.assembleDefenders(order, life, population, at);
             return;
         }
 
@@ -309,7 +411,11 @@ class BotSiege {
             }
             const battle = siege.state.battle;
             const lastSeenAt = Math.max(siege.state.startsAt, assemblyStartedAt, this.progress.leaderLastSeenAt || 0);
-            if (battle && !battle.flags[attack.clanId] && at >= lastSeenAt + leaderArrivalGrace) {
+            const rally = this.sessions.has(leader) && leader.siegeRally;
+            // Let a live leader finish the timed rally and its next AI tick before withdrawing.
+            const travelDeadline = !rally?.arrived && rally?.startedAt != null
+                ? rally.startedAt + Travel.rallyTravelLimitMs + minute : 0;
+            if (battle && !battle.flags[attack.clanId] && at >= Math.max(lastSeenAt + leaderArrivalGrace, travelDeadline)) {
                 utils.infoWarn('BotSiege', '%s: the leader of %s did not reach the battlefield', siege.definition.name, clan.name);
                 siege.withdrawBots(attack.clanId);
                 this.syncParties(null);

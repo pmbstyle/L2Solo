@@ -11,6 +11,7 @@ const LangfuseTracing = invoke('GameServer/Bot/AI/LangfuseTracing');
 const BotInferenceBudget = invoke('GameServer/Bot/AI/BotInferenceBudget');
 const BotManager = invoke('GameServer/Bot/BotManager');
 const PopulationService = invoke('GameServer/Bot/Population/PopulationService');
+const populationConfig = invoke('GameServer/Bot/Population/PopulationConfig');
 const Memory = invoke('GameServer/Social/InteractionMemoryRuntime');
 const MemoryPolicy = invoke('GameServer/Social/InteractionMemoryPolicy');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
@@ -40,6 +41,7 @@ function response(body) {
 async function main() {
     const originalConfig = options.default.OpenRouter;
     const originalAI = options.default.AI;
+    const originalLanguage = populationConfig.speechLanguage;
     const originalWithObservation = LangfuseTracing.withObservation;
     const originalWithRootObservation = LangfuseTracing.withRootObservation;
     const requests = [];
@@ -100,6 +102,7 @@ async function main() {
         // isolated chat fixture supplies a known neutral relationship instead.
         Memory.accept(MemoryPolicy.empty(state.characterId));
 
+        populationConfig.speechLanguage = 'fr';
         const first = BotRemoteChat.replyForState(playerSession, state, 'hello');
         const second = BotRemoteChat.replyForState(playerSession, state, 'where are you?');
         const results = await Promise.all([first, second]);
@@ -110,6 +113,8 @@ async function main() {
             'a delivered model reply must report success like the fallback does');
         assert.strictEqual(deliveredPackets.length, 2, 'cold replies should be delivered inside the traced stage');
         assert.strictEqual(requests.length, 2, 'every cold tell must reach the provider without a cooldown drop');
+        for (const request of requests) assert.match(request.messages[0].content, /in natural French,/);
+        populationConfig.speechLanguage = originalLanguage;
         assert.deepStrictEqual(
             requests[1].messages.slice(2).map(message => message.content),
             ['hello', 'reply-1', 'where are you?']
@@ -280,6 +285,7 @@ async function main() {
         console.log('Cold bot chat checks passed');
     } finally {
         options.default.OpenRouter = originalConfig;
+        populationConfig.speechLanguage = originalLanguage;
         options.default.AI = originalAI;
         LangfuseTracing.withObservation = originalWithObservation;
         LangfuseTracing.withRootObservation = originalWithRootObservation;

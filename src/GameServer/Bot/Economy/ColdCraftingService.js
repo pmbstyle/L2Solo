@@ -114,7 +114,8 @@ function readyRecipeFor(state, recipe, visited = new Set()) {
     return null;
 }
 
-// decided: the step took the build, which asks a moved clan crafter again.
+// A dwarf fulfilling its own order starts crafting in place. For a trip,
+// decided means the step took the build and can ask a moved clan crafter again.
 function beginTravel(state, timestamp = Date.now(), { decided = false } = {}) {
     if (Karma.closesTowns(state?.stats?.karma)) return null;
     const plan = state?.stats?.equipmentPlan;
@@ -124,6 +125,9 @@ function beginTravel(state, timestamp = Date.now(), { decided = false } = {}) {
     let recipe = readyRecipeFor(state, finalRecipe);
     const station = stationForRecipe(recipe?.recipeId, state);
     if (!recipe || !station) return null;
+    if (plan.clanGoal?.orderId && station.clan && Number(station.characterId) === Number(state.characterId)) {
+        return { ...state, activity: 'crafting' };
+    }
     if (station.clan && Number(station.characterId) !== Number(state.characterId)) {
         // A crafter that moved away is not chased: asked again at the build's next waking situation.
         const retry = !decided && state.stats?.clanCraftRetry;

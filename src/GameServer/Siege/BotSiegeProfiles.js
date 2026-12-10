@@ -21,15 +21,18 @@ const approaches = [
         firingPoints: [point(-18460, 113724, -2768), point(-18275, 113681, -2768)],
         counterfire: [point(-18408, 114024, -2768), point(-18460, 113724, -2768), point(-18275, 113681, -2768)],
         inside: point(-18416, 112840, -2768) },
-    { door: 19210003, outside: point(-20210, 111381, -2792), inside: point(-19600, 111381, -2776), golem: true,
+    // Turn outside the corner. A direct diagonal from camp can enter the
+    // protected castle grounds before the attackers reach the side wall.
+    { door: 19210003, via: [point(-20728, 114648, -2776)], outside: point(-20210, 111381, -2792), inside: point(-19600, 111381, -2776), golem: true,
         golemDeploy: point(-21170, 111381, -2784), counterfire: [point(-20600, 111450, -2776), point(-20500, 111130, -2776)] },
-    { door: 19210004, outside: point(-16300, 111382, -2808), inside: point(-16920, 111382, -2760), golem: true,
+    { door: 19210004, via: [point(-15944, 114648, -2848)], outside: point(-16300, 111382, -2808), inside: point(-16920, 111382, -2760), golem: true,
         golemDeploy: point(-15340, 111382, -2824), counterfire: [point(-15980, 111226, -2776), point(-16100, 111620, -2776)] }
 ].map(approach => ({ ...approach, towers: towersOnPath }));
 const gludio = {
     id: GLUDIO.id, town: GLUDIO.town, heading: 49152, approaches, camp: point(-16240, 116360, -3144),
     courtyard: { point: point(-18535, 112700, -2768), bounds: [-19200, 111750, -2920, -17600, 113050, -2630] },
     outerTower,
+    rearExit: [point(-18040, 107064, -2648), point(-17976, 106920, -2888)],
     inner: { door: 19210005, outside: point(-18212, 110650, -2520), strike: point(-18179, 110548, -2512),
         inside: point(-18200, 110285, -2512),
         defenses: [
@@ -42,7 +45,9 @@ const gludio = {
     innerYard: { point: point(-18180, 110200, -2512), bounds: [-18400, 109900, -2580, -17800, 110518, -2450] },
     innerTower,
     sealHall: { point: point(-18159, 108140, -2568), bounds: [-18600, 107900, -2650, -17600, 108390, -2480] },
-    hall: point(-18408, 108376, -2576), seal: point(-18108, 108068, -2448)
+    hall: point(-18408, 108376, -2576), seal: point(-18108, 108068, -2448),
+    sealEntrances: [point(-18408, 108376, -2576), point(-18038, 108478, -2576)],
+    teleportApproach: point(-18440, 108904, -2496)
 };
 
 function standardSteps(profile) {
@@ -54,7 +59,7 @@ function standardSteps(profile) {
         { phase: 'inner_yard', zone: innerYard, passage: inner },
         { phase: 'inner_tower', tower: innerTower, passage: inner },
         { phase: 'seal_hall', zone: sealHall, passage: inner },
-        { phase: 'seal', anchor: hall, seal, passage: inner }
+        { phase: 'seal', anchor: hall, seal, entrances: profile.sealEntrances, passage: inner, teleportApproach: profile.teleportApproach }
     ];
 }
 
@@ -62,7 +67,7 @@ gludio.steps = standardSteps(gludio);
 
 const adenGate = { door: 24180001, outside: point(147370, 8729, -488),
     strike: point(147370, 8512, -464), inside: point(147370, 8244, -464) };
-const adenWall = { door: 24180003, outside: point(146850, 7184, -464), golem: true };
+const adenWall = { door: 24180003, outside: point(146850, 7184, -464), defensePoint: point(146690, 6816, -400), golem: true };
 const adenInner = { door: 24180004, outside: point(147401, 6455, -400), strike: point(147401, 6238, -400),
     inside: point(147401, 5980, -400) };
 const adenTower = { id: 2, point: point(147456, 5834, 144) };
@@ -77,7 +82,7 @@ const aden = {
         { phase: 'inner_tower', tower: adenTower },
         { phase: 'seal_hall', zone: { point: point(147464, 1928, -464),
             bounds: [147190, 1470, -490, 147745, 2110, -310] } },
-        { phase: 'seal', anchor: point(147464, 1928, -464), seal: point(147463, 1625, -336) }
+        { phase: 'seal', anchor: point(147464, 1928, -464), seal: point(147463, 1625, -336), teleportApproach: point(147528, 3368, -48) }
     ]
 };
 
@@ -88,11 +93,19 @@ const goddardGate = {
     via: [point(149640, -45624, -2528), point(150136, -46104, -2528),
         point(150120, -46120, -2512), point(148120, -45320, -2144)]
 };
-const goddardEast = { door: 24160013, outside: point(149125, -47666, -1600), strike: point(149022, -47773, -1600) };
-const goddardWest = { door: 24160014, outside: point(145656, -47704, -1624), strike: point(145906, -47773, -1600) };
+const goddardEast = { door: 24160013, outside: point(149125, -47666, -1600), strike: point(149022, -47773, -1600),
+    defensePoint: point(148872, -47920, -1616) };
+const goddardWest = { door: 24160014, outside: point(145656, -47704, -1624), strike: point(145906, -47773, -1600),
+    defensePoint: point(146204, -47882, -1616) };
 const goddardTower = { id: 3, point: point(147456, -49200, -1616) };
 const goddard = {
     id: 7, town: 'goddard_town', heading: 49152, camp: point(148656, -43148, -2304), pathMaxNodes: 100000,
+    // Guard the entrance to each side crystal chamber from the courtyard side
+    // of its service door. The tower itself stands inside the sealed chamber.
+    crystalRooms: {
+        1: { door: 24160018, post: point(144672, -48512, -1744) },
+        2: { door: 24160017, post: point(150240, -48512, -1744) }
+    },
     townWaypoints: [point(153800, -60500, -2720), point(157000, -57500, -3144),
         point(154208, -51648, -2984), point(152000, -49240, -2632)],
     approaches: [{ ...goddardGate, towers: [goddardTower] }],
@@ -104,10 +117,10 @@ const goddard = {
         { phase: 'inner_tower', tower: goddardTower },
         { phase: 'seal_hall', artifact: 12832, zone: { point: point(148872, -50072, -1600),
             bounds: [147980, -50800, -1660, 149200, -49900, -1440] } },
-        { phase: 'seal', artifact: 12832, anchor: point(148568, -50424, -1568), seal: point(148353, -50361, -1488) },
+        { phase: 'seal', artifact: 12832, anchor: point(148568, -50424, -1568), seal: point(148353, -50361, -1488), teleportApproach: point(147928, -48088, -2272) },
         { phase: 'seal_hall', artifact: 12831, zone: { point: point(146072, -50344, -1600),
             bounds: [145770, -50800, -1660, 146960, -49900, -1440] } },
-        { phase: 'seal', artifact: 12831, anchor: point(146392, -50408, -1560), seal: point(146601, -50345, -1488) }
+        { phase: 'seal', artifact: 12831, anchor: point(146392, -50408, -1560), seal: point(146601, -50345, -1488), teleportApproach: point(146984, -48072, -2272) }
     ]
 };
 
@@ -160,6 +173,8 @@ function standardProfile(castle, { rotation, townWaypoints }) {
             if (from[key]) result[key] = ground(from[key]);
         }
         if (from.firingPoints) result.firingPoints = from.firingPoints.map(ground);
+        if (from.counterfire) result.counterfire = from.counterfire.map(ground);
+        if (from.via) result.via = from.via.map(ground);
         if (from.defenses) result.defenses = from.defenses.map(defense => ({
             ...zone(defense), muster: ground(defense.muster), rally: ground(defense.rally),
             flanks: defense.flanks?.map(ground)
@@ -171,11 +186,13 @@ function standardProfile(castle, { rotation, townWaypoints }) {
     const profile = {
         id: castle.id, town: castle.town, townWaypoints, heading: (gludio.heading + rotation) % 65536,
         camp: ground(gludio.camp), courtyard: zone(gludio.courtyard), outerTower, innerTower,
+        rearExit: gludio.rearExit.map(ground),
         approaches: [front, ...walls].map((door, index) => ({
             ...doorRoute(gludio.approaches[index], door.id), towers: [outerTower, innerTower]
         })),
         inner: doorRoute(gludio.inner, interior.id), innerYard: zone(gludio.innerYard),
-        sealHall: zone(gludio.sealHall), hall: ground(gludio.hall), seal: ground(gludio.seal)
+        sealHall: zone(gludio.sealHall), hall: ground(gludio.hall), seal: ground(gludio.seal),
+        sealEntrances: gludio.sealEntrances.map(ground), teleportApproach: ground(gludio.teleportApproach)
     };
     profile.steps = standardSteps(profile);
     return profile;
@@ -193,4 +210,9 @@ function advanceBetween(from, to, heading) {
     return (to.locX - from.locX) * Math.cos(angle) + (to.locY - from.locY) * Math.sin(angle);
 }
 
-module.exports = { profileFor, advanceBetween };
+function onFieldSide(route, point, origin = route.outside) {
+    return (point.locX - origin.locX) * (route.outside.locX - route.inside.locX)
+        + (point.locY - origin.locY) * (route.outside.locY - route.inside.locY) >= 0;
+}
+
+module.exports = { profileFor, advanceBetween, onFieldSide };

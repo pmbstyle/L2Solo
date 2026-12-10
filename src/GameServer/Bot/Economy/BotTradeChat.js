@@ -1,3 +1,4 @@
+const { speech: botText, formatNumber } = require('../AI/BotSpeechLanguage');
 const Config = invoke('GameServer/Bot/Population/PopulationConfig');
 const Voice = invoke('GameServer/Bot/AI/BotChatVoice');
 const Speech = invoke('GameServer/Bot/AI/BotSpeechTemplates');
@@ -52,9 +53,9 @@ function offerText(store, source = {}) {
     if (!store) return '';
     const side = Number(store.storeType || 1) === 3 ? 'buy' : 'sell';
     const rawTown = store.town || source.currentRegion || '';
-    const town = rawTown && !/[{}_]|\d/.test(rawTown) ? String(rawTown).slice(0, 30) : 'town';
+    const town = rawTown && !/[{}_]|\d/.test(rawTown) ? String(rawTown).slice(0, 30) : botText('town');
     const templates = Speech.voices[`trade.${side}`];
-    const overhead = Math.max(...templates.map(([, text]) => text.length - '{goods}'.length - '{town}'.length));
+    const overhead = Math.max(...templates.map(([, text]) => botText(text).length - '{goods}'.length - '{town}'.length));
     const available = 120 - town.length - overhead;
     const lines = [];
     for (const item of store.items || []) {
@@ -62,7 +63,7 @@ function offerText(store, source = {}) {
         const name = label(item), cost = price(item.price);
         if (!name || !cost) continue;
         const displayed = parseFloat(cost) * (cost.endsWith('kk') ? 1000000 : cost.endsWith('k') ? 1000 : 1);
-        const suffix = ` - ${displayed !== Number(item.price) ? '~' : ''}${cost} each`;
+        const suffix = botText(' - {0}{1} each', displayed !== Number(item.price) ? '~' : '', cost);
         const full = `${name}${suffix}`;
         if (lines.length && [...lines, full].join(', ').length > available) break;
         const room = available - suffix.length;
@@ -77,9 +78,9 @@ function offerText(store, source = {}) {
 function afkOfferText(shop, line) {
     const name = label(line);
     if (!name) return '';
-    const side = Number(shop.storeType) === 3 ? 'WTB' : 'WTS';
-    const town = String(shop.town || 'town').replace(/[{}_]/g, '').slice(0, 30);
-    const suffix = ` x${Number(line.count)} — ${Number(line.price).toLocaleString('en-US')} Adena ea, ${town}. PM me.`;
+    const side = Number(shop.storeType) === 3 ? botText('WTB') : botText('WTS');
+    const town = String(shop.town || botText('town')).replace(/[{}_]/g, '').slice(0, 30);
+    const suffix = botText(" x{0} — {1} Adena ea, {2}. PM me.", Number(line.count), formatNumber(line.price), town);
     const room = 120 - side.length - 1 - suffix.length;
     if (room < 8) return '';
     return `${side} ${name.length > room ? `${name.slice(0, room - 3).trimEnd()}...` : name}${suffix}`;

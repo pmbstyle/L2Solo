@@ -14,6 +14,8 @@ Nothing is auto-generated. Everything in the world is the result of a player's o
 
 🏗️ Work in progress. Playable.
 
+Start with the **[Playing with Bots player guide](docs/player-guide/README.md)**. Find your first party, make friends, trade, and lead your clan into raids and sieges.
+
 See [what bots can do](#what-bots-can-do-in-l2solo) and browse the [in-game commands](#in-game-commands).
 
 💬 [Discord](https://discord.gg/dXsQ8SJA7k)
@@ -107,7 +109,7 @@ For more party and trade commands, see the [in-game command reference](#in-game-
 
 ### 🏰 Castle sieges
 
-Gludio, Dion, Giran, Oren, Aden, Innadril and Goddard each have their own siege schedule. Leaders of clans level 4 and above can register at a castle messenger. Use `.siege [castle]` to direct your registered attacking parties. Eligible bot clans can also launch assaults on NPC-held castles.
+Gludio, Dion, Giran, Oren, Aden, Innadril and Goddard each have their own siege schedule. Leaders of clans level 4 and above can register at a castle messenger. Use `.siege [castle]` to command your clan parties on attack or defense. You can assign defensive posts or send a party after an enemy headquarters. Eligible bot clans can also launch assaults and defend their castles. See the [player guide to sieges](docs/player-guide/pvp-and-sieges.md) for orders and registration.
 
 Open **Castle Sieges** in World Observer for owners, countdowns, registrations and castle finances. In the desktop launcher, use **Settings → Castle sieges** to configure participation and timing.
 

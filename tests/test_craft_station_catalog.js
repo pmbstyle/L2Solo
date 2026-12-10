@@ -47,6 +47,13 @@ for (const [recipeId, stationId] of firstStation) {
 
 assert.strictEqual(CraftShopService.publishedStationRecipes(), published, 'the table is built once per item catalogue');
 const template = id => DataCache.items.find(item => Number(item.selfId) === Number(id));
+const craftedLeather = C4RecipeItems.resolveByProductId(1894);
+const forgeMarket = CraftShopService.profileFor({ ...stationService, accountName: 'bot_craft_27' });
+assert.strictEqual(forgeMarket.town, 'Giran');
+assert(forgeMarket.entries.some(row => row.recipeId === craftedLeather.recipeId),
+    'ForgeMarket publishes Crafted Leather within the public recipe limit');
+assert.strictEqual(published.stationByRecipeId.get(craftedLeather.recipeId)?.id, forgeMarket.stationId,
+    'the public catalogue sends Crafted Leather orders to ForgeMarket');
 const bWeaponRecipes = allowed.filter(recipe => recipe.successRate === 100
     && template(recipe.productId)?.etc?.rank === 'b'
     && template(recipe.productId)?.template?.kind.startsWith('Weapon.'));

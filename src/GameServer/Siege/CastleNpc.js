@@ -109,8 +109,7 @@ function render(session, npc, page, detail, message) {
     const role = npc.siegeKey;
     let body;
     if (!Services.canUse(siege, actor, role)) {
-        body = siege.active() && role !== 'mass' ? 'This service is unavailable during the siege.' :
-            'This service is reserved for the castle’s authorized clan members.';
+        body = 'This service is reserved for the castle’s authorized clan members.';
     } else if (npc.siegeType === 'doorman') body = doorLinks(siege, npc, false);
     else if (role === 'chamberlain') {
         body = page === 'banish-confirm' && Services.canManage(siege, actor, ClanRules.CP_CS_DISMISS)
@@ -161,7 +160,7 @@ async function handle(session, [, action, parameter, value, extra, mode]) {
                 requireAccess(npc.siegeType === 'doorman' || chamberlain && manage(ClanRules.CP_CS_OPEN_DOOR));
                 const preset = siege.definition.residence.gates[npc.fetchSelfId()]?.[Number(parameter)];
                 if (!preset) throw Error('Unknown gate.');
-                siege.changeDoors(actor, preset[1], preset[0]);
+                Services.assertPermission(siege.changeDoors(actor, preset[1], preset[0]));
                 return page(chamberlain ? 'doors' : 'home', null, 'Gate updated.');
             }
             case 'default-gate':
@@ -169,7 +168,7 @@ async function handle(session, [, action, parameter, value, extra, mode]) {
                 const service = action === 'service-doors';
                 requireAccess(service ? chamberlain && manage(ClanRules.CP_CS_OPEN_DOOR) : npc.siegeType === 'doorman');
                 const ids = siege.definition.doors.filter(door => door.group === (service ? 'service' : role)).map(door => door.id);
-                siege.changeDoors(actor, ids, parameter === '1');
+                Services.assertPermission(siege.changeDoors(actor, ids, parameter === '1'));
                 return page(service ? 'doors' : 'home', null, 'Gate updated.');
             }
             case 'mass':
@@ -184,6 +183,7 @@ async function handle(session, [, action, parameter, value, extra, mode]) {
                 const [, , locX, locY, locZ, price] = route;
                 const depart = () => Services.teleport(session, { locX, locY, locZ, head: 0 });
                 if (price > 0) await exchange(() => ({ take: [[57, price]], after: depart }));
+                else if (role === 'teleporter') Services.assertPermission(Services.useTeleporter(siege, session, npc, route[0]));
                 else depart();
                 return;
             }

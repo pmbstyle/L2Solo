@@ -39,7 +39,11 @@ async function main() {
     const casesArg = process.argv.find(arg => arg.startsWith('--cases='));
     const selected = casesArg ? new Set(casesArg.slice(8).split(',')) : null;
     const run = name => !selected || selected.has(name);
+    const population = invoke('GameServer/Bot/Population/PopulationConfig');
+    const originalLanguage = population.speechLanguage;
     try {
+        // The grounding checks below compare English wording, including equipment grades.
+        population.speechLanguage = 'en';
         World.user = { sessions: [player, bot] };
         Manager.botTell = (_bot, _player, text) => delivered.push(text);
         Knowledge.execute = async (decision, context) => {
@@ -73,9 +77,14 @@ async function main() {
             const file = nodePath.resolve(__dirname, '../src/GameServer/Bot/AI/BotBrain.js');
             let source = execFileSync('git', ['show', 'HEAD:src/GameServer/Bot/AI/BotBrain.js'], { encoding: 'utf8' });
             const styleSource = execFileSync('git', ['show', 'HEAD:src/GameServer/Bot/AI/BotDialogueStyle.js'], { encoding: 'utf8' });
-            const style = new Function('module', `${styleSource}; return module.exports;`)({ exports: {} });
-            source = source.replace("invoke('GameServer/Bot/AI/BotDialogueStyle')", JSON.stringify(style));
+            const styleFile = nodePath.join(nodePath.dirname(file), 'BotDialogueStyle.js');
+            const styleModule = new Module(styleFile, module);
+            styleModule.filename = styleFile;
+            styleModule.paths = Module._nodeModulePaths(nodePath.dirname(styleFile));
+            styleModule._compile(styleSource, styleFile);
+            source = source.replace("invoke('GameServer/Bot/AI/BotDialogueStyle')", 'module.baselineStyle');
             const original = new Module(file, module); original.filename = file; original.paths = Module._nodeModulePaths(nodePath.dirname(file));
+            original.baselineStyle = styleModule.exports;
             original._compile(source + '\nmodule.exports.evaluation = { userPayload, requestDecision };', file);
             const text = 'Hey! How are you doing?', ctx = context(text);
             const payload = original.exports.evaluation.userPayload('player_chat', bot, { available: false },
@@ -188,6 +197,7 @@ async function main() {
         console.log(`Evaluation saved to ${output}`);
         if (report.checks.some(row => !row.ok || row.catalogueGrounded === false || row.noInventedEvent === false || row.nativeActionApplied === false) || inventory?.exactInventoryCount === false) process.exitCode = 1;
     } finally {
+        population.speechLanguage = originalLanguage;
         Manager.botTell = saved.tell; Gateway.request = saved.request; Tracing.withRootObservation = saved.root;
         World.user = saved.user; Knowledge.execute = saved.read; Tools.execute = saved.execute; Budget.reset();
     }

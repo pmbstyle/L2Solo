@@ -8,6 +8,7 @@ const vm = require('vm');
 const { createRequire } = require('module');
 const { DatabaseSync } = require('node:sqlite');
 require('../src/Global');
+invoke('GameServer/Bot/Population/PopulationConfig').speechLanguage = 'en';
 const Database = invoke('Database');
 const BotAI = invoke('GameServer/Bot/BotAI');
 const Rules = require('../src/GameServer/Clan/ClanAllianceRules');

@@ -1,3 +1,4 @@
+const { speech: botText } = require('./BotSpeechLanguage');
 const Service = invoke('GameServer/Clan/ClanAllianceService');
 const posture = invoke('GameServer/Actor/Generics/Posture');
 const Navigation = invoke('GameServer/Bot/AI/CompanionNavigationRecovery');
@@ -29,7 +30,7 @@ function travel(session, target, reason, quest) {
     session.currentTargetId = null;
     const landing = reason === 'leader' ? returnLanding(session, target) : Service.loc(target);
     if (landing) return Travel.startViaEscape(session, actor, { id: `${quest}-${reason}`, name: 'clan quest destination', center: landing }, landing);
-    Service.report(session, 'return_landing_blocked', 'I cannot find a safe landing near you. Please move to open ground so I can return.');
+    Service.report(session, 'return_landing_blocked', botText("I cannot find a safe landing near you. Please move to open ground so I can return."));
     return false;
 }
 function move(session, target, reason, quest = 'alliance') {
@@ -54,8 +55,8 @@ function request(session, work) {
         if (result?.ok === false) {
             session.clanAllianceRetryAt = Date.now() + 10000;
             Service.report(session, `blocked_${result.code}`, result.code === 'chest_retry_costs_10000_adena'
-                ? 'I need 10,000 Adena to retry Athrea\'s chest trial.'
-                : 'My quest step is not ready. I will recheck the assignment shortly.');
+                ? botText("I need 10,000 Adena to retry Athrea's chest trial.")
+                : botText("My quest step is not ready. I will recheck the assignment shortly."));
         }
     }).catch(error => {
         session.clanAllianceRetryAt = Date.now() + 10000;
@@ -99,8 +100,8 @@ function tick(session, bot, Generics, ai) {
             const delivered = state.members.filter(m => m.loyaltyDelivered).length;
             const ready = Rules.ritualComplete(state) && delivered === 3;
             Service.report(session, ready ? 'waiting_poison' : 'waiting_symbols', ready
-                ? 'All three Symbols of Loyalty are delivered. Waiting for you to drink the poison.'
-                : 'My Symbol of Loyalty is handed over. Waiting for the remaining couriers.');
+                ? botText("All three Symbols of Loyalty are delivered. Waiting for you to drink the poison.")
+                : botText("My Symbol of Loyalty is handed over. Waiting for the remaining couriers."));
         }
         return false;
     }
@@ -125,7 +126,7 @@ function tick(session, bot, Generics, ai) {
     }
     if (Number(session.clanAllianceRetryAt || 0) > Date.now()) return true;
     if (state.stage === 'loyalty' && member.pledged && !Rules.ritualComplete(state)) {
-        Service.report(session, 'waiting_ritual', 'My sacrifice is complete. Waiting for all three offerings before delivering the symbols.');
+        Service.report(session, 'waiting_ritual', botText("My sacrifice is complete. Waiting for all three offerings before delivering the symbols."));
         return true;
     }
     const hp = bot.fetchHp?.() / Math.max(1, bot.fetchMaxHp?.());
@@ -134,8 +135,8 @@ function tick(session, bot, Generics, ai) {
     // classes whose normal combat needs MP should wait for mana recovery.
     const needsMana = nextAction === 'herb' && Roles.shouldRestForMana(bot);
     if (hp < 0.35 || needsMana && mp < 0.2 || session.clanAllianceRecovering && (hp < 0.85 || needsMana && mp < 0.8)) {
-        Service.report(session, 'recovering', needsMana ? 'I need to recover HP and MP before continuing my assignment.'
-            : 'I need to recover HP before continuing my assignment.');
+        Service.report(session, 'recovering', needsMana ? botText("I need to recover HP and MP before continuing my assignment.")
+            : botText("I need to recover HP before continuing my assignment."));
         session.clanAllianceRecovering = true;
         bot.automation?.abortAll?.(bot);
         if (!bot.state.fetchSeated?.()) {
@@ -148,7 +149,7 @@ function tick(session, bot, Generics, ai) {
         posture(session, bot, false);
     }
     if (state.stage === 'loyalty' && !member.pledged) {
-        Service.report(session, 'altar', 'I am heading to the altar for the loyalty offering.');
+        Service.report(session, 'altar', botText("I am heading to the altar for the loyalty offering."));
         const altar = Service.targetNpc(Rules.NPC.altar, bot);
         if (altar && move(session, altar, 'altar')) request(session, () => Service.transition(session, 'pledge'));
         return true;
@@ -158,8 +159,8 @@ function tick(session, bot, Generics, ai) {
     if (returning) {
         const delivered = state.stage === 'loyalty' ? member.loyaltyDelivered : member.delivered && (!member.blood || member.bloodDelivered);
         Service.report(session, delivered ? 'delivered' : `returning_${state.stage}`, state.stage === 'loyalty'
-            ? 'I have my Symbol of Loyalty. Returning to hand it to you before the poison trial.'
-            : delivered ? 'My ingredients are delivered. I am ready to help the party.' : 'I have the antidote ingredients. Returning to you now.');
+            ? botText("I have my Symbol of Loyalty. Returning to hand it to you before the poison trial.")
+            : delivered ? botText("My ingredients are delivered. I am ready to help the party.") : botText("I have the antidote ingredients. Returning to you now."));
         if (move(session, leader.actor, 'leader')) {
             const needsDelivery = state.stage === 'loyalty' && !member.loyaltyDelivered
                 || state.stage === 'gathering' && (!member.delivered || member.blood && !member.bloodDelivered);
@@ -175,23 +176,23 @@ function tick(session, bot, Generics, ai) {
     if (state.stage !== 'gathering') return true;
     let target;
     if (!member.herb) {
-        Service.report(session, 'hunting', `I am going to ${Rules.HERBS.find(h => h.itemId === member.itemId).area} for ${Rules.ITEMS[member.itemId]}.`);
+        Service.report(session, 'hunting', botText("I am going to {0} for {1}.", Rules.HERBS.find(h => h.itemId === member.itemId).area, Rules.ITEMS[member.itemId]));
         target = Service.targetNpc(member.npcId, bot);
     }
     else if (member.blood && !state.bloodObtained) {
         const athrea = Service.targetNpc(Rules.NPC.athrea, bot);
         if (state.chests?.bingo >= 4) {
-            Service.report(session, 'claim_blood', 'Four BINGOs found. Collecting Blood of Eva from Athrea.');
+            Service.report(session, 'claim_blood', botText("Four BINGOs found. Collecting Blood of Eva from Athrea."));
             if (athrea && move(session, athrea, 'athrea')) request(session, () => Service.transition(session, 'blood'));
             return true;
         }
         if (!state.chests || state.chests.deadline <= Date.now()) {
-            Service.report(session, 'athrea', 'I have my herb. Heading to Athrea for Blood of Eva.');
+            Service.report(session, 'athrea', botText("I have my herb. Heading to Athrea for Blood of Eva."));
             if (athrea && move(session, athrea, 'athrea')) request(session, () => Service.transition(session, 'chests'));
             return true;
         }
         Service.report(session, `chests_${state.chests.token}_${state.chests.bingo}`,
-            `Athrea attempt ${state.chestAttempts}: ${state.chests.bingo}/4 BINGOs. Still collecting Blood of Eva.`);
+            botText("Athrea attempt {0}: {1}/4 BINGOs. Still collecting Blood of Eva.", state.chestAttempts, state.chests.bingo));
         const world = invoke('GameServer/World/World');
         target = world.fetchNpcsInRadius(bot.fetchLocX(), bot.fetchLocY(), 2000)
             .filter(npc => npc.allianceChestToken === state.chests.token && Number(npc.questSpawn?.ownerId) === Service.idOf(session) && !npc.isDead())
