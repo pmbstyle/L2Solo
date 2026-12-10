@@ -661,7 +661,8 @@ function giveResources(context) {
         effect: 'native_trade_open_and_offer_displayed',
         trade: BotTradeService.activeTradeSummary(context.session),
         line,
-        playerVisibleReply: botText("I put {0} {1} in the trade window. Please confirm the trade when you are ready.", line.count, line.name)
+        count: result.count,
+        playerVisibleReply: botText("I put {0} {1} in the trade window. Please confirm the trade when you are ready.", result.count, line.name)
     };
 }
 
@@ -695,12 +696,13 @@ function fetchResources(context) {
 function offerResources(context) {
     const itemId = context.decision.tradeItemId || context.decision.itemId;
     const amount = context.decision.tradeAmount || context.decision.amount;
-    const result = BotTradeService.offerBotItem(context.session, itemId, amount);
+    const result = BotTradeService.offerBotItem(context.session, itemId, amount, { batchScrolls: true });
     if (!result.ok) return { applied: false, reason: result.reason };
     return {
         applied: true,
         reason: 'resources_offered',
         trade: BotTradeService.activeTradeSummary(context.session),
+        count: result.count,
         line: { objectId: result.line.objectId, selfId: result.line.selfId, name: result.line.name, count: result.line.count }
     };
 }
@@ -880,7 +882,7 @@ function registerTools() {
         list_party_candidates: 'List up to five real bot candidates with server-owned availability, level, and distance.',
         request_player_join_party: 'Ask this autonomous bot party to accept the requesting player and transfer the full roster to that player as leader. The server validates roster, level eligibility, clan membership, relationships, and current activity.',
         propose_trade: 'Open a native trade window with the authorized party leader before offering any resources.',
-        give_resources: 'Open native trade and display one validated resource line in the same action; player confirmation is still required.',
+        give_resources: 'Open native trade and display the validated resource offer. The player must confirm it.',
         offer_resources: 'Reserve and display safe bot inventory resources in the open native trade window.',
         update_trade_offer: 'Change one reserved bot trade line after revalidating inventory truth.',
         cancel_trade: 'Cancel the open native trade and release every reservation.',
