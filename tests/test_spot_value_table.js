@@ -554,6 +554,278 @@ useRate('x1');
         near(cycle.cap, production, 'its cap is the production');
     } finally { Table.useSpots([]); }
 }
+{
+    // Direct-indexed combat, gate and production edge cases, invalidation and bounded cache turnover.
+    const os = require('os');
+    const Rewards = require('../src/GameServer/Bot/Economy/SpotRewardExpectation');
+    const edgeScratch = fs.mkdtempSync(path.join(os.tmpdir(), 'spot-direct-edge-'));
+    try {
+        const baseFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'spot_table.json'), 'utf8'));
+        // Invalid/missing/NaN inputs and unsupported shot mode on a 2-shot table return null cleanly.
+        Table.useFile(path.join(__dirname, 'fixtures', 'spot_table.json'));
+        for (const args of [['MISSING', 'dps', 24, true], ['S', 'missing_role', 24, true],
+            ['S', 'dps', NaN, true], ['S', 'dps', 0, true], ['S', 'dps', -5, true], ['S', 'dps', 24, 2]]) {
+            assert.strictEqual(Table.value(...args), null, `invalid value ${args.join(',')}`);
+            assert.strictEqual(Table.kills(...args), null, `invalid kills ${args.join(',')}`);
+            assert.strictEqual(Table.cycle(...args), null, `invalid cycle ${args.join(',')}`);
+            assert.strictEqual(Table.production(...args), null, `invalid production ${args.join(',')}`);
+        }
+        assert.strictEqual(Table.referenceLevel('S', 'dps', 2), null, 'unsupported shot slot has no reference level');
+        assert.strictEqual(Table.best('dps', NaN, true, 'exp'), null, 'NaN level best returns null');
+        assert.strictEqual(Table.best('dps', 24, 2, 'exp'), null, 'unsupported shot mode best returns null');
+
+        // Floating-point uniform gaps knot boundary + non-constant curve interpolation:
+        // (gaps[3] - gaps[0]) / 0.7 is 2.9999999999999996 in IEEE-754 float64;
+        // gateGapIndex must select knot 3 (cap 150, not knot 2 cap 50), and interp/ratioInterp
+        // must evaluate both exact knots and interior linear midpoints accurately.
+        const floatUniform = structuredClone(baseFixture);
+        floatUniform.spots[0] = ['float_spot', 0, 30, 500, 1, 1, 1];
+        floatUniform.gaps = [-1, -0.30000000000000004, 0.3999999999999999, 1.0999999999999999, 1.7999999999999998];
+        floatUniform.curves = {
+            dps: {
+                '0': {
+                    kph: [0.4, 0.6, 0.8, 1.0, 1.2],
+                    busy: [1, 1, 1, 1, 1],
+                    deaths: [0, 0, 0, 0, 0],
+                    exp: [0.8, 0.9, 1.0, 1.1, 1.2],
+                    adena: [1, 1, 1, 1, 1]
+                }
+            }
+        };
+        floatUniform.rowFields.push('pull', 'cap', 'mix', 'gate');
+        const floatGate = [20 * 256 + 1, 30 * 256 + 1, 50 * 256 + 1, 150 * 256 + 1, 200 * 256 + 1];
+        floatUniform.rows[0][0] = [-1, floatUniform.gaps[3], 120, 9, 0, 100, 5, 30, 20, 4, 0.1, 1, 200, [380, 1], floatGate];
+        const fFloat = path.join(edgeScratch, 'float_uniform.json');
+        fs.writeFileSync(fFloat, JSON.stringify(floatUniform));
+        Table.useFile(fFloat);
+        Table.useSpots([]);
+        const atKnot3 = Table.value('float_spot', 'dps', floatUniform.gaps[3], true);
+        near(atKnot3.kills, 120, 'float uniform gap knot 3 selects bucket 3 (not bucket 2 cap 50)');
+        near(atKnot3.exp, 120 * 100, 'float uniform gap knot 3 exp ratio is 1');
+        const mid34 = (floatUniform.gaps[3] + floatUniform.gaps[4]) / 2;
+        const atMid34 = Table.value('float_spot', 'dps', mid34, true);
+        const expectedMidKills = 3600 / ((3600 / 120 - 3600 / 150) * 120 / (120 * 1.1) + 3600 / 150);
+        near(atMid34.kills, expectedMidKills, 'float uniform interior midpoint interpolates kph curve');
+        near(atMid34.exp, expectedMidKills * 100 * (1.15 / 1.1), 'float uniform interior midpoint interpolates exp curve');
+
+        // Extreme float gap span where gapLast - gapFirst overflows to Infinity falls back to linear scan.
+        const extremeGaps = structuredClone(baseFixture);
+        extremeGaps.spots[0] = ['extreme_spot', 0, 30, 500, 1, 1, 1];
+        extremeGaps.gaps = [-1.5e308, 0, 1.5e308];
+        extremeGaps.curves = {};
+        extremeGaps.rowFields.push('pull', 'cap', 'mix', 'gate');
+        extremeGaps.rows[0][0] = [-10, 0, 120, 9, 0, 100, 5, 30, 20, 4, 0.1, 1, 200, [380, 1], [30 * 256 + 1, 80 * 256 + 1, 200 * 256 + 1]];
+        const fExtreme = path.join(edgeScratch, 'extreme_gaps.json');
+        fs.writeFileSync(fExtreme, JSON.stringify(extremeGaps));
+        Table.useFile(fExtreme);
+        Table.useSpots([]);
+        near(Table.kills('extreme_spot', 'dps', 1, true), 80, 'overflowing gap span falls back cleanly to linear gate scan');
+
+        // Non-uniform gaps + gate without gateShare + duplicate/non-finite/negative production entries.
+        const nonUniform = structuredClone(baseFixture);
+        nonUniform.spots[0][0] = '-10_12';
+        nonUniform.gaps = [-4, -1, 0, 3, 6, 10];
+        nonUniform.curves = {};
+        nonUniform.rowFields.push('pull', 'cap', 'mix', 'gate');
+        const gate = [0, 0, 60 * 256 + 1, 90 * 256 + 1, 180 * 256 + 3, 180 * 256 + 3];
+        for (const rows of nonUniform.rows) for (const row of rows) if (row) row.push(1, 180, [380, 0.5, 34, 0.5], gate);
+        const f1 = path.join(edgeScratch, 'non_uniform.json');
+        fs.writeFileSync(f1, JSON.stringify(nonUniform));
+        Table.useFile(f1);
+
+        const spotRewards = { adenaMin: 34, adenaMax: 119 };
+        const spotObj = {
+            id: '-10_12',
+            rewards: spotRewards,
+            npcEntries: [
+                { selfId: 380, count: 1, production: 30 },
+                { selfId: 380, count: 1, production: 15 },
+                { selfId: 34, count: 1, production: 50 },
+                { selfId: 380, count: 1, production: NaN },
+                { selfId: 380, count: 1, production: Infinity }
+            ]
+        };
+        Table.useSpots([spotObj]);
+        near(Table.kills('-10_12', 'dps', 20, true), 45, 'non-uniform gap mask=1 sums duplicate 380 entries and skips NaN/Infinity');
+        near(Table.kills('-10_12', 'dps', 24, true), 95, 'non-uniform gap mask=3 sums 380 + 34 entries');
+
+        // Invalidation when base.npcEntries mutates in length or array reference on the same base object.
+        spotObj.npcEntries.push({ selfId: 380, count: 1, production: 10 });
+        near(Table.kills('-10_12', 'dps', 20, true), 55, 'pushing to base.npcEntries invalidates cached production');
+        spotObj.npcEntries = [{ selfId: 380, count: 1, production: -5 }, { selfId: 34, count: 1, production: 40 }];
+        assert.strictEqual(Table.production('-10_12', 'dps', 20, true), null, 'negative/zero masked production returns null');
+        near(Table.kills('-10_12', 'dps', 20, true), 60, 'null production falls back to gate cap');
+        near(Table.kills('-10_12', 'dps', 24, true), 35, 'negative + positive masked sum yields net 35');
+
+        // Replacing base spot object invalidates production cache immediately.
+        const replacementBase = {
+            id: '-10_12',
+            rewards: spotRewards,
+            npcEntries: [{ selfId: 380, count: 1, production: 25 }, { selfId: 34, count: 1, production: 70 }]
+        };
+        Table.useSpots([replacementBase]);
+        near(Table.kills('-10_12', 'dps', 20, true), 25, 'new base spot updates kills');
+        near(Table.production('-10_12', 'dps', 24, true), 95, 'new base spot updates production');
+        const bothAdena = Rewards.value({ id: '-10_12', npcEntries: [{ selfId: 380, count: 500 }, { selfId: 34, count: 500 }], rewards: spotRewards }, 24).adena;
+        const only34Adena = Rewards.value({ id: '-10_12', npcEntries: [{ selfId: 34, count: 1000 }], rewards: spotRewards }, 24).adena;
+        assert(Math.abs(bothAdena - only34Adena) > 0.1, 'test NPCs 380 and 34 have distinct adena yields');
+        near(Table.value('-10_12', 'dps', 24, true).adena, 95 * bothAdena, 'mixed table pays combined 380+34 adena');
+
+        // Swapping table file with a different mix on the SAME base object updates production and rewards.
+        const mix2 = structuredClone(nonUniform);
+        for (const rows of mix2.rows) for (const row of rows) if (row) row[row.length - 2] = [34, 1];
+        const f2 = path.join(edgeScratch, 'non_uniform_mix2.json');
+        fs.writeFileSync(f2, JSON.stringify(mix2));
+        Table.useFile(f2);
+        near(Table.kills('-10_12', 'dps', 24, true), 70, 'swapped table file mix reads 34 production only');
+        near(Table.production('-10_12', 'dps', 24, true), 70, 'swapped table file updates production()');
+        near(Table.value('-10_12', 'dps', 24, true).adena, 70 * only34Adena, 'swapped table file updates killSpot adena');
+
+        // Bounded cache turnover past SPOT_CACHE_LIMIT (8192):
+        // 550 spots x 8 roles x 2 shot modes = 8800 distinct killSpot keys (> 8192, flipping hot/warm twice)
+        // and 3 distinct gate masks (1, 2, 3) across levels -> 26400 distinct (rowIdx, mask) production queries.
+        const big = structuredClone(baseFixture);
+        big.rowFields.push('pull', 'cap', 'mix', 'gate');
+        const spotCount = 550;
+        const mixRoles = ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'];
+        big.roles = mixRoles;
+        big.shots = [1, 0];
+        big.curves = {};
+        big.spots = [];
+        big.rows = [];
+        const syntheticSpots = [];
+        const multiMaskGate = big.gaps.map(g => g < 0 ? 500 * 256 + 1 : g < 4 ? 500 * 256 + 2 : 500 * 256 + 3);
+        const only380Adena = Rewards.value({ id: 'ref', npcEntries: [{ selfId: 380, count: 1000 }], rewards: spotRewards }, 24).adena;
+        const perRoleExpectedAdena = mixRoles.map((_, r) => {
+            const w380 = Math.max(1, Math.round(((r + 1) / 20) * 1000));
+            const w34 = Math.max(1, Math.round((1 - (r + 1) / 20) * 1000));
+            return {
+                shots: Rewards.value({ id: `ref_s_${r}`, npcEntries: [{ selfId: 380, count: w380 }, { selfId: 34, count: w34 }], rewards: spotRewards }, 24).adena,
+                bare: Rewards.value({ id: `ref_b_${r}`, npcEntries: [{ selfId: 380, count: w34 }, { selfId: 34, count: w380 }], rewards: spotRewards }, 24).adena
+            };
+        });
+        assert(Math.abs(only380Adena - only34Adena) > 0.1, 'distinct NPC reward check');
+        for (let i = 0; i < spotCount; i++) {
+            const id = `headless_spot_${i}`;
+            big.spots.push([id, 18, 30, 500, 1, 1, 1]);
+            const p380 = 20 + (i % 40);
+            const p34 = 35 + ((i * 3) % 40);
+            syntheticSpots.push({
+                id,
+                rewards: spotRewards,
+                npcEntries: [{ selfId: 380, count: 1, production: p380 }, { selfId: 34, count: 1, production: p34 }]
+            });
+            const cells = [];
+            for (let r = 0; r < mixRoles.length; r++) {
+                const s1 = (r + 1) / 20;
+                const s2 = 1 - s1;
+                const rowWithShots = [-2, 6, 200, 9, 0.001, 100, 5, 30, 20, 4, 0.1, 1, 500, [380, s1, 34, s2], multiMaskGate];
+                const rowNoShots = [-2, 6, 180, 9, 0.001, 100, 5, 30, 20, 0, 0.1, 1, 500, [380, s2, 34, s1], multiMaskGate];
+                cells.push(rowWithShots, rowNoShots);
+            }
+            big.rows.push(cells);
+        }
+        const fBig = path.join(edgeScratch, 'bounded_turnover.json');
+        fs.writeFileSync(fBig, JSON.stringify(big));
+        Table.useFile(fBig);
+        Table.useSpots(syntheticSpots);
+        // Exercise 550 * 8 * 2 * 3 = 26400 distinct (rowIdx, mask) production lookups (masks 1, 2, 3).
+        for (let i = 0; i < spotCount; i++) {
+            const id = `headless_spot_${i}`;
+            const p380 = 20 + (i % 40);
+            const p34 = 35 + ((i * 3) % 40);
+            for (let r = 0; r < mixRoles.length; r++) {
+                near(Table.kills(id, mixRoles[r], 16, true), p380, `mask=1 kills ${id} ${r}`);
+                near(Table.kills(id, mixRoles[r], 20, true), p34, `mask=2 kills ${id} ${r}`);
+                near(Table.kills(id, mixRoles[r], 24, true), p380 + p34, `mask=3 kills ${id} ${r}`);
+                near(Table.kills(id, mixRoles[r], 16, false), p380, `mask=1 bare kills ${id} ${r}`);
+                near(Table.kills(id, mixRoles[r], 20, false), p34, `mask=2 bare kills ${id} ${r}`);
+                near(Table.kills(id, mixRoles[r], 24, false), p380 + p34, `mask=3 bare kills ${id} ${r}`);
+            }
+        }
+        // Cyclic scan resistance (6000 keys in (4096, 8192]) AND bounded eviction past SPOT_CACHE_LIMIT (8192):
+        // Spy on Rewards.mixSpot to prove (a) 0 misses on a 2nd sweep of 6000 distinct keys, and
+        // (b) strict eviction past 8192 keys (8800 total -> spot 0 evicted, spot 293 retained).
+        const origMixSpot = Rewards.mixSpot;
+        let mixSpotCalls = 0;
+        Rewards.mixSpot = (...args) => { mixSpotCalls++; return origMixSpot(...args); };
+        try {
+            const cyclicSpots = 375; // 375 * 8 * 2 = 6000 distinct killSpot keys (4096 < 6000 <= 8192)
+            for (let i = 0; i < cyclicSpots; i++) {
+                const id = `headless_spot_${i}`;
+                const expectedProd = (20 + (i % 40)) + (35 + ((i * 3) % 40));
+                for (let r = 0; r < mixRoles.length; r++) {
+                    const vShots = Table.value(id, mixRoles[r], 24, true);
+                    const vBare = Table.value(id, mixRoles[r], 24, false);
+                    near(vShots.kills, expectedProd, `cyclic pass1 shots kills ${id} ${r}`);
+                    near(vShots.adena, expectedProd * perRoleExpectedAdena[r].shots, `cyclic pass1 shots adena ${id} ${r}`);
+                    near(vBare.kills, expectedProd, `cyclic pass1 bare kills ${id} ${r}`);
+                    near(vBare.adena, expectedProd * perRoleExpectedAdena[r].bare, `cyclic pass1 bare adena ${id} ${r}`);
+                }
+            }
+            assert.strictEqual(mixSpotCalls, cyclicSpots * mixRoles.length * 2, 'pass 1 builds all 6000 distinct killSpot entries');
+
+            // Clear valueMemo via rate switch (killSpots remains live) and sweep all 6000 keys again: must have 0 misses.
+            useRate('x10');
+            mixSpotCalls = 0;
+            for (let i = 0; i < cyclicSpots; i++) {
+                const id = `headless_spot_${i}`;
+                const expectedProd = (20 + (i % 40)) + (35 + ((i * 3) % 40));
+                for (let r = 0; r < mixRoles.length; r++) {
+                    const vShots = Table.value(id, mixRoles[r], 24, true);
+                    const vBare = Table.value(id, mixRoles[r], 24, false);
+                    near(vShots.kills, expectedProd, `cyclic pass2 shots kills ${id} ${r}`);
+                    near(vBare.kills, expectedProd, `cyclic pass2 bare kills ${id} ${r}`);
+                }
+            }
+            assert.strictEqual(mixSpotCalls, 0, '2nd pass over 6000 distinct killSpot keys has 0 cache misses');
+
+            // Insert 175 more spots (2800 more distinct keys -> 8800 total > 8192) to force ring eviction.
+            useRate('x1');
+            mixSpotCalls = 0;
+            for (let i = cyclicSpots; i < spotCount; i++) {
+                const id = `headless_spot_${i}`;
+                const expectedProd = (20 + (i % 40)) + (35 + ((i * 3) % 40));
+                for (let r = 0; r < mixRoles.length; r++) {
+                    const vShots = Table.value(id, mixRoles[r], 24, true);
+                    const vBare = Table.value(id, mixRoles[r], 24, false);
+                    near(vShots.kills, expectedProd, `overflow shots kills ${id} ${r}`);
+                    near(vShots.adena, expectedProd * perRoleExpectedAdena[r].shots, `overflow shots adena ${id} ${r}`);
+                    near(vBare.kills, expectedProd, `overflow bare kills ${id} ${r}`);
+                    near(vBare.adena, expectedProd * perRoleExpectedAdena[r].bare, `overflow bare adena ${id} ${r}`);
+                }
+            }
+            assert.strictEqual(mixSpotCalls, (spotCount - cyclicSpots) * mixRoles.length * 2, 'overflow builds 2800 new entries');
+
+            // Clear valueMemo via rate switch and verify spot 293 (within newest 8192) is a cache hit (0 mixSpot calls)
+            // while spot 0 (oldest, evicted past 8192) is recomputed (2 mixSpot calls) with exact values.
+            useRate('x10');
+            const x10ShotsAdena = Rewards.value({ id: 'ref_x10_s', npcEntries: [{ selfId: 380, count: 50 }, { selfId: 34, count: 950 }], rewards: spotRewards }, 24).adena;
+            const x10BareAdena = Rewards.value({ id: 'ref_x10_b', npcEntries: [{ selfId: 380, count: 950 }, { selfId: 34, count: 50 }], rewards: spotRewards }, 24).adena;
+            mixSpotCalls = 0;
+            for (const [i, expectedMisses] of [[293, 0], [0, 2]]) {
+                const before = mixSpotCalls;
+                const id = `headless_spot_${i}`;
+                const expectedProd = (20 + (i % 40)) + (35 + ((i * 3) % 40));
+                const vShots = Table.value(id, 'r0', 24, true);
+                const vBare = Table.value(id, 'r0', 24, false);
+                near(vShots.kills, expectedProd, `post-turnover shots kills ${id}`);
+                near(vShots.adena, expectedProd * x10ShotsAdena, `post-turnover shots adena ${id}`);
+                near(vBare.kills, expectedProd, `post-turnover bare kills ${id}`);
+                near(vBare.adena, expectedProd * x10BareAdena, `post-turnover bare adena ${id}`);
+                assert.strictEqual(mixSpotCalls - before, expectedMisses, `post-turnover mixSpot misses for ${id}`);
+            }
+            useRate('x1');
+        } finally {
+            Rewards.mixSpot = origMixSpot;
+        }
+    } finally {
+        useRate('x1');
+        Table.useSpots([]);
+        Table.useFile();
+        fs.rmSync(edgeScratch, { recursive: true, force: true });
+    }
+}
 (async () => {
     // A worker reads main's table (the cold and clan workers): the same
     // answers with no file of its own to read.
