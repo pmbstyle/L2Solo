@@ -3,6 +3,7 @@ const Actor   = invoke('GameServer/Actor/Actor');
 const World   = invoke('GameServer/World/World');
 const NpcVisibility = invoke('GameServer/World/NpcVisibility');
 const GroundItemVisibility = invoke('GameServer/World/GroundItemVisibility');
+const { inClientView } = invoke('GameServer/World/WorldConstants');
 const Frame = invoke('Packet/Frame');
 const {
     SERVER_PACKET_NAMES,
@@ -155,6 +156,12 @@ class Session {
     }
 
     dataSendToMe(data) {
+        if (data?.__userInfoActor) {
+            if (!this.actor || this.characterHall || this.characterLeaving) return;
+            if (this.actor !== data.__userInfoActor) {
+                data = invoke('GameServer/Network/Response').charInfo(data.__userInfoActor);
+            }
+        }
         if (data?.__relationActor && this.actor) data = invoke('GameServer/Network/Response').relationChanged(data.__relationActor, this.actor);
         if (data?.__movingActor) invoke('GameServer/World/CharacterVisibility').beforeSend(this, data);
         const packet = this.packData(data);
@@ -176,9 +183,34 @@ class Session {
             recipients.forEach(user => user.dataSendToMe(data));
             return;
         }
+        let visibleUsers = null;
+        if (data?.__userInfoActor) {
+            visibleUsers = typeof World.fetchVisibleRealPlayers === 'function'
+                ? World.fetchVisibleRealPlayers(this, creature)
+                : World.fetchVisibleUsers(this, creature);
+            const subject = data.__userInfoActor;
+            const observers = [];
+            for (const user of visibleUsers) {
+                if (user.actor === subject) {
+                    if (user.dataSendToMe) user.dataSendToMe(data);
+                    else if (!user.characterHall && !user.characterLeaving && user.socket && typeof user.socket.write === 'function') {
+                        const ownPacket = this.packData(data);
+                        if (ownPacket) {
+                            if (user.recordOutboundPacket) user.recordOutboundPacket(data);
+                            user.socket.write(ownPacket);
+                        }
+                    }
+                } else {
+                    observers.push(user);
+                }
+            }
+            if (!observers.length) return;
+            data = invoke('GameServer/Network/Response').charInfo(subject);
+            visibleUsers = observers;
+        }
         const packet = this.packData(data);
         if (!packet) return; // longer than a frame: not sent (counted, Frame.pack)
-        const visibleUsers = typeof World.fetchVisibleRealPlayers === 'function'
+        visibleUsers ??= typeof World.fetchVisibleRealPlayers === 'function'
             ? World.fetchVisibleRealPlayers(this, creature)
             : World.fetchVisibleUsers(this, creature);
         visibleUsers.forEach((user) => {
@@ -198,7 +230,15 @@ class Session {
     }
 
     dataSendToMeAndOthers(data, creature) {
-        this.dataSendToMe(data);
+        if (data?.__userInfoActor && this.actor && this.actor !== data.__userInfoActor) {
+            const subject = data.__userInfoActor;
+            const sx = Number(subject.fetchLocX?.()), sy = Number(subject.fetchLocY?.());
+            const mx = Number(this.actor.fetchLocX?.()), my = Number(this.actor.fetchLocY?.());
+            const coordsKnown = Number.isFinite(sx) && Number.isFinite(sy) && Number.isFinite(mx) && Number.isFinite(my);
+            if (!coordsKnown || inClientView(mx, my, sx, sy)) this.dataSendToMe(data);
+        } else {
+            this.dataSendToMe(data);
+        }
         this.dataSendToOthers(data, creature);
     }
 
