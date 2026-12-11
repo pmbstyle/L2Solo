@@ -332,7 +332,388 @@ async function verifyEquippedTrialWeaponCharInfoBroadcast() {
   }
 }
 
-verifyEquippedTrialWeaponCharInfoBroadcast()
+function userInfoWeaponIds(packet) {
+  let nameEnd = 21;
+  while (
+    nameEnd + 1 < packet.length &&
+    !(packet[nameEnd] === 0 && packet[nameEnd + 1] === 0)
+  ) {
+    nameEnd += 2;
+  }
+  assert.ok(nameEnd + 1 < packet.length, "UserInfo name must be UTF-16LE NUL-terminated");
+  const afterName = nameEnd + 2;
+  return {
+    objectId: packet.readInt32LE(17),
+    weaponObjectId: packet.readUInt32LE(afterName + 104),
+    twoHandWeaponObjectId: packet.readUInt32LE(afterName + 132),
+    weapon: packet.readInt32LE(afterName + 168),
+    twoHandWeapon: packet.readInt32LE(afterName + 196),
+    pAtk: packet.readInt32LE(afterName + 204),
+  };
+}
+
+function itemsListIds(packet) {
+  assert.strictEqual(packet[0], 0x1b, "ItemsList must use opcode 0x1b");
+  const count = packet.readUInt16LE(3);
+  const ids = [];
+  for (let i = 0; i < count; i++) {
+    const offset = 5 + i * 28;
+    ids.push({
+      objectId: packet.readUInt32LE(offset + 2),
+      selfId: packet.readUInt32LE(offset + 6),
+      amount: packet.readUInt32LE(offset + 10),
+      equipped: packet.readInt16LE(offset + 18),
+    });
+  }
+  return ids;
+}
+
+function createVisibilityRig({ classId, race, level, items, paperdoll }) {
+  DataCache.init();
+  const template = DataCache.classTemplates.find((row) => row.classId === classId);
+  assert.ok(template, `class template ${classId} must exist`);
+
+  const socketFor = (frames) => ({
+    write(frame) {
+      assert.strictEqual(
+        frame.readUInt16LE(0),
+        frame.length,
+        "broadcast packets keep C4 length framing",
+      );
+      frames.push(frame.subarray(2));
+    },
+  });
+
+  const actorFrames = [];
+  const observerFrames = [];
+  const farFrames = [];
+  const actorSession = new Session(socketFor(actorFrames));
+  const observerSession = new Session(socketFor(observerFrames));
+  const farSession = new Session(socketFor(farFrames));
+  actorSession.accountId = "headless-account-1";
+  observerSession.accountId = "headless-account-2";
+  farSession.accountId = "headless-account-3";
+
+  const actor = new Actor(actorSession, {
+    ...utils.crushOb(template),
+    id: 9901001,
+    username: "headless-account-1",
+    name: "headless-char-1",
+    classId,
+    race,
+    sex: 0,
+    level,
+    exp: 0,
+    sp: 0,
+    hp: 900,
+    maxHp: 900,
+    mp: 400,
+    maxMp: 400,
+    cp: 300,
+    maxCp: 300,
+    locX: -6774,
+    locY: 202086,
+    locZ: -3649,
+    head: 0,
+    title: "",
+    isOnline: true,
+    items,
+    paperdoll,
+  });
+  actorSession.actor = actor;
+
+  const observerActor = (id, name, locX) => ({
+    fetchId: () => id,
+    fetchName: () => name,
+    fetchClanId: () => 0,
+    fetchLocX: () => locX,
+    fetchLocY: () => 202086,
+    fetchLocZ: () => -3649,
+    fetchIsOnline: () => true,
+  });
+  observerSession.actor = observerActor(9901002, "headless-char-2", -6750);
+  farSession.actor = observerActor(9901003, "headless-char-3", -6774 + 7000);
+
+  const meCalls = [];
+  const otherCalls = [];
+  actorSession.dataSendToMe = function (data) {
+    meCalls.push(data);
+    return Session.prototype.dataSendToMe.call(this, data);
+  };
+  actorSession.dataSendToOthers = function (...args) {
+    otherCalls.push(args);
+    return Session.prototype.dataSendToOthers.call(this, ...args);
+  };
+
+  const originalUser = World.user;
+  World.user = { sessions: [], revision: 0 };
+  World.insertUser(actorSession);
+  World.insertUser(observerSession);
+  World.insertUser(farSession);
+
+  return {
+    actor,
+    actorSession,
+    observerSession,
+    farSession,
+    actorFrames,
+    observerFrames,
+    farFrames,
+    meCalls,
+    otherCalls,
+    cleanup() {
+      actor.destructor();
+      World.removeUser(farSession);
+      World.removeUser(observerSession);
+      World.removeUser(actorSession);
+      World.user = originalUser;
+    },
+  };
+}
+
+async function verifyQuestServiceTakeItemEquippedWeapon() {
+  const swordObjectId = 9906001;
+  const paperdoll = utils.tupleAlloc(16, {});
+  paperdoll[7] = { id: swordObjectId, selfId: 1142 };
+  const rig = createVisibilityRig({
+    classId: 0,
+    race: 0,
+    level: 20,
+    items: [
+      {
+        id: swordObjectId,
+        selfId: 1142,
+        amount: 1,
+        equipped: 1,
+        slot: 7,
+        enchant: 0,
+      },
+    ],
+    paperdoll,
+  });
+
+  const CalculateStats = invoke("GameServer/Actor/Generics/CalculateStats");
+  const EffectStore = invoke("GameServer/Effects/EffectStore");
+  const WeaponMask = invoke("GameServer/Skills/WeaponMask");
+  CalculateStats(rig.actorSession, rig.actor);
+  const equippedPAtk = rig.actor.fetchCollectivePAtk();
+  const swordMask = WeaponMask.weaponMaskFor(rig.actor);
+  assert.ok(swordMask > 0, "equipped Rusted Bronze Sword must produce a weapon mask");
+  EffectStore.apply(rig.actor, {
+    key: "test_sword_toggle",
+    id: 999901,
+    level: 1,
+    name: "Test Sword Toggle",
+    type: "buff",
+    category: "test_sword_toggle",
+    toggle: true,
+    requires: { weaponsAllowed: swordMask },
+    stats: {},
+  });
+
+  const deleted = [];
+  const originalDeleteItem = Database.deleteItem;
+  try {
+    Database.deleteItem = async (charId, itemId) => {
+      deleted.push([charId, itemId]);
+    };
+
+    const taken = await QuestService.takeItem(rig.actorSession, 1142);
+    assert.strictEqual(taken, true, "takeItem must succeed for an equipped quest weapon");
+    assert.deepStrictEqual(deleted, [[rig.actor.fetchId(), swordObjectId]]);
+    assert.strictEqual(
+      rig.actor.backpack.fetchEquippedWeapon(),
+      undefined,
+      "takeItem must unequip a deleted quest weapon",
+    );
+    assert.strictEqual(
+      rig.actor.backpack.fetchPaperdollId(7),
+      undefined,
+      "takeItem must clear paperdoll objectId for the deleted weapon slot",
+    );
+    assert.strictEqual(
+      rig.actor.backpack.fetchPaperdollSelfId(7),
+      undefined,
+      "takeItem must clear paperdoll selfId for the deleted weapon slot",
+    );
+    assert.ok(
+      rig.actor.fetchCollectivePAtk() < equippedPAtk,
+      "takeItem must recalculate stats after deleting an equipped weapon",
+    );
+    assert.strictEqual(
+      EffectStore.list(rig.actor).some((effect) => effect.key === "test_sword_toggle"),
+      false,
+      "takeItem must sync weapon-dependent toggle skills after deleting an equipped weapon",
+    );
+
+    const selfUserInfos = rig.meCalls.filter((packet) => packet[0] === 0x04);
+    assert.ok(
+      selfUserInfos.length >= 1,
+      "takeItem must send UserInfo (0x04) to the actor when deleting an equipped weapon",
+    );
+    const finalUserInfo = userInfoWeaponIds(selfUserInfos[selfUserInfos.length - 1]);
+    assert.deepStrictEqual(finalUserInfo, {
+      objectId: rig.actor.fetchId(),
+      weaponObjectId: 0,
+      twoHandWeaponObjectId: 0,
+      weapon: 0,
+      twoHandWeapon: 0,
+      pAtk: rig.actor.fetchCollectivePAtk(),
+    });
+
+    const charInfoBroadcasts = rig.otherCalls.filter(
+      ([packet]) => packet && packet[0] === 0x03,
+    );
+    assert.strictEqual(
+      charInfoBroadcasts.length,
+      1,
+      "takeItem must broadcast CharInfo (0x03) to nearby observers when deleting an equipped weapon",
+    );
+    assert.strictEqual(charInfoBroadcasts[0][1], rig.actor);
+
+    const observerCharInfos = rig.observerFrames.filter(
+      (packet) => packet[0] === 0x03,
+    );
+    assert.strictEqual(
+      observerCharInfos.length,
+      1,
+      "nearby observer must receive CharInfo (0x03) with cleared weapon",
+    );
+    assert.deepStrictEqual(charInfoWeaponIds(observerCharInfos[0]), {
+      objectId: rig.actor.fetchId(),
+      weapon: 0,
+      twoHandWeapon: 0,
+    });
+    assert.strictEqual(
+      rig.observerFrames.filter((packet) => packet[0] === 0x04).length,
+      0,
+      "nearby observer must never receive the actor's UserInfo (0x04)",
+    );
+    assert.strictEqual(
+      rig.farFrames.length,
+      0,
+      "out-of-range observer must receive no packets",
+    );
+
+    const itemLists = rig.meCalls.filter((packet) => packet[0] === 0x1b);
+    assert.strictEqual(itemLists.length, 1, "takeItem must send ItemsList (0x1b)");
+    assert.deepStrictEqual(
+      itemsListIds(itemLists[0]),
+      [],
+      "ItemsList must no longer contain the deleted quest weapon",
+    );
+  } finally {
+    Database.deleteItem = originalDeleteItem;
+    EffectStore.remove(rig.actor, "test_sword_toggle");
+    rig.cleanup();
+  }
+}
+
+async function verifyQuestServiceTakeItemUnequippedAndDuplicateCopies() {
+  const equippedWandId = 9906101;
+  const spareWandId = 9906102;
+  const legStackId = 9906103;
+  const paperdoll = utils.tupleAlloc(16, {});
+  paperdoll[14] = { id: equippedWandId, selfId: 748 };
+  const rig = createVisibilityRig({
+    classId: 0,
+    race: 0,
+    level: 12,
+    items: [
+      {
+        id: equippedWandId,
+        selfId: 748,
+        amount: 1,
+        equipped: 1,
+        slot: 14,
+        enchant: 0,
+      },
+      {
+        id: spareWandId,
+        selfId: 748,
+        amount: 1,
+        equipped: 0,
+        slot: 14,
+        enchant: 0,
+      },
+      {
+        id: legStackId,
+        selfId: 1144,
+        amount: 20,
+        equipped: 0,
+        slot: 0,
+        enchant: 0,
+      },
+    ],
+    paperdoll,
+  });
+
+  const deleted = [];
+  const originalDeleteItem = Database.deleteItem;
+  try {
+    Database.deleteItem = async (charId, itemId) => {
+      deleted.push([charId, itemId]);
+    };
+
+    // Unequipped quest item must not emit UserInfo or CharInfo.
+    assert.strictEqual(await QuestService.takeItem(rig.actorSession, 1144, -1), true);
+    assert.deepStrictEqual(deleted, [[rig.actor.fetchId(), legStackId]]);
+    assert.strictEqual(rig.meCalls.filter((packet) => packet[0] === 0x04).length, 0);
+    assert.strictEqual(rig.observerFrames.length, 0);
+    assert.strictEqual(rig.farFrames.length, 0);
+
+    // With both an equipped and an unequipped Oak Wand (Q104), takeItem consumes
+    // the unequipped spare first so the player stays armed without unnecessary broadcasts.
+    rig.meCalls.length = 0;
+    rig.otherCalls.length = 0;
+    rig.observerFrames.length = 0;
+    assert.strictEqual(await QuestService.takeItem(rig.actorSession, 748), true);
+    assert.deepStrictEqual(deleted.slice(-1), [[rig.actor.fetchId(), spareWandId]]);
+    assert.strictEqual(rig.actor.backpack.fetchEquippedWeapon()?.fetchId(), equippedWandId);
+    assert.strictEqual(rig.actor.backpack.fetchPaperdollSelfId(14), 748);
+    assert.strictEqual(
+      rig.meCalls.filter((packet) => packet[0] === 0x04).length,
+      0,
+      "consuming an unequipped duplicate must not send UserInfo",
+    );
+    assert.strictEqual(
+      rig.observerFrames.length,
+      0,
+      "consuming an unequipped duplicate must not broadcast CharInfo",
+    );
+
+    // Taking the final remaining Oak Wand consumes the equipped copy, clears slot 14,
+    // and notifies self and nearby observers.
+    assert.strictEqual(await QuestService.takeItem(rig.actorSession, 748), true);
+    assert.deepStrictEqual(deleted.slice(-1), [[rig.actor.fetchId(), equippedWandId]]);
+    assert.strictEqual(rig.actor.backpack.fetchEquippedWeapon(), undefined);
+    assert.strictEqual(rig.actor.backpack.fetchPaperdollSelfId(14), undefined);
+    const selfUserInfos = rig.meCalls.filter((packet) => packet[0] === 0x04);
+    assert.strictEqual(selfUserInfos.length, 1);
+    assert.strictEqual(userInfoWeaponIds(selfUserInfos[0]).weapon, 0);
+    assert.strictEqual(userInfoWeaponIds(selfUserInfos[0]).twoHandWeapon, 0);
+    const observerCharInfos = rig.observerFrames.filter((packet) => packet[0] === 0x03);
+    assert.strictEqual(observerCharInfos.length, 1);
+    assert.deepStrictEqual(charInfoWeaponIds(observerCharInfos[0]), {
+      objectId: rig.actor.fetchId(),
+      weapon: 0,
+      twoHandWeapon: 0,
+    });
+    assert.strictEqual(rig.observerFrames.filter((packet) => packet[0] === 0x04).length, 0);
+    assert.strictEqual(rig.farFrames.length, 0);
+  } finally {
+    Database.deleteItem = originalDeleteItem;
+    rig.cleanup();
+  }
+}
+
+async function verifyAll() {
+  await verifyEquippedTrialWeaponCharInfoBroadcast();
+  await verifyQuestServiceTakeItemEquippedWeapon();
+  await verifyQuestServiceTakeItemUnequippedAndDuplicateCopies();
+}
+
+verifyAll()
   .then(() => {
     console.log("quest packets ok");
   })
