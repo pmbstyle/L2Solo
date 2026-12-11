@@ -213,6 +213,11 @@ function start({ worldPath, historyPath, onMoved, transferMs } = {}) {
     }
     counters.upTo = 0;
     reader = new DatabaseSync(historyPath, { readOnly: true, timeout: 5000 });
+    const rawHistoryPath = String(historyPath || '').trim();
+    if (rawHistoryPath && rawHistoryPath !== ':memory:'
+        && !/^file::memory:/i.test(rawHistoryPath) && !/[?&]mode=memory(?:&|$)/i.test(rawHistoryPath)) {
+        try { reader.exec('PRAGMA mmap_size = 268435456;'); } catch { /* optional on unsupported filesystems */ }
+    }
     spawn();
 }
 
@@ -262,7 +267,10 @@ async function stop() {
     worker = null;
     rejectPending(new Error('history_worker_stopped'));
     if (instance) await instance.terminate().catch(() => {});
-    reader?.close();
+    if (reader) {
+        try { reader.exec('PRAGMA mmap_size = 0;'); } catch { /* closing unmaps */ }
+        reader.close();
+    }
     reader = null;
     config = null;
     return upTo;
