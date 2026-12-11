@@ -667,7 +667,11 @@ async function verifyPlayerOrders(store, clans) {
                     try {
                         assault.tick(p3, actor, {}, now);
                         assert.equal(actor.attack.activeCast?.target, ranger.guard);
-                        for (const impact of impacts) await impact();
+                        // Avoid the 1% C4 magic-level fail floor while keeping real spell damage.
+                        const roll = mock.method(Math, 'random', () => 0.5);
+                        try {
+                            for (const impact of impacts) await impact();
+                        } finally { roll.mock.restore(); }
                         assert(ranger.guard.fetchHp() < hp, 'the spell from the firing post damages the battlement defender');
                     } finally { timers.mock.restore(); }
                 }
@@ -3439,7 +3443,10 @@ async function verifyWallFire(defender, attacker, profile) {
         invoke(path.actor).skillExec(defender, actor, { selfId: 1177, id: golem.fetchId(), ctrl: true });
         await new Promise(setImmediate);
         assert.equal(actor.attack.activeCast?.target, golem, 'a hostile siege golem is a legal wall target');
-        for (const callback of pending.splice(0)) callback();
+        const roll = mock.method(Math, 'random', () => 0.5);
+        try {
+            for (const callback of pending.splice(0)) callback();
+        } finally { roll.mock.restore(); }
         assert(golem.fetchHp() < hp, 'a spell from the wall damages the golem on the bridge');
     } finally {
         if (golem) invoke('GameServer/Npc/SummonControl').unsummon(attacker, target, golem);
