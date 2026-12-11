@@ -31,6 +31,7 @@ function checkMutationAdmission() {
     if (guard && guard() !== undefined) throw new TypeError('invalid_mutation_admission');
 }
 const Statements = require('./DatabaseStatements');
+const BotLifeJsonCache = require('./DatabaseBotLifeJsonCache');
 const MarketTradeOverview = require('./MarketTradeOverview');
 const EconomyJournal = require('./EconomyJournal');
 const ClanReviewInputs = require('./GameServer/Clan/ClanReviewEvents');
@@ -315,9 +316,35 @@ function escapeIdentifier(value) {
     return `"${value}"`;
 }
 
+const SQLITE_MMAP_SIZE_BYTES = 268435456;
+
 function databaseFile() {
     const configured = options.default.Database?.path || 'tmp/nodel2.sqlite';
     return path.resolve(process.cwd(), configured);
+}
+
+function isMemoryDatabase(filePath) {
+    const raw = String(filePath || '').trim();
+    return !raw || raw === ':memory:' || /^file::memory:/i.test(raw) || /[?&]mode=memory(?:&|$)/i.test(raw);
+}
+
+function enableMmap(db, filePath, bytes = SQLITE_MMAP_SIZE_BYTES) {
+    if (!db || isMemoryDatabase(filePath)) return false;
+    try {
+        db.exec(`PRAGMA mmap_size = ${bytes};`);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function disableMmap(db) {
+    if (!db) return;
+    try {
+        db.exec('PRAGMA mmap_size = 0;');
+    } catch {
+        // Closing the handle unmaps any remaining mapping.
+    }
 }
 
 function isReadStatement(sql) {
@@ -440,6 +467,9 @@ function run(sql, params = [], operation, readOverride = null, onTiming = null) 
         if (read) return normalizeRows(statement.all(...params));
         const result = statement.run(...params);
         if (/^\s*ROLLBACK\s*(?:TRANSACTION\s*)?;?\s*$/i.test(sql)) ClanReviewInputs.discardCandidateCommit();
+        if (/^\s*(ROLLBACK|SAVEPOINT|RELEASE|DROP|ALTER|ATTACH|DETACH|VACUUM)\b/i.test(sql)) {
+            BotLifeJsonCache.clear(connection);
+        }
         return {
             affectedRows: Number(result.changes || 0),
             insertId: Number(result.lastInsertRowid || 0)
@@ -629,9 +659,11 @@ function performTransaction(work, operation) {
         nativeDiagnosticFacts = null; nativeDiagnosticCounts = null; nativeDiagnosticOverflow = 0;
         let phase = 'work';
         try {
+            BotLifeJsonCache.beginTransaction(connection);
             const result = work();
             phase = 'commit';
             connection.exec('COMMIT');
+            BotLifeJsonCache.commitTransaction(connection);
             ClanReviewInputs.commitCandidateInputs();
             publishNativeDiagnostics();
             return result;
@@ -641,6 +673,7 @@ function performTransaction(work, operation) {
                 connection.exec('ROLLBACK');
                 ClanReviewInputs.discardCandidateCommit();
             } finally {
+                BotLifeJsonCache.rollbackTransaction(connection);
                 boardDealCountsReady = false;
                 boardCounterCountsReady = false;
                 for (const [ownerId, pending] of pendingSettlementUndo) {
@@ -3287,6 +3320,67 @@ function heldRowSaveSql(sql, held, nativeProof) {
     return variant;
 }
 
+// Mirrors the 33-parameter BotLifeState.save row layout in
+// src/GameServer/Bot/Population/BotLifeState.js (alongside SAVE_ROW_HELD_PARAMS).
+const SAVE_ROW_SCALAR_COLUMNS = Object.freeze([
+    ['nameGeneratorVersion', 29],
+    ['appearanceVersion', 30],
+    ['level', 3],
+    ['exp', 4],
+    ['sp', 5],
+    ['adena', 6],
+    ['homeRegion', 7],
+    ['currentRegion', 8],
+    ['spotId', 9],
+    ['activity', 10],
+    ['activityStartedAt', 12],
+    ['lastResolvedAt', 14],
+    ['lastHotAt', 15],
+    ['locX', 16],
+    ['locY', 17],
+    ['locZ', 18],
+    ['hp', 19],
+    ['maxHp', 20],
+    ['mp', 21],
+    ['maxMp', 22],
+    ['targetLevelBand', 23],
+    ['deathCount', 24]
+]);
+const SAVE_ROW_SCALAR_SET = SAVE_ROW_SCALAR_COLUMNS.map(([column]) => `${column} = ?`).join(', ');
+const saveFastUpdateSqlCache = new Map();
+function buildSaveFastUpdate(held, params, skipInv, skipMind, nativeProof) {
+    let key = (skipInv ? 1 << 5 : 0) | (skipMind ? 1 << 6 : 0) | (nativeProof ? 1 << 7 : 0);
+    for (let index = 0; index < HELD_ROW_COLUMNS.length; index++) {
+        if (held.includes(HELD_ROW_COLUMNS[index])) key |= 1 << index;
+    }
+    let sql = saveFastUpdateSqlCache.get(key);
+    if (!sql) {
+        const assignments = [];
+        for (const column of HELD_ROW_COLUMNS) {
+            if (!held.includes(column)) assignments.push(`${column} = ?`);
+        }
+        assignments.push(SAVE_ROW_SCALAR_SET);
+        if (!skipInv) assignments.push(`inventorySummary = ?, ${bagRevisionSet('?')}`);
+        if (!skipMind) assignments.push("mindJson = CASE WHEN phase = 'cold' AND simulationRevision > ? THEN mindJson ELSE ? END");
+        assignments.push('updatedAt = ?', MOVE_FAR_REVISION);
+        const returningBase = nativeProof ? NativeWriteCheckpoint.columns.join(', ') : 'simulationRevision';
+        const returning = skipMind ? returningBase : `${returningBase}, mindJson`;
+        sql = `UPDATE bot_life_state SET ${assignments.join(', ')} WHERE characterId = ? RETURNING ${returning}`;
+        saveFastUpdateSqlCache.set(key, sql);
+    }
+    const updateParams = [];
+    for (const column of HELD_ROW_COLUMNS) {
+        if (!held.includes(column)) updateParams.push(params[SAVE_ROW_HELD_PARAMS[column]]);
+    }
+    for (let index = 0; index < SAVE_ROW_SCALAR_COLUMNS.length; index++) {
+        updateParams.push(params[SAVE_ROW_SCALAR_COLUMNS[index][1]]);
+    }
+    if (!skipInv) updateParams.push(params[26], params[26]);
+    if (!skipMind) updateParams.push(params[32], params[31]);
+    updateParams.push(params[28], params[0]);
+    return { sql, params: updateParams };
+}
+
 // bot_life_state columns (migration 68): the stored bag summary, the learned
 // skills rows and the henna rows of the bot. Only the database moves them.
 const STATE_REVISION_COLUMNS = Object.freeze(['inventoryRevision', 'skillsRevision', 'hennaRevision']);
@@ -3718,21 +3812,39 @@ const COLD_COMMIT_RETURNING = `characterId, simulationRevision, inventoryRevisio
 // and dropped a raise main made meanwhile.
 function writeColdCommitUnsafe(fields, patch) {
     const { characterId, expectedRevision, timestamp } = fields;
+    const cached = BotLifeJsonCache.get(connection, characterId);
+    const skipInv = cached !== null && typeof patch.inventorySummary === 'string'
+        && cached.inventorySummary === patch.inventorySummary;
+    const skipStats = cached !== null && typeof patch.statsJson === 'string'
+        && (cached.statsJson === patch.statsJson || cached.coldStatsInput === patch.statsJson);
+    const skipMind = cached !== null && typeof patch.mindJson === 'string'
+        && cached.mindJson === patch.mindJson;
     // The proposal names every column; the held ones the row holds stay out.
     const held = heldRowColumnsUnsafe(characterId, patch);
     const entries = Object.entries({ ...patch, updatedAt: patch.updatedAt ?? timestamp })
-        .filter(([column]) => !held.includes(column));
+        .filter(([column]) => !held.includes(column)
+            && !(skipInv && column === 'inventorySummary')
+            && !(skipStats && column === 'statsJson')
+            && !(skipMind && column === 'mindJson'));
     const assignments = coldPatchAssignments(entries);
     const params = entries.map(([, value]) => value);
-    if (patch.inventorySummary !== undefined) {
+    if (patch.inventorySummary !== undefined && !skipInv) {
         assignments.push(bagRevisionSet('?'));
         params.push(patch.inventorySummary);
     }
     assignments.push('simulationRevision = ?');
     params.push(expectedRevision + 1);
-    return one(`UPDATE bot_life_state SET ${assignments.join(', ')}
+    const written = one(`UPDATE bot_life_state SET ${assignments.join(', ')}
         WHERE characterId = ? AND phase = 'cold' AND simulationRevision = ?
         RETURNING ${COLD_COMMIT_RETURNING}`, [...params, characterId, expectedRevision]) || null;
+    if (written) {
+        BotLifeJsonCache.recordColdCommit(connection, characterId, {
+            inventorySummary: !skipInv && typeof patch.inventorySummary === 'string' ? patch.inventorySummary : undefined,
+            coldStatsInput: !skipStats && typeof patch.statsJson === 'string' ? patch.statsJson : undefined,
+            mindJson: !skipMind && typeof patch.mindJson === 'string' ? patch.mindJson : undefined
+        });
+    }
+    return written;
 }
 
 function ensureSocialEntityUnsafe(entity, timestamp) {
@@ -5203,6 +5315,7 @@ const Database = {
             // unlucky gameplay write that crosses its frame threshold. Keep
             // WAL durability, but move checkpoint I/O to a dedicated worker.
             connection.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536; PRAGMA wal_autocheckpoint = 0;');
+            enableMmap(connection, databasePath);
             connection.exec(fs.readFileSync(path.join(process.cwd(), 'database', 'sql', 'sqlite.sql'), 'utf8'));
             applySchemaMigrations();
             pendingSettlementOwners.clear();
@@ -5217,6 +5330,7 @@ const Database = {
             startEconomyJournal();
             ClanReviewInputs.attach(connection);
             ClanDyeStock.attach(connection);
+            BotLifeJsonCache.attach(connection);
             CheckpointCoordinator.start(databasePath, {
                 intervalMs: Number(options.default.Database?.checkpointIntervalMs) || 5000,
                 minWalBytes: Number(options.default.Database?.checkpointMinWalBytes) || (4 * 1024 * 1024)
@@ -5227,6 +5341,8 @@ const Database = {
         } catch (error) {
             if (connection) {
                 try {
+                    BotLifeJsonCache.clear(connection);
+                    disableMmap(connection);
                     connection.close();
                 } catch (_) {
                     // Keep the original initialization failure in the log.
@@ -5278,16 +5394,67 @@ const Database = {
                 // (HELD_ROW_COLUMNS); another caller's statement sets them all.
                 const held = characterId === undefined ? [] : heldRowColumnsUnsafe(characterId, Object.fromEntries(
                     Object.entries(SAVE_ROW_HELD_PARAMS).map(([column, index]) => [column, params[index]])));
-                // The upsert moves a far row's revision (MOVE_FAR_REVISION) and
-                // hands back the row's own, the number the caller's cache takes;
-                // the mind comes back too: over a far row it is the worker's.
-                const saveTexts = heldRowSaveSql(statement[0], held, !!admission.nativeProof);
-                statement = [saveTexts.set, ...statement.slice(1)];
-                phase = 'write';
-                const row = one(saveTexts.returning, params);
+                const baseSql = statement[0];
+                const canonicalSave = characterId !== undefined && typeof baseSql === 'string' && baseSql.includes(HELD_ROW_SET);
+                const cached = canonicalSave ? BotLifeJsonCache.get(connection, characterId) : null;
+                const skipStats = cached !== null && cached.exists && cached.hennaSynced
+                    && typeof cached.statsJson === 'string' && typeof params[27] === 'string'
+                    && (cached.statsJson === params[27] || cached.saveStatsInput === params[27]);
+                const skipInv = cached !== null && cached.exists
+                    && typeof cached.inventorySummary === 'string' && typeof params[26] === 'string'
+                    && cached.inventorySummary === params[26];
+                const skipMind = cached !== null && cached.exists
+                    && typeof cached.mindJson === 'string' && typeof params[31] === 'string'
+                    && cached.mindJson === params[31];
+                let row;
+                let usedFastUpdate = false;
+                let wasInsert = false;
+                if (skipStats) {
+                    const fast = buildSaveFastUpdate(held, params, skipInv, skipMind, !!admission.nativeProof);
+                    statement = [fast.sql, ...statement.slice(1)];
+                    phase = 'write';
+                    row = one(fast.sql, fast.params);
+                    if (row) {
+                        usedFastUpdate = true;
+                    } else {
+                        BotLifeJsonCache.invalidate(connection, characterId);
+                    }
+                }
+                if (!usedFastUpdate) {
+                    // The upsert moves a far row's revision (MOVE_FAR_REVISION) and
+                    // hands back the row's own, the number the caller's cache takes;
+                    // the mind comes back too: over a far row it is the worker's.
+                    const saveTexts = heldRowSaveSql(baseSql, held, !!admission.nativeProof);
+                    statement = [saveTexts.set, ...statement.slice(1)];
+                    phase = 'write';
+                    const insertsBefore = canonicalSave ? BotLifeJsonCache.insertCount(connection) : 0;
+                    row = one(saveTexts.returning, params);
+                    wasInsert = canonicalSave && BotLifeJsonCache.insertCount(connection) !== insertsBefore;
+                }
+                if (row && canonicalSave) {
+                    // A fresh INSERT writes params[27] verbatim without running ON CONFLICT's
+                    // json_remove/preserveLeafSql/character_hennas subqueries. Leave statsJson
+                    // uncached on INSERT so the first UPDATE sanitizes and syncs hennas once.
+                    BotLifeJsonCache.recordSave(connection, characterId, {
+                        inventorySummary: usedFastUpdate && skipInv ? undefined
+                            : (typeof params[26] === 'string' ? params[26] : undefined),
+                        statsJson: usedFastUpdate || wasInsert ? undefined
+                            : (typeof row.statsJson === 'string' ? row.statsJson : undefined),
+                        saveStatsInput: usedFastUpdate || wasInsert ? undefined
+                            : (typeof params[27] === 'string' ? params[27] : undefined),
+                        mindJson: usedFastUpdate && skipMind ? undefined
+                            : (typeof row.mindJson === 'string' ? row.mindJson : undefined),
+                        hennaSynced: !wasInsert
+                    });
+                }
                 phase = 'advance';
                 if (row && admission.nativeProof) NativeWriteCheckpoint.advance(admission.nativeProof, row);
-                return { affectedRows: row ? 1 : 0, statsJson: row?.statsJson, mindJson: row?.mindJson, simulationRevision: row?.simulationRevision };
+                return {
+                    affectedRows: row ? 1 : 0,
+                    statsJson: row ? (usedFastUpdate ? cached.statsJson : row.statsJson) : undefined,
+                    mindJson: row ? (usedFastUpdate && skipMind ? cached.mindJson : row.mindJson) : undefined,
+                    simulationRevision: row?.simulationRevision
+                };
             } catch (error) {
                 reportBotLifeSaveFailure(phase, error, statement);
                 throw error;
@@ -7490,6 +7657,8 @@ const Database = {
                 }
             }
             EconomyCommit.clear();
+            BotLifeJsonCache.clear(openConnection);
+            disableMmap(openConnection);
             openConnection.close();
             queryTail = Promise.resolve();
             await CheckpointCoordinator.stop({ final: true });
@@ -7775,6 +7944,7 @@ const Database = {
                 return { reclaimed: false, pageCount, freePages, pageSize, freeRatio };
             }
             connection.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM;');
+            BotLifeJsonCache.clear(connection);
             const nextPageCount = Number(one('PRAGMA page_count')?.page_count || 0);
             const nextFreePages = Number(one('PRAGMA freelist_count')?.freelist_count || 0);
             return {
