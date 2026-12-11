@@ -16,6 +16,8 @@ let databasePath = null;
 let stopping = false;
 let ready = false;
 let sequence = 0;
+let generation = 0;
+let stopPromise = null;
 let activeRequest = null;
 const pending = new Map();
 const durations = [];
@@ -61,8 +63,16 @@ function percentile(values, fraction) {
 }
 
 function rejectPending(error) {
-    for (const entry of pending.values()) entry.reject(error);
+    const entries = [...pending.values()];
     pending.clear();
+    activeRequest = null;
+    for (const entry of entries) entry.reject(error);
+}
+
+function clearStoppedState(expectedGeneration) {
+    if (generation !== expectedGeneration) return;
+    ready = false;
+    databasePath = null;
     activeRequest = null;
 }
 
@@ -144,6 +154,8 @@ function spawn() {
         if (instance !== worker) return;
         worker = null;
         ready = false;
+        activeRequest = null;
+        if (stopping) databasePath = null;
         if (pending.size) rejectPending(new Error(`checkpoint worker exited code=${code}`));
         if (!stopping) scheduleRestart();
     });
@@ -155,12 +167,19 @@ function spawn() {
 
 function start(nextDatabasePath, options = {}) {
     const resolved = path.resolve(String(nextDatabasePath || ''));
-    if (databasePath === resolved && worker && !stopping) return snapshot();
+    if (databasePath === resolved && (worker || timer || restartTimer) && !stopping) return snapshot();
     if (worker || timer || restartTimer) throw new Error('checkpoint coordinator already started for another database');
+    generation += 1;
+    stopPromise = null;
     resetState();
     databasePath = resolved;
     stopping = false;
-    spawn();
+    try {
+        spawn();
+    } catch (error) {
+        databasePath = null;
+        throw error;
+    }
     const intervalMs = Math.max(1000, Number(options.intervalMs) || DEFAULT_INTERVAL_MS);
     const minWalBytes = Math.max(0, Number(options.minWalBytes) || DEFAULT_MIN_WAL_BYTES);
     timer = setInterval(() => {
@@ -193,51 +212,79 @@ function request(options = {}) {
     });
     activeRequest = { id, promise };
     pending.set(id, { resolve: resolveRequest, reject: rejectRequest, mode });
-    worker.postMessage({
-        type: 'checkpoint',
-        id,
-        force: options.force === true,
-        mode,
-        minWalBytes: Math.max(0, Number(options.minWalBytes || 0)),
-        busyTimeoutMs: Math.max(0, Math.min(250, Number(options.busyTimeoutMs) || 0))
-    });
+    try {
+        worker.postMessage({
+            type: 'checkpoint',
+            id,
+            force: options.force === true,
+            mode,
+            minWalBytes: Math.max(0, Number(options.minWalBytes || 0)),
+            busyTimeoutMs: Math.max(0, Math.min(250, Number(options.busyTimeoutMs) || 0))
+        });
+    } catch (error) {
+        pending.delete(id);
+        if (activeRequest?.id === id) activeRequest = null;
+        return Promise.reject(error);
+    }
     return promise;
 }
 
-async function stop(options = {}) {
+function stop(options = {}) {
+    if (stopPromise) return stopPromise;
     if (timer) clearInterval(timer);
     timer = null;
     if (restartTimer) clearTimeout(restartTimer);
     restartTimer = null;
     stopping = true;
+    const stopGeneration = generation;
     const instance = worker;
     if (!instance) {
-        databasePath = null;
-        return { stopped: true, final: null };
+        clearStoppedState(stopGeneration);
+        return Promise.resolve({ stopped: true, final: null });
     }
-    if (activeRequest) {
-        try { await activeRequest.promise; } catch (_) { /* final checkpoint still gets a chance */ }
-    }
-    if (worker !== instance) return { stopped: true, final: null };
-    const id = ++sequence;
-    const final = new Promise((resolve) => pending.set(id, { resolve, reject: resolve }));
-    instance.postMessage({ type: 'shutdown', id, final: options.final !== false });
-    // The timeout is cleared once the final checkpoint answers: a pending timer kept
-    // the process (and every test) alive 3 s after shutdown.
-    let timeout = null;
-    const result = await Promise.race([
-        final,
-        new Promise((resolve) => { timeout = setTimeout(() => resolve({ ok: false, error: 'checkpoint_shutdown_timeout' }), 3000); })
-    ]).finally(() => clearTimeout(timeout));
-    if (worker === instance) {
-        await instance.terminate().catch(() => {});
-        worker = null;
-    }
-    ready = false;
-    databasePath = null;
-    pending.delete(id);
-    activeRequest = null;
-    return { stopped: true, final: result };
+    let run;
+    run = (async () => {
+        if (activeRequest) {
+            try { await activeRequest.promise; } catch { /* final checkpoint still gets a chance */ }
+        }
+        if (generation !== stopGeneration) return { stopped: true, final: null };
+        if (worker !== instance) {
+            clearStoppedState(stopGeneration);
+            return { stopped: true, final: null };
+        }
+        const id = ++sequence;
+        const final = new Promise((resolve) => pending.set(id, {
+            resolve,
+            reject: (error) => resolve({ ok: false, error: error?.message || String(error) })
+        }));
+        let result;
+        // The timeout is cleared once the final checkpoint answers: a pending timer kept
+        // the process (and every test) alive 3 s after shutdown.
+        let timeout = null;
+        try {
+            instance.postMessage({ type: 'shutdown', id, final: options.final !== false });
+            result = await Promise.race([
+                final,
+                new Promise((resolve) => {
+                    timeout = setTimeout(() => resolve({ ok: false, error: 'checkpoint_shutdown_timeout' }), 3000);
+                })
+            ]).finally(() => clearTimeout(timeout));
+        } catch (error) {
+            clearTimeout(timeout);
+            result = { ok: false, error: error?.message || String(error) };
+        }
+        pending.delete(id);
+        if (generation === stopGeneration && worker === instance) {
+            await instance.terminate().catch(() => {});
+            if (generation === stopGeneration && worker === instance) worker = null;
+        }
+        clearStoppedState(stopGeneration);
+        return { stopped: true, final: result };
+    })().finally(() => {
+        if (stopPromise === run) stopPromise = null;
+    });
+    stopPromise = run;
+    return run;
 }
 
 function snapshot() {
