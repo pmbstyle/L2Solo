@@ -254,7 +254,18 @@ async function completeWolfQuest(state) {
 }
 
 async function takeItem(session, selfId, amount = 1) {
-  const item = session.actor.backpack.fetchItemFromSelfId(selfId);
+  const actor = session.actor;
+  const backpack = actor.backpack;
+  const items = Array.isArray(backpack.fetchItems?.())
+    ? backpack.fetchItems()
+    : Array.isArray(backpack.items)
+      ? backpack.items
+      : [];
+  const item =
+    items.find(
+      (entry) =>
+        entry?.fetchSelfId?.() === selfId && !entry.fetchEquipped?.(),
+    ) || backpack.fetchItemFromSelfId(selfId);
   if (!item) return false;
   // L2J's QuestState.takeItems(id, -1) consumes the entire stack. Several
   // source-backed quest hand-ins use that sentinel; subtracting -1 would
@@ -263,21 +274,34 @@ async function takeItem(session, selfId, amount = 1) {
   if (!Number.isFinite(requested) || requested <= 0 || item.fetchAmount() < requested)
     return false;
   const remaining = item.fetchAmount() - requested;
+  let equipmentChanged = false;
   if (remaining > 0) {
     await Database.updateItemAmount(
-      session.actor.fetchId(),
+      actor.fetchId(),
       item.fetchId(),
       remaining,
     );
     item.setAmount(remaining);
   } else {
-    await Database.deleteItem(session.actor.fetchId(), item.fetchId());
-    session.actor.backpack.items = session.actor.backpack.items.filter(
+    await Database.deleteItem(actor.fetchId(), item.fetchId());
+    if (item.fetchEquipped?.()) {
+      item.setEquipped?.(false);
+      backpack.unequipPaperdoll?.(item.fetchSlot?.());
+      equipmentChanged = true;
+    }
+    backpack.items = backpack.items.filter(
       (entry) => entry !== item,
     );
   }
+  if (session.actor !== actor) return true;
+  if (equipmentChanged && actor.fetchMaxHp) {
+    invoke(path.actor).calculateStats(session, actor);
+    invoke("GameServer/Skills/ToggleSkills").syncEquipment(session, actor);
+    session.dataSendToMe(ServerResponse.userInfo(actor));
+    session.dataSendToOthers?.(ServerResponse.charInfo(actor), actor);
+  }
   session.dataSendToMe(
-    ServerResponse.itemsList(session.actor.backpack.fetchItems()),
+    ServerResponse.itemsList(backpack.fetchItems()),
   );
   return true;
 }
