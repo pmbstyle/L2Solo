@@ -316,6 +316,68 @@ assert.deepStrictEqual(capturedPrivateStoreSell, { packaged: false, rows: [{ obj
     }
 }
 
+// 0x30 Appeared must send UserInfo only to the arriving player and CharInfo
+// to nearby observers; broadcasting UserInfo to others corrupts C4 client state.
+{
+    const Session = invoke('GameServer/Session');
+    assert.strictEqual(GameOpcodes.table[0x30], GameRequest.appeared, 'C4 Appeared opcode should be wired');
+    const travelerPackets = [], observerPackets = [], emptyPackets = [];
+    const socketFor = (packets) => ({ write(packet) {
+        assert.strictEqual(packet.readUInt16LE(0), packet.length, 'Appeared packets keep their transport framing');
+        packets.push(packet.subarray(2));
+    } });
+    const traveler = new Session(socketFor(travelerPackets));
+    const observer = new Session(socketFor(observerPackets));
+    const emptySession = new Session(socketFor(emptyPackets));
+    traveler.accountId = 'headless-account-a';
+    observer.accountId = 'headless-account-b';
+    const travelerActor = fakeActor();
+    const observerActor = fakeActor();
+    travelerActor.fetchId = () => 2000101;
+    travelerActor.fetchName = () => 'headless-char-a';
+    travelerActor.session = traveler;
+    observerActor.fetchId = () => 2000102;
+    observerActor.fetchName = () => 'headless-char-b';
+    observerActor.session = observer;
+    traveler.actor = travelerActor;
+    observer.actor = observerActor;
+
+    const visibilityCalls = [];
+    const originalVisiblePlayers = World.fetchVisibleRealPlayers;
+    World.fetchVisibleRealPlayers = (sourceSession, creature) => {
+        visibilityCalls.push([sourceSession, creature]);
+        return [observer];
+    };
+    try {
+        traveler.dataReceive(Buffer.from([3, 0, 0x30]));
+        assert.deepStrictEqual(travelerPackets.map(packet => packet[0]), [0x04],
+            'Appeared must send UserInfo only to the arriving player, never its own CharInfo');
+        assert.strictEqual(travelerPackets[0].readInt32LE(17), travelerActor.fetchId());
+        assert.deepStrictEqual(observerPackets.map(packet => packet[0]), [0x03],
+            'Appeared must broadcast CharInfo to nearby observers, never UserInfo');
+        assert.strictEqual(observerPackets[0].readInt32LE(17), travelerActor.fetchId());
+        assert.strictEqual(observer.knownCharacterActors?.get(travelerActor.fetchId())?.deref(), travelerActor,
+            'observer visibility tracking should record the arriving character from CharInfo');
+        assert.deepStrictEqual(visibilityCalls, [[traveler, travelerActor]],
+            'Appeared should resolve nearby observers around the arriving actor');
+
+        travelerPackets.length = observerPackets.length = visibilityCalls.length = 0;
+        GameRequest.appeared(traveler, null);
+        assert.deepStrictEqual(travelerPackets.map(packet => packet[0]), [0x04],
+            'Appeared should tolerate a null buffer because 0x30 has no payload');
+        assert.deepStrictEqual(observerPackets.map(packet => packet[0]), [0x03]);
+
+        observerPackets.length = visibilityCalls.length = 0;
+        GameOpcodes.table[0x30](emptySession, Buffer.from([0x30]));
+        GameRequest.appeared(null, null);
+        assert.strictEqual(emptyPackets.length, 0, 'Appeared without an attached actor must send nothing');
+        assert.strictEqual(observerPackets.length, 0, 'Appeared without an attached actor must not notify observers');
+        assert.strictEqual(visibilityCalls.length, 0);
+    } finally {
+        World.fetchVisibleRealPlayers = originalVisiblePlayers;
+    }
+}
+
 const privateSaleRows = [
     { objectId: 71001, selfId: 1988, count: 1, price: 72863, referencePrice: 9715, enchant: 0 },
     { objectId: 71002, selfId: 4057, count: 1, price: 63635, referencePrice: 8485, enchant: 0 },
