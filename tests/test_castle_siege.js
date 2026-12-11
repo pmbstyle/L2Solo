@@ -2977,6 +2977,109 @@ async function verifyPvpBoundary(leader, rival, pending) {
     }
 }
 
+async function verifyGiranApproach(siege, bot, rival, route) {
+    const Assault = require('../src/GameServer/Siege/BotAssault');
+    const { selectRival } = require('../src/GameServer/Siege/BotSiegeTargets');
+    const xyz = p => [p.locX, p.locY, p.locZ];
+    const bridge = { locX: 111806, locY: 144773, locZ: -2824 };
+    const wall = { locX: 112581, locY: 145139, locZ: -2448 };
+    const start = position(bot.actor);
+    const enemyStart = position(rival.actor);
+    const skills = bot.actor.skillset.skills;
+    const moves = mock.method(bot.actor, 'moveTo', NOOP);
+    // Isolate the clan defender from the NPC garrison of this unowned castle.
+    const guards = mock.method(World, 'fetchNpcsInRadius', () => []);
+    const arrow = mock.method(bot.actor.attack, 'meleeHit', NOOP);
+    let reach = 900;
+    const bow = mock.method(bot.actor.backpack, 'fetchEquippedWeapon', () => reach
+        ? { fetchKind: () => 'Weapon.Bow', fetchAttackRange: () => reach } : null);
+    bot.botSiegeCastleId = siege.definition.id;
+    bot.botSiegeParty = [bot.actor.fetchId()];
+    try {
+        rival.actor.setLocXYZH(wall);
+        bot.actor.setLocXYZH(bridge);
+        assert(Geo.hasLineOfSight(...xyz(bridge), ...xyz(wall)));
+        assert(!Geo.canWalkStraight(...xyz(bridge), ...xyz(wall)));
+        bot.actor.setClassId(9);
+        const Automation = invoke('GameServer/Automation');
+        const combat = invoke('GameServer/Bot/BotAI');
+        assert(Assault.tick(bot, bot.actor, combat, now));
+        await new Promise(setImmediate);
+        assert.equal(moves.mock.callCount(), 0, 'a native bow attack must not request a path onto the wall');
+        assert.equal(arrow.mock.calls[0]?.arguments[1], rival.actor, 'the shot reaches the attack handler');
+        assert(!Automation.needsGeodataApproach(bot, bot.actor, rival.actor, reach));
+        assert(Automation.needsGeodataApproach(bot, bot.actor, rival.actor), 'other actions still require a walkable route');
+        assert.equal(bot.actor.automation.scheduleAction(bot, bot.actor, rival.actor, 700,
+            () => assert.fail('out-of-range arrow'), { action: 'attack', collisionAware: true }), false);
+        assert.equal(moves.mock.callCount(), 0, 'a repeat shot beyond bow range cannot start a chase');
+        bot.actor.setClassId(12);
+        reach = 0;
+        bot.actor.skillset.populateSnapshot([{ selfId: 1230, level: 1 }]);
+        assert(Assault.tick(bot, bot.actor, combat, now));
+        await new Promise(setImmediate);
+        assert.equal(bot.actor.attack.activeCast?.target, rival.actor, 'a mage casts from the bridge onto the wall');
+        bot.actor.attack.abortCast(bot, bot.actor);
+        bot.actor.skillset.skills = skills;
+        bot.actor.setClassId(9);
+        reach = 900;
+        let shot;
+        const ai = { executePvPCombat(_session, _actor, target, _generics, options) {
+            shot = { target, options };
+            return false;
+        } };
+        assert(Assault.tick(bot, bot.actor, ai, now));
+        assert.equal(shot?.target, rival.actor);
+        assert(shot.options.inRangeOnly && shot.options.holdPosition, 'shoot uphill without chasing a defender onto the wall');
+        assert.deepEqual(moves.mock.calls.at(-1)?.arguments[0].to, route.bridgeEntry,
+            'if combat rejects the shot, keep advancing');
+        bot.siegeMoveAgainAt = 0;
+        reach = 700;
+        assert.equal(selectRival(siege, bot, bot.actor, now), undefined, 'a short bow cannot reach the wall yet');
+        reach = 0;
+        bot.actor.setClassId(57);
+        assert.equal(selectRival(siege, bot, bot.actor, now), undefined, 'a melee fighter ignores the visible wall post');
+        const step = () => {
+            const before = moves.mock.callCount();
+            assert(Assault.tick(bot, bot.actor, ai, now));
+            assert.equal(moves.mock.callCount(), before + 1);
+            const { from, to, pathMaxNodes } = moves.mock.calls.at(-1).arguments[0];
+            assert.equal(pathMaxNodes, 18000);
+            const path = Geo.findPath(...xyz(from), ...xyz(to), pathMaxNodes);
+            assert(path?.length && distance(path.at(-1), to) <= 18, 'each Giran approach leg reaches its waypoint');
+            bot.actor.setLocXYZH(to);
+            return to;
+        };
+        assert.deepEqual(step(), route.bridgeEntry, 'losing the wall shot releases the fighter to the bridge');
+        assert(!bot.siegePvpFocus);
+        for (const camp of [{ locX: 111538, locY: 148090, locZ: -3208 }, { locX: 111760, locY: 140659, locZ: -3344 }]) {
+            bot.actor.setLocXYZH(camp);
+            step();
+            assert.deepEqual(step(), route.bridgeEntry);
+        }
+        const profile = require('../src/GameServer/Siege/BotSiegeProfiles').profileFor(siege.definition.id);
+        bot.actor.setLocXYZH(profile.hall);
+        rival.actor.setLocXYZH(profile.seal);
+        assert(!Geo.canWalkStraight(...xyz(profile.hall), ...xyz(profile.seal)));
+        assert(Geo.findPath(...xyz(profile.hall), ...xyz(profile.seal), 18000)?.length);
+        assert.equal(selectRival(siege, bot, bot.actor, now), rival.actor,
+            'a melee fighter can follow the stairs to a visible opponent in the seal hall');
+    } finally {
+        bot.actor.skillset.skills = skills;
+        arrow.mock.restore();
+        guards.mock.restore();
+        moves.mock.restore();
+        bow.mock.restore();
+        bot.actor.setClassId(57);
+        bot.actor.setLocXYZH(start);
+        rival.actor.setLocXYZH(enemyStart);
+        delete bot.botSiegeCastleId;
+        delete bot.botSiegeParty;
+        delete bot.siegeDestination;
+        delete bot.siegeMoveAgainAt;
+        delete bot.siegePvpFocus;
+    }
+}
+
 async function verifyRivalClan(store, clans, castle, mode) {
     const Director = require('../src/GameServer/Siege/BotSiege');
     const { profileFor } = require('../src/GameServer/Siege/BotSiegeProfiles');
@@ -3042,6 +3145,7 @@ async function verifyRivalClan(store, clans, castle, mode) {
         siege.revise(next => { next.battle.flags[clan.id] = headquarters; });
         siege.spawnFlag(clan.id, headquarters);
         assert.equal(Siege.canHarm(rival.actor, object('flag', clan.id)), registered);
+        if (castle.name === 'Giran' && mode === 'player') await verifyGiranApproach(siege, bot, rival, route);
         if (autonomous) {
             const rivalFlag = { position: siege.state.botAttacks[challenger.id].camp, hp: 1000 };
             siege.revise(next => { next.battle.flags[challenger.id] = rivalFlag; });
@@ -3337,6 +3441,7 @@ async function verifyRivalClan(store, clans, castle, mode) {
 }
 
 async function verifyRivals(store, clans) {
+    await verifyRivalClan(store, clans, CASTLES.find(castle => castle.name === 'Giran'), 'player');
     for (const castle of CASTLES.filter(castle => castle.name === 'Gludio' || castle.name === 'Dion')) {
         for (const mode of ['player', 'bot', 'guest']) await verifyRivalClan(store, clans, castle, mode);
     }

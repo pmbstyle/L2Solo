@@ -184,6 +184,12 @@ try {
     const bridgeTarget = { ...npc(1102), fetchLocX: () => 770 };
     const wallActions = generics();
     const wallPolicy = { holdPosition: true, inRangeOnly: true };
+    const noShot = generics();
+    BotAI.executePvPCombat({}, mage, bridgeTarget, noShot, wallPolicy);
+    BotAI.executePvPCombat({}, mage, npc(1103, { hp: 1 }), noShot, wallPolicy);
+    BotAI.executePvPCombat({}, archer, bridgeTarget, noShot, wallPolicy);
+    assert.deepEqual(noShot.attacks, [], 'a staff finisher or out-of-range bow must not start a chase from a post');
+    archer.backpack.fetchEquippedWeapon = () => ({ fetchKind: () => 'Weapon.Bow', fetchAttackRange: () => 800 });
     BotAI.executePvPCombat({}, archer, bridgeTarget, wallActions, wallPolicy);
     assert.equal(wallActions.skills.length, 0, 'the wall bow cannot use a 700-range skill on a target at 770');
     assert.deepEqual(wallActions.attacks, [{ id: 1102, ctrl: true }], 'the fallback uses the equipped bow range');
@@ -191,6 +197,7 @@ try {
     BotAI.executePvPCombat({}, archer, bridgeTarget, wallActions, wallPolicy);
     assert.equal(wallActions.skills[0]?.selfId, 101, 'a longer shot is available from the same post');
     archer.skillset.skills.pop();
+    delete archer.backpack.fetchEquippedWeapon;
 
     let closeTargetX = 120;
     const closeTarget = {

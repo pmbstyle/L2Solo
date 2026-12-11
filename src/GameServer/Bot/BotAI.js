@@ -9,6 +9,7 @@ const BotStatus      = invoke('GameServer/Bot/AI/BotStatus');
 const BotRoles       = invoke('GameServer/Bot/AI/BotRoles');
 const BotCombatUtility = invoke('GameServer/Bot/AI/BotCombatUtility');
 const SkillIntent = invoke('GameServer/Bot/AI/BotSkillIntent');
+const AttackRange = invoke('GameServer/Actor/AttackRange');
 const PartyArcherCombatPolicy = invoke('GameServer/Bot/AI/PartyArcherCombatPolicy');
 const PopulationService = invoke('GameServer/Bot/Population/PopulationService');
 const BotEquipmentUpgrade = invoke('GameServer/Bot/AI/BotEquipmentUpgrade');
@@ -836,7 +837,7 @@ const BotAI = {
         const BOW_ATTACK_RANGE = 700;
         const hasBow = bot?.backpack?.fetchTotalWeaponKind?.() === 'Weapon.Bow';
         const casterWeaponCombat = BotRoles.usesCasterWeaponCombat(bot);
-        const mageMeleeFinish = casterWeaponCombat && canAttack
+        const mageMeleeFinish = casterWeaponCombat && canAttack && !options.inRangeOnly
             ? BotCombatUtility.mageMeleeFinishOpportunity(bot, npc)
             : null;
         if (mageMeleeFinish) {
@@ -970,6 +971,14 @@ const BotAI = {
                 targetId: Number(npc?.fetchId?.() || 0) || null,
                 at: Date.now()
             };
+            return false;
+        }
+
+        // A basic attack outside weapon range would start a chase, even if
+        // the skill planner was restricted to shots from the current post.
+        if (options.inRangeOnly && (!hasBow || !AttackRange.isWithinRange(bot, npc, AttackRange.fetchNormalAttackRange(bot)))) {
+            session.lastCombatDecision = { action: 'blocked', reason: 'no_shot_from_post', role,
+                targetId: npc.fetchId(), at: Date.now() };
             return false;
         }
 
