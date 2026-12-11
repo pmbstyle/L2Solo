@@ -54,7 +54,7 @@ async function apply(state, { takes: wanted = [], gives = [], variables = state.
         invoke(path.actor).calculateStats(state.session, actor);
         invoke('GameServer/Skills/ToggleSkills').syncEquipment(state.session, actor);
         state.session.dataSendToMe(Response.userInfo(actor));
-        state.session.dataSendToOthers?.(Response.charInfo(actor));
+        state.session.dataSendToOthers?.(Response.charInfo(actor), actor);
     }
     if (rows.experience) {
         const award = rows.experience;
