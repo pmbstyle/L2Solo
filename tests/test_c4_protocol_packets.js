@@ -626,6 +626,143 @@ const aspisWarehouseList = ServerResponse.wareHouseDepositList([unequippedAspis]
 assert.strictEqual(aspisWarehouseList.readUInt32LE(27), 2 ** 8,
     'C4 warehouse lists should advertise an unequipped shield body part from its item template');
 
+const weaponEnchantEffect = invoke('GameServer/Network/Response/WeaponEnchantEffect');
+const PrivateStore = invoke('GameServer/PrivateStore');
+
+for (const [rawEnchant, expectedH, expectedGlow] of [
+    [32768, 32767, 127],
+    [99999, 32767, 127],
+    [-5, 0, 0],
+    [-32768, 0, 0],
+    [Number.NaN, 0, 0],
+    [Infinity, 0, 0],
+    [4.9, 4, 4]
+]) {
+    const testItem = {
+        ...unequippedAspis,
+        fetchPrice: () => 100,
+        fetchEnchantLevel: () => rawEnchant
+    };
+    assert.strictEqual(ServerResponse.itemsList([testItem]).readInt16LE(29), expectedH,
+        `C4 ItemsList should serialize enchant ${rawEnchant} as ${expectedH}`);
+    assert.strictEqual(ServerResponse.wareHouseDepositList([testItem], 0).readInt16LE(31), expectedH,
+        `C4 WareHouseDepositList should serialize enchant ${rawEnchant} as ${expectedH}`);
+    assert.strictEqual(ServerResponse.wareHouseWithdrawalList([testItem], 0).readInt16LE(31), expectedH,
+        `C4 WareHouseWithdrawalList should serialize enchant ${rawEnchant} as ${expectedH}`);
+    assert.strictEqual(ServerResponse.petItemList([testItem]).readInt16LE(27), expectedH,
+        `C4 PetItemList should serialize enchant ${rawEnchant} as ${expectedH}`);
+    assert.strictEqual(ServerResponse.purchaseList([testItem], 0).readInt16LE(33), expectedH,
+        `C4 PurchaseList should serialize enchant ${rawEnchant} as ${expectedH}`);
+    assert.strictEqual(ServerResponse.tradeStart(actor, [testItem]).readInt16LE(29), expectedH,
+        `C4 TradeStart should serialize enchant ${rawEnchant} as ${expectedH}`);
+    assert.strictEqual(ServerResponse.tradeOwnAdd({ item: testItem, count: 1 }).readInt16LE(25), expectedH,
+        `C4 TradeOwnAdd should serialize enchant ${rawEnchant} as ${expectedH}`);
+    assert.strictEqual(ServerResponse.tradeOtherAdd({ item: testItem, count: 1 }).readInt16LE(25), expectedH,
+        `C4 TradeOtherAdd should serialize enchant ${rawEnchant} as ${expectedH}`);
+
+    const buyStoreRowItem = { ...wantedItem, fetchEnchantLevel: () => rawEnchant };
+    assert.strictEqual(ServerResponse.privateStoreListBuy(actor, [{ item: buyStoreRowItem, amount: 1, price: 62 }], 5000).readInt16LE(21), expectedH,
+        `C4 PrivateStoreListBuy should serialize enchant ${rawEnchant} as ${expectedH}`);
+
+    const storeOwner = {
+        fetchId: () => 900100,
+        fetchPrivateStore: () => ({
+            packageSale: false,
+            items: [{ objectId: testItem.fetchId(), selfId: testItem.fetchSelfId(), count: 1, price: 150, enchant: rawEnchant }]
+        }),
+        backpack: {
+            fetchTotalAdena: () => 5000,
+            fetchItems: () => [testItem],
+            fetchItemRaw: (id) => (Number(id) === testItem.fetchId() ? testItem : null)
+        }
+    };
+    const storeCustomer = { backpack: { fetchTotalAdena: () => 5000 } };
+    assert.strictEqual(ServerResponse.privateStoreListSell(storeOwner, storeCustomer).readInt16LE(35), expectedH,
+        `C4 PrivateStoreListSell should serialize enchant ${rawEnchant} as ${expectedH}`);
+    const manageSell = ServerResponse.privateStoreManageListSell(storeOwner, storeOwner.fetchPrivateStore());
+    assert.strictEqual(manageSell.readInt16LE(33), expectedH,
+        `C4 PrivateStoreManageListSell available list should serialize enchant ${rawEnchant} as ${expectedH}`);
+    assert.strictEqual(manageSell.readInt16LE(67), expectedH,
+        `C4 PrivateStoreManageListSell current list should serialize enchant ${rawEnchant} as ${expectedH}`);
+
+    const buyManageOwner = {
+        fetchId: () => 900101,
+        backpack: { fetchTotalAdena: () => 5000, fetchItems: () => [] }
+    };
+    const manageBuy = ServerResponse.privateStoreManageListBuy(buyManageOwner, {
+        items: [{ selfId: testItem.fetchSelfId(), enchant: rawEnchant, count: 1, price: 150 }]
+    });
+    assert.strictEqual(manageBuy.readInt16LE(21), expectedH,
+        `C4 PrivateStoreManageListBuy should serialize enchant ${rawEnchant} as ${expectedH}`);
+
+    assert.strictEqual(weaponEnchantEffect.enchantLevel(testItem), expectedGlow,
+        `C4 WeaponEnchantEffect should clamp enchant ${rawEnchant} to ${expectedGlow}`);
+}
+
+const buyValidationPackets = [];
+const buyValidationBaseActor = fakeActor();
+const buyValidationSession = {
+    actor: {
+        ...buyValidationBaseActor,
+        fetchId: () => 900102,
+        fetchName: () => 'headless-char-store',
+        fetchPrivateStoreType: () => 4,
+        setPrivateStoreType(next) { this.storeType = next; },
+        fetchPrivateStore() { return this.store; },
+        setPrivateStore(next) { this.store = next; },
+        fetchSkills: () => [],
+        state: { fetchSeated: () => true },
+        backpack: {
+            ...buyValidationBaseActor.backpack,
+            fetchTotalAdena: () => 10000,
+            fetchItems: () => []
+        }
+    },
+    dataSendToMe(packet) { buyValidationPackets.push(packet); },
+    dataSendToOthers() {},
+    dataSendToMeAndOthers() {}
+};
+for (const badEnchant of [-1, -32768, 32768, 4.5, Number.NaN, Infinity, '', '5', true, false]) {
+    assert.strictEqual(
+        PrivateStore.publishBuy(buyValidationSession, [{ selfId: 1864, enchant: badEnchant, count: 1, price: 10 }]),
+        false,
+        `PrivateStore.publishBuy should reject out-of-range/non-integer enchant ${JSON.stringify(badEnchant)}`
+    );
+}
+for (const [validInput, expectedStored] of [[undefined, 0], [-0, 0], [32767, 32767]]) {
+    buyValidationSession.actor.store = undefined;
+    const row = validInput === undefined
+        ? { selfId: 1864, count: 1, price: 10 }
+        : { selfId: 1864, enchant: validInput, count: 1, price: 10 };
+    assert.strictEqual(
+        PrivateStore.publishBuy(buyValidationSession, [row]),
+        true,
+        `PrivateStore.publishBuy should accept valid enchant ${String(validInput)}`
+    );
+    assert.strictEqual(
+        Object.is(buyValidationSession.actor.store.items[0].enchant, expectedStored),
+        true,
+        `PrivateStore.publishBuy should normalize enchant ${String(validInput)} to ${expectedStored}`
+    );
+}
+buyValidationSession.actor.store = undefined;
+for (const rawNegativeH of [-1, -32768]) {
+    buyValidationPackets.length = 0;
+    const buyRequest = Buffer.alloc(21);
+    buyRequest[0] = 0x9a;
+    buyRequest.writeInt32LE(1, 1);
+    buyRequest.writeInt32LE(1864, 5);
+    buyRequest.writeInt16LE(rawNegativeH, 9);
+    buyRequest.writeInt16LE(0, 11);
+    buyRequest.writeInt32LE(1, 13);
+    buyRequest.writeInt32LE(10, 17);
+    GameRequest.privateStoreListBuy(buyValidationSession, buyRequest);
+    assert.strictEqual(buyValidationSession.actor.store, undefined,
+        `C4 RequestPrivateStoreListBuy with signed Int16LE enchant ${rawNegativeH} must not publish a store`);
+    assert.strictEqual(buyValidationPackets.some((packet) => packet[0] === 0x25), true,
+        `C4 RequestPrivateStoreListBuy with negative enchant ${rawNegativeH} should send ActionFailed`);
+}
+
 const sellListWithOversizedWallet = ServerResponse.sellList(
     [{ item: oversizedInventoryItem, amount: 1, price: 20 }],
     111614128261

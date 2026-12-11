@@ -84,6 +84,16 @@ function restockOf(state) {
     ]);
     assert.deepStrictEqual(cOperations.map((row) => [row.targetId, row.scrollSelfId, row.enchantLevel]),
         [[1, 951, 1], [1, 951, 2], [1, 951, 3]], 'a worn C weapon takes the dropped C scrolls to the safe +3');
+    const cappedOps = ColdSafeEnchantService.plan([
+        { id: 1, selfId: Number(cWeapon.selfId), amount: 1, enchant: 32766, equipped: 1, slot: Number(cWeapon.etc.slot) },
+        { id: 2, selfId: 951, amount: 5, enchant: 0, equipped: 0, slot: 0 }
+    ], { config: { safeMax: 50000, maxWeapon: 0 } });
+    assert.deepStrictEqual(cappedOps.map((row) => [row.expectedEnchant, row.enchantLevel]), [[32766, 32767]],
+        'cold safe enchant plan must never exceed C4 Int16LE ceiling (32767)');
+    const limitedNeeds = ColdSafeEnchantService.targetNeeds(cBot(0, 0), { config: { safeMax: 50000, maxWeapon: 0 } });
+    assert.strictEqual(limitedNeeds['C:weapon'], 32767, 'cold safe enchant needs must cap at 32767 even when safeMax exceeds Int16LE');
+    const configuredMaxNeeds = ColdSafeEnchantService.targetNeeds(cBot(0, 0), { config: { safeMax: 3, maxWeapon: 2 } });
+    assert.strictEqual(configuredMaxNeeds['C:weapon'], 2, 'cold safe enchant needs must respect configured maxWeapon');
     const price = (id) => (id === Number(cWeapon.selfId) ? weaponPrice : 0);
     assert.deepStrictEqual(ColdSafeEnchantService.scrollPurchase(cBot(floor + 500000), price),
         { selfId: 951, amount: 2, money: 499999, weaponSelfId: Number(cWeapon.selfId) },
@@ -182,6 +192,25 @@ function restockOf(state) {
     assert.strictEqual(enchantOf(spareArmor), 0, 'unequipped gear must not consume scrolls');
     assert.strictEqual(Number(physical.find((row) => Number(row.selfId) === 955)?.amount || 0), 2);
     assert.strictEqual(Number(physical.find((row) => Number(row.selfId) === 956)?.amount || 0), 3);
+
+    const scrollRow = physical.find((row) => Number(row.selfId) === 955);
+    const targetRow = physical.find((row) => Number(row.selfId) === Number(weapon.selfId));
+    await assert.rejects(Database.enchantColdInventoryItems(character.id, [{
+        scrollId: scrollRow.id,
+        scrollSelfId: 955,
+        targetId: targetRow.id,
+        targetSelfId: Number(weapon.selfId),
+        expectedEnchant: 32767,
+        enchantLevel: 32768
+    }]), /invalid cold safe enchant operation/);
+    await assert.rejects(Database.enchantColdInventoryItems(character.id, [{
+        scrollId: scrollRow.id,
+        scrollSelfId: 955,
+        targetId: targetRow.id,
+        targetSelfId: Number(weapon.selfId),
+        expectedEnchant: -1,
+        enchantLevel: 0
+    }]), /invalid cold safe enchant operation/);
 
     const second = await ColdSafeEnchantService.enchantSafe(result.state);
     assert.strictEqual(second.enchanted, false, 'already safe equipment must not consume more scrolls');

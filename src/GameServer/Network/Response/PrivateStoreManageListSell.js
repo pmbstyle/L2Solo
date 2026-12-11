@@ -1,4 +1,5 @@
 const SendPacket = invoke('Packet/Send');
+const WireH = invoke('Packet/WireH');
 
 function bodyPart(item) {
     return item.isWearable() ? 2 ** item.fetchSlot() : 0;
@@ -15,7 +16,7 @@ module.exports = function privateStoreManageListSell(actor, store) {
     packet.writeD(available.length);
     available.forEach((item) => {
         packet.writeD(item.fetchClass2()).writeD(item.fetchId()).writeD(item.fetchSelfId())
-            .writeD(item.fetchAmount()).writeH(item.fetchEnchantLevel?.() || 0).writeH(0).writeH(0)
+            .writeD(item.fetchAmount()).writeH(WireH.bounded(item.fetchEnchantLevel?.() || 0)).writeH(0).writeH(0)
             .writeD(bodyPart(item)).writeD(listed.get(Number(item.fetchId()))?.price || item.fetchPrice());
     });
 
@@ -23,7 +24,7 @@ module.exports = function privateStoreManageListSell(actor, store) {
     packet.writeD(current.length);
     current.forEach(({ row, item }) => {
         packet.writeD(item.fetchClass2()).writeD(item.fetchId()).writeD(item.fetchSelfId())
-            .writeD(row.count).writeH(item.fetchEnchantLevel?.() || 0).writeH(0).writeH(0)
+            .writeD(row.count).writeH(WireH.bounded(item.fetchEnchantLevel?.() || 0)).writeH(0).writeH(0)
             .writeD(bodyPart(item)).writeD(row.price).writeD(item.fetchPrice());
     });
     return packet.fetchBuffer();

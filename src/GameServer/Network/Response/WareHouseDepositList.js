@@ -1,6 +1,7 @@
 const { canDeposit } = require('../../Warehouse/WarehouseItemRules');
 const SendPacket = invoke('Packet/Send');
 const ItemSlot = invoke('GameServer/Item/ItemSlot');
+const WireH = invoke('Packet/WireH');
 
 function bodyPart(item) {
     return ItemSlot.bodyPart(item);
@@ -20,7 +21,7 @@ module.exports = function wareHouseDepositList(items, adena, type = 1) {
             .writeH(item.fetchClass2())
             .writeH(0)
             .writeD(bodyPart(item))
-            .writeH(item.fetchEnchantLevel?.() || 0).writeH(0).writeH(0)
+            .writeH(WireH.bounded(item.fetchEnchantLevel?.() || 0)).writeH(0).writeH(0)
             .writeD(item.fetchId());
     });
     return packet.fetchBuffer();

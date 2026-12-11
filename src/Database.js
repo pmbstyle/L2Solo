@@ -9339,17 +9339,20 @@ const Database = {
             }
             if (proposal.kind === 'enchant') {
                 const Rules = invoke('GameServer/Items/C4EnchantRules');
+                const Limits = invoke('GameServer/EnchantLimits');
                 const item = one('SELECT * FROM items WHERE id = ? AND characterId = ?', [proposal.objectId, characterId]);
                 const scroll = Rules.resolveScroll(proposal.scrollId), config = Rules.configWith(globalThis.options?.default?.Enchant);
                 if (!item || item.selfId !== proposal.itemId || Number(item.enchant) !== proposal.from
                     || !Rules.validTarget(Policy.adapter(item), scroll)) throw Error('improvement_source_changed');
-                const category = Rules.categoryOf(Policy.adapter(item)), max = Rules.maxFor(category, config);
-                if (max && item.enchant >= max || scroll.scrollType === 'blessed' && Rules.isSafe(Policy.adapter(item), item.enchant, config)) throw Error('invalid_bot_enchant');
-                const chance = Rules.isSafe(Policy.adapter(item), item.enchant, config) ? 1 : Rules.chanceFor(category, scroll.scrollType, config) / 100;
+                const category = Rules.categoryOf(Policy.adapter(item)), max = Limits.maxFor(category, config);
+                const currentEnchant = Number(item.enchant ?? 0);
+                if (!Number.isSafeInteger(currentEnchant) || currentEnchant < 0 || currentEnchant >= max
+                    || scroll.scrollType === 'blessed' && Rules.isSafe(Policy.adapter(item), currentEnchant, config)) throw Error('invalid_bot_enchant');
+                const chance = Rules.isSafe(Policy.adapter(item), currentEnchant, config) ? 1 : Rules.chanceFor(category, scroll.scrollType, config) / 100;
                 const success = rng() < chance;
                 consume(proposal.scrollId, 1);
                 result = success ? 'success' : scroll.scrollType === 'blessed' ? 'blessed-fail' : 'break';
-                if (result !== 'break') mutate('UPDATE items SET enchant = ? WHERE id = ? AND characterId = ?', [success ? item.enchant + 1 : 0, item.id, characterId]);
+                if (result !== 'break') mutate('UPDATE items SET enchant = ? WHERE id = ? AND characterId = ?', [success ? currentEnchant + 1 : 0, item.id, characterId]);
                 else {
                     mutate('DELETE FROM items WHERE id = ? AND characterId = ?', [item.id, characterId]);
                     const crystalId = Rules.CRYSTAL_IDS[Rules.gradeOf(Policy.adapter(item))];
@@ -9533,7 +9536,12 @@ const Database = {
         crystalAmount
     }) {
         return withCharacterFlush(characterId, () => inTransaction(() => {
-            const normalizedEnchantLevel = Math.max(0, Number(enchantLevel) || 0);
+            const maxEnchant = invoke('GameServer/EnchantLimits').MAX_ENCHANT_LEVEL;
+            const normalizedEnchantLevel = enchantLevel ?? 0;
+            if ((result === 'success' || result === 'blessed-fail')
+                && (!Number.isSafeInteger(normalizedEnchantLevel) || normalizedEnchantLevel < 0 || normalizedEnchantLevel > maxEnchant)) {
+                throw new Error('enchant level out of range');
+            }
             const scroll = one('SELECT id, selfId, amount FROM items WHERE id = ? AND characterId = ?', [scrollId, characterId]);
             if (!scroll || Number(scroll.selfId) !== Number(scrollSelfId) || Number(scroll.amount) < 1) {
                 throw new Error('enchant scroll changed');
@@ -9587,15 +9595,18 @@ const Database = {
         const batch = Array.isArray(operations) ? operations.slice(0, 64) : [];
         if (!batch.length) return Promise.resolve({ operations: [] });
         return withCharacterFlush(characterId, () => inTransaction(() => {
+            const maxEnchant = invoke('GameServer/EnchantLimits').MAX_ENCHANT_LEVEL;
             const completed = [];
             for (const operation of batch) {
                 const scrollId = Number(operation.scrollId || 0);
                 const scrollSelfId = Number(operation.scrollSelfId || 0);
                 const targetId = Number(operation.targetId || 0);
                 const targetSelfId = Number(operation.targetSelfId || 0);
-                const expectedEnchant = Math.max(0, Number(operation.expectedEnchant || 0));
-                const enchantLevel = Math.max(0, Number(operation.enchantLevel || 0));
+                const expectedEnchant = operation.expectedEnchant ?? 0;
+                const enchantLevel = operation.enchantLevel ?? 0;
                 if (!scrollId || !scrollSelfId || !targetId || !targetSelfId
+                    || !Number.isSafeInteger(expectedEnchant) || expectedEnchant < 0
+                    || !Number.isSafeInteger(enchantLevel) || enchantLevel < 0 || enchantLevel > maxEnchant
                     || enchantLevel !== expectedEnchant + 1) throw new Error('invalid cold safe enchant operation');
 
                 const scroll = one('SELECT id, selfId, amount FROM items WHERE id = ? AND characterId = ?', [scrollId, characterId]);

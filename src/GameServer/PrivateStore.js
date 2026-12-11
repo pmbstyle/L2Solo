@@ -1,4 +1,5 @@
 const ServerResponse = invoke('GameServer/Network/Response');
+const WireH = invoke('Packet/WireH');
 const posture = invoke('GameServer/Actor/Generics/Posture');
 const { ITEM: { seal: CLAN_AMBITION_SEAL } } = require('./Clan/ClanAmbitionRules');
 
@@ -101,9 +102,13 @@ function publishBuy(session, rows) {
     if (!checkRowCount(session, BUY, rows.length)) return false;
     const ids = new Set(); let total = 0;
     const items = rows.map((row) => {
-        if (!Number.isSafeInteger(row.selfId) || row.selfId < 1 || !Number.isSafeInteger(row.count) || row.count < 1 || !Number.isSafeInteger(row.price) || row.price < 1 || ids.has(row.selfId)) return null;
+        const enchant = row.enchant ?? 0;
+        if (!Number.isSafeInteger(row.selfId) || row.selfId < 1
+            || !Number.isSafeInteger(enchant) || !WireH.isRepresentable(enchant)
+            || !Number.isSafeInteger(row.count) || row.count < 1
+            || !Number.isSafeInteger(row.price) || row.price < 1 || ids.has(row.selfId)) return null;
         ids.add(row.selfId); total += row.count * row.price;
-        return { selfId: row.selfId, enchant: row.enchant || 0, count: row.count, price: row.price };
+        return { selfId: row.selfId, enchant: enchant || 0, count: row.count, price: row.price };
     });
     if (items.some((row) => !row) || !Number.isSafeInteger(total) || total > actor.backpack.fetchTotalAdena()) return false;
     const current = store(actor, BUY); current.items = items;

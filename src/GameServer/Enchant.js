@@ -4,6 +4,7 @@ const DataCache = invoke('GameServer/DataCache');
 const ServerResponse = invoke('GameServer/Network/Response');
 const ConsoleText = invoke('GameServer/ConsoleText');
 const EnchantRules = invoke('GameServer/Items/C4EnchantRules');
+const EnchantLimits = invoke('GameServer/EnchantLimits');
 const ToggleSkills = invoke('GameServer/Skills/ToggleSkills');
 
 function send(session, packet) {
@@ -120,9 +121,9 @@ async function enchant(session, objectId, options = {}) {
     }
 
     const category = EnchantRules.categoryOf(target);
-    const oldLevel = EnchantRules.enchantLevelOf(target);
-    const max = EnchantRules.maxFor(category, config);
-    if (max > 0 && oldLevel >= max) {
+    const oldLevel = EnchantLimits.levelOf(target);
+    const max = EnchantLimits.maxFor(category, config);
+    if (oldLevel >= max) {
         finish();
         sendFailure(session);
         return { ok: false, result: 'invalid' };

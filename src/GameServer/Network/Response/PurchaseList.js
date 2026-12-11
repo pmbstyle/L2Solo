@@ -1,5 +1,6 @@
 const SendPacket = invoke('Packet/Send');
 const WireD = invoke('Packet/WireD');
+const WireH = invoke('Packet/WireH');
 
 function bodyPart(item) {
     return item.isWearable() ? 2 ** item.fetchSlot() : 0;
@@ -22,7 +23,7 @@ function purchaseList(items, adena) {
             .writeH(item.fetchClass2())
             .writeH(0x00) // ?
             .writeD(bodyPart(item))
-            .writeH(item.fetchEnchantLevel?.() || 0)  // Enchant
+            .writeH(WireH.bounded(item.fetchEnchantLevel?.() || 0))  // Enchant
             .writeH(0x00)  // ?
             .writeH(0x00)  // ?
             .writeD(WireD.bounded(item.fetchPrice()));

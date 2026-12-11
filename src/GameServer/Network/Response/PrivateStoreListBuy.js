@@ -2,6 +2,7 @@ const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const SendPacket = invoke('Packet/Send');
 const DataCache = invoke('GameServer/DataCache');
 const WireD = invoke('Packet/WireD');
+const WireH = invoke('Packet/WireH');
 
 function referencePrice(item) {
     const template = ItemTemplateIndex.findRequired(DataCache.items || [], item.fetchSelfId());
@@ -45,7 +46,7 @@ function privateStoreListBuy(merchant, rows, adena) {
         packet
             .writeD(item.fetchId())
             .writeD(item.fetchSelfId())
-            .writeH(item.fetchEnchantLevel?.() || 0) // Enchant
+            .writeH(WireH.bounded(item.fetchEnchantLevel?.() || 0)) // Enchant
             .writeD(row.amount)
             // The client expects the immutable datapack reference price here.
             // Do not trust a mutable/runtime item price: a corrupt value can

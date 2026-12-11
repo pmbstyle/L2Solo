@@ -1,6 +1,7 @@
 'use strict';
 const Sources = require('../../Items/ItemAcquisitionCatalog');
 const Rules = invoke('GameServer/Items/C4EnchantRules');
+const EnchantLimits = invoke('GameServer/EnchantLimits');
 const ItemIndex = require('../../Item/ItemTemplateIndex');
 const Valuation = require('./EconomicValuation');
 const Tendency = require('../AI/TendencyRoll');
@@ -16,7 +17,7 @@ function adapter(item) {
     const source = template(item.selfId);
     const kind = source?.template?.kind || item.kind || '';
     return { fetchSelfId: () => item.selfId, fetchAmount: () => item.amount,
-        fetchEnchantLevel: () => positive(item.enchant), fetchSlot: () => Number(item.slot || source?.etc?.slot),
+        fetchEnchantLevel: () => EnchantLimits.levelOf(item), fetchSlot: () => Number(item.slot || source?.etc?.slot),
         fetchKind: () => kind, fetchRank: () => source?.etc?.rank || item.rank,
         fetchCristals: () => Number(source?.etc?.cristals || 0),
         isWeapon: () => kind.startsWith('Weapon.'), isArmor: () => kind.startsWith('Armor.') };
@@ -123,9 +124,9 @@ function opportunities(state, ctx) {
         const equipped = item.equipped;
         const buyer = !equipped && ctx.board?.first(item.selfId, 3, { excludeOwner: state.characterId });
         if (!equipped && !buyer && !ctx.board?.first(item.selfId, 1, { excludeOwner: state.characterId })) continue;
-        const from = positive(item.enchant), cap = Rules.maxFor(category, config);
+        const from = EnchantLimits.levelOf(item), cap = EnchantLimits.maxFor(category, config);
         const slot = slotOf(item), free = worn => worn === slot;
-        for (let to = from + 1; to <= Math.min(from + 3, cap || from + 3); to++) {
+        for (let to = from + 1; to <= Math.min(from + 3, cap); to++) {
             const salePrice = !equipped && enchantedPrice(item, to, ctx);
             const benefit = equipped ? value({ free, wear: wornRow(item, item.selfId, to, slot) }) : (ctx.hunt.perHour > 0
                 ? Math.max(0, salePrice - enchantedPrice(item, from, ctx)) / ctx.hunt.perHour : 0);
