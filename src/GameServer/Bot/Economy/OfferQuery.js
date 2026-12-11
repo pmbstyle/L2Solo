@@ -110,8 +110,13 @@ function unclaimedCount(line, claimed) {
 function fill(lines, amount, { npcPrice = 0, money = Infinity, maxPrice = Infinity, excludeOwner = 0,
     accept = null, acceptFill = null, claimed = null, countOf = lineCount, admitted = null } = {}) {
     const ownerExcluded = Number(excludeOwner) || 0;
-    let left = Math.max(0, Math.floor(Number(amount) || 0));
-    let budget = Math.max(0, Number(money));
+    const rawMoney = Number(money);
+    const rawNpcPrice = Number(npcPrice);
+    const npcUnitPrice = Number.isFinite(rawNpcPrice) && rawNpcPrice > 0 ? rawNpcPrice : 0;
+    const maxUnitPrice = Number(maxPrice);
+    const rawAmount = Number(amount);
+    let left = Number.isFinite(rawAmount) ? Math.max(0, Math.floor(rawAmount)) : 0;
+    let budget = Number.isNaN(rawMoney) ? 0 : Math.max(0, rawMoney);
     const taken = [];
     let cost = 0;
     if (lines && lines.length && left > 0) {
@@ -122,24 +127,25 @@ function fill(lines, amount, { npcPrice = 0, money = Infinity, maxPrice = Infini
                 if (!admitted[i]) continue;
             } else if (accept && !accept(line)) continue;
             const price = Number(line.price);
-            if (!(price > 0) || price > maxPrice || (npcPrice > 0 && price > npcPrice)) continue;
+            if (!Number.isFinite(price) || !(price > 0) || !(price <= maxUnitPrice) || (npcUnitPrice > 0 && price > npcUnitPrice)) continue;
             if (ownerExcluded && Number(line.ownerId ?? line.sourceId) === ownerExcluded) continue;
-            const rawAvail = countOf(line);
-            const avail = claimed ? Math.max(0, rawAvail - (claimed.get(`${line.recordId}:${line.lineId}`) || 0)) : rawAvail;
+            const rawAvail = Number(countOf(line));
+            const avail = Math.floor(claimed ? Math.max(0, rawAvail - (claimed.get(`${line.recordId}:${line.lineId}`) || 0)) : rawAvail);
             if (!(avail > 0)) continue;
             const count = Math.min(left, avail, Math.floor(budget / price));
-            if (count <= 0) break;
+            if (!(count > 0)) break;
             // Some admission evidence covers this exact fill, not the whole
             // quoted stack or a different remainder after earlier lines.
             if (acceptFill && !acceptFill(line, count)) continue;
             taken.push({ line, count, price });
             left -= count;
-            budget -= count * price;
+            if (Number.isFinite(budget)) budget = Math.max(0, budget - count * price);
             cost += count * price;
         }
     }
-    const npc = npcPrice > 0 && npcPrice <= maxPrice ? Math.max(0, Math.min(left, Math.floor(budget / npcPrice))) : 0;
-    cost += npc * npcPrice;
+    const npc = left > 0 && npcUnitPrice > 0 && npcUnitPrice <= maxUnitPrice
+        ? Math.max(0, Math.min(left, Math.floor(budget / npcUnitPrice))) : 0;
+    if (npc > 0) cost += npc * npcUnitPrice;
     let units = npc;
     for (const entry of taken) units += entry.count;
     return { lines: taken, npc, units, cost };
@@ -197,7 +203,7 @@ function boardView(index, selfId, options, amount = 0) {
     const npcPrice = new Map();
     for (const offer of options.npcOffers || []) {
         const price = Number(offer.price);
-        if (offer.town && price > 0 && (!npcPrice.has(offer.town) || price < npcPrice.get(offer.town))) npcPrice.set(offer.town, price);
+        if (offer.town && Number.isFinite(price) && price > 0 && (!npcPrice.has(offer.town) || price < npcPrice.get(offer.town))) npcPrice.set(offer.town, price);
     }
     const validTowns = validTownList(options.towns);
     const quoteDepth = Number(options.quoteDepth) || 0;

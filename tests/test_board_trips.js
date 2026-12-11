@@ -178,6 +178,41 @@ Config.staticShotsDisabled = false;
     const filled = OfferQuery.fill([{ price: 5, count: 10, sourceId: 1 }, { price: 9, count: 10, sourceId: 2 }], 15,
         { npcPrice: 8, maxPrice: 8, money: 100 });
     assert.deepStrictEqual([filled.lines.length, filled.npc, filled.units, filled.cost], [1, 5, 15, 90]);
+    // Non-finite money, npcPrice, maxPrice, amount, or line prices must never propagate NaN or bypass caps.
+    const nanMoney = OfferQuery.fill([{ price: 10, count: 5, sourceId: 1 }], 3, { money: NaN, npcPrice: 10 });
+    assert.deepStrictEqual([nanMoney.lines.length, nanMoney.npc, nanMoney.units, nanMoney.cost], [0, 0, 0, 0]);
+    const negInfMoney = OfferQuery.fill([{ price: 10, count: 5, sourceId: 1 }], 3, { money: -Infinity, npcPrice: 10 });
+    assert.deepStrictEqual([negInfMoney.lines.length, negInfMoney.npc, negInfMoney.units, negInfMoney.cost], [0, 0, 0, 0]);
+    const nanNpcEmpty = OfferQuery.fill([], 0, { money: 100, npcPrice: NaN });
+    assert.deepStrictEqual([nanNpcEmpty.lines.length, nanNpcEmpty.npc, nanNpcEmpty.units, nanNpcEmpty.cost], [0, 0, 0, 0]);
+    const nanNpcFilled = OfferQuery.fill([{ price: 10, count: 5, sourceId: 1 }], 3, { money: 100, npcPrice: NaN });
+    assert.deepStrictEqual([nanNpcFilled.lines.length, nanNpcFilled.npc, nanNpcFilled.units, nanNpcFilled.cost], [1, 0, 3, 30]);
+    const infNpcEmpty = OfferQuery.fill([], 5, { npcPrice: Infinity });
+    assert.deepStrictEqual([infNpcEmpty.lines.length, infNpcEmpty.npc, infNpcEmpty.units, infNpcEmpty.cost], [0, 0, 0, 0]);
+    const infNpcBoard = OfferQuery.fill([{ price: 10, count: 5, sourceId: 1 }], 5, { npcPrice: Infinity });
+    assert.deepStrictEqual([infNpcBoard.lines.length, infNpcBoard.npc, infNpcBoard.units, infNpcBoard.cost], [1, 0, 5, 50]);
+    const negInfNpc = OfferQuery.fill([], 5, { npcPrice: -Infinity });
+    assert.deepStrictEqual([negInfNpc.lines.length, negInfNpc.npc, negInfNpc.units, negInfNpc.cost], [0, 0, 0, 0]);
+    const nanMaxPrice = OfferQuery.fill([{ price: 10, count: 5, sourceId: 1 }], 5, { money: 100, maxPrice: NaN, npcPrice: 10 });
+    assert.deepStrictEqual([nanMaxPrice.lines.length, nanMaxPrice.npc, nanMaxPrice.units, nanMaxPrice.cost], [0, 0, 0, 0]);
+    const infLinePrice = OfferQuery.fill([{ price: Infinity, count: 5, sourceId: 1 }, { price: 10, count: 5, sourceId: 2 }], 3, { money: Infinity });
+    assert.deepStrictEqual([infLinePrice.lines.length, infLinePrice.npc, infLinePrice.units, infLinePrice.cost], [1, 0, 3, 30]);
+    const infAmount = OfferQuery.fill([{ price: 10, count: Infinity, sourceId: 1 }], Infinity, { npcPrice: 10 });
+    assert.deepStrictEqual([infAmount.lines.length, infAmount.npc, infAmount.units, infAmount.cost], [0, 0, 0, 0]);
+    const unlimitedLine = OfferQuery.fill([{ price: 10, count: Infinity, sourceId: 1 }], 5, { money: 100 });
+    assert.deepStrictEqual([unlimitedLine.lines.length, unlimitedLine.npc, unlimitedLine.units, unlimitedLine.cost], [1, 0, 5, 50]);
+    const fractionalLine = OfferQuery.fill([{ price: 10, count: 2.7, sourceId: 1 }], 5, { money: 100 });
+    assert.deepStrictEqual([fractionalLine.lines.length, fractionalLine.npc, fractionalLine.units, fractionalLine.cost], [1, 0, 2, 20]);
+    const overflowBudget = OfferQuery.fill([{ price: 1e308, count: 10, sourceId: 1 }], 15, { money: Infinity, npcPrice: 1e308 });
+    assert.deepStrictEqual([overflowBudget.lines.length, overflowBudget.npc, overflowBudget.units], [1, 5, 15]);
+    const infNpcTown = OfferQuery.cheapestTown(index, SHOT, {
+        amount: 50,
+        npcOffers: [{ town: 'Talking Island', price: Infinity }],
+        cost: (name) => (name === 'Talking Island' ? 0 : Infinity)
+    });
+    assert.strictEqual(infNpcTown.town, 'Talking Island');
+    assert.strictEqual(infNpcTown.npc, 0);
+    assert.strictEqual(infNpcTown.units, 50);
 }
 
 // 6. An errand (ColdMarketService.acquire) is a market goal: the author's
