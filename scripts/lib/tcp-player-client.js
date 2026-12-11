@@ -3,6 +3,7 @@
 const net = require('net');
 const SendPacket = require('../../src/Packet/Send');
 const Frame = require('../../src/Packet/Frame');
+const AccountName = require('../../src/AccountName');
 const { serverPacketName } = require('../../src/Packet/ServerPacketNames');
 const {
     parseItemsList,
@@ -329,7 +330,7 @@ class TcpPlayerClient {
     }
 
     async authenticate({ protocol = 656, account, timeoutMs = this.timeoutMs } = {}) {
-        if (!account) throw new Error('account is required');
+        if (account === undefined || account === null || account === '') throw new Error('account is required');
         const proto = requireIntRange(protocol, 'protocol', 1, MAX_INT32);
         const waitMs = requireTimeoutMs(timeoutMs, 'timeoutMs');
         await this.connect(waitMs);
@@ -338,9 +339,27 @@ class TcpPlayerClient {
         this.send(new SendPacket(0x00).writeD(proto));
         await this._waitAfterSeq('CipherInit', sinceSeq, waitMs);
 
+        const accountName = String(account);
         sinceSeq = this.seq;
-        this.send(new SendPacket(0x08).writeS(String(account)).writeD(0).writeD(0));
-        const charInfo = await this._waitAfterSeq('CharSelectInfo', sinceSeq, waitMs);
+        this.send(new SendPacket(0x08).writeS(accountName).writeD(0).writeD(0));
+        let charInfo;
+        try {
+            charInfo = await this._waitAfterSeq('CharSelectInfo', sinceSeq, waitMs);
+        } catch (error) {
+            const wireName = accountName.split('\0')[0];
+            const peerClosed = this.closed && (
+                this.closeReason === 'socket_closed'
+                || this.closeReason === 'socket_closed_error'
+                || String(this.closeReason || '').startsWith('socket_error:')
+            );
+            if (peerClosed && !AccountName.resolve(wireName)) {
+                throw new Error(
+                    `${error.message} (AuthLogin rejects account ${JSON.stringify(accountName)}: requires 1..${AccountName.MAX_LENGTH} chars from [A-Za-z0-9_])`,
+                    { cause: error }
+                );
+            }
+            throw error;
+        }
         return { characters: parseCharSelectInfo(charInfo) };
     }
 

@@ -258,7 +258,7 @@ function withTcpServer(onSocket) {
         const { port } = server.address();
         const client = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 2000 });
         try {
-            const session = await client.login({ account: 'headless-account-1', slot: 0 });
+            const session = await client.login({ account: 'headless_1', slot: 0 });
             assert.equal(session.actorId, 2000246);
             assert.equal(session.actorName, 'headless-char-1');
             assert.deepEqual(session.loc, { locX: -14220, locY: 123540, locZ: -3120 });
@@ -360,7 +360,7 @@ function withTcpServer(onSocket) {
             await assert.rejects(client.enchant(4113684, 4113683, { timeoutMs: -1 }), RangeError);
             await assert.rejects(client.createChar({ name: 'ShouldNotSend', timeoutMs: -1 }), RangeError);
             await assert.rejects(client.enterWorld({ slot: 0, timeoutMs: -1 }), RangeError);
-            await assert.rejects(client.authenticate({ account: 'headless-account-1', timeoutMs: NaN }), RangeError);
+            await assert.rejects(client.authenticate({ account: 'headless_1', timeoutMs: NaN }), RangeError);
             await new Promise((resolve) => setTimeout(resolve, 40));
             assert.equal(client.receivedAfter(preBadEnchSeq).filter((e) => (
                 e.name === 'ChooseInventoryItem' || e.name === 'CharCreateSuccess'
@@ -491,7 +491,7 @@ function withTcpServer(onSocket) {
     try {
         const { port } = silentServer.address();
         const timeoutClient = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 80 });
-        await assert.rejects(timeoutClient.login({ account: 'headless-account-1' }), /no ItemsList from the server in 80 ms/);
+        await assert.rejects(timeoutClient.login({ account: 'headless_1' }), /no ItemsList from the server in 80 ms/);
         timeoutClient.close();
     } finally {
         silentServer.close();
@@ -503,7 +503,7 @@ function withTcpServer(onSocket) {
     try {
         const { port } = dropServer.address();
         const dropClient = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 1000 });
-        await assert.rejects(dropClient.login({ account: 'headless-account-1' }), /no CipherInit from the server/);
+        await assert.rejects(dropClient.login({ account: 'headless_1' }), /no CipherInit from the server/);
         dropClient.close();
     } finally {
         dropServer.close();
@@ -521,7 +521,7 @@ function withTcpServer(onSocket) {
             const { port } = badFrameServer.address();
             const badClient = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 1000 });
             await assert.rejects(
-                badClient.login({ account: 'headless-account-1' }),
+                badClient.login({ account: 'headless_1' }),
                 new RegExp(`invalid frame size ${badSize}`)
             );
             assert.equal(badClient.closeReason, `invalid_frame_size:${badSize}`);
@@ -829,15 +829,15 @@ function withTcpServer(onSocket) {
         }
     }
 
-    const parsedCli = parseCliArgs(['--account', 'headless-account-1', '--port', '7777', '--wait', '250', '--only', 'NpcHtml, Speak', 'move', '-14000', '123000', '-3100']);
+    const parsedCli = parseCliArgs(['--account', 'headless_1', '--port', '7777', '--wait', '250', '--only', 'NpcHtml, Speak', 'move', '-14000', '123000', '-3100']);
     assert.equal(parsedCli.opts.wait, 250);
     assert.equal(parsedCli.opts.waitExplicit, true);
     assert.deepEqual([...parsedCli.opts.only], ['NpcHtml', 'Speak']);
     assert.equal(parsedCli.cmd, 'move');
     assert.deepEqual(parsedCli.args, ['-14000', '123000', '-3100']);
     // --flag=value inline syntax support.
-    const inlineCli = parseCliArgs(['--account=headless-account-1', '--port=7777', '--only=NpcHtml,Speak', '--wait=100', '--json', 'login-check']);
-    assert.equal(inlineCli.opts.account, 'headless-account-1');
+    const inlineCli = parseCliArgs(['--account=headless_1', '--port=7777', '--only=NpcHtml,Speak', '--wait=100', '--json', 'login-check']);
+    assert.equal(inlineCli.opts.account, 'headless_1');
     assert.equal(inlineCli.opts.port, 7777);
     assert.equal(inlineCli.opts.wait, 100);
     assert.equal(inlineCli.opts.json, true);
@@ -848,17 +848,31 @@ function withTcpServer(onSocket) {
     assert.throws(() => parseCliArgs(['--protocol', '9999999999']), /--protocol must be between/);
     assert.throws(() => validateCommand('move', ['9999999999', '0', '0']), /x must be between/);
     // Hyphens and -h after <command> must be passed verbatim to the command.
-    const sayHyphen = parseCliArgs(['--account', 'headless-account-1', 'say', 'hello', '-world']);
+    const sayHyphen = parseCliArgs(['--account', 'headless_1', 'say', 'hello', '-world']);
     assert.equal(sayHyphen.help, false);
     assert.equal(sayHyphen.cmd, 'say');
     assert.deepEqual(sayHyphen.args, ['hello', '-world']);
-    const bypassDashH = parseCliArgs(['--account', 'headless-account-1', 'bypass', '-h', 'html', 'Admin/main']);
+    const bypassDashH = parseCliArgs(['--account', 'headless_1', 'bypass', '-h', 'html', 'Admin/main']);
     assert.equal(bypassDashH.help, false);
     assert.equal(bypassDashH.cmd, 'bypass');
     assert.deepEqual(bypassDashH.args, ['-h', 'html', 'Admin/main']);
     assert.equal(parseCliArgs(['--help']).help, true);
+    assert.equal(parseCliArgs(['--account', 'Headless_Acc01', 'login-check']).opts.account, 'Headless_Acc01');
+    assert.equal(parseCliArgs(['--account=0', 'login-check']).opts.account, '0');
     assert.throws(() => parseCliArgs(['--account']), /missing value for --account/);
     assert.throws(() => parseCliArgs(['--account', '   ']), /missing value for --account/);
+    assert.throws(() => parseCliArgs(['--account', ' headless_1 ']), /would resolve to "headless_1"/);
+    assert.throws(() => parseCliArgs(['--account', '\theadless_1\n']), /would resolve to "headless_1"/);
+    assert.throws(() => parseCliArgs(['--account', 'headless-account-1']), /AuthLogin requires 1\.\.14 characters from \[A-Za-z0-9_\]/);
+    assert.throws(() => parseCliArgs(['--account', 'a'.repeat(15)]), /AuthLogin requires 1\.\.14 characters from \[A-Za-z0-9_\]/);
+    assert.throws(() => parseCliArgs(['--account', '!!!']), /AuthLogin requires 1\.\.14 characters from \[A-Za-z0-9_\]/);
+    assert.throws(() => parseCliArgs(['--account', '\0abc']), /AuthLogin requires 1\.\.14 characters from \[A-Za-z0-9_\]/);
+    assert.throws(() => parseCliArgs(['--account', 'abc\0' + 'x'.repeat(20)]), /would resolve to "abc"/);
+    assert.throws(() => parseCliArgs(['--account=---']), /AuthLogin requires 1\.\.14 characters from \[A-Za-z0-9_\]/);
+    assert.throws(() => parseCliArgs(['--account=--foo']), /would resolve to "foo"/);
+    assert.throws(() => parseCliArgs(['--account=-h']), /would resolve to "h"/);
+    assert.throws(() => parseCliArgs(['--account', 'foo-bar']), /would resolve to "foobar"/);
+    assert.throws(() => parseCliArgs(['--account', 'user name']), /would resolve to "username"/);
     assert.throws(() => parseCliArgs(['--host', '   ']), /missing value for --host/);
     assert.throws(() => parseCliArgs(['--account', '--port', '7777']), /missing value for --account/);
     assert.throws(() => parseCliArgs(['--port', 'abc']), /invalid integer for --port/);
@@ -933,7 +947,7 @@ function withTcpServer(onSocket) {
             const res = await new Promise((resolve, reject) => {
                 const child = spawn(
                     process.execPath,
-                    [clientModulePath, `--port=${port}`, '--account=headless-account-1', '--wait=80', 'nearby'],
+                    [clientModulePath, `--port=${port}`, '--account=headless_1', '--wait=80', 'nearby'],
                     { cwd: tmpDir }
                 );
                 let stdout = '';
@@ -960,7 +974,7 @@ function withTcpServer(onSocket) {
 
     const trailingFlagProbe = spawnSync(
         process.execPath,
-        [clientModulePath, '--account', 'headless-account-1', 'login-check', '--json'],
+        [clientModulePath, '--account', 'headless_1', 'login-check', '--json'],
         { cwd: tmpDir, encoding: 'utf8' }
     );
     assert.equal(trailingFlagProbe.status, 1);
@@ -968,11 +982,128 @@ function withTcpServer(onSocket) {
 
     const badSkillBoolProbe = spawnSync(
         process.execPath,
-        [clientModulePath, '--account', 'headless-account-1', 'skill', '1230', 'maybe'],
+        [clientModulePath, '--account', 'headless_1', 'skill', '1230', 'maybe'],
         { cwd: tmpDir, encoding: 'utf8' }
     );
     assert.equal(badSkillBoolProbe.status, 1);
     assert.match(badSkillBoolProbe.stderr, /invalid boolean for ctrl/);
+
+    const badAccountProbe = spawnSync(
+        process.execPath,
+        [clientModulePath, '--account=headless-account-1', 'login-check'],
+        { cwd: tmpDir, encoding: 'utf8' }
+    );
+    assert.equal(badAccountProbe.status, 1);
+    assert.match(badAccountProbe.stderr, /AuthLogin requires 1\.\.14 characters from \[A-Za-z0-9_\]/);
+
+    // Library authenticate() still allows sending malformed account names on the wire for negative testing,
+    // and appends an AuthLogin rejection hint ONLY on peer socket close when AccountName.resolve(wire) is empty.
+    {
+        let authMode = 'drop';
+        const authDropServer = await withTcpServer((socket) => {
+            let rx = Buffer.alloc(0);
+            socket.on('data', (chunk) => {
+                rx = Buffer.concat([rx, chunk]);
+                while (rx.length >= 2) {
+                    const len = rx.readUInt16LE(0);
+                    if (len < 2 || rx.length < len) break;
+                    const body = Buffer.from(rx.subarray(2, len));
+                    rx = rx.subarray(len);
+                    if (body[0] === 0x00) socket.write(Frame.frame(new SendPacket(0x00).writeC(1).fetchBuffer()));
+                    else if (body[0] === 0x08) {
+                        if (authMode === 'drop') socket.destroy();
+                        else if (authMode === 'bad_frame') {
+                            const bad = Buffer.alloc(2);
+                            bad.writeUInt16LE(1, 0);
+                            socket.write(bad);
+                        } else if (authMode === 'ok') {
+                            socket.write(Frame.frame(new SendPacket(0x13).writeD(0).fetchBuffer()));
+                        }
+                        // authMode === 'hang': send nothing (timeout / manual close)
+                    }
+                }
+            });
+        });
+        try {
+            const { port } = authDropServer.address();
+
+            // 1. Peer close with unusable AuthLogin account (>14 / NUL-prefix) -> includes AuthLogin hint & cause.
+            authMode = 'drop';
+            for (const unusable of ['headless-account-1', '\0abc']) {
+                const c = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 1000 });
+                try {
+                    await assert.rejects(
+                        c.authenticate({ account: unusable }),
+                        (err) => err.message.includes(`AuthLogin rejects account ${JSON.stringify(unusable)}: requires 1..14 chars from [A-Za-z0-9_]`)
+                            && err.cause instanceof Error
+                    );
+                } finally {
+                    c.close();
+                }
+            }
+
+            // 2. Peer close with valid OR sanitizable account (AuthLogin would accept 'foo-bar' as 'foobar') -> NO false rejection hint.
+            for (const accepted of ['headless_1', 'foo-bar', 'abc\0' + 'x'.repeat(20)]) {
+                const c = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 1000 });
+                try {
+                    await assert.rejects(
+                        c.authenticate({ account: accepted }),
+                        (err) => /no CharSelectInfo from the server/.test(err.message)
+                            && !/AuthLogin rejects account/.test(err.message)
+                    );
+                } finally {
+                    c.close();
+                }
+            }
+
+            // 3. Manual client.close(), malformed frame, and timeout must NOT blame AuthLogin even for unusable accounts.
+            authMode = 'hang';
+            const closeClient = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 1000 });
+            try {
+                const p = closeClient.authenticate({ account: 'headless-account-1' });
+                setTimeout(() => closeClient.close(), 30);
+                await assert.rejects(
+                    p,
+                    (err) => /client_closed/.test(err.message) && !/AuthLogin rejects account/.test(err.message)
+                );
+            } finally {
+                closeClient.close();
+            }
+
+            const timeoutAuthClient = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 60 });
+            try {
+                await assert.rejects(
+                    timeoutAuthClient.authenticate({ account: 'headless-account-1' }),
+                    (err) => /no CharSelectInfo from the server in 60 ms/.test(err.message) && !/AuthLogin rejects account/.test(err.message)
+                );
+            } finally {
+                timeoutAuthClient.close();
+            }
+
+            authMode = 'bad_frame';
+            const badFrameAuthClient = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 1000 });
+            try {
+                await assert.rejects(
+                    badFrameAuthClient.authenticate({ account: 'headless-account-1' }),
+                    (err) => /invalid frame size 1/.test(err.message) && !/AuthLogin rejects account/.test(err.message)
+                );
+            } finally {
+                badFrameAuthClient.close();
+            }
+
+            // 4. Numeric account 0 is accepted by authenticate() (matching CLI --account=0).
+            authMode = 'ok';
+            const zeroAccClient = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 1000 });
+            try {
+                const res = await zeroAccClient.authenticate({ account: 0 });
+                assert.equal(res.characters.count, 0);
+            } finally {
+                zeroAccClient.close();
+            }
+        } finally {
+            authDropServer.close();
+        }
+    }
 
     console.log('test_headless_tcp_client passed');
 })().catch((error) => {

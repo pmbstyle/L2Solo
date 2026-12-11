@@ -2,6 +2,7 @@
 
 const SendPacket = require('../src/Packet/Send');
 const Frame = require('../src/Packet/Frame');
+const AccountName = require('../src/AccountName');
 const { npcHtml, bypasses, carries, objectIdAt, within } = require('../src/Packet/Inspect');
 const {
     parseItemsList,
@@ -26,7 +27,7 @@ function usage(exitCode = 1) {
 Options:
   --host <ip>        GameServer host (default: 127.0.0.1)
   --port <port>      GameServer port (default: 7777)
-  --account <name>   Account username (required for login)
+  --account <name>   Account username (required; 1..14 chars [A-Za-z0-9_])
   --slot <n>         Character slot index (default: 0)
   --protocol <n>     C4 protocol version (default: 656)
   --timeout <ms>     Packet wait timeout in ms (default: 5000)
@@ -89,6 +90,23 @@ function parseRawArgs(args) {
     return { opcode, payload };
 }
 
+function parseAccountArg(raw) {
+    const text = String(raw);
+    const wire = text.split('\0')[0];
+    const resolved = AccountName.resolve(wire);
+    if (!resolved) {
+        throw new Error(
+            `invalid --account ${JSON.stringify(text)}: AuthLogin requires 1..${AccountName.MAX_LENGTH} characters from [A-Za-z0-9_]`
+        );
+    }
+    if (resolved !== text) {
+        throw new Error(
+            `invalid --account ${JSON.stringify(text)}: AuthLogin accepts only 1..${AccountName.MAX_LENGTH} characters from [A-Za-z0-9_] (would resolve to ${JSON.stringify(resolved)})`
+        );
+    }
+    return resolved;
+}
+
 function parseCliArgs(argv) {
     const opts = {
         host: '127.0.0.1',
@@ -102,14 +120,14 @@ function parseCliArgs(argv) {
         only: null,
         json: false
     };
-    const applyOption = (flag, value) => {
+    const applyOption = (flag, value, { inline = false } = {}) => {
         const trimmed = value === undefined ? '' : String(value).trim();
-        if (value === undefined || trimmed === '' || value === '-h' || value.startsWith('--')) {
+        if (value === undefined || trimmed === '' || (!inline && (value === '-h' || value.startsWith('--')))) {
             throw new Error(`missing value for ${flag}`);
         }
         if (flag === '--host') opts.host = trimmed;
         else if (flag === '--port') opts.port = parseIntArg(value, '--port', { min: 1, max: 65535 });
-        else if (flag === '--account') opts.account = trimmed;
+        else if (flag === '--account') opts.account = parseAccountArg(value);
         else if (flag === '--slot') opts.slot = parseIntArg(value, '--slot', { min: 0, max: MAX_INT32 });
         else if (flag === '--protocol') opts.protocol = parseIntArg(value, '--protocol', { min: 1, max: MAX_INT32 });
         else if (flag === '--timeout') opts.timeout = parseIntArg(value, '--timeout', { min: 1, max: MAX_INT32 });
@@ -141,7 +159,7 @@ function parseCliArgs(argv) {
             const flag = arg.slice(0, eqIdx);
             const inlineValue = arg.slice(eqIdx + 1);
             if (!VALUE_FLAGS.has(flag)) throw new Error(`unknown option: ${arg}`);
-            applyOption(flag, inlineValue);
+            applyOption(flag, inlineValue, { inline: true });
             continue;
         }
         if (VALUE_FLAGS.has(arg)) {
