@@ -1,6 +1,7 @@
 const SendPacket = invoke('Packet/Send');
 const WireD = invoke('Packet/WireD');
 const ItemSlot = invoke('GameServer/Item/ItemSlot');
+const WireH = invoke('Packet/WireH');
 
 function itemsList(items, popup = false) {
     const packet = new SendPacket(0x1b);
@@ -27,7 +28,7 @@ function itemsList(items, popup = false) {
             .writeH(0x00)  // ?
             .writeH(item.fetchEquipped())
             .writeD(WireD.bounded(ItemSlot.bodyPart(item)))
-            .writeH(item.fetchEnchantLevel?.() || 0)  // Enchant level
+            .writeH(WireH.bounded(item.fetchEnchantLevel?.() || 0))  // Enchant level
             .writeH(0x00); // ?
     });
 

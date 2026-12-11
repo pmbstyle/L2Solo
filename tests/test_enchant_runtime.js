@@ -6,9 +6,11 @@ const Backpack = invoke('GameServer/Actor/Backpack');
 const Item = invoke('GameServer/Item/Item');
 const Database = invoke('Database');
 const Enchant = invoke('GameServer/Enchant');
+const EnchantLimits = invoke('GameServer/EnchantLimits');
 const EnchantRules = invoke('GameServer/Items/C4EnchantRules');
 const Opcodes = invoke('GameServer/Network/Opcodes');
 const ServerResponse = invoke('GameServer/Network/Response');
+const WireH = invoke('Packet/WireH');
 
 function item(id, data) {
     return new Item(id, {
@@ -149,6 +151,68 @@ function backpackWith(...items) {
 assert.strictEqual(EnchantRules.statBonus(item(1, { selfId: 1, kind: 'Weapon.Sword', rank: 'a', enchant: 4 }), 'pAtk'), 20, 'A-grade weapon +4 should add 20 P.Atk');
 assert.strictEqual(EnchantRules.statBonus(item(2, { selfId: 2, kind: 'Armor.Chain', rank: 'c', enchant: 4 }), 'pDef'), 6, 'C-grade armor +4 should add the C4 over-enchant P.Def bonus');
 assert.strictEqual(EnchantRules.crystalCount(item(3, { selfId: 3, kind: 'Armor.Chain', rank: 'c', cristals: 10, enchant: 1 }), 1), 16, 'C-grade armor +1 should use enchanted crystal count');
+assert.strictEqual(EnchantLimits.MAX_ENCHANT_LEVEL, 32767, 'MAX_ENCHANT_LEVEL should match signed C4 Int16LE ceiling (32767)');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: 0 }), 32767, 'maxWeapon=0 should return C4 Int16LE wire ceiling (32767)');
+assert.strictEqual(EnchantLimits.maxFor('armor', { maxArmor: -5 }), 32767, 'negative maxArmor should return C4 Int16LE wire ceiling');
+assert.strictEqual(EnchantLimits.maxFor('accessory', { maxAccessory: 0.5 }), 32767, 'sub-1 maxAccessory should return C4 Int16LE wire ceiling, never 0');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: Number.NaN }), 32767, 'NaN maxWeapon should return C4 Int16LE wire ceiling');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: Infinity }), 32767, 'Infinity maxWeapon should return C4 Int16LE wire ceiling');
+assert.strictEqual(EnchantLimits.maxFor('weapon', {}), 32767, 'omitted maxWeapon should return C4 Int16LE wire ceiling');
+assert.strictEqual(EnchantLimits.maxFor('weapon'), 32767, 'omitted config should return C4 Int16LE wire ceiling');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: 50000 }), 32767, 'configured maxWeapon above 32767 should clamp to Int16LE wire ceiling');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: 16 }), 16, 'configured maxWeapon <= 32767 should be preserved');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: 16.9 }), 16, 'fractional maxWeapon should floor to integer');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: '16' }), 16, 'numeric string maxWeapon should parse cleanly');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: 16n }), 16, 'BigInt maxWeapon should parse cleanly');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: true }), 32767, 'boolean true maxWeapon should not coerce to 1');
+assert.strictEqual(EnchantLimits.maxFor('weapon', { maxWeapon: '' }), 32767, 'blank string maxWeapon should return wire ceiling');
+assert.strictEqual(EnchantLimits.maxFor('toString', { maxWeapon: 5 }), 32767, 'prototype key category should return wire ceiling');
+assert.strictEqual(EnchantLimits.clampLevel(-5), 0, 'clampLevel should clamp negatives to 0');
+assert.strictEqual(EnchantLimits.clampLevel(40000), 32767, 'clampLevel should saturate above 32767');
+assert.strictEqual(EnchantLimits.clampLevel(Infinity), 0, 'clampLevel should clamp Infinity to 0');
+assert.strictEqual(EnchantLimits.clampLevel(4.9), 4, 'clampLevel should floor floats');
+assert.strictEqual(EnchantLimits.levelOf({ enchant: -5 }), 0, 'levelOf should clamp negative values to 0');
+assert.strictEqual(EnchantLimits.levelOf({ fetchEnchantLevel: () => -32768 }), 0, 'levelOf should clamp negative fetcher values to 0');
+assert.strictEqual(EnchantLimits.levelOf({ enchant: Number.NaN }), 0, 'levelOf should clamp NaN to 0');
+assert.strictEqual(EnchantLimits.levelOf({ enchant: Infinity }), 0, 'levelOf should clamp Infinity to 0');
+assert.strictEqual(EnchantLimits.levelOf({ enchant: 4.9 }), 4, 'levelOf should floor fractional enchant values');
+assert.strictEqual(EnchantLimits.levelOf({ enchant: 10n }), 10, 'levelOf should coerce BigInt enchant values');
+assert.strictEqual(EnchantLimits.levelOf({ enchant: 40000 }), 32767, 'levelOf should clamp legacy values above 32767');
+assert.strictEqual(EnchantRules.enchantLevelOf({ enchant: -5 }), 0, 'C4EnchantRules.enchantLevelOf should clamp negative values to 0');
+assert.strictEqual(EnchantRules.enchantLevelOf({ fetchEnchantLevel: () => -32768 }), 0, 'C4EnchantRules.enchantLevelOf should clamp Int16LE min to 0');
+assert.strictEqual(item(4, { selfId: 1, enchant: -5 }).fetchEnchantLevel(), 0, 'Item.fetchEnchantLevel should clamp negative values to 0');
+assert.strictEqual(item(5, { selfId: 1, enchant: Infinity }).fetchEnchantLevel(), 0, 'Item.fetchEnchantLevel should clamp Infinity to 0');
+assert.strictEqual(item(6, { selfId: 1, enchant: 4.9 }).fetchEnchantLevel(), 4, 'Item.fetchEnchantLevel should floor floats');
+{
+    const mutable = item(7, { selfId: 1, enchant: 3 });
+    mutable.setEnchantLevel(-5);
+    assert.strictEqual(mutable.fetchEnchantLevel(), 0, 'Item.setEnchantLevel should clamp negative values to 0');
+    mutable.setEnchantLevel(Infinity);
+    assert.strictEqual(mutable.fetchEnchantLevel(), 0, 'Item.setEnchantLevel should clamp Infinity to 0');
+    mutable.setEnchantLevel(4.9);
+    assert.strictEqual(mutable.fetchEnchantLevel(), 4, 'Item.setEnchantLevel should floor floats');
+}
+assert.strictEqual(WireH.bounded(32768), 32767, 'WireH.bounded should saturate values above 32767');
+assert.strictEqual(WireH.bounded(99999), 32767, 'WireH.bounded should saturate large values to 32767');
+assert.strictEqual(WireH.bounded(-5), 0, 'WireH.bounded should clamp negative values to 0');
+assert.strictEqual(WireH.bounded(-32768), 0, 'WireH.bounded should clamp Int16LE min to 0');
+assert.strictEqual(WireH.bounded(Number.NaN), 0, 'WireH.bounded should clamp NaN to 0');
+assert.strictEqual(WireH.bounded(Infinity), 0, 'WireH.bounded should clamp Infinity to 0');
+assert.strictEqual(WireH.bounded(4.9), 4, 'WireH.bounded should floor floats');
+assert.strictEqual(WireH.bounded(50000n), 32767, 'WireH.bounded should clamp oversized BigInt to 32767');
+assert.strictEqual(WireH.bounded(10n ** 400n), 32767, 'WireH.bounded should clamp huge BigInt past Number.MAX_VALUE to 32767');
+assert.strictEqual(WireH.bounded(-5n), 0, 'WireH.bounded should clamp negative BigInt to 0');
+assert.strictEqual(WireH.bounded(-(10n ** 400n)), 0, 'WireH.bounded should clamp huge negative BigInt to 0');
+assert.strictEqual(WireH.isRepresentable(0), true, 'WireH.isRepresentable should accept 0');
+assert.strictEqual(WireH.isRepresentable(32767), true, 'WireH.isRepresentable should accept 32767');
+assert.strictEqual(WireH.isRepresentable(32767n), true, 'WireH.isRepresentable should accept 32767n');
+assert.strictEqual(WireH.isRepresentable(32768), false, 'WireH.isRepresentable should reject 32768');
+assert.strictEqual(WireH.isRepresentable(10n ** 400n), false, 'WireH.isRepresentable should reject huge BigInt');
+assert.strictEqual(WireH.isRepresentable(-1), false, 'WireH.isRepresentable should reject negative values');
+assert.strictEqual(WireH.isRepresentable(4.5), false, 'WireH.isRepresentable should reject non-integers');
+for (const nonNumeric of [null, undefined, '', '5', true, false, []]) {
+    assert.strictEqual(WireH.isRepresentable(nonNumeric), false, `WireH.isRepresentable should reject non-numeric ${JSON.stringify(nonNumeric)}`);
+}
 assert.strictEqual(typeof Opcodes.table[0x58], 'function', 'C4 RequestEnchantItem opcode 0x58 should be routed');
 assert.strictEqual(ServerResponse.enchantResult(1)[0], 0x81, 'C4 EnchantResult should use opcode 0x81');
 
@@ -208,6 +272,27 @@ async function run() {
             assert.strictEqual(crystals.fetchAmount(), 123, 'break should award the C4 crystal return');
             assert.strictEqual(backpack.paperdoll[10].id, undefined, 'broken equipped item should be unequipped');
             assert.strictEqual(session.packets.some((packet) => packet[0] === 0x81 && packet.readInt32LE(1) === 1), true, 'break should send EnchantResult(1)');
+        }
+
+        for (const startEnchant of [32767, 40000]) {
+            const scroll = item(401, { selfId: 955, amount: 2, stackable: true });
+            const weapon = item(402, { selfId: 2499, kind: 'Weapon.Sword', rank: 'd', pAtk: 79, enchant: startEnchant });
+            const backpack = backpackWith(scroll, weapon);
+            const session = sessionFor(backpack);
+            session.activeEnchantItem = { itemId: 401, selfId: 955, enchantScroll: { grade: 'D', target: 'weapon', scrollType: 'normal' } };
+            let dbCalled = false;
+            Database.enchantInventoryItem = async () => {
+                dbCalled = true;
+                throw new Error('should not be called at or above wire ceiling');
+            };
+
+            const result = await Enchant.enchant(session, 402, { maxWeapon: 0, rng: () => 0 });
+            assert.strictEqual(result.ok, false, `enchanting at ${startEnchant} should be rejected before persisting`);
+            assert.strictEqual(result.result, 'invalid', `rejection at ${startEnchant} should report invalid`);
+            assert.strictEqual(dbCalled, false, `Database.enchantInventoryItem must not run at ${startEnchant}`);
+            assert.strictEqual(weapon.fetchEnchantLevel(), startEnchant, `item enchant must remain ${startEnchant}`);
+            assert.strictEqual(scroll.fetchAmount(), 2, 'scroll must not be consumed on rejection');
+            assert.strictEqual(session.packets.some((packet) => packet[0] === 0x81 && packet.readInt32LE(1) === 2), true, 'rejection should send EnchantResult(2)');
         }
     } finally {
         Database.enchantInventoryItem = originalEnchant;

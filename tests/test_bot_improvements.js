@@ -85,6 +85,77 @@ async function main() {
         const coldImage=await snapshot(state.characterId);
         await assert.rejects(DB.applyBotImprovement(state.characterId,{kind:'crystal_quest',starterId:4629}),/improvement_hot_source_changed/);
         assert.deepEqual(await snapshot(state.characterId),coldImage,'hot writer cannot bypass a current cold owner');
+
+        const ceilingState = await seed([{selfId:weapon.selfId,name:weapon.template.name,amount:1,equipped:true,slot:weapon.etc.slot,enchant:32767},
+            {selfId:951,name:'Scroll',amount:2}]);
+        const ceilingItem = (await DB.fetchItems(ceilingState.characterId)).find(row=>row.selfId===weapon.selfId);
+        const ceilingScroll = (await DB.fetchItems(ceilingState.characterId)).find(row=>row.selfId===951);
+        const ceilingImage = await snapshot(ceilingState.characterId);
+        await assert.rejects(DB.applyBotImprovement(ceilingState.characterId,
+            {kind:'enchant',objectId:ceilingItem.id,itemId:ceilingItem.selfId,from:32767,scrollId:951},
+            {coldState:ceilingState,rng:()=>0}), /invalid_bot_enchant/);
+        await assert.rejects(DB.enchantInventoryItem(ceilingState.characterId, {
+            scrollId: ceilingScroll.id, scrollSelfId: 951,
+            targetId: ceilingItem.id, targetSelfId: ceilingItem.selfId,
+            expectedEnchant: 32767, result: 'success', enchantLevel: 32768
+        }), /enchant level out of range/);
+        await assert.rejects(DB.enchantInventoryItem(ceilingState.characterId, {
+            scrollId: ceilingScroll.id, scrollSelfId: 951,
+            targetId: ceilingItem.id, targetSelfId: ceilingItem.selfId,
+            expectedEnchant: 32767, result: 'success', enchantLevel: -1
+        }), /enchant level out of range/);
+        for (const badLevel of [3.9, 32767.9, true, '']) {
+            await assert.rejects(DB.enchantInventoryItem(ceilingState.characterId, {
+                scrollId: ceilingScroll.id, scrollSelfId: 951,
+                targetId: ceilingItem.id, targetSelfId: ceilingItem.selfId,
+                expectedEnchant: 32767, result: 'success', enchantLevel: badLevel
+            }), /enchant level out of range/);
+        }
+        assert.deepEqual(await snapshot(ceilingState.characterId), ceilingImage, 'ceiling rejection must leave item and scrolls untouched');
+
+        // Corrupt fractional DB enchant rows (allowed by SQLite REAL affinity + CHECK >= 0) must be rejected before incrementing.
+        {
+            const corruptEnchant = 32766.5;
+            const corruptState = await seed([
+                { selfId: weapon.selfId, name: weapon.template.name, amount: 1, enchant: 0, equipped: true, slot: weapon.etc.slot },
+                { selfId: 951, name: 'Scroll', amount: 2 }
+            ]);
+            const corruptItem = (await DB.fetchItems(corruptState.characterId)).find(row => row.selfId === weapon.selfId);
+            await DB.execute(['UPDATE items SET enchant = ? WHERE id = ?', [corruptEnchant, corruptItem.id]]);
+            const corruptImage = await snapshot(corruptState.characterId);
+            await assert.rejects(DB.applyBotImprovement(corruptState.characterId,
+                { kind: 'enchant', objectId: corruptItem.id, itemId: corruptItem.selfId, from: corruptEnchant, scrollId: 951 },
+                { coldState: corruptState, rng: () => 0 }), /invalid_bot_enchant/);
+            assert.deepEqual(await snapshot(corruptState.characterId), corruptImage,
+                `corrupt DB enchant ${corruptEnchant} must not consume scroll or mutate item`);
+        }
+
+        // Non-vacuous BotImprovementPolicy ceiling test: positive control at +32766 proposes +32767,
+        // while +32767 proposes nothing even when safeMax exceeds the C4 wire ceiling.
+        const belowCeilingState = await seed([
+            { selfId: weapon.selfId, name: weapon.template.name, amount: 1, enchant: 32766, equipped: true, slot: weapon.etc.slot },
+            { selfId: 951, name: 'Scroll', amount: 2 }
+        ]);
+        const prevSafeMax = options.default.Enchant.safeMax;
+        try {
+            options.default.Enchant.safeMax = 50000;
+            const oppCtx = {
+                persona: { primaryDrive: 'progression' },
+                horizonHours: 1000,
+                hunt: { perHour: 100000 },
+                deathHours: 1,
+                riskWeight: 1,
+                price: () => 1000,
+                timestamp: Date.now()
+            };
+            const controlOpps = Policy.opportunities(belowCeilingState, oppCtx).filter(row => row.kind === 'enchant');
+            assert(controlOpps.length > 0 && controlOpps.every(row => row.from === 32766 && row.to === 32767),
+                'positive control: BotImprovementPolicy must propose +32766 -> +32767 when safeMax permits');
+            const ceilingOpps = Policy.opportunities(ceilingState, oppCtx).filter(row => row.kind === 'enchant');
+            assert.deepEqual(ceilingOpps, [], 'BotImprovementPolicy must not propose enchanting past +32767');
+        } finally {
+            options.default.Enchant.safeMax = prevSafeMax;
+        }
         console.log('PASS native enchant supply, real combat bonus, blessed reset, break and guarded rollback');
 
         // The loss of a worn weapon is priced from the build without it (the

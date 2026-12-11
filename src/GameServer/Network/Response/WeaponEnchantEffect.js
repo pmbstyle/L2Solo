@@ -1,7 +1,6 @@
 function enchantLevel(item) {
-    return Math.min(127, Math.max(0, Number(
-        item?.fetchEnchantLevel?.() ?? item?.enchant ?? item?.model?.enchant ?? 0
-    ) || 0));
+    const raw = Number(item?.fetchEnchantLevel?.() ?? item?.enchant ?? item?.model?.enchant ?? 0);
+    return Number.isFinite(raw) ? Math.min(127, Math.max(0, Math.floor(raw))) : 0;
 }
 
 function activeWeapon(actor) {

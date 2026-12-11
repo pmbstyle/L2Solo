@@ -1,6 +1,7 @@
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const SendPacket = invoke('Packet/Send');
 const DataCache = invoke('GameServer/DataCache');
+const WireH = invoke('Packet/WireH');
 
 function bodyPart(item) { return item.isWearable() ? 2 ** item.fetchSlot() : 0; }
 
@@ -18,7 +19,7 @@ module.exports = function privateStoreManageListBuy(actor, store) {
     packet.writeD(rows.length);
     rows.forEach(({ row, template }) => {
         const item = { isWearable: () => !!template.etc?.slot, fetchSlot: () => template.etc?.slot || 0 };
-        packet.writeD(row.selfId).writeH(row.enchant || 0).writeD(row.count).writeD(template.template?.price || 0)
+        packet.writeD(row.selfId).writeH(WireH.bounded(row.enchant || 0)).writeD(row.count).writeD(template.template?.price || 0)
             .writeH(0).writeD(bodyPart(item)).writeH(template.template?.class2 || 0)
             .writeD(row.price).writeD(template.template?.price || 0);
     });

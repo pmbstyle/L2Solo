@@ -1,6 +1,11 @@
 const inventoryOwners = new WeakMap();
 const inventoryBindings = new WeakMap();
 
+function normalizeEnchant(value) {
+    const number = Number(value ?? 0);
+    return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : 0;
+}
+
 class ItemModel {
     constructor(data) {
         this.model = data;
@@ -40,7 +45,7 @@ class ItemModel {
     }
 
     setEnchantLevel(data) {
-        const next = Math.max(0, Number(data) || 0);
+        const next = normalizeEnchant(data);
         const changed = this.model.enchant !== next;
         this.model.enchant = next;
         if (changed && this.model.equipped) this.touchEquipment();
@@ -84,7 +89,7 @@ class ItemModel {
     }
 
     fetchEnchantLevel() {
-        return Math.max(0, Number(this.model.enchant ?? 0) || 0);
+        return normalizeEnchant(this.model.enchant);
     }
 
     fetchClass1() {

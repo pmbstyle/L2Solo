@@ -3,6 +3,7 @@ const Database = invoke('Database');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const DataCache = invoke('GameServer/DataCache');
 const EnchantRules = invoke('GameServer/Items/C4EnchantRules');
+const EnchantLimits = invoke('GameServer/EnchantLimits');
 const GearGrade = invoke('GameServer/Bot/AI/GearGradeRule');
 
 const MAX_OPERATIONS = 64;
@@ -69,10 +70,11 @@ function targetNeeds(state = {}, options = {}) {
             }));
         instances.forEach((instance) => {
             const category = kind.toLowerCase().includes('jewel') ? 'accessory' : target;
-            const cap = category === 'armor' && Number(instance.slot || item.slot || 0) === 15
+            const safeCap = category === 'armor' && Number(instance.slot || item.slot || 0) === 15
                 ? Number(config.safeMaxFull || 4)
                 : Number(config.safeMax || 3);
-            needs[key] = Number(needs[key] || 0) + Math.max(0, cap - Math.max(0, Number(instance.enchant || 0)));
+            const cap = Math.min(EnchantLimits.maxFor(category, config), Math.max(0, Number.isFinite(safeCap) ? Math.floor(safeCap) : 0));
+            needs[key] = Number(needs[key] || 0) + Math.max(0, cap - EnchantLimits.levelOf(instance));
         });
         return needs;
     }, {});
@@ -153,10 +155,11 @@ function adapterFor(row) {
     const template = templateFor(row.selfId);
     const kind = itemKind(row, template);
     const rank = itemRank(row, template);
+    const normalizedEnchant = EnchantLimits.levelOf(row);
     return {
         selfId: Number(row.selfId),
         amount: Number(row.amount),
-        enchant: Math.max(0, Number(row.enchant || 0)),
+        enchant: normalizedEnchant,
         equipped: !!row.equipped,
         slot: Number(row.slot || 0),
         kind,
@@ -166,7 +169,7 @@ function adapterFor(row) {
         isArmor: () => kind.startsWith('Armor.'),
         fetchSelfId: () => Number(row.selfId),
         fetchAmount: () => Number(row.amount),
-        fetchEnchantLevel: () => Math.max(0, Number(row.enchant || 0)),
+        fetchEnchantLevel: () => normalizedEnchant,
         fetchKind: () => kind,
         fetchRank: () => rank,
         fetchSlot: () => Number(row.slot || 0)
@@ -201,14 +204,17 @@ function plan(rows = [], options = {}) {
         for (const scroll of scrolls) {
             if (scroll.amount <= 0) continue;
             for (const target of targets) {
-                target.item.enchant = Math.max(0, Number(target.row.enchant || 0));
+                const level = EnchantLimits.levelOf(target.row);
+                target.item.enchant = level;
+                const category = EnchantRules.categoryOf(target.item);
                 if (!EnchantRules.validTarget(target.item, scroll.rule)
-                    || !EnchantRules.isSafe(target.item, target.row.enchant, config)) continue;
+                    || level >= EnchantLimits.maxFor(category, config)
+                    || !EnchantRules.isSafe(target.item, level, config)) continue;
                 candidates.push({ scroll, target });
             }
         }
         candidates.sort((left, right) => (
-            Number(left.target.row.enchant || 0) - Number(right.target.row.enchant || 0)
+            EnchantLimits.levelOf(left.target.row) - EnchantLimits.levelOf(right.target.row)
             || targetPriority(left.target.item) - targetPriority(right.target.item)
             || Number(right.target.item.basePrice || 0) - Number(left.target.item.basePrice || 0)
             || Number(left.target.row.id) - Number(right.target.row.id)
@@ -216,7 +222,7 @@ function plan(rows = [], options = {}) {
         ));
         const selected = candidates[0];
         if (!selected) break;
-        const expectedEnchant = Math.max(0, Number(selected.target.row.enchant || 0));
+        const expectedEnchant = EnchantLimits.levelOf(selected.target.row);
         operations.push({
             scrollId: Number(selected.scroll.id),
             scrollSelfId: Number(selected.scroll.selfId),
