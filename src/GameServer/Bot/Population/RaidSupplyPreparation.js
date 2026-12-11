@@ -34,13 +34,21 @@ class RaidSupplyPreparation {
         this.life.cachedState(id)?.stats?.raidSupplyPreparation?.id === plan.id); }
 
     async fenced(ids, fn) {
+        const acquired = [];
         try {
             for (const id of ids) {
-                if (!this.active || !(await this.coordinator.fenceBot(id)).ok) return null;
+                if (!this.active) return null;
+                const fence = await this.coordinator.fenceBot(id);
+                if (!fence?.ok) return null;
+                acquired.push([id, fence]);
             }
             return this.active ? await fn() : null;
         } finally {
-            for (const id of ids) this.coordinator.notifyState(this.life.cachedState(id));
+            for (const [id, fence] of acquired) {
+                const state = this.life.cachedState(id);
+                if (state) this.coordinator.notifyState(state, Object.hasOwn(fence, 'fenceToken') ? { fenceToken: fence.fenceToken } : undefined);
+                else this.coordinator.releaseFence?.(id, null, fence);
+            }
         }
     }
 

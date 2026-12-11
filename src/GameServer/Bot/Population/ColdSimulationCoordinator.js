@@ -136,6 +136,29 @@ function heapSnapshotOptions() {
 
 const emptyBusyWindow = () => ({ activeMs: 0, idleMs: 0, maxElu: 0, lagMs: 0, lateMax: null });
 
+function isNewerState(candidate, baseline) {
+    if (!candidate) return false;
+    if (!baseline) return true;
+    const candidateRev = Number(candidate.simulation?.revision || 0);
+    const baselineRev = Number(baseline.simulation?.revision || 0);
+    if (candidateRev !== baselineRev) return candidateRev > baselineRev;
+    return Number(candidate.updatedAt || 0) > Number(baseline.updatedAt || 0);
+}
+
+function extractFenceOption(options) {
+    if (options && typeof options === 'object' && options.releaseFence === false) return { release: false };
+    if (typeof options === 'symbol') return { release: true, hasToken: true, token: options };
+    if (options && typeof options === 'object') {
+        if (Object.hasOwn(options, 'fenceToken') && options.fenceToken !== undefined) {
+            return { release: true, hasToken: true, token: options.fenceToken };
+        }
+        if (Object.hasOwn(options, 'ok') && options.ok === false) {
+            return { release: true, hasToken: true, token: null };
+        }
+    }
+    return { release: true, hasToken: false, token: undefined };
+}
+
 class ColdSimulationCoordinator {
     constructor(options = {}) {
         this.WorkerClass = options.WorkerClass || Worker;
@@ -203,7 +226,7 @@ class ColdSimulationCoordinator {
                 const spot = SpotProfiles.findById(event.spotId);
                 return physical?.id === event.spotId && (['revenge', 'clan_war'].includes(event.action) || !!spot?.npcEntries?.some(row => Number(row.selfId) === event.npcId));
             },
-            participantAllowed: id => !this.fencedBots.has(Number(id)),
+            participantAllowed: id => !this.isFenced(id),
             releaseForecasts: events => this.post('competition_release', { events: events.map(e => ({ at: e.at, action: e.action,
                 actor: { id: e.actor.id, partyId: e.actor.partyId || null }, peer: { id: e.peer.id, partyId: e.peer.partyId || null } })) }),
             onState: id => {
@@ -219,7 +242,9 @@ class ColdSimulationCoordinator {
         // characterId -> { startedAt, ack }: a leader whose ack waits for its deferred
         // party work (overdueReason reads the age; stop() waits for the acks).
         this.heldAcks = new Map();
+        this.fenceLeases = new Map();
         this.fencedBots = new Set();
+        this.deferredColdResync = new Map();
         this.pauseReasons = new Set();
         this.snapshotQueue = new ColdSnapshotQueue({
             pageSize: Config.coldWorkerSnapshotPageSize || 48,
@@ -1126,7 +1151,7 @@ class ColdSimulationCoordinator {
 
     safetyExcluded(characterId) {
         return !this.worker || !this.ready || !this.snapshotsLoaded || this.stopping || this.snapshotInFlightInitial
-            || this.fencedBots.has(characterId) || this.commandInflight.has(characterId)
+            || this.isFenced(characterId) || this.commandInflight.has(characterId)
             || this.snapshotQueue.dirty.has(characterId);
     }
 
@@ -1161,7 +1186,7 @@ class ColdSimulationCoordinator {
         if (!this.worker || !this.ready || this.stopping || !this.snapshotsLoaded) {
             return { ok: false, reason: 'worker_not_ready' };
         }
-        if (this.fencedBots.has(characterId) || this.commandInflight.has(characterId)) {
+        if (this.isFenced(characterId) || this.commandInflight.has(characterId)) {
             return { ok: false, reason: 'projection_owner_busy' };
         }
         // The safety repair projects from main's own cached state.
@@ -1190,6 +1215,11 @@ class ColdSimulationCoordinator {
                 && Number(current.updatedAt || 0) > Number(state?.updatedAt || 0))) state = current;
         if (!state?.characterId || !this.worker || !this.ready) {
             return { ok: false, reason: 'worker_not_ready' };
+        }
+        const id = Number(state.characterId);
+        if (state.phase === 'cold' && this.isFenced(id)) {
+            this.recordDeferredColdResync(id, state, options);
+            return { ok: true, reason: 'still_fenced', deferred: true };
         }
         // A full snapshot carries the rows it read at its start; a row saved
         // after that (a bot seeded beside the worker's boot) is queued like any
@@ -1515,10 +1545,91 @@ class ColdSimulationCoordinator {
         }, pressure);
     }
 
+    isFenced(characterId) {
+        const id = Number(characterId);
+        return (this.fenceLeases.get(id)?.size || 0) > 0 || this.fencedBots.has(id);
+    }
+
+    fenceCount(characterId) {
+        const id = Number(characterId);
+        const leases = this.fenceLeases.get(id);
+        if (leases?.size) return leases.size;
+        return this.fencedBots.has(id) ? 1 : 0;
+    }
+
+    acquireFence(characterId) {
+        const id = Number(characterId);
+        const token = Symbol('cold-fence');
+        let leases = this.fenceLeases.get(id);
+        if (!leases) {
+            leases = new Set();
+            this.fenceLeases.set(id, leases);
+        }
+        leases.add(token);
+        this.fencedBots.add(id);
+        return token;
+    }
+
+    dropFence(characterId, options = undefined) {
+        const id = Number(characterId);
+        if (!Number.isFinite(id)) return false;
+        const spec = extractFenceOption(options);
+        if (!spec.release) return this.isFenced(id);
+        const leases = this.fenceLeases.get(id);
+        if (spec.hasToken) {
+            if (typeof spec.token === 'symbol' && leases?.delete(spec.token) && leases.size === 0) {
+                this.fenceLeases.delete(id);
+                this.fencedBots.delete(id);
+            }
+            return this.isFenced(id);
+        }
+        // Untyped release clears only a manual/untracked fencedBots.add(id)
+        // entry and never steals a live Symbol lease token held by a caller.
+        if (!leases?.size) this.fencedBots.delete(id);
+        return this.isFenced(id);
+    }
+
+    recordDeferredColdResync(characterId, state = null, options = {}) {
+        const id = Number(characterId);
+        if (!Number.isFinite(id) || id <= 0) return;
+        const previous = this.deferredColdResync.get(id);
+        const reason = String(options?.reason || previous?.reason || 'fence_resync');
+        const critical = options?.critical !== false || previous?.critical === true;
+        const kept = previous?.state && (!state || isNewerState(previous.state, state))
+            ? previous.state : (state || previous?.state || null);
+        this.deferredColdResync.set(id, { state: kept, reason, critical });
+    }
+
+    flushDeferredColdResync(characterId) {
+        const id = Number(characterId);
+        const pending = this.deferredColdResync.get(id);
+        if (!pending || this.isFenced(id)) return null;
+        this.deferredColdResync.delete(id);
+        const target = LifeState.cachedState(id) || pending.state;
+        if (target?.phase !== 'cold') return null;
+        return this.markDirty(target, { reason: pending.reason, critical: pending.critical });
+    }
+
+    clearFences() {
+        this.fenceLeases.clear();
+        this.fencedBots.clear();
+        this.deferredColdResync.clear();
+    }
+
     notifyState(state, options = {}) {
         if (!state) return { ok: false, reason: 'missing_state' };
-        this.fencedBots.delete(Number(state.characterId));
-        return this.markDirty(state, { ...options, critical: options.critical !== false });
+        const id = Number(state.characterId);
+        const isOptionsObject = options && typeof options === 'object' && !Object.hasOwn(options, 'ok');
+        const dirtyOptions = isOptionsObject ? { ...options } : {};
+        delete dirtyOptions.fenceToken;
+        delete dirtyOptions.releaseFence;
+        const stillFenced = this.dropFence(id, options);
+        if (stillFenced && state.phase === 'cold') {
+            this.recordDeferredColdResync(id, state, { ...dirtyOptions, critical: dirtyOptions.critical !== false });
+            return { ok: true, reason: 'still_fenced' };
+        }
+        if (!stillFenced) this.deferredColdResync.delete(id);
+        return this.markDirty(state, { ...dirtyOptions, critical: dirtyOptions.critical !== false });
     }
 
     // A trade preparation ended (TradeMeetingService.discard: every end, the accept's too):
@@ -1528,34 +1639,86 @@ class ColdSimulationCoordinator {
     preparationEnded(characterIds) {
         for (const id of characterIds) {
             const state = LifeState.cachedState(Number(id));
-            if (state?.phase === 'cold' && !this.fencedBots.has(Number(id))) this.markDirty(state, { critical: true, reason: 'trade_preparation_end' });
+            if (state?.phase === 'cold' && !this.isFenced(id)) this.markDirty(state, { critical: true, reason: 'trade_preparation_end' });
         }
     }
 
     // An owner's release of the fence it took, by id: the fence goes even when
     // the bot has no cached row; a row there is goes back to the worker.
-    releaseFence(characterId, state = LifeState.cachedState(Number(characterId))) {
-        if (state) return this.notifyState(state);
-        this.fencedBots.delete(Number(characterId));
+    releaseFence(characterId, state = undefined, options = undefined) {
+        const id = Number(characterId);
+        if (options === undefined && (typeof state === 'symbol'
+            || (state && typeof state === 'object' && !Object.hasOwn(state, 'characterId')
+                && (Object.hasOwn(state, 'fenceToken') || Object.hasOwn(state, 'releaseFence') || Object.hasOwn(state, 'ok'))))) {
+            options = state;
+            state = undefined;
+        }
+        if (state === undefined) state = LifeState.cachedState(id);
+        if (state) return this.notifyState(state, options);
+        const stillFenced = this.dropFence(id, options);
+        if (!stillFenced) this.flushDeferredColdResync(id);
         return { ok: false, reason: 'missing_state' };
     }
 
-    async acceptColdState(state, timeoutMs = 500) {
+    async acceptColdState(state, timeoutMs = 500, options = undefined) {
+        if (typeof timeoutMs === 'symbol' || (timeoutMs && typeof timeoutMs === 'object')) {
+            options = timeoutMs;
+            timeoutMs = typeof options === 'object' && options !== null ? (options.timeoutMs ?? 500) : 500;
+        }
         if (!state) return { ok: false, reason: 'worker_not_ready' };
+        const id = Number(state.characterId);
         // The caller's fence ends here even with no worker: a fence held across
         // a worker restart would refuse the bot's commands for good, while the
         // new worker already holds its row from the boot snapshot.
         if (!this.worker || !this.ready) {
-            this.fencedBots.delete(Number(state.characterId));
+            const stillFenced = this.dropFence(id, options);
+            if (!stillFenced) this.deferredColdResync.delete(id);
             return { ok: false, reason: 'worker_not_ready' };
         }
-        await invoke('GameServer/Social/InteractionMemoryRuntime').ensureMany([Number(state.characterId)]);
-        await this.ensureCraftRecipes(state);
-        this.fencedBots.delete(Number(state.characterId));
+        try {
+            await invoke('GameServer/Social/InteractionMemoryRuntime').ensureMany([id]);
+            await this.ensureCraftRecipes(state);
+        } catch (error) {
+            const stillFenced = this.dropFence(id, options);
+            if (state.phase === 'cold') {
+                if (stillFenced) this.recordDeferredColdResync(id, state, { reason: 'accept_cold_error', critical: true });
+                else {
+                    this.deferredColdResync.delete(id);
+                    this.markDirty(state, { reason: 'accept_cold_error', critical: true });
+                }
+            } else if (!stillFenced) {
+                this.flushDeferredColdResync(id);
+            }
+            throw error;
+        }
+        const stillFenced = this.dropFence(id, options);
+        if (stillFenced) {
+            if (state.phase === 'cold') this.recordDeferredColdResync(id, state, { reason: 'accept_cold_deferred', critical: true });
+            return { ok: false, reason: 'hot_handoff_fenced' };
+        }
+        const pendingResync = this.deferredColdResync.get(id);
+        this.deferredColdResync.delete(id);
+        if (!this.worker || !this.ready) return { ok: false, reason: 'worker_not_ready' };
+        const cached = LifeState.cachedState(id);
+        if (cached && cached.phase !== 'cold' && isNewerState(cached, state)) {
+            return { ok: false, reason: 'not_cold' };
+        }
+        let followUp = null;
+        if (cached?.phase === 'cold' && isNewerState(cached, state)) followUp = cached;
+        if (pendingResync?.state?.phase === 'cold' && isNewerState(pendingResync.state, followUp || state)) {
+            followUp = pendingResync.state;
+        }
         // The row alone: the worker's copy keeps the bot's decision and its
         // first far row restores the card from the bot's saved copy.
         const msgId = this.post('snapshot_page', { rows: [{ state }], done: false, ack: true, initial: false });
-        if (!msgId) return { ok: false, reason: 'state_send_failed' };
+        if (!msgId) {
+            const target = followUp || (state.phase === 'cold' ? state : null);
+            if (target) this.markDirty(target, { reason: pendingResync?.reason || 'accept_cold_send_failed', critical: true });
+            return { ok: false, reason: 'state_send_failed' };
+        }
+        if (followUp) {
+            this.markDirty(followUp, { reason: pendingResync?.reason || 'accept_cold_resync', critical: true });
+        }
         let timer = null;
         try {
             const payload = await new Promise((resolve, reject) => {
@@ -2041,7 +2204,7 @@ class ColdSimulationCoordinator {
                     let state = LifeState.cachedState(request.characterId);
                     const id = identity.characterId;
                     Metrics.recordColdOwnerLegacyDeferred(`command_${String(state?.activity || 'unknown')}`);
-                    if (this.fencedBots.has(id) || state?.phase !== 'cold') {
+                    if (this.isFenced(id) || state?.phase !== 'cold') {
                         results.push({ ...identity, ok: false, reason: 'hot_handoff_fenced',
                             ...(state ? { state } : {}) });
                         continue;
@@ -2150,7 +2313,7 @@ class ColdSimulationCoordinator {
             state: await this.reloadStaleCommand(identity.characterId) } });
         if (this.stopping) return refusal('coordinator_stopping');
         if (!state) return refusal('missing_state');
-        if (this.fencedBots.has(identity.characterId) || state.phase !== 'cold') return refusal('hot_handoff_fenced');
+        if (this.isFenced(identity.characterId) || state.phase !== 'cold') return refusal('hot_handoff_fenced');
         if (!Protocol.sameCommandCheckpoint(identity.commandCheckpoint, state)) return staleCommand();
         const owned = this.commandInflight.get(identity.characterId);
         if (!(owned instanceof Promise)) return staleCommand();
@@ -2169,7 +2332,7 @@ class ColdSimulationCoordinator {
                 if (this.commandInflight.get(identity.characterId) !== owned) return { reason: 'stale_command' };
                 const latest = LifeState.cachedState(identity.characterId);
                 if (!latest) return { reason: 'missing_state' };
-                if (this.fencedBots.has(identity.characterId) || latest.phase !== 'cold') {
+                if (this.isFenced(identity.characterId) || latest.phase !== 'cold') {
                     return { reason: 'hot_handoff_fenced' };
                 }
                 return Protocol.sameCommandCheckpoint(checkpoint, latest) ? null : { reason: 'stale_command' };
@@ -2257,31 +2420,33 @@ class ColdSimulationCoordinator {
         if (!this.worker || !this.ready) {
             const economyDecision = takeDecision();
             this.economyDecisions.forget(id);
-            return { ok: true, reason: 'worker_not_ready', economyDecision };
+            return { ok: true, reason: 'worker_not_ready', economyDecision, fenceToken: null };
         }
         const worker = this.worker, epoch = this.workerEpoch;
-        this.fencedBots.add(id);
+        const fenceToken = this.acquireFence(id);
         DiagnosticConfig.developerDiagnostics && (this.counters.fences += 1);
-        const commitAcks = new Set();
-        const captureCommitAcks = () => {
-            for (const [ownerId, held] of this.commitAcknowledgements) {
-                if (ownerId === id || held.memberIds?.includes(id)) commitAcks.add(held.promise);
-            }
-        };
-        // The member may already be acked while its leader's deferred work
-        // still precedes handoff. Keep those exact promises across both waits.
-        captureCommitAcks();
-        const msgId = this.post('fence', { characterId: id, deadlineAt: Date.now() + timeoutMs });
-        if (!msgId) {
-            this.economyDecisions.forget(id);
-            return { ok: false, reason: 'fence_send_failed' };
-        }
+        let msgId = null;
         let timer = null;
-        const response = new Promise((resolve, reject) => {
-            timer = setTimeout(() => reject(new Error('cold_worker_fence_timeout')), Math.max(50, Number(timeoutMs) || 500));
-            this.waiters.set(msgId, { resolve, reject });
-        });
         try {
+            const commitAcks = new Set();
+            const captureCommitAcks = () => {
+                for (const [ownerId, held] of this.commitAcknowledgements) {
+                    if (ownerId === id || held.memberIds?.includes(id)) commitAcks.add(held.promise);
+                }
+            };
+            // The member may already be acked while its leader's deferred work
+            // still precedes handoff. Keep those exact promises across both waits.
+            captureCommitAcks();
+            msgId = this.post('fence', { characterId: id, deadlineAt: Date.now() + timeoutMs });
+            if (!msgId) {
+                const stillFenced = this.dropFence(id, fenceToken);
+                if (!stillFenced) this.flushDeferredColdResync(id);
+                return { ok: false, reason: 'fence_send_failed', fenceToken: null };
+            }
+            const response = new Promise((resolve, reject) => {
+                timer = setTimeout(() => reject(new Error('cold_worker_fence_timeout')), Math.max(50, Number(timeoutMs) || 500));
+                this.waiters.set(msgId, { resolve, reject });
+            });
             const fenced = await response;
             if (fenced.proposal) {
                 this.handleProposalBatch({ payload: { proposals: [{ ...fenced.proposal, priority: 'P0' }] } }, worker, epoch);
@@ -2292,11 +2457,22 @@ class ColdSimulationCoordinator {
             if (command) await within(command.catch(() => null), timeoutMs);
             await this.queue.flushCharacter(id);
             await Promise.all(commitAcks);
-            return { ok: true, reason: 'fenced', ...fenced, economyDecision: takeDecision() };
+            return { ok: true, reason: 'fenced', ...fenced, economyDecision: takeDecision(), fenceToken };
         } catch (error) {
+            const stillFenced = this.dropFence(id, fenceToken);
             DiagnosticConfig.developerDiagnostics && error.message === 'cold_worker_fence_timeout' && (this.counters.fenceTimeouts += 1);
-            this.waiters.delete(msgId);
-            return { ok: false, reason: error.message };
+            if (msgId) this.waiters.delete(msgId);
+            const cached = LifeState.cachedState(id);
+            if (cached?.phase === 'cold') {
+                if (stillFenced) this.recordDeferredColdResync(id, cached, { reason: 'fence_failed', critical: true });
+                else {
+                    this.deferredColdResync.delete(id);
+                    this.markDirty(cached, { reason: 'fence_failed', critical: true });
+                }
+            } else if (!stillFenced) {
+                this.flushDeferredColdResync(id);
+            }
+            return { ok: false, reason: error.message, fenceToken: null };
         } finally {
             clearTimeout(timer);
             this.economyDecisions.forget(id);
@@ -2464,7 +2640,10 @@ class ColdSimulationCoordinator {
         for (const held of this.commitAcknowledgements.values()) held.resolve(false);
         this.commitAcknowledgements.clear();
         this.economyDecisions.clear();
-        if (!this.started) return { stopped: true };
+        if (!this.started) {
+            this.clearFences();
+            return { stopped: true };
+        }
         this.stopping = true;
         if (this.pvpEncounterTimer) clearInterval(this.pvpEncounterTimer);
         await invoke('GameServer/Bot/Population/PvpEncounterRuntime').stop();
@@ -2498,6 +2677,7 @@ class ColdSimulationCoordinator {
         if (worker) await worker.terminate().catch(() => null);
         Metrics.clearColdSafetyEpoch(epoch);
         if (this.worker === worker) this.worker = null;
+        this.clearFences();
         if (this.workerEpoch !== epoch) return { stopped: true, drained, queue };
         this.started = false;
         return { stopped: true, drained, queue };
@@ -2522,7 +2702,7 @@ class ColdSimulationCoordinator {
         if (heldMs) return `held_ack:${Math.round(heldMs / 1000)}s`;
         if (!this.worker || !this.ready) return 'worker_not_ready';
         if (this.commandInflight.has(characterId)) return 'command_inflight';
-        if (this.fencedBots.has(characterId)) return 'hot_handoff_fenced';
+        if (this.isFenced(characterId)) return 'hot_handoff_fenced';
         const beat = this.lastWorkerSnapshot || {};
         const occupied = Number(beat.inFlight || 0) + Number(beat.commanding || 0);
         const max = Number(this.workerMaxInFlight || 0);

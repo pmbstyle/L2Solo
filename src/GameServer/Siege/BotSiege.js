@@ -163,9 +163,10 @@ class BotSiege {
         const coordinator = invoke('GameServer/Bot/Population/ColdSimulationCoordinator');
         const release = invoke('GameServer/Bot/Population/HotActivation').holdForPlayerInvite([member.characterId]);
         if (!release) return;
+        let fence = null;
         try {
-            const fence = await coordinator.fenceBot(member.characterId);
-            if (!currentOrder() || !fence.ok) return;
+            fence = await coordinator.fenceBot(member.characterId);
+            if (!currentOrder() || !fence?.ok) return;
             let current = life.cachedState(member.characterId);
             if (!current || current.phase !== 'cold' || ['dead', 'merchant', 'crafting'].includes(current.activity)
                 || Supply.held(current) || current.stats?.supplyErrand || current.stats?.tradeMeeting
@@ -227,7 +228,7 @@ class BotSiege {
                 return;
             }
         } finally {
-            coordinator.releaseFence(member.characterId);
+            if (fence?.ok) coordinator.releaseFence(member.characterId, undefined, fence);
             release();
         }
     }
@@ -241,8 +242,10 @@ class BotSiege {
             if (state.phase !== 'cold' || !orderId || isCurrent(characterId, orderId)) continue;
             const release = activation.holdForPlayerInvite([characterId]);
             if (!release) continue;
+            let fence = null;
             try {
-                if (!(await coordinator.fenceBot(characterId)).ok) continue;
+                fence = await coordinator.fenceBot(characterId);
+                if (!fence?.ok) continue;
                 const current = life.cachedState(characterId);
                 if (current?.phase !== 'cold' || current.stats?.siegeSupplyPreparation?.id !== orderId
                     || isCurrent(characterId, orderId)) continue;
@@ -252,7 +255,7 @@ class BotSiege {
                     timing: { ...current.timing, nextResolveAt: current.stats?.travel?.arrivalAt || Date.now() }
                 }, 'siege_supply_released');
             } finally {
-                coordinator.releaseFence(characterId);
+                if (fence?.ok) coordinator.releaseFence(characterId, undefined, fence);
                 release();
             }
         }

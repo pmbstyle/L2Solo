@@ -68,9 +68,13 @@ async function activate(e, reason = 'near_player', options = {}) {
         const eligible = () => states.every(s => s?.phase === 'cold' && s.accountName && s.vitals.hp > 0
             && Runtime.active(s)?.key === e.key && !s.stats?.travel && !s.stats?.supplyErrand);
         if (!eligible()) throw Error('encounter_not_ready');
-        fenced.push(...states.map(s => s.characterId));
-        const fences = await Promise.all(fenced.map(n => coordinator().fenceBot(n)));
-        if (fences.some(f => !f.ok)) throw Error('encounter_fence_failed');
+        const memberIds = states.map(s => s.characterId);
+        const fences = await Promise.all(memberIds.map(async n => {
+            const fence = await coordinator().fenceBot(n);
+            if (fence?.ok) fenced.push([n, fence]);
+            return fence;
+        }));
+        if (fences.some(f => !f?.ok)) throw Error('encounter_fence_failed');
         await life().settleWrites(Runtime.ids(e));
         states = statesFor(e);
         if (!eligible()) throw Error('encounter_changed');
@@ -114,7 +118,9 @@ async function activate(e, reason = 'near_player', options = {}) {
     } finally {
         Runtime.pending.delete(e.key);
         // As a failed party activation: every bot fenced is handed back by id.
-        if (!activated) fenced.forEach(n => coordinator().releaseFence(n));
+        for (const [n, fence] of fenced) {
+            coordinator().releaseFence(n, activated ? null : undefined, fence);
+        }
     }
 }
 function cooldownEligible(e, roster, options) {
@@ -165,7 +171,7 @@ async function cooldown(e, reason = 'policy', options = {}) {
                 && Number(s.actor.fetchCp?.() ?? s.actor.cp) === next[i].stats.coldCombat.cp));
         committed = true;
         discard(roster);
-        saved.forEach(s => coordinator().notifyState(s));
+        saved.forEach(s => coordinator().notifyState(s, { releaseFence: false }));
         // Expiry during handoff still needs the normal finalization path:
         // clear the persisted outcome and count completion exactly once.
         Runtime.register(resumed || { ...e, materialized: true });
