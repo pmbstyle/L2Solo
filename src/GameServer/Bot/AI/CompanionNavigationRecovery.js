@@ -1,4 +1,5 @@
 const ActorQueries = require('../../World/ActorSpatialQueries');
+const NpcObjectIndex = require('../../World/NpcObjectIndex');
 const MAX_ROUTE_FAILURES = 3;
 const BASE_RETRY_DELAY_MS = 1000;
 const MAX_RETRY_DELAY_MS = 5000;
@@ -73,8 +74,7 @@ function resolveTargetActor(target) {
     targetActorCache.delete(target);
 
     const userActor = ActorQueries.byId(World, actorId)?.actor || null;
-    const actor = userActor || (World.npc?.spawns || [])
-        .find((candidate) => Number(candidate?.fetchId?.() || 0) === actorId) || null;
+    const actor = userActor || NpcObjectIndex.find(World, actorId);
     if (actor) targetActorCache.set(target, actor);
     return actor;
 }

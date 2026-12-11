@@ -1005,6 +1005,7 @@ const tests = [
     'tests/test_path_obstacle.js',
     'tests/test_pathfinding_worker_pool.js',
     'tests/test_companion_pathfinding_worker.js',
+    'tests/test_companion_navigation_recovery_lookup.js',
     'tests/test_player_ranged_combat.js',
     'tests/test_overhit_reward.js',
     'tests/test_hot_cold_progression_parity.js',
