@@ -459,9 +459,13 @@ async function activate(partyId, reason = 'near_player', options = {}) {
         if (!ready(party, states)) {
             return { ok: false, reason: 'party_not_ready', detail: readinessReason(party, states) };
         }
-        fenced.push(...states.map(s => s.characterId));
-        const fences = await Promise.all(fenced.map(memberId => Coordinator.fenceBot(memberId)));
-        if (fences.some(f => !f.ok)) throw Error('party_fence_failed');
+        const memberIds = states.map(s => s.characterId);
+        const fences = await Promise.all(memberIds.map(async memberId => {
+            const fence = await Coordinator.fenceBot(memberId);
+            if (fence?.ok) fenced.push([memberId, fence]);
+            return fence;
+        }));
+        if (fences.some(f => !f?.ok)) throw Error('party_fence_failed');
         await Life.settleWrites(party.memberIds);
         party = Parties.find(partyId);
         states = members(party);
@@ -540,7 +544,9 @@ async function activate(partyId, reason = 'near_player', options = {}) {
         // left fenced is out of the worker (commands refused, the safety sweep
         // skips it). A failed rollback's hot rows need no fence: cold writers
         // check the phase.
-        if (!activated) for (const memberId of fenced) Coordinator.releaseFence(memberId);
+        for (const [memberId, fence] of fenced) {
+            Coordinator.releaseFence(memberId, activated ? null : undefined, fence);
+        }
     }
 }
 
@@ -606,7 +612,7 @@ async function cooldown(partyId, reason = 'policy', options = {}) {
                 await cooldown(competitor.partyId, reason, { ...options, raidFanout: false });
             }
         }
-        result.states.forEach(state => Coordinator.notifyState(state));
+        result.states.forEach(state => Coordinator.notifyState(state, { releaseFence: false }));
         for (const state of result.states) invoke('GameServer/Bot/Population/PopulationMetrics').recordCooldown(Date.now() - transitionStartedAt);
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BotPopulation :: cooled party %s members=%d reason=%s', partyId, next.length, reason);
         return { ok: true, ...result, count: next.length };

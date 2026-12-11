@@ -43,7 +43,7 @@ async function invite(player, actor, subject, distribution, source, id, options 
     const HotActivation = invoke('GameServer/Bot/Population/HotActivation');
     const Pvp = invoke('GameServer/Bot/Population/PvpEncounterRuntime');
     let lockedParty = null, lockedEncounter = null, releaseActivations = null, joined = false, claimedActivity = false;
-    const stopped = new Set(), fenced = new Set();
+    const stopped = new Set(), fenced = [];
     try {
         const Const = invoke('GameServer/Bot/AI/ConstPartySession');
         let state = Life().cachedState(id) || await Life().findByName(subject?.actor?.fetchName?.() || subject.name);
@@ -80,9 +80,9 @@ async function invite(player, actor, subject, distribution, source, id, options 
         for (const memberId of ids) {
             const member = Manager().findSessionById(memberId);
             if (member?.actor && !Const.has(member) && !await Life().markHot(member, 'clan_leader_invite')) throw Error('activity_checkpoint_failed');
-            fenced.add(memberId);
             const fence = await Coordinator.fenceBot(memberId);
             if (!fence.ok && fence.reason !== 'worker_not_ready') throw Error(fence.reason);
+            if (fence.ok) fenced.push([memberId, fence]);
         }
         await Life().settleWrites(ids);
         if (!current()) return false;
@@ -143,7 +143,7 @@ async function invite(player, actor, subject, distribution, source, id, options 
             if (lockedEncounter) Pvp.pending.delete(lockedEncounter);
             releaseActivations?.();
             Companion.releaseCapacity(partyOwner, reservation);
-            for (const memberId of fenced) Coordinator.releaseFence(memberId);
+            for (const [memberId, fence] of fenced) Coordinator.releaseFence(memberId, undefined, fence);
             for (const member of stopped) {
                 if (!member.actor || member.constActivityPaused) continue;
                 member.aiActive = true;

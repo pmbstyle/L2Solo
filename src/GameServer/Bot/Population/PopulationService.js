@@ -3300,9 +3300,14 @@ const PopulationService = {
         }
         this.partyFormationRunning = true;
         const ids = members.map(s => s.characterId);
+        const fenced = [];
         try {
-            const fenced = await Promise.all(ids.map(id => ColdSimulationCoordinator.fenceBot(id)));
-            if (fenced.some(r => !r.ok)) {
+            const results = await Promise.all(ids.map(async id => {
+                const fence = await ColdSimulationCoordinator.fenceBot(id);
+                if (fence?.ok) fenced.push([id, fence]);
+                return fence;
+            }));
+            if (results.some(r => !r?.ok)) {
                 this.lastClanWarFormation = { at: Date.now(), clanId: operation.clanId, reason: 'member_busy' };
                 return null;
             }
@@ -3330,7 +3335,11 @@ const PopulationService = {
             return result.party || null;
         } finally {
             this.formationEnded(); release();
-            ids.map(id => LifeState.cachedState(id)).filter(Boolean).forEach(s => ColdSimulationCoordinator.notifyState(s));
+            for (const [id, fence] of fenced) {
+                const state = LifeState.cachedState(id);
+                if (state) ColdSimulationCoordinator.notifyState(state, Object.hasOwn(fence, 'fenceToken') ? { fenceToken: fence.fenceToken } : undefined);
+                else ColdSimulationCoordinator.releaseFence(id, null, fence);
+            }
         }
     },
 
