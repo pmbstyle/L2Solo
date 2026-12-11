@@ -56,7 +56,8 @@ class SendPacket {
     // Buffer
 
     fetchBuffer(checksum = true) {
-        this.buffer = utils.pad32Bits(this.buffer);
+        const pad = (Math.ceil(this.buffer.length / 4) * 4) - this.buffer.length;
+        if (pad > 0) this.buffer = Buffer.concat([this.buffer, Buffer.alloc(pad)]);
 
         if (checksum) {
             this.append(Buffer.alloc(4 + (this.buffer.byteLength + 4) % 8));
