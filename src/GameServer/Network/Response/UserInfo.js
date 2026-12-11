@@ -138,7 +138,9 @@ function userInfo(actor) {
         .writeD(0x00)  // Fishing Z
         .writeD(0xffffff); // Name color
 
-    return packet.fetchBuffer();
+    const buffer = packet.fetchBuffer();
+    Object.defineProperty(buffer, '__userInfoActor', { value: actor, enumerable: false });
+    return buffer;
 }
 
 module.exports = userInfo;
