@@ -2,8 +2,14 @@ const assert = require("assert");
 
 require("../src/Global");
 
+const Actor = invoke("GameServer/Actor/Actor");
+const DataCache = invoke("GameServer/DataCache");
+const Database = invoke("Database");
 const QuestList = invoke("GameServer/Network/Response/QuestList");
 const QuestService = invoke("GameServer/Quest/QuestService");
+const QuestStep = invoke("GameServer/Quest/QuestStep");
+const Session = invoke("GameServer/Session");
+const World = invoke("GameServer/World/World");
 
 assert.deepStrictEqual(
   QuestService.quests().slice(0, 72).map((quest) => quest.id),
@@ -124,4 +130,213 @@ assert.strictEqual(
   "ItemSound.quest_finish",
 );
 
-console.log("quest packets ok");
+function charInfoWeaponIds(packet) {
+  let nameEnd = 21;
+  while (
+    nameEnd + 1 < packet.length &&
+    !(packet[nameEnd] === 0 && packet[nameEnd + 1] === 0)
+  ) {
+    nameEnd += 2;
+  }
+  assert.ok(nameEnd + 1 < packet.length, "CharInfo name must be UTF-16LE NUL-terminated");
+  const afterName = nameEnd + 2;
+  return {
+    objectId: packet.readInt32LE(17),
+    weapon: packet.readInt32LE(afterName + 20),
+    twoHandWeapon: packet.readInt32LE(afterName + 48),
+  };
+}
+
+async function verifyEquippedTrialWeaponCharInfoBroadcast() {
+  DataCache.init();
+  const template = DataCache.classTemplates.find((row) => row.classId === 32);
+  assert.ok(template, "Palus Knight class template must exist");
+
+  const socketFor = (frames) => ({
+    write(frame) {
+      assert.strictEqual(
+        frame.readUInt16LE(0),
+        frame.length,
+        "broadcast packets keep C4 length framing",
+      );
+      frames.push(frame.subarray(2));
+    },
+  });
+
+  const actorFrames = [];
+  const observerFrames = [];
+  const farFrames = [];
+  const actorSession = new Session(socketFor(actorFrames));
+  const observerSession = new Session(socketFor(observerFrames));
+  const farSession = new Session(socketFor(farFrames));
+  actorSession.accountId = "headless-account-1";
+  observerSession.accountId = "headless-account-2";
+  farSession.accountId = "headless-account-3";
+
+  const swordObjectId = 9905001;
+  const paperdoll = utils.tupleAlloc(16, {});
+  paperdoll[14] = { id: swordObjectId, selfId: 3027 };
+  const actor = new Actor(actorSession, {
+    ...utils.crushOb(template),
+    id: 9901001,
+    username: "headless-account-1",
+    name: "headless-char-1",
+    classId: 32,
+    race: 2,
+    sex: 0,
+    level: 36,
+    exp: 0,
+    sp: 0,
+    hp: 900,
+    maxHp: 900,
+    mp: 400,
+    maxMp: 400,
+    cp: 300,
+    maxCp: 300,
+    locX: -6774,
+    locY: 202086,
+    locZ: -3649,
+    head: 0,
+    title: "",
+    isOnline: true,
+    items: [
+      {
+        id: swordObjectId,
+        selfId: 3027,
+        amount: 1,
+        equipped: 1,
+        slot: 14,
+        enchant: 0,
+      },
+    ],
+    paperdoll,
+  });
+  actorSession.actor = actor;
+
+  const observerActor = (id, name, locX) => ({
+    fetchId: () => id,
+    fetchName: () => name,
+    fetchClanId: () => 0,
+    fetchLocX: () => locX,
+    fetchLocY: () => 202086,
+    fetchLocZ: () => -3649,
+    fetchIsOnline: () => true,
+  });
+  observerSession.actor = observerActor(9901002, "headless-char-2", -6750);
+  farSession.actor = observerActor(9901003, "headless-char-3", -6774 + 7000);
+
+  const meCalls = [];
+  const otherCalls = [];
+  actorSession.dataSendToMe = function (data) {
+    meCalls.push(data);
+    return Session.prototype.dataSendToMe.call(this, data);
+  };
+  actorSession.dataSendToOthers = function (...args) {
+    otherCalls.push(args);
+    return Session.prototype.dataSendToOthers.call(this, ...args);
+  };
+
+  const originalUser = World.user;
+  const originalApplyQuestStep = Database.applyQuestStep;
+
+  try {
+    World.user = { sessions: [], revision: 0 };
+    World.insertUser(actorSession);
+    World.insertUser(observerSession);
+    World.insertUser(farSession);
+    Database.applyQuestStep = async (charId, questId, expected, next, takes) => {
+      assert.strictEqual(charId, actor.fetchId());
+      assert.strictEqual(questId, 212);
+      assert.strictEqual(expected.state, "started");
+      assert.strictEqual(next.state, "started");
+      assert.deepStrictEqual(takes, [{ selfId: 3027, amount: 1 }]);
+      return [{ id: swordObjectId, selfId: 3027, amount: 0 }];
+    };
+
+    const state = {
+      session: actorSession,
+      quest: { id: 212 },
+      state: "started",
+      variables: { cond: "3", revision: "1" },
+      getInt: (key) => Number(key === "revision" ? 1 : 3),
+    };
+
+    const result = await QuestStep.apply(state, {
+      takes: [[3027, 1]],
+      variables: { cond: "4", encounter: "" },
+    });
+    assert.deepStrictEqual(result, { ok: true });
+    assert.strictEqual(
+      actor.backpack.fetchEquippedWeapon(),
+      undefined,
+      "consuming the trial sword must unequip it from paperdoll",
+    );
+
+    const selfUserInfo = meCalls.filter((packet) => packet[0] === 0x04);
+    assert.strictEqual(
+      selfUserInfo.length,
+      1,
+      "QuestStep.apply must send UserInfo (0x04) to the actor when equipment changes",
+    );
+    assert.strictEqual(selfUserInfo[0].readInt32LE(17), actor.fetchId());
+
+    const charInfoBroadcasts = otherCalls.filter(
+      ([packet]) => packet && packet[0] === 0x03,
+    );
+    assert.strictEqual(
+      charInfoBroadcasts.length,
+      1,
+      "QuestStep.apply must broadcast CharInfo (0x03) to nearby players",
+    );
+    assert.strictEqual(
+      charInfoBroadcasts[0].length,
+      2,
+      "dataSendToOthers must receive both packet and creature arguments",
+    );
+    assert.strictEqual(
+      charInfoBroadcasts[0][1],
+      actor,
+      "dataSendToOthers must pass actor as the creature for World.fetchVisibleRealPlayers",
+    );
+
+    const observerCharInfos = observerFrames.filter(
+      (packet) => packet[0] === 0x03,
+    );
+    assert.strictEqual(
+      observerCharInfos.length,
+      1,
+      "a nearby real observer must receive CharInfo (0x03) through real Session + World visibility",
+    );
+    assert.deepStrictEqual(charInfoWeaponIds(observerCharInfos[0]), {
+      objectId: actor.fetchId(),
+      weapon: 0,
+      twoHandWeapon: 0,
+    });
+    assert.strictEqual(
+      observerFrames.filter((packet) => packet[0] === 0x04).length,
+      0,
+      "nearby observers must never receive the actor's UserInfo (0x04)",
+    );
+    assert.strictEqual(
+      farFrames.length,
+      0,
+      "players outside visibility radius must not receive CharInfo (0x03)",
+    );
+  } finally {
+    Database.applyQuestStep = originalApplyQuestStep;
+    actor.destructor();
+    World.removeUser(farSession);
+    World.removeUser(observerSession);
+    World.removeUser(actorSession);
+    World.user = originalUser;
+  }
+}
+
+verifyEquippedTrialWeaponCharInfoBroadcast()
+  .then(() => {
+    console.log("quest packets ok");
+  })
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
