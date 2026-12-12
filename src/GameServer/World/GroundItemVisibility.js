@@ -1,4 +1,6 @@
-const ServerResponse = invoke('GameServer/Network/Response');
+// Load Network/Response lazily so pure/worker callers (e.g. NpcSellRules -> CastleServices.isRegalia)
+// never pull GameServer/Network/Response into ColdSimulationWorker at module load time.
+const response = () => invoke('GameServer/Network/Response');
 
 // A client can retain a ground object after leaving the broadcast radius.
 // Bind its known items to the actor, since a connection can change characters.
@@ -21,7 +23,7 @@ function trackPacket(session, packet) {
 }
 
 function deleteKnownItem(world, id) {
-    const packet = ServerResponse.deleteOb(id);
+    const packet = response().deleteOb(id);
     for (const session of world.user?.sessions || []) {
         const known = knownItems.get(session);
         if (!known?.ids.has(id) || known.actor !== session.actor || session.actor.fetchIsOnline?.() !== true) continue;
