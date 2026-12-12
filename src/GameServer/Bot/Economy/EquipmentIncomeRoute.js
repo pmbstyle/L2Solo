@@ -170,10 +170,20 @@ function find(state, { spots = [], timestamp = Date.now(), price, required = fal
     // lazy: cycle SpotProfiles' search reads this module's held answer.
     const Spots = invoke('GameServer/Bot/Population/SpotProfiles');
     const Search = invoke('GameServer/Bot/AI/SpotSearch');
+    // One profile and safety read for the whole search, asked once per spot
+    // (shared by the protected starter check, both charge policies, and easier ground).
+    const allowed = Routes.spotAllowedReaderFor(state, options);
+    const verdicts = new Map();
+    const asked = spot => {
+        let verdict = verdicts.get(spot);
+        if (verdict === undefined) verdicts.set(spot, verdict = !!allowed(spot));
+        return verdict;
+    };
     // A fresh racial cohort stays on its level-one field until it advances (SpotProfiles.isProtectedStarterCohort):
     // that field is its answer while it may hunt there.
     const own = Spots.isProtectedStarterCohort(state) ? Index.spotById(spots, state.spotId) : null;
-    if (own && Search.rank(state, { candidates: [{ spot: own }], fits, value: () => 1 }, { excluded, habit: false }).pick) {
+    if (own && Search.rank(state, { candidates: [{ spot: own }], fits, value: () => 1 },
+        { excluded, allowed: (candidate, spot) => asked(spot), habit: false, mode: 'solo' }).pick) {
         return { route: fixedRoute(own, evaluate), error: evaluate.incomeError };
     }
     // Every spot the bot may earn at with this charge policy, as the search's candidates; the value its hour
@@ -198,20 +208,11 @@ function find(state, { spots = [], timestamp = Date.now(), price, required = fal
     // Compare both charge policies and the entire earning band together.
     // Returning the first charged/near-level camp hid cheaper easier hunts.
     // The same spot under both policies ties on all keys: the charged one first.
-    // One profile and safety read for the whole search. The chosen
-    // route carries its solo profiles: the same build's source route reader
+    // The chosen route carries its solo profiles: the same build's source route reader
     // (GearAcquisitionPlanner.sourceRouteReader) reads the same ones.
     // The crowd is no input: a C4 player picks a camp by what he knows of it and
     // meets the crowd on arrival (SpotContest); what he knows includes a camp known
     // held against him, heard in town (SpotRecords: repelled).
-    const allowed = Routes.spotAllowedReaderFor(state, options);
-    // Each spot's verdict, asked once (the two charge policies share it).
-    const verdicts = new Map();
-    const asked = spot => {
-        let verdict = verdicts.get(spot);
-        if (verdict === undefined) verdicts.set(spot, verdict = !!allowed(spot));
-        return verdict;
-    };
     const { pick, ranked } = Search.rank(state, { candidates: [true, false].flatMap(candidates), fits, value,
         tie: (a, b) => Number(a.spot.avgLevel || 1) - Number(b.spot.avgLevel || 1) || String(a.spot.id).localeCompare(String(b.spot.id)) },
     { excluded, repelled: invoke('GameServer/Bot/Population/SpotRecords').reader(state, invoke('GameServer/Bot/AI/BotPersona').of(state)),
