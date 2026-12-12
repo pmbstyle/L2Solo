@@ -40,8 +40,12 @@ module.exports = function(session, parts) {
     }
 
     session.activeMerchantTrade = null;
+    session.activeNpcShop = null;
     session.activeNpcSellShop = null;
+    const listId = ((Number(session.nextPurchaseListId) || 0) % 0x7fffffff) + 1;
+    session.nextPurchaseListId = listId;
     session.activeAdminShop = {
+        listId,
         category: parts[1],
         itemIds: new Set(itemIds)
     };
@@ -59,7 +63,7 @@ module.exports = function(session, parts) {
     });
 
     session.dataSendToMe(
-        ServerResponse.purchaseList(list, session.actor.backpack.fetchTotalAdena())
+        ServerResponse.purchaseList(list, session.actor.backpack.fetchTotalAdena(), listId)
     );
 };
 

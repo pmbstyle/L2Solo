@@ -56,6 +56,8 @@ function openMerchantTradeWindow(session, merchant) {
 
     TradeService.refreshStorePrices(store, session.actor);
     store.revision = Math.max(1, Number(store.revision || 1));
+    session.activeAdminShop = null;
+    session.activeNpcShop = null;
     session.activeMerchantTrade = {
         merchant,
         store,

@@ -6,12 +6,12 @@ function bodyPart(item) {
     return item.isWearable() ? 2 ** item.fetchSlot() : 0;
 }
 
-function purchaseList(items, adena) {
+function purchaseList(items, adena, listId = 0) {
     const packet = new SendPacket(0x11);
 
     packet
         .writeD(WireD.bounded(adena))
-        .writeD(0x00) // List Id?
+        .writeD(WireD.bounded(listId))
         .writeH(utils.size(items));
 
     items.forEach((item) => {
