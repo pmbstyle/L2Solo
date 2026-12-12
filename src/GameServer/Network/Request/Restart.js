@@ -1,7 +1,7 @@
 const ServerResponse = invoke('GameServer/Network/Response');
 const Shared         = invoke('GameServer/Network/Shared');
 
-async function restart(session, buffer) {
+async function restart(session) {
     if (session.characterLeaving) return;
     session.characterLeaving = true;
     session.characterSelection = (session.characterSelection || 0) + 1;
@@ -10,6 +10,10 @@ async function restart(session, buffer) {
 
     invoke('GameServer/World/ArenaDuelService').release(session, 'restart');
     try {
+        const inventoryQueue = actor?.fetchId ? invoke('GameServer/Inventory/InventoryMutationQueue') : null;
+        if (inventoryQueue?.hasPending?.(actor.fetchId())) {
+            await inventoryQueue.flushCharacter(actor.fetchId());
+        }
         await session.persistCharacterStatus?.();
     } catch (error) {
         if (session.actor === actor) session.characterLeaving = false;

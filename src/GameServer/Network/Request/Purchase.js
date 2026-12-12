@@ -54,9 +54,9 @@ async function consume(session, data) {
     const store = trade && trade.store;
     const adminShop = session.activeAdminShop;
 
-    // A shop on the board trades only through the board (PrivateStoreBuy):
-    // its window's store is a projection of the record.
-    if (store?.afkTrade === true) {
+    // A board shop or native player sell store trades only through
+    // PrivateStoreBuy (0x79), never through the NPC Purchase (0x1f) packet.
+    if (store?.afkTrade === true || store?.nativePlayerStore === true || store?.kind === 'player') {
         session.dataSendToMe(ServerResponse.actionFailed());
         return;
     }
@@ -151,7 +151,7 @@ async function consume(session, data) {
             return;
         }
 
-        World.purchaseItems(session, data.list, { free: true });
+        await World.purchaseItems(session, data.list, { free: true });
         return;
     }
 
@@ -183,7 +183,7 @@ async function consume(session, data) {
             return;
         }
 
-        World.purchaseItems(session, data.list, { prices: session.activeNpcShop.prices });
+        await World.purchaseItems(session, data.list, { prices: session.activeNpcShop.prices });
         return;
     }
 

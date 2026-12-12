@@ -8,6 +8,7 @@ const ItemSlot = invoke('GameServer/Item/ItemSlot');
 const World = invoke('GameServer/World/World');
 const CharacterWriteQueue = invoke('GameServer/Persistence/CharacterWriteQueue');
 const Limits = require('./PersonalWarehouseLimits');
+const WithdrawLimits = require('./WarehouseWithdrawLimits');
 
 const MAX_LINES = 100;
 const INTERACTION_RADIUS = 300;
@@ -51,22 +52,43 @@ function list(owner) {
         .then((rows) => rows.map(warehouseItem).filter(Boolean));
 }
 
+function assertWindowActive(session, actor, talk, activeWindow) {
+    if (session.actor !== actor || session.activeNpcTalk !== talk || !isWarehouseNpc(session)) {
+        throw Error('warehouse NPC is no longer active');
+    }
+    if (activeWindow && session.activeWarehouse !== activeWindow) {
+        throw Error('warehouse window is no longer active');
+    }
+}
+
 async function playerTransfer(session, lines, mode) {
     const actor = session.actor;
     const backpack = actor.backpack;
     const talk = session.activeNpcTalk;
+    const activeWindow = session.activeWarehouse;
     await CharacterWriteQueue.flushCharacter(actor.fetchId());
+    const isWithdraw = mode === 'withdraw';
     const items = mode === 'deposit' ? backpack.fetchItems().filter(canDeposit) : await list(session);
-    if (!validateLines(lines, items)) throw Error(`invalid warehouse ${mode === 'deposit' ? 'deposit' : 'withdrawal'}`);
-    const transfers = lines.map(line => {
+    assertWindowActive(session, actor, talk, activeWindow);
+    if (!validateLines(lines, items, { withdraw: isWithdraw })) {
+        throw Error(`invalid warehouse ${mode === 'deposit' ? 'deposit' : 'withdrawal'}`);
+    }
+    const selected = lines.map(line => {
         const source = items.find(item => Number(item.fetchId()) === Number(line.objectId));
-        return { id: Number(source.fetchId()), selfId: Number(source.fetchSelfId()), amount: Number(line.amount),
-            stackable: source.fetchStackable?.() === true };
+        return { item: source, amount: Number(line.amount) };
     });
+    if (isWithdraw) WithdrawLimits.assertActorCapacity(actor, selected);
+    const transfers = selected.map(({ item: source, amount }) => ({
+        id: Number(source.fetchId()),
+        selfId: Number(source.fetchSelfId()),
+        amount,
+        stackable: source.fetchStackable?.() === true,
+        mass: source.fetchMass?.()
+    }));
     const results = await Database.transferPlayerWarehouseBatch(actor.fetchId(), session.accountId, transfers, mode, () => {
-        if (session.actor !== actor || session.activeNpcTalk !== talk || !isWarehouseNpc(session))
-            throw Error('warehouse NPC is no longer active');
-    });
+        assertWindowActive(session, actor, talk, activeWindow);
+        if (isWithdraw) WithdrawLimits.assertActorCapacity(actor, selected);
+    }, isWithdraw ? { maxLoad: () => actor.fetchMaxLoad?.() } : undefined);
     // Publish to the live backpack only after the entire selected batch commits.
     for (const result of results) {
         if (mode === 'deposit') {
@@ -85,14 +107,21 @@ async function playerTransfer(session, lines, mode) {
     return list(session);
 }
 
-function validateLines(lines, items) {
+function validateLines(lines, items, { withdraw = false } = {}) {
     const seen = new Set();
-    return lines.length <= MAX_LINES && lines.every((line) => {
-        const id = Number(line.objectId);
-        const amount = Number(line.amount);
-        return Number.isSafeInteger(id) && Number.isSafeInteger(amount) && amount > 0 &&
-            !seen.has(id) && (seen.add(id) || true) &&
-            items.some((item) => !item.fetchPetLocked?.() && Number(item.fetchId()) === id && amount <= Number(item.fetchAmount()));
+    return Array.isArray(lines) && lines.length <= MAX_LINES && lines.every((line) => {
+        const id = Number(line?.objectId);
+        const amount = Number(line?.amount);
+        if (!Number.isSafeInteger(id) || id <= 0
+            || !Number.isSafeInteger(amount) || amount <= 0 || amount > WithdrawLimits.MAX_AMOUNT
+            || seen.has(id)) {
+            return false;
+        }
+        seen.add(id);
+        const item = items.find((candidate) => !candidate.fetchPetLocked?.() && Number(candidate.fetchId()) === id);
+        if (!item || amount > Number(item.fetchAmount())) return false;
+        if (withdraw && !(item.fetchStackable?.() === true && !item.fetchPetData?.()) && amount !== 1) return false;
+        return true;
     });
 }
 
@@ -140,27 +169,85 @@ async function withdraw(session, lines) {
     if (!isWarehouseNpc(session)) throw new Error('warehouse NPC is no longer active');
     if (Limits.isPlayer(session)) return playerTransfer(session, lines, 'withdraw');
     const actor = session.actor;
+    const talk = session.activeNpcTalk;
+    const activeWindow = session.activeWarehouse;
     const backpack = actor.backpack;
     await CharacterWriteQueue.flushCharacter(actor.fetchId());
     const stored = await list(actor.fetchId());
-    if (!validateLines(lines, stored)) throw new Error('invalid warehouse withdrawal');
+    assertWindowActive(session, actor, talk, activeWindow);
+    if (!validateLines(lines, stored, { withdraw: true })) throw new Error('invalid warehouse withdrawal');
+    if (!lines.length) return stored;
 
-    for (const line of lines) {
+    const selected = lines.map((line) => {
         const source = stored.find((item) => Number(item.fetchId()) === Number(line.objectId));
-        const amount = Number(line.amount);
-        const target = source.fetchStackable?.() && backpack.fetchItems().find((item) => (
-            item.fetchStackable?.() && Number(item.fetchSelfId()) === Number(source.fetchSelfId())
-        ));
+        return { item: source, amount: Number(line.amount) };
+    });
+    WithdrawLimits.assertActorCapacity(actor, selected);
 
+    const useAtomicBatch = typeof Database.transferWarehouseBatchToInventory === 'function'
+        && Database.transferWarehouseToInventory === Database.nativeTransferWarehouseToInventory;
+    if (useAtomicBatch) {
+        const transfers = selected.map(({ item: source, amount }) => ({
+            id: Number(source.fetchId()),
+            selfId: Number(source.fetchSelfId()),
+            name: source.fetchName?.(),
+            amount,
+            stackable: source.fetchStackable?.() === true,
+            mass: source.fetchMass?.()
+        }));
+        const results = await Database.transferWarehouseBatchToInventory(actor.fetchId(), transfers, {
+            maxLoad: () => actor.fetchMaxLoad?.(),
+            validate: () => {
+                assertWindowActive(session, actor, talk, activeWindow);
+                WithdrawLimits.assertActorCapacity(actor, selected);
+            }
+        });
+        // Publish to the live backpack only after the entire selected batch commits.
+        for (const transferred of results) {
+            const target = backpack.fetchItems().find((item) => Number(item.fetchId()) === Number(transferred.inventoryId));
+            if (target) {
+                target.setAmount(transferred.inventoryAmount);
+            } else {
+                const added = warehouseItem({
+                    ...transferred,
+                    id: transferred.inventoryId,
+                    amount: transferred.inventoryAmount
+                });
+                if (added) backpack.items.push(added);
+            }
+        }
+        return list(actor.fetchId());
+    }
+
+    for (let index = 0; index < selected.length; index += 1) {
+        const { item: source, amount } = selected[index];
+        const stackable = source.fetchStackable?.() === true && !source.fetchPetData?.();
         const transferred = await Database.transferWarehouseToInventory(actor.fetchId(), {
             id: source.fetchId(), selfId: source.fetchSelfId(), name: source.fetchName?.(), amount,
-            stackable: source.fetchStackable?.()
+            stackable
+        }, {
+            validate: () => {
+                assertWindowActive(session, actor, talk, activeWindow);
+                WithdrawLimits.assertActorCapacity(actor, selected.slice(index));
+            }
         });
+        const target = stackable && (
+            backpack.fetchItems().find((item) => (
+                Number(item.fetchId()) === Number(transferred.inventoryId)
+                && Number(item.fetchSelfId()) === Number(source.fetchSelfId())
+            ))
+            || backpack.fetchItems().find((item) => (
+                item.fetchStackable?.() === true
+                && !item.fetchPetData?.()
+                && Number(item.fetchSelfId()) === Number(source.fetchSelfId())
+                && Number(item.fetchEnchantLevel?.() || 0) === Number(source.fetchEnchantLevel?.() || 0)
+            ))
+        );
         if (target) {
             target.setAmount(transferred.inventoryAmount);
         } else {
             const added = warehouseItem({
-                id: transferred.inventoryId, selfId: source.fetchSelfId(), amount,
+                id: transferred.inventoryId, selfId: source.fetchSelfId(), amount: transferred.inventoryAmount ?? amount,
                 petData: transferred.petData, enchant: transferred.enchant
             });
             if (added) backpack.items.push(added);

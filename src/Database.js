@@ -2,6 +2,7 @@ const FailureLog = require('./FailureLog');
 const ItemTemplateIndex = require('./GameServer/Item/ItemTemplateIndex');
 const BeginnerShots = require('./GameServer/Items/C4BeginnerShots');
 const InventoryLimits = require('./GameServer/Inventory/InventoryLimits');
+const WithdrawLimits = require('./GameServer/Warehouse/WarehouseWithdrawLimits');
 const CastleFinance = require('./GameServer/Siege/CastleFinance');
 const fs = require('fs');
 const DiagnosticConfig = require('./GameServer/Bot/Population/PopulationConfig');
@@ -4250,10 +4251,10 @@ function afkTradeCreditItemUnsafe(characterId, item, amount) {
     const count = Math.max(1, Math.floor(Number(amount) || 1));
     const selfId = Number(item.selfId);
     const enchant = Math.max(0, Number(item.enchant || 0));
-    const stackable = Number(item.stackable || 0) === 1;
+    const stackable = Number(item.stackable || 0) === 1 && !item.petData;
     if (stackable) {
         const target = one(`SELECT id, amount FROM items
-            WHERE characterId = ? AND selfId = ? AND enchant = ? AND equipped = 0
+            WHERE characterId = ? AND selfId = ? AND enchant = ? AND equipped = 0 AND petData IS NULL AND amount > 0
             ORDER BY id LIMIT 1`, [characterId, selfId, enchant]);
         if (target) {
             const total = Number(target.amount) + count;
@@ -5255,6 +5256,12 @@ function publishClanMembership(result) {
 }
 
 
+function itemMassForSelfId(selfId, fallback = 0) {
+    const template = ItemTemplateIndex.find(DataCache.items, selfId);
+    const value = Number(template?.template?.mass ?? template?.mass ?? fallback);
+    return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
 const Database = {
     refused,
     // BotLifeState.save builds its upsert with them.
@@ -5262,7 +5269,7 @@ const Database = {
     HELD_ROW_SET,
     bagRevisionSet,
 
-    ...PlayerWarehouse.create({ one, all, write, inTransaction, withCharacterFlush }),
+    ...PlayerWarehouse.create({ one, all, write, inTransaction, withCharacterFlush, itemMass: itemMassForSelfId }),
     ...ItemInstances.create({ all, write, inTransaction, bagRevisionSet, now }),
     openClanRaidPartyAtImpact(request) {
         // The offensive callback cannot await our queue: its registered roster
@@ -8133,6 +8140,190 @@ const Database = {
         }, 'private-store:purchase'));
     },
 
+    // Atomic multi-row purchase from a live seated player private sell store
+    // (supports both regular multi-lot baskets and all-or-nothing package sales).
+    buyItemsFromLivePrivateStore(buyerId, details = {}) {
+        const PrivateStoreLimits = require('./GameServer/PrivateStoreLimits');
+        const CastleServices = require('./GameServer/Siege/CastleServices');
+        const parseIntField = (value) => {
+            if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+            if (typeof value === 'string' && value.trim() !== '') {
+                const numeric = Number(value);
+                return Number.isSafeInteger(numeric) ? numeric : null;
+            }
+            return null;
+        };
+        const buyer = parseIntField(buyerId);
+        const sellerId = parseIntField(details.sellerId);
+        const rawRows = Array.isArray(details.rows) ? details.rows : [];
+        if (buyer === null || buyer < 1 || sellerId === null || sellerId < 1 || buyer === sellerId
+            || rawRows.length < 1 || rawRows.length > PrivateStoreLimits.MAX_SELL_LIMIT) {
+            return Promise.reject(Error('invalid_private_store_purchase'));
+        }
+        const seenObjectIds = new Set();
+        const normalized = [];
+        let grandTotal = 0;
+        for (const entry of rawRows) {
+            if (!entry || typeof entry !== 'object') {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            const objectId = parseIntField(entry.objectId);
+            const selfId = parseIntField(entry.selfId);
+            const amount = parseIntField(entry.amount);
+            const price = parseIntField(entry.price);
+            const hasExpectedEnchant = entry.expectedEnchant !== undefined;
+            const expectedEnchant = hasExpectedEnchant ? parseIntField(entry.expectedEnchant) : undefined;
+            if (objectId === null || objectId < 1 || seenObjectIds.has(objectId)
+                || selfId === null || selfId < 1 || selfId === 57
+                || selfId === ClanRules.LEVEL_REQUIREMENTS[4].itemId
+                || CastleServices.isRegalia(selfId)
+                || BeginnerShots.isRestricted(selfId)
+                || amount === null || amount < 1
+                || price === null || price < 0
+                || (hasExpectedEnchant && (expectedEnchant === null || expectedEnchant < 0))) {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            const lineTotal = amount * price;
+            if (!Number.isSafeInteger(lineTotal) || lineTotal < 0 || !Number.isSafeInteger(grandTotal + lineTotal)) {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            seenObjectIds.add(objectId);
+            grandTotal += lineTotal;
+            normalized.push({ objectId, selfId, amount, price, lineTotal, expectedEnchant });
+        }
+        return withCharacterFlushes([buyer, sellerId], () => inTransaction(() => {
+            details.validate?.();
+            const pendingArrows = [];
+            const resolved = [];
+            for (const req of normalized) {
+                const source = one('SELECT * FROM items WHERE id = ? AND characterId = ?', [req.objectId, sellerId]);
+                if (!source || Number(source.selfId) !== req.selfId || Number(source.amount) < req.amount
+                    || Number(source.equipped) !== 0 || Number(source.selfId) === 57
+                    || (req.expectedEnchant !== undefined && Number(source.enchant || 0) !== req.expectedEnchant)
+                    || Number(source.selfId) === ClanRules.LEVEL_REQUIREMENTS[4].itemId
+                    || CastleServices.isRegalia(Number(source.selfId))) {
+                    throw Error('private_store_stock_changed');
+                }
+                const template = ItemTemplateIndex.findStrict(DataCache.items, Number(source.selfId));
+                if (!template) throw Error('private_store_item_unavailable');
+                checkArrowPurchaseUnsafe(buyer, source.selfId, req.amount, null, pendingArrows);
+                pendingArrows.push({ selfId: source.selfId, amount: req.amount });
+                resolved.push({ req, source, template, stackable: template.etc?.stackable === true && !source.petData });
+            }
+            const seller = one('SELECT name FROM characters WHERE id = ?', [sellerId]);
+            const buyerCharacter = one('SELECT name, race FROM characters WHERE id = ?', [buyer]);
+            if (!seller || !buyerCharacter) throw Error('private_store_unavailable');
+            const sellerAdena = afkTradeAdenaRowsUnsafe(sellerId).reduce((sum, row) => sum + Number(row.amount), 0);
+            if (grandTotal > 0 && (!Number.isSafeInteger(sellerAdena + grandTotal) || sellerAdena + grandTotal > 0x7fffffff)) {
+                throw Error('private_store_adena_overflow');
+            }
+
+            const existingBuyerRows = all(
+                'SELECT id, selfId, amount, enchant, equipped, petData FROM items WHERE characterId = ? AND amount > 0 ORDER BY id',
+                [buyer]
+            );
+            let remainingToDebit = grandTotal;
+            let freedSlots = 0;
+            for (const row of existingBuyerRows) {
+                if (remainingToDebit <= 0) break;
+                if (Number(row.selfId) !== 57 || Number(row.amount) <= 0) continue;
+                const used = Math.min(remainingToDebit, Number(row.amount));
+                if (Number(row.amount) - used === 0) freedSlots += 1;
+                remainingToDebit -= used;
+            }
+            if (remainingToDebit > 0) throw Error('not_enough_adena');
+
+            const buyerExpandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [buyer]);
+            const buyerCapacity = InventoryLimits.capacity(buyerCharacter.race, buyerExpandSkill?.level);
+            const buyerStacks = new Map();
+            let currentLoad = 0;
+            for (const row of existingBuyerRows) {
+                const rowSelfId = Number(row.selfId);
+                const rowAmount = Number(row.amount || 0);
+                const itemTemplate = ItemTemplateIndex.find(DataCache.items, rowSelfId);
+                currentLoad += Math.max(0, Number(itemTemplate?.template?.mass || 0)) * rowAmount;
+                if (itemTemplate?.etc?.stackable === true && Number(row.equipped) === 0 && !row.petData) {
+                    const key = `${rowSelfId}:${Math.max(0, Number(row.enchant || 0))}`;
+                    if (!buyerStacks.has(key)) buyerStacks.set(key, rowAmount);
+                }
+            }
+
+            let addedSlots = 0;
+            let addedMass = 0;
+            for (const { req, source, template, stackable } of resolved) {
+                const enchant = Math.max(0, Number(source.enchant || 0));
+                if (stackable) {
+                    const key = `${Number(source.selfId)}:${enchant}`;
+                    if (buyerStacks.has(key)) {
+                        const nextAmount = buyerStacks.get(key) + req.amount;
+                        if (!Number.isSafeInteger(nextAmount) || nextAmount > 0x7fffffff) {
+                            throw Error('private_store_stack_full');
+                        }
+                        buyerStacks.set(key, nextAmount);
+                    } else {
+                        if (req.amount > 0x7fffffff) throw Error('private_store_stack_full');
+                        addedSlots += 1;
+                        buyerStacks.set(key, req.amount);
+                    }
+                } else {
+                    addedSlots += req.amount;
+                }
+                addedMass += Math.max(0, Number(template.template?.mass || 0)) * req.amount;
+            }
+            if (existingBuyerRows.length - freedSlots + addedSlots > buyerCapacity) {
+                throw Error('private_store_inventory_full');
+            }
+            const maxLoad = typeof details.maxLoad === 'function' ? details.maxLoad() : details.maxLoad;
+            if (addedMass > 0 && typeof maxLoad === 'number' && Number.isFinite(maxLoad) && maxLoad > 0
+                && currentLoad + addedMass > maxLoad) {
+                throw Error('private_store_overweight');
+            }
+
+            afkTradeDebitAdenaUnsafe(buyer, grandTotal);
+            const timestamp = now();
+            const lines = [];
+            for (const { req, source, stackable } of resolved) {
+                const remaining = Number(source.amount) - req.amount;
+                if (remaining > 0) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [remaining, source.id, sellerId]);
+                else write('DELETE FROM items WHERE id = ? AND characterId = ?', [source.id, sellerId]);
+                afkTradeCreditItemUnsafe(buyer, { ...source, stackable }, req.amount);
+                recordMarketTradeUnsafe({
+                    eventKey: `private:${require('node:crypto').randomUUID()}`,
+                    occurredAt: timestamp,
+                    channel: 'player_wts',
+                    sourceType: 'private_store',
+                    selfId: Number(source.selfId),
+                    itemName: source.name,
+                    enchant: Number(source.enchant || 0),
+                    quantity: req.amount,
+                    unitPrice: req.price,
+                    totalPrice: req.lineTotal,
+                    town: details.town,
+                    sellerCharacterId: sellerId,
+                    sellerName: seller.name,
+                    buyerCharacterId: buyer,
+                    buyerName: buyerCharacter.name,
+                    recommendationHours: 0
+                }, { recommend: true });
+                lines.push({
+                    objectId: req.objectId,
+                    selfId: Number(source.selfId),
+                    amount: req.amount,
+                    price: req.price,
+                    totalAdena: req.lineTotal,
+                    name: source.name
+                });
+            }
+            afkTradeCreditAdenaUnsafe(sellerId, grandTotal);
+            return {
+                totalAdena: grandTotal,
+                lines,
+                sellerInventory: afkTradeInventoryUnsafe(sellerId),
+                buyerInventory: afkTradeInventoryUnsafe(buyer)
+            };
+        }, 'private-store:batch-purchase'));
+    },
+
     transferInventoryBetweenCharacters(transfers = [], { validate = null } = {}) {
         const entries = (transfers || []).map((transfer) => ({
             fromCharacterId: Number(transfer.fromCharacterId),
@@ -8577,6 +8768,9 @@ const Database = {
             const sourceEnchant = Math.max(0, Number(source.enchant) || 0);
             const target = item.stackable ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? ORDER BY id LIMIT 1', [characterId, item.selfId]) : null;
             const inventoryAmount = Number(target?.amount || 0) + Number(item.amount);
+            if (!Number.isSafeInteger(inventoryAmount) || inventoryAmount > WithdrawLimits.MAX_AMOUNT) {
+                throw new Error(WithdrawLimits.ERRORS.overflow);
+            }
             const inventoryId = target ? target.id : write('INSERT INTO items (selfId, name, amount, enchant, equipped, slot, petData, characterId) VALUES (?, ?, ?, ?, 0, 0, ?, ?)', [item.selfId, item.name || '', item.amount, sourceEnchant, source.petData, characterId]).insertId;
             if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [inventoryAmount, inventoryId, characterId]);
             const warehouseAmount = Number(source.amount) - Number(item.amount);
@@ -8588,6 +8782,100 @@ const Database = {
                 ...(coldLifeRow ? { coldLifeRow } : {}) };
         }, 'warehouse:withdraw')).then(result => {
             invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').committed(characterId, stock); return result;
+        });
+    },
+
+    transferWarehouseBatchToInventory(characterId, lines = [], { maxLoad, validate } = {}) {
+        const character = Number(characterId);
+        if (!Number.isSafeInteger(character) || character <= 0
+            || !Array.isArray(lines) || !lines.length || lines.length > 100) {
+            return Promise.reject(new Error('invalid warehouse withdrawal'));
+        }
+        const seen = new Set();
+        const normalized = lines.map((line) => ({
+            id: Number(line?.id),
+            selfId: Number(line?.selfId),
+            name: line?.name || '',
+            amount: Number(line?.amount),
+            stackable: line?.stackable === true,
+            mass: line?.mass
+        }));
+        for (const entry of normalized) {
+            if (!Number.isSafeInteger(entry.id) || entry.id <= 0 || seen.has(entry.id)
+                || !Number.isSafeInteger(entry.selfId) || entry.selfId <= 0
+                || !Number.isSafeInteger(entry.amount) || entry.amount <= 0
+                || entry.amount > WithdrawLimits.MAX_AMOUNT) {
+                return Promise.reject(new Error('invalid warehouse withdrawal'));
+            }
+            seen.add(entry.id);
+        }
+        let stock = null;
+        return withCharacterFlush(character, () => inTransaction(() => {
+            validate?.();
+            const ownerRow = one('SELECT race FROM characters WHERE id = ?', [character]);
+            const prepared = normalized.map((entry) => {
+                const source = one('SELECT id, selfId, name, amount, enchant, petData FROM warehouse_items WHERE id = ? AND characterId = ?', [entry.id, character]);
+                if (!source || Number(source.selfId) !== entry.selfId || Number(source.amount) < entry.amount) {
+                    throw new Error('warehouse item changed');
+                }
+                const stackable = entry.stackable && !source.petData;
+                if (!stackable && entry.amount !== 1) throw new Error('invalid warehouse withdrawal');
+                return {
+                    entry,
+                    source,
+                    selfId: Number(source.selfId),
+                    enchant: Math.max(0, Number(source.enchant) || 0),
+                    amount: entry.amount,
+                    stackable,
+                    petData: source.petData,
+                    mass: itemMassForSelfId(source.selfId, entry.mass)
+                };
+            });
+            const skill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [character]);
+            const slotLimit = InventoryLimits.capacity(ownerRow?.race, skill?.level);
+            const bagRows = all(`SELECT id, selfId, amount, enchant, petData
+                FROM items WHERE characterId = ? AND amount > 0 ORDER BY id`, [character]);
+            const resolvedMaxLoad = typeof maxLoad === 'function' ? maxLoad() : maxLoad;
+            WithdrawLimits.assertDatabaseCapacity({
+                bagRows,
+                slotLimit,
+                maxLoad: resolvedMaxLoad,
+                incoming: prepared.map((row) => ({
+                    selfId: row.selfId,
+                    enchant: row.enchant,
+                    stackable: row.stackable,
+                    petData: row.petData,
+                    mass: row.mass,
+                    amount: row.amount
+                })),
+                massForRow: (row) => itemMassForSelfId(row.selfId)
+            });
+            const results = prepared.map(({ entry, source, selfId, enchant, amount, stackable }) => {
+                const target = stackable ? one(`SELECT id, amount FROM items
+                    WHERE characterId = ? AND selfId = ? AND enchant = ? AND petData IS NULL AND amount > 0 ORDER BY id LIMIT 1`,
+                [character, selfId, enchant]) : null;
+                const inventoryAmount = Number(target?.amount || 0) + amount;
+                if (!Number.isSafeInteger(inventoryAmount) || inventoryAmount > WithdrawLimits.MAX_AMOUNT) {
+                    throw new Error(WithdrawLimits.ERRORS.overflow);
+                }
+                const inventoryId = target ? Number(target.id) : Number(write(
+                    'INSERT INTO items (selfId, name, amount, enchant, equipped, slot, petData, characterId) VALUES (?, ?, ?, ?, 0, 0, ?, ?)',
+                    [selfId, source.name || entry.name || '', amount, enchant, source.petData, character]
+                ).insertId);
+                if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [inventoryAmount, inventoryId, character]);
+                const warehouseAmount = Number(source.amount) - amount;
+                if (warehouseAmount <= 0) write('DELETE FROM warehouse_items WHERE id = ? AND characterId = ?', [entry.id, character]);
+                else write('UPDATE warehouse_items SET amount = ? WHERE id = ? AND characterId = ?', [warehouseAmount, entry.id, character]);
+                return {
+                    sourceItemId: entry.id, selfId, inventoryId, inventoryAmount, warehouseAmount,
+                    petData: source.petData, enchant
+                };
+            });
+            stock = warehouseStockUnsafe(character);
+            return results;
+        }, 'warehouse:withdraw')).then(results => {
+            invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').committed(character, stock);
+            return results;
         });
     },
 
@@ -8701,67 +8989,134 @@ const Database = {
         }).then((results) => results[0]);
     },
 
-    transferClanWarehouseToPlayerInventory({ clanId, characterId, item = {}, amount, resolveKey, validate } = {}) {
+    transferClanWarehouseBatchToPlayerInventory({ clanId, characterId, transfers = [], maxLoad, validate } = {}) {
         const clan = Number(clanId);
         const character = Number(characterId);
-        const warehouseItemId = Number(item.id || 0);
-        const selfId = Number(item.selfId || 0);
-        const requested = Math.floor(Number(amount) || 0);
-        const key = String(resolveKey || '').trim();
-        if (!clan || !character || !warehouseItemId || !selfId || requested <= 0 || !key) {
+        if (!Number.isSafeInteger(clan) || clan <= 0
+            || !Number.isSafeInteger(character) || character <= 0
+            || !Array.isArray(transfers) || !transfers.length || transfers.length > 100) {
+            return Promise.reject(new Error('invalid clan warehouse withdrawal'));
+        }
+        const normalized = transfers.map((transfer) => ({
+            item: transfer?.item || {},
+            warehouseItemId: Number(transfer?.item?.id),
+            selfId: Number(transfer?.item?.selfId),
+            requested: Number(transfer?.amount),
+            stackable: transfer?.item?.stackable === true,
+            key: String(transfer?.resolveKey || '').trim()
+        }));
+        const warehouseIds = new Set(normalized.map((transfer) => transfer.warehouseItemId));
+        const resolveKeys = new Set(normalized.map((transfer) => transfer.key));
+        if (normalized.some((transfer) => (
+            !Number.isSafeInteger(transfer.warehouseItemId) || transfer.warehouseItemId <= 0
+            || !Number.isSafeInteger(transfer.selfId) || transfer.selfId <= 0
+            || !Number.isSafeInteger(transfer.requested) || transfer.requested <= 0
+            || transfer.requested > WithdrawLimits.MAX_AMOUNT
+            || !transfer.key
+        )) || warehouseIds.size !== normalized.length || resolveKeys.size !== normalized.length) {
             return Promise.reject(new Error('invalid clan warehouse withdrawal'));
         }
         return withCharacterFlush(character, () => inTransaction(() => {
             validate?.();
             const clanRow = one('SELECT id, leaderId FROM clans WHERE id = ?', [clan]);
-            const member = one('SELECT id, clanId FROM characters WHERE id = ?', [character]);
+            const member = one('SELECT id, clanId, race FROM characters WHERE id = ?', [character]);
             if (!clanRow || !member || Number(member.clanId) !== clan) throw new Error('character is no longer in this clan');
             if (Number(clanRow.leaderId) !== character) throw new Error('only the clan leader may withdraw');
-            const source = one(`SELECT id, selfId, name, kind, amount, enchant, petData, reservedAmount
-                FROM clan_warehouse_items WHERE id = ? AND clanId = ?`, [warehouseItemId, clan]);
-            const available = source ? Math.max(0, Number(source.amount) - Number(source.reservedAmount || 0)) : 0;
-            if (!source || Number(source.selfId) !== selfId || available < requested) {
-                throw new Error('clan warehouse item changed or is reserved');
-            }
+            const prepared = normalized.map((transfer) => {
+                const source = one(`SELECT id, selfId, name, kind, amount, enchant, petData, reservedAmount
+                    FROM clan_warehouse_items WHERE id = ? AND clanId = ?`, [transfer.warehouseItemId, clan]);
+                const available = source ? Math.max(0, Number(source.amount) - Number(source.reservedAmount || 0)) : 0;
+                if (!source || Number(source.selfId) !== transfer.selfId || available < transfer.requested) {
+                    throw new Error('clan warehouse item changed or is reserved');
+                }
+                const effectiveStackable = transfer.stackable && !source.petData;
+                if (!effectiveStackable && transfer.requested !== 1) {
+                    throw new Error('invalid clan warehouse withdrawal');
+                }
+                return {
+                    ...transfer,
+                    source,
+                    enchant: Math.max(0, Number(source.enchant) || 0),
+                    amount: transfer.requested,
+                    stackable: effectiveStackable,
+                    petData: source.petData,
+                    mass: itemMassForSelfId(transfer.selfId, transfer.item.mass)
+                };
+            });
+            const skill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [character]);
+            const slotLimit = InventoryLimits.capacity(member.race, skill?.level);
+            const bagRows = all(`SELECT id, selfId, amount, enchant, petData
+                FROM items WHERE characterId = ? AND amount > 0 ORDER BY id`, [character]);
+            const resolvedMaxLoad = typeof maxLoad === 'function' ? maxLoad() : maxLoad;
+            WithdrawLimits.assertDatabaseCapacity({
+                bagRows,
+                slotLimit,
+                maxLoad: resolvedMaxLoad,
+                incoming: prepared.map((row) => ({
+                    selfId: row.selfId,
+                    enchant: row.enchant,
+                    stackable: row.stackable,
+                    petData: row.petData,
+                    mass: row.mass,
+                    amount: row.amount
+                })),
+                massForRow: (row) => itemMassForSelfId(row.selfId)
+            });
             const simulation = one('SELECT stateJson FROM clan_simulation_clans WHERE clanId = ?', [clan]);
             const previousState = jsonObject(simulation?.stateJson);
-            const currentRevision = simulation
+            let warehouseRevision = simulation
                 ? Math.max(0, Number(previousState.warehouseRevision) || 0)
                 : Number(one('SELECT COALESCE(MAX(warehouseRevision), 0) AS revision FROM clan_warehouse_ledger WHERE clanId = ?', [clan]).revision || 0);
-            const sourceEnchant = Math.max(0, Number(source.enchant) || 0);
-            const target = item.stackable !== false ? one(`SELECT id, amount FROM items
-                WHERE characterId = ? AND selfId = ? AND enchant = ? ORDER BY id LIMIT 1`, [character, selfId, sourceEnchant]) : null;
-            const inventoryAmount = Number(target?.amount || 0) + requested;
-            const inventoryId = target ? Number(target.id) : Number(write(`INSERT INTO items
-                (selfId, name, amount, enchant, equipped, slot, petData, characterId)
-                VALUES (?, ?, ?, ?, 0, 0, ?, ?)`, [
-                selfId, String(source.name || item.name || `Item ${selfId}`), requested, sourceEnchant, source.petData || null, character
-            ]).insertId);
-            if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [inventoryAmount, inventoryId, character]);
             const timestamp = now();
-            const warehouseAmount = Number(source.amount) - requested;
-            if (warehouseAmount <= 0 && Number(source.reservedAmount || 0) <= 0) {
-                write('DELETE FROM clan_warehouse_items WHERE id = ? AND clanId = ?', [warehouseItemId, clan]);
-            } else {
-                write('UPDATE clan_warehouse_items SET amount = ?, updatedAt = ? WHERE id = ? AND clanId = ?', [warehouseAmount, timestamp, warehouseItemId, clan]);
-            }
-            const nextRevision = currentRevision + 1;
+            const results = prepared.map(({ item, warehouseItemId, selfId, requested, key, source, enchant, stackable }) => {
+                const target = stackable ? one(`SELECT id, amount FROM items
+                    WHERE characterId = ? AND selfId = ? AND enchant = ? AND petData IS NULL AND amount > 0 ORDER BY id LIMIT 1`,
+                [character, selfId, enchant]) : null;
+                const inventoryAmount = Number(target?.amount || 0) + requested;
+                if (!Number.isSafeInteger(inventoryAmount) || inventoryAmount > WithdrawLimits.MAX_AMOUNT) {
+                    throw new Error(WithdrawLimits.ERRORS.overflow);
+                }
+                const inventoryId = target ? Number(target.id) : Number(write(`INSERT INTO items
+                    (selfId, name, amount, enchant, equipped, slot, petData, characterId)
+                    VALUES (?, ?, ?, ?, 0, 0, ?, ?)`, [
+                    selfId, String(source.name || item.name || `Item ${selfId}`), requested, enchant, source.petData || null, character
+                ]).insertId);
+                if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [inventoryAmount, inventoryId, character]);
+                const warehouseAmount = Number(source.amount) - requested;
+                if (warehouseAmount <= 0 && Number(source.reservedAmount || 0) <= 0) {
+                    write('DELETE FROM clan_warehouse_items WHERE id = ? AND clanId = ?', [warehouseItemId, clan]);
+                } else {
+                    write('UPDATE clan_warehouse_items SET amount = ?, updatedAt = ? WHERE id = ? AND clanId = ?', [warehouseAmount, timestamp, warehouseItemId, clan]);
+                }
+                warehouseRevision += 1;
+                const ledger = write(`INSERT INTO clan_warehouse_ledger
+                    (clanId, characterId, selfId, amount, operation, resolveKey, warehouseRevision, createdAt)
+                    VALUES (?, ?, ?, ?, 'withdraw', ?, ?, ?)`, [clan, character, selfId, requested, key, warehouseRevision, timestamp]);
+                return {
+                    sourceItemId: warehouseItemId, selfId, inventoryId, inventoryAmount, warehouseAmount,
+                    enchant, petData: source.petData, warehouseRevision, ledgerId: Number(ledger.insertId)
+                };
+            });
             if (simulation) {
                 const state = simulationState(previousState, clan, clanRow.leaderId, previousState.memberIds || [], timestamp);
-                state.warehouseRevision = nextRevision;
+                state.warehouseRevision = warehouseRevision;
                 write('UPDATE clan_simulation_clans SET updatedAt = ?, stateJson = ? WHERE clanId = ?', [timestamp, JSON.stringify(state), clan]);
             }
-            const ledger = write(`INSERT INTO clan_warehouse_ledger
-                (clanId, characterId, selfId, amount, operation, resolveKey, warehouseRevision, createdAt)
-                VALUES (?, ?, ?, ?, 'withdraw', ?, ?, ?)`, [clan, character, selfId, requested, key, nextRevision, timestamp]);
-            return {
-                inventoryId, inventoryAmount, warehouseAmount, enchant: sourceEnchant,
-                petData: source.petData, warehouseRevision: nextRevision, ledgerId: Number(ledger.insertId)
-            };
-        }, 'clan-warehouse:player-withdraw')).then(result => {
-            if (selfId === 57) require('./GameServer/Clan/ClanReviewEvents').changed(clan, 'warehouse');
-            return result;
+            return results;
+        }, 'clan-warehouse:player-withdraw')).then(results => {
+            if (normalized.some(transfer => transfer.selfId === 57)) require('./GameServer/Clan/ClanReviewEvents').changed(clan, 'warehouse');
+            return results;
         });
+    },
+
+    transferClanWarehouseToPlayerInventory({ clanId, characterId, item = {}, amount, resolveKey, maxLoad, validate } = {}) {
+        return Database.transferClanWarehouseBatchToPlayerInventory({
+            clanId,
+            characterId,
+            transfers: [{ item, amount, resolveKey }],
+            maxLoad,
+            validate
+        }).then((results) => results[0]);
     },
 
     fetchPartyPreset(characterId) {
@@ -13148,6 +13503,10 @@ Object.assign(Database, {
         }, 'board:meeting-markers');
     },
     recoverTradeMeetings(afterId = 0) { return inTransaction(() => all('SELECT id,actorA,actorB,state FROM board_trade_meetings WHERE id>? ORDER BY id LIMIT 32', [afterId]), 'board:meeting-recover'); }
+});
+
+Object.defineProperty(Database, 'nativeTransferWarehouseToInventory', {
+    value: Database.transferWarehouseToInventory
 });
 
 module.exports = Database;

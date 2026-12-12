@@ -1,5 +1,9 @@
 const ReceivePacket = invoke('Packet/Receive');
 const ServerResponse = invoke('GameServer/Network/Response');
+const PrivateStoreLimits = invoke('GameServer/PrivateStoreLimits');
+const PrivateStoreTrade = invoke('GameServer/PrivateStoreTrade');
+const TradeService = invoke('GameServer/Bot/TradeService');
+const World = invoke('GameServer/World/World');
 
 function parseSafeInt(value) {
     if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
@@ -24,8 +28,9 @@ function isValidLineMatch(row, line, packageSale) {
     return Number.isSafeInteger(row.amount * row.price);
 }
 
-function indexStoreLines(store) {
-    if (!store || parseSafeInt(store.storeType) !== 1 || store.afkTrade !== true) return null;
+function indexStoreLines(store, { afkTrade = true } = {}) {
+    if (!store || parseSafeInt(store.storeType) !== 1) return null;
+    if (afkTrade ? store.afkTrade !== true : (store.afkTrade === true || store.kind !== 'player')) return null;
     const items = Array.isArray(store.items) ? store.items : [];
     if (items.length === 0) return null;
     const byObjectId = new Map();
@@ -38,7 +43,8 @@ function indexStoreLines(store) {
 }
 
 // C4 RequestPrivateStoreBuy (0x79): buy one or more rows from a player sale
-// store. The object id belongs to the seller's advertised inventory lot.
+// store (either an AFK-trade board shop or a live seated player store).
+// The object id belongs to the seller's advertised inventory lot.
 function privateStoreBuy(session, buffer) {
     const actor = session?.actor || null;
     const sendActionFailed = () => {
@@ -66,11 +72,13 @@ function privateStoreBuy(session, buffer) {
     const buyerId = parseSafeInt(actor?.fetchId?.());
     const trade = session.activeMerchantTrade;
     const store = trade?.store;
-    if (!Number.isSafeInteger(count) || count < 1 || count > 4
+    const isAfkTrade = store?.afkTrade === true;
+    const isLivePlayerStore = !isAfkTrade && store?.kind === 'player';
+    if (!Number.isSafeInteger(count) || count < 1 || count > PrivateStoreLimits.MAX_SELL_LIMIT
         || buffer.length < 9 + count * 12
         || buyerId === null || buyerId < 1 || !isCurrentActor()
         || !trade || parseSafeInt(trade.merchant?.fetchId?.()) !== merchantId
-        || parseSafeInt(store?.storeType) !== 1 || store.afkTrade !== true) {
+        || parseSafeInt(store?.storeType) !== 1 || (!isAfkTrade && !isLivePlayerStore)) {
         sendActionFailed();
         return Promise.resolve();
     }
@@ -85,24 +93,58 @@ function privateStoreBuy(session, buffer) {
         });
     }
 
-    const AfkTradeService = invoke('GameServer/AfkTrade/AfkTradeService');
-    const findLiveStore = () => {
-        const projection = AfkTradeService.findProjection(merchantId)
-            || AfkTradeService.findProjection(trade.merchant.fetchId());
-        return projection?.actor?.fetchPrivateStore?.() || null;
-    };
-    const liveInitialStore = findLiveStore();
-    const hadLiveProjection = liveInitialStore !== null;
-    const initialStore = liveInitialStore || store;
-    const initialLines = indexStoreLines(initialStore);
-    const packageSale = store.packageSale === true || initialStore?.packageSale === true;
-    if (!initialLines || (packageSale && initialStore?.packageSale !== true)) {
+    let initialStore = store;
+    let findLiveStore = null;
+    let hadLiveProjection = false;
+    let sellerSession = null;
+
+    if (isAfkTrade) {
+        const AfkTradeService = invoke('GameServer/AfkTrade/AfkTradeService');
+        findLiveStore = () => {
+            const projection = AfkTradeService.findProjection(merchantId)
+                || AfkTradeService.findProjection(trade.merchant.fetchId());
+            return projection?.actor?.fetchPrivateStore?.() || null;
+        };
+        const liveInitialStore = findLiveStore();
+        hadLiveProjection = liveInitialStore !== null;
+        initialStore = liveInitialStore || store;
+    } else {
+        if (merchantId === buyerId || parseSafeInt(store.ownerId) !== merchantId) {
+            sendActionFailed();
+            return Promise.resolve();
+        }
+        const sessions = World.user?.sessions || [];
+        sellerSession = sessions.find((candidate) => (
+            candidate?.actor === trade.merchant
+            && parseSafeInt(candidate.actor?.fetchId?.()) === merchantId
+        )) || null;
+        const seller = sellerSession?.actor;
+        if (!seller || !sessions.includes(session)
+            || sellerSession.characterLeaving || sellerSession.characterHall || sellerSession.socket?.destroyed
+            || seller.fetchIsOnline?.() === false || actor.fetchIsOnline?.() === false
+            || Number(actor.fetchPrivateStoreType?.() || 0) !== 0
+            || seller.isDead?.() || !PrivateStoreTrade.inRange(actor, seller)
+            || parseSafeInt(seller.fetchPrivateStoreType?.()) !== 1
+            || seller.fetchPrivateStore?.() !== store
+            || (trade.revision !== undefined && store.revision !== undefined
+                && Number(trade.revision) !== Number(store.revision))) {
+            sendActionFailed();
+            return Promise.resolve();
+        }
+        initialStore = seller.fetchPrivateStore();
+    }
+
+    const initialLines = indexStoreLines(initialStore, { afkTrade: isAfkTrade });
+    const packageSale = store.packageSale === true || initialStore?.packageSale === true || trade.packageSale === true;
+    const tradeModeChanged = trade.packageSale !== undefined && Boolean(trade.packageSale) !== Boolean(initialStore?.packageSale);
+    if (!initialLines || tradeModeChanged || (packageSale && initialStore?.packageSale !== true)) {
         sendActionFailed();
         return Promise.resolve();
     }
 
     const seenObjectIds = new Set();
     let totalCost = 0;
+    const matchedRows = [];
     const validRows = rows.every((row) => {
         if (!Number.isSafeInteger(row.objectId) || row.objectId < 1
             || !Number.isSafeInteger(row.amount) || row.amount < 1
@@ -112,10 +154,18 @@ function privateStoreBuy(session, buffer) {
         }
         seenObjectIds.add(row.objectId);
         const line = initialLines.get(row.objectId);
-        if (!isValidLineMatch(row, line, packageSale)) return false;
+        const lineEnchant = parseSafeInt(line?.enchant ?? 0);
+        if (!isValidLineMatch(row, line, packageSale) || lineEnchant === null || lineEnchant < 0) return false;
         const rowCost = row.amount * row.price;
         if (!Number.isSafeInteger(totalCost + rowCost)) return false;
         totalCost += rowCost;
+        matchedRows.push({
+            objectId: row.objectId,
+            selfId: parseSafeInt(line.selfId),
+            amount: row.amount,
+            price: row.price,
+            expectedEnchant: lineEnchant
+        });
         return true;
     });
     if (!validRows || (packageSale && seenObjectIds.size !== initialLines.size)) {
@@ -131,19 +181,36 @@ function privateStoreBuy(session, buffer) {
         }
     }
 
+    const validateCurrentActor = () => {
+        if (!isCurrentActor()) throw new Error('session_actor_changed');
+    };
+
+    if (!isAfkTrade) {
+        if (matchedRows.some((row) => row.selfId === null || row.selfId < 1)) {
+            sendActionFailed();
+            return Promise.resolve();
+        }
+        return TradeService.buyItemsFromPlayerStore(session, sellerSession, initialStore, matchedRows, {
+            packageSale,
+            expectedRevision: trade.revision,
+            validateBuyer: validateCurrentActor
+        }).catch((error) => {
+            utils.infoWarn('PrivateStore', 'live private-store purchase failed: %s', error.message);
+            sendActionFailed();
+        });
+    }
+
+    const AfkTradeService = invoke('GameServer/AfkTrade/AfkTradeService');
     const resolveActiveStore = () => {
         const liveStore = findLiveStore();
         return hadLiveProjection ? liveStore : (liveStore || store);
-    };
-    const validateCurrentActor = () => {
-        if (!isCurrentActor()) throw new Error('session_actor_changed');
     };
 
     if (packageSale) {
         return Promise.resolve().then(async () => {
             validateCurrentActor();
             const activeStore = resolveActiveStore();
-            const activeLines = indexStoreLines(activeStore);
+            const activeLines = indexStoreLines(activeStore, { afkTrade: true });
             if (!activeLines || Boolean(activeStore.packageSale) !== true || activeLines.size !== rows.length) {
                 throw new Error('afk_trade_stock_changed');
             }
@@ -172,7 +239,7 @@ function privateStoreBuy(session, buffer) {
     return rows.reduce((pending, row) => pending.then(async () => {
         validateCurrentActor();
         const activeStore = resolveActiveStore();
-        const activeLines = indexStoreLines(activeStore);
+        const activeLines = indexStoreLines(activeStore, { afkTrade: true });
         if (!activeLines || Boolean(activeStore.packageSale) !== packageSale) {
             throw new Error('afk_trade_stock_changed');
         }
