@@ -866,6 +866,7 @@ const tests = [
     'tests/test_weapon_sa_exchange.js',
     'tests/test_grade_penalty.js',
     'tests/test_equipment_slots.js',
+    'tests/test_equip_gear_paired_slot.js',
     'tests/test_equipment_removal_sync.js',
     'tests/test_trash_drop_count_validation.js',
     'tests/test_drop_item_preserve_enchant.js',
