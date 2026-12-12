@@ -202,6 +202,13 @@ function gnomeAsk(state, selfId, price) {
     return Math.min(Math.max(Number.isNaN(asked) ? floor : asked, floor), ceiling);
 }
 
+// Minimum unit price a supplier accepts for consigned stock: the shot anchor for
+// graded shots and max(cost, buy-back + 1, gross crystal liquidation + 1) for gear,
+// or 0 for items not held on consignment.
+function gnomeFloor(state, selfId) {
+    return gnomeStock(state, selfId) ? gnomeAsk(state, selfId, 0) : 0;
+}
+
 // Consumables a bot sells to the NPC beyond its working stock: wrong-grade
 // and surplus arrows, scrolls other than enchant
 // scrolls (the Scrolls of Escape a bot reads for town trips are reserved up to
@@ -1139,6 +1146,7 @@ module.exports = {
     isGradeCrystal,
     gnomeStock,
     gnomeAsk,
+    gnomeFloor,
     isNpcOnlyItem,
     isQuestItem,
     isRecipeItem,
