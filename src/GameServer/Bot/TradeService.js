@@ -1,13 +1,17 @@
 const BeginnerShots = require('../Items/C4BeginnerShots');
 const { ITEM: { seal: CLAN_AMBITION_SEAL } } = require('../Clan/ClanAmbitionRules');
 const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
+const InventoryLimits = require('../Inventory/InventoryLimits');
 const DataCache = invoke('GameServer/DataCache');
 const Database  = invoke('Database');
+const Item = invoke('GameServer/Item/Item');
 const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
 const World = invoke('GameServer/World/World');
 const PrivateStoreTrade = invoke('GameServer/PrivateStoreTrade');
+const MAX_INT32 = 0x7fffffff;
 const storePurchaseQueues = new WeakMap();
+const actorIdPurchaseQueues = new Map();
 const actorPurchaseQueues = new WeakMap();
 // Runtime-only source identity: object spread preserves this symbol, JSON
 // and persisted item/state fields omit it. Repricing never loses the author's
@@ -68,32 +72,58 @@ function acceptsSellerItem(actor, storeItem) {
     return !storeItem[staticPriceSource] || !isBotActor(actor);
 }
 
+function actorQueueBinding(actor) {
+    const id = Number(actor?.fetchId?.());
+    if (Number.isSafeInteger(id) && id > 0) {
+        return { map: actorIdPurchaseQueues, key: id, dedupeKey: `id:${id}` };
+    }
+    return { map: actorPurchaseQueues, key: actor, dedupeKey: actor };
+}
+
+function sameActor(left, right) {
+    if (!left || !right) return false;
+    if (left === right) return true;
+    const leftId = Number(left.fetchId?.());
+    const rightId = Number(right.fetchId?.());
+    return Number.isSafeInteger(leftId) && leftId > 0 && leftId === rightId;
+}
+
 async function withTradeQueues(store, selfId, actors, operation) {
     if (!storePurchaseQueues.has(store)) storePurchaseQueues.set(store, new Map());
     const storeQueues = storePurchaseQueues.get(store);
     const queueKey = typeof selfId === 'string' ? selfId : String(Number(selfId));
-    const uniqueActors = [...new Set(actors.filter(Boolean))];
+    const seenActors = new Set();
+    const actorBindings = [];
+    for (const actor of actors) {
+        if (!actor) continue;
+        const binding = actorQueueBinding(actor);
+        if (seenActors.has(binding.dedupeKey)) continue;
+        seenActors.add(binding.dedupeKey);
+        actorBindings.push(binding);
+    }
     const predecessors = [
         storeQueues.get(queueKey) || Promise.resolve(),
-        ...uniqueActors.map((actor) => actorPurchaseQueues.get(actor) || Promise.resolve())
+        ...actorBindings.map(({ map, key }) => map.get(key) || Promise.resolve())
     ];
     const ready = Promise.all(predecessors.map((pending) => pending.catch(() => null)));
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     const queued = ready.then(() => gate);
     storeQueues.set(queueKey, queued);
-    uniqueActors.forEach((actor) => actorPurchaseQueues.set(actor, queued));
+    actorBindings.forEach(({ map, key }) => map.set(key, queued));
 
     await ready;
     try {
         return await operation();
     } finally {
         release();
-        uniqueActors.forEach((actor) => {
-            if (actorPurchaseQueues.get(actor) === queued) actorPurchaseQueues.delete(actor);
+        actorBindings.forEach(({ map, key }) => {
+            if (map.get(key) === queued) map.delete(key);
         });
         if (storeQueues.get(queueKey) === queued) storeQueues.delete(queueKey);
-        if (storeQueues.size === 0) storePurchaseQueues.delete(store);
+        if (storeQueues.size === 0 && storePurchaseQueues.get(store) === storeQueues) {
+            storePurchaseQueues.delete(store);
+        }
     }
 }
 
@@ -108,7 +138,11 @@ async function runPostCommitCallback(label, callback, result, storeItem) {
 }
 
 function itemTemplate(selfId) {
-    return ItemTemplateIndex.findStrict(DataCache.items, selfId);
+    return ItemTemplateIndex.find(DataCache.items, selfId);
+}
+
+function isStackableTemplate(template) {
+    return (template?.etc?.stackable ?? template?.stackable) === true;
 }
 
 function itemName(selfId) {
@@ -170,52 +204,116 @@ function normalizeStoreItems(storeCfg, { staticStore = false } = {}) {
     })).filter((item) => !staticStore || item.price > 0);
 }
 
-function deductAdena(actor, amount) {
-    return new Promise((resolve, reject) => {
-        const adenaItem = fetchAdena(actor);
-        if (!adenaItem || adenaItem.fetchAmount() < amount) {
-            // An Error: its readers name a refusal for money by its message (ShoppingState).
-            return reject(Error("Not enough Adena."));
-        }
-
-        const total = adenaItem.fetchAmount() - amount;
-        if (total > 0) {
-            Database.updateItemAmount(actor.fetchId(), adenaItem.fetchId(), total).then(() => {
-                adenaItem.setAmount(total);
-                resolve();
-            }).catch(reject);
-        } else {
-            Database.deleteItem(actor.fetchId(), adenaItem.fetchId()).then(() => {
-                actor.backpack.items = actor.backpack.items.filter((ob) => ob.fetchId() !== adenaItem.fetchId());
-                resolve();
-            }).catch(reject);
-        }
-    });
+function notifyInventoryMutation(actor, selfId) {
+    const backpack = actor?.backpack;
+    if (!backpack) return;
+    backpack.inventoryRevision = Number(backpack.inventoryRevision || 0) + 1;
+    if (typeof backpack.fetchItems === 'function') Item.bindInventory(backpack);
+    backpack.onInventoryChange?.(selfId);
 }
 
-function giveAdena(actor, amount) {
-    return new Promise((resolve, reject) => {
-        const adenaItem = fetchAdena(actor);
-        if (adenaItem) {
-            const total = adenaItem.fetchAmount() + amount;
-            Database.updateItemAmount(actor.fetchId(), adenaItem.fetchId(), total).then(() => {
-                adenaItem.setAmount(total);
-                resolve();
-            }).catch(reject);
-            return;
-        }
+function assertCanGiveAdena(actor, amount) {
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+        throw new Error('Invalid Adena amount.');
+    }
+    if (amount === 0) return;
+    if (amount > MAX_INT32) {
+        throw new Error('Adena limit exceeded.');
+    }
+    const adenaItem = fetchAdena(actor);
+    if (!adenaItem) return;
+    const current = Number(adenaItem.fetchAmount());
+    const total = current + amount;
+    if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(total) || total > MAX_INT32) {
+        throw new Error('Adena limit exceeded.');
+    }
+}
 
-        Database.setItem(actor.fetchId(), {
-            selfId: 57,
-            name: 'Adena',
-            amount,
-            equipped: false,
-            slot: 0
-        }).then((packet) => {
-            actor.backpack.insertItem(Number(packet.insertId), 57, { amount });
-            resolve();
-        }).catch(reject);
+async function findExistingStack(actor, selfId) {
+    const backpack = actor?.backpack;
+    if (!backpack) return null;
+    if (typeof backpack.stackableExists === 'function') {
+        try {
+            const found = await backpack.stackableExists(selfId);
+            if (found) return found;
+        } catch {
+            return null;
+        }
+    }
+    return backpack.fetchItems?.().find(
+        (ob) => Number(ob.fetchSelfId()) === Number(selfId) && ob.fetchStackable?.() === true
+    ) || null;
+}
+
+async function assertCanGiveItem(actor, selfId, amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+        throw new Error('Invalid item amount.');
+    }
+    const itemDetails = itemTemplate(selfId);
+    if (!itemDetails) {
+        throw new Error(`Unknown item ${selfId}.`);
+    }
+    const stackable = isStackableTemplate(itemDetails);
+    if (stackable) {
+        if (amount > MAX_INT32) {
+            throw new Error('Item stack limit exceeded.');
+        }
+        const existing = await findExistingStack(actor, itemDetails.selfId);
+        if (existing) {
+            const current = Number(existing.fetchAmount());
+            const total = current + amount;
+            if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(total) || total > MAX_INT32) {
+                throw new Error('Item stack limit exceeded.');
+            }
+        }
+    } else if (amount > InventoryLimits.MAX_CAPACITY) {
+        throw new Error('Inventory capacity exceeded.');
+    }
+    return { itemDetails, stackable };
+}
+
+async function deductAdena(actor, amount) {
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+        throw new Error('Invalid Adena amount.');
+    }
+    if (amount === 0) return;
+    const adenaItem = fetchAdena(actor);
+    const current = Number(adenaItem?.fetchAmount?.() ?? 0);
+    if (!adenaItem || !Number.isSafeInteger(current) || current < amount) {
+        // An Error: its readers name a refusal for money by its message (ShoppingState).
+        throw Error("Not enough Adena.");
+    }
+
+    const total = current - amount;
+    if (total > 0) {
+        await Database.updateItemAmount(actor.fetchId(), adenaItem.fetchId(), total);
+        adenaItem.setAmount(total);
+    } else {
+        await Database.deleteItem(actor.fetchId(), adenaItem.fetchId());
+        actor.backpack.items = actor.backpack.items.filter((ob) => Number(ob.fetchId()) !== Number(adenaItem.fetchId()));
+        notifyInventoryMutation(actor, 57);
+    }
+}
+
+async function giveAdena(actor, amount) {
+    assertCanGiveAdena(actor, amount);
+    if (amount === 0) return;
+    const adenaItem = fetchAdena(actor);
+    if (adenaItem) {
+        const total = Number(adenaItem.fetchAmount()) + amount;
+        await Database.updateItemAmount(actor.fetchId(), adenaItem.fetchId(), total);
+        adenaItem.setAmount(total);
+        return;
+    }
+
+    const packet = await Database.setItem(actor.fetchId(), {
+        selfId: 57,
+        name: 'Adena',
+        amount,
+        equipped: false,
+        slot: 0
     });
+    actor.backpack.insertItem(Number(packet.insertId), 57, { amount });
 }
 
 // The handle of a row giveItem inserted that the backpack does not hold: enough
@@ -224,37 +322,85 @@ function insertedRow(id, amount) {
     return { fetchId: () => id, fetchAmount: () => amount, setAmount: (value) => { amount = value; } };
 }
 
-// Resolves with the item the amount went to: the stack, or the new row.
-function giveItem(actor, selfId, amount) {
-    return new Promise((resolve, reject) => {
-        actor.backpack.stackableExists(selfId).then((item) => {
-            const total = item.fetchAmount() + amount;
-            Database.updateItemAmount(actor.fetchId(), item.fetchId(), total).then(() => {
-                actor.backpack.updateAmount(item.fetchId(), total);
-                resolve(item);
-            }).catch(reject);
-        }).catch(() => {
-            const itemDetails = itemTemplate(selfId);
-            if (!itemDetails) {
-                reject(`Unknown item ${selfId}.`);
-                return;
+// Resolves with the grant list [{ item, amount }, ...] so callers can roll back
+// either a stack increment or every individual non-stackable row created.
+async function giveItem(actor, selfId, amount, metadata = {}) {
+    const { itemDetails, stackable } = await assertCanGiveItem(actor, selfId, amount);
+    if (stackable) {
+        const existing = await findExistingStack(actor, itemDetails.selfId);
+        if (existing) {
+            const current = Number(existing.fetchAmount());
+            const total = current + amount;
+            if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(total) || total > MAX_INT32) {
+                throw new Error('Item stack limit exceeded.');
             }
+            await Database.updateItemAmount(actor.fetchId(), existing.fetchId(), total);
+            actor.backpack.updateAmount(existing.fetchId(), total);
+            return [{ item: existing, amount }];
+        }
+    }
 
-            Database.setItem(actor.fetchId(), {
-                selfId: itemDetails.selfId,
-                name: itemDetails.template.name,
-                amount,
-                equipped: false,
-                slot: itemDetails.etc?.slot ?? 0
-            }).then((packet) => {
-                actor.backpack.insertItem(Number(packet.insertId), selfId, { amount });
-                // The new row, even when the backpack did not take it: a rollback
-                // must be able to delete exactly this row.
-                resolve(actor.backpack.items.find((entry) => Number(entry.fetchId()) === Number(packet.insertId))
-                    || insertedRow(Number(packet.insertId), amount));
-            }).catch(reject);
-        });
+    const enchant = Math.max(0, Number(metadata.enchant) || 0);
+    const packets = await Database.setItemInstances(actor.fetchId(), {
+        selfId: itemDetails.selfId,
+        name: itemDetails.template.name,
+        amount,
+        ...(enchant > 0 ? { enchant } : {}),
+        equipped: false,
+        slot: itemDetails.etc?.slot ?? 0
     });
+    const inserted = Array.isArray(packets) ? packets : (packets ? [packets] : []);
+    const grants = [];
+    try {
+        if (!inserted.length || (stackable ? inserted.length !== 1 : inserted.length !== amount)) {
+            throw new Error('Failed to create item instances.');
+        }
+        for (const packet of inserted) {
+            const objectId = Number(packet?.insertId);
+            if (!Number.isSafeInteger(objectId) || objectId <= 0) {
+                throw new Error('Invalid item instance id.');
+            }
+            const rowAmount = stackable ? Number(packet.amount ?? amount) : 1;
+            if (!Number.isSafeInteger(rowAmount) || rowAmount <= 0 || rowAmount > MAX_INT32) {
+                throw new Error('Invalid item instance amount.');
+            }
+            const insertData = enchant > 0 ? { amount: rowAmount, enchant } : { amount: rowAmount };
+            actor.backpack.insertItem(objectId, itemDetails.selfId, insertData);
+            // The new row, even when the backpack did not take it: a rollback
+            // must be able to delete exactly this row.
+            const backpackItems = Array.isArray(actor.backpack?.items)
+                ? actor.backpack.items
+                : (actor.backpack?.fetchItems?.() || []);
+            const entry = backpackItems.find((candidate) => Number(candidate.fetchId()) === objectId)
+                || insertedRow(objectId, rowAmount);
+            grants.push({ item: entry, amount: rowAmount });
+        }
+    } catch (error) {
+        let removedAny = false;
+        let rollbackError = null;
+        for (const packet of inserted) {
+            const objectId = Number(packet?.insertId);
+            if (!Number.isSafeInteger(objectId) || objectId <= 0) continue;
+            try {
+                await Database.deleteItem(actor.fetchId(), objectId);
+                if (Array.isArray(actor.backpack?.items)) {
+                    const nextItems = actor.backpack.items.filter((candidate) => Number(candidate.fetchId()) !== objectId);
+                    if (nextItems.length !== actor.backpack.items.length) {
+                        actor.backpack.items = nextItems;
+                        removedAny = true;
+                    }
+                }
+            } catch (cleanupError) {
+                if (!rollbackError) rollbackError = cleanupError;
+            }
+        }
+        if (removedAny) notifyInventoryMutation(actor, itemDetails.selfId);
+        if (rollbackError && error && typeof error === 'object' && !error.rollbackError) {
+            error.rollbackError = rollbackError;
+        }
+        throw error;
+    }
+    return grants;
 }
 
 // The copy a buy store takes: the offered one (objectId), else the first
@@ -267,25 +413,37 @@ function sellableCopy(actor, selfId, objectId = null) {
     )) || null;
 }
 
-function takeItem(actor, selfId, amount, item = actor.backpack.fetchItemFromSelfId(selfId)) {
-    return new Promise((resolve, reject) => {
-        if (!item || item.fetchAmount() < amount) {
-            return reject("Not enough items.");
-        }
+async function takeItem(actor, selfId, amount, item = actor.backpack.fetchItemFromSelfId(selfId)) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+        throw new Error('Invalid item amount.');
+    }
+    const current = Number(item?.fetchAmount?.() ?? 0);
+    if (!item || !Number.isSafeInteger(current) || current < amount) {
+        throw new Error('Not enough items.');
+    }
 
-        const total = item.fetchAmount() - amount;
-        if (total > 0) {
-            Database.updateItemAmount(actor.fetchId(), item.fetchId(), total).then(() => {
-                item.setAmount(total);
-                resolve();
-            }).catch(reject);
-        } else {
-            Database.deleteItem(actor.fetchId(), item.fetchId()).then(() => {
-                actor.backpack.items = actor.backpack.items.filter((ob) => ob.fetchId() !== item.fetchId());
-                resolve();
-            }).catch(reject);
+    const total = current - amount;
+    if (total > 0) {
+        await Database.updateItemAmount(actor.fetchId(), item.fetchId(), total);
+        item.setAmount(total);
+    } else {
+        await Database.deleteItem(actor.fetchId(), item.fetchId());
+        actor.backpack.items = actor.backpack.items.filter((ob) => Number(ob.fetchId()) !== Number(item.fetchId()));
+        notifyInventoryMutation(actor, Number(item.fetchSelfId?.() ?? selfId));
+    }
+}
+
+async function undoGrants(actor, selfId, grants) {
+    let firstError = null;
+    for (let index = grants.length - 1; index >= 0; index--) {
+        const grant = grants[index];
+        try {
+            await takeItem(actor, selfId, grant.amount, grant.item);
+        } catch (error) {
+            if (!firstError) firstError = error;
         }
-    });
+    }
+    if (firstError) throw firstError;
 }
 
 // The board's buy record in this town a hot bot sells into, as { offer,
@@ -418,6 +576,9 @@ async function buyFromStore(actor, store, selfId, qty, options = {}) {
                 throw new Error('Static merchant item is unavailable to bots.');
             }
             const unitPrice = storeItemPrice(store, storeItem, actor);
+            if (!Number.isSafeInteger(unitPrice) || unitPrice <= 0) {
+                throw new Error('Invalid store price.');
+            }
             if (options.expectedUnitPrice !== undefined && unitPrice !== Number(options.expectedUnitPrice)) {
                 throw new Error("Store price changed.");
             }
@@ -432,8 +593,25 @@ async function buyFromStore(actor, store, selfId, qty, options = {}) {
             }
 
             const totalCost = unitPrice * buyQty;
-            const originalCount = Number(storeItem.count);
+            if (!Number.isSafeInteger(totalCost) || totalCost <= 0) {
+                throw new Error('Invalid trade total.');
+            }
+            const buyerAdenaItem = fetchAdena(actor);
+            const buyerAdena = Number(buyerAdenaItem?.fetchAmount?.() ?? 0);
+            if (!buyerAdenaItem || !Number.isSafeInteger(buyerAdena) || buyerAdena < totalCost) {
+                throw Error("Not enough Adena.");
+            }
+            await assertCanGiveItem(actor, selfId, buyQty);
+
+            if (store.repricing === true
+                || (options.expectedRevision !== undefined && Number(store.revision || 1) !== Number(options.expectedRevision))) {
+                throw new Error("Store listing changed.");
+            }
             const originalIndex = store.items.indexOf(storeItem);
+            const originalCount = Number(storeItem.count);
+            if (originalIndex < 0 || !Number.isSafeInteger(originalCount) || originalCount < buyQty) {
+                throw new Error("Item is out of stock.");
+            }
             // Reserve the finite lot synchronously, before any database await. A
             // second buyer therefore observes the reduced count even if this
             // purchase is still waiting on SQLite/network I/O.
@@ -499,6 +677,9 @@ async function sellToStore(actor, store, selfId, qty, options = {}) {
             let actorItem = sellableCopy(actor, selfId, options.objectId);
             const quote = storeSaleQuote(store, storeItem, actor, actorItem);
             let unitPrice = quote.price;
+            if (!Number.isSafeInteger(unitPrice) || unitPrice <= 0) {
+                throw new Error('Invalid store price.');
+            }
             if (options.expectedUnitPrice !== undefined && unitPrice !== Number(options.expectedUnitPrice)) {
                 throw new Error('Store price changed.');
             }
@@ -560,7 +741,7 @@ async function sellToStore(actor, store, selfId, qty, options = {}) {
                 storeItem.count -= adQty;
                 if (storeItem.count <= 0) store.items = store.items.filter(item => item !== storeItem);
                 actorItem = sellableCopy(actor, selfId, options.objectId);
-                sellQty = Math.min(left, Number(actorItem?.fetchAmount() || 0));
+                sellQty = Math.min(left, Number(actorItem?.fetchAmount() || 0), Math.max(0, Number(storeItem.count)));
                 if (quote.linePrice !== unitPrice) sellQty = 0;
                 if (!sellQty) {
                     if (!adQty) throw new Error('Store price changed.');
@@ -569,30 +750,51 @@ async function sellToStore(actor, store, selfId, qty, options = {}) {
                     return result;
                 }
                 unitPrice = quote.linePrice;
+                if (!Number.isSafeInteger(unitPrice) || unitPrice <= 0) {
+                    throw new Error('Invalid store price.');
+                }
             }
 
             const totalEarn = unitPrice * sellQty;
+            if (!Number.isSafeInteger(totalEarn) || totalEarn <= 0) {
+                throw new Error('Invalid trade total.');
+            }
             const budgetBacked = store.budgetBacked === true;
+            if (budgetBacked && buyerActor && sameActor(actor, buyerActor)) {
+                throw new Error('Cannot trade with yourself.');
+            }
             const buyerAdena = buyerActor ? Number(fetchAdena(buyerActor)?.fetchAmount() || 0) : 0;
-            if (budgetBacked && (!buyerActor || buyerAdena < totalEarn)) {
+            if (budgetBacked && (!buyerActor || !Number.isSafeInteger(buyerAdena) || buyerAdena < totalEarn)) {
                 throw new Error("Buyer does not have enough Adena.");
             }
+            assertCanGiveAdena(actor, totalEarn);
+            if (budgetBacked) {
+                await assertCanGiveItem(buyerActor, selfId, sellQty);
+            }
 
-            const originalCount = Number(storeItem.count);
+            if (store.repricing === true) {
+                throw new Error("Store listing changed.");
+            }
             const originalIndex = store.items.indexOf(storeItem);
+            const originalCount = Number(storeItem.count);
+            if (originalIndex < 0 || !Number.isSafeInteger(originalCount) || originalCount < sellQty) {
+                throw new Error("Item is not wanted.");
+            }
+            const soldEnchant = Math.max(0, Number(actorItem?.fetchEnchantLevel?.() || 0));
+            const soldMetadata = soldEnchant > 0 ? { enchant: soldEnchant } : {};
             storeItem.count = originalCount - sellQty;
             if (storeItem.count <= 0) store.items = store.items.filter((item) => item !== storeItem);
             let sellerItemTaken = false;
             let buyerAdenaDeducted = false;
             let buyerItemGiven = false;
-            let buyerItem = null;
+            let buyerGrants = [];
             try {
                 await takeItem(actor, selfId, sellQty, actorItem);
                 sellerItemTaken = true;
                 if (budgetBacked) {
                     await deductAdena(buyerActor, totalEarn);
                     buyerAdenaDeducted = true;
-                    buyerItem = await giveItem(buyerActor, selfId, sellQty);
+                    buyerGrants = await giveItem(buyerActor, selfId, sellQty, soldMetadata);
                     buyerItemGiven = true;
                 }
                 await giveAdena(actor, totalEarn);
@@ -601,14 +803,23 @@ async function sellToStore(actor, store, selfId, qty, options = {}) {
                 if (!store.items.includes(storeItem)) {
                     store.items.splice(Math.max(0, Math.min(originalIndex, store.items.length)), 0, storeItem);
                 }
-                try {
-                    // Take back the copy just given (its row, even one the backpack did not
-                    // take), never another one the buyer holds or wears.
-                    if (buyerItemGiven) await takeItem(buyerActor, selfId, sellQty, buyerItem);
-                    if (buyerAdenaDeducted) await giveAdena(buyerActor, totalEarn);
-                    if (sellerItemTaken) await giveItem(actor, selfId, sellQty);
-                } catch (rollbackError) {
-                    if (error && typeof error === 'object') error.rollbackError = rollbackError;
+                let rollbackError = null;
+                const recordRollbackError = (err) => {
+                    if (!rollbackError) rollbackError = err;
+                };
+                // Take back the copies just given (their rows, even ones the backpack did not
+                // take), never another copy the buyer holds or wears.
+                if (buyerItemGiven) {
+                    try { await undoGrants(buyerActor, selfId, buyerGrants); } catch (err) { recordRollbackError(err); }
+                }
+                if (buyerAdenaDeducted) {
+                    try { await giveAdena(buyerActor, totalEarn); } catch (err) { recordRollbackError(err); }
+                }
+                if (sellerItemTaken) {
+                    try { await giveItem(actor, selfId, sellQty, soldMetadata); } catch (err) { recordRollbackError(err); }
+                }
+                if (rollbackError && error && typeof error === 'object') {
+                    error.rollbackError = rollbackError;
                 }
                 throw error;
             }
