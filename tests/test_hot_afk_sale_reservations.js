@@ -9,6 +9,7 @@ DataCache.init();
 const AfkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
 const BotManager = invoke('GameServer/Bot/BotManager');
 const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
+const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const ShoppingState = invoke('GameServer/Bot/AI/States/ShoppingState');
 const TradeService = invoke('GameServer/Bot/TradeService');
 const SaleRefusals = require('../src/GameServer/Bot/Economy/MeetingSaleRefusals');
@@ -165,6 +166,99 @@ async function run() {
     } finally {
         Pricing.chooseByValue = choose;
         SaleRefusals.clear();
+        AfkTrade._resetForTests();
+    }
+
+    // Consigned gnomeStock TOCTOU guards on hot execution paths:
+    // 1. findAfkBuyerForActor rejects sub-floor BUY ads and accepts >= floor bids.
+    // 2. TradeService.previewSaleToStore refuses a live player buy store repriced below gnomeFloor.
+    // 3. ShoppingState.sellInventoryToAfk refuses an AFK buy shop repriced below gnomeFloor on arrival.
+    const FLAMBERGE = 71;
+    const flamFloor = ItemDisposition.gnomeFloor(
+        { stats: { gnomeStock: { [FLAMBERGE]: { cost: 1, ceiling: 10, owed: 1 } } } },
+        FLAMBERGE
+    );
+    assert(flamFloor > 1000000, `Flamberge consigned liquidation floor is > 1M (${flamFloor})`);
+    const consignedState = {
+        ...state,
+        level: 50,
+        phase: 'hot',
+        activity: 'shopping',
+        currentRegion: 'Gludio',
+        inventory: {},
+        stats: { classId: 57, gnomeStock: { [FLAMBERGE]: { cost: flamFloor, ceiling: flamFloor + 200000, owed: 1 } } }
+    };
+    const equippedWeapon = { ...item(162, 1, { objectId: 960000 }), fetchEquipped: () => true };
+    const consignedBot = {
+        ...bot,
+        fetchLevel: () => 50,
+        fetchClassId: () => 57,
+        session: { botSession: true, accountId: 'bot_940002', coldLifeState: consignedState },
+        backpack: { fetchItems: () => [equippedWeapon, item(FLAMBERGE, 1, { objectId: 960001 })] }
+    };
+    const playerBuyStore = {
+        kind: 'player',
+        storeType: 3,
+        items: [{ selfId: FLAMBERGE, name: 'Flamberge', count: 1, price: 1, enchant: 0 }]
+    };
+    const richBuyer = { backpack: { fetchTotalAdena: () => 50000000 } };
+    assert.strictEqual(
+        TradeService.previewSaleToStore(consignedBot, playerBuyStore, { buyerActor: richBuyer, state: consignedState, sale: { [FLAMBERGE]: 1 } }).itemCount,
+        0,
+        'hot previewSaleToStore blocks consigned sale into sub-floor live player buy store (bait-and-switch TOCTOU)'
+    );
+    assert.strictEqual(
+        TradeService.previewSaleToStore(consignedBot, playerBuyStore, { buyerActor: richBuyer, sale: { [FLAMBERGE]: 1 } }).itemCount,
+        0,
+        'hot previewSaleToStore falls back to actor.session.coldLifeState when options.state is omitted'
+    );
+    playerBuyStore.items[0].price = flamFloor;
+    assert.strictEqual(
+        TradeService.previewSaleToStore(consignedBot, playerBuyStore, { buyerActor: richBuyer, state: consignedState, sale: { [FLAMBERGE]: 1 } }).itemCount,
+        1,
+        'hot previewSaleToStore allows consigned sale at >= gnomeFloor'
+    );
+
+    const lowAfkBid = {
+        id: 960010, ownerId: 960011, ownerName: 'LowBuyer', ownerAccount: 'bot_960011', kind: 'shop',
+        custodyPolicy: 0, storeType: AfkTrade.BUY, status: 'active', town: 'Gludio', title: '', revision: 1, expiresAt: 0,
+        ...GLUDIO, appearance: {}, lines: [{ id: 960012, selfId: FLAMBERGE, name: 'Flamberge', count: 1, price: flamFloor - 1, enchant: 0 }]
+    };
+    AfkTrade.refreshRecord(lowAfkBid);
+    try {
+        Pricing.chooseByValue = choices => choices.find(option => option.action === 'ad') || choices[0] || null;
+        assert.strictEqual(
+            TradeService.findAfkBuyerForActor(consignedBot, { name: 'Gludio' }, consignedState, { now: 1800000000000 }),
+            null,
+            'hot findAfkBuyerForActor rejects sub-floor AFK BUY shop for consigned stock'
+        );
+        const soldCalls = [];
+        AfkTrade.sellToShop = async (sellerId, targetStore, selfId, quantity, opts) => {
+            assert.strictEqual(sellerId, consignedBot.fetchId());
+            assert(targetStore);
+            soldCalls.push([selfId, quantity, opts.expectedPrice]);
+            return { totalPrice: quantity * opts.expectedPrice, coldState: consignedState };
+        };
+        // Simulate hot bot arriving after AFK buy shop repriced below floor mid-walk.
+        await ShoppingState.sellAndRestock(
+            { actor: consignedBot, plan: 'shopping', shoppingTarget: { recordId: lowAfkBid.id, sale: { [FLAMBERGE]: 1 } }, coldLifeState: consignedState },
+            consignedBot, null, { say() {} }
+        );
+        assert.deepStrictEqual(soldCalls, [], 'hot sellInventoryToAfk blocks sub-floor AFK buy shop on arrival');
+
+        AfkTrade.refreshRecord({
+            ...lowAfkBid, revision: 2,
+            lines: [{ id: 960012, selfId: FLAMBERGE, name: 'Flamberge', count: 1, price: flamFloor, enchant: 0 }]
+        });
+        const validSelected = TradeService.findAfkBuyerForActor(consignedBot, { name: 'Gludio' }, consignedState, { now: 1800000000000 });
+        assert.deepStrictEqual(validSelected?.sale, { [FLAMBERGE]: 1 }, 'hot findAfkBuyerForActor accepts >= floor AFK BUY shop');
+        await ShoppingState.sellAndRestock(
+            { actor: consignedBot, plan: 'shopping', shoppingTarget: { recordId: lowAfkBid.id, sale: { [FLAMBERGE]: 1 } }, coldLifeState: consignedState },
+            consignedBot, null, { say() {} }
+        );
+        assert.deepStrictEqual(soldCalls, [[FLAMBERGE, 1, flamFloor]], 'hot sellInventoryToAfk executes when live AFK buy price >= floor');
+    } finally {
+        Pricing.chooseByValue = choose;
         AfkTrade._resetForTests();
     }
 }

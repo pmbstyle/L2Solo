@@ -142,10 +142,12 @@ function bestAnswer(selfId, ctx, { units = 1, enchant = 0, residualUnitValue = 0
     // buyer is expected to pay for, a backed one its count. The
     // physical answer still offers the bid's count; the trade checks money.
     const lines = (ctx.board?.list(selfId, BUY) || []).slice(0, MAX_INSPECTED);
+    const minPrice = invoke('GameServer/Bot/Economy/ItemDisposition').gnomeFloor(ctx.state, selfId);
     const seller = { characterId: Number(ctx.characterId), marketTrades: ctx.marketTrades || {} };
     const firstSaleUnits = Math.min(units, ctx.firstSaleUnits?.get(Number(selfId)) ?? units);
     for (const line of lines) {
         if (line.ownerId === Number(ctx.characterId) || line.enchant !== Number(enchant || 0)) continue;
+        if (minPrice > 0 && !(Number(line.price) >= minPrice)) continue;
         if (SaleRefusals.rejects(ctx.board, line, Math.min(firstSaleUnits, line.count), ctx.characterId)) continue;
         if (line.custodyPolicy === 1 && !PartyAdmission.personalOfferAllowed(line, ctx.state)) continue;
         const sale = PriceDecision.bidSale(seller, line, { board: ctx.board, persona: ctx.persona,
@@ -206,12 +208,12 @@ function priceForSale(selfId, ctx, { town = null, units = 1, enchant = 0, curren
     return { belief, market, ask: PriceDecision.chooseAsk(belief, market, ctx.trader, rollKey, current) };
 }
 
-// A supplier's consigned stock (ItemDisposition.gnomeStock) keeps its cost per unsold unit.
+// A supplier's consigned stock (ItemDisposition.gnomeStock) keeps at least its consignment floor per unsold unit.
 function marketFor(selfId, ctx, { town = null, units = 1, enchant = 0 } = {}) {
     const stock = ctx.ownStock?.groups?.get(`${Number(selfId)}:${Number(enchant)}`);
-    const consigned = enchant > 0 ? null : invoke('GameServer/Bot/Economy/ItemDisposition').gnomeStock(ctx.state, selfId);
+    const keepValue = enchant > 0 ? 0 : invoke('GameServer/Bot/Economy/ItemDisposition').gnomeFloor(ctx.state, selfId);
     return PriceDecision.marketFor(selfId, {
-        keepValue: Number(consigned?.cost) || 0,
+        keepValue,
         board: ctx.board, ownerId: ctx.characterId, town, units, enchant, tripCost: ctx.tripCost,
         npcOffers: ctx.npcOffersFor(selfId), timestamp: ctx.timestamp,
         demand: ctx.demandFor?.(Number(selfId), Number(enchant), town) || null,
@@ -258,7 +260,9 @@ function lineState(selfId, ctx, { price, storeType = SELL, worth = 0, fills = 0,
 // answering a bid returns its physical line/count, including partial demand.
 function disposition(item, ctx, { town = null, room = 1, stockQuote = false, standingPrice = 0, rollKey,
     selectedAnswerRecord = 0 }) {
-    const marketOnly = invoke('GameServer/Bot/Economy/ItemDisposition').isGradeCrystal(item);
+    const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
+    const floor = Disposition.gnomeFloor(ctx.state, item.selfId);
+    const marketOnly = Disposition.isGradeCrystal(item) || floor > 0;
     const units = Math.max(1, Number(item.count) || 1);
     const priced = priceForSale(item.selfId, ctx, { town, units, enchant: item.enchant || 0,
         current: standingPrice, rollKey: [...rollKey, 'ask'] });
@@ -277,7 +281,9 @@ function disposition(item, ctx, { town = null, room = 1, stockQuote = false, sta
         priced.ask = ask;
     }
     const useful = ctx.economy?.worth?.(item.selfId);
-    const gain = quote || ask.npc ? 0 : (ask.money - market.buyback) * units;
+    const keepUnit = Math.max(market.keepValue, market.buyback, floor);
+    const unitKeep = useful > 0 ? Math.max(useful, keepUnit > market.buyback ? keepUnit : 0) : keepUnit;
+    const gain = quote || ask.npc ? 0 : (ask.money - keepUnit) * units;
     const reference = Math.exp(belief.mu);
     const moneyPrice = Number(ctx.moneyPrice ?? ctx.economy?.moneyPrice);
     const options = [];
@@ -288,15 +294,15 @@ function disposition(item, ctx, { town = null, room = 1, stockQuote = false, sta
     };
     const loss = (price, count) => Math.max(0, reference - price) * count * ctx.trader.caution * moneyPrice;
     if (!marketOnly) add('npc', { receipts: market.buyback * units, riskHours: loss(market.buyback, units) });
-    if (room > 0) add('keep', { monetaryResidual: units * (useful > 0 ? useful : market.buyback) });
-    if (quote) add('list', { monetaryResidual: units * (useful > 0 ? useful : market.buyback) });
+    if (room > 0) add('keep', { monetaryResidual: units * unitKeep });
+    if (quote) add('list', { monetaryResidual: units * unitKeep });
     if (gain > 0 && ask.known) {
         const share = market.units > 0 ? units / market.units : 0;
         add('list', { receipts: Math.max(0, Number(ask.sold || 0) * ask.price * share),
-            monetaryResidual: Math.max(0, Number(ask.residual || 0) * market.buyback * share),
+            monetaryResidual: Math.max(0, Number(ask.residual || 0) * keepUnit * share),
             delayHours: ask.delayHours ?? market.delayHours, riskHours: loss(ask.price, (ask.sold ?? units) * share) });
     }
-    const residualUnitValue = useful > 0 && room > 0 ? useful : market.buyback;
+    const residualUnitValue = room > 0 ? unitKeep : keepUnit;
     const answer = bestAnswer(item.selfId, ctx, { units, enchant: item.enchant, residualUnitValue,
         reference, caution: ctx.trader.caution, belief });
     if (answer && (Number.isFinite(answer.valueHours) ? answer.valueHours > 0 : answer.net > 0)) {
