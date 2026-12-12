@@ -286,8 +286,12 @@ function betterOffer(best, options, amount, town, trip, price, lines, admitted =
 // The dearest unit of a plan, its cap at the purchase: the mean would refuse
 // the plan's own dearer lines.
 function topPrice(plan) {
-    let top = Number(plan?.npc) > 0 ? Number(plan.npcPrice) || 0 : 0;
-    for (const { price } of plan?.lines || []) top = Math.max(top, Number(price));
+    const npcPrice = Number(plan?.npcPrice);
+    let top = Number(plan?.npc) > 0 && Number.isFinite(npcPrice) && npcPrice > 0 ? npcPrice : 0;
+    for (const entry of plan?.lines || []) {
+        const price = Number(entry?.price);
+        if (Number.isFinite(price) && price > top) top = price;
+    }
     return top;
 }
 

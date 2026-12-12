@@ -441,6 +441,7 @@ const tests = [
     'tests/test_raid_defense_assessment.js',
     'tests/test_raid_healing_estimate.js',
     'tests/test_raid_forecast_work.js',
+    'tests/test_raid_supply_policy.js',
     'tests/test_raid_supply_preparation.js',
     'tests/test_raid_boss_balance.js',
     'tests/test_bot_conversation.js',
