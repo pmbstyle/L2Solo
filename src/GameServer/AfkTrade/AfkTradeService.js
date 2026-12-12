@@ -637,16 +637,24 @@ async function finalizeTrade(result, kind, counterpartyId) {
         }
         if (session) refreshPartyMemberships([session], invoke);
     }
-    MarketCounters.deal(result.line?.selfId, result.line?.price, result.amount, Date.now(),
-        kind === 'sale' ? result.shop?.ownerId : counterpartyId, result.shop?.town || null,
-        kind === 'sale' ? counterpartyId : result.shop?.ownerId, Number(result.line?.enchant || 0));
+    const dealEvents = Array.isArray(result.events) && result.events.length
+        ? result.events
+        : [{ eventId: result.eventId, line: result.line, amount: result.amount, totalPrice: result.totalPrice }];
+    for (const deal of dealEvents) {
+        MarketCounters.deal(deal.line?.selfId, deal.line?.price, deal.amount, Date.now(),
+            kind === 'sale' ? result.shop?.ownerId : counterpartyId, result.shop?.town || null,
+            kind === 'sale' ? counterpartyId : result.shop?.ownerId, Number(deal.line?.enchant || 0));
+    }
     syncOnlineInventory(result.shop.ownerId, result.ownerInventory);
     syncOnlineInventory(counterpartyId, result.counterpartyInventory);
     await settleOwners(result.settlementOwners);
     const coldState = acceptFenced(result, counterpartyId);
     refreshRecord(result.shop);
-    await notifyCommitted(result, kind);
-    if (invoke('GameServer/Skills/SkillBookCatalog').isBook(Number(result.line?.selfId))) {
+    for (const deal of dealEvents) {
+        await notifyCommitted({ ...result, ...deal }, kind);
+    }
+    const SkillBookCatalog = invoke('GameServer/Skills/SkillBookCatalog');
+    if (dealEvents.some((deal) => SkillBookCatalog.isBook(Number(deal.line?.selfId)))) {
         const buyer = onlineSession(kind === 'sale' ? counterpartyId : result.shop.ownerId);
         if (buyer && isBotSession(buyer)) {
             await invoke('GameServer/Bot/BotSkillTraining').review(buyer).catch(error => FailureLog.note('skills.book_training', error));
@@ -920,6 +928,10 @@ async function buyFromShop(characterId, store, selfId, amount, options = {}) {
     if (!store?.afkTrade || Number(store.storeType) !== SELL || (!line && !options.economyCommand)) throw new Error('afk_trade_stock_changed');
     if (store.conditional) return require('./TradeMeetingService').trade(characterId, store, selfId, amount, options);
     const admission = await admitBotTrade(characterId, EconomyCommit.KINDS.afkBuy, options);
+    const validate = options.validate || admission.validate ? () => {
+        options.validate?.();
+        admission.validate?.();
+    } : undefined;
     let result;
     try { result = await Database.buyFromAfkTradeShop(characterId, {
         shopId: store.shopId,
@@ -929,10 +941,43 @@ async function buyFromShop(characterId, store, selfId, amount, options = {}) {
         expectedPrice: options.expectedPrice ?? line?.price,
         expectedRevision: options.expectedRevision,
         economyCommand: admission.command,
-        validate: admission.validate,
+        validate,
         funding: options.funding,
         autoEquip: options.autoEquip
     }); } finally { EconomyCommit.finish(characterId, admission.command); }
+    return deliverTrade({ ...result, economyCommand: admission.command }, 'sale', characterId);
+}
+
+async function buyPackageFromShop(characterId, store, rows, options = {}) {
+    if (!store?.afkTrade || Number(store.storeType) !== SELL || store.packageSale !== true
+        || !Array.isArray(rows) || rows.length < 1) {
+        throw new Error('afk_trade_stock_changed');
+    }
+    if (store.conditional) throw new Error('trade_meeting_required');
+    if (options.coldState || options.economyCommand || isBotSession(onlineSession(characterId))) {
+        throw new Error('afk_trade_shop_changed');
+    }
+    const admission = await admitBotTrade(characterId, EconomyCommit.KINDS.afkBuy, options);
+    const validate = options.validate || admission.validate ? () => {
+        options.validate?.();
+        admission.validate?.();
+    } : undefined;
+    let result;
+    try {
+        result = await Database.buyPackageFromAfkTradeShop(characterId, {
+            shopId: store.shopId,
+            ownerId: store.ownerId,
+            lines: rows.map((row) => ({
+                lineId: row.lineId,
+                amount: row.amount,
+                expectedPrice: row.expectedPrice
+            })),
+            expectedRevision: options.expectedRevision,
+            validate
+        });
+    } finally {
+        EconomyCommit.finish(characterId, admission.command);
+    }
     return deliverTrade({ ...result, economyCommand: admission.command }, 'sale', characterId);
 }
 
@@ -1206,6 +1251,7 @@ module.exports = {
     activate,
     begin,
     buyFromShop,
+    buyPackageFromShop,
     closeBotRecord,
     committedTrade,
     deliverNotifications,

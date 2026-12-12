@@ -1139,6 +1139,7 @@ const tests = [
     'tests/test_main_safety_orphans.js',
     'tests/test_board_index.js',
     'tests/test_board_merchant_packets.js',
+    'tests/test_private_store_buy_validation.js',
     'tests/test_board_offer_suspects.js',
     'tests/test_board_trip_suspects.js',
     'tests/test_board_trips.js',

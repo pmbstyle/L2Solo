@@ -6312,6 +6312,7 @@ const Database = {
             const shop = one("SELECT * FROM afk_trade_shops WHERE id = ? AND status = 'active' AND storeType = 1", [shopId]);
             if (shop?.custodyPolicy === 1) throw Error('trade_meeting_required');
             if (!shop || Number(shop.ownerId) === buyerId) throw new Error('afk_trade_shop_unavailable');
+            if (Number(shop.packageSale) === 1) throw new Error('afk_trade_shop_changed');
             const line = one('SELECT * FROM afk_trade_lines WHERE id = ? AND shopId = ?', [lineId, shopId]);
             if (!line || Number(line.count) < quantity) throw new Error('afk_trade_stock_changed');
             if (details.expectedPrice !== undefined && Number(details.expectedPrice) !== Number(line.price)) throw new Error('afk_trade_price_changed');
@@ -6364,6 +6365,136 @@ const Database = {
                 counterpartyInventory: afkTradeInventoryUnsafe(buyerId)
             };
         }, 'afk-trade:buy-from-shop'));
+    },
+
+    // A buyer purchases an entire package-sale shop in a single transaction:
+    // every active line must match 1-to-1 and the full Adena cost is debited
+    // atomically so a package sale can never be split or cherry-picked.
+    buyPackageFromAfkTradeShop(counterpartyId, details = {}) {
+        const buyerId = Number(counterpartyId);
+        const shopId = Number(details.shopId);
+        const rawLines = Array.isArray(details.lines) ? details.lines : [];
+        if (!Number.isSafeInteger(buyerId) || buyerId < 1
+            || !Number.isSafeInteger(shopId) || shopId < 1
+            || rawLines.length < 1) {
+            return Promise.reject(new Error('invalid_afk_trade_purchase'));
+        }
+        const parseIntField = (value) => {
+            if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+            if (typeof value === 'string' && value.trim() !== '') {
+                const numeric = Number(value);
+                return Number.isSafeInteger(numeric) ? numeric : null;
+            }
+            return null;
+        };
+        const seenLineIds = new Set();
+        const normalized = [];
+        for (const entry of rawLines) {
+            if (!entry || typeof entry !== 'object') {
+                return Promise.reject(new Error('invalid_afk_trade_purchase'));
+            }
+            const lineId = parseIntField(entry.lineId);
+            const amount = parseIntField(entry.amount);
+            const hasExpectedPrice = entry.expectedPrice !== undefined;
+            const expectedPrice = hasExpectedPrice ? parseIntField(entry.expectedPrice) : undefined;
+            if (lineId === null || lineId < 1 || seenLineIds.has(lineId)
+                || amount === null || amount < 1
+                || (hasExpectedPrice && (expectedPrice === null || expectedPrice < 0))) {
+                return Promise.reject(new Error('invalid_afk_trade_purchase'));
+            }
+            seenLineIds.add(lineId);
+            normalized.push({ lineId, amount, expectedPrice });
+        }
+        return withCharacterFlushes([buyerId, Number(details.ownerId)], () => inTransaction(() => {
+            details.validate?.();
+            const shop = one("SELECT * FROM afk_trade_shops WHERE id = ? AND status = 'active' AND storeType = 1", [shopId]);
+            if (shop?.custodyPolicy === 1) throw Error('trade_meeting_required');
+            if (!shop || Number(shop.ownerId) === buyerId) throw new Error('afk_trade_shop_unavailable');
+            if (Number(shop.packageSale) !== 1) throw new Error('afk_trade_shop_changed');
+            if (details.expectedRevision !== undefined && Number(details.expectedRevision) !== Number(shop.revision)) {
+                throw new Error('afk_trade_shop_changed');
+            }
+            const activeLines = all('SELECT * FROM afk_trade_lines WHERE shopId = ? AND count > 0 ORDER BY id', [shopId]);
+            if (activeLines.length === 0 || activeLines.length !== normalized.length) {
+                throw new Error('afk_trade_stock_changed');
+            }
+            const activeById = new Map(activeLines.map((line) => [Number(line.id), line]));
+            const pendingArrows = [];
+            const resolved = [];
+            let grandTotal = 0;
+            for (const req of normalized) {
+                const line = activeById.get(req.lineId);
+                if (!line || Number(line.count) !== req.amount) throw new Error('afk_trade_stock_changed');
+                if (req.expectedPrice !== undefined && req.expectedPrice !== Number(line.price)) {
+                    throw new Error('afk_trade_price_changed');
+                }
+                checkArrowPurchaseUnsafe(buyerId, line.selfId, req.amount, null, pendingArrows);
+                pendingArrows.push({ selfId: line.selfId, amount: req.amount });
+                const lineTotal = Number(line.price) * req.amount;
+                if (!Number.isSafeInteger(lineTotal) || lineTotal < 0 || !Number.isSafeInteger(grandTotal + lineTotal)) {
+                    throw new Error('invalid_afk_trade_total');
+                }
+                grandTotal += lineTotal;
+                resolved.push({ line, quantity: req.amount, total: lineTotal });
+            }
+            const timestamp = now();
+            afkTradeDebitAdenaUnsafe(buyerId, grandTotal);
+            const owner = one('SELECT name, username FROM characters WHERE id = ?', [shop.ownerId]);
+            const buyer = one('SELECT name, username FROM characters WHERE id = ?', [buyerId]);
+            const botOwned = BoardRules.isBotAccount(owner?.username);
+            const events = [];
+            const mergedMarketTrades = {};
+            const changedSelfIds = [];
+            for (const item of resolved) {
+                const { line, quantity, total } = item;
+                afkTradeCreditItemUnsafe(buyerId, line, quantity);
+                creditRecordOwnerUnsafe(shop.ownerId, { selfId: 57 }, total, timestamp);
+                write('UPDATE afk_trade_lines SET count = count - ?, fills = fills + 1, updatedAt = ? WHERE id = ?',
+                    [quantity, timestamp, line.id]);
+                const eventId = Number(recordAfkTradeEventUnsafe({
+                    shopId, ownerId: shop.ownerId, counterpartyId: buyerId, kind: 'sale', selfId: line.selfId,
+                    itemName: line.name, amount: quantity, unitPrice: line.price, totalPrice: total, createdAt: timestamp
+                }));
+                recordMarketTradeUnsafe({
+                    eventKey: `afk:${eventId}`, occurredAt: timestamp, channel: botOwned ? 'bot_wts' : 'player_wts',
+                    sourceType: botOwned ? 'afk_bot_store' : 'afk_player_store', selfId: line.selfId, itemName: line.name,
+                    quantity, unitPrice: line.price, totalPrice: total, town: shop.town, enchant: Number(line.enchant || 0),
+                    sellerCharacterId: shop.ownerId, sellerName: owner?.name || null,
+                    buyerCharacterId: buyerId, buyerName: buyer?.name || null,
+                    recommendationHours: 0
+                }, { unique: true, recommend: true });
+                const learned = learnBoardTradeUnsafe({ selfId: line.selfId, unitPrice: line.price, quantity,
+                    sellerCharacterId: shop.ownerId, buyerCharacterId: buyerId }, [[Number(shop.ownerId), owner], [buyerId, buyer]]);
+                for (const [id, counts] of Object.entries(learned)) {
+                    mergedMarketTrades[id] = { ...(mergedMarketTrades[id] || {}), ...counts };
+                }
+                changedSelfIds.push(line.selfId);
+                events.push({
+                    eventId,
+                    amount: quantity,
+                    totalPrice: total,
+                    line: { ...line, count: Number(line.count) - quantity, fills: Number(line.fills) + 1 }
+                });
+            }
+            write('UPDATE afk_trade_shops SET revision = revision + 1, updatedAt = ? WHERE id = ?', [timestamp, shopId]);
+            const before = afkTradeShopUnsafe(shopId);
+            const filled = completeAfkTradeIfFilledUnsafe(shopId, timestamp, botOwned);
+            return {
+                committed: true,
+                coldLifeRows: fenceAfkTradePartiesUnsafe([buyerId], changedSelfIds),
+                settlementOwners: pendingSettlementOwners.has(Number(shop.ownerId)) ? [Number(shop.ownerId)] : [],
+                eventId: events[events.length - 1].eventId,
+                events,
+                marketTrades: mergedMarketTrades,
+                filled,
+                amount: resolved.reduce((sum, item) => sum + item.quantity, 0),
+                totalPrice: grandTotal,
+                line: events[events.length - 1].line,
+                shop: filled ? closedRecord(before) : afkTradeShopUnsafe(shopId),
+                ownerInventory: afkTradeInventoryUnsafe(shop.ownerId),
+                counterpartyInventory: afkTradeInventoryUnsafe(buyerId)
+            };
+        }, 'afk-trade:buy-package-from-shop'));
     },
 
     // A seller in person sells into a buy record: the item leaves the
