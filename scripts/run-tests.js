@@ -767,6 +767,7 @@ const tests = [
     'tests/test_cast_interrupt.js',
     'tests/test_character_write_queue.js',
     'tests/test_database_checkpoint_worker.js',
+    'tests/test_database_checkpoint_coordinator.js',
     'tests/test_database_checkpoint_barrier.js',
     'tests/test_bot_life_events.js',
     'tests/test_stackable_inventory_persistence.js',
