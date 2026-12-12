@@ -96,6 +96,7 @@ const DataCache = {
             ...C4LateTownGatekeepers.npcs,
             ...require('./World/GiranMammon').npcs,
             ...require('./World/GiranCrystallizationStation').npcs,
+            require('./World/GiantsCaveSurveyor').template,
             ...validateModel(path + 'Npcs/clan_halls'),
             ...C4SevenSignsDungeonTeleports.npcs
         ], npcAiTypes);
@@ -192,6 +193,7 @@ const DataCache = {
                     ? { ...spawn, total: 1, coords: GrandBosses.data.locations[spawn.selfId] } : spawn
             )) }));
         DataCache.npcSpawns.push({ selfId: 'c4_grand_boss_ambient', bounds: [], spawns: GrandBosses.data.ambientSpawns });
+        DataCache.npcSpawns.push(require('./World/GiantsCaveSurveyor').spawn);
         DataCache.adminShop       = validateModel(path + 'Admin/Shop/shop');
 
         DataCache.items = [

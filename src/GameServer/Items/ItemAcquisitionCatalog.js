@@ -68,12 +68,17 @@ function build(input) {
     for (let i = 0; i < ordinaryNpcQueue.length; i++) for (const id of minions.get(ordinaryNpcQueue[i]) || []) ordinaryNpc(id);
     for (const offer of input.offers || []) if (spawned.has(Number(offer.npcId))
         && !/Monster|Boss|Summon|Pet/.test(npcs.get(Number(offer.npcId))?.template?.kind || '')) admit(offer.selfId, true);
+    const reachableContracts = new Set();
     for (const contract of input.recipeContracts || []) {
+        if (contract.requiresContractId && !reachableContracts.has(contract.requiresContractId)) continue;
         if (!ordinaryNpcs.has(contract.npc) || /Monster|Boss|Summon|Pet/.test(npcs.get(contract.npc).template.kind)
             || !contract.hunts.length
             || !contract.hunts.every(hunt => hunt.targets.some(id =>
                 ordinaryNpcs.has(id) && npcs.get(id).template.kind === 'Monster'))) continue;
-        for (const id of contract.rewardIds) admit(id, true);
+        const rewards = contract.rewardIds.filter(permitted);
+        if (!rewards.length) continue;
+        reachableContracts.add(contract.id);
+        for (const id of rewards) admit(id, true);
     }
     for (const row of input.npcRewards || []) {
         if (!spawned.has(Number(row.selfId)) || !/Monster|Boss/.test(npcs.get(Number(row.selfId))?.template?.kind || '')) continue;

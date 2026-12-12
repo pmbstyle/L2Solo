@@ -83,8 +83,9 @@ for (const id of [6, 10, 2368, 2369, 2370]) {
 assert(Planner.isRealCatalogItem(Data.items.find(item => item.selfId === 2369)), 'starter remains valid owned equipment');
 assert.equal(Wishes.worn(starter, 7).selfId, 2369);
 assert.equal(Planner.combatReadiness(starter).hasWeapon, true, 'owned starter still participates in combat readiness');
-// A raid is a real world origin but is not a solo acquisition forecast.
-const raidId = 6365; // Basalt Battlehammer. Forgotten Blade now has a crafting route.
+assert(Catalog.hasNonRaidSource(6365), 'Basalt Battlehammer is craftable through the S-grade recipe contracts');
+// Orfen's earring still requires a raid or an actual supplier.
+const raidId = 6661;
 assert(Catalog.hasSource(raidId)); assert.equal(Catalog.hasNonRaidSource(raidId), false);
 assert(FirstPrice.firstPrice(raidId, { spots: [] }), 'raid loot retains a legal market valuation');
 function raidReview(supply) {
@@ -105,9 +106,9 @@ const unquotedRaid = raidReview('none');
 assert(!unquotedRaid.projection.nodes.some(node => node.key === `item:${raidId}`
     || Number(node.object?.itemId) === raidId), 'positive raid-loot price is no personal supply');
 assert(!unquotedRaid.network.queue.some(node => Number(node.object?.itemId) === raidId));
-const ordinaryWeapons = Wishes.gearCandidates(unquotedRaid.state, unquotedRaid, undefined, id => Catalog.hasNonRaidSource(id)).get(7) || [];
-assert(ordinaryWeapons.length > 0 && ordinaryWeapons.every(item => Catalog.hasNonRaidSource(item.selfId)),
-    'unquoted raid gear cannot screen the ordinary weapon alternative');
+const ordinaryEarrings = Wishes.gearCandidates(unquotedRaid.state, unquotedRaid, undefined, id => Catalog.hasNonRaidSource(id)).get(1) || [];
+assert(ordinaryEarrings.length > 0 && ordinaryEarrings.every(item => Catalog.hasNonRaidSource(item.selfId)),
+    'unquoted raid gear cannot screen the ordinary jewelry alternative');
 const unknownRoad = raidReview('quote_unknown');
 assert(!unknownRoad.projection.nodes.some(node => node.key === `item:${raidId}`),
     'an unreachable public supplier does not admit a solo raid wish');
@@ -115,7 +116,7 @@ const quotedRaid = raidReview('quote');
 assert(quotedRaid.projection.nodes.some(node => node.key === `item:${raidId}`), 'real finite supplier permits acquiring raid loot');
 assert(quotedRaid.projection.nodes.some(node => Number(node.object?.itemId) === raidId), 'supplied raid loot may improve equipment');
 const heldRaid = raidReview('owned');
-assert.equal(Planner.combatReadiness(heldRaid.state).hasWeapon, true, 'owned raid equipment remains usable');
+assert([1, 2].some(slot => Wishes.worn(heldRaid.state, slot)?.selfId === raidId), 'owned raid jewelry can be equipped');
 assert.equal(heldRaid.state.inventory[raidId].amount, 1);
 const ClanEconomy = invoke('GameServer/Clan/ClanEconomyContext');
 const clan = { id: 990900, level: 3, leaderId: 990901,

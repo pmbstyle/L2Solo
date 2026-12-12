@@ -77,7 +77,7 @@ async function apply(state, { takes: wanted = [], gives = [], variables = state.
         else actor.newbieShotsReceived = rows.beginner.received;
     }
     if (rows.pk !== undefined) actor.setPk(rows.pk);
-    state.session.dataSendToMe(Response.itemsList(actor.backpack.fetchItems()));
+    if (rows.length) state.session.dataSendToMe(Response.itemsList(actor.backpack.fetchItems()));
     for (const [id, amount] of gives) invoke('GameServer/Quest/QuestService').transmitItemReceived(state.session, id, amount);
     return { ok: true };
 }
