@@ -113,11 +113,21 @@ async function run() {
                 addOffer(line.selfId, line.price ?? templates.get(line.selfId).template.price);
             }
         }
-        // The buy lines take from a player only (a bot sells them nothing,
-        // TradeService.acceptsSellerItem), so the margin is against what a
-        // player can buy: the bot-only reserve rows are left out.
+        // Fixed buy lines must stay under 0.9 of EVERY repeatable supply channel a player
+        // can buy from: NPC shops, open fixed sell stores, and public bot supplier AFK
+        // shops (which resell consigned reserve gear down to their 0.6 x anchor cost).
         for (const store of Object.values(Configs).filter((entry) => entry.storeType === 1)) {
-            for (const line of normalize(store)) if (line.reserve !== true) addOffer(line.selfId, line.price);
+            for (const line of normalize(store)) {
+                if (line.reserve !== true) addOffer(line.selfId, line.price);
+            }
+            for (const line of store.items || []) {
+                if (line.reserve === true && !line.boardMarkup) {
+                    const cost = Pricing.configuredPrice(line);
+                    addOffer(line.selfId, cost);
+                    const anchor = Anchor.anchor(line.selfId);
+                    if (anchor > 0) addOffer(line.selfId, anchor);
+                }
+            }
         }
         for (const offer of Pricing.sellersOf(1835)) {
             const line = Configs[offer.sourceName].items.find(item => item.selfId === 1835);
@@ -241,6 +251,56 @@ async function run() {
             ...store.items.flatMap(line => Fixed.offers(line.selfId).map(row => row.price))];
         assert(prices.every(price => price <= MAX_ADENA), `${name}: every row at x60 at or under the Adena maximum`);
     }
+    // Verify the 5 B-grade items with both open SELL rows and consigned reserve supply
+    // never let NastyDream or MissaSic pay above 0.9 of the cheaper channel across rates.
+    const overlapBuyIds = [79, 91, 97, 856, 887];
+    for (const [label, adena, exp] of [['x1', 1, 1], ['x10', 10, 10], ['x50', 50, 50], ['x60', 60, 60], ['1/50', 1, 50], ['50/5', 50, 5]]) {
+        useRates(adena, exp);
+        for (const storeName of ['NastyDream', 'MissaSic']) {
+            const buyStore = Configs[storeName];
+            const playerBuyLines = normalize(buyStore);
+            for (const id of overlapBuyIds) {
+                const line = buyStore.items.find((entry) => entry.selfId === id);
+                assert(line, `${storeName} buys item ${id}`);
+                const openSell = Math.min(...Object.values(Configs)
+                    .filter((entry) => entry.storeType === 1)
+                    .flatMap((entry) => (entry.items || []).filter((row) => row.selfId === id && row.reserve !== true)
+                        .map((row) => Pricing.configuredPrice(row))));
+                const reserveCost = Math.min(...Object.values(Configs)
+                    .filter((entry) => entry.storeType === 1)
+                    .flatMap((entry) => (entry.items || []).filter((row) => row.selfId === id && row.reserve === true && !row.boardMarkup)
+                        .map((row) => Pricing.configuredPrice(row))));
+                const ceiling = Anchor.anchor(id);
+                const supplier = { characterId: 2, currentRegion: 'Giran', stats: { classId: 56, gnomeStock: { [id]: { cost: reserveCost, ceiling, owed: 0 } } } };
+                const supplierFloor = Disposition.gnomeAsk(supplier, id, 1);
+                const buyPrice = Pricing.botPriceFor(buyStore, line);
+                const playerBuyPrice = playerBuyLines.find((entry) => entry.selfId === id).price;
+                const expectedCap = Math.floor(Math.min(openSell, reserveCost) * 0.9);
+                const npcBuyback = NpcSellRules.npcBuyPrice(templates.get(id).template.price);
+                assert.strictEqual(buyPrice, playerBuyPrice, `${storeName} item ${id} bot/player buy parity at ${label}`);
+                assert.strictEqual(buyPrice, expectedCap, `${storeName} item ${id} capped at 0.9 x min(openSell, reserveCost) at ${label}`);
+                assert(buyPrice < supplierFloor && buyPrice < ceiling && buyPrice < openSell,
+                    `${storeName} item ${id} buyPrice ${buyPrice} below supplierFloor ${supplierFloor}, anchor ${ceiling}, openSell ${openSell} at ${label}`);
+                assert(buyPrice > npcBuyback, `${storeName} item ${id} buyPrice ${buyPrice} stays above NPC buy-back ${npcBuyback} at ${label}`);
+            }
+        }
+    }
+    // Graded shot standing bids are bounded by crafter shotAnchor while reserve shots are enabled,
+    // and fall back to open fixed stores when staticShotsDisabled disables consigned shot stock.
+    useRates(50);
+    assert.strictEqual(Pricing.buyCeiling(1464), Math.floor(Anchor.shotAnchor(1464) * 0.9),
+        'graded shot buyCeiling stays under 0.9 of crafter shotAnchor at x50');
+    // Edge case: when an open SELL line is cheaper than reserve cost, Math.min picks open SELL.
+    Configs.__syntheticCheapOpen = { storeType: 1, town: 'Giran', items: [{ selfId: 79, price: 2000000, count: 10 }] };
+    try {
+        useRates(2);
+        assert.strictEqual(Pricing.buyCeiling(79), Math.floor(2000000 * 0.9),
+            'buyCeiling tracks open SELL when open SELL is cheaper than reserve cost');
+    } finally {
+        delete Configs.__syntheticCheapOpen;
+        useRates(1);
+        Pricing.cheapestPurchase(79);
+    }
     useRates(50);
     // Each reserve store (Giran, Oren, Aden) lists exactly the gear a bot's
     // planner can target of every grade C, B and A (each weapon or armour piece
@@ -280,6 +340,10 @@ async function run() {
         assert.strictEqual(Pricing.cheapestPurchase(71, { forBot: true }), Infinity, 'the switch closes the gear reserve');
         assert.strictEqual(Pricing.cheapestPurchase(1464, { forBot: true }), Infinity, 'the switch closes the shot reserve');
         assert.strictEqual(Fixed.offers(71).length, 0);
+        useRates(50);
+        assert.strictEqual(Pricing.buyCeiling(1464), Math.floor(Pricing.cheapestPurchase(1464) * 0.9),
+            'graded shot buyCeiling relaxes to open fixed store when staticShotsDisabled disables consigned shots');
+        useRates(1);
     } finally {
         Population.staticShotsDisabled = false;
     }
