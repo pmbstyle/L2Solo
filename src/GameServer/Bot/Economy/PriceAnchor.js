@@ -12,11 +12,16 @@
 //   is priced at its datapack share of that hour's shots, never below its datapack.
 //   Gear: the next grade's kit costs KIT_HOURS x the grade's hours of its income (it
 //   buys the kit in the middle of the next band); a C/B/A/S piece is priced at its
-//   datapack share of that kit. None and D pieces have no anchor (the NPC sells them).
+//   datapack share of that kit, never below its datapack and floored so a supplier's
+//   consignment cost (COST_RATE x anchor) stays strictly above both NPC buy-back and
+//   gross crystal liquidation. None and D pieces have no anchor (the NPC sells them).
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const DataCache = invoke('GameServer/DataCache');
+const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
+const { CRYSTAL_IDS } = invoke('GameServer/Items/C4EnchantRules');
 const { GRADES, levelForGrade } = require('../AI/GearGradeRule');
 const { SHOT_GRADE } = require('./ProductionPolicy');
+const { COST_RATE } = require('./SupplierRoles');
 
 const SHOT_SHARE = 0.10, KIT_HOURS = 2;
 // The grade whose hunt pays for a gear grade.
@@ -78,13 +83,37 @@ function kitPrice(grade) {
     return price;
 }
 
+function grossCrystalValue(item) {
+    if (!item) return 0;
+    const kind = String(item.template?.kind || '');
+    if (!(kind.startsWith('Weapon.') || kind.startsWith('Armor.'))) return 0;
+    const crystals = Math.max(0, Number(item.etc?.cristals || 0));
+    if (!(crystals > 0)) return 0;
+    const crystalId = CRYSTAL_IDS[String(item.etc?.rank || '').trim().toUpperCase()];
+    const crystal = crystalId ? ItemTemplateIndex.find(DataCache.items, crystalId) : null;
+    if (!crystal) return 0;
+    return crystals * NpcSellRules.npcBuyPrice(Number(crystal.template?.price || 0));
+}
+
 // A C/B/A/S piece's anchor in Adena: its datapack share of KIT_HOURS x the grade
-// below's hours of its income; 0 (no anchor) for an item of any other grade.
+// below's hours of its income, floored at the datapack price (matching shotAnchor)
+// and high enough that a supplier's consignment cost (COST_RATE x anchor) stays
+// strictly above both NPC buy-back and gross crystal liquidation; 0 (no anchor) for
+// an item of any other grade.
 function anchor(selfId) {
-    const grade = String(ItemTemplateIndex.find(DataCache.items, Number(selfId))?.etc?.rank || '').toLowerCase();
+    const item = ItemTemplateIndex.find(DataCache.items, Number(selfId));
+    const grade = String(item?.etc?.rank || '').toLowerCase();
     if (!PAID_BY[grade]) return 0;
     const { hours, income } = hunt(PAID_BY[grade]), kit = kitPrice(grade);
-    return kit > 0 ? Math.max(1, Math.round(datapack(selfId) * KIT_HOURS * hours * income / kit)) : 0;
+    if (!(kit > 0)) return 0;
+    const dp = Number(item?.template?.price || 0);
+    const earned = Math.max(1, Math.round(dp * KIT_HOURS * hours * income / kit));
+    const buyback = dp > 0 ? NpcSellRules.npcBuyPrice(dp) : 0;
+    const liquidation = Math.max(buyback, grossCrystalValue(item));
+    if (!(liquidation > 0)) return earned;
+    let minAnchor = Math.ceil((liquidation + 0.5) / COST_RATE);
+    while (Math.round(COST_RATE * minAnchor) <= liquidation) minAnchor += 1;
+    return Math.max(dp, minAnchor, earned);
 }
 
 // A graded shot's anchor in Adena: its datapack share of SHOT_SHARE of its grade's

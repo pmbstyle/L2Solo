@@ -184,6 +184,83 @@ assert(listing.price >= weapon.price && listing.price <= weapon.ceiling,
     `ask ${listing.price} within [cost ${weapon.price}, ceiling ${weapon.ceiling}]`);
 assert(!market.npc.some(entry => Number(entry.selfId) === weapon.selfId), 'never sold to an NPC');
 
+// 4b. Defense-in-depth: pre-patch persisted gnomeStock rows whose saved cost/ceiling sit
+// below NPC buy-back or gross crystal liquidation are still floored strictly above both
+// by gnomeAsk, MarketListingPolicy, and MarketPricing.look.
+{
+    const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
+    const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
+    const MarketPricing = invoke('GameServer/Bot/Economy/MarketPricing');
+    const { CRYSTAL_IDS } = invoke('GameServer/Items/C4EnchantRules');
+    const grossCrystValOf = (id) => {
+        const entry = ItemTemplateIndex.find(DataCache.items, id);
+        const crystals = Math.max(0, Number(entry?.etc?.cristals || 0));
+        const crystalId = CRYSTAL_IDS[String(entry?.etc?.rank || '').trim().toUpperCase()];
+        const crystal = crystalId ? ItemTemplateIndex.find(DataCache.items, crystalId) : null;
+        return crystals > 0 && crystal ? crystals * NpcSellRules.npcBuyPrice(crystal.template.price) : 0;
+    };
+    const flambergeBuyback = NpcSellRules.npcBuyPrice(ItemTemplateIndex.find(DataCache.items, 71).template.price);
+    const flambergeGrossCryst = grossCrystValOf(71);
+    const flambergeLiquidation = Math.max(flambergeBuyback, flambergeGrossCryst);
+    const legacyRow = { cost: 647565, ceiling: 1079275, owed: 1 };
+    const legacyLow = warsmith({ stats: { classId: 57, generatedCold: true, gnomeStock: { 71: legacyRow } } });
+    assert(flambergeGrossCryst > flambergeBuyback, 'Flamberge gross crystal liquidation exceeds NPC buy-back');
+    assert(legacyRow.cost < flambergeBuyback && legacyRow.ceiling < flambergeBuyback,
+        'fixture reproduces pre-patch sub-buyback cost and ceiling');
+    for (const candidate of [1, 800000, flambergeBuyback, flambergeGrossCryst, 5000000, NaN, undefined, -500]) {
+        assert.strictEqual(Disposition.gnomeAsk(legacyLow, 71, candidate), flambergeLiquidation + 1,
+            `legacy low-ceiling gnomeStock floors ask (${candidate}) strictly above liquidation`);
+    }
+    const dragonBuyback = NpcSellRules.npcBuyPrice(ItemTemplateIndex.find(DataCache.items, 81).template.price);
+    const dragonGrossCryst = grossCrystValOf(81);
+    assert.strictEqual(dragonGrossCryst, 16200000, 'Dragon Slayer gross crystal liquidation is 16.2M');
+    const legacySplit = warsmith({ stats: { classId: 57, generatedCold: true,
+        gnomeStock: { 81: { cost: 11341221, ceiling: 18902035, owed: 1 } } } });
+    assert(11341221 < dragonBuyback && 18902035 > dragonGrossCryst, 'fixture reproduces sub-buyback cost with above-liquidation ceiling');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, 1), dragonGrossCryst + 1, 'low ask clamps up to gross crystal value + 1');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, 15000000), dragonGrossCryst + 1, 'ask above buy-back but below crystal liquidation clamps up to 16,200,001');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, NaN), dragonGrossCryst + 1, 'NaN ask clamps to liquidation floor');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, undefined), dragonGrossCryst + 1, 'undefined ask clamps to liquidation floor');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, -100), dragonGrossCryst + 1, 'negative ask clamps to liquidation floor');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, 17500000), 17500000, 'mid ask above liquidation stays unchanged');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, 25000000), 18902035, 'high ask stays capped at ceiling');
+    const shotBuyback = NpcSellRules.npcBuyPrice(ItemTemplateIndex.find(DataCache.items, 1463).template.price);
+    const legacyShot = warsmith({ stats: { classId: 57, generatedCold: true,
+        gnomeStock: { 1463: { cost: 3, ceiling: 4, owed: 100 } } } });
+    assert.strictEqual(Disposition.gnomeAsk(legacyShot, 1463, 1), shotBuyback + 1, 'legacy low-ceiling shot floors above buy-back');
+    const weaponLiquidation = Math.max(NpcSellRules.npcBuyPrice(template.template.price), grossCrystValOf(weapon.selfId));
+    const legacyCost = Math.max(1, Math.floor(weaponLiquidation * 0.4));
+    const legacyListed = warsmith({ inventory: { [weapon.selfId]: { selfId: weapon.selfId, name: template.template.name, amount: 1,
+        kind: template.template.kind, rank: template.etc.rank } },
+    stats: { classId: 57, generatedCold: true,
+        gnomeStock: { [weapon.selfId]: { cost: legacyCost, ceiling: Math.max(1, weaponLiquidation - 1), owed: 1 } } } });
+    const legacyMarket = ListingPolicy.evaluate(legacyListed, { now: t0, decisionPoint: 'stock' });
+    const legacyListing = legacyMarket.listings.find(entry => Number(entry.selfId) === weapon.selfId);
+    assert(legacyListing && legacyListing.price > weaponLiquidation,
+        `legacy low-cost gnomeStock lists strictly above liquidation (${legacyListing?.price} > ${weaponLiquidation})`);
+    const lookLine = { ownerId: legacyListed.characterId, recordId: 1, lineId: 1, selfId: weapon.selfId, storeType: 1,
+        custodyPolicy: 0, count: 1, price: legacyCost, town: 'Giran', revision: 1,
+        pricing: MarketPricing.lineState(weapon.selfId, ListingPolicy.traderContext(legacyListed, { now: t0 }), { price: legacyCost }) };
+    const review = MarketPricing.look(legacyListed, [lookLine], {
+        ...ListingPolicy.traderContext(legacyListed, { now: t0, demandFor: () => ({ known: true, applicableUnits: 0, delayHours: 0 }) }),
+        reviewReasons: new Map([[lookLine.lineId, 2]])
+    });
+    assert.strictEqual(review?.withdrawals?.length || 0, 0, 'legacy gnomeStock line is repriced rather than withdrawn');
+    assert.strictEqual(review?.reprices?.[0]?.price, weaponLiquidation + 1,
+        `MarketPricing.look reprices legacy sub-liquidation line to ${weaponLiquidation + 1}`);
+    const questItem = ItemTemplateIndex.find(DataCache.items, 1455);
+    assert(questItem && questItem.template.kind === 'Other.Quest' && questItem.template.price > 200,
+        'fixture 1455 is a priced non-sellable non-crystallizable quest item');
+    const unsellableStock = warsmith({ stats: { classId: 57, generatedCold: true,
+        gnomeStock: { 1455: { cost: 100, ceiling: 200, owed: 1 } } } });
+    assert.strictEqual(Disposition.gnomeAsk(unsellableStock, 1455, 1), 100,
+        'non-sellable non-crystallizable item is not floored by NPC buy-back');
+    assert.strictEqual(Disposition.gnomeAsk(warsmith(), 71, 123), 123, 'unstocked item passes price through unchanged');
+    const synthetic = warsmith({ stats: { classId: 57, generatedCold: true,
+        gnomeStock: { 9999999: { cost: 10, ceiling: 20, owed: 1 } } } });
+    assert.strictEqual(Disposition.gnomeAsk(synthetic, 9999999, 1), 10, 'unknown item without template keeps its own cost floor');
+}
+
 // 5. Shots: a crafter in Giran stocks each graded shot its Create Item level crafts at
 // 0.6 x the shot's anchor (PriceAnchor.shotAnchor: no static shot row sells to a bot), each topped
 // up to its lot when it can carry it, never a grade above its craft level, at any drop rate.
