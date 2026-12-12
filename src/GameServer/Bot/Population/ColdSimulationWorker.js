@@ -19,6 +19,15 @@ DataCache.init({ validate: false });
 
 const originalInvoke = global.invoke;
 const npcShopTables = originalInvoke('GameServer/World/Generics/NpcShopBuyLists');
+let cachedNpcEntries = null, cachedNpcEntriesRate = null;
+function workerNpcAllEntries() {
+    const rate = invoke('GameServer/ProgressionRates').profile().multiplier;
+    if (!cachedNpcEntries || cachedNpcEntriesRate !== rate) {
+        cachedNpcEntries = Object.freeze(npcShopTables.allEntries().map(row => Object.freeze(row)));
+        cachedNpcEntriesRate = rate;
+    }
+    return cachedNpcEntries;
+}
 const forbidden = /^(Database|GameServer\/World(?:\/|$)|GameServer\/Bot\/BotManager|GameServer\/Network(?:\/|$)|Server$)/;
 const stubs = new Map([
     ['Database', new Proxy({ isReady: () => false }, {
@@ -75,7 +84,7 @@ const stubs = new Map([
     // The game clock is a pure function of the timestamp (cold night bonuses).
     ['GameServer/World/GameTime', originalInvoke('GameServer/World/GameTime')],
     ['GameServer/World/WorldConstants', originalInvoke('GameServer/World/WorldConstants')],
-    ['GameServer/World/Generics/NpcShopBuyLists', { allEntries: () => [],
+    ['GameServer/World/Generics/NpcShopBuyLists', { allEntries: workerNpcAllEntries,
         townOffers: npcShopTables.townOffers }]
 ]);
 
@@ -539,13 +548,23 @@ const occupationPlanner = new ColdOccupationPlanner({
             }
             // The native accept checks the same terms (TradeMeeting funding).
             own.survivalCost = [...survival.values()].reduce((a, b) => a + b, 0);
+            const activity = economy.network?.activity;
+            const bridgeMeeting = request.lines.length === 1 && request.lines[0].payer === side
+                && Number(request.lines[0].count) === 1 && activity?.weaponBridge === true
+                && Number(request.lines[0].selfId) === Number(activity.itemId)
+                && !invoke('GameServer/Bot/AI/GearAcquisitionPlanner').combatReadiness(input.state).hasWeapon;
+            if (bridgeMeeting) own.wholeWallet = true;
+            else delete own.wholeWallet;
             // The transaction pays only from the physical wallet, not from
             // buy-shop escrow. A purchase and its trip take the money its rank
             // may spend; a side that buys nothing pays its fare from the wallet,
             // as every trip (TripPayment).
-            const fundingState = { adena: input.state.adena, stats: { money: input.state.stats?.money } };
+            const fundingState = { adena: input.state.adena, stats: { money: input.state.stats?.money,
+                ...(input.state.stats?.marketErrand ? { marketErrand: input.state.stats.marketErrand } : {}),
+                ...(input.state.stats?.marketErrands ? { marketErrands: input.state.stats.marketErrands } : {}) } };
             const spendable = survival.size ? invoke('GameServer/Bot/Economy/PurchaseFunding').spendable(fundingState, 0,
-                { ...invoke('GameServer/Bot/Economy/TradeIntent').meetingTerms(request.lines, side), survivalCost: own.survivalCost }) : 0;
+                { ...invoke('GameServer/Bot/Economy/TradeIntent').meetingTerms(request.lines, side), survivalCost: own.survivalCost,
+                    ...(own.wholeWallet === true ? { wholeWallet: true } : {}) }) : 0;
             if (!Number.isSafeInteger(total) || (survival.size ? total > spendable
                 : invoke('GameServer/Bot/Travel/TripPayment').fareShort('meeting', total, Number(input.state.adena || 0))))
                 throw Error('trade_meeting_funding');

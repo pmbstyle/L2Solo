@@ -2952,10 +2952,13 @@ function checkEconomyFundingUnsafe(characterId, step, amount, funding = {}, wall
     const budget = PurchaseFunding.payable({
         characterId,
         ...(clanRaid ? { clanId: Number(one('SELECT clanId FROM characters WHERE id=?', [characterId])?.clanId || 0) } : {}),
-        adena: wallet, stats: raidPreparationId ? { ...stats, money: packet } : { money: packet },
+        adena: wallet, stats: raidPreparationId ? { ...stats, money: packet }
+            : { money: packet, ...(stats.marketErrand ? { marketErrand: stats.marketErrand } : {}),
+                ...(stats.marketErrands ? { marketErrands: stats.marketErrands } : {}) },
         ...(raidPreparationId ? { inventory: { [itemId]: { amount: Number(one(
             'SELECT COALESCE(SUM(amount),0) amount FROM items WHERE characterId=? AND selfId=?', [characterId, itemId]).amount) } } } : {})
-    }, escrow, { r, root, itemId, valueHours, side, survivalCost, survivalShare, clanPart, raidPreparationId, free: funding.free === true }, fundingCapture);
+    }, escrow, { r, root, itemId, valueHours, side, survivalCost, survivalShare, clanPart, raidPreparationId,
+        free: funding.free === true, wholeWallet: funding.wholeWallet === true }, fundingCapture);
     if (Diagnostics.active()) stageNativeDiagnostic(characterId, step, 'native_funding', amount <= budget ? 'allowed' : 'funding_changed',
         { item: Number(funding.itemId), cost: amount, wallet, budget, available: budget, reserve: Number(StatsPacket.refillReserve(packet)),
             priorityReserve: fundingCapture?.priorityReserve, moneyPrice: Number(StatsPacket.moneyPrice(packet)), escrow,

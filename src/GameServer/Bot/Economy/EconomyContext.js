@@ -331,6 +331,7 @@ const LEAF_CHECKS = Object.freeze({
         // so a step funded here is paid there.
         const stepBids = leaf.bids?.length ? Funding.stepBids(Funding.ownBids(deps.board?.ownerLines?.(Number(state.characterId))), leaf.bids) : 0;
         return Funding.payable(state, deps.buyOrderEscrow, Funding.nativeTerms({ ...held, ...(holds ? { valueHours: undefined } : {}),
+            ...(held.weaponBridge === true ? { wholeWallet: true } : {}),
             root: Packet.rootId(leaf.rootKey) }, leaf.itemId),
             null, stepBids) >= remaining * offer.unitPrice + trade.route.fees ? '' : SHORT;
     },

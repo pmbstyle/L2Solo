@@ -94,19 +94,28 @@ function checkedPlan(session, state, town, options = {}) {
         const selfId = Number(leaf?.itemId || 0);
         if (leaf?.activity !== 'shopping' || !selfId || leaf.town && leaf.town !== town.name) return { plan: null, offers: [] };
         const item = require('../../Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, selfId);
-        const amount = Math.max(1, Math.ceil(leaf.amount || 1));
+        const slot = Number(item?.etc?.slot || 0);
+        const excludedSlots = new Set((options.excludedSlots || []).map(Number));
+        if (slot > 0 && excludedSlots.has(slot)) return { plan: null, offers: [] };
+        const orderLeaf = leaf.amount === undefined ? { ...leaf, amount: 1 } : leaf;
+        const remaining = require('../Population/ColdEconomyDecision').remainingToOrder(orderLeaf, state, economy.state || state, selfId);
+        if (!(remaining > 0)) return { plan: null, offers: [] };
+        const amount = remaining;
         const fundedState = { ...state, stats: { ...state.stats, ...economy.statsPacket } };
         // The leaf's funded root funds it (the card leaf's r), as for a cold goal (PurchaseFunding.goalTerms).
         const ratio = PurchaseFunding.leafRatio(leaf);
-        const funding = ratio > 0 ? { valueRate: ratio, wishKey: leaf.rootKey } : {};
-        const budget = Math.min(payable(fundedState, PurchaseFunding.goalTerms({ plan: funding }, selfId), leaf.bids) / amount,
-            economy.worth(selfId) ?? Infinity);
+        const bridge = leaf.weaponBridge === true && !GearAcquisitionPlanner.combatReadiness(state).hasWeapon;
+        const funding = { ...(ratio > 0 ? { valueRate: ratio, wishKey: leaf.rootKey } : {}),
+            ...(bridge ? { weaponBridge: true } : {}) };
+        const cap = bridge ? (Number(leaf.unitPrice) > 0 ? Number(leaf.unitPrice) : Infinity)
+            : (economy.worth(selfId) ?? Infinity);
+        const budget = Math.min(payable(fundedState, PurchaseFunding.goalTerms({ plan: funding }, selfId), leaf.bids) / amount, cap);
         const offer = MarketOpportunity.bestHotOffer(selfId, { town: town.name, buyerCharacterId: state.characterId, budget,
             accept: row => Number(row.count) >= amount && (row.sourceType === 'private_store' && row.store?.kind === 'player'
                 || !leaf.sourceType || (leaf.sourceType === 'npc' ? row.sourceType === 'npc'
                     : ['afk_player_store', 'afk_bot_store'].includes(row.sourceType))) });
         return { statsPacket: economy.statsPacket, plan: offer ? { status: 'active', strategy: 'market',
-            target: { selfId, name: item?.template?.name, slot: Number(item?.etc?.slot || 0) }, amount,
+            target: { selfId, name: item?.template?.name, slot }, amount,
             market: { sourceType: offer.sourceType }, ...funding } : null, offers: offer ? [offer] : [],
             ...(offer && leaf.bids?.length ? { bids: leaf.bids } : {}) };
     }

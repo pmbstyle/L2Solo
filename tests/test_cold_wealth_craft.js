@@ -46,7 +46,8 @@ async function run() {
     boardLine(980005, 4541, 10, 16000);
     const originalState = { characterId: 9001, accountName: 'bot_pop_test', name: 'Crafter', phase: 'cold',
         activity: 'shopping', currentRegion: 'Giran', loc: { locX: 83396, locY: 147904, locZ: -3400 },
-        level: 60, adena: 400000, vitals: { mp: 100 }, inventory: {},
+        level: 60, adena: 400000, vitals: { mp: 100 },
+        inventory: { 4: { selfId: 4, name: 'Club', amount: 1, equipped: true, equippedSlots: [7], slot: 7 } },
         stats: { classId: 57, generatedIndex: 1787947094937 }, persona: { primaryDrive: 'wealth' } };
     const native = await nativeChoice.capture(originalState, { nativeRoutes: true }, 'wealth_original_before_unit_overrides');
     const state = native.state;
@@ -183,7 +184,7 @@ async function run() {
     assert.strictEqual(blocked.crafted, false);
     assert.strictEqual(blocked.reason, 'purchase_failed');
     assert.strictEqual(blocked.state.adena, originalState.adena);
-    assert.deepStrictEqual(blocked.state.inventory, {});
+    assert.deepStrictEqual(blocked.state.inventory, originalState.inventory);
     assert.strictEqual(blocked.state.vitals.mp, 100);
     assert.deepStrictEqual(blocked.state.stats.money, nativePacket);
     assert.strictEqual(purchases.length, 0);

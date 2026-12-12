@@ -258,6 +258,7 @@ function tripFrom(state, timestamp = Date.now()) {
 function fundingTerms(options = {}) {
     const terms = {};
     if (typeof options.raidPreparationId === 'string') terms.raidPreparationId = options.raidPreparationId;
+    if (options.wholeWallet === true) terms.wholeWallet = true;
     for (const name of ['r', 'root', 'valueHours', 'survivalCost', 'survivalShare', 'side']) {
         if (options[name] !== undefined && options[name] !== null && Number.isFinite(Number(options[name]))) {
             terms[name] = Number(options[name]);
@@ -272,7 +273,7 @@ function fundingTerms(options = {}) {
 // per unit having chosen the seller (EconomyContext LEAF_CHECKS.shopping), as the hot buyer
 // does (CompanionEquipmentShopping): no value cap, or the buyer refuses what the check admits.
 function goalFunding(goal) {
-    return fundingTerms(PurchaseFunding.goalTerms(goal));
+    return goal?.plan?.weaponBridge === true ? { wholeWallet: true } : fundingTerms(PurchaseFunding.goalTerms(goal));
 }
 
 // The card's step for an arrival purchase: the plan's unit price, and the
@@ -307,7 +308,7 @@ function purchaseMoney(state, plan, spent = 0, price = plan.npcPrice, stepBids =
         const options = { itemId: plan.selfId, ...terms };
         // An old errand has no valuation. It may still restore its actual
         // missing survival kit, never the former general purchasing cap.
-        if (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined)) {
+        if (!terms.wholeWallet && (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined))) {
             const context = plan.economy?.kitCost ? plan.economy : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state);
             const survival = PurchaseFunding.stockTerms(null, plan.selfId, PurchaseFunding.survivalTranche(context, plan.selfId, Number(price) || null));
             options.survivalCost = survival.survivalCost;
@@ -326,7 +327,7 @@ function purchaseTerms(state, plan, spent = 0) {
     const terms = fundingTerms(plan);
     if (plan.purpose === 'clan') return { ...terms, free: true,
         clanPart: Math.min(PurchaseFunding.budget(state), Math.max(0, Number(plan.tag?.clanPart || 0) - spent)) };
-    if (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined)) {
+    if (!terms.wholeWallet && (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined))) {
         const survival = PurchaseFunding.stockTerms(null, plan.selfId, PurchaseFunding.survivalTranche(
             invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state), plan.selfId, Number(plan.npcPrice) || null));
         terms.survivalCost = survival.survivalCost;
@@ -609,7 +610,7 @@ async function buyHere(state, plan, options = {}) {
         // (options.errand alone) buys the clan's order only: the treasury credit pays for the
         // order, the kit waits for the bot's own restock.
         if (realSeller && (options.basket || options.errand)) {
-            const offer = realSeller, kit = !!options.basket && !plan.raidPreparationId;
+            const offer = realSeller, kit = !!options.basket && !plan.raidPreparationId && plan.wholeWallet !== true;
             const shots = kit && ShotStock.planForState(current).selfId !== Number(plan.selfId);
             if (shots) {
                 const own = await require('./BotWarehouseService').restockPersonalShots(current);
@@ -1056,9 +1057,9 @@ const ColdMarketService = {
             return freeing && freeing.then(freed => ColdMarketService.tryPurchase(freed || state, { ...goal, plan: { ...goal.plan, bids: null } }));
         };
         // What the bot may pay (ownEscrow) at the goal root's place in the money queue
-        // (a weapon bridge: the whole bag).
+        // (a weapon bridge: the whole personal wallet, still protecting pending clan credit).
         let refusedOffer = false, overPlanPrice = false;
-        const budget = activeMaterialPurchase ? 0 : goal.plan?.weaponBridge ? PurchaseFunding.budget(state) + stepBids
+        const budget = activeMaterialPurchase ? 0
             : PurchaseFunding.payable(state, ownEscrow(state), PurchaseFunding.goalTerms(goal), null, stepBids);
         // A purse short of one unit at the card's price is refused for money, not for a
         // missing seller: the visit ends, the bot decides anew (the build admits no step its
@@ -1135,8 +1136,8 @@ const ColdMarketService = {
         { basket: true, autoEquip: true })
             .then(bought => ({ ...bought, purchased: bought.units > 0 }))
             // The native writer funds the line by the same terms the offer
-            // was budgeted with (a weapon bridge: the whole wallet).
-            : buyOffer(state, offer, goal.plan?.weaponBridge ? {} : goalFunding(goal));
+            // was budgeted with (a weapon bridge: wholeWallet).
+            : buyOffer(state, offer, goalFunding(goal));
         return execution.then((bought) => {
             if (bought.pending) return bought;
             if (!bought.purchased) {

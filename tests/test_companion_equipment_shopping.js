@@ -412,6 +412,9 @@ async function run() {
     session.companionShopping = errand;
     NpcRestock.purchaseForActor = async (_actor, options) => {
         assert.strictEqual(options.seller.sourceId, 7001);
+        assert.strictEqual(options.potions, undefined, 'normal NPC equipment errand keeps default potions restock');
+        assert.strictEqual(options.scrolls, undefined, 'normal NPC equipment errand keeps default scrolls restock');
+        assert.strictEqual(options.shots, undefined, 'normal NPC equipment errand keeps default shots restock');
         assert.strictEqual(options.extras[0].selfId, 1);
         assert.strictEqual(options.extras[0].amount, 1);
         assert.strictEqual(options.extras[0].offer.price, 883);
@@ -435,6 +438,62 @@ async function run() {
     assert.strictEqual(session.coldLifeState.stats.lastMarketPurchase.sourceId, 7001);
     assert.strictEqual(restocked, 1,
         'the companion should continue to normal restocking after no more current-town equipment is buyable');
+
+    // Whole-wallet NPC weapon-bridge errand disables bundled potions/scrolls/shots in ShoppingState
+    // so mixed merchants cannot drain the bridge wallet before buying the weapon.
+    {
+        let bridgeBasketOptions = null;
+        const bridgeErrand = { ...errand, funding: { itemId: 1, wholeWallet: true } };
+        session.companionShopping = bridgeErrand;
+        session.shoppingTarget = bridgeErrand.target;
+        NpcRestock.purchaseForActor = async (_actor, options) => {
+            bridgeBasketOptions = options;
+            return { ok: true, receipts: [{ lines: [{ selfId: 1, amount: 1, unitPrice: 883 }] }] };
+        };
+        await ShoppingState.sellAndRestock(session, bot, null, { getClosestTown: () => town, say() {} });
+        assert.strictEqual(bridgeBasketOptions?.potions, false, 'wholeWallet NPC errand disables potions');
+        assert.strictEqual(bridgeBasketOptions?.scrolls, false, 'wholeWallet NPC errand disables scrolls');
+        assert.strictEqual(bridgeBasketOptions?.shots, false, 'wholeWallet NPC errand disables shots');
+        assert.deepStrictEqual(bridgeBasketOptions?.extras[0].funding, { itemId: 1, wholeWallet: true });
+        restocked = 1;
+    }
+
+    // Autonomous hot bot duplicate-buy and post-purchase wholeWallet guards:
+    // excludedSlots, remainingToOrder === 0, and already-armed combatReadiness block re-planning / wholeWallet.
+    {
+        const bridgeOffer = { sourceType: 'npc', sourceId: 7001, sourceName: 'Lector', town: town.name,
+            selfId: 1, itemName: 'Short Sword', price: 883, count: Infinity, available: true, locX: -84050, locY: 243150, locZ: -3723 };
+        MarketOpportunity.bestOffer = (selfId, options = {}) => Number(selfId) === 1 && options.budget >= 883 ? bridgeOffer : null;
+        const bridgeMoney = [77000, 2e-5, 15000, 0, 2e-5, 0, 1];
+        const makeHotBot = (items) => ({
+            ...genericBot,
+            backpack: {
+                fetchItemFromSelfId: id => items.find(row => row.fetchSelfId() === Number(id)) || null,
+                fetchItems: () => items
+            }
+        });
+        const bridgeActivity = { activity: 'shopping', kind: 'buy', itemId: 1, amount: 1, heldAtDecision: 0,
+            unitPrice: 883, town: town.name, sourceType: 'npc', rootKey: 'power:1:7', weaponBridge: true };
+        const bridgeSessionFor = (hotBot) => ({
+            ...genericSession, actor: hotBot, partyCompanion: false, companionShopping: null,
+            coldLifeState: { ...genericSession.coldLifeState, adena: 1000, stats: { classId: 0, role: 'dps', money: bridgeMoney } },
+            heldEconomy: { decided: true, inputHash: 9, worth: () => 50, statsPacket: { money: bridgeMoney },
+                network: { activity: bridgeActivity } }
+        });
+        const unarmedBot = makeHotBot([inventoryItem(57, 1000)]);
+        const planned = CompanionEquipmentShopping.planErrand(bridgeSessionFor(unarmedBot), unarmedBot, town, 0, []);
+        assert.strictEqual(planned?.itemId, 1, 'unarmed hot bot plans weapon bridge below refillReserve');
+        assert.deepStrictEqual(planned?.funding, { itemId: 1, wholeWallet: true });
+        assert.strictEqual(CompanionEquipmentShopping.planErrand(bridgeSessionFor(unarmedBot), unarmedBot, town, 1, [7]), null,
+            'excluded weapon slot blocks duplicate weapon-bridge errand in the same shopping pass');
+        const alreadyBoughtBot = makeHotBot([inventoryItem(57, 1000), inventoryItem(1, 1, false, 7)]);
+        assert.strictEqual(CompanionEquipmentShopping.planErrand(bridgeSessionFor(alreadyBoughtBot), alreadyBoughtBot, town, 0, []), null,
+            'remainingToOrder === 0 after buying the bridge weapon blocks duplicate errand');
+        const armedOtherWeaponBot = makeHotBot([inventoryItem(57, 1000), inventoryItem(2, 1, true, 7)]);
+        assert.strictEqual(CompanionEquipmentShopping.planErrand(bridgeSessionFor(armedOtherWeaponBot), armedOtherWeaponBot, town, 0, []), null,
+            'already-armed hot bot cannot emit wholeWallet weapon-bridge errand below refillReserve');
+    }
+
     session.companionShopping = errand;
     equippedWith = null;
     NpcRestock.purchaseForActor = async () => {

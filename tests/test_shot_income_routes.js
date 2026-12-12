@@ -23,8 +23,9 @@ const Demand = require('../src/GameServer/Bot/Economy/ShotTradeDemand');
         const state = { characterId: 910801, accountName: 'bot_pop_shot_income', name: 'ShotSmith',
             phase: 'cold', activity: 'shopping', currentRegion: 'Giran', homeRegion: 'Giran', level: 80,
             adena: 10000000, vitals: { hp: 1000, maxHp: 1000, mp: 1000, maxMp: 1000 },
-            inventory: Object.fromEntries(recipe.materials.map(row => [row.selfId,
-                { selfId: row.selfId, amount: row.amount, stackable: true }])), updatedAt: Date.now(), timing: {},
+            inventory: { 4: { selfId: 4, name: 'Club', amount: 1, equipped: true, equippedSlots: [7], slot: 7 },
+                ...Object.fromEntries(recipe.materials.map(row => [row.selfId,
+                    { selfId: row.selfId, amount: row.amount, stackable: true }])) }, updatedAt: Date.now(), timing: {},
             loc: { locX: 83396, locY: 147904, locZ: -3400 },
             stats: { classId: 57, money: [1000, .001, 0, 0] } };
         state.persona = invoke('GameServer/Bot/AI/BotPersona').generate(state);

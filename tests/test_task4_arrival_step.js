@@ -9,9 +9,13 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const root = require('node:path').resolve(__dirname, '..');
 let current, offer, offered = [], quoted = [], funded = [], refreshes = [], refreshedOn = [];
+let budgetCalls = [], npcOffers = [], collected = [], basketCalls = [];
 const dependencies = {
     'GameServer/Bot/Population/PartyMarketBreak': require(root + '/src/GameServer/Bot/Population/PartyMarketBreak'),
-    'GameServer/Inventory/ShotStock': { SHOT_IDS: [1463] },
+    'GameServer/Inventory/ShotStock': { SHOT_IDS: [1463], planForState: () => ({ selfId: 1463 }) },
+    'GameServer/Bot/AI/HealingPotionStock': { purchasePotionFor: () => ({ selfId: 1060 }) },
+    'GameServer/Clan/ClanConsumableSupply': { forColdShots: async () => null },
+    'GameServer/Bot/Economy/EconomyContext': { keptKit: () => { throw Error('wholeWallet arrival must not load keptKit'); } },
     'GameServer/Bot/Population/BotLifeState': {
         // The gear rules of the purchase gate are out of this scene.
         cachedState: () => current, hotRow: () => null, planWants: () => false,
@@ -24,12 +28,16 @@ const dependencies = {
     'GameServer/Bot/AI/DecisionEvents': { raiseOn: (id, name, payload) => {
         assert.equal(name, 'goal_failed'); assert.equal(payload?.impossible, true);
         refreshes.push(id); refreshedOn.push(current); return Promise.resolve(current); } },
-    'GameServer/Bot/Economy/MarketOpportunity': { botCanBuy: () => true, fixedStoreOffers: () => [], npcOffersAll: () => [],
+    'GameServer/Bot/Economy/MarketOpportunity': { botCanBuy: () => true, fixedStoreOffers: () => [],
+        npcOffersAll: id => npcOffers.filter(row => Number(row.selfId) === Number(id)),
         bestOffer: (_id, options) => { offered.push(options); return offer && options.accept(offer) ? offer : null; } },
     'GameServer/Bot/Economy/MarketTelemetry': { offerChanged: () => {}, noOffer: () => {}, purchaseFailed: () => {} },
-    'GameServer/Bot/Economy/PurchaseFunding': { budget: () => 100000, spendable: () => 100000, payable: () => 100000,
-        goalTerms: goal => goal?.plan?.valueRate === undefined ? { itemId: goal?.target?.itemId } : { r: goal.plan.valueRate },
-        nativeTerms: (options, itemId) => ({ itemId, ...(options.r !== undefined ? { r: options.r } : {}) }) },
+    'GameServer/Bot/Economy/PurchaseFunding': { budget: () => 100000, spendable: () => 100000,
+        payable: (_state, _escrow, options) => { budgetCalls.push(options); return 100000; },
+        goalTerms: goal => goal?.plan?.weaponBridge === true ? { itemId: goal?.target?.itemId, wholeWallet: true }
+            : goal?.plan?.valueRate === undefined ? { itemId: goal?.target?.itemId } : { r: goal.plan.valueRate },
+        nativeTerms: (options, itemId) => ({ itemId, ...(options.r !== undefined ? { r: options.r } : {}),
+            ...(options.wholeWallet === true ? { wholeWallet: true } : {}) }) },
     // The bot holds no buy order: its bids' escrow is none, no step bid to take back.
     'GameServer/Bot/Economy/BotAfkMarketService': { buyOrderEscrow: () => 0, stepBidMoney: () => 0, freeStepBids: () => null },
     'GameServer/Bot/Economy/ColdMarketTradeChat': { maybeAnnounceWanted: state => ({ state, announced: false }) },
@@ -47,7 +55,21 @@ const sandbox = { module: { exports: {} }, invoke: global.invoke, utils: { infoW
         : name === '../Population/ColdEconomyDecision' ? Decision
         : name === '../Population/CombinedErrandPolicy' ? { pending: () => [], ERRAND_MS: 1 }
         : name === './OfferOrder' ? { farmingOrigin: () => null, tripCost: () => () => 0, purchaseTrip: () => () => 0 }
-        : name === './OfferQuery' ? { cheapestTown: (_board, _id, options) => { quoted.push(options); return null; } } : {} };
+        : name === './OfferQuery' ? { cheapestTown: (_board, _id, options) => { quoted.push(options); return null; } }
+        : name === './BotWarehouseService' ? { restockPersonalShots: async state => ({ state, aborted: false }) }
+        : name === './NpcRestockPlan' ? {
+            quoteFor: (id, town, price) => npcOffers.find(row => Number(row.selfId) === Number(id) && row.town === town && Number(row.price) === Number(price)) || null,
+            collect: (_state, opts) => {
+                collected.push(opts);
+                const extra = opts.extras[0];
+                return [{ seller: opts.seller, lines: [{ selfId: extra.selfId, amount: extra.amount, unitPrice: opts.seller.price,
+                    fundingParts: [{ amount: extra.amount, funding: extra.funding, order: 0 }] }] }];
+            }
+        }
+        : name === './NpcPurchaseBasket' ? {
+            purchase: async (state, basket) => { basketCalls.push(basket); return { ok: true, state, lines: basket.lines }; },
+            finalRefusal: () => false
+        } : {} };
 vm.runInNewContext(fs.readFileSync(root + '/src/GameServer/Bot/Economy/ColdMarketService.js', 'utf8'), sandbox, { filename: 'ColdMarketService.js' });
 const Market = sandbox.module.exports;
 const bot = extra => ({ characterId: 7, name: 'Arrival', phase: 'cold', activity: 'shopping', level: 45, adena: 100000,
@@ -81,9 +103,37 @@ const gear = (adena, plan = {}) => ({ type: 'upgrade_gear', status: 'active',
     const bought = await Market.tryPurchase(bot(), gear(75, { valueRate: 0.02 }));
     assert.equal(bought.pending, true);
     assert.deepEqual(funded.at(-1), { itemId: 48, r: 0.02 }, 'the native writer funds the root\'s place in the money queue');
-    // A weapon bridge was budgeted by the whole wallet: no queue terms.
+    // A weapon bridge was budgeted by the whole wallet: explicit wholeWallet funding term.
     await Market.tryPurchase(bot(), gear(75, { valueRate: 0.02, weaponBridge: true }));
-    assert.deepEqual(funded.at(-1), { itemId: 48 });
+    assert.deepEqual(funded.at(-1), { itemId: 48, wholeWallet: true });
+    assert.deepEqual({ ...budgetCalls.at(-1) }, { itemId: 48, wholeWallet: true });
+    // Non-boolean truthy weaponBridge never bypasses queue funding.
+    await Market.tryPurchase(bot(), gear(75, { valueRate: 0.02, weaponBridge: 1 }));
+    assert.deepEqual(funded.at(-1), { itemId: 48, r: 0.02 });
+
+    // NPC weapon-bridge arrival routes through buyHere with wholeWallet: true and skips
+    // survival kit restock so consumables cannot drain the bridge purse; non-bridge NPC gear
+    // still enforces queue terms and keeps its kit basket.
+    npcOffers = [{ sourceType: 'npc', sourceId: 30001, selfId: 48, town: 'Giran', price: 75 }];
+    offer = { sourceType: 'npc', sourceId: 30001, selfId: 48, price: 75, town: 'Giran' };
+    collected = []; basketCalls = []; budgetCalls = [];
+    const npcBridge = await Market.tryPurchase(bot(), gear(75, { valueRate: 0.02, weaponBridge: true }));
+    assert.equal(npcBridge.purchased, true);
+    assert.deepEqual({ ...budgetCalls.at(0) }, { itemId: 48, wholeWallet: true });
+    assert.equal(collected.at(-1).shots, false, 'weapon bridge NPC basket skips shots');
+    assert.equal(collected.at(-1).potions, false, 'weapon bridge NPC basket skips potions');
+    assert.equal(collected.at(-1).scrolls, false, 'weapon bridge NPC basket skips scrolls');
+    assert.deepEqual({ ...collected.at(-1).extras[0].funding }, { wholeWallet: true });
+    assert.deepEqual({ ...basketCalls.at(-1).lines[0].fundingParts[0].funding }, { wholeWallet: true });
+    collected = []; basketCalls = []; budgetCalls = [];
+    const npcNormal = await Market.tryPurchase(bot(), gear(75, { valueRate: 0.02 }));
+    assert.equal(npcNormal.purchased, true);
+    assert.deepEqual({ ...budgetCalls.at(0) }, { r: 0.02 });
+    assert.equal(collected.at(-1).shots, true, 'non-bridge NPC basket keeps kit restock');
+    assert.equal(collected.at(-1).potions, true);
+    assert.equal(collected.at(-1).scrolls, true);
+    assert.deepEqual({ ...collected.at(-1).extras[0].funding }, { r: 0.02 });
+    npcOffers = [];
 
     // A material: the goal (read from the card on the arriving state) names
     // what is still missing; only that, at most the plan price, in this town.

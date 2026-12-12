@@ -698,6 +698,7 @@ class ColdSimulationCoordinator {
                     const proof = { token: result.token, characterId: identity.characterId, sequence: own.sequence,
                         authority: { phase: own.phase, hotAt: own.hotAt, revision: own.revision },
                         route: own.route, survivalCost: own.survivalCost,
+                        ...(own.wholeWallet === true ? { wholeWallet: true } : {}),
                         certificates: result.lines.map(line => line.payer === side ? line.certificate : null),
                         dependencies: result.dependencies || [], sources: result.lines.map(line => [line.adId, line.adRevision]), epoch, worker, approved: true };
                     this.finishMeetingPreparation(identity.characterId, held, proof);
