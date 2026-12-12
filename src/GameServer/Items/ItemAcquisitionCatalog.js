@@ -68,6 +68,13 @@ function build(input) {
     for (let i = 0; i < ordinaryNpcQueue.length; i++) for (const id of minions.get(ordinaryNpcQueue[i]) || []) ordinaryNpc(id);
     for (const offer of input.offers || []) if (spawned.has(Number(offer.npcId))
         && !/Monster|Boss|Summon|Pet/.test(npcs.get(Number(offer.npcId))?.template?.kind || '')) admit(offer.selfId, true);
+    for (const contract of input.recipeContracts || []) {
+        if (!ordinaryNpcs.has(contract.npc) || /Monster|Boss|Summon|Pet/.test(npcs.get(contract.npc).template.kind)
+            || !contract.hunts.length
+            || !contract.hunts.every(hunt => hunt.targets.some(id =>
+                ordinaryNpcs.has(id) && npcs.get(id).template.kind === 'Monster'))) continue;
+        for (const id of contract.rewardIds) admit(id, true);
+    }
     for (const row of input.npcRewards || []) {
         if (!spawned.has(Number(row.selfId)) || !/Monster|Boss/.test(npcs.get(Number(row.selfId))?.template?.kind || '')) continue;
         for (const group of [...row.rewards || [], ...row.spoils || []]) if (positive(group.overall))
@@ -127,10 +134,11 @@ function nativeInputs(Data) {
         transformations.push({ inputs: [row.sourceId], outputs: [row.productId] });
     for (const [id, row] of Object.entries(require('./C4ExtractableItems').loadExtractableItems())) for (const group of row.products || []) if (positive(group.chance))
         transformations.push({ inputs: [Number(id)], outputs: ids(group.items || [group]) });
+    const recipeContracts = require('./RecipeFieldContracts').contracts;
     const questItemIds = require('../Quest/QuestRegistry').equipmentTools();
     const stationRecipes = invoke('GameServer/Bot/Economy/CraftShopService').publishedStationRecipes();
     return { items: Data.items, npcs: Data.npcs, npcSpawns: Data.npcSpawns, npcRewards: Data.npcRewards,
-        newbieItems: Data.newbieItems, questItemIds,
+        newbieItems: Data.newbieItems, questItemIds, recipeContracts,
         offers: shops.npcIds().flatMap(npcId => shops.fetchForNpc(npcId).map(row => ({ npcId, selfId: row.selfId }))),
         minions: [...require('../../../data/Npcs/Minions/c4_raid_bosses.json'), ...require('../../../data/Npcs/Minions/c4_group_leaders.json')],
         stationRecipeIds: [...(stationRecipes.ids || stationRecipes.stationByRecipeId.keys())],

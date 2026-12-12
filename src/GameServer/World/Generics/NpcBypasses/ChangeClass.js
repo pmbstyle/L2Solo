@@ -1,5 +1,7 @@
 const ServerResponse = invoke('GameServer/Network/Response');
 const ClassTransfer = invoke('GameServer/ClassTransfer');
+const ThirdProfessionTrial = require('../../../Quest/ThirdProfessionTrial');
+const TemplePriests = require('../../C4TemplePriests');
 
 const RACES = new Set(['human', 'elven', 'darkelven', 'orcdwarf']);
 const DEFAULT_PRIEST = 7070;
@@ -18,18 +20,22 @@ function html(session, body) {
 
 // Temple priests render their own data/Html/<selfId>.html; race menus are
 // shared pages so the ritual text never repeats per priest.
-function showFile(session, filename) {
+function showFile(session, filename, extraLinks = '') {
     if (!utils.fileExists(filename)) {
         utils.infoWarn('GameServer', 'html file "%s" does not exist', filename);
         return;
     }
-    html(session, utils.parseRawFile(filename));
+    const page = utils.parseRawFile(filename);
+    html(session, extraLinks ? page.replace(/<\/body>/i, extraLinks + '</body>') : page);
     session.dataSendToMe(ServerResponse.actionFailed());
 }
 
 module.exports = async function changeClass(session, parts) {
     if (parts[1] === 'menu' && RACES.has(parts[2])) {
-        showFile(session, `data/Html/Gatekeeper/class-transfer-${parts[2]}.html`);
+        const trialLink = TemplePriests.handles(session.activeNpcTalk?.selfId)
+            ? `<br><a action="bypass -h quest ${ThirdProfessionTrial.id} offer">Third Profession Field Trial</a><br>`
+            : '';
+        showFile(session, `data/Html/Gatekeeper/class-transfer-${parts[2]}.html`, trialLink);
         return;
     }
     if (parts[1] === 'main') {

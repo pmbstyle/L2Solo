@@ -478,7 +478,7 @@ function onSkillSee(session, npc, skill, source = session?.actor) {
 
 function active(session) {
   return [...states(session).values()]
-    .filter((state) => state.isStarted())
+    .filter((state) => state.isStarted() && state.quest.clientJournal !== false)
     .map((state) => ({
       id: state.quest.id,
       condition: state.quest.clientCondition?.(state) ?? state.getInt("cond"),

@@ -12,11 +12,7 @@ const H = require('./Quest/SecondProfessionQuest');
 const handles = Catalog.handles;
 
 function nearbyNpc(session) {
-    const actor = session?.actor, talk = session?.activeNpcTalk;
-    const npc = NpcIndex.find(World, talk?.objectId);
-    if (!actor || actor.isDead() || !npc || npc.fetchSelfId() !== talk.selfId || npc.isDead()) return null;
-    const distance = Math.hypot(actor.fetchLocX() - npc.fetchLocX(), actor.fetchLocY() - npc.fetchLocY());
-    return distance <= 250 && Math.abs(actor.fetchLocZ() - npc.fetchLocZ()) <= 250 ? npc : null;
+    return NpcIndex.nearbyTalkNpc(World, session);
 }
 
 function render(session, message = '') {

@@ -5,7 +5,8 @@ const Response = invoke('GameServer/Network/Response');
 
 // One compare-and-swap transaction for state, hand-in and reward. The caller
 // must be a server-authored handler that has validated its NPC and conditions.
-async function apply(state, { takes: wanted = [], gives = [], variables = state.variables, status = 'started', exp = 0, sp = 0, beginner = null, pk = null, removeRecipes = [] }) {
+async function apply(state, { takes: wanted = [], gives = [], variables = state.variables, status = 'started',
+    exp = 0, sp = 0, beginner = null, pk = null, removeRecipes = [], checkCapacity = false }) {
     // A count of zero means "consume whatever the character holds of this kind";
     // it is a no-op, not a shortage the database should reject.
     const takes = wanted.filter(([, amount]) => amount > 0);
@@ -22,9 +23,13 @@ async function apply(state, { takes: wanted = [], gives = [], variables = state.
         exp: Math.max(0, Math.round(exp * rates.questExp * invoke('GameServer/Effects/EffectStats').multiplier(actor, 'expMul'))),
         sp: Math.max(0, Math.round(sp * rates.questSp))
     } : null;
+    const inventory = checkCapacity ? {
+        limit: require('../Inventory/InventoryLimits').forActor(actor),
+        maxLoad: actor.fetchMaxLoad()
+    } : null;
     const rows = await Database.applyQuestStep(actor.fetchId(), state.quest.id,
         { state: state.state, variables: state.variables }, next,
-        takes.map(([selfId, amount]) => ({ selfId, amount })), rewards, experience, beginner, pk, removeRecipes);
+        takes.map(([selfId, amount]) => ({ selfId, amount })), rewards, experience, beginner, pk, removeRecipes, inventory);
     let equipmentChanged = false;
     for (const row of rows) {
         const item = actor.backpack.fetchItemRaw(row.id);

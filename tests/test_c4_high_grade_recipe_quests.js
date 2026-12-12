@@ -6,7 +6,7 @@ const DataCache = invoke('GameServer/DataCache');
 const C4RecipeItems = invoke('GameServer/Items/C4RecipeItems');
 const quests = require('../data/Recipes/c4_high_grade_recipe_quests.json');
 
-// The A and S recipe scrolls each Lisvus C4 quest hands out (data only; no quest runs it yet).
+// The complete reference reward tables. The L2Solo field contracts reuse three recipe pools.
 const sGradeSet = [6881, 6883, 6885, 6887, 6891, 6893, 6895, 6897, 6899, 7580];
 const sealedJewels = [6847, 6849, 6851];
 const expected = {
