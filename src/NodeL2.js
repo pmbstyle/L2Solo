@@ -91,6 +91,7 @@ async function drainServices(progress) {
         ['player autopilots', () => invoke('GameServer/PlayerAutopilot/Runtime').shutdown()],
         ['cold simulation drain', () => invoke('GameServer/Bot/Population/PopulationService').stop()],
         ['Garden of Eva doors', () => invoke('GameServer/World/GardenOfEvaDoors').stop()],
+        ['Seven Signs', () => invoke('GameServer/Events/SevenSigns').stop(World)],
         ['castle sieges', () => invoke('GameServer/Siege/Runtime').stop()],
         ['pathfinding workers', () => PathfindingWorkerPool.shutdown()],
         ['clan planning worker', () => invoke('GameServer/Clan/ClanPlanningCoordinator').shutdown()],

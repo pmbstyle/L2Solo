@@ -166,6 +166,28 @@ test('settings preserve comments, unknown overrides and secrets while validating
     }
 });
 
+test('Seven Signs settings survive a save and reject invalid cycles and party sizes', async () => {
+    const root = await installed();
+    await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));
+    const fields = settings(root).find(section => section.id === 'SevenSigns').fields;
+    assert.equal(fields.length, 11);
+    assert.equal(readConfig(root).SevenSigns.enabled, 'true');
+    assert.equal(readConfig(root).SevenSigns.botParticipation, 'true');
+    assert.deepEqual(fields.filter(f => f.type === 'boolean').map(f => f.key),
+        ['enabled', 'botParticipation', 'restrictDungeons', 'castleRules', 'freeMammon']);
+    const change = (key, value) => ({ section: 'SevenSigns', key, value });
+    for (const [key, value] of [['changeHour', '24'], ['phaseMinutes', '-1'], ['festivalMinPlayers', '1.5'],
+        ['festivalMinPlayers', '10'], ['mammonMinutes', '0'], ['maxContribution', 'NaN']]) {
+        assert.throws(() => previewConfig(root, [change(key, value)]));
+    }
+    await saveSettings(root, [change('botParticipation', 'false'), change('phaseMinutes', '10'), change('festivalMinPlayers', '1')]);
+    const actual = readConfig(root).SevenSigns;
+    assert.equal(actual.enabled, 'true');
+    assert.equal(actual.botParticipation, 'false');
+    assert.equal(actual.phaseMinutes, '10');
+    assert.equal(actual.festivalMinPlayers, '1');
+});
+
 test('every bundled launcher setting has scoped help, with units and comment fallback for server extensions', async () => {
     const root = await installed();
     await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));

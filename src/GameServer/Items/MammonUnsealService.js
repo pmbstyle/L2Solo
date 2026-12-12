@@ -15,6 +15,7 @@ function nearby(session) {
         || session.activeTrade || session.botTrade || actor.fetchPrivateStoreType?.() || session.persistenceMode === 'ephemeral'
         || Math.hypot(actor.fetchLocX()-npc.fetchLocX(),actor.fetchLocY()-npc.fetchLocY()) > 200
         || Math.abs(actor.fetchLocZ()-npc.fetchLocZ()) > 200) throw Error('mammon_unavailable');
+    if (npc.sevenSigns) throw Error('Seal access denied.');
     return npc;
 }
 const escape = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

@@ -1,7 +1,5 @@
 // Chronicle 4 Gatekeeper Ziggurat pairs from L2J Lisvus spawnlist.sql and
-// teleport.sql. Seven Signs is not implemented yet, so the source server's
-// SevenSignsDungeonNPCAccess override is represented by always exposing these
-// entry and exit links.
+// teleport.sql. Access is checked on the server by SevenSignsDungeonTeleport.
 const DUNGEONS = [
     {
         name: 'Necropolis of Sacrifice',

@@ -219,7 +219,7 @@ function shopTaxes(session, entries = []) {
     if (!npc) return null;
     const siege = require('./Runtime').battlefield(territoryCastleId(position(npc)));
     if (!siege?.state.owner || !siege.state.residence?.tax) return null;
-    return { siege, npc, talk: session.activeNpcTalk, owner: siege.state.owner, rate: siege.state.residence.tax,
+    return { siege, npc, talk: session.activeNpcTalk, owner: siege.state.owner, rate: taxQuote(siege, 100),
         basePrices: new Map(entries.map(row => [row.selfId, row.price])) };
 }
 
@@ -229,7 +229,7 @@ function purchaseTaxedShop(session, context, lines) {
     const validate = () => {
         const { siege, npc, talk, owner, rate } = quote;
         if (session.activeNpcShop !== context || session.activeNpcTalk !== talk || !near(session.actor, npc)
-            || session.actor.isDead() || siege.state.owner !== owner || siege.state.residence?.tax !== rate)
+            || session.actor.isDead() || siege.state.owner !== owner || taxQuote(siege, 100) !== rate)
             throw Error('The shop quote has changed. Reopen the buy list.');
     };
     return exchange(session, quote.siege, validate, residence => {
@@ -250,7 +250,7 @@ function purchaseTaxedShop(session, context, lines) {
 }
 
 function setTax(data, value) {
-    data.tax = bounded(value, 15);
+    data.tax = bounded(value, require('../Events/SevenSigns').taxLimit());
 }
 
 function setFunction(siege, data, kind, value) {

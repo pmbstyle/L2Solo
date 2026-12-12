@@ -18,6 +18,7 @@ function npcTalk(session, npc) {
         title
     };
 
+    if (require('../../Events/SevenSigns/Dialog').talk(session, npc)) return;
     if (npc.siegeType === 'herald' || npc.siegeType === 'doorman') {
         return require('../../Siege/Herald').render(session, npc);
     }

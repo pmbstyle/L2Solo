@@ -97,7 +97,7 @@ function wipeWithConnection(db, scope, onWiped = null) {
             // Character-owned rows use ON DELETE CASCADE, including migrated
             // interaction memory. Independent world projections need cleanup.
             for (const table of ['bot_background_parties', 'bot_raid_encounters', 'social_entities',
-                'social_projection_cursors', 'clans', 'clan_crests', 'history_outbox']) {
+                'social_projection_cursors', 'clans', 'clan_crests', 'history_outbox', 'seven_signs']) {
                 if (hasTable(db, table)) db.exec(`DELETE FROM ${table}`);
             }
             // These totals belong to the economy being erased, unlike the

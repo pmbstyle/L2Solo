@@ -676885,6 +676885,31 @@
     }
   },
   {
+    "grade": "none",
+    "id": 5707,
+    "kind": "Other.None",
+    "name": "Record of the Seven Signs",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": false
+      },
+      "selfId": 5707,
+      "template": {
+        "class1": 4,
+        "class2": 4,
+        "kind": "Other.None",
+        "mass": 0,
+        "name": "Record of the Seven Signs",
+        "price": 0
+      }
+    }
+  },
+  {
     "grade": "b",
     "id": 5710,
     "kind": "Armor.Wear",
@@ -696114,6 +696139,31 @@
         "mass": 120,
         "name": "Blessed Scroll of Resurrection for Pets",
         "price": 6000
+      }
+    }
+  },
+  {
+    "grade": "none",
+    "id": 6388,
+    "kind": "Other.None",
+    "name": "Lord of the Manor's Certificate of Approval",
+    "sources": {
+      "drops": [],
+      "spoils": []
+    },
+    "template": {
+      "etc": {
+        "consumable": false,
+        "stackable": true
+      },
+      "selfId": 6388,
+      "template": {
+        "class1": 4,
+        "class2": 4,
+        "kind": "Other.None",
+        "mass": 0,
+        "name": "Lord of the Manor's Certificate of Approval",
+        "price": 0
       }
     }
   },

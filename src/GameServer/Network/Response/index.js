@@ -79,6 +79,7 @@ module.exports = {
                spawnItem: require('./SpawnItem'),
                    speak: require('./Speak'),
               ssqStatus: require('./SSQStatus'),
+               signsSky: require('./SignsSky'),
               statusUpdate: require('./StatusUpdate'),
            systemMessage: require('./SystemMessage'),
    shortBuffStatusUpdate: require('./ShortBuffStatusUpdate'),

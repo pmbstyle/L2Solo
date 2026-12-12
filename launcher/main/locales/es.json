@@ -475,7 +475,8 @@
     "Launcher {version} is available.": "Lanzador {version} disponible.",
     "Another launcher is using this installation. Close it before continuing.": "Otro lanzador está usando esta instalación. Ciérralo antes de continuar.",
     "Could not lock this installation.": "No se pudo bloquear esta instalación.",
-    "fetch failed": "Falló la conexión de red"
+    "fetch failed": "Falló la conexión de red",
+    "Seven Signs": "Siete Sellos"
   },
   "formatted": {
     "Downloading Node.js {version}": "Descargando Node.js {version}",
@@ -981,6 +982,50 @@
     "BotPopulation.speechLanguage": {
       "label": "Idioma de los diálogos de los bots",
       "description": "Idioma de las frases predefinidas y de las respuestas de la IA, incluidos los mensajes privados. La calidad de las respuestas de la IA depende de lo bien que el modelo maneje el idioma."
+    },
+    "SevenSigns.enabled": {
+      "label": "Activar los Siete Sellos",
+      "description": "Inicia la competición al reiniciar."
+    },
+    "SevenSigns.botParticipation": {
+      "label": "Participación de bots",
+      "description": "Los bots pueden inscribirse, votar, entregar piedras y cobrar recompensas."
+    },
+    "SevenSigns.changeHour": {
+      "label": "Hora del lunes",
+      "description": "Hora local del servidor de 0 a 23."
+    },
+    "SevenSigns.phaseMinutes": {
+      "label": "Fase acelerada (min)",
+      "description": "0 para una semana. Otro valor indica minutos por fase."
+    },
+    "SevenSigns.restrictDungeons": {
+      "label": "Limitar mazmorras",
+      "description": "Aplica los requisitos de los sellos en catacumbas y necrópolis."
+    },
+    "SevenSigns.castleRules": {
+      "label": "Reglas de castillos",
+      "description": "Aplica restricciones y cuotas tras el segundo cambio de clase."
+    },
+    "SevenSigns.dawnFee": {
+      "label": "Cuota de Dawn (Adena)",
+      "description": "Coste sin castillo ni certificado. 0 para entrar gratis."
+    },
+    "SevenSigns.maxContribution": {
+      "label": "Límite de contribución",
+      "description": "Máximo de puntos por personaje y competición."
+    },
+    "SevenSigns.festivalMinPlayers": {
+      "label": "Grupo del festival",
+      "description": "Mínimo de jugadores por grupo de 1 a 9."
+    },
+    "SevenSigns.mammonMinutes": {
+      "label": "Viajes de Mammon (min)",
+      "description": "Intervalo entre cambios de mazmorra."
+    },
+    "SevenSigns.freeMammon": {
+      "label": "Mantener el herrero de Giran",
+      "description": "Conserva el desellado gratuito en Giran."
     }
   }
 }

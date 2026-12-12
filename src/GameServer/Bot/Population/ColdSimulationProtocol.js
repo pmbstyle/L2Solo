@@ -17,6 +17,7 @@ const MAIN_TYPES = new Set([
     'init',
     'catalog_page',
     'snapshot_page',
+    'seven_signs',
     'worker_presence_request',
     'worker_repair_request',
     'clan_social_page',
@@ -338,6 +339,12 @@ function validateEnvelope(message, direction, options = {}) {
     }
     if (!message.payload || typeof message.payload !== 'object' || Array.isArray(message.payload)) {
         return { ok: false, reason: 'invalid_payload' };
+    }
+    if (message.type === 'seven_signs') {
+        const { entries, reset, restrict } = message.payload;
+        if (!Array.isArray(entries) || entries.length > 4096 || typeof reset !== 'boolean' || typeof restrict !== 'boolean'
+            || entries.some(pair => !Array.isArray(pair) || pair.length !== 2 || !Number.isSafeInteger(pair[0]) || pair[0] <= 0
+                || !Number.isInteger(pair[1]) || pair[1] < 0 || pair[1] > 7)) return { ok: false, reason: 'invalid_seven_signs' };
     }
     if (message.type === 'autopilot_plan_request') {
         const { state, permissions } = message.payload;

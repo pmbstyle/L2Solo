@@ -21,14 +21,16 @@ function recipeFor(selfId, state) {
     const style = Compatibility.armorStyleFor(Roles.inferRole(state),Roles.classIdOf(state));
     return Catalog.options(selfId).find(r => !r.style || r.style === style) || null;
 }
+const { permanentSmith } = require('../../Events/SevenSigns/Rules');
 function candidate(state) {
+    if (!permanentSmith()) return null;
     return Catalog.sealedHeld(state.inventory, item => recipeFor(item.selfId,state));
 }
 function plan(session,bot,town,state) {
-    if (town?.name !== 'Giran') return null;
+    if (town?.name !== 'Giran' || !permanentSmith()) return null;
     const item = bot.backpack.fetchItems().find(i=>recipeFor(i.fetchSelfId(),state));
     if (!item) return null;
-    const npc = (invoke('GameServer/World/World').npc?.spawns || []).find(n=>n.fetchSelfId()===Mammon.npcId);
+    const npc = (invoke('GameServer/World/World').npc?.spawns || []).find(n=>!n.sevenSigns && n.fetchSelfId()===Mammon.npcId);
     if (!npc) return null;
     const recipe = recipeFor(item.fetchSelfId(),state);
     return {kind:'mammon_unseal',objectId:item.fetchId(),productId:recipe.productId,itemName:item.fetchName(),
@@ -87,7 +89,7 @@ async function finish(state,timestamp=Date.now()) {
     const near = Math.hypot(state.loc.locX-Mammon.loc.locX,state.loc.locY-Mammon.loc.locY)<=200
         && Math.abs(state.loc.locZ-Mammon.loc.locZ)<=200;
     const converted = new Map();
-    if (near) {
+    if (near && permanentSmith()) {
         for (const item of await Database.fetchItems(state.characterId, 'mammon_unseal')) {
             const recipe = recipeFor(item.selfId,state);
             if (!recipe || Number(item.amount)!==1) continue;

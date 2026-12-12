@@ -7,7 +7,7 @@ const MINUTE = 60000;
 const SETTLEMENT_MS = 60 * MINUTE;
 
 function taxQuote(siege, price) {
-    return Math.floor(price * (siege.state.residence?.tax || 0) / 100);
+    return Math.floor(price * Math.min(siege.state.residence?.tax || 0, require('../Events/SevenSigns').taxLimit()) / 100);
 }
 
 function distributeTax(siege, residence, tax) {

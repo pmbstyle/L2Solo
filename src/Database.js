@@ -2204,7 +2204,8 @@ function applySchemaMigrations() {
         ['player-autopilot-goals', () => connection.exec(`CREATE TABLE IF NOT EXISTS player_autopilot (
             characterId INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
             goal TEXT NOT NULL, result TEXT NOT NULL, collected INTEGER NOT NULL DEFAULT 0
-        )`)]
+        )`)],
+        ['seven-signs-c4', () => connection.exec('CREATE TABLE IF NOT EXISTS seven_signs (id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)')]
     ];
     const migrate = (apply, record) => {
         connection.exec('BEGIN IMMEDIATE');
@@ -13145,6 +13146,8 @@ const Database = {
     }
 };
 
+Object.assign(Database, require('./GameServer/Events/SevenSigns/Repository')({ one, all, write, enqueue, performTransaction,
+    withCharacterFlush, withCharacterFlushes, bagRevisionSet, syncInventorySummaryUnsafe }));
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
 Object.assign(Database, require('./GameServer/Siege/Repository').create({

@@ -2512,6 +2512,9 @@ async function handle(message) {
             kernel.interactionMemory.clanSocial.acceptMemberships(payload.memberships, payload.membershipVersion, payload.activeClanIds);
         }
         break;
+    case 'seven_signs':
+        require('../../Events/SevenSigns/Ground').accept(payload);
+        break;
     case 'snapshot_page':
         if (!kernel) throw new Error('kernel_not_initialized');
         if (payload.economyOwnerId !== undefined) {

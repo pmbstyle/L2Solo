@@ -172,6 +172,19 @@ const help = {
         maxMembers: 'Maximum party size for a clan war operation, up to 9 and never below its minimum.',
         maxActiveOperations: 'Maximum number of simultaneous clan war operations.'
     },
+    SevenSigns: {
+        enabled: 'Start the Dawn and Dusk competition on server restart.',
+        changeHour: 'Server local hour from 0 to 23. Changes apply at the next scheduling boundary.',
+        phaseMinutes: 'Use 0 for weekly phases. A positive value replaces each week with this many minutes for testing.',
+        restrictDungeons: 'Require registration and enforce the active seals in catacombs and necropolises.',
+        castleRules: 'Apply clan and alliance restrictions and the Dawn fee after the second class transfer.',
+        dawnFee: 'Fee for characters without a castle or certificate. Set to 0 for free entry.',
+        maxContribution: 'Maximum weighted stone points per character per competition.',
+        festivalMinPlayers: 'Minimum number of participants per Festival of Darkness group, from 1 to 9.',
+        mammonMinutes: 'How often the merchant and blacksmith move between dungeons.',
+        botParticipation: 'Let bots register, vote, contribute seal stones and collect their rewards.',
+        freeMammon: 'Keep free unsealing in Giran even when the Seven Signs event is active.'
+    },
     SeasonalEvents: {
         christmasDecorations: 'Places festive trees around towns on the next server start.',
         christmasEvent: 'Adds Santa Trainees, holiday drops and Christmas exchanges on the next server start.'

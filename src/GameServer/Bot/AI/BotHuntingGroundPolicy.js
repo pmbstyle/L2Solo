@@ -1,3 +1,4 @@
+const Signs = require('../../Events/SevenSigns/Ground');
 const DANGEROUS_SOLO_TAGS = new Set(['catacomb', 'party_required']);
 const { rankOf: gradeRank, gradeForLevel } = invoke('GameServer/Bot/AI/GearGradeRule');
 
@@ -59,6 +60,7 @@ function nameFacts(spot = {}) {
     const identity = identityFor(spot);
     facts = {
         identity,
+        seal: Signs.sealFor(spot),
         dangerous: /\b(catacomb|necropolis|cruma(?: tower)?|tower of insolence|antharas(?:'s|')? lair|lair of antharas)\b/i.test(identity)
     };
     nameFactsBySpot.set(spot, facts);
@@ -136,15 +138,17 @@ function evaluate(spot = {}, state = {}, options = {}) {
     const exceptionalSoloReady = requiresParty && !grouped
         ? hasExceptionalSoloReadiness(spot, state, options)
         : false;
-    const allowed = !requiresParty || grouped || exceptionalSoloReady;
+    const admission = Signs.verdict(nameFacts(spot).seal, state, options.capacityStates);
+    const allowed = admission !== false && (!requiresParty || grouped || exceptionalSoloReady);
     return {
         allowed,
+        ...(allowed && admission ? { sealStones: true } : {}),
         requiresParty,
         grouped,
         exceptionalSoloReady,
         reason: allowed
             ? (exceptionalSoloReady ? 'exceptional_solo_readiness' : (grouped ? 'party_ready' : 'ordinary_hunting_ground'))
-            : 'party_required_hunting_ground'
+            : admission === false ? 'seven_signs_access' : 'party_required_hunting_ground'
     };
 }
 

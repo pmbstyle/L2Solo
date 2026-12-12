@@ -74,6 +74,7 @@ const CLIENT_PACKET_NAMES = {
     0xc0: 'RequestPledgePower',
     0xc1: 'RequestMakeMacro',
     0xc2: 'RequestDeleteMacro',
+    0xc7: 'RequestSSQStatus',
     0xcd: 'ShowMap',
     0xd0: 'ExtendedRequest'
 };

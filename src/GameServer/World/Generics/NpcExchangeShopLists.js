@@ -64,6 +64,7 @@ function isDualSwordSmith(npcSelfId) {
 }
 
 function fetchForNpc(npcSelfId) {
+    if (Number(npcSelfId) === 8113 && require('../../Events/SevenSigns').current()) return require('../../Events/SevenSigns/Catalog').merchant;
     if (Number(npcSelfId) === Christmas.SANTA_ID) return Christmas.exchangeList();
     if (!isDualSwordSmith(npcSelfId)) return LISTS[npcSelfId] || [];
     return DualSwords.loadRecipes().filter(recipe => recipe.station.npcId === Number(npcSelfId)).map(recipe => ({
