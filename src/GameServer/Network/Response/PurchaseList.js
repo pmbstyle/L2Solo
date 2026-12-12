@@ -1,17 +1,18 @@
 const SendPacket = invoke('Packet/Send');
 const WireD = invoke('Packet/WireD');
 const WireH = invoke('Packet/WireH');
+const ItemSlot = invoke('GameServer/Item/ItemSlot');
 
 function bodyPart(item) {
-    return item.isWearable() ? 2 ** item.fetchSlot() : 0;
+    return WireD.bounded(ItemSlot.bodyPart(item));
 }
 
-function purchaseList(items, adena) {
+function purchaseList(items, adena, listId = 0) {
     const packet = new SendPacket(0x11);
 
     packet
         .writeD(WireD.bounded(adena))
-        .writeD(0x00) // List Id?
+        .writeD(WireD.bounded(listId))
         .writeH(utils.size(items));
 
     items.forEach((item) => {

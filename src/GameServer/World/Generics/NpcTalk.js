@@ -18,6 +18,7 @@ function npcTalk(session, npc) {
         title
     };
 
+    if (require('../../Events/SevenSigns/Dialog').talk(session, npc)) return;
     if (npc.siegeType === 'herald' || npc.siegeType === 'doorman') {
         return require('../../Siege/Herald').render(session, npc);
     }
@@ -35,8 +36,7 @@ function npcTalk(session, npc) {
     }
 
     if (Number(npc.fetchSelfId()) === 8126) {
-        invoke('GameServer/Items/MammonUnsealService').menu(session);
-        return;
+        return invoke('GameServer/World/Generics/NpcBypasses/MammonUnseal')(session, ['mammon-unseal']);
     }
 
     // The C4 Arena Manager is a normal warehouse-shaped NPC in the source

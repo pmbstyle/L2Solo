@@ -156,7 +156,8 @@ async function castPaidBuff(playerSession, providerSession, skill, wait = waitFo
 async function completeNativeTrade(trade, { wait = waitForCast } = {}) {
     const offer = trade.buffService;
     const playerSession = trade.playerSession, providerSession = trade.botSession;
-    const player = playerSession.actor, provider = providerSession.actor;
+    const player = trade.playerActor || playerSession.actor;
+    const provider = trade.botActor || providerSession.actor;
     let applied = 0, charged = 0;
     const appliedSkills = [], skippedSkills = [];
     providerSession.buffServiceCasting = true;
@@ -165,6 +166,7 @@ async function completeNativeTrade(trade, { wait = waitForCast } = {}) {
         for (let index = 0; index < offer.skills.length; index++) {
             const skill = provider.skillset.fetchSkill(offer.skills[index]);
             if (providerSession.actor !== provider || playerSession.actor !== player
+                || id(playerSession) !== Number(offer.playerId) || id(providerSession) !== Number(offer.providerId)
                 || provider.isDead?.() || player.isDead?.()
                 || provider.state?.fetchCombats?.() || player.state?.fetchCombats?.()
                 || skill && !skillInRange(provider, player, skill)) {
@@ -201,16 +203,22 @@ async function completeNativeTrade(trade, { wait = waitForCast } = {}) {
         const unused = offer.price - charged;
         let refunded = true;
         if (unused > 0) {
-            try { refunded = await refund(playerSession, providerSession, unused); }
-            catch (error) {
+            try {
+                refunded = await refund(playerSession, providerSession, unused, {
+                    playerId: offer.playerId,
+                    providerId: offer.providerId
+                });
+            } catch (error) {
                 refunded = false;
                 utils.infoWarn('BuffService', 'buff trade refund failed: %s', error.message);
             }
         }
-        tell(providerSession, playerSession, refunded
-            ? applied ? botText("Done: {0} buff{1} for {2} Adena.{3}", applied, applied === 1 ? '' : 's', charged, unused ? botText(" Refunded {0} Adena for buffs not cast.", unused) : '')
-                : botText("No buffs landed; {0} Adena refunded.", unused)
-            : botText("Only {0} buffs landed, and {1} Adena could not be refunded. Contact an admin.", applied, unused));
+        if (id(playerSession) === Number(offer.playerId)) {
+            tell(providerSession, playerSession, refunded
+                ? applied ? botText("Done: {0} buff{1} for {2} Adena.{3}", applied, applied === 1 ? '' : 's', charged, unused ? botText(" Refunded {0} Adena for buffs not cast.", unused) : '')
+                    : botText("No buffs landed; {0} Adena refunded.", unused)
+                : botText("Only {0} buffs landed, and {1} Adena could not be refunded. Contact an admin.", applied, unused));
+        }
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BuffService :: native trade player=%s provider=%s offered=%d applied=%j skipped=%j charged=%d refunded=%d refundOk=%s',
             player?.fetchName?.() || offer.playerId, provider?.fetchName?.() || offer.providerId,
             offer.skills.length, appliedSkills, skippedSkills, charged, unused, refunded);
@@ -223,35 +231,55 @@ function syncAdena(actor, itemId, balance) {
     const item = actor.backpack.fetchItemFromSelfId(57);
     if (item) {
         if (balance > 0) item.setAmount(balance);
-        else actor.backpack.items = actor.backpack.fetchItems().filter(entry => entry !== item);
+        else {
+            actor.backpack.items = actor.backpack.fetchItems().filter(entry => entry !== item);
+            require('../../Model/Item').bindInventory(actor.backpack, actor.backpack.items);
+            actor.backpack.inventoryRevision = Number(actor.backpack.inventoryRevision || 0) + 1;
+            actor.backpack.onInventoryChange?.(57);
+        }
     } else if (balance > 0 && itemId) {
         actor.backpack.insertItem(itemId, 57, { name: 'Adena', amount: balance });
     }
 }
-function syncPayment(payerSession, providerSession, result) {
-    syncAdena(payerSession.actor, result.payerAdenaId, result.payerBalance);
-    syncAdena(providerSession.actor, result.providerAdenaId, result.providerBalance);
-    for (const session of [payerSession, providerSession]) {
-        if (session.actor?.backpack?.fetchItems && session.dataSendToMe) {
+function syncPayment(payerSession, providerSession, result, { payerId = null, providerId = null } = {}) {
+    const resolvedPayerId = Number(payerId || id(payerSession));
+    const resolvedProviderId = Number(providerId || id(providerSession));
+    const payerMatches = payerSession?.actor && id(payerSession) === resolvedPayerId;
+    const providerMatches = providerSession?.actor && id(providerSession) === resolvedProviderId;
+    if (payerMatches) syncAdena(payerSession.actor, result.payerAdenaId, result.payerBalance);
+    if (providerMatches) syncAdena(providerSession.actor, result.providerAdenaId, result.providerBalance);
+    for (const [session, matches] of [[payerSession, payerMatches], [providerSession, providerMatches]]) {
+        if (matches && session.actor?.backpack?.fetchItems && session.dataSendToMe) {
             session.dataSendToMe(ServerResponse.itemsList(session.actor.backpack.fetchItems()));
         }
     }
 }
 
-function pay(payer, recipient, amount) {
+function pay(payer, recipient, amount, { payerId = null, recipientId = null } = {}) {
     if (!amount) return Promise.resolve({ ok: true });
+    const resolvedPayerId = Number(payerId || id(payer));
+    const resolvedRecipientId = Number(recipientId || id(recipient));
     const transfer = async () => {
         const result = await Database.transferBuffServiceAdena({
-            payerId: id(payer), providerId: id(recipient), amount
+            payerId: resolvedPayerId, providerId: resolvedRecipientId, amount
         });
-        if (result.ok) syncPayment(payer, recipient, result);
+        if (result.ok) syncPayment(payer, recipient, result, { payerId: resolvedPayerId, providerId: resolvedRecipientId });
         return result;
     };
-    const pilot = payer.playerAutopilot ? payer : recipient.playerAutopilot ? recipient : null;
+    const pilot = payer?.playerAutopilot && id(payer) === resolvedPayerId ? payer
+        : recipient?.playerAutopilot && id(recipient) === resolvedRecipientId ? recipient : null;
     return pilot ? require('../../Inventory/InventoryMutationQueue').run(pilot.actor.backpack, transfer) : transfer();
 }
-async function refund(playerSession, providerSession, amount) {
-    return (await pay(providerSession, playerSession, amount)).ok;
+async function refund(playerSession, providerSession, amount, { playerId = null, providerId = null } = {}) {
+    return (await pay(providerSession, playerSession, amount, { payerId: providerId, recipientId: playerId })).ok;
+}
+async function refundNativeTrade(trade) {
+    const offer = trade?.buffService;
+    if (!offer || !Number.isSafeInteger(Number(offer.price)) || Number(offer.price) <= 0) return false;
+    return refund(trade.playerSession, trade.botSession, offer.price, {
+        playerId: offer.playerId,
+        providerId: offer.providerId
+    });
 }
 
 async function buy(playerSession, { wait = waitForCast, signal } = {}) {
@@ -389,4 +417,4 @@ function buyOnAnswer(session) {
 }
 
 module.exports = { buildQuote, quote, buy, command, clearQuote, townFor, buyOnAnswer, buyNearby, nearbyProvider,
-    reserveNativeTrade, releaseNativeTrade, completeNativeTrade };
+    reserveNativeTrade, releaseNativeTrade, completeNativeTrade, refundNativeTrade };

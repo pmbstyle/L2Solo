@@ -94,8 +94,8 @@ async function main() {
         const buyer = seller([item(401, RING, 1, true, 'Elven Ring'), item(403, RING, 1, false, 'Elven Ring'),
             item(402, 57, 5000, false, 'Adena')], 9002);
         const failing = seller([item(501, RING, 1, false, 'Elven Ring'), item(502, 57, 10, false, 'Adena')]);
-        const setItem = Database.setItem;
-        Database.setItem = async () => ({ insertId: 499 + deleted.length });
+        const setItemInstances = Database.setItemInstances;
+        Database.setItemInstances = async (characterId, entry) => [{ insertId: 499 + deleted.length, amount: entry.amount }];
         Database.updateItemAmount = async (characterId, objectId) => {
             if (Number(characterId) === 9001 && Number(objectId) === 502) throw new Error('seller_adena_write_failed');
         };
@@ -110,7 +110,7 @@ async function main() {
                 { storeType: 3, budgetBacked: true, items: [{ selfId: ARROW, price: 100, count: 5 }] }, ARROW, 5,
                 { buyerActor: archer }), /seller_adena_write_failed/);
         } finally {
-            Database.setItem = setItem;
+            Database.setItemInstances = setItemInstances;
         }
         assert.deepStrictEqual(buyer.backpack.items.filter((entry) => entry.fetchSelfId() === RING)
             .map((entry) => [entry.fetchId(), entry.fetchEquipped()]), [[401, true], [403, false]],
@@ -127,14 +127,14 @@ async function main() {
         const blind = seller([item(801, RING, 1, true, 'Elven Ring'), item(802, 57, 5000, false, 'Adena')], 9002);
         blind.backpack.insertItem = () => {};
         const failingAgain = seller([item(901, RING, 1, false, 'Elven Ring'), item(502, 57, 10, false, 'Adena')]);
-        Database.setItem = async () => ({ insertId: 999 });
+        Database.setItemInstances = async () => [{ insertId: 999, amount: 1 }];
         deleted.length = 0;
         try {
             await assert.rejects(TradeService.sellToStore(failingAgain,
                 { storeType: 3, budgetBacked: true, items: [{ selfId: RING, price: 100, count: 1 }] }, RING, 1,
                 { buyerActor: blind }), /seller_adena_write_failed/);
         } finally {
-            Database.setItem = setItem;
+            Database.setItemInstances = setItemInstances;
         }
         assert(deleted.includes(999), 'the row given to the buyer is deleted');
         assert.deepStrictEqual(blind.backpack.items.filter((entry) => entry.fetchSelfId() === RING)

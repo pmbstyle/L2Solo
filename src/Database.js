@@ -2,6 +2,7 @@ const FailureLog = require('./FailureLog');
 const ItemTemplateIndex = require('./GameServer/Item/ItemTemplateIndex');
 const BeginnerShots = require('./GameServer/Items/C4BeginnerShots');
 const InventoryLimits = require('./GameServer/Inventory/InventoryLimits');
+const WithdrawLimits = require('./GameServer/Warehouse/WarehouseWithdrawLimits');
 const CastleFinance = require('./GameServer/Siege/CastleFinance');
 const fs = require('fs');
 const DiagnosticConfig = require('./GameServer/Bot/Population/PopulationConfig');
@@ -31,6 +32,7 @@ function checkMutationAdmission() {
     if (guard && guard() !== undefined) throw new TypeError('invalid_mutation_admission');
 }
 const Statements = require('./DatabaseStatements');
+const BotLifeJsonCache = require('./DatabaseBotLifeJsonCache');
 const MarketTradeOverview = require('./MarketTradeOverview');
 const EconomyJournal = require('./EconomyJournal');
 const ClanReviewInputs = require('./GameServer/Clan/ClanReviewEvents');
@@ -315,9 +317,35 @@ function escapeIdentifier(value) {
     return `"${value}"`;
 }
 
+const SQLITE_MMAP_SIZE_BYTES = 268435456;
+
 function databaseFile() {
     const configured = options.default.Database?.path || 'tmp/nodel2.sqlite';
     return path.resolve(process.cwd(), configured);
+}
+
+function isMemoryDatabase(filePath) {
+    const raw = String(filePath || '').trim();
+    return !raw || raw === ':memory:' || /^file::memory:/i.test(raw) || /[?&]mode=memory(?:&|$)/i.test(raw);
+}
+
+function enableMmap(db, filePath, bytes = SQLITE_MMAP_SIZE_BYTES) {
+    if (!db || isMemoryDatabase(filePath)) return false;
+    try {
+        db.exec(`PRAGMA mmap_size = ${bytes};`);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function disableMmap(db) {
+    if (!db) return;
+    try {
+        db.exec('PRAGMA mmap_size = 0;');
+    } catch {
+        // Closing the handle unmaps any remaining mapping.
+    }
 }
 
 function isReadStatement(sql) {
@@ -440,6 +468,9 @@ function run(sql, params = [], operation, readOverride = null, onTiming = null) 
         if (read) return normalizeRows(statement.all(...params));
         const result = statement.run(...params);
         if (/^\s*ROLLBACK\s*(?:TRANSACTION\s*)?;?\s*$/i.test(sql)) ClanReviewInputs.discardCandidateCommit();
+        if (/^\s*(ROLLBACK|SAVEPOINT|RELEASE|DROP|ALTER|ATTACH|DETACH|VACUUM)\b/i.test(sql)) {
+            BotLifeJsonCache.clear(connection);
+        }
         return {
             affectedRows: Number(result.changes || 0),
             insertId: Number(result.lastInsertRowid || 0)
@@ -629,9 +660,11 @@ function performTransaction(work, operation) {
         nativeDiagnosticFacts = null; nativeDiagnosticCounts = null; nativeDiagnosticOverflow = 0;
         let phase = 'work';
         try {
+            BotLifeJsonCache.beginTransaction(connection);
             const result = work();
             phase = 'commit';
             connection.exec('COMMIT');
+            BotLifeJsonCache.commitTransaction(connection);
             ClanReviewInputs.commitCandidateInputs();
             publishNativeDiagnostics();
             return result;
@@ -641,6 +674,7 @@ function performTransaction(work, operation) {
                 connection.exec('ROLLBACK');
                 ClanReviewInputs.discardCandidateCommit();
             } finally {
+                BotLifeJsonCache.rollbackTransaction(connection);
                 boardDealCountsReady = false;
                 boardCounterCountsReady = false;
                 for (const [ownerId, pending] of pendingSettlementUndo) {
@@ -2170,7 +2204,8 @@ function applySchemaMigrations() {
         ['player-autopilot-goals', () => connection.exec(`CREATE TABLE IF NOT EXISTS player_autopilot (
             characterId INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
             goal TEXT NOT NULL, result TEXT NOT NULL, collected INTEGER NOT NULL DEFAULT 0
-        )`)]
+        )`)],
+        ['seven-signs-c4', () => connection.exec('CREATE TABLE IF NOT EXISTS seven_signs (id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)')]
     ];
     const migrate = (apply, record) => {
         connection.exec('BEGIN IMMEDIATE');
@@ -3287,6 +3322,67 @@ function heldRowSaveSql(sql, held, nativeProof) {
     return variant;
 }
 
+// Mirrors the 33-parameter BotLifeState.save row layout in
+// src/GameServer/Bot/Population/BotLifeState.js (alongside SAVE_ROW_HELD_PARAMS).
+const SAVE_ROW_SCALAR_COLUMNS = Object.freeze([
+    ['nameGeneratorVersion', 29],
+    ['appearanceVersion', 30],
+    ['level', 3],
+    ['exp', 4],
+    ['sp', 5],
+    ['adena', 6],
+    ['homeRegion', 7],
+    ['currentRegion', 8],
+    ['spotId', 9],
+    ['activity', 10],
+    ['activityStartedAt', 12],
+    ['lastResolvedAt', 14],
+    ['lastHotAt', 15],
+    ['locX', 16],
+    ['locY', 17],
+    ['locZ', 18],
+    ['hp', 19],
+    ['maxHp', 20],
+    ['mp', 21],
+    ['maxMp', 22],
+    ['targetLevelBand', 23],
+    ['deathCount', 24]
+]);
+const SAVE_ROW_SCALAR_SET = SAVE_ROW_SCALAR_COLUMNS.map(([column]) => `${column} = ?`).join(', ');
+const saveFastUpdateSqlCache = new Map();
+function buildSaveFastUpdate(held, params, skipInv, skipMind, nativeProof) {
+    let key = (skipInv ? 1 << 5 : 0) | (skipMind ? 1 << 6 : 0) | (nativeProof ? 1 << 7 : 0);
+    for (let index = 0; index < HELD_ROW_COLUMNS.length; index++) {
+        if (held.includes(HELD_ROW_COLUMNS[index])) key |= 1 << index;
+    }
+    let sql = saveFastUpdateSqlCache.get(key);
+    if (!sql) {
+        const assignments = [];
+        for (const column of HELD_ROW_COLUMNS) {
+            if (!held.includes(column)) assignments.push(`${column} = ?`);
+        }
+        assignments.push(SAVE_ROW_SCALAR_SET);
+        if (!skipInv) assignments.push(`inventorySummary = ?, ${bagRevisionSet('?')}`);
+        if (!skipMind) assignments.push("mindJson = CASE WHEN phase = 'cold' AND simulationRevision > ? THEN mindJson ELSE ? END");
+        assignments.push('updatedAt = ?', MOVE_FAR_REVISION);
+        const returningBase = nativeProof ? NativeWriteCheckpoint.columns.join(', ') : 'simulationRevision';
+        const returning = skipMind ? returningBase : `${returningBase}, mindJson`;
+        sql = `UPDATE bot_life_state SET ${assignments.join(', ')} WHERE characterId = ? RETURNING ${returning}`;
+        saveFastUpdateSqlCache.set(key, sql);
+    }
+    const updateParams = [];
+    for (const column of HELD_ROW_COLUMNS) {
+        if (!held.includes(column)) updateParams.push(params[SAVE_ROW_HELD_PARAMS[column]]);
+    }
+    for (let index = 0; index < SAVE_ROW_SCALAR_COLUMNS.length; index++) {
+        updateParams.push(params[SAVE_ROW_SCALAR_COLUMNS[index][1]]);
+    }
+    if (!skipInv) updateParams.push(params[26], params[26]);
+    if (!skipMind) updateParams.push(params[32], params[31]);
+    updateParams.push(params[28], params[0]);
+    return { sql, params: updateParams };
+}
+
 // bot_life_state columns (migration 68): the stored bag summary, the learned
 // skills rows and the henna rows of the bot. Only the database moves them.
 const STATE_REVISION_COLUMNS = Object.freeze(['inventoryRevision', 'skillsRevision', 'hennaRevision']);
@@ -3718,21 +3814,39 @@ const COLD_COMMIT_RETURNING = `characterId, simulationRevision, inventoryRevisio
 // and dropped a raise main made meanwhile.
 function writeColdCommitUnsafe(fields, patch) {
     const { characterId, expectedRevision, timestamp } = fields;
+    const cached = BotLifeJsonCache.get(connection, characterId);
+    const skipInv = cached !== null && typeof patch.inventorySummary === 'string'
+        && cached.inventorySummary === patch.inventorySummary;
+    const skipStats = cached !== null && typeof patch.statsJson === 'string'
+        && (cached.statsJson === patch.statsJson || cached.coldStatsInput === patch.statsJson);
+    const skipMind = cached !== null && typeof patch.mindJson === 'string'
+        && cached.mindJson === patch.mindJson;
     // The proposal names every column; the held ones the row holds stay out.
     const held = heldRowColumnsUnsafe(characterId, patch);
     const entries = Object.entries({ ...patch, updatedAt: patch.updatedAt ?? timestamp })
-        .filter(([column]) => !held.includes(column));
+        .filter(([column]) => !held.includes(column)
+            && !(skipInv && column === 'inventorySummary')
+            && !(skipStats && column === 'statsJson')
+            && !(skipMind && column === 'mindJson'));
     const assignments = coldPatchAssignments(entries);
     const params = entries.map(([, value]) => value);
-    if (patch.inventorySummary !== undefined) {
+    if (patch.inventorySummary !== undefined && !skipInv) {
         assignments.push(bagRevisionSet('?'));
         params.push(patch.inventorySummary);
     }
     assignments.push('simulationRevision = ?');
     params.push(expectedRevision + 1);
-    return one(`UPDATE bot_life_state SET ${assignments.join(', ')}
+    const written = one(`UPDATE bot_life_state SET ${assignments.join(', ')}
         WHERE characterId = ? AND phase = 'cold' AND simulationRevision = ?
         RETURNING ${COLD_COMMIT_RETURNING}`, [...params, characterId, expectedRevision]) || null;
+    if (written) {
+        BotLifeJsonCache.recordColdCommit(connection, characterId, {
+            inventorySummary: !skipInv && typeof patch.inventorySummary === 'string' ? patch.inventorySummary : undefined,
+            coldStatsInput: !skipStats && typeof patch.statsJson === 'string' ? patch.statsJson : undefined,
+            mindJson: !skipMind && typeof patch.mindJson === 'string' ? patch.mindJson : undefined
+        });
+    }
+    return written;
 }
 
 function ensureSocialEntityUnsafe(entity, timestamp) {
@@ -4138,10 +4252,10 @@ function afkTradeCreditItemUnsafe(characterId, item, amount) {
     const count = Math.max(1, Math.floor(Number(amount) || 1));
     const selfId = Number(item.selfId);
     const enchant = Math.max(0, Number(item.enchant || 0));
-    const stackable = Number(item.stackable || 0) === 1;
+    const stackable = Number(item.stackable || 0) === 1 && !item.petData;
     if (stackable) {
         const target = one(`SELECT id, amount FROM items
-            WHERE characterId = ? AND selfId = ? AND enchant = ? AND equipped = 0
+            WHERE characterId = ? AND selfId = ? AND enchant = ? AND equipped = 0 AND petData IS NULL AND amount > 0
             ORDER BY id LIMIT 1`, [characterId, selfId, enchant]);
         if (target) {
             const total = Number(target.amount) + count;
@@ -5143,6 +5257,12 @@ function publishClanMembership(result) {
 }
 
 
+function itemMassForSelfId(selfId, fallback = 0) {
+    const template = ItemTemplateIndex.find(DataCache.items, selfId);
+    const value = Number(template?.template?.mass ?? template?.mass ?? fallback);
+    return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
 const Database = {
     refused,
     // BotLifeState.save builds its upsert with them.
@@ -5150,7 +5270,7 @@ const Database = {
     HELD_ROW_SET,
     bagRevisionSet,
 
-    ...PlayerWarehouse.create({ one, all, write, inTransaction, withCharacterFlush }),
+    ...PlayerWarehouse.create({ one, all, write, inTransaction, withCharacterFlush, itemMass: itemMassForSelfId }),
     ...ItemInstances.create({ all, write, inTransaction, bagRevisionSet, now }),
     openClanRaidPartyAtImpact(request) {
         // The offensive callback cannot await our queue: its registered roster
@@ -5203,6 +5323,7 @@ const Database = {
             // unlucky gameplay write that crosses its frame threshold. Keep
             // WAL durability, but move checkpoint I/O to a dedicated worker.
             connection.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536; PRAGMA wal_autocheckpoint = 0;');
+            enableMmap(connection, databasePath);
             connection.exec(fs.readFileSync(path.join(process.cwd(), 'database', 'sql', 'sqlite.sql'), 'utf8'));
             applySchemaMigrations();
             pendingSettlementOwners.clear();
@@ -5217,6 +5338,7 @@ const Database = {
             startEconomyJournal();
             ClanReviewInputs.attach(connection);
             ClanDyeStock.attach(connection);
+            BotLifeJsonCache.attach(connection);
             CheckpointCoordinator.start(databasePath, {
                 intervalMs: Number(options.default.Database?.checkpointIntervalMs) || 5000,
                 minWalBytes: Number(options.default.Database?.checkpointMinWalBytes) || (4 * 1024 * 1024)
@@ -5227,6 +5349,8 @@ const Database = {
         } catch (error) {
             if (connection) {
                 try {
+                    BotLifeJsonCache.clear(connection);
+                    disableMmap(connection);
                     connection.close();
                 } catch (_) {
                     // Keep the original initialization failure in the log.
@@ -5278,16 +5402,67 @@ const Database = {
                 // (HELD_ROW_COLUMNS); another caller's statement sets them all.
                 const held = characterId === undefined ? [] : heldRowColumnsUnsafe(characterId, Object.fromEntries(
                     Object.entries(SAVE_ROW_HELD_PARAMS).map(([column, index]) => [column, params[index]])));
-                // The upsert moves a far row's revision (MOVE_FAR_REVISION) and
-                // hands back the row's own, the number the caller's cache takes;
-                // the mind comes back too: over a far row it is the worker's.
-                const saveTexts = heldRowSaveSql(statement[0], held, !!admission.nativeProof);
-                statement = [saveTexts.set, ...statement.slice(1)];
-                phase = 'write';
-                const row = one(saveTexts.returning, params);
+                const baseSql = statement[0];
+                const canonicalSave = characterId !== undefined && typeof baseSql === 'string' && baseSql.includes(HELD_ROW_SET);
+                const cached = canonicalSave ? BotLifeJsonCache.get(connection, characterId) : null;
+                const skipStats = cached !== null && cached.exists && cached.hennaSynced
+                    && typeof cached.statsJson === 'string' && typeof params[27] === 'string'
+                    && (cached.statsJson === params[27] || cached.saveStatsInput === params[27]);
+                const skipInv = cached !== null && cached.exists
+                    && typeof cached.inventorySummary === 'string' && typeof params[26] === 'string'
+                    && cached.inventorySummary === params[26];
+                const skipMind = cached !== null && cached.exists
+                    && typeof cached.mindJson === 'string' && typeof params[31] === 'string'
+                    && cached.mindJson === params[31];
+                let row;
+                let usedFastUpdate = false;
+                let wasInsert = false;
+                if (skipStats) {
+                    const fast = buildSaveFastUpdate(held, params, skipInv, skipMind, !!admission.nativeProof);
+                    statement = [fast.sql, ...statement.slice(1)];
+                    phase = 'write';
+                    row = one(fast.sql, fast.params);
+                    if (row) {
+                        usedFastUpdate = true;
+                    } else {
+                        BotLifeJsonCache.invalidate(connection, characterId);
+                    }
+                }
+                if (!usedFastUpdate) {
+                    // The upsert moves a far row's revision (MOVE_FAR_REVISION) and
+                    // hands back the row's own, the number the caller's cache takes;
+                    // the mind comes back too: over a far row it is the worker's.
+                    const saveTexts = heldRowSaveSql(baseSql, held, !!admission.nativeProof);
+                    statement = [saveTexts.set, ...statement.slice(1)];
+                    phase = 'write';
+                    const insertsBefore = canonicalSave ? BotLifeJsonCache.insertCount(connection) : 0;
+                    row = one(saveTexts.returning, params);
+                    wasInsert = canonicalSave && BotLifeJsonCache.insertCount(connection) !== insertsBefore;
+                }
+                if (row && canonicalSave) {
+                    // A fresh INSERT writes params[27] verbatim without running ON CONFLICT's
+                    // json_remove/preserveLeafSql/character_hennas subqueries. Leave statsJson
+                    // uncached on INSERT so the first UPDATE sanitizes and syncs hennas once.
+                    BotLifeJsonCache.recordSave(connection, characterId, {
+                        inventorySummary: usedFastUpdate && skipInv ? undefined
+                            : (typeof params[26] === 'string' ? params[26] : undefined),
+                        statsJson: usedFastUpdate || wasInsert ? undefined
+                            : (typeof row.statsJson === 'string' ? row.statsJson : undefined),
+                        saveStatsInput: usedFastUpdate || wasInsert ? undefined
+                            : (typeof params[27] === 'string' ? params[27] : undefined),
+                        mindJson: usedFastUpdate && skipMind ? undefined
+                            : (typeof row.mindJson === 'string' ? row.mindJson : undefined),
+                        hennaSynced: !wasInsert
+                    });
+                }
                 phase = 'advance';
                 if (row && admission.nativeProof) NativeWriteCheckpoint.advance(admission.nativeProof, row);
-                return { affectedRows: row ? 1 : 0, statsJson: row?.statsJson, mindJson: row?.mindJson, simulationRevision: row?.simulationRevision };
+                return {
+                    affectedRows: row ? 1 : 0,
+                    statsJson: row ? (usedFastUpdate ? cached.statsJson : row.statsJson) : undefined,
+                    mindJson: row ? (usedFastUpdate && skipMind ? cached.mindJson : row.mindJson) : undefined,
+                    simulationRevision: row?.simulationRevision
+                };
             } catch (error) {
                 reportBotLifeSaveFailure(phase, error, statement);
                 throw error;
@@ -6145,6 +6320,7 @@ const Database = {
             const shop = one("SELECT * FROM afk_trade_shops WHERE id = ? AND status = 'active' AND storeType = 1", [shopId]);
             if (shop?.custodyPolicy === 1) throw Error('trade_meeting_required');
             if (!shop || Number(shop.ownerId) === buyerId) throw new Error('afk_trade_shop_unavailable');
+            if (Number(shop.packageSale) === 1) throw new Error('afk_trade_shop_changed');
             const line = one('SELECT * FROM afk_trade_lines WHERE id = ? AND shopId = ?', [lineId, shopId]);
             if (!line || Number(line.count) < quantity) throw new Error('afk_trade_stock_changed');
             if (details.expectedPrice !== undefined && Number(details.expectedPrice) !== Number(line.price)) throw new Error('afk_trade_price_changed');
@@ -6197,6 +6373,136 @@ const Database = {
                 counterpartyInventory: afkTradeInventoryUnsafe(buyerId)
             };
         }, 'afk-trade:buy-from-shop'));
+    },
+
+    // A buyer purchases an entire package-sale shop in a single transaction:
+    // every active line must match 1-to-1 and the full Adena cost is debited
+    // atomically so a package sale can never be split or cherry-picked.
+    buyPackageFromAfkTradeShop(counterpartyId, details = {}) {
+        const buyerId = Number(counterpartyId);
+        const shopId = Number(details.shopId);
+        const rawLines = Array.isArray(details.lines) ? details.lines : [];
+        if (!Number.isSafeInteger(buyerId) || buyerId < 1
+            || !Number.isSafeInteger(shopId) || shopId < 1
+            || rawLines.length < 1) {
+            return Promise.reject(new Error('invalid_afk_trade_purchase'));
+        }
+        const parseIntField = (value) => {
+            if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+            if (typeof value === 'string' && value.trim() !== '') {
+                const numeric = Number(value);
+                return Number.isSafeInteger(numeric) ? numeric : null;
+            }
+            return null;
+        };
+        const seenLineIds = new Set();
+        const normalized = [];
+        for (const entry of rawLines) {
+            if (!entry || typeof entry !== 'object') {
+                return Promise.reject(new Error('invalid_afk_trade_purchase'));
+            }
+            const lineId = parseIntField(entry.lineId);
+            const amount = parseIntField(entry.amount);
+            const hasExpectedPrice = entry.expectedPrice !== undefined;
+            const expectedPrice = hasExpectedPrice ? parseIntField(entry.expectedPrice) : undefined;
+            if (lineId === null || lineId < 1 || seenLineIds.has(lineId)
+                || amount === null || amount < 1
+                || (hasExpectedPrice && (expectedPrice === null || expectedPrice < 0))) {
+                return Promise.reject(new Error('invalid_afk_trade_purchase'));
+            }
+            seenLineIds.add(lineId);
+            normalized.push({ lineId, amount, expectedPrice });
+        }
+        return withCharacterFlushes([buyerId, Number(details.ownerId)], () => inTransaction(() => {
+            details.validate?.();
+            const shop = one("SELECT * FROM afk_trade_shops WHERE id = ? AND status = 'active' AND storeType = 1", [shopId]);
+            if (shop?.custodyPolicy === 1) throw Error('trade_meeting_required');
+            if (!shop || Number(shop.ownerId) === buyerId) throw new Error('afk_trade_shop_unavailable');
+            if (Number(shop.packageSale) !== 1) throw new Error('afk_trade_shop_changed');
+            if (details.expectedRevision !== undefined && Number(details.expectedRevision) !== Number(shop.revision)) {
+                throw new Error('afk_trade_shop_changed');
+            }
+            const activeLines = all('SELECT * FROM afk_trade_lines WHERE shopId = ? AND count > 0 ORDER BY id', [shopId]);
+            if (activeLines.length === 0 || activeLines.length !== normalized.length) {
+                throw new Error('afk_trade_stock_changed');
+            }
+            const activeById = new Map(activeLines.map((line) => [Number(line.id), line]));
+            const pendingArrows = [];
+            const resolved = [];
+            let grandTotal = 0;
+            for (const req of normalized) {
+                const line = activeById.get(req.lineId);
+                if (!line || Number(line.count) !== req.amount) throw new Error('afk_trade_stock_changed');
+                if (req.expectedPrice !== undefined && req.expectedPrice !== Number(line.price)) {
+                    throw new Error('afk_trade_price_changed');
+                }
+                checkArrowPurchaseUnsafe(buyerId, line.selfId, req.amount, null, pendingArrows);
+                pendingArrows.push({ selfId: line.selfId, amount: req.amount });
+                const lineTotal = Number(line.price) * req.amount;
+                if (!Number.isSafeInteger(lineTotal) || lineTotal < 0 || !Number.isSafeInteger(grandTotal + lineTotal)) {
+                    throw new Error('invalid_afk_trade_total');
+                }
+                grandTotal += lineTotal;
+                resolved.push({ line, quantity: req.amount, total: lineTotal });
+            }
+            const timestamp = now();
+            afkTradeDebitAdenaUnsafe(buyerId, grandTotal);
+            const owner = one('SELECT name, username FROM characters WHERE id = ?', [shop.ownerId]);
+            const buyer = one('SELECT name, username FROM characters WHERE id = ?', [buyerId]);
+            const botOwned = BoardRules.isBotAccount(owner?.username);
+            const events = [];
+            const mergedMarketTrades = {};
+            const changedSelfIds = [];
+            for (const item of resolved) {
+                const { line, quantity, total } = item;
+                afkTradeCreditItemUnsafe(buyerId, line, quantity);
+                creditRecordOwnerUnsafe(shop.ownerId, { selfId: 57 }, total, timestamp);
+                write('UPDATE afk_trade_lines SET count = count - ?, fills = fills + 1, updatedAt = ? WHERE id = ?',
+                    [quantity, timestamp, line.id]);
+                const eventId = Number(recordAfkTradeEventUnsafe({
+                    shopId, ownerId: shop.ownerId, counterpartyId: buyerId, kind: 'sale', selfId: line.selfId,
+                    itemName: line.name, amount: quantity, unitPrice: line.price, totalPrice: total, createdAt: timestamp
+                }));
+                recordMarketTradeUnsafe({
+                    eventKey: `afk:${eventId}`, occurredAt: timestamp, channel: botOwned ? 'bot_wts' : 'player_wts',
+                    sourceType: botOwned ? 'afk_bot_store' : 'afk_player_store', selfId: line.selfId, itemName: line.name,
+                    quantity, unitPrice: line.price, totalPrice: total, town: shop.town, enchant: Number(line.enchant || 0),
+                    sellerCharacterId: shop.ownerId, sellerName: owner?.name || null,
+                    buyerCharacterId: buyerId, buyerName: buyer?.name || null,
+                    recommendationHours: 0
+                }, { unique: true, recommend: true });
+                const learned = learnBoardTradeUnsafe({ selfId: line.selfId, unitPrice: line.price, quantity,
+                    sellerCharacterId: shop.ownerId, buyerCharacterId: buyerId }, [[Number(shop.ownerId), owner], [buyerId, buyer]]);
+                for (const [id, counts] of Object.entries(learned)) {
+                    mergedMarketTrades[id] = { ...(mergedMarketTrades[id] || {}), ...counts };
+                }
+                changedSelfIds.push(line.selfId);
+                events.push({
+                    eventId,
+                    amount: quantity,
+                    totalPrice: total,
+                    line: { ...line, count: Number(line.count) - quantity, fills: Number(line.fills) + 1 }
+                });
+            }
+            write('UPDATE afk_trade_shops SET revision = revision + 1, updatedAt = ? WHERE id = ?', [timestamp, shopId]);
+            const before = afkTradeShopUnsafe(shopId);
+            const filled = completeAfkTradeIfFilledUnsafe(shopId, timestamp, botOwned);
+            return {
+                committed: true,
+                coldLifeRows: fenceAfkTradePartiesUnsafe([buyerId], changedSelfIds),
+                settlementOwners: pendingSettlementOwners.has(Number(shop.ownerId)) ? [Number(shop.ownerId)] : [],
+                eventId: events[events.length - 1].eventId,
+                events,
+                marketTrades: mergedMarketTrades,
+                filled,
+                amount: resolved.reduce((sum, item) => sum + item.quantity, 0),
+                totalPrice: grandTotal,
+                line: events[events.length - 1].line,
+                shop: filled ? closedRecord(before) : afkTradeShopUnsafe(shopId),
+                ownerInventory: afkTradeInventoryUnsafe(shop.ownerId),
+                counterpartyInventory: afkTradeInventoryUnsafe(buyerId)
+            };
+        }, 'afk-trade:buy-package-from-shop'));
     },
 
     // A seller in person sells into a buy record: the item leaves the
@@ -7490,6 +7796,8 @@ const Database = {
                 }
             }
             EconomyCommit.clear();
+            BotLifeJsonCache.clear(openConnection);
+            disableMmap(openConnection);
             openConnection.close();
             queryTail = Promise.resolve();
             await CheckpointCoordinator.stop({ final: true });
@@ -7775,6 +8083,7 @@ const Database = {
                 return { reclaimed: false, pageCount, freePages, pageSize, freeRatio };
             }
             connection.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM;');
+            BotLifeJsonCache.clear(connection);
             const nextPageCount = Number(one('PRAGMA page_count')?.page_count || 0);
             const nextFreePages = Number(one('PRAGMA freelist_count')?.freelist_count || 0);
             return {
@@ -7832,16 +8141,204 @@ const Database = {
         }, 'private-store:purchase'));
     },
 
+    // Atomic multi-row purchase from a live seated player private sell store
+    // (supports both regular multi-lot baskets and all-or-nothing package sales).
+    buyItemsFromLivePrivateStore(buyerId, details = {}) {
+        const PrivateStoreLimits = require('./GameServer/PrivateStoreLimits');
+        const CastleServices = require('./GameServer/Siege/CastleServices');
+        const parseIntField = (value) => {
+            if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+            if (typeof value === 'string' && value.trim() !== '') {
+                const numeric = Number(value);
+                return Number.isSafeInteger(numeric) ? numeric : null;
+            }
+            return null;
+        };
+        const buyer = parseIntField(buyerId);
+        const sellerId = parseIntField(details.sellerId);
+        const rawRows = Array.isArray(details.rows) ? details.rows : [];
+        if (buyer === null || buyer < 1 || sellerId === null || sellerId < 1 || buyer === sellerId
+            || rawRows.length < 1 || rawRows.length > PrivateStoreLimits.MAX_SELL_LIMIT) {
+            return Promise.reject(Error('invalid_private_store_purchase'));
+        }
+        const seenObjectIds = new Set();
+        const normalized = [];
+        let grandTotal = 0;
+        for (const entry of rawRows) {
+            if (!entry || typeof entry !== 'object') {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            const objectId = parseIntField(entry.objectId);
+            const selfId = parseIntField(entry.selfId);
+            const amount = parseIntField(entry.amount);
+            const price = parseIntField(entry.price);
+            const hasExpectedEnchant = entry.expectedEnchant !== undefined;
+            const expectedEnchant = hasExpectedEnchant ? parseIntField(entry.expectedEnchant) : undefined;
+            if (objectId === null || objectId < 1 || seenObjectIds.has(objectId)
+                || selfId === null || selfId < 1 || selfId === 57
+                || selfId === ClanRules.LEVEL_REQUIREMENTS[4].itemId
+                || CastleServices.isRegalia(selfId)
+                || BeginnerShots.isRestricted(selfId)
+                || amount === null || amount < 1
+                || price === null || price < 0
+                || (hasExpectedEnchant && (expectedEnchant === null || expectedEnchant < 0))) {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            const lineTotal = amount * price;
+            if (!Number.isSafeInteger(lineTotal) || lineTotal < 0 || !Number.isSafeInteger(grandTotal + lineTotal)) {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            seenObjectIds.add(objectId);
+            grandTotal += lineTotal;
+            normalized.push({ objectId, selfId, amount, price, lineTotal, expectedEnchant });
+        }
+        return withCharacterFlushes([buyer, sellerId], () => inTransaction(() => {
+            details.validate?.();
+            const pendingArrows = [];
+            const resolved = [];
+            for (const req of normalized) {
+                const source = one('SELECT * FROM items WHERE id = ? AND characterId = ?', [req.objectId, sellerId]);
+                if (!source || Number(source.selfId) !== req.selfId || Number(source.amount) < req.amount
+                    || Number(source.equipped) !== 0 || Number(source.selfId) === 57
+                    || (req.expectedEnchant !== undefined && Number(source.enchant || 0) !== req.expectedEnchant)
+                    || Number(source.selfId) === ClanRules.LEVEL_REQUIREMENTS[4].itemId
+                    || CastleServices.isRegalia(Number(source.selfId))) {
+                    throw Error('private_store_stock_changed');
+                }
+                const template = ItemTemplateIndex.findStrict(DataCache.items, Number(source.selfId));
+                if (!template) throw Error('private_store_item_unavailable');
+                checkArrowPurchaseUnsafe(buyer, source.selfId, req.amount, null, pendingArrows);
+                pendingArrows.push({ selfId: source.selfId, amount: req.amount });
+                resolved.push({ req, source, template, stackable: template.etc?.stackable === true && !source.petData });
+            }
+            const seller = one('SELECT name FROM characters WHERE id = ?', [sellerId]);
+            const buyerCharacter = one('SELECT name, race FROM characters WHERE id = ?', [buyer]);
+            if (!seller || !buyerCharacter) throw Error('private_store_unavailable');
+            const sellerAdena = afkTradeAdenaRowsUnsafe(sellerId).reduce((sum, row) => sum + Number(row.amount), 0);
+            if (grandTotal > 0 && (!Number.isSafeInteger(sellerAdena + grandTotal) || sellerAdena + grandTotal > 0x7fffffff)) {
+                throw Error('private_store_adena_overflow');
+            }
+
+            const existingBuyerRows = all(
+                'SELECT id, selfId, amount, enchant, equipped, petData FROM items WHERE characterId = ? AND amount > 0 ORDER BY id',
+                [buyer]
+            );
+            let remainingToDebit = grandTotal;
+            let freedSlots = 0;
+            for (const row of existingBuyerRows) {
+                if (remainingToDebit <= 0) break;
+                if (Number(row.selfId) !== 57 || Number(row.amount) <= 0) continue;
+                const used = Math.min(remainingToDebit, Number(row.amount));
+                if (Number(row.amount) - used === 0) freedSlots += 1;
+                remainingToDebit -= used;
+            }
+            if (remainingToDebit > 0) throw Error('not_enough_adena');
+
+            const buyerExpandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [buyer]);
+            const buyerCapacity = InventoryLimits.capacity(buyerCharacter.race, buyerExpandSkill?.level);
+            const buyerStacks = new Map();
+            let currentLoad = 0;
+            for (const row of existingBuyerRows) {
+                const rowSelfId = Number(row.selfId);
+                const rowAmount = Number(row.amount || 0);
+                const itemTemplate = ItemTemplateIndex.find(DataCache.items, rowSelfId);
+                currentLoad += Math.max(0, Number(itemTemplate?.template?.mass || 0)) * rowAmount;
+                if (itemTemplate?.etc?.stackable === true && Number(row.equipped) === 0 && !row.petData) {
+                    const key = `${rowSelfId}:${Math.max(0, Number(row.enchant || 0))}`;
+                    if (!buyerStacks.has(key)) buyerStacks.set(key, rowAmount);
+                }
+            }
+
+            let addedSlots = 0;
+            let addedMass = 0;
+            for (const { req, source, template, stackable } of resolved) {
+                const enchant = Math.max(0, Number(source.enchant || 0));
+                if (stackable) {
+                    const key = `${Number(source.selfId)}:${enchant}`;
+                    if (buyerStacks.has(key)) {
+                        const nextAmount = buyerStacks.get(key) + req.amount;
+                        if (!Number.isSafeInteger(nextAmount) || nextAmount > 0x7fffffff) {
+                            throw Error('private_store_stack_full');
+                        }
+                        buyerStacks.set(key, nextAmount);
+                    } else {
+                        if (req.amount > 0x7fffffff) throw Error('private_store_stack_full');
+                        addedSlots += 1;
+                        buyerStacks.set(key, req.amount);
+                    }
+                } else {
+                    addedSlots += req.amount;
+                }
+                addedMass += Math.max(0, Number(template.template?.mass || 0)) * req.amount;
+            }
+            if (existingBuyerRows.length - freedSlots + addedSlots > buyerCapacity) {
+                throw Error('private_store_inventory_full');
+            }
+            const maxLoad = typeof details.maxLoad === 'function' ? details.maxLoad() : details.maxLoad;
+            if (addedMass > 0 && typeof maxLoad === 'number' && Number.isFinite(maxLoad) && maxLoad > 0
+                && currentLoad + addedMass > maxLoad) {
+                throw Error('private_store_overweight');
+            }
+
+            afkTradeDebitAdenaUnsafe(buyer, grandTotal);
+            const timestamp = now();
+            const lines = [];
+            for (const { req, source, stackable } of resolved) {
+                const remaining = Number(source.amount) - req.amount;
+                if (remaining > 0) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [remaining, source.id, sellerId]);
+                else write('DELETE FROM items WHERE id = ? AND characterId = ?', [source.id, sellerId]);
+                afkTradeCreditItemUnsafe(buyer, { ...source, stackable }, req.amount);
+                recordMarketTradeUnsafe({
+                    eventKey: `private:${require('node:crypto').randomUUID()}`,
+                    occurredAt: timestamp,
+                    channel: 'player_wts',
+                    sourceType: 'private_store',
+                    selfId: Number(source.selfId),
+                    itemName: source.name,
+                    enchant: Number(source.enchant || 0),
+                    quantity: req.amount,
+                    unitPrice: req.price,
+                    totalPrice: req.lineTotal,
+                    town: details.town,
+                    sellerCharacterId: sellerId,
+                    sellerName: seller.name,
+                    buyerCharacterId: buyer,
+                    buyerName: buyerCharacter.name,
+                    recommendationHours: 0
+                }, { recommend: true });
+                lines.push({
+                    objectId: req.objectId,
+                    selfId: Number(source.selfId),
+                    amount: req.amount,
+                    price: req.price,
+                    totalAdena: req.lineTotal,
+                    name: source.name
+                });
+            }
+            afkTradeCreditAdenaUnsafe(sellerId, grandTotal);
+            return {
+                totalAdena: grandTotal,
+                lines,
+                sellerInventory: afkTradeInventoryUnsafe(sellerId),
+                buyerInventory: afkTradeInventoryUnsafe(buyer)
+            };
+        }, 'private-store:batch-purchase'));
+    },
+
     transferInventoryBetweenCharacters(transfers = [], { validate = null } = {}) {
+        const MAX_STACK = 0x7fffffff;
         const entries = (transfers || []).map((transfer) => ({
             fromCharacterId: Number(transfer.fromCharacterId),
             toCharacterId: Number(transfer.toCharacterId),
             sourceItemId: Number(transfer.sourceItemId),
             selfId: Number(transfer.selfId),
-            amount: Math.floor(Number(transfer.amount)),
+            amount: Number(transfer.amount),
             stackable: transfer.stackable ? 1 : 0,
             name: transfer.name || '',
             slot: Number(transfer.slot || 0),
+            expectedEnchant: transfer.expectedEnchant === undefined || transfer.expectedEnchant === null
+                ? null
+                : Math.max(0, Math.floor(Number(transfer.expectedEnchant))),
             petData: transfer.petData
                 ? (typeof transfer.petData === 'string' ? transfer.petData : JSON.stringify(transfer.petData))
                 : null
@@ -7851,43 +8348,66 @@ const Database = {
             validate?.();
             if (!entries.length) throw new Error('empty inventory transfer');
 
-            const sources = entries.map((entry) => {
-                if (!entry.fromCharacterId || !entry.toCharacterId || !entry.sourceItemId || !entry.selfId || BeginnerShots.isRestricted(entry.selfId) || entry.amount <= 0) {
+            // Phase 1: validate and deduct every outgoing source row first so
+            // bidirectional transfers of the same stackable selfId never overwrite
+            // freshly credited units with a stale pre-loop source snapshot.
+            const deducted = [];
+            for (const entry of entries) {
+                if (!entry.fromCharacterId || !entry.toCharacterId || entry.fromCharacterId === entry.toCharacterId
+                    || !entry.sourceItemId || !entry.selfId
+                    || BeginnerShots.isRestricted(entry.selfId)
+                    || !Number.isSafeInteger(entry.amount) || entry.amount <= 0 || entry.amount > MAX_STACK) {
                     throw new Error('invalid inventory transfer');
                 }
                 const source = one('SELECT id, selfId, name, amount, enchant, equipped, slot, petData FROM items WHERE id = ? AND characterId = ?', [entry.sourceItemId, entry.fromCharacterId]);
                 if (!source || Number(source.selfId) !== entry.selfId || Number(source.amount) < entry.amount || Number(source.equipped) !== 0) {
                     throw new Error('inventory item changed');
                 }
-                return { entry, source };
-            });
-
-            const moved = [];
-            sources.forEach(({ entry, source }) => {
+                if (!entry.stackable && (Number(source.amount) !== 1 || entry.amount !== 1)) {
+                    throw new Error('inventory item changed');
+                }
+                const sourceEnchant = Math.max(0, Number(source.enchant || 0));
+                if (entry.expectedEnchant !== null && sourceEnchant !== entry.expectedEnchant) {
+                    throw new Error('inventory item changed');
+                }
                 const remaining = Number(source.amount) - entry.amount;
                 if (remaining <= 0) write('DELETE FROM items WHERE id = ? AND characterId = ?', [entry.sourceItemId, entry.fromCharacterId]);
                 else write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [remaining, entry.sourceItemId, entry.fromCharacterId]);
+                deducted.push({ entry, source, sourceEnchant, remaining });
+            }
 
+            // Phase 2: credit all incoming items against post-deduction stacks and
+            // enforce the C4 signed Int32 stack cap before committing.
+            const moved = [];
+            for (const { entry, source, sourceEnchant, remaining } of deducted) {
                 let target = null;
                 if (entry.stackable) {
                     target = one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? ORDER BY id LIMIT 1', [entry.toCharacterId, entry.selfId]);
                 }
                 let targetItemId;
+                let targetAmount;
                 if (target) {
                     targetItemId = Number(target.id);
-                    write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [Number(target.amount) + entry.amount, targetItemId, entry.toCharacterId]);
+                    targetAmount = Number(target.amount) + entry.amount;
+                    if (!Number.isSafeInteger(targetAmount) || targetAmount > MAX_STACK) {
+                        throw new Error('inventory_stack_overflow');
+                    }
+                    write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [targetAmount, targetItemId, entry.toCharacterId]);
                 } else {
+                    targetAmount = entry.amount;
                     targetItemId = write(
                         'INSERT INTO items (selfId, name, amount, enchant, equipped, slot, petData, characterId) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
-                        [entry.selfId, entry.name || source.name || `Item ${entry.selfId}`, entry.amount, Number(source.enchant || 0), entry.slot, entry.petData || source.petData || null, entry.toCharacterId]
+                        [entry.selfId, entry.name || source.name || `Item ${entry.selfId}`, entry.amount, sourceEnchant, entry.slot, entry.petData || source.petData || null, entry.toCharacterId]
                     ).insertId;
                 }
                 moved.push({
                     ...entry,
+                    enchant: sourceEnchant,
                     targetItemId: Number(targetItemId),
+                    targetAmount,
                     remaining
                 });
-            });
+            }
             return moved;
         }, 'trade:inventory-transfer'));
     },
@@ -8055,6 +8575,7 @@ const Database = {
         if (!stackable && amount > InventoryLimits.MAX_CAPACITY) {
             return Promise.reject(new Error('item award exceeds inventory capacity'));
         }
+        const enchant = stackable ? 0 : invoke('GameServer/EnchantLimits').clampLevel(item.enchant);
         return withCharacterFlush(characterId, () => inTransaction(() => {
             const results = [];
             const petData = item.petData
@@ -8063,7 +8584,7 @@ const Database = {
                 const count = stackable ? amount : 1;
                 const packet = write(`INSERT INTO items (selfId, name, amount, enchant, equipped, slot, petData, characterId)
                     VALUES (?, ?, ?, ?, 0, ?, ?, ?)`, [item.selfId, item.name || '', count,
-                    Math.max(0, Number(item.enchant) || 0), item.slot ?? 0, petData, characterId]);
+                    enchant, item.slot ?? 0, petData, characterId]);
                 results.push({ insertId: Number(packet.insertId), amount: count });
             }
             return results;
@@ -8275,6 +8796,9 @@ const Database = {
             const sourceEnchant = Math.max(0, Number(source.enchant) || 0);
             const target = item.stackable ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? ORDER BY id LIMIT 1', [characterId, item.selfId]) : null;
             const inventoryAmount = Number(target?.amount || 0) + Number(item.amount);
+            if (!Number.isSafeInteger(inventoryAmount) || inventoryAmount > WithdrawLimits.MAX_AMOUNT) {
+                throw new Error(WithdrawLimits.ERRORS.overflow);
+            }
             const inventoryId = target ? target.id : write('INSERT INTO items (selfId, name, amount, enchant, equipped, slot, petData, characterId) VALUES (?, ?, ?, ?, 0, 0, ?, ?)', [item.selfId, item.name || '', item.amount, sourceEnchant, source.petData, characterId]).insertId;
             if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [inventoryAmount, inventoryId, characterId]);
             const warehouseAmount = Number(source.amount) - Number(item.amount);
@@ -8286,6 +8810,100 @@ const Database = {
                 ...(coldLifeRow ? { coldLifeRow } : {}) };
         }, 'warehouse:withdraw')).then(result => {
             invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').committed(characterId, stock); return result;
+        });
+    },
+
+    transferWarehouseBatchToInventory(characterId, lines = [], { maxLoad, validate } = {}) {
+        const character = Number(characterId);
+        if (!Number.isSafeInteger(character) || character <= 0
+            || !Array.isArray(lines) || !lines.length || lines.length > 100) {
+            return Promise.reject(new Error('invalid warehouse withdrawal'));
+        }
+        const seen = new Set();
+        const normalized = lines.map((line) => ({
+            id: Number(line?.id),
+            selfId: Number(line?.selfId),
+            name: line?.name || '',
+            amount: Number(line?.amount),
+            stackable: line?.stackable === true,
+            mass: line?.mass
+        }));
+        for (const entry of normalized) {
+            if (!Number.isSafeInteger(entry.id) || entry.id <= 0 || seen.has(entry.id)
+                || !Number.isSafeInteger(entry.selfId) || entry.selfId <= 0
+                || !Number.isSafeInteger(entry.amount) || entry.amount <= 0
+                || entry.amount > WithdrawLimits.MAX_AMOUNT) {
+                return Promise.reject(new Error('invalid warehouse withdrawal'));
+            }
+            seen.add(entry.id);
+        }
+        let stock = null;
+        return withCharacterFlush(character, () => inTransaction(() => {
+            validate?.();
+            const ownerRow = one('SELECT race FROM characters WHERE id = ?', [character]);
+            const prepared = normalized.map((entry) => {
+                const source = one('SELECT id, selfId, name, amount, enchant, petData FROM warehouse_items WHERE id = ? AND characterId = ?', [entry.id, character]);
+                if (!source || Number(source.selfId) !== entry.selfId || Number(source.amount) < entry.amount) {
+                    throw new Error('warehouse item changed');
+                }
+                const stackable = entry.stackable && !source.petData;
+                if (!stackable && entry.amount !== 1) throw new Error('invalid warehouse withdrawal');
+                return {
+                    entry,
+                    source,
+                    selfId: Number(source.selfId),
+                    enchant: Math.max(0, Number(source.enchant) || 0),
+                    amount: entry.amount,
+                    stackable,
+                    petData: source.petData,
+                    mass: itemMassForSelfId(source.selfId, entry.mass)
+                };
+            });
+            const skill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [character]);
+            const slotLimit = InventoryLimits.capacity(ownerRow?.race, skill?.level);
+            const bagRows = all(`SELECT id, selfId, amount, enchant, petData
+                FROM items WHERE characterId = ? AND amount > 0 ORDER BY id`, [character]);
+            const resolvedMaxLoad = typeof maxLoad === 'function' ? maxLoad() : maxLoad;
+            WithdrawLimits.assertDatabaseCapacity({
+                bagRows,
+                slotLimit,
+                maxLoad: resolvedMaxLoad,
+                incoming: prepared.map((row) => ({
+                    selfId: row.selfId,
+                    enchant: row.enchant,
+                    stackable: row.stackable,
+                    petData: row.petData,
+                    mass: row.mass,
+                    amount: row.amount
+                })),
+                massForRow: (row) => itemMassForSelfId(row.selfId)
+            });
+            const results = prepared.map(({ entry, source, selfId, enchant, amount, stackable }) => {
+                const target = stackable ? one(`SELECT id, amount FROM items
+                    WHERE characterId = ? AND selfId = ? AND enchant = ? AND petData IS NULL AND amount > 0 ORDER BY id LIMIT 1`,
+                [character, selfId, enchant]) : null;
+                const inventoryAmount = Number(target?.amount || 0) + amount;
+                if (!Number.isSafeInteger(inventoryAmount) || inventoryAmount > WithdrawLimits.MAX_AMOUNT) {
+                    throw new Error(WithdrawLimits.ERRORS.overflow);
+                }
+                const inventoryId = target ? Number(target.id) : Number(write(
+                    'INSERT INTO items (selfId, name, amount, enchant, equipped, slot, petData, characterId) VALUES (?, ?, ?, ?, 0, 0, ?, ?)',
+                    [selfId, source.name || entry.name || '', amount, enchant, source.petData, character]
+                ).insertId);
+                if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [inventoryAmount, inventoryId, character]);
+                const warehouseAmount = Number(source.amount) - amount;
+                if (warehouseAmount <= 0) write('DELETE FROM warehouse_items WHERE id = ? AND characterId = ?', [entry.id, character]);
+                else write('UPDATE warehouse_items SET amount = ? WHERE id = ? AND characterId = ?', [warehouseAmount, entry.id, character]);
+                return {
+                    sourceItemId: entry.id, selfId, inventoryId, inventoryAmount, warehouseAmount,
+                    petData: source.petData, enchant
+                };
+            });
+            stock = warehouseStockUnsafe(character);
+            return results;
+        }, 'warehouse:withdraw')).then(results => {
+            invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').committed(character, stock);
+            return results;
         });
     },
 
@@ -8399,67 +9017,134 @@ const Database = {
         }).then((results) => results[0]);
     },
 
-    transferClanWarehouseToPlayerInventory({ clanId, characterId, item = {}, amount, resolveKey, validate } = {}) {
+    transferClanWarehouseBatchToPlayerInventory({ clanId, characterId, transfers = [], maxLoad, validate } = {}) {
         const clan = Number(clanId);
         const character = Number(characterId);
-        const warehouseItemId = Number(item.id || 0);
-        const selfId = Number(item.selfId || 0);
-        const requested = Math.floor(Number(amount) || 0);
-        const key = String(resolveKey || '').trim();
-        if (!clan || !character || !warehouseItemId || !selfId || requested <= 0 || !key) {
+        if (!Number.isSafeInteger(clan) || clan <= 0
+            || !Number.isSafeInteger(character) || character <= 0
+            || !Array.isArray(transfers) || !transfers.length || transfers.length > 100) {
+            return Promise.reject(new Error('invalid clan warehouse withdrawal'));
+        }
+        const normalized = transfers.map((transfer) => ({
+            item: transfer?.item || {},
+            warehouseItemId: Number(transfer?.item?.id),
+            selfId: Number(transfer?.item?.selfId),
+            requested: Number(transfer?.amount),
+            stackable: transfer?.item?.stackable === true,
+            key: String(transfer?.resolveKey || '').trim()
+        }));
+        const warehouseIds = new Set(normalized.map((transfer) => transfer.warehouseItemId));
+        const resolveKeys = new Set(normalized.map((transfer) => transfer.key));
+        if (normalized.some((transfer) => (
+            !Number.isSafeInteger(transfer.warehouseItemId) || transfer.warehouseItemId <= 0
+            || !Number.isSafeInteger(transfer.selfId) || transfer.selfId <= 0
+            || !Number.isSafeInteger(transfer.requested) || transfer.requested <= 0
+            || transfer.requested > WithdrawLimits.MAX_AMOUNT
+            || !transfer.key
+        )) || warehouseIds.size !== normalized.length || resolveKeys.size !== normalized.length) {
             return Promise.reject(new Error('invalid clan warehouse withdrawal'));
         }
         return withCharacterFlush(character, () => inTransaction(() => {
             validate?.();
             const clanRow = one('SELECT id, leaderId FROM clans WHERE id = ?', [clan]);
-            const member = one('SELECT id, clanId FROM characters WHERE id = ?', [character]);
+            const member = one('SELECT id, clanId, race FROM characters WHERE id = ?', [character]);
             if (!clanRow || !member || Number(member.clanId) !== clan) throw new Error('character is no longer in this clan');
             if (Number(clanRow.leaderId) !== character) throw new Error('only the clan leader may withdraw');
-            const source = one(`SELECT id, selfId, name, kind, amount, enchant, petData, reservedAmount
-                FROM clan_warehouse_items WHERE id = ? AND clanId = ?`, [warehouseItemId, clan]);
-            const available = source ? Math.max(0, Number(source.amount) - Number(source.reservedAmount || 0)) : 0;
-            if (!source || Number(source.selfId) !== selfId || available < requested) {
-                throw new Error('clan warehouse item changed or is reserved');
-            }
+            const prepared = normalized.map((transfer) => {
+                const source = one(`SELECT id, selfId, name, kind, amount, enchant, petData, reservedAmount
+                    FROM clan_warehouse_items WHERE id = ? AND clanId = ?`, [transfer.warehouseItemId, clan]);
+                const available = source ? Math.max(0, Number(source.amount) - Number(source.reservedAmount || 0)) : 0;
+                if (!source || Number(source.selfId) !== transfer.selfId || available < transfer.requested) {
+                    throw new Error('clan warehouse item changed or is reserved');
+                }
+                const effectiveStackable = transfer.stackable && !source.petData;
+                if (!effectiveStackable && transfer.requested !== 1) {
+                    throw new Error('invalid clan warehouse withdrawal');
+                }
+                return {
+                    ...transfer,
+                    source,
+                    enchant: Math.max(0, Number(source.enchant) || 0),
+                    amount: transfer.requested,
+                    stackable: effectiveStackable,
+                    petData: source.petData,
+                    mass: itemMassForSelfId(transfer.selfId, transfer.item.mass)
+                };
+            });
+            const skill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [character]);
+            const slotLimit = InventoryLimits.capacity(member.race, skill?.level);
+            const bagRows = all(`SELECT id, selfId, amount, enchant, petData
+                FROM items WHERE characterId = ? AND amount > 0 ORDER BY id`, [character]);
+            const resolvedMaxLoad = typeof maxLoad === 'function' ? maxLoad() : maxLoad;
+            WithdrawLimits.assertDatabaseCapacity({
+                bagRows,
+                slotLimit,
+                maxLoad: resolvedMaxLoad,
+                incoming: prepared.map((row) => ({
+                    selfId: row.selfId,
+                    enchant: row.enchant,
+                    stackable: row.stackable,
+                    petData: row.petData,
+                    mass: row.mass,
+                    amount: row.amount
+                })),
+                massForRow: (row) => itemMassForSelfId(row.selfId)
+            });
             const simulation = one('SELECT stateJson FROM clan_simulation_clans WHERE clanId = ?', [clan]);
             const previousState = jsonObject(simulation?.stateJson);
-            const currentRevision = simulation
+            let warehouseRevision = simulation
                 ? Math.max(0, Number(previousState.warehouseRevision) || 0)
                 : Number(one('SELECT COALESCE(MAX(warehouseRevision), 0) AS revision FROM clan_warehouse_ledger WHERE clanId = ?', [clan]).revision || 0);
-            const sourceEnchant = Math.max(0, Number(source.enchant) || 0);
-            const target = item.stackable !== false ? one(`SELECT id, amount FROM items
-                WHERE characterId = ? AND selfId = ? AND enchant = ? ORDER BY id LIMIT 1`, [character, selfId, sourceEnchant]) : null;
-            const inventoryAmount = Number(target?.amount || 0) + requested;
-            const inventoryId = target ? Number(target.id) : Number(write(`INSERT INTO items
-                (selfId, name, amount, enchant, equipped, slot, petData, characterId)
-                VALUES (?, ?, ?, ?, 0, 0, ?, ?)`, [
-                selfId, String(source.name || item.name || `Item ${selfId}`), requested, sourceEnchant, source.petData || null, character
-            ]).insertId);
-            if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [inventoryAmount, inventoryId, character]);
             const timestamp = now();
-            const warehouseAmount = Number(source.amount) - requested;
-            if (warehouseAmount <= 0 && Number(source.reservedAmount || 0) <= 0) {
-                write('DELETE FROM clan_warehouse_items WHERE id = ? AND clanId = ?', [warehouseItemId, clan]);
-            } else {
-                write('UPDATE clan_warehouse_items SET amount = ?, updatedAt = ? WHERE id = ? AND clanId = ?', [warehouseAmount, timestamp, warehouseItemId, clan]);
-            }
-            const nextRevision = currentRevision + 1;
+            const results = prepared.map(({ item, warehouseItemId, selfId, requested, key, source, enchant, stackable }) => {
+                const target = stackable ? one(`SELECT id, amount FROM items
+                    WHERE characterId = ? AND selfId = ? AND enchant = ? AND petData IS NULL AND amount > 0 ORDER BY id LIMIT 1`,
+                [character, selfId, enchant]) : null;
+                const inventoryAmount = Number(target?.amount || 0) + requested;
+                if (!Number.isSafeInteger(inventoryAmount) || inventoryAmount > WithdrawLimits.MAX_AMOUNT) {
+                    throw new Error(WithdrawLimits.ERRORS.overflow);
+                }
+                const inventoryId = target ? Number(target.id) : Number(write(`INSERT INTO items
+                    (selfId, name, amount, enchant, equipped, slot, petData, characterId)
+                    VALUES (?, ?, ?, ?, 0, 0, ?, ?)`, [
+                    selfId, String(source.name || item.name || `Item ${selfId}`), requested, enchant, source.petData || null, character
+                ]).insertId);
+                if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [inventoryAmount, inventoryId, character]);
+                const warehouseAmount = Number(source.amount) - requested;
+                if (warehouseAmount <= 0 && Number(source.reservedAmount || 0) <= 0) {
+                    write('DELETE FROM clan_warehouse_items WHERE id = ? AND clanId = ?', [warehouseItemId, clan]);
+                } else {
+                    write('UPDATE clan_warehouse_items SET amount = ?, updatedAt = ? WHERE id = ? AND clanId = ?', [warehouseAmount, timestamp, warehouseItemId, clan]);
+                }
+                warehouseRevision += 1;
+                const ledger = write(`INSERT INTO clan_warehouse_ledger
+                    (clanId, characterId, selfId, amount, operation, resolveKey, warehouseRevision, createdAt)
+                    VALUES (?, ?, ?, ?, 'withdraw', ?, ?, ?)`, [clan, character, selfId, requested, key, warehouseRevision, timestamp]);
+                return {
+                    sourceItemId: warehouseItemId, selfId, inventoryId, inventoryAmount, warehouseAmount,
+                    enchant, petData: source.petData, warehouseRevision, ledgerId: Number(ledger.insertId)
+                };
+            });
             if (simulation) {
                 const state = simulationState(previousState, clan, clanRow.leaderId, previousState.memberIds || [], timestamp);
-                state.warehouseRevision = nextRevision;
+                state.warehouseRevision = warehouseRevision;
                 write('UPDATE clan_simulation_clans SET updatedAt = ?, stateJson = ? WHERE clanId = ?', [timestamp, JSON.stringify(state), clan]);
             }
-            const ledger = write(`INSERT INTO clan_warehouse_ledger
-                (clanId, characterId, selfId, amount, operation, resolveKey, warehouseRevision, createdAt)
-                VALUES (?, ?, ?, ?, 'withdraw', ?, ?, ?)`, [clan, character, selfId, requested, key, nextRevision, timestamp]);
-            return {
-                inventoryId, inventoryAmount, warehouseAmount, enchant: sourceEnchant,
-                petData: source.petData, warehouseRevision: nextRevision, ledgerId: Number(ledger.insertId)
-            };
-        }, 'clan-warehouse:player-withdraw')).then(result => {
-            if (selfId === 57) require('./GameServer/Clan/ClanReviewEvents').changed(clan, 'warehouse');
-            return result;
+            return results;
+        }, 'clan-warehouse:player-withdraw')).then(results => {
+            if (normalized.some(transfer => transfer.selfId === 57)) require('./GameServer/Clan/ClanReviewEvents').changed(clan, 'warehouse');
+            return results;
         });
+    },
+
+    transferClanWarehouseToPlayerInventory({ clanId, characterId, item = {}, amount, resolveKey, maxLoad, validate } = {}) {
+        return Database.transferClanWarehouseBatchToPlayerInventory({
+            clanId,
+            characterId,
+            transfers: [{ item, amount, resolveKey }],
+            maxLoad,
+            validate
+        }).then((results) => results[0]);
     },
 
     fetchPartyPreset(characterId) {
@@ -12493,6 +13178,8 @@ const Database = {
     }
 };
 
+Object.assign(Database, require('./GameServer/Events/SevenSigns/Repository')({ one, all, write, enqueue, performTransaction,
+    withCharacterFlush, withCharacterFlushes, bagRevisionSet, syncInventorySummaryUnsafe }));
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
 Object.assign(Database, require('./GameServer/Siege/Repository').create({
@@ -12878,6 +13565,10 @@ Object.assign(Database, {
         }, 'board:meeting-markers');
     },
     recoverTradeMeetings(afterId = 0) { return inTransaction(() => all('SELECT id,actorA,actorB,state FROM board_trade_meetings WHERE id>? ORDER BY id LIMIT 32', [afterId]), 'board:meeting-recover'); }
+});
+
+Object.defineProperty(Database, 'nativeTransferWarehouseToInventory', {
+    value: Database.transferWarehouseToInventory
 });
 
 module.exports = Database;

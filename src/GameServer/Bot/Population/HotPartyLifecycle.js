@@ -344,11 +344,41 @@ function discard(sessions) {
     const Manager = invoke('GameServer/Bot/BotManager');
     const AI = invoke('GameServer/Bot/BotAI');
     for (const session of sessions) {
-        AI.stop(session);
-        if (!session.populationStaging) invoke('GameServer/Bot/Population/Cooldown').removeFromClientWorld(session);
+        if (!session) continue;
+        let memberId = session.coldLifeState?.characterId ?? null;
+        if (memberId == null) {
+            try { memberId = id(session); } catch { memberId = null; }
+        }
+        try {
+            AI.stop(session);
+        } catch (error) {
+            utils.infoWarn('BotPopulation', 'party discard AI.stop failed member=%s: %s',
+                memberId, error?.message || String(error));
+        }
+        if (!session.populationStaging) {
+            try {
+                invoke('GameServer/Bot/Population/Cooldown').removeFromClientWorld(session);
+            } catch (error) {
+                utils.infoWarn('BotPopulation', 'party discard removeFromClientWorld failed member=%s: %s',
+                    memberId, error?.message || String(error));
+            }
+        }
         session.populationStaging = true;
-        session.actor?.destructor();
-        World.removeUser(session);
+        try {
+            session.actor?.destructor();
+        } catch (error) {
+            utils.infoWarn('BotPopulation', 'party discard destructor failed member=%s: %s',
+                memberId, error?.message || String(error));
+        }
+        try {
+            World.removeUser(session);
+        } catch (error) {
+            utils.infoWarn('BotPopulation', 'party discard World.removeUser failed member=%s: %s',
+                memberId, error?.message || String(error));
+            if (Array.isArray(World.user?.sessions)) {
+                World.user.sessions = World.user.sessions.filter(s => s !== session);
+            }
+        }
         Manager.sessions = Manager.sessions.filter(s => s !== session);
         session.actor = null;
     }
@@ -459,9 +489,13 @@ async function activate(partyId, reason = 'near_player', options = {}) {
         if (!ready(party, states)) {
             return { ok: false, reason: 'party_not_ready', detail: readinessReason(party, states) };
         }
-        fenced.push(...states.map(s => s.characterId));
-        const fences = await Promise.all(fenced.map(memberId => Coordinator.fenceBot(memberId)));
-        if (fences.some(f => !f.ok)) throw Error('party_fence_failed');
+        const memberIds = states.map(s => s.characterId);
+        const fences = await Promise.all(memberIds.map(async memberId => {
+            const fence = await Coordinator.fenceBot(memberId);
+            if (fence?.ok) fenced.push([memberId, fence]);
+            return fence;
+        }));
+        if (fences.some(f => !f?.ok)) throw Error('party_fence_failed');
         await Life.settleWrites(party.memberIds);
         party = Parties.find(partyId);
         states = members(party);
@@ -540,8 +574,18 @@ async function activate(partyId, reason = 'near_player', options = {}) {
         // left fenced is out of the worker (commands refused, the safety sweep
         // skips it). A failed rollback's hot rows need no fence: cold writers
         // check the phase.
-        if (!activated) for (const memberId of fenced) Coordinator.releaseFence(memberId);
+        for (const [memberId, fence] of fenced) {
+            Coordinator.releaseFence(memberId, activated ? null : undefined, fence);
+        }
     }
+}
+
+function fresherState(candidate, baseline) {
+    if (!candidate) return baseline;
+    const candidateRev = Number(candidate.simulation?.revision || 0);
+    const baselineRev = Number(baseline.simulation?.revision || 0);
+    if (candidateRev !== baselineRev) return candidateRev > baselineRev ? candidate : baseline;
+    return Number(candidate.updatedAt || 0) >= Number(baseline.updatedAt || 0) ? candidate : baseline;
 }
 
 async function cooldown(partyId, reason = 'policy', options = {}) {
@@ -550,7 +594,21 @@ async function cooldown(partyId, reason = 'policy', options = {}) {
     if (encounter) return invoke('GameServer/Bot/Population/PvpEncounterLifecycle').cooldown(encounter, reason, options);
     if (pending.has(partyId)) return { ok: false, reason: 'party_transition_pending' };
     pending.add(partyId);
-    let sessions = [], stopped = false, committed = false;
+    let sessions = [], stopped = false, committed = false, committedStates = null, notified = false;
+    const notifyCommittedStates = () => {
+        if (notified || !committedStates?.length) return;
+        notified = true;
+        for (const state of committedStates) {
+            try {
+                const target = fresherState(Life.cachedState(state.characterId), state);
+                if (target?.phase !== 'cold') continue;
+                Coordinator.notifyState(target, { releaseFence: false });
+            } catch (notifyError) {
+                utils.infoWarn('BotPopulation', 'party cooldown notify failed %s member=%s: %s',
+                    partyId, state?.characterId, notifyError?.message || String(notifyError));
+            }
+        }
+    };
     try {
         let party = Parties.find(partyId);
         const states = members(party);
@@ -585,6 +643,7 @@ async function cooldown(partyId, reason = 'policy', options = {}) {
         const next = sessions.map(s => Life.partySessionSnapshot(s, current.find(c => c.characterId === id(s)), 'cold', reason));
         const result = await transition(party, current, next, 'cold', reason);
         committed = true;
+        committedStates = result.states;
         discard(sessions);
         if (result.party?.stats?.raidEncounter?.status === 'failed') {
             const dissolved = await Parties.createOrUpdate({
@@ -594,19 +653,23 @@ async function cooldown(partyId, reason = 'policy', options = {}) {
                 stats: { ...(result.party.stats || {}), partyBreakReason: 'raid_failed' }
             });
             if (dissolved) {
-                await invoke('GameServer/Clan/ClanEquipmentService').recordRaidFailure(dissolved);
-                await Life.clearParty(dissolved.partyId, 'raid_failed');
-                result.party = dissolved;
-                result.states = result.states.map((state) => Life.cachedState(state.characterId) || state);
+                try {
+                    await invoke('GameServer/Clan/ClanEquipmentService').recordRaidFailure(dissolved);
+                } finally {
+                    await Life.clearParty(dissolved.partyId, 'raid_failed');
+                    result.party = dissolved;
+                    result.states = result.states.map((state) => Life.cachedState(state.characterId) || state);
+                    committedStates = result.states;
+                }
             }
         }
+        notifyCommittedStates();
         if (raidObjective(party) && options.raidFanout !== false) {
             const competitors = Parties.raidCompetitors(Parties.raidBossKey(party), 'hot', party.partyId, 'raid_fanout_cooldown');
             for (const competitor of competitors) {
                 await cooldown(competitor.partyId, reason, { ...options, raidFanout: false });
             }
         }
-        result.states.forEach(state => Coordinator.notifyState(state));
         for (const state of result.states) invoke('GameServer/Bot/Population/PopulationMetrics').recordCooldown(Date.now() - transitionStartedAt);
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BotPopulation :: cooled party %s members=%d reason=%s', partyId, next.length, reason);
         return { ok: true, ...result, count: next.length };
@@ -615,8 +678,14 @@ async function cooldown(partyId, reason = 'policy', options = {}) {
             s.actor.automation.replenishVitals(s.actor);
             invoke('GameServer/Bot/BotAI').init(s);
         });
-        return { ok: false, reason: error.message };
-    } finally { pending.delete(partyId); }
+        return { ok: false, reason: error?.message || String(error) };
+    } finally {
+        try {
+            if (committed) notifyCommittedStates();
+        } finally {
+            pending.delete(partyId);
+        }
+    }
 }
 
 function markedHotStates(party, sessions) {

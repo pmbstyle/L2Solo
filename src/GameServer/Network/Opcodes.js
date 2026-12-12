@@ -98,6 +98,7 @@ const Opcodes = {
         table[0xc0] = ClientRequest.requestPledgePower;
         table[0xc1] = ClientRequest.macro;
         table[0xc2] = ClientRequest.macro;
+        table[0xc7] = ClientRequest.requestSSQStatus;
         table[0xcd] = ClientRequest.showMap;
 
         table[0x57] = session => invoke('GameServer/AfkTrade/PlayerBoardWindow').open(session); // Board

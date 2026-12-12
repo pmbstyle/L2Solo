@@ -3,6 +3,7 @@ const SendPacket = invoke('Packet/Send');
 const DataCache = invoke('GameServer/DataCache');
 const WireD = invoke('Packet/WireD');
 const WireH = invoke('Packet/WireH');
+const ItemSlot = invoke('GameServer/Item/ItemSlot');
 
 function referencePrice(item) {
     const template = ItemTemplateIndex.findRequired(DataCache.items || [], item.fetchSelfId());
@@ -14,7 +15,7 @@ function referencePrice(item) {
 }
 
 function bodyPart(item) {
-    return item.isWearable() ? 2 ** item.fetchSlot() : 0;
+    return WireD.bounded(ItemSlot.bodyPart(item));
 }
 
 // C4 PrivateStoreListBuy (0xb8). Unlike the generic NPC SellList, this

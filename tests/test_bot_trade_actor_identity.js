@@ -128,6 +128,18 @@ function fixture(tag) {
         await handled;
         assert.strictEqual(d.packets.length, 0, 'no packets to a session whose character changed');
         assert.deepStrictEqual(followUps, [], 'no social or upgrade follow-ups for the replaced character');
+
+        // Failed commit after actor switch must also send zero packets/tells to the new character
+        const e = fixture('E');
+        Database.transferInventoryBetweenCharacters = () => new Promise((_, reject) => held.push(() => reject(new Error('inventory item changed'))));
+        const failedHandled = tradeDone(e.player, Buffer.from([0x17, 1, 0, 0, 0]));
+        e.player.actor = actor(101, 'OtherCharacter');
+        held.shift()();
+        await failedHandled;
+        assert.strictEqual(e.packets.length, 0, 'failed commit after actor switch must send zero packets to the new character');
+        assert.strictEqual(e.trade.state, 'cancelled', 'failed commit after actor switch must detach old trade');
+        assert.strictEqual(e.player.activeTrade, null);
+
         console.log('Bot trade actor identity checks passed');
     } finally {
         Database.transferInventoryBetweenCharacters = original.transfer;

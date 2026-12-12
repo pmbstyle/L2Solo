@@ -1,5 +1,6 @@
 const ServerResponse = invoke('GameServer/Network/Response');
 const ConsoleText    = invoke('GameServer/ConsoleText');
+const EnchantLimits  = invoke('GameServer/EnchantLimits');
 const PartyCompanionService = invoke('GameServer/Bot/AI/PartyCompanionService');
 const PickupCapacity = require('../../Inventory/PickupCapacity');
 const GroundItemVisibility = require('../GroundItemVisibility');
@@ -76,7 +77,7 @@ function pickupItem(session, actor, item) {
         GroundItemVisibility.deleteKnownItem(this, id);
         allocations.forEach((entry, index) => {
             const award = this.purchaseItem(entry.session, selfId, entry.amount, selfId === 57 ? {} : {
-                enchant: claimedItem.fetchEnchantLevel?.() ?? 0,
+                enchant: claimedItem.fetchStackable?.() ? 0 : EnchantLimits.levelOf(claimedItem),
                 ...(claimedItem.fetchPetData?.() ? { petData: claimedItem.fetchPetData() } : {})
             }, entry.session.onFarmLoot);
             scheduled++;

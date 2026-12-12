@@ -15,6 +15,7 @@ Enter dot commands in **local chat**. Type `.menu` for shortcuts to party contro
 
 | I want to… | Read |
 | --- | --- |
+| Join Dawn or Dusk, earn Ancient Adena and compete at the Oracle | [Seven Signs](seven-signs.md) |
 | Understand what bots do, talk to one, or build a regular group | [The world, chat, and friendship](friends.md) |
 | Invite companions, lead an existing group, or change how my party fights | [Parties and hunting](parties.md) |
 | Buy or sell gear, arrange a meeting, hire a crafter, or get buffs | [Trading, crafting, and buffs](market.md) |

@@ -7,17 +7,30 @@ const BotManager     = invoke('GameServer/Bot/BotManager');
 const MarketTelemetry = invoke('GameServer/Bot/Economy/MarketTelemetry');
 const WireD = invoke('Packet/WireD');
 const merchantPurchaseItems = invoke('GameServer/Network/MerchantPurchaseItems');
+const InventoryLimits = require('../../Inventory/InventoryLimits');
+
+const MAX_INT32 = 0x7fffffff;
 
 function purchase(session, buffer) {
+    if (!Buffer.isBuffer(buffer) || buffer.length < 9) {
+        session.dataSendToMe(ServerResponse.actionFailed());
+        return Promise.resolve();
+    }
     const packet = new ReceivePacket(buffer);
 
     packet
         .readD()  // List Id
         .readD(); // Count
 
+    const count = packet.data[1];
+    if (!Number.isSafeInteger(count) || count < 1 || count > InventoryLimits.MAX_CAPACITY || buffer.length !== 9 + count * 8) {
+        session.dataSendToMe(ServerResponse.actionFailed());
+        return Promise.resolve();
+    }
+
     let list = [];
 
-    for (let i = 0; i < packet.data[1]; i++) {
+    for (let i = 0; i < count; i++) {
         packet
             .readD()
             .readD();
@@ -34,17 +47,32 @@ function purchase(session, buffer) {
 }
 
 async function consume(session, data) {
+    if (!session?.actor) {
+        throw new Error('Purchase requires an active character.');
+    }
     const trade = session.activeMerchantTrade;
     const store = trade && trade.store;
     const adminShop = session.activeAdminShop;
 
-    // A shop on the board trades only through the board (PrivateStoreBuy):
-    // its window's store is a projection of the record.
-    if (store?.afkTrade === true) {
+    // A board shop or native player sell store trades only through
+    // PrivateStoreBuy (0x79), never through the NPC Purchase (0x1f) packet.
+    if (store?.afkTrade === true || store?.nativePlayerStore === true || store?.kind === 'player') {
         session.dataSendToMe(ServerResponse.actionFailed());
         return;
     }
+
+    // Every purchase line must ask for a whole number of items in 1..MAX_INT32.
+    if (!Array.isArray(data.list) || data.list.length === 0
+        || !data.list.every((item) => Number.isSafeInteger(item.amount) && item.amount >= 1 && item.amount <= MAX_INT32)) {
+        session.dataSendToMe(ServerResponse.actionFailed());
+        return;
+    }
+
     if (store && store.storeType === 1) {
+        if (data.listId !== (trade.listId ?? 0)) {
+            session.dataSendToMe(ServerResponse.actionFailed());
+            return;
+        }
         const bought = [];
         let socialRecorded = false;
         // One social event for the lines that completed, whether the list ended
@@ -110,25 +138,28 @@ async function consume(session, data) {
         return;
     }
 
-    // An NPC list line must ask for a whole number of items, at least one.
-    if (!data.list.every((item) => Number.isSafeInteger(item.amount) && item.amount >= 1)) {
-        session.dataSendToMe(ServerResponse.actionFailed());
-        return;
-    }
-
     if (adminShop) {
-        const allowed = data.list.every((item) => adminShop.itemIds.has(item.selfId));
+        if (data.listId !== (adminShop.listId ?? 0)) {
+            session.dataSendToMe(ServerResponse.actionFailed());
+            return;
+        }
+        const allowed = adminShop.itemIds instanceof Set
+            && data.list.every((item) => adminShop.itemIds.has(item.selfId));
         if (!allowed) {
             session.activeAdminShop = null;
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
 
-        World.purchaseItems(session, data.list, { free: true });
+        await World.purchaseItems(session, data.list, { free: true });
         return;
     }
 
     if (session.activeNpcShop) {
+        if (data.listId !== (session.activeNpcShop.listId ?? 0)) {
+            session.dataSendToMe(ServerResponse.actionFailed());
+            return;
+        }
         if (session.activeNpcShop.castleTax) {
             try {
                 await require('../../Siege/CastleServices').purchaseTaxedShop(session, session.activeNpcShop, data.list);
@@ -143,22 +174,20 @@ async function consume(session, data) {
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
-        const allowed = data.list.every((item) => session.activeNpcShop.itemIds.has(item.selfId));
+        const allowed = session.activeNpcShop.itemIds instanceof Set
+            && session.activeNpcShop.prices instanceof Map
+            && data.list.every((item) => session.activeNpcShop.itemIds.has(item.selfId) && session.activeNpcShop.prices.has(item.selfId));
         if (!allowed) {
             session.activeNpcShop = null;
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
 
-        World.purchaseItems(session, data.list, { prices: session.activeNpcShop.prices });
+        await World.purchaseItems(session, data.list, { prices: session.activeNpcShop.prices });
         return;
     }
 
-    if (require('../../Siege/CastleServices').shopTaxes(session, [])) {
-        session.dataSendToMe(ServerResponse.actionFailed());
-        return;
-    }
-    World.purchaseItems(session, data.list);
+    session.dataSendToMe(ServerResponse.actionFailed());
 }
 
 module.exports = purchase;

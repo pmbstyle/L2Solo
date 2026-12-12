@@ -7,12 +7,14 @@ const Item = invoke('GameServer/Item/Item');
 function item(id, selfId = id, amount = 1, stackable = true) {
     return new Item(id, { selfId, name: `Item ${selfId}`, kind: 'Other.Material', amount, stackable, equipped: false, slot: 0 });
 }
-function session(id, items, bot = false) {
+function session(id, items, bot = false, { race = 0, expandLevel = 0 } = {}) {
     return {
         accountId: `${bot ? 'bot' : 'player'}_capacity_${id}`, dataSendToMe() {},
         actor: {
             fetchId: () => id, fetchName: () => `Trader ${id}`, fetchIsOnline: () => true,
             fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0, isDead: () => false,
+            fetchRace: () => race,
+            skillset: { fetchSkill: (skillId) => (skillId === 1372 && expandLevel > 0 ? { fetchLevel: () => expandLevel } : null) },
             backpack: { fetchItems: () => items, fetchItemRaw: (key) => items.find((entry) => entry.fetchId() === Number(key)) }
         }
     };
@@ -71,6 +73,83 @@ async function weightCheck(label, playerLoad, botLoad, outgoing, incoming, expec
         await weightCheck('already overloaded sender can unload', 200, 80, 20, 0);
         await weightCheck('already overloaded receiver cannot get heavier', 80, 200, 20, 0, { player: false, bot: true });
         await weightCheck('already overloaded parties can swap equal weight', 200, 200, 20, 20);
+
+        // Dwarf base capacity (100 slots) and Expand Inventory (1372) must not be capped at 80
+        {
+            const dwarf = session(910, slots(85, 3000), false, { race: 4 });
+            const bot = session(911, [item(4000, 4000, 1, false)], true);
+            bot.partyCompanion = true; bot.followPlayerSession = dwarf;
+            assert(Trade.startBotTrade(bot, dwarf).ok);
+            assert(Trade.offerBotItem(bot, 4000, 1).ok);
+            const before = databaseCalls;
+            const res = await Trade.commit(dwarf);
+            assert.strictEqual(res.reason, 'database_failed', 'Dwarf with 85/100 slots must be allowed to receive 1 item');
+            assert.strictEqual(databaseCalls - before, 1);
+            Trade.cancel(dwarf);
+        }
+        {
+            const expanded = session(912, slots(85, 3100), false, { race: 0, expandLevel: 2 });
+            const bot = session(913, [item(4001, 4001, 1, false)], true);
+            bot.partyCompanion = true; bot.followPlayerSession = expanded;
+            assert(Trade.startBotTrade(bot, expanded).ok);
+            assert(Trade.offerBotItem(bot, 4001, 1).ok);
+            const before = databaseCalls;
+            const res = await Trade.commit(expanded);
+            assert.strictEqual(res.reason, 'database_failed', 'Expand Inventory Lv2 (92 slots) with 85 items must be allowed to receive 1 item');
+            assert.strictEqual(databaseCalls - before, 1);
+            Trade.cancel(expanded);
+        }
+
+        // MAX_INT32 stack overflow must be rejected at commit before hitting SQLite,
+        // while matching SQLite's ORDER BY id LIMIT 1 stack selection on out-of-order rows.
+        {
+            const richPlayer = session(914, [item(5700, 57, 2000000000, true)]);
+            const richBot = session(915, [item(5701, 57, 500000000, true)], true);
+            richBot.partyCompanion = true; richBot.followPlayerSession = richPlayer;
+            assert(Trade.startBotTrade(richBot, richPlayer).ok);
+            assert(Trade.addItem(richPlayer, 5700, 1500000000).ok);
+            // Giving 1.5B onto 500M = 2.0B <= MAX_INT32 must pass capacity/stack checks and reach DB probe
+            const beforeFit = databaseCalls;
+            const fitRes = await Trade.commit(richPlayer);
+            assert.strictEqual(fitRes.reason, 'database_failed');
+            assert.strictEqual(databaseCalls - beforeFit, 1);
+            Trade.cancel(richPlayer);
+
+            // Out-of-order duplicate stack rows: lower id (id=20) holds 2B, higher id (id=50) holds 100
+            const richPlayer2 = session(916, [item(5702, 57, 600000000, true)]);
+            const richBot2 = session(917, [item(50, 57, 100, true), item(20, 57, 2000000000, true)], true);
+            richBot2.partyCompanion = true; richBot2.followPlayerSession = richPlayer2;
+            assert(Trade.startBotTrade(richBot2, richPlayer2).ok);
+            assert(Trade.addItem(richPlayer2, 5702, 500000000).ok);
+            const before = databaseCalls;
+            const res = await Trade.commit(richPlayer2);
+            assert.strictEqual(res.reason, 'inventory_stack_overflow');
+            assert.deepStrictEqual(res.stackBlocked, { player: false, bot: true });
+            assert.strictEqual(databaseCalls - before, 0);
+            Trade.cancel(richPlayer2);
+        }
+
+        // In-transaction validate() must re-check slot capacity if bag fills before DB commit
+        {
+            const playerBag = slots(79, 6000);
+            const player = session(918, playerBag);
+            const bot = session(919, [item(6900, 6900, 1, false), item(6901, 6901, 1, false)], true);
+            bot.partyCompanion = true; bot.followPlayerSession = player;
+            assert(Trade.startBotTrade(bot, player).ok);
+            assert(Trade.offerBotItem(bot, 6900, 1).ok);
+            Database.transferInventoryBetweenCharacters = async (transfers, opts) => {
+                assert(Array.isArray(transfers) && transfers.length === 1);
+                // Simulate bag filling up before SQLite transaction runs validate()
+                playerBag.push(item(6800, 6800, 1, false));
+                opts.validate();
+                throw new Error('should not reach commit');
+            };
+            const res = await Trade.commit(player);
+            assert.strictEqual(res.reason, 'inventory_capacity', 'in-transaction validate() must reject slot overflow');
+            assert.deepStrictEqual(res.capacityBlocked, { player: true, bot: false });
+            Trade.cancel(player);
+        }
+
         console.log('Bot trade capacity checks passed');
     } finally { Database.transferInventoryBetweenCharacters = original; }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

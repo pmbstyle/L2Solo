@@ -8,6 +8,7 @@ const PersonalWarehouse = invoke('GameServer/Warehouse/PersonalWarehouse');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ClanRules = invoke('GameServer/Clan/ClanRules');
 const CharacterWriteQueue = invoke('GameServer/Persistence/CharacterWriteQueue');
+const WithdrawLimits = require('./WarehouseWithdrawLimits');
 
 const MAX_LINES = 100;
 let transferSequence = 0;
@@ -64,14 +65,21 @@ function list(clanId) {
     })).filter((item) => item && item.fetchAmount() > 0));
 }
 
-function validateLines(lines, items) {
+function validateLines(lines, items, { withdraw = false } = {}) {
     const seen = new Set();
-    return lines.length <= MAX_LINES && lines.every((line) => {
-        const id = Number(line.objectId);
-        const amount = Number(line.amount);
-        return Number.isSafeInteger(id) && Number.isSafeInteger(amount) && amount > 0
-            && !seen.has(id) && (seen.add(id) || true)
-            && items.some((item) => !item.fetchPetLocked?.() && Number(item.fetchId()) === id && amount <= Number(item.fetchAmount()));
+    return Array.isArray(lines) && lines.length <= MAX_LINES && lines.every((line) => {
+        const id = Number(line?.objectId);
+        const amount = Number(line?.amount);
+        if (!Number.isSafeInteger(id) || id <= 0
+            || !Number.isSafeInteger(amount) || amount <= 0 || amount > WithdrawLimits.MAX_AMOUNT
+            || seen.has(id)) {
+            return false;
+        }
+        seen.add(id);
+        const item = items.find((candidate) => !candidate.fetchPetLocked?.() && Number(candidate.fetchId()) === id);
+        if (!item || amount > Number(item.fetchAmount())) return false;
+        if (withdraw && !(item.fetchStackable?.() === true && !item.fetchPetData?.()) && amount !== 1) return false;
+        return true;
     });
 }
 
@@ -134,41 +142,56 @@ async function withdraw(session, lines) {
     const actor = session.actor;
     const talk = session.activeNpcTalk;
     const backpack = actor.backpack;
+    const assertWithdrawContext = () => {
+        const activeClan = assertActive(session, 'withdraw');
+        if (session.actor !== actor || session.activeNpcTalk !== talk
+            || Number(activeClan.id) !== Number(clan.id)) {
+            throw Error('clan warehouse window is no longer active');
+        }
+        if (!canWithdraw(session, activeClan)) throw Error('only the clan leader may withdraw');
+    };
     await CharacterWriteQueue.flushCharacter(actor.fetchId());
     const stored = await list(clan.id);
-    if (!validateLines(lines, stored)) throw new Error('invalid clan warehouse withdrawal');
+    assertWithdrawContext();
+    if (!validateLines(lines, stored, { withdraw: true })) throw new Error('invalid clan warehouse withdrawal');
+    if (!lines.length) return stored;
 
-    for (const line of lines) {
+    const selected = lines.map((line) => {
         const source = stored.find((item) => Number(item.fetchId()) === Number(line.objectId));
-        const amount = Number(line.amount);
-        const target = source.fetchStackable?.() && backpack.fetchItems().find((item) => (
-            item.fetchStackable?.()
-            && Number(item.fetchSelfId()) === Number(source.fetchSelfId())
-            && Number(item.fetchEnchantLevel?.() || 0) === Number(source.fetchEnchantLevel?.() || 0)
-        ));
-        const transferred = await Database.transferClanWarehouseToPlayerInventory({
-            clanId: clan.id,
-            characterId: actor.fetchId(),
-            item: {
-                id: source.fetchId(),
-                selfId: source.fetchSelfId(),
-                name: source.fetchName?.(),
-                stackable: source.fetchStackable?.()
-            },
-            amount,
-            resolveKey: resolveKey(clan.id, actor.fetchId(), 'withdraw'),
-            validate: () => {
-                if (session.actor !== actor || session.activeNpcTalk !== talk || assertActive(session, 'withdraw').id !== clan.id)
-                    throw Error('clan warehouse window is no longer active');
-            }
-        });
+        return { item: source, amount: Number(line.amount) };
+    });
+    WithdrawLimits.assertActorCapacity(actor, selected);
+
+    const transfers = selected.map(({ item: source, amount }) => ({
+        item: {
+            id: source.fetchId(),
+            selfId: source.fetchSelfId(),
+            name: source.fetchName?.(),
+            stackable: source.fetchStackable?.() === true,
+            mass: source.fetchMass?.()
+        },
+        amount,
+        resolveKey: resolveKey(clan.id, actor.fetchId(), 'withdraw')
+    }));
+    const results = await Database.transferClanWarehouseBatchToPlayerInventory({
+        clanId: clan.id,
+        characterId: actor.fetchId(),
+        transfers,
+        maxLoad: () => actor.fetchMaxLoad?.(),
+        validate: () => {
+            assertWithdrawContext();
+            WithdrawLimits.assertActorCapacity(actor, selected);
+        }
+    });
+    for (const transferred of results) {
+        const target = backpack.fetchItems().find((item) => Number(item.fetchId()) === Number(transferred.inventoryId));
         if (target) {
             target.setAmount(transferred.inventoryAmount);
         } else {
             const added = warehouseItem({
                 id: transferred.inventoryId,
-                selfId: source.fetchSelfId(),
-                amount,
+                selfId: transferred.selfId,
+                amount: transferred.inventoryAmount,
                 petData: transferred.petData,
                 enchant: transferred.enchant
             });

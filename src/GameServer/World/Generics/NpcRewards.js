@@ -47,6 +47,7 @@ function spawnGroundDrop(world, session, npc, selfId, amount) {
 }
 
 function npcRewards(session, npc) {
+    if (npc.festivalRun) return require('../../Events/SevenSigns/Festival').kill(session, npc);
     if (session?.actor && session.persistenceMode !== 'ephemeral') {
         for (const selfId of Christmas.rollDrops(npc, session.actor.fetchLevel?.())) awardDrop(this, session, npc, selfId, 1);
     }

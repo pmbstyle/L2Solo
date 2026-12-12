@@ -149,14 +149,14 @@ const botTellCalls = [];
             return entries.map(entry => ({ ...entry, targetItemId: 9903,
                 remaining: playerAdena.fetchAmount() - entry.amount }));
         };
-        function offerAdena(amount) {
+        const offerAdena = (amount) => {
             const packet = Buffer.alloc(13);
             packet[0] = 0x16;
             packet.writeInt32LE(playerAdena.fetchId(), 5);
             packet.writeInt32LE(amount, 9);
             addTradeItem(player, packet);
             return playerPackets.at(-1);
-        }
+        };
         assert(BotTradeService.startPlayerTrade(player, bot).ok);
         const millionPacket = offerAdena(1000000);
         assert.strictEqual(millionPacket[0], 0x20);
@@ -192,7 +192,186 @@ const botTellCalls = [];
         assert(BotTradeService.startPlayerTrade(player, bot).ok);
         assert.strictEqual(BotTradeService.addItem(player, 9904, 20000).line.count, 10000,
             'the ordinary item cap must remain unchanged');
-        BotTradeService.cancel(player, 'test_cleanup', false);
+        // Reject <=0, NaN, and duplicate capped/non-stackable AddTradeItem requests
+        assert.deepStrictEqual(BotTradeService.addItem(player, 9904, 0), { ok: false, reason: 'invalid_amount' });
+        assert.deepStrictEqual(BotTradeService.addItem(player, 9904, -5), { ok: false, reason: 'invalid_amount' });
+        assert.deepStrictEqual(BotTradeService.addItem(player, 9904, Number.NaN), { ok: false, reason: 'invalid_amount' });
+        assert.deepStrictEqual(BotTradeService.addItem(player, 9904, 1), { ok: false, reason: 'insufficient_item' },
+            'adding past the per-item limit must not emit a duplicate TradeOwnAdd');
+        const sword = new Item(9905, { selfId: 1, name: 'Short Sword', kind: 'Weapon.Sword', amount: 1, stackable: false, equipped: false, slot: 7 });
+        player.actor.backpack.items = [material, sword];
+        assert.deepStrictEqual(BotTradeService.addItem(player, 9905, 2), { ok: false, reason: 'insufficient_item' });
+        assert(BotTradeService.addItem(player, 9905, 1).ok);
+        assert.deepStrictEqual(BotTradeService.addItem(player, 9905, 1), { ok: false, reason: 'insufficient_item' },
+            're-adding an already-offered non-stackable must fail instead of echoing duplicate TradeOwnAdd');
+
+        // Cross-player trade hijack must be rejected while bot has an open trade with player 1
+        const intruder = {
+            accountId: 'headless_intruder',
+            dataSendToMe() {},
+            actor: actor(102, 'HeadlessIntruder', backpack([]))
+        };
+        assert.deepStrictEqual(BotTradeService.startPlayerTrade(intruder, bot), { ok: false, reason: 'trade_active' });
+        assert.deepStrictEqual(BotTradeService.startBuffTrade(intruder, bot, { playerId: 102, providerId: 200, price: 1000 }),
+            { ok: false, reason: 'trade_active' });
+        assert.strictEqual(player.activeTrade.state, 'open', 'original player trade must stay open');
+
+        // PrivateStore.open must reject while an active trade is open, but succeed once expired
+        const PrivateStore = invoke('GameServer/PrivateStore');
+        assert.strictEqual(PrivateStore.open(player, 1), false);
+        player.activeTrade.expiresAt = Date.now() - 1000;
+        const origAfkFind = invoke('GameServer/AfkTrade/AfkTradeService').findOwnerProjection;
+        invoke('GameServer/AfkTrade/AfkTradeService').findOwnerProjection = () => null;
+        const origUserInfo = invoke('GameServer/Network/Response').userInfo;
+        const origCharInfo = invoke('GameServer/Network/Response').charInfo;
+        const origExMax = invoke('GameServer/Network/Response').exStorageMaxCount;
+        const origManageSell = invoke('GameServer/Network/Response').privateStoreManageListSell;
+        invoke('GameServer/Network/Response').userInfo = () => Buffer.alloc(0);
+        invoke('GameServer/Network/Response').charInfo = () => Buffer.alloc(0);
+        invoke('GameServer/Network/Response').exStorageMaxCount = () => Buffer.alloc(0);
+        invoke('GameServer/Network/Response').privateStoreManageListSell = () => Buffer.alloc(0);
+        let currentStore = null;
+        player.actor.setPrivateStoreType = () => {};
+        player.actor.fetchPrivateStore = () => currentStore;
+        player.actor.setPrivateStore = (v) => { currentStore = v; };
+        player.actor.state = { fetchSeated: () => false, setSeated: () => {}, fetchCasts: () => false, fetchHits: () => false };
+        try {
+            assert.strictEqual(PrivateStore.open(player, 1), true, 'expired trade must not block PrivateStore.open');
+            assert.strictEqual(player.activeTrade, null, 'expired trade must be detached when opening PrivateStore');
+        } finally {
+            invoke('GameServer/AfkTrade/AfkTradeService').findOwnerProjection = origAfkFind;
+            invoke('GameServer/Network/Response').userInfo = origUserInfo;
+            invoke('GameServer/Network/Response').charInfo = origCharInfo;
+            invoke('GameServer/Network/Response').exStorageMaxCount = origExMax;
+            invoke('GameServer/Network/Response').privateStoreManageListSell = origManageSell;
+        }
+
+        // Player death via Die.js must cancel an open trade cleanly without touching BotTradeService when idle
+        const fs = require('fs');
+        const vm = require('vm');
+        const { createRequire } = require('node:module');
+        const dieFilename = require.resolve('../src/GameServer/Actor/Generics/Die.js');
+        let botTradeLookups = 0;
+        const dieDeps = {
+            'GameServer/Network/Response': { die: () => Buffer.from([0x06]) },
+            'GameServer/Effects/EffectStore': { prune() {} },
+            'GameServer/Effects/EffectTicker': { clearAll() {}, refreshEffects() {} },
+            'GameServer/Actor/Generics/CalculateStats': () => {},
+            'GameServer/Skills/ChargeLifecycle': { clear() {} },
+            'GameServer/Bot/Economy/EconomyContext': { basics: () => ({ deathHours: 1 }) },
+            'GameServer/Bot/Economy/EconomicValuation': { progressStats: () => ({}), liveDeathHours: (hours) => hours },
+            'GameServer/Clan/ClanAllianceService': { onDeath() {} },
+            'GameServer/World/ArenaDuelService': { duelForActor: () => null, onPlayerDeath: () => false },
+            'GameServer/Bot/BotTradeService': BotTradeService
+        };
+        const dieBox = { exports: {} };
+        vm.runInNewContext(fs.readFileSync(dieFilename, 'utf8'), {
+            module: dieBox,
+            require: createRequire(dieFilename),
+            invoke: (name) => {
+                if (name === 'GameServer/Bot/BotTradeService') botTradeLookups += 1;
+                return dieDeps[name] || {};
+            },
+            Buffer
+        });
+        let deadFlag = false;
+        const deathPackets = [];
+        const dyingActor = {
+            ...actor(105, 'DyingTrader', backpack([item(1051, 1001, 1, 'Death Token', 0)])),
+            isDead: () => deadFlag,
+            destructor: () => {},
+            fetchMounted: () => false,
+            isFlying: () => false,
+            effects: {},
+            activeBuffs: {},
+            supportReservations: {},
+            state: { destructor: () => {}, setDead: (v) => { deadFlag = v; }, fetchDead: () => deadFlag }
+        };
+        const dyingSession = {
+            accountId: 'headless_dying',
+            actor: dyingActor,
+            dataSendToMe: (pkt) => deathPackets.push(pkt),
+            dataSendToMeAndOthers: () => {}
+        };
+        dyingActor.session = dyingSession;
+        // Idle death must not invoke BotTradeService at all
+        dieBox.exports(dyingSession, dyingActor);
+        assert.strictEqual(botTradeLookups, 0, 'Die.js must skip BotTradeService lookup when no trade/negotiation is active');
+        // Active trade death must cancel trade and notify player with TradeDone(false)
+        deadFlag = false;
+        assert(BotTradeService.startPlayerTrade(dyingSession, bot).ok);
+        dieBox.exports(dyingSession, dyingActor);
+        assert.strictEqual(botTradeLookups, 1, 'Die.js must invoke BotTradeService.cleanup when activeTrade is open');
+        assert.strictEqual(dyingSession.activeTrade, null, 'Die.js must cancel active trade on player death');
+        assert.strictEqual(bot.activeTrade, null, 'Die.js must detach partner bot trade on player death');
+        assert(deathPackets.some((p) => p[0] === 0x22 && p[1] === 0), 'Die.js must send TradeDone(false) to dying player');
+
+        // Mocked null/empty targetAmount and enchant in DB response must not coerce to 0
+        {
+            const pBag = backpack([item(9910, 1864, 5, 'Stem', 0), new Item(9911, { selfId: 1, name: 'Short Sword', kind: 'Weapon.Sword', amount: 1, stackable: false, equipped: false, slot: 7, enchant: 6 })]);
+            const bBag = backpack([item(9920, 1864, 10, 'Stem', 0)]);
+            player.actor.backpack = pBag;
+            bot.actor.backpack = bBag;
+            Database.transferInventoryBetweenCharacters = async (entries) => entries.map((entry, idx) => ({
+                ...entry,
+                targetItemId: 9950 + idx,
+                targetAmount: null,
+                enchant: null,
+                remaining: entry.sourceItemId === 9910 ? 3 : 0
+            }));
+            assert(BotTradeService.startPlayerTrade(player, bot).ok);
+            assert(BotTradeService.addItem(player, 9910, 2).ok);
+            assert(BotTradeService.addItem(player, 9911, 1).ok);
+            assert((await BotTradeService.commit(player)).ok);
+            assert.strictEqual(bBag.fetchItemFromSelfId(1864).fetchAmount(), 12, 'null targetAmount must fall back to existing + transferred');
+            assert.strictEqual(bBag.fetchItemFromSelfId(1).fetchEnchantLevel(), 6, 'null enchant must preserve line enchant');
+            player.actor.backpack = backpack([material]);
+            bot.actor.backpack = backpack([]);
+        }
+
+        // Dead player, dead bot, and PrivateStore active player must be blocked from starting trades
+        player.actor.isDead = () => true;
+        assert.deepStrictEqual(BotTradeService.startPlayerTrade(player, bot), { ok: false, reason: 'actor_dead' });
+        player.actor.isDead = () => false;
+        bot.actor.isDead = () => true;
+        assert.deepStrictEqual(BotTradeService.startPlayerTrade(player, bot), { ok: false, reason: 'actor_dead' });
+        bot.actor.isDead = () => false;
+        player.actor.fetchPrivateStoreType = () => 1;
+        assert.deepStrictEqual(BotTradeService.startPlayerTrade(player, bot), { ok: false, reason: 'private_store_active' });
+        player.actor.fetchPrivateStoreType = () => 0;
+
+        // Player death or bot opening a private store during an open trade must invalidate it via tradeIsOpen
+        assert(BotTradeService.startPlayerTrade(player, bot).ok);
+        player.actor.isDead = () => true;
+        assert.deepStrictEqual(BotTradeService.addItem(player, 9904, 1), { ok: false, reason: 'no_active_trade' });
+        assert.strictEqual(player.activeTrade, null);
+        player.actor.isDead = () => false;
+
+        assert(BotTradeService.startPlayerTrade(player, bot).ok);
+        bot.actor.fetchPrivateStoreType = () => 1;
+        assert.deepStrictEqual(BotTradeService.addItem(player, 9904, 1), { ok: false, reason: 'no_active_trade' });
+        assert.strictEqual(player.activeTrade, null);
+        bot.actor.fetchPrivateStoreType = () => 0;
+
+        // DB-level inventory_stack_overflow rejection must map to inventory_stack_overflow and inform the player via botTell
+        {
+            const stackItem = item(9960, 57, 5000, 'Adena', 0);
+            player.actor.backpack = backpack([stackItem]);
+            bot.actor.backpack = backpack([item(9961, 57, 5000, 'Adena', 0)]);
+            const tellsBefore = botTellCalls.length;
+            Database.transferInventoryBetweenCharacters = async () => {
+                throw new Error('inventory_stack_overflow');
+            };
+            assert(BotTradeService.startPlayerTrade(player, bot).ok);
+            assert(BotTradeService.addItem(player, 9960, 50).ok);
+            await tradeDone(player, Buffer.from([0x17, 1, 0, 0, 0]));
+            assert.strictEqual(player.activeTrade, null, 'stack overflow commit failure must cancel trade');
+            assert(botTellCalls.slice(tellsBefore).some((entry) => /maximum stack limit/i.test(entry.text)),
+                'TradeDone must notify player when DB reports inventory_stack_overflow');
+            player.actor.backpack = backpack([material]);
+            bot.actor.backpack = backpack([]);
+        }
+
         console.log('Bot player trade packet checks passed');
     } finally {
         Database.transferInventoryBetweenCharacters = original.transfer;

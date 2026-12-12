@@ -19,6 +19,7 @@ function nearby(session) {
         || session.persistenceMode === 'ephemeral'
         || !(Math.hypot(actor.fetchLocX() - npc.fetchLocX(), actor.fetchLocY() - npc.fetchLocY()) <= 200)
         || !(Math.abs(actor.fetchLocZ() - npc.fetchLocZ()) <= 200)) throw Error('luxury_shop_unavailable');
+    if (npc.sevenSigns && !require('../Events/SevenSigns').canUse(session, npc)) throw Error('Seal access denied.');
     return npc;
 }
 

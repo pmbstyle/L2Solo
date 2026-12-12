@@ -1167,6 +1167,7 @@ const PartyCompanionService = {
                 destination.locX, destination.locY, destination.locZ);
             destination = { ...destination, locX: floor.locX, locY: floor.locY, locZ: floor.locZ };
         }
+        if (require('../../Events/SevenSigns/World').blockedDungeon(companionSession.actor, destination)) return false;
         if (staysOutOfTown(companionSession.actor, destination)) return false;
 
         companionSession.lastFollowMoveTarget = null;

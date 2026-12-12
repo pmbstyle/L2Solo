@@ -37,13 +37,20 @@ function broadcast(session, actor, titlePacket) {
     if (titlePacket) session.dataSendToMeAndOthers?.(titlePacket, actor);
 }
 
-function canManage(actor) {
-    return actor && !actor.isDead?.() && !actor.fetchMounted?.() && !actor.state?.fetchCasts?.() && !actor.state?.fetchHits?.();
+function hasActiveTrade(session) {
+    const state = session?.activeTrade?.state;
+    if (state === 'committing') return true;
+    if (state !== 'open') return false;
+    return Boolean(invoke('GameServer/Bot/BotTradeService').activeTradeSummary(session));
+}
+
+function canManage(actor, session = actor?.session) {
+    return actor && !hasActiveTrade(session) && !actor.isDead?.() && !actor.fetchMounted?.() && !actor.state?.fetchCasts?.() && !actor.state?.fetchHits?.();
 }
 
 function openManageWindow(session, type) {
     const actor = session?.actor;
-    if (!canManage(actor)) return false;
+    if (!canManage(actor, session)) return false;
     const manageType = type === SELL ? SELL_MANAGE : BUY_MANAGE;
     actor.setPrivateStoreType(manageType);
     posture(session, actor, false);
@@ -58,7 +65,7 @@ function openManageWindow(session, type) {
 
 function open(session, type) {
     const actor = session?.actor;
-    if (!canManage(actor)) return false;
+    if (!canManage(actor, session)) return false;
     const AfkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
     if (!AfkTrade.findOwnerProjection(actor.fetchId())) return openManageWindow(session, type);
     return AfkTrade.stop(actor.fetchId()).then(() => openManageWindow(session, type));
@@ -86,7 +93,10 @@ function publishSell(session, packageSale, rows) {
             enchant: Number(item.fetchEnchantLevel?.() || 0) };
     });
     if (items.some((row) => !row)) return false;
-    const current = store(actor, SELL); current.items = items; current.packageSale = !!packageSale;
+    const current = store(actor, SELL);
+    current.items = items;
+    current.packageSale = !!packageSale;
+    current.revision = Math.max(1, Number(current.revision || 0) + 1);
     if (Number(session.afkTradeDraft) === SELL) {
         return invoke('GameServer/AfkTrade/AfkTradeService').activate(session, current);
     }

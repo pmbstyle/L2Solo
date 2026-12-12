@@ -88,11 +88,14 @@ function releaseBackgroundParty(state, reason) {
         });
 }
 
-function restoreColdAfterActivationFailure(state) {
+function restoreColdAfterActivationFailure(state, fence = null) {
     if (!state?.characterId) return Promise.resolve({ ok: false, reason: 'missing_state' });
     const current = LifeState.cachedState(state.characterId) || state;
-    if (current.phase !== 'cold') return Promise.resolve({ ok: false, reason: 'not_cold' });
-    return ColdSimulationCoordinator.acceptColdState(current).then((accepted) => {
+    if (current.phase !== 'cold') {
+        if (fence?.ok) ColdSimulationCoordinator.releaseFence?.(state.characterId, null, fence);
+        return Promise.resolve({ ok: false, reason: 'not_cold' });
+    }
+    return ColdSimulationCoordinator.acceptColdState(current, 500, fence).then((accepted) => {
         if (!accepted?.ok) {
             utils.infoWarn('BotPopulation', 'failed to return %s to cold worker after activation failure: %s', state.name, accepted?.reason || 'unknown');
         }
@@ -202,10 +205,12 @@ const HotActivation = {
             let craftActivation = false;
             let releasedForActivation = false;
             let fencedForActivation = false;
+            let activationFence = null;
             let economyDecision = null;
             // The rest of a walker's run: the hot walk to its spot (BotManager).
             let walkTo = null;
             return ColdSimulationCoordinator.fenceBot(state.characterId).then((fence) => {
+                activationFence = fence;
                 fencedForActivation = true;
                 if (!fence.ok && fence.reason !== 'worker_not_ready') {
                     utils.infoWarn('ColdWorker', 'activation fence fallback for %s: %s', state.name, fence.reason);
@@ -306,6 +311,9 @@ const HotActivation = {
                         manufactureShop: craftShop
                     })).then((session) => {
                     if (!session) throw new Error('bot_spawn_failed');
+                    if (activationFence?.ok) {
+                        ColdSimulationCoordinator.releaseFence?.(state.characterId, null, activationFence);
+                    }
                     const pendingTimer = setTimeout(() => {
                         pendingActivations.delete(state.characterId);
                     }, 10000);
@@ -329,7 +337,7 @@ const HotActivation = {
                 }));
             }).catch((error) => {
                 const restore = releasedForActivation || fencedForActivation
-                    ? restoreColdAfterActivationFailure(state)
+                    ? restoreColdAfterActivationFailure(state, activationFence)
                     : Promise.resolve(null);
                 return restore.then(() => {
                     pendingActivations.delete(state.characterId);

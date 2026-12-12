@@ -34,6 +34,7 @@ const Trace = require('../DecisionTrace');
 const PartyComposition = invoke('GameServer/Bot/Population/BackgroundPartyComposition');
 const ClanPartyDuty = invoke('GameServer/Bot/Population/ClanPartyDuty');
 const EquipmentIncomeRoute = invoke('GameServer/Bot/Economy/EquipmentIncomeRoute');
+const Signs = require('../../Events/SevenSigns/Ground');
 const BotHuntingGroundPolicy = invoke('GameServer/Bot/AI/BotHuntingGroundPolicy');
 const PartySpotRiskPolicy = require('./PartySpotRiskPolicy');
 const SpotRecords = require('./SpotRecords');
@@ -112,15 +113,15 @@ function unsafeSoloGround(state, currentSpot, frame) {
 // bot's side (BotTargetMatchup.soloVerdictKey: kit, shot kind, servitor) and
 // the matchup's safety target level (LevelingRoutes.safetyOptions: the
 // recovery penalty). It reads no crowd and no exclusion. Party-only ground
-// (BotHuntingGroundPolicy) also reads the worn gear: there a solo bot is
-// judged each time, a grouped one keeps it. No owner (the economy's read, a
+// (BotHuntingGroundPolicy) also reads worn gear and Seven Signs access.
+// Recheck it even for groups. No owner (the economy's read, a
 // party route, main) or no key: judged each time. Counted as
 // route:spot_fit:leaf_kept|leaf_judged.
 function heldVerdict(frame, spot, state, judge) {
     const owner = frame.owner;
     if (!owner || !spot) return judge();
     const grouped = BotHuntingGroundPolicy.isParty(state, { mode: 'solo' });
-    if (!grouped && BotHuntingGroundPolicy.isDangerousSoloGround(spot, { tags: LevelingRoutes.tagsForSpot(spot) })) return judge();
+    if (BotHuntingGroundPolicy.isDangerousSoloGround(spot, { tags: LevelingRoutes.tagsForSpot(spot) })) return judge();
     const side = BotTargetMatchup.soloVerdictKey(state, frame.options.timestamp, true);
     if (side === null) return judge();
     const key = `${side}|${LevelingRoutes.safetyOptions(state, { mode: 'solo' }).maxTargetLevel ?? ''}|${grouped ? 1 : 0}`;
@@ -171,7 +172,8 @@ function choose(state, currentSpot, party, partyMembers = [], { spots, timestamp
     const objective = party?.stats?.objective, sharedSpot = objective?.spotId;
     const meeting = partyRoute && !!sharedSpot && PartyRequestPlanner.meetsAtSpot(objective);
     const shared = partyRoute && sharedSpot && !excludedSpotIds.has(String(sharedSpot)) ? SpotIndex.spotById(spots, sharedSpot) : null;
-    const objectiveEnded = meeting && !partyGround(shared, state, frame);
+    const objectiveEnded = meeting && !partyGround(shared, state, frame)
+        || !!shared && Signs.verdict(Signs.sealFor(shared), state, partyMembers) === false;
     let selected = objectiveEnded ? null : shared || fallbackSpot;
     let materialRoute = null;
     if (!selected && partyRoute && CraftMaterialParty.isObjective(party.stats?.objective)) {
@@ -212,6 +214,7 @@ function choose(state, currentSpot, party, partyMembers = [], { spots, timestamp
 // outleveled it (the spot_outleveled fact: monsters past the deep-blue gap).
 function partyGround(spot, state, frame) {
     return !!spot && spot.raidBoss !== true && !frame.excludedSpotIds.has(String(spot.id))
+        && Signs.verdict(Signs.sealFor(spot), state, frame.options.capacityStates) !== false
         && SpotService.isSuitable(spot, LevelingRoutes.targetLevelForState(state, { mode: 'party' }), frame.options)
         && !Situations.outleveledSpot(spot.id, Number(state.level) || 1);
 }

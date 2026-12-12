@@ -173,7 +173,7 @@ function acceptRows(result) {
         // another reflection already adopted the same row in the main cache.
         // An older reply republishes only the monotonic accepted current state.
         if (state?.phase === 'cold') {
-            coordinator()?.notifyState?.(state, { reason: 'trade_meeting_native', critical: true });
+            coordinator()?.notifyState?.(state, { reason: 'trade_meeting_native', critical: true, releaseFence: false });
         }
     }
 }

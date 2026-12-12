@@ -44,10 +44,12 @@ async function enforceOne(coordinator) {
     disciplineRetryAt.set(id, Date.now() + 60000);
     while (disciplineRetryAt.size > 256) disciplineRetryAt.delete(disciplineRetryAt.keys().next().value);
     const Life = invoke('GameServer/Bot/Population/BotLifeState');
+    let fence = null;
+    let notified = false;
     try {
         if (!await invoke('Database').isAutonomousClan(s.clanId)) return;
-        const fenced = await coordinator.fenceBot(id);
-        if (!fenced.ok) return;
+        fence = await coordinator.fenceBot(id);
+        if (!fence?.ok) return;
         await Life.settleWrites([id]);
         const result = await invoke('Database').expelDisciplinedClanMember(s.clanId, id, s.revision);
         if (!result.ok) return;
@@ -55,11 +57,15 @@ async function enforceOne(coordinator) {
         const state = Life.acceptLifecycleRow(result.row);
         result.memorySnapshots.forEach(m => invoke('GameServer/Social/InteractionMemoryRuntime').accept(m));
         ClanService.applyDisciplineRemoval(result);
-        coordinator.notifyState(state);
+        coordinator.notifyState(state, Object.hasOwn(fence, 'fenceToken') ? { fenceToken: fence.fenceToken } : undefined);
+        notified = true;
         utils.infoWarn('ClanSocial', 'clan %d expelled member %d after warning and probation', s.clanId, id);
     } finally {
-        const state = Life.cachedState(id);
-        if (state) coordinator.notifyState(state);
+        if (fence?.ok && !notified) {
+            const state = Life.cachedState(id);
+            if (state) coordinator.notifyState(state, Object.hasOwn(fence, 'fenceToken') ? { fenceToken: fence.fenceToken } : undefined);
+            else coordinator.releaseFence?.(id, null, fence);
+        }
         expelling = false;
     }
 }

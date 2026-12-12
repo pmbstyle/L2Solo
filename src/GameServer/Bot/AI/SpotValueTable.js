@@ -25,11 +25,7 @@ const DEFAULT_FILE = path.resolve(__dirname, '../../../../data/Bots/spot-table.j
 const REWARD_FILE = path.resolve(__dirname, '../../../../data/Bots/spot-reward-npcs.json');
 let offlineSpots = null;
 
-function rewardSpot(spotId) {
-    // Main and worker prefer their actual, immutable period catalogs. A
-    // standalone lookup has a compact authored spawn catalog, never a World.
-    const actual = SpotIndex.spotById(rewardSpots, spotId);
-    if (actual) return actual;
+function offlineRewardSpot(spotId) {
     if (!offlineSpots) offlineSpots = new Map(JSON.parse(fs.readFileSync(REWARD_FILE, 'utf8')).rows.map(
         ([id, entries, adenaMin, adenaMax]) => [id, { id, npcEntries: entries.map(([selfId, count]) => ({ selfId, count })),
             rewards: { adenaMin, adenaMax } }]));
@@ -64,6 +60,7 @@ const EMPTY_SPOTS = [];
 let spotSource = () => EMPTY_SPOTS;
 let rewardSpots = EMPTY_SPOTS, rewardSpotCount = 0;
 let rewardRevision = 0;
+let catalogVersion = 0;
 // Moves whenever the table's rows are dropped (spot catalog, rewards, rates, table file): a reader keeping
 // values computed from the table keeps them while it holds (ShotStock.blessedPays, HuntCycle).
 let tableRevision = 0;
@@ -81,6 +78,7 @@ function refreshCatalog(rates) {
         if (catalogMoved(spots)) checkCatalog(spots);
         rewardSpots = spots; rewardSpotCount = spots.length;
         rewardRevision = revision;
+        catalogVersion++;
         dropRows();
         spoilLevels.clear();
     }
@@ -161,6 +159,11 @@ function dropRows() {
     countReset(cachedRows());
     clearValueMemo(); bestRows.clear(); incomeRows.clear();
     clearIncomeBases();
+    if (table) {
+        table.spotRewardEntries.fill(undefined);
+        table.spotLiveEntries.fill(undefined);
+        table.spotCatalogVersion = catalogVersion;
+    }
 }
 
 // The Spoil level of the class a table key measured at a level (0 without
@@ -300,8 +303,9 @@ function shotKey(shots) {
 // gate NaN; a null field 0, as it read in arithmetic, a null stacks NaN, read
 // as unknown); gates: its gate per gap; gateShares: its admitted share per
 // gap (null for a table before the column); mix: [selfId, share, ...] from
-// mixStart[index] to mixStart[index + 1]. A row is a view of its numbers
-// (tableRow): row[field] reads as before; rowMix and gateAt read its index.
+// mixStart[index] to mixStart[index + 1]. Hot paths index directly by row
+// index (tableRowIndex, gateGapIndex, killGapFactorAt, productionCapAt) with
+// zero subarray views.
 // All columns are views of one SharedArrayBuffer (~34 MB), written once here
 // before any worker sees it: the cold and clan workers attach it (attachShared)
 // instead of holding their own ~33 MB copy.
@@ -323,24 +327,38 @@ function packRows(raw) {
     cells.fill(-1);
     numbers.fill(NaN);
     let index = 0, at = 0;
-    raw.rows.forEach((spotCells, spot) => (spotCells || []).forEach((row, cell) => {
-        if (!row) return;
-        cells[spot * width + cell] = index;
-        for (let field = 0; field < fields; field++) {
-            if (field === mixField || field === gateField || field === gateShareField || row[field] === undefined) continue;
-            numbers[index * fields + field] = row[field] === null ? (field === stacksField ? NaN : 0) : row[field];
+    for (let spot = 0; spot < raw.rows.length; spot++) {
+        const spotCells = raw.rows[spot];
+        if (!spotCells) continue;
+        const cellBase = spot * width;
+        for (let cell = 0; cell < spotCells.length; cell++) {
+            const row = spotCells[cell];
+            if (!row) continue;
+            cells[cellBase + cell] = index;
+            const numBase = index * fields;
+            for (let field = 0; field < fields; field++) {
+                if (field === mixField || field === gateField || field === gateShareField) continue;
+                const val = row[field];
+                if (val === undefined) continue;
+                numbers[numBase + field] = val === null ? (field === stacksField ? NaN : 0) : val;
+            }
+            if (gates && Array.isArray(row[gateField])) {
+                hasGate[index] = 1;
+                const gateRow = row[gateField], gateBase = index * gaps;
+                for (let gap = 0; gap < gaps; gap++) gates[gateBase + gap] = Number(gateRow[gap]) || 0;
+            }
+            if (gateShares && Array.isArray(row[gateShareField])) {
+                const shareRow = row[gateShareField], gateBase = index * gaps;
+                for (let gap = 0; gap < gaps; gap++) gateShares[gateBase + gap] = Number(shareRow[gap]) || 0;
+            }
+            mixStart[index] = at;
+            if (mixField >= 0 && Array.isArray(row[mixField])) {
+                const mixRow = row[mixField];
+                for (let m = 0; m < mixRow.length; m++) mix[at++] = mixRow[m];
+            }
+            index += 1;
         }
-        if (gates && Array.isArray(row[gateField])) {
-            hasGate[index] = 1;
-            for (let gap = 0; gap < gaps; gap++) gates[index * gaps + gap] = Number(row[gateField][gap]) || 0;
-        }
-        if (gateShares && Array.isArray(row[gateShareField])) {
-            for (let gap = 0; gap < gaps; gap++) gateShares[index * gaps + gap] = Number(row[gateShareField][gap]) || 0;
-        }
-        mixStart[index] = at;
-        if (mixField >= 0 && Array.isArray(row[mixField])) for (const value of row[mixField]) mix[at++] = value;
-        index += 1;
-    }));
+    }
     mixStart[count] = at;
     return rows;
 }
@@ -373,13 +391,10 @@ function rowViews(buffer, layout) {
     return rows;
 }
 
-// The row of a spot's cell (spot index s, cell r * shots + shots slot), or null.
-function tableRow(t, s, cell) {
+// The row index of a spot's cell (spot index s, cell r * shots + shots slot), or -1.
+function tableRowIndex(t, s, cell) {
     const rows = t.rows, index = rows.cells[s * rows.width + cell];
-    return index >= 0 ? rows.numbers.subarray(index * rows.fields, (index + 1) * rows.fields) : null;
-}
-function rowIndex(t, row) {
-    return (row.byteOffset - t.rows.numbers.byteOffset) / Float64Array.BYTES_PER_ELEMENT / t.rows.fields;
+    return index >= 0 ? index : -1;
 }
 
 // The table as it crosses to a worker (workerData.spotTable): the packed rows'
@@ -419,6 +434,10 @@ function validDescriptor(d) {
         && Array.isArray(d.rowFields) && Array.isArray(d.gaps) && Array.isArray(d.curves) && d.header?.inputs;
 }
 
+const PROD_CACHE_BITS = 15;
+const PROD_CACHE_SIZE = 1 << PROD_CACHE_BITS;
+const PROD_CACHE_SHIFT = 32 - PROD_CACHE_BITS;
+
 function load() {
     if (table) return table;
     if (!shared) {
@@ -439,22 +458,68 @@ function load() {
     }
     const spotIndex = new Map(d.spots.map((spot, index) => [String(spot[0]), index]));
     const rowFields = d.rowFields;
+    const shotsIndex = new Map(d.shots.map((shots, index) => [shotKey(shots), index]));
+    const shotsSlots = new Int32Array([-1, -1, -1]);
+    for (const [k, index] of shotsIndex) shotsSlots[k] = index;
+    const rows = rowViews(d.rows.buffer, d.rows.layout);
+    const minGapField = field(rowFields, 'minGap');
+    const spotCount = d.spots.length;
+    const spotLevels = new Float64Array(spotCount);
+    const spotMinGaps = new Float64Array(spotCount);
+    const cells = rows.cells, numbers = rows.numbers, width = rows.width, fields = rows.fields;
+    for (let s = 0; s < spotCount; s++) {
+        spotLevels[s] = d.spots[s][1];
+        let minG = Infinity;
+        const base = s * width;
+        for (let c = 0; c < width; c++) {
+            const idx = cells[base + c];
+            if (idx >= 0) {
+                const mg = numbers[idx * fields + minGapField];
+                if (mg < minG) minG = mg;
+            }
+        }
+        spotMinGaps[s] = minG;
+    }
+    const gaps = d.gaps;
+    const gapLastIdx = gaps.length - 1;
+    const gapFirst = gapLastIdx >= 0 ? gaps[0] : 0;
+    const gapLast = gapLastIdx >= 0 ? gaps[gapLastIdx] : 0;
+    const gapStep = gapLastIdx >= 1 ? gaps[1] - gapFirst : 0;
+    let gapUniform = Number.isFinite(gapStep) && gapStep > 0 && Number.isFinite(gapLast - gapFirst);
+    for (let i = 2; gapUniform && i <= gapLastIdx; i++) {
+        if (gaps[i] - gaps[i - 1] !== gapStep) gapUniform = false;
+    }
     table = {
         header: d.header,
         roles: d.roles,
         roleIndex,
         spotIndex,
         spots: d.spots,
-        rows: rowViews(d.rows.buffer, d.rows.layout),
+        spotLevels,
+        spotMinGaps,
+        rows,
         curves: d.curves,
         kitSurface: d.kitSurface,
         maxBand: d.maxBand,
-        gaps: d.gaps,
-        shotsIndex: new Map(d.shots.map((shots, index) => [shotKey(shots), index])),
+        gaps,
+        gapFirst,
+        gapLastIdx,
+        gapLast,
+        gapStep,
+        gapUniform,
+        shotsIndex,
+        shotsCount: shotsIndex.size,
+        shotsSlots,
         bandLevels: d.header.inputs.bandLevels,
         maxLevel: d.header.inputs.maxLevel,
+        spotCatalogVersion: -1,
+        spotRewardEntries: Array.from({ length: spotCount }),
+        spotLiveEntries: Array.from({ length: spotCount }),
+        prodCacheKeys: new Int32Array(PROD_CACHE_SIZE).fill(-1),
+        prodCacheIds: new Int32Array(PROD_CACHE_SIZE),
+        prodCacheVals: new Float64Array(PROD_CACHE_SIZE),
         f: {
-            minGap: field(rowFields, 'minGap'), refGap: field(rowFields, 'refGap'), kph: field(rowFields, 'kph'),
+            minGap: minGapField, refGap: field(rowFields, 'refGap'), kph: field(rowFields, 'kph'),
             busy: field(rowFields, 'busy'), deaths: field(rowFields, 'deaths'), exp: field(rowFields, 'exp'),
             sp: field(rowFields, 'sp'), adena: field(rowFields, 'adena'), loot: field(rowFields, 'loot'),
             shots: field(rowFields, 'shots'), potions: field(rowFields, 'potions'),
@@ -488,15 +553,15 @@ function attachShared(descriptor) {
     dropRows();
 }
 
-// A curve's value at any gap: linear between the measured gaps, flat beyond.
-function at(values, gaps, gap) {
-    if (gap <= gaps[0]) return values[0];
-    const last = gaps.length - 1;
-    if (gap >= gaps[last]) return values[last];
-    const step = gaps[1] - gaps[0];
-    const index = Math.floor((gap - gaps[0]) / step);
-    const share = (gap - gaps[index]) / step;
-    return values[index] + (values[index + 1] - values[index]) * share;
+// A curve's value using precomputed interpolation (idx, frac): frac === -Infinity
+// selects the clamped endpoint values[idx] directly; otherwise linear between
+// values[idx] and values[idx + 1].
+function interp(values, idx, frac) {
+    return frac === -Infinity ? values[idx] : values[idx] + (values[idx + 1] - values[idx]) * frac;
+}
+function ratioInterp(values, rIdx, rFrac, gIdx, gFrac) {
+    const reference = interp(values, rIdx, rFrac);
+    return reference > 0 ? interp(values, gIdx, gFrac) / reference : 1;
 }
 
 // Loot does not grow in proportion to the drop rate (a group stops at 100%
@@ -543,9 +608,7 @@ function memoPart(value, limit) {
     const text = `${value}`, number = Number(text);
     return Number.isInteger(number) && number >= 0 && number < limit && `${number}` === text ? number : -1;
 }
-function memoKey(t, spotId, role, level, shots, skill) {
-    const s = spotSlot(t, spotId);
-    const r = roleSlot(t, role);
+function memoKeyResolved(t, s, r, spotId, role, level, shots, skill) {
     const l = memoPart(level, MEMO_LEVELS), k = memoPart(skill, MEMO_SKILLS);
     if (s !== undefined && r !== undefined && l >= 0 && k >= 0) {
         const key = (((s * t.roles.length + r) * 3 + shotKey(shots)) * MEMO_LEVELS + l) * MEMO_SKILLS + k;
@@ -554,13 +617,14 @@ function memoKey(t, spotId, role, level, shots, skill) {
     return `${spotId}\u0000${role}\u0000${level}\u0000${shotKey(shots)}\u0000${skill}`;
 }
 // The slot of the argument set's row; valid until the next memoValue call.
-// known: as computeValue's.
-function memoValue(t, rates, spotId, role, level, shots, skill, known = undefined) {
-    const key = memoKey(t, spotId, role, level, shots, skill);
+// known: as computeValueResolved's.
+function memoValueResolved(t, rates, s, r, spotId, role, level, shots, skill, known = undefined) {
+    const key = memoKeyResolved(t, s, r, spotId, role, level, shots, skill);
     let slot = valueMemo.get(key);
     if (slot === undefined) {
         DiagnosticConfig.developerDiagnostics && (stats.memoMisses += 1);
-        const row = computeValue(t, rates, spotId, role, level, shots, skill, known);
+        const row = s === undefined || r === undefined ? null
+            : computeValueResolved(t, rates, s, r, level, shots, skill, known);
         slot = valueMemoTail;
         valueMemoTail = (valueMemoTail + 1) % MAX_VALUE_MEMO;
         const dropped = valueMemoOrder[slot];
@@ -571,150 +635,307 @@ function memoValue(t, rates, spotId, role, level, shots, skill, known = undefine
     } else DiagnosticConfig.developerDiagnostics && (stats.memoHits += 1);
     return slot;
 }
-
-// A row's measured kills by species ([selfId, share, ...]), or null for a
-// table before the mix.
-function rowMix(t, row) {
-    if (t.f.mix < 0 || !row) return null;
-    const index = rowIndex(t, row), start = t.rows.mixStart[index], end = t.rows.mixStart[index + 1];
-    return end > start ? t.rows.mix.subarray(start, end) : null;
+function memoValue(t, rates, spotId, role, level, shots, skill, known = undefined) {
+    return memoValueResolved(t, rates, spotSlot(t, spotId), roleSlot(t, role), spotId, role, level, shots, skill, known);
 }
 
-// A row's gate at a bot's level gap (the generator's gapGate, measured at the
-// curve gaps; combat reads it at or above the row's minGap): { cap, mask,
-// share } at the nearest gap at or below it, mask the bits of the mix species
-// the bot may fight alone there, share the part of those species' production
-// it may fight (a pack species it takes in 4 of 10 pulls gives 0.4 of its
-// own; 1 for a table before the column); null when it may fight none;
-// undefined for a table before the gate (the reference's cap and mix).
-function gateAt(t, row, gap) {
-    if (t.f.gate < 0 || !row) return undefined;
-    const index = rowIndex(t, row);
-    if (!t.rows.hasGate[index]) return undefined;
-    const gate = t.rows.gates.subarray(index * t.rows.gaps, (index + 1) * t.rows.gaps);
-    let i = t.gaps.length - 1;
-    while (i > 0 && t.gaps[i] > gap) i--;
+// A row's gate gap index at a bot's level gap (the generator's gapGate,
+// measured at the curve gaps; combat reads it at or above the row's minGap):
+// index i in [0, t.gaps.length - 1] with positive gate value, or -1 when the
+// bot may fight none. Caller verifies t.f.gate >= 0 && t.rows.hasGate[rowIdx].
+function gateGapIndex(t, gateBase, gap) {
+    const gaps = t.gaps, gates = t.rows.gates;
+    let i = t.gapLastIdx;
+    if (i < 0) return -1;
+    if (t.gapUniform) {
+        if (gap <= t.gapFirst) i = 0;
+        else if (gap < t.gapLast) {
+            i = Math.floor((gap - t.gapFirst) / t.gapStep);
+            while (i > 0 && gaps[i] > gap) i--;
+            while (i < t.gapLastIdx && gaps[i + 1] <= gap) i++;
+        }
+    } else {
+        while (i > 0 && gaps[i] > gap) i--;
+    }
     // Between a closed gap and an open one, the row's own minGap already
     // says the bot hunts: the open one's.
-    let value = Number(gate[i]) || 0;
-    if (!value && gap > t.gaps[i] && i + 1 < t.gaps.length) value = Number(gate[++i]) || 0;
-    if (!(value > 0)) return null;
-    const held = t.rows.gateShares?.[index * t.rows.gaps + i];
-    const share = held > 0 ? Math.min(1, held) : 1;
-    return { cap: Math.floor(value / 256), mask: value % 256, share };
+    let value = gates[gateBase + i];
+    if ((value === 0 || value !== value) && gap > gaps[i] && i < t.gapLastIdx) value = gates[gateBase + (++i)];
+    return value > 0 ? i : -1;
 }
 const ALL_SPECIES = 255;
+
+// Per-spot reward metadata and packed production entries, cached per live spot
+// object via WeakMap (GC'd automatically when spots rotate) and indexed by spot
+// slot s on each table instance (invalidated whenever the spot catalog moves or
+// base.npcEntries reference/length changes). Each summary carries a unique
+// integer id so t.prodCacheIds stays an off-heap Int32Array with zero GC
+// write barriers and zero retention of discarded base spot objects.
+const EMPTY_F64 = new Float64Array(0);
+let prodSummaries = new WeakMap();
+let nextProdSummaryId = 0;
+function allocateProdSummaryId() {
+    if (nextProdSummaryId >= 0x7ffffffe) {
+        nextProdSummaryId = 0;
+        prodSummaries = new WeakMap();
+        catalogVersion++;
+        if (table) {
+            table.prodCacheIds.fill(0);
+            table.spotRewardEntries.fill(undefined);
+            table.spotLiveEntries.fill(undefined);
+            table.spotCatalogVersion = catalogVersion;
+        }
+    }
+    return ++nextProdSummaryId;
+}
+function buildProdSummary(base) {
+    const entries = base.npcEntries;
+    const entriesLen = entries ? entries.length : 0;
+    let count = 0;
+    for (let i = 0; i < entriesLen; i++) {
+        if (Number.isFinite(entries[i].production)) count++;
+    }
+    const id = allocateProdSummaryId();
+    if (count === 0) {
+        const summary = { id, base, entries, entriesLen, count: 0, totalCap: NaN, ids: EMPTY_F64, prods: EMPTY_F64, hasNaN: false };
+        prodSummaries.set(base, summary);
+        return summary;
+    }
+    const ids = new Float64Array(count);
+    const prods = new Float64Array(count);
+    let at = 0, total = 0, hasNaN = false;
+    for (let i = 0; i < entriesLen; i++) {
+        const entry = entries[i];
+        const p = entry.production;
+        if (!Number.isFinite(p)) continue;
+        const npcId = Number(entry.selfId);
+        if (Number.isNaN(npcId)) hasNaN = true;
+        ids[at] = npcId;
+        prods[at] = p;
+        total += p;
+        at++;
+    }
+    const summary = { id, base, entries, entriesLen, count, totalCap: total > 0 ? total : NaN, ids, prods, hasNaN };
+    prodSummaries.set(base, summary);
+    return summary;
+}
+function prodSummaryFor(base) {
+    if (!base) return null;
+    const held = prodSummaries.get(base);
+    if (held && held.entries === base.npcEntries && held.entriesLen === (base.npcEntries ? base.npcEntries.length : 0)) {
+        return held;
+    }
+    return buildProdSummary(base);
+}
+function spotMetaAt(t, s) {
+    if (t.spotCatalogVersion !== catalogVersion) {
+        t.spotCatalogVersion = catalogVersion;
+        t.spotRewardEntries.fill(undefined);
+        t.spotLiveEntries.fill(undefined);
+    }
+    let entry = t.spotRewardEntries[s];
+    if (entry === undefined) {
+        const spotId = t.spots[s][0];
+        const live = SpotIndex.spotById(rewardSpots, spotId);
+        t.spotLiveEntries[s] = live;
+        entry = prodSummaryFor(live || offlineRewardSpot(spotId));
+        t.spotRewardEntries[s] = entry;
+        return entry;
+    }
+    if (entry !== null) {
+        const base = entry.base;
+        const entries = base.npcEntries;
+        if (entry.entries !== entries || entry.entriesLen !== (entries ? entries.length : 0)) {
+            entry = prodSummaryFor(base);
+            t.spotRewardEntries[s] = entry;
+        }
+    }
+    return entry;
+}
 
 // The spot a row's kills are priced on (Rewards): the species its bot killed
 // in their measured shares (an entry's count is its share: the kill draw
 // weighs by count), else the spot's spawns. One per row, so the reward
 // memos hold it. User 10-29: a bot kills only what it may fight alone, so a
 // spot's other mobs neither pay nor set the level gap.
-// mask: the species of the mix the bot may fight at its gap (gateAt). Only
-// the measured species the spot spawns in this period count (a live spot of
-// other spawns than the table's prices by its own spawns).
-// The spot caches below are keyed by what decides their answer (the spot,
-// the masked species of the row's mix and, for the kill draw, their shares),
-// not by the table row: rows of one spot share an entry (a Map per row held
-// ~107k Maps, 65 MB of the worker heap, 10-30 heap snapshot). A bound keeps
-// the oldest entries from piling up; the live spot (held.base) is rechecked.
+// mask: the species of the mix the bot may fight at its gap (gateGapIndex).
+// Only the measured species the spot spawns in this period count (a live spot
+// of other spawns than the table's prices by its own spawns).
+// Single bounded Map with a circular oldest-first eviction ring (matching
+// valueMemoOrder): full SPOT_CACHE_LIMIT scan-resistant capacity, zero
+// Map.delete() or Map.set() writes on cache hits, strictly <= SPOT_CACHE_LIMIT.
 const SPOT_CACHE_LIMIT = 8192;
-function boundedGet(cache, key) {
-    const held = cache.get(key);
-    if (held !== undefined) { cache.delete(key); cache.set(key, held); }
-    return held;
-}
-function boundedSet(cache, key, held) {
-    cache.set(key, held);
-    if (cache.size <= SPOT_CACHE_LIMIT) return;
-    // One walk drops a batch: a first-key read per drop walks every slot the
-    // LRU's moves left empty (the ARCH-NOTE at valueMemoOrder).
-    let drops = SPOT_CACHE_LIMIT >> 3;
-    for (const oldest of cache.keys()) {
-        cache.delete(oldest);
-        if (--drops === 0) break;
+const killSpots = new Map();
+const killSpotOrder = [];
+let killSpotTail = 0;
+function killSpotSet(key, held) {
+    if (killSpots.has(key)) {
+        killSpots.set(key, held);
+        return;
     }
+    const slot = killSpotTail;
+    killSpotTail = (killSpotTail + 1) % SPOT_CACHE_LIMIT;
+    const dropped = killSpotOrder[slot];
+    if (dropped !== undefined) killSpots.delete(dropped);
+    killSpotOrder[slot] = key;
+    killSpots.set(key, held);
 }
-function maskedMixKey(mix, mask, shares) {
+function maskedMixRangeKey(mix, start, end, mask) {
     let key = '';
-    for (let at = 0; mix && at < mix.length; at += 2)
-        if (mask & (1 << (at / 2))) key += shares ? `${mix[at]}:${mix[at + 1]},` : `${mix[at]},`;
+    for (let at = start; at < end; at += 2) {
+        if (mask & (1 << ((at - start) >>> 1))) {
+            const share = at + 1 < end ? mix[at + 1] : undefined;
+            key += `${mix[at]}:${share},`;
+        }
+    }
     return key;
 }
 
-const killSpots = new Map();
-function killSpot(t, row, spotId, mask = ALL_SPECIES) {
-    const base = rewardSpot(spotId), mix = rowMix(t, row);
-    if (!mix || !base) return base;
+function killSpotAt(t, rowIdx, s, mask = ALL_SPECIES) {
+    const prod = spotMetaAt(t, s);
+    const base = prod ? prod.base : null;
+    if (t.f.mix < 0 || !base) return base;
+    const mixStart = t.rows.mixStart[rowIdx], mixEnd = t.rows.mixStart[rowIdx + 1];
+    if (mixEnd <= mixStart) return base;
+    const entries = base.npcEntries;
+    const entriesLen = entries ? entries.length : 0;
     // Keyed by the live spot too: its spawns of the period decide which of
     // the measured species are there now.
-    const key = `${spotId}|${maskedMixKey(mix, mask, true)}|${base.npcEntries?.length || 0}`;
-    let held = boundedGet(killSpots, key);
-    if (!held || held.base !== base) {
-        held = { base, spot: Rewards.mixSpot(base, mix, mask) };
-        boundedSet(killSpots, key, held);
-    }
+    const key = `${t.spots[s][0]}|${maskedMixRangeKey(t.rows.mix, mixStart, mixEnd, mask)}|${entriesLen}`;
+    let held = killSpots.get(key);
+    if (held && held.base === base && held.entries === entries) return held.spot;
+    held = { base, entries, spot: Rewards.mixSpot(base, t.rows.mix.subarray(mixStart, mixEnd), mask) };
+    killSpotSet(key, held);
     return held.spot;
 }
 
 // The mobs per hour the spawns of the species a bot may fight at its gap
-// give back (their respawns), every spawn of them whole (gapProduction takes
-// the admitted part of it). mask as killSpot's; null without production data
-// (an offline spot).
-const productions = new Map();
-function productionCap(t, row, spotId, mask = ALL_SPECIES) {
-    const base = rewardSpot(spotId);
-    if (!base?.npcEntries?.length) return null;
-    const mix = rowMix(t, row);
-    const key = `${spotId}|${mix ? maskedMixKey(mix, mask, false) : '*'}|${base.npcEntries.length}`;
-    let held = boundedGet(productions, key);
-    if (!held || held.base !== base) {
-        const species = mix ? new Set() : null;
-        for (let at = 0; mix && at < mix.length; at += 2) if (mask & (1 << (at / 2))) species.add(Number(mix[at]));
-        let rows = 0, cap = 0;
-        for (const entry of base.npcEntries) {
-            if (!Number.isFinite(entry.production)) continue;
-            rows += 1;
-            if (!species || species.has(Number(entry.selfId))) cap += entry.production;
+// give back (their respawns), every spawn of them whole (combat multiplies by
+// the admitted gate share). Returns a positive number or NaN when unavailable.
+// Direct-indexed over the packed mix and per-spot production summary with a
+// fixed-size direct-mapped typed-array cache on t (zero string keys, zero
+// subarray/Set allocations, strictly bounded memory).
+function productionCapAt(t, rowIdx, s, mask = ALL_SPECIES) {
+    const prod = spotMetaAt(t, s);
+    if (prod === null || prod.count === 0) return NaN;
+    if (t.f.mix < 0) return prod.totalCap;
+    const mixStart = t.rows.mixStart[rowIdx], mixEnd = t.rows.mixStart[rowIdx + 1];
+    if (mixEnd <= mixStart) return prod.totalCap;
+    if (mask === 0) return NaN;
+    const cacheable = (mask & 255) === mask && rowIdx < 0x7fffff;
+    let key = 0, slot = 0;
+    const prodId = prod.id;
+    if (cacheable) {
+        key = (rowIdx << 8) | mask;
+        slot = Math.imul(key, 2654435761) >>> PROD_CACHE_SHIFT;
+        if (t.prodCacheKeys[slot] === key && t.prodCacheIds[slot] === prodId) {
+            return t.prodCacheVals[slot];
         }
-        held = { base, cap: rows && cap > 0 ? cap : null };
-        boundedSet(productions, key, held);
     }
-    return held.cap;
-}
-
-// The mobs per hour a bot may take of a spot's spawns at its gap (the
-// one owner of the rule): the production of the species it may fight
-// (productionCap) times the part of it it may fight, as
-// BackgroundResolver.soloShareMobs counts each spawn group's production times
-// its admitted share. gate: gateAt's; its share, the admitted part, is 1
-// for a table before the column. Null without production data.
-function gapProduction(t, row, spotId, gate) {
-    const spawns = productionCap(t, row, spotId, gate?.mask ?? ALL_SPECIES);
-    return spawns === null ? null : spawns * (gate?.share ?? 1);
+    const ids = prod.ids, prods = prod.prods, count = prod.count;
+    const mix = t.rows.mix;
+    const pairs = ((mixEnd - mixStart) + 1) >>> 1;
+    let cap = 0;
+    if (!prod.hasNaN) {
+        if (pairs < 31 && (mask & ((1 << pairs) - 1)) === ((1 << pairs) - 1)) {
+            for (let i = 0; i < count; i++) {
+                const id = ids[i];
+                for (let at = mixStart; at < mixEnd; at += 2) {
+                    if (mix[at] === id) {
+                        cap += prods[i];
+                        break;
+                    }
+                }
+            }
+        } else {
+            for (let i = 0; i < count; i++) {
+                const id = ids[i];
+                for (let at = mixStart; at < mixEnd; at += 2) {
+                    if ((mask & (1 << ((at - mixStart) >>> 1))) && mix[at] === id) {
+                        cap += prods[i];
+                        break;
+                    }
+                }
+            }
+        }
+    } else {
+        for (let i = 0; i < count; i++) {
+            const id = ids[i];
+            const idNaN = Number.isNaN(id);
+            for (let at = mixStart; at < mixEnd; at += 2) {
+                if (!(mask & (1 << ((at - mixStart) >>> 1)))) continue;
+                const mid = mix[at];
+                if (mid === id || (idNaN && Number.isNaN(mid))) {
+                    cap += prods[i];
+                    break;
+                }
+            }
+        }
+    }
+    const result = cap > 0 ? cap : NaN;
+    if (cacheable) {
+        t.prodCacheKeys[slot] = key;
+        t.prodCacheIds[slot] = prodId;
+        t.prodCacheVals[slot] = result;
+    }
+    return result;
 }
 
 // The exp level-gap factor of a row's kills for a bot of level: the
 // species' own factors (MobExperience) in their measured shares, else the
 // spot's mean level's.
 // Species levels by NPC id, per npc list (an array per row held ~56k arrays,
-// 10 MB of the worker heap, 10-30 heap snapshot).
+// 10 MB of the worker heap, 10-30 heap snapshot). Fast Int16Array table covers
+// all standard C4 hunting NPC ids (< 16384) with Map fallback for out-of-range.
+const SPECIES_FAST_LIMIT = 16384;
+const speciesLevelFast = new Int16Array(SPECIES_FAST_LIMIT).fill(-1);
 const speciesLevels = new Map();
 let speciesNpcs = null;
+let speciesNpcCount = -1;
+function syncSpeciesLevels() {
+    const npcs = DataCache.npcs;
+    const count = npcs ? npcs.length : -1;
+    if (speciesNpcs !== npcs || speciesNpcCount !== count) {
+        speciesLevelFast.fill(-1);
+        speciesLevels.clear();
+        speciesNpcs = npcs;
+        speciesNpcCount = count;
+    }
+}
 function speciesLevel(selfId, spotLevel) {
-    if (speciesNpcs !== DataCache.npcs) { speciesLevels.clear(); speciesNpcs = DataCache.npcs; }
+    if (selfId >= 0 && selfId < SPECIES_FAST_LIMIT && (selfId | 0) === selfId) {
+        const held = speciesLevelFast[selfId];
+        if (held >= 0) return held || spotLevel;
+        if (held === -1) {
+            const level = Number(NpcIndex.find(DataCache.npcs, selfId)?.template?.level) || 0;
+            if (Number.isInteger(level) && level >= 0 && level <= 32767) {
+                speciesLevelFast[selfId] = level;
+                return level || spotLevel;
+            }
+            speciesLevelFast[selfId] = -2;
+            speciesLevels.set(selfId, level);
+            return level || spotLevel;
+        }
+    }
     let held = speciesLevels.get(selfId);
-    if (held === undefined) speciesLevels.set(selfId, held = Number(NpcIndex.find(DataCache.npcs, selfId)?.template?.level) || 0);
+    if (held === undefined) {
+        held = Number(NpcIndex.find(DataCache.npcs, selfId)?.template?.level) || 0;
+        speciesLevels.set(selfId, held);
+    }
     return held || spotLevel;
 }
-function killGapFactor(t, row, level, spotLevel, mask = ALL_SPECIES) {
-    const mix = rowMix(t, row);
-    if (!mix) return expGapFactor(level - spotLevel);
+function killGapFactorAt(t, rowIdx, level, spotLevel, mask = ALL_SPECIES) {
+    if (t.f.mix < 0) return expGapFactor(level - spotLevel);
+    const start = t.rows.mixStart[rowIdx], end = t.rows.mixStart[rowIdx + 1];
+    if (end <= start) return expGapFactor(level - spotLevel);
+    syncSpeciesLevels();
+    const mix = t.rows.mix;
     let factor = 0, weight = 0;
-    for (let at = 0; at < mix.length; at += 2) {
-        if (!(mask & (1 << (at / 2)))) continue;
-        factor += mix[at + 1] * expGapFactor(level - speciesLevel(mix[at], spotLevel));
-        weight += mix[at + 1];
+    for (let at = start; at < end; at += 2) {
+        if (!(mask & (1 << ((at - start) >>> 1)))) continue;
+        const share = at + 1 < end ? mix[at + 1] : undefined;
+        factor += share * expGapFactor(level - speciesLevel(mix[at], spotLevel));
+        weight += share;
     }
     return weight > 0 ? factor / weight : expGapFactor(level - spotLevel);
 }
@@ -727,19 +948,11 @@ function killGapFactor(t, row, level, spotLevel, mask = ALL_SPECIES) {
 // time into fight and rest); a walk to a mob takes the same time at any
 // level. refWalk, gapWalk: the walk to one mob at the reference and at the
 // gap (seconds), both 0 without the two gates: the kills as measured.
-function walked(t, row, refWalk, gapWalk, measured) {
+function walked(kph, refWalk, gapWalk, measured) {
     if (!(measured > 0)) return measured;
-    const kph = row[t.f.kph];
     // Seconds per mob besides the walk, at the reference, then at the gap.
     const rest = Math.max(0, 3600 / kph - refWalk) * kph / measured;
     return 3600 / (rest + gapWalk);
-}
-
-// The mobs per hour a row's kills may reach: its cap at the bot's gap (gate),
-// else its own at the reference (the spawns its bot may fight), else the
-// spot's for every monster.
-function rowCap(t, row, spot, gate) {
-    return gate ? gate.cap : t.f.cap >= 0 ? row[t.f.cap] : spot[3] * spot[4];
 }
 
 // Spots down to the first deep-blue level only (below it the C4 drop falls to
@@ -755,25 +968,74 @@ function outleveled(spotId, level) {
     return s !== undefined && beyondDeepBlue(Math.min(t.maxLevel, Number(level)) - t.spots[s][1]) ? 1 : 0;
 }
 
-// The table-only part of a spot's hour (no rewards): the measured row, the level curve and the kills, or
-// null when the bot finds no target it may fight alone there at this level. s, r: the spot's and role's
-// table indexes.
-function combat(t, s, r, level, shots) {
-    const row = tableRow(t, s, r * t.shotsIndex.size + t.shotsIndex.get(shotKey(shots)));
-    if (!row) return null;
-    const spot = t.spots[s], spotLevel = spot[1];
-    const botLevel = Math.min(t.maxLevel, Number(level));
+function newCombatState() {
+    // Initialize float64 fields as Doubles (never null) so V8 keeps one stable
+    // unboxed-Double hidden class without HeapNumber boxing on writes.
+    return { rowIdx: -1, numBase: 0, curve: null, gap: 0.5, refGap: 0.5, gIdx: 0, gFrac: 0.5, rIdx: 0, rFrac: 0.5,
+        kills: 0.5, cap: 0.5, production: NaN, mask: ALL_SPECIES, fight: 0.5, rest: 0.5, busy: 0.5, fightRatio: 1.5 };
+}
+
+// The table-only part of a spot's hour (no rewards): writes the measured row
+// index, precomputed curve interpolation coordinates, kills and time budget
+// into `out`, returning true on a valid solo hunt or false when the bot finds
+// no target it may fight alone there at this level. Zero subarray or wrapper
+// allocations on the hot path.
+function combatInto(out, t, s, r, cellBase, botLevel) {
+    const spotLevel = t.spotLevels[s];
     const gap = botLevel - spotLevel;
-    if (!(gap >= row[t.f.minGap])) return null;
-    if (beyondDeepBlue(gap)) return null;
-    const gate = gateAt(t, row, gap);
-    if (gate === null) return null;
-    const mask = gate?.mask ?? ALL_SPECIES;
+    if (beyondDeepBlue(gap)) return false;
+    const rows = t.rows;
+    const rowIdx = rows.cells[s * rows.width + cellBase];
+    if (!(rowIdx >= 0)) return false;
+    const f = t.f, numbers = rows.numbers, numBase = rowIdx * rows.fields;
+    if (!(gap >= numbers[numBase + f.minGap])) return false;
+
+    const hasGate = f.gate >= 0 && rows.hasGate[rowIdx] !== 0;
+    let gateBase = 0, gateCap = 0, mask = ALL_SPECIES, gateShare = 1;
+    if (hasGate) {
+        gateBase = rowIdx * rows.gaps;
+        const gi = gateGapIndex(t, gateBase, gap);
+        if (gi < 0) return false;
+        const gateVal = rows.gates[gateBase + gi];
+        gateCap = Math.floor(gateVal / 256);
+        mask = gateVal % 256;
+        const gateShares = rows.gateShares;
+        const heldShare = gateShares ? gateShares[gateBase + gi] : 0;
+        gateShare = heldShare > 0 ? Math.min(1, heldShare) : 1;
+    }
+
     const curve = t.curves[r][Math.floor(spotLevel / t.bandLevels)];
-    const refGap = row[t.f.refGap];
-    const measured = row[t.f.kph] * ratio(curve.kph, t.gaps, refGap, gap);
-    const production = gapProduction(t, row, spot[0], gate);
-    const cap = Math.min(rowCap(t, row, spot, gate), production ?? Infinity);
+    const refGap = numbers[numBase + f.refGap];
+    const gaps = t.gaps, g0 = t.gapFirst, gLast = t.gapLastIdx, gMax = t.gapLast, step = t.gapStep;
+    let gIdx, gFrac;
+    if (gap <= g0) {
+        gIdx = 0; gFrac = -Infinity;
+    } else if (gap >= gMax) {
+        gIdx = gLast; gFrac = -Infinity;
+    } else {
+        gIdx = Math.floor((gap - g0) / step);
+        const diff = gap - gaps[gIdx];
+        gFrac = diff === 0 ? -Infinity : diff / step;
+    }
+    let rIdx, rFrac;
+    if (refGap <= g0) {
+        rIdx = 0; rFrac = -Infinity;
+    } else if (refGap >= gMax) {
+        rIdx = gLast; rFrac = -Infinity;
+    } else {
+        rIdx = Math.floor((refGap - g0) / step);
+        const diff = refGap - gaps[rIdx];
+        rFrac = diff === 0 ? -Infinity : diff / step;
+    }
+
+    const kph = numbers[numBase + f.kph];
+    const measured = kph * ratioInterp(curve.kph, rIdx, rFrac, gIdx, gFrac);
+    const production = productionCapAt(t, rowIdx, s, mask) * gateShare;
+    let rawCap;
+    if (hasGate) rawCap = gateCap;
+    else if (f.cap >= 0) rawCap = numbers[numBase + f.cap];
+    else { const spot = t.spots[s]; rawCap = spot[3] * spot[4]; }
+    const cap = Number.isNaN(production) ? rawCap : Math.min(rawCap, production);
     // One time budget per kill: the row's kill time is its fight (the walk to
     // the mob inside) + its rest + the time no step counts (idle: respawn
     // waits, the gap between rounds), and at the gap it stays one. The kill
@@ -786,65 +1048,93 @@ function combat(t, s, r, level, shots) {
     // The fight holds the walk to its mob: the fight curve moves the fight
     // besides the walk, and the gap's walk replaces the reference's, as in
     // the kills (walked).
-    const reference = gate && gateAt(t, row, refGap);
-    const walks = reference && gate.cap > 0 && reference.cap > 0;
-    const refWalk = walks ? 3600 / reference.cap : 0, gapWalk = walks ? 3600 / gate.cap : 0;
-    const fightRatio = t.f.fight < 0 ? 1 : ratio(curve.fight, t.gaps, refGap, gap);
-    const fight = t.f.fight < 0 ? 0 : Math.max(0, row[t.f.fight] - refWalk) * fightRatio + gapWalk;
-    const idle = t.f.fight < 0 ? 0 : Math.max(0, 3600 / row[t.f.kph] - row[t.f.fight] - row[t.f.rest]);
-    const busy = Math.max(fight, 3600 / walked(t, row, refWalk, gapWalk, measured) - idle);
+    let refWalk = 0, gapWalk = 0;
+    if (hasGate && gateCap > 0) {
+        const refGi = gateGapIndex(t, gateBase, refGap);
+        if (refGi >= 0) {
+            const refCap = Math.floor(rows.gates[gateBase + refGi] / 256);
+            if (refCap > 0) {
+                refWalk = 3600 / refCap;
+                gapWalk = 3600 / gateCap;
+            }
+        }
+    }
+    let fightRatio = 1, fight = 0, idle = 0;
+    if (f.fight >= 0) {
+        fightRatio = ratioInterp(curve.fight, rIdx, rFrac, gIdx, gFrac);
+        const rowFight = numbers[numBase + f.fight];
+        fight = Math.max(0, rowFight - refWalk) * fightRatio + gapWalk;
+        idle = Math.max(0, 3600 / kph - rowFight - numbers[numBase + f.rest]);
+    }
+    const busy = Math.max(fight, 3600 / walked(kph, refWalk, gapWalk, measured) - idle);
     const kills = Math.min(3600 / (busy + idle), cap);
-    if (!(kills > 0)) return null;
-    return { row, curve, gap, refGap, kills, cap, production, gate, mask, fight, rest: busy - fight, busy, fightRatio,
-        expRatio: ratio(curve.exp, t.gaps, refGap, gap), busyRatio: ratio(curve.busy, t.gaps, refGap, gap),
-        gapFactor: killGapFactor(t, row, botLevel, spotLevel, mask) };
-}
-// A curve's value at the bot's gap over its value at the row's reference gap.
-function ratio(values, gaps, refGap, gap) {
-    const reference = at(values, gaps, refGap);
-    return reference > 0 ? at(values, gaps, gap) / reference : 1;
-}
-// Exp of the hour: kills x the row's exp per kill at the bot's gap x the exp rate.
-function hourExp(t, rates, c) {
-    return c.kills * (c.row[t.f.exp] * c.expRatio * c.gapFactor) * rates.exp;
+    if (!(kills > 0)) return false;
+
+    out.rowIdx = rowIdx;
+    out.numBase = numBase;
+    out.curve = curve;
+    out.gap = gap;
+    out.refGap = refGap;
+    out.gIdx = gIdx;
+    out.gFrac = gFrac;
+    out.rIdx = rIdx;
+    out.rFrac = rFrac;
+    out.kills = kills;
+    out.cap = cap;
+    out.production = production;
+    out.mask = mask;
+    out.fight = fight;
+    out.rest = busy - fight;
+    out.busy = busy;
+    out.fightRatio = fightRatio;
+    return true;
 }
 
-// known: the spot's combat() for these arguments when the caller read it.
-function computeValue(t, rates, spotId, role, level, shots, skill = roleSpoilLevel(role, level), known = undefined) {
-    const s = spotSlot(t, spotId);
-    const r = roleSlot(t, role);
-    if (s === undefined || r === undefined) return null;
-    const c = known === undefined ? combat(t, s, r, level, shots) : known;
-    if (!c) return null;
-    spotId = t.spots[s][0];
-    const { row, curve, gap, refGap, kills, expRatio, busyRatio, gapFactor, mask } = c;
+// known: the spot's combatInto() state for these arguments when the caller read it.
+function computeValueResolved(t, rates, s, r, level, shots, skill, known = undefined) {
+    const botLevel = Math.min(t.maxLevel, Number(level));
+    let c = known;
+    if (c === undefined) {
+        const shotSlot = t.shotsSlots[shotKey(shots)];
+        if (shotSlot < 0) return null;
+        c = newCombatState();
+        if (!combatInto(c, t, s, r, r * t.shotsCount + shotSlot, botLevel)) return null;
+    }
+    // Snapshot scalars out of `c` before external Rewards.value() in case a mock re-enters.
+    const rowIdx = c.rowIdx, numBase = c.numBase, curve = c.curve;
+    const gIdx = c.gIdx, gFrac = c.gFrac, rIdx = c.rIdx, rFrac = c.rFrac;
+    const kills = c.kills, production = c.production, mask = c.mask, cBusy = c.busy;
+    const spot = t.spots[s], spotLevel = spot[1], f = t.f, numbers = t.rows.numbers;
+    const expRatio = ratioInterp(curve.exp, rIdx, rFrac, gIdx, gFrac);
+    const busyRatio = ratioInterp(curve.busy, rIdx, rFrac, gIdx, gFrac);
+    const gapFactor = killGapFactorAt(t, rowIdx, botLevel, spotLevel, mask);
     // Combat remains an offline measurement. Money comes from the native
     // reward groups at each defeated NPC's level and the current rates.
     // Keep the original multiplication order and return a fresh result.
-    const lootFactor = lootRateFactor(t.spots[s], rates.drop);
-    const rewards = Rewards.value(killSpot(t, row, spotId, mask), Math.min(t.maxLevel, Number(level)), { spoilSkillLevel: skill });
+    const lootFactor = lootRateFactor(spot, rates.drop);
+    const rewards = Rewards.value(killSpotAt(t, rowIdx, s, mask), botLevel, { spoilSkillLevel: skill });
     // A kill's busy seconds: the budget's fight + rest (combat), or the busy
     // curve's in a table before the cycle columns.
-    const busy = t.f.fight < 0 ? row[t.f.busy] * busyRatio : c.busy;
+    const busy = f.fight < 0 ? numbers[numBase + f.busy] * busyRatio : cBusy;
     return {
         kills,
-        deaths: kills * Math.max(0, row[t.f.deaths] + at(curve.deaths, t.gaps, gap) - at(curve.deaths, t.gaps, refGap)),
-        exp: hourExp(t, rates, c),
-        sp: kills * row[t.f.sp] * expRatio * gapFactor * rates.sp,
+        deaths: kills * Math.max(0, numbers[numBase + f.deaths] + interp(curve.deaths, gIdx, gFrac) - interp(curve.deaths, rIdx, rFrac)),
+        exp: kills * (numbers[numBase + f.exp] * expRatio * gapFactor) * rates.exp,
+        sp: kills * numbers[numBase + f.sp] * expRatio * gapFactor * rates.sp,
         adena: kills * (rewards?.adena || 0),
         dropLoot: kills * (rewards?.drop || 0),
         spoilLoot: kills * (rewards?.spoil || 0),
         loot: kills * ((rewards?.drop || 0) + (rewards?.spoil || 0)),
         rewardSource: rewards ? 'npc_rewards' : 'unavailable',
-        shots: kills * row[t.f.shots] * busyRatio,
-        potions: kills * row[t.f.potions] * busyRatio,
-        stacks: t.f.stacks < 0 || Number.isNaN(row[t.f.stacks]) ? null
-            : kills * row[t.f.stacks] * lootFactor,
+        shots: kills * numbers[numBase + f.shots] * busyRatio,
+        potions: kills * numbers[numBase + f.potions] * busyRatio,
+        stacks: f.stacks < 0 || Number.isNaN(numbers[numBase + f.stacks]) ? null
+            : kills * numbers[numBase + f.stacks] * lootFactor,
         // The kill mix's expected drop (and a spoiler's landed spoil) weight an
         // hour; an NPC without reward data drops only the fallback adena, so 0.
         load: kills * (rewards?.load || 0),
         busyShare: Math.min(1, kills * busy / 3600),
-        production: c.production
+        production: Number.isNaN(production) ? null : production
     };
 }
 
@@ -875,11 +1165,16 @@ function production(spotId, role, level, shots = true) {
 // row held, for a reader of the kill rate alone (FirstPrice's hunt over every
 // spot of an item, main too: its value() rows held ~18-25 MB of main's heap).
 // Null where value() is null.
+const killsScratch = newCombatState();
 function kills(spotId, role, level, shots = true) {
     const t = load();
     refreshCatalog(ProgressionRates.profile());
     const s = spotSlot(t, spotId), r = roleSlot(t, role);
-    return s === undefined || r === undefined ? null : combat(t, s, r, level, shots)?.kills ?? null;
+    if (s === undefined || r === undefined) return null;
+    const shotSlot = t.shotsSlots[shotKey(shots)];
+    if (shotSlot < 0) return null;
+    return combatInto(killsScratch, t, s, r, r * t.shotsCount + shotSlot, Math.min(t.maxLevel, Number(level)))
+        ? killsScratch.kills : null;
 }
 
 // The share of its row's kills one of `hunters` bots on a spot keeps: the
@@ -897,23 +1192,26 @@ function cycle(spotId, role, level, shots = true, rewardOptions = {}) {
     refreshValueMemo(t, rates);
     const s = spotSlot(t, spotId), r = roleSlot(t, role);
     if (s === undefined || r === undefined || t.f.fight < 0) return null;
-    const c = combat(t, s, r, level, shots);
-    if (!c) return null;
+    const shotSlot = t.shotsSlots[shotKey(shots)];
+    if (shotSlot < 0) return null;
+    const c = newCombatState();
+    if (!combatInto(c, t, s, r, r * t.shotsCount + shotSlot, Math.min(t.maxLevel, Number(level)))) return null;
     const skill = rewardOptions.spoilSkillLevel ?? roleSpoilLevel(role, level);
-    const slot = memoValue(t, rates, spotId, role, level, shots, skill);
+    const slot = memoValueResolved(t, rates, s, r, spotId, role, level, shots, skill, c);
     if (memoFlags[slot] & NO_ROW) return null;
-    const n = memoNumbers, at = slot * ROW_NUMBERS, kills = n[at];
-    const { row, curve, gap, refGap } = c, f = t.f, spot = t.spots[s];
-    const taken = ratio(curve.taken, t.gaps, refGap, gap);
+    const n = memoNumbers, at = slot * ROW_NUMBERS, kph = n[at];
+    const numBase = c.numBase, numbers = t.rows.numbers, f = t.f, spot = t.spots[s];
+    const taken = ratioInterp(c.curve.taken, c.rIdx, c.rFrac, c.gIdx, c.gFrac);
     // kph: the hour's kills, value()'s (combat: the walk at the bot's gap, at
     // most the cap); cap: the spawns' and their production's. fight and rest:
     // the parts of the kill's one time budget (combat), so fight + rest never
     // outgrow 3600 / kph.
-    return { spotId: spot[0], kph: kills, cap: c.cap, pull: 1,
+    return { spotId: spot[0], kph, cap: c.cap, pull: 1,
         fight: c.fight, rest: c.rest,
-        taken: row[f.taken] * taken, spellTaken: f.spellTaken < 0 ? 0 : row[f.spellTaken] * taken, hpLost: row[f.hpLost] * taken, mpLost: row[f.mpLost] * c.fightRatio,
-        deaths: n[at + 1] / kills, money: (n[at + ADENA] + n[at + LOOT]) / kills,
-        shots: n[at + SHOTS] / kills, potions: n[at + POTIONS] / kills,
+        taken: numbers[numBase + f.taken] * taken, spellTaken: f.spellTaken < 0 ? 0 : numbers[numBase + f.spellTaken] * taken,
+        hpLost: numbers[numBase + f.hpLost] * taken, mpLost: numbers[numBase + f.mpLost] * c.fightRatio,
+        deaths: n[at + 1] / kph, money: (n[at + ADENA] + n[at + LOOT]) / kph,
+        shots: n[at + SHOTS] / kph, potions: n[at + POTIONS] / kph,
         mobAccur: Number(spot[7]) || 0, mobEvasion: Number(spot[8]) || 0 };
 }
 
@@ -949,8 +1247,10 @@ function referenceLevel(spotId, role, shots = true) {
     const s = spotSlot(t, spotId);
     const r = roleSlot(t, role);
     if (s === undefined || r === undefined) return null;
-    const row = tableRow(t, s, r * t.shotsIndex.size + t.shotsIndex.get(shotKey(shots)));
-    return row ? t.spots[s][1] + row[t.f.refGap] : null;
+    const shotSlot = t.shotsSlots[shotKey(shots)];
+    if (shotSlot < 0) return null;
+    const rowIdx = tableRowIndex(t, s, r * t.shotsCount + shotSlot);
+    return rowIdx >= 0 ? t.spots[s][1] + t.rows.numbers[rowIdx * t.rows.fields + t.f.refGap] : null;
 }
 
 // Static role/level/shot result, shared by every bot of that role: the row
@@ -972,17 +1272,38 @@ function best(role, level, shots = true, metric = 'exp') {
     // so only the income metric prices every row, and only the winner's full
     // row is priced for exp. It bypasses the per-bot memo.
     const r = roleSlot(t, role);
+    const shotSlot = t.shotsSlots[shotKey(shots)];
     let bestIndex = -1, bestHeld = 0, bestRow = null;
-    for (let s = 0; r !== undefined && s < t.spots.length; s++) {
-        const c = combat(t, s, r, level, shots);
-        if (!c) continue;
-        const row = metric === 'income' ? computeValue(t, rates, t.spots[s][0], role, level, shots, undefined, c) : null;
-        if (metric === 'income' && !row) continue;
-        const held = (row ? row.adena + row.loot : hourExp(t, rates, c)) * fullShare(t, s, c, c.kills);
-        if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; bestRow = row; }
+    if (r !== undefined && shotSlot >= 0) {
+        const cellBase = r * t.shotsCount + shotSlot;
+        const botLevel = Math.min(t.maxLevel, Number(level));
+        const isIncome = metric === 'income';
+        const skill = isIncome ? roleSpoilLevel(role, level) : 0;
+        const numbers = t.rows.numbers, expField = t.f.exp, expRate = rates.exp;
+        const spotLevels = t.spotLevels, spotMinGaps = t.spotMinGaps, spotCount = spotLevels.length;
+        const deepBlue = ProgressionRates.DEEP_BLUE_LEVEL_GAP;
+        const c = newCombatState();
+        for (let s = 0; s < spotCount; s++) {
+            const spotLevel = spotLevels[s];
+            const gap = botLevel - spotLevel;
+            if (gap > deepBlue || !(gap >= spotMinGaps[s])) continue;
+            if (!combatInto(c, t, s, r, cellBase, botLevel)) continue;
+            if (isIncome) {
+                const row = computeValueResolved(t, rates, s, r, level, shots, skill, c);
+                if (!row) continue;
+                const held = (row.adena + row.loot) * fullShare(t, s, c.production, c.kills);
+                if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; bestRow = row; }
+            } else {
+                const expRatio = ratioInterp(c.curve.exp, c.rIdx, c.rFrac, c.gIdx, c.gFrac);
+                const gapFactor = killGapFactorAt(t, c.rowIdx, botLevel, spotLevel, c.mask);
+                const exp = c.kills * (numbers[c.numBase + expField] * expRatio * gapFactor) * expRate;
+                const held = exp * fullShare(t, s, c.production, c.kills);
+                if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; }
+            }
+        }
     }
     const spotId = bestIndex < 0 ? null : t.spots[bestIndex][0];
-    const result = bestIndex < 0 ? null : { ...(bestRow || computeValue(t, rates, spotId, role, level, shots)), spotId };
+    const result = bestIndex < 0 ? null : { ...(bestRow || computeValueResolved(t, rates, bestIndex, r, level, shots, roleSpoilLevel(role, level))), spotId };
     bestRows.set(key, result);
     return result;
 }
@@ -1011,9 +1332,10 @@ function rankedIncome(role, level, costs = { shots: 0, potions: 0 }, minGap = -7
     }
     DiagnosticConfig.developerDiagnostics && (stats.incomeMisses += 1);
     const ranked = rankIncome(t, rates, role, level, costs, minGap, shots, skill);
+    const r = roleSlot(t, role);
     const result = Object.freeze(ranked.map(({ index, income }) => {
         const spotId = t.spots[index][0];
-        return Object.freeze({ ...rowAt(memoValue(t, rates, spotId, role, level, shots, skill)), income, spotId, useShots: shots });
+        return Object.freeze({ ...rowAt(memoValueResolved(t, rates, index, r, spotId, role, level, shots, skill)), income, spotId, useShots: shots });
     }));
     if (incomeRows.size >= 128) {
         incomeRows.delete(incomeRows.keys().next().value);
@@ -1065,21 +1387,27 @@ function rankIncome(t, rates, role, level, costs, minGap, shots, skill) {
         const shares = new Float64Array(t.spots.length);
         let count = 0;
         const r = roleSlot(t, role);
-        for (let index = 0; r !== undefined && index < t.spots.length; index++) {
-            const spot = t.spots[index];
-            if (spot[1] - level < basisGap || spot[1] - level > 8) continue;
-            // One combat read per spot: the row's (on a memo miss) and its share's.
-            const c = combat(t, index, r, level, shots);
-            if (!c) continue;
-            const slot = memoValue(t, rates, spot[0], role, level, shots, skill, c);
-            if (memoFlags[slot] & NO_ROW) continue;
-            const at = slot * ROW_NUMBERS;
-            indexes[count] = index;
-            values[count * 3] = memoNumbers[at + ADENA] + memoNumbers[at + LOOT];
-            values[count * 3 + 1] = memoNumbers[at + SHOTS];
-            values[count * 3 + 2] = memoNumbers[at + POTIONS];
-            shares[count] = fullShare(t, index, c, memoNumbers[at]);
-            count++;
+        const shotSlot = t.shotsSlots[shotKey(shots)];
+        if (r !== undefined && shotSlot >= 0) {
+            const cellBase = r * t.shotsCount + shotSlot;
+            const botLevel = Math.min(t.maxLevel, Number(level));
+            const spots = t.spots, spotLevels = t.spotLevels;
+            const c = newCombatState();
+            for (let index = 0; index < spots.length; index++) {
+                const diff = spotLevels[index] - level;
+                if (diff < basisGap || diff > 8) continue;
+                // One combat read per spot: the row's (on a memo miss) and its share's.
+                if (!combatInto(c, t, index, r, cellBase, botLevel)) continue;
+                const slot = memoValueResolved(t, rates, index, r, spots[index][0], role, level, shots, skill, c);
+                if (memoFlags[slot] & NO_ROW) continue;
+                const at = slot * ROW_NUMBERS;
+                indexes[count] = index;
+                values[count * 3] = memoNumbers[at + ADENA] + memoNumbers[at + LOOT];
+                values[count * 3 + 1] = memoNumbers[at + SHOTS];
+                values[count * 3 + 2] = memoNumbers[at + POTIONS];
+                shares[count] = fullShare(t, index, c.production, memoNumbers[at]);
+                count++;
+            }
         }
         basis = { indexes: indexes.slice(0, count), values: values.slice(0, count * 3), shares: shares.slice(0, count) };
         for (const oldest of incomeBases.keys()) {
@@ -1106,12 +1434,13 @@ function rankIncome(t, rates, role, level, costs, minGap, shots, skill) {
 }
 // The share of its row's kills one bot keeps on a spot full of hunters
 // (huntShare): the bots the spot has room for (LevelingRoutes.roomForSpot,
-// the room check at arrival). c: the spot's combat() for the bot. The live
-// hunters on a spot crowd a bot's own value (SpotEconomics.create, crowded).
-function fullShare(t, s, c, kills) {
-    if (!(c.production > 0 && kills > 0)) return 1;
-    const spot = SpotIndex.spotById(rewardSpots, t.spots[s][0]) || { density: t.spots[s][2] };
-    return huntShare(c.production, (LevelingRoutes ||= invoke('GameServer/Bot/AI/LevelingRoutes')).roomForSpot(spot), kills); // lazy: cycle LevelingRoutes' chain loads the combat profiles
+// the room check at arrival). The live hunters on a spot crowd a bot's own
+// value (SpotEconomics.create, crowded).
+function fullShare(t, s, production, kills) {
+    if (!(production > 0 && kills > 0)) return 1;
+    spotMetaAt(t, s);
+    const spot = t.spotLiveEntries[s] || { density: t.spots[s][2] };
+    return huntShare(production, (LevelingRoutes ||= invoke('GameServer/Bot/AI/LevelingRoutes')).roomForSpot(spot), kills); // lazy: cycle LevelingRoutes' chain loads the combat profiles
 }
 let LevelingRoutes = null;
 

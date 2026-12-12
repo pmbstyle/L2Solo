@@ -49,7 +49,8 @@ async function main() {
     const originals = {
         updateItemAmount: Database.updateItemAmount,
         deleteItem: Database.deleteItem,
-        setItem: Database.setItem
+        setItem: Database.setItem,
+        setItemInstances: Database.setItemInstances
     };
     let nextObjectId = 9000;
     try {
@@ -60,6 +61,7 @@ async function main() {
         Database.updateItemAmount = async () => {};
         Database.deleteItem = async () => {};
         Database.setItem = async () => ({ insertId: ++nextObjectId });
+        Database.setItemInstances = async (characterId, entry) => [{ insertId: ++nextObjectId, amount: entry.amount }];
 
         const store = { storeType: 1, items: [{ selfId: 1864, price: 10, count: 5 }] };
         const first = actor(1);
@@ -78,14 +80,14 @@ async function main() {
 
         const rollbackStore = { storeType: 1, items: [{ selfId: 1864, price: 10, count: 2 }] };
         const rollbackBuyer = actor(3);
-        Database.setItem = async () => { throw new Error('forced item write failure'); };
+        Database.setItemInstances = async () => { throw new Error('forced item write failure'); };
         await assert.rejects(
             TradeService.buyFromStore(rollbackBuyer, rollbackStore, 1864, 1),
             /forced item write failure/
         );
         assert.strictEqual(rollbackStore.items[0].count, 2, 'failed item write must restore reserved stock');
         assert.strictEqual(rollbackBuyer.backpack.fetchItemFromSelfId(57).fetchAmount(), 100, 'failed item write must restore deducted Adena');
-        Database.setItem = async () => ({ insertId: ++nextObjectId });
+        Database.setItemInstances = async (characterId, entry) => [{ insertId: ++nextObjectId, amount: entry.amount }];
 
         const repricedStore = { storeType: 1, items: [{ selfId: 1864, price: 11, count: 2 }] };
         const repricedBuyer = actor(4);
@@ -222,6 +224,7 @@ async function main() {
         Database.updateItemAmount = originals.updateItemAmount;
         Database.deleteItem = originals.deleteItem;
         Database.setItem = originals.setItem;
+        Database.setItemInstances = originals.setItemInstances;
     }
 }
 

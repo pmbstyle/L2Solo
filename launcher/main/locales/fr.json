@@ -475,7 +475,8 @@
     "Launcher {version} is available.": "Lanceur {version} disponible.",
     "Another launcher is using this installation. Close it before continuing.": "Un autre lanceur utilise cette installation. Fermez-le avant de continuer.",
     "Could not lock this installation.": "Impossible de verrouiller cette installation.",
-    "fetch failed": "Échec de la connexion réseau"
+    "fetch failed": "Échec de la connexion réseau",
+    "Seven Signs": "Sept Sceaux"
   },
   "formatted": {
     "Downloading Node.js {version}": "Téléchargement de Node.js {version}",
@@ -981,6 +982,50 @@
     "BotPopulation.speechLanguage": {
       "label": "Langue des répliques des bots",
       "description": "Langue des répliques prédéfinies et des réponses de l’IA, y compris dans les messages privés. La qualité des réponses de l’IA dépend de la maîtrise de cette langue par le modèle."
+    },
+    "SevenSigns.enabled": {
+      "label": "Activer les Sept Sceaux",
+      "description": "Lance la compétition au redémarrage."
+    },
+    "SevenSigns.botParticipation": {
+      "label": "Participation des bots",
+      "description": "Les bots peuvent participer au vote, remettre des pierres et obtenir leurs récompenses."
+    },
+    "SevenSigns.changeHour": {
+      "label": "Heure du lundi",
+      "description": "Heure locale du serveur de 0 à 23."
+    },
+    "SevenSigns.phaseMinutes": {
+      "label": "Phase accélérée (min)",
+      "description": "0 pour une semaine. Sinon, durée de chaque phase en minutes."
+    },
+    "SevenSigns.restrictDungeons": {
+      "label": "Limiter les donjons",
+      "description": "Applique les règles des sceaux dans les catacombes et nécropoles."
+    },
+    "SevenSigns.castleRules": {
+      "label": "Règles des châteaux",
+      "description": "Applique les restrictions des châteaux et les frais après le deuxième changement de classe."
+    },
+    "SevenSigns.dawnFee": {
+      "label": "Frais de Dawn (Adena)",
+      "description": "Tarif sans château ni certificat. 0 pour la gratuité."
+    },
+    "SevenSigns.maxContribution": {
+      "label": "Limite de contribution",
+      "description": "Maximum de points par personnage et par compétition."
+    },
+    "SevenSigns.festivalMinPlayers": {
+      "label": "Groupe du festival",
+      "description": "Nombre minimum de joueurs par groupe de 1 à 9."
+    },
+    "SevenSigns.mammonMinutes": {
+      "label": "Déplacements de Mammon (min)",
+      "description": "Intervalle entre deux changements de donjon."
+    },
+    "SevenSigns.freeMammon": {
+      "label": "Garder le forgeron de Giran",
+      "description": "Maintient le descellement gratuit à Giran."
     }
   }
 }

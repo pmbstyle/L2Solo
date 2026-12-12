@@ -47,7 +47,7 @@ const Cooldown = {
             if (!saved) return { ok: false, reason: 'state_save_failed' };
             LifeState.setSessionSnapshotsAuthority(session, saved);
 
-            return ColdSimulationCoordinator.acceptColdState(saved).then((accepted) => {
+            return ColdSimulationCoordinator.acceptColdState(saved, 500, { releaseFence: false }).then((accepted) => {
                 if (!accepted.ok) {
                     return LifeState.markHot(session, 'cold_worker_handoff_timeout').then(() => ({
                         ok: false,

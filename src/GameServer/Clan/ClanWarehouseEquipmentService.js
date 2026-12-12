@@ -58,16 +58,21 @@ async function exchangeCold(request) {
     const owner = invoke('GameServer/Bot/Population/ColdSimulationOwner');
     // Fence and flush any worker proposal before changing the physical gear.
     // The member keeps its party; the new revision invalidates stale proposals.
+    let fence = null;
     try {
-        const fence = await coordinator.fenceBot(request.characterId);
-        if (!fence.ok || !coldAvailable(request.characterId)) return { ok: false, code: 'member_busy' };
+        fence = await coordinator.fenceBot(request.characterId);
+        if (!fence?.ok || !coldAvailable(request.characterId)) return { ok: false, code: 'member_busy' };
         const state = await LifeState.findByCharacterId(request.characterId);
         const handoff = await owner.handoffToMain(state, { allowParty: true, allowLifecycle: true });
         if (!handoff.ok) return { ok: false, code: 'member_busy' };
         return await LifeState.applyClanWarehouseExchange({ ...request, validateCold: () => coldAvailable(request.characterId) });
     } finally {
-        const current = LifeState.cachedState(request.characterId);
-        if (current?.phase === 'cold') await coordinator.acceptColdState(current);
+        if (fence?.ok) {
+            const current = LifeState.cachedState(request.characterId);
+            const fenceOptions = Object.hasOwn(fence, 'fenceToken') ? { fenceToken: fence.fenceToken } : undefined;
+            if (current?.phase === 'cold') await coordinator.acceptColdState(current, 500, fenceOptions);
+            else coordinator.releaseFence?.(request.characterId, null, fence);
+        }
     }
 }
 

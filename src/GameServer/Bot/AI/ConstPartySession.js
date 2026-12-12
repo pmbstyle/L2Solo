@@ -73,7 +73,7 @@ async function release(characterId, playerId, session = null) {
     const states = accept(result);
     for (const state of states) retire(manager().findSessionById(state.characterId));
     const coordinator = invoke('GameServer/Bot/Population/ColdSimulationCoordinator');
-    for (const state of states) coordinator.notifyState(state, { critical: true, reason: 'const_party_resumed' });
+    for (const state of states) coordinator.notifyState(state, { critical: true, reason: 'const_party_resumed', releaseFence: false });
     return true;
 }
 
@@ -85,8 +85,14 @@ async function prepareActivity(state, playerId) {
         throw Error('party_transition_pending');
     }
     const rows = partyId ? await database().execute(['SELECT memberIdsJson FROM bot_background_parties WHERE partyId=?', [partyId]]) : [];
-    const ids = rows[0] ? JSON.parse(rows[0].memberIdsJson) : [state.characterId];
+    const ids = [...new Set((rows[0] ? JSON.parse(rows[0].memberIdsJson) : [state.characterId]).map(Number))];
     const coordinator = invoke('GameServer/Bot/Population/ColdSimulationCoordinator');
+    const fenced = new Map();
+    const fenceOptions = (id) => {
+        if (!fenced.has(id)) return { releaseFence: false };
+        const fence = fenced.get(id);
+        return Object.hasOwn(fence, 'fenceToken') ? { fenceToken: fence.fenceToken } : {};
+    };
     try {
         for (const id of ids) {
             const session = manager().findSessionById(id);
@@ -96,6 +102,7 @@ async function prepareActivity(state, playerId) {
             if (session?.actor && !marker(session) && !await life().markHot(session, 'const_party_pause')) throw Error('activity_checkpoint_failed');
             const fence = await coordinator.fenceBot(id);
             if (!fence.ok && fence.reason !== 'worker_not_ready') throw Error('const_party_fence_failed');
+            if (fence.ok) fenced.set(id, fence);
         }
         await life().settleWrites(ids);
         const parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
@@ -119,8 +126,12 @@ async function prepareActivity(state, playerId) {
                 }
                 retire(session);
             }
-            coordinator.notifyState(paused, { critical: true, reason: 'const_party_paused' });
+            const opts = fenceOptions(paused.characterId);
+            fenced.delete(paused.characterId);
+            coordinator.notifyState(paused, { critical: true, reason: 'const_party_paused', ...opts });
         }
+        for (const [id, fence] of fenced) coordinator.releaseFence?.(id, undefined, fence);
+        fenced.clear();
     } catch (error) {
         for (const id of ids) {
             const session = manager().findSessionById(id);
@@ -129,8 +140,14 @@ async function prepareActivity(state, playerId) {
                 session.actor?.automation?.replenishVitals?.(session.actor);
                 ai().init(session);
             }
-            const current = life().cachedState(id);
-            if (current) coordinator.notifyState(current, { critical: true, reason: 'const_party_pause_failed' });
+            if (fenced.has(id)) {
+                const fence = fenced.get(id);
+                const opts = fenceOptions(id);
+                fenced.delete(id);
+                const current = life().cachedState(id);
+                if (current) coordinator.notifyState(current, { critical: true, reason: 'const_party_pause_failed', ...opts });
+                else coordinator.releaseFence?.(id, null, fence);
+            }
         }
         throw error;
     }

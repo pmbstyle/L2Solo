@@ -50,8 +50,13 @@ async function npcAmounts() {
             const sent = [];
             const session = { actor: player(), dataSendToMe: (p) => sent.push(p), ...shops[name] };
             await Purchase(session, packet([[SHOT, 1], [SHOT, 3]]));
-            assert.strictEqual(calls.length, 1, `${name}: a valid list still pays`);
-            assert.deepStrictEqual(calls[0].list.map((l) => l.amount), [1, 3]);
+            if (name === 'none') {
+                assert.strictEqual(calls.length, 0, 'none: un-shopped purchase reaches no payment');
+                assert.deepStrictEqual(kinds(sent), ['actionFailed'], 'none: un-shopped purchase gets actionFailed');
+            } else {
+                assert.strictEqual(calls.length, 1, `${name}: a valid list still pays`);
+                assert.deepStrictEqual(calls[0].list.map((l) => l.amount), [1, 3]);
+            }
             calls.length = 0;
         }
     } finally { World.purchaseItems = original; }

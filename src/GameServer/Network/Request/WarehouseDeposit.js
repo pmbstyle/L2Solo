@@ -3,7 +3,7 @@ const Warehouse = invoke('GameServer/Warehouse/PersonalWarehouse');
 const ClanWarehouse = invoke('GameServer/Warehouse/ClanWarehouse');
 
 function lines(buffer) {
-    if (buffer.length < 5) return null;
+    if (!Buffer.isBuffer(buffer) || buffer.length < 5) return null;
     const count = buffer.readInt32LE(1);
     if (!Number.isSafeInteger(count) || count < 0 || count > 100 || buffer.length !== 5 + (count * 8)) return null;
     return Array.from({ length: count }, (_, index) => ({

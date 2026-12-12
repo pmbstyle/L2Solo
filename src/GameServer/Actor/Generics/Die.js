@@ -78,6 +78,9 @@ function die(session, actor, context = {}) {
     actor.state.setDead(true);
     session.dataSendToMeAndOthers(deathPacket(actor, siege), actor);
     killEffect('death.alliance', () => invoke('GameServer/Clan/ClanAllianceService').onDeath(victimSession));
+    if (victimSession?.activeTrade || victimSession?.activeNegotiation) {
+        killEffect('death.trade', () => invoke('GameServer/Bot/BotTradeService').cleanup(victimSession, 'death'));
+    }
     // ReceivedHit is invoked with the attacker's session, while the actor
     // being killed owns the authoritative victim session. Arena death must
     // therefore be routed through actor.session or the player death branch

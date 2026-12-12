@@ -6,6 +6,9 @@ function tradeLimit(race, level, type) {
     return (Number(type) === 3 ? 4 : 3) + (Number(race) === 4 ? 1 : 0) + bonus;
 }
 
+const MAX_SELL_LIMIT = tradeLimit(4, 8, 1);
+const MAX_BUY_LIMIT = tradeLimit(4, 8, 3);
+
 function skillLevel(actor, id) {
     return Number(actor?.skillset?.fetchSkill?.(id)?.fetchLevel?.() || 0);
 }
@@ -36,4 +39,4 @@ function forState(state, type, inputs = {}) {
     return tradeLimit(stateRace(state, inputs), stateSkillLevel(state, EXPAND_TRADE, inputs), type);
 }
 
-module.exports = { EXPAND_TRADE, tradeLimit, skillLevel, forActor, stateRace, stateSkillLevel, forState };
+module.exports = { EXPAND_TRADE, MAX_SELL_LIMIT, MAX_BUY_LIMIT, tradeLimit, skillLevel, forActor, stateRace, stateSkillLevel, forState };

@@ -236,6 +236,14 @@ const BackgroundPartyResolver = {
                 debug: { reason: 'missing_party_members_or_spot' }
             };
         }
+        const signs = require('../../Events/SevenSigns/Ground');
+        if (signs.verdict(signs.sealFor(spot), members[0], members) === false) {
+            return { memberResults: members.map(state => ({ state, result: { patch: {}, events: [],
+                materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt: timestamp + 1000 } })),
+                atomic: true, events: [], nextResolveAt: null, partyPatch: { status: 'dissolved', nextResolveAt: null,
+                    stats: { partyBreakReason: 'seven_signs_access', lastResolveAt: timestamp } },
+                debug: { reason: 'seven_signs_access', fights: 0, wins: 0 } };
+        }
         const materialHunt = Material.isObjective(party.stats?.objective);
         if (materialHunt && !party.stats.pveEncounter && !Material.needs(members, party.stats.objective, party.stats.agreement).length) {
             return { memberResults: members.map(state => ({ state, result: { patch: {}, events: [],

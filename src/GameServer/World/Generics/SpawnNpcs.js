@@ -312,6 +312,7 @@ function spawnNpcs() {
     // DayNightSpawnManager and RaidBossMinionManager key on its identity.
     const templates = new Set();
     const siege = require('../../Siege/Rules');
+    const signs = require('../../Events/SevenSigns/Rules').settings();
     const siegesEnabled = siege.settings(global.options?.default?.Sieges).enabled;
     let definitions = 0;
     DataCache.npcSpawns.forEach((item) => {
@@ -336,6 +337,8 @@ function spawnNpcs() {
                         const fixedDefinition = { ...definition, spawn: { ...spawn, coords: [info] } };
                         definitions++;
                         this.npc.definitions.push(fixedDefinition);
+                        // Keep catalogue ordinals stable even when live spawns are managed by the seals.
+                        if (signs.enabled && ([10283, 10286].includes(spawn.selfId) || !signs.freeMammon && spawn.selfId === 8126)) return;
                         if (isPeriodic(spawn)) this.npc.periodDefinitions.push(fixedDefinition);
                         if (isPeriodActive(spawn, this.npc.periodMode)) {
                             spawnDefinition(this, fixedDefinition, {

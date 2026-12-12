@@ -1,0 +1,250 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+require('../src/Global');
+const R = require('../src/GameServer/Events/SevenSigns/Rules');
+const Event = require('../src/GameServer/Events/SevenSigns');
+const C = require('../src/GameServer/Events/SevenSigns/Catalog');
+const Festival = require('../src/GameServer/Events/SevenSigns/Festival');
+const Dialog = require('../src/GameServer/Events/SevenSigns/Dialog');
+const Database = invoke('Database');
+const Data = invoke('GameServer/DataCache');
+const World = invoke('GameServer/World/World');
+const Actor = invoke('GameServer/Actor/Actor');
+const talk = invoke('GameServer/World/Generics/NpcTalk');
+
+function rules() {
+    const cfg = R.settings({});
+    const start = new Date(2026, 2, 2, 18).getTime();
+    const state = R.initial(start, cfg);
+    assert.equal(state.period, 0);
+    R.advance(state, start + 15 * R.MIN, cfg);
+    assert.equal(state.period, 1);
+    assert.equal(state.next, +new Date(2026, 2, 9, 18), 'Monday local time survives DST');
+    const join = (id, side, seal, extra) => R.join(state, cfg, id, side, seal, { rank: 2, ...extra });
+    assert.throws(() => join(1, 2, 1, { rank: 0 }));
+    assert.throws(() => join(1, 1, 1, { castle: true }));
+    assert.deepEqual(join(1, 2, 1).take, [[57, 50000]]);
+    assert.throws(() => join(1, 1, 1));
+    assert.deepEqual(join(2, 2, 1, { certificate: true }).take, [[6388, 1]]);
+    for (let id = 3; id <= 20; id++) join(id, 2, id <= 7 ? 1 : id <= 18 ? 2 : 3);
+    join(21, 1, 2);
+    assert.equal(R.accessible(state, 22, 1), false);
+    assert.equal(R.accessible(state, 21, 2), true);
+    state.owners = [0, 0, 1, 2];
+    R.exchange(state, cfg, 1, 2, 'contribute', 6362, 7);
+    R.exchange(state, cfg, 21, 1, 'contribute', 6360, 10);
+    assert.throws(() => R.exchange(state, cfg, 1, 2, 'contribute', 6361, 200000));
+    assert.throws(() => R.exchange(state, cfg, 1, 2, 'contribute', 6361, -1));
+    assert.equal(R.standings(state).teams[2].stones, 350);
+    state.runs['2-4'] = { side: 2, index: 4, score: 3, members: [1], names: ['Test'], end: state.next };
+    state.pots[4] = 18000;
+    Festival.finish(state, state.next);
+    assert.equal(R.standings(state).teams[2].total, 500);
+    R.advance(state, state.next, cfg);
+    assert.equal(state.period, 2);
+    assert.deepEqual(state.owners, [0, 2, 2, 2]);
+    R.advance(state, state.next, cfg);
+    assert.equal(state.period, 3);
+    assert.equal(R.accessible(state, 21, 1), false);
+    assert.equal(R.accessible(state, 1, 1), true);
+    assert.deepEqual(R.exchange(state, cfg, 1, 2, 'claim').give, [[5575, 18070]]);
+    assert.throws(() => R.exchange(state, cfg, 1, 2, 'claim'));
+    assert.throws(() => R.exchange(state, cfg, 21, 1, 'claim'));
+    R.advance(state, state.next + 15 * R.MIN, cfg);
+    assert.equal(state.cycle, 2);
+    assert.equal(state.players[21].credit, 30);
+    assert.equal(state.players[21].side, undefined);
+    join(21, 1, 3);
+    R.advance(state, state.next + 15 * R.MIN, cfg);
+    assert.equal(state.winner, 0);
+    assert(R.accessible(state, 21, 1));
+    R.advance(state, +new Date(2026, 5, 8, 19), cfg);
+    assert.equal(state.period, R.COMPETE);
+    assert.equal(state.cycle, 8);
+}
+
+async function integration() {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-'));
+    const dbPath = path.join(directory, 'test.sqlite');
+    options.default.Database.path = dbPath;
+    options.default.SevenSigns = { enabled: true, festivalMinPlayers: 1 };
+    Data.init({ validate: false });
+    const seed = new DatabaseSync(dbPath);
+    seed.exec(fs.readFileSync(path.resolve(__dirname, '../database/sql/sqlite.sql'), 'utf8'));
+    const [x, y, z] = C.locations[8078][0];
+    seed.exec(`INSERT INTO accounts(username, password) VALUES ('signs', 'test');
+        INSERT INTO characters(id, username, name, classId, race, level, maxHp, maxMp, sex, face, hair, hairColor, locX, locY, locZ)
+        VALUES (1, 'signs', 'SignsTest', 2, 0, 40, 100, 100, 0, 0, 0, 0, ${x}, ${y}, ${z});`);
+    seed.close();
+    Database.init();
+    const session = { accountId: 'signs', packets: [], knownNpcIds: new Set(), dataSendToOthers() {},
+        dataSendToMe(packet) { this.packets.push(packet); }, dataSendToMeAndOthers(packet) { this.dataSendToMe(packet); } };
+    const [character] = await Database.fetchCharacters(session.accountId);
+    const template = Data.classTemplates.find(row => row.classId === character.classId);
+    const actor = session.actor = new Actor(session, { ...utils.crushOb(template), ...character,
+        hp: 100, mp: 100, maxLoad: 50000, isOnline: true, items: [], paperdoll: {} });
+    const add = async (selfId, amount) => {
+        const t = Event.item(selfId);
+        const row = await Database.setItem(1, { selfId, amount, name: t.template.name, slot: t.etc.slot ?? 0, equipped: false });
+        actor.backpack.insertItem(Number(row.insertId), selfId, { amount, equipped: false });
+    };
+    const count = async id => (await Database.fetchItems(1)).find(i => i.selfId === id)?.amount || 0;
+    const reset = async () => {
+        World.npc = { spawns: [], grid: {}, nextId: 1000000, raidBossRespawnTimers: new Map() };
+        World.user = { sessions: [] };
+        await Event.start(World);
+        clearInterval(Event.current().timer);
+        World.user.sessions.push(session);
+    };
+    const find = id => World.npc.spawns.find(npc => npc.fetchSelfId() === id);
+    try {
+        await reset();
+        const run = Event.current();
+        await Event.transact(run, state => { state.period = 1; state.next = Date.now() + 86400000; });
+        const priest = find(8078);
+        assert(priest && find(8085) && find(8127) && !find(8113));
+        talk(session, priest);
+        assert.match(session.packets.at(-2).toString('utf16le', 9), /Join Dawn/);
+        const perform = (...parts) => Event.interact(session, priest, (...args) => Dialog.action(session, priest, parts, ...args));
+        await assert.rejects(perform('join', '1'), /required items/);
+        assert(!run.state.players[1]);
+        await add(57, 50500);
+        await add(6361, 10);
+        await Dialog.bypass(session, ['seven-signs', 'join', '1']);
+        assert.equal(run.state.players[1]?.side, 2);
+        assert.equal(await count(57), 500);
+        await perform('record');
+        assert.equal(await count(5707), 1);
+        await assert.rejects(perform('contribute', '6361', '11'), /required items/);
+        assert.equal(run.state.players[1].contribution, 0);
+        await perform('contribute', '6361', '10');
+        assert.equal(await count(6361), 0);
+        assert.equal(run.state.players[1].credit, 50);
+        for (let page = 1; page <= 4; page++) {
+            const packet = Event.status(actor, page);
+            assert.deepEqual([...packet.subarray(0, 3)], [245, page, 1]);
+            const request = invoke('GameServer/Network/Request/RequestSSQStatus');
+            request(session, Buffer.from([0xc7, page]));
+            assert.deepEqual(session.packets.at(-1), packet);
+            request(session, Buffer.from([0xc7]));
+        }
+        const move = point => actor.setLocXYZ(C.coords(point));
+        const guide = find(8128);
+        move(C.locations[8128][0]);
+        talk(session, guide);
+        await add(6362, 450);
+        await Event.transact(run, state => { state.start = Date.now() - 16 * R.MIN; });
+        await Event.interact(session, guide, (...args) => Dialog.action(session, guide, ['enter', '6362'], ...args));
+        assert.equal(await count(6362), 0);
+        assert.equal(run.state.pots[1], 4500);
+        await Event.transact(run, state => {
+            const now = Date.now();
+            Object.assign(state.runs['2-1'], { start: now - 3 * R.MIN, end: now + 15 * R.MIN });
+        });
+        move(Festival.room(2, 1));
+        Festival.sync(run, Date.now());
+        const target = World.npc.spawns.find(n => n.festivalRun);
+        assert(target && target.fetchLevel() > 0 && target.fetchMaxHp() > 0);
+        const rewards = invoke('GameServer/World/Generics/NpcRewards');
+        await rewards(session, target);
+        await rewards(session, target);
+        await Event.transact(run);
+        assert.equal(run.state.runs['2-1'].score, 1);
+        const start = run.state.runs['2-1'].start;
+        Festival.sync(run, start + 15 * R.MIN);
+        const archers = World.npc.spawns.filter(n => n.festivalRun?.offerings === 2);
+        const chests = World.npc.spawns.filter(n => n.festivalRun?.offerings === 5);
+        assert(archers.length && chests.length);
+        await rewards(session, archers[0]);
+        await rewards(session, chests[0]);
+        move(C.locations[8078][0]);
+        await Event.transact(run, state => { state.runs['2-1'].end = Date.now() - 1; });
+        await Event.tick(run);
+        assert.equal(run.state.records[1].score, 8);
+        assert(!World.npc.spawns.some(n => n.festivalRun));
+        await Event.transact(run, state => {
+            state.next = Date.now() - 16 * R.MIN;
+        });
+        await Event.tick(run);
+        assert.equal(run.state.period, 3);
+        assert(find(8113) && find(10283) && !find(10286));
+        assert(!Event.mayEnter(actor, 2));
+        assert(Event.mayEnter(actor, 1));
+        Event.stop(World);
+        await Database.close();
+        Database.init();
+        await reset();
+        const reopened = Event.current();
+        assert.equal(reopened.state.players[1].credit, 50);
+        talk(session, find(8078));
+        await Dialog.bypass(session, ['seven-signs', 'claim']);
+        await Dialog.bypass(session, ['seven-signs', 'claim']);
+        assert.equal(await count(5575), 4550);
+        const merchant = find(8113);
+        move(Event.position(merchant));
+        talk(session, merchant);
+        const shop = invoke('GameServer/Items/LuxuryShopService');
+        shop.open(session);
+        const entry = C.merchant.findIndex(row => row.result.selfId === 2133);
+        await assert.rejects(shop.exchange(session, 8113, (entry + 1) * 100000, 1), /missing_materials/);
+        assert.equal(await count(5575), 4550);
+        await Event.transact(reopened, state => {
+            state.owners[2] = state.owners[3] = 2;
+        });
+        reopened.population = null;
+        await Event.tick(reopened);
+        const priestBeforeRotation = find(8078);
+        const firstSmith = find(8126);
+        const firstOrator = find(8094);
+        require('../src/GameServer/Events/SevenSigns/World').sync(reopened, Date.now() + reopened.cfg.rotation);
+        assert.equal(find(8078), priestBeforeRotation);
+        assert.equal(find(8094), firstOrator);
+        assert.notEqual(firstSmith, find(8126));
+        const smith = find(8126);
+        assert(smith);
+        move(Event.position(smith));
+        const [product, source, , , price] = C.unseal[0];
+        await add(source, 1);
+        const equipment = actor.backpack.fetchItems().find(i => i.fetchSelfId() === source);
+        talk(session, smith);
+        assert.match(session.packets.at(-2).toString('utf16le', 9), /seven-signs smith/);
+        await assert.rejects(Event.interact(session, smith, (...args) =>
+            Dialog.action(session, smith, ['smith', '0', String(equipment.fetchId())], ...args)), /required items/);
+        assert.equal(await count(source), 1);
+        await add(5575, price);
+        await Dialog.bypass(session, ['seven-signs', 'smith', '0', String(equipment.fetchId())]);
+        assert.equal(await count(product), 1);
+        assert.equal(equipment.fetchSelfId(), product);
+        assert.equal(Event.taxLimit(), 25);
+        await Event.transact(reopened, state => {
+            state.winner = 1;
+            state.owners = [0, 1, 1, 1];
+        });
+        reopened.population = null;
+        await Event.tick(reopened);
+        assert(!find(10283) && find(10286));
+        assert(!Event.mayEnter(actor, 1));
+        assert.equal(Event.taxLimit(), 5);
+        const template = { selfId: 12301, template: {}, stats: {}, vitals: {} };
+        Event.mercenary(template);
+        assert.equal(template.template.name, 'Recruit');
+        assert.equal(template.selfId, 12752);
+        await Event.transact(reopened, state => { state.next = Date.now() - 1000; });
+        await Event.tick(reopened);
+        assert(!find(8113) && !find(10283));
+    } finally {
+        Event.stop(World);
+        await Database.close();
+        for (const file of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, file));
+        fs.rmdirSync(directory);
+    }
+}
+
+rules();
+integration().then(() => console.log('PASS Seven Signs cycle, voting, festival, SQLite rollback and restart, packets and faction NPCs'))
+    .catch(err => { console.error(err); process.exitCode = 1; });

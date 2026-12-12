@@ -42,7 +42,11 @@ module.exports = function(session, parts) {
         });
     });
 
+    const listId = ((Number(session.nextPurchaseListId) || 0) % 0x7fffffff) + 1;
+    session.nextPurchaseListId = listId;
+
     session.activeNpcShop = {
+        listId,
         npcSelfId: session.activeNpcTalk?.selfId,
         itemIds,
         prices,
@@ -50,7 +54,7 @@ module.exports = function(session, parts) {
     };
 
     session.dataSendToMe(
-        ServerResponse.purchaseList(list, session.actor.backpack.fetchTotalAdena())
+        ServerResponse.purchaseList(list, session.actor.backpack.fetchTotalAdena(), listId)
     );
     // BuyList is an interaction response too; release the client's action
     // state so it can move after the shop window is closed.

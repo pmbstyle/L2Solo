@@ -1,6 +1,12 @@
-const ReceivePacket = invoke('Packet/Receive');
+const ReceivePacket  = invoke('Packet/Receive');
+const ServerResponse = invoke('GameServer/Network/Response');
 
 function dropItem(session, buffer) {
+    if (!Buffer.isBuffer(buffer) || buffer.length < 21) {
+        session?.dataSendToMe?.(ServerResponse.actionFailed());
+        return;
+    }
+
     const packet = new ReceivePacket(buffer);
 
     packet
@@ -20,7 +26,9 @@ function dropItem(session, buffer) {
 }
 
 function consume(session, data) {
-    session.actor.backpack.dropItem(session, data.id, data.count, data.locX, data.locY, data.locZ);
+    if (!Number.isSafeInteger(data.count) || data.count < 1 || !session?.actor?.backpack?.dropItem(session, data.id, data.count, data.locX, data.locY, data.locZ)) {
+        session?.dataSendToMe?.(ServerResponse.actionFailed());
+    }
 }
 
 module.exports = dropItem;

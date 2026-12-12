@@ -1,4 +1,5 @@
 const SendPacket = invoke('Packet/Send');
+const WireD = invoke('Packet/WireD');
 
 function statusUpdate(id, params = []) {
     const packet = new SendPacket(0x0e);
@@ -10,7 +11,7 @@ function statusUpdate(id, params = []) {
     params.forEach((param) => {
         packet
             .writeD(param.id)
-            .writeD(param.value);
+            .writeD(WireD.bounded(param.value));
     });
 
     return packet.fetchBuffer();
