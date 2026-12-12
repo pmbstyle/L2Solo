@@ -19,6 +19,7 @@ const SkillEffects   = invoke('GameServer/Skills/C4SkillEffects');
 const C4ItemSkills   = invoke('GameServer/Items/C4ItemSkills');
 const C4ExtractableItems = invoke('GameServer/Items/C4ExtractableItems');
 const C4EnchantScrolls = invoke('GameServer/Items/C4EnchantScrolls');
+const EnchantLimits  = invoke('GameServer/EnchantLimits');
 const C4EquipmentItemSkills = invoke('GameServer/Items/C4EquipmentItemSkills');
 const C4ArmorSets = invoke('GameServer/Items/C4ArmorSets');
 const C4UtilityItems = invoke('GameServer/Items/C4UtilityItems');
@@ -269,6 +270,7 @@ class Backpack extends BackpackModel {
             require('../Siege/CastleServices').isRegalia(selfId)) return false;
         if (!session?.actor || session.actor.isDead?.()) return false;
         const petData = item.fetchPetData?.();
+        const enchant = isNonStackableItem(item) ? EnchantLimits.levelOf(item) : 0;
         let dropped = false;
         this.deleteItem(session, id, amount, (deletedSelfId) => {
             dropped = true;
@@ -276,6 +278,7 @@ class Backpack extends BackpackModel {
                 locX: locX,
                 locY: locY,
                 locZ: locZ,
+                ...(enchant > 0 ? { enchant } : {}),
                 ...(petData ? { petData } : {})
             });
         });
@@ -303,6 +306,10 @@ class Backpack extends BackpackModel {
                 return;
             }
             if (item.isWearable()) {
+                if (item.fetchEquipped()) {
+                    this.unequipGear(session, item.fetchSlot());
+                    return;
+                }
                 const castle = require('../Siege/CastleServices');
                 if (castle.isRegalia(item.fetchSelfId()) && !castle.canWearRegalia(session.actor, item.fetchSelfId())) return;
                 if (invoke('GameServer/Pets/PetInventory').gear[item.fetchSelfId()]) return;
@@ -1506,14 +1513,48 @@ class Backpack extends BackpackModel {
         }
     }
 
+    paperdollSlotsForItem(itemId) {
+        if (!this.paperdoll || itemId === undefined || itemId === null) {
+            return [];
+        }
+        return Object.keys(this.paperdoll)
+            .filter((key) => /^\d+$/.test(key) && this.paperdoll[key]?.id === itemId)
+            .map(Number);
+    }
+
+    clearStalePaperdollSlots(itemId, keepSlot = null) {
+        const equip = this.equipment;
+        let cleared = false;
+        for (const paperdollSlot of this.paperdollSlotsForItem(itemId)) {
+            if (paperdollSlot === keepSlot || (keepSlot === equip.armor && paperdollSlot === equip.chest)) {
+                continue;
+            }
+            this.paperdoll[paperdollSlot] = {};
+            cleared = true;
+        }
+        if (cleared) {
+            this.equipmentChanged();
+            this.visibleLook = null;
+        }
+    }
+
     equipGear(session, item) {
         if (session.actor.isDead()) {
             return;
         }
 
+        const itemId = item.fetchId();
+        const slot   = item.fetchSlot();
+        const equip  = this.equipment;
+        const alreadyEquippedInSlot = item.fetchEquipped()
+            && this.paperdoll?.[slot]?.id === itemId
+            && (slot !== equip.armor || this.paperdoll?.[equip.chest]?.id === itemId);
+        if (alreadyEquippedInSlot) {
+            this.clearStalePaperdollSlots(itemId, slot);
+            return;
+        }
+
         const setSkillsBefore = C4ArmorSets.skillIds(session.actor).join(',');
-        const slot  = item.fetchSlot();
-        const equip = this.equipment;
 
         if (slot === equip.weapon || slot === equip.shield) {
             this.unequipGear(session, equip.dual, { syncToggles: false });
@@ -1535,21 +1576,25 @@ class Backpack extends BackpackModel {
         else // Check if ear place is taken
         if (slot === equip.earr || slot === equip.earl) {
             const otherSlot = slot === equip.earr ? equip.earl : equip.earr;
-            if (this.paperdoll[slot]?.id && !this.paperdoll[otherSlot]?.id) {
+            if (!item.fetchEquipped() && this.paperdoll?.[slot]?.id && this.paperdoll[slot].id !== itemId && !this.paperdoll?.[otherSlot]?.id) {
                 item.setSlot(otherSlot);
             }
         }
         else // Check if fin place is taken
         if (slot === equip.fr || slot === equip.fl) {
             const otherSlot = slot === equip.fr ? equip.fl : equip.fr;
-            if (this.paperdoll[slot]?.id && !this.paperdoll[otherSlot]?.id) {
+            if (!item.fetchEquipped() && this.paperdoll?.[slot]?.id && this.paperdoll[slot].id !== itemId && !this.paperdoll?.[otherSlot]?.id) {
                 item.setSlot(otherSlot);
             }
         }
 
         const newSlot = item.fetchSlot();
+        this.clearStalePaperdollSlots(itemId, newSlot);
+        if (item.fetchEquipped()) {
+            item.setEquipped(false);
+        }
         this.unequipGear(session, newSlot, { syncToggles: false });
-        this.equipPaperdoll(newSlot, item.fetchId(), item.fetchSelfId());
+        this.equipPaperdoll(newSlot, itemId, item.fetchSelfId());
         item.setEquipped(true);
 
         // Persist every successful equip, including an empty paperdoll slot.
@@ -1588,6 +1633,7 @@ class Backpack extends BackpackModel {
         // Unequip from actor
         this.unequipPaperdoll(slot);
         equippedItems.forEach((item) => {
+            this.clearStalePaperdollSlots(item.fetchId());
             item.setEquipped(false);
 
             if (!options.quiet) {

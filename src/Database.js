@@ -8356,6 +8356,7 @@ const Database = {
         if (!stackable && amount > InventoryLimits.MAX_CAPACITY) {
             return Promise.reject(new Error('item award exceeds inventory capacity'));
         }
+        const enchant = stackable ? 0 : invoke('GameServer/EnchantLimits').clampLevel(item.enchant);
         return withCharacterFlush(characterId, () => inTransaction(() => {
             const results = [];
             const petData = item.petData
@@ -8364,7 +8365,7 @@ const Database = {
                 const count = stackable ? amount : 1;
                 const packet = write(`INSERT INTO items (selfId, name, amount, enchant, equipped, slot, petData, characterId)
                     VALUES (?, ?, ?, ?, 0, ?, ?, ?)`, [item.selfId, item.name || '', count,
-                    Math.max(0, Number(item.enchant) || 0), item.slot ?? 0, petData, characterId]);
+                    enchant, item.slot ?? 0, petData, characterId]);
                 results.push({ insertId: Number(packet.insertId), amount: count });
             }
             return results;

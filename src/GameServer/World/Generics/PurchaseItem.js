@@ -1,6 +1,7 @@
 const ServerResponse = invoke('GameServer/Network/Response');
 const DataCache      = invoke('GameServer/DataCache');
 const Database       = invoke('Database');
+const EnchantLimits  = invoke('GameServer/EnchantLimits');
 const Mutations = require('../../Inventory/InventoryMutationQueue');
 
 function purchaseItem(session, selfId, amount, metadata = {}, onAward) {
@@ -31,17 +32,19 @@ function awardItem(session, actor, selfId, amount, metadata, onAward) {
         });
     }, () => new Promise((resolve, reject) => { // New item
         DataCache.fetchItemFromSelfId(selfId, (item) => {
+            const stackable = (item.etc?.stackable ?? item.stackable) === true && !metadata.petData;
+            const enchant = stackable ? 0 : EnchantLimits.clampLevel(metadata.enchant);
             Database.setItemInstances(actor.fetchId(), {
                   selfId: item.selfId,
                     name: item.template.name,
                   amount: amount,
-                 enchant: metadata.enchant ?? 0,
+                 enchant: enchant,
                 equipped: false,
                     slot: item.etc.slot,
                     ...(metadata.petData ? { petData: metadata.petData } : {})
             }).then((packets) => {
                 for (const packet of packets) {
-                    backpack.insertItem(Number(packet.insertId), selfId, { ...metadata, amount: packet.amount });
+                    backpack.insertItem(Number(packet.insertId), selfId, { ...metadata, enchant, amount: packet.amount });
                 }
                 refreshInventory();
                 return onAward?.(selfId, packets.map(packet => ({ id: Number(packet.insertId), amount: packet.amount })));
