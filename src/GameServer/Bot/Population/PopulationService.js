@@ -1455,7 +1455,7 @@ const PopulationService = {
             life: LifeState, coordinator: ColdSimulationCoordinator, memory: Memory,
             market: ColdMarketService, catalog: Catalog, assess, bossFree, form: service.form,
             onAssessment: verdict => { service.searchCounters.lastPreparation = verdict; },
-            onReleased: ids => service.remember(ids, Date.now())
+            onReleased: ids => service.onPreparationReleased(ids, Date.now())
         });
         this.opportunisticRaids = service;
         await BackgroundPartyState.init();

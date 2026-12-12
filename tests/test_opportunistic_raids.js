@@ -630,6 +630,491 @@ async function run() {
         if (reason === 'hydration_stop') assert.equal(reads, 1, 'shutdown stops the remaining hydration pages');
         cancelled.stop();
     }
+
+    // 1. Plateau keystone readiness wake: at constant pool size (15 bots),
+    //    idle HP/MP/position publications and unchanged town bounces wake no search,
+    //    while a tank transitioning from unready (missing heavy armor) to ready wakes immediately.
+    {
+        const armoredTank = member(12001, 32, 26, 3);
+        const nakedInv = { ...armoredTank.inventory };
+        delete nakedInv[347];
+        delete nakedInv[376];
+        const tank = { ...armoredTank, inventory: nakedInv };
+        assert.equal(Policy.available(tank, at), true, 'unarmored tank is still in the available pool');
+        assert.equal(Policy.candidateReady(tank, at), false, 'unarmored tank is not yet raid-ready');
+        const plateauMap = new Map([
+            [tank.characterId, tank],
+            [12002, member(12002, 42, 26, 178, true)],
+            [12003, member(12003, 29, 26, 178, true)],
+            ...Array.from({ length: 12 }, (_, i) => [12010 + i, member(12010 + i, 56, 26, 168)])
+        ]);
+        let publishPlateau = null, plateauFormations = 0;
+        const plateau = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => plateauMap.get(id),
+                statesByIds: async ids => ids.map(id => plateauMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishPlateau = fn;
+                    for (const s of plateauMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async () => fit,
+            form: async (members, o) => {
+                plateauFormations++;
+                return { partyId: 'plateau-raid', memberIds: members.map(s => s.characterId), startedAt: at, stats: { objective: o } };
+            }
+        });
+        try {
+            await plateau.start();
+            await plateau.pulse(at);
+            assert.equal(plateau.pool.size, 15);
+            assert.equal(plateau.poolAtFailure, 15);
+            assert.equal(plateau.nextCooldownWakeAt, 0);
+            assert.equal(plateau.snapshot().search.total.searches, 1);
+            assert.equal(plateauFormations, 0);
+
+            // Idle HP/MP/position publications must not thrash, wake searches, or re-run candidateReady.
+            const originalReady = Policy.candidateReady;
+            let readyCalls = 0;
+            Policy.candidateReady = (...args) => { readyCalls++; return originalReady(...args); };
+            try {
+                for (const [id, s] of plateauMap) {
+                    plateauMap.set(id, { ...s, vitals: { ...s.vitals, hp: Math.max(1, s.vitals.hp - 10), mp: Math.max(0, s.vitals.mp - 5) }, loc: { locX: id, locY: 1, locZ: 0 } });
+                    publishPlateau({ characterId: id });
+                }
+            } finally { Policy.candidateReady = originalReady; }
+            assert.equal(readyCalls, 0, 'idle HP/MP/position publications take the fast path without calling Policy.candidateReady');
+            await plateau.pulse(at + 60000);
+            await plateau.pulse(at + 3600000);
+            assert.equal(plateau.due, null);
+            assert.equal(plateau.snapshot().search.total.searches, 1, 'idle HP/MP/position updates wake no search');
+
+            // An already-ready healer leaving for town and returning unchanged must not wake a search.
+            const healerState = plateauMap.get(12002);
+            plateauMap.set(12002, { ...healerState, activity: 'shopping' });
+            publishPlateau({ characterId: 12002 });
+            plateauMap.set(12002, { ...healerState, activity: 'hunting' });
+            publishPlateau({ characterId: 12002 });
+            await plateau.pulse(at + 3600001);
+            assert.equal(plateau.snapshot().search.total.searches, 1, 'unchanged town bounce of ready healer wakes no search');
+
+            // Tank equips heavy armor at constant pool size 15 -> keystone wake fires and raid forms.
+            plateauMap.set(tank.characterId, { ...armoredTank, inventory: { ...armoredTank.inventory } });
+            assert.equal(Policy.candidateReady(plateauMap.get(tank.characterId), at), true);
+            publishPlateau({ characterId: tank.characterId });
+            assert.equal(plateau.pool.size, 15);
+            assert.equal(plateau.due, 'raid_opportunity', 'tank becoming ready wakes raid_opportunity immediately');
+            await plateau.pulse(at + 3600002);
+            assert.equal(plateau.snapshot().search.total.searches, 2);
+            assert.equal(plateauFormations, 1, 'search woken by tank readiness forms the raid');
+        } finally { plateau.stop(); }
+    }
+
+    // 2. Constant-pool turnover and progression wakes (changedSinceFailure >= ROSTER).
+    {
+        // 2a. Pool turnover at constant pool.size = 15 (9 DDs leave, 9 new ready DDs enter).
+        const turnoverMap = new Map([
+            [12101, member(12101, 32, 26, 3)],
+            [12102, member(12102, 42, 26, 178, true)],
+            [12103, member(12103, 29, 26, 178, true)],
+            ...Array.from({ length: 12 }, (_, i) => [12110 + i, member(12110 + i, 56, 26, 168)])
+        ]);
+        let publishTurnover = null, turnoverFormations = 0;
+        const turnover = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => turnoverMap.get(id),
+                statesByIds: async ids => ids.map(id => turnoverMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishTurnover = fn;
+                    for (const s of turnoverMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async members => members.some(s => s.characterId >= 12150) ? fit : { ready: false, reason: 'raid_fight_too_long' },
+            form: async (members, o) => {
+                turnoverFormations++;
+                return { partyId: 'turnover-raid', memberIds: members.map(s => s.characterId), startedAt: at, stats: { objective: o } };
+            }
+        });
+        try {
+            await turnover.start();
+            let t = at;
+            for (let step = 0; step < 12 && turnover.due; step++, t += 5000) await turnover.pulse(t);
+            assert.equal(turnover.pool.size, 15);
+            assert.equal(turnover.poolAtFailure, 15);
+            assert.equal(turnover.snapshot().search.total.searches, 1);
+
+            for (let i = 0; i < 8; i++) {
+                const leavingId = 12110 + i;
+                const enteringId = 12150 + i;
+                turnoverMap.set(leavingId, { ...turnoverMap.get(leavingId), activity: 'shopping' });
+                publishTurnover({ characterId: leavingId });
+                turnoverMap.set(enteringId, member(enteringId, 56, 26, 168));
+                publishTurnover({ characterId: enteringId });
+            }
+            assert.equal(turnover.pool.size, 15);
+            assert.equal(turnover.due, null, '8 DD replacements stay below the ROSTER threshold');
+            await turnover.pulse(t + 60000);
+            assert.equal(turnover.snapshot().search.total.searches, 1);
+
+            turnoverMap.set(12118, { ...turnoverMap.get(12118), activity: 'shopping' });
+            publishTurnover({ characterId: 12118 });
+            turnoverMap.set(12158, member(12158, 56, 26, 168));
+            publishTurnover({ characterId: 12158 });
+            assert.equal(turnover.pool.size, 15);
+            assert.equal(turnover.due, 'raid_opportunity', '9th replacement at constant pool size wakes search');
+            for (let step = 0; step < 12 && turnover.due; step++) await turnover.pulse(t + 60001 + step * 5000);
+            assert.equal(turnover.snapshot().search.total.searches, 2);
+            assert.equal(turnoverFormations, 1);
+        } finally { turnover.stop(); }
+
+        // 2b. Progression (level-up) of 9 existing pool members at constant pool.size = 15.
+        const progMap = new Map([
+            [12201, member(12201, 32, 26, 3)],
+            [12202, member(12202, 42, 26, 178, true)],
+            [12203, member(12203, 29, 26, 178, true)],
+            ...Array.from({ length: 12 }, (_, i) => [12210 + i, member(12210 + i, 56, 26, 168)])
+        ]);
+        let publishProg = null, progFormations = 0;
+        const prog = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => progMap.get(id),
+                statesByIds: async ids => ids.map(id => progMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishProg = fn;
+                    for (const s of progMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async members => members.filter(s => s.level >= 27).length >= 6 ? fit : { ready: false, reason: 'raid_fight_too_long' },
+            form: async (members, o) => {
+                progFormations++;
+                return { partyId: 'prog-raid', memberIds: members.map(s => s.characterId), startedAt: at, stats: { objective: o } };
+            }
+        });
+        try {
+            await prog.start();
+            let t = at;
+            for (let step = 0; step < 12 && prog.due; step++, t += 5000) await prog.pulse(t);
+            assert.equal(prog.poolAtFailure, 15);
+            assert.equal(prog.snapshot().search.total.searches, 1);
+
+            for (let i = 0; i < 8; i++) {
+                const id = 12210 + i;
+                progMap.set(id, { ...progMap.get(id), level: 27 });
+                publishProg({ characterId: id });
+            }
+            assert.equal(prog.due, null);
+            progMap.set(12218, { ...progMap.get(12218), level: 27 });
+            publishProg({ characterId: 12218 });
+            assert.equal(prog.pool.size, 15);
+            assert.equal(prog.due, 'raid_opportunity', '9 members leveling up at constant pool size wakes search');
+            for (let step = 0; step < 12 && prog.due; step++) await prog.pulse(t + 60000 + step * 5000);
+            assert.equal(prog.snapshot().search.total.searches, 2);
+            assert.equal(progFormations, 1);
+        } finally { prog.stop(); }
+    }
+
+    // 3. Cooldown expiry wake: failed search arms nextCooldownWakeAt when ready pool members
+    //    are on raid cooldown, wakes at expiry, and stays silent with no cooldowns.
+    {
+        const cdRoster = party.map((s, idx) => ({ ...structuredClone(s), characterId: 12300 + idx }));
+        const cdMap = new Map(cdRoster.map(s => [s.characterId, s]));
+        let cdFormations = 0;
+        const cdDirector = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => cdMap.get(id),
+                statesByIds: async ids => ids.map(id => cdMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    for (const s of cdMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async () => fit,
+            form: async (members, o) => {
+                cdFormations++;
+                return { partyId: 'cooldown-raid', memberIds: members.map(s => s.characterId), startedAt: at, stats: { objective: o } };
+            }
+        });
+        try {
+            await cdDirector.start();
+            cdDirector.remember(cdRoster.map(s => s.characterId), at);
+            await cdDirector.pulse(at);
+            assert.equal(cdDirector.snapshot().search.total.searches, 1);
+            assert.equal(cdDirector.poolAtFailure, 9);
+            assert.equal(cdDirector.nextCooldownWakeAt, at + config.opportunisticRaidMemberCooldownMs);
+            assert.equal(cdFormations, 0);
+
+            await cdDirector.pulse(at + 60000);
+            await cdDirector.pulse(at + config.opportunisticRaidMemberCooldownMs - 1);
+            assert.equal(cdDirector.snapshot().search.total.searches, 1, 'no search runs before cooldown expiry');
+
+            await cdDirector.pulse(at + config.opportunisticRaidMemberCooldownMs);
+            assert.equal(cdDirector.snapshot().search.total.searches, 2, 'cooldown expiry wakes search');
+            assert.equal(cdFormations, 1, 'expired cooldown roster forms raid');
+        } finally { cdDirector.stop(); }
+    }
+
+    // 4. Cancelled preparation recovery wired through real RaidSupplyPreparation.cancel() -> onReleased,
+    //    plus boot-cleanup check that orphaned preparation cancellation during start() keeps wake reason 'start'.
+    {
+        const { RaidSupplyPreparation } = require('../src/GameServer/Bot/Population/RaidSupplyPreparation');
+        const prepRoster = party.map((s, idx) => ({ ...structuredClone(s), characterId: 12400 + idx }));
+        const prepMap = new Map(prepRoster.map(s => [s.characterId, s]));
+        // Seed one orphaned preparation marker on a single member to verify start() cleanup preserves wake 'start'.
+        const orphanPlan = { id: 'orphan-prep', memberIds: prepRoster.map(s => s.characterId), startedAt: at - 60000,
+            expiresAt: at + 600000, objective: { sourceKind: 'raid', opportunisticRaid: true, raidBossTemplateId: 10366, sourceLevel: 23, spotId: spot.id } };
+        prepMap.set(12400, { ...prepMap.get(12400), activity: 'party_wait', stats: { ...prepMap.get(12400).stats, raidSupplyPreparation: orphanPlan } });
+        let prepClock = at, prepFormations = 0, requireSupplies = true, publishPrep = null;
+        const prepLife = {
+            cachedState: id => prepMap.get(id),
+            statesByIds: async ids => ids.map(id => prepMap.get(id)).filter(Boolean),
+            populationSeedStates: () => [...prepMap.values()],
+            upsertState: async next => {
+                prepMap.set(next.characterId, next);
+                publishPrep?.({ characterId: next.characterId });
+                return next;
+            },
+            subscribePublications: fn => {
+                publishPrep = fn;
+                for (const s of prepMap.values()) fn({ characterId: s.characterId });
+                return () => {};
+            }
+        };
+        const prepDirector = new OpportunisticRaidDirector({
+            config,
+            now: () => prepClock,
+            database: { execute: async () => [] },
+            life: prepLife,
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], findById: id => id === secondSpot.id ? secondSpot : spot,
+                liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async members => requireSupplies
+                ? { ...fit, kits: members.map(s => [s.characterId, Combat.kitEvents(s).join(':')]),
+                    supplies: [{ id: 12403, selfId: 1463, target: 2600, missing: 100 }] }
+                : fit,
+            form: async (members, o) => {
+                prepFormations++;
+                return { partyId: 'post-cancel-raid', memberIds: members.map(s => s.characterId), startedAt: prepClock, stats: { objective: o } };
+            }
+        });
+        const realPreps = new RaidSupplyPreparation({
+            life: prepLife,
+            coordinator: {
+                fenceBot: async () => ({ ok: true, fenceToken: 1 }),
+                notifyState: () => {},
+                releaseFence: () => {}
+            },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            market: {
+                planPurchase: (_state, _selfId, missing) => ({ units: missing, cost: missing * 10, landed: missing * 10, npcPrice: 10, town: 'Gludio', lines: [] }),
+                tripFrom: () => () => 0
+            },
+            catalog: { findById: id => id === secondSpot.id ? secondSpot : spot },
+            assess: async () => fit,
+            bossFree: () => true,
+            form: prepDirector.form,
+            onReleased: ids => prepDirector.onPreparationReleased(ids, prepClock)
+        });
+        prepDirector.preparations = realPreps;
+        try {
+            await prepDirector.start();
+            assert.equal(prepDirector.due, 'start', 'orphaned preparation cleanup during start() must not override wake reason start');
+            // Clear the orphan-cleanup cooldown so the first search can reserve the supply preparation immediately.
+            prepDirector.cooldowns.clear();
+            await prepDirector.pulse(at);
+            assert.equal(prepDirector.snapshot().search.total.preparationsStarted, 1);
+            assert.equal(realPreps.plans.size, 1);
+            assert.equal(prepDirector.due, null);
+            assert.equal(prepDirector.poolAtFailure, null);
+
+            // Real RaidSupplyPreparation.cancel() releases bots and invokes onReleased -> onPreparationReleased.
+            const cancelAt = at + 120000;
+            prepClock = cancelAt;
+            requireSupplies = false;
+            const [reservedPlan] = realPreps.plans.values();
+            await realPreps.cancel(reservedPlan, 'raid_supplies_unavailable');
+            assert.equal(realPreps.plans.size, 0);
+            assert.equal(prepDirector.due, 'raid_ended', 'real RaidSupplyPreparation.cancel() wakes the director via onReleased');
+
+            // Within interval, pulse arms pacingAt; at pacingAt search runs, sees released bots
+            // on cooldown, and arms nextCooldownWakeAt so cooldown expiry forms the raid.
+            await prepDirector.pulse(cancelAt);
+            assert.equal(prepDirector.pacingAt, at + config.opportunisticRaidIntervalMs);
+            prepClock = at + config.opportunisticRaidIntervalMs;
+            await prepDirector.pulse(prepClock);
+            assert.equal(prepDirector.snapshot().search.total.searches, 2);
+            assert.equal(prepDirector.poolAtFailure, 9);
+            assert.equal(prepDirector.nextCooldownWakeAt, cancelAt + config.opportunisticRaidMemberCooldownMs);
+            assert.equal(prepFormations, 0);
+
+            prepClock = cancelAt + config.opportunisticRaidMemberCooldownMs - 1;
+            await prepDirector.pulse(prepClock);
+            assert.equal(prepDirector.snapshot().search.total.searches, 2);
+            prepClock = cancelAt + config.opportunisticRaidMemberCooldownMs;
+            await prepDirector.pulse(prepClock);
+            assert.equal(prepDirector.snapshot().search.total.searches, 3);
+            assert.equal(prepFormations, 1, 'director recovers from cancelled preparation and forms once cooldown expires');
+        } finally { prepDirector.stop(); }
+    }
+
+    // 5. Anti-storm guards: ready keystone transiently in town during finishSearch returning unchanged,
+    //    cash oscillation with ample ready keystones, and DD de-levels must NOT wake searches.
+    {
+        const stormMap = new Map([
+            [12501, member(12501, 32, 26, 3)],
+            [12502, member(12502, 32, 26, 3)],
+            [12503, member(12503, 32, 26, 3)],
+            [12504, member(12504, 42, 26, 178, true)],
+            [12505, member(12505, 29, 26, 178, true)],
+            ...Array.from({ length: 12 }, (_, i) => [12510 + i, member(12510 + i, 56, 26, 168)])
+        ]);
+        // Tank 12503 starts temporarily out of cash while tanks 12501 & 12502 are ready (scarce === false).
+        stormMap.set(12503, { ...stormMap.get(12503), adena: 0 });
+        let publishStorm = null, hostileStorm = false;
+        const storm = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => stormMap.get(id),
+                statesByIds: async ids => ids.map(id => stormMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishStorm = fn;
+                    for (const s of stormMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot], liveTemplateIds: () => new Set([10366]) },
+            memory: {
+                ensureMany: async () => {},
+                assess: () => hostileStorm ? { ready: true, disposition: 'hostile', effective: { hostility: 20 } } : neutral()
+            },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async () => ({ ready: false, reason: 'raid_fight_too_long' }),
+            form: async () => assert.fail('must not form')
+        });
+        try {
+            await storm.start();
+            // First search fails 'complete' -> records all 17 bots (including tank 12502) in lastKnownMeta.
+            let t = at;
+            for (let step = 0; step < 12 && storm.due; step++, t += 5000) await storm.pulse(t);
+            assert.equal(storm.snapshot().search.total.searches, 1);
+
+            // Tank 12502 leaves for town BEFORE the second search runs and fails with 'no_roster'.
+            const tank2 = stormMap.get(12502);
+            stormMap.set(12502, { ...tank2, activity: 'shopping' });
+            publishStorm({ characterId: 12502 });
+            assert.equal(storm.pool.has(12502), false);
+            hostileStorm = true;
+            storm.wake('boss_spawned');
+            t += 60000;
+            await storm.pulse(t);
+            assert.equal(storm.snapshot().search.total.searches, 2);
+            assert.equal(storm.failureStatus, 'no_roster');
+
+            // Tank 12502 returns from town unchanged -> metaAtFailure preserved from lastKnownMeta -> NO wake!
+            stormMap.set(12502, { ...tank2, activity: 'hunting' });
+            publishStorm({ characterId: 12502 });
+            assert.equal(storm.due, null, 'already-ready tank returning from town after being absent at finishSearch must not cause a wake storm');
+
+            // With 2 ready tanks (12501, 12502) at failure, tank 12503 oscillating cash only (no gear/level/class/role upgrade)
+            // must not trigger a single-keystone immediate wake.
+            storm.wake('boss_spawned');
+            t += 60000;
+            await storm.pulse(t);
+            assert.equal(storm.snapshot().search.total.searches, 3);
+            assert.equal(storm.keystonesAtFailure.tank, 2);
+            stormMap.set(12503, { ...stormMap.get(12503), adena: 5000000 });
+            publishStorm({ characterId: 12503 });
+            assert.equal(storm.due, null, 'cash-only oscillation with >=2 ready tanks must not wake immediately');
+
+            // De-leveling 9 DDs (26 -> 25) is not progression and must not wake a search.
+            for (let i = 0; i < 9; i++) {
+                const id = 12510 + i;
+                stormMap.set(id, { ...stormMap.get(id), level: 25 });
+                publishStorm({ characterId: id });
+            }
+            assert.equal(storm.due, null, 'de-leveling 9 DDs must not count as progression');
+            assert.equal(storm.changedSinceFailure.size, 1, 'only tank 12503 readiness change counted, not the 9 de-levels');
+        } finally { storm.stop(); }
+    }
+
+    // 6. Live clock freshness: when this.now() advances past lastPulseAt, publications evaluate
+    //    Policy.available against the fresh clock instead of stale lastPulseAt.
+    {
+        const t0 = at;
+        let liveClock = t0;
+        const waitingBot = {
+            ...member(12601, 56, 26, 168),
+            stats: { ...member(12601, 56, 26, 168).stats, coldCompetition: { wait: { until: t0 + 3000 } } }
+        };
+        const liveMap = new Map([[12601, waitingBot]]);
+        let publishLive = null;
+        const fresh = new OpportunisticRaidDirector({
+            config,
+            now: () => liveClock,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => liveMap.get(id),
+                statesByIds: async ids => ids.map(id => liveMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishLive = fn;
+                    fn({ characterId: 12601 });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot], liveTemplateIds: () => new Set([10366]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async () => fit,
+            form: async () => null
+        });
+        try {
+            await fresh.start();
+            await fresh.pulse(t0);
+            assert.equal(fresh.pool.has(12601), false, 'bot with active wait timer is excluded at t0');
+            // Advance live wall clock 5s without another pulse: wait expired at t0 + 3000.
+            liveClock = t0 + 5000;
+            publishLive({ characterId: 12601 });
+            assert.equal(fresh.pool.has(12601), true, 'fresh this.now() admits bot whose wait expired after lastPulseAt');
+        } finally { fresh.stop(); }
+    }
     console.log('Opportunistic raid recruitment, admission, native combat boundary and healer priority checks passed');
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

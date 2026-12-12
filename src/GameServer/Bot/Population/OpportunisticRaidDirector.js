@@ -1,6 +1,7 @@
 'use strict';
 
 const Policy = require('./OpportunisticRaidPolicy');
+const Supply = require('./RaidSupplyPolicy');
 const SearchWork = require('./RaidSearchWork');
 const Priority = require('./RaidRosterPriority');
 const { RaidRosterCoverage } = require('./RaidRosterCoverage');
@@ -10,9 +11,12 @@ const Trace = require('../DecisionTrace');
 // An indexed adventurer pool, one bounded proposal per opportunity, and the
 // native party lifecycle. No boss sweep creates recruitment requests.
 // A search runs at its situations (wake), never on a clock: the director's start,
-// a raid boss spawned (RaidEntityIndex), a raid party ended, the pacing end
-// (lastFormedAt + opportunisticRaidIntervalMs, armed once), and raid_opportunity (the
-// available pool grew by a roster, 9, since the last search that formed nothing). A
+// a raid boss spawned (RaidEntityIndex), a raid party or cancelled preparation ended,
+// the pacing end (lastFormedAt + opportunisticRaidIntervalMs, armed once), and
+// raid_opportunity (the available pool grew by a roster, 9, since the last search that
+// formed nothing, a scarce or capability-upgraded keystone tank/healer became ready after
+// a candidate/roster shortage, 9 ready pool members turned over or progressed in
+// level/class/role/gear, or an armed member raid cooldown expired). A
 // search starts only with its whole forecast CPU allowance (a rate: it refills by
 // LIMITS.forecastCpuMs per forecastWindowMs); one busy main or that allowance cut stays
 // due and goes on with its deferred rosters only (draining: fresh rosters wait for the
@@ -21,11 +25,34 @@ const Trace = require('../DecisionTrace');
 // ends there. A boss whose encounter
 // could not be placed is held out until its next spawn. Member cooldowns are reads.
 const ROSTER = 9;
+const KEYSTONE_ROLES = new Set(['tank', 'healer']);
+const KEYSTONE_FAILURE_STATUSES = new Set(['no_candidates', 'no_roster']);
+const LAST_KNOWN_META_LIMIT = 4096;
 const BUDGET_CUT = new Set(['busy', 'forecast_cpu_budget']);
+
+function gearSigOf(state) {
+    const inv = state.inventory;
+    let gear = '';
+    if (inv && typeof inv === 'object') {
+        for (const key in inv) {
+            const row = inv[key];
+            if (!row || !(row.equipped || row.equippedCount > 0)) continue;
+            gear += `${Number(row.selfId || key)}:${Number(row.slot) || 0}:${Number(row.enchant) || 0},`;
+        }
+    }
+    const skills = state.stats?.coldCombat?.skills;
+    const skillCount = Array.isArray(skills) ? skills.length : 0;
+    let skillLevelSum = 0;
+    if (skillCount) for (let i = 0; i < skillCount; i++) skillLevelSum += Number(skills[i]?.level) || 0;
+    return `${gear}|${skillCount}:${skillLevelSum}`;
+}
+
 class OpportunisticRaidDirector {
     constructor(deps) {
         Object.assign(this, deps);
         this.pool = new Map();
+        this.poolMeta = new Map();
+        this.lastKnownMeta = new Map();
         this.cooldowns = new Map();
         this.encounters = new Map();
         this.unreachableBosses = new Set();
@@ -38,6 +65,14 @@ class OpportunisticRaidDirector {
         this.due = null;
         this.pacingAt = 0;
         this.poolAtFailure = null;
+        this.failureStatus = null;
+        this.metaAtFailure = null;
+        this.keystonesAtFailure = null;
+        this.readyPoolIds = new Set();
+        this.changedSinceFailure = new Set();
+        this.changedKeystones = new Set();
+        this.nextCooldownWakeAt = 0;
+        this.lastPulseAt = 0;
         // draining: the due search was cut after proposing its rosters; it goes on with them.
         this.draining = false;
         this.nextForecastAt = 0;
@@ -45,6 +80,7 @@ class OpportunisticRaidDirector {
         this.now = deps.now || Date.now;
         this.running = false;
         this.active = false;
+        this.started = false;
         this.lastResult = { reason: 'starting' };
         this.searchEpoch = 0;
         this.bossCursors = new Map();
@@ -63,6 +99,7 @@ class OpportunisticRaidDirector {
 
     async start() {
         this.active = true;
+        this.started = false;
         const rows = await this.database.execute([`SELECT startedAt, updatedAt, memberIdsJson
             FROM bot_background_parties WHERE json_extract(statsJson, '$.objective.opportunisticRaid') = 1
             AND updatedAt >= ?`, [Date.now() - Math.max(this.config.opportunisticRaidMemberCooldownMs,
@@ -74,11 +111,95 @@ class OpportunisticRaidDirector {
         }
         this.unsubscribeLife = this.life.subscribePublications(packet => {
             if (!this.active) return;
-            if (packet.kind === 'reset') { this.finishSearch('interrupted'); this.wake('start'); this.searchEpoch++; this.pool.clear(); this.coverage.clear(); this.deferredRosters = []; this.searchCounters.pendingRosters = 0; return; }
-            const state = this.life.cachedState(Number(packet.characterId));
-            if (state && Policy.available(state)) this.pool.set(state.characterId, state);
-            else this.pool.delete(Number(packet.characterId));
-            if (this.poolAtFailure !== null && this.pool.size >= this.poolAtFailure + ROSTER) this.wake('raid_opportunity');
+            if (packet.kind === 'reset') {
+                this.finishSearch('interrupted');
+                this.wake('start');
+                this.searchEpoch++;
+                this.pool.clear();
+                this.poolMeta.clear();
+                this.lastKnownMeta.clear();
+                this.lastPulseAt = 0;
+                this.coverage.clear();
+                this.deferredRosters = [];
+                this.searchCounters.pendingRosters = 0;
+                return;
+            }
+            const id = Number(packet.characterId);
+            const clock = this.clockNow();
+            const state = this.life.cachedState(id);
+            if (state && Policy.available(state, clock)) {
+                const characterId = Number(state.characterId);
+                if (this.poolAtFailure === null) {
+                    this.pool.set(characterId, state);
+                    return;
+                }
+                if (!this.pool.has(characterId) && this.pool.size + 1 >= this.poolAtFailure + ROSTER) {
+                    this.pool.set(characterId, state);
+                    this.wake('raid_opportunity');
+                    return;
+                }
+                const level = Number(state.level) || 0;
+                const classId = Number(state.classId ?? state.stats?.classId) || 0;
+                const hasCash = Supply.cash(state) > 0;
+                const gearSig = gearSigOf(state);
+                const prev = this.poolMeta.get(characterId);
+                const unchanged = !!(prev && prev.level === level && prev.classId === classId
+                    && prev.gearSig === gearSig && prev.hasCash === hasCash);
+                const next = unchanged ? prev : this.metaFor(state, clock, level, classId, hasCash, gearSig);
+                this.pool.set(characterId, state);
+                if (!unchanged) {
+                    this.poolMeta.set(characterId, next);
+                    this.rememberLastKnownMeta(characterId, next);
+                }
+                if (this.pool.size >= this.poolAtFailure + ROSTER) {
+                    this.wake('raid_opportunity');
+                    return;
+                }
+                if (!next.ready) {
+                    this.readyPoolIds.delete(characterId);
+                    this.changedSinceFailure.delete(characterId);
+                    this.changedKeystones.delete(characterId);
+                    return;
+                }
+                const cooldown = this.cooldowns.get(characterId) || 0;
+                if (cooldown > clock) {
+                    this.readyPoolIds.delete(characterId);
+                    this.changedSinceFailure.delete(characterId);
+                    this.changedKeystones.delete(characterId);
+                    if (!this.nextCooldownWakeAt || cooldown < this.nextCooldownWakeAt)
+                        this.nextCooldownWakeAt = cooldown;
+                    return;
+                }
+                this.readyPoolIds.add(characterId);
+                if (!unchanged) {
+                    const baseline = this.metaAtFailure?.get(characterId);
+                    const progressed = !baseline
+                        || !baseline.ready
+                        || next.level > baseline.level
+                        || next.classId !== baseline.classId
+                        || next.role !== baseline.role
+                        || next.gearSig !== baseline.gearSig;
+                    if (progressed) {
+                        this.changedSinceFailure.add(characterId);
+                        if (this.qualifiesKeystoneWake(next, baseline)) this.changedKeystones.add(characterId);
+                        else this.changedKeystones.delete(characterId);
+                    } else {
+                        this.changedSinceFailure.delete(characterId);
+                        this.changedKeystones.delete(characterId);
+                    }
+                }
+                if (this.readyPoolIds.size >= ROSTER
+                    && (this.changedSinceFailure.size >= ROSTER || this.changedKeystones.size > 0)) {
+                    this.wake('raid_opportunity');
+                }
+            } else {
+                this.pool.delete(id);
+                if (this.poolAtFailure === null) return;
+                this.poolMeta.delete(id);
+                this.readyPoolIds.delete(id);
+                this.changedSinceFailure.delete(id);
+                this.changedKeystones.delete(id);
+            }
         }, { replay: true });
         this.unsubscribeParty = this.parties.subscribeChanges(party => {
             if (!Policy.isObjective(party.stats?.objective)) return;
@@ -89,11 +210,73 @@ class OpportunisticRaidDirector {
         // Told inside the index's writes: the boss is looked up at the next pulse.
         this.unsubscribeBoss = this.onBossChanged?.(templateId => { if (this.active) this.spawnedBosses.add(Number(templateId)); });
         await this.preparations?.start();
+        if (!this.active) return;
         for (const plan of this.preparations?.snapshot() || []) {
             this.lastFormedAt = Math.max(this.lastFormedAt, plan.startedAt);
             this.remember(plan.memberIds, plan.startedAt);
         }
+        this.started = true;
         this.wake('start');
+    }
+
+    clockNow(timestamp) {
+        return Number.isFinite(timestamp) ? timestamp : Math.max(this.lastPulseAt, this.now());
+    }
+
+    metaFor(state, timestamp, level = Number(state.level) || 0,
+        classId = Number(state.classId ?? state.stats?.classId) || 0,
+        hasCash = Supply.cash(state) > 0,
+        gearSig = gearSigOf(state)) {
+        const role = Policy.role(state);
+        const ready = !!role && hasCash && Policy.candidateReady(state, timestamp);
+        return { level, classId, role, ready, hasCash, gearSig };
+    }
+
+    rememberLastKnownMeta(id, meta) {
+        this.lastKnownMeta.delete(id);
+        this.lastKnownMeta.set(id, meta);
+        if (this.lastKnownMeta.size > LAST_KNOWN_META_LIMIT)
+            this.lastKnownMeta.delete(this.lastKnownMeta.keys().next().value);
+    }
+
+    qualifiesKeystoneWake(next, baseline) {
+        if (!KEYSTONE_ROLES.has(next.role)) return false;
+        if (!KEYSTONE_FAILURE_STATUSES.has(this.failureStatus)) return false;
+        if (!baseline) return true;
+        if (baseline.ready && baseline.role === next.role) return false;
+        const scarce = (this.keystonesAtFailure?.[next.role] || 0) < 2;
+        const capabilityUpgrade = baseline.gearSig !== next.gearSig
+            || next.level > baseline.level
+            || baseline.classId !== next.classId
+            || baseline.role !== next.role;
+        return scarce || capabilityUpgrade;
+    }
+
+    armFailureState(status, timestamp) {
+        this.poolAtFailure = this.pool.size;
+        this.failureStatus = status;
+        this.poolMeta.clear();
+        this.readyPoolIds.clear();
+        this.changedSinceFailure.clear();
+        this.changedKeystones.clear();
+        let tanks = 0, healers = 0, earliest = 0;
+        for (const [id, state] of this.pool) {
+            const meta = this.metaFor(state, timestamp);
+            this.poolMeta.set(id, meta);
+            this.rememberLastKnownMeta(id, meta);
+            if (!meta.ready) continue;
+            const until = this.cooldowns.get(id) || 0;
+            if (until > timestamp) {
+                if (!earliest || until < earliest) earliest = until;
+            } else {
+                this.readyPoolIds.add(id);
+                if (meta.role === 'tank') tanks++;
+                else if (meta.role === 'healer') healers++;
+            }
+        }
+        this.metaAtFailure = new Map(this.lastKnownMeta);
+        this.keystonesAtFailure = { tank: tanks, healer: healers };
+        this.nextCooldownWakeAt = earliest;
     }
 
     // A search is due (its situation: reason). Held until a search runs it.
@@ -101,6 +284,14 @@ class OpportunisticRaidDirector {
         if (!this.active) return;
         this.due ||= reason;
         this.poolAtFailure = null;
+        this.failureStatus = null;
+        this.metaAtFailure = null;
+        this.keystonesAtFailure = null;
+        this.poolMeta.clear();
+        this.readyPoolIds.clear();
+        this.changedSinceFailure.clear();
+        this.changedKeystones.clear();
+        this.nextCooldownWakeAt = 0;
         this.draining = false;
     }
 
@@ -108,15 +299,25 @@ class OpportunisticRaidDirector {
         this.finishSearch('interrupted');
         this.preparations?.stop();
         this.searchEpoch++;
-        this.active = false; this.unsubscribeLife?.(); this.unsubscribeParty?.(); this.unsubscribeBoss?.(); this.pool.clear();
+        this.active = false; this.started = false;
+        this.unsubscribeLife?.(); this.unsubscribeParty?.(); this.unsubscribeBoss?.();
+        this.pool.clear(); this.poolMeta.clear(); this.lastKnownMeta.clear();
         this.encounters.clear(); this.unreachableBosses.clear(); this.spawnedBosses.clear(); this.placementFailures.clear();
-        this.due = null; this.pacingAt = 0; this.poolAtFailure = null; this.draining = false;
+        this.due = null; this.pacingAt = 0; this.poolAtFailure = null; this.failureStatus = null;
+        this.metaAtFailure = null; this.keystonesAtFailure = null; this.readyPoolIds.clear();
+        this.changedSinceFailure.clear(); this.changedKeystones.clear(); this.nextCooldownWakeAt = 0; this.lastPulseAt = 0;
+        this.draining = false;
         this.coverage.clear(); this.deferredRosters = []; this.searchCounters.pendingRosters = 0;
     }
 
     remember(ids, at) {
         for (const id of ids || []) this.cooldowns.set(Number(id), Math.max(this.cooldowns.get(Number(id)) || 0,
             at + this.config.opportunisticRaidMemberCooldownMs));
+    }
+
+    onPreparationReleased(ids, timestamp = this.clockNow()) {
+        this.remember(ids, timestamp);
+        if (this.started && !this.due) this.wake('raid_ended');
     }
 
     snapshot() { return { pool: this.pool.size, lastFormedAt: this.lastFormedAt,
@@ -131,7 +332,7 @@ class OpportunisticRaidDirector {
         return free.length - 1 >= Math.ceil(peers.length * this.config.opportunisticRaidAliveFraction);
     }
 
-    finishSearch(status) {
+    finishSearch(status, timestamp = this.clockNow()) {
         if (status !== 'interrupted' || this.pendingSearch) this.searchCounters.finish(status);
         if (Trace.on() && (status !== 'interrupted' || this.pendingSearch))
             Trace.record({ kind: 'raid', phase: 'search', reason: String(this.due || ''), outcome: status });
@@ -139,7 +340,9 @@ class OpportunisticRaidDirector {
         if (cut) this.draining = true;
         if (!cut || !this.deferredRosters.length) {
             this.due = null; this.draining = false;
-            if (!['formed', 'preparing'].includes(status)) this.poolAtFailure = this.pool.size;
+            if (!['formed', 'preparing', 'interrupted'].includes(status)) {
+                this.armFailureState(status, timestamp);
+            }
         }
         this.pendingSearch = null;
         this.searchCounters.pendingRosters = this.deferredRosters.length;
@@ -187,7 +390,7 @@ class OpportunisticRaidDirector {
         if (shortlist.candidates.length < 9) {
             this.searchCounters.reject('assembly', 'raid_candidates_small');
             this.lastResult = { reason: 'raid_candidates_small', count: shortlist.candidates.length };
-            this.finishSearch('no_candidates'); return;
+            this.finishSearch('no_candidates', timestamp); return;
         }
         const members = [];
         for (let offset = 0; offset < shortlist.candidates.length; offset += 16) {
@@ -208,7 +411,7 @@ class OpportunisticRaidDirector {
         this.searchCounters.pendingRosters = this.deferredRosters.length;
         if (!rosters.length) {
             this.lastResult = { reason: 'raid_compatible_roster_missing' };
-            this.finishSearch('no_roster'); return;
+            this.finishSearch('no_roster', timestamp); return;
         }
         const catalog = this.catalog.all(), alive = this.catalog.liveTemplateIds();
         const claimed = new Set(admitted.map(p => Number(p.stats?.objective?.raidBossTemplateId || 0)));
@@ -279,7 +482,7 @@ class OpportunisticRaidDirector {
             if (!current()) return;
             const selected = assessment.targetSelection;
             if (selected?.fullForecast) spot = targets.find(s => s.raidBossTemplateId === selected.bossId);
-            if (!spot) { this.finishSearch('invalid_target_selection'); return; }
+            if (!spot) { this.finishSearch('invalid_target_selection', timestamp); return; }
             if (selected && !selected.fullForecast) {
                 queue.cursor = inspected;
             } else {
@@ -326,21 +529,22 @@ class OpportunisticRaidDirector {
                     this.remember(party.memberIds, this.lastFormedAt);
                     this.lastResult = { ...this.lastResult, ...(needsSupplies
                         ? { reason: 'raid_preparing_supplies', preparationId: party.id } : { formedPartyId: party.partyId }) };
-                    this.finishSearch(needsSupplies ? 'preparing' : 'formed'); return;
+                    this.finishSearch(needsSupplies ? 'preparing' : 'formed', timestamp); return;
                 }
                 this.searchCounters.reject('admission', needsSupplies ? 'raid_preparation_refused' : 'raid_formation_refused');
             }
-            if (this.forecastCpuTokens <= 0) this.finishSearch('forecast_cpu_budget');
-            else if (!search.remaining) this.finishSearch('forecast_budget');
+            if (this.forecastCpuTokens <= 0) this.finishSearch('forecast_cpu_budget', timestamp);
+            else if (!search.remaining) this.finishSearch('forecast_budget', timestamp);
             else this.searchCounters.finish('waiting_pace');
             return; // One worker forecast per scheduler turn.
         }
-        this.finishSearch('complete');
+        this.finishSearch('complete', timestamp);
     }
 
     async pulse(timestamp = Date.now()) {
         if (!this.active || this.running) return;
         this.running = true;
+        this.lastPulseAt = timestamp;
         const epoch = this.searchEpoch, current = () => this.active && this.searchEpoch === epoch;
         try {
             await this.maintain(timestamp);
@@ -352,6 +556,10 @@ class OpportunisticRaidDirector {
                 this.wake('boss_spawned');
             }
             if (this.pacingAt && timestamp >= this.pacingAt) { this.pacingAt = 0; this.wake('pacing_end'); }
+            if (this.poolAtFailure !== null && this.nextCooldownWakeAt && timestamp >= this.nextCooldownWakeAt) {
+                this.nextCooldownWakeAt = 0;
+                this.wake('raid_opportunity');
+            }
             if (!this.due || timestamp < this.nextForecastAt) return;
             if (timestamp - this.lastFormedAt < this.config.opportunisticRaidIntervalMs) {
                 this.pacingAt = this.lastFormedAt + this.config.opportunisticRaidIntervalMs;
