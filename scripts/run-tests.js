@@ -225,6 +225,7 @@ const tests = [
     'tests/test_player_party_takeover_runtime.js',
     'tests/test_player_party_takeover_dialogue.js',
     'tests/test_hot_party_lifecycle.js',
+    'tests/test_hot_party_cooldown_notify.js',
     'tests/test_hot_background_party.js',
     'tests/test_hot_background_party_roster.js',
     'tests/test_hot_background_party_raid_tactics.js',
