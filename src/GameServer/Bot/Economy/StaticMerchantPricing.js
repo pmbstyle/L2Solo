@@ -38,9 +38,11 @@ function configuredPrice(line) {
 // not C4 (C4 gives only the NPC buy-back at half the datapack price): the
 // merchant pays half again the NPC buy-back x the server's Adena rate, so a
 // buy store reads as a plausible buyer at x1 and at x50 alike. An explicit
-// line price replaces it. It stays under 0.9 of the cheapest repeatable NPC or
-// fixed-store supply, so nobody buys an item to sell it straight back here.
+// line price replaces it. It stays under 0.9 of the cheapest repeatable NPC,
+// fixed-store, or consigned supplier supply, so nobody buys an item to sell it
+// straight back here.
 const BUY_OVER_NPC = 1.5;
+let CrafterStockMod = null, PriceAnchorMod = null;
 function buyLinePrice(line) {
     const base = basePrice(line.selfId);
     const price = line.price !== undefined ? Number(line.price)
@@ -49,10 +51,15 @@ function buyLinePrice(line) {
 }
 
 // The most any standing bid pays for an item (a fixed buy line, a crafter's material
-// bid): under 0.9 of its cheapest repeatable NPC or fixed-store supply, so nobody buys
-// it to sell it straight back; Infinity where nothing sells it.
+// bid): under 0.9 of its cheapest repeatable NPC, fixed-store, or consigned supplier
+// supply, so nobody buys it to sell it straight back; Infinity where nothing sells it.
 function buyCeiling(selfId) {
-    return Math.floor(cheapestPurchase(selfId) * BUYBACK_RATIO);
+    const id = Number(selfId);
+    let supply = cheapestPurchase(id);
+    if (production.GRADED_SHOTS.has(id)) {
+        supply = Math.min(supply, (CrafterStockMod ||= require('./CrafterStock')).shotCeiling(id));
+    }
+    return Math.floor(supply * BUYBACK_RATIO);
 }
 
 // A bot is paid the line price alone: it reaches a board bid through its own
@@ -75,16 +82,15 @@ function refreshFixedOffers() {
     fixedRate = rate;
     sellers = new Map();
     fixedMinimums = new Map();
-    const openMinimums = new Map();
     for (const [name, store] of Object.entries(config)) {
         if (Number(store?.storeType) !== SELL) continue;
         for (const line of store.items || []) {
             if (!(Number(line.count ?? 1) > 0)) continue;
             const id = Number(line.selfId);
             const price = configuredPrice(line);
-            // A row sold to named classes or a role only (a crafter's or trader's gear row) is no
-            // buyer's price where an open row sells the item; a scroll sold to the spoiler line only keeps its.
-            if (!line.buyerClasses && !line.buyerRole) openMinimums.set(id, Math.min(openMinimums.get(id) ?? Infinity, price));
+            // Include reserve rows alongside open rows: bot suppliers resell consigned
+            // reserve gear publicly on the AFK board down to their consignment cost
+            // (0.6 x PriceAnchor.anchor), so Math.min across both caps buyCeiling below either.
             fixedMinimums.set(id, Math.min(fixedMinimums.get(id) ?? Infinity, price));
             if (store.town) {
                 if (!sellers.has(id)) sellers.set(id, []);
@@ -96,7 +102,6 @@ function refreshFixedOffers() {
             }
         }
     }
-    for (const [id, price] of openMinimums) fixedMinimums.set(id, price);
 }
 
 // The cheapest repeatable supply of an item: NPC shops and the configured city
@@ -104,7 +109,6 @@ function refreshFixedOffers() {
 // rows: FixedShotOffers), the one price every bot purchase path reads; a graded
 // shot's is the crafters' ask ceiling (CrafterStock.shotCeiling: they alone sell
 // it to bots).
-let CrafterStockMod = null, PriceAnchorMod = null;
 function cheapestPurchase(selfId, { forBot = false } = {}) {
     refreshFixedOffers();
     const id = Number(selfId);
