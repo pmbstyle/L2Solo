@@ -962,6 +962,7 @@ const tests = [
     'tests/test_sell_junk_packet_bounds.js',
     'tests/test_personal_warehouse.js',
     'tests/test_account_warehouse.js',
+    'tests/test_warehouse_withdrawal_limits.js',
     'tests/test_player_autopilot.js',
     'tests/test_clan_player_warehouse.js',
     'tests/test_clan_warehouse_equipment_exchange.js',
