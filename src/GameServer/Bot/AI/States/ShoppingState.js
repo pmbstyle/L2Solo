@@ -1129,7 +1129,9 @@ module.exports = {
                 const seller = { ...offer, locX: Number(companionErrand.target.locX),
                     locY: Number(companionErrand.target.locY), locZ: Number(companionErrand.target.locZ) };
                 const result = await invoke('GameServer/Bot/Economy/NpcRestockPlan').purchaseForActor(bot, {
-                    town: offer.town, seller, extras: [{ selfId: companionErrand.itemId,
+                    town: offer.town, seller,
+                    ...(companionErrand.funding?.wholeWallet === true ? { potions: false, scrolls: false, shots: false } : {}),
+                    extras: [{ selfId: companionErrand.itemId,
                         amount: purchaseAmount, offer: seller, funding: companionErrand.funding, autoEquip: true }] });
                 if (!current() || !LifeState.hotRow(bot.fetchId())) return;
                 const line = result.receipts.flatMap(row => row.lines || [])

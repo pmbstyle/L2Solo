@@ -89,6 +89,7 @@ function evaluate(state = {}, options = {}) {
                 // Its funded root's place in the money queue (the card's r, or
                 // the full network's root) funds it: PurchaseFunding.goalTerms.
                 ...(ratio > 0 ? { valueRate: ratio } : {}),
+                ...(equipment && leaf.weaponBridge === true ? { weaponBridge: true } : {}),
                 purpose: wish?.object?.kind, reserve: Economy.refillReserve(state) } }];
     }
     if (leaf.activity === 'selling') return [{ ...common, type: 'sell_inventory',

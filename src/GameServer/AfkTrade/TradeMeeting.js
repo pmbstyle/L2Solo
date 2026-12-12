@@ -41,9 +41,14 @@ function canonical(request) {
         if (!safe(party.revision) || !safe(party.hotAt)
             || !['hot', 'cold', 'player'].includes(party.phase)
             || !safe(party.sequence, true) || party.sequence !== (side ? seqB : seqA)) throw Error('trade_meeting_authority');
+        const wholeWallet = party.wholeWallet === true;
+        if (wholeWallet && (basket.length !== 1 || basket[0].payer !== side || basket[0].count !== 1)) {
+            throw Error('trade_meeting_terms');
+        }
         return { revision: party.revision, sequence: party.sequence,
             phase: party.phase, hotAt: party.hotAt, route: { fee: route.fee, scroll: route.scroll, method: route.method, durationMs: route.durationMs }, needRevision: requireSafe(party.needRevision),
-            survivalCost: requireSafe(party.survivalCost || 0) };
+            survivalCost: requireSafe(party.survivalCost || 0),
+            ...(wholeWallet ? { wholeWallet: true } : {}) };
     });
     return { token, actorA, actorB, seqA, seqB, town, point: { locX: point.locX, locY: point.locY, locZ: point.locZ }, lines: basket, parties: sides };
 }
@@ -164,7 +169,8 @@ function create(io) {
             // as every trip.
             const outgoing = sum(totals[side], party.route.fee);
             if (life && pays) funding(id, { row: life }, outgoing, { ...Intent.meetingTerms(request.lines, side),
-                survivalCost: party.survivalCost });
+                survivalCost: party.survivalCost,
+                ...(party.wholeWallet === true ? { wholeWallet: true } : {}) });
             // A public bid is evidence of the owner's need, not collateral.
             for (const line of request.lines.filter(line => line.payer === side && line.adId)) {
                 const ad = one('SELECT * FROM afk_trade_shops WHERE id=?', [line.adId]);

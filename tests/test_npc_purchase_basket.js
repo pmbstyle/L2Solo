@@ -532,6 +532,39 @@ async function run() {
         await Basket.purchase(bought.state, { seller: swordSeller, lines: [], original: bought.economyCommand });
         assert.equal(await amount(id, itemId), 2, 'receipt replay cannot duplicate the blades');
     }
+    // Native SQLite weapon-bridge wholeWallet funding: succeeds when wallet >= price
+    // even if wallet < price + refillReserve, while non-bridge { r } or non-boolean
+    // wholeWallet throws /funding_changed/, and pending clan credit stays protected.
+    {
+        const quote = invoke('GameServer/Bot/Economy/MarketOpportunity').npcOffers(2, 'Dion')[0];
+        assert(quote, 'canonical Dion NPC sells Long Sword');
+        const weaponSeller = Basket.sellerFor(2, 'Dion', quote.price);
+        const reserve = quote.price + 50000;
+        const wallet = quote.price + 1000;
+        const bridgeMoney = [1000, .001, reserve, 0, .01, 0, 2];
+        state = await seed(9545, wallet, { classId: 0, money: bridgeMoney });
+        await assert.rejects(Basket.purchase(state, { seller: weaponSeller,
+            lines: [{ selfId: 2, amount: 1, unitPrice: quote.price, autoEquip: false, funding: { r: .01 } }] }),
+        /funding_changed/, 'non-bridge purchase below refillReserve is rejected by native SQLite');
+        assert.equal(await amount(9545, 57), wallet);
+        assert.equal(await amount(9545, 2), 0);
+        await assert.rejects(Basket.purchase(Life.cachedState(9545), { seller: weaponSeller,
+            lines: [{ selfId: 2, amount: 1, unitPrice: quote.price, autoEquip: false, funding: { wholeWallet: 1 } }] }),
+        /funding_changed/, 'non-boolean truthy wholeWallet is rejected by native SQLite');
+        const clanErrand = { selfId: 1785, amount: 1, town: 'Dion', purpose: 'clan', at: Date.now(), tag: { clanId: 3, clanPart: 5000 } };
+        const clanCarrier = await seed(9546, wallet, { classId: 0, money: bridgeMoney,
+            marketErrand: clanErrand, marketErrands: [clanErrand] });
+        await assert.rejects(Basket.purchase(clanCarrier, { seller: weaponSeller,
+            lines: [{ selfId: 2, amount: 1, unitPrice: quote.price, autoEquip: false, funding: { wholeWallet: true } }] }),
+        /funding_changed/, 'native SQLite wholeWallet still protects pending clan credit');
+        assert.equal(await amount(9546, 57), wallet);
+        assert.equal(await amount(9546, 2), 0);
+        const bridgeBought = await Basket.purchase(Life.cachedState(9545), { seller: weaponSeller,
+            lines: [{ selfId: 2, amount: 1, unitPrice: quote.price, autoEquip: false, funding: { wholeWallet: true } }] });
+        assert(bridgeBought.ok && bridgeBought.purchased, 'wholeWallet weapon bridge commits in native SQLite below refillReserve');
+        assert.equal(await amount(9545, 57), wallet - quote.price);
+        assert.equal(await amount(9545, 2), 1);
+    }
     console.log('Native NPC basket: actual seller, multi-item debit, partial progress, restart/replay, aggregate funding, rollback and hot delivery passed');
 }
 run().then(() => DB.close()).catch(async error => { console.error(error); process.exitCode = 1; await DB.close(); })

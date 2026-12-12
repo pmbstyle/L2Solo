@@ -384,6 +384,8 @@ async function prepareActors(token) {
         if (side < 0 || proof.token !== token || proof.sequence !== request.parties[side].sequence) throw Error('trade_meeting_consent_changed');
         request.parties[side].route = proof.route;
         request.parties[side].survivalCost = proof.survivalCost ?? 0;
+        if (proof.wholeWallet === true) request.parties[side].wholeWallet = true;
+        else delete request.parties[side].wholeWallet;
         request.lines.forEach((line, index) => {
             if (line.payer === side) {
                 const certificate = proof.certificates?.[index];

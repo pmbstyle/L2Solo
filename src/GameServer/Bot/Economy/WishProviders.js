@@ -1403,7 +1403,7 @@ function buildProjection(state, ctx, deps) {
             const cost = observedCost > 0 ? observedCost : npcCost;
             ctx.weaponBridge = { key: `power:${id}:${slot}`, itemId: id, price: cost };
             root({ key: ctx.weaponBridge.key, need: 'power', object: { itemId: id, slot }, price: cost,
-                valueHours: Math.max(1, horizon), progressionPriority: 4, horizonHours: Infinity,
+                valueHours: Math.max(1, horizon), progressionPriority: 4, horizonHours: Infinity, weaponBridge: true,
                 reserved: Math.min(cost, positive(ctx.refillReserve), positive(ctx.wallet ?? Funding.budget(state))),
                 paths: [{ requirements: [{ key, amount: 1 }] }] });
         }

@@ -295,6 +295,68 @@ const wideDecision = ColdDecision.compact({ echo: [65, 57, null], updatedAt: 1, 
         unitPrice: Number.MAX_SAFE_INTEGER, heldAtDecision: Number.MAX_SAFE_INTEGER } });
 assert(require('node:v8').serialize(wideDecision).byteLength <= ColdDecision.MAX_BYTES,
     'selected source and exact unit quote retain the existing 800-byte compact wire bound');
+// CompactDecision bit 14 preserves weaponBridge with zero extra bytes, across shot updates
+// and economic-output comparison; NeedsEvaluator gates weaponBridge strictly on equipment.
+{
+    const Agenda = require('../src/GameServer/Bot/Economy/Agenda');
+    const bridgeLeaf = { activity: 'shopping', kind: 'buy', itemId: 101, amount: 1, price: 100, unitPrice: 100,
+        rootKey: 'power:101:7', town: 'Giran', sourceType: 'npc', weaponBridge: true };
+    assert.equal(Agenda.stepRow(bridgeLeaf).weaponBridge, true, 'Agenda.stepRow retains weaponBridge');
+    const plainCard = ColdDecision.compact({ echo: [1, 0, null], updatedAt: 1, riskWeight: 1,
+        activity: { ...bridgeLeaf, weaponBridge: undefined } });
+    const truthyCard = ColdDecision.compact({ echo: [1, 0, null], updatedAt: 1, riskWeight: 1,
+        activity: { ...bridgeLeaf, weaponBridge: 1 } });
+    const bridgeCard = ColdDecision.compact({ echo: [1, 0, null], updatedAt: 1, riskWeight: 1, activity: bridgeLeaf });
+    assert.equal(plainCard.counts & 16384, 0, 'non-bridge card leaves bit 14 clear');
+    assert.equal(plainCard.activity.weaponBridge, undefined);
+    assert.equal(truthyCard.counts & 16384, 0, 'non-boolean truthy weaponBridge does not set bit 14');
+    assert.equal(truthyCard.activity.weaponBridge, undefined);
+    assert.equal(bridgeCard.counts & 16384, 16384, 'weaponBridge sets spare bit 14');
+    assert.equal(bridgeCard.activity.weaponBridge, true, 'CompactDecision round-trips weaponBridge');
+    assert.equal(bridgeCard.data.byteLength, plainCard.data.byteLength, 'bit 14 adds zero bytes to the compact card');
+    assert.equal(ColdDecision.sameEconomicOutput(plainCard, bridgeCard), false, 'sameEconomicOutput detects weaponBridge toggle');
+    assert.equal(ColdDecision.sameEconomicOutput(bridgeCard, ColdDecision.compact({ echo: [1, 0, null], updatedAt: 2, riskWeight: 1, activity: bridgeLeaf })), true);
+    const withShot = ColdDecision.cardWithShot(bridgeCard, { craft: 1 });
+    assert.equal(withShot.activity.weaponBridge, true, 'cardWithShot preserves bit 14 when adding a shot');
+    assert.equal(ColdDecision.cardWithShot(withShot, null).activity.weaponBridge, true, 'cardWithShot preserves bit 14 when stripping a shot');
+    const rereadBuffer = ColdDecision.readAdvisoryCard({ echo: bridgeCard.echo, data: bridgeCard.data });
+    assert.equal(rereadBuffer?.counts & 16384, 16384, 'readAdvisoryCard accepts bit 14 from ArrayBuffer');
+    assert.equal(rereadBuffer?.activity?.weaponBridge, true, 'readAdvisoryCard preserves weaponBridge from ArrayBuffer');
+    const rereadBase64 = ColdDecision.readAdvisoryCard({ echo: bridgeCard.echo,
+        data: Buffer.from(bridgeCard.data).toString('base64') });
+    assert.equal(rereadBase64?.counts & 16384, 16384, 'readAdvisoryCard accepts bit 14 from base64');
+    assert.equal(rereadBase64?.activity?.weaponBridge, true, 'readAdvisoryCard preserves weaponBridge from base64');
+    const wideBridge = ColdDecision.compact({ echo: [65, 57, null], updatedAt: 1, riskWeight: 1,
+        usefulness: Array.from({ length: 80 }, (_, i) => i + 1),
+        watch: Array.from({ length: 3 }, (_, i) => [200 + i, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 3]),
+        materials: Array.from({ length: 8 }, (_, i) => [300 + i, Number.MAX_SAFE_INTEGER]),
+        wish: [0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+        activity: { ...decoded, town: 'DarkElf', amount: Number.MAX_SAFE_INTEGER, price: Number.MAX_SAFE_INTEGER,
+            unitPrice: Number.MAX_SAFE_INTEGER, heldAtDecision: Number.MAX_SAFE_INTEGER, weaponBridge: true } });
+    assert(require('node:v8').serialize(wideBridge).byteLength <= ColdDecision.MAX_BYTES,
+        'weaponBridge stays within the 800-byte compact wire bound');
+    const equipGoals = { exports: {} };
+    new Function('require', 'invoke', 'module', 'exports', fs.readFileSync(path.join(root, '../Goals/NeedsEvaluator.js'), 'utf8'))(
+        name => name.includes('ItemTemplateIndex') ? { find: (_items, id) => Number(id) === 101 ? item : null }
+            : name.endsWith('Fnv1a') ? { fnv1a32: () => 1 }
+            : name.endsWith('FailureLog') ? require('../src/FailureLog')
+            : name.endsWith('ColdEconomyDecision') ? ColdDecision : (() => { throw Error(name); })(),
+        name => name.endsWith('SurvivalFloor') ? { forState: () => null }
+            : name.endsWith('EconomyContext') ? { refillReserve: () => 0 }
+            : name.endsWith('PurchaseFunding') ? { rootRatio: () => 0, leafRatio: () => 0 }
+            : name.endsWith('DataCache') ? { items: [item] }
+            : name.endsWith('WishNetwork') ? invoke('GameServer/Bot/Economy/WishNetwork') : (() => { throw Error(name); })(),
+        equipGoals, equipGoals.exports);
+    const bridgeGoal = equipGoals.exports.evaluate(state, { errand: null, economy: { network: { activity: bridgeCard.activity } } })[0];
+    assert.equal(bridgeGoal.type, 'upgrade_gear');
+    assert.equal(bridgeGoal.plan.weaponBridge, true, 'NeedsEvaluator sets goal.plan.weaponBridge on bridge gear');
+    const nonBridgeGoal = equipGoals.exports.evaluate(state, { errand: null, economy: { network: { activity: plainCard.activity } } })[0];
+    assert.equal(nonBridgeGoal.type, 'upgrade_gear');
+    assert.equal(nonBridgeGoal.plan.weaponBridge, undefined, 'non-bridge gear never gets weaponBridge');
+    const materialGoal = equipGoals.exports.evaluate(state, { errand: null, economy: { network: { activity: { ...bridgeLeaf, itemId: 9202 } } } })[0];
+    assert.equal(materialGoal.type, 'buy_craft_material');
+    assert.equal(materialGoal.plan.weaponBridge, undefined, 'craft materials never inherit weaponBridge');
+}
 console.log('PASS actual prices/road funding, one basket trip, zero-hour arithmetic, compact and native goal city/source');
 console.log('PASS actual provider/network: unknown wish retained, no unsupported activity, finite partial/full sources, prerequisite acquisition, owner/enchant restrictions');
 const Evidence = require('../src/GameServer/Bot/Economy/WishPurchaseEvidence');
