@@ -7,6 +7,7 @@ function drop(session, actor, rng = Math.random) {
     const World = invoke('GameServer/World/World');
     const Queue = invoke('GameServer/Persistence/CharacterWriteQueue');
     const Response = invoke('GameServer/Network/Response');
+    const EnchantLimits = invoke('GameServer/EnchantLimits');
     const store = actor.fetchPrivateStore?.();
     const actual = [];
     for (const item of drops) {
@@ -19,7 +20,8 @@ function drop(session, actor, rng = Math.random) {
         if (session.persistenceMode !== 'ephemeral') Queue.itemAmount(actor.fetchId(), item.fetchId(), 0);
         World.spawnItem(session, item.fetchSelfId(), item.fetchAmount(), {
             locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ(),
-            enchant: item.fetchEnchantLevel(), ...(item.fetchPetData?.() ? { petData: item.fetchPetData() } : {})
+            enchant: item.fetchStackable?.() ? 0 : EnchantLimits.levelOf(item),
+            ...(item.fetchPetData?.() ? { petData: item.fetchPetData() } : {})
         });
     }
     invoke('GameServer/Item/Item').bindInventory(backpack);
@@ -29,9 +31,10 @@ function drop(session, actor, rng = Math.random) {
 function spawn(characterId, loc, drops = []) {
     if (!drops.length) return;
     const session = invoke('GameServer/Bot/BotManager').findSessionById(characterId);
+    const EnchantLimits = invoke('GameServer/EnchantLimits');
     // SpawnItem does not need a materialized actor when explicit coordinates
     // are present; cold victims still leave the actual dropped items on ground.
     for (const item of drops) invoke('GameServer/World/World').spawnItem(session, item.selfId, item.amount,
-        { ...loc, enchant: item.enchant || 0, ...(item.petData ? { petData: item.petData } : {}) });
+        { ...loc, enchant: EnchantLimits.clampLevel(item.enchant), ...(item.petData ? { petData: item.petData } : {}) });
 }
 module.exports = { drop, spawn };

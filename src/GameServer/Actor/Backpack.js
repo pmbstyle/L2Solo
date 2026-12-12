@@ -19,6 +19,7 @@ const SkillEffects   = invoke('GameServer/Skills/C4SkillEffects');
 const C4ItemSkills   = invoke('GameServer/Items/C4ItemSkills');
 const C4ExtractableItems = invoke('GameServer/Items/C4ExtractableItems');
 const C4EnchantScrolls = invoke('GameServer/Items/C4EnchantScrolls');
+const EnchantLimits  = invoke('GameServer/EnchantLimits');
 const C4EquipmentItemSkills = invoke('GameServer/Items/C4EquipmentItemSkills');
 const C4ArmorSets = invoke('GameServer/Items/C4ArmorSets');
 const C4UtilityItems = invoke('GameServer/Items/C4UtilityItems');
@@ -269,6 +270,7 @@ class Backpack extends BackpackModel {
             require('../Siege/CastleServices').isRegalia(selfId)) return false;
         if (!session?.actor || session.actor.isDead?.()) return false;
         const petData = item.fetchPetData?.();
+        const enchant = isNonStackableItem(item) ? EnchantLimits.levelOf(item) : 0;
         let dropped = false;
         this.deleteItem(session, id, amount, (deletedSelfId) => {
             dropped = true;
@@ -276,6 +278,7 @@ class Backpack extends BackpackModel {
                 locX: locX,
                 locY: locY,
                 locZ: locZ,
+                ...(enchant > 0 ? { enchant } : {}),
                 ...(petData ? { petData } : {})
             });
         });
