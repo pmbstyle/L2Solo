@@ -151,7 +151,7 @@ async function consume(session, data) {
             return;
         }
 
-        World.purchaseItems(session, data.list, { free: true });
+        await World.purchaseItems(session, data.list, { free: true });
         return;
     }
 
@@ -183,7 +183,7 @@ async function consume(session, data) {
             return;
         }
 
-        World.purchaseItems(session, data.list, { prices: session.activeNpcShop.prices });
+        await World.purchaseItems(session, data.list, { prices: session.activeNpcShop.prices });
         return;
     }
 
