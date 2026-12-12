@@ -1,4 +1,5 @@
 const SendPacket = invoke('Packet/Send');
+const WireD = invoke('Packet/WireD');
 const Pledge = invoke('GameServer/Network/Response/PledgeHelpers');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const EffectStore = invoke('GameServer/Effects/EffectStore');
@@ -45,8 +46,8 @@ function userInfo(actor) {
         .writeD(actor.fetchMaxMp())
         .writeD(actor.fetchMp())
         .writeD(actor.fetchSp())
-        .writeD(actor.backpack.fetchTotalLoad())
-        .writeD(actor.fetchMaxLoad())
+        .writeD(WireD.bounded(actor.backpack.fetchTotalLoad()))
+        .writeD(WireD.bounded(actor.fetchMaxLoad()))
         .writeD(0x28); // ?
 
         for (let i = 0; i < 14; i++) {
