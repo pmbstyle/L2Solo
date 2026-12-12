@@ -93,8 +93,8 @@ async function sell(state, id, price, count = 1) {
                 buyers.push(buyer);
             }
             const remote = recipeId === 324;
-            let state = await seed([cash(3000000)], { classId: 57, level: 40, name: 'CProducer',
-                ...(remote ? { town: 'Gludio', loc: GLUDIO } : {}) });
+            let state = await seed([cash(3000000), { selfId: 4, name: 'Club', amount: 1, equipped: true, slot: 7 }],
+                { classId: 57, level: 40, name: 'CProducer', ...(remote ? { town: 'Gludio', loc: GLUDIO } : {}) });
             owners.push(state.characterId);
             await Persona.ensure(state);
             await Database.setSkill({ selfId: 248, name: 'Crystallize', level: 2, passive: false }, state.characterId);

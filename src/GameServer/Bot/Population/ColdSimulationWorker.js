@@ -19,6 +19,15 @@ DataCache.init({ validate: false });
 
 const originalInvoke = global.invoke;
 const npcShopTables = originalInvoke('GameServer/World/Generics/NpcShopBuyLists');
+let cachedNpcEntries = null, cachedNpcEntriesRate = null;
+function workerNpcAllEntries() {
+    const rate = invoke('GameServer/ProgressionRates').profile().multiplier;
+    if (!cachedNpcEntries || cachedNpcEntriesRate !== rate) {
+        cachedNpcEntries = Object.freeze(npcShopTables.allEntries().map(row => Object.freeze(row)));
+        cachedNpcEntriesRate = rate;
+    }
+    return cachedNpcEntries;
+}
 const forbidden = /^(Database|GameServer\/World(?:\/|$)|GameServer\/Bot\/BotManager|GameServer\/Network(?:\/|$)|Server$)/;
 const stubs = new Map([
     ['Database', new Proxy({ isReady: () => false }, {
@@ -75,7 +84,7 @@ const stubs = new Map([
     // The game clock is a pure function of the timestamp (cold night bonuses).
     ['GameServer/World/GameTime', originalInvoke('GameServer/World/GameTime')],
     ['GameServer/World/WorldConstants', originalInvoke('GameServer/World/WorldConstants')],
-    ['GameServer/World/Generics/NpcShopBuyLists', { allEntries: () => [],
+    ['GameServer/World/Generics/NpcShopBuyLists', { allEntries: workerNpcAllEntries,
         townOffers: npcShopTables.townOffers }]
 ]);
 
