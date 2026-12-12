@@ -4250,10 +4250,10 @@ function afkTradeCreditItemUnsafe(characterId, item, amount) {
     const count = Math.max(1, Math.floor(Number(amount) || 1));
     const selfId = Number(item.selfId);
     const enchant = Math.max(0, Number(item.enchant || 0));
-    const stackable = Number(item.stackable || 0) === 1;
+    const stackable = Number(item.stackable || 0) === 1 && !item.petData;
     if (stackable) {
         const target = one(`SELECT id, amount FROM items
-            WHERE characterId = ? AND selfId = ? AND enchant = ? AND equipped = 0
+            WHERE characterId = ? AND selfId = ? AND enchant = ? AND equipped = 0 AND petData IS NULL AND amount > 0
             ORDER BY id LIMIT 1`, [characterId, selfId, enchant]);
         if (target) {
             const total = Number(target.amount) + count;
@@ -8131,6 +8131,190 @@ const Database = {
             return { totalAdena: total, name: source.name,
                 sellerInventory: afkTradeInventoryUnsafe(sellerId), buyerInventory: afkTradeInventoryUnsafe(buyerId) };
         }, 'private-store:purchase'));
+    },
+
+    // Atomic multi-row purchase from a live seated player private sell store
+    // (supports both regular multi-lot baskets and all-or-nothing package sales).
+    buyItemsFromLivePrivateStore(buyerId, details = {}) {
+        const PrivateStoreLimits = require('./GameServer/PrivateStoreLimits');
+        const CastleServices = require('./GameServer/Siege/CastleServices');
+        const parseIntField = (value) => {
+            if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+            if (typeof value === 'string' && value.trim() !== '') {
+                const numeric = Number(value);
+                return Number.isSafeInteger(numeric) ? numeric : null;
+            }
+            return null;
+        };
+        const buyer = parseIntField(buyerId);
+        const sellerId = parseIntField(details.sellerId);
+        const rawRows = Array.isArray(details.rows) ? details.rows : [];
+        if (buyer === null || buyer < 1 || sellerId === null || sellerId < 1 || buyer === sellerId
+            || rawRows.length < 1 || rawRows.length > PrivateStoreLimits.MAX_SELL_LIMIT) {
+            return Promise.reject(Error('invalid_private_store_purchase'));
+        }
+        const seenObjectIds = new Set();
+        const normalized = [];
+        let grandTotal = 0;
+        for (const entry of rawRows) {
+            if (!entry || typeof entry !== 'object') {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            const objectId = parseIntField(entry.objectId);
+            const selfId = parseIntField(entry.selfId);
+            const amount = parseIntField(entry.amount);
+            const price = parseIntField(entry.price);
+            const hasExpectedEnchant = entry.expectedEnchant !== undefined;
+            const expectedEnchant = hasExpectedEnchant ? parseIntField(entry.expectedEnchant) : undefined;
+            if (objectId === null || objectId < 1 || seenObjectIds.has(objectId)
+                || selfId === null || selfId < 1 || selfId === 57
+                || selfId === ClanRules.LEVEL_REQUIREMENTS[4].itemId
+                || CastleServices.isRegalia(selfId)
+                || BeginnerShots.isRestricted(selfId)
+                || amount === null || amount < 1
+                || price === null || price < 0
+                || (hasExpectedEnchant && (expectedEnchant === null || expectedEnchant < 0))) {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            const lineTotal = amount * price;
+            if (!Number.isSafeInteger(lineTotal) || lineTotal < 0 || !Number.isSafeInteger(grandTotal + lineTotal)) {
+                return Promise.reject(Error('invalid_private_store_purchase'));
+            }
+            seenObjectIds.add(objectId);
+            grandTotal += lineTotal;
+            normalized.push({ objectId, selfId, amount, price, lineTotal, expectedEnchant });
+        }
+        return withCharacterFlushes([buyer, sellerId], () => inTransaction(() => {
+            details.validate?.();
+            const pendingArrows = [];
+            const resolved = [];
+            for (const req of normalized) {
+                const source = one('SELECT * FROM items WHERE id = ? AND characterId = ?', [req.objectId, sellerId]);
+                if (!source || Number(source.selfId) !== req.selfId || Number(source.amount) < req.amount
+                    || Number(source.equipped) !== 0 || Number(source.selfId) === 57
+                    || (req.expectedEnchant !== undefined && Number(source.enchant || 0) !== req.expectedEnchant)
+                    || Number(source.selfId) === ClanRules.LEVEL_REQUIREMENTS[4].itemId
+                    || CastleServices.isRegalia(Number(source.selfId))) {
+                    throw Error('private_store_stock_changed');
+                }
+                const template = ItemTemplateIndex.findStrict(DataCache.items, Number(source.selfId));
+                if (!template) throw Error('private_store_item_unavailable');
+                checkArrowPurchaseUnsafe(buyer, source.selfId, req.amount, null, pendingArrows);
+                pendingArrows.push({ selfId: source.selfId, amount: req.amount });
+                resolved.push({ req, source, template, stackable: template.etc?.stackable === true && !source.petData });
+            }
+            const seller = one('SELECT name FROM characters WHERE id = ?', [sellerId]);
+            const buyerCharacter = one('SELECT name, race FROM characters WHERE id = ?', [buyer]);
+            if (!seller || !buyerCharacter) throw Error('private_store_unavailable');
+            const sellerAdena = afkTradeAdenaRowsUnsafe(sellerId).reduce((sum, row) => sum + Number(row.amount), 0);
+            if (grandTotal > 0 && (!Number.isSafeInteger(sellerAdena + grandTotal) || sellerAdena + grandTotal > 0x7fffffff)) {
+                throw Error('private_store_adena_overflow');
+            }
+
+            const existingBuyerRows = all(
+                'SELECT id, selfId, amount, enchant, equipped, petData FROM items WHERE characterId = ? AND amount > 0 ORDER BY id',
+                [buyer]
+            );
+            let remainingToDebit = grandTotal;
+            let freedSlots = 0;
+            for (const row of existingBuyerRows) {
+                if (remainingToDebit <= 0) break;
+                if (Number(row.selfId) !== 57 || Number(row.amount) <= 0) continue;
+                const used = Math.min(remainingToDebit, Number(row.amount));
+                if (Number(row.amount) - used === 0) freedSlots += 1;
+                remainingToDebit -= used;
+            }
+            if (remainingToDebit > 0) throw Error('not_enough_adena');
+
+            const buyerExpandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [buyer]);
+            const buyerCapacity = InventoryLimits.capacity(buyerCharacter.race, buyerExpandSkill?.level);
+            const buyerStacks = new Map();
+            let currentLoad = 0;
+            for (const row of existingBuyerRows) {
+                const rowSelfId = Number(row.selfId);
+                const rowAmount = Number(row.amount || 0);
+                const itemTemplate = ItemTemplateIndex.find(DataCache.items, rowSelfId);
+                currentLoad += Math.max(0, Number(itemTemplate?.template?.mass || 0)) * rowAmount;
+                if (itemTemplate?.etc?.stackable === true && Number(row.equipped) === 0 && !row.petData) {
+                    const key = `${rowSelfId}:${Math.max(0, Number(row.enchant || 0))}`;
+                    if (!buyerStacks.has(key)) buyerStacks.set(key, rowAmount);
+                }
+            }
+
+            let addedSlots = 0;
+            let addedMass = 0;
+            for (const { req, source, template, stackable } of resolved) {
+                const enchant = Math.max(0, Number(source.enchant || 0));
+                if (stackable) {
+                    const key = `${Number(source.selfId)}:${enchant}`;
+                    if (buyerStacks.has(key)) {
+                        const nextAmount = buyerStacks.get(key) + req.amount;
+                        if (!Number.isSafeInteger(nextAmount) || nextAmount > 0x7fffffff) {
+                            throw Error('private_store_stack_full');
+                        }
+                        buyerStacks.set(key, nextAmount);
+                    } else {
+                        if (req.amount > 0x7fffffff) throw Error('private_store_stack_full');
+                        addedSlots += 1;
+                        buyerStacks.set(key, req.amount);
+                    }
+                } else {
+                    addedSlots += req.amount;
+                }
+                addedMass += Math.max(0, Number(template.template?.mass || 0)) * req.amount;
+            }
+            if (existingBuyerRows.length - freedSlots + addedSlots > buyerCapacity) {
+                throw Error('private_store_inventory_full');
+            }
+            const maxLoad = typeof details.maxLoad === 'function' ? details.maxLoad() : details.maxLoad;
+            if (addedMass > 0 && typeof maxLoad === 'number' && Number.isFinite(maxLoad) && maxLoad > 0
+                && currentLoad + addedMass > maxLoad) {
+                throw Error('private_store_overweight');
+            }
+
+            afkTradeDebitAdenaUnsafe(buyer, grandTotal);
+            const timestamp = now();
+            const lines = [];
+            for (const { req, source, stackable } of resolved) {
+                const remaining = Number(source.amount) - req.amount;
+                if (remaining > 0) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [remaining, source.id, sellerId]);
+                else write('DELETE FROM items WHERE id = ? AND characterId = ?', [source.id, sellerId]);
+                afkTradeCreditItemUnsafe(buyer, { ...source, stackable }, req.amount);
+                recordMarketTradeUnsafe({
+                    eventKey: `private:${require('node:crypto').randomUUID()}`,
+                    occurredAt: timestamp,
+                    channel: 'player_wts',
+                    sourceType: 'private_store',
+                    selfId: Number(source.selfId),
+                    itemName: source.name,
+                    enchant: Number(source.enchant || 0),
+                    quantity: req.amount,
+                    unitPrice: req.price,
+                    totalPrice: req.lineTotal,
+                    town: details.town,
+                    sellerCharacterId: sellerId,
+                    sellerName: seller.name,
+                    buyerCharacterId: buyer,
+                    buyerName: buyerCharacter.name,
+                    recommendationHours: 0
+                }, { recommend: true });
+                lines.push({
+                    objectId: req.objectId,
+                    selfId: Number(source.selfId),
+                    amount: req.amount,
+                    price: req.price,
+                    totalAdena: req.lineTotal,
+                    name: source.name
+                });
+            }
+            afkTradeCreditAdenaUnsafe(sellerId, grandTotal);
+            return {
+                totalAdena: grandTotal,
+                lines,
+                sellerInventory: afkTradeInventoryUnsafe(sellerId),
+                buyerInventory: afkTradeInventoryUnsafe(buyer)
+            };
+        }, 'private-store:batch-purchase'));
     },
 
     transferInventoryBetweenCharacters(transfers = [], { validate = null } = {}) {

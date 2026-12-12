@@ -86,7 +86,10 @@ function publishSell(session, packageSale, rows) {
             enchant: Number(item.fetchEnchantLevel?.() || 0) };
     });
     if (items.some((row) => !row)) return false;
-    const current = store(actor, SELL); current.items = items; current.packageSale = !!packageSale;
+    const current = store(actor, SELL);
+    current.items = items;
+    current.packageSale = !!packageSale;
+    current.revision = Math.max(1, Number(current.revision || 0) + 1);
     if (Number(session.afkTradeDraft) === SELL) {
         return invoke('GameServer/AfkTrade/AfkTradeService').activate(session, current);
     }

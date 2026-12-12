@@ -71,7 +71,7 @@ function acceptsSellerItem(actor, storeItem) {
 async function withTradeQueues(store, selfId, actors, operation) {
     if (!storePurchaseQueues.has(store)) storePurchaseQueues.set(store, new Map());
     const storeQueues = storePurchaseQueues.get(store);
-    const queueKey = String(Number(selfId));
+    const queueKey = typeof selfId === 'string' ? selfId : String(Number(selfId));
     const uniqueActors = [...new Set(actors.filter(Boolean))];
     const predecessors = [
         storeQueues.get(queueKey) || Promise.resolve(),
@@ -371,6 +371,19 @@ function previewSaleToStore(actor, store, options = {}) {
     return { totalAdena, itemCount, lines };
 }
 
+async function buyItemsFromPlayerStore(buyerSession, sellerSession, store, rows, options = {}) {
+    const actor = buyerSession?.actor;
+    if (buyerSession?.playerAutopilot && (!buyerSession.autopilotPermissions?.marketTrade || buyerSession.characterLeaving)) {
+        throw Error('autopilot_trade_cancelled');
+    }
+    if (!store || store.storeType !== 1 || store.kind !== 'player' || store.afkTrade === true) {
+        throw new Error('This store is not selling items.');
+    }
+    return withTradeQueues(store, 'batch', [actor, sellerSession?.actor], async () => (
+        PrivateStoreTrade.buyItems(buyerSession, sellerSession, store, rows, options)
+    ));
+}
+
 async function buyFromStore(actor, store, selfId, qty, options = {}) {
     if (actor.session?.playerAutopilot && (!actor.session.autopilotPermissions?.marketTrade || actor.session.characterLeaving))
         throw Error('autopilot_trade_cancelled');
@@ -662,6 +675,7 @@ function findBestBuyerForActor(actor, merchantSessions, options = {}) {
 module.exports = {
     nativeStoreItems,
     buyFromStore,
+    buyItemsFromPlayerStore,
     findAfkBuyerForActor,
     findBestBuyerForActor,
     itemBasePrice,

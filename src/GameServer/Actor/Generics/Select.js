@@ -47,7 +47,7 @@ function sendNotTrading(session) {
     session.dataSendToMe(ServerResponse.actionFailed());
 }
 
-function openMerchantTradeWindow(session, merchant) {
+function openMerchantTradeWindow(session, merchant, { nativeSell = false } = {}) {
     const store = merchant.fetchPrivateStore && merchant.fetchPrivateStore();
     if (!store || !store.items || store.items.length === 0) {
         sendNotTrading(session);
@@ -58,16 +58,19 @@ function openMerchantTradeWindow(session, merchant) {
     store.revision = Math.max(1, Number(store.revision || 1));
     session.activeAdminShop = null;
     session.activeNpcShop = null;
+    session.activeNpcSellShop = null;
     session.activeMerchantTrade = {
         merchant,
         store,
         revision: store.revision,
+        packageSale: store.packageSale === true,
         prices: Object.fromEntries(TradeService.nativeStoreItems(store).map((line) => [Number(line.selfId), Number(line.price)]))
     };
     session.viewedPrivateStoreSeller = merchant;
 
     if (store.storeType === 1) {
-        session.dataSendToMe(store.nativePlayerStore === true
+        const useNativeSell = nativeSell || store.nativePlayerStore === true || store.kind === 'player';
+        session.dataSendToMe(useNativeSell
             ? ServerResponse.privateStoreListSell(merchant, session.actor)
             : ServerResponse.purchaseList(
                 merchantPurchaseItems(store),
@@ -176,7 +179,7 @@ function select(session, actor, data) {
                 openMerchantTradeWindow(session, user);
             } else if (user.fetchPrivateStoreType() === 1) {
                 sendPrivateStoreMessage(session, user);
-                session.dataSendToMe(ServerResponse.privateStoreListSell(user, session.actor));
+                openMerchantTradeWindow(session, user, { nativeSell: true });
             } else if (user.fetchPrivateStoreType() === 3) {
                 sendPrivateStoreMessage(session, user);
                 openMerchantTradeWindow(session, user);
@@ -229,7 +232,7 @@ function select(session, actor, data) {
                         session.viewedPrivateStoreSeller = user;
                         if (user.fetchPrivateStoreType() === 1) {
                             sendPrivateStoreMessage(session, user);
-                            session.dataSendToMe(ServerResponse.privateStoreListSell(user, session.actor));
+                            openMerchantTradeWindow(session, user, { nativeSell: true });
                         } else if (user.fetchPrivateStoreType() === 3) {
                             sendPrivateStoreMessage(session, user);
                             openMerchantTradeWindow(session, user);
