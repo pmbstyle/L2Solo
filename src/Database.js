@@ -8325,15 +8325,19 @@ const Database = {
     },
 
     transferInventoryBetweenCharacters(transfers = [], { validate = null } = {}) {
+        const MAX_STACK = 0x7fffffff;
         const entries = (transfers || []).map((transfer) => ({
             fromCharacterId: Number(transfer.fromCharacterId),
             toCharacterId: Number(transfer.toCharacterId),
             sourceItemId: Number(transfer.sourceItemId),
             selfId: Number(transfer.selfId),
-            amount: Math.floor(Number(transfer.amount)),
+            amount: Number(transfer.amount),
             stackable: transfer.stackable ? 1 : 0,
             name: transfer.name || '',
             slot: Number(transfer.slot || 0),
+            expectedEnchant: transfer.expectedEnchant === undefined || transfer.expectedEnchant === null
+                ? null
+                : Math.max(0, Math.floor(Number(transfer.expectedEnchant))),
             petData: transfer.petData
                 ? (typeof transfer.petData === 'string' ? transfer.petData : JSON.stringify(transfer.petData))
                 : null
@@ -8343,43 +8347,66 @@ const Database = {
             validate?.();
             if (!entries.length) throw new Error('empty inventory transfer');
 
-            const sources = entries.map((entry) => {
-                if (!entry.fromCharacterId || !entry.toCharacterId || !entry.sourceItemId || !entry.selfId || BeginnerShots.isRestricted(entry.selfId) || entry.amount <= 0) {
+            // Phase 1: validate and deduct every outgoing source row first so
+            // bidirectional transfers of the same stackable selfId never overwrite
+            // freshly credited units with a stale pre-loop source snapshot.
+            const deducted = [];
+            for (const entry of entries) {
+                if (!entry.fromCharacterId || !entry.toCharacterId || entry.fromCharacterId === entry.toCharacterId
+                    || !entry.sourceItemId || !entry.selfId
+                    || BeginnerShots.isRestricted(entry.selfId)
+                    || !Number.isSafeInteger(entry.amount) || entry.amount <= 0 || entry.amount > MAX_STACK) {
                     throw new Error('invalid inventory transfer');
                 }
                 const source = one('SELECT id, selfId, name, amount, enchant, equipped, slot, petData FROM items WHERE id = ? AND characterId = ?', [entry.sourceItemId, entry.fromCharacterId]);
                 if (!source || Number(source.selfId) !== entry.selfId || Number(source.amount) < entry.amount || Number(source.equipped) !== 0) {
                     throw new Error('inventory item changed');
                 }
-                return { entry, source };
-            });
-
-            const moved = [];
-            sources.forEach(({ entry, source }) => {
+                if (!entry.stackable && (Number(source.amount) !== 1 || entry.amount !== 1)) {
+                    throw new Error('inventory item changed');
+                }
+                const sourceEnchant = Math.max(0, Number(source.enchant || 0));
+                if (entry.expectedEnchant !== null && sourceEnchant !== entry.expectedEnchant) {
+                    throw new Error('inventory item changed');
+                }
                 const remaining = Number(source.amount) - entry.amount;
                 if (remaining <= 0) write('DELETE FROM items WHERE id = ? AND characterId = ?', [entry.sourceItemId, entry.fromCharacterId]);
                 else write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [remaining, entry.sourceItemId, entry.fromCharacterId]);
+                deducted.push({ entry, source, sourceEnchant, remaining });
+            }
 
+            // Phase 2: credit all incoming items against post-deduction stacks and
+            // enforce the C4 signed Int32 stack cap before committing.
+            const moved = [];
+            for (const { entry, source, sourceEnchant, remaining } of deducted) {
                 let target = null;
                 if (entry.stackable) {
                     target = one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? ORDER BY id LIMIT 1', [entry.toCharacterId, entry.selfId]);
                 }
                 let targetItemId;
+                let targetAmount;
                 if (target) {
                     targetItemId = Number(target.id);
-                    write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [Number(target.amount) + entry.amount, targetItemId, entry.toCharacterId]);
+                    targetAmount = Number(target.amount) + entry.amount;
+                    if (!Number.isSafeInteger(targetAmount) || targetAmount > MAX_STACK) {
+                        throw new Error('inventory_stack_overflow');
+                    }
+                    write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [targetAmount, targetItemId, entry.toCharacterId]);
                 } else {
+                    targetAmount = entry.amount;
                     targetItemId = write(
                         'INSERT INTO items (selfId, name, amount, enchant, equipped, slot, petData, characterId) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
-                        [entry.selfId, entry.name || source.name || `Item ${entry.selfId}`, entry.amount, Number(source.enchant || 0), entry.slot, entry.petData || source.petData || null, entry.toCharacterId]
+                        [entry.selfId, entry.name || source.name || `Item ${entry.selfId}`, entry.amount, sourceEnchant, entry.slot, entry.petData || source.petData || null, entry.toCharacterId]
                     ).insertId;
                 }
                 moved.push({
                     ...entry,
+                    enchant: sourceEnchant,
                     targetItemId: Number(targetItemId),
+                    targetAmount,
                     remaining
                 });
-            });
+            }
             return moved;
         }, 'trade:inventory-transfer'));
     },

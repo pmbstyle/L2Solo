@@ -124,6 +124,101 @@ async function main() {
         /inventory item changed/
     );
     assert.strictEqual((await Database.fetchItems(playerId)).find((item) => Number(item.selfId) === 7001).amount, 1, 'failed transfer must roll back the first side');
+
+    // Bidirectional same-selfId stackable swap (full stack + partial stack) must conserve every unit
+    // in both SQLite and live Backpack memory and keep ItemModel bindings active after item removal.
+    invoke('GameServer/DataCache').init({ validate: false });
+    const ssP = Number((await Database.setItem(playerId, { selfId: 1835, name: 'Soulshot: No Grade', amount: 100, enchant: 0, equipped: false, slot: 0 })).insertId);
+    const ssB = Number((await Database.setItem(botId, { selfId: 1835, name: 'Soulshot: No Grade', amount: 50, enchant: 0, equipped: false, slot: 0 })).insertId);
+    const keepP = Number((await Database.setItem(playerId, { selfId: 1060, name: 'Lesser Healing Potion', amount: 10, enchant: 0, equipped: false, slot: 0 })).insertId);
+    const removeP = Number((await Database.setItem(playerId, { selfId: 1061, name: 'Healing Potion', amount: 2, enchant: 0, equipped: false, slot: 0 })).insertId);
+
+    const makeLiveSession = async (id, accountId, name) => {
+        const rows = await Database.fetchItems(id);
+        const backpack = new Backpack({ id, paperdoll: {}, items: rows });
+        return {
+            accountId,
+            packets: [],
+            dataSendToMe(pkt) { this.packets.push(pkt); },
+            actor: {
+                fetchId: () => id, fetchName: () => name, fetchIsOnline: () => true,
+                fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0, isDead: () => false,
+                fetchPrivateStoreType: () => 0, fetchRace: () => 0,
+                backpack
+            }
+        };
+    };
+
+    const pSwap = await makeLiveSession(playerId, 'headless_swap_p', 'HeadlessSwapP');
+    const bSwap = await makeLiveSession(botId, 'bot_swap_b', 'HeadlessSwapB');
+    bSwap.partyCompanion = true;
+    bSwap.followPlayerSession = pSwap;
+    assert(BotTradeService.startBotTrade(bSwap, pSwap).ok);
+    assert(BotTradeService.addItem(pSwap, ssP, 30).ok);
+    assert(BotTradeService.addItem(pSwap, removeP, 2).ok);
+    assert(BotTradeService.offerBotItem(bSwap, ssB, 50).ok);
+    const swapCommit = await BotTradeService.commit(pSwap);
+    assert(swapCommit.ok, `expected bidirectional same-selfId swap to succeed: ${swapCommit.reason}`);
+
+    const pDbAfterSwap = (await Database.fetchItems(playerId)).filter((r) => Number(r.selfId) === 1835).reduce((s, r) => s + Number(r.amount), 0);
+    const bDbAfterSwap = (await Database.fetchItems(botId)).filter((r) => Number(r.selfId) === 1835).reduce((s, r) => s + Number(r.amount), 0);
+    assert.strictEqual(pDbAfterSwap, 120, 'player SQLite stack must be 100 - 30 + 50 = 120');
+    assert.strictEqual(bDbAfterSwap, 30, 'bot SQLite stack must be 50 - 50 + 30 = 30 (no destruction)');
+    assert.strictEqual(pSwap.actor.backpack.fetchItemFromSelfId(1835)?.fetchAmount(), 120, 'player memory stack must match SQLite');
+    assert.strictEqual(bSwap.actor.backpack.fetchItemFromSelfId(1835)?.fetchAmount(), 30, 'bot memory stack must match SQLite');
+
+    // Partial-stack bidirectional swap of same selfId
+    const bSsRow2 = (await Database.fetchItems(botId)).find((r) => Number(r.selfId) === 1835);
+    assert(BotTradeService.startBotTrade(bSwap, pSwap).ok);
+    assert(BotTradeService.addItem(pSwap, ssP, 20).ok);
+    assert(BotTradeService.offerBotItem(bSwap, bSsRow2.id, 10).ok);
+    assert((await BotTradeService.commit(pSwap)).ok);
+    assert.strictEqual((await Database.fetchItems(playerId)).find((r) => Number(r.selfId) === 1835).amount, 110);
+    assert.strictEqual((await Database.fetchItems(botId)).find((r) => Number(r.selfId) === 1835).amount, 40);
+    assert.strictEqual(pSwap.actor.backpack.fetchItemFromSelfId(1835).fetchAmount(), 110);
+    assert.strictEqual(bSwap.actor.backpack.fetchItemFromSelfId(1835).fetchAmount(), 40);
+
+    // ItemModel.bindInventory must remain active on remaining items after an item is removed
+    let notifiedSelfId = null;
+    pSwap.actor.backpack.onInventoryChange = (sid) => { notifiedSelfId = sid; };
+    const revBefore = Number(pSwap.actor.backpack.inventoryRevision || 0);
+    pSwap.actor.backpack.fetchItemRaw(keepP).setAmount(9);
+    assert.strictEqual(Number(pSwap.actor.backpack.inventoryRevision), revBefore + 1, 'remaining item setAmount must still bump inventoryRevision');
+    assert.strictEqual(notifiedSelfId, 1060, 'remaining item setAmount must still fire onInventoryChange');
+
+    // MAX_INT32 stack overflow guard in Database.transferInventoryBetweenCharacters and expectedEnchant check
+    const adenaP = Number((await Database.setItem(playerId, { selfId: 57, name: 'Adena', amount: 2000000000, enchant: 0, equipped: false, slot: 0 })).insertId);
+    const adenaB = Number((await Database.setItem(botId, { selfId: 57, name: 'Adena', amount: 500000000, enchant: 0, equipped: false, slot: 0 })).insertId);
+    await assert.rejects(
+        Database.transferInventoryBetweenCharacters([
+            { fromCharacterId: botId, toCharacterId: playerId, sourceItemId: adenaB, selfId: 57, amount: 500000000, stackable: true, name: 'Adena' }
+        ]),
+        /inventory_stack_overflow/
+    );
+    assert.strictEqual((await Database.fetchItems(playerId)).find((r) => Number(r.id) === adenaP).amount, 2000000000, 'overflowed Adena transfer must roll back');
+    assert.strictEqual((await Database.fetchItems(botId)).find((r) => Number(r.id) === adenaB).amount, 500000000);
+
+    await assert.rejects(
+        Database.transferInventoryBetweenCharacters([
+            { fromCharacterId: playerId, toCharacterId: botId, sourceItemId: playerItemId, selfId: 7001, amount: 1, stackable: true, expectedEnchant: 99 }
+        ]),
+        /inventory item changed/
+    );
+
+    // Non-integer amount (float) and self-transfer must be rejected strictly
+    await assert.rejects(
+        Database.transferInventoryBetweenCharacters([
+            { fromCharacterId: playerId, toCharacterId: botId, sourceItemId: playerItemId, selfId: 7001, amount: 1.5, stackable: true }
+        ]),
+        /invalid inventory transfer/
+    );
+    await assert.rejects(
+        Database.transferInventoryBetweenCharacters([
+            { fromCharacterId: playerId, toCharacterId: playerId, sourceItemId: playerItemId, selfId: 7001, amount: 1, stackable: true }
+        ]),
+        /invalid inventory transfer/
+    );
+
     await checkEnchantScrollTrade(playerId, botId);
     console.log('Bot trade database checks passed');
 }

@@ -393,13 +393,13 @@ async function persistState(current) {
         assert.strictEqual(offer.price, 15000);
         assert(nativePlayer.activeTrade?.buffService, 'one quote opens the native trade');
         assert(nativePackets.some(packet => packet[0] === 0x1e), 'client receives the trade window');
-        function offerAdena(amount) {
+        const offerAdena = (amount) => {
             const packet = Buffer.alloc(13);
             packet[0] = 0x16;
             packet.writeUInt32LE(Number(nativePlayerRow.id), 5);
             packet.writeUInt32LE(amount, 9);
             addTradeItem(nativePlayer, packet);
-        }
+        };
         offerAdena(15000);
         assert.strictEqual([...nativePlayer.activeTrade.playerItems.values()][0].count, 15000,
             'buff payment may exceed the ordinary 10000 item cap');
@@ -429,6 +429,60 @@ async function persistState(current) {
         await tradeDone(nativePlayer, Buffer.from([0x17, 1, 0, 0, 0]));
         assert.strictEqual((await Database.fetchItems(nativePlayerId)).find(entry => entry.selfId === 57).amount, 85000,
             'an incomplete offer is rejected before payment');
+
+        // Switching character mid-cast must refund unused Adena to original offer.playerId (NOT the new character)
+        const altPlayerId = await character('buff_service_native_alt', 'NativeBuffAlt', 1000);
+        const altRow = (await Database.fetchItems(altPlayerId)).find(entry => entry.selfId === 57);
+        const altActor = nativeActor(altPlayerId, 'NativeBuffAlt', nativeBag(altRow));
+        const originalPlayerActor = nativePlayer.actor;
+
+        const origComplete = Hot.completeNativeTrade;
+        const origTransfer = Database.transferInventoryBetweenCharacters;
+        try {
+            Effects.execute = () => ({ effect: { key: 'shield' } });
+            Hot.quote(nativePlayer, nativeProvider);
+            offerAdena(15000);
+            const switchMidCastTrade = nativePlayer.activeTrade;
+            Hot.completeNativeTrade = (t) => {
+                nativePlayer.actor = altActor;
+                return origComplete(t, { wait: async () => {} });
+            };
+            await tradeDone(nativePlayer, Buffer.from([0x17, 1, 0, 0, 0]));
+            await switchMidCastTrade.buffServiceCompletion;
+            Hot.completeNativeTrade = origComplete;
+            assert.strictEqual((await Database.fetchItems(nativePlayerId)).find(entry => entry.selfId === 57).amount, 85000,
+                'mid-cast actor switch must refund original offer.playerId in SQLite');
+            assert.strictEqual((await Database.fetchItems(altPlayerId)).find(entry => entry.selfId === 57).amount, 1000,
+                'mid-cast actor switch must never credit refund Adena to the replacement character');
+            assert.strictEqual(altActor.backpack.fetchItemFromSelfId(57).fetchAmount(), 1000);
+            assert.strictEqual((await Database.fetchItems(nativeProviderId)).find(entry => entry.selfId === 57).amount, 35000);
+            nativePlayer.actor = originalPlayerActor;
+
+            // Switching character mid-commit must still refund the paid buff trade to offer.playerId
+            let releaseTransfer;
+            Database.transferInventoryBetweenCharacters = (...args) => new Promise((resolve, reject) => {
+                releaseTransfer = () => origTransfer.apply(Database, args).then(resolve, reject);
+            });
+            Hot.quote(nativePlayer, nativeProvider);
+            offerAdena(15000);
+            const switchMidCommitTrade = nativePlayer.activeTrade;
+            const commitDonePromise = tradeDone(nativePlayer, Buffer.from([0x17, 1, 0, 0, 0]));
+            nativePlayer.actor = altActor;
+            releaseTransfer();
+            await commitDonePromise;
+            Database.transferInventoryBetweenCharacters = origTransfer;
+            assert(switchMidCommitTrade.buffServiceCompletion, 'mid-commit switch on buff trade must schedule refund');
+            await switchMidCommitTrade.buffServiceCompletion;
+            assert.strictEqual((await Database.fetchItems(nativePlayerId)).find(entry => entry.selfId === 57).amount, 85000,
+                'mid-commit actor switch must refund full buff payment to original offer.playerId');
+            assert.strictEqual((await Database.fetchItems(altPlayerId)).find(entry => entry.selfId === 57).amount, 1000,
+                'mid-commit actor switch must not leak refund into replacement character');
+            assert.strictEqual((await Database.fetchItems(nativeProviderId)).find(entry => entry.selfId === 57).amount, 35000);
+        } finally {
+            Hot.completeNativeTrade = origComplete;
+            Database.transferInventoryBetweenCharacters = origTransfer;
+            nativePlayer.actor = originalPlayerActor;
+        }
     } finally {
         Policy.hotSkills = originalNative.skills; Policy.priceFor = originalNative.price;
         Planner.needsSkill = originalNative.needs; Planner.canPlanSupportAction = originalNative.plan;

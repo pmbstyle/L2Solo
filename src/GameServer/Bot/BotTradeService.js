@@ -1,6 +1,8 @@
 const FailureLog = require('../../FailureLog');
 const BeginnerShots = require('../Items/C4BeginnerShots');
 const EnchantScrolls = require('../Items/C4EnchantScrolls');
+const InventoryLimits = require('../Inventory/InventoryLimits');
+const ItemModel = require('../Model/Item');
 require('../Item/ItemTemplateIndex');
 invoke('GameServer/DataCache');
 const Database = invoke('Database');
@@ -13,9 +15,9 @@ const TRADE_TTL_MS = 2 * 60 * 1000;
 const COMPLETION_REPLAY_TTL_MS = 15 * 1000;
 const MAX_TRADE_LINES = 8;
 const MAX_ITEM_AMOUNT = 10000;
+const MAX_INT32 = 0x7fffffff;
 const MAX_ADENA_AMOUNT = invoke('GameServer/Bot/Economy/BotEconomyPricing').MAX_ADENA;
 const MAX_BOT_GIFT_UNITS = 5000;
-const MAX_INVENTORY_ITEMS = 80;
 const MIN_ADENA_RETAIN = 1000;
 let tradeSequence = 0;
 
@@ -29,6 +31,14 @@ function isBotSession(session) {
 
 function isRealPlayerSession(session) {
     return !!session?.actor && !isBotSession(session) && session.actor.fetchIsOnline?.() !== false;
+}
+
+function isActorDead(actor) {
+    return Boolean(actor?.isDead?.() || actor?.state?.fetchDead?.());
+}
+
+function inPrivateStore(actor) {
+    return Number(actor?.fetchPrivateStoreType?.() || 0) !== 0;
 }
 
 function actorName(session) {
@@ -167,7 +177,10 @@ function tradeIsOpen(trade) {
         cancelTrade(trade, 'disconnected');
         return false;
     }
-    if (trade.botSession.actor.isDead?.() || actorDistance(trade.playerSession.actor, trade.botSession.actor) > TRADE_RANGE) {
+    if (isActorDead(trade.playerSession.actor) || isActorDead(trade.botSession.actor)
+        || inPrivateStore(trade.playerSession.actor)
+        || (!trade.negotiationId && inPrivateStore(trade.botSession.actor))
+        || actorDistance(trade.playerSession.actor, trade.botSession.actor) > TRADE_RANGE) {
         cancelTrade(trade, 'state_changed');
         return false;
     }
@@ -227,7 +240,10 @@ function createTrade(playerSession, botSession, direction, metadata = {}) {
 }
 
 function canStart(playerSession, botSession, { allowMerchant = false } = {}) {
-    if (!isRealPlayerSession(playerSession) || !isBotSession(botSession) || !botSession.actor) return 'invalid_target';
+    if (!isRealPlayerSession(playerSession) || !isBotSession(botSession) || !botSession.actor
+        || botSession.actor.fetchIsOnline?.() === false) return 'invalid_target';
+    if (isActorDead(playerSession.actor) || isActorDead(botSession.actor)) return 'actor_dead';
+    if (inPrivateStore(playerSession.actor) || (!allowMerchant && inPrivateStore(botSession.actor))) return 'private_store_active';
     if (botSession.plan === 'merchant' && !allowMerchant) return 'merchant_store';
     if (actorDistance(playerSession.actor, botSession.actor) > TRADE_RANGE) return 'too_far';
     if (committingTrade(playerSession) || committingTrade(botSession)) return 'trade_committing';
@@ -244,8 +260,12 @@ function startPlayerTrade(playerSession, targetSession) {
         return { ok: true, trade: existing, reused: true };
     }
 
+    const targetTrade = activeTradeFor(targetSession);
+    if (targetTrade && targetTrade.playerSession !== playerSession) {
+        return { ok: false, reason: 'trade_active' };
+    }
+
     cancel(playerSession, 'replaced', false);
-    cancel(targetSession, 'replaced', false);
 
     const trade = createTrade(playerSession, targetSession, 'player_inbound');
     attachTrade(trade);
@@ -261,8 +281,11 @@ function startBuffTrade(playerSession, botSession, offer) {
         || Number(offer.providerId) !== Number(botSession.actor.fetchId())
         || !Number.isSafeInteger(Number(offer.price)) || Number(offer.price) <= 0
         || Number(offer.price) > MAX_ADENA_AMOUNT) return { ok: false, reason: 'invalid_buff_quote' };
+    const targetTrade = activeTradeFor(botSession);
+    if (targetTrade && targetTrade.playerSession !== playerSession) {
+        return { ok: false, reason: 'trade_active' };
+    }
     cancel(playerSession, 'replaced', false);
-    cancel(botSession, 'replaced', false);
     const trade = createTrade(playerSession, botSession, 'player_inbound');
     trade.buffService = offer;
     attachTrade(trade);
@@ -339,12 +362,16 @@ function addPlayerItem(playerSession, objectId, amount) {
     // Player payments use the client's signed 32-bit count, not the ordinary item cap.
     const itemLimit = Number(item.fetchSelfId()) === 57 ? MAX_ADENA_AMOUNT : MAX_ITEM_AMOUNT;
     const limit = trade.buffService ? Number(trade.buffService.price) : itemLimit;
-    const qty = Math.max(1, Math.min(limit, Math.floor(Number(amount) || 1)));
-    if (isIndividualEnchantScroll(item) && qty > Number(item.fetchAmount()) - (current?.count || 0)) {
-        return { ok: false, reason: 'insufficient_item' };
+    const rawAmount = Number(amount);
+    if (!Number.isSafeInteger(rawAmount) || rawAmount <= 0) return { ok: false, reason: 'invalid_amount' };
+    const qty = Math.min(limit, rawAmount);
+    if (!item.fetchStackable?.()) {
+        if (current || rawAmount !== 1) return { ok: false, reason: 'insufficient_item' };
     }
-    const nextCount = Math.min(item.fetchAmount(), limit, (current?.count || 0) + qty);
-    if (nextCount <= 0 || nextCount + minimumRetain(item) > Number(item.fetchAmount())) return { ok: false, reason: 'insufficient_item' };
+    const owned = Number(item.fetchAmount());
+    const previousCount = current?.count || 0;
+    const nextCount = Math.min(owned, limit, previousCount + qty);
+    if (nextCount <= previousCount || nextCount + minimumRetain(item) > owned) return { ok: false, reason: 'insufficient_item' };
     const line = lineFor(item, nextCount);
     trade.playerItems.set(Number(objectId), line);
     trade.playerConfirmed = false;
@@ -361,7 +388,9 @@ function offerBotItem(botSession, objectId, amount, { batchScrolls = false } = {
     const current = trade.botItems.get(canonicalObjectId);
     if (!current && trade.botItems.size >= MAX_TRADE_LINES) return { ok: false, reason: 'trade_line_limit' };
 
-    const requested = Math.max(1, Math.min(MAX_ITEM_AMOUNT, Math.floor(Number(amount) || 1)));
+    const rawAmount = Number(amount);
+    if (!Number.isSafeInteger(rawAmount) || rawAmount <= 0) return { ok: false, reason: 'invalid_amount' };
+    const requested = Math.min(MAX_ITEM_AMOUNT, rawAmount);
     const reservations = botReservations(botSession);
     const previousReservation = reservations.get(canonicalObjectId);
     if (previousReservation && previousReservation.tradeId !== trade.id) {
@@ -441,18 +470,41 @@ function validateLine(trade, session, line, { botSide = false } = {}) {
 
 function inventoryCapacity(session, incomingLines, outgoingLines) {
     const inventory = session.actor.backpack.fetchItems();
+    const maxItems = InventoryLimits.forActor(session.actor);
     const equippedItems = inventory.filter((item) => !!item.fetchEquipped?.()).length;
     const stackableItems = inventory.filter((item) => !!item.fetchStackable?.());
     const existingSelfIds = new Set(stackableItems.map((item) => Number(item.fetchSelfId())));
     const outgoingAmounts = new Map(outgoingLines.map((line) => [Number(line.objectId), Number(line.count)]));
     const remaining = inventory.filter((item) => Number(item.fetchAmount()) > (outgoingAmounts.get(Number(item.fetchId())) || 0));
     const remainingStacks = new Set(remaining.filter((item) => item.fetchStackable?.()).map((item) => Number(item.fetchSelfId())));
+    const remainingStackTargets = new Map();
+    for (const item of remaining) {
+        if (!item.fetchStackable?.()) continue;
+        const selfId = Number(item.fetchSelfId());
+        const itemId = Number(item.fetchId());
+        const remainingAmount = Number(item.fetchAmount()) - (outgoingAmounts.get(itemId) || 0);
+        // Match SQLite's `ORDER BY id LIMIT 1` stack target selection.
+        const current = remainingStackTargets.get(selfId);
+        if (!current || itemId < current.id) {
+            remainingStackTargets.set(selfId, { id: itemId, amount: remainingAmount });
+        }
+    }
+    const projectedStackAmounts = new Map(
+        [...remainingStackTargets.entries()].map(([selfId, entry]) => [selfId, entry.amount])
+    );
     let incomingNew = 0;
+    let stackOk = true;
     for (const line of incomingLines) {
         if (!line.stackable) incomingNew += Number(line.count);
-        else if (!remainingStacks.has(Number(line.selfId))) {
-            incomingNew += 1;
-            remainingStacks.add(Number(line.selfId));
+        else {
+            const selfId = Number(line.selfId);
+            if (!remainingStacks.has(selfId)) {
+                incomingNew += 1;
+                remainingStacks.add(selfId);
+            }
+            const nextAmount = (projectedStackAmounts.get(selfId) || 0) + Number(line.count);
+            if (!Number.isSafeInteger(nextAmount) || nextAmount > MAX_INT32) stackOk = false;
+            projectedStackAmounts.set(selfId, nextAmount);
         }
     }
     const canonicalSlots = new Set(stackableItems.map((item) => Number(item.fetchSelfId()))).size
@@ -464,9 +516,10 @@ function inventoryCapacity(session, incomingLines, outgoingLines) {
     const maxLoad = session.actor.fetchMaxLoad?.();
     return {
         // Let an already over-capacity character give items away without adding slots.
-        ok: projectedRawItems <= Math.max(MAX_INVENTORY_ITEMS, inventory.length),
+        ok: projectedRawItems <= Math.max(maxItems, inventory.length),
         // An overloaded character must still be able to give weight away.
         weightOk: !Number.isFinite(maxLoad) || projectedLoad <= Math.max(maxLoad, load),
+        stackOk,
         load, projectedLoad, maxLoad,
         rawItems: inventory.length,
         equippedItems,
@@ -477,7 +530,7 @@ function inventoryCapacity(session, incomingLines, outgoingLines) {
         incomingLines: incomingLines.length,
         incomingNew,
         projectedRawItems,
-        maxItems: MAX_INVENTORY_ITEMS,
+        maxItems,
         incoming: incomingLines.map((line) => ({
             selfId: Number(line.selfId),
             count: Number(line.count),
@@ -540,36 +593,56 @@ function transferEntries(trade) {
 // database), and a new actor must not receive another character's items.
 function applyLocalTransfers(moved, entries) {
     const byKey = new Map(entries.map((entry) => [`${entry.fromActor.fetchId()}:${entry.line.objectId}`, entry]));
-    moved.forEach((record) => {
-        const entry = byKey.get(`${record.fromCharacterId}:${record.sourceItemId}`);
-        if (!entry) return;
-        if (entry.fromSession.actor === entry.fromActor) {
-            const sourceBackpack = entry.fromActor.backpack;
-            const sourceItems = sourceBackpack.items || sourceBackpack.fetchItems();
-            const sourceItem = sourceItems.find((item) => Number(item.fetchId()) === Number(record.sourceItemId));
-            if (sourceItem) {
-                if (Number(record.remaining) > 0) sourceItem.setAmount(Number(record.remaining));
-                else sourceBackpack.items = sourceItems.filter((item) => Number(item.fetchId()) !== Number(record.sourceItemId));
-            }
-        }
+    const resolved = moved
+        .map((record) => ({ record, entry: byKey.get(`${record.fromCharacterId}:${record.sourceItemId}`) }))
+        .filter(({ entry }) => Boolean(entry));
 
-        if (entry.toSession.actor !== entry.toActor) return;
+    // Phase 1: deduct all outgoing rows before applying credits, matching SQLite's
+    // two-phase transfer so bidirectional same-selfId swaps never clobber credits.
+    for (const { record, entry } of resolved) {
+        if (entry.fromSession.actor !== entry.fromActor) continue;
+        const sourceBackpack = entry.fromActor.backpack;
+        const sourceItems = sourceBackpack.items || sourceBackpack.fetchItems();
+        const sourceItem = sourceItems.find((item) => Number(item.fetchId()) === Number(record.sourceItemId));
+        if (!sourceItem) continue;
+        if (Number(record.remaining) > 0) {
+            sourceItem.setAmount(Number(record.remaining));
+        } else {
+            sourceBackpack.items = sourceItems.filter((item) => Number(item.fetchId()) !== Number(record.sourceItemId));
+            ItemModel.bindInventory(sourceBackpack, sourceBackpack.items);
+            sourceBackpack.inventoryRevision = Number(sourceBackpack.inventoryRevision || 0) + 1;
+            sourceBackpack.onInventoryChange?.(entry.line.selfId);
+        }
+    }
+
+    // Phase 2: credit all incoming items into post-deduction backpacks.
+    for (const { record, entry } of resolved) {
+        if (entry.toSession.actor !== entry.toActor) continue;
         const targetBackpack = entry.toActor.backpack;
         const existing = entry.line.stackable
-            ? targetBackpack.fetchItemFromSelfId?.(entry.line.selfId)
+            ? (targetBackpack.fetchItemRaw?.(Number(record.targetItemId))
+                || targetBackpack.fetchItemFromSelfId?.(entry.line.selfId))
             : null;
-        if (existing) existing.setAmount(Number(existing.fetchAmount()) + Number(entry.line.count));
-        else if (targetBackpack.insertItem) {
+        if (existing) {
+            const hasExplicitTarget = record.targetAmount !== undefined && record.targetAmount !== null && record.targetAmount !== '';
+            const explicitTarget = hasExplicitTarget ? Number(record.targetAmount) : Number.NaN;
+            const nextAmount = Number.isSafeInteger(explicitTarget) && explicitTarget > 0
+                ? explicitTarget
+                : Number(existing.fetchAmount()) + Number(entry.line.count);
+            existing.setAmount(nextAmount);
+        } else if (targetBackpack.insertItem) {
+            const hasExplicitEnchant = record.enchant !== undefined && record.enchant !== null && record.enchant !== '';
+            const explicitEnchant = hasExplicitEnchant ? Number(record.enchant) : Number.NaN;
             targetBackpack.insertItem(Number(record.targetItemId), entry.line.selfId, {
                 name: entry.line.name,
                 amount: entry.line.count,
                 equipped: false,
                 slot: entry.line.slot,
-                enchant: entry.line.enchant,
+                enchant: Number.isFinite(explicitEnchant) ? Math.max(0, Math.floor(explicitEnchant)) : entry.line.enchant,
                 petData: entry.line.petData
             });
         }
-    });
+    }
 }
 
 function publicMoved(entries) {
@@ -658,6 +731,15 @@ function prepareCommit(trade) {
         return result;
     }
 
+    if (!playerCapacity.stackOk || !botCapacity.stackOk) {
+        const result = { ok: false, reason: 'inventory_stack_overflow', stackBlocked: {
+            player: !playerCapacity.stackOk,
+            bot: !botCapacity.stackOk
+        } };
+        recordSupplyTrade(trade, 'failed', result.reason, false);
+        return result;
+    }
+
     const databaseTransfers = entries.map((entry) => ({
         fromCharacterId: entry.fromActor.fetchId(),
         toCharacterId: entry.toActor.fetchId(),
@@ -667,6 +749,7 @@ function prepareCommit(trade) {
         stackable: entry.line.stackable,
         name: entry.line.name,
         slot: entry.line.slot,
+        expectedEnchant: entry.line.enchant,
         petData: entry.line.petData
     }));
     return { ok: true, entries, databaseTransfers };
@@ -680,18 +763,37 @@ async function finishCommit(trade, playerSession, entries, databaseTransfers) {
             // Read the pinned actors even if a session has switched character.
             const player = inventoryCapacity({ actor: trade.playerActor }, [...trade.botItems.values()], [...trade.playerItems.values()]);
             const bot = inventoryCapacity({ actor: trade.botActor }, [...trade.playerItems.values()], [...trade.botItems.values()]);
+            if (!player.ok || !bot.ok) {
+                throw Object.assign(new Error('inventory_capacity'), { tradeFailure: {
+                    ok: false, reason: 'inventory_capacity', capacityBlocked: { player: !player.ok, bot: !bot.ok }
+                } });
+            }
             if (!player.weightOk || !bot.weightOk) {
                 throw Object.assign(new Error('inventory_weight'), { tradeFailure: {
                     ok: false, reason: 'inventory_weight', weightBlocked: { player: !player.weightOk, bot: !bot.weightOk }
                 } });
             }
+            if (!player.stackOk || !bot.stackOk) {
+                throw Object.assign(new Error('inventory_stack_overflow'), { tradeFailure: {
+                    ok: false, reason: 'inventory_stack_overflow', stackBlocked: { player: !player.stackOk, bot: !bot.stackOk }
+                } });
+            }
         } });
     } catch (error) {
-        // The transaction wrote nothing: the trade is open again and can be
-        // confirmed or cancelled as before.
+        // The transaction wrote nothing: if the player left or switched characters
+        // while awaiting SQLite, detach silently so the replacement character gets
+        // no stale packets; otherwise reopen the trade as before.
         trade.state = 'open';
         trade.commitPromise = null;
-        const result = error.tradeFailure || { ok: false, reason: 'database_failed', error };
+        const playerActorChanged = trade.playerSession.actor !== trade.playerActor;
+        if (playerActorChanged) cancelTrade(trade, 'actor_changed', false);
+        const fallbackFailure = error?.message === 'inventory_stack_overflow'
+            ? { ok: false, reason: 'inventory_stack_overflow', error }
+            : { ok: false, reason: 'database_failed', error };
+        const result = {
+            ...(error.tradeFailure || fallbackFailure),
+            playerActorChanged
+        };
         recordSupplyTrade(trade, 'failed', result.reason, false);
         return result;
     }

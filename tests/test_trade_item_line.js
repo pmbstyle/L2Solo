@@ -73,9 +73,39 @@ const cases = [
 ];
 
 const equippedWeapon = makeTemplateItem(800099, 1, { equipped: true });
+const questItem = makeTemplateItem(800098, 3870);
+const beginnerShot = makeTemplateItem(800097, 5789, { amount: 100 });
+const castleRegalia = makeTemplateItem(800096, 6841);
+const lockedPetCollar = makeTemplateItem(800095, 2375);
+lockedPetCollar.fetchPetLocked = () => true;
+const outOfRangeObjectIdItem = {
+    ...makeTemplateItem(800094, 1),
+    fetchId: () => 0x100000000,
+    fetchSelfId: () => 1,
+    fetchAmount: () => 1,
+    fetchEquipped: () => false,
+    fetchKind: () => 'Weapon.Sword'
+};
+const outOfRangeSelfIdItem = {
+    ...makeTemplateItem(800093, 1),
+    fetchId: () => 800093,
+    fetchSelfId: () => -1,
+    fetchAmount: () => 1,
+    fetchEquipped: () => false,
+    fetchKind: () => 'Weapon.Sword'
+};
 
-// 1. TradeStart (0x1e) filters equipped items and serializes exact C4 bodyPart bitmasks.
-const startPacket = ServerResponse.tradeStart(partnerActor, [equippedWeapon, ...cases.map((entry) => entry.item)]);
+// 1. TradeStart (0x1e) filters equipped/non-tradable/non-representable items and serializes exact C4 bodyPart bitmasks.
+const startPacket = ServerResponse.tradeStart(partnerActor, [
+    equippedWeapon,
+    questItem,
+    beginnerShot,
+    castleRegalia,
+    lockedPetCollar,
+    outOfRangeObjectIdItem,
+    outOfRangeSelfIdItem,
+    ...cases.map((entry) => entry.item)
+]);
 assert.strictEqual(startPacket[0], 0x1e, 'TradeStart opcode must be 0x1e');
 assert.strictEqual(startPacket.readUInt32LE(1), partnerActor.fetchId(), 'TradeStart must carry partner objectId');
 assert.strictEqual(startPacket.readInt16LE(5), cases.length, 'TradeStart must exclude equipped items from item count');

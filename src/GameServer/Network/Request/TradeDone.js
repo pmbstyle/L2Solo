@@ -23,22 +23,24 @@ async function tradeDone(session, buffer) {
 
     if (packet.data[0] !== 1) {
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info("TradeDone :: %s cancelled native bot trade", playerName);
-        BotTradeService.cancel(session);
+        BotTradeService.cancel(session, 'cancelled', false);
         session.dataSendToMe(ServerResponse.tradeDone(false));
         return;
     }
 
     let tradeSummary = null;
     let reservedBuffTrade = null;
+    let confirmedActor = null;
     try {
         const confirmation = BotTradeService.confirmPlayerTrade(session);
         if (!confirmation.ok) {
             utils.infoWarn('TradeDone', 'bot trade confirmation rejected player=%s reason=%s', playerName, confirmation.reason || 'unknown');
-            BotTradeService.cancel(session);
+            BotTradeService.cancel(session, 'rejected', false);
             session.dataSendToMe(ServerResponse.actionFailed());
             session.dataSendToMe(ServerResponse.tradeDone(false));
             return;
         }
+        confirmedActor = confirmation.trade?.playerActor || session.actor;
 
         tradeSummary = BotTradeService.activeTradeSummary(session);
         const botSession = confirmation.trade?.botSession;
@@ -76,7 +78,22 @@ async function tradeDone(session, buffer) {
         const result = await BotTradeService.commit(session);
         // The database moved the items for the character that confirmed; a
         // session that now plays another character gets nothing about it.
-        if (result.ok && result.playerActorChanged) return;
+        // If this was a paid buff trade, refund the pinned playerId cleanly.
+        if (result.ok && result.playerActorChanged) {
+            if (reservedBuffTrade) {
+                const buffTrade = reservedBuffTrade;
+                reservedBuffTrade = null;
+                buffTrade.buffServiceCompletion = Promise.resolve()
+                    .then(() => invoke('GameServer/Bot/Economy/BuffService').refundNativeTrade(buffTrade))
+                    .then((ok) => {
+                        if (!ok) utils.infoWarn('BuffService', 'native buff switch refund returned false playerId=%s providerId=%s',
+                            buffTrade.buffService?.playerId, buffTrade.buffService?.providerId);
+                    })
+                    .catch(error => utils.infoWarn('BuffService', 'native buff switch refund failed: %s', error.stack || error.message))
+                    .finally(() => invoke('GameServer/Bot/Economy/BuffService').releaseNativeTrade(buffTrade));
+            }
+            return;
+        }
         if (!result.ok) {
             utils.infoWarn(
                 'TradeDone',
@@ -88,6 +105,9 @@ async function tradeDone(session, buffer) {
                 tradeSummary?.playerItems || [],
                 tradeSummary?.botItems || []
             );
+            if (result.playerActorChanged || (confirmedActor && session.actor !== confirmedActor)) {
+                return;
+            }
             if (result.reason === 'inventory_capacity' && confirmation.trade?.botSession) {
                 BotManager.botTell(
                     confirmation.trade.botSession,
@@ -107,7 +127,17 @@ async function tradeDone(session, buffer) {
                             ? botText("These items would overload you. Reduce the trade amounts.")
                             : botText("These items would overload me. Reduce the trade amounts."));
             }
-            BotTradeService.cancel(session);
+            if (result.reason === 'inventory_stack_overflow' && confirmation.trade?.botSession) {
+                BotManager.botTell(confirmation.trade.botSession, session,
+                    result.stackBlocked?.player && result.stackBlocked?.bot
+                        ? botText("That trade would exceed the maximum stack limit for both of us.")
+                        : result.stackBlocked?.player
+                            ? botText("That trade would exceed your maximum stack limit.")
+                            : result.stackBlocked?.bot
+                                ? botText("That trade would exceed my maximum stack limit.")
+                                : botText("That trade would exceed the maximum stack limit."));
+            }
+            BotTradeService.cancel(session, 'commit_failed', false);
             session.dataSendToMe(ServerResponse.actionFailed());
             session.dataSendToMe(ServerResponse.tradeDone(false));
             return;
@@ -177,7 +207,8 @@ async function tradeDone(session, buffer) {
         session.dataSendToMe(ServerResponse.tradeDone(true));
     } catch (err) {
         utils.infoWarn('TradeDone', 'bot trade exception player=%s trade=%s: %s', playerName, tradeSummary?.id || 'unknown', err.stack || err.message || err);
-        BotTradeService.cancel(session);
+        if (confirmedActor && session.actor !== confirmedActor) return;
+        BotTradeService.cancel(session, 'exception', false);
         session.dataSendToMe(ServerResponse.actionFailed());
         session.dataSendToMe(ServerResponse.tradeDone(false));
     } finally {

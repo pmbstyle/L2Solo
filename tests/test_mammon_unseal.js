@@ -54,6 +54,17 @@ async function run() {
         dataSendToMe(){},dataSendToOthers(){}};
     const source = backpack.fetchItemFromSelfId(5290);
     invoke('GameServer/World/Generics/NpcTalk')(session,World.npc.spawns[0]);
+    // Talking to Blacksmith of Mammon while unavailable (combat/private store/trade/ephemeral)
+    // must send ActionFailed instead of throwing an uncaught exception out of arrival timers.
+    const mammonPackets = [];
+    const origSend = session.dataSendToMe;
+    session.dataSendToMe = (pkt) => { mammonPackets.push(pkt); };
+    actor.fetchPrivateStoreType = () => 1;
+    await invoke('GameServer/World/Generics/NpcTalk')(session,World.npc.spawns[0]);
+    assert.strictEqual(mammonPackets.length, 1);
+    assert.strictEqual(mammonPackets[0][0], 0x25, 'unavailable Mammon talk must reply with ActionFailed');
+    actor.fetchPrivateStoreType = () => 0;
+    session.dataSendToMe = origSend;
     actor.fetchLocX=()=>Mammon.loc.locX+1000;
     await assert.rejects(Service.exchange(session,source.fetchId(),5765),/mammon_unavailable/);
     actor.fetchLocX=()=>Mammon.loc.locX;
