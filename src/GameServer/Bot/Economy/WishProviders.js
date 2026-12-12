@@ -1387,19 +1387,24 @@ function buildProjection(state, ctx, deps) {
     // reads the NPC weapons of its slot (one offer read each).
     ctx.weaponBridge = null;
     if (!Planner.combatReadiness(state).hasWeapon) {
+        const npcPurchaseFor = need('./WishPurchaseEvidence').reader(state, ctx, deps, { npcOnly: true });
         const bridge = Planner.npcWeaponBridgePlan(state, { buyOrderEscrow: deps.buyOrderEscrow, findNpcOffer: target => {
-            const offer = observedPurchase(Number(target.selfId));
+            const offer = npcPurchaseFor(Number(target.selfId));
             return offer?.sourceType === 'npc' ? offer : null;
         } });
         const id = Number(bridge?.target?.selfId), slot = Number(bridge?.target?.slot);
         const key = bridge && !bridge.combine && id > 0 && slot > 0 ? itemNode(id) : null;
         if (key) {
-            // The NPC's price the bridge rule weighed (its funding), else the build's price.
-            const cost = Number(bridge.market?.price) > 0 ? Number(bridge.market.price) : price(id);
+            // The chosen bridge weapon's observed buy step (including a cheaper AFK listing and trip fees)
+            // sets the root reserve and wallet threshold, falling back to the NPC bridge price.
+            const npcCost = Number(bridge.market?.price) > 0 ? Number(bridge.market.price) : price(id);
+            const observed = observedPurchase(id);
+            const observedCost = Number(observed?.price) > 0 ? Number(observed.price) + positive(observed.tripFees) : 0;
+            const cost = observedCost > 0 ? observedCost : npcCost;
             ctx.weaponBridge = { key: `power:${id}:${slot}`, itemId: id, price: cost };
             root({ key: ctx.weaponBridge.key, need: 'power', object: { itemId: id, slot }, price: cost,
                 valueHours: Math.max(1, horizon), progressionPriority: 4, horizonHours: Infinity,
-                reserved: Math.min(cost, positive(ctx.refillReserve)),
+                reserved: Math.min(cost, positive(ctx.refillReserve), positive(ctx.wallet ?? Funding.budget(state))),
                 paths: [{ requirements: [{ key, amount: 1 }] }] });
         }
     }
