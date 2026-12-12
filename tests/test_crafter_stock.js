@@ -388,5 +388,45 @@ assert.strictEqual(moneyCuts() - freeBefore, 0, 'a crafter that owes nothing has
             'after the warm-up every anchor is a cache hit');
     } finally { Table.best = best; }
 }
-console.log('crafter stock: ok');
-process.exit(0);
+// Real ColdSimulationWorker regression: evaluating a supplier holding consigned
+// stats.gnomeStock (ItemDisposition.gnomeAsk -> NpcSellRules.canSell -> CastleServices.isRegalia)
+// must never load forbidden GameServer/Network/Response inside the cold worker.
+(async () => {
+    const workerEconomyDecision = require('./helpers/workerEconomyDecision');
+    const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
+    const { CRYSTAL_IDS } = invoke('GameServer/Items/C4EnchantRules');
+    const warAxe = ItemTemplateIndex.find(DataCache.items, 162);
+    const shotC = ItemTemplateIndex.find(DataCache.items, 1464);
+    const potion = ItemTemplateIndex.find(DataCache.items, 1061);
+    const crystals = Math.max(0, Number(template?.etc?.cristals || 0));
+    const crystalId = CRYSTAL_IDS[String(template?.etc?.rank || '').trim().toUpperCase()];
+    const crystal = crystalId ? ItemTemplateIndex.find(DataCache.items, crystalId) : null;
+    const grossCryst = crystals > 0 && crystal ? crystals * NpcSellRules.npcBuyPrice(crystal.template.price) : 0;
+    const liquidation = Math.max(NpcSellRules.npcBuyPrice(template.template.price), grossCryst);
+    const workerSmith = warsmith({
+        characterId: 996901,
+        accountName: 'bot_996901',
+        name: 'WorkerSmith',
+        loc: { locX: 83400, locY: 147943, locZ: -3404 },
+        inventory: {
+            162: { selfId: 162, name: warAxe.template.name, amount: 1, equipped: true, slot: warAxe.etc.slot, kind: warAxe.template.kind, rank: warAxe.etc.rank },
+            1464: { selfId: 1464, name: shotC.template.name, amount: 5000, kind: shotC.template.kind, rank: shotC.etc.rank },
+            1061: { selfId: 1061, name: potion.template.name, amount: 50, kind: potion.template.kind, rank: potion.etc.rank },
+            [weapon.selfId]: { selfId: weapon.selfId, name: template.template.name, amount: 1, kind: template.template.kind, rank: template.etc.rank }
+        },
+        stats: {
+            classId: 57,
+            generatedCold: true,
+            gnomeStock: { [weapon.selfId]: { cost: Math.max(1, Math.floor(liquidation * 0.4)), ceiling: Math.max(1, liquidation - 1), owed: 1 } }
+        }
+    });
+    const visit = await workerEconomyDecision(workerSmith, { townVisit: true, timestamp: t0 });
+    const sellRow = (visit?.plan?.economyPlan?.sell || []).find(entry => Number(entry[0]) === weapon.selfId);
+    assert(sellRow && Number(sellRow[2]) === liquidation + 1,
+        `cold worker townVisit prices legacy consigned weapon ${weapon.selfId} at liquidation + 1 (${sellRow?.[2]} vs ${liquidation + 1})`);
+    console.log('crafter stock: ok');
+    process.exit(0);
+})().catch((error) => {
+    console.error(error);
+    process.exit(1);
+});
