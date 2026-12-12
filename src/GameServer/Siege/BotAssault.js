@@ -12,7 +12,7 @@ const { RESURRECT } = require('../Skills/C4SkillRules');
 const Skills = require('./Skills');
 const posture = require('../Actor/Generics/Posture');
 const { guardScanRange, guardAttackingParty, attackingMonster, threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, flagRaidOrder, rangedReach, canFireFrom, wallGuards,
-    nearbyFiringPositions, clearOptions, flagAssaultObjective, updateFlagReinforcements, sealThreat, sealRoomThreats } = require('./BotSiegeTargets');
+    nearbyFiringPositions, clearOptions, flagAssaultObjective, updateFlagReinforcements, sealThreat, sealRoomThreats, requiresCounterfire } = require('./BotSiegeTargets');
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const Capabilities = invoke('GameServer/Bot/AI/BotSkillCapabilities');
 const CombatUtility = invoke('GameServer/Bot/AI/BotCombatUtility');
@@ -794,13 +794,17 @@ function fightRivals(siege, session, bot, ai, members, at, policy, rival = selec
         delete session.siegePvpFocus;
     }
     if (!rival) return false;
-    session.siegePvpFocus = { id, clanId: rival.ownerSession?.actor?.fetchClanId() ?? rival.fetchClanId(), until: at + 4000 };
+    const counterfire = !policy?.fromWall && requiresCounterfire(siege, position(bot), position(rival));
+    session.siegePvpFocus = { id, clanId: rival.ownerSession?.actor?.fetchClanId() ?? rival.fetchClanId(), until: at + 4000, counterfire };
     session.lastDecision = { action: 'siege_pvp', targetId: id, at };
     claimGuard(session, null, at);
     if ((!policy?.intercept && support(session, bot, members, at, true)) || bot.state.fetchTowards() || bot.state.fetchHits()) return true;
-    ai.executePvPCombat(session, bot, rival, invoke(path.actor),
-        { party: true, avoidAreaDamage: true, holdPosition: policy?.holdPosition, inRangeOnly: policy?.fromWall });
-    return true;
+    const inRangeOnly = policy?.fromWall || counterfire;
+    const acted = ai.executePvPCombat(session, bot, rival, invoke(path.actor),
+        { party: true, avoidAreaDamage: true, holdPosition: inRangeOnly || policy?.holdPosition, inRangeOnly });
+    // The combat planner can still reject a shot (e.g. an area spell).
+    // Let the siege order advance instead of waiting here for that shot.
+    return !inRangeOnly || acted !== false;
 }
 
 function approachFlag(siege, destination, camp, group) {

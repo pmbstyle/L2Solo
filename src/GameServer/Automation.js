@@ -13,9 +13,12 @@ function moveCreature(actor, coords) {
     return true;
 }
 
-function fightsFromWall(session, src, dst) {
-    const post = session?.siegeDefensePost;
-    return session?.actor === src && post?.kind === 'wall'
+function stationarySiegeFire(session, src, dst) {
+    if (session?.actor !== src) return false;
+    const focus = session.siegePvpFocus;
+    if (session.botSiegeParty && focus?.counterfire && focus.id === dst.fetchId()) return Siege.enemies(src, dst);
+    const post = session.siegeDefensePost;
+    return post?.kind === 'wall'
         && Math.abs(src.fetchLocZ() - post.point.locZ) <= 32
         && Math.hypot(src.fetchLocX() - post.point.locX, src.fetchLocY() - post.point.locY) <= 32
         && Siege.participant(src) === 'defender' && Siege.enemies(src, dst);
@@ -32,7 +35,7 @@ class Automation extends SelectedModel {
         // A closed leaf and an archer on a wall can be hit from sight without
         // a walkable path to the target's position.
         const rangedSiegeTarget = dst.siegeType === 'guard'
-            || (attackRange !== null || rangedSkillRange !== null) && fightsFromWall(session, src, dst);
+            || (attackRange !== null || rangedSkillRange !== null) && stationarySiegeFire(session, src, dst);
         const canReachWithWeapon = attackRange !== null && (dst.siegeType === 'door'
             || rangedSiegeTarget && AttackRange.weaponKind(src) === 'Weapon.Bow')
             && AttackRange.isWithinRange(src, dst, attackRange);
@@ -341,7 +344,7 @@ class Automation extends SelectedModel {
         // The AI retries the action after the ordinary geodata route ends.
         const needsApproach = Automation.needsGeodataApproach(session, src, dst, approachRange, rangedSkillRange);
         // A repeated attack can outlive its firing window as the target moves.
-        if ((weaponAttack || options.wallSkill) && fightsFromWall(session, src, dst)) {
+        if ((weaponAttack || options.wallSkill) && stationarySiegeFire(session, src, dst)) {
             const inRange = weaponAttack ? AttackRange.isWithinRange(src, dst, radius) : AttackRange.distance2d(src, dst) <= radius;
             if (needsApproach || !inRange) return false;
         }

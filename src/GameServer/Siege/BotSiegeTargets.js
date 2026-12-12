@@ -3,6 +3,7 @@
 const World = invoke('GameServer/World/World');
 const Siege = require('./Runtime');
 const Barriers = require('./Barriers');
+const { profileFor } = require('./BotSiegeProfiles');
 const { position, distance, contains, rivalHeadquarters, SIEGE_SUMMONS, SEAL } = require('./Rules');
 const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
 const Risk = invoke('GameServer/Bot/AI/BotPvpRisk');
@@ -281,6 +282,15 @@ function onRoute(from, waypoint, target, width = 220) {
         locZ: from.locZ + portion * (waypoint.locZ - from.locZ) }) <= width;
 }
 
+// Restrict uphill shots to the perimeter covered by the wall posts.
+// Inside, a winding stair can connect floors without a straight walk.
+function requiresCounterfire(siege, from, to) {
+    return to.locZ - from.locZ >= 96 && !contains(from, siege.definition.castleGrounds)
+        && profileFor(siege.definition.id).approaches.some(({ outside }) => to.locZ - outside.locZ >= 96
+            && Math.hypot(to.locX - outside.locX, to.locY - outside.locY) <= guardScanRange)
+        && !Geo.canWalkStraight(from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ);
+}
+
 function selectRival(siege, session, bot, at, { reactOnly = false, reach = 950, contact = 0, interruptGolem = true, post, postRadius = flagDefenseRange, defendSeal = false, protect, toward, fromWall = false } = {}) {
     const from = position(bot);
     if (!siege.participant(bot) || Threats.inPeace(bot)) return null;
@@ -295,6 +305,7 @@ function selectRival(siege, session, bot, at, { reactOnly = false, reach = 950, 
     }
     const defenders = [session, ...allies.filter(ally => ally !== session
         && (!reactOnly || ally.botSiegeParty === session.botSiegeParty))];
+    let counterfireRange;
     const candidates = [];
     for (const other of nearby) {
         const actor = other.actor;
@@ -319,6 +330,11 @@ function selectRival(siege, session, bot, at, { reactOnly = false, reach = 950, 
             || Threats.protectedTarget(session, actor, at)) continue;
         if (range > reach || post && distance(to, post) > postRadius
             || !contains(to, siege.definition.battlefield) || !sees(from, to)) continue;
+        if (!fromWall && requiresCounterfire(siege, from, to)) {
+            if (!opponent) continue;
+            counterfireRange ??= rangedReach(bot, { damageOnly: true });
+            if (!counterfireRange || AttackRange.distance2d(bot, actor) > counterfireRange) continue;
+        }
         const sealing = defendSeal && opponent && actor.attack?.activeCast?.skill?.fetchSelfId() === SEAL;
         const recentHit = protect?.session?.pvpAggressors?.get(id);
         const threatening = Boolean(protect && (actor.attack?.activeCast?.target === protect
@@ -490,5 +506,5 @@ function updateFlagReinforcements(siege, attack, at) {
     else orders.delete(attack.clanId);
 }
 
-module.exports = { guardScanRange, guardAttackingParty, attackingMonster, threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, rangedReach, canFireFrom, wallGuards, nearbyFiringPositions, clearTargets, clearOptions,
+module.exports = { guardScanRange, guardAttackingParty, attackingMonster, threatensAssault, claimGuard, guardAssignments, selectGuard, onRoute, selectRival, requiresCounterfire, rangedReach, canFireFrom, wallGuards, nearbyFiringPositions, clearTargets, clearOptions,
     flagAssaultObjective, flagRaidOrder, updateFlagReinforcements, sortieFocus, sealThreat, sealRoomThreats };
