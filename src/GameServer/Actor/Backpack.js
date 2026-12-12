@@ -60,6 +60,31 @@ function recordEquipmentEvent(session, item, action) {
 }
 
 const MANUFACTURE_STORE_TYPES = [5, 6];
+const MIN_INT32 = -0x80000000;
+const MAX_INT32 = 0x7fffffff;
+
+function isValidInt32(value) {
+    return Number.isSafeInteger(value) && value >= MIN_INT32 && value <= MAX_INT32;
+}
+
+function isNonStackableItem(item) {
+    if (item.fetchStackable?.()) return false;
+    if (item.isWearable?.()) return true;
+    if (item.model && item.model.stackable === undefined) {
+        const template = ItemTemplateIndex.find(DataCache.items, item.fetchSelfId?.());
+        if (template) return template.etc?.stackable !== true;
+        return false;
+    }
+    return true;
+}
+
+function validatedOwnedAmount(item, amount) {
+    if (!item || item.fetchPetLocked?.()) return 0;
+    const owned = item.fetchAmount?.();
+    if (!Number.isSafeInteger(owned) || owned < 1 || amount > owned) return 0;
+    if (amount !== 1 && isNonStackableItem(item)) return 0;
+    return owned;
+}
 
 // Failures the bag refuses instead of acting on the wrong character. Each
 // reason is logged once and counted (Backpack.refusals()).
@@ -98,14 +123,19 @@ class Backpack extends BackpackModel {
     }
 
     deleteItem(session, id, amount, callback = () => {}, diagnosticReason = null, { alreadyPersisted = false } = {}) {
-        if (session.actor.isDead()) {
-            return;
+        if (!session?.actor || session.actor.isDead?.()) {
+            return false;
+        }
+        if (!Number.isSafeInteger(amount) || amount < 1) {
+            return false;
         }
 
+        let deleted = false;
         this.fetchItem(id, (item) => {
-            if (item.fetchPetLocked?.()) return;
-            const total = item.fetchAmount() - amount;
-            const diagnosticBefore = diagnosticReason && DiagnosticConfig.developerDiagnostics === true && session?.accountId?.startsWith?.('bot_') ? total + amount : null;
+            const owned = validatedOwnedAmount(item, amount);
+            if (!owned) return;
+            const total = owned - amount;
+            const diagnosticBefore = diagnosticReason && DiagnosticConfig.developerDiagnostics === true && session?.accountId?.startsWith?.('bot_') ? owned : null;
             this.inventoryRevision = Number(this.inventoryRevision || 0) + 1;
             if (!this.ownerId && session?.persistenceMode !== 'ephemeral') {
                 refuse('unowned_bag_write', `item ${item.fetchSelfId()}`);
@@ -114,7 +144,7 @@ class Backpack extends BackpackModel {
                 // Update memory state instantly
                 item.setAmount(total);
                 session.dataSendToMe(ServerResponse.itemsList(this.fetchItems()));
-                if (diagnosticBefore !== null) ConsumptionDiagnostics.hot(session, item.fetchSelfId(), diagnosticBefore, Math.max(0, total), diagnosticReason);
+                if (diagnosticBefore !== null) ConsumptionDiagnostics.hot(session, item.fetchSelfId(), diagnosticBefore, total, diagnosticReason);
                 callback(item.fetchSelfId());
 
                 if (!alreadyPersisted && session?.persistenceMode !== 'ephemeral') {
@@ -142,14 +172,16 @@ class Backpack extends BackpackModel {
                     session.dataSendToOthers(ServerResponse.charInfo(session.actor), session.actor);
                 }
                 session.dataSendToMe(ServerResponse.itemsList(this.fetchItems()));
-                if (diagnosticBefore !== null) ConsumptionDiagnostics.hot(session, item.fetchSelfId(), diagnosticBefore, Math.max(0, total), diagnosticReason);
+                if (diagnosticBefore !== null) ConsumptionDiagnostics.hot(session, item.fetchSelfId(), diagnosticBefore, 0, diagnosticReason);
                 callback(item.fetchSelfId());
 
                 if (!alreadyPersisted && session?.persistenceMode !== 'ephemeral') {
                     CharacterWriteQueue.itemAmount(this.ownerId, item.fetchId(), 0);
                 }
             }
+            deleted = true;
         });
+        return deleted;
     }
 
     consumeSoulshot(session, callback = () => {}, selfId = null) {
@@ -228,19 +260,26 @@ class Backpack extends BackpackModel {
     }
 
     dropItem(session, id, amount, locX, locY, locZ) {
+        if (!Number.isSafeInteger(amount) || amount < 1 || amount > MAX_INT32) return false;
+        if (!isValidInt32(locX) || !isValidInt32(locY) || !isValidInt32(locZ)) return false;
         const item = this.fetchItemRaw(id);
-        const selfId = item?.fetchSelfId?.();
+        if (!validatedOwnedAmount(item, amount)) return false;
+        const selfId = item.fetchSelfId?.();
         if (selfId === CLAN_AMBITION_SEAL || BeginnerShots.isRestricted(selfId) ||
-            require('../Siege/CastleServices').isRegalia(selfId)) return;
-        const petData = item?.fetchPetData?.();
-        this.deleteItem(session, id, amount, (selfId) => {
-            World.spawnItem(session, selfId, amount, {
+            require('../Siege/CastleServices').isRegalia(selfId)) return false;
+        if (!session?.actor || session.actor.isDead?.()) return false;
+        const petData = item.fetchPetData?.();
+        let dropped = false;
+        this.deleteItem(session, id, amount, (deletedSelfId) => {
+            dropped = true;
+            World.spawnItem(session, deletedSelfId, amount, {
                 locX: locX,
                 locY: locY,
                 locZ: locZ,
                 ...(petData ? { petData } : {})
             });
         });
+        return dropped;
     }
 
     updateAmount(id, amount) {
