@@ -1,3 +1,5 @@
+const ItemSlot = invoke('GameServer/Item/ItemSlot');
+const WireD = invoke('Packet/WireD');
 const WireH = invoke('Packet/WireH');
 
 function writeTradeItem(packet, item, amount = item.fetchAmount()) {
@@ -5,10 +7,10 @@ function writeTradeItem(packet, item, amount = item.fetchAmount()) {
         .writeH(item.fetchClass1())
         .writeD(item.fetchId())
         .writeD(item.fetchSelfId())
-        .writeD(amount)
+        .writeD(WireD.bounded(amount))
         .writeH(item.fetchClass2())
         .writeH(0x00)
-        .writeD(item.isWearable() ? item.fetchSlot() : 0)
+        .writeD(WireD.bounded(ItemSlot.bodyPart(item)))
         .writeH(WireH.bounded(item.fetchEnchantLevel?.() || 0))
         .writeH(0x00)
         .writeH(0x00);

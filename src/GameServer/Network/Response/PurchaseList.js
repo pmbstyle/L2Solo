@@ -1,9 +1,10 @@
 const SendPacket = invoke('Packet/Send');
 const WireD = invoke('Packet/WireD');
 const WireH = invoke('Packet/WireH');
+const ItemSlot = invoke('GameServer/Item/ItemSlot');
 
 function bodyPart(item) {
-    return item.isWearable() ? 2 ** item.fetchSlot() : 0;
+    return WireD.bounded(ItemSlot.bodyPart(item));
 }
 
 function purchaseList(items, adena, listId = 0) {
