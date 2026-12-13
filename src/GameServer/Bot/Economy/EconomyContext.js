@@ -710,6 +710,37 @@ function leafFit(state, deps, timestamp) {
     leafFits.set(state, { spots: deps.spots, timestamp, fits });
     return fits;
 }
+// The kit's hours: the hunting hours to a full bag after the visit's sale
+// (KitRule.bagHours), the slots or the first weight step, read on
+// the row the use is priced on. A row with no bag forecast holds the line
+// (one hour of use).
+function bagHoursFor(state, deps, { row, shotPlan, shotItemId, potionItemId, beginnerCurrent, shotUse, potionUse, maxLoad }) {
+    // The kit is bought for the outing after the visit's sale: its bag is
+    // the one the sale leaves (the loot carried in is no part of it), so a
+    // bot arriving with a full bag of loot does not plan a half-hour outing.
+    // A solo seller's outing ends at the half bag of the goods the last
+    // visit did not try (KitRule.bagHours, the trip rule's count); stock cannot be its own
+    // reason for an earlier visit, so the whole usable kit is kept while
+    // reading the loot.
+    let sold = { slots: 0, load: 0 };
+    const keptAmounts = { [shotItemId]: positive(state.inventory?.[shotItemId]?.amount),
+        ...HealingPotionStock.keptAmounts(state, { targetAmount: Infinity }),
+        736: positive(state.inventory?.[736]?.amount) };
+    // The cheap presence check first; the whole sale list (its slots) only for a bag that holds loot.
+    const sale = { keptAmounts, preparedReservations: deps.saleReservations };
+    if (Disposition.saleCandidates(state, { ...sale, presenceOnly: true }))
+        sold = Disposition.saleSlots(state, Disposition.saleCandidates(state, { ...sale, unlimited: true }));
+    const hours = KitRule.bagHours(state, { row: { stacks: row.stacks, load: row.load },
+        kit: { shotItemId, potionItemId, beginnerId: shotPlan.kind ? BeginnerShots.selfIdFor(shotPlan.kind, shotPlan.rank) : null,
+            beginnerCurrent, shotUse, potionUse },
+        maxLoad, sold });
+    // C4 consumables all weigh something, so the load bounds the hours;
+    // weightless ones with no slot forecast would not: hold the line. A
+    // kit that uses nothing has no target, so its unbounded hours are no failure.
+    if (Number.isFinite(hours)) return hours;
+    if (shotUse > 0 || potionUse > 0) FailureLog.note('economy.kit:consumable_target_unbounded', new Error(`no bag bound for shot ${shotItemId} potion ${potionItemId}`));
+    return 1;
+}
 function foundation(state, deps, persona, timestamp, price, keepRoute = null) {
     const Hunt = invoke('GameServer/Bot/AI/BotHuntEfficiency');
     const Table = invoke('GameServer/Bot/AI/SpotValueTable');
@@ -758,42 +789,18 @@ function foundation(state, deps, persona, timestamp, price, keepRoute = null) {
     const potionRest = spotTable && Hunt.situationOf(state, deps.mode) === 'solo'
         ? RestPotion.stockUse(state, { row: Table.cycle(bestSpotId, tableRole, state.level, shots),
             potion, hour: hourAdena, timestamp }) : { use: 0, hours: 0 };
-    // The kit's hours: the hunting hours to a full bag after the visit's sale
-    // (KitRule.bagHours), the slots or the first weight step, read on
-    // the row the use is priced on. A row with no bag forecast holds the line
-    // (one hour of use).
-    let bagHours = 1;
+    const allPotionUse = potionUse + potionRest.use;
+    let bagHours = 1, bagRow = null;
     if (bestTable?.stacks !== null && bestTable?.stacks !== undefined) {
-        // The kit is bought for the outing after the visit's sale: its bag is
-        // the one the sale leaves (the loot carried in is no part of it), so a
-        // bot arriving with a full bag of loot does not plan a half-hour outing.
-        // A solo seller's outing ends at the half bag of the goods the last
-        // visit did not try (KitRule.bagHours, the trip rule's count); stock cannot be its own
-        // reason for an earlier visit, so the whole usable kit is kept while
-        // reading the loot.
-        let sold = { slots: 0, load: 0 };
-        const keptAmounts = { [shotItemId]: positive(state.inventory?.[shotItemId]?.amount),
-            ...HealingPotionStock.keptAmounts(state, { targetAmount: Infinity }),
-            736: positive(state.inventory?.[736]?.amount) };
-        // The cheap presence check first; the whole sale list (its slots) only for a bag that holds loot.
-        const sale = { keptAmounts, preparedReservations: deps.saleReservations };
-        if (Disposition.saleCandidates(state, { ...sale, presenceOnly: true }))
-            sold = Disposition.saleSlots(state, Disposition.saleCandidates(state, { ...sale, unlimited: true }));
-        const hours = KitRule.bagHours(state, { row: { stacks: bestTable.stacks, load: bestTable.load },
-            kit: { shotItemId, potionItemId, beginnerId: shotPlan.kind ? BeginnerShots.selfIdFor(shotPlan.kind, shotPlan.rank) : null,
-                beginnerCurrent, shotUse, potionUse: potionUse + potionRest.use },
-            maxLoad: invoke('GameServer/Bot/Population/ColdCombatProfile').profileFor(state, timestamp).maxLoad, sold });
-        // C4 consumables all weigh something, so the load bounds the hours;
-        // weightless ones with no slot forecast would not: hold the line. A
-        // kit that uses nothing has no target, so its unbounded hours are no failure.
-        if (Number.isFinite(hours)) bagHours = hours;
-        else if (shotUse > 0 || potionUse + potionRest.use > 0) FailureLog.note('economy.kit:consumable_target_unbounded', new Error(`no bag bound for shot ${shotItemId} potion ${potionItemId}`));
+        const maxLoad = invoke('GameServer/Bot/Population/ColdCombatProfile').profileFor(state, timestamp).maxLoad;
+        bagRow = { stacks: bestTable.stacks, load: bestTable.load, shotUse, potionUse: allPotionUse, maxLoad };
+        bagHours = bagHoursFor(state, deps, { row: bagRow, shotPlan, shotItemId, potionItemId,
+            beginnerCurrent, shotUse, potionUse: allPotionUse, maxLoad });
     }
     // The kit's rates (kitReader; published as stats.kitRates): what stock()
     // and kitCost() read over the live bag, so a kept plan, a later view and
     // main answer them later without this build scope. policy: the auto-shot
     // verdict's use rates, read only in the build (DecisionEvents.nearFields).
-    const allPotionUse = potionUse + potionRest.use;
     // The spot's use per hour by the one rule main reads too (EquipmentIncomeRoute.spotUseOf:
     // this build's answer on its spot, else the table at the bot's spot); the rest is the bot's
     // own. Rounded as published (StatsPacket.roundRates): the build reads what main reads.
@@ -816,7 +823,7 @@ function foundation(state, deps, persona, timestamp, price, keepRoute = null) {
     return { tableRole, hunt, hourAdena, refillReserve: reserve, kitCost, rates,
         lostGearHours, bestSpotId, deathHours, bestTable, stock, scrollHours,
         // The slots the spot's loot fills per hour (its hunt table): the bag's clearing floor.
-        bagStacks: Number(spotTable?.stacks) || 0,
+        bagStacks: Number(spotTable?.stacks) || 0, bagRow,
         earning: income.earning,
         riskWeight: Valuation.riskWeight(state, persona),
         expectedDeathHours: positive(bestTable?.deaths) * deathHours,
@@ -845,12 +852,25 @@ function bagDecisions(state, base, deps, now) {
 // and wallet (kitReader).
 function foundationFromPlan(state, plan, deps, price) {
     const bag = kitBag(state, { hour: plan.hourAdena });
-    const { stock, kitCost, reserve } = readKit(state, ratesNow(plan.rates, state, bag), bag, Funding.budget(state), price,
-        () => plan.rates.scrollHours ??= scrollHoursFor(state, deps.spots, plan.bestSpotId));
-    const scrollHours = () => plan.rates.scrollHours ??= scrollHoursFor(state, deps.spots, plan.bestSpotId, false);
+    let rates = ratesNow(plan.rates, state, bag);
+    let bagRow = plan.bagRow;
+    if (bagRow) {
+        const sameShot = bag.shotId === plan.rates.shotId, samePotion = bag.potionId === plan.rates.potionId;
+        const shotUse = sameShot ? bagRow.shotUse
+            : (bag.shots > 0 ? rates.shotsPay : rates.shotsCanRestock) ? positive(rates.shotUse) : 0;
+        const potionUse = samePotion ? bagRow.potionUse : positive(rates.potionUse) + positive(rates.potionRestUse);
+        if (!sameShot || !samePotion) bagRow = { ...bagRow, shotUse, potionUse };
+        const nextBagHours = Packet.roundRates({ ...rates, bagHours: bagHoursFor(state, deps, {
+            row: bagRow, shotPlan: bag.plan, shotItemId: bag.shotId, potionItemId: bag.potionId,
+            beginnerCurrent: bag.beginner, shotUse, potionUse, maxLoad: bagRow.maxLoad }) }).bagHours;
+        if (nextBagHours !== rates.bagHours) rates = { ...rates, bagHours: nextBagHours };
+    }
+    const { stock, kitCost, reserve } = readKit(state, rates, bag, Funding.budget(state), price,
+        () => rates.scrollHours ??= scrollHoursFor(state, deps.spots, plan.bestSpotId));
+    const scrollHours = () => rates.scrollHours ??= scrollHoursFor(state, deps.spots, plan.bestSpotId, false);
     return { hunt: plan.hunt, hourAdena: plan.hourAdena, refillReserve: reserve,
-        rates: plan.rates, stock, kitCost, scrollHours, lostGearHours: plan.lostGearHours, bestSpotId: plan.bestSpotId,
-        bagStacks: plan.bagStacks, earning: plan.earning,
+        rates, stock, kitCost, scrollHours, lostGearHours: plan.lostGearHours, bestSpotId: plan.bestSpotId,
+        bagStacks: plan.bagStacks, bagRow, earning: plan.earning,
         deathHours: plan.deathHours, riskWeight: plan.riskWeight,
         expectedDeathHours: plan.expectedDeathHours, karmaHours: plan.karmaHours };
 }
@@ -1465,7 +1485,7 @@ function planOf(context, base, { key, tripHour, projection = null, knowledgeEnab
     return { pending: !projection, key, actorKey: context.actorKey, timestamp: context.timestamp,
         gearThreatMask: context.gearThreatMask, persona: context.persona, hunt: context.hunt,
         riskWeight: context.riskWeight, bestSpotId: context.bestSpotId, earning: base.earning, bagStacks: base.bagStacks,
-        deathHours: context.deathHours,
+        bagRow: base.bagRow || null, deathHours: context.deathHours,
         lostGearHours: context.lostGearHours, karmaHours: context.karmaHours, expectedDeathHours: context.expectedDeathHours,
         refillReserve: context.refillReserve, rates: base.rates, hourAdena: context.hourAdena,
         routeKey: context.routeKey, routeRows: context.routeRows, tripHour,

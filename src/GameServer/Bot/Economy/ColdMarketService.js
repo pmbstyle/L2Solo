@@ -462,6 +462,36 @@ function endVisit(current) {
     return { ...current, stats: { ...current.stats,
         townVisit: current.stats?.townVisit ? { ...current.stats.townVisit, completed: true } : null } };
 }
+// Bounded per-visit guard capping non-sale visits to at most one inline conditional
+// meeting per item (shots, safe-enchant scrolls): subsequent passes on the same visit
+// fall back to backed shops and NPCs instead of re-staging a conditional ad whether
+// the first meeting was refused or only partially filled.
+const INLINE_MEETING_LIMIT = 4096;
+const inlineMeetingVisits = new Map();
+function visitKey(state) {
+    const visit = state?.stats?.townVisit;
+    return visit ? `${visit.town || ''}:${Number(visit.startedAt || 0)}:${visit.reason || ''}`
+        : `${state?.currentRegion || ''}:${Number(state?.timing?.activityStartedAt || 0)}`;
+}
+function inlineMeetingTried(state, selfId) {
+    const id = Number(state?.characterId), item = Number(selfId);
+    if (!(id > 0) || !(item > 0)) return false;
+    const key = `${id}:${item}`;
+    const seen = inlineMeetingVisits.get(key);
+    if (seen !== visitKey(state)) return false;
+    inlineMeetingVisits.delete(key);
+    inlineMeetingVisits.set(key, seen);
+    return true;
+}
+function rememberInlineMeeting(state, selfId) {
+    const id = Number(state?.characterId), item = Number(selfId);
+    if (!(id > 0) || !(item > 0)) return;
+    const key = `${id}:${item}`;
+    inlineMeetingVisits.delete(key);
+    inlineMeetingVisits.set(key, visitKey(state));
+    if (inlineMeetingVisits.size > INLINE_MEETING_LIMIT)
+        inlineMeetingVisits.delete(inlineMeetingVisits.keys().next().value);
+}
 
 // A supplier's (crafter, spoiler, station trader) board stock of C/B/A gear and a crafter's graded
 // shots (CrafterStock) at a town visit. First it pays
@@ -1199,8 +1229,11 @@ const ColdMarketService = {
             const targetAmount = require('./TownShotLoad').limitRestock(current, plan, context, kit);
             const restock = ShotStock.restockPlan(current, { plan, unitPrice, kit, context, targetAmount });
             if (restock.needed && restock.amount > 0) {
+                const shotStock = context.stock('shots');
+                const backedOnly = (shotStock.line > 0 && !shotStock.needed) || inlineMeetingTried(current, plan.selfId);
                 const purchase = planPurchase(current, plan.selfId, restock.targetAmount - restock.currentAmount, {
-                    towns: [current.currentRegion], money: restock.cost, purpose: 'shots'
+                    towns: [current.currentRegion], money: restock.cost, purpose: 'shots',
+                    ...(backedOnly ? { backedOnly: true } : {})
                 });
                 if (purchase) {
                     // a sale visit ends on a pending shot deal like on any other
@@ -1213,6 +1246,7 @@ const ColdMarketService = {
                     }
                     const bought = await buyHere(current, purchase, { deferRealNpc: true });
                     current = bought.state;
+                    if (bought.preparation && !options.saleVisit) rememberInlineMeeting(current, plan.selfId);
                     if (bought.hot || bought.pending && !options.saleVisit) return current;
                     // A staged meeting delivers the shots later: the pass ends here and the
                     // NPC basket runs on the next pass, after the preparation settles. A busy
@@ -1230,7 +1264,8 @@ const ColdMarketService = {
             const scrolls = invoke('GameServer/Bot/Economy/ColdSafeEnchantService').scrollPurchase(current,
                 id => Number.isFinite(cheapest(id)) ? cheapest(id) : 0);
             const purchase = scrolls && planPurchase(current, scrolls.selfId, scrolls.amount, { towns: [current.currentRegion],
-                money: scrolls.money, npc: false, purpose: 'enchant', side: Number.MAX_SAFE_INTEGER });
+                money: scrolls.money, npc: false, purpose: 'enchant', side: Number.MAX_SAFE_INTEGER,
+                ...(inlineMeetingTried(current, scrolls.selfId) ? { backedOnly: true } : {}) });
             if (purchase?.lines?.length) {
                 if (options.saleVisit) {
                     const ended = endVisit(current);
@@ -1238,6 +1273,7 @@ const ColdMarketService = {
                 }
                 const bought = await buyHere(current, purchase, { skipNpc: true });
                 current = bought.state;
+                if (bought.preparation && !options.saleVisit) rememberInlineMeeting(current, scrolls.selfId);
                 if (bought.hot || bought.pending && !options.saleVisit || bought.preparation) return current;
             }
         }
