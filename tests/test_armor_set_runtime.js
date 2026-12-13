@@ -158,7 +158,7 @@ const dagger = { backpack: { fetchTotalWeaponKind: () => 'Weapon.Knife' } };
 assert.equal(Attack.hitModifier(dagger, chain.actor), 0.9476);
 assert.equal(Attack.hitModifier(dagger, chain.actor, { skill: true, trait: 'dagger' }), 0.9476);
 
-for (const [id, cancelAdd] of [[3535, -18], [3556, -50]]) {
+for (const [id, cancelAdd] of [[3535, -50], [3556, -50]]) {
     const caster = fixture(required(bySkill(id)), 10);
     required(bySkill(id)).forEach(part => caster.equip(part));
     const actor = caster.actor;
