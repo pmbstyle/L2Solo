@@ -1,7 +1,6 @@
 // Pure equipment calculation shared by the main-thread harnesses and the worker.
 const GearAcquisitionPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
 const PurchaseFunding = invoke('GameServer/Bot/Economy/PurchaseFunding');
-const DataCache = invoke('GameServer/DataCache');
 const Policy = require('./ClanEquipmentPolicy');
 const Config = require('./ClanSimulationConfig');
 const Crafting = require('./ClanCraftingPolicy');
@@ -97,8 +96,12 @@ function calculateRoute(member, spots = [], warehouseRows = [], options = {}) {
         maxSourceLevel: number(member.level) + Config.operationMaxTargetLevelGap,
         maxMarketPrice: marketBudget,
         spoilCapable: options.spoilCapable === true,
-        ...(Array.isArray(options.spoilProviders) ? { sourceAllowed: source =>
-            require('../Bot/Population/ClanEquipmentPartyPolicy').spoilSourceAllowed(options.spoilProviders, source) } : {}),
+        ...(Array.isArray(options.spoilProviders) ? {
+            spoilProviders: options.spoilProviders,
+            sourceAllowed: Object.assign(source =>
+                require('../Bot/Population/ClanEquipmentPartyPolicy').spoilSourceAllowed(options.spoilProviders, source),
+            { __spoilProviders: options.spoilProviders })
+        } : {}),
         allowRaidSources: options.allowRaidSources === true,
         ...(options.excludedTargetIds ? { excludedTargetIds: options.excludedTargetIds } : {})
     };

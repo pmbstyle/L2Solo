@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/l2-wish-verified",
+    "crates/l2-wish-core",
+    "crates/l2-combat-verified",
+    "crates/l2-matchup-core",
+    "crates/l2-stat-verified",
+    "crates/l2-stat-core",
+    "crates/l2-planner-verified",
+    "crates/l2-planner-core",
+    "crates/l2-napi",
+]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

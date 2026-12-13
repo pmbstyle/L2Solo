@@ -16,6 +16,7 @@
         "generate:knowledge-base": "node scripts/generate-knowledge-base.js",
         "check:knowledge-base": "node scripts/generate-knowledge-base.js --check",
         "check": "node scripts/check-syntax.js && node scripts/check-tables.js",
+        "build:native": "node scripts/build-native.js",
         "tables": "node scripts/rebuild-tables.js",
         "test": "node scripts/run-tests.js",
         "test:geodata": "npm run geodata && node scripts/run-tests.js --geodata",

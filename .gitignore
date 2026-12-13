@@ -14,3 +14,17 @@ tmp/
 .DS_Store
 .DS_Store
 data/KnowledgeBase/*.json.tmp
+/target/
+crates/l2-wish-lean/.lake/
+crates/l2-wish-lean/lake-manifest.json
+crates/l2-wish-lean/*.llbc
+crates/l2-combat-lean/.lake/
+crates/l2-combat-lean/lake-manifest.json
+crates/l2-combat-lean/*.llbc
+crates/l2-stat-lean/.lake/
+crates/l2-stat-lean/lake-manifest.json
+crates/l2-stat-lean/*.llbc
+crates/l2-planner-lean/.lake/
+crates/l2-planner-lean/lake-manifest.json
+crates/l2-planner-lean/*.llbc
+crates/l2-napi/*.node

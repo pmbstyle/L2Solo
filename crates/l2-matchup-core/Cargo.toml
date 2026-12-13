@@ -1,0 +1,8 @@
+[package]
+name = "l2-matchup-core"
+version = "0.1.0"
+edition = "2021"
+description = "Data-owning pure safe Rust C4 combat matchup engine for L2Solo (zero napi-rs dependency)"
+
+[dependencies]
+l2-combat-verified = { path = "../l2-combat-verified" }

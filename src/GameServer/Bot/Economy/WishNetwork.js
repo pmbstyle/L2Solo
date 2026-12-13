@@ -5,6 +5,12 @@ const { fnv1a32 } = require('../Fnv1a');
 const Diagnostics = require('./EconomyDiagnostics');
 const { packetRowWishes, stepBids, STEP_BIDS } = require('./PurchaseFunding');
 const Trace = require('../DecisionTrace');
+let WishNetworkNative = null;
+try {
+    WishNetworkNative = require('./WishNetworkNative');
+} catch {
+    WishNetworkNative = null;
+}
 // Lazy, once: TradeIntent requires this module at its load.
 let TradeIntent = null;
 const NEEDS = Object.freeze(['power', 'status', 'care', 'scores']);
@@ -611,10 +617,18 @@ function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, w
     // The author's priority value: full benefit, before its ready delay.
     const fullValue = (wish, node) => wish.plan ? nonnegative(node.valueHours) * (1 - Math.min(1, nonnegative(node.progress)))
         * Number(wish.plan.successProbability ?? 1) : 0;
+    const nativeBackend = WishNetworkNative && !diagnostic && !detail && !captureReadyCraft
+        ? WishNetworkNative.createNativeBackend({
+            nodes, tripRows, trips, tripKey, travels, priceOf, unitEffort, nonnegative,
+            Valuation, adenaToHours, riskWeight, hourAdena, wallet, refillReserve
+        })
+        : null;
     const rootWish = key => {
         const node = byKey.get(key);
         if (!node || !NEEDS.includes(node.need)) throw new TypeError('invalid_wish_root');
-        const plan = solve(key, 0, 1, null, finiteProduction(key), node.progressionPriority > 0);
+        const plan = nativeBackend
+            ? nativeBackend.solveStockless(key, finiteProduction(key), node.progressionPriority > 0, plans)
+            : solve(key, 0, 1, null, finiteProduction(key), node.progressionPriority > 0);
         plans.set(key, plan);
         const wish = { key, need: node.need, object: node.object, plan, supported: plan?.supported !== false, reserved: nonnegative(node.reserved),
             progressionPriority: nonnegative(node.progressionPriority), progressionFunding: !!node.progressionFunding,
@@ -629,16 +643,36 @@ function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, w
     // Shared stock: re-solve one root against the stock already claimed. The
     // returned claims enter the caller's map only when it keeps the root.
     const allocate = (wish, used) => {
-        const allocation = { rootKey: wish.key, used: new Map(used) };
-        const plan = solve(wish.key, 0, rootAmount(byKey.get(wish.key)), allocation,
-            finiteProduction(wish.key), byKey.get(wish.key).progressionPriority > 0);
-        wish.progressionPriority = nonnegative(byKey.get(wish.key).progressionPriority);
-        wish.progressionFunding = !!byKey.get(wish.key).progressionFunding;
+        const rootNode = byKey.get(wish.key);
+        let plan;
+        let outUsed;
+        if (nativeBackend) {
+            const res = nativeBackend.solveAllocated(
+                wish.key,
+                rootAmount(rootNode),
+                used,
+                stockFor,
+                finiteProduction(wish.key),
+                rootNode.progressionPriority > 0
+            );
+            if (res !== WishNetworkNative.FALLBACK) {
+                plan = res.plan;
+                outUsed = res.used;
+            }
+        }
+        if (outUsed === undefined) {
+            const allocation = { rootKey: wish.key, used: new Map(used) };
+            plan = solve(wish.key, 0, rootAmount(rootNode), allocation,
+                finiteProduction(wish.key), rootNode.progressionPriority > 0);
+            outUsed = allocation.used;
+        }
+        wish.progressionPriority = nonnegative(rootNode.progressionPriority);
+        wish.progressionFunding = !!rootNode.progressionFunding;
         wish.plan = plan; wish.price = plan?.price ?? Infinity; wish.effort = plan?.effort ?? Infinity;
-        wish.worth = worthOf(wish.key, byKey.get(wish.key), plan);
+        wish.worth = worthOf(wish.key, rootNode, plan);
         wish.supported = plan?.supported !== false;
-        value(wish, byKey.get(wish.key), plan);
-        wish.fullValueHours = fullValue(wish, byKey.get(wish.key));
+        value(wish, rootNode, plan);
+        wish.fullValueHours = fullValue(wish, rootNode);
         if (wish.progressionPriority && plan) wish.effort = Math.max(wish.effort,
             plan.hours + Math.max(0, plan.price - spendable) * adenaToHours);
         // Shared stock can change the full path's cost. A finite
@@ -646,7 +680,7 @@ function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, w
         // entire expected benefit; rejected trials claim no stock.
         if (finiteProduction(wish.key) && !(wish.valueHours > wish.effort)) wish.valueHours = 0;
         plans.set(wish.key, plan);
-        return allocation.used;
+        return outUsed;
     };
     const takeReadyCraftProof = !captureReadyCraft ? null : (rootKey, nodeKey) => {
         const requirements = plans.get(rootKey)?.requirements;

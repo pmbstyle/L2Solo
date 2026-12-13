@@ -1,0 +1,1689 @@
+#![forbid(unsafe_code)]
+//! Thin, stateless, `worker_threads`-safe Node-API adapter for L2Solo Rust kernels.
+//! Zero global mutable state: every `NativeWishGraph` instance owns its graph, memo,
+//! and optional pending overflow `SolvedTree`.
+//! Uses flat `Int32Array` + `Float64Array` scratch buffers (zero `napi_set_named_property`
+//! FFI calls per solve) with strict boundary validation so invalid FFI inputs return `Err`
+//! instead of ever panicking across the Node-API boundary.
+
+use l2_matchup_core::{
+    AttackerProfile, BotAttackSkill, CombatView, CompiledProfileSet, MobDamageSkill, NpcCatalog,
+    NpcRecord, PetSustain, SpotCatalog, SpotRecord, MAX_PROFILES_PER_SET, MAX_SKILLS_PER_NPC,
+    MAX_SKILLS_PER_PROFILE, NUM_BONUSES, NUM_VULNS,
+};
+use l2_planner_core::{
+    spot_habit_roll, BestSourceQuery, GroundBotState, NpcRewardRecord, PlannerCatalog,
+    RaidEstimateOpt, RatesConfig, RewardGroup, RewardItem, SourceRecord, SpeciesLink, SpotMeta,
+    WishFilterQuery, MAX_ITEMS_PER_GROUP, MAX_LEVEL_COUNTS_PER_SPOT, MAX_REWARD_GROUPS_PER_NPC,
+    MAX_SOURCES_PER_ITEM, MAX_SPECIES_PER_SPOT,
+};
+use l2_stat_core::{
+    ClassVitals, ConditionalBlock, EffectBlockSlice, GearSituation, NumbersPassInput, PassiveSpec,
+    RuleGuard, StatCatalog, StatDelta, COMBAT_STATS_LEN, MAX_DELTAS_PER_BLOCK,
+    MAX_EFFECT_BLOCKS_PER_CALL, MAX_PASSIVES_PER_CALL, NUMBERS_PASS_OUT_LEN, NUM_STATS,
+};
+use l2_wish_core::{
+    CompiledWishGraph, PathKind, SolveError, SolvedTree, TripRow, WishNode, WishPath, WishReq,
+    MAX_NODES, MAX_SAFE_INT, MAX_TRIPS, MISSING_NODE,
+};
+use napi::bindgen_prelude::*;
+use napi_derive::napi;
+
+fn map_solve_err(err: SolveError) -> Error {
+    match err {
+        SolveError::Cyclic => Error::new(Status::InvalidArg, "cyclic_wish_network"),
+        SolveError::MissingRequirement => Error::new(Status::InvalidArg, "missing_wish_requirement"),
+        SolveError::InvalidInput(msg) => Error::new(Status::InvalidArg, msg),
+    }
+}
+
+fn validate_nonneg_i32(v: i32, name: &str) -> Result<usize> {
+    if v < 0 {
+        return Err(Error::from_reason(format!("{name} must be non-negative")));
+    }
+    Ok(v as usize)
+}
+
+fn validate_safe_u64(v: f64, name: &str) -> Result<u64> {
+    if !v.is_finite() || v < 0.0 || v > MAX_SAFE_INT as f64 || v.fract() != 0.0 {
+        return Err(Error::from_reason(format!("{name} must be a safe non-negative integer")));
+    }
+    Ok(v as u64)
+}
+
+fn required_buffer_sizes(tree: &SolvedTree) -> (usize, usize) {
+    let mut need_i32 = 4 + tree.plan_updates.len() * 2;
+    let mut need_f64 = tree.used_out.len();
+    for r in &tree.records {
+        need_i32 += 10 + r.reqs.len() * 2 + r.trip_entries.len();
+        need_f64 += 13 + r.reqs.len();
+    }
+    (need_i32, need_f64)
+}
+
+/// Packs a `SolvedTree` into caller-provided flat `Int32Array` + `Float64Array` scratch buffers.
+/// Returns `1` on success. If either output buffer is too small, writes `(need_i32, need_f64)`
+/// into `out_i32[0..2]` (when `out_i32.len() >= 2`) and returns `-1`.
+fn pack_tree(tree: &SolvedTree, out_i32: &mut [i32], out_f64: &mut [f64]) -> i32 {
+    let (need_i32, need_f64) = required_buffer_sizes(tree);
+    if need_i32 > out_i32.len() || need_f64 > out_f64.len() {
+        if out_i32.len() >= 2 {
+            out_i32[0] = need_i32.min(i32::MAX as usize) as i32;
+            out_i32[1] = need_f64.min(i32::MAX as usize) as i32;
+        }
+        return -1;
+    }
+
+    let n_recs = tree.records.len();
+    let n_updates = tree.plan_updates.len();
+    let n_used = tree.used_out.len();
+
+    out_i32[0] = tree.root_plan_id.map(|id| id as i32).unwrap_or(-1);
+    out_i32[1] = n_recs as i32;
+    out_i32[2] = n_updates as i32;
+    out_i32[3] = n_used as i32;
+
+    let mut ip: usize = 4;
+    let mut fp: usize = 0;
+
+    for r in &tree.records {
+        let mut flags: i32 = 0;
+        if r.is_owned_only {
+            flags |= 1;
+        }
+        if r.executable {
+            flags |= 2;
+        }
+        if r.supported {
+            flags |= 4;
+        }
+        if r.resolved {
+            flags |= 8;
+        }
+        if r.until_success {
+            flags |= 16;
+        }
+        if r.awaiting_incoming {
+            flags |= 32;
+        }
+        if r.override_available_units {
+            flags |= 64;
+        }
+        if r.has_null_execution {
+            flags |= 128;
+        }
+
+        out_i32[ip] = r.node_idx as i32;
+        out_i32[ip + 1] = if r.orig_path_index == u32::MAX {
+            -1
+        } else {
+            r.orig_path_index as i32
+        };
+        out_i32[ip + 2] = flags;
+        out_i32[ip + 3] = r.height as i32;
+        out_i32[ip + 4] = r.reqs.len() as i32;
+        out_i32[ip + 5] = r.trip_entries.len() as i32;
+        out_i32[ip + 6] = r.execution_plan_id.map(|id| id as i32).unwrap_or(-1);
+        out_i32[ip + 7] = r.intention_plan_id.map(|id| id as i32).unwrap_or(-1);
+        out_i32[ip + 8] = r.quoted as i32;
+        out_i32[ip + 9] = 0;
+        ip += 10;
+
+        out_f64[fp] = r.branches as f64;
+        out_f64[fp + 1] = r.success_probability;
+        out_f64[fp + 2] = r.attempt_probability;
+        out_f64[fp + 3] = r.requested_amount;
+        out_f64[fp + 4] = r.missing_amount;
+        out_f64[fp + 5] = r.batches;
+        out_f64[fp + 6] = r.base_price;
+        out_f64[fp + 7] = r.base_effort;
+        out_f64[fp + 8] = r.base_hours;
+        out_f64[fp + 9] = r.price;
+        out_f64[fp + 10] = r.effort;
+        out_f64[fp + 11] = r.hours;
+        out_f64[fp + 12] = r.available_units;
+        fp += 13;
+
+        for q in &r.reqs {
+            out_i32[ip] = q.orig_req_index as i32;
+            out_i32[ip + 1] = q.child_plan_id as i32;
+            ip += 2;
+            out_f64[fp] = q.amount;
+            fp += 1;
+        }
+        for &ti in &r.trip_entries {
+            out_i32[ip] = ti as i32;
+            ip += 1;
+        }
+    }
+
+    for &(node_idx, pid_opt) in &tree.plan_updates {
+        out_i32[ip] = node_idx as i32;
+        out_i32[ip + 1] = pid_opt.map(|id| id as i32).unwrap_or(-1);
+        ip += 2;
+    }
+
+    for &u in &tree.used_out {
+        out_f64[fp] = u as f64;
+        fp += 1;
+    }
+
+    1
+}
+
+/// Compiled WishNetwork graph compiled once per `createSolver()` and reused across
+/// all stockless `rootWish()` and allocated `allocate()` calls.
+#[napi]
+pub struct NativeWishGraph {
+    inner: CompiledWishGraph,
+    /// Caches a solved tree if the caller's scratch buffers were too small on the first pack,
+    /// so `drain_pending_buf` delivers it (including all `plan_updates`) without re-solving.
+    pending: Option<SolvedTree>,
+}
+
+#[napi]
+impl NativeWishGraph {
+    #[napi(constructor)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        n_nodes_u32: u32,
+        n_paths_u32: u32,
+        n_reqs_u32: u32,
+        n_trips_u32: u32,
+        node_i32: Int32Array,
+        node_f64: Float64Array,
+        path_i32: Int32Array,
+        path_f64: Float64Array,
+        req_i32: Int32Array,
+        req_f64: Float64Array,
+        trip_f64: Float64Array,
+        hour_adena: f64,
+        wallet: f64,
+        refill_reserve: f64,
+    ) -> Result<Self> {
+        let n_nodes = n_nodes_u32 as usize;
+        let n_paths = n_paths_u32 as usize;
+        let n_reqs = n_reqs_u32 as usize;
+        let n_trips = n_trips_u32 as usize;
+
+        if n_nodes > MAX_NODES {
+            return Err(Error::from_reason("n_nodes exceeds MAX_NODES"));
+        }
+        if n_trips > MAX_TRIPS {
+            return Err(Error::from_reason("n_trips exceeds MAX_TRIPS"));
+        }
+        if node_i32.len() < n_nodes.saturating_mul(3) || node_f64.len() < n_nodes {
+            return Err(Error::from_reason("node buffer too small"));
+        }
+        if path_i32.len() < n_paths.saturating_mul(8)
+            || path_f64.len() < n_paths.saturating_mul(13)
+        {
+            return Err(Error::from_reason("path buffer too small"));
+        }
+        if req_i32.len() < n_reqs.saturating_mul(3) || req_f64.len() < n_reqs.saturating_mul(2) {
+            return Err(Error::from_reason("req buffer too small"));
+        }
+        if trip_f64.len() < n_trips.saturating_mul(2) {
+            return Err(Error::from_reason("trip buffer too small"));
+        }
+
+        let mut nodes = Vec::with_capacity(n_nodes);
+        for i in 0..n_nodes {
+            let b = i * 3;
+            let path_start = validate_nonneg_i32(node_i32[b + 1], "path_start")?;
+            let path_len = validate_nonneg_i32(node_i32[b + 2], "path_len")?;
+            if path_start.checked_add(path_len).is_none_or(|e| e > n_paths) {
+                return Err(Error::from_reason("node path range out of bounds"));
+            }
+            nodes.push(WishNode {
+                is_item: node_i32[b] != 0,
+                path_start,
+                path_len,
+                exit_or_price: node_f64[i],
+            });
+        }
+
+        let mut paths = Vec::with_capacity(n_paths);
+        for i in 0..n_paths {
+            let bi = i * 8;
+            let bf = i * 13;
+            let flags = path_i32[bi + 1];
+            let trip_index = path_i32[bi + 2];
+            if trip_index < -1 || (trip_index >= 0 && (trip_index as usize) >= n_trips) {
+                return Err(Error::from_reason("trip_index out of bounds"));
+            }
+            let s_start = validate_nonneg_i32(path_i32[bi + 3], "stockless_req_start")?;
+            let s_len = validate_nonneg_i32(path_i32[bi + 4], "stockless_req_len")?;
+            if s_start.checked_add(s_len).is_none_or(|e| e > n_reqs) {
+                return Err(Error::from_reason("stockless req range out of bounds"));
+            }
+            let a_start = validate_nonneg_i32(path_i32[bi + 5], "alloc_req_start")?;
+            let a_len = validate_nonneg_i32(path_i32[bi + 6], "alloc_req_len")?;
+            if a_start.checked_add(a_len).is_none_or(|e| e > n_reqs) {
+                return Err(Error::from_reason("alloc req range out of bounds"));
+            }
+            let orig = path_i32[bi + 7];
+            let per_cmd_f = path_f64[bf + 8];
+            let per_command = if per_cmd_f.is_finite()
+                && per_cmd_f >= 1.0
+                && per_cmd_f <= MAX_SAFE_INT as f64
+                && per_cmd_f.fract() == 0.0
+            {
+                per_cmd_f as u64
+            } else {
+                1
+            };
+            paths.push(WishPath {
+                kind: PathKind::from_u8(path_i32[bi] as u8),
+                available: (flags & 1) != 0,
+                raw_available: (flags & 64) != 0,
+                executable: (flags & 2) != 0,
+                supported: (flags & 4) != 0,
+                quoted: (flags & 8) != 0,
+                repeatable: (flags & 16) != 0,
+                has_valuation: (flags & 32) != 0,
+                trip_index,
+                stockless_req_start: s_start,
+                stockless_req_len: s_len,
+                alloc_req_start: a_start,
+                alloc_req_len: a_len,
+                orig_path_index: if orig < 0 { u32::MAX } else { orig as u32 },
+                val_price: path_f64[bf],
+                val_effort: path_f64[bf + 1],
+                val_hours: path_f64[bf + 2],
+                unit_price: path_f64[bf + 3],
+                unit_hours: path_f64[bf + 4],
+                stockless_unit_effort: path_f64[bf + 5],
+                alloc_unit_effort: path_f64[bf + 6],
+                product_count: path_f64[bf + 7],
+                per_command,
+                available_units: path_f64[bf + 9],
+                batch_limit: path_f64[bf + 10],
+                acquisition_order: path_f64[bf + 11],
+                success_probability: path_f64[bf + 12],
+            });
+        }
+
+        let mut reqs = Vec::with_capacity(n_reqs);
+        for i in 0..n_reqs {
+            let bi = i * 3;
+            let bf = i * 2;
+            let child = req_i32[bi];
+            let child_node = if child < 0 {
+                MISSING_NODE
+            } else {
+                let c = child as usize;
+                if c >= n_nodes {
+                    return Err(Error::from_reason("req child_node out of bounds"));
+                }
+                c
+            };
+            let orig_index = validate_nonneg_i32(req_i32[bi + 2], "orig_index")? as u32;
+            reqs.push(WishReq {
+                child_node,
+                once: req_i32[bi + 1] != 0,
+                orig_index,
+                amount: req_f64[bf],
+                free_units: req_f64[bf + 1],
+            });
+        }
+
+        let mut trips = Vec::with_capacity(n_trips);
+        for i in 0..n_trips {
+            trips.push(TripRow {
+                fees: trip_f64[i * 2],
+                hours: trip_f64[i * 2 + 1],
+            });
+        }
+
+        let inner = CompiledWishGraph::new(
+            nodes,
+            paths,
+            reqs,
+            trips,
+            hour_adena,
+            wallet,
+            refill_reserve,
+        )
+        .map_err(Error::from_reason)?;
+
+        Ok(Self {
+            inner,
+            pending: None,
+        })
+    }
+
+    #[napi]
+    pub fn solve_stockless_buf(
+        &mut self,
+        root_idx: u32,
+        planning: bool,
+        completion_first: bool,
+        mut out_i32: Int32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<i32> {
+        self.pending = None;
+        match self
+            .inner
+            .solve_stockless(root_idx as usize, planning, completion_first)
+        {
+            Ok(Some(tree)) => {
+                let status = pack_tree(&tree, &mut out_i32, &mut out_f64);
+                if status == -1 {
+                    self.pending = Some(tree);
+                }
+                Ok(status)
+            }
+            Ok(None) => Ok(0),
+            Err(e) => Err(map_solve_err(e)),
+        }
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn solve_allocated_buf(
+        &mut self,
+        root_idx: u32,
+        requested: f64,
+        planning: bool,
+        completion_first: bool,
+        n_nodes_u32: u32,
+        stock_owned: Float64Array,
+        stock_incoming: Float64Array,
+        initial_used: Float64Array,
+        mut out_i32: Int32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<i32> {
+        self.pending = None;
+        let req_u64 = validate_safe_u64(requested, "requested")?;
+        let n = n_nodes_u32 as usize;
+        if n > MAX_NODES || n != self.inner.nodes.len() {
+            return Err(Error::from_reason("n_nodes mismatch"));
+        }
+        if stock_owned.len() < n || stock_incoming.len() < n || initial_used.len() < n {
+            return Err(Error::from_reason("stock buffer too small"));
+        }
+        let mut owned = [0u64; MAX_NODES];
+        let mut incoming = [0u64; MAX_NODES];
+        let mut used = [0u64; MAX_NODES];
+        for i in 0..n {
+            owned[i] = validate_safe_u64(stock_owned[i], "stock_owned")?;
+            incoming[i] = validate_safe_u64(stock_incoming[i], "stock_incoming")?;
+            used[i] = validate_safe_u64(initial_used[i], "initial_used")?;
+        }
+        match self.inner.solve_allocated(
+            root_idx as usize,
+            req_u64,
+            planning,
+            completion_first,
+            &owned[..n],
+            &incoming[..n],
+            &used[..n],
+        ) {
+            Ok(Some(tree)) => {
+                let status = pack_tree(&tree, &mut out_i32, &mut out_f64);
+                if status == -1 {
+                    self.pending = Some(tree);
+                }
+                Ok(status)
+            }
+            Ok(None) => Ok(0),
+            Err(e) => Err(map_solve_err(e)),
+        }
+    }
+
+    #[napi]
+    pub fn drain_pending_buf(
+        &mut self,
+        mut out_i32: Int32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<i32> {
+        let Some(tree) = self.pending.take() else {
+            return Ok(0);
+        };
+        let status = pack_tree(&tree, &mut out_i32, &mut out_f64);
+        if status == -1 {
+            self.pending = Some(tree);
+        }
+        Ok(status)
+    }
+}
+
+const NPC_STATS_STRIDE: usize = 23;
+const NPC_SKILL_I32_STRIDE: usize = 2;
+const NPC_SKILL_F64_STRIDE: usize = 6;
+const PROFILE_I32_STRIDE: usize = 4;
+const PROFILE_F64_STRIDE: usize = 58;
+const BOT_SKILL_I32_STRIDE: usize = 2;
+const BOT_SKILL_F64_STRIDE: usize = 9;
+
+fn validate_idx_u8(v: i32, max: usize, name: &str) -> Result<u8> {
+    if v < 0 || (v as usize) > max {
+        return Err(Error::from_reason(format!("{name} out of bounds")));
+    }
+    Ok(v as u8)
+}
+
+fn read_combat_view(buf: &[f64], off: usize) -> CombatView {
+    CombatView {
+        p_atk: buf[off],
+        p_atk_rnd: buf[off + 1],
+        m_atk: buf[off + 2],
+        crit_rate: buf[off + 3],
+        crit_damage_mul: buf[off + 4],
+        crit_damage_add: buf[off + 5],
+        m_crit_rate: buf[off + 6],
+        p_def: buf[off + 7],
+        m_def: buf[off + 8],
+        shield_p_def: buf[off + 9],
+        shield_rate: buf[off + 10],
+        dex: buf[off + 11],
+    }
+}
+
+/// Per-worker static C4 NPC template catalog owned in Rust.
+#[napi]
+pub struct NativeNpcCatalog {
+    inner: NpcCatalog,
+}
+
+#[napi]
+impl NativeNpcCatalog {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: NpcCatalog::new(),
+        }
+    }
+
+    #[napi]
+    pub fn len(&self) -> u32 {
+        self.inner.len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn register_unhuntable(&mut self, self_id: u32) {
+        self.inner.register(self_id, NpcRecord::unhuntable());
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_npc(
+        &mut self,
+        self_id: u32,
+        flags: u32,
+        race_idx: u32,
+        mob_weapon_vuln_idx: u32,
+        stats_f64: Float64Array,
+        vuln_f64: Float64Array,
+        n_skills_u32: u32,
+        skill_i32: Int32Array,
+        skill_f64: Float64Array,
+    ) -> Result<()> {
+        if stats_f64.len() < NPC_STATS_STRIDE {
+            return Err(Error::from_reason("stats_f64 buffer too small"));
+        }
+        if vuln_f64.len() < NUM_VULNS {
+            return Err(Error::from_reason("vuln_f64 buffer too small"));
+        }
+        if (race_idx as usize) >= NUM_BONUSES {
+            return Err(Error::from_reason("race_idx out of bounds"));
+        }
+        if (mob_weapon_vuln_idx as usize) > NUM_VULNS {
+            return Err(Error::from_reason("mob_weapon_vuln_idx out of bounds"));
+        }
+        let n_skills = n_skills_u32 as usize;
+        if n_skills > MAX_SKILLS_PER_NPC {
+            return Err(Error::from_reason("n_skills exceeds MAX_SKILLS_PER_NPC"));
+        }
+        if skill_i32.len() < n_skills.saturating_mul(NPC_SKILL_I32_STRIDE)
+            || skill_f64.len() < n_skills.saturating_mul(NPC_SKILL_F64_STRIDE)
+        {
+            return Err(Error::from_reason("npc skill buffer too small"));
+        }
+
+        let mut vuln = [1.0_f64; NUM_VULNS];
+        vuln.copy_from_slice(&vuln_f64[..NUM_VULNS]);
+
+        let mut skills = Vec::with_capacity(n_skills);
+        for i in 0..n_skills {
+            let bi = i * NPC_SKILL_I32_STRIDE;
+            let bf = i * NPC_SKILL_F64_STRIDE;
+            let sflags = skill_i32[bi];
+            let vuln_idx = validate_idx_u8(skill_i32[bi + 1], NUM_VULNS, "npc_skill.vuln_idx")?;
+            skills.push(MobDamageSkill {
+                spell: (sflags & 1) != 0,
+                blow: (sflags & 2) != 0,
+                rolls_magic_level: (sflags & 4) != 0,
+                vuln_idx,
+                power: skill_f64[bf],
+                cast_ms: skill_f64[bf + 1],
+                reuse_ms: skill_f64[bf + 2],
+                chance_pct: skill_f64[bf + 3],
+                magic_level: skill_f64[bf + 4],
+                level_depend: skill_f64[bf + 5],
+            });
+        }
+
+        self.inner.register(
+            self_id,
+            NpcRecord {
+                huntable: true,
+                level: stats_f64[0],
+                max_hp: stats_f64[1],
+                p_atk: stats_f64[2],
+                m_atk: stats_f64[3],
+                p_def: stats_f64[4],
+                base_p_def: stats_f64[5],
+                m_def: stats_f64[6],
+                base_m_def: stats_f64[7],
+                eff_base_p_def: stats_f64[8],
+                eff_base_m_def: stats_f64[9],
+                p_def_ratio: stats_f64[10],
+                m_def_ratio: stats_f64[11],
+                accur: stats_f64[12],
+                evasion: stats_f64[13],
+                crit_rate: stats_f64[14],
+                m_crit_rate: stats_f64[15],
+                dex: stats_f64[16],
+                shield_p_def: stats_f64[17],
+                shield_rate: stats_f64[18],
+                atk_radius: stats_f64[19],
+                run_spd: stats_f64[20],
+                melee_ms: stats_f64[21],
+                melee_only: (flags & 1) != 0,
+                is_bow: (flags & 2) != 0,
+                undead: (flags & 4) != 0,
+                race_idx: race_idx as u8,
+                mob_weapon_vuln_idx: mob_weapon_vuln_idx as u8,
+                vuln,
+                max_vuln: stats_f64[22],
+                skills,
+            },
+        );
+        Ok(())
+    }
+}
+
+/// Compiled immutable bot profile array with internal verdict & upper-bound caches.
+#[napi]
+pub struct NativeMatchupProfileSet {
+    inner: CompiledProfileSet,
+}
+
+#[napi]
+impl NativeMatchupProfileSet {
+    #[napi(constructor)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        n_profiles_u32: u32,
+        pair_owner: i32,
+        pair_pet: i32,
+        prof_i32: Int32Array,
+        prof_f64: Float64Array,
+        n_skills_u32: u32,
+        skill_i32: Int32Array,
+        skill_f64: Float64Array,
+    ) -> Result<Self> {
+        let n_profiles = n_profiles_u32 as usize;
+        let n_skills = n_skills_u32 as usize;
+        if n_profiles > MAX_PROFILES_PER_SET {
+            return Err(Error::from_reason("n_profiles exceeds MAX_PROFILES_PER_SET"));
+        }
+        if prof_i32.len() < n_profiles.saturating_mul(PROFILE_I32_STRIDE)
+            || prof_f64.len() < n_profiles.saturating_mul(PROFILE_F64_STRIDE)
+        {
+            return Err(Error::from_reason("profile buffer too small"));
+        }
+        if skill_i32.len() < n_skills.saturating_mul(BOT_SKILL_I32_STRIDE)
+            || skill_f64.len() < n_skills.saturating_mul(BOT_SKILL_F64_STRIDE)
+        {
+            return Err(Error::from_reason("bot skill buffer too small"));
+        }
+
+        let pair = if pair_owner == -1 && pair_pet == -1 {
+            None
+        } else if pair_owner >= 0 && pair_pet >= 0 {
+            let o = pair_owner as usize;
+            let p = pair_pet as usize;
+            if o >= n_profiles || p >= n_profiles || o == p {
+                return Err(Error::from_reason("invalid solo pair indices"));
+            }
+            Some((o, p))
+        } else {
+            return Err(Error::from_reason("inconsistent solo pair indices"));
+        };
+
+        let mut profiles = Vec::with_capacity(n_profiles);
+        for i in 0..n_profiles {
+            let bi = i * PROFILE_I32_STRIDE;
+            let bf = i * PROFILE_F64_STRIDE;
+            let pflags = prof_i32[bi];
+            let weapon_vuln_idx =
+                validate_idx_u8(prof_i32[bi + 1], NUM_VULNS, "profile.weapon_vuln_idx")?;
+            let sk_start = validate_nonneg_i32(prof_i32[bi + 2], "skill_start")?;
+            let sk_len = validate_nonneg_i32(prof_i32[bi + 3], "skill_len")?;
+            if sk_len > MAX_SKILLS_PER_PROFILE {
+                return Err(Error::from_reason("skill_len exceeds MAX_SKILLS_PER_PROFILE"));
+            }
+            if sk_start.checked_add(sk_len).is_none_or(|e| e > n_skills) {
+                return Err(Error::from_reason("profile skill range out of bounds"));
+            }
+
+            let mut skills = Vec::with_capacity(sk_len);
+            for s in 0..sk_len {
+                let s_idx = sk_start + s;
+                let sbi = s_idx * BOT_SKILL_I32_STRIDE;
+                let sbf = s_idx * BOT_SKILL_F64_STRIDE;
+                let sflags = skill_i32[sbi];
+                let vuln_idx =
+                    validate_idx_u8(skill_i32[sbi + 1], NUM_VULNS, "bot_skill.vuln_idx")?;
+                skills.push(BotAttackSkill {
+                    magic: (sflags & 1) != 0,
+                    blow: (sflags & 2) != 0,
+                    area: (sflags & 4) != 0,
+                    undead_only: (sflags & 8) != 0,
+                    soulshot: (sflags & 16) != 0,
+                    spiritshot: (sflags & 32) != 0,
+                    blessed_spiritshot: (sflags & 64) != 0,
+                    rolls_magic_level: (sflags & 128) != 0,
+                    vuln_idx,
+                    power: skill_f64[sbf],
+                    skill_crit_rate: skill_f64[sbf + 1],
+                    blow_land_chance: skill_f64[sbf + 2],
+                    magic_level: skill_f64[sbf + 3],
+                    level_depend: skill_f64[sbf + 4],
+                    delay_ms: skill_f64[sbf + 5],
+                    reuse_sec: skill_f64[sbf + 6],
+                    mp_casts: skill_f64[sbf + 7],
+                    solo_score: skill_f64[sbf + 8],
+                });
+            }
+
+            let pet_sustain = if (pflags & 256) != 0 {
+                Some(PetSustain {
+                    amount: prof_f64[bf + 36],
+                    mp: prof_f64[bf + 37],
+                    cast_ms: prof_f64[bf + 38],
+                    reuse_ms: prof_f64[bf + 39],
+                    owner_mp: prof_f64[bf + 40],
+                })
+            } else {
+                None
+            };
+
+            let mut attacker_bonus = [1.0_f64; NUM_BONUSES];
+            attacker_bonus.copy_from_slice(&prof_f64[bf + 41..bf + 41 + NUM_BONUSES]);
+
+            let mut defender_vuln = [1.0_f64; NUM_VULNS];
+            defender_vuln.copy_from_slice(&prof_f64[bf + 49..bf + 49 + NUM_VULNS]);
+
+            profiles.push(AttackerProfile {
+                level: prof_f64[bf],
+                max_hp: prof_f64[bf + 1],
+                whole_bar_max_hp: prof_f64[bf + 2],
+                hp_effective: prof_f64[bf + 3],
+                p_def: prof_f64[bf + 4],
+                m_def: prof_f64[bf + 5],
+                accur: prof_f64[bf + 6],
+                evasion: prof_f64[bf + 7],
+                attacker: read_combat_view(&prof_f64, bf + 8),
+                defender: read_combat_view(&prof_f64, bf + 20),
+                normal_swing_ms: prof_f64[bf + 32],
+                normal_soulshot: (pflags & 1) != 0,
+                is_bow: (pflags & 2) != 0,
+                is_mage: (pflags & 4) != 0,
+                servitor: (pflags & 8) != 0,
+                solo_damage_receiver: (pflags & 16) != 0,
+                survival_known: (pflags & 32) != 0,
+                sits_for_mana_normal_only: (pflags & 64) != 0,
+                has_solo_attack_scores: (pflags & 128) != 0,
+                weapon_vuln_idx,
+                attack_reach: prof_f64[bf + 33],
+                summon_cast_sec: prof_f64[bf + 34],
+                reflect_dam: prof_f64[bf + 35],
+                pet_sustain,
+                attacker_bonus,
+                defender_vuln,
+                skills,
+            });
+        }
+
+        let inner = CompiledProfileSet::new(profiles, pair).map_err(Error::from_reason)?;
+        Ok(Self { inner })
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_spot_matchup(
+        &mut self,
+        catalog: &NativeNpcCatalog,
+        solo_safety: bool,
+        max_target_level: u32,
+        n_entries_u32: u32,
+        n_pulls_u32: u32,
+        entry_self_ids: Uint32Array,
+        entry_weights: Float64Array,
+        entry_pull_starts: Uint32Array,
+        entry_pull_lens: Uint32Array,
+        pull_sizes: Uint32Array,
+        pull_parts: Float64Array,
+        mut out_f64: Float64Array,
+    ) -> Result<()> {
+        let n_entries = n_entries_u32 as usize;
+        let n_pulls = n_pulls_u32 as usize;
+        if entry_self_ids.len() < n_entries
+            || entry_weights.len() < n_entries
+            || entry_pull_starts.len() < n_entries
+            || entry_pull_lens.len() < n_entries
+        {
+            return Err(Error::from_reason("spot entry buffer too small"));
+        }
+        if pull_sizes.len() < n_pulls || pull_parts.len() < n_pulls {
+            return Err(Error::from_reason("spot pull buffer too small"));
+        }
+        if out_f64.len() < 4 {
+            return Err(Error::from_reason("out_f64 buffer too small"));
+        }
+        for e in 0..n_entries {
+            let start = entry_pull_starts[e] as usize;
+            let len = entry_pull_lens[e] as usize;
+            if start.checked_add(len).is_none_or(|end| end > n_pulls) {
+                return Err(Error::from_reason("entry pull range out of bounds"));
+            }
+        }
+        let res = self.inner.spot_matchup(
+            &catalog.inner,
+            solo_safety,
+            max_target_level,
+            &entry_self_ids[..n_entries],
+            &entry_weights[..n_entries],
+            &entry_pull_starts[..n_entries],
+            &entry_pull_lens[..n_entries],
+            &pull_sizes[..n_pulls],
+            &pull_parts[..n_pulls],
+        );
+        out_f64[0] = res.efficiency;
+        out_f64[1] = res.safe_fraction;
+        out_f64[2] = if res.eligible { 1.0 } else { 0.0 };
+        out_f64[3] = res.penalty;
+        Ok(())
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_entry_verdict(
+        &mut self,
+        catalog: &NativeNpcCatalog,
+        self_id: u32,
+        solo_safety: bool,
+        max_target_level: u32,
+        n_pulls_u32: u32,
+        pull_sizes: Uint32Array,
+        pull_parts: Float64Array,
+        mut out_allowed: Uint32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<i32> {
+        let n_pulls = n_pulls_u32 as usize;
+        if pull_sizes.len() < n_pulls || pull_parts.len() < n_pulls || out_allowed.len() < n_pulls {
+            return Err(Error::from_reason("entry pull buffer too small"));
+        }
+        if out_f64.len() < 2 {
+            return Err(Error::from_reason("out_f64 buffer too small"));
+        }
+        match self.inner.entry_verdict(
+            &catalog.inner,
+            self_id,
+            solo_safety,
+            max_target_level,
+            &pull_sizes[..n_pulls],
+            &pull_parts[..n_pulls],
+            &mut out_allowed[..n_pulls],
+        ) {
+            Some((efficiency, share)) => {
+                out_f64[0] = efficiency;
+                out_f64[1] = share;
+                Ok(1)
+            }
+            None => Ok(0),
+        }
+    }
+
+    #[napi]
+    pub fn eval_solo_spot_upper_bound(
+        &mut self,
+        catalog: &NativeNpcCatalog,
+        n_entries_u32: u32,
+        entry_self_ids: Uint32Array,
+        entry_weights: Float64Array,
+    ) -> Result<bool> {
+        let n_entries = n_entries_u32 as usize;
+        if entry_self_ids.len() < n_entries || entry_weights.len() < n_entries {
+            return Err(Error::from_reason("upper bound entry buffer too small"));
+        }
+        Ok(self.inner.solo_spot_upper_bound(
+            &catalog.inner,
+            &entry_self_ids[..n_entries],
+            &entry_weights[..n_entries],
+        ))
+    }
+
+    #[napi]
+    pub fn eval_spot_matchup_by_handle(
+        &mut self,
+        npc_cat: &NativeNpcCatalog,
+        spot_cat: &NativeSpotCatalog,
+        handle: u32,
+        solo_safety: bool,
+        max_target_level: u32,
+        mut out_f64: Float64Array,
+    ) -> Result<bool> {
+        if out_f64.len() < 4 {
+            return Err(Error::from_reason("out_f64 buffer too small"));
+        }
+        let Some(res) = self.inner.spot_matchup_by_handle(
+            &npc_cat.inner,
+            &spot_cat.inner,
+            handle,
+            solo_safety,
+            max_target_level,
+        ) else {
+            return Ok(false);
+        };
+        out_f64[0] = res.efficiency;
+        out_f64[1] = res.safe_fraction;
+        out_f64[2] = if res.eligible { 1.0 } else { 0.0 };
+        out_f64[3] = res.penalty;
+        Ok(true)
+    }
+
+    #[napi]
+    pub fn eval_solo_spot_upper_bound_by_handle(
+        &mut self,
+        npc_cat: &NativeNpcCatalog,
+        spot_cat: &NativeSpotCatalog,
+        handle: u32,
+    ) -> i32 {
+        match self
+            .inner
+            .solo_spot_upper_bound_by_handle(&npc_cat.inner, &spot_cat.inner, handle)
+        {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => -1,
+        }
+    }
+}
+
+/// Per-worker handle-indexed catalog of packed spot entries (`l2-matchup-core::SpotCatalog`).
+#[napi]
+pub struct NativeSpotCatalog {
+    inner: SpotCatalog,
+}
+
+#[napi]
+impl NativeSpotCatalog {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: SpotCatalog::new(),
+        }
+    }
+
+    #[napi]
+    pub fn len(&self) -> u32 {
+        self.inner.len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_spot(
+        &mut self,
+        handle: u32,
+        n_entries_u32: u32,
+        n_pulls_u32: u32,
+        entry_self_ids: Uint32Array,
+        entry_weights: Float64Array,
+        entry_pull_starts: Uint32Array,
+        entry_pull_lens: Uint32Array,
+        pull_sizes: Uint32Array,
+        pull_parts: Float64Array,
+    ) -> Result<()> {
+        let n_entries = n_entries_u32 as usize;
+        let n_pulls = n_pulls_u32 as usize;
+        if entry_self_ids.len() < n_entries
+            || entry_weights.len() < n_entries
+            || entry_pull_starts.len() < n_entries
+            || entry_pull_lens.len() < n_entries
+        {
+            return Err(Error::from_reason("spot entry buffer too small"));
+        }
+        if pull_sizes.len() < n_pulls || pull_parts.len() < n_pulls {
+            return Err(Error::from_reason("spot pull buffer too small"));
+        }
+        for e in 0..n_entries {
+            let start = entry_pull_starts[e] as usize;
+            let len = entry_pull_lens[e] as usize;
+            if start.checked_add(len).is_none_or(|end| end > n_pulls) {
+                return Err(Error::from_reason("spot entry pull range out of bounds"));
+            }
+        }
+        let rec = SpotRecord {
+            entry_self_ids: entry_self_ids[..n_entries].to_vec(),
+            entry_weights: entry_weights[..n_entries].to_vec(),
+            entry_pull_starts: entry_pull_starts[..n_entries].to_vec(),
+            entry_pull_lens: entry_pull_lens[..n_entries].to_vec(),
+            pull_sizes: pull_sizes[..n_pulls].to_vec(),
+            pull_parts: pull_parts[..n_pulls].to_vec(),
+        };
+        self.inner.set(handle, rec).map_err(Error::from_reason)
+    }
+}
+
+fn read_rule_guard(buf: &[u32], off: usize) -> RuleGuard {
+    RuleGuard {
+        cond_flags: buf[off],
+        req_flags: buf[off + 1],
+        req_weapon: buf[off + 2],
+        req_armor_all: buf[off + 3],
+        req_armor_any: buf[off + 4],
+        excl_armor: buf[off + 5],
+        req_set: buf[off + 6],
+        excl_set: buf[off + 7],
+    }
+}
+
+const GUARD_U32_STRIDE: usize = 8;
+const BLOCK_U32_STRIDE: usize = 10;
+
+/// Per-worker data-owning C4 stat & `numbersPass` catalog (`l2-stat-core`).
+#[napi]
+pub struct NativeStatCatalog {
+    inner: StatCatalog,
+}
+
+#[napi]
+impl NativeStatCatalog {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: StatCatalog::new(),
+        }
+    }
+
+    #[napi]
+    pub fn set_revitalize_hp(&mut self, values: Float64Array) {
+        self.inner.set_revitalize_hp(values.to_vec());
+    }
+
+    #[napi]
+    pub fn register_class(
+        &mut self,
+        class_id: u32,
+        hp: Float64Array,
+        mp: Float64Array,
+        cp: Float64Array,
+    ) -> Result<()> {
+        if hp.is_empty() || mp.is_empty() || cp.is_empty() {
+            return Err(Error::from_reason("class vital curves must be non-empty"));
+        }
+        self.inner.register_class(
+            class_id,
+            ClassVitals {
+                hp: hp.to_vec(),
+                mp: mp.to_vec(),
+                cp: cp.to_vec(),
+            },
+        );
+        Ok(())
+    }
+
+    #[napi]
+    pub fn has_passive(&self, self_id: u32, level: u32) -> bool {
+        self.inner.has_passive(self_id, level)
+    }
+
+    #[napi]
+    pub fn passive_count(&self) -> u32 {
+        self.inner.passive_count().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_passive(
+        &mut self,
+        self_id: u32,
+        level: u32,
+        top_guard_u32: Uint32Array,
+        n_base_deltas_u32: u32,
+        n_cond_blocks_u32: u32,
+        cond_blocks_u32: Uint32Array,
+        delta_ids: Uint8Array,
+        delta_vals: Float64Array,
+    ) -> Result<()> {
+        if top_guard_u32.len() < GUARD_U32_STRIDE {
+            return Err(Error::from_reason("top_guard_u32 buffer too small"));
+        }
+        let n_base = n_base_deltas_u32 as usize;
+        let n_cond = n_cond_blocks_u32 as usize;
+        if n_base > MAX_DELTAS_PER_BLOCK {
+            return Err(Error::from_reason("n_base_deltas exceeds MAX_DELTAS_PER_BLOCK"));
+        }
+        if n_cond > MAX_EFFECT_BLOCKS_PER_CALL {
+            return Err(Error::from_reason("n_cond_blocks exceeds MAX_EFFECT_BLOCKS_PER_CALL"));
+        }
+        let need_cond = n_cond
+            .checked_mul(BLOCK_U32_STRIDE)
+            .ok_or_else(|| Error::from_reason("cond_blocks_u32 length overflow"))?;
+        if cond_blocks_u32.len() < need_cond {
+            return Err(Error::from_reason("cond_blocks_u32 buffer too small"));
+        }
+        if delta_ids.len() < n_base || delta_vals.len() < n_base {
+            return Err(Error::from_reason("base delta buffer too small"));
+        }
+        let top_guard = read_rule_guard(&top_guard_u32, 0);
+        let mut base_deltas = Vec::with_capacity(n_base);
+        for i in 0..n_base {
+            let sid = delta_ids[i];
+            if (sid as usize) >= NUM_STATS {
+                return Err(Error::from_reason("stat_id out of bounds"));
+            }
+            base_deltas.push(StatDelta {
+                stat_id: sid,
+                value: delta_vals[i],
+            });
+        }
+        let mut conditional_blocks = Vec::with_capacity(n_cond);
+        for b in 0..n_cond {
+            let off = b * BLOCK_U32_STRIDE;
+            let guard = read_rule_guard(&cond_blocks_u32, off);
+            let start = cond_blocks_u32[off + 8] as usize;
+            let len = cond_blocks_u32[off + 9] as usize;
+            if len > MAX_DELTAS_PER_BLOCK {
+                return Err(Error::from_reason("conditional delta len exceeds MAX_DELTAS_PER_BLOCK"));
+            }
+            let end = start
+                .checked_add(len)
+                .ok_or_else(|| Error::from_reason("conditional delta range overflow"))?;
+            if end > delta_ids.len() || end > delta_vals.len() {
+                return Err(Error::from_reason("conditional delta range out of bounds"));
+            }
+            let mut deltas = Vec::with_capacity(len);
+            for i in start..end {
+                let sid = delta_ids[i];
+                if (sid as usize) >= NUM_STATS {
+                    return Err(Error::from_reason("stat_id out of bounds"));
+                }
+                deltas.push(StatDelta {
+                    stat_id: sid,
+                    value: delta_vals[i],
+                });
+            }
+            conditional_blocks.push(ConditionalBlock { guard, deltas });
+        }
+        self.inner.register_passive(
+            self_id,
+            level,
+            PassiveSpec {
+                top_guard,
+                base_deltas,
+                conditional_blocks,
+            },
+        );
+        Ok(())
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_numbers_pass(
+        &self,
+        class_id: u32,
+        level: f64,
+        flags: u32,
+        gear_u32: Uint32Array,
+        base_f64: Float64Array,
+        raw_f64: Float64Array,
+        n_effect_blocks_u32: u32,
+        eff_blocks_u32: Uint32Array,
+        eff_delta_ids: Uint8Array,
+        eff_delta_vals: Float64Array,
+        n_passives_u32: u32,
+        passive_ids: Uint32Array,
+        passive_levels: Uint32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<()> {
+        if gear_u32.len() < 3 || base_f64.len() < 6 || raw_f64.len() < 10 {
+            return Err(Error::from_reason("stat input buffer too small"));
+        }
+        if out_f64.len() < NUMBERS_PASS_OUT_LEN {
+            return Err(Error::from_reason("out_f64 buffer too small"));
+        }
+        let n_eff = n_effect_blocks_u32 as usize;
+        let n_pas = n_passives_u32 as usize;
+        if n_eff > MAX_EFFECT_BLOCKS_PER_CALL || n_pas > MAX_PASSIVES_PER_CALL {
+            return Err(Error::from_reason("effect or passive count exceeds limit"));
+        }
+        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) {
+            return Err(Error::from_reason("eff_blocks_u32 buffer too small"));
+        }
+        if passive_ids.len() < n_pas || passive_levels.len() < n_pas {
+            return Err(Error::from_reason("passive buffer too small"));
+        }
+
+        let mut blocks = Vec::with_capacity(n_eff);
+        for b in 0..n_eff {
+            let off = b * BLOCK_U32_STRIDE;
+            blocks.push(EffectBlockSlice {
+                guard: read_rule_guard(&eff_blocks_u32, off),
+                delta_start: eff_blocks_u32[off + 8] as usize,
+                delta_len: eff_blocks_u32[off + 9] as usize,
+            });
+        }
+
+        let mut base_stats = [0.0_f64; 6];
+        base_stats.copy_from_slice(&base_f64[..6]);
+        let mut raw_combat = [0.0_f64; 10];
+        raw_combat.copy_from_slice(&raw_f64[..10]);
+
+        let input = NumbersPassInput {
+            class_id,
+            level,
+            has_weapon: (flags & 1) != 0,
+            gear: GearSituation {
+                weapon_bit: gear_u32[0],
+                armor_mask: gear_u32[1],
+                set_bit: gear_u32[2],
+                has_shield: (flags & 2) != 0,
+                seated: (flags & 4) != 0,
+                is_night: (flags & 8) != 0,
+            },
+            base_stats,
+            raw_combat,
+            effect_blocks: &blocks,
+            effect_delta_ids: &eff_delta_ids,
+            effect_delta_vals: &eff_delta_vals,
+            passive_ids: &passive_ids[..n_pas],
+            passive_levels: &passive_levels[..n_pas],
+        };
+        self.inner
+            .eval_numbers_pass(&input, &mut out_f64)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_combat_stats(
+        &self,
+        flags: u32,
+        gear_u32: Uint32Array,
+        n_effect_blocks_u32: u32,
+        eff_blocks_u32: Uint32Array,
+        eff_delta_ids: Uint8Array,
+        eff_delta_vals: Float64Array,
+        n_passives_u32: u32,
+        passive_ids: Uint32Array,
+        passive_levels: Uint32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<()> {
+        if gear_u32.len() < 3 || out_f64.len() < COMBAT_STATS_LEN {
+            return Err(Error::from_reason("combat stats buffer too small"));
+        }
+        let n_eff = n_effect_blocks_u32 as usize;
+        let n_pas = n_passives_u32 as usize;
+        if n_eff > MAX_EFFECT_BLOCKS_PER_CALL || n_pas > MAX_PASSIVES_PER_CALL {
+            return Err(Error::from_reason("effect or passive count exceeds limit"));
+        }
+        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) {
+            return Err(Error::from_reason("eff_blocks_u32 buffer too small"));
+        }
+        if passive_ids.len() < n_pas || passive_levels.len() < n_pas {
+            return Err(Error::from_reason("passive buffer too small"));
+        }
+
+        let mut blocks = Vec::with_capacity(n_eff);
+        for b in 0..n_eff {
+            let off = b * BLOCK_U32_STRIDE;
+            blocks.push(EffectBlockSlice {
+                guard: read_rule_guard(&eff_blocks_u32, off),
+                delta_start: eff_blocks_u32[off + 8] as usize,
+                delta_len: eff_blocks_u32[off + 9] as usize,
+            });
+        }
+
+        let gear = GearSituation {
+            weapon_bit: gear_u32[0],
+            armor_mask: gear_u32[1],
+            set_bit: gear_u32[2],
+            has_shield: (flags & 2) != 0,
+            seated: (flags & 4) != 0,
+            is_night: (flags & 8) != 0,
+        };
+        self.inner
+            .eval_combat_stats(
+                &gear,
+                &blocks,
+                &eff_delta_ids,
+                &eff_delta_vals,
+                &passive_ids[..n_pas],
+                &passive_levels[..n_pas],
+                &mut out_f64,
+            )
+            .map_err(Error::from_reason)
+    }
+}
+
+/// Data-owning Wave 4 planner catalog wrapping `l2-planner-core::PlannerCatalog`.
+/// Composes directly with `NativeProfileSet`, `NativeSpotCatalog`, and `NativeNpcCatalog`
+/// inside Rust with zero per-spot FFI hops.
+#[napi]
+pub struct NativePlannerCatalog {
+    inner: PlannerCatalog,
+}
+
+#[napi]
+impl NativePlannerCatalog {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: PlannerCatalog::new(),
+        }
+    }
+
+    #[napi]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[napi]
+    pub fn clear_spots_and_sources(&mut self) {
+        self.inner.clear_spots_and_sources();
+    }
+
+    #[napi]
+    pub fn spot_count(&self) -> u32 {
+        self.inner.spot_count() as u32
+    }
+
+    #[napi]
+    pub fn has_item(&self, item_id: u32) -> bool {
+        self.inner.has_item(item_id)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_npc_reward(
+        &mut self,
+        npc_id: u32,
+        n_drops_u32: u32,
+        n_spoils_u32: u32,
+        group_f64: Float64Array,
+        group_u32: Uint32Array,
+        item_u32: Uint32Array,
+        item_f64: Float64Array,
+    ) -> Result<()> {
+        let n_drops = n_drops_u32 as usize;
+        let n_spoils = n_spoils_u32 as usize;
+        if n_drops > MAX_REWARD_GROUPS_PER_NPC || n_spoils > MAX_REWARD_GROUPS_PER_NPC {
+            return Err(Error::from_reason("too_many_reward_groups"));
+        }
+        let total_groups = n_drops
+            .checked_add(n_spoils)
+            .ok_or_else(|| Error::from_reason("group_count_overflow"))?;
+        if group_f64.len() < total_groups
+            || group_u32.len()
+                < total_groups
+                    .checked_mul(3)
+                    .ok_or_else(|| Error::from_reason("group_u32_overflow"))?
+        {
+            return Err(Error::from_reason("reward group buffers too small"));
+        }
+        let total_items = item_u32.len();
+        if item_f64.len()
+            < total_items
+                .checked_mul(3)
+                .ok_or_else(|| Error::from_reason("item_f64_overflow"))?
+        {
+            return Err(Error::from_reason("reward item buffers too small"));
+        }
+
+        let parse_groups = |start_g: usize, count: usize| -> Result<Vec<RewardGroup>> {
+            let mut out = Vec::with_capacity(count);
+            for g in start_g..(start_g + count) {
+                let flags = group_u32[g * 3];
+                let item_start = group_u32[g * 3 + 1] as usize;
+                let item_len = group_u32[g * 3 + 2] as usize;
+                if item_len > MAX_ITEMS_PER_GROUP {
+                    return Err(Error::from_reason("too_many_group_items"));
+                }
+                let end = item_start
+                    .checked_add(item_len)
+                    .ok_or_else(|| Error::from_reason("item_slice_overflow"))?;
+                if end > total_items {
+                    return Err(Error::from_reason("reward item slice out of bounds"));
+                }
+                let mut items = Vec::with_capacity(item_len);
+                for idx in item_start..end {
+                    let foff = idx * 3;
+                    items.push(RewardItem {
+                        self_id: item_u32[idx],
+                        chance: item_f64[foff],
+                        min: item_f64[foff + 1],
+                        max: item_f64[foff + 2],
+                    });
+                }
+                out.push(RewardGroup {
+                    overall: group_f64[g],
+                    epic: (flags & 1) != 0,
+                    has_adena: (flags & 2) != 0,
+                    items,
+                });
+            }
+            Ok(out)
+        };
+
+        let drops = parse_groups(0, n_drops)?;
+        let spoils = parse_groups(n_drops, n_spoils)?;
+        self.inner
+            .register_npc_reward(npc_id, NpcRewardRecord { drops, spoils })
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_spot(
+        &mut self,
+        spot_id: String,
+        meta_f64: Float64Array,
+        meta_i32: Int32Array,
+        level_keys: Int32Array,
+        level_vals: Float64Array,
+        species_u32: Uint32Array,
+    ) -> Result<u32> {
+        if meta_f64.len() < 6 || meta_i32.len() < 3 {
+            return Err(Error::from_reason("spot meta buffers too small"));
+        }
+        if level_keys.len() != level_vals.len() || level_keys.len() > MAX_LEVEL_COUNTS_PER_SPOT {
+            return Err(Error::from_reason("invalid level_counts buffers"));
+        }
+        if species_u32.len() % 3 != 0 {
+            return Err(Error::from_reason("species_u32 length must be multiple of 3"));
+        }
+        let n_species = species_u32.len() / 3;
+        if n_species > MAX_SPECIES_PER_SPOT {
+            return Err(Error::from_reason("too_many_species_per_spot"));
+        }
+
+        let flags = meta_i32[0] as u32;
+        let matchup_handle = if meta_i32[2] < 0 {
+            u32::MAX
+        } else {
+            meta_i32[2] as u32
+        };
+
+        let mut level_counts = Vec::with_capacity(level_keys.len());
+        for i in 0..level_keys.len() {
+            level_counts.push((level_keys[i], level_vals[i]));
+        }
+        let mut species = Vec::with_capacity(n_species);
+        for i in 0..n_species {
+            let off = i * 3;
+            species.push(SpeciesLink {
+                npc_id: species_u32[off],
+                species_pair_idx: species_u32[off + 1],
+                spot_entry_idx: species_u32[off + 2],
+            });
+        }
+
+        self.inner
+            .push_spot(SpotMeta {
+                spot_id,
+                avg_level: meta_f64[0],
+                min_level: meta_f64[1],
+                max_level: meta_f64[2],
+                density: meta_f64[3],
+                raid_boss: (flags & 1) != 0,
+                has_level_counts: (flags & 2) != 0,
+                level_counts,
+                requires_party: (flags & 4) != 0,
+                deep_party: (flags & 8) != 0,
+                has_configured_grade: (flags & 16) != 0,
+                configured_grade_rank: meta_i32[1],
+                seven_signs_seal: ((flags >> 5) & 3) as u8,
+                ground_min_level: meta_f64[4],
+                ground_max_level: meta_f64[5],
+                matchup_handle,
+                species,
+            })
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn set_item_sources(
+        &mut self,
+        item_id: u32,
+        count_u32: u32,
+        rec_u32: Uint32Array,
+        rec_f64: Float64Array,
+    ) -> Result<()> {
+        let count = count_u32 as usize;
+        if count > MAX_SOURCES_PER_ITEM {
+            return Err(Error::from_reason("too_many_sources_for_item"));
+        }
+        if rec_u32.len()
+            < count
+                .checked_mul(4)
+                .ok_or_else(|| Error::from_reason("rec_u32_overflow"))?
+            || rec_f64.len()
+                < count
+                    .checked_mul(8)
+                    .ok_or_else(|| Error::from_reason("rec_f64_overflow"))?
+        {
+            return Err(Error::from_reason("item source buffers too small"));
+        }
+        let mut records = Vec::with_capacity(count);
+        for i in 0..count {
+            let uoff = i * 4;
+            let foff = i * 8;
+            let flags = rec_u32[uoff + 3];
+            records.push(SourceRecord {
+                ordinal: rec_u32[uoff],
+                spot_idx: rec_u32[uoff + 1],
+                npc_id: rec_u32[uoff + 2],
+                kind: (flags & 3) as u8,
+                raid_boss: (flags & 4) != 0,
+                huntable: (flags & 8) != 0,
+                has_raid_estimate: (flags & 16) != 0,
+                npc_level: rec_f64[foff],
+                spot_level: rec_f64[foff + 1],
+                raid_roster_size: rec_f64[foff + 2],
+                raid_est_chance: rec_f64[foff + 3],
+                raid_est_prep: rec_f64[foff + 4],
+                raid_est_fight: rec_f64[foff + 5],
+                raid_est_rec: rec_f64[foff + 6],
+                raw_npc_level: rec_f64[foff + 7],
+            });
+        }
+        self.inner
+            .set_item_sources(item_id, records)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn filter_wish_source_candidates(
+        &mut self,
+        item_id: u32,
+        params_f64: Float64Array,
+        params_i32: Int32Array,
+        armor_at_least: Uint8Array,
+        excluded_spot_bits: Uint8Array,
+        mut ground_cells: Uint8Array,
+        mut species_cells: Uint8Array,
+        profiles: &mut NativeMatchupProfileSet,
+        spot_catalog: &NativeSpotCatalog,
+        npc_catalog: &NativeNpcCatalog,
+        mut out_ordinals: Int32Array,
+        mut out_yields: Float64Array,
+        mut out_stats: Int32Array,
+    ) -> Result<i32> {
+        if params_f64.len() < 7 || params_i32.len() < 3 || armor_at_least.len() < 6 {
+            return Err(Error::from_reason("wish filter parameter buffers too small"));
+        }
+        if out_stats.len() < 4 {
+            return Err(Error::from_reason("out_stats buffer too small"));
+        }
+        let flags = params_i32[0] as u32;
+        let max_target_level = if params_i32[1] < 0 {
+            0
+        } else {
+            params_i32[1] as u32
+        };
+        let mut armor_arr = [0u8; 6];
+        armor_arr.copy_from_slice(&armor_at_least[..6]);
+        let query = WishFilterQuery {
+            item_id,
+            killer_level: params_f64[0],
+            economic_lower: (flags & 1) != 0,
+            solo_bound: params_f64[1],
+            hard_party: (flags & 2) != 0,
+            spoiler: (flags & 4) != 0,
+            spoil_only: (flags & 8) != 0,
+            economic_hunt: (flags & 16) != 0,
+            max_target_level,
+            ground_bot: GroundBotState {
+                grouped: (flags & 32) != 0,
+                level: params_f64[2],
+                weapon_rank: params_i32[2],
+                armor_at_least: armor_arr,
+                seven_signs_denied_mask: ((flags >> 7) & 3) as u8,
+            },
+            excluded_spot_bits: &excluded_spot_bits,
+            rates: RatesConfig {
+                drop: params_f64[3],
+                spoil: params_f64[4],
+                adena: params_f64[5],
+                epic_drop: params_f64[6],
+            },
+        };
+        let has_species_cells = (flags & 64) != 0;
+        let stats = self.inner.filter_wish_source_candidates(
+            &query,
+            &mut ground_cells,
+            &mut species_cells,
+            has_species_cells,
+            &mut profiles.inner,
+            &spot_catalog.inner,
+            &npc_catalog.inner,
+            &mut out_ordinals,
+            &mut out_yields,
+        );
+        out_stats[0] = stats.survivors.min(i32::MAX as usize) as i32;
+        out_stats[1] = stats.total_entries.min(i32::MAX as usize) as i32;
+        out_stats[2] = stats.eligible_entries.min(i32::MAX as usize) as i32;
+        out_stats[3] = if stats.overflow { 1 } else { 0 };
+        if stats.overflow {
+            Ok(-1)
+        } else {
+            Ok(stats.survivors as i32)
+        }
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn best_source_for_item(
+        &mut self,
+        item_id: u32,
+        char_id_str: String,
+        params_f64: Float64Array,
+        params_i32: Int32Array,
+        excluded_spot_bits: Uint8Array,
+        spoil_provider_levels: Float64Array,
+        spoil_denied_pairs_flat: Uint32Array,
+        mut out_i32: Int32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<bool> {
+        if params_f64.len() < 12 || params_i32.len() < 2 {
+            return Err(Error::from_reason("best_source parameter buffers too small"));
+        }
+        if out_i32.len() < 2 || out_f64.len() < 3 {
+            return Err(Error::from_reason("best_source output buffers too small"));
+        }
+        if spoil_denied_pairs_flat.len() % 2 != 0 {
+            return Err(Error::from_reason("spoil_denied_pairs_flat length must be even"));
+        }
+        let n_denied = spoil_denied_pairs_flat.len() / 2;
+        if n_denied > 16_384 || spoil_provider_levels.len() > 256 {
+            return Err(Error::from_reason("spoil provider inputs exceed limit"));
+        }
+        let mut denied_pairs = Vec::with_capacity(n_denied);
+        for i in 0..n_denied {
+            denied_pairs.push((spoil_denied_pairs_flat[i * 2], spoil_denied_pairs_flat[i * 2 + 1]));
+        }
+
+        let flags = params_i32[0] as u32;
+        let opt_raid_estimate = if (flags & 128) != 0 {
+            Some(RaidEstimateOpt {
+                chance: params_f64[4],
+                prep_sec: params_f64[5],
+                fight_sec: params_f64[6],
+                rec_sec: params_f64[7],
+            })
+        } else {
+            None
+        };
+
+        let query = BestSourceQuery {
+            item_id,
+            killer_level: params_f64[0],
+            spoil_capable: (flags & 1) != 0,
+            allow_raid: (flags & 2) != 0,
+            solo_bound: params_f64[1],
+            hard_party: (flags & 4) != 0,
+            economic_lower: (flags & 8) != 0,
+            has_max_source_level: (flags & 16) != 0,
+            max_source_level: params_f64[2],
+            clan_crafting: (flags & 32) != 0,
+            habit_enabled: (flags & 64) != 0,
+            char_id_str: &char_id_str,
+            excluded_spot_bits: &excluded_spot_bits,
+            opt_raid_roster_size: params_f64[3],
+            opt_raid_estimate,
+            spoil_filter_active: (flags & 256) != 0,
+            spoil_provider_max_gap: params_i32[1],
+            spoil_provider_levels: &spoil_provider_levels,
+            spoil_denied_pairs: &denied_pairs,
+            rates: RatesConfig {
+                drop: params_f64[8],
+                spoil: params_f64[9],
+                adena: params_f64[10],
+                epic_drop: params_f64[11],
+            },
+        };
+
+        let res = self.inner.best_source_for_item(&query);
+        if !res.found {
+            return Ok(false);
+        }
+        out_i32[0] = res.ordinal as i32;
+        out_i32[1] = if res.habit_picked { 1 } else { 0 };
+        out_f64[0] = res.chance;
+        out_f64[1] = res.expected_yield;
+        out_f64[2] = res.effort;
+        Ok(true)
+    }
+}
+
+#[napi]
+pub fn spot_habit_roll_native(char_id_str: String, spot_id: String) -> f64 {
+    spot_habit_roll(&char_id_str, &spot_id)
+}
+
+#[napi]
+pub fn native_abi_version() -> u32 {
+    6
+}
