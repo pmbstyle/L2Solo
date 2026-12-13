@@ -67,20 +67,212 @@ function hunt(grade) {
     return result;
 }
 
-// The datapack price of a grade's kit: per class of the gear table its top weapon and
-// full armour with jewels (data/Bots/hunt/gear.json), the median over the classes.
-let kitItems = null;
+// The datapack price of a grade's kit: per class line, build its undominated
+// equipment ladder across grades (matching the offline gear-ladder rule), pick
+// the grade's top weapon, best full armor (including C4 armor sets) and jewels,
+// and take the median across class lines. Cached per DataCache/SpotValueTable/
+// ItemAcquisitionCatalog revision; populates all paid grades in a single pass.
+const BODY_SLOTS = new Set([10, 11, 15]);
+const WEAR_SLOTS = new Set([6, 9, 12]);
+const JEWEL_SLOTS = new Set([1, 2, 3, 4, 5]);
+const PAID_GRADES = Object.freeze(Object.keys(PAID_BY));
+const SET_PART_KEYS = Object.freeze(['chest', 'legs', 'head', 'gloves', 'feet']);
+let kitCacheKey = null;
 const kits = new Map();
+
+function nonNegativeFinite(value, fallback = 0) {
+    if (value === null || value === undefined || value === '') return fallback;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function suitableKitPiece(item, role, classId, Compat, WeaponCompat, usesShield) {
+    const kind = item?.template?.kind || '';
+    const slot = Number(item?.etc?.slot || 0);
+    if (Compat.isWeaponSlot(slot)) {
+        return WeaponCompat.isSuitableWeapon(kind, item.template?.name, item.stats?.pAtk, item.stats?.mAtk, role, classId)
+            && (slot === 7 || Compat.allowsTwoHandedWeapon(kind, role, classId));
+    }
+    if (slot === 8) return usesShield && kind === 'Armor.Shield';
+    if (BODY_SLOTS.has(slot)) return kind === Compat.armorKindFor(role, classId);
+    if (WEAR_SLOTS.has(slot)) return kind === 'Armor.Wear';
+    return JEWEL_SLOTS.has(slot) && kind === 'Armor.Jewel';
+}
+
+function undominatedPieces(list) {
+    return list.filter(a => !list.some(b => b !== a
+        && b.score >= a.score
+        && b.wearLevel <= a.wearLevel
+        && b.price <= a.price
+        && (b.score > a.score || b.wearLevel < a.wearLevel || b.price < a.price || b.selfId < a.selfId)));
+}
+
+function effectiveArmorDef(pieces, ArmorSets) {
+    let baseDef = 0;
+    const ids = new Set();
+    for (const piece of pieces) {
+        ids.add(piece.selfId);
+        if (piece.slot !== 8) baseDef += piece.pDef;
+    }
+    let mul = 1, add = 0;
+    for (const effect of ArmorSets.effectsForEquippedIds(ids)) {
+        if (Number.isFinite(effect?.stats?.pDefMul)) mul *= effect.stats.pDefMul;
+        if (Number.isFinite(effect?.stats?.pDefAdd)) add += effect.stats.pDefAdd;
+    }
+    return baseDef * mul + add;
+}
+
+function bestOfGrade(ladder, rank, slots) {
+    let best = null;
+    for (const entry of ladder) {
+        if (entry.rank !== rank || !slots.includes(entry.slot)) continue;
+        if (!best || entry.score > best.score
+            || (entry.score === best.score && (entry.price < best.price || (entry.price === best.price && entry.selfId < best.selfId)))) {
+            best = entry;
+        }
+    }
+    return best;
+}
+
+function computeAllKitPrices() {
+    const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+    const Sources = invoke('GameServer/Items/ItemAcquisitionCatalog');
+    const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
+    const BotGear = invoke('GameServer/Bot/AI/BotGear');
+    const Compat = invoke('GameServer/Bot/AI/BotEquipmentCompatibility');
+    const WeaponCompat = invoke('GameServer/Bot/AI/BotWeaponCompatibility');
+    const ArmorSets = invoke('GameServer/Items/C4ArmorSets');
+    const roles = Table.roles();
+    if (!roles.length || !Array.isArray(DataCache.items)) {
+        for (const g of PAID_GRADES) kits.set(g, 0);
+        return;
+    }
+    const allWearable = DataCache.items.filter(item => {
+        const kind = item?.template?.kind || '';
+        const rank = String(item?.etc?.rank || 'none').toLowerCase();
+        const price = Number(item?.template?.price);
+        return (kind.startsWith('Weapon.') || kind.startsWith('Armor.'))
+            && !kind.endsWith('.Pet')
+            && BotGear.isNamedItem(item)
+            && Number.isFinite(price) && price > 0
+            && GRADES.includes(rank);
+    });
+    const obtainable = allWearable.filter(item => Sources.hasSource(item.selfId));
+    const pool = obtainable.length ? obtainable : allWearable;
+    if (!pool.length) {
+        for (const g of PAID_GRADES) kits.set(g, 0);
+        return;
+    }
+
+    const byGradePrices = Object.fromEntries(PAID_GRADES.map(g => [g, []]));
+    for (const roleLine of roles) {
+        const classId = Table.roleClass(roleLine, 40);
+        const role = classId === null ? roleLine : BotRoles.combatRoleFor({ classId });
+        const caster = Compat.isCasterRole(role, classId);
+        const usesShield = Compat.usesShield(role, classId);
+        const groups = new Map();
+        const suitableById = new Map();
+
+        for (const item of pool) {
+            if (!suitableKitPiece(item, role, classId, Compat, WeaponCompat, usesShield)) continue;
+            const slot = Number(item.etc?.slot) || 0;
+            const rank = String(item.etc?.rank || 'none').toLowerCase();
+            const stats = item.stats || {};
+            const price = nonNegativeFinite(item.template?.price);
+            const pDef = nonNegativeFinite(stats.pDef);
+            const isWeapon = Compat.isWeaponSlot(slot);
+            let score;
+            if (isWeapon) {
+                score = caster
+                    ? nonNegativeFinite(stats.mAtk)
+                    : nonNegativeFinite(stats.pAtk)
+                        * Math.max(1, nonNegativeFinite(stats.atkSpd, 300))
+                        * (1 + nonNegativeFinite(stats.crit) / 1000);
+            } else if (slot === 8) {
+                score = pDef * nonNegativeFinite(stats.shieldRate, 20) / 100;
+            } else if (JEWEL_SLOTS.has(slot)) {
+                score = nonNegativeFinite(stats.mDef);
+            } else {
+                score = pDef;
+            }
+            const entry = {
+                selfId: Number(item.selfId),
+                slot,
+                rank,
+                price,
+                wearLevel: levelForGrade(rank) || 1,
+                score,
+                pDef
+            };
+            suitableById.set(entry.selfId, entry);
+            const groupKey = isWeapon ? 'weapon' : slot === 2 ? 1 : slot === 5 ? 4 : slot;
+            if (!groups.has(groupKey)) groups.set(groupKey, []);
+            groups.get(groupKey).push(entry);
+        }
+
+        const ladder = [];
+        for (const list of groups.values()) ladder.push(...undominatedPieces(list));
+
+        for (const rank of PAID_GRADES) {
+            const weapon = bestOfGrade(ladder, rank, [7, 14]);
+            const includeShield = usesShield && weapon?.slot !== 14;
+            const chest = bestOfGrade(ladder, rank, [10]);
+            const legs = bestOfGrade(ladder, rank, [11]);
+            const full = bestOfGrade(ladder, rank, [15]);
+            const restSlots = [6, 9, 12, ...(includeShield ? [8] : [])]
+                .map(slot => bestOfGrade(ladder, rank, [slot]))
+                .filter(Boolean);
+            const split = [...[chest, legs].filter(Boolean), ...restSlots];
+            const whole = full ? [full, ...restSlots] : null;
+            const baseArmor = whole && effectiveArmorDef(whole, ArmorSets) >= effectiveArmorDef(split, ArmorSets)
+                ? whole
+                : split;
+            let bestArmor = baseArmor;
+            let bestDef = effectiveArmorDef(baseArmor, ArmorSets);
+
+            for (const set of ArmorSets.ARMOR_SETS) {
+                const chestPiece = suitableById.get(Number(set.chest));
+                if (!chestPiece || chestPiece.rank !== rank) continue;
+                const keys = includeShield ? [...SET_PART_KEYS, 'shield'] : SET_PART_KEYS;
+                const setParts = keys.map(part => Number(set[part])).filter(id => id > 0).map(id => suitableById.get(id) || null);
+                if (setParts.some(part => !part)) continue;
+                const taken = new Set(setParts.flatMap(part => part.slot === 15 ? [10, 11, 15] : [part.slot]));
+                const remainder = baseArmor.filter(part => !(part.slot === 15 ? [10, 11, 15] : [part.slot]).some(sl => taken.has(sl)));
+                const candidate = [...setParts, ...remainder];
+                const def = effectiveArmorDef(candidate, ArmorSets);
+                if (def > bestDef) {
+                    bestArmor = candidate;
+                    bestDef = def;
+                }
+            }
+
+            const jewels = [
+                bestOfGrade(ladder, rank, [3]),
+                bestOfGrade(ladder, rank, [1, 2]),
+                bestOfGrade(ladder, rank, [4, 5])
+            ].filter(Boolean);
+            const pieces = [...(weapon ? [weapon] : []), ...bestArmor, ...jewels];
+            const total = pieces.reduce((sum, entry) => sum + entry.price * (PAIRED_SLOTS.has(entry.slot) ? 2 : 1), 0);
+            if (total > 0) byGradePrices[rank].push(total);
+        }
+    }
+
+    for (const g of PAID_GRADES) kits.set(g, median(byGradePrices[g]));
+}
+
 function kitPrice(grade) {
-    if (kitItems !== DataCache.items) { kits.clear(); kitItems = DataCache.items; }
-    if (kits.has(grade)) return kits.get(grade);
-    const gear = require('../../../../data/Bots/hunt/gear.json');
-    const slots = new Map(gear.items.map(row => [row[0], row[3]]));
-    const tier = (tiers, name) => tiers.find(([tierName]) => tierName === name)?.[1] || [];
-    const price = median(gear.classes.map(entry => [...tier(entry.weaponTiers, `${grade}-top`), ...tier(entry.armourTiers, `${grade}-full`)]
-        .reduce((sum, id) => sum + datapack(id) * (PAIRED_SLOTS.has(slots.get(id)) ? 2 : 1), 0)));
-    kits.set(grade, price);
-    return price;
+    const normalized = typeof grade === 'string' ? grade.toLowerCase() : '';
+    if (!Object.hasOwn(PAID_BY, normalized)) return 0;
+    const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+    const Sources = invoke('GameServer/Items/ItemAcquisitionCatalog');
+    const sourceRev = typeof Sources.revision === 'function' ? Sources.revision() : 0;
+    const key = `${Table.revision()}|${sourceRev}`;
+    if (kitCacheKey?.items !== DataCache.items || kitCacheKey?.key !== key) {
+        kits.clear();
+        kitCacheKey = { items: DataCache.items, key };
+    }
+    if (!kits.size) computeAllKitPrices();
+    return kits.get(normalized) || 0;
 }
 
 function grossCrystalValue(item) {
@@ -103,7 +295,7 @@ function grossCrystalValue(item) {
 function anchor(selfId) {
     const item = ItemTemplateIndex.find(DataCache.items, Number(selfId));
     const grade = String(item?.etc?.rank || '').toLowerCase();
-    if (!PAID_BY[grade]) return 0;
+    if (!Object.hasOwn(PAID_BY, grade)) return 0;
     const { hours, income } = hunt(PAID_BY[grade]), kit = kitPrice(grade);
     if (!(kit > 0)) return 0;
     const dp = Number(item?.template?.price || 0);
@@ -133,4 +325,4 @@ function warmup() {
     for (const grade of Object.keys(PAID_BY)) kitPrice(grade);
 }
 
-module.exports = { anchor, shotAnchor, warmup, SHOT_SHARE, KIT_HOURS };
+module.exports = { anchor, shotAnchor, kitPrice, warmup, SHOT_SHARE, KIT_HOURS };

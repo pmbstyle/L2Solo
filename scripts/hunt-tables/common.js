@@ -2,12 +2,11 @@
 
 // Shared plumbing of the offline hunt tables (scripts/hunt-tables/build.js):
 // the game-data boot at rate x1, deterministic randomness, rounding and the
-// table file with its header and the fingerprint of its inputs (TableFingerprint).
+// table file with its header.
 
 const childProcess = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const TableFingerprint = require('../../src/GameServer/Bot/AI/TableFingerprint');
 
 const root = path.resolve(__dirname, '..', '..');
 const OUT_DIR = path.join(root, 'data', 'Bots', 'hunt');
@@ -67,12 +66,6 @@ function gitRevision() {
     }
 }
 
-// The files the hunt tables are simulated by, hashed once per build.
-let fingerprint = null;
-function inputsFingerprint() {
-    return fingerprint || (fingerprint = TableFingerprint.fingerprint('hunt'));
-}
-
 function tablePath(name) {
     return path.join(OUT_DIR, `${name}.json`);
 }
@@ -80,7 +73,7 @@ function tablePath(name) {
 // Writes data/Bots/hunt/<name>.json: { header, ...body }. Returns its size in bytes.
 function writeTable(name, { inputs = {}, counts = {}, startedAt }, body) {
     const header = { schema: SCHEMA, table: name, generator: 'scripts/hunt-tables/build.js', revision: gitRevision(),
-        fingerprint: inputsFingerprint(), inputs, counts,
+        inputs, counts,
         buildSeconds: round((Date.now() - startedAt) / 1000, 3) };
     const text = `${JSON.stringify({ header, ...body })}\n`;
     fs.mkdirSync(OUT_DIR, { recursive: true });

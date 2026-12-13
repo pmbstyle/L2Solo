@@ -23,10 +23,10 @@
 //
 // Writes <out>/inputs-<preset>-<revision>-<fingerprint>.json (default
 // tmp/economy-model in the tree): the git revision, "-dirty" with uncommitted
-// code or data, beside the hunt tables' hash (TableFingerprint 'hunt'). The
+// code or data, beside the short normalized hash of its loaded source files. The
 // header repeats both and adds the notes a reader of the numbers needs and
-// the stamp a run reads the snapshot by (Boot.dataStamp): the hunt tables'
-// hash, the spot table's own fingerprint and the contents of every tree file
+// the stamp a run reads the snapshot by (Boot.dataStamp): the short normalized
+// hash, the spot table's revision and the contents of every tree file
 // the extract loaded or read (sourceFiles: the static stores, fares, bags,
 // market towns, inputs.js itself, config/default.ini, the extractable items
 // csv and the hunt tables' files among them). A config layer outside the

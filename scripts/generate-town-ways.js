@@ -23,7 +23,6 @@
 const childProcess = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const TableFingerprint = require('../src/GameServer/Bot/AI/TableFingerprint');
 
 const root = path.resolve(__dirname, '..');
 process.chdir(root);
@@ -360,7 +359,6 @@ async function main() {
             schema: SCHEMA_VERSION,
             generator: 'scripts/generate-town-ways.js',
             revision: options.revision || gitRevision(),
-            fingerprint: TableFingerprint.fingerprint('ways'),
             inputs: { geodata: catalogue.geodata, maxDistance: MAX_DISTANCE, maxNodes: MAX_NODES, spurNodes: SPUR_NODES,
                 legMax: LEG_MAX, legClimb: LEG_CLIMB, legNodes: LEG_NODES, bisectDepth: BISECT_DEPTH },
             counts: { spots: spots.length, near: tasks.length, ways: Object.keys(ways).length, none: Object.keys(none).length,

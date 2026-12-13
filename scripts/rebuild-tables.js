@@ -47,12 +47,19 @@ async function ways(count) {
 }
 
 async function main() {
-    const arg = process.argv.slice(2);
-    if (arg.length > 1 || arg.length && !/^--jobs=([1-9]|[1-5]\d|6[0-4])$/.test(arg[0])) {
-        throw Error('Usage: npm run tables -- [--jobs=4]');
+    const argv = process.argv.slice(2);
+    let jobs = Math.max(1, Math.min(6, os.availableParallelism() - 2));
+    let force = false;
+    for (const arg of argv) {
+        if (arg === '--force') {
+            force = true;
+        } else if (/^--jobs=([1-9]|[1-5]\d|6[0-4])$/.test(arg)) {
+            jobs = Number(arg.split('=')[1]);
+        } else {
+            throw Error('Usage: npm run tables -- [--jobs=4] [--force]');
+        }
     }
-    const jobs = arg.length ? Number(arg[0].split('=')[1]) : Math.max(1, Math.min(6, os.availableParallelism() - 2));
-    const first = plan(checkTables(root).fresh);
+    const first = plan(force ? [] : checkTables(root).fresh);
     // Each route worker loads the full map. Bound their number independently.
     const routes = first.ways ? Math.min(4, first.hunt.length ? Math.ceil(jobs / 2) : jobs) : 0;
     const measure = (tables, count) => tables.length && run('hunt-tables/build.js',
@@ -61,8 +68,15 @@ async function main() {
     await Promise.all([routes && ways(routes), jobs > 1 && measure(first.hunt, jobs - routes)]);
     if (first.spot) {
         await run('generate-spot-table.js', '--jobs=' + jobs, '--resume=tmp/spot-cache');
-        const after = plan(checkTables(root).fresh);
-        if (after.spot) throw Error('Spot table still stale after generation');
+        const freshAfter = checkTables(root).fresh;
+        const rebuiltSet = new Set([
+            'data/Bots/spot-table.json',
+            'data/Bots/town-ways.json',
+            'data/Bots/hunt/classes.json',
+            'data/Bots/hunt/gear.json'
+        ]);
+        const after = plan(force ? freshAfter.filter(file => rebuiltSet.has(file)) : freshAfter);
+        if (after.spot) throw Error('Spot table still invalid after generation');
         await measure(after.hunt, jobs);
     }
     await run('check-tables.js', '--strict');

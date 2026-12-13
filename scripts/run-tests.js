@@ -182,7 +182,7 @@ const tests = [
     'tests/test_table_rebuild.js',
     'tests/test_spot_table_generator.js',
     'tests/test_cold_sim_invariants.js',
-    'tests/test_table_fingerprint.js',
+    'tests/test_check_tables.js',
     'tests/test_first_price.js',
     'tests/test_bot_solo_hunt_safety.js',
     'tests/test_bot_routing_thresholds.js',

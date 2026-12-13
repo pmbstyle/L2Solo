@@ -49,7 +49,6 @@ const os = require('os');
 const path = require('path');
 const ProgressionRates = require('../src/GameServer/ProgressionRates');
 const HuntKeys = require('./hunt-tables/common');
-const TableFingerprint = require('../src/GameServer/Bot/AI/TableFingerprint');
 
 const root = path.resolve(__dirname, '..');
 process.chdir(root);
@@ -1070,10 +1069,68 @@ function rewardCatalog(profiles) {
             Number(spot.rewards?.adenaMin || 0), Number(spot.rewards?.adenaMax || 0)]) };
 }
 
+function hashGearLadders(filePath) {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.header && 'buildSeconds' in parsed.header) {
+            const stableHeader = { ...parsed.header };
+            delete stableHeader.buildSeconds;
+            return digest(JSON.stringify({ ...parsed, header: stableHeader }));
+        }
+    } catch (_) {
+        // Fall through to raw content digest.
+    }
+    return digest(raw);
+}
+
+function dirtyWorktreeDigest() {
+    const status = childProcess.execFileSync(
+        'git',
+        ['status', '--porcelain', '-z', '-uall', '--', 'src', 'data/Npcs', 'data/Items', 'data/Skills', 'data/Templates', 'data/Recipes', 'data/Henna', 'data/RaidBoss', 'scripts/generate-spot-table.js'],
+        { cwd: root, maxBuffer: 8 * 1024 * 1024 }
+    ).toString('utf8');
+    if (!status) return 'clean';
+    const entries = status.split('\0').filter(Boolean);
+    const changed = [];
+    for (let i = 0; i < entries.length; i++) {
+        const line = entries[i];
+        const code = line.slice(0, 2);
+        const rel = line.slice(3);
+        if (code[0] === 'R' || code[0] === 'C') i += 1;
+        changed.push({ code, rel });
+    }
+    changed.sort((a, b) => a.rel.localeCompare(b.rel) || a.code.localeCompare(b.code));
+    const hash = crypto.createHash('sha256');
+    for (const { code, rel } of changed) {
+        const full = path.join(root, rel);
+        hash.update(`${code}\0${rel}\0`);
+        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+            hash.update(fs.readFileSync(full));
+        } else {
+            hash.update('<missing>');
+        }
+        hash.update('\0');
+    }
+    return hash.digest('hex');
+}
+
 function simulationInputs() {
-    return [TableFingerprint.fingerprint('spot').hash, process.version,
-        ...['config/default.ini', 'data/Bots/hunt/gear.json', 'data/Bots/spot-table.json']
-            .map(file => fs.existsSync(file) ? digest(fs.readFileSync(file)) : null)];
+    let worktreeDigest;
+    try {
+        worktreeDigest = dirtyWorktreeDigest();
+    } catch (error) {
+        if (fs.existsSync(path.join(root, '.git'))) throw error;
+        worktreeDigest = 'no-git';
+    }
+    return [gitRevision(), worktreeDigest, process.version,
+        hashGearLadders(path.join(root, 'data/Bots/hunt/gear.json')),
+        ...['config/default.ini', 'data/Bots/spot-table.json', 'scripts/geodata-release.json']
+            .map(file => {
+                const full = path.join(root, file);
+                return fs.existsSync(full) ? digest(fs.readFileSync(full)) : null;
+            })];
 }
 
 async function main() {
@@ -1218,8 +1275,6 @@ async function main() {
                 schema: SCHEMA_VERSION,
                 generator: 'scripts/generate-spot-table.js',
                 revision,
-                // The files this table is simulated by (TableFingerprint): npm run check fails when one moved.
-                fingerprint: TableFingerprint.fingerprint('spot'),
                 inputs: { hours: options.hours, curveHours: options.curveHours, catalogueSeed: CATALOGUE_SEED, geodata: catalogue.geodata,
                     periodMode: CATALOGUE_PERIODS, rate: 'x1', maxLevel: MAX_LEVEL, refGap: REF_GAP, bandLevels: BAND_LEVELS,
                     curveSpots: CURVE_SPOTS, roleClasses: roleClasses(), roleLines: ROLE_LINES,

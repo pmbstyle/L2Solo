@@ -52,11 +52,23 @@ const START = 1_750_000_000_000;
 // species of (all in the window, each with a kill and within the limit),
 // hunted whole.
 const CHECK_SPOTS = 3;
-// The files the stamp adds to the spot table generator's inputs. Of the design
+// The builder and core cold-combat files stamped into the model's hunt table
+// (invalidates .parts/ resume caches and detects mid-build edits). Of the design
 // limits only the rest rule's value enters a cell (stamp's fightCover); the
 // kill-death limit is applied at read time, so moving it keeps the table.
-const STAMP_FILES = Object.freeze(['src/GameServer/Knowledge/StarterItemCatalog.js', 'scripts/economy-model/hunt-lift.js',
-    'scripts/economy-model/hunt-table.js', 'scripts/geodata-release.json', 'scripts/hunt-tables/common.js']);
+const STAMP_FILES = Object.freeze([
+    'src/GameServer/Knowledge/StarterItemCatalog.js',
+    'src/GameServer/Formulas.js',
+    'src/GameServer/Bot/AI/BotTargetMatchup.js',
+    'src/GameServer/Bot/Population/BackgroundResolver.js',
+    'src/GameServer/Bot/Population/ColdCombatProfile.js',
+    'src/GameServer/Bot/Population/ColdMobAction.js',
+    'scripts/generate-spot-table.js',
+    'scripts/economy-model/hunt-lift.js',
+    'scripts/economy-model/hunt-table.js',
+    'scripts/geodata-release.json',
+    'scripts/hunt-tables/common.js'
+]);
 
 const round = value => value === 0 ? 0 : Number(value.toPrecision(4));
 
@@ -185,14 +197,12 @@ function weaponTypes(lines, from, to) {
     return out.filter(band => band.creation !== band.ladder);
 }
 
-// The table's combat inputs as they are now: the spot table generator's own
-// (TableFingerprint 'spot': the hunt's code and data) and what this table adds
+// The table's build inputs as they are now: the model's tracked files
 // (the creation kit, the lift and its limits row, this builder, the geodata
-// release and the hunt tables' common code).
+// release and the hunt tables' common code) and the rest bound.
 function stamp({ fightCover = LIMITS.FIGHT_COVER.value } = {}) {
-    const TableFingerprint = invoke('GameServer/Bot/AI/TableFingerprint');
     const sources = Boot.sourcesHash(STAMP_FILES, { normalizeLineEndings: true });
-    return crypto.createHash('sha256').update(`${TableFingerprint.compute('spot').hash}\n${sources}\nfightCover ${fightCover}`).digest('hex').slice(0, 12);
+    return crypto.createHash('sha256').update(`${sources}\nfightCover ${fightCover}`).digest('hex').slice(0, 12);
 }
 
 // The server's spot catalogue, saved for the children; built on the geodata
