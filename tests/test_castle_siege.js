@@ -5893,6 +5893,7 @@ async function main() {
             { locX: 117859, locY: 145102, locZ: -2517 }, { locX: 117816, locY: 145080, locZ: -2512 });
         await verifyPlayerOrders(store, clans);
         await verifySiegeDiplomacy(store, clans);
+        verifyActiveBattlefieldPkImmunity();
         console.log('Gludio siege lifecycle, native casts, geometry and persistence checks passed');
         console.log('All other C4 castles: independent registration, geometry, guards, capture and restart checks passed');
     } finally {
@@ -5904,6 +5905,194 @@ async function main() {
         await invoke('GameServer/Persistence/CharacterWriteQueue').flushAll();
         await Database.close();
         fs.rmSync(fixture.directory, { recursive: true, force: true });
+    }
+}
+
+function verifyActiveBattlefieldPkImmunity() {
+    const ReceivedHit = invoke('GameServer/Actor/Generics/ReceivedHit');
+    const ServerResponse = invoke('GameServer/Network/Response');
+    const PvpJournal = invoke('PvpJournal');
+    const BotPvpMemory = invoke('GameServer/Bot/AI/BotPvpMemory');
+    const State = invoke('GameServer/Model/State');
+
+    const saved = {
+        hotKillJournal: PvpJournal.hotKill,
+        hotKillMemory: BotPvpMemory.hotKill,
+        updatePvpPk: Database.updateCharacterPvpPkKarma,
+        saveChar: Database.saveCharacter,
+        isBot: World.isBotSession,
+        users: World.user,
+        userInfo: ServerResponse.userInfo,
+        charInfo: ServerResponse.charInfo,
+        relationChanged: ServerResponse.relationChanged
+    };
+    try {
+        PvpJournal.hotKill = () => {};
+        BotPvpMemory.hotKill = () => Promise.resolve();
+        Database.updateCharacterPvpPkKarma = () => Promise.resolve();
+        Database.saveCharacter = () => Promise.resolve();
+        World.isBotSession = () => false;
+        ServerResponse.userInfo = () => Buffer.alloc(0);
+        ServerResponse.charInfo = () => Buffer.alloc(0);
+        ServerResponse.relationChanged = () => Buffer.alloc(0);
+
+        const mockStore = {
+            loadCastleSiege: () => null,
+            saveCastleSiege: () => {},
+            fetchClanById: () => null
+        };
+        Siege.start(World, mockStore, { enabled: 'true', botSieges: 'false' });
+        const siege = Siege.battlefield(GLUDIO.id);
+        assert.ok(siege, 'Gludio siege runtime exists');
+
+        const [minX, minY, , maxX, maxY] = GLUDIO.battlefield;
+        const fieldPt = {
+            locX: Math.round((minX + maxX) / 2),
+            locY: Math.round((minY + maxY) / 2),
+            locZ: -2500
+        };
+        const outsidePt = { locX: maxX + 5000, locY: maxY + 5000, locZ: -2500 };
+        assert.equal(contains(fieldPt, GLUDIO.battlefield), true, 'fieldPt lies inside Gludio battlefield');
+        assert.equal(contains(outsidePt, GLUDIO.battlefield), false, 'outsidePt lies outside Gludio battlefield');
+
+        siege.state.owner = 6000099;
+        siege.state.registrations = { '6000098': 'attacker' };
+        siege.state.endsAt = Date.now() + 3600000;
+        siege.state.battle = { startedAt: Date.now() - 1000, takeover: 0 };
+        assert.equal(siege.active(), true, 'Gludio siege is active');
+
+        const makeChar = (id, clanId, pt, { pvpFlag = 0 } = {}) => {
+            const actor = {
+                hp: 100, maxHp: 100, cp: 0, maxCp: 0,
+                pk: 0, pvp: 0, karma: 0, pvpFlag,
+                effects: {},
+                state: new State(),
+                loc: { ...pt },
+                fetchId: () => id,
+                fetchName: () => `headless-char-${id}`,
+                fetchClanId: () => clanId,
+                fetchLevel: () => 60,
+                fetchLocX() { return this.loc.locX; },
+                fetchLocY() { return this.loc.locY; },
+                fetchLocZ() { return this.loc.locZ; },
+                fetchHp() { return this.hp; },
+                fetchMaxHp() { return this.maxHp; },
+                setHp(v) { this.hp = v; },
+                fetchCp() { return this.cp; },
+                fetchMaxCp() { return this.maxCp; },
+                setCp(v) { this.cp = v; },
+                fetchPk() { return this.pk; },
+                setPk(v) { this.pk = v; },
+                fetchPvp() { return this.pvp; },
+                setPvp(v) { this.pvp = v; },
+                fetchKarma() { return this.karma; },
+                setKarma(v) { this.karma = v; },
+                fetchPvpFlag() { return this.pvpFlag; },
+                setPvpFlag(v) { this.pvpFlag = v; },
+                isDead() { return this.hp <= 0; },
+                statusUpdateVitals() {},
+                destructor() {},
+                automation: { replenishVitals() {}, abortAll() {} },
+                attack: {}
+            };
+            actor.session = {
+                actor,
+                accountId: `headless_${id}`,
+                dataSendToMe() {},
+                dataSendToOthers() {},
+                dataSendToMeAndOthers() {}
+            };
+            return actor;
+        }
+
+        // Positive control: outside the active siege battlefield, an unregistered player killing an unflagged actor gets PK + Karma.
+        const outKiller = makeChar(1, 0, outsidePt);
+        const outVictim = makeChar(2, 6000098, outsidePt);
+        ReceivedHit(outKiller.session, outVictim, 200, { source: outKiller });
+        assert.strictEqual(outKiller.pk, 1, 'positive control: kill outside siege battlefield grants 1 PK');
+        assert.ok(outKiller.karma > 0, 'positive control: kill outside siege battlefield grants positive karma');
+
+        // Inside the active siege battlefield, an unregistered visitor killing a participant MUST NOT receive PK or Karma.
+        const inKiller = makeChar(3, 0, fieldPt);
+        const inVictim = makeChar(4, 6000098, fieldPt);
+        ReceivedHit(inKiller.session, inVictim, 200, { source: inKiller });
+        assert.strictEqual(
+            inKiller.pk,
+            0,
+            `Killing inside an active Castle Siege battlefield must not grant PK to an unregistered visitor, got pk=${inKiller.pk}`
+        );
+        assert.strictEqual(
+            inKiller.karma,
+            0,
+            `Killing inside an active Castle Siege battlefield must not grant Karma to an unregistered visitor, got karma=${inKiller.karma}`
+        );
+
+        // Summon/pet kill inside active siege battlefield must also suppress Karma.
+        const petKiller = makeChar(5, 0, fieldPt);
+        const petOwner = makeChar(6, 6000098, fieldPt);
+        const pet = {
+            fetchId: () => 1000006,
+            fetchKind: () => 'Summon',
+            fetchIsSummon: () => true,
+            fetchOwnerId: () => petOwner.fetchId(),
+            ownerSession: petOwner.session
+        };
+        World.user = { sessions: [petKiller.session, petOwner.session] };
+        ReceivedHit.creditKill(petKiller.session, petKiller, pet);
+        assert.strictEqual(petKiller.pk, 0, 'summon kill inside active siege battlefield grants 0 PK');
+        assert.strictEqual(petKiller.karma, 0, 'summon kill inside active siege battlefield grants 0 Karma');
+
+        // Boundary snipe: one combatant inside and one outside keeps normal PK + Karma rules.
+        const borderKiller = makeChar(7, 0, fieldPt);
+        const borderVictim = makeChar(8, 6000098, outsidePt);
+        ReceivedHit(borderKiller.session, borderVictim, 200, { source: borderKiller });
+        assert.strictEqual(borderKiller.pk, 1, 'cross-boundary kill still grants 1 PK');
+        assert.ok(borderKiller.karma > 0, 'cross-boundary kill still grants positive karma');
+
+        // Killing a PvP-flagged unregistered visitor inside active siege battlefield awards PvP (not PK/Karma) and clears flag.
+        const defKiller = makeChar(9, 6000099, fieldPt);
+        const flaggedVisitor = makeChar(10, 0, fieldPt, { pvpFlag: 1 });
+        ReceivedHit(defKiller.session, flaggedVisitor, 200, { source: defKiller });
+        assert.strictEqual(defKiller.pvp, 1, 'killing a flagged visitor inside active siege battlefield grants 1 PvP');
+        assert.strictEqual(defKiller.pk, 0, 'killing a flagged visitor inside active siege battlefield grants 0 PK');
+        assert.strictEqual(defKiller.karma, 0, 'killing a flagged visitor inside active siege battlefield grants 0 Karma');
+        assert.strictEqual(flaggedVisitor.pvpFlag, 0, 'dead visitor PvP flag is cleared');
+
+        // Two simultaneously active castles: combatants on different active battlefields (Gludio vs Dion) keep normal PK + Karma rules.
+        const dion = CASTLES.find(castle => castle.name === 'Dion');
+        const dionSiege = Siege.battlefield(dion.id);
+        assert.ok(dionSiege, 'Dion siege runtime exists');
+        dionSiege.state.endsAt = Date.now() + 3600000;
+        dionSiege.state.battle = { startedAt: Date.now() - 1000, takeover: 0 };
+        assert.equal(dionSiege.active(), true, 'Dion siege is active');
+        assert.equal(contains(dion.defenderRestart, dion.battlefield), true, 'Dion test point lies inside Dion battlefield');
+        const gludioKiller = makeChar(13, 0, fieldPt);
+        const dionVictim = makeChar(14, 6000098, dion.defenderRestart);
+        assert.strictEqual(Siege.inActiveBattlefield(gludioKiller, dionVictim), false, 'different active battlefields must not match');
+        ReceivedHit(gludioKiller.session, dionVictim, 200, { source: gludioKiller });
+        assert.strictEqual(gludioKiller.pk, 1, 'cross-castle active siege kill grants 1 PK');
+        assert.ok(gludioKiller.karma > 0, 'cross-castle active siege kill grants positive karma');
+        dionSiege.state.battle = null;
+
+        // Inactive siege: both combatants inside battlefield coordinates when battle is null keep normal PK + Karma rules.
+        siege.state.battle = null;
+        assert.equal(siege.active(), false, 'Gludio siege is inactive');
+        const peaceKiller = makeChar(11, 0, fieldPt);
+        const peaceVictim = makeChar(12, 6000098, fieldPt);
+        ReceivedHit(peaceKiller.session, peaceVictim, 200, { source: peaceKiller });
+        assert.strictEqual(peaceKiller.pk, 1, 'kill on battlefield coordinates when siege is inactive grants 1 PK');
+        assert.ok(peaceKiller.karma > 0, 'kill on battlefield coordinates when siege is inactive grants positive karma');
+    } finally {
+        Siege.stop();
+        PvpJournal.hotKill = saved.hotKillJournal;
+        BotPvpMemory.hotKill = saved.hotKillMemory;
+        Database.updateCharacterPvpPkKarma = saved.updatePvpPk;
+        Database.saveCharacter = saved.saveChar;
+        World.isBotSession = saved.isBot;
+        World.user = saved.users;
+        ServerResponse.userInfo = saved.userInfo;
+        ServerResponse.charInfo = saved.charInfo;
+        ServerResponse.relationChanged = saved.relationChanged;
     }
 }
 
