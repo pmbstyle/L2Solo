@@ -75,17 +75,22 @@ function tick(session, bot, now = Date.now()) {
         const transit = ai('TownTransitPolicy');
         const town = transit.townAt(bot);
         if (!town) return false;
-        let closest, distance = 6000;
+        const respawn = invoke('GameServer/World/TownRespawn');
+        let closest, distance = 8500;
         for (const id of offer.market ? [8092] : priests.filter(id => C.priest(id) === offer.side)) {
             for (const npc of Index.ofTemplate(run.world, id)) {
                 const d = Event.distance(bot, Event.position(npc));
-                if (d >= distance || transit.townAt(npc) !== town) continue;
+                if (d >= distance) continue;
+                const npcTown = transit.townAt(npc)
+                    || respawn.getClosestTown(npc.fetchLocX(), npc.fetchLocY(), npc.fetchLocZ())?.name;
+                if (npcTown !== town) continue;
                 closest = npc;
                 distance = d;
             }
         }
         if (!closest || session.partyCompanion && distance > 500) return false;
-        visit = session.signsVisit = { npc: closest, resume: session.plan, expires: now + 45000,
+        const visitTimeoutMs = Math.max(45000, Math.min(120000, Math.ceil(distance * 15)));
+        visit = session.signsVisit = { npc: closest, resume: session.plan, expires: now + visitTimeoutMs,
             target: { ...transit.pointOf(closest), town, actorId: closest.fetchId(),
                 npcSelfId: closest.fetchSelfId(), head: closest.fetchHead?.() } };
         session.plan = 'shopping';

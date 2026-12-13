@@ -640,6 +640,125 @@ async function botVisitGuards() {
     }
 }
 
+function botVisitTownNpcs() {
+    const C = require('../src/GameServer/Events/SevenSigns/Catalog');
+    const TownTransitPolicy = invoke('GameServer/Bot/AI/TownTransitPolicy');
+    const TownRespawn = invoke('GameServer/World/TownRespawn');
+    const TownNpcApproach = invoke('GameServer/Bot/AI/TownNpcApproach');
+    const origCurrent = Event.current;
+    const origPlanOpen = TownNpcApproach.planOpen;
+    const origNpc = World.npc;
+
+    try {
+        TownNpcApproach.planOpen = () => ({ ready: false });
+        const makeNpc = (objId, selfId, [x, y, z]) => ({
+            fetchId: () => objId,
+            fetchSelfId: () => selfId,
+            fetchLocX: () => x,
+            fetchLocY: () => y,
+            fetchLocZ: () => z,
+            fetchHead: () => 0,
+            isDead: () => false
+        });
+        const allSpawns = [];
+        const byId = new Map();
+        const byTemplate = new Map();
+        let nextObj = 980000;
+        const spawnTemplates = [8092, ...Object.keys(C.locations).map(Number).filter(C.priest)];
+        for (const selfId of spawnTemplates) {
+            const list = [];
+            for (const pt of C.locations[selfId]) {
+                const npc = makeNpc(nextObj++, selfId, pt);
+                allSpawns.push(npc);
+                byId.set(npc.fetchId(), npc);
+                list.push(npc);
+            }
+            byTemplate.set(selfId, list);
+        }
+        World.npc = { spawns: allSpawns, byId, byTemplate };
+
+        const run = {
+            world: World,
+            cfg: R.settings({ enabled: true, botParticipation: true }),
+            state: {
+                cycle: 1,
+                period: R.VALIDATE,
+                winner: R.DAWN,
+                owners: [0, R.DAWN, R.DAWN, R.DAWN],
+                players: { 101: { side: R.DAWN, seal: R.AVARICE, contribution: 100, credit: 0 } }
+            }
+        };
+        Event.current = () => run;
+
+        const makeBotIn = (loc, items) => ({
+            accountId: 'bot_101',
+            botSession: true,
+            plan: 'hunting',
+            actor: {
+                fetchId: () => 101,
+                fetchName: () => 'headless-char-101',
+                fetchClassId: () => 2,
+                fetchLevel: () => 52,
+                fetchLocX: () => loc[0],
+                fetchLocY: () => loc[1],
+                fetchLocZ: () => loc[2],
+                fetchClanId: () => 0,
+                fetchIsOnline: () => true,
+                fetchPrivateStoreType: () => 0,
+                isDead: () => false,
+                moveTo: () => {},
+                state: { fetchCombats: () => false, fetchCasts: () => false, fetchHits: () => false },
+                backpack: {
+                    fetchItems: () => items,
+                    fetchTotalAdena: () => 1000
+                }
+            }
+        });
+        const aaItems = [{ fetchSelfId: () => 5575, fetchAmount: () => 50000, fetchEquipped: () => false }];
+
+        // All 10 Black Marketeer towns (5 inside townAt + 5 outside townAt polygons)
+        const marketTowns = [
+            'gludin_village', 'gludio_town', 'dion_town', 'giran_town', 'oren_town',
+            'innadril_town', 'hunters_village', 'aden_town', 'rune_town', 'goddard_town'
+        ];
+        for (const key of marketTowns) {
+            const town = TownRespawn.towns[key];
+            const bot = makeBotIn([town.locX, town.locY, town.locZ], aaItems);
+            assert.equal(TownTransitPolicy.townAt(bot.actor), town.name, `bot stands in ${town.name}`);
+            assert.equal(Visit.tick(bot, bot.actor, 10000), true, `BotVisit must find Black Marketeer (8092) in ${town.name}`);
+            assert.equal(bot.signsVisit?.target?.npcSelfId, 8092);
+            if (key === 'rune_town') {
+                assert(bot.signsVisit.expires > 10000 + 45000 && bot.signsVisit.expires <= 10000 + 120000,
+                    'distant Rune Marketeer walk scales visit.expires beyond 45s');
+            }
+            if (key === 'giran_town') {
+                assert.equal(bot.signsVisit.expires, 10000 + 45000,
+                    'nearby Giran Marketeer keeps 45s minimum visit.expires');
+            }
+        }
+
+        // All 3 previously skipped Priests: Hunter's Village Dawn (8168), Goddard Dusk (8693), Rune Dawn (8694)
+        run.state.period = R.VALIDATE;
+        const priestCases = [
+            { key: 'hunters_village', side: R.DAWN, expectedNpc: 8168 },
+            { key: 'goddard_town', side: R.DUSK, expectedNpc: 8693 },
+            { key: 'rune_town', side: R.DAWN, expectedNpc: 8694 }
+        ];
+        for (const { key, side, expectedNpc } of priestCases) {
+            const town = TownRespawn.towns[key];
+            run.state.winner = side;
+            run.state.players[101] = { side, seal: R.AVARICE, contribution: 100, credit: 5000 };
+            const bot = makeBotIn([town.locX, town.locY, town.locZ], []);
+            assert.equal(Visit.tick(bot, bot.actor, 10000), true, `BotVisit must find Priest ${expectedNpc} in ${town.name}`);
+            assert.equal(bot.signsVisit?.target?.npcSelfId, expectedNpc);
+        }
+    } finally {
+        Event.current = origCurrent;
+        TownNpcApproach.planOpen = origPlanOpen;
+        World.npc = origNpc;
+    }
+}
+
 async function main() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-bots-'));
     options.default.Database.path = path.join(directory, 'world.sqlite');
@@ -649,6 +768,7 @@ async function main() {
     soloDungeonRouting();
     await hotPartyDungeonAccess();
     await botVisitGuards();
+    botVisitTownNpcs();
     World.user = { sessions: [] };
     World.npc = { spawns: [], grid: {}, nextId: 1000000, raidBossRespawnTimers: new Map() };
     Database.init();
