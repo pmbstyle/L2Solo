@@ -464,7 +464,10 @@ function trip(owner, state, leaf, { spots, currentSpot = null, timestamp, out = 
         if (chosen?.spotId) { if (owner?.spotAsk) owner.spotAsk = null; }
         // Ground that holds no hunt (excluded by its marks: a contest lost, danger, deaths there; or raised empty this stay) is no ground to stay on: it asks as a bot on none.
         else if (noHuntHere(ground, frame.excludedSpotIds, state.stats?.emptyGround)
-            && Situations.spotAsk(owner || {}, state.stats.earning, state.characterId) === 'ask') {
+            && Situations.spotAsk(owner || {}, state.stats?.earning, state.characterId, {
+                now: timestamp,
+                pending: Situations.raised(state.stats, 'earning_spot')
+            }) === 'ask') {
             return { needed: false, ask: 'spot_empty' };
         }
     }

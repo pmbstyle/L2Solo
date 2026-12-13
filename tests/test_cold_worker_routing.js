@@ -784,6 +784,117 @@ try {
         }
     }
 
+    // Situations.spotAsk dropped-ask recovery, bounded backoff on repeated 'none',
+    // and conditional earning_spot wake in Situations.delta on town transitions.
+    {
+        const MIN = 60 * 1000;
+        const baseNow = 10_000_000;
+
+        // 1. Dropped-ask recovery: pending=true waits, pending=false re-asks immediately.
+        const droppedMem = {};
+        assert.strictEqual(Situations.spotAsk(droppedMem, { spotId: null, at: 1 }, 6401, { now: baseNow, pending: false }), 'ask',
+            'first ask returns ask');
+        assert.strictEqual(Situations.spotAsk(droppedMem, { spotId: null, at: 1 }, 6401, { now: baseNow + 1000, pending: true }), 'wait',
+            'pending earning_spot stays in wait');
+        assert.strictEqual(Situations.spotAsk(droppedMem, { spotId: null, at: 1 }, 6401, { now: baseNow + 2000, pending: false }), 'ask',
+            'dropped ask with pending=false must recover instead of latching wait forever');
+
+        // 2. Bounded retry backoff after 'none': 5m -> 10m -> 15m (capped at 15m).
+        const retryMem = {};
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 1 }, 6402, { now: baseNow, pending: false }), 'ask');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 2 }, 6402, { now: baseNow, pending: false }), 'none',
+            'new null answer transitions to none with 5m retry backoff');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 2 }, 6402, { now: baseNow + 4 * MIN, pending: false }), 'none',
+            'still none at +4m before first retry window');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 2 }, 6402, { now: baseNow + 5 * MIN, pending: false }), 'ask',
+            'retries at +5m');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 2 }, 6402, { now: baseNow + 5 * MIN + 1000, pending: true }), 'wait',
+            'waits while retry ask is pending');
+
+        const t1 = baseNow + 5 * MIN + 2000;
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 3 }, 6402, { now: t1, pending: false }), 'none',
+            '2nd null answer backs off to 10m');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 3 }, 6402, { now: t1 + 9 * MIN, pending: false }), 'none');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 3 }, 6402, { now: t1 + 10 * MIN, pending: false }), 'ask',
+            '2nd retry fires at +10m');
+
+        const t2 = t1 + 10 * MIN + 2000;
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 4 }, 6402, { now: t2, pending: false }), 'none',
+            '3rd null answer backs off to 15m');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 4 }, 6402, { now: t2 + 14 * MIN, pending: false }), 'none');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 4 }, 6402, { now: t2 + 15 * MIN, pending: false }), 'ask',
+            '3rd retry fires at +15m');
+
+        const t3 = t2 + 15 * MIN + 2000;
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 5 }, 6402, { now: t3, pending: false }), 'none',
+            '4th null answer stays capped at 15m');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 5 }, 6402, { now: t3 + 14 * MIN, pending: false }), 'none');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 5 }, 6402, { now: t3 + 15 * MIN, pending: false }), 'ask',
+            'retry backoff remains capped at 15m');
+
+        // 3. Another situation updating earning.at during none updates ask.at without bypassing retryAt.
+        const t4 = t3 + 15 * MIN + 2000;
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 6 }, 6402, { now: t4, pending: false }), 'none');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 7 }, 6402, { now: t4 + 5 * MIN, pending: false }), 'none',
+            'updated at during backoff stays none before retryAt');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 7 }, 6402, { now: t4 + 15 * MIN, pending: false }), 'ask',
+            'retries at retryAt with updated at');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 7 }, 6402, { now: t4 + 15 * MIN + 1000, pending: true }), 'wait',
+            'wait check matches updated at');
+
+        // 4. Synthetic { at: -1, none: true } fixture without retryAt never retries.
+        const syntheticMem = { spotAsk: { at: -1, none: true } };
+        assert.strictEqual(Situations.spotAsk(syntheticMem, { spotId: null, at: 99 }, 6403, { now: Date.now(), pending: false }), 'none',
+            'synthetic { at: -1, none: true } fixture stays none');
+
+        // 5. Situations.delta conditionally wakes earning_spot on town transitions iff earning.spotId == null.
+        for (const name of ['arrived_town', 'arrived_town:own', 'goal_done:visit', 'goal_done:goal']) {
+            const nullEarning = Situations.delta(name, null, Situations.OPEN, { woken: 0, earning: { spotId: null, at: 1 } });
+            assert(Boolean(nullEarning.woken & Situations.BITS.earning_spot),
+                `${name} must wake earning_spot when earning.spotId is null`);
+            const validEarning = Situations.delta(name, null, Situations.OPEN, { woken: 0, earning: { spotId: '9_2', at: 1 } });
+            assert.strictEqual(validEarning.woken & Situations.BITS.earning_spot, 0,
+                `control: ${name} must not wake earning_spot when earning.spotId is valid`);
+        }
+
+        // 6. DecisionEvents.needSpot waits while spot_empty is queued in session.nearRaise,
+        // and recovers to 'ask' + raises spot_empty again if nearRaise clears without advancing earning.at.
+        const DecisionEvents = invoke('GameServer/Bot/AI/DecisionEvents');
+        const savedCached = LifeState.cachedState;
+        const savedNotify = LifeState.notifyNearFacts;
+        const notifications = [];
+        try {
+            LifeState.cachedState = id => Number(id) === 6404 ? { phase: 'hot' } : null;
+            LifeState.notifyNearFacts = (_session, reason) => notifications.push(reason);
+            const hotSession = {
+                actor: { fetchId: () => 6404 },
+                accountId: 'bot_headless_need_spot',
+                coldLifeState: {
+                    characterId: 6404,
+                    stats: { woken: 0, waiting: 0, earning: { spotId: null, at: 11 } }
+                }
+            };
+            assert.strictEqual(DecisionEvents.needSpot(hotSession), 'ask', 'first needSpot asks and queues spot_empty');
+            assert.strictEqual(DecisionEvents.inBag(hotSession, 'spot_empty'), true);
+            assert.deepStrictEqual(notifications, ['spot_empty']);
+            const seqAfterFirst = hotSession.nearRaise.seq;
+
+            assert.strictEqual(DecisionEvents.needSpot(hotSession), 'wait',
+                'pending spot_empty in session.nearRaise must keep needSpot in wait without re-raising');
+            assert.strictEqual(hotSession.nearRaise.seq, seqAfterFirst);
+            assert.strictEqual(notifications.length, 1);
+
+            hotSession.nearRaise = null;
+            assert.strictEqual(DecisionEvents.needSpot(hotSession), 'ask',
+                'cleared nearRaise without advancing earning.at must recover to ask and raise spot_empty');
+            assert.strictEqual(DecisionEvents.inBag(hotSession, 'spot_empty'), true);
+            assert.deepStrictEqual(notifications, ['spot_empty', 'spot_empty']);
+        } finally {
+            LifeState.cachedState = savedCached;
+            LifeState.notifyNearFacts = savedNotify;
+        }
+    }
+
     console.log('Cold worker leveling route planning checks passed');
 } finally {
     SpotProfiles.findForState = originalFindForState;

@@ -99,6 +99,22 @@ assert.strictEqual(handedBack.activity, 'resting');
 assert.strictEqual(handedBack.stats.travel ?? null, null, 'main starts no return trip for a solo bot');
 assert.strictEqual(handedBack.spotId, null);
 assert.strictEqual(handedBack.timing.nextResolveAt, 1000, 'the worker\'s next step is due now');
+{
+    const Situations = invoke('GameServer/Bot/Situations');
+    const nullEarningExit = GoalExecutor.finishMarketVisit({
+        ...shoppingState,
+        stats: { ...shoppingState.stats, woken: 0, waiting: 0, wishSections: {}, earning: { spotId: null, at: 1 } }
+    }, 1000);
+    assert.strictEqual(Situations.woken(nullEarningExit.stats, 'earning_spot'), true,
+        'finishing a solo town visit with earning.spotId=null must wake earning_spot');
+    const validEarningExit = GoalExecutor.finishMarketVisit({
+        ...shoppingState,
+        stats: { ...shoppingState.stats, woken: 0, waiting: 0, wishSections: {}, earning: { spotId: '9_2', at: 1 } }
+    }, 1000);
+    assert.strictEqual(validEarningExit.stats.woken, 0,
+        'control: finishing a solo town visit with a valid earning.spotId leaves woken unchanged');
+    assert.strictEqual(Situations.woken(validEarningExit.stats, 'earning_spot'), false);
+}
 const ignoringRemoteLead = GoalExecutor.finishMarketVisit({
     ...shoppingState,
     stats: { ...shoppingState.stats, marketLead: { town: 'Oren', itemId: 354 } }
