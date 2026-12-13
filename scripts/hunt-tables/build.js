@@ -74,7 +74,7 @@ async function main() {
         } else if (name === 'henna') {
             body = S.buildHenna(table('classes'));
             counts = { symbols: body.symbols.length, classes: body.classes.length };
-        } else if (options.jobs > 1 && (name === 'rotation' || name === 'corrections')) {
+        } else if (options.jobs > 1 && ['rotation', 'corrections', 'ceilings'].includes(name)) {
             ({ body, counts, inputs } = await require('./parallel').build(name, options));
         } else if (name === 'rotation') {
             const R = require('./rotation');

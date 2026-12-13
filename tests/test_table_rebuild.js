@@ -43,6 +43,15 @@ async function main() {
     })));
     assert.deepEqual(Object.keys(rotation.body.rows), ['0', '1', '2']);
     assert.deepEqual(rotation.counts, { classes: 3, rows: 3, runs: 18 });
+    const keys = Object.keys(require('../data/Bots/hunt/rotation.json').rows);
+    const shares = [0, 1, 2, 3].map(index => {
+        const group = keys.filter((_, i) => i % 4 === index);
+        return { body: { rows: Object.fromEntries(group.map(key => [key, { 0: [[1, 2]] }])) },
+            counts: { classes: group.length, kits: group.length, ceilings: group.length * 2 } };
+    });
+    const ceilings = merge('ceilings', shares);
+    assert.deepEqual(Object.keys(ceilings.body.rows), keys);
+    assert.equal(ceilings.counts.ceilings, keys.length * 2);
     console.log('PASS table checkpoint recovery, input isolation and serial merge order');
 }
 

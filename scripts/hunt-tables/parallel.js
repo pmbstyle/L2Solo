@@ -9,6 +9,14 @@ function measure(name, options) {
     C.boot();
     const classes = C.readTable('classes'), gear = C.readTable('gear');
     if (name === 'rotation') return require('./rotation').build(classes, gear, options);
+    if (name === 'ceilings') {
+        // A ceiling search carries its previous weapon tier's result. Keep
+        // all tiers together, splitting only between independent classes.
+        const rotation = C.readTable('rotation');
+        rotation.rows = Object.fromEntries(Object.entries(rotation.rows)
+            .filter((_, index) => index % options.jobs === options.index));
+        return require('./ceilings').build(classes, gear, C.readTable('mobs'), rotation, C.readTable('corrections'));
+    }
     return require('./corrections').build({ classes, gear, mobs: C.readTable('mobs'),
         rotation: C.readTable('rotation') }, options);
 }
@@ -17,22 +25,25 @@ function measure(name, options) {
 // partition separately would change the medians and death rates.
 function merge(name, parts) {
     const { body, counts, inputs } = parts[0];
-    const ordered = parts.map(part => name === 'rotation'
-        ? Object.entries(part.body.rows) : part.body.sample);
-    const rows = ordered.flat().map((_, i) => ordered[i % parts.length][Math.floor(i / parts.length)]);
-    if (rows.includes(undefined)) throw Error('Incomplete hunt table partition');
-    if (name === 'rotation') {
+    if (name !== 'corrections') {
         // JS enumerates numeric keys before split-kit strings. Use the class
         // catalogue to retain their order, even when a partition contains both.
+        const rows = parts.flatMap(part => Object.entries(part.body.rows));
         const byKey = new Map(rows);
         if (byKey.size !== rows.length) throw Error('Duplicate rotation class');
         body.rows = {};
-        for (const cls of C.readTable('classes').classes) {
-            const key = cls.key ?? String(cls.classId);
+        const keys = name === 'ceilings' ? Object.keys(C.readTable('rotation').rows)
+            : C.readTable('classes').classes.map(cls => cls.key ?? String(cls.classId));
+        for (const key of keys) {
             if (byKey.has(key)) body.rows[key] = byKey.get(key);
         }
+        if (Object.keys(body.rows).length !== rows.length || name === 'ceilings' && rows.length !== keys.length)
+            throw Error('Inconsistent hunt class partitions');
         for (const key of Object.keys(counts)) counts[key] = parts.reduce((sum, part) => sum + part.counts[key], 0);
     } else {
+        const ordered = parts.map(part => part.body.sample);
+        const rows = ordered.flat().map((_, i) => ordered[i % parts.length][Math.floor(i / parts.length)]);
+        if (rows.includes(undefined)) throw Error('Incomplete hunt table partition');
         body.sample = rows;
         body.corrections = require('./corrections').fit(rows);
         counts.sampled = rows.length;
