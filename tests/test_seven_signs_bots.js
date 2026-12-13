@@ -78,12 +78,182 @@ function policy() {
     Ground.set(null);
 }
 
+function soloDungeonRouting() {
+    const BotRoute = require('../src/GameServer/Bot/Population/BotRoute');
+    const DecisionService = invoke('GameServer/Bot/AI/BotDecisionService');
+    const SpotService = invoke('GameServer/Bot/AI/SpotService');
+    const catacombSpot = {
+        id: '13_13:catacomb_of_the_apostate',
+        name: 'Catacomb of the Apostate',
+        area: { id: 'catacomb_of_the_apostate', name: 'Catacomb of the Apostate', tags: ['catacomb', 'dungeon'] },
+        center: { locX: -20000, locY: 77000, locZ: -5170 },
+        minLevel: 40,
+        maxLevel: 50,
+        avgLevel: 45,
+        levelBand: '40-49',
+        mobCount: 20
+    };
+    const makeRun = (period, winner, owners) => ({
+        cfg: R.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+        state: {
+            cycle: 1,
+            period,
+            winner,
+            owners,
+            players: { 42: { side: R.DUSK, seal: R.GNOSIS, contribution: 100, credit: 0 } }
+        }
+    });
+    const state = {
+        characterId: 42,
+        classId: 2,
+        level: 78,
+        phase: 'cold',
+        activity: 'hunting',
+        spotId: 'town:giran',
+        locX: 83400,
+        locY: 148000,
+        locZ: -3400,
+        stats: {
+            earning: { spotId: catacombSpot.id, way: 'farm' }
+        }
+    };
+    const leaf = { activity: 'farm', spotId: catacombSpot.id };
+    const spots = [catacombSpot];
+    const origGroundVerdict = Routes.groundVerdict;
+    const origFindById = SpotService.findById;
+    try {
+        Routes.groundVerdict = (spot, botState) => ({
+            allowed: Ground.verdict(Ground.sealFor(spot), botState) !== false
+        });
+        const owner = {};
+        // Positive control: COMPETE allows catacomb solo spot and caches it
+        Ground.set(makeRun(R.COMPETE, R.NONE, [0, 0, 0, 0]));
+        const allowed = BotRoute.heldHuntSpot(owner, state, leaf, { spots, timestamp: 1000 });
+        assert.equal(allowed?.spotId, catacombSpot.id, 'COMPETE allows catacomb solo spot');
+
+        // Losing VALIDATE revokes access; cached heldHuntSpot must invalidate and match uncached result
+        Ground.set(makeRun(R.VALIDATE, R.DAWN, [0, R.DAWN, R.DAWN, R.DAWN]));
+        assert.equal(Ground.verdict(Ground.sealFor(catacombSpot), state), false);
+        const uncached = BotRoute.heldHuntSpot(null, state, leaf, { spots, timestamp: 2000 });
+        const cached = BotRoute.heldHuntSpot(owner, state, leaf, { spots, timestamp: 2000 });
+        assert.notEqual(uncached?.spotId, catacombSpot.id, 'uncached huntSpot rejects forbidden catacomb');
+        assert.notEqual(cached?.spotId, catacombSpot.id, 'heldHuntSpot must not return stale forbidden dungeon');
+
+        // Hot BotDecisionService.suggest must also enforce groundVerdict on heldSpotId
+        const openField = {
+            id: '16_20:plains',
+            name: 'Plains',
+            area: { id: 'plains', name: 'Plains', tags: [] },
+            center: { locX: 10000, locY: 20000, locZ: -3000 },
+            minLevel: 40,
+            maxLevel: 50,
+            avgLevel: 45
+        };
+        SpotService.findById = (id) => (String(id) === catacombSpot.id ? catacombSpot
+            : String(id) === openField.id ? openField : origFindById.call(SpotService, id));
+        const makeHotSession = (heldSpotId = catacombSpot.id, extra = {}) => ({
+            plan: 'hunting',
+            actor: {
+                fetchId: () => 42,
+                fetchLevel: () => 78,
+                fetchLocX: () => 83400,
+                fetchLocY: () => 148000,
+                fetchLocZ: () => -3400,
+                state: { fetchTowards: () => true, fetchCasts: () => false, setCasts: () => {} }
+            },
+            coldLifeState: {
+                characterId: 42,
+                level: 78,
+                stats: {
+                    woken: 0,
+                    earning: { spotId: heldSpotId, at: 1 },
+                    huntSpot: { spotId: heldSpotId }
+                }
+            },
+            heldEconomy: {
+                decided: true,
+                network: { activity: { activity: 'hunting', spotId: heldSpotId }, decisionSeq: 1 }
+            },
+            ...extra
+        });
+        const status = { available: true, mode: 'hunting', level: 78, blockers: [], loc: { locX: 83400, locY: 148000, locZ: -3400 } };
+
+        Ground.set(makeRun(R.COMPETE, R.NONE, [0, 0, 0, 0]));
+        const allowedMove = DecisionService.suggest(status, makeHotSession());
+        assert.equal(allowedMove.action, 'move_to_spot', 'COMPETE hot solo bot may move to held catacomb');
+        assert.equal(allowedMove.spot?.id, catacombSpot.id);
+
+        Ground.set(makeRun(R.VALIDATE, R.DAWN, [0, R.DAWN, R.DAWN, R.DAWN]));
+        const deniedSession = makeHotSession();
+        const deniedMove = DecisionService.suggest(status, deniedSession);
+        assert.notEqual(deniedMove.action, 'move_to_spot', 'hot solo bot must not move_to_spot into forbidden catacomb');
+
+        // waitingForHuntingSpot: stays seated when held spot is forbidden, wakes when held spot is allowed
+        const waitMarker = { activityKey: null, decisionSeq: 1 };
+        const seatedForbidden = makeHotSession(catacombSpot.id, { noHuntingSpotWait: waitMarker });
+        assert.equal(DecisionService.waitingForHuntingSpot(seatedForbidden, 10000), true,
+            'waitingForHuntingSpot keeps bot seated when held spot is a forbidden dungeon');
+        const seatedAllowed = makeHotSession(openField.id, { noHuntingSpotWait: waitMarker });
+        assert.equal(DecisionService.waitingForHuntingSpot(seatedAllowed, 10000), false,
+            'waitingForHuntingSpot wakes bot when held spot is an allowed field spot');
+
+        // Standing on an allowed field spot with forbidden held spot returns search_locally (never rest/no_hunting_spot sit-stand loop),
+        // while in town (!currentSpot) once needSpot returns 'none' it rests cleanly.
+        const fieldStatus = { available: true, mode: 'hunting', level: 78, blockers: [], loc: { locX: 10000, locY: 20000, locZ: -3000 } };
+        const fieldSession = makeHotSession(catacombSpot.id, {
+            currentSpot: openField,
+            spotAsk: { at: 1, none: true, retryAt: 9999999999999 }
+        });
+        const fieldDecision = DecisionService.suggest(fieldStatus, fieldSession);
+        assert.equal(fieldDecision.action, 'search_locally', 'field-standing forbidden held spot must not enter rest sit-stand loop');
+        assert.equal(fieldDecision.reason, 'no_hunting_route');
+        const townExhausted = makeHotSession(catacombSpot.id, {
+            spotAsk: { at: 1, none: true, retryAt: 9999999999999 }
+        });
+        const townDecision = DecisionService.suggest(status, townExhausted);
+        assert.equal(townDecision.action, 'rest', 'town bot with forbidden held spot and exhausted spotAsk rests cleanly');
+        assert.equal(townDecision.reason, 'no_hunting_spot');
+
+        // offGroundSpot with groundVerdict accept callback rejects forbidden catacomb and accepts allowed field
+        const acceptFn = (held) => Routes.groundVerdict(held, { characterId: 42, level: 78 }, { mode: 'solo' }).allowed;
+        assert.equal(DecisionService.offGroundSpot(makeHotSession(catacombSpot.id), openField, acceptFn).spot, undefined,
+            'offGroundSpot rejects forbidden catacomb');
+        assert.equal(DecisionService.offGroundSpot(makeHotSession(openField.id), catacombSpot, acceptFn).spot?.id, openField.id,
+            'offGroundSpot accepts allowed field spot');
+
+        // HuntingState.tickSpotRelocation cancels forbidden catacomb relocation and calls bot.automation.abortAll;
+        // positive control: keeps allowed catacomb relocation during COMPETE without aborting.
+        const HuntingState = invoke('GameServer/Bot/AI/States/HuntingState');
+        let aborts = 0;
+        const relocSession = makeHotSession(catacombSpot.id, {
+            spotRelocation: { spotId: catacombSpot.id, method: 'walk', destination: catacombSpot.center, startedAt: Date.now() }
+        });
+        relocSession.actor.automation = { abortAll: () => { aborts += 1; } };
+        Ground.set(makeRun(R.COMPETE, R.NONE, [0, 0, 0, 0]));
+        assert.equal(HuntingState.tickSpotRelocation(relocSession, relocSession.actor), true,
+            'positive control: COMPETE keeps active catacomb relocation');
+        assert.ok(relocSession.spotRelocation);
+        assert.equal(aborts, 0);
+
+        Ground.set(makeRun(R.VALIDATE, R.DAWN, [0, R.DAWN, R.DAWN, R.DAWN]));
+        assert.equal(HuntingState.tickSpotRelocation(relocSession, relocSession.actor), false,
+            'tickSpotRelocation cancels relocation into forbidden catacomb');
+        assert.equal(relocSession.spotRelocation, undefined);
+        assert.equal(aborts, 1, 'tickSpotRelocation aborts active movement when cancelling forbidden relocation');
+    } finally {
+        Ground.set(null);
+        Routes.groundVerdict = origGroundVerdict;
+        SpotService.findById = origFindById;
+    }
+}
+
 async function main() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-bots-'));
     options.default.Database.path = path.join(directory, 'world.sqlite');
     options.default.SevenSigns = {};
     Data.init({ validate: false });
     policy();
+    soloDungeonRouting();
     World.user = { sessions: [] };
     World.npc = { spawns: [], grid: {}, nextId: 1000000, raidBossRespawnTimers: new Map() };
     Database.init();

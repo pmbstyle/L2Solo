@@ -612,11 +612,12 @@ function huntSpot(state, leaf, { spots, timestamp, owner = null }) {
 // huntSpot (neither kept).
 function heldHuntSpot(owner, state, leaf, { spots, timestamp }) {
     const stats = state.stats || {};
+    const signsMask = (Signs.verdict(1, state) === false ? 1 : 0) | (Signs.verdict(2, state) === false ? 2 : 0);
     const key = `${leaf?.activity || ''}|${leaf?.spotId ?? ''}|${farmsPlan(leaf, stats.equipmentPlan) ? 1 : 0}`
         + `|${planKey(stats.equipmentPlan, stats.partyRequest)}`
         + `|${stats.earning?.spotId ?? ''}|${EquipmentIncomeRoute.isCommanded(stats.earning) ? 1 : 0}`
         + `|${Number(state.level) || 0}|${state.party?.partyId || state.partyId || ''}`
-        + `|${SpotRiskPolicy.exclusionVersion(state).revision}|${state.spotId ?? ''}`;
+        + `|${SpotRiskPolicy.exclusionVersion(state).revision}|${state.spotId ?? ''}|${signsMask}`;
     const held = owner?.huntSpot;
     if (held?.key === key) return held.value;
     const value = huntSpot(state, leaf, { spots, timestamp, owner });
