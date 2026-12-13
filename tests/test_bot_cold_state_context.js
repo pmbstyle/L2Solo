@@ -148,10 +148,21 @@ async function run() {
     const returnState = session.coldLifeState;
     session.populationLocationPolicy = 'physical';
     const originalFindCurrentSpot = SpotService.findCurrentSpot;
+    const originalLocGetters = [session.actor.fetchLocX, session.actor.fetchLocY, session.actor.fetchLocZ];
     SpotService.findCurrentSpot = () => ({ id: 'physical-field', name: 'Physical field' });
     try {
-        await LifeState.markCold(session, 'policy');
+        await LifeState.markCold(session, 'policy_in_town');
         assert.deepStrictEqual(saved.loc, { locX: 83180, locY: 147780, locZ: -3466 },
+            'physical handoff inside Giran plaza keeps its actual town coordinates');
+        assert.strictEqual(saved.spotId, null,
+            'physical handoff inside a C4 town zone must not bind an overlapping hunting spot');
+
+        session.coldLifeState = returnState;
+        session.actor.fetchLocX = () => 90000;
+        session.actor.fetchLocY = () => 20000;
+        session.actor.fetchLocZ = () => -3000;
+        await LifeState.markCold(session, 'policy');
+        assert.deepStrictEqual(saved.loc, { locX: 90000, locY: 20000, locZ: -3000 },
             'ordinary nearby activation must cool at its actual position rather than jump back into activation range');
         assert.strictEqual(saved.spotId, 'physical-field');
         assert.strictEqual(saved.activity, 'resting', 'physical handoff preserves the current recovery activity');
@@ -159,6 +170,7 @@ async function run() {
         assert.strictEqual(saved.stats.equipmentPlan.target.name, 'Atuba Mace', 'physical handoff retains progression');
     } finally {
         SpotService.findCurrentSpot = originalFindCurrentSpot;
+        [session.actor.fetchLocX, session.actor.fetchLocY, session.actor.fetchLocZ] = originalLocGetters;
         session.populationLocationPolicy = 'return';
         session.coldLifeState = returnState;
     }

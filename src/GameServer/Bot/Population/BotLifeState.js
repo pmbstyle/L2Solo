@@ -122,14 +122,21 @@ function notifyColdSnapshot(state, reason = 'state_changed', options = {}) {
     handle.unref?.();
 }
 
+function isLocationInTownZone(loc) {
+    return !!loc && loc.locX != null && loc.locY != null
+        && Number.isFinite(Number(loc.locX)) && Number.isFinite(Number(loc.locY))
+        && typeof globalThis.utils?.isInTownZone === 'function'
+        && globalThis.utils.isInTownZone(loc.locX, loc.locY);
+}
+
 // A near body's fight on its row (session.coldLifeState), recorded as a far round's
 // so a death near a player keeps the bot off that spot as a far death does.
 // outcome: won (its kill, NpcDied) or died (Die; pvp: a playable killed it), each one fight.
 // The spot's record (SpotRiskPolicy.recordHunt: risk window, death mark, leveling recovery)
 // takes only what a far hunting round's does: a fight with a monster on the spot it hunts
-// (SpotService.arrivedAt). A PvP death only adds to deaths, as a far one (ColdPvpResolver);
-// a fight off its spot (on the road, in town) is no hunt there. Main only; the row reaches
-// the worker by the body's next post.
+// (SpotService.arrivedAt outside town zones). A PvP death only adds to deaths, as a far one
+// (ColdPvpResolver); a fight off its spot (on the road, in town) is no hunt there. Main only;
+// the row reaches the worker by the body's next post.
 function recordNearFight(session, state, { won = false, died = false, pvp = false, timestamp = now() } = {}) {
     const stats = state.stats || {};
     const fights = died && pvp ? 0 : 1;
@@ -137,7 +144,8 @@ function recordNearFight(session, state, { won = false, died = false, pvp = fals
         fightsResolved: Number(stats.fightsResolved || 0) + fights, deaths: Number(stats.deaths || 0) + (died ? 1 : 0) };
     const actor = session.actor;
     const loc = actor && { locX: actor.fetchLocX?.(), locY: actor.fetchLocY?.(), locZ: actor.fetchLocZ?.() };
-    const spotId = fights && SpotService.arrivedAt(session.currentSpot, loc) ? session.currentSpot.id : null;
+    const spotId = fights && !isLocationInTownZone(loc) && SpotService.arrivedAt(session.currentSpot, loc)
+        ? session.currentSpot.id : null;
     if (spotId == null) return { ...state, stats: { ...stats, ...counted } };
     const exp = Number(actor?.fetchExp?.() ?? state.exp ?? 0);
     // The held step's leaf, as the body's target scan reads it.
@@ -1634,7 +1642,7 @@ function mergeSessionIntoLifeState(session, state, phase, reason = '', options =
     const timestamp = now();
     const physicalLoc = options.physicalLocation
         ? { locX: observed.locX, locY: observed.locY, locZ: observed.locZ } : null;
-    const physicalSpot = physicalLoc ? SpotService.findCurrentSpot(physicalLoc) : null;
+    const physicalSpot = physicalLoc && !isLocationInTownZone(physicalLoc) ? SpotService.findCurrentSpot(physicalLoc) : null;
     const physicalActivity = physicalLoc && ['hunting', 'resting', 'shopping', 'pk_hunting'].includes(observed.activity)
         ? observed.activity : null;
     const merged = {

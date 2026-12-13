@@ -17,7 +17,6 @@ const DataCache = invoke('GameServer/DataCache');
 const NpcShopBuyLists = invoke('GameServer/World/Generics/NpcShopBuyLists');
 const BotMarketPricing = invoke('GameServer/Bot/Economy/BotMarketPricing');
 const SpotProfiles = invoke('GameServer/Bot/Population/SpotProfiles');
-const SpotService = invoke('GameServer/Bot/AI/SpotService');
 const ClanSocial = invoke('GameServer/Clan/ClanSocialRuntime');
 const HuntEfficiency = invoke('GameServer/Bot/AI/BotHuntEfficiency');
 const BackgroundPartyState = invoke('GameServer/Bot/Population/BackgroundPartyState');
@@ -223,7 +222,7 @@ class ColdSimulationCoordinator {
             incrementalPvp: true,
             onEncounter: encounter => invoke('GameServer/Bot/Population/PvpEncounterRuntime').register(encounter),
             contestContextAllowed: (state, event) => {
-                const physical = SpotService.findCurrentSpot(state.loc);
+                const physical = invoke('GameServer/Bot/Population/BotRoute').physicalSpot(state.loc);
                 const spot = SpotProfiles.findById(event.spotId);
                 return physical?.id === event.spotId && (['revenge', 'clan_war'].includes(event.action) || !!spot?.npcEntries?.some(row => Number(row.selfId) === event.npcId));
             },

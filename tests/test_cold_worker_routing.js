@@ -616,6 +616,174 @@ try {
         delete rewards.forEach;
     }
 
+    // Town plazas never count as standing on a hunting ground, even when an adjacent
+    // field sector's 6000x6000 cell overlaps the town.
+    {
+        const dionOutskirts = {
+            id: '2_22',
+            name: 'Dion outskirts',
+            minLevel: 15,
+            maxLevel: 25,
+            avgLevel: 21,
+            center: { locX: 15631, locY: 136000, locZ: -2704 }
+        };
+        const highCamp = {
+            id: '24_18',
+            name: 'Fields of Massacre',
+            minLevel: 55,
+            maxLevel: 65,
+            avgLevel: 61,
+            center: { locX: 147000, locY: 20000, locZ: -3500 }
+        };
+        const midCamp = {
+            id: '23_18',
+            name: 'Appropriate camp',
+            minLevel: 52,
+            maxLevel: 60,
+            avgLevel: 56,
+            center: { locX: 141000, locY: 20000, locZ: -3500 }
+        };
+        const plazas = [
+            ['Dion', { locX: 15631, locY: 142885, locZ: -2704 }],
+            ['Orc Village', { locX: -45264, locY: -112512, locZ: -256 }],
+            ['Dwarven Village', { locX: 115072, locY: -178176, locZ: -880 }],
+            ['Talking Island', { locX: -84108, locY: 244604, locZ: -3728 }],
+            ['Floran Village', { locX: 17144, locY: 170156, locZ: -3504 }],
+            ['Rune', { locX: 43824, locY: -47664, locZ: -792 }]
+        ];
+        const savedFindCurrent = SpotService.findCurrentSpot;
+        try {
+            SpotService.findCurrentSpot = () => dionOutskirts;
+            for (const [townName, loc] of plazas) {
+                assert.strictEqual(SpotService.standingSpot({ spotId: dionOutskirts.id, loc }, [dionOutskirts])?.id, dionOutskirts.id,
+                    `fixture: raw SpotService overlaps ${townName} plaza`);
+                assert.strictEqual(BotRoute.standingSpot({ spotId: dionOutskirts.id, loc }, [dionOutskirts]), null,
+                    `BotRoute.standingSpot must return null at ${townName} plaza`);
+                assert.strictEqual(BotRoute.physicalSpot(loc, [dionOutskirts]), null,
+                    `BotRoute.physicalSpot must return null at ${townName} plaza`);
+            }
+            assert.strictEqual(BotRoute.standingSpot({ spotId: null, loc: dionOutskirts.center }, [dionOutskirts])?.id, dionOutskirts.id,
+                'positive control: non-town field spot still resolves as standingSpot');
+            assert.strictEqual(BotRoute.physicalSpot(dionOutskirts.center, [dionOutskirts])?.id, dionOutskirts.id,
+                'positive control: non-town field spot still resolves as physicalSpot');
+
+            assert.strictEqual(BotRoute.isOutleveledGround(dionOutskirts, 61), true, 'Lv 61 outlevels Lv 25 camp');
+            assert.strictEqual(BotRoute.isOutleveledGround(midCamp, 61), false, 'Lv 61 does not outlevel Lv 60 camp');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'untyped' }, 61), false, 'camp without level metadata is not flagged outleveled');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'zero-max', maxLevel: 0, avgLevel: 21 }, 61), true,
+                'non-positive maxLevel falls back to positive avgLevel');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'zero-max-near', maxLevel: 0, avgLevel: 58 }, 61), false,
+                'non-positive maxLevel falling back to near avgLevel is not outleveled');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'zero-all', maxLevel: 0, avgLevel: 0 }, 61), false,
+                'all non-positive spot levels are not flagged outleveled');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'neg-max', maxLevel: -5, avgLevel: 0 }, 61), false,
+                'negative spot level is not flagged outleveled');
+            assert.strictEqual(BotRoute.isOutleveledGround(dionOutskirts, 0), false,
+                'non-positive bot level is not flagged outleveled');
+
+            const tiPlaza = plazas[3][1];
+            const tiField = { locX: -88500, locY: 241000, locZ: -3728 };
+            const tiSpot = { id: '-15_40', name: 'Talking Island outskirts', minLevel: 1, maxLevel: 10, avgLevel: 5, center: tiField };
+            assert.strictEqual(SpotService.arrivedAt(tiSpot, tiPlaza), true,
+                'fixture: raw SpotService.arrivedAt matches overlapping Talking Island plaza');
+            assert.strictEqual(BotRoute.arrivedAt(tiSpot, tiPlaza), false,
+                'BotRoute.arrivedAt must return false inside Talking Island plaza');
+            assert.strictEqual(BotRoute.arrivedAt(tiSpot, tiField), true,
+                'positive control: BotRoute.arrivedAt returns true on non-town cell -15_40');
+
+            const catalog = [dionOutskirts, midCamp, highCamp];
+            const shoppingLeaf = { activity: 'shopping', itemId: 736, town: 'Dion' };
+            const makeHunter = (loc, spotId) => ({
+                characterId: 6301,
+                phase: 'cold',
+                activity: 'hunting',
+                level: 61,
+                spotId,
+                loc,
+                stats: {
+                    activityLeaf: 42,
+                    earning: { spotId: highCamp.id, shots: true, income: 1000, expected: 1000, earning: 1000, error: 0, at: 1 }
+                }
+            });
+            const nowAt = Date.now();
+            const dionPlaza = plazas[0][1];
+            const inDion = makeHunter(dionPlaza, dionOutskirts.id);
+            assert.strictEqual(
+                BotRoute.trip({}, inDion, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: BotRoute.standingSpot(inDion, catalog),
+                    timestamp: nowAt
+                })?.spotId,
+                highCamp.id,
+                'Lv 61 hunter in Dion plaza with non-hunting leaf must route to held spot'
+            );
+            assert.strictEqual(
+                BotRoute.trip({}, inDion, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: dionOutskirts,
+                    timestamp: nowAt
+                })?.spotId,
+                highCamp.id,
+                'BotRoute.trip itself must ignore town-overlapping currentSpot in Dion plaza'
+            );
+
+            const onOutleveled = makeHunter(dionOutskirts.center, dionOutskirts.id);
+            assert.strictEqual(
+                BotRoute.trip({}, onOutleveled, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: dionOutskirts,
+                    timestamp: nowAt
+                })?.spotId,
+                highCamp.id,
+                'Lv 61 hunter standing on outleveled 2_22 with non-hunting leaf must route to held spot'
+            );
+
+            SpotService.findCurrentSpot = () => midCamp;
+            const onMidCamp = makeHunter(midCamp.center, midCamp.id);
+            assert.strictEqual(
+                BotRoute.trip({ heldOccupation: 'shopping:42' }, onMidCamp, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: midCamp,
+                    timestamp: nowAt
+                })?.spotId,
+                highCamp.id,
+                'consumed owner.heldOccupation must release occupation hold and route to held spot'
+            );
+            const staleLeafHunter = { ...onMidCamp, stats: { ...onMidCamp.stats, activityLeaf: 41 } };
+            assert.strictEqual(
+                BotRoute.trip({ heldOccupation: 'shopping:42' }, staleLeafHunter, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: midCamp,
+                    timestamp: nowAt,
+                    activityLeaf: 42
+                })?.spotId,
+                highCamp.id,
+                'explicit activityLeaf from a served card must match consumed owner.heldOccupation even when state.stats.activityLeaf lags'
+            );
+            assert.strictEqual(
+                BotRoute.trip({ heldOccupation: 'shopping:42' }, staleLeafHunter, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: midCamp,
+                    timestamp: nowAt,
+                    activityLeaf: 43
+                }),
+                null,
+                'control: newer explicit activityLeaf keeps occupation hold when heldOccupation belongs to an older leaf'
+            );
+            assert.strictEqual(
+                BotRoute.trip({}, onMidCamp, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: midCamp,
+                    timestamp: nowAt
+                }),
+                null,
+                'positive control: non-outleveled unconsumed occupation still holds on current camp'
+            );
+        } finally {
+            SpotService.findCurrentSpot = savedFindCurrent;
+        }
+    }
+
     console.log('Cold worker leveling route planning checks passed');
 } finally {
     SpotProfiles.findForState = originalFindForState;

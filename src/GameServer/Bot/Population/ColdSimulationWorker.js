@@ -153,7 +153,6 @@ const { BoardIndex, recordOf, escrowOf } = require('../../AfkTrade/BoardIndex');
 const ColdPvpResolver = invoke('GameServer/Bot/Population/ColdPvpResolver');
 const { MarketBuyerWaiters, lineEvents, recordClosed } = require('../Economy/MarketBuyerWaiters');
 const SpotIndex = require('../AI/SpotIndex');
-const SpotService = require('../AI/SpotService');
 const SpotValueTable = require('../AI/SpotValueTable');
 // Main's spot table rows (one SharedArrayBuffer per process).
 if (workerData?.spotTable) SpotValueTable.attachShared(workerData.spotTable);
@@ -975,7 +974,7 @@ function recipeKnowledgeOf(state) {
         && tables.rows('recipes').get(Number(state.characterId)) || NO_RECIPES;
 }
 // The spot a bot stands at, in this worker's spot catalog.
-const standingSpot = state => SpotService.standingSpot(state, planningSpots);
+const standingSpot = state => BotRoute.standingSpot(state, planningSpots);
 // A far bot's next page of a deferred plan (mode page: main moved its row while a
 // sent plan waits with pages deferred, entry.economyPending; temporary: until
 // the town plan pages itself), or a near bot's decision on its post (mode
@@ -1443,9 +1442,9 @@ function stepTrip(state, route, timestamp) {
 // kernel record; the crowd is met at arrival (SpotContest). { route, huntKeys: the
 // mind key of the held choice the trip read (huntSpotKeys without a second read) }.
 // currentSpot: the spot the step's input state stands at.
-function routeTrip(state, currentSpot, leaf, timestamp) {
+function routeTrip(state, currentSpot, leaf, timestamp, activityLeaf = undefined) {
     const search = routeSearch(state, timestamp), out = {};
-    const route = BotRoute.trip(search.owner, state, leaf, { spots: planningSpots, currentSpot, ...search, out });
+    const route = BotRoute.trip(search.owner, state, leaf, { spots: planningSpots, currentSpot, ...search, out, activityLeaf });
     return { route, huntKeys: BotRoute.huntSpotKeyOf(state, out.held) };
 }
 // A solo bot's route search inputs here: its kernel record (the held choice).
@@ -2165,7 +2164,8 @@ function startKernel(config = {}) {
             if (refreshed && !nullReuse) {
                 if (economyDiagnostics.active()) economyDiagnostics.count('advisory', 'reuse', 'lifecycle');
                 const leaf = refreshed.economy.network.activity;
-                const trip = routeTrip(state, standingSpot(state), leaf, timestamp);
+                const activityLeaf = refreshed.economy.statsPacket?.activityLeaf ?? refreshed.economy.network?.activityLeaf;
+                const trip = routeTrip(state, standingSpot(state), leaf, timestamp, activityLeaf);
                 const { routedState, route, lastFight } = stepTrip(state, trip.route, timestamp);
                 // A town visit's plan from the card: its listings and bids (ColdEconomyPlan,
                 // visit); in the field the card's town leaf starts (no plan is asked).
@@ -2234,7 +2234,8 @@ function startKernel(config = {}) {
             // BotRoute.choose): the trip sets its activity and its spot on arrival; with no trip
             // it stays as it stands (a rest goes on, a clan wait holds).
             const plannedState = { ...state, stats: plannedStats };
-            const trip = routeTrip(plannedState, standingSpot(state), economy.network.activity, timestamp);
+            const activityLeaf = statsPacket?.activityLeaf ?? economy.network?.activityLeaf;
+            const trip = routeTrip(plannedState, standingSpot(state), economy.network.activity, timestamp, activityLeaf);
             const { routedState, route, lastFight } = stepTrip(plannedState, trip.route, timestamp);
             // The spot it goes to when sent to hunt: the trip's own held choice on the planned state.
             if (trip.huntKeys) statsPacket = { ...statsPacket, ...trip.huntKeys };
