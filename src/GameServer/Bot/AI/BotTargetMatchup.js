@@ -10,6 +10,7 @@ const HitRules = invoke('GameServer/Combat/HitRules');
 const CombatantView = invoke('GameServer/Combat/CombatantView');
 const Diagnostics = require('../Economy/EconomyDiagnostics');
 const { fnv1a32 } = require('../Fnv1a');
+const BotTargetMatchupNative = require('./BotTargetMatchupNative');
 
 const MIN_EFFICIENCY = 0.15;
 // The weakness stats a hit's damage reads (HitRules.targetModifier).
@@ -21,10 +22,8 @@ const positive = value => Math.max(1, number(value));
 // Resolved on first use (the cold worker loads this module before them);
 // invoke() re-resolves the path on every call inside spot scans.
 const ColdMobAction = invoke('GameServer/Bot/Population/ColdMobAction');
-let DataCacheModule, HuntingTargetPolicy, ColdCombatProfile;
+let DataCacheModule, ColdCombatProfile;
 const dataCache = () => DataCacheModule || (DataCacheModule = invoke('GameServer/DataCache'));
-const huntingTargetPolicy = () => HuntingTargetPolicy
-    || (HuntingTargetPolicy = invoke('GameServer/Bot/AI/BotHuntingTargetPolicy'));
 const coldCombatProfile = () => ColdCombatProfile
     || (ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile'));
 const coldMobAction = () => ColdMobAction;
@@ -646,79 +645,9 @@ function wholePull(size) {
     return Math.max(1, Math.round(Number(size) || 1));
 }
 
-// An optimistic damage bound, not another survival gate. Compile skills once
-// against unit defenses and an undead target, then keep at most three numeric
-// attack envelopes per profile. Separate maxima for rate/budget and the best
-// vulnerability can only increase damage, so an exact-safe mob stays eligible.
+// Optimistic solo spot upper-bound prefilter delegated to Rust `l2-matchup-core`.
 function soloSpotUpperBound(profiles) {
-    const receivers = ownerReceivers(profiles);
-    if (!receivers?.length || receivers.some(p => p.survivalKnown === false
-        || !Number.isFinite(p.maxHp) || !(p.maxHp > 0) || !Number.isFinite(p.pDef) || !(p.pDef > 0))) {
-        return () => true;
-    }
-    const neutral = { basePDef: 1, pDef: 1, baseMDef: 1, mDef: 1, undead: true };
-    // The life the exact gate counts: a lone owner's above its potion line (soloCanHunt).
-    const owners = profiles.filter(profile => profile.servitor !== true);
-    const living = owners.length === 1 ? encounterReadiness().atWholeBar(profiles) : profiles;
-    const bounds = profiles.map(profile => {
-        const bound = { continuous: 0, physicalRate: 0, physicalBudget: 0, magicRate: 0, magicBudget: 0 };
-        for (const attack of channels(profile, neutral)) {
-            const rate = attack.survivalWeight ?? attack.weight;
-            const budget = attack.damageBudget ?? Infinity;
-            if (!attack.magic && budget === Infinity) bound.continuous = Math.max(bound.continuous, rate);
-            else {
-                const prefix = attack.magic ? 'magic' : 'physical';
-                bound[`${prefix}Rate`] = Math.max(bound[`${prefix}Rate`], rate);
-                bound[`${prefix}Budget`] = Math.max(bound[`${prefix}Budget`], budget);
-            }
-        }
-        return bound;
-    });
-    // Search-local, capped at 4096 species (every C4 NPC template; ~130 KiB of
-    // pairs at most, dies with the search); never retained on a bot, a shared
-    // verdict fingerprint or a saved combat projection. A source route reader
-    // asks it for ~700 spots of one build (at 256 a third of its
-    // asks recomputed a species).
-    const seen = new Map();
-    // Every answer is kept, the unhuntable (null) and unknown-stat (true) too.
-    function maybeSafe(selfId) {
-        if (seen.has(selfId)) return seen.get(selfId);
-        const allowed = speciesBound(selfId);
-        if (seen.size < 4096) seen.set(selfId, allowed);
-        return allowed;
-    }
-    function speciesBound(selfId) {
-        const npc = npcTemplate(selfId);
-        if (!npc || !huntingTargetPolicy().canHunt(npc)) return null;
-        const target = coldCombatProfile().npcCombatStats(npc);
-        if (!(target?.maxHp > 0) || !(target.pAtk > 0)
-            || !(target.basePDef > 0) || !(target.baseMDef > 0)) return true;
-        // The gate's own lifetime (above the potion line) and opening, no summon cast.
-        const seconds = sideLifetime(target, living, coldMobAction(), coldCombatProfile().openingMs(receivers[0], target) / 1000).total;
-        // The largest term a hit of theirs can meet: a damage weakness of the
-        // target, times a profile's bonus against its race or undead kind.
-        let vulnerability = 1, bonus = 1;
-        for (const stat of DAMAGE_VULN_STATS) vulnerability = Math.max(vulnerability, coldCombatProfile().npcVulnerability(target, stat));
-        for (const profile of profiles) bonus = Math.max(bonus, HitRules.targetModifier({ race: target.race, undead: target.undead === true },
-            () => 1, profileBonus(profile)));
-        vulnerability *= bonus;
-        const damage = bounds.reduce((sum, bound) => sum + Math.max(
-            bound.continuous * seconds / positive(target.pDef),
-            Math.min(bound.physicalRate * seconds, bound.physicalBudget) / positive(target.pDef),
-            Math.min(bound.magicRate * seconds, bound.magicBudget) / positive(target.mDef)) * vulnerability, 0);
-        return damage / target.maxHp >= SOLO_GATE_MARGIN;
-    }
-    return spot => {
-        let total = 0, safe = 0;
-        for (const entry of spot.npcEntries || []) {
-            const allowed = maybeSafe(Number(entry.selfId));
-            if (allowed === null) continue;
-            const weight = Math.max(1, number(entry.count));
-            total += weight;
-            if (allowed) safe += weight;
-        }
-        return !total || safe / total >= 0.6;
-    };
+    return BotTargetMatchupNative.soloSpotUpperBound(profiles);
 }
 
 // options.buffed: the fight profile (buffs and night at options.timestamp)
@@ -791,98 +720,16 @@ function sameData(left, right) {
     return true;
 }
 
-// A spot search checks hundreds of spots with one profile array, and each mob
-// species appears on several of them. The verdict depends only on the
-// profiles, the species and the safety options: it is computed when asked and
-// kept only for that array (a WeakMap keyed by it, options.matchupProfiles of
-// one search, or a held one: stateProfiles), so it dies with the array.
-const npcVerdicts = new WeakMap();
-
-// Verdicts of one profile array: safety options key -> species id -> verdict.
-function optionVerdicts(profiles, options) {
-    let byOptions = npcVerdicts.get(profiles);
-    if (!byOptions) npcVerdicts.set(profiles, byOptions = new Map());
-    const optionsKey = `${options.soloSafety ? 1 : 0}:${options.maxTargetLevel || 0}`;
-    let verdicts = byOptions.get(optionsKey);
-    if (!verdicts) byOptions.set(optionsKey, verdicts = new Map());
-    return verdicts;
-}
-
-// pull: one size of the species' pulls on the spot; the fight meets a whole
-// pull (resolveFight: BotPullEstimate.pullView), so the verdict judges it.
-function npcVerdict(verdicts, selfId, options, pull = 1) {
-    const size = wholePull(pull);
-    const key = size > 1 ? `${selfId}:${size}` : selfId;
-    if (verdicts.has(key)) return verdicts.get(key);
-    const npc = npcTemplate(selfId);
-    let verdict = null;
-    if (npc && huntingTargetPolicy().canHunt(npc)) {
-        const stats = coldCombatProfile().npcCombatStats(npc);
-        const target = Pull.pullView(stats, size);
-        // One attack list per profile against this species: the efficiency and
-        // the solo survival read the same channels (pure in profile and target).
-        const lists = new Map();
-        const attacksOf = profile => { let list = lists.get(profile);
-            if (!list) lists.set(profile, list = channels(profile, target)); return list; };
-        const match = evaluate(options.profiles, target, attacksOf);
-        const withinRecoveryLevel = !options.maxTargetLevel || Number(npc.template?.level || 0) <= options.maxTargetLevel;
-        const canHunt = options.soloSafety ? pullVerdict(options.profiles, stats, size,
-            { maxTargetLevel: options.maxTargetLevel, npcLevel: Number(npc.template?.level || 0), attacksOf }).eligible
-            : match.eligible && withinRecoveryLevel;
-        verdict = Object.freeze({ efficiency: match.efficiency, canHunt });
-    }
-    verdicts.set(key, verdict);
-    return verdict;
-}
-
-// A spot's matchup reads only its mob list and the verdicts of one profile
-// array and safety options, so it is kept beside them: a spot search checks
-// hundreds of spots against the same verdicts.
-const spotMatchups = new WeakMap();
-
-// One spawn group's verdict over its pulls (BotPullEstimate.pullsOf): the
-// pulls the profiles survive (allowed, their shares as measured), their
-// share of the group, and the efficiency over all its pulls; null for a
-// species no one hunts. The bot takes only the spawns it can.
-function entryVerdict(verdicts, entry, verdictOptions) {
-    const allowed = [];
-    let efficiency = 0, share = 0, known = false;
-    for (const [size, part] of Pull.pullsOf(entry)) {
-        const verdict = npcVerdict(verdicts, Number(entry.selfId), verdictOptions, size);
-        if (!verdict) continue;
-        known = true;
-        efficiency += part * verdict.efficiency;
-        if (verdict.canHunt) {
-            allowed.push([size, part]);
-            share += part;
-        }
-    }
-    return known ? { efficiency, canHunt: share > 0, share, allowed } : null;
-}
-
-// The spawn group's verdict for profiles under safety options, the one a spot
-// search with the same profiles and options reads (spotMatchup), so a solo
-// fight's pick (ColdCombatProfile.npcForSpot) shares it.
+// Spawn-group pull verdicts, spot shares, and spot matchup evaluation are owned
+// by the Rust `l2-matchup-core` engine (`BotTargetMatchupNative`).
 function speciesPulls(profiles, entry, options = {}) {
-    return entryVerdict(optionVerdicts(profiles, options), entry,
-        { profiles, soloSafety: options.soloSafety, maxTargetLevel: options.maxTargetLevel });
+    return BotTargetMatchupNative.speciesPulls(profiles, entry, options);
 }
 
-// Each spawn group of a spot and the share of its pulls the profiles may fight
-// under the safety options (speciesPulls; 0 for a group they may not), or null
-// for a spot without spawn groups or with none a verdict knows. Read by a cold
-// round (BackgroundResolver.admittedShares) and by a hot hunter's look at its
-// ground (BotDecisionService.suggest): one rule.
 function spotShares(profiles, spot, options = {}) {
-    if (!spot?.npcEntries?.length) return null;
-    let known = false;
-    const shares = new Map(spot.npcEntries.map(entry => {
-        const verdict = speciesPulls(profiles, entry, options);
-        known ||= !!verdict;
-        return [entry, verdict?.share ?? 0];
-    }));
-    return known ? shares : null;
+    return BotTargetMatchupNative.spotShares(profiles, spot, options);
 }
+
 // The spot holds nothing the profiles may fight: every group the verdict knows
 // is refused (spotShares). Unknown (null) is no proof.
 function admitsNone(shares) {
@@ -892,30 +739,7 @@ function admitsNone(shares) {
 }
 
 function spotMatchup(spot, profiles, options = {}) {
-    if (!profiles?.length) return evaluate([], {});
-    let total = 0, effective = 0, eligible = false, safe = 0;
-    const verdicts = optionVerdicts(profiles, options);
-    let bySpot = spotMatchups.get(verdicts);
-    if (!bySpot) spotMatchups.set(verdicts, bySpot = new WeakMap());
-    const known = bySpot.get(spot);
-    if (known) return known;
-    const verdictOptions = { profiles, soloSafety: options.soloSafety, maxTargetLevel: options.maxTargetLevel };
-    for (const entry of spot.npcEntries || []) {
-        const verdict = entryVerdict(verdicts, entry, verdictOptions);
-        if (!verdict) continue;
-        const weight = Math.max(1, number(entry.count));
-        total += weight;
-        effective += weight * Math.min(1, verdict.efficiency);
-        eligible ||= verdict.canHunt;
-        safe += weight * verdict.share;
-    }
-    const efficiency = total ? effective / total : 1;
-    const safeFraction = total ? safe / total : 1;
-    const spotEligible = !total || (eligible && (!options.soloSafety || safeFraction >= 0.6));
-    const penalty = Math.round((1 - efficiency) * 250 + (options.soloSafety ? (1 - safeFraction) * 250 : 0));
-    const result = Object.freeze({ efficiency, safeFraction, eligible: spotEligible, penalty });
-    bySpot.set(spot, result);
-    return result;
+    return BotTargetMatchupNative.spotMatchup(spot, profiles, options);
 }
 
 // A fixed attack envelope, shared with the survival gate. Admission may

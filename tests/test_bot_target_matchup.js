@@ -378,5 +378,108 @@ assert.strictEqual(Matchup.coldProfiles(summoner, { vitals: { mp: 0 } }).length,
     const paladin = Cold.fightProfile(HuntCycle.referenceState(5, 40), 0), gladiator = Cold.fightProfile(HuntCycle.referenceState(2, 40), 0);
     assert.strictEqual(ratio(boosted(paladin)), ratio(bare(paladin)), 'a Paladin\'s gate is its weapon fight');
     assert(ratio(boosted(gladiator)) > 2 * ratio(bare(gladiator)), 'a Gladiator\'s counts its skills');
+
+    // Rust-only BotTargetMatchup edge cases: empty profiles, negative/fractional maxTargetLevel,
+    // and single owner + multiple servitors matching BotEncounterReadiness.atWholeBar.
+    const sampleSpot = {
+        id: 'matchup-boundary-spot',
+        npcEntries: [{ selfId: casterTemplate.selfId, count: 1 }]
+    };
+    const targetLv = Number(casterTemplate.template.level);
+    assert.strictEqual(Matchup.spotMatchup(sampleSpot, []).eligible, true, 'empty profiles remain eligible');
+    assert.strictEqual(Matchup.soloSpotUpperBound([])(sampleSpot), true, 'empty profiles upper-bound accepts spot');
+    assert.strictEqual(Matchup.speciesPulls([], sampleSpot.npcEntries[0], { maxTargetLevel: -5 }).canHunt, false,
+        'negative maxTargetLevel rejects targets even with empty profiles');
+    assert.strictEqual(Matchup.speciesPulls([], sampleSpot.npcEntries[0], { maxTargetLevel: 0.5 }).canHunt, false,
+        'sub-1 maxTargetLevel rejects targets');
+    assert.strictEqual(Matchup.speciesPulls([], sampleSpot.npcEntries[0], { maxTargetLevel: targetLv + 0.5 }).canHunt, true,
+        'fractional maxTargetLevel above npc level admits target');
+    assert.strictEqual(Matchup.speciesPulls([gladiator], sampleSpot.npcEntries[0], { maxTargetLevel: -5 }).canHunt, false,
+        'negative maxTargetLevel rejects targets in Rust profile evaluation');
+    assert.strictEqual(Matchup.speciesPulls([gladiator], sampleSpot.npcEntries[0], { maxTargetLevel: 0.5 }).canHunt, false,
+        'sub-1 maxTargetLevel rejects targets in Rust profile evaluation');
+
+    // Single owner with 2 servitors: BotEncounterReadiness.atWholeBar keeps only the first servitor.
+    const weakOwner = { ...archer, level: targetLv, maxHp: 50, hp: 50, pAtk: 10, pDef: 10 };
+    const weakPet = { ...weakOwner, servitor: true };
+    const strongPet = { ...weakOwner, servitor: true, maxHp: 500000, hp: 500000, pAtk: 50000, pDef: 5000 };
+    assert.strictEqual(
+        Matchup.spotMatchup(sampleSpot, [weakOwner, weakPet, strongPet], { soloSafety: true }).eligible,
+        false,
+        'second servitor excluded by atWholeBar must not rescue single-owner soloSafety'
+    );
+    assert.strictEqual(
+        Matchup.spotMatchup(sampleSpot, [weakOwner, strongPet, weakPet], { soloSafety: true }).eligible,
+        true,
+        'positive control: first servitor kept by atWholeBar does rescue single-owner soloSafety'
+    );
+
+    // Spot handle freshness must not cache-bust on normalized invalid selfId, >u32 pull size, or NaN count/part.
+    const MatchupNative = require('../src/GameServer/Bot/AI/BotTargetMatchupNative');
+    const bridge = MatchupNative.getMatchupCatalogState();
+    for (const edgeSpot of [
+        { id: 'edge-undef-sid', npcEntries: [{ selfId: undefined, count: 1 }] },
+        { id: 'edge-huge-pull', npcEntries: [{ selfId: casterTemplate.selfId, count: 1, pulls: [[5000000000, 1]] }] },
+        { id: 'edge-nan-count', npcEntries: [{ selfId: casterTemplate.selfId, count: NaN, pulls: [[1, NaN]] }] }
+    ]) {
+        const r1 = bridge.ensureSpot(edgeSpot);
+        const r2 = bridge.ensureSpot(edgeSpot);
+        assert.strictEqual(r2.gen, r1.gen, `ensureSpot must remain stable across repeated reads for ${edgeSpot.id}`);
+    }
+
+    // NativePlannerCatalog.filterWishSourceCandidates must treat normalized sub-1 maxTargetLevel
+    // (0xFFFFFFFF -> Int32Array -1 -> Rust u32::MAX) as reject-all rather than unbounded (0).
+    const addon = MatchupNative.loadNativeAddon();
+    const plannerCat = new addon.NativePlannerCatalog();
+    const testItemId = 999901;
+    const spotRec = bridge.ensureSpot(sampleSpot);
+    bridge.ensureNpc(casterTemplate.selfId);
+    plannerCat.registerNpcReward(
+        casterTemplate.selfId,
+        1, 0,
+        new Float64Array([100]),
+        new Uint32Array([0, 0, 1]),
+        new Uint32Array([testItemId]),
+        new Float64Array([100, 1, 1])
+    );
+    plannerCat.pushSpot(
+        sampleSpot.id,
+        new Float64Array([targetLv, targetLv, targetLv, 10, 0, 0]),
+        new Int32Array([0, 0, spotRec.handle]),
+        new Int32Array([targetLv]),
+        new Float64Array([1]),
+        new Uint32Array([casterTemplate.selfId, 0, 0])
+    );
+    plannerCat.setItemSources(
+        testItemId,
+        1,
+        new Uint32Array([0, 0, casterTemplate.selfId, 8]),
+        new Float64Array([targetLv, targetLv, 0, 0, 0, 0, 0, targetLv])
+    );
+    const nativeProfs = bridge.compileProfiles([gladiator]);
+    const runWishFilter = (rawMaxLv) => {
+        const pF = new Float64Array([gladiator.level, 80, gladiator.level, 1, 1, 1, 1]);
+        const pI = new Int32Array([64, bridge.normalizeMaxTargetLevel(rawMaxLv), 0, 0]);
+        const arm = new Uint8Array(6);
+        const excl = new Uint8Array(1);
+        const gCells = new Uint8Array(1);
+        const sCells = new Uint8Array(1);
+        const outOrd = new Int32Array(4);
+        const outYld = new Float64Array(4);
+        const outSt = new Int32Array(4);
+        const rc = plannerCat.filterWishSourceCandidates(
+            testItemId, pF, pI, arm, excl, gCells, sCells,
+            nativeProfs, bridge.spotCat, bridge.cat, outOrd, outYld, outSt
+        );
+        return { rc, gCell: gCells[0] & 3 };
+    };
+    const unboundedRes = runWishFilter(0);
+    assert.strictEqual(unboundedRes.rc, 1, 'positive control: maxTargetLevel=0 admits candidate in filterWishSourceCandidates');
+    assert.strictEqual(unboundedRes.gCell, 1, 'positive control: maxTargetLevel=0 marks ground cell allowed');
+    for (const rejectLv of [-5, 0.5, -Infinity]) {
+        const rejectRes = runWishFilter(rejectLv);
+        assert.strictEqual(rejectRes.rc, 0, `maxTargetLevel=${rejectLv} must reject all candidates in filterWishSourceCandidates`);
+        assert.strictEqual(rejectRes.gCell, 2, `maxTargetLevel=${rejectLv} must mark ground cell refused`);
+    }
 }
 console.log('Bot resistance-aware targets, spells, spots, parties and cold reward checks passed');

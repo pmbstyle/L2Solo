@@ -407,8 +407,6 @@ class ColdSimulationCoordinator {
             await invoke('GameServer/Clan/ClanWarRuntime').refresh(true);
             invoke('GameServer/Bot/Population/ColdOccupationSources').initialise();
             try {
-                require('./ColdCombatProfileNative').install(invoke('GameServer/Bot/Population/ColdCombatProfile'));
-                require('../AI/BotTargetMatchupNative').install(invoke('GameServer/Bot/AI/BotTargetMatchup'));
                 require('../AI/GearAcquisitionPlannerNative').install(invoke('GameServer/Bot/AI/GearAcquisitionPlanner'));
             } catch { /* optional native accelerator fallback */ }
             this.queue.start();

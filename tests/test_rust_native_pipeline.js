@@ -18,13 +18,18 @@ function writeFile(filePath, content) {
 }
 
 async function runWorkerPurityCheck() {
-    const nativeAddonPath = path.join(ROOT, 'src', 'NativeAddon.js');
+    const workerModules = [
+        path.join(ROOT, 'src', 'NativeAddon.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Economy', 'WishNetworkNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Population', 'ColdCombatProfileNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'BotTargetMatchupNative.js')
+    ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
             `const { parentPort, workerData } = require('node:worker_threads');
-             require(workerData.modPath);
+             for (const p of workerData.modPaths) require(p);
              parentPort.postMessage(Object.keys(require.cache));`,
-            { eval: true, workerData: { modPath: nativeAddonPath } }
+            { eval: true, workerData: { modPaths: workerModules } }
         );
         worker.on('message', resolve);
         worker.on('error', reject);
@@ -33,16 +38,18 @@ async function runWorkerPurityCheck() {
         });
     });
 
-    // Positive control: NativeAddon.js itself was loaded in the worker.
-    assert.ok(
-        loadedModules.some((entry) => entry.endsWith(path.sep + 'NativeAddon.js') || entry.endsWith('/NativeAddon.js')),
-        'Worker purity check must observe NativeAddon.js in require.cache'
-    );
+    // Positive control: all native adapter modules loaded in the worker.
+    for (const basename of ['NativeAddon.js', 'WishNetworkNative.js', 'ColdCombatProfileNative.js', 'BotTargetMatchupNative.js']) {
+        assert.ok(
+            loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
+            `Worker purity check must observe ${basename} in require.cache`
+        );
+    }
 
     // Negative control: zero forbidden main-only server modules loaded.
     const forbidden = ['Database.js', 'Network.js', 'World.js', 'BotManager.js', 'Global.js'];
     const hits = loadedModules.filter((entry) => forbidden.some((name) => entry.endsWith(path.sep + name) || entry.endsWith('/' + name)));
-    assert.deepEqual(hits, [], `NativeAddon must remain worker-safe; loaded forbidden modules: ${hits.join(', ')}`);
+    assert.deepEqual(hits, [], `Native adapters must remain worker-safe; loaded forbidden modules: ${hits.join(', ')}`);
 }
 
 function testCandidateOrderAndFallback(tmpRoot) {
@@ -476,15 +483,15 @@ function testLiveAdapters() {
     try {
         delete process.env.L2NODE_DISABLE_NATIVE;
         assert.ok(WishNetworkNative.loadNativeAddon(), 'WishNetworkNative should load live addon');
-        assert.equal(BotTargetMatchupNative.isEnabled(), true, 'BotTargetMatchupNative should be enabled');
-        assert.equal(ColdCombatProfileNative.isEnabled(), true, 'ColdCombatProfileNative should be enabled');
+        assert.ok(BotTargetMatchupNative.loadNativeAddon(), 'BotTargetMatchupNative should load live addon');
+        assert.ok(ColdCombatProfileNative.loadNativeAddon(), 'ColdCombatProfileNative should load live addon');
         assert.equal(GearAcquisitionPlannerNative.isEnabled(), true, 'GearAcquisitionPlannerNative should be enabled');
         assert.equal(GeodataEngineNative.isEnabled(), true, 'GeodataEngineNative should be enabled');
 
         process.env.L2NODE_DISABLE_NATIVE = '1';
         assert.ok(WishNetworkNative.loadNativeAddon(), 'WishNetworkNative is Rust-only and ignores L2NODE_DISABLE_NATIVE=1');
-        assert.equal(BotTargetMatchupNative.isEnabled(), false, 'BotTargetMatchupNative must honor L2NODE_DISABLE_NATIVE=1');
-        assert.equal(ColdCombatProfileNative.isEnabled(), false, 'ColdCombatProfileNative must honor L2NODE_DISABLE_NATIVE=1');
+        assert.ok(BotTargetMatchupNative.loadNativeAddon(), 'BotTargetMatchupNative is Rust-only and ignores L2NODE_DISABLE_NATIVE=1');
+        assert.ok(ColdCombatProfileNative.loadNativeAddon(), 'ColdCombatProfileNative is Rust-only and ignores L2NODE_DISABLE_NATIVE=1');
         assert.equal(GearAcquisitionPlannerNative.isEnabled(), false, 'GearAcquisitionPlannerNative must honor L2NODE_DISABLE_NATIVE=1');
         assert.equal(GeodataEngineNative.isEnabled(), false, 'GeodataEngineNative must honor L2NODE_DISABLE_NATIVE=1');
     } finally {

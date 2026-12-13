@@ -746,6 +746,7 @@ impl NativeMatchupProfileSet {
                 survival_known: (pflags & 32) != 0,
                 sits_for_mana_normal_only: (pflags & 64) != 0,
                 has_solo_attack_scores: (pflags & 128) != 0,
+                in_whole_bar: (pflags & 512) == 0,
                 weapon_vuln_idx,
                 attack_reach: prof_f64[bf + 33],
                 summon_cast_sec: prof_f64[bf + 34],
@@ -1547,7 +1548,7 @@ impl NativePlannerCatalog {
         }
         let flags = params_i32[0] as u32;
         let max_target_level = if params_i32[1] < 0 {
-            0
+            u32::MAX
         } else {
             params_i32[1] as u32
         };
@@ -2339,5 +2340,5 @@ impl NativeGeodataWorld {
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    7
+    8
 }
