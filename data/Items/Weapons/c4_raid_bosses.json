@@ -42,7 +42,7 @@
       "mAtk": 132,
       "atkSpd": 379,
       "crit": 40,
-      "accur": 4
+      "accur": 4.75
     },
     "etc": {
       "slot": 7,
@@ -69,7 +69,7 @@
       "mAtk": 132,
       "atkSpd": 325,
       "crit": 40,
-      "accur": 4
+      "accur": 4.75
     },
     "etc": {
       "slot": 14,

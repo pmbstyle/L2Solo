@@ -15,7 +15,7 @@
       "pAtkRnd": 5,
       "atkSpd": 325.0,
       "crit": 40.0,
-      "accur": 4.0,
+      "accur": 4.75,
       "attackRange": 40
     },
     "etc": {
@@ -43,7 +43,7 @@
       "pAtkRnd": 5,
       "atkSpd": 293.0,
       "crit": 120.0,
-      "accur": -3.0,
+      "accur": -3.75,
       "reuseDelay": 1500
     },
     "etc": {

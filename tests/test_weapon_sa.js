@@ -238,6 +238,27 @@ try {
     const archer = { characterId: 0, level: 30, stats: { classId: 22 },
         inventory: { 275: { selfId: 275, amount: 1, equipped: true, slot: 14 } } };
     assert.strictEqual(Cold.profileFor(archer, Date.now()).equipment.bowMp, 4, 'a cold archer\'s profile carries its shot MP');
+
+    // C4 weapon stat integrity: Long Bow pAtk, bow MP costs, Chrono Cithara, and exact fractional accuracy.
+    const itemsById = new Map(DataCache.items.map((item) => [item.selfId, item]));
+    assert.strictEqual(itemsById.get(275)?.stats?.pAtk, 114, 'Long Bow (275) must have C4 pAtk 114');
+    assert.strictEqual(itemsById.get(275)?.etc?.mp, 4, 'Long Bow (275) retains C4 bow MP cost 4');
+    for (const [bowId, expectedMp] of [[14, 1], [274, 3], [278, 4], [279, 5], [290, 10], [1181, 2], [1307, 7]]) {
+        assert.strictEqual(itemsById.get(bowId)?.etc?.mp, expectedMp, `Bow ${bowId} must have C4 MP cost ${expectedMp}`);
+    }
+    assert.strictEqual(itemsById.get(4202)?.stats?.pAtkRnd, 10, 'Chrono Cithara (4202) must have C4 pAtkRnd 10');
+    assert.strictEqual(itemsById.get(4202)?.stats?.accur, 0, 'Chrono Cithara (4202) must have C4 accur 0');
+    for (const bluntId of [89, 4233, 4726, 6365, 6579]) {
+        assert.strictEqual(itemsById.get(bluntId)?.stats?.accur, 4.75, `Weapon ${bluntId} must retain C4 accuracy +4.75`);
+    }
+    for (const minusId of [94, 4839, 6367, 6368, 7575]) {
+        assert.strictEqual(itemsById.get(minusId)?.stats?.accur, -3.75, `Weapon ${minusId} must retain C4 accuracy -3.75`);
+    }
+    const truncatedAccur = DataCache.items.filter(
+        (item) => String(item.template?.kind || '').startsWith('Weapon.')
+            && (item.stats?.accur === 4 || item.stats?.accur === -3)
+    );
+    assert.deepStrictEqual(truncatedAccur.map((w) => w.selfId), [], 'no C4 weapon may retain truncated integer accuracy 4 or -3');
     console.log(`Weapon SA checks passed: ${Object.keys(SA.catalog.weapons).length} catalog entries and every proc variant`);
 } finally {
     allActors.forEach(Ticker.clearAll);

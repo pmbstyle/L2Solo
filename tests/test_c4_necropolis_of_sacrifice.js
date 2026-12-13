@@ -53,11 +53,16 @@ const heavySword = DataCache.items.find((item) => item.selfId === 5285);
 assert.deepStrictEqual(
     {
         kind: heavySword.template.kind, pAtk: heavySword.stats.pAtk, mAtk: heavySword.stats.mAtk,
-        shots: heavySword.etc.soulshot, rank: heavySword.etc.rank, crystals: heavySword.etc.cristals
+        crit: heavySword.stats.crit, shots: heavySword.etc.soulshot, rank: heavySword.etc.rank,
+        crystals: heavySword.etc.cristals
     },
-    { kind: 'Weapon.GreatSword', pAtk: 49, mAtk: 26, shots: 2, rank: 'd', crystals: 743 },
-    'the missing Heavy Sword drop must load as its exact weapon type rather than a generic item'
+    { kind: 'Weapon.GreatSword', pAtk: 49, mAtk: 26, crit: 80, shots: 2, rank: 'd', crystals: 743 },
+    'the missing Heavy Sword drop must load as its exact weapon type with C4 per-mille crit'
 );
+for (const weaponId of [5285, 5791, 5792, 5793, 5795, 5796, 5797]) {
+    const weapon = DataCache.items.find((item) => item.selfId === weaponId);
+    assert.strictEqual(weapon?.stats?.crit, 80, `Necropolis weapon ${weaponId} must store per-mille crit 80`);
+}
 const equipmentItemIds = new Set(npcs.flatMap((npc) => [npc.equipment.weapon, npc.equipment.shield]).filter(Boolean));
 equipmentItemIds.forEach((itemId) => {
     assert.ok(DataCache.items.some((item) => item.selfId === itemId),
