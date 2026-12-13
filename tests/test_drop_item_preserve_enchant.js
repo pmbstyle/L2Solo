@@ -479,6 +479,94 @@ async function run() {
             ground.items.spawns.length = 0;
         }
 
+        // --- 6. C4 drop-distance validation (Backpack.dropItem + Request.dropItem 0x12) ---
+        {
+            const Backpack = invoke('GameServer/Actor/Backpack');
+            const ServerResponse = invoke('GameServer/Network/Response');
+            const origSpawn = World.spawnItem;
+            const origItemsList = ServerResponse.itemsList;
+            const spawned = [];
+            World.spawnItem = (_session, selfId, amount, loc) => { spawned.push({ selfId, amount, loc }); };
+            ServerResponse.itemsList = () => Buffer.from([0x1b]);
+            try {
+                const adena = {
+                    _amt: 1000,
+                    fetchId: () => 9001,
+                    fetchSelfId: () => 57,
+                    fetchAmount() { return this._amt; },
+                    fetchStackable: () => true,
+                    fetchEquipped: () => false,
+                    fetchPetData: () => null,
+                    setAmount(v) { this._amt = v; }
+                };
+                const bp = Object.create(Backpack.prototype);
+                bp.ownerId = 124;
+                bp.items = [adena];
+                bp.fetchItems = () => bp.items;
+                bp.fetchItemRaw = (id) => bp.items.find((i) => i.fetchId() === id);
+                bp.fetchItem = (id, cb) => { const it = bp.fetchItemRaw(id); if (it) cb(it); };
+
+                const packets = [];
+                const session = {
+                    persistenceMode: 'ephemeral',
+                    actor: {
+                        fetchId: () => 124,
+                        fetchLocX: () => 83400,
+                        fetchLocY: () => 148600,
+                        fetchLocZ: () => -3400,
+                        isDead: () => false,
+                        backpack: bp
+                    },
+                    dataSendToMe(packet) { packets.push(packet); }
+                };
+
+                // Positive control: nearby drop (10u away) succeeds.
+                assert.strictEqual(bp.dropItem(session, 9001, 10, 83410, 148600, -3400), true, 'positive control: nearby drop must succeed');
+                assert.strictEqual(spawned.length, 1);
+
+                // Positive control: exact C4 boundary (150u 2D, 50u Z delta) succeeds.
+                assert.strictEqual(bp.dropItem(session, 9001, 10, 83400 + 150, 148600, -3400 + 50), true,
+                    'positive control: exact 150u radius and 50u Z delta must succeed');
+                assert.strictEqual(spawned.length, 2);
+
+                // Bug assertion: 70,710u remote drop must be rejected.
+                const farOk = bp.dropItem(session, 9001, 100, 83400 + 50000, 148600 + 50000, -3400);
+                assert.strictEqual(farOk, false, 'dropItem must reject coordinates 70,710u away from actor');
+
+                // Edge bounds: 151u 2D, 51u Z delta, and non-finite actor position must all be rejected.
+                assert.strictEqual(bp.dropItem(session, 9001, 10, 83400 + 151, 148600, -3400), false,
+                    'dropItem must reject coordinates beyond 150u radius');
+                assert.strictEqual(bp.dropItem(session, 9001, 10, 83400 + 107, 148600 + 107, -3400), false,
+                    'dropItem must reject diagonal coordinates exceeding 150u Euclidean distance');
+                assert.strictEqual(bp.dropItem(session, 9001, 10, 83400, 148600, -3400 + 51), false,
+                    'dropItem must reject Z delta above 50u');
+                assert.strictEqual(bp.dropItem(session, 9001, 10, 83400, 148600, -3400 - 51), false,
+                    'dropItem must reject negative Z delta below -50u');
+
+                // Wire Request.dropItem (0x12) with remote coordinates leaves stack untouched and replies ActionFailed (0x25).
+                packets.length = 0;
+                const amtBefore = adena.fetchAmount();
+                Request.dropItem(session, dropPacket(9001, 100, 83400 + 50000, 148600 + 50000, -3400));
+                assert.strictEqual(adena.fetchAmount(), amtBefore, 'rejected remote DropItem (0x12) must not deduct inventory');
+                assert.strictEqual(spawned.length, 2, 'rejected remote DropItem must not spawn on ground');
+                assert.strictEqual(packets.at(-1)?.[0], 0x25, 'rejected remote DropItem must reply with ActionFailed');
+
+                // Non-finite, null, and empty-string actor coordinates must be rejected safely (never coerced to 0).
+                for (const [label, badVal] of [['NaN', Number.NaN], ['null', null], ['empty string', '']]) {
+                    const badActorSession = {
+                        ...session,
+                        actor: { ...session.actor, fetchLocX: () => badVal, fetchLocY: () => 0, fetchLocZ: () => 0 }
+                    };
+                    assert.strictEqual(bp.dropItem(badActorSession, 9001, 10, 0, 0, 0), false,
+                        `dropItem must reject when actor coordinate is ${label}`);
+                }
+                assert.strictEqual(adena.fetchAmount(), amtBefore);
+            } finally {
+                World.spawnItem = origSpawn;
+                ServerResponse.itemsList = origItemsList;
+            }
+        }
+
         console.log('DropItem enchant preservation: +7/+5 equipped/plain/stackable/clamped/PK drop->pickup->SQLite tests passed');
     } finally {
         World.spawnItem = previousSpawn;

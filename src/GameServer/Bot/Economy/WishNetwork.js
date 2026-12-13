@@ -1135,4 +1135,4 @@ class WishNetwork {
     }
 }
 
-module.exports = { WishNetwork, leafId, rootItem, rootSlot, buildScratch, createSolver, admitRoots, moneyQueue, remainingQuantity, craftMaterialLoss, fundable, cashCharge, remember, NEEDS, MAX_NODES, MAX_ROOTS, MAX_DEPTH, ACTOR_LIMIT };
+module.exports = { WishNetwork, leafId, rootItem, rootSlot, buildScratch, createSolver, admitRoots, moneyQueue, remainingQuantity, craftMaterialLoss, fundable, paysFloor, cashCharge, remember, NEEDS, MAX_NODES, MAX_ROOTS, MAX_DEPTH, ACTOR_LIMIT };

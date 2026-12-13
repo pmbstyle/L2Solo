@@ -128,6 +128,75 @@ async function main() {
         assert.strictEqual(sync.length, 1);
         assert.strictEqual(sync[0].readInt32LE(1), 7, 'response preserves the supplied revision');
         assert.strictEqual(sync[0][28], 1, 'response serializes the macro icon after its strings');
+
+        // C4 Macro name (1..12), acronym (0..4), truncated-packet, and actor guards.
+        {
+            const SendPacket = invoke('Packet/Send');
+            const origFetch = Database.fetchMacros;
+            const origSet = Database.setMacro;
+            const origDel = Database.deleteMacro;
+            const origDelSc = Database.deleteMacroShortcuts;
+            const boundStored = [];
+            const boundDeletes = [];
+            const boundPackets = [];
+            Database.fetchMacros = () => Promise.resolve([...boundStored]);
+            Database.setMacro = async (_cid, entry) => { boundStored.push(entry); };
+            Database.deleteMacro = async (_cid, id) => { boundDeletes.push(id); };
+            Database.deleteMacroShortcuts = async () => {};
+            try {
+                const boundSession = { actor: { fetchId: () => 42 }, dataSendToMe(p) { boundPackets.push(p); } };
+                const makePkt = (name, acronym) => new SendPacket(0xc1)
+                    .writeD(0).writeS(name).writeS('ok').writeS(acronym).writeC(0).writeC(1)
+                    .writeC(1).writeC(3).writeD(0).writeC(0).writeS('/sit').buffer;
+
+                // Positive control: valid C4 macro (name <= 12, acronym <= 4) persists.
+                macro(boundSession, makePkt('Assist', 'AST'));
+                await new Promise((r) => setImmediate(r));
+                await new Promise((r) => setImmediate(r));
+                assert.strictEqual(boundStored.length, 1, 'positive control: valid macro must persist');
+
+                // Bug assertions: oversized name (400, 13 chars), oversized acronym (200, 5 chars),
+                // empty name, truncated buffers, and missing actor must be rejected.
+                macro(boundSession, makePkt('M'.repeat(400), 'OK'));
+                macro(boundSession, makePkt('ValidName', 'A'.repeat(200)));
+                macro(boundSession, makePkt('N'.repeat(13), 'ABCD'));
+                macro(boundSession, makePkt('ValidName', 'ABCDE'));
+                macro(boundSession, makePkt('', 'OK'));
+                macro(boundSession, Buffer.from([0xc1, 0, 0, 0]));
+                macro(boundSession, new SendPacket(0xc1).writeD(0).writeS('Cut').writeS('').writeS('').writeC(0).writeC(1).buffer);
+                macro({ actor: null, dataSendToMe() {} }, makePkt('Assist', 'AST'));
+                await new Promise((r) => setImmediate(r));
+                await new Promise((r) => setImmediate(r));
+                assert.strictEqual(boundStored.length, 1, `Macro must reject oversized name and acronym (stored ${boundStored.length})`);
+                assert.strictEqual(boundPackets.length, 1, 'rejected macros must not send MacroList');
+
+                // Exact C4 upper boundaries (name = 12 chars, acronym = 4 chars, and optional empty acronym = 0 chars).
+                macro(boundSession, makePkt('A'.repeat(12), 'WXYZ'));
+                await new Promise((r) => setImmediate(r));
+                await new Promise((r) => setImmediate(r));
+                macro(boundSession, makePkt('ExactName123', ''));
+                await new Promise((r) => setImmediate(r));
+                await new Promise((r) => setImmediate(r));
+                assert.strictEqual(boundStored.length, 3, 'exact C4 boundary lengths (name=12, acronym=4 and 0) must persist');
+                assert.strictEqual(boundStored[1].name.length, 12);
+                assert.strictEqual(boundStored[1].acronym.length, 4);
+                assert.strictEqual(boundStored[2].acronym, '');
+
+                // 0xc2 remove guards: truncated buffer, negative id, missing actor are ignored; valid id deletes.
+                macro(boundSession, Buffer.from([0xc2, 0, 0]));
+                macro(boundSession, new SendPacket(0xc2).writeD(-1).buffer);
+                macro({ actor: null, dataSendToMe() {} }, new SendPacket(0xc2).writeD(1000).buffer);
+                macro(boundSession, new SendPacket(0xc2).writeD(1000).buffer);
+                await new Promise((r) => setImmediate(r));
+                await new Promise((r) => setImmediate(r));
+                assert.deepStrictEqual(boundDeletes, [1000], 'Macro remove must ignore truncated/negative/actorless packets and delete valid id');
+            } finally {
+                Database.fetchMacros = origFetch;
+                Database.setMacro = origSet;
+                Database.deleteMacro = origDel;
+                Database.deleteMacroShortcuts = origDelSc;
+            }
+        }
     } finally {
         Object.assign(Database, original);
     }

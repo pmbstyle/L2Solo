@@ -14,6 +14,8 @@ const {
 const TRACE_LIMIT = 40;
 const MOVEMENT_TRACE_LIMIT = 160;
 const MOVEMENT_PACKET_OPCODES = new Set([0x01, 0x03, 0x2e, 0x47]);
+const PRE_AUTH_OPCODES = new Set([0x00, 0x08, 0x09]);
+const LOBBY_OPCODES = new Set([0x00, 0x08, 0x09, 0x0b, 0x0c, 0x0d, 0x0e]);
 
 const CLIENT_PACKET_NAMES = {
     0x00: 'ProtocolVersion',
@@ -148,17 +150,22 @@ class Session {
     dataReceive(data) {
         const packet = Frame.body(data);
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) this.tracePacket('in', packet, packetName(CLIENT_PACKET_NAMES, packetOpcode(packet)));
-        if (this.characterLeaving) return;
-        // World packets left in flight by the old scene cannot act on a
-        // retired character while the connection displays character selection.
-        if (this.characterHall && ![0x00, 0x08, 0x09, 0x0b, 0x0c, 0x0d, 0x0e].includes(packet[0])) return;
+        if (this.characterLeaving || packet.length === 0) return;
+        const opcode = packet[0];
+        if (!this.accountId) {
+            if (!PRE_AUTH_OPCODES.has(opcode)) return;
+        } else if (this.characterHall || !this.actor) {
+            // World packets left in flight by the old scene (or sent before
+            // CharSelected attaches an actor) cannot act without a live actor.
+            if (!LOBBY_OPCODES.has(opcode)) return;
+        }
         if (this.enterWorldReady) {
             const actor = this.actor;
             return this.enterWorldReady.then(() => {
-                if (this.actor === actor && !this.characterLeaving) return Opcodes.table[packet[0]](this, packet);
+                if (this.actor === actor && !this.characterLeaving) return Opcodes.table[opcode](this, packet);
             }).catch(error => utils.infoWarn('Character', 'login packet deferred: %s', error.message));
         }
-        return Opcodes.table[packet[0]](this, packet);
+        return Opcodes.table[opcode](this, packet);
     }
 
     dataSendToMe(data) {

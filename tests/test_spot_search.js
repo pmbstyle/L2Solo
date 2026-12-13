@@ -371,4 +371,212 @@ function twoBots(ids, pick) {
     }
 }
 
+// Unique-spot maxChecks counting, bandFallback recovery over capped primary searches,
+// and end-to-end EquipmentIncomeRoute.search cap suppression before easierGround:
+{
+    const Situations = invoke('GameServer/Bot/Situations');
+    const Route = invoke('GameServer/Bot/Economy/EquipmentIncomeRoute');
+    const SpotEconomics = invoke('GameServer/Bot/Economy/SpotEconomics');
+    const Match = invoke('GameServer/Bot/AI/BotTargetMatchup');
+    const capped = () => Situations.counts().raised['spot:search:capped'] || 0;
+    const mkSpot = (id, level, density = 10) => ({
+        id,
+        name: id,
+        minLevel: level,
+        maxLevel: level,
+        avgLevel: level,
+        density,
+        tags: [],
+        tagsAuthoritative: true,
+        center: { locX: 50000, locY: 150000, locZ: -3000 },
+        levelCounts: { [level]: density },
+        npcEntries: []
+    });
+
+    // 1. Duplicate (spot, shots=true/false) pairs in SpotSearch.rank count unique spots against maxChecks.
+    {
+        const dupPairs = (count, level = 50) => {
+            const out = [];
+            for (let i = 0; i < count; i++) {
+                const spot = mkSpot(`dup-${i}`, level);
+                const score = 1000 - i;
+                out.push({ spot, shots: true, score });
+                out.push({ spot, shots: false, score: score - 0.1 });
+            }
+            return out;
+        };
+
+        // 20 unique spots (40 duplicate candidates), all failing with maxChecks=32 -> NOT capped.
+        const before20 = capped();
+        const checked20 = new Set();
+        const r20 = Search.rank({ characterId: 994400 },
+            { candidates: dupPairs(20), value: c => c.score },
+            { allowed: (c, spot) => { checked20.add(spot.id); return false; }, maxChecks: 32, count: true });
+        assert.equal(r20.pick, null);
+        assert.equal(checked20.size, 20, 'all 20 unique spots checked despite 40 duplicate pairs');
+        assert.equal(r20.capped, false, '20 unique spots <= maxChecks 32 must not cap');
+        assert.equal(capped(), before20, '20 unique spots must not increment spot:search:capped');
+
+        // 35 unique spots (70 duplicate candidates), spot #25 (ranked index 50 > 32) passes -> found without cap.
+        const before35Pass = capped();
+        const r35Pass = Search.rank({ characterId: 994400 },
+            { candidates: dupPairs(35), value: c => c.score },
+            { allowed: (c, spot) => spot.id === 'dup-25', maxChecks: 32, count: true });
+        assert.equal(r35Pass.pick?.spot.id, 'dup-25', 'unique-spot counting reaches spot #25 past duplicate index 32');
+        assert.equal(r35Pass.pick?.shots, true, 'prefers higher-scoring charge policy of the passing spot');
+        assert.equal(r35Pass.capped, false);
+        assert.equal(capped(), before35Pass, 'passing search does not increment spot:search:capped');
+
+        // Negative control: 35 unique spots (70 duplicate candidates), all failing -> stops at 32 unique spots and caps once.
+        const before35Fail = capped();
+        const checked35 = new Set();
+        const r35Fail = Search.rank({ characterId: 994400 },
+            { candidates: dupPairs(35), value: c => c.score },
+            { allowed: (c, spot) => { checked35.add(spot.id); return false; }, maxChecks: 32, count: true });
+        assert.equal(r35Fail.pick, null);
+        assert.equal(checked35.size, 32, 'negative control stops cleanly at 32 unique spots');
+        assert.equal(r35Fail.capped, true, 'negative control reports capped=true when 3 unique spots remain unasked');
+        assert.equal(capped(), before35Fail + 1, 'negative control increments spot:search:capped exactly once');
+    }
+
+    // 2. SpotSearch.bandFallback recovers safe lower-end in-window spots dropped past top-32 high-level camps.
+    {
+        const candidates = [];
+        // 45 unsafe high-level camps (Lv 53..59, duplicated shots true/false) ahead of a safe Lv 48 spot.
+        for (let i = 0; i < 45; i++) {
+            const spot = mkSpot(`unsafe-hi-${i}`, 53 + (i % 7));
+            candidates.push({ spot, shots: true, score: 500 - i });
+            candidates.push({ spot, shots: false, score: 499.5 - i });
+        }
+        const safeLow = mkSpot('safe-in-window-48', 48);
+        candidates.push({ spot: safeLow, shots: true, score: 120 });
+        candidates.push({ spot: safeLow, shots: false, score: 110 });
+
+        const before = capped();
+        const first = Search.rank({ characterId: 994410, level: 55, stats: {} },
+            { candidates, value: c => c.score },
+            { allowed: (c, spot) => spot.id === 'safe-in-window-48', maxChecks: 32, mode: 'solo', count: true, countCapped: false });
+        assert.equal(first.pick, null, 'fixture: initial 32-spot linear scan misses safe Lv 48 spot');
+        assert.equal(first.capped, true);
+        assert.equal(capped(), before, 'countCapped=false suppresses premature cap count before fallback');
+
+        const probedSpots = [];
+        const recovered = Search.bandFallback({ characterId: 994410, level: 55, stats: {} }, first, {
+            allowed: (c, spot) => { probedSpots.push(spot.id); return spot.id === 'safe-in-window-48'; },
+            budget: 32,
+            mode: 'solo',
+            count: true
+        });
+        assert.equal(recovered.pick?.spot.id, 'safe-in-window-48', 'bandFallback recovers safe lower-end in-window spot');
+        assert.equal(recovered.capped, false);
+        assert(probedSpots.length <= 32, `bandFallback stays within budget (${probedSpots.length})`);
+        assert.equal(new Set(probedSpots).size, probedSpots.length, 'bandFallback never double-probes a spot');
+
+        // Exhausted unchecked tail (all 14 remaining fail <= budget 32) -> capped=false.
+        const exhausted = Search.bandFallback({ characterId: 994410, level: 55, stats: {} }, first, {
+            allowed: () => false,
+            budget: 32,
+            mode: 'solo'
+        });
+        assert.equal(exhausted.pick, null);
+        assert.equal(exhausted.capped, false, 'fully checked fallback tail is not capped');
+
+        // Negative control: 48 unchecked spots > budget 16, all failing -> probes <= 16 and reports capped=true.
+        const hugeCandidates = [];
+        for (let i = 0; i < 80; i++) hugeCandidates.push({ spot: mkSpot(`huge-hi-${i}`, 50 + (i % 10)), shots: true, score: 1000 - i });
+        const hugeFirst = Search.rank({ characterId: 994410, level: 55, stats: {} },
+            { candidates: hugeCandidates, value: c => c.score },
+            { allowed: () => false, maxChecks: 32, count: false });
+        let hugeProbes = 0;
+        const hugeFallback = Search.bandFallback({ characterId: 994410, level: 55, stats: {} }, hugeFirst, {
+            allowed: () => { hugeProbes++; return false; },
+            budget: 16,
+            mode: 'solo'
+        });
+        assert.equal(hugeFallback.pick, null);
+        assert.equal(hugeProbes, 16, 'negative control stops at fallback budget');
+        assert.equal(hugeFallback.capped, true, 'negative control reports capped=true when unchecked spots remain');
+    }
+
+    // 3. EquipmentIncomeRoute.search end-to-end: recovers in-window safe spots, suppresses premature
+    //    spot:search:capped when easierGround succeeds, and counts once when both fail while capped.
+    {
+        const origAllowed = Routes.spotAllowedReaderFor;
+        const origCreate = SpotEconomics.create;
+        const origUpper = Match.soloSpotUpperBound;
+        const origProfiles = Match.stateProfiles;
+        const spots = [];
+        const scoreById = new Map();
+        // 72 high-level in-window spots (Lv 53..59) so 32 linear + 32 bandFallback still leaves unasked spots (primaryCapped=true)
+        // when all fail, plus 1 safe in-window Lv 42 spot and 1 safe easierGround Lv 30 spot.
+        for (let i = 0; i < 72; i++) {
+            const id = `eir-hi-${i}`;
+            spots.push(mkSpot(id, 53 + (i % 7)));
+            scoreById.set(id, 500 - i);
+        }
+        spots.push(mkSpot('eir-window-low', 42));
+        scoreById.set('eir-window-low', 120);
+        spots.push(mkSpot('eir-easier-30', 30));
+        scoreById.set('eir-easier-30', 80);
+
+        const inWindowIds = spots.filter(s => s.avgLevel >= 40).map(s => s.id);
+        const list = { spoiler: () => null, ids: () => inWindowIds };
+        const bot = {
+            characterId: 994420,
+            level: 55,
+            adena: 500000,
+            phase: 'cold',
+            activity: 'hunting',
+            spotId: null,
+            loc: { locX: 50000, locY: 150000, locZ: -3000 },
+            inventory: {},
+            timing: {},
+            vitals: { hp: 2000, maxHp: 2000, mp: 1000, maxMp: 1000 },
+            stats: { classId: 12, wishFocus: ['power:200:14', 1, 500000] }
+        };
+        let allowedSet = new Set();
+        try {
+            Routes.spotAllowedReaderFor = () => spot => allowedSet.has(spot.id);
+            Match.soloSpotUpperBound = () => () => true;
+            Match.stateProfiles = () => [];
+            SpotEconomics.create = () => {
+                const evaluate = (spot, shots = true) => {
+                    const base = scoreById.get(spot.id) || 0;
+                    if (!(base > 0)) return null;
+                    const factor = shots ? 1 : 0.9;
+                    return { income: base * 1000 * factor, expected: base * 1000 * factor, valueHours: base * factor, kills: 10, exp: 100, useShots: shots };
+                };
+                evaluate.incomeError = 0;
+                return evaluate;
+            };
+
+            // 3a. Safe lower-end in-window spot (Lv 42, rank 73 > 32) is found by bandFallback (not dropped to easierGround) with 0 cap counts.
+            allowedSet = new Set(['eir-window-low', 'eir-easier-30']);
+            const beforeWindow = capped();
+            const windowRes = Route.search(bot, { spots, list, required: true, maxChecks: 32, timestamp: 1800000000000 });
+            assert.equal(windowRes.route?.spot.id, 'eir-window-low', 'EquipmentIncomeRoute recovers safe lower-end in-window spot instead of falling back');
+            assert.equal(capped(), beforeWindow, 'in-window recovery does not increment spot:search:capped');
+
+            // 3b. All in-window spots fail (capped at 32+32 < 73) while easierGround Lv 30 spot passes -> NO premature spot:search:capped!
+            allowedSet = new Set(['eir-easier-30']);
+            const beforeEasier = capped();
+            const easierRes = Route.search(bot, { spots, list, required: true, maxChecks: 32, timestamp: 1800000000000 });
+            assert.equal(easierRes.route?.spot.id, 'eir-easier-30', 'EquipmentIncomeRoute falls back cleanly to easierGround when window fails');
+            assert.equal(capped(), beforeEasier, 'successful easierGround fallback must not fire premature spot:search:capped');
+
+            // 3c. Negative control: both capped in-window search AND easierGround fail -> returns null and counts spot:search:capped ONCE.
+            allowedSet = new Set();
+            const beforeNone = capped();
+            const noneRes = Route.search(bot, { spots, list, required: true, maxChecks: 32, timestamp: 1800000000000 });
+            assert.equal(noneRes.route, null, 'negative control returns null when neither window nor easierGround allows a spot');
+            assert.equal(capped(), beforeNone + 1, 'negative control increments spot:search:capped exactly once');
+        } finally {
+            Routes.spotAllowedReaderFor = origAllowed;
+            SpotEconomics.create = origCreate;
+            Match.soloSpotUpperBound = origUpper;
+            Match.stateProfiles = origProfiles;
+        }
+    }
+}
+
 console.log('spot search tests passed');

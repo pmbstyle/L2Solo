@@ -710,8 +710,8 @@ async function main() {
         await server.start();
 
         seedAccounts(dbPath);
-        const char1 = await createChar(server.gamePort, dbPath, 'headless_1', 'headless_char1');
-        const char2 = await createChar(server.gamePort, dbPath, 'headless_2', 'headless_char2');
+        const char1 = await createChar(server.gamePort, dbPath, 'headless_1', 'HeadlessChar1');
+        const char2 = await createChar(server.gamePort, dbPath, 'headless_2', 'HeadlessChar2');
         seedInventoryAndWarehouse(dbPath, char1.id, char2.id);
 
         let c1 = null;
@@ -732,7 +732,7 @@ async function main() {
 
             let inv1 = s1.items;
             const swords = inv1.filter((it) => it.selfId === 1 && it.enchant === 7);
-            assert.equal(swords.length, 2, 'headless_char1 must start with two +7 Short Swords');
+            assert.equal(swords.length, 2, 'HeadlessChar1 must start with two +7 Short Swords');
             const [dropSword, storeSword] = swords;
             storeSwordId = storeSword.objectId;
             const ring1 = inv1.find((it) => it.selfId === 875);

@@ -100,6 +100,65 @@ assert.strictEqual(handedBack.stats.travel ?? null, null, 'main starts no return
 assert.strictEqual(handedBack.spotId, null);
 assert.strictEqual(handedBack.timing.nextResolveAt, 1000, 'the worker\'s next step is due now');
 {
+    // Regression: a solo bot in Giran with marketReturn === null and a completed townVisit
+    // must still exit shopping to resting without needing recoverMissingReturn, while an
+    // unfinished visit or a party member without recoverMissingReturn still returns null.
+    const strandedGiran = {
+        ...shoppingState,
+        currentRegion: 'Giran',
+        spotId: null,
+        stats: { ...shoppingState.stats, marketReturn: null, townVisit: { town: 'Giran', reason: 'buy_craft_material', completed: true } }
+    };
+    const exited = GoalExecutor.finishMarketVisit(strandedGiran, 2000);
+    assert(exited, 'solo bot in Giran with null marketReturn must exit shopping');
+    assert.strictEqual(exited.activity, 'resting');
+    assert.strictEqual(exited.spotId, null);
+    assert.strictEqual(exited.timing.nextResolveAt, 2000);
+    assert.strictEqual(GoalExecutor.finishMarketVisit({
+        ...strandedGiran,
+        stats: { ...strandedGiran.stats, townVisit: { town: 'Giran', reason: 'buy_craft_material', completed: false } }
+    }, 2000), null, 'negative control: unfinished Giran townVisit must remain in shopping');
+    assert.strictEqual(GoalExecutor.finishMarketVisit({
+        ...strandedGiran,
+        party: { partyId: 'cold-travel-party' }
+    }, 2000), null, 'negative control: party member with null marketReturn still requires recoverMissingReturn');
+    const partyRecovered = GoalExecutor.finishMarketVisit({
+        ...strandedGiran,
+        party: { partyId: 'cold-travel-party' }
+    }, 2000, { recoverMissingReturn: true });
+    assert(partyRecovered && partyRecovered.activity === 'resting',
+        'party member with null marketReturn recovers when recoverMissingReturn is true');
+    // Negative controls: companion supplyErrand, static service merchant/stationTrader, solo tradeMeeting,
+    // and non-visit activities (crafting, dead, resting) must never be exited by finishMarketVisit.
+    const ServiceIdentity = invoke('GameServer/Bot/AI/BotServiceIdentity');
+    const configuredMerchant = ServiceIdentity.configuredMerchantNames()[0];
+    assert(configuredMerchant, 'fixture requires a configured static merchant name');
+    assert.strictEqual(GoalExecutor.finishMarketVisit({
+        ...strandedGiran,
+        stats: { ...strandedGiran.stats, supplyErrand: { playerId: 1, itemId: 1835, amount: 10 } }
+    }, 2000), null, 'negative control: companion supplyErrand must not exit shopping');
+    assert.strictEqual(GoalExecutor.finishMarketVisit({
+        ...strandedGiran,
+        activity: 'merchant',
+        name: configuredMerchant
+    }, 2000), null, 'negative control: static configured merchant must not exit merchant');
+    assert.strictEqual(GoalExecutor.finishMarketVisit({
+        ...strandedGiran,
+        activity: 'merchant',
+        stats: { ...strandedGiran.stats, stationTrader: true }
+    }, 2000), null, 'negative control: static stationTrader must not exit merchant');
+    assert.strictEqual(GoalExecutor.finishMarketVisit({
+        ...strandedGiran,
+        stats: { ...strandedGiran.stats, tradeMeeting: { id: 99, town: 'Giran' } }
+    }, 2000), null, 'negative control: solo active tradeMeeting must not exit shopping');
+    for (const nonVisit of ['crafting', 'dead', 'resting']) {
+        assert.strictEqual(GoalExecutor.finishMarketVisit({
+            ...strandedGiran,
+            activity: nonVisit
+        }, 2000), null, `negative control: ${nonVisit} activity must not be touched by finishMarketVisit`);
+    }
+}
+{
     const Situations = invoke('GameServer/Bot/Situations');
     const nullEarningExit = GoalExecutor.finishMarketVisit({
         ...shoppingState,
@@ -114,6 +173,14 @@ assert.strictEqual(handedBack.timing.nextResolveAt, 1000, 'the worker\'s next st
     assert.strictEqual(validEarningExit.stats.woken, 0,
         'control: finishing a solo town visit with a valid earning.spotId leaves woken unchanged');
     assert.strictEqual(Situations.woken(validEarningExit.stats, 'earning_spot'), false);
+    const wakeVisitExit = GoalExecutor.finishMarketVisit({
+        ...shoppingState,
+        stats: { ...shoppingState.stats, woken: 0, waiting: 0, wishSections: {}, earning: { spotId: '9_2', at: 1 } }
+    }, 1000, { wakeVisit: true });
+    assert.strictEqual(Situations.woken(wakeVisitExit.stats, 'build'), true,
+        'finishing a solo town visit after a same-turn purchase/improvement wakes build via goal_done:visit');
+    assert.strictEqual(Situations.woken(wakeVisitExit.stats, 'earning_spot'), false,
+        'control: wakeVisit with valid earning.spotId wakes build only, not earning_spot');
 }
 const ignoringRemoteLead = GoalExecutor.finishMarketVisit({
     ...shoppingState,
@@ -223,3 +290,94 @@ try {
     assert.strictEqual(SpotService.arrivalPointForState({ characterId: 7 }, invalid), null,
         'a profile without any valid arrival must fail closed');
 } finally { Geo.getHeight = originalHeight; }
+
+(async () => {
+    const Population = invoke('GameServer/Bot/Population/PopulationService');
+    const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
+    const ColdMarket = invoke('GameServer/Bot/Economy/ColdMarketService');
+    const AfkMarket = invoke('GameServer/Bot/Economy/BotAfkMarketService');
+    const Needs = invoke('GameServer/Bot/Goals/NeedsEvaluator');
+    const Improvements = invoke('GameServer/Bot/Economy/BotImprovementService');
+    const originals = {
+        upsert: LifeState.upsertState,
+        hotRow: LifeState.hotRow,
+        cachedState: LifeState.cachedState,
+        finishTownErrands: ColdMarket.finishTownErrands,
+        reconcile: AfkMarket.reconcile,
+        needs: Needs.needs,
+        reviewCrystal: Improvements.reviewColdCrystalVisit,
+        acqTravel: Improvements.acquisitionTravel
+    };
+    const upserts = [];
+    LifeState.hotRow = () => null;
+    LifeState.cachedState = () => null;
+    LifeState.upsertState = async (nextState, reason) => { upserts.push({ state: nextState, reason }); return nextState; };
+    ColdMarket.finishTownErrands = async s => s;
+    AfkMarket.reconcile = async s => ({ state: s, changed: false });
+    Needs.needs = () => [];
+    Improvements.reviewColdCrystalVisit = async s => s;
+    Improvements.acquisitionTravel = () => null;
+    try {
+        // Positive control: finishColdMarketStep with improved=true outside shopping preserves current activity
+        // even when marketReturn.loc is still set on stats.
+        const huntingBase = { ...shoppingState, activity: 'hunting', currentRegion: 'Giran', spotId: null,
+            stats: { ...shoppingState.stats, marketReturn: null, townVisit: null } };
+        const keptHunting = await Population.finishColdMarketStep(huntingBase, null, false,
+            { state: huntingBase, closed: true }, { state: huntingBase, improved: true }, null);
+        assert.strictEqual(keptHunting.activity, 'hunting',
+            'in-field or non-visit improvement/purchase without marketReturn must not force activity to shopping');
+        assert.strictEqual(upserts.at(-1)?.reason, 'market_batch_continue');
+
+        const huntingWithReturn = { ...shoppingState, activity: 'hunting', currentRegion: 'Giran', spotId: '9_2',
+            stats: { ...shoppingState.stats, marketReturn: { loc: { locX: 100, locY: 200, locZ: -3000 }, spotId: '9_2' }, townVisit: null } };
+        const keptHuntingWithReturn = await Population.finishColdMarketStep(huntingWithReturn, null, false,
+            { state: huntingWithReturn, closed: true }, { state: huntingWithReturn, improved: true }, null);
+        assert.strictEqual(keptHuntingWithReturn.activity, 'hunting',
+            'hunting with improved=true and marketReturn.loc set must preserve hunting activity');
+
+        // Regression: traveling with improved=true and marketReturn.loc returns directly without overwriting activity or nextResolveAt.
+        const arrivalAt = Date.now() + 90000;
+        const travelingWithReturn = {
+            ...shoppingState, activity: 'traveling', currentRegion: 'Giran',
+            timing: { activityStartedAt: Date.now() - 1000, nextResolveAt: arrivalAt },
+            stats: {
+                ...shoppingState.stats,
+                marketReturn: { loc: { locX: 100, locY: 200, locZ: -3000 }, spotId: '9_2' },
+                travel: { reason: 'return_after_market', arrivalActivity: 'hunting', arrivalAt }
+            }
+        };
+        const upsertsBeforeTravel = upserts.length;
+        const keptTraveling = await Population.finishColdMarketStep(travelingWithReturn, null, false,
+            { state: travelingWithReturn, closed: true }, { state: travelingWithReturn, improved: true }, null);
+        assert.strictEqual(keptTraveling, travelingWithReturn,
+            'traveling with improved=true must return directly without rewriting activity or timing');
+        assert.strictEqual(keptTraveling.activity, 'traveling');
+        assert.strictEqual(keptTraveling.timing.nextResolveAt, arrivalAt);
+        assert.strictEqual(upserts.length, upsertsBeforeTravel, 'traveling state must not trigger market_batch_continue upsert');
+
+        // Positive control: active shopping visit still stays in shopping for batch follow-up.
+        const activeShop = { ...shoppingState, activity: 'shopping', currentRegion: 'Giran' };
+        const stayedShopping = await Population.finishColdMarketStep(activeShop, null, false,
+            { state: activeShop, closed: true }, { state: activeShop, purchased: true }, null);
+        assert.strictEqual(stayedShopping.activity, 'shopping',
+            'active shopping visit stays in shopping for follow-up batch pass');
+
+        // Positive control: stranded Giran shopper with marketReturn=null exits to resting at visit end.
+        const strandedShop = { ...shoppingState, activity: 'shopping', currentRegion: 'Giran', spotId: null,
+            stats: { ...shoppingState.stats, marketReturn: null, townVisit: { town: 'Giran', reason: 'buy_craft_material', completed: true } } };
+        const finished = await Population.finishColdMarketStep(strandedShop, null, false,
+            { state: strandedShop, closed: true }, { state: strandedShop, purchased: false }, null);
+        assert.strictEqual(finished.activity, 'resting',
+            'finishColdMarketStep must exit stranded Giran shopper with null marketReturn to resting');
+        assert.strictEqual(upserts.at(-1)?.reason, 'market_visit_complete');
+    } finally {
+        LifeState.upsertState = originals.upsert;
+        LifeState.hotRow = originals.hotRow;
+        LifeState.cachedState = originals.cachedState;
+        ColdMarket.finishTownErrands = originals.finishTownErrands;
+        AfkMarket.reconcile = originals.reconcile;
+        Needs.needs = originals.needs;
+        Improvements.reviewColdCrystalVisit = originals.reviewCrystal;
+        Improvements.acquisitionTravel = originals.acqTravel;
+    }
+})().catch(error => { console.error(error); process.exitCode = 1; });

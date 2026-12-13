@@ -71,6 +71,7 @@ function captureWarnings(fn) {
             callback: (value) => {
                 session = new GameSession(value);
                 session.accountId = 'headless-account-opcodes';
+                session.actor = {};
                 return session;
             }
         }, socket);

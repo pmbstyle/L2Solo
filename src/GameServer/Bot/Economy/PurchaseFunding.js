@@ -282,6 +282,7 @@ function nativeTerms(options = {}, itemId = 0) {
     if (options.side !== undefined && Number.isFinite(Number(options.side))) terms.side = Math.max(0, Number(options.side));
     if (options.free === true) terms.free = true;
     if (options.wholeWallet === true) terms.wholeWallet = true;
+    if (options.quoteScale !== undefined && Number.isFinite(Number(options.quoteScale)) && Number(options.quoteScale) > 0) terms.quoteScale = Number(options.quoteScale);
     if (options.clanPart !== undefined && Number.isFinite(Number(options.clanPart)) && Number(options.clanPart) >= 0) terms.clanPart = Number(options.clanPart);
     return terms;
 }

@@ -50,7 +50,7 @@ function load(file, dependencies, extra = '', globals = {}) {
     const Opcodes = invoke('GameServer/Network/Opcodes');
     const original = Opcodes.table[0xff];
     let finishEntry, dispatched = 0;
-    const session = { actor: {}, tracePacket() {}, enterWorldReady: new Promise(resolve => { finishEntry = resolve; }) };
+    const session = { accountId: 'fixture', actor: {}, tracePacket() {}, enterWorldReady: new Promise(resolve => { finishEntry = resolve; }) };
     try {
         Opcodes.table[0xff] = () => { dispatched++; };
         const packet = Buffer.from([3, 0, 255]);

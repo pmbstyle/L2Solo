@@ -20,4 +20,39 @@ function purchaseIntent(opportunity, line, count, town) {
         valueRate: require('./PurchaseFunding').significant(Number(opportunity.r)) };
 }
 
-module.exports = { purchaseIntent };
+function shotPurchaseIntent(plan, line, count, town) {
+    if (!plan) return null;
+    const series = plan.series;
+    const candidates = [plan.first, series].filter(Boolean).map(candidate =>
+        !(Number(candidate.r) > 0) && Number(series?.r) > 0 && Number(series?.valueHours) > 0
+            ? { ...candidate, r: series.r, valueHours: series.valueHours }
+            : candidate
+    );
+    for (const candidate of candidates) {
+        const direct = purchaseIntent(candidate, line, count, town);
+        if (direct) return direct;
+        if (!Number.isSafeInteger(count) || count <= 0 || Number(line.enchant || 0) !== 0
+            || !(Number(candidate.valueHours) > 0) || !Number.isFinite(candidate.valueHours)
+            || !(Number(candidate.r) > 0) || !Number.isFinite(candidate.r)) continue;
+        const recipeId = Number(candidate.recipe?.recipeId);
+        if (!Number.isSafeInteger(recipeId) || recipeId <= 0) continue;
+        const gear = candidate.gear;
+        if (gear?.source === 'afk' && Number(gear.selfId) === Number(line.selfId) && gear.town === town && count === 1) {
+            const offer = gear.offer;
+            if (offer && Number(offer.recordId ?? offer.shopId) === Number(line.adId)
+                && Number(offer.revision) === Number(line.adRevision)
+                && Number(offer.price) === Number(line.price)) {
+                return { itemId: Number(line.selfId), amount: count, price: Number(line.price),
+                    key: `production:${recipeId}`, recipeId, valueHours: Number(candidate.valueHours),
+                    valueRate: require('./PurchaseFunding').significant(Number(candidate.r)) };
+            }
+        }
+        if (gear?.source === 'craft' && Array.isArray(gear.purchases)) {
+            const matched = purchaseIntent({ ...candidate, basket: { purchases: gear.purchases } }, line, count, town);
+            if (matched) return matched;
+        }
+    }
+    return null;
+}
+
+module.exports = { purchaseIntent, shotPurchaseIntent };

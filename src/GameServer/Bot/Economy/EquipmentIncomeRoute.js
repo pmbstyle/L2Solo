@@ -201,10 +201,10 @@ function find(state, { spots = [], timestamp = Date.now(), price, required = fal
         return candidate.score = (row.valueHours || 0) / walkFactor;
     };
     // costs are the bot's own price beliefs: the id view, not the shared shortlist rows.
-    const candidates = shots => {
+    for (const shots of [true, false]) {
         for (const spotId of list.ids(shots, state.level, minGap)) ids.add(spotId);
-        return [...ids].map(id => ({ spot: Index.spotById(spots, id), shots }));
-    };
+    }
+    const candidateRows = [true, false].flatMap(shots => [...ids].map(id => ({ spot: Index.spotById(spots, id), shots })));
     // Compare both charge policies and the entire earning band together.
     // Returning the first charged/near-level camp hid cheaper easier hunts.
     // The same spot under both policies ties on all keys: the charged one first.
@@ -213,20 +213,30 @@ function find(state, { spots = [], timestamp = Date.now(), price, required = fal
     // The crowd is no input: a C4 player picks a camp by what he knows of it and
     // meets the crowd on arrival (SpotContest); what he knows includes a camp known
     // held against him, heard in town (SpotRecords: repelled).
-    const { pick, ranked } = Search.rank(state, { candidates: [true, false].flatMap(candidates), fits, value,
+    const preferred = require('./BotSoulCrystal').spotPreference(state);
+    const first = Search.rank(state, { candidates: candidateRows, fits, value,
         tie: (a, b) => Number(a.spot.avgLevel || 1) - Number(b.spot.avgLevel || 1) || String(a.spot.id).localeCompare(String(b.spot.id)) },
     { excluded, repelled: invoke('GameServer/Bot/Population/SpotRecords').reader(state, invoke('GameServer/Bot/AI/BotPersona').of(state)),
-        allowed: (candidate, spot) => asked(spot), maxChecks, mode: 'solo', count: true,
-        preferred: require('./BotSoulCrystal').spotPreference(state) });
+        allowed: (candidate, spot) => asked(spot), maxChecks, mode: 'solo', count: true, countCapped: false, preferred });
+    let { pick } = first, primaryCapped = first.capped;
+    if (!pick && first.capped) {
+        const recovered = Search.bandFallback(state, first, {
+            allowed: (candidate, spot) => asked(spot), budget: Math.max(1, maxChecks), mode: 'solo', count: true, preferred
+        });
+        pick = recovered.pick;
+        primaryCapped = recovered.capped;
+    }
     if (!pick) {
         // No camp of its window it may take (a healer's kit refused by every camp near its level): easier
         // ground, the leveling goal's own rule (SpotSearch.easierGround), under the window's clauses but its
         // level gap; the spot's row is the answer's (none past the deep-blue gap: no income expected there,
         // fixedRoute). A support there still seeks a party (PartyRequestPlanner.supportWithoutGround: grey
         // ground is no solo ground) and hunts it meanwhile, whatever forming answers. None: earning:no_spot.
+        let easierCapped = false;
         const lower = Search.easierGround(state, { profiles: spots, targetLevel: state.level, excluded, survives,
             accept: spot => !foreign(spot) && !(broke && needsDrinks(state, spot, true)), value: spot => evaluate(spot),
-            allowed: asked, mode: 'solo', count: true });
+            allowed: asked, mode: 'solo', count: true, countCapped: false, onCapped: () => { easierCapped = true; } });
+        if (!lower && (primaryCapped || easierCapped)) invoke('GameServer/Bot/Situations').note('spot:search:capped');
         const route = lower && fixedRoute(lower.spot, evaluate);
         if (route) route.matchupProfiles = options.matchupProfiles;
         return { route, error: evaluate.incomeError };
@@ -235,8 +245,14 @@ function find(state, { spots = [], timestamp = Date.now(), price, required = fal
     // The bot's hour (hourAdena, the unit of every value) stays what it could
     // earn: its best income among the spots it may hunt, wherever it levels.
     pick.earning = pick.row.income;
-    for (const candidate of ranked.toSorted((a, b) => b.row.income - a.row.income).slice(0, Math.max(1, maxChecks))) {
+    const seenIncome = new Set();
+    for (const candidate of first.ranked.toSorted((a, b) => b.row.income - a.row.income)) {
         if (candidate.row.income <= pick.earning) break;
+        const key = candidate.spot.id;
+        if (!seenIncome.has(key)) {
+            if (seenIncome.size >= Math.max(1, maxChecks)) break;
+            seenIncome.add(key);
+        }
         if (asked(candidate.spot)) { pick.earning = candidate.row.income; break; }
     }
     return { route: pick, error: evaluate.incomeError };

@@ -63,9 +63,17 @@ function recordEquipmentEvent(session, item, action) {
 const MANUFACTURE_STORE_TYPES = [5, 6];
 const MIN_INT32 = -0x80000000;
 const MAX_INT32 = 0x7fffffff;
+const MAX_DROP_DISTANCE = 150;
+const MAX_DROP_Z_DELTA = 50;
 
 function isValidInt32(value) {
     return Number.isSafeInteger(value) && value >= MIN_INT32 && value <= MAX_INT32;
+}
+
+function finiteActorCoord(raw) {
+    if (raw === null || raw === '' || typeof raw === 'boolean') return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
 }
 
 function isNonStackableItem(item) {
@@ -263,12 +271,20 @@ class Backpack extends BackpackModel {
     dropItem(session, id, amount, locX, locY, locZ) {
         if (!Number.isSafeInteger(amount) || amount < 1 || amount > MAX_INT32) return false;
         if (!isValidInt32(locX) || !isValidInt32(locY) || !isValidInt32(locZ)) return false;
+        if (!session?.actor || session.actor.isDead?.()) return false;
+        const actorX = finiteActorCoord(session.actor.fetchLocX?.());
+        const actorY = finiteActorCoord(session.actor.fetchLocY?.());
+        const actorZ = finiteActorCoord(session.actor.fetchLocZ?.());
+        if (actorX === null || actorY === null || actorZ === null) return false;
+        const dx = locX - actorX;
+        const dy = locY - actorY;
+        const dz = Math.abs(locZ - actorZ);
+        if ((dx * dx) + (dy * dy) > MAX_DROP_DISTANCE * MAX_DROP_DISTANCE || dz > MAX_DROP_Z_DELTA) return false;
         const item = this.fetchItemRaw(id);
         if (!validatedOwnedAmount(item, amount)) return false;
         const selfId = item.fetchSelfId?.();
         if (selfId === CLAN_AMBITION_SEAL || BeginnerShots.isRestricted(selfId) ||
             require('../Siege/CastleServices').isRegalia(selfId)) return false;
-        if (!session?.actor || session.actor.isDead?.()) return false;
         const petData = item.fetchPetData?.();
         const enchant = isNonStackableItem(item) ? EnchantLimits.levelOf(item) : 0;
         let dropped = false;

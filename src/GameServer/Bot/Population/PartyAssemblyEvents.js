@@ -3,6 +3,8 @@ const DiagnosticConfig = require('./PopulationConfig');
 const Material = require('./CraftMaterialParty');
 
 const SAFETY_INTERVAL_MS = 30 * 60000;
+const REWAKE_BASE_MS = 2000;
+const MAX_GROUP_REFUSALS = 16;
 // The askers of a region and band a seeker's page takes at most (meetingCut counts a page that left some).
 const MEETING_PAGE = 8;
 
@@ -104,10 +106,33 @@ class PartyAssemblyEvents {
         }
     }
 
+    clearGroupRefusals(group) {
+        if (!group?.refusals?.size) return;
+        for (const entry of group.refusals.values()) this.cancel(entry.timerKey);
+        group.refusals.clear();
+    }
+
+    clearMemberRefusals(group, id, { wakeBackedOff = false } = {}) {
+        if (!group?.refusals?.size) return;
+        let woke = false;
+        for (const [rosterKey, entry] of [...group.refusals]) {
+            if (!entry.members.has(id)) continue;
+            const hadTimer = this.deadlines.has(entry.timerKey);
+            this.cancel(entry.timerKey);
+            group.refusals.delete(rosterKey);
+            if (wakeBackedOff && hadTimer) {
+                for (const memberId of entry.members) {
+                    if (group.members.has(memberId)) { group.moved.add(memberId); woke = true; }
+                }
+            }
+        }
+        if (woke) { group.revision++; this.enqueue(group); }
+    }
+
     observe(packet, repair = false) {
         if (!this.active) return false;
         if (packet.kind === 'reset') {
-            for (const group of this.groups.values()) this.cancel(group);
+            for (const group of this.groups.values()) { this.cancel(group); this.clearGroupRefusals(group); }
             this.records.clear(); this.groups.clear(); this.supports.clear(); this.meetings.clear(); this.dirty.clear(); this.rewake.clear();
             this.slotWaiters.clear();
             return false;
@@ -124,9 +149,11 @@ class PartyAssemblyEvents {
         const wake = !!input && (this.rewake.delete(id) || changed && input.seeks);
         if (previous && (!input || moved)) {
             const left = this.groups.get(previous.key);
-            left?.members.delete(id); left?.seekers.delete(id);
+            if (left) {
+                left.members.delete(id); left.seekers.delete(id); this.clearMemberRefusals(left, id);
+                if (left.seekers.size) { left.revision++; for (const seeker of left.seekers) left.moved.add(seeker); this.enqueue(left); }
+            }
             this.records.delete(id);
-            if (left?.seekers.size) { left.revision++; for (const seeker of left.seekers) left.moved.add(seeker); this.enqueue(left); }
         }
         if (!input) {
             this.rewake.delete(id); this.slotWaiters.delete(id);
@@ -141,11 +168,12 @@ class PartyAssemblyEvents {
         record.meetingKey = input.meetingKey || null;
         if (record.meetingKey) joinPool(this.meetings, record.meetingKey, id, record);
         if (!this.groups.has(input.key)) this.groups.set(input.key, { key: input.key, members: new Map(), revision: 0, handled: 0,
-            moved: new Set(), seekers: new Set() });
+            moved: new Set(), seekers: new Set(), refusals: new Map() });
         const group = this.groups.get(input.key);
         group.members.set(id, record);
         if (input.seeks) group.seekers.add(id); else group.seekers.delete(id);
         this.records.set(id, record);
+        if (changed) this.clearMemberRefusals(group, id, { wakeBackedOff: !wake });
         if (wake) {
             group.revision++; group.moved.add(id); this.enqueue(group); DiagnosticConfig.developerDiagnostics && (this.metrics.events++);
             if (repair) { DiagnosticConfig.developerDiagnostics && (this.metrics.repaired++); this.onRepair(); }
@@ -158,13 +186,61 @@ class PartyAssemblyEvents {
     }
 
     // A roster refused past its verdict or given none (states: the rows it was judged
-    // on): a member whose row has moved since is already published, its group runs now;
-    // the others' next published rows wake their groups (observe).
-    rewakeOn(states) {
+    // on): the first refusal retries immediately on already-moved rows or on the next
+    // publication; consecutive unchanged refusals for the same roster back off with a
+    // bounded exponential deadline under its own timer key so unrelated seekers in the
+    // same group cannot cancel its backoff or reset another sub-roster's streak.
+    rewakeOn(states, reason = null) {
         if (!this.active) return;
+        const now = this.now();
+        const ids = states.map(state => Number(state.characterId)).filter(id => id > 0);
+        const rosterKey = `${[...ids].sort((a, b) => a - b).join(',')}:${reason || ''}`;
+        const byGroup = new Map();
         for (const state of states) {
             const id = Number(state.characterId);
-            if (this.life.cachedState(id) !== state) this.wakeNow(id); else this.rewake.add(id);
+            const group = this.groups.get(this.records.get(id)?.key);
+            if (group) {
+                if (!byGroup.has(group)) byGroup.set(group, []);
+                byGroup.get(group).push(state);
+            }
+        }
+        const windowMs = Math.max(this.retryMs * 2, REWAKE_BASE_MS * 2);
+        for (const [group, members] of byGroup) {
+            const existing = group.refusals.get(rosterKey);
+            const sameRefusal = existing && now - existing.at < windowMs;
+            const count = sameRefusal ? existing.count + 1 : 1;
+            if (existing && !sameRefusal) this.cancel(existing.timerKey);
+            const timerKey = existing?.timerKey || {};
+            if (existing) group.refusals.delete(rosterKey);
+            else if (group.refusals.size >= MAX_GROUP_REFUSALS) {
+                const oldestKey = group.refusals.keys().next().value;
+                const oldest = group.refusals.get(oldestKey);
+                if (oldest) this.cancel(oldest.timerKey);
+                group.refusals.delete(oldestKey);
+            }
+            const memberIds = new Set(members.map(state => Number(state.characterId)));
+            const entry = { count, at: now, members: memberIds, timerKey };
+            group.refusals.set(rosterKey, entry);
+            if (reason ? count >= 2 : count >= 3) {
+                const shift = Math.min(4, count - (reason ? 2 : 3));
+                const delayMs = Math.min(this.retryMs, REWAKE_BASE_MS * (2 ** shift));
+                for (const id of memberIds) this.rewake.delete(id);
+                this.arm(timerKey, now + delayMs, () => {
+                    if (this.groups.get(group.key) !== group || group.refusals.get(rosterKey) !== entry) return;
+                    let added = false;
+                    for (const id of entry.members) {
+                        if (group.members.has(id)) { group.moved.add(id); added = true; }
+                    }
+                    if (!added) { group.refusals.delete(rosterKey); return; }
+                    group.revision++;
+                    this.enqueue(group);
+                });
+                continue;
+            }
+            for (const state of members) {
+                const id = Number(state.characterId);
+                if (this.life.cachedState(id) !== state) this.wakeNow(id); else this.rewake.add(id);
+            }
         }
     }
 
@@ -268,7 +344,7 @@ class PartyAssemblyEvents {
         const key = this.helpPending ? null : this.dirty.values().next().value;
         const group = key === null ? null : this.groups.get(key);
         this.helpPending = false; this.dirty.delete(key);
-        if (key !== null && (!group || !group.members.size)) { this.groups.delete(key); return; }
+        if (key !== null && (!group || !group.members.size)) { if (group) this.clearGroupRefusals(group); this.groups.delete(key); return; }
         // No move recorded and no seeker (a repair, freed capacity): nothing to judge.
         if (group && !group.moved.size && !group.seekers.size) { group.handled = group.revision; group.remaining = 0; return; }
         const candidates = [];

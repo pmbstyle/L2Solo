@@ -18,7 +18,10 @@ const leaders = new Map();
 const listeners = new Set();
 const recruitment = new Map();
 const recruitmentClasses = new Map();
+const activeReservations = new Map();
+const reservationListeners = new Set();
 let committedCandidates = null;
+let pendingReservations = null;
 const MAX_RECRUITMENT_CLANS = 40;
 let unsubscribeBoard = null, generation = 0;
 let wake = null;
@@ -159,13 +162,60 @@ function watchRecruitment(clanId, demand = {}) {
     return true;
 }
 
-function beginCandidateCommit() { committedCandidates = null; }
-function discardCandidateCommit() { committedCandidates = null; }
-function candidateCheckpoint() { return committedCandidates ? new Set(committedCandidates) : null; }
-function restoreCandidateCheckpoint(checkpoint) { committedCandidates = checkpoint; }
+function recordReservationDelta(characterId, delta) {
+    const id = Number(characterId), change = Number(delta);
+    if (!(id > 0) || !change) return;
+    pendingReservations ||= new Map();
+    const next = (pendingReservations.get(id) || 0) + change;
+    if (next === 0) pendingReservations.delete(id);
+    else pendingReservations.set(id, next);
+}
+
+function isOperationReserved(characterId) {
+    return (activeReservations.get(Number(characterId)) || 0) > 0;
+}
+
+function clearReservations() {
+    activeReservations.clear();
+    pendingReservations = null;
+}
+
+function subscribeOperationReservations(listener) {
+    reservationListeners.add(listener);
+    return () => reservationListeners.delete(listener);
+}
+
+function beginCandidateCommit() { committedCandidates = null; pendingReservations = null; }
+function discardCandidateCommit() { committedCandidates = null; pendingReservations = null; }
+function candidateCheckpoint() {
+    return {
+        candidates: committedCandidates ? new Set(committedCandidates) : null,
+        reservations: pendingReservations ? new Map(pendingReservations) : null
+    };
+}
+function restoreCandidateCheckpoint(checkpoint) {
+    committedCandidates = checkpoint?.candidates || null;
+    pendingReservations = checkpoint?.reservations || null;
+}
 function commitCandidateInputs() {
     const pending = committedCandidates; committedCandidates = null;
     for (const clanId of pending || []) if (recruitment.has(clanId)) changed(clanId, 'recruitment_input');
+    const deltas = pendingReservations; pendingReservations = null;
+    if (deltas?.size) {
+        const flipped = [];
+        for (const [id, delta] of deltas) {
+            const before = activeReservations.get(id) || 0;
+            const after = Math.max(0, before + delta);
+            if (after > 0) activeReservations.set(id, after);
+            else activeReservations.delete(id);
+            if ((before > 0) !== (after > 0)) flipped.push(id);
+        }
+        if (flipped.length) {
+            for (const listener of reservationListeners) {
+                try { listener(flipped); } catch (error) { global.utils?.infoWarn?.('ClanReview', '%s', error?.message || error); }
+            }
+        }
+    }
 }
 
 let relevantTree = null, relevantSkills = null;
@@ -230,6 +280,15 @@ function savedCapabilitiesChanged(classId, level, available, clanId, before, aft
 }
 
 function attach(connection) {
+    activeReservations.clear();
+    pendingReservations = null;
+    for (const row of connection.prepare("SELECT characterId, COUNT(*) AS count FROM main.clan_operation_members WHERE status = 'active' GROUP BY characterId").all()) {
+        const id = Number(row.characterId), count = Number(row.count);
+        if (id > 0 && count > 0) activeReservations.set(id, count);
+    }
+    connection.function('clan_op_reservation_delta', (characterId, delta) => {
+        recordReservationDelta(characterId, delta); return null;
+    });
     connection.function('clan_candidate_recipe', (classId, level, available, clanId, recipeId) => {
         recipeInput(classId, level, available, clanId, recipeId); return null;
     });
@@ -265,11 +324,16 @@ function attach(connection) {
         WHEN (OLD.equipped <> 0 OR NEW.equipped <> 0) AND (OLD.equipped IS NOT NEW.equipped OR OLD.enchant IS NOT NEW.enchant
             OR OLD.selfId IS NOT NEW.selfId OR OLD.characterId IS NOT NEW.characterId) BEGIN ${byId('OLD.characterId')} ${byId('NEW.characterId')} END;
         CREATE TEMP TRIGGER clan_candidate_reserve_added AFTER INSERT ON main.clan_operation_members
-        WHEN NEW.status = 'active' BEGIN ${byId('NEW.characterId')} END;
-        CREATE TEMP TRIGGER clan_candidate_reserve_updated AFTER UPDATE OF status ON main.clan_operation_members
-        WHEN OLD.status IS NOT NEW.status BEGIN ${byId('NEW.characterId')} END;
+        WHEN NEW.status = 'active' BEGIN SELECT clan_op_reservation_delta(NEW.characterId, 1); ${byId('NEW.characterId')} END;
+        CREATE TEMP TRIGGER clan_candidate_reserve_updated AFTER UPDATE OF status, characterId ON main.clan_operation_members
+        WHEN OLD.status IS NOT NEW.status OR OLD.characterId IS NOT NEW.characterId BEGIN
+            SELECT CASE WHEN OLD.status = 'active' THEN clan_op_reservation_delta(OLD.characterId, -1) END;
+            SELECT CASE WHEN NEW.status = 'active' THEN clan_op_reservation_delta(NEW.characterId, 1) END;
+            ${byId('OLD.characterId')}
+            ${byId('NEW.characterId')}
+        END;
         CREATE TEMP TRIGGER clan_candidate_reserve_removed AFTER DELETE ON main.clan_operation_members
-        WHEN OLD.status = 'active' BEGIN ${byId('OLD.characterId')} END;
+        WHEN OLD.status = 'active' BEGIN SELECT clan_op_reservation_delta(OLD.characterId, -1); ${byId('OLD.characterId')} END;
         CREATE TEMP TRIGGER clan_candidate_meeting_added AFTER INSERT ON main.board_trade_participants
         WHEN NEW.meetingId IS NOT NULL BEGIN ${byId('NEW.characterId')} END;
         CREATE TEMP TRIGGER clan_candidate_meeting_updated AFTER UPDATE OF meetingId ON main.board_trade_participants
@@ -331,5 +395,6 @@ function stop() {
 module.exports = { changed, track, untrack, untrackLeader: clanId => forgetLeader(Number(clanId)),
     watchRecruitment, unwatchRecruitment, syncRecruitment, recruitmentCount: () => recruitment.size,
     beginCandidateCommit, commitCandidateInputs, discardCandidateCommit, candidateCheckpoint, restoreCandidateCheckpoint, attach,
+    isOperationReserved, clearReservations, subscribeOperationReservations,
     cashLevelGoal, leaderSpChanged, tracks, trackedItems, committedMember, start, stop, drain, pending: () => dirty.size,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };

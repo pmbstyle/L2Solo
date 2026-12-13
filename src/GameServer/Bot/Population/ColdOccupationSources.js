@@ -167,7 +167,7 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
             Math.max(0, Number(stock.target || 0))));
         ownStock.set(id, { count: amount, unitValue: value }); yield 'stock';
     }
-    const prepareExits = function* (owner, recipe, template) {
+    const prepareExits = function* (owner, recipe) {
         const result = []; read(recipe.productId);
         for (const line of Price.productionBids(board, recipe.productId)) {
             if (Number(line.ownerId) === Number(owner.characterId) || Number(line.enchant || 0)
@@ -205,11 +205,14 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
     // A crafter buys its inputs and recipe only in the town it stands in (no
     // errand to another town, ColdMarketService.acquire; temporary: cross-town
     // craft errands return when the market is redesigned): none in the field.
+    const Refusals = require('../Economy/MeetingPriceRefusals');
+    const { MAX_INSPECTED } = require('../Economy/ReadyTradeChoice');
     const purchaseTables = new Map();
     const preparePurchase = function* (owner, id, amount, query = {}) {
         read(id);
         const npc = query.npc === true && Production.allowsNpcShot(id);
-        const tableKey = `${Number(owner.characterId)}:${Number(id)}:${npc ? 1 : 0}`;
+        const hasRefusal = Refusals.hasFor(owner, id);
+        const tableKey = `${Number(owner.characterId)}:${Number(id)}:${npc ? 1 : 0}:${hasRefusal ? 1 : 0}`;
         let table = purchaseTables.get(tableKey);
         if (!table) {
             const here = owner.activity === 'shopping' ? owner.currentRegion : null;
@@ -220,14 +223,55 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
             // The units other bots' trips claim are gone for this buyer (OfferQuery.takeableUnits).
             table = OfferQuery.townTable(board, id, { towns: [here], quoteDepth: QUOTE_DEPTH, excludeOwner: owner.characterId,
                 accept: OfferQuery.admitsFor(owner, { excludeEnchant: true }),
+                ...(hasRefusal ? { acceptFill: (line, count) => !(line.custodyPolicy === 1 && Refusals.rejects(line, count, owner)) } : {}),
                 countOf: line => OfferQuery.takeableUnits(line, owner), npcOffers, cost: trip });
             purchaseTables.set(tableKey, table);
         }
-        const best = OfferQuery.cheapestIn(table, amount);
+        let best = OfferQuery.cheapestIn(table, amount);
+        let dominated = false, dominatedTown = null;
+        if (best?.whole && best.lines?.some(entry => entry.line.custodyPolicy === 1)) {
+            const here = owner.activity === 'shopping' ? owner.currentRegion : null;
+            const otherTowns = new Set();
+            const inspectDepth = Math.max(QUOTE_DEPTH, MAX_INSPECTED);
+            for (const line of (board.list(id, 1) || []).slice(0, inspectDepth)) {
+                if (line.custodyPolicy !== 1 && line.town && line.town !== here) otherTowns.add(line.town);
+            }
+            const allNpc = npc ? npcOffersFor(id) : EMPTY;
+            for (const offer of allNpc) if (offer.town && offer.town !== here) otherTowns.add(offer.town);
+            if (otherTowns.size) {
+                for (const where of otherTowns) if (townOrdinal.has(where)) yield* ensureTrip(where);
+                const ownerAdena = Math.max(0, Number(owner.adena || 0));
+                const alt = OfferQuery.cheapestTown(board, id, {
+                    amount, cost: trip, excludeOwner: owner.characterId, quoteDepth: inspectDepth,
+                    towns: [...otherTowns], npcOffers: allNpc,
+                    moneyForTown: where => {
+                        const route = trip.details(where);
+                        return route?.known && Number.isFinite(route.fees) && route.fees <= ownerAdena ? ownerAdena - route.fees : 0;
+                    },
+                    accept: line => line.custodyPolicy !== 1 && !Number(line.enchant || 0) && OfferQuery.admits(line, owner),
+                    countOf: line => OfferQuery.takeableUnits(line, owner)
+                });
+                if (alt?.whole && Number(alt.landed) < Number(best.landed)) {
+                    const backedKey = `${tableKey}:backed`;
+                    let backedTable = purchaseTables.get(backedKey);
+                    if (!backedTable) {
+                        const npcLocal = npc && here ? allNpc.filter(offer => offer.town === here) : EMPTY;
+                        backedTable = OfferQuery.townTable(board, id, { towns: [here], quoteDepth: QUOTE_DEPTH, excludeOwner: owner.characterId,
+                            accept: line => line.custodyPolicy !== 1 && !Number(line.enchant || 0) && OfferQuery.admits(line, owner),
+                            countOf: line => OfferQuery.takeableUnits(line, owner), npcOffers: npcLocal, cost: trip });
+                        purchaseTables.set(backedKey, backedTable);
+                    }
+                    best = OfferQuery.cheapestIn(backedTable, amount);
+                    dominated = true;
+                    dominatedTown = here;
+                }
+            }
+        }
         yield 'candidate';
-        return best ? { ...best, tripDetails: trip.details(best.town), routeKey: best.town } : null;
+        if (best) return { ...best, ...(dominated ? { dominated: true } : {}), tripDetails: trip.details(best.town), routeKey: best.town };
+        return dominated ? { whole: false, units: 0, town: dominatedTown, dominated: true } : null;
     };
-    preparePurchase.monotonic = true;
+    preparePurchase.monotonic = !Refusals.hasAnyFor(state);
     const gearRowsFor = function* (rank) {
         for (const gear of gearByRank.get(rank) || []) {
             // Null is one static adjacency edge. The consumer yields before

@@ -2949,7 +2949,7 @@ function checkEconomyFundingUnsafe(characterId, step, amount, funding = {}, wall
     const wallet = walletOverride === null ? Number(one('SELECT COALESCE(SUM(amount),0) amount FROM items WHERE characterId=? AND selfId=57', [characterId]).amount) : walletOverride;
     const escrow = Number(one("SELECT COALESCE(SUM(escrowAdena),0) amount FROM afk_trade_shops WHERE ownerId=? AND storeType=? AND status='active'",
         [characterId, BoardRules.BUY]).amount);
-    const { r, root, itemId, valueHours, side, survivalCost, survivalShare, clanPart, raidPreparationId } = funding;
+    const { r, root, itemId, valueHours, side, survivalCost, survivalShare, quoteScale, clanPart, raidPreparationId } = funding;
     const fundingCapture = Trace.detailed(characterId) ? {} : null;
     const clanRaid = raidPreparationId && stats.raidSupplyPreparation?.owner === 'clan';
     const budget = PurchaseFunding.payable({
@@ -2960,7 +2960,9 @@ function checkEconomyFundingUnsafe(characterId, step, amount, funding = {}, wall
                 ...(stats.marketErrands ? { marketErrands: stats.marketErrands } : {}) },
         ...(raidPreparationId ? { inventory: { [itemId]: { amount: Number(one(
             'SELECT COALESCE(SUM(amount),0) amount FROM items WHERE characterId=? AND selfId=?', [characterId, itemId]).amount) } } } : {})
-    }, escrow, { r, root, itemId, valueHours, side, survivalCost, survivalShare, clanPart, raidPreparationId,
+    }, escrow, { r, root, itemId, valueHours, side, survivalCost, survivalShare,
+        ...(Number.isFinite(Number(quoteScale)) && Number(quoteScale) > 0 ? { quoteScale: Number(quoteScale) } : {}),
+        clanPart, raidPreparationId,
         free: funding.free === true, wholeWallet: funding.wholeWallet === true }, fundingCapture);
     if (Diagnostics.active()) stageNativeDiagnostic(characterId, step, 'native_funding', amount <= budget ? 'allowed' : 'funding_changed',
         { item: Number(funding.itemId), cost: amount, wallet, budget, available: budget, reserve: Number(StatsPacket.refillReserve(packet)),
@@ -5410,6 +5412,7 @@ const Database = {
         } catch (error) {
             if (connection) {
                 try {
+                    ClanReviewInputs.clearReservations();
                     BotLifeJsonCache.clear(connection);
                     disableMmap(connection);
                     connection.close();
@@ -7898,6 +7901,7 @@ const Database = {
                 }
             }
             EconomyCommit.clear();
+            ClanReviewInputs.clearReservations();
             BotLifeJsonCache.clear(openConnection);
             disableMmap(openConnection);
             openConnection.close();

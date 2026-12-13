@@ -118,5 +118,117 @@ const opts = rows => ({ timestamp: now, boardRows: rows, recipes: { recipeBook: 
     const coalResult = await probe(coalState, coalOptions);
     assert.equal(Intent.decode(coalResult.request.lines[0].certificate).key, 'production:28',
         'the actual 21-batch recipe authorizes its freshly priced 105 coal');
+
+    // Regression: stats.shotCraft.preparing consents to conditional sell_ad crystals in real worker (forbiddenLoaded: []).
+    {
+        const bShot = Recipes.resolveByRecipeId(22);
+        const crystal = bShot.materials.find(row => Number(row.selfId) === 1460);
+        const ore = bShot.materials.find(row => Number(row.selfId) !== 1460);
+        const shotState = {
+            ...state, characterId: 910005, level: 60, adena: 1000000,
+            inventory: { [ore.selfId]: { selfId: ore.selfId, amount: ore.amount * 2, stackable: true } },
+            stats: {
+                classId: 57, workshop: { entries: [] }, money: [1000, .001, 0, 0],
+                shotCraft: { preparing: { recipeId: 22, productId: bShot.productId, batches: 1, gearTarget: 0, gearInputs: {}, at: now } }
+            }
+        };
+        const shotRows = [];
+        for (const row of [
+            { id: 912000, ownerId: 912100, storeType: 3, kind: 'shop', custodyPolicy: 0, selfId: bShot.productId, count: 5000, price: 300 },
+            { id: 912001, ownerId: 912101, storeType: 1, kind: 'sell_ad', custodyPolicy: 1, selfId: crystal.selfId, count: crystal.amount, price: 15000 }
+        ]) shotRows.push([row.id, rowOf({ ...row, status: 'active', town: 'Giran', revision: 1,
+            lines: [{ id: row.id * 10, selfId: row.selfId, count: row.count, price: row.price, enchant: 0 }] })]);
+        const shotReq = {
+            ...structuredClone(request), token: 'shot-prep-crystal', actorA: shotState.characterId, actorB: 912101,
+            lines: [{ payer: 0, itemId: 920005, selfId: crystal.selfId, enchant: 0, count: crystal.amount, price: 15000,
+                adId: 912001, adRevision: 1, certificate: null }]
+        };
+        const shotOk = await probe(shotState, { timestamp: now, boardRows: shotRows,
+            recipes: { recipeBook: Codec.pack([22]), knownShotRecipes: [22] }, meetingRequest: shotReq });
+        assert.equal(Intent.decode(shotOk.request.lines[0].certificate).key, 'production:22',
+            'shotCraft.preparing consents to conditional sell_ad B-crystal under production:22');
+        assert.deepEqual(shotOk.forbiddenLoaded, []);
+        // Negative control: expired shotCraft.preparing refuses.
+        const expiredShot = { ...shotState, stats: { ...shotState.stats,
+            shotCraft: { preparing: { ...shotState.stats.shotCraft.preparing, at: now - 31 * 60 * 1000 } } } };
+        await assert.rejects(probe(expiredShot, { timestamp: now, boardRows: shotRows,
+            recipes: { recipeBook: Codec.pack([22]), knownShotRecipes: [22] },
+            meetingRequest: { ...structuredClone(shotReq), token: 'shot-prep-expired' } }), /trade_meeting_need_changed/,
+        'expired shotCraft.preparing refuses conditional crystal sell_ad');
+    }
+
+    // Regression: raidSupplyPreparation consents to conditional sell_ad graded shots even when wishes hold wallet.
+    {
+        const raidPacket = Packet.money({ hourAdena: 1000, moneyPrice: .001, refillReserve: 1000, firstUnfundedPrice: 0 });
+        Packet.addFunded(raidPacket, .01, 500000, 854, Packet.MONEY_ROWS, 'power:854:1');
+        const raidState = {
+            ...state, characterId: 910006, level: 55, adena: 200000, inventory: {},
+            stats: {
+                classId: 2, money: raidPacket,
+                raidSupplyPreparation: { id: 'raid-prep-1', expiresAt: now + 600000,
+                    supply: { selfId: 1465, target: 200, town: 'Giran', priceCap: 200 } }
+            }
+        };
+        const raidRows = [[913001, rowOf({ id: 913001, ownerId: 913101, storeType: 1, kind: 'sell_ad', custodyPolicy: 1,
+            status: 'active', town: 'Giran', revision: 1, lines: [{ id: 9130010, selfId: 1465, count: 200, price: 150, enchant: 0 }] })]];
+        const raidReq = {
+            ...structuredClone(request), token: 'raid-supply-shots', actorA: raidState.characterId, actorB: 913101,
+            lines: [{ payer: 0, itemId: 920006, selfId: 1465, enchant: 0, count: 200, price: 150,
+                adId: 913001, adRevision: 1, certificate: null }]
+        };
+        const raidOk = await probe(raidState, { timestamp: now, boardRows: raidRows, meetingRequest: raidReq });
+        assert.equal(Intent.decode(raidOk.request.lines[0].certificate).key, 'stock:shots',
+            'raidSupplyPreparation consents to conditional graded shot sell_ad');
+        assert(raidOk.request.parties[0].survivalCost >= 200 * 150, 'raidSupplyPreparation sets survivalCost for native accept');
+        assert.deepEqual(raidOk.forbiddenLoaded, []);
+        // Negative control: price above priceCap refuses.
+        const raidOverCap = { ...structuredClone(raidReq), token: 'raid-supply-overcap',
+            lines: [{ ...raidReq.lines[0], price: 250 }] };
+        await assert.rejects(probe(raidState, { timestamp: now, boardRows: raidRows, meetingRequest: raidOverCap }),
+            /trade_meeting_need_changed/, 'raidSupplyPreparation refuses price above priceCap');
+    }
+
+    // Regression: safe weapon enchant scrollPurchase consents in real worker without loading forbidden modules.
+    {
+        const Data = invoke('GameServer/DataCache');
+        const ItemIndex = invoke('GameServer/Item/ItemTemplateIndex');
+        const FixedOffers = invoke('GameServer/Bot/Economy/FixedShotOffers');
+        const cOffer = FixedOffers.offers().find(offer => {
+            const tpl = ItemIndex.find(Data.items, Number(offer.selfId));
+            return Number(offer.price) > 0 && tpl?.etc?.rank === 'c' && String(tpl?.template?.kind || '').startsWith('Weapon.');
+        });
+        assert(cOffer, 'fixture requires a configured C-grade weapon price');
+        const cWeapon = ItemIndex.find(Data.items, Number(cOffer.selfId));
+        const weaponPrice = Math.min(...FixedOffers.offers(Number(cOffer.selfId)).map(offer => Number(offer.price)).filter(p => p > 0));
+        const enchantState = {
+            ...state, characterId: 910007, level: 45, adena: weaponPrice * 4 + 500000,
+            inventory: {
+                [cOffer.selfId]: { selfId: Number(cOffer.selfId), name: cWeapon.template.name, amount: 1, equipped: true,
+                    equippedCount: 1, equippedSlots: [7], slot: 7, rank: 'c', kind: cWeapon.template.kind, enchant: 0 }
+            },
+            stats: { classId: 2, money: [1000, .001, 0, 0] }
+        };
+        const scrollRows = [[914001, rowOf({ id: 914001, ownerId: 914101, storeType: 1, kind: 'sell_ad', custodyPolicy: 1,
+            status: 'active', town: 'Giran', revision: 1, lines: [{ id: 9140010, selfId: 951, count: 1, price: 50000, enchant: 0 }] })]];
+        const scrollReq = {
+            ...structuredClone(request), token: 'safe-enchant-scroll', actorA: enchantState.characterId, actorB: 914101,
+            lines: [{ payer: 0, itemId: 920007, selfId: 951, enchant: 0, count: 1, price: 50000,
+                adId: 914001, adRevision: 1, certificate: null }]
+        };
+        const scrollOk = await probe(enchantState, { timestamp: now, boardRows: scrollRows, meetingRequest: scrollReq });
+        assert.equal(Intent.decode(scrollOk.request.lines[0].certificate).key, `enchant:${Number(cOffer.selfId)}:951`,
+            'safe weapon enchant scrollPurchase consents to conditional C-weapon scroll sell_ad');
+        assert.deepEqual(scrollOk.forbiddenLoaded, []);
+        // Negative control: weapon already +3 safe max refuses.
+        const maxedState = { ...enchantState, inventory: { [cOffer.selfId]: { ...enchantState.inventory[cOffer.selfId], enchant: 3 } } };
+        await assert.rejects(probe(maxedState, { timestamp: now, boardRows: scrollRows,
+            meetingRequest: { ...structuredClone(scrollReq), token: 'safe-enchant-maxed' } }), /trade_meeting_need_changed/,
+        'negative control: already +3 weapon refuses safe-enchant scroll meeting');
+        // Negative control: acceptedIncoming already covering all 3 safe-enchant attempts refuses.
+        const incomingCovered = { ...enchantState, acceptedIncoming: { 951: 3 } };
+        await assert.rejects(probe(incomingCovered, { timestamp: now, boardRows: scrollRows,
+            meetingRequest: { ...structuredClone(scrollReq), token: 'safe-enchant-incoming' } }), /trade_meeting_need_changed/,
+        'negative control: acceptedIncoming covering safe-enchant scrolls refuses duplicate meeting');
+    }
     console.log('PASS fresh production meeting consents only to the selected profitable basket and finite quantity');
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });

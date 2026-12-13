@@ -470,7 +470,28 @@ async function buyGoalCopy(memberId, plan, clan, amount = 1) {
     // The offer the plan was priced on: the planner's own search over every
     // town (a hunting member's region is its hunting ground, not a town), at
     // no more than the planned price.
-    const offer = GearAcquisitionPlanner.marketOfferForTarget(plan.target, state, { maxMarketPrice: number(plan.market?.price) });
+    const maxMarketPrice = Math.max(0, number(plan.market?.price));
+    const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
+    const OfferOrder = require('../Bot/Economy/OfferOrder');
+    const offer = GearAcquisitionPlanner.marketOfferForTarget(plan.target, state, {
+        maxMarketPrice,
+        findMarketOffer: (target, buyerState, origin) => {
+            const towns = [...new Set([
+                buyerState.currentRegion,
+                ...Object.keys(MarketOpportunity.TOWN_NPC_SELLERS || {}),
+                'Giran'
+            ].filter(Boolean))];
+            return MarketOpportunity.bestOffer(target.selfId, {
+                towns,
+                budget: maxMarketPrice,
+                buyerCharacterId: buyerState.characterId,
+                cost: OfferOrder.tripCost(buyerState, { origin }),
+                accept: candidate => !candidate.conditional && candidate.custodyPolicy !== 1
+                    && candidate.available !== false && Number(candidate.count ?? 1) > 0
+                    && Number(candidate.price) > 0 && Number(candidate.price) <= maxMarketPrice
+            });
+        }
+    });
     if (!offer) return goalPurchaseFailed('market_no_offer');
     const blocker = LifeState.marketPurchaseBlocker(state,
         { ...offer, buyerCharacterId: memberId, equipSlot: number(plan.target?.slot) || undefined }, amount);
@@ -483,7 +504,8 @@ async function buyGoalCopy(memberId, plan, clan, amount = 1) {
     const placed = { price: number(offer.price), sourceType: offer.sourceType, sourceId: offer.sourceId, town: offer.town };
     const purchase = await invoke('GameServer/Bot/Economy/ColdMarketService').acquire(state, selfId, amount, {
         towns: offer.town ? [offer.town] : null, maxPrice: number(offer.price), npc: offer.sourceType === 'npc',
-        purpose: 'clan', money: price, free: true, clanPart, tag: { clanId: number(clan.id), offer: placed, clanPart }
+        backedOnly: true, purpose: 'clan', money: price, free: true, clanPart,
+        tag: { clanId: number(clan.id), offer: placed, clanPart }
     });
     // A kept errand (waiting for its party or town visit) carries the credit.
     const { code: settled } = await ClanCredit.settle(clan.id, memberId, clanPart, purchase, 'clan_goal_purchase_refund');
@@ -1196,7 +1218,8 @@ async function resolveClan(clan, previousGoal = null, options = {}) {
     if (planning.workerFingerprint && selection.plan?.strategy === 'market') {
         const currentOffer = invoke('GameServer/Bot/Economy/MarketOpportunity').bestOffer(selection.plan.target.selfId, {
             town: selection.plan.market?.town,
-            buyerCharacterId: memberId(selection.member)
+            buyerCharacterId: memberId(selection.member),
+            accept: candidate => !candidate.conditional && candidate.custodyPolicy !== 1
         });
         if (!currentOffer || Number(currentOffer.price) !== Number(selection.plan.market?.price)
             || currentOffer.sourceType !== selection.plan.market?.sourceType) {

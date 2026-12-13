@@ -124,6 +124,8 @@ function purchaseElsewhere(state, timestamp) {
 function finishVisit(state, timestamp, options) {
     const meetingReturn = state?.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting';
     if (!state || (meetingReturn ? state.stats.tradeMeeting : !['shopping', 'merchant'].includes(state.activity))) return null;
+    if (state.stats?.tradeMeeting || state.stats?.supplyErrand) return null;
+    if (state.activity === 'merchant' && invoke('GameServer/Bot/AI/BotServiceIdentity').isStaticService(state)) return null;
     if (!meetingReturn && (CombinedErrands.pending(state, timestamp, state.currentRegion).length
         || (state.stats?.townVisit && state.stats.townVisit.completed !== true))) return null;
     // An errand its job decided during the visit for another town (ColdMarketService.acquire:
@@ -146,11 +148,11 @@ function finishVisit(state, timestamp, options) {
     // choice (BotRoute.huntSpot). Main never picks where it hunts. It stands on no
     // spot in town (a town trip keeps the field it left as its spot: read as standing
     // there, the worker would start no trip).
-    // A visit with no way back saved ends only where its caller asks (recoverMissingReturn).
+    // The solo branch never reads marketReturn.loc, so a solo bot whose visit is
+    // finished exits shopping even if marketReturn was already cleared.
     if (!state.party?.partyId && !state.partyId && !returningParty) {
-        if (!state.stats?.marketReturn?.loc && !options.recoverMissingReturn) return null;
         const nextStats = { ...state.stats, marketReturn: null, partyMarketReturn: null, shopTown: null, restUntil: timestamp };
-        if (nextStats.earning != null && nextStats.earning.spotId == null) {
+        if (nextStats.earning != null && nextStats.earning.spotId == null || options.wakeVisit === true) {
             const Situations = invoke('GameServer/Bot/Situations');
             Situations.raise(nextStats, 'goal_done:visit', null, Situations.OPEN, state.characterId);
         }

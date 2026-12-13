@@ -150,7 +150,7 @@ async function activateParty(partyId, ids, extraStats = {}) {
 
 async function run() {
     Database.init();
-    for (let memberId = 1; memberId <= 32; memberId++) {
+    for (let memberId = 1; memberId <= 36; memberId++) {
         await Database.execute(['INSERT INTO accounts(username,password) VALUES (?,?)', [`headless_${memberId}`, 'test']]);
         await Database.execute([`INSERT INTO characters(id,username,name,classId,race,maxHp,maxMp,sex,face,hair,hairColor,locX,locY,locZ)
             VALUES (?,?,?,0,0,100,100,0,0,0,0,0,0,0)`, [memberId, `headless_${memberId}`, `headless_char${memberId}`]]);
@@ -610,6 +610,64 @@ async function run() {
             Parties.createOrUpdate = origCreateOrUpdate;
             Life.cachedState = origCachedState;
         }
+    }
+
+    // 13. Hot party cooldown recovers when a member's durable revision/updatedAt moved out-of-band (positive control)
+    //     and still refuses when a member's phase actually left 'hot' in SQLite (negative control).
+    {
+        const ids = [33, 34];
+        const party = await activateParty('headless-party-stale-hot-rev', ids);
+        const memberState = Life.cachedState(ids[0]);
+        const bumpedUpdatedAt = Number(memberState.updatedAt || Date.now()) + 2500;
+        await Database.execute(
+            ['UPDATE bot_life_state SET simulationRevision = simulationRevision + 1, updatedAt = ? WHERE characterId = ?',
+                [bumpedUpdatedAt, ids[0]]]
+        );
+        notifyCalls.length = 0;
+        const sentStart = sent.length;
+        const cooled = await Lifecycle.cooldown(party.partyId, 'policy', { ignoreVisibility: true });
+        assert.equal(cooled.ok, true, `stale hot member revision should reload and cool down cleanly: ${JSON.stringify(cooled)}`);
+        assert.equal(World.user.sessions.length, 0);
+        assert.equal(Manager.sessions.length, 0);
+        assert.equal(Lifecycle.pending.size, 0);
+        assert(ids.every(memberId => Life.cachedState(memberId)?.phase === 'cold'));
+        await flushTicks();
+        const published = new Set(publishedColdIds(sent, sentStart));
+        assert(ids.every(memberId => published.has(memberId)));
+    }
+    {
+        const ids = [35, 36];
+        const party = await activateParty('headless-party-phase-mismatch', ids);
+        // Mixed negative control: member 0 has a valid hot revision bump while member 1 cooled to 'cold'
+        // in SQLite; cooldown must refuse 'member_changed' without retrying transitionBackgroundParty.
+        await Database.execute(
+            ['UPDATE bot_life_state SET simulationRevision = simulationRevision + 1 WHERE characterId = ?', [ids[0]]]
+        );
+        await Database.execute(
+            ["UPDATE bot_life_state SET phase = 'cold', simulationRevision = simulationRevision + 1 WHERE characterId = ?", [ids[1]]]
+        );
+        let transitionCalls = 0;
+        const origTransition = Database.transitionBackgroundParty;
+        Database.transitionBackgroundParty = (...args) => {
+            transitionCalls++;
+            return origTransition.apply(Database, args);
+        };
+        notifyCalls.length = 0;
+        try {
+            const cooled = await Lifecycle.cooldown(party.partyId, 'policy', { ignoreVisibility: true });
+            assert.equal(cooled.ok, false, 'party with a member cooled in SQLite must not be cooled over even if another member advanced');
+            assert.equal(cooled.reason, 'member_changed');
+            assert.equal(transitionCalls, 1, 'mixed hot-advance + cold-member must refuse without retrying transitionBackgroundParty');
+            assert.equal(notifyCalls.length, 0);
+            assert.equal(World.user.sessions.length, 2, 'live sessions remain intact on real member_changed refusal');
+            assert.equal(Lifecycle.pending.size, 0);
+        } finally {
+            Database.transitionBackgroundParty = origTransition;
+        }
+        // Clean up the test sessions/state.
+        await Database.execute(["UPDATE bot_life_state SET phase = 'hot' WHERE characterId = ?", [ids[1]]]);
+        const cleaned = await Lifecycle.cooldown(party.partyId, 'cleanup', { ignoreVisibility: true });
+        assert.equal(cleaned.ok, true, JSON.stringify(cleaned));
     }
 
     console.log('test_hot_party_cooldown_notify: PASS');

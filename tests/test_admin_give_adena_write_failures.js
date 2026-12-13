@@ -140,6 +140,107 @@ async function main() {
         assert.deepStrictEqual(writes, [[4800001, 5001, 150]], 'the write is for the character that was granted');
         assert.strictEqual(held.cash.value, 150, 'the granted character keeps the Adena in memory');
         assert.deepStrictEqual(held.said, [], 'no grant message reaches the session of another character');
+
+        // --- AdminTeleport strict Int32 coordinate validation ---
+        {
+            const AdminTeleport = invoke('GameServer/World/Generics/NpcBypasses/AdminTeleport');
+            const actorMod = invoke(path.actor);
+            const origTp = actorMod.teleportTo;
+            const calls = [];
+            actorMod.teleportTo = (_s, _a, coords) => { calls.push(coords); };
+            try {
+                const packets = [];
+                const session = { actor: { fetchHead: () => 0 }, dataSendToMe(p) { packets.push(p); } };
+                // Positive control: valid coordinates call teleportTo.
+                AdminTeleport(session, ['admin-teleport', '83400', '148600', '-3400']);
+                assert.strictEqual(calls.length, 1, 'positive control: valid coordinates must teleport');
+                assert.deepStrictEqual(calls[0], { locX: 83400, locY: 148600, locZ: -3400, head: 0 });
+                AdminTeleport(session, ['admin-teleport', '-2147483648', '0', '2147483647']);
+                assert.strictEqual(calls.length, 2, 'positive control: signed Int32 boundary coordinates must teleport');
+                AdminTeleport(session, ['admin-teleport', '-0', '-0', '-0']);
+                assert.strictEqual(calls.length, 3, 'positive control: -0 coordinates normalize cleanly to 0');
+                assert.strictEqual(Object.is(calls[2].locX, 0), true, '-0 locX must normalize to +0');
+                assert.strictEqual(Object.is(calls[2].locY, 0), true, '-0 locY must normalize to +0');
+                assert.strictEqual(Object.is(calls[2].locZ, 0), true, '-0 locZ must normalize to +0');
+
+                // Bug assertions: NaN, missing, empty, float, non-finite, and out-of-Int32 coordinates must NOT call teleportTo.
+                const invalidTeleports = [
+                    ['admin-teleport', 'NaN', 'NaN', 'NaN'],
+                    ['admin-teleport'],
+                    ['admin-teleport', '83400', '148600'],
+                    ['admin-teleport', '', '148600', '-3400'],
+                    ['admin-teleport', '83400.5', '148600', '-3400'],
+                    ['admin-teleport', 'Infinity', '0', '0'],
+                    ['admin-teleport', '2147483648', '0', '0'],
+                    ['admin-teleport', '0', '-2147483649', '0']
+                ];
+                for (const badParts of invalidTeleports) {
+                    packets.length = 0;
+                    AdminTeleport(session, badParts);
+                    assert.strictEqual(calls.length, 3, `AdminTeleport must reject ${JSON.stringify(badParts)}`);
+                    assert.strictEqual(packets.at(-1)?.[0], 0x25, `AdminTeleport rejection for ${JSON.stringify(badParts)} must send ActionFailed`);
+                }
+
+                // Actorless session returns safely without throwing or teleporting.
+                AdminTeleport({ actor: null, dataSendToMe() {} }, ['admin-teleport', '83400', '148600', '-3400']);
+                assert.strictEqual(calls.length, 3);
+            } finally {
+                actorMod.teleportTo = origTp;
+            }
+        }
+
+        // --- AdminGiveAdena strict positive Int32 validation & overflow cap ---
+        {
+            const AdminGiveAdena = invoke('GameServer/World/Generics/NpcBypasses/AdminGiveAdena');
+            const f = onlineFixture();
+            f.cash.value = 1000;
+            f.session.actor.fetchName = () => 'headless-char-125';
+            let updateCalls = 0;
+            let setCalls = 0;
+            Database.updateItemAmount = () => { updateCalls++; return Promise.resolve(); };
+            Database.setItem = () => { setCalls++; return Promise.resolve({ insertId: 5003 }); };
+
+            // Positive control: valid +500 grant updates cash 1000 -> 1500.
+            await AdminGiveAdena(f.session, ['admin-give-adena', 'headless-char-125', '500']);
+            assert.strictEqual(f.cash.value, 1500, 'positive control: valid +500 grant must succeed');
+            assert.strictEqual(updateCalls, 1);
+
+            // Bug assertions: negative, zero, float, non-numeric, and > MAX_INT32 amounts must be rejected.
+            for (const badAmount of ['-999999', '-1', '0', '10.5', '', 'abc', '1e6', '2147483648', '999999999999999']) {
+                await AdminGiveAdena(f.session, ['admin-give-adena', 'headless-char-125', badAmount]);
+            }
+            assert.strictEqual(f.cash.value, 1500, 'AdminGiveAdena must reject negative, zero, non-integer, and overflow amounts');
+            assert.strictEqual(updateCalls, 1);
+            assert.strictEqual(setCalls, 0);
+
+            // Online stack overflow guard: current + amount > 0x7fffffff is rejected; exact 0x7fffffff succeeds.
+            f.cash.value = 2147483600;
+            await AdminGiveAdena(f.session, ['admin-give-adena', 'headless-char-125', '100']);
+            assert.strictEqual(f.cash.value, 2147483600, 'online grant exceeding 0x7fffffff must be rejected');
+            assert.strictEqual(updateCalls, 1);
+            await AdminGiveAdena(f.session, ['admin-give-adena', 'headless-char-125', '47']);
+            assert.strictEqual(f.cash.value, 2147483647, 'positive control: online grant reaching exact 0x7fffffff must succeed');
+            assert.strictEqual(updateCalls, 2);
+
+            // Offline stack overflow guard: current + amount > 0x7fffffff is rejected; exact 0x7fffffff succeeds.
+            const offlineWrites = [];
+            Database.fetchCharacterName = () => Promise.resolve([{ id: 4800002, name: 'headless-offline-125' }]);
+            Database.fetchItems = () => Promise.resolve([{ id: 6001, selfId: 57, amount: 2147483600 }]);
+            Database.updateItemAmount = (...args) => { offlineWrites.push(args); return Promise.resolve(); };
+            await AdminGiveAdena(f.session, ['admin-give-adena', 'headless-offline-125', '100']);
+            assert.deepStrictEqual(offlineWrites, [], 'offline grant exceeding 0x7fffffff must be rejected');
+            await AdminGiveAdena(f.session, ['admin-give-adena', 'headless-offline-125', '47']);
+            assert.deepStrictEqual(offlineWrites, [[4800002, 6001, 2147483647]],
+                'positive control: offline grant reaching exact 0x7fffffff must succeed');
+
+            // Actorless session returns safely without throwing or writing.
+            const actorlessPackets = [];
+            await AdminGiveAdena({ actor: null, dataSendToMe(p) { actorlessPackets.push(p); } }, ['admin-give-adena', 'headless-char-125', '500']);
+            assert.strictEqual(f.cash.value, 2147483647);
+            assert.strictEqual(updateCalls, 2);
+            assert.deepStrictEqual(actorlessPackets, []);
+        }
+
         console.log('admin give-adena write failure checks passed');
     } finally {
         Object.assign(Database, {

@@ -32,12 +32,13 @@ function fakeSocket() {
 
 // A real game session behind the real connection wiring: the packet goes
 // through Session.dataReceive and the opcode table to the real handler.
-function connectGame(accountId) {
+function connectGame(accountId, { actor = null } = {}) {
     const socket = fakeSocket();
     let session;
     Server.prototype.onSocket.call({ name: 'Test', callback: (value) => {
         session = new Session(value);
         session.accountId = accountId;
+        session.actor = actor;
         return session;
     } }, socket);
     return { socket, session };
@@ -123,13 +124,13 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
         const refusedSince = () => Object.fromEntries(Object.entries(Frame.refusals()).map(([key, value]) => [key, value - before[key]]));
         Opcodes.table[0x38] = (session, packet) => { texts.push(new ReceivePacket(packet).readS().data[0].length); };
         try {
-            const big = connectGame('fixture');
+            const big = connectGame('fixture', { actor: {} });
             const text = Buffer.concat([Buffer.from([0x38]), Buffer.from('a'.repeat(19998), 'ucs2'), Buffer.alloc(2)]);
             big.socket.emit('data', frame(text));
             assert.deepStrictEqual(texts, [19998], 'a 40000 B packet reaches its handler whole');
             assert.strictEqual(big.socket.destroyed, false);
 
-            const cut = connectGame('fixture');
+            const cut = connectGame('fixture', { actor: {} });
             cut.socket.emit('data', frame(Buffer.concat([Buffer.from([0x38]), Buffer.from('ab', 'ucs2')])));
             assert.strictEqual(cut.socket.destroyed, true, 'a string without its terminator fails the packet');
             assert.deepStrictEqual(texts, [19998]);
@@ -147,25 +148,72 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
         }
     }
 
+    const Database = invoke('Database');
+    const AfkTradeService = invoke('GameServer/AfkTrade/AfkTradeService');
     const fetchCharacters = Shared.fetchCharacters;
+    const fetchClassInformation = Shared.fetchClassInformation;
+    const deleteCharacter = Database.deleteCharacter;
+    const afkTradeLeave = AfkTradeService.leave;
     try {
-        // A character slot the account does not have: the real handlers read
-        // a missing character inside their nested chain.
         Shared.fetchCharacters = () => Promise.resolve([{ id: 1, name: 'Only', classId: 0 }]);
-        for (const [name, opcode] of [['CharSelected', 0x0d], ['CharDelete', 0x0c]]) {
-            const { socket } = connectGame('fixture');
-            socket.emit('data', slotPacket(opcode, 9));
+        {
+            // CharSelected guards out-of-range slots without crashing or dropping the socket.
+            const { socket, session } = connectGame('fixture');
+            socket.emit('data', slotPacket(0x0d, 9));
             await settle();
             await settle();
 
-            assert.strictEqual(socket.destroyed, true, `${name} with a bad slot drops the connection`);
-            assert.deepStrictEqual(unhandled, [], `${name} returns its nested chain to the boundary`);
+            assert.strictEqual(socket.destroyed, false, 'CharSelected with an out-of-range slot keeps the connection open');
+            assert.strictEqual(session.actor, null, 'CharSelected with an out-of-range slot attaches no actor');
+            assert.deepStrictEqual(unhandled, [], 'CharSelected out-of-range slot leaves no unhandled rejection');
+        }
+        {
+            // Nested chain failure inside CharSelected still reaches the connection drop boundary.
+            Shared.fetchClassInformation = () => Promise.reject(new Error('injected class failure'));
+            const { socket } = connectGame('fixture');
+            socket.emit('data', slotPacket(0x0d, 0));
+            await settle();
+            await settle();
+
+            assert.strictEqual(socket.destroyed, true, 'CharSelected nested chain failure drops the connection');
+            assert.deepStrictEqual(unhandled, [], 'CharSelected returns its nested chain to the boundary');
+        }
+        {
+            // CharDelete guards out-of-range and truncated slots without crashing or dropping the socket.
+            const { socket, session } = connectGame('fixture');
+            socket.emit('data', slotPacket(0x0c, 9));
+            await settle();
+            await settle();
+            socket.emit('data', slotPacket(0x0c, -1));
+            await settle();
+            socket.emit('data', frame([0x0c, 0x00]));
+            await settle();
+
+            assert.strictEqual(socket.destroyed, false, 'CharDelete with out-of-range or truncated slot keeps the connection open');
+            assert.strictEqual(session.characterMutating, false, 'CharDelete out-of-range slot clears characterMutating');
+            assert.deepStrictEqual(unhandled, [], 'CharDelete out-of-range slot leaves no unhandled rejection');
+        }
+        {
+            // Nested chain failure inside CharDelete still reaches the connection drop boundary.
+            AfkTradeService.leave = () => Promise.resolve();
+            Database.deleteCharacter = () => Promise.reject(new Error('injected delete failure'));
+            const { socket, session } = connectGame('fixture');
+            socket.emit('data', slotPacket(0x0c, 0));
+            await settle();
+            await settle();
+
+            assert.strictEqual(socket.destroyed, true, 'CharDelete nested chain failure drops the connection');
+            assert.strictEqual(session.characterMutating, false, 'CharDelete nested chain failure clears characterMutating');
+            assert.deepStrictEqual(unhandled, [], 'CharDelete returns its nested chain to the boundary');
         }
 
         // A character list read that fails after the return to selection.
         Shared.fetchCharacters = () => Promise.reject(new Error('injected list failure'));
         {
-            const { socket } = connectGame('fixture');
+            const { socket, session } = connectGame('fixture', {
+                actor: { fetchId: () => 1, setIsOnline() {}, destructor() {} }
+            });
+            session.persistCharacterStatus = () => Promise.resolve();
             socket.emit('data', frame([0x46]));
             await settle();
             await settle();
@@ -175,11 +223,13 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
         }
     } finally {
         Shared.fetchCharacters = fetchCharacters;
+        Shared.fetchClassInformation = fetchClassInformation;
+        Database.deleteCharacter = deleteCharacter;
+        AfkTradeService.leave = afkTradeLeave;
     }
 
     // EnterWorld logs its own failure and keeps the player connected (author's rule).
     {
-        const ShotStock = invoke('GameServer/Inventory/ShotStock');
         const HennaService = invoke('GameServer/Henna/HennaService');
         const Database = invoke('Database');
         const ServerResponse = invoke('GameServer/Network/Response');

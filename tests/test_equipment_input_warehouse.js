@@ -152,6 +152,16 @@ async function run() {
         const preparation = Policy.stage(preparing, [{ selfId: 1458, amount: 855 }, { selfId: 178, amount: 1 }]);
         assert.equal(preparation.kind, 'crystallize', 'warehouse recovery does not wait for crystals that the stored weapon must produce');
         assert.deepEqual(preparation.requests, [{ selfId: 178, amount: 1, reason: 'craft' }]);
+        // Once the donor weapon has already been crystallized into the final
+        // exchange crystals, stage() uses exchange.materials rather than
+        // demanding the consumed donor item from plan.materials.
+        const crystallized = Policy.stage(preparing, stronger.materials.map(row => ({ selfId: row.selfId, amount: row.amount })));
+        assert.equal(crystallized?.kind, 'exchange', 'ready exchange crystals stage without already-crystallized donor gear');
+        assert.deepEqual(crystallized.requests, stronger.materials.map(row => ({ selfId: Number(row.selfId), amount: Number(row.amount), reason: 'craft' })));
+        assert.equal(Policy.stage(preparing, [{ selfId: 1458, amount: 855 }]), null,
+            'short crystals with no donor gear left stay unready');
+        assert.equal(Policy.stage(cCraft, [{ selfId: 1458, amount: 5000 }]), null,
+            'ordinary non-exchange crafts still require their full recipe materials');
 
         const quoted = { ...native, inventory: { ...native.inventory } };
         delete quoted.inventory[1458];
@@ -211,6 +221,86 @@ async function run() {
             'craft_warehouse', 'the selected project starts its ordinary warehouse trip');
         assert.equal(Selection.deferredAcquisitionPlan(sated, plan, { network: { activity: null } }).status,
             'active', 'the worker compact null-action branch resumes the same stored project');
+
+        // Real Economy.forState() (compactNetwork) regression for BOTH fees === 0
+        // (focus omitted from moneyQueue) and fees > 0 (focus funded in moneyQueue)
+        // when a competing secondary funding leaf owns network.activity.
+        const resaleBoard = new BoardIndex();
+        resaleBoard.put({ id: 938050, ownerId: 999999, storeType: 1, kind: 'shop', town: 'Giran',
+            lines: [{ lineId: 938051, selfId: 440, count: 1, price: 350000, enchant: 0 }] });
+        const competingBot = { ...sated, level: 40, adena: 200000, spotId: 'spot-1',
+            currentRegion: 'Gludin', loc: { locX: -80826, locY: 149775, locZ: -3043 },
+            stats: { ...sated.stats, wishFocus: [key, 0, 0],
+                earning: { spotId: 'spot-1', shots: true, income: 100000, expected: 100000, earning: 100000, error: 0, at: 1800000000000, drinks: false },
+                persona: { primaryDrive: 'progression', understanding: 1,
+                    traits: { ambition: 0, commitment: 0.9, caution: 0, empathy: 0, sociability: 0 } } } };
+        const zeroFeeRoutes = invoke('GameServer/Bot/Economy/EconomicTrip').towns.map(() => [true, 0, 0]);
+        const paidFeeRoutes = invoke('GameServer/Bot/Economy/EconomicTrip').towns.map(() => [true, 0.05, 5000]);
+
+        // (a) fees === 0: zero-price awaitingIncoming focus is omitted from moneyQueue,
+        //     yet compactNetwork preserves awaitingIncoming on network.plans.get(focusKey).
+        Economy.forget(id);
+        const zeroFeeContext = Economy.forState(competingBot, { timestamp: 1800000000000, board: resaleBoard, spots: [],
+            routeRows: zeroFeeRoutes, withNodes: true, knowledgeEnabled: false });
+        assert.equal(zeroFeeContext.network.focus?.[0], key, 'real Economy.forState keeps power:439:10 as focus (fees === 0)');
+        assert(zeroFeeContext.network.activity && !String(zeroFeeContext.network.activity.rootKey || '').startsWith('stock:'),
+            `fixture: real competing secondary leaf owns activity (got ${zeroFeeContext.network.activity?.key})`);
+        assert.equal(zeroFeeContext.network.queue.some(w => w.key === key), false,
+            'fixture (fees === 0): zero-price focus is omitted from moneyQueue');
+        assert.equal(zeroFeeContext.network.plans.get(key)?.awaitingIncoming, true,
+            'compactNetwork preserves awaitingIncoming on focus plan when omitted from queue');
+        assert.equal(Selection.selectAcquisitionPlan(competingBot, plan, { preparedEconomy: zeroFeeContext }).acquisitionPlan.status,
+            'active', 'real Economy.forState (fees === 0) resumes ready warehouse stage over secondary leaf');
+        assert.equal(Selection.deferredAcquisitionPlan(competingBot, plan, zeroFeeContext).status,
+            'active', 'deferredAcquisitionPlan resumes ready warehouse stage on real compacted network (fees === 0)');
+
+        // (b) fees > 0: funded awaitingIncoming focus in moneyQueue preserves awaitingIncoming through compactNetwork.
+        Economy.forget(id);
+        const paidFeeContext = Economy.forState(competingBot, { timestamp: 1800000000000, board: resaleBoard, spots: [],
+            routeRows: paidFeeRoutes, withNodes: true, knowledgeEnabled: false });
+        assert.equal(paidFeeContext.network.focus?.[0], key, 'real Economy.forState keeps power:439:10 as focus (fees > 0)');
+        assert(paidFeeContext.network.activity && !String(paidFeeContext.network.activity.rootKey || '').startsWith('stock:'),
+            `fixture: real competing secondary leaf owns activity with fees > 0 (got ${paidFeeContext.network.activity?.key})`);
+        const paidFocusWish = paidFeeContext.network.queue.find(w => w.key === key);
+        assert.equal(paidFocusWish?.funded, true, 'fixture (fees > 0): focus wish is funded in moneyQueue');
+        assert.equal(paidFocusWish.plan?.awaitingIncoming, true,
+            'compactNetwork preserves awaitingIncoming on queued focus wish plan');
+        assert.equal(Selection.selectAcquisitionPlan(competingBot, plan, { preparedEconomy: paidFeeContext }).acquisitionPlan.status,
+            'active', 'real Economy.forState (fees > 0) resumes ready warehouse stage over secondary leaf');
+        assert.equal(Selection.deferredAcquisitionPlan(competingBot, plan, paidFeeContext).status,
+            'active', 'deferredAcquisitionPlan resumes ready warehouse stage on real compacted network (fees > 0)');
+
+        // (c) Negative controls on real compacted networks and direct finished-item incoming:
+        Economy.forget(id);
+        const unfundedCompeting = { ...competingBot, adena: 0 };
+        const unfundedPaidContext = Economy.forState(unfundedCompeting, { timestamp: 1800000000000, board: resaleBoard, spots: [],
+            routeRows: paidFeeRoutes, withNodes: true, knowledgeEnabled: false });
+        assert.equal(unfundedPaidContext.network.focus?.[0], key, 'fixture: unfunded focus still stays on power:439:10');
+        assert.equal(unfundedPaidContext.network.queue.find(w => w.key === key)?.funded, false,
+            'fixture: unfunded fees > 0 focus is unfunded in moneyQueue');
+        assert.equal(Selection.deferredAcquisitionPlan(unfundedCompeting, plan, unfundedPaidContext).status,
+            'deferred', 'negative control: unfunded fees > 0 focus does not resume warehouse stage');
+        Economy.forget(id);
+
+        // Direct finished item already in acceptedIncoming (item plan kind === 'owned') must NOT trigger warehouse withdrawal.
+        const finishedOwnedPlan = { awaitingIncoming: true, executable: false,
+            requirements: [{ key: 'item:439', amount: 1, plan: { kind: 'owned', awaitingIncoming: true, executable: false, requirements: [] } }] };
+        const secondaryLeaf = { key: 'money:resale:1464:hunting:', rootKey: 'resale:1464', activity: 'hunting', funding: true };
+        assert.equal(Selection.deferredAcquisitionPlan(sated, plan, { network: {
+            activity: secondaryLeaf, focus: [key, 0, 0], queue: [],
+            plans: new Map([[key, finishedOwnedPlan], ['item:439', finishedOwnedPlan.requirements[0].plan]])
+        } }).status, 'deferred', 'direct finished-item awaitingIncoming (kind=owned) does not resume warehouse craft withdrawal');
+        const awaitingFocusPlan = { kind: 'luxury_exchange', awaitingIncoming: true, executable: false, improvement: exchange };
+        const awaitingFocusWish = { key, funded: true, object: { itemId: 439, slot: 10 }, plan: awaitingFocusPlan };
+        assert.equal(Selection.deferredAcquisitionPlan(sated, plan, { network: {
+            activity: { rootKey: 'stock:shots', activity: 'shopping' }, focus: [key, 0, 0],
+            queue: [awaitingFocusWish], plans: new Map([[key, awaitingFocusPlan]])
+        } }).status, 'deferred', 'survival stock errands still block resuming a deferred warehouse stage');
+        assert.equal(Selection.deferredAcquisitionPlan(sated, plan, { network: {
+            activity: secondaryLeaf, focus: ['power:852:1', 0, 0],
+            queue: [{ key: 'power:852:1', funded: true, object: { itemId: 852, slot: 1 }, plan: awaitingFocusPlan }],
+            plans: new Map([['power:852:1', awaitingFocusPlan]])
+        } }).status, 'deferred', 'a different focus target does not resume an unrelated deferred project');
         const cancelled = Selection.deferredAcquisitionPlan(sated, { ...plan, reason: 'cancelled' }, { network: { activity: null } });
         assert.equal(cancelled.strategy, 'none');
         assert.equal(cancelled.reason, 'cancelled', 'warehouse readiness cannot revive an explicitly cancelled project');

@@ -48,7 +48,7 @@ const spotIdOf = spot => spot.id;
 // value order until one passes, then in roll order only for the band's candidates rolling above it,
 // stopping at the first that passes. A counted pick not the best is situations spot:habit:other.
 function rank(state, goal, { excluded = null, repelled = null, allowed = null, maxChecks = Infinity, verdicts = new Map(),
-    habit = undefined, mode = undefined, count = false, preferred = null } = {}) {
+    habit = undefined, mode = undefined, count = false, countCapped = count, preferred = null } = {}) {
     const spotOf = goal.spot || spotOfCandidate, idOf = goal.id || spotIdOf;
     const spots = new Map(), values = new Map();
     const ranked = [];
@@ -67,28 +67,45 @@ function rank(state, goal, { excluded = null, repelled = null, allowed = null, m
         ranked.push(candidate);
     }
     if (!goal.sorted) ranked.sort((a, b) => values.get(b) - values.get(a) || (goal.tie ? goal.tie(a, b) : 0));
-    const checked = Math.min(ranked.length, Math.max(1, maxChecks));
+    const limit = Math.max(1, maxChecks);
     const verdict = candidate => {
         let passed = verdicts.get(candidate);
         if (passed === undefined) verdicts.set(candidate, passed = !allowed || !!allowed(candidate, spots.get(candidate)));
         return passed;
     };
     const valueOf = candidate => values.has(candidate) ? values.get(candidate) : Number(goal.value(candidate, spots.get(candidate)));
-    let at = 0;
-    while (at < checked && !verdict(ranked[at])) at++;
-    const best = at < checked ? ranked[at] : null;
+    // Count unique spots checked against maxChecks so duplicate (spot, chargePolicy)
+    // candidates do not halve unique-spot coverage or trigger false caps.
+    let at = 0, best = null;
+    const checkedSpots = new Set();
+    for (; at < ranked.length; at++) {
+        const candidate = ranked[at];
+        const key = idOf(spots.get(candidate));
+        if (!checkedSpots.has(key)) {
+            if (checkedSpots.size >= limit) break;
+            checkedSpots.add(key);
+        }
+        if (verdict(candidate)) { best = candidate; break; }
+    }
+    const capped = !best && at < ranked.length;
     // The checks ran out, not the candidates: its "none" is the cap's (a limit hit, counted).
-    if (!best && count && ranked.length > checked) noteCapped();
-    const result = { pick: best, best, ranked, verdict };
+    if (capped && countCapped) noteCapped();
+    const result = { pick: best, best, ranked, verdict, capped, checkedSpots, spots, values, idOf };
     if (!best || !(habit ?? solo(state, mode))) return result;
     const top = valueOf(best);
     if (!(top > 0)) return result;
     const floor = top * (1 - HABIT_BAND), roll = candidate => TendencyRoll.roll('spot_habit', state.characterId, idOf(spots.get(candidate)));
     // Only a roll above the best one's can take its place; the same spot (another charge policy) rolls the same.
     const own = roll(best), band = [];
-    for (let next = at + 1; next < checked; next++) {
+    const seenBandSpots = new Set(checkedSpots);
+    for (let next = at + 1; next < ranked.length; next++) {
         const candidate = ranked[next];
         if (!(valueOf(candidate) >= floor)) break;
+        const key = idOf(spots.get(candidate));
+        if (!seenBandSpots.has(key)) {
+            if (seenBandSpots.size >= limit) break;
+            seenBandSpots.add(key);
+        }
         const value = roll(candidate);
         if (value > own) band.push({ candidate, value });
     }
@@ -102,14 +119,131 @@ function rank(state, goal, { excluded = null, repelled = null, allowed = null, m
     // A side activity can use one additional safety verdict inside the existing band.
     if (preferred && !preferred(spots.get(result.pick))) {
         const minimum = Math.max(floor, valueOf(result.pick) * (1 - CRYSTAL_BAND));
-        for (let next = at; next < checked && valueOf(ranked[next]) >= minimum; next++) {
+        const seenPrefSpots = new Set(checkedSpots);
+        for (let next = at; next < ranked.length && valueOf(ranked[next]) >= minimum; next++) {
             const candidate = ranked[next];
+            const key = idOf(spots.get(candidate));
+            if (!seenPrefSpots.has(key)) {
+                if (seenPrefSpots.size >= limit) break;
+                seenPrefSpots.add(key);
+            }
             if (!preferred(spots.get(candidate)) || verdicts.get(candidate) === false) continue;
             if (verdict(candidate)) result.pick = candidate;
             break;
         }
     }
     return result;
+}
+
+// Bounded level-band recovery over the unchecked unique spots of a capped rank() pass:
+// when high-level unsafe camps exhaust the linear top-N scan, sweep unchecked unique
+// spots breadth-first across level bands so safe lower-end in-window spots are reached.
+function bandFallback(state, first, { allowed = null, budget = 32, habit = undefined, mode = undefined, count = false, preferred = null } = {}) {
+    budget = Math.max(1, Number(budget) || 1);
+    const idOf = first.idOf || spotIdOf;
+    const spotOf = candidate => first.spots?.get(candidate) || candidate.spot;
+    const valueOf = candidate => first.values?.has(candidate) ? first.values.get(candidate) : Number(candidate.score ?? candidate.value ?? 0);
+    const seen = new Set(first.checkedSpots || []);
+    const unchecked = [];
+    for (const candidate of first.ranked || []) {
+        const spot = spotOf(candidate);
+        if (!spot) continue;
+        const key = idOf(spot);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        unchecked.push({ candidate, spot, value: valueOf(candidate) });
+    }
+    if (!unchecked.length) return { pick: null, best: null, capped: false };
+    const byBand = new Map();
+    for (let idx = 0; idx < unchecked.length; idx++) {
+        const entry = unchecked[idx];
+        const band = Math.floor(Number(entry.spot.avgLevel || entry.spot.minLevel) || 0);
+        let bucket = byBand.get(band);
+        if (!bucket) byBand.set(band, bucket = []);
+        bucket.push({ ...entry, idx });
+    }
+    const buckets = [...byBand.entries()]
+        .sort(([bandA, listA], [bandB, listB]) => compareValueDesc(listA[0].value, listB[0].value) || bandB - bandA)
+        .map(([, list]) => list);
+    const cursor = new Int32Array(buckets.length);
+    const checked = new Map();
+    const ask = item => {
+        let passed = checked.get(item.candidate);
+        if (passed === undefined) {
+            probed++;
+            passed = !allowed || !!allowed(item.candidate, item.spot);
+            checked.set(item.candidate, passed);
+        }
+        return passed;
+    };
+    let probed = 0, best = null, bestIdx = Infinity;
+    while (!best && probed < budget) {
+        let progressed = false;
+        for (let i = 0; i < buckets.length && probed < budget; i++) {
+            const bucket = buckets[i];
+            if (cursor[i] >= bucket.length) continue;
+            progressed = true;
+            const item = bucket[cursor[i]++];
+            if (ask(item)) {
+                best = item;
+                bestIdx = item.idx;
+                break;
+            }
+        }
+        if (!progressed) break;
+    }
+    if (!best) return { pick: null, best: null, capped: probed < unchecked.length };
+    const refineLimit = Math.min(budget, probed + Math.min(16, budget));
+    while (bestIdx > 0 && probed < refineLimit) {
+        let progressed = false;
+        for (let i = 0; i < buckets.length && probed < refineLimit; i++) {
+            const bucket = buckets[i];
+            if (cursor[i] >= bucket.length) continue;
+            const item = bucket[cursor[i]];
+            if (item.idx >= bestIdx) continue;
+            cursor[i]++;
+            progressed = true;
+            if (ask(item)) {
+                best = item;
+                bestIdx = item.idx;
+            }
+        }
+        if (!progressed) break;
+    }
+    let pick = best.candidate;
+    if ((habit ?? solo(state, mode)) && best.value > 0) {
+        const floor = best.value * (1 - HABIT_BAND);
+        const roll = item => TendencyRoll.roll('spot_habit', state.characterId, idOf(item.spot));
+        const own = roll(best);
+        const peers = [];
+        for (let idx = bestIdx + 1; idx < unchecked.length; idx++) {
+            const item = unchecked[idx];
+            if (!(item.value >= floor)) break;
+            if (checked.get(item.candidate) === false) continue;
+            const rolled = roll(item);
+            if (rolled > own) peers.push({ item, rolled });
+        }
+        peers.sort((a, b) => b.rolled - a.rolled);
+        for (const { item } of peers) {
+            if (!checked.has(item.candidate) && probed >= budget) break;
+            if (ask(item)) {
+                pick = item.candidate;
+                if (count) noteHabit();
+                break;
+            }
+        }
+        if (preferred && !preferred(spotOf(pick))) {
+            const minimum = Math.max(floor, valueOf(pick) * (1 - CRYSTAL_BAND));
+            for (let idx = bestIdx; idx < unchecked.length && unchecked[idx].value >= minimum; idx++) {
+                const item = unchecked[idx];
+                if (!preferred(item.spot) || checked.get(item.candidate) === false) continue;
+                if (!checked.has(item.candidate) && probed >= budget) break;
+                if (ask(item)) pick = item.candidate;
+                break;
+            }
+        }
+    }
+    return { pick, best: best.candidate, capped: false };
 }
 
 const noteHabit = () => invoke('GameServer/Bot/Situations').note('spot:habit:other');
@@ -150,7 +284,7 @@ const compareValueDesc = (a, b) => (a === b ? 0 : b - a);
 // Bounded level-band recovery within the remaining EASIER_CHECKS budget when the initial
 // linear scan exhausts EASIER_LINEAR_CHECKS on unallowed higher-level camps while safe
 // lower-level camps sit further down the tail.
-function easierGroundFallback(state, first, { excluded, allowed, mode, count, verdicts, budget }) {
+function easierGroundFallback(state, first, { excluded, allowed, mode, count, countCapped = count, onCapped = null, verdicts, budget }) {
     const rest = first.ranked.slice(EASIER_LINEAR_CHECKS);
     const byBand = new Map();
     for (let idx = 0; idx < rest.length; idx++) {
@@ -185,7 +319,10 @@ function easierGroundFallback(state, first, { excluded, allowed, mode, count, ve
         if (!progressed) break;
     }
     if (!best) {
-        if (count && probed < rest.length) noteCapped();
+        if (probed < rest.length) {
+            if (countCapped) noteCapped();
+            else onCapped?.();
+        }
         return null;
     }
     // Phase 2: probe strictly higher-ranked candidates (idx < bestIdx) in remaining bands
@@ -221,10 +358,10 @@ function easierGroundFallback(state, first, { excluded, allowed, mode, count, ve
     }
     if (peers.length <= 1) return best;
     return rank(state, { candidates: peers, sorted: true, value: candidate => candidate.value },
-        { excluded, allowed, maxChecks: peers.length, verdicts, mode, count }).pick;
+        { excluded, allowed, maxChecks: peers.length, verdicts, mode, count, countCapped: false }).pick;
 }
 
-function easierGround(state, { profiles, targetLevel, excluded, survives, accept = null, value = null, allowed, mode, count = false }) {
+function easierGround(state, { profiles, targetLevel, excluded, survives, accept = null, value = null, allowed, mode, count = false, countCapped = count, onCapped = null }) {
     const Spots = invoke('GameServer/Bot/Population/SpotProfiles'); // lazy: cycle its search calls this goal
     const lower = Spots.lowerSpots(profiles, targetLevel)
         .filter(spot => survives(spot) && !excluded.has(String(spot.id)) && (!accept || accept(spot)))
@@ -241,7 +378,7 @@ function easierGround(state, { profiles, targetLevel, excluded, survives, accept
     }
     if (first.ranked.length <= EASIER_LINEAR_CHECKS) return null;
     const budget = EASIER_CHECKS - Math.min(EASIER_LINEAR_CHECKS, first.ranked.length);
-    return easierGroundFallback(state, first, { excluded, allowed: check, mode, count, verdicts, budget });
+    return easierGroundFallback(state, first, { excluded, allowed: check, mode, count, countCapped, onCapped, verdicts, budget });
 }
 
 // The leveling goal: the spot a bot hunts when no held answer names one (options: the route options of the
@@ -348,4 +485,4 @@ function leveling(state, options = {}) {
     return fallback && withRoute(fallback);
 }
 
-module.exports = { rank, leveling, easierGround, explicitClanRaidSpot, HABIT_BAND };
+module.exports = { rank, bandFallback, leveling, easierGround, explicitClanRaidSpot, HABIT_BAND };

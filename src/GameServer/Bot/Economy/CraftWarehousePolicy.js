@@ -68,12 +68,16 @@ function stage(state, rows = []) {
     if (selected.plan.strategy === 'luxury_exchange') {
         const stock = available(state, rows), materials = selected.plan.materials || [];
         // A selected crystallization step can make the missing crystals.
-        // Bring its physical inputs before waiting for the final exchange kit.
-        const finalIds = new Set((selected.plan.exchange?.materials || []).map(row => Number(row.selfId)));
+        // Once final exchange crystals are ready, withdraw them even if
+        // already-crystallized donor gear is still listed in plan.materials.
+        const finalMaterials = selected.plan.exchange?.materials?.length
+            ? selected.plan.exchange.materials : materials;
+        const finalIds = new Set(finalMaterials.map(row => Number(row.selfId)));
         const preparation = materials.filter(row => !finalIds.has(Number(row.selfId)));
-        const inputs = preparation.length && preparation.every(row => Number(stock.combined[row.selfId]?.amount || 0) >= Number(row.amount))
-            ? preparation : materials;
-        if (!inputs.length || inputs.some(row => Number(stock.combined[row.selfId]?.amount || 0) < Number(row.amount))) return null;
+        const ready = list => list.length > 0
+            && list.every(row => Number(stock.combined[row.selfId]?.amount || 0) >= Number(row.amount));
+        const inputs = ready(finalMaterials) ? finalMaterials : ready(preparation) ? preparation : null;
+        if (!inputs) return null;
         return { kind: inputs === preparation ? 'crystallize' : 'exchange', requests: inputs.flatMap(row => {
             const amount = Math.min(Number(stock.warehouse[row.selfId] || 0),
                 Math.max(0, Number(row.amount) - Number(stock.bag[row.selfId] || 0)));

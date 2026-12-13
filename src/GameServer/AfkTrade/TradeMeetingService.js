@@ -98,14 +98,34 @@ function trackPlayerWaiting(row) {
         if (previous !== !!playerWaiters.get(actor)?.size) publishWaiting(actor);
     }
 }
+const eligibilityListeners = new Set();
+function notifyPartyEligibility(characterIds) {
+    if (!eligibilityListeners.size) return;
+    const ids = [...new Set((characterIds || []).map(Number).filter(id => id > 0))];
+    if (!ids.length) return;
+    for (const listener of eligibilityListeners) {
+        try { listener(ids); } catch (error) { global.utils?.infoWarn?.('TradeMeeting', '%s', error?.message || error); }
+    }
+}
+function subscribePartyEligibility(listener) {
+    eligibilityListeners.add(listener);
+    return () => eligibilityListeners.delete(listener);
+}
 function enroll(actor, id) {
     let rows = enrolled.get(actor);
+    const wasEmpty = !rows?.size;
     if (!rows) enrolled.set(actor, rows = new Set());
     rows.add(id);
+    if (wasEmpty) notifyPartyEligibility([actor]);
 }
 function unenroll(actor, id) {
-    const rows = enrolled.get(actor); rows?.delete(id);
-    if (!rows?.size) enrolled.delete(actor);
+    const rows = enrolled.get(actor);
+    const had = !!rows?.size;
+    rows?.delete(id);
+    if (!rows?.size) {
+        enrolled.delete(actor);
+        if (had) notifyPartyEligibility([actor]);
+    }
     const notices = travelNotices.get(actor); notices?.delete(id);
     if (!notices?.size) travelNotices.delete(actor);
     const waiting = playerWaiters.get(actor);
@@ -267,6 +287,7 @@ function stage(request) {
         bytes: frames.reduce((sum, frame) => sum + Buffer.byteLength(JSON.stringify(frame)), 0), pages: count, actors: [request.actorA, request.actorB] });
     for (const actor of [request.actorA, request.actorB]) preparedActors.set(Number(actor), id);
     pages += count;
+    notifyPartyEligibility([request.actorA, request.actorB]);
     if (Trace.on()) traceMeeting('prepared', request, id);
     return id;
 }
@@ -343,6 +364,7 @@ function discard(id, notify = true) {
         // Every preparation ends here (the accept's too): a far actor whose command
         // answered that it waits on it steps again now.
         coordinator()?.preparationEnded?.(entry.actors);
+        notifyPartyEligibility(entry.actors);
     }
 }
 function adjustTransportPages(delta, byteDelta = 0) {
@@ -572,8 +594,9 @@ async function prepareTrade(characterId, store, itemId, amount, options = {}) {
         discard(token);
         // A refusal from the buy ad's owner retires the line. A seller's
         // refusal only affects that seller's choices.
-        if (record.storeType === 3 && ['trade_meeting_need_changed', 'trade_meeting_purchase_price_changed']
-            .includes(error.message)) await buyAdRefused(record, line);
+        if (record.storeType === 3 && (['trade_meeting_need_changed', 'trade_meeting_purchase_price_changed'].includes(error.message)
+            || error.message === 'trade_meeting_funding' && (error.actorId == null || Number(error.actorId) === Number(record.ownerId))))
+            await buyAdRefused(record, line);
         else if (record.storeType === 1 && (error.message === 'trade_meeting_need_changed'
             || error.message === 'trade_meeting_funding')) {
             if (life().cachedState(buyer)?.phase === 'cold') {
@@ -613,13 +636,19 @@ function rememberPriceRefusal(buyer, request, evidence) {
         || !scopes.every(scope => typeof scope === 'string')
         || evidence.offers === undefined && typeof evidence.source !== 'string'
         || evidence.items !== undefined && (!Array.isArray(evidence.items) || evidence.items.length > 60
-            || !evidence.items.every(id => Number.isSafeInteger(id) && id > 0))
-        || !EconomyCommit.sameAuthority(EconomyCommit.authority(state), evidence.authority)
-        || Number(state.updatedAt || 0) !== evidence.updatedAt) return;
+            || !evidence.items.every(id => Number.isSafeInteger(id) && id > 0))) return;
+    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
+    const sameAuth = EconomyCommit.sameAuthority(EconomyCommit.authority(state), evidence.authority);
+    const routeMatch = typeof evidence.route === 'string' && state.phase === 'cold'
+        && refusals.routeFingerprint(state) === evidence.route;
+    const ownerValid = evidence.fundingDominance === true
+        ? (typeof evidence.route === 'string' ? routeMatch : sameAuth)
+        : (sameAuth || (routeMatch && Number.isFinite(evidence.minimumFree) && evidence.minimumFree >= 0
+            && invoke('GameServer/Bot/Economy/PurchaseFunding').spendable(state, 0, { free: true }) >= evidence.minimumFree));
+    if (!ownerValid) return;
     const board = afk().boardIndex(), counters = invoke('GameServer/Bot/Economy/MarketCounters');
     const workshops = invoke('GameServer/Bot/Economy/CraftWorkshopService');
     const production = invoke('GameServer/Bot/Economy/ProductionPolicy');
-    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
     const current = () => (evidence.offers !== undefined
         ? evidence.fundingDominance === true && scopes.length === 0 && refusals.witnessCurrent(board, evidence.offers, purchase)
         : refusals.fingerprint(evidence.items
@@ -976,6 +1005,6 @@ async function init() {
         await new Promise(resolve => setImmediate(resolve));
     }
 }
-module.exports = { playerAnchor: id => playerAnchors.get(Number(id)) || null, acceptRows, stage, discard, hasPreparation, paysInPreparation, paidPreparationEnd, preparationOf, canJoinParty, playerOfferAllowed: id => canStartTrade(id, null, true), prepareForPlayerParty, accept, cancel, receipt, waitForResult, prepareTrade, trade, wake, breakChanged, init, reset, presenceChanged,
+module.exports = { playerAnchor: id => playerAnchors.get(Number(id)) || null, acceptRows, stage, discard, hasPreparation, paysInPreparation, paidPreparationEnd, preparationOf, canJoinParty, subscribePartyEligibility, playerOfferAllowed: id => canStartTrade(id, null, true), prepareForPlayerParty, accept, cancel, receipt, waitForResult, prepareTrade, trade, wake, breakChanged, init, reset, presenceChanged,
     adjustTransportPages,
     counters: () => ({ preparations: staged.size, pages: pages + transportPages, bytes: transportBytes + [...staged.values()].reduce((total, row) => total + row.bytes, 0), queued: queue.size, participants: enrolled.size }) };

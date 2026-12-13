@@ -309,7 +309,9 @@ function purchaseMoney(state, plan, spent = 0, price = plan.npcPrice, stepBids =
         // An old errand has no valuation. It may still restore its actual
         // missing survival kit, never the former general purchasing cap.
         if (!terms.wholeWallet && (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined))) {
-            const context = plan.economy?.kitCost ? plan.economy : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state);
+            const context = plan.economy?.kitCost ? plan.economy
+                : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state, {},
+                    plan.purpose === 'shots' ? { refreshBagHours: true } : undefined);
             const survival = PurchaseFunding.stockTerms(null, plan.selfId, PurchaseFunding.survivalTranche(context, plan.selfId, Number(price) || null));
             options.survivalCost = survival.survivalCost;
             if (survival.survivalShare !== undefined) options.survivalShare = survival.survivalShare;
@@ -323,15 +325,23 @@ function purchaseMoney(state, plan, spent = 0, price = plan.npcPrice, stepBids =
     return Math.max(0, Math.floor(Math.min(limit, funded)));
 }
 
-function purchaseTerms(state, plan, spent = 0) {
+function purchaseTerms(state, plan, spent = 0, price = plan.npcPrice) {
     const terms = fundingTerms(plan);
     if (plan.purpose === 'clan') return { ...terms, free: true,
         clanPart: Math.min(PurchaseFunding.budget(state), Math.max(0, Number(plan.tag?.clanPart || 0) - spent)) };
     if (!terms.wholeWallet && (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined))) {
+        const context = plan.economy?.kitCost ? plan.economy
+            : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state, {},
+                plan.purpose === 'shots' ? { refreshBagHours: true } : undefined);
+        const unitPrice = Number(price) || null;
         const survival = PurchaseFunding.stockTerms(null, plan.selfId, PurchaseFunding.survivalTranche(
-            invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state), plan.selfId, Number(plan.npcPrice) || null));
+            context, plan.selfId, unitPrice));
         terms.survivalCost = survival.survivalCost;
         if (survival.survivalShare !== undefined) terms.survivalShare = survival.survivalShare;
+        if (plan.purpose === 'shots' && terms.r === undefined) {
+            const scale = PurchaseFunding.quoteScale(context.price?.(plan.selfId), Number(price));
+            if (scale > 0) terms.quoteScale = scale;
+        }
     }
     return terms;
 }
@@ -372,7 +382,9 @@ function planPurchase(state, selfId, amount, options = {}) {
             && countOf(line) >= 1 && Number(line.ownerId ?? line.sourceId) !== Number(state.characterId)
             && (!(npcPrice > 0) || Number(line.price) <= npcPrice));
         const price = Number(first?.price || npcPrice || 0);
-        fundingContext ||= options.economy?.kitCost ? options.economy : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state);
+        fundingContext ||= options.economy?.kitCost ? options.economy
+            : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state, {},
+                options.purpose === 'shots' ? { refreshBagHours: true } : undefined);
         return purchaseMoney(state, { ...options, economy: fundingContext, selfId: Number(selfId), npcPrice: price });
     };
     let plan;
@@ -614,7 +626,7 @@ async function buyHere(state, plan, options = {}) {
         const count = Math.max(0, Math.min(entry.count, plan.amount - units,
             Math.floor(purchaseMoney(current, plan, spent, Number(offer.price)) / Number(offer.price))));
         if (!(count > 0)) continue;
-        const bought = await buyOffer(current, offer, { qty: count, autoEquip: options.autoEquip === true, ...purchaseTerms(current, plan, spent) });
+        const bought = await buyOffer(current, offer, { qty: count, autoEquip: options.autoEquip === true, ...purchaseTerms(current, plan, spent, Number(offer.price)) });
         current = bought.state || current;
         if (bought.pending) return result({ state: current, units, spent, pending: true, meetingId: bought.meetingId, preparation: bought.preparation || null });
         if (!bought.purchased) {
@@ -810,10 +822,17 @@ async function acquire(state, selfId, amount, options = {}) {
             if (amount <= 0) return { state, bought: false, supplied: true, units: withdrawal.amount, spent: 0, traveling: false, plan: null };
         }
     }
+    const hasConditionalLine = candidate => !!candidate?.lines?.some(entry => entry.line?.custodyPolicy === 1 || entry.line?.conditional);
     const here = state.activity === 'shopping' ? state.currentRegion : null, craft = CRAFT_PURPOSES.has(options.purpose);
     const visitTown = craft ? here : state.stats?.travel?.townName || here;
     const local = visitTown ? planPurchase(state, selfId, amount, { ...options, towns: [visitTown] }) : null;
-    const plan = local || (craft ? null : planPurchase(state, selfId, amount, options));
+    let plan = local || (craft ? null : planPurchase(state, selfId, amount, options));
+    if (local && hasConditionalLine(local) && !options.backedOnly && !options.sourcePlan) {
+        const alt = planPurchase(state, selfId, amount, { ...options, towns: null, backedOnly: true });
+        if (alt && alt.town !== local.town && alt.units >= local.units && Number(alt.landed) < Number(local.landed)) {
+            plan = craft ? planPurchase(state, selfId, amount, { ...options, towns: [visitTown], backedOnly: true }) : alt;
+        }
+    }
     if (Diagnostics.active()) purchaseObservation(state, selfId, amount, options.money, 'acquire_request', plan ? 'planned' : 'no_source',
         Trace.detailed(state.characterId) ? { planned: Number(plan?.units || 0), caller: options.purpose || 'acquire', town: plan?.town } : undefined);
     if (!plan) return { state, bought: false, units: 0, traveling: false, plan: null };
@@ -976,6 +995,7 @@ async function buyErrand(state, options = {}) {
     }
     let refusedAtPlanning = false;
     const terms = { towns: [errand.town], purpose: errand.purpose, ...savedRoute(errand), ...fundingTerms(errand),
+        ...(errand.purpose === 'clan' ? { backedOnly: true } : {}),
         onPriceRefusal: () => { refusedAtPlanning = true; },
         money: errand.money ?? Infinity, maxPrice: errand.maxPrice ?? Infinity };
     const plan = amount > 0 ? planPurchase(state, errand.selfId, amount,
@@ -1021,6 +1041,7 @@ const ColdMarketService = {
             // The errand's town is another one: the bot goes on there.
             return acquire(state, errand.selfId, errand.amount, { money: errand.money ?? Infinity,
                 maxPrice: errand.maxPrice ?? Infinity, purpose: errand.purpose, towns: [errand.town],
+                ...(errand.purpose === 'clan' ? { backedOnly: true } : {}),
                 ...savedRoute(errand), ...fundingTerms(errand), existingErrand: errand })
                 .then((result) => ({ ...result, purchased: result.bought, improved: result.supplied === true,
                     reason: result.supplied ? 'clan_stock_filled' : 'market_errand_town' }));
@@ -1095,7 +1116,10 @@ const ColdMarketService = {
         const Bids = invoke('GameServer/Bot/Economy/BotAfkMarketService'), bids = goal.plan?.bids;
         const stepBids = bids?.length ? Bids.stepBidMoney(state.characterId, bids) : 0;
         const freeFor = cost => {
-            const freeing = stepBids > 0 ? Bids.freeStepBids(state.characterId, bids, cost, PurchaseFunding.budget(state)) : null;
+            if (!(stepBids > 0)) return null;
+            const clanCredit = typeof PurchaseFunding.clanCredit === 'function' ? PurchaseFunding.clanCredit(state) : 0;
+            const bag = Math.max(0, PurchaseFunding.budget(state) - clanCredit);
+            const freeing = Bids.freeStepBids(state.characterId, bids, cost, bag);
             return freeing && freeing.then(freed => ColdMarketService.tryPurchase(freed || state, { ...goal, plan: { ...goal.plan, bids: null } }));
         };
         // What the bot may pay (ownEscrow) at the goal root's place in the money queue
@@ -1245,10 +1269,27 @@ const ColdMarketService = {
                 const backedOnly = (shotStock.line > 0 && !shotStock.needed) || inlineMeetingTried(current, plan.selfId);
                 const incoming = (withdrawal || shotStock.refillTarget) ? 0 : Math.max(0, Number(current.acceptedIncoming?.[plan.selfId] || 0));
                 const desired = Math.max(0, restock.targetAmount - restock.currentAmount - incoming);
-                const purchase = desired > 0 ? planPurchase(current, plan.selfId, desired, {
+                const rawShotCap = Number(restock.unitPrice) > 0 ? Number(restock.unitPrice)
+                    : Number(invoke('GameServer/Bot/Population/ColdEconomyDecision').economyFor(current).worth(plan.selfId));
+                const maxPrice = Number.isFinite(rawShotCap) && rawShotCap > 0 ? Math.floor(rawShotCap) : Infinity;
+                let purchase = desired > 0 ? planPurchase(current, plan.selfId, desired, {
                     towns: [current.currentRegion], money: restock.cost, purpose: 'shots',
+                    ...(Number.isFinite(maxPrice) ? { maxPrice } : {}),
                     ...(backedOnly ? { backedOnly: true } : {})
                 }) : null;
+                if (purchase && !backedOnly && purchase.lines?.some(entry => entry.line?.custodyPolicy === 1 || entry.line?.conditional)) {
+                    const alt = planPurchase(current, plan.selfId, desired, {
+                        money: restock.cost, purpose: 'shots', backedOnly: true,
+                        ...(Number.isFinite(maxPrice) ? { maxPrice } : {})
+                    });
+                    if (alt && alt.town !== current.currentRegion && alt.units >= purchase.units
+                        && Number(alt.landed) < Number(purchase.landed)) {
+                        purchase = planPurchase(current, plan.selfId, desired, {
+                            towns: [current.currentRegion], money: restock.cost, purpose: 'shots', backedOnly: true,
+                            ...(Number.isFinite(maxPrice) ? { maxPrice } : {})
+                        });
+                    }
+                }
                 if (purchase) {
                     // a sale visit ends on a pending shot deal like on any other
                     // outcome (no retry on this visit). The ended visit is saved before
