@@ -198,23 +198,26 @@ function calculateStats(session, actor) {
     setCollectiveTotalRunSpd  (actor);
     // Kept only when no input moved while the stats were built (a new max HP
     // can flip an HP condition): then a rebuild on this key gives these stats.
-    actor.statsInputKey = inputKey(actor) === inputs ? inputs : undefined;
+    // null (unlike undefined before the first build) remembers a baseline existed.
+    actor.statsInputKey = inputKey(actor) === inputs ? inputs : null;
 }
 
 // A vitals update (a regen tick, a received hit, a DoT tick) rebuilds the
 // stats only when an input changed since the last rebuild, an HP condition
 // crossing included. Otherwise it writes only what the rebuild would still
 // change: HP, MP and CP clamped to their maxima, and the carried load.
+// Returns true when stats were rebuilt; false on the fast clamp-only path.
 calculateStats.refresh = (session, actor) => {
     const inputs = actor.statsInputKey;
-    if (inputs === undefined || !(Number(actor.fetchMaxCp?.()) > 0) || inputKey(actor) !== inputs) {
+    if (typeof inputs !== 'string' || !(Number(actor.fetchMaxCp?.()) > 0) || inputKey(actor) !== inputs) {
         calculateStats(session, actor);
-        return;
+        return true;
     }
     actor.setHp(Math.min(actor.fetchHp(), actor.fetchMaxHp()));
     actor.setMp(Math.min(actor.fetchMp(), actor.fetchMaxMp()));
     actor.setCp(Math.min(actor.fetchCp(), actor.fetchMaxCp()));
     actor.setLoad(actor.backpack.fetchTotalLoad());
+    return false;
 };
 
 calculateStats.refreshConditionalCombatStats = (actor) => {

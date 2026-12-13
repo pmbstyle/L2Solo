@@ -187,11 +187,18 @@ class Actor extends ActorModel {
     }
 
     statusUpdateVitals(creature) {
+        let rebuilt = false;
         if (creature === this) {
-            invoke(path.actor).calculateStats.refresh(this.session, this);
+            const hadBaseline = this.statsInputKey !== undefined;
+            rebuilt = invoke(path.actor).calculateStats.refresh(this.session, this) === true && hadBaseline;
         }
 
-        this.session.dataSendToMe(Actor.vitalsPacket(creature, creature === this ? this : null));
+        if (typeof this.session?.dataSendToMe === 'function') {
+            this.session.dataSendToMe(Actor.vitalsPacket(creature, creature === this ? this : null));
+            if (rebuilt && this.session.actor === this && !this.session.botSession && this.backpack?.fetchPaperdollSelfId) {
+                this.session.dataSendToMe(ServerResponse.userInfo(this));
+            }
+        }
     }
 
     // A creature's vitals as StatusUpdate, the same bytes for every viewer

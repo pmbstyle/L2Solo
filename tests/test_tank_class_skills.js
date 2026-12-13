@@ -3,6 +3,8 @@ const assert = require('assert');
 require('../src/Global');
 
 const Attack = invoke('GameServer/Actor/Attack');
+const Actor = invoke('GameServer/Actor/Actor');
+const CalculateStats = invoke('GameServer/Actor/Generics/CalculateStats');
 const C4SkillEffects = invoke('GameServer/Skills/C4SkillEffects');
 const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
 const DataCache = invoke('GameServer/DataCache');
@@ -10,6 +12,7 @@ const EffectRestrictions = invoke('GameServer/Effects/EffectRestrictions');
 const EffectStats = invoke('GameServer/Effects/EffectStats');
 const EffectStore = invoke('GameServer/Effects/EffectStore');
 const EffectTicker = invoke('GameServer/Effects/EffectTicker');
+const ServerResponse = invoke('GameServer/Network/Response');
 const SkillModel = invoke('GameServer/Model/Skill');
 const ToggleSkills = invoke('GameServer/Skills/ToggleSkills');
 const skillRequest = invoke('GameServer/Actor/Generics/SkillRequest');
@@ -320,5 +323,139 @@ assert.strictEqual(EffectStore.list(reflectedDeathCaster).some((effect) => effec
 assert(EffectStore.hasDebuff(reflectedDeathCaster, 'touch_of_death'), 'reflected Touch of Death should debuff its caster');
 
 [holyActor, holyBladeActor, guarding, aegisActor, fortitudeActor, fortified, defender, taunter, lonelyVengeanceCaster, shieldTarget, slamTarget, lifeTarget, deathTarget, mirrorTarget, magicalMirrorTarget, magicCaster, deathMirrorTarget, reflectedDeathCaster].forEach(EffectTicker.clearAll);
+
+// statusUpdateVitals must emit UserInfo (0x04) when conditional HP-threshold passives rebuild stats.
+{
+    const finalFortressTpl = DataCache.skills.find((entry) => entry.selfId === 291);
+    assert.ok(finalFortressTpl, 'Final Fortress (291) template exists');
+    const ffLevel = finalFortressTpl.levels.find((row) => row.level === 11) || finalFortressTpl.levels[finalFortressTpl.levels.length - 1];
+    const finalFortress = new SkillModel({ ...utils.crushOb(finalFortressTpl), ...ffLevel });
+
+    const makeLiveActor = (id, name, extraSession = {}) => {
+        const packets = [];
+        const liveSession = {
+            actor: null,
+            dataSendToMe: (pkt) => packets.push(pkt),
+            dataSendToOthers: () => {},
+            dataSendToMeAndOthers: (pkt) => packets.push(pkt),
+            ...extraSession
+        };
+        const liveActor = new Actor(liveSession, {
+            id,
+            name,
+            title: '',
+            race: 0,
+            sex: 0,
+            classId: 2,
+            level: 74,
+            exp: 0,
+            sp: 0,
+            hp: 4000,
+            maxHp: 4000,
+            mp: 1000,
+            maxMp: 1000,
+            cp: 1500,
+            maxCp: 1500,
+            str: 40,
+            dex: 30,
+            con: 43,
+            int: 21,
+            wit: 11,
+            men: 25,
+            locX: 0,
+            locY: 0,
+            locZ: 0,
+            head: 0,
+            pAtk: 100,
+            pDef: 200,
+            mAtk: 50,
+            mDef: 100,
+            pSpd: 300,
+            mSpd: 333,
+            runSpd: 115,
+            walkSpd: 80,
+            crit: 40,
+            maxLoad: 50000,
+            radius: 9,
+            size: 23,
+            items: [],
+            paperdoll: {}
+        });
+        liveSession.actor = liveActor;
+        liveActor.skillset.skills = [finalFortress];
+        return { packets, session: liveSession, actor: liveActor };
+    };
+
+    const { packets, session: liveSession, actor: liveActor } = makeLiveActor(2000102, 'headless-char-2');
+
+    // Uninitialized baseline control: first statusUpdateVitals establishes statsInputKey without spurious UserInfo.
+    liveActor.statusUpdateVitals(liveActor);
+    assert.strictEqual(packets.filter((pkt) => pkt[0] === 0x0e).length, 1, 'uninitialized baseline still sends StatusUpdate (0x0e)');
+    assert.strictEqual(packets.filter((pkt) => pkt[0] === 0x04).length, 0, 'uninitialized baseline does not emit spurious UserInfo (0x04)');
+    assert.strictEqual(typeof liveActor.statsInputKey, 'string', 'first vitals refresh establishes statsInputKey');
+
+    // Initial baseline at full HP (> 30%): Final Fortress inactive.
+    CalculateStats(liveSession, liveActor);
+    const basePDef = liveActor.fetchCollectivePDef();
+    assert.ok(basePDef > 0, 'baseline P.Def calculated');
+
+    // Positive control: HP change from 90% -> 80% (no threshold crossed) sends StatusUpdate (0x0e), NOT UserInfo (0x04).
+    packets.length = 0;
+    liveActor.setHp(Math.floor(liveActor.fetchMaxHp() * 0.8));
+    liveActor.statusUpdateVitals(liveActor);
+    assert.strictEqual(packets.filter((pkt) => pkt[0] === 0x0e).length, 1, 'positive control: vitals sends StatusUpdate (0x0e)');
+    assert.strictEqual(packets.filter((pkt) => pkt[0] === 0x04).length, 0, 'positive control: no UserInfo spam when stats did not change');
+    assert.strictEqual(liveActor.fetchCollectivePDef(), basePDef, 'positive control: P.Def unchanged above 30% HP');
+
+    // Case 1: HP drops to 25% (<= 30%) -> Final Fortress activates, P.Def increases, and client MUST receive UserInfo (0x04).
+    packets.length = 0;
+    liveActor.setHp(Math.floor(liveActor.fetchMaxHp() * 0.25));
+    liveActor.statusUpdateVitals(liveActor);
+    const boostedPDef = liveActor.fetchCollectivePDef();
+    assert.ok(boostedPDef > basePDef, `Final Fortress activated server-side (${boostedPDef} > ${basePDef})`);
+    assert.strictEqual(
+        packets.filter((pkt) => pkt[0] === 0x04).length,
+        1,
+        'Crossing Final Fortress <=30% HP threshold must send UserInfo (0x04) so client Alt+T P.Def updates'
+    );
+
+    // Case 2: HP heals back to 50% (> 30%) -> Final Fortress deactivates, client MUST receive UserInfo (0x04).
+    packets.length = 0;
+    liveActor.setHp(Math.floor(liveActor.fetchMaxHp() * 0.5));
+    liveActor.statusUpdateVitals(liveActor);
+    assert.strictEqual(liveActor.fetchCollectivePDef(), basePDef, 'Final Fortress deactivated server-side');
+    assert.strictEqual(
+        packets.filter((pkt) => pkt[0] === 0x04).length,
+        1,
+        'Healing above Final Fortress 30% HP threshold must send UserInfo (0x04) so client Alt+T P.Def reverts'
+    );
+
+    // Case 3: Mid-build input flip leaves statsInputKey=null (baseline existed) -> next vitals rebuilds and sends UserInfo (0x04).
+    packets.length = 0;
+    liveActor.statsInputKey = null;
+    liveActor.statusUpdateVitals(liveActor);
+    assert.strictEqual(packets.filter((pkt) => pkt[0] === 0x04).length, 1, 'mid-build invalidated baseline still emits UserInfo (0x04) on refresh');
+
+    // Negative control: botSession must rebuild stats server-side WITHOUT serializing UserInfo (0x04).
+    const { packets: botPackets, session: botSession, actor: botActor } = makeLiveActor(2000106, 'headless-char-bot', { botSession: true });
+    CalculateStats(botSession, botActor);
+    const botBasePDef = botActor.fetchCollectivePDef();
+    const origUserInfo = ServerResponse.userInfo;
+    let userInfoBuilds = 0;
+    ServerResponse.userInfo = (...args) => {
+        userInfoBuilds += 1;
+        return origUserInfo(...args);
+    };
+    try {
+        botPackets.length = 0;
+        botActor.setHp(Math.floor(botActor.fetchMaxHp() * 0.25));
+        botActor.statusUpdateVitals(botActor);
+        assert.ok(botActor.fetchCollectivePDef() > botBasePDef, 'bot Final Fortress still activates server-side');
+        assert.strictEqual(userInfoBuilds, 0, 'botSession must not waste CPU serializing UserInfo packets');
+        assert.strictEqual(botPackets.filter((pkt) => pkt[0] === 0x04).length, 0, 'botSession receives no UserInfo packet');
+    } finally {
+        ServerResponse.userInfo = origUserInfo;
+    }
+}
 
 console.log('Tank class skill checks passed');
