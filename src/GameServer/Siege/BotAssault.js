@@ -241,11 +241,12 @@ function coverHealer(escorts) {
     return escorts.find(actor => Roles.isHealer(actor)) || escorts.find(actor => Capabilities.healSkills(actor).length);
 }
 
-function sealAssignments(attack, leader, remaining) {
-    if (remaining > 2 || !alive(leader)) return {};
+function sealAssignments(siege, attack, leader, remaining) {
+    if (remaining > 2 || !alive(leader) || !contains(position(leader), siege.definition.battlefield)) return {};
     const command = attack.parties.findIndex(ids => ids.includes(attack.leaderId));
     if (command < 0) return {};
-    const parties = attack.parties.map(ids => ids.map(id => World.registeredActorById(id)?.actor).filter(alive));
+    const parties = attack.parties.map(ids => ids.map(id => World.registeredActorById(id)?.actor)
+        .filter(actor => alive(actor) && contains(position(actor), siege.definition.battlefield)));
     const escorts = parties[command].filter(actor => actor !== leader);
     const healer = coverHealer(escorts);
     const wing = parties.findIndex((actors, i) => i !== command && actors.length);
@@ -266,7 +267,7 @@ function operation(siege, attack, profile) {
     const engraving = leader?.attack?.activeCast;
     if (engraving?.skill.fetchSelfId() === SEAL && siege.artifacts.has(engraving.target)) {
         const step = steps.find(s => s.seal && (s.artifact || siege.definition.artifacts[0].npcId) === engraving.target.siegeKey);
-        if (step) return { ...step, route, target: engraving.target, engraving: true, ...sealAssignments(attack, leader, 0) };
+        if (step) return { ...step, route, target: engraving.target, engraving: true, ...sealAssignments(siege, attack, leader, 0) };
     }
     for (const step of steps) {
         if (step.artifact && siege.state.battle.seals?.[step.artifact] === attack.clanId) continue;
@@ -299,8 +300,8 @@ function operation(siege, attack, profile) {
             const target = [...siege.artifacts].find(npc => npc.siegeKey === artifactId);
             if (target) {
                 const hall = steps.find(s => s.phase === 'seal_hall' && s.artifact === step.artifact);
-                const threats = sealRoomThreats(siege, leader, step.seal, hall?.zone);
-                const assignments = sealAssignments(attack, leader, threats.length);
+                const threats = sealRoomThreats(siege, leader, step.seal, hall?.zone, attack.clanId);
+                const assignments = sealAssignments(siege, attack, leader, threats.length);
                 return threats.length ? { ...op, ...assignments, phase: 'clear_seal_room', target: threats[0] }
                     : { ...op, ...assignments, target };
             }
@@ -1082,7 +1083,7 @@ function coverSeal(siege, attack, op, profile, session, bot, ai, members, at) {
     // parties can already fight the garrison around the next artifact.
     const crystal = op.phase === 'clear_crystal' && group === command;
     if (op.phase === 'clear_crystal' && !crystal) {
-        const [target] = sealRoomThreats(siege, leader, op.hall.seal, op.hallZone);
+        const [target] = sealRoomThreats(siege, leader, op.hall.seal, op.hallZone, attack.clanId);
         op = { ...op.hall, route: op.route, phase: target ? 'clear_seal_room' : 'seal', target };
     }
     const guardTeleport = group === op.teleportParty;

@@ -3065,6 +3065,40 @@ async function verifyBotAttack(store, clans) {
         try {
             siege.revise(next => { next.battle.flags[clan.id].hp = 0; });
             const { sealRoomThreats } = require('../src/GameServer/Siege/BotSiegeTargets');
+            // Surviving seal-hall attackers must still see seal-room threats and clear them when the leader is off-field or offline.
+            const baselineThreats = sealRoomThreats(siege, leader, gludio.seal, gludio.sealHall);
+            assert(baselineThreats.length > 0, 'positive control: on-field leader detects seal-room guards');
+            const gludinTown = require('../src/GameServer/World/TownRespawn').towns.gludin_village;
+            const savedReg = World.registeredActorById;
+            try {
+                leader.setLocXYZH(gludinTown);
+                const offFieldThreats = sealRoomThreats(siege, leader, gludio.seal, gludio.sealHall);
+                assert.deepEqual(offFieldThreats.map(t => t.fetchId()), baselineThreats.map(t => t.fetchId()),
+                    'off-field leader still detects seal-room threats');
+                engineer.actor.setLocXYZH(gludio.seal);
+                let wingFocus;
+                Assault.tick(engineer, engineer.actor, { executeCombat(_session, _bot, target) { wingFocus = target; } }, now);
+                assert.equal(engineer.lastDecision.action, 'siege_clear_seal_room',
+                    'surviving wing attacker clears seal room while leader is respawned in town');
+                assert.equal(wingFocus, baselineThreats[0]);
+
+                const offlineThreats = sealRoomThreats(siege, null, gludio.seal, gludio.sealHall, clan.id);
+                assert.deepEqual(offlineThreats.map(t => t.fetchId()), baselineThreats.map(t => t.fetchId()),
+                    'offline/null leader still detects seal-room threats via attacking clanId');
+                World.registeredActorById = id => id === captainId ? null : savedReg.call(World, id);
+                wingFocus = null;
+                Assault.tick(engineer, engineer.actor, { executeCombat(_session, _bot, target) { wingFocus = target; } }, now);
+                assert.equal(engineer.lastDecision.action, 'siege_clear_seal_room',
+                    'surviving wing attacker clears seal room while leader is offline');
+                assert.equal(wingFocus, baselineThreats[0]);
+
+                // Negative controls: no leader/clanId or unregistered clan returns [].
+                assert.deepEqual(sealRoomThreats(siege, null, gludio.seal, gludio.sealHall), []);
+                assert.deepEqual(sealRoomThreats(siege, null, gludio.seal, gludio.sealHall, 999999), []);
+            } finally {
+                World.registeredActorById = savedReg;
+                leader.setLocXYZH(gludio.seal);
+            }
             let threats;
             let cleared = 0;
             while ((threats = sealRoomThreats(siege, leader, gludio.seal, gludio.sealHall)).length) {
@@ -3072,6 +3106,55 @@ async function verifyBotAttack(store, clans) {
                 let focus;
                 Assault.tick(captain, leader, { executeCombat(_session, _bot, target) { focus = target; } }, now);
                 if (threats.length <= 2) {
+                    if (threats.length === 1) {
+                        // With <= 2 threats, an alive off-field leader and off-field command escort must NOT assign
+                        // teleportParty and pull the surviving seal-hall wing off siege_clear_seal_room.
+                        const savedSealParties = siege.state.botAttacks[clan.id].parties;
+                        const savedEngParty = engineer.botSiegeParty;
+                        const savedRegFn = World.registeredActorById;
+                        const savedEngMoveFn = engineer.actor.moveTo;
+                        const escortId = 2000998;
+                        let escortPos = gludinTown;
+                        const escortActor = {
+                            fetchId: () => escortId,
+                            fetchClassId: () => 2,
+                            fetchIsOnline: () => true,
+                            isDead: () => false,
+                            fetchLocX: () => escortPos.locX,
+                            fetchLocY: () => escortPos.locY,
+                            fetchLocZ: () => escortPos.locZ,
+                            state: { fetchDead: () => false },
+                            skillset: { fetchSkills: () => [], skills: [] }
+                        };
+                        try {
+                            const wingParty = [engineer.actor.fetchId()];
+                            siege.revise(next => { next.botAttacks[clan.id].parties = [[captainId, escortId], wingParty]; });
+                            engineer.botSiegeParty = wingParty;
+                            engineer.actor.moveTo = () => {};
+                            World.registeredActorById = id => id === escortId ? { session: {}, actor: escortActor } : savedRegFn.call(World, id);
+                            leader.setLocXYZH(gludinTown);
+                            engineer.actor.setLocXYZH(gludio.seal);
+                            let offFieldFocus = null;
+                            Assault.tick(engineer, engineer.actor, { executeCombat(_session, _bot, target) { offFieldFocus = target; } }, now);
+                            assert.equal(engineer.lastDecision.action, 'siege_clear_seal_room',
+                                'off-field leader and command escort do not assign teleportParty while threats remain');
+                            assert.equal(offFieldFocus, guard);
+
+                            // Positive control: once leader and command escort are on-field, wing party takes siege_hold_teleport.
+                            leader.setLocXYZH(gludio.seal);
+                            escortPos = gludio.seal;
+                            Assault.tick(engineer, engineer.actor, tactics, now);
+                            assert.equal(engineer.lastDecision.action, 'siege_hold_teleport',
+                                'positive control: on-field leader and command escort assign wing to siege_hold_teleport');
+                        } finally {
+                            World.registeredActorById = savedRegFn;
+                            leader.setLocXYZH(gludio.seal);
+                            siege.revise(next => { next.botAttacks[clan.id].parties = savedSealParties; });
+                            engineer.botSiegeParty = savedEngParty;
+                            engineer.actor.moveTo = savedEngMoveFn;
+                            delete engineer.siegeSealRole;
+                        }
+                    }
                     assert.equal(captain.lastDecision.action, 'siege_prepare_seal');
                     assert.equal(invoke('GameServer/Bot/BotAI').calculateNextTickDelay(captain), 1000,
                         'a staged leader checks the hall again before an ambient tick would fire');
@@ -3671,6 +3754,57 @@ async function verifyRivalClan(store, clans, castle, mode) {
                 for (const actor of participants) actor.setLocXYZH(profile.hall);
                 const { sortieFocus, sealThreat, sealRoomThreats } = require('../src/GameServer/Siege/BotSiegeTargets');
                 assert(sealRoomThreats(siege, bot.actor, profile.seal, profile.sealHall).length, 'a living hostile inside the hall blocks engraving');
+                const offFieldTown = require('../src/GameServer/World/TownRespawn').towns.gludin_village;
+                rival.actor.setLocXYZH(offFieldTown);
+                const offFieldAttackerThreats = sealRoomThreats(siege, rival.actor, profile.seal, profile.sealHall);
+                assert(offFieldAttackerThreats.includes(bot.actor),
+                    'off-field attacking leader still detects hostile defenders inside the seal hall');
+                rival.actor.setLocXYZH(profile.hall);
+                bot.actor.setLocXYZH(offFieldTown);
+                const offFieldDefenderThreats = sealRoomThreats(siege, bot.actor, profile.seal, profile.sealHall);
+                assert(offFieldDefenderThreats.includes(rival.actor),
+                    'off-field defender still detects hostile attackers in the seal hall');
+                assert.equal(offFieldDefenderThreats.some(entry => entry.siegeType === 'guard'), false,
+                    'off-field defender never treats castle guards as seal-room threats');
+                // Allied defending clan is never hostile to an off-field owner defender, while hostile to an off-field attacker;
+                // an attacking clan owning another castle is excluded from sealRoomThreats.
+                const allyClanId = 999001;
+                const allyDefender = player(2000999, allyClanId, profile.hall);
+                const savedOrigOwner = siege.state.battle.originalOwner;
+                const savedOwnsOther = siege.ownsAnotherCastle;
+                try {
+                    allyDefender.actor.setIsOnline(true);
+                    require('./helpers/worldSessions').insertSession(allyDefender);
+                    siege.revise(next => {
+                        next.battle.originalOwner = clan.id;
+                        next.registrations[allyClanId] = 'defender';
+                    });
+                    assert.equal(siege.participant(allyDefender.actor), 'defender',
+                        'positive control: allied defending clan member is an active defender participant');
+                    const defenderWithAllyThreats = sealRoomThreats(siege, bot.actor, profile.seal, profile.sealHall);
+                    assert(defenderWithAllyThreats.includes(rival.actor));
+                    assert.equal(defenderWithAllyThreats.includes(allyDefender.actor), false,
+                        'off-field defender does not treat allied defending clan as a seal-room threat');
+                    rival.actor.setLocXYZH(offFieldTown);
+                    assert(sealRoomThreats(siege, rival.actor, profile.seal, profile.sealHall).includes(allyDefender.actor),
+                        'positive control: off-field attacker treats allied defender as a seal-room threat');
+
+                    siege.ownsAnotherCastle = id => id === challenger.id;
+                    assert.deepEqual(sealRoomThreats(siege, rival.actor, profile.seal, profile.sealHall), [],
+                        'attacking clan that owns another castle receives no seal-room threats');
+                    assert.deepEqual(sealRoomThreats(siege, null, profile.seal, profile.sealHall, challenger.id), [],
+                        'clanId fallback respects ownsAnotherCastle disqualification');
+                } finally {
+                    siege.ownsAnotherCastle = savedOwnsOther;
+                    siege.revise(next => {
+                        next.battle.originalOwner = savedOrigOwner;
+                        delete next.registrations[allyClanId];
+                    });
+                    World.removeUser(allyDefender);
+                    allyDefender.actor.destructor();
+                    rival.actor.setLocXYZH(profile.hall);
+                }
+                bot.actor.setLocXYZH(profile.hall);
                 rival.actor.attack.activeCast = { target: bot.actor };
                 assert.equal(sealThreat(siege, bot.actor, now), rival.actor, 'the escort focuses an enemy casting on the leader');
                 rival.actor.attack.activeCast = null;
