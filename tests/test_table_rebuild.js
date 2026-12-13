@@ -7,8 +7,20 @@ const path = require('node:path');
 require('../src/Global');
 const { checkpoint, runPool } = require('../scripts/generate-spot-table');
 const { merge } = require('../scripts/hunt-tables/parallel');
+const { plan } = require('../scripts/rebuild-tables');
 
 async function main() {
+    const gear = ['classes', 'gear'].map(name => 'data/Bots/hunt/' + name + '.json');
+    assert.deepEqual(plan([]), { spot: true, ways: true, hunt: ['classes', 'gear'] });
+    assert.deepEqual(plan(gear).hunt, [], 'resuming a spot build keeps its gear file');
+    const base = ['data/Bots/spot-table.json', 'data/Bots/town-ways.json'];
+    const all = plan(base).hunt;
+    assert.equal(all.length, 9, 'new reward catalogue invalidates all hunt tables');
+    assert.deepEqual(plan([...base, ...gear]).hunt, ['mobs', 'spots', 'sources', 'henna', 'rotation', 'corrections', 'ceilings']);
+    const fresh = base.concat(all.map(name => 'data/Bots/hunt/' + name + '.json'));
+    assert.deepEqual(plan(fresh), { spot: false, ways: false, hunt: [] });
+    assert.deepEqual(plan(fresh.slice(0, -1)).hunt, ['ceilings']);
+
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'table-resume-'));
     try {
         const tasks = [{ point: 'A' }, { point: 'B' }, { point: 'C' }];

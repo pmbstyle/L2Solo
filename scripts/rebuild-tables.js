@@ -10,11 +10,17 @@ const path = require('node:path');
 const { checkTables } = require('./check-tables');
 
 const root = path.resolve(__dirname, '..');
-const arg = process.argv.slice(2);
-if (arg.length > 1 || arg.length && !/^--jobs=([1-9]|[1-5]\d|6[0-4])$/.test(arg[0])) {
-    throw Error('Usage: npm run tables -- [--jobs=4]');
+const huntTables = ['mobs', 'spots', 'classes', 'gear', 'sources', 'henna', 'rotation', 'corrections', 'ceilings'];
+
+function plan(fresh) {
+    const missing = name => !fresh.includes('data/Bots/' + name + '.json');
+    const spot = missing('spot-table');
+    // A new reward catalogue invalidates every hunt fingerprint. Defer all
+    // measurements until then, keeping a resumed spot run's gear file intact.
+    const needed = spot ? ['classes', 'gear'] : huntTables;
+    return { spot, ways: missing('town-ways'), hunt: needed.filter(name => missing('hunt/' + name)) };
 }
-const jobs = arg.length ? Number(arg[0].split('=')[1]) : Math.max(1, Math.min(6, os.availableParallelism() - 2));
+
 function run(script, ...args) {
     console.log('Starting', script, ...args);
     return new Promise((resolve, reject) => {
@@ -41,18 +47,25 @@ async function ways(count) {
 }
 
 async function main() {
-    const fresh = new Set(checkTables(root).fresh);
-    const missing = name => !fresh.has('data/Bots/' + name + '.json');
-    const hunt = ['mobs', 'spots', 'classes', 'gear', 'sources', 'henna', 'rotation', 'corrections', 'ceilings']
-        .some(name => missing('hunt/' + name));
+    const arg = process.argv.slice(2);
+    if (arg.length > 1 || arg.length && !/^--jobs=([1-9]|[1-5]\d|6[0-4])$/.test(arg[0])) {
+        throw Error('Usage: npm run tables -- [--jobs=4]');
+    }
+    const jobs = arg.length ? Number(arg[0].split('=')[1]) : Math.max(1, Math.min(6, os.availableParallelism() - 2));
+    const first = plan(checkTables(root).fresh);
     // Each route worker loads the full map. Bound their number independently.
-    const routes = missing('town-ways') ? Math.min(4, hunt ? Math.ceil(jobs / 2) : jobs) : 0;
-    const measure = count => run('hunt-tables/build.js', '--jobs=' + count);
-    if (hunt && jobs === 1) await measure(1);
-    await Promise.all([routes && ways(routes), hunt && jobs > 1 && measure(jobs - routes)]);
-    if (missing('spot-table')) await run('generate-spot-table.js', '--jobs=' + jobs, '--resume=tmp/spot-cache');
-    // A changed spawn mix also changes the reward catalogue consumed by hunt.
-    if (!checkTables(root).fresh.includes('data/Bots/hunt/mobs.json')) await measure(jobs);
+    const routes = first.ways ? Math.min(4, first.hunt.length ? Math.ceil(jobs / 2) : jobs) : 0;
+    const measure = (tables, count) => tables.length && run('hunt-tables/build.js',
+        '--jobs=' + count, '--tables=' + tables.join(','));
+    if (jobs === 1) await measure(first.hunt, 1);
+    await Promise.all([routes && ways(routes), jobs > 1 && measure(first.hunt, jobs - routes)]);
+    if (first.spot) {
+        await run('generate-spot-table.js', '--jobs=' + jobs, '--resume=tmp/spot-cache');
+        const after = plan(checkTables(root).fresh);
+        if (after.spot) throw Error('Spot table still stale after generation');
+        await measure(after.hunt, jobs);
+    }
     await run('check-tables.js', '--strict');
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { plan };
