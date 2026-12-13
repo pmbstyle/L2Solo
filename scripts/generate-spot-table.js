@@ -7,6 +7,7 @@
 // spot catalogue. Read at run time by GameServer/Bot/AI/SpotValueTable.
 //
 // Usage: node scripts/generate-spot-table.js [--jobs=4] [--hours=2] [--curve-hours=1]
+//        [--resume=tmp/spot-cache]   (reuse completed tasks of the same simulation)
 //        [--out=data/Bots/spot-table.json] [--spots=N]   (N: first N spots only, for tests)
 //        [--spot-ids=id,id] [--lines=2,12]   (only these spots / class lines: a pick, not a table)
 //        --merge-stacks-from=old.json --stacks-table=measured.json [--out=...]
@@ -42,6 +43,7 @@
 // names its profile). The output does not depend on --jobs.
 
 const childProcess = require('child_process');
+const crypto = require('node:crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -140,8 +142,10 @@ function args() {
         else if (key === 'phase') out.phase = value;
         else if (key === 'shard') out.shard = value.split('/').map(Number);
         else if (key === 'parts') out.parts = path.resolve(value);
+        else if (key === 'resume' && value) out.resume = path.resolve(value);
         else throw new Error(`unknown argument ${arg}`);
     }
+    if (!Number.isInteger(out.jobs) || out.jobs < 1 || out.jobs > 64) throw new Error('bad --jobs');
     if (!['all', 'rows', 'curves', 'merge'].includes(out.phase)) throw new Error(`unknown phase ${out.phase}`);
     if (out.shard && !(out.shard[1] >= 1 && out.shard[0] >= 1 && out.shard[0] <= out.shard[1])) throw new Error('bad --shard');
     if (out.phase !== 'all' && out.phase !== 'rows' && !out.parts) throw new Error(`phase ${out.phase} needs --parts`);
@@ -168,7 +172,9 @@ async function phaseResults(phase, tasks, options, catalogueFile) {
     const signature = tasksHash(tasks);
     if (options.phase === phase || options.phase === 'all') {
         const share = shareOf(tasks, options.shard);
-        const results = await runPool(catalogueFile, share.map(({ task }) => task), options.jobs);
+        const work = share.map(({ task }) => task);
+        const journal = options.resume && checkpoint(options.resume, phase, options.inputKey, work);
+        const results = await runPool(catalogueFile, work, options.jobs, journal);
         if (options.phase === 'all') return results;
         fs.mkdirSync(path.dirname(options.out), { recursive: true });
         fs.writeFileSync(options.out, `${JSON.stringify({ phase, total: tasks.length, tasksHash: signature, indices: share.map(({ index }) => index), results })}\n`);
@@ -325,7 +331,8 @@ function buildCatalogue() {
 let sim = null;
 function loadSimulation(catalogueFile) {
     require('../src/Global');
-    invoke('GameServer/DataCache').init();
+    // The parent already validated this datapack when building the catalogue.
+    invoke('GameServer/DataCache').init({ validate: false });
     const Floor = invoke('GameServer/Bot/Population/SurvivalFloor');
     const nativeFloor = Floor.forState;
     // ARCH-NOTE: the use pass of a hunt has unlimited supplies (1e9 each), so
@@ -847,36 +854,69 @@ function runChild(catalogueFile) {
 
 // ---------------------------------------------------------------- parent
 
-function runPool(catalogueFile, tasks, jobs) {
+// The exact task list includes the selected gear, hours and class lines.
+// Keep one append-only log per share. A torn final write is a cache miss.
+const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+function checkpoint(dir, phase, inputKey, tasks) {
+    if (!inputKey) throw Error('Missing simulation inputs');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, phase + '-' + digest(JSON.stringify([inputKey, tasks])) + '.jsonl');
+    const results = new Array(tasks.length);
+    if (fs.existsSync(file)) {
+        for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+            if (line.length < 66 || digest(line.slice(65)) !== line.slice(0, 64)) continue;
+            const [id, result] = JSON.parse(line.slice(65));
+            if (Number.isInteger(id) && id >= 0 && id < tasks.length) results[id] = result;
+        }
+    }
+    return { results, save(id, result) {
+        const row = JSON.stringify([id, result]);
+        fs.appendFileSync(file, '\n' + digest(row) + ' ' + row);
+    } };
+}
+
+function runPool(catalogueFile, tasks, jobs, journal) {
     if (!tasks.length) return Promise.resolve([]);
+    const results = journal?.results || new Array(tasks.length);
+    const pending = tasks.map((_, i) => i).filter(i => results[i] === undefined);
+    const cached = tasks.length - pending.length;
+    if (journal) process.stderr.write(`  resumed ${cached}/${tasks.length} tasks\n`);
+    if (!pending.length) return Promise.resolve(results);
     return new Promise((resolve, reject) => {
-        const results = new Array(tasks.length);
         let next = 0;
-        let done = 0;
+        let done = cached;
         let alive = 0;
         const workers = [];
         const startAt = Date.now();
         const feed = (worker) => {
-            if (next >= tasks.length) { worker.send({ type: 'stop' }); return; }
-            worker.send({ ...tasks[next], id: next });
-            next += 1;
+            if (next >= pending.length) { worker.send({ type: 'stop' }); return; }
+            const id = pending[next++];
+            worker.send({ ...tasks[id], id });
         };
-        for (let i = 0; i < Math.min(jobs, tasks.length); i++) {
+        const fail = error => {
+            for (const worker of workers) if (worker.exitCode === null && !worker.killed) worker.kill();
+            reject(error);
+        };
+        for (let i = 0; i < Math.min(jobs, pending.length); i++) {
             const worker = childProcess.fork(__filename, [`--child=${catalogueFile}`], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
             alive += 1;
             workers.push(worker);
+            worker.once('error', fail);
             worker.on('message', (message) => {
+                if (worker.killed) return;
                 if (message.ready) { feed(worker); return; }
+                try { journal?.save(message.id, message.result); }
+                catch (error) { fail(error); return; }
                 results[message.id] = message.result;
                 done += 1;
-                if (done % 200 === 0 || done === tasks.length) {
+                if (done % (tasks.length < 2000 ? 10 : 200) === 0 || done === tasks.length) {
                     process.stderr.write(`  ${done}/${tasks.length} tasks, ${Math.round((Date.now() - startAt) / 1000)} s\n`);
                 }
                 feed(worker);
             });
             worker.on('exit', (code) => {
                 alive -= 1;
-                if (code !== 0) reject(new Error(`worker exited with ${code}`));
+                if (code !== 0) fail(new Error(`worker exited with ${code}`));
                 else if (alive === 0) {
                     if (done !== tasks.length) reject(new Error(`only ${done} of ${tasks.length} tasks done`));
                     else resolve(results);
@@ -1030,6 +1070,12 @@ function rewardCatalog(profiles) {
             Number(spot.rewards?.adenaMin || 0), Number(spot.rewards?.adenaMax || 0)]) };
 }
 
+function simulationInputs() {
+    return [TableFingerprint.fingerprint('spot').hash, process.version,
+        ...['config/default.ini', 'data/Bots/hunt/gear.json', 'data/Bots/spot-table.json']
+            .map(file => fs.existsSync(file) ? digest(fs.readFileSync(file)) : null)];
+}
+
 async function main() {
     const options = args();
     if (options.child) return runChild(options.child);
@@ -1044,6 +1090,7 @@ async function main() {
     }
     const started = Date.now();
     const revision = options.revision || gitRevision();
+    const inputs = simulationInputs();
     const catalogue = buildCatalogue();
     let spots = catalogue.profiles.filter((spot) => spot.raidBoss !== true)
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -1059,6 +1106,7 @@ async function main() {
     if (unknownLines.length) throw new Error(`--lines: not class lines (${roles().join(',')}): ${unknownLines.join(', ')}`);
     const catalogueFile = path.join(os.tmpdir(), `spot-table-catalogue-${process.pid}.json`);
     fs.writeFileSync(catalogueFile, JSON.stringify({ spots: catalogue.spots, profiles: catalogue.profiles }));
+    options.inputKey = [...inputs, catalogue.geodata, digest(fs.readFileSync(catalogueFile))];
     process.stderr.write(`catalogue: ${catalogue.spawned} spawns, ${catalogueSpots} hunting spots, ${Math.round((Date.now() - started) / 1000)} s\n`);
 
     try {
@@ -1121,27 +1169,29 @@ async function main() {
                 const level = Math.min(MAX_LEVEL, Number(spot.avgLevel) + REF_GAP);
                 // A split-kit Rogue wears its own line's ladders (bows for line 9).
                 const bot = botFor(role, level);
-                for (const kit of [null, ...kitGrid(bot, level)]) {
+                // The reference kit is the curve at REF_GAP, with the same
+                // bot, seed, shots and duration. Measure it only once.
+                for (const kit of kitGrid(bot, level)) {
                     const point = `${spotId}|${bot}|${level}|${kit?.name || 'ref'}`;
                     if (!seenKits.has(point)) {
                         seenKits.set(point, curveTasks.length);
                         curveTasks.push({ kind: 'kit', point, spotId, role, level, kit, hours: options.curveHours });
                     }
-                    kitKeys.push({ role, band: bandOf(level), spotId, ref: `${spotId}|${bot}|${level}|ref`, point });
+                    kitKeys.push({ role, band: bandOf(level), ref: pointKey(spot, role, REF_GAP), point });
                 }
             }
         }
         const curveResults = await phaseResults('curves', curveTasks, options, catalogueFile);
         if (!curveResults) return;
         const kitResult = (point) => curveResults[seenKits.get(point)];
+        const curveResult = new Map(curveTasks.flatMap((task, index) => task.kind === 'kit' ? [] : [[task.point, curveResults[index]]]));
         const kitPoints = new Map();
         for (const { role, band, ref, point } of kitKeys) {
-            if (point === ref) continue;
-            const kit = kitResult(point), base = kitResult(ref);
-            if (!kit?.measured || !base?.measured) continue;
+            const kit = kitResult(point), base = curveResult.get(ref);
+            if (!kit?.measured || !base) continue;
             const key = `${role}|${band}`;
             if (!kitPoints.has(key)) kitPoints.set(key, []);
-            kitPoints.get(key).push({ kit: { ...kit.measured, features: kit.features }, ref: base.measured });
+            kitPoints.get(key).push({ kit: { ...kit.measured, features: kit.features }, ref: base });
         }
         const kitSurface = { features: invoke('GameServer/Bot/AI/HuntCycle').KIT_FEATURES, fields: ['fight', 'taken'],
             layout: 'rows[line][band] = [fight coefficients, taken coefficients, points, fight rms, taken rms] (log ratio over the author\'s kit)', rows: {} };
@@ -1152,7 +1202,6 @@ async function main() {
             (kitSurface.rows[role] ||= {})[band] = fit;
         }
 
-        const curveResult = new Map(curveTasks.flatMap((task, index) => task.kind === 'kit' ? [] : [[task.point, curveResults[index]]]));
         const curves = {};
         let curveCount = 0;
         for (const [key, ids] of [...curveSpots].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
@@ -1163,6 +1212,7 @@ async function main() {
             curveCount += 1;
         }
 
+        if (JSON.stringify(inputs) !== JSON.stringify(simulationInputs())) throw Error('Simulation inputs changed during build');
         const table = {
             header: {
                 schema: SCHEMA_VERSION,
@@ -1220,4 +1270,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { hunt, perKill, ROUNDING, countNewStacks, runPool, phaseResults, tasksHash, mergeStacks, buildCatalogue, rewardCatalog, loadSimulation, classFor, lineClassFor, botFor };
+module.exports = { hunt, perKill, ROUNDING, countNewStacks, checkpoint, runPool, phaseResults, tasksHash, mergeStacks, buildCatalogue, rewardCatalog, loadSimulation, classFor, lineClassFor, botFor };

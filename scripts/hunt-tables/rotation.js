@@ -212,7 +212,8 @@ function build(classTable, gearTable, options = {}) {
     let runs = 0;
     const classes = classTable.classes.map(row => row.key ?? String(row.classId));
     const picked = options.sample > 0 ? classes.filter((_, index) => index % Math.ceil(classes.length / options.sample) === 0) : classes;
-    for (const classKey of picked) {
+    const share = options.jobs > 1 ? picked.filter((_, i) => i % options.jobs === options.index) : picked;
+    for (const classKey of share) {
         rows[classKey] = {};
         for (const band of bandsFor(C.parseKitKey(classKey).classId)) {
             const level = Math.max(1, Math.min(C.MAX_LEVEL, 2 * band + 1));
@@ -223,7 +224,7 @@ function build(classTable, gearTable, options = {}) {
         process.stderr.write(`  rotation class ${classKey}: ${Object.keys(rows[classKey]).length} bands\n`);
     }
     return { body: { bandLevels: 2, def: DEF, openingSeconds: OPENING_SECONDS, fields: FIELDS, rows },
-        counts: { classes: picked.length, rows: Object.values(rows).reduce((sum, row) => sum + Object.keys(row).length, 0), runs },
+        counts: { classes: share.length, rows: Object.values(rows).reduce((sum, row) => sum + Object.keys(row).length, 0), runs },
         inputs: { sliceMs: SLICE_MS, mpPhaseMaxMs: MP_PHASE_MAX_MS, dryMs: DRY_MS, def: DEF, stageLevels: STAGE_LEVELS } };
 }
 

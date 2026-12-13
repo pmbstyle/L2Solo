@@ -20,7 +20,7 @@
 //                 the highest mob level the bot can take on (reads 8)
 //   9 henna       symbols, their deltas and price, classes' slots and symbols
 //
-// Usage: node scripts/hunt-tables/build.js [--tables=mobs,spots,...|all] [--sample=N]
+// Usage: node scripts/hunt-tables/build.js [--tables=mobs,spots,...|all] [--jobs=4] [--sample=N]
 // Run through ~/Games/tools/check.sh (background priority).
 
 const C = require('./common');
@@ -28,11 +28,12 @@ const C = require('./common');
 const ORDER = ['mobs', 'spots', 'classes', 'gear', 'sources', 'henna', 'rotation', 'corrections', 'ceilings'];
 
 function args() {
-    const out = { tables: ORDER, sample: 0 };
+    const out = { tables: ORDER, sample: 0, jobs: Math.min(4, require('os').availableParallelism()) };
     for (const arg of process.argv.slice(2)) {
         const [key, value] = arg.replace(/^--/, '').split('=');
         if (key === 'tables') out.tables = value === 'all' ? ORDER : value.split(',');
         else if (key === 'sample') out.sample = Number(value);
+        else if (key === 'jobs' && Number.isInteger(+value) && +value > 0 && +value <= 64) out.jobs = +value;
         else throw new Error(`unknown argument ${arg}`);
     }
     for (const table of out.tables) if (!ORDER.includes(table)) throw new Error(`unknown table ${table}`);
@@ -43,7 +44,7 @@ function report(name, size, startedAt, counts) {
     process.stderr.write(`${name}: ${(size / 1024).toFixed(0)} KB, ${((Date.now() - startedAt) / 1000).toFixed(1)} s, ${JSON.stringify(counts)}\n`);
 }
 
-function main() {
+async function main() {
     const options = args();
     C.boot();
     const S = require('./static-tables');
@@ -73,6 +74,8 @@ function main() {
         } else if (name === 'henna') {
             body = S.buildHenna(table('classes'));
             counts = { symbols: body.symbols.length, classes: body.classes.length };
+        } else if (options.jobs > 1 && (name === 'rotation' || name === 'corrections')) {
+            ({ body, counts, inputs } = await require('./parallel').build(name, options));
         } else if (name === 'rotation') {
             const R = require('./rotation');
             ({ body, counts, inputs } = R.build(table('classes'), table('gear'), options));
@@ -91,4 +94,4 @@ function main() {
     process.exit(0);
 }
 
-if (require.main === module) main();
+if (require.main === module) main().catch(error => { console.error(error); process.exit(1); });

@@ -61,7 +61,7 @@ const GEAR_LADDERS = ['src/GameServer/Bot/AI/GearAcquisitionPlanner.js', 'src/Ga
 // generator's hunt and catalogue).
 const SHARED_GENERATOR = ['scripts/generate-spot-table.js', 'scripts/hunt-tables/common.js',
     'scripts/hunt-tables/HuntModel.js', 'scripts/hunt-tables/static-tables.js'];
-const HUNT_GENERATOR = ['scripts/hunt-tables/build.js', 'scripts/hunt-tables/rotation.js',
+const HUNT_GENERATOR = ['scripts/hunt-tables/build.js', 'scripts/hunt-tables/parallel.js', 'scripts/hunt-tables/rotation.js',
     'scripts/hunt-tables/corrections.js', 'scripts/hunt-tables/ceilings.js',
     // Its mob and spot list (no header: it moves only with the catalogue), its nearest towns.
     'data/Bots/spot-reward-npcs.json', 'src/GameServer/World/TownRespawn.js'];
