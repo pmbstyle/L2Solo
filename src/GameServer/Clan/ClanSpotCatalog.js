@@ -56,15 +56,39 @@ class SpotCatalogWriter {
     pack(payload) {
         const { spots, ...rest } = payload;
         if (spots !== undefined && !Array.isArray(spots)) throw new Error('invalid clan planning spots');
-        const spotOrder = (spots || []).map(row => {
-            if (!row || typeof row !== 'object') return [0, row];
+        const list = spots || [];
+        const spotOrder = [];
+        for (let i = 0; i < list.length; i++) {
+            const row = list[i];
+            if (!row || typeof row !== 'object') {
+                spotOrder.push([0, row]);
+                continue;
+            }
             const ordinal = this.ordinals.get(row);
-            if (ordinal !== undefined) return [1, ordinal];
+            if (ordinal !== undefined) {
+                // Run-length encode consecutive catalog ordinals (`[3, start, count]`)
+                // so a 1,500+ spot plan crosses as a handful of tuples instead of
+                // thousands of nested JS arrays through structuredClone.
+                let count = 1;
+                while (i + count < list.length) {
+                    const nextRow = list[i + count];
+                    if (!nextRow || typeof nextRow !== 'object'
+                        || this.ordinals.get(nextRow) !== ordinal + count) break;
+                    count++;
+                }
+                if (count >= 2) {
+                    spotOrder.push([3, ordinal, count]);
+                    i += count - 1;
+                } else {
+                    spotOrder.push([1, ordinal]);
+                }
+                continue;
+            }
             // ID equality is insufficient: per-clan raid decorations and
             // authored/custom replacements cross as their own fields.
             const base = this.byId.get(row.id);
-            return (base !== undefined && this.decoration(row, base)) || [0, row];
-        });
+            spotOrder.push((base !== undefined && this.decoration(row, base)) || [0, row]);
+        }
         return { ...rest, spotCatalogGeneration: this.generation, spotOrder };
     }
 }
@@ -121,20 +145,36 @@ class SpotCatalogReader {
         const { spotCatalogGeneration, spotOrder, ...rest } = payload;
         if (spotCatalogGeneration !== this.generation || !this.generation) throw new Error('stale clan spot generation');
         if (!Array.isArray(spotOrder) || spotOrder.length > MAX_CATALOG_ROWS) throw new Error('invalid clan spot order');
-        const spots = spotOrder.map(entry => {
-            if (Array.isArray(entry) && entry[0] === 2 && entry.length === 4) {
+        const spots = [];
+        for (let i = 0; i < spotOrder.length; i++) {
+            const entry = spotOrder[i];
+            if (!Array.isArray(entry)) throw new Error('invalid clan spot reference');
+            const kind = entry[0];
+            if (kind === 3 && entry.length === 3) {
+                const start = entry[1], count = entry[2];
+                if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count)
+                    || start < 0 || count < 1 || start + count > this.rows.length) {
+                    throw new Error('missing clan spot reference');
+                }
+                if (spots.length + count > MAX_CATALOG_ROWS) throw new Error('invalid clan spot order');
+                for (let offset = 0; offset < count; offset++) spots.push(this.rows[start + offset]);
+                continue;
+            }
+            if (spots.length >= MAX_CATALOG_ROWS) throw new Error('invalid clan spot order');
+            if (kind === 2 && entry.length === 4) {
                 const [, ordinal, diff, deleted] = entry;
                 if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal >= this.rows.length
                     || !diff || typeof diff !== 'object' || !Array.isArray(deleted)) throw new Error('missing clan spot reference');
-                return this.decorated(ordinal, diff, deleted);
+                spots.push(this.decorated(ordinal, diff, deleted));
+                continue;
             }
-            if (!Array.isArray(entry) || entry.length !== 2) throw new Error('invalid clan spot reference');
-            if (entry[0] === 0) return entry[1];
-            if (entry[0] !== 1 || !Number.isSafeInteger(entry[1]) || entry[1] < 0 || entry[1] >= this.rows.length) {
+            if (entry.length !== 2) throw new Error('invalid clan spot reference');
+            if (kind === 0) { spots.push(entry[1]); continue; }
+            if (kind !== 1 || !Number.isSafeInteger(entry[1]) || entry[1] < 0 || entry[1] >= this.rows.length) {
                 throw new Error('missing clan spot reference');
             }
-            return this.rows[entry[1]];
-        });
+            spots.push(this.rows[entry[1]]);
+        }
         return { ...rest, spots };
     }
 }

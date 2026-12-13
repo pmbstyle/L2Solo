@@ -3068,19 +3068,14 @@ function writeColdInventorySnapshotUnsafe(characterId, row, changedIds, mp = nul
     const settled = farSettlementsWaitUnsafe(characterId) ? creditBoardSettlementsUnsafe(characterId) : null;
     const ids = [...new Set([57, ...changedIds, ...(settled || [])].map(Number))];
     const physical = LifeState.inventorySummaryFromItems(all(`SELECT * FROM items
-        WHERE characterId = ? AND selfId IN (${ids.map(() => '?').join(',')})`, [Number(characterId), ...ids]));
-    const inventory = InventorySummary.read(row.inventorySummary);
-    for (const id of ids) {
-        if (physical[id]) inventory[id] = physical[id];
-        else delete inventory[id];
-    }
+        WHERE characterId = ? AND selfId IN (SELECT value FROM json_each(?))`, [Number(characterId), JSON.stringify(ids)]));
     const adena = Number(physical[57]?.amount || 0);
     const refillPatch = clearClanShotRefillUnsafe(characterId, row, ids, physical, statsPatch?.clanShotRefill);
     const { body, mind } = SavedStats.split({ ...statsPatch, ...refillPatch, hennas: nativeHennaSlotsUnsafe(characterId) });
     // A replacement plan or errand takes its own fields from the new record.
     const replace = ['equipmentPlan', 'marketErrand'].filter(key => Object.hasOwn(body, key));
     const statsBase = replace.length ? `json_remove(statsJson, ${replace.map(key => `'$.${key}'`).join(', ')})` : 'statsJson';
-    const summary = InventorySummary.saved(inventory);
+    const summary = InventorySummary.patchSaved(row.inventorySummary, ids, physical);
     write(`UPDATE bot_life_state SET inventorySummary = ?, ${bagRevisionSet('?')}, adena = ?, mp = COALESCE(?, mp),
         statsJson = json_patch(${statsBase},json(?)),
         mindJson = CASE WHEN ? IS NULL THEN mindJson ELSE json_patch(mindJson,json(?)) END,
@@ -3088,7 +3083,7 @@ function writeColdInventorySnapshotUnsafe(characterId, row, changedIds, mp = nul
     [summary, summary, adena, mp, JSON.stringify(body), ...mindPatchParams(mind), now(), Number(characterId)]);
     const inventoryPatch = Object.fromEntries(ids
         .map(id => [id, physical[id] || null]));
-    return { ...normalizeRow(coldSimulationRow(characterId)), inventoryPatch };
+    return { ...coldSimulationRow(characterId), inventoryPatch };
 }
 
 // The funded order belongs to the native party row. Worker patches may
@@ -3151,19 +3146,19 @@ function partyAgreementUnsafe(previous, proposed, { allowHot = false } = {}) {
 function syncAdenaSnapshotUnsafe(characterId, amount, event = null) {
     const row = one('SELECT inventorySummary, statsJson FROM bot_life_state WHERE characterId = ?', [Number(characterId)]);
     if (!row) return false;
-    const inventory = InventorySummary.read(row.inventorySummary);
-    inventory['57'] = {
-        ...(inventory['57'] || {}),
+    const clampedAmount = Math.max(0, Number(amount) || 0);
+    const summary = InventorySummary.updateEntrySaved(row.inventorySummary, '57', (previous) => ({
+        ...(previous || {}),
         selfId: 57,
         name: 'Adena',
-        amount: Math.max(0, Number(amount) || 0)
-    };
+        amount: clampedAmount
+    }));
     const stats = jsonObject(row.statsJson);
     if (event) stats.lastClanContribution = { ...event };
     write(`UPDATE bot_life_state SET adena = ?, inventorySummary = ?, statsJson = ?, updatedAt = ?, ${MOVE_FAR_REVISION}
         WHERE characterId = ?`, [
-        Math.max(0, Number(amount) || 0),
-        InventorySummary.saved(inventory),
+        clampedAmount,
+        summary,
         JSON.stringify(stats),
         now(),
         Number(characterId)
@@ -3186,16 +3181,14 @@ function updateColdInventorySnapshotUnsafe(characterId, selfId, event = null, ex
     if (expectedRevision !== null && Number(expectedRevision) !== currentRevision) {
         return { ok: false, code: 'stale_snapshot', simulationRevision: currentRevision };
     }
-    const inventory = InventorySummary.read(row.inventorySummary);
     const physical = Number(one(`SELECT COALESCE(SUM(amount), 0) AS amount
         FROM items WHERE characterId = ? AND selfId = ? AND amount > 0`, [id, itemId]).amount || 0);
-    const previous = inventory[String(itemId)] || {};
-    inventory[String(itemId)] = {
-        ...previous,
+    const summary = InventorySummary.updateEntrySaved(row.inventorySummary, String(itemId), (previous) => ({
+        ...(previous || {}),
         selfId: itemId,
-        name: previous.name || (itemId === 57 ? 'Adena' : `Item ${itemId}`),
+        name: previous?.name || (itemId === 57 ? 'Adena' : `Item ${itemId}`),
         amount: physical
-    };
+    }));
     const stats = jsonObject(row.statsJson);
     if (event) stats.lastClanWarehouseTransfer = { ...event };
     const nextRevision = currentRevision + 1;
@@ -3207,7 +3200,7 @@ function updateColdInventorySnapshotUnsafe(characterId, selfId, event = null, ex
         WHERE characterId = ? AND phase = 'cold'
           AND simulationRevision = ?
           AND (? = 1 OR partyId IS NULL OR partyId = '')`, [
-        InventorySummary.saved(inventory),
+        summary,
         itemId === 57 ? physical : null,
         JSON.stringify(stats),
         nextRevision,

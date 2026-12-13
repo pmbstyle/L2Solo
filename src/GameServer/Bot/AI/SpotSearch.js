@@ -50,85 +50,160 @@ const spotIdOf = spot => spot.id;
 function rank(state, goal, { excluded = null, repelled = null, allowed = null, maxChecks = Infinity, verdicts = new Map(),
     habit = undefined, mode = undefined, count = false, countCapped = count, preferred = null } = {}) {
     const spotOf = goal.spot || spotOfCandidate, idOf = goal.id || spotIdOf;
-    const spots = new Map(), values = new Map();
-    const ranked = [];
+    const hasExcluded = Boolean(excluded && (excluded.size === undefined || excluded.size > 0));
+    const fits = goal.fits;
+    const sorted = !!goal.sorted;
+    const valueFn = goal.value;
+    const allowRaid = !!goal.raid;
+    const entries = [];
     for (const candidate of goal.candidates || []) {
         const spot = spotOf(candidate);
-        if (!spot || spot.raidBoss === true && !goal.raid) continue;
-        if (excluded && (excluded.has(String(idOf(spot))) || excluded.has(idOf(spot)))) continue;
-        if (goal.fits && !goal.fits(candidate, spot)) continue;
-        if (repelled?.(idOf(spot))) { noteRepelled(); continue; }
-        spots.set(candidate, spot);
-        if (!goal.sorted) {
-            const value = Number(goal.value(candidate, spot));
-            if (!(value > 0)) continue;
-            values.set(candidate, value);
+        if (!spot || spot.raidBoss === true && !allowRaid) continue;
+        if (hasExcluded) {
+            const spotId = idOf(spot);
+            if (excluded.has(String(spotId)) || excluded.has(spotId)) continue;
         }
-        ranked.push(candidate);
+        if (fits && !fits(candidate, spot)) continue;
+        if (repelled && repelled(idOf(spot))) { noteRepelled(); continue; }
+        let value = NaN;
+        if (!sorted) {
+            value = Number(valueFn(candidate, spot));
+            if (!(value > 0)) continue;
+        }
+        entries.push({ candidate, spot, value });
     }
-    if (!goal.sorted) ranked.sort((a, b) => values.get(b) - values.get(a) || (goal.tie ? goal.tie(a, b) : 0));
-    const limit = Math.max(1, maxChecks);
-    const verdict = candidate => {
-        let passed = verdicts.get(candidate);
-        if (passed === undefined) verdicts.set(candidate, passed = !allowed || !!allowed(candidate, spots.get(candidate)));
+    if (!sorted && entries.length > 1) {
+        const tie = goal.tie;
+        entries.sort(tie
+            ? (a, b) => (b.value - a.value) || tie(a.candidate, b.candidate)
+            : (a, b) => b.value - a.value);
+    }
+    const ranked = new Array(entries.length);
+    for (let i = 0; i < entries.length; i++) ranked[i] = entries[i].candidate;
+
+    let spotsMap = null;
+    let valuesMap = null;
+    const ensureSpots = () => {
+        if (!spotsMap) {
+            spotsMap = new Map();
+            for (let i = 0; i < entries.length; i++) spotsMap.set(entries[i].candidate, entries[i].spot);
+        }
+        return spotsMap;
+    };
+    const ensureValues = () => {
+        if (!valuesMap) {
+            valuesMap = new Map();
+            if (!sorted) {
+                for (let i = 0; i < entries.length; i++) valuesMap.set(entries[i].candidate, entries[i].value);
+            }
+        }
+        return valuesMap;
+    };
+
+    const verdictEntry = entry => {
+        let passed = verdicts.get(entry.candidate);
+        if (passed === undefined) {
+            passed = !allowed || !!allowed(entry.candidate, entry.spot);
+            verdicts.set(entry.candidate, passed);
+        }
         return passed;
     };
-    const valueOf = candidate => values.has(candidate) ? values.get(candidate) : Number(goal.value(candidate, spots.get(candidate)));
+    const verdict = candidate => {
+        let passed = verdicts.get(candidate);
+        if (passed === undefined) {
+            const spot = ensureSpots().get(candidate);
+            passed = !allowed || !!allowed(candidate, spot);
+            verdicts.set(candidate, passed);
+        }
+        return passed;
+    };
+    const valueOfEntry = entry => (!sorted ? entry.value : Number(valueFn(entry.candidate, entry.spot)));
+
+    const limit = Math.max(1, maxChecks);
+    const bounded = Number.isFinite(limit);
     // Count unique spots checked against maxChecks so duplicate (spot, chargePolicy)
     // candidates do not halve unique-spot coverage or trigger false caps.
-    let at = 0, best = null;
-    const checkedSpots = new Set();
-    for (; at < ranked.length; at++) {
-        const candidate = ranked[at];
-        const key = idOf(spots.get(candidate));
-        if (!checkedSpots.has(key)) {
-            if (checkedSpots.size >= limit) break;
-            checkedSpots.add(key);
+    let at = 0, bestEntry = null;
+    let checkedSpots = bounded ? new Set() : null;
+    for (; at < entries.length; at++) {
+        const entry = entries[at];
+        if (checkedSpots) {
+            const key = idOf(entry.spot);
+            if (!checkedSpots.has(key)) {
+                if (checkedSpots.size >= limit) break;
+                checkedSpots.add(key);
+            }
         }
-        if (verdict(candidate)) { best = candidate; break; }
+        if (verdictEntry(entry)) { bestEntry = entry; break; }
     }
-    const capped = !best && at < ranked.length;
+    const best = bestEntry ? bestEntry.candidate : null;
+    const capped = !bestEntry && at < entries.length;
     // The checks ran out, not the candidates: its "none" is the cap's (a limit hit, counted).
     if (capped && countCapped) noteCapped();
-    const result = { pick: best, best, ranked, verdict, capped, checkedSpots, spots, values, idOf };
-    if (!best || !(habit ?? solo(state, mode))) return result;
-    const top = valueOf(best);
-    if (!(top > 0)) return result;
-    const floor = top * (1 - HABIT_BAND), roll = candidate => TendencyRoll.roll('spot_habit', state.characterId, idOf(spots.get(candidate)));
-    // Only a roll above the best one's can take its place; the same spot (another charge policy) rolls the same.
-    const own = roll(best), band = [];
-    const seenBandSpots = new Set(checkedSpots);
-    for (let next = at + 1; next < ranked.length; next++) {
-        const candidate = ranked[next];
-        if (!(valueOf(candidate) >= floor)) break;
-        const key = idOf(spots.get(candidate));
-        if (!seenBandSpots.has(key)) {
-            if (seenBandSpots.size >= limit) break;
-            seenBandSpots.add(key);
+    const checkedLimit = bestEntry ? at + 1 : at;
+    const ensureCheckedSpots = () => {
+        if (!checkedSpots) {
+            checkedSpots = new Set();
+            for (let i = 0; i < checkedLimit; i++) checkedSpots.add(idOf(entries[i].spot));
         }
-        const value = roll(candidate);
-        if (value > own) band.push({ candidate, value });
+        return checkedSpots;
+    };
+    const result = {
+        pick: best,
+        best,
+        ranked,
+        verdict,
+        capped,
+        idOf,
+        get checkedSpots() { return ensureCheckedSpots(); },
+        get spots() { return ensureSpots(); },
+        get values() { return ensureValues(); }
+    };
+    if (!bestEntry || !(habit ?? solo(state, mode))) return result;
+    const top = valueOfEntry(bestEntry);
+    if (!(top > 0)) return result;
+    const floor = top * (1 - HABIT_BAND);
+    // Only a roll above the best one's can take its place; the same spot (another charge policy) rolls the same.
+    const own = TendencyRoll.roll('spot_habit', state.characterId, idOf(bestEntry.spot)), band = [];
+    const seenBandSpots = bounded ? new Set(checkedSpots) : null;
+    for (let next = at + 1; next < entries.length; next++) {
+        const entry = entries[next];
+        if (!(valueOfEntry(entry) >= floor)) break;
+        if (seenBandSpots) {
+            const key = idOf(entry.spot);
+            if (!seenBandSpots.has(key)) {
+                if (seenBandSpots.size >= limit) break;
+                seenBandSpots.add(key);
+            }
+        }
+        const value = TendencyRoll.roll('spot_habit', state.characterId, idOf(entry.spot));
+        if (value > own) band.push({ entry, value });
     }
-    band.sort((a, b) => b.value - a.value);
-    for (const { candidate } of band) {
-        if (!verdict(candidate)) continue;
-        result.pick = candidate;
+    if (band.length > 1) band.sort((a, b) => b.value - a.value);
+    let pickEntry = bestEntry;
+    for (let i = 0; i < band.length; i++) {
+        const entry = band[i].entry;
+        if (!verdictEntry(entry)) continue;
+        result.pick = entry.candidate;
+        pickEntry = entry;
         if (count) noteHabit();
         break;
     }
     // A side activity can use one additional safety verdict inside the existing band.
-    if (preferred && !preferred(spots.get(result.pick))) {
-        const minimum = Math.max(floor, valueOf(result.pick) * (1 - CRYSTAL_BAND));
-        const seenPrefSpots = new Set(checkedSpots);
-        for (let next = at; next < ranked.length && valueOf(ranked[next]) >= minimum; next++) {
-            const candidate = ranked[next];
-            const key = idOf(spots.get(candidate));
-            if (!seenPrefSpots.has(key)) {
-                if (seenPrefSpots.size >= limit) break;
-                seenPrefSpots.add(key);
+    if (preferred && !preferred(pickEntry.spot)) {
+        const minimum = Math.max(floor, valueOfEntry(pickEntry) * (1 - CRYSTAL_BAND));
+        const seenPrefSpots = bounded ? new Set(checkedSpots) : null;
+        for (let next = at; next < entries.length && valueOfEntry(entries[next]) >= minimum; next++) {
+            const entry = entries[next];
+            if (seenPrefSpots) {
+                const key = idOf(entry.spot);
+                if (!seenPrefSpots.has(key)) {
+                    if (seenPrefSpots.size >= limit) break;
+                    seenPrefSpots.add(key);
+                }
             }
-            if (!preferred(spots.get(candidate)) || verdicts.get(candidate) === false) continue;
-            if (verdict(candidate)) result.pick = candidate;
+            if (!preferred(entry.spot) || verdicts.get(entry.candidate) === false) continue;
+            if (verdictEntry(entry)) result.pick = entry.candidate;
             break;
         }
     }

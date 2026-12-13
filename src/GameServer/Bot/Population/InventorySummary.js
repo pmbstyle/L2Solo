@@ -158,7 +158,16 @@ function unpackItem(item) {
     for (const key in item) if (key !== 't') rest[key] = item[key];
     const fields = fieldsOf(Number(item.selfId));
     // A template gone from the data: the fallbacks the summary writers use.
-    return Object.assign(rest, fields || { name: `Item ${item.selfId}`, kind: '', rank: 'none' });
+    if (fields) {
+        rest.name = fields.name;
+        rest.kind = fields.kind;
+        rest.rank = fields.rank;
+    } else {
+        rest.name = `Item ${item.selfId}`;
+        rest.kind = '';
+        rest.rank = 'none';
+    }
+    return rest;
 }
 
 function saved(inventory = {}) {
@@ -167,12 +176,58 @@ function saved(inventory = {}) {
     return JSON.stringify(out);
 }
 
+// Parse a stored summary JSON string or object into a fresh plain map without
+// unpacking entries that are already packed (`t: 1`). Legacy unpacked entries
+// are packed in place so the serialized result matches `saved(read(raw))`.
+function parseForPatch(raw) {
+    let parsed = raw;
+    if (typeof raw === 'string') {
+        try { parsed = JSON.parse(raw || '{}'); } catch { return {}; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        for (const key in parsed) {
+            const entry = parsed[key];
+            if (entry && typeof entry === 'object' && entry.t !== 1) parsed[key] = packItem(entry);
+        }
+        return parsed;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const key in parsed) out[key] = packItem(parsed[key]);
+    return out;
+}
+
+// Apply a map of changed selfId -> unpacked item (or null/undefined to delete)
+// directly onto a stored inventorySummary without unpacking and re-packing
+// untouched items.
+function patchSaved(raw, ids, physical) {
+    const out = parseForPatch(raw);
+    for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        const entry = physical[id];
+        if (entry) out[id] = packItem(entry);
+        else delete out[id];
+    }
+    return JSON.stringify(out);
+}
+
+// Update a single key in a stored inventorySummary, unpacking only that key
+// before invoking `updater(previousUnpacked)` and packing its returned value.
+function updateEntrySaved(raw, key, updater) {
+    const out = parseForPatch(raw);
+    const strKey = String(key);
+    const previous = Object.hasOwn(out, strKey) ? unpackItem(out[strKey]) : null;
+    const next = updater(previous);
+    if (next) out[strKey] = packItem(next);
+    else delete out[strKey];
+    return JSON.stringify(out);
+}
+
 // The summary of a row (its text, or an object already parsed): a new object
 // with every item whole, {} for anything else.
 function read(raw) {
     let parsed = raw;
     if (typeof raw === 'string') {
-        try { parsed = JSON.parse(raw || '{}'); } catch (_) { return {}; }
+        try { parsed = JSON.parse(raw || '{}'); } catch { return {}; }
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const out = {};
@@ -186,5 +241,7 @@ module.exports = {
     bagChange,
     mergeBagChange,
     saved,
+    patchSaved,
+    updateEntrySaved,
     read
 };
