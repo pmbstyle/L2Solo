@@ -1,0 +1,22 @@
+[package]
+name = "l2-napi"
+version = "0.1.0"
+edition = "2021"
+description = "Thin Node-API adapter exposing pure L2Solo Rust crates to Node.js"
+
+[lib]
+crate-type = ["cdylib"]
+name = "l2_napi"
+path = "src/lib.rs"
+
+[dependencies]
+napi = { version = "2", default-features = false, features = ["napi8"] }
+napi-derive = "2"
+l2-wish-core = { path = "../l2-wish-core" }
+l2-wish-verified = { path = "../l2-wish-verified" }
+l2-matchup-core = { path = "../l2-matchup-core" }
+l2-stat-core = { path = "../l2-stat-core" }
+l2-planner-core = { path = "../l2-planner-core" }
+
+[build-dependencies]
+napi-build = "2"

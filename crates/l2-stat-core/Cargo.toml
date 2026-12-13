@@ -1,0 +1,12 @@
+[package]
+name = "l2-stat-core"
+version = "0.1.0"
+edition = "2021"
+description = "Data-owning pure safe Rust C4 character stat and numbersPass engine for L2Solo"
+
+[lib]
+name = "l2_stat_core"
+path = "src/lib.rs"
+
+[dependencies]
+l2-stat-verified = { path = "../l2-stat-verified" }

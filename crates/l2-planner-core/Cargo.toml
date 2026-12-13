@@ -1,0 +1,13 @@
+[package]
+name = "l2-planner-core"
+version = "0.1.0"
+edition = "2021"
+description = "Data-owning pure safe Rust C4 gear acquisition planner, source-fact filter, and spot search engine for L2Solo"
+
+[lib]
+name = "l2_planner_core"
+path = "src/lib.rs"
+
+[dependencies]
+l2-planner-verified = { path = "../l2-planner-verified" }
+l2-matchup-core = { path = "../l2-matchup-core" }

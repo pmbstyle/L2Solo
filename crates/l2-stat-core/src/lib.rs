@@ -1,0 +1,796 @@
+#![forbid(unsafe_code)]
+//! Data-owning pure safe Rust C4 character stat accumulation and `numbersPass` engine.
+//!
+//! Mirrors `ColdCombatProfile.numbersPass`, `ColdCombatProfile.statSources`,
+//! `ColdCombatProfile.add`, `ColdCombatProfile.multiplier`, `SkillRequirements.passiveStats`,
+//! and `Formulas.js` with zero `napi-rs` coupling so this exact crate works both inside
+//! Node.js (`l2-napi`) and in a future standalone Rust GameServer binary.
+//!
+//! Calls Lean-4-verified integer and bitmask primitives directly from `l2-stat-verified`:
+//! `clamp_effective_base_stat`, `clamp_vital_index`, `clamp_magic_crit_permille`,
+//! `clamp_positive_stat`, `clamp_nonneg_stat`, and `requirements_bitmask_holds`.
+
+use l2_stat_verified::{
+    clamp_effective_base_stat, clamp_magic_crit_permille, clamp_nonneg_stat, clamp_positive_stat,
+    clamp_vital_index, requirements_bitmask_holds,
+};
+use std::collections::HashMap;
+
+pub const NUM_STATS: usize = 64;
+pub const MAX_PASSIVES_PER_CALL: usize = 512;
+pub const MAX_EFFECT_BLOCKS_PER_CALL: usize = 256;
+pub const MAX_DELTAS_PER_BLOCK: usize = 64;
+pub const NUMBERS_PASS_OUT_LEN: usize = 20;
+pub const COMBAT_STATS_OFFSET: usize = 40;
+pub const COMBAT_STATS_LEN: usize = 24;
+
+// Stat IDs 0..40: `numbersPass` + `powerTerms`
+pub const STAT_STR: usize = 0;
+pub const STAT_DEX: usize = 1;
+pub const STAT_CON: usize = 2;
+pub const STAT_INT: usize = 3;
+pub const STAT_WIT: usize = 4;
+pub const STAT_MEN: usize = 5;
+pub const STAT_STR_MUL: usize = 6;
+pub const STAT_DEX_MUL: usize = 7;
+pub const STAT_CON_MUL: usize = 8;
+pub const STAT_INT_MUL: usize = 9;
+pub const STAT_WIT_MUL: usize = 10;
+pub const STAT_MEN_MUL: usize = 11;
+pub const STAT_PATK_MUL: usize = 12;
+pub const STAT_PATK_ADD: usize = 13;
+pub const STAT_MATK_MUL: usize = 14;
+pub const STAT_MATK_ADD: usize = 15;
+pub const STAT_PDEF_MUL: usize = 16;
+pub const STAT_PDEF_ADD: usize = 17;
+pub const STAT_MDEF_MUL: usize = 18;
+pub const STAT_MDEF_ADD: usize = 19;
+pub const STAT_MAXHP_MUL: usize = 20;
+pub const STAT_MAXHP_ADD: usize = 21;
+pub const STAT_MAXMP_MUL: usize = 22;
+pub const STAT_MAXMP_ADD: usize = 23;
+pub const STAT_MAXCP_MUL: usize = 24;
+pub const STAT_MAXCP_ADD: usize = 25;
+pub const STAT_REG_CP: usize = 26;
+pub const STAT_PATK_SPD_MUL: usize = 27;
+pub const STAT_CAST_SPD_MUL: usize = 28;
+pub const STAT_ACCUR_ADD: usize = 29;
+pub const STAT_EVASION_ADD: usize = 30;
+pub const STAT_EVASION_MUL: usize = 31;
+pub const STAT_CRIT_MUL: usize = 32;
+pub const STAT_CRIT_ADD: usize = 33;
+pub const STAT_MCRIT_MUL: usize = 34;
+pub const STAT_MCRIT_ADD: usize = 35;
+pub const STAT_MAXLOAD_MUL: usize = 36;
+pub const STAT_MAXLOAD_ADD: usize = 37;
+pub const STAT_RUNSPD_ADD: usize = 38;
+pub const STAT_RUNSPD_MUL: usize = 39;
+
+// Stat IDs 40..64: Hit / Shield / Matchup / Vulnerability stats
+pub const STAT_PCRIT_DMG_MUL: usize = 40;
+pub const STAT_PCRIT_DMG_ADD: usize = 41;
+pub const STAT_SDEF_MUL: usize = 42;
+pub const STAT_SDEF_ADD: usize = 43;
+pub const STAT_RSHLD_MUL: usize = 44;
+pub const STAT_REFLECT_DAM: usize = 45;
+pub const STAT_BLOW_RATE_MUL: usize = 46;
+pub const STAT_PATK_UNDEAD_MUL: usize = 47;
+// 48..55: race bonuses (`pAtk-animals` .. `pAtk-plants`)
+// 55..64: damage vulns (`bowWpnVuln` .. `darkVuln`)
+
+/// `true` iff stat ID is multiplicative (initial value `1.0`), `false` iff additive (`0.0`).
+pub const IS_MUL_STAT: [bool; NUM_STATS] = [
+    false, false, false, false, false, false, // 0..6: STR..MEN
+    true, true, true, true, true, true, // 6..12: STRMul..MENMul
+    true, false, // 12..14: pAtkMul, pAtkAdd
+    true, false, // 14..16: mAtkMul, mAtkAdd
+    true, false, // 16..18: pDefMul, pDefAdd
+    true, false, // 18..20: mDefMul, mDefAdd
+    true, false, // 20..22: maxHpMul, maxHpAdd
+    true, false, // 22..24: maxMpMul, maxMpAdd
+    true, false, // 24..26: maxCpMul, maxCpAdd
+    true,  // 26: regCp
+    true, true, // 27..29: pAtkSpdMul, castSpdMul
+    false, false, true, // 29..32: pAccuracyCombatAdd, pEvasionRateAdd, pEvasionMul
+    true, false, // 32..34: pCritRateMul, pCritRateAdd
+    true, false, // 34..36: mCritRateMul, mCritRateAdd
+    true, false, // 36..38: maxLoadMul, maxLoad
+    false, true, // 38..40: runSpdAdd, runSpdMul
+    true, false, // 40..42: pCritDamageMul, pCritDamageAdd
+    true, false, true, // 42..45: sDefMul, sDefAdd, rShldMul
+    false, true, // 45..47: reflectDam, blowRateMul
+    true, true, true, true, true, true, true, true, // 47..55: undead + 7 races
+    true, true, true, true, true, true, true, true, true, // 55..64: 9 vulns
+];
+
+// Condition bitflags (evaluated against cold full-HP standing/seated day/night situation):
+//   hp = 1, maxHp = 1, moving = false, walking = false
+pub const COND_ALWAYS_FALSE: u32 = 1; // e.g. actorHpPercentAtMost < 100, moving === true, walking === true
+pub const COND_REQ_SEATED_TRUE: u32 = 2;
+pub const COND_REQ_SEATED_FALSE: u32 = 4;
+pub const COND_REQ_NIGHT_TRUE: u32 = 8;
+pub const COND_REQ_NIGHT_FALSE: u32 = 16;
+
+#[inline]
+fn js_round(x: f64) -> f64 {
+    if !x.is_finite() || x == 0.0 || x.abs() >= 4503599627370496.0 {
+        return x;
+    }
+    let f = x.floor();
+    if x - f >= 0.5 {
+        let r = f + 1.0;
+        if r == 0.0 && x < 0.0 {
+            -0.0
+        } else {
+            r
+        }
+    } else {
+        f
+    }
+}
+
+#[inline]
+fn js_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+#[inline]
+fn js_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+#[inline]
+fn sqrt_or_0(v: f64) -> f64 {
+    let s = v.sqrt();
+    if s.is_finite() && s != 0.0 {
+        s
+    } else {
+        0.0
+    }
+}
+
+#[inline]
+fn clamp_i64_pos(v: f64) -> f64 {
+    if v.is_finite() && v >= (i64::MIN as f64) && v < (i64::MAX as f64) && v.fract() == 0.0 {
+        clamp_positive_stat(v as i64) as f64
+    } else {
+        js_max(1.0, v)
+    }
+}
+
+#[inline]
+fn clamp_i64_nonneg(v: f64) -> f64 {
+    if v.is_finite() && v >= (i64::MIN as f64) && v < (i64::MAX as f64) && v.fract() == 0.0 {
+        clamp_nonneg_stat(v as i64) as f64
+    } else {
+        js_max(0.0, v)
+    }
+}
+
+#[inline]
+fn clamp_magic_crit_f64(v: f64) -> f64 {
+    if v.is_finite() && v >= (i64::MIN as f64) && v < (i64::MAX as f64) && v.fract() == 0.0 {
+        clamp_magic_crit_permille(v as i64) as f64
+    } else {
+        js_min(300.0, js_max(0.0, v))
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct StatDelta {
+    pub stat_id: u8,
+    pub value: f64,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RuleGuard {
+    pub cond_flags: u32,
+    pub req_flags: u32,
+    pub req_weapon: u32,
+    pub req_armor_all: u32,
+    pub req_armor_any: u32,
+    pub excl_armor: u32,
+    pub req_set: u32,
+    pub excl_set: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct GearSituation {
+    pub weapon_bit: u32,
+    pub armor_mask: u32,
+    pub set_bit: u32,
+    pub has_shield: bool,
+    pub seated: bool,
+    pub is_night: bool,
+}
+
+impl RuleGuard {
+    #[inline]
+    pub fn holds(&self, g: &GearSituation) -> bool {
+        if self.cond_flags != 0 {
+            if (self.cond_flags & COND_ALWAYS_FALSE) != 0 {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_SEATED_TRUE) != 0 && !g.seated {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_SEATED_FALSE) != 0 && g.seated {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_NIGHT_TRUE) != 0 && !g.is_night {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_NIGHT_FALSE) != 0 && g.is_night {
+                return false;
+            }
+        }
+        requirements_bitmask_holds(
+            self.req_flags,
+            self.req_weapon,
+            self.req_armor_all,
+            self.req_armor_any,
+            self.excl_armor,
+            self.req_set,
+            self.excl_set,
+            g.weapon_bit,
+            g.armor_mask,
+            g.set_bit,
+            g.has_shield,
+        )
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ConditionalBlock {
+    pub guard: RuleGuard,
+    pub deltas: Vec<StatDelta>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PassiveSpec {
+    pub top_guard: RuleGuard,
+    pub base_deltas: Vec<StatDelta>,
+    pub conditional_blocks: Vec<ConditionalBlock>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ClassVitals {
+    pub hp: Vec<f64>,
+    pub mp: Vec<f64>,
+    pub cp: Vec<f64>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct EffectBlockSlice {
+    pub guard: RuleGuard,
+    pub delta_start: usize,
+    pub delta_len: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct NumbersPassInput<'a> {
+    pub class_id: u32,
+    pub level: f64,
+    pub has_weapon: bool,
+    pub gear: GearSituation,
+    /// `[str, dex, con, int, wit, men]` (already finite/defaulted to 1)
+    pub base_stats: [f64; 6],
+    /// `[pAtk, mAtk, pDef, mDef, atkSpd, accur, evasion, critical, bonusMp, classRunSpd]`
+    /// (already resolved via `number(equipment.x, number(base.x))` and `number(classTemplate.speed?.run)`)
+    pub raw_combat: [f64; 10],
+    pub effect_blocks: &'a [EffectBlockSlice],
+    pub effect_delta_ids: &'a [u8],
+    pub effect_delta_vals: &'a [f64],
+    /// Flat `(self_id, level)` passive pairs
+    pub passive_ids: &'a [u32],
+    pub passive_levels: &'a [u32],
+}
+
+fn build_base_mod_table(start: usize, init: f64, mul: f64) -> [f64; 128] {
+    let mut table = [init; 128];
+    let mut cur = init;
+    for idx in 0..128 {
+        if idx > start {
+            cur += cur * mul;
+        }
+        table[idx] = cur;
+    }
+    table
+}
+
+#[inline]
+fn eval_base_mod(table: &[f64; 128], start: usize, init: f64, mul: f64, data: f64) -> f64 {
+    if !data.is_finite() {
+        return init;
+    }
+    if data <= (start as f64) {
+        return init;
+    }
+    let iv = data as usize;
+    if (iv as f64) == data && iv < 128 {
+        return table[iv];
+    }
+    let mut base = init;
+    let mut i = start as f64;
+    while i < data {
+        base += base * mul;
+        if !base.is_finite() {
+            break;
+        }
+        i += 1.0;
+    }
+    base
+}
+
+/// Per-worker static catalog of C4 class vitals, revitalize curves, and resolved passive skills.
+pub struct StatCatalog {
+    class_vitals: HashMap<u32, ClassVitals>,
+    revitalize_hp: Vec<f64>,
+    passives: HashMap<u64, PassiveSpec>,
+    mod_str: [f64; 128],
+    mod_dex: [f64; 128],
+    mod_con: [f64; 128],
+    mod_int: [f64; 128],
+    mod_wit: [f64; 128],
+    mod_men: [f64; 128],
+}
+
+impl Default for StatCatalog {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl StatCatalog {
+    pub fn new() -> Self {
+        Self {
+            class_vitals: HashMap::with_capacity(128),
+            revitalize_hp: Vec::new(),
+            passives: HashMap::with_capacity(2048),
+            mod_str: build_base_mod_table(1, 0.30, 0.036219821012),
+            mod_dex: build_base_mod_table(21, 1.01, 0.009553766764),
+            mod_con: build_base_mod_table(1, 0.46, 0.029863478935),
+            mod_int: build_base_mod_table(6, 0.61, 0.019828637467),
+            mod_wit: build_base_mod_table(0, 0.40, 0.049719998399),
+            mod_men: build_base_mod_table(25, 1.28, 0.010330633552),
+        }
+    }
+
+    pub fn set_revitalize_hp(&mut self, values: Vec<f64>) {
+        self.revitalize_hp = values;
+    }
+
+    pub fn register_class(&mut self, class_id: u32, vitals: ClassVitals) {
+        self.class_vitals.insert(class_id, vitals);
+    }
+
+    #[inline]
+    pub fn passive_key(self_id: u32, level: u32) -> u64 {
+        ((self_id as u64) << 32) | (level as u64)
+    }
+
+    pub fn register_passive(&mut self, self_id: u32, level: u32, spec: PassiveSpec) {
+        self.passives.insert(Self::passive_key(self_id, level), spec);
+    }
+
+    pub fn has_passive(&self, self_id: u32, level: u32) -> bool {
+        self.passives.contains_key(&Self::passive_key(self_id, level))
+    }
+
+    pub fn passive_count(&self) -> usize {
+        self.passives.len()
+    }
+
+    #[inline]
+    fn init_acc() -> [f64; NUM_STATS] {
+        let mut acc = [0.0_f64; NUM_STATS];
+        let mut i = 0;
+        while i < NUM_STATS {
+            if IS_MUL_STAT[i] {
+                acc[i] = 1.0;
+            }
+            i += 1;
+        }
+        acc
+    }
+
+    #[inline]
+    fn apply_delta(acc: &mut [f64; NUM_STATS], stat_id: u8, value: f64) {
+        let idx = stat_id as usize;
+        if idx < NUM_STATS && value.is_finite() {
+            if IS_MUL_STAT[idx] {
+                acc[idx] *= value;
+            } else {
+                acc[idx] += value;
+            }
+        }
+    }
+
+    fn accumulate(
+        &self,
+        gear: &GearSituation,
+        effect_blocks: &[EffectBlockSlice],
+        effect_delta_ids: &[u8],
+        effect_delta_vals: &[f64],
+        passive_ids: &[u32],
+        passive_levels: &[u32],
+    ) -> Result<[f64; NUM_STATS], &'static str> {
+        if effect_blocks.len() > MAX_EFFECT_BLOCKS_PER_CALL {
+            return Err("effect_blocks exceeds MAX_EFFECT_BLOCKS_PER_CALL");
+        }
+        if passive_ids.len() > MAX_PASSIVES_PER_CALL || passive_ids.len() != passive_levels.len() {
+            return Err("invalid passive array length");
+        }
+        let mut acc = Self::init_acc();
+
+        // 1. Active effects first (preserving exact `ColdCombatProfile.statSources` order).
+        for blk in effect_blocks {
+            if blk.delta_len > MAX_DELTAS_PER_BLOCK {
+                return Err("effect block delta_len exceeds MAX_DELTAS_PER_BLOCK");
+            }
+            if !blk.guard.holds(gear) {
+                continue;
+            }
+            let end = blk
+                .delta_start
+                .checked_add(blk.delta_len)
+                .ok_or("effect delta range overflow")?;
+            if end > effect_delta_ids.len() || end > effect_delta_vals.len() {
+                return Err("effect delta range out of bounds");
+            }
+            for i in blk.delta_start..end {
+                Self::apply_delta(&mut acc, effect_delta_ids[i], effect_delta_vals[i]);
+            }
+        }
+
+        // 2. Passive skills second (in exact `profile.skills` order).
+        for i in 0..passive_ids.len() {
+            let key = Self::passive_key(passive_ids[i], passive_levels[i]);
+            let Some(spec) = self.passives.get(&key) else {
+                return Err("unregistered passive skill");
+            };
+            if !spec.top_guard.holds(gear) {
+                continue;
+            }
+            for d in &spec.base_deltas {
+                Self::apply_delta(&mut acc, d.stat_id, d.value);
+            }
+            for cb in &spec.conditional_blocks {
+                if cb.guard.holds(gear) {
+                    for d in &cb.deltas {
+                        Self::apply_delta(&mut acc, d.stat_id, d.value);
+                    }
+                }
+            }
+        }
+        Ok(acc)
+    }
+
+    #[inline]
+    fn class_vital(&self, class_id: u32, level: f64) -> (&ClassVitals, usize, usize, usize) {
+        let vitals = self
+            .class_vitals
+            .get(&class_id)
+            .or_else(|| self.class_vitals.get(&0));
+        let v = match vitals {
+            Some(row) => row,
+            None => unreachable!("caller checks default class 0 registered"),
+        };
+        let lv_floor = if level.is_finite() && level != 0.0 {
+            level.floor()
+        } else {
+            1.0
+        };
+        let lv_i64 = if lv_floor < 1.0 {
+            1i64
+        } else if lv_floor > (i64::MAX as f64) {
+            i64::MAX
+        } else {
+            lv_floor as i64
+        };
+        let hp_i = clamp_vital_index(lv_i64, v.hp.len() as u64) as usize;
+        let mp_i = clamp_vital_index(lv_i64, v.mp.len() as u64) as usize;
+        let cp_i = clamp_vital_index(lv_i64, v.cp.len() as u64) as usize;
+        (v, hp_i, mp_i, cp_i)
+    }
+
+    /// Evaluates the full `ColdCombatProfile.numbersPass` and writes 20 f64 outputs to `out`:
+    /// `[0] maxLoad, [1] maxCp, [2] cpRegen, [3] maxHp, [4] maxMp, [5] pAtk, [6] mAtk,
+    ///  [7] pDef, [8] mDef, [9] accur, [10] evasion, [11] critical, [12] mCritRate,
+    ///  [13] atkSpd, [14] castSpd, [15] con, [16] men, [17] str, [18] dex, [19] runSpd`.
+    pub fn eval_numbers_pass(
+        &self,
+        input: &NumbersPassInput<'_>,
+        out: &mut [f64],
+    ) -> Result<(), &'static str> {
+        if out.len() < NUMBERS_PASS_OUT_LEN {
+            return Err("out buffer too small");
+        }
+        let default_v = self
+            .class_vitals
+            .get(&input.class_id)
+            .or_else(|| self.class_vitals.get(&0))
+            .ok_or("class vitals not initialized")?;
+        if default_v.hp.is_empty() || default_v.mp.is_empty() || default_v.cp.is_empty() {
+            return Err("empty class vital table");
+        }
+
+        let acc = self.accumulate(
+            &input.gear,
+            input.effect_blocks,
+            input.effect_delta_ids,
+            input.effect_delta_vals,
+            input.passive_ids,
+            input.passive_levels,
+        )?;
+
+        // Effective base stats (`STR, DEX, CON, INT, WIT, MEN`)
+        let mut eff = [1.0_f64; 6];
+        for i in 0..6 {
+            let raw = js_round((input.base_stats[i] + acc[i]) * acc[6 + i]);
+            eff[i] = if raw.is_finite() && raw >= (i64::MIN as f64) && raw < (i64::MAX as f64) {
+                clamp_effective_base_stat(raw as i64) as f64
+            } else {
+                js_max(1.0, raw)
+            };
+        }
+        let eff_str = eff[0];
+        let eff_dex = eff[1];
+        let eff_con = eff[2];
+        let eff_int = eff[3];
+        let eff_wit = eff[4];
+        let eff_men = eff[5];
+
+        let str_mod = eval_base_mod(&self.mod_str, 1, 0.30, 0.036219821012, eff_str);
+        let dex_mod = eval_base_mod(&self.mod_dex, 21, 1.01, 0.009553766764, eff_dex);
+        let con_mod = eval_base_mod(&self.mod_con, 1, 0.46, 0.029863478935, eff_con);
+        let int_mod = eval_base_mod(&self.mod_int, 6, 0.61, 0.019828637467, eff_int);
+        let wit_mod = eval_base_mod(&self.mod_wit, 0, 0.40, 0.049719998399, eff_wit);
+        let men_mod = eval_base_mod(&self.mod_men, 25, 1.28, 0.010330633552, eff_men);
+
+        let level = input.level;
+        let level_mod = (level + 89.0) / 100.0;
+        let (vitals, hp_i, mp_i, cp_i) = self.class_vital(input.class_id, level);
+
+        let raw_p_atk = input.raw_combat[0];
+        let raw_m_atk = input.raw_combat[1];
+        let raw_p_def = input.raw_combat[2];
+        let raw_m_def = input.raw_combat[3];
+        let raw_atk_spd = input.raw_combat[4];
+        let raw_accur = input.raw_combat[5];
+        let raw_evasion = input.raw_combat[6];
+        let raw_critical = input.raw_combat[7];
+        let bonus_mp = input.raw_combat[8];
+
+        let max_hp = js_max(
+            1.0,
+            (vitals.hp[hp_i] * con_mod) * acc[STAT_MAXHP_MUL] + acc[STAT_MAXHP_ADD],
+        );
+        let p_atk = clamp_i64_pos(
+            js_round((level_mod * str_mod * raw_p_atk) * acc[STAT_PATK_MUL]) + acc[STAT_PATK_ADD],
+        );
+        let m_atk = clamp_i64_pos(
+            js_round(((level_mod * level_mod) * (int_mod * int_mod) * raw_m_atk) * acc[STAT_MATK_MUL])
+                + acc[STAT_MATK_ADD],
+        );
+        let p_def = clamp_i64_pos(
+            js_round((level_mod * (raw_p_def + 4.0)) * acc[STAT_PDEF_MUL]) + acc[STAT_PDEF_ADD],
+        );
+        let m_def = clamp_i64_pos(
+            js_round((level_mod * men_mod * raw_m_def) * acc[STAT_MDEF_MUL]) + acc[STAT_MDEF_ADD],
+        );
+        let atk_spd = clamp_i64_pos(js_round((dex_mod * raw_atk_spd) * acc[STAT_PATK_SPD_MUL]));
+        let cast_spd = clamp_i64_pos(js_round((333.0 * wit_mod) * acc[STAT_CAST_SPD_MUL]));
+
+        let sqrt_dex_6 = sqrt_or_0(eff_dex) * 6.0;
+        let accur = js_max(1.0, (sqrt_dex_6 + level + raw_accur) + acc[STAT_ACCUR_ADD]);
+        let evasion = clamp_i64_nonneg(js_round(
+            ((sqrt_dex_6 + level + raw_evasion) + acc[STAT_EVASION_ADD]) * acc[STAT_EVASION_MUL],
+        ));
+        let critical = js_max(
+            0.0,
+            (dex_mod * raw_critical) * acc[STAT_CRIT_MUL] + acc[STAT_CRIT_ADD],
+        );
+
+        let max_mp = js_max(
+            1.0,
+            ((vitals.mp[mp_i] * men_mod + bonus_mp) * acc[STAT_MAXMP_MUL]) + acc[STAT_MAXMP_ADD],
+        );
+        let max_cp = js_max(
+            0.0,
+            (vitals.cp[cp_i] * con_mod) * acc[STAT_MAXCP_MUL] + acc[STAT_MAXCP_ADD],
+        );
+
+        let rev_hp = if level.is_finite() && level >= 0.0 && level.fract() == 0.0 {
+            self.revitalize_hp.get(level as usize).copied().unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let cp_regen = js_max(0.0, rev_hp * level_mod * con_mod * acc[STAT_REG_CP]);
+
+        let wit_bonus = if input.has_weapon { wit_mod } else { 1.0 };
+        let m_crit_rate = clamp_magic_crit_f64(
+            (8.0 * wit_bonus * acc[STAT_MCRIT_MUL]) + acc[STAT_MCRIT_ADD],
+        );
+
+        let max_load = js_max(
+            0.0,
+            (con_mod * 69000.0) * acc[STAT_MAXLOAD_MUL] + acc[STAT_MAXLOAD_ADD],
+        );
+
+        let class_run_spd = input.raw_combat[9];
+        let run_spd = if class_run_spd != 0.0 && class_run_spd.is_finite() {
+            js_max(
+                0.0,
+                ((dex_mod * class_run_spd) + acc[STAT_RUNSPD_ADD]) * acc[STAT_RUNSPD_MUL],
+            )
+        } else {
+            0.0
+        };
+
+        out[0] = max_load;
+        out[1] = max_cp;
+        out[2] = cp_regen;
+        out[3] = max_hp;
+        out[4] = max_mp;
+        out[5] = p_atk;
+        out[6] = m_atk;
+        out[7] = p_def;
+        out[8] = m_def;
+        out[9] = accur;
+        out[10] = evasion;
+        out[11] = critical;
+        out[12] = m_crit_rate;
+        out[13] = atk_spd;
+        out[14] = cast_spd;
+        out[15] = eff_con;
+        out[16] = eff_men;
+        out[17] = eff_str;
+        out[18] = eff_dex;
+        out[19] = run_spd;
+        Ok(())
+    }
+
+    /// Evaluates the 24 hit/shield/matchup/vuln stats (`STAT_ID 40..64`) in one single pass
+    /// and writes them into `out[0..24]`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_combat_stats(
+        &self,
+        gear: &GearSituation,
+        effect_blocks: &[EffectBlockSlice],
+        effect_delta_ids: &[u8],
+        effect_delta_vals: &[f64],
+        passive_ids: &[u32],
+        passive_levels: &[u32],
+        out: &mut [f64],
+    ) -> Result<(), &'static str> {
+        if out.len() < COMBAT_STATS_LEN {
+            return Err("out buffer too small");
+        }
+        let acc = self.accumulate(
+            gear,
+            effect_blocks,
+            effect_delta_ids,
+            effect_delta_vals,
+            passive_ids,
+            passive_levels,
+        )?;
+        out[..COMBAT_STATS_LEN]
+            .copy_from_slice(&acc[COMBAT_STATS_OFFSET..COMBAT_STATS_OFFSET + COMBAT_STATS_LEN]);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_pass_basic_fighter_with_passive_and_buff() {
+        let mut cat = StatCatalog::new();
+        cat.register_class(
+            0,
+            ClassVitals {
+                hp: vec![100.0; 80],
+                mp: vec![50.0; 80],
+                cp: vec![40.0; 80],
+            },
+        );
+        cat.set_revitalize_hp(vec![2.0; 81]);
+        cat.register_passive(
+            212,
+            5,
+            PassiveSpec {
+                top_guard: RuleGuard::default(),
+                base_deltas: vec![
+                    StatDelta {
+                        stat_id: STAT_PATK_MUL as u8,
+                        value: 1.1,
+                    },
+                    StatDelta {
+                        stat_id: STAT_PATK_ADD as u8,
+                        value: 25.0,
+                    },
+                ],
+                conditional_blocks: Vec::new(),
+            },
+        );
+        let eff_blocks = [EffectBlockSlice {
+            guard: RuleGuard::default(),
+            delta_start: 0,
+            delta_len: 1,
+        }];
+        let eff_ids = [STAT_STR as u8];
+        let eff_vals = [2.0];
+        let mut out = [0.0; NUMBERS_PASS_OUT_LEN];
+        let input = NumbersPassInput {
+            class_id: 0,
+            level: 40.0,
+            has_weapon: true,
+            gear: GearSituation {
+                weapon_bit: 1,
+                armor_mask: 1,
+                set_bit: 1,
+                has_shield: false,
+                seated: false,
+                is_night: false,
+            },
+            base_stats: [40.0, 30.0, 43.0, 21.0, 11.0, 25.0],
+            raw_combat: [150.0, 80.0, 200.0, 150.0, 379.0, 0.0, 0.0, 80.0, 0.0, 115.0],
+            effect_blocks: &eff_blocks,
+            effect_delta_ids: &eff_ids,
+            effect_delta_vals: &eff_vals,
+            passive_ids: &[212],
+            passive_levels: &[5],
+        };
+        cat.eval_numbers_pass(&input, &mut out).expect("valid");
+        assert_eq!(out[17], 42.0); // STR 40 + 2
+        assert!(out[5] > 200.0); // pAtk
+        assert!(out[19] > 115.0); // runSpd > base 115 due to DEX 30
+    }
+
+    #[test]
+    fn js_round_base_mod_termination_passive_key_and_delta_cap() {
+        // Exact ECMAScript Math.round edge cases
+        assert_eq!(js_round(0.49999999999999994), 0.0);
+        assert_eq!(js_round(4503599627370497.0), 4503599627370497.0);
+        assert_eq!(js_round(-0.5).to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(js_round(-0.5000000000000001), -1.0);
+
+        // eval_base_mod terminates immediately once base overflows to +inf
+        let cat = StatCatalog::new();
+        let huge = eval_base_mod(&cat.mod_str, 1, 0.30, 0.036219821012, 1e16);
+        assert!(huge.is_infinite() && huge.is_sign_positive());
+
+        // 32-bit level in passive_key has no 16-bit aliasing
+        assert_ne!(StatCatalog::passive_key(100, 0), StatCatalog::passive_key(100, 65536));
+
+        // Oversized effect block delta_len is rejected cleanly
+        let mut c2 = StatCatalog::new();
+        c2.register_class(0, ClassVitals { hp: vec![100.0], mp: vec![50.0], cp: vec![40.0] });
+        let blk = [EffectBlockSlice {
+            guard: RuleGuard::default(),
+            delta_start: 0,
+            delta_len: MAX_DELTAS_PER_BLOCK + 1,
+        }];
+        let ids = vec![0u8; MAX_DELTAS_PER_BLOCK + 1];
+        let vals = vec![1.0f64; MAX_DELTAS_PER_BLOCK + 1];
+        let mut out = [0.0; COMBAT_STATS_LEN];
+        assert!(c2.eval_combat_stats(
+            &GearSituation { weapon_bit: 0, armor_mask: 0, set_bit: 0, has_shield: false, seated: false, is_night: false },
+            &blk, &ids, &vals, &[], &[], &mut out
+        ).is_err());
+    }
+}

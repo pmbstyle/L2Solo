@@ -1,0 +1,9 @@
+[package]
+name = "l2-wish-verified"
+version = "0.1.0"
+edition = "2021"
+description = "Pure integer Aeneas/Lean-4-verified discrete invariants for L2Solo WishNetwork"
+
+[lib]
+name = "l2_wish_verified"
+path = "src/lib.rs"

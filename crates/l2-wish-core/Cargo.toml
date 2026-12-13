@@ -1,0 +1,12 @@
+[package]
+name = "l2-wish-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure safe Rust WishNetwork DAG solver (100% parity with WishNetwork.js, zero napi-rs coupling)"
+
+[lib]
+name = "l2_wish_core"
+path = "src/lib.rs"
+
+[dependencies]
+l2-wish-verified = { path = "../l2-wish-verified" }
