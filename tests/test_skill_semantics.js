@@ -2806,7 +2806,7 @@ const lightningStrikeOutcome = SkillEffects.execute(session(), caster, lightning
 assert.strictEqual(lightningStrike.fetchSkillType(), C4SkillRules.DAMAGE_EFFECT, 'Lightning Strike should resolve as sourced MDAM plus Paralyze');
 assert.strictEqual(lightningStrike.fetchTargetKind(), 'enemy', 'Lightning Strike should preserve sourced TARGET_ONE offensive semantics');
 assert.strictEqual(lightningStrike.fetchSsBoost(), 1, 'Lightning Strike should preserve sourced magic shot boost semantics');
-assert.strictEqual(lightningStrike.fetchSemantic().baseLandRate, 40, 'Lightning Strike should use sourced effectPower 40 as paralyze land rate');
+assert.strictEqual(lightningStrike.fetchSemantic().baseLandRate, 20, 'Lightning Strike should use C4 base land rate 20');
 assert.strictEqual(lightningStrike.fetchSemantic().levelDepend, 1, 'Lightning Strike should preserve sourced lvlDepend 1');
 assert.strictEqual(lightningStrikeOutcome.damage, 77, 'Lightning Strike should keep its magic damage component');
 assert.strictEqual(lightningStrikeOutcome.effect.key, 'paralyze', 'Lightning Strike should apply sourced Paralyze');
@@ -4586,7 +4586,7 @@ for (const [level, roll, landed] of [[7, 0.7, true], [7, 0.75, false], [20, 0.47
 // bonus; ten levels later the same skill rank must instead suffer a penalty.
 for (const [id, magicLevel, rate, damage] of [
     [84, 55, 35, 38], [103, 46, 35, 31], [129, 20, 70, 18],
-    [1095, 7, 70, 8], [1167, 25, 35, 18], [1168, 7, 70, 8], [1209, 20, 60, 18]
+    [1095, 7, 70, 8], [1167, 25, 35, 18], [1168, 7, 70, 8], [1209, 20, 35, 18]
 ]) {
     const data = activeSkills.find(entry => entry.selfId === id);
     const poison = skill({ selfId: id, ...data.template, ...data.time, ...data.levels[0] });
@@ -4989,7 +4989,7 @@ const auraSinkOutcome = SkillEffects.execute(session(), caster, auraSinkTarget, 
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(auraSink.fetchTargetKind(), 'enemy', 'Aura Sink should resolve as an enemy mana damage-over-time effect');
-assert.strictEqual(auraSink.fetchSemantic().baseLandRate, 51, 'Aura Sink should use sourced level 6 power as land rate');
+assert.strictEqual(auraSink.fetchSemantic().baseLandRate, 80, 'Aura Sink should use C4 base land rate 80');
 assert.strictEqual(auraSinkOutcome.effect.key, 'aura_sink', 'Aura Sink should apply a structured debuff effect');
 assert.strictEqual(auraSinkOutcome.effect.manaDot.damage, 11, 'Aura Sink level 6 should use sourced ManaDamOverTime value 11');
 assert.strictEqual(auraSinkOutcome.effect.manaDot.count, 10, 'Aura Sink should use sourced 10 mana damage ticks');
@@ -5490,7 +5490,7 @@ const sealGloomOutcome = SkillEffects.execute(session(), caster, sealGloomTarget
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(sealGloom.fetchTargetKind(), 'enemy', 'Seal of Gloom should resolve as an enemy mana damage-over-time effect');
-assert.strictEqual(sealGloom.fetchSemantic().baseLandRate, 53, 'Seal of Gloom should use sourced level 4 power as land rate');
+assert.strictEqual(sealGloom.fetchSemantic().baseLandRate, 40, 'Seal of Gloom should use C4 base land rate 40');
 assert.strictEqual(sealGloomOutcome.effect.key, 'seal_of_gloom', 'Seal of Gloom should apply a structured debuff effect');
 assert.strictEqual(sealGloomOutcome.effect.manaDot.damage, 12, 'Seal of Gloom level 4 should use sourced ManaDamOverTime value 12');
 assert.strictEqual(sealGloomOutcome.effect.manaDot.count, 15, 'Seal of Gloom should use sourced 15 mana damage ticks');
@@ -5729,7 +5729,7 @@ const bleedOutcome = SkillEffects.execute(session(), caster, bleedTarget, bleed,
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(bleed.fetchTargetKind(), 'enemy', 'Bleed should resolve as an enemy debuff');
-assert.strictEqual(bleed.fetchSemantic().baseLandRate, 6, 'Bleed level 4 should use sourced power 6 as land rate');
+assert.strictEqual(bleed.fetchSemantic().baseLandRate, 100, 'Bleed should use C4 base land rate 100');
 assert.strictEqual(bleed.fetchSemantic().levelDepend, 2, 'Bleed should preserve sourced lvlDepend metadata');
 assert.strictEqual(bleed.fetchSemantic().castRange, 40, 'Bleed should preserve sourced castRange metadata');
 assert.strictEqual(bleed.fetchSemantic().effectRange, 400, 'Bleed should preserve sourced effectRange metadata');
@@ -5753,7 +5753,7 @@ const itemBleedOutcome = SkillEffects.execute(session(), caster, itemBleedTarget
 assert.strictEqual(itemBleed.fetchSkillType(), C4SkillRules.EFFECT, 'Item Bleed should resolve as sourced BLEED effect semantics');
 assert.strictEqual(itemBleed.fetchTargetKind(), 'enemy', 'Item Bleed should resolve as an enemy debuff');
 assert.strictEqual(itemBleed.fetchSsBoost(), 0, 'Item Bleed should not use shot boost semantics');
-assert.strictEqual(itemBleed.fetchSemantic().baseLandRate, 5, 'Item Bleed should use sourced power 5 as land rate');
+assert.strictEqual(itemBleed.fetchSemantic().baseLandRate, 50, 'Item Bleed should use C4 base land rate 50');
 assert.strictEqual(itemBleed.fetchSemantic().levelDepend, 1, 'Item Bleed should preserve sourced lvlDepend metadata');
 assert.strictEqual(itemBleedOutcome.effect.dot.count, 7, 'Item Bleed should use sourced 7 damage ticks');
 assert.strictEqual(itemBleedOutcome.effect.dot.intervalMs, 3000, 'Item Bleed should tick every sourced 3 seconds');
