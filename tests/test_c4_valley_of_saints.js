@@ -144,7 +144,7 @@ assert.strictEqual(NpcSkills.forNpc(blade).find((skill) => skill.fetchSelfId() =
 const anger = npcInstance(npcs.find((npc) => npc.selfId === 1527), 9301527);
 assert.strictEqual(EffectStats.multiplier(anger, 'pDefMul'), 1.17,
     'NPC High P. Def. level three must expose its exact passive multiplier');
-assert.strictEqual(EffectStats.multiplier(anger, 'castSpdMul'), 1.09,
+assert.strictEqual(EffectStats.multiplier(anger, 'castSpdMul'), 1.1,
     'NPC Fast Spell Casting level three must expose its exact passive multiplier');
 const bladePassives = npcInstance(npcs.find((npc) => npc.selfId === 1524), 9401524);
 assert.strictEqual(EffectStats.multiplier(bladePassives, 'pCritDamageMul'), 1.25);

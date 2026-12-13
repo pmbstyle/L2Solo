@@ -96,7 +96,8 @@ try {
             const outcome = cast(caster, target, s);
             const affected = sourced.self ? caster : target;
             const effect = sourced.self ? outcome.selfEffect : outcome.effect;
-            const duration = sourced.count * sourced.periodSeconds * 1000;
+            const periodSeconds = atLevel(sourced.periodSeconds, s.fetchLevel());
+            const duration = sourced.count * periodSeconds * 1000;
             assert(effect, `${sourced.id}:${s.fetchLevel()} creates its native effect`);
             assert.strictEqual(effect.expiresAt - start, duration, `${sourced.id} full lifetime`);
             const self = Response.abnormalStatusUpdate.fromActor(affected);
@@ -116,17 +117,17 @@ try {
                 const payload = effect[kind], value = atLevel(sourced.value, s.fetchLevel());
                 assert(payload, `${sourced.id} periodic payload`);
                 assert.strictEqual(payload.count, sourced.count);
-                assert.strictEqual(payload.intervalMs, sourced.periodSeconds * 1000);
+                assert.strictEqual(payload.intervalMs, periodSeconds * 1000);
                 const beforeHp = affected.hp, beforeMp = affected.mp;
-                advance(duration - sourced.periodSeconds * 1000);
+                advance(duration - periodSeconds * 1000);
                 const total = () => kind === 'hot' ? affected.hp - beforeHp : kind === 'dot' ? beforeHp - affected.hp : beforeMp - affected.mp;
                 assert.strictEqual(total(), value * (sourced.count - 1), `${sourced.id} ticks before final boundary`);
                 assert(Store.list(affected).some(e => e === effect), `${sourced.id} stays active until its full lifetime`);
-                advance(sourced.periodSeconds * 1000);
+                advance(periodSeconds * 1000);
                 assert.strictEqual(total(), value * sourced.count, `${sourced.id} includes its final tick`);
                 advance(26);
                 const completed = total();
-                advance(sourced.periodSeconds * 1000);
+                advance(periodSeconds * 1000);
                 assert.strictEqual(total(), completed, `${sourced.id} has no ticks after expiry`);
                 periodic++;
             } else {

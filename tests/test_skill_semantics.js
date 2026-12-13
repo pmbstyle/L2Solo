@@ -1044,7 +1044,7 @@ assert.strictEqual(EffectStore.impairments(confusionMobTarget).confused, true, '
 EffectStore.remove(confusionMobTarget, 'confusion');
 
 [
-    { id: 4, name: 'Dash', levels: 2, mp: 41, buff: 15000, reuse: 90000, effect: 'dash', stat: 'runSpdAdd', statValue: 66, statKind: 'add', aggroPoints: 438 },
+    { id: 4, name: 'Dash', levels: 2, mp: 41, buff: 15000, reuse: 600000, effect: 'dash', stat: 'runSpdAdd', statValue: 66, statKind: 'add', aggroPoints: 438 },
     { id: 72, name: 'Iron Will', levels: 3, mp: 50, buff: 1200000, reuse: 6000, effect: 'iron_will', stat: 'mDefMul', statValue: 1.3, statKind: 'mul' },
     { id: 75, name: 'Detect Insect Weakness', levels: 1, mp: 14, buff: 600000, reuse: 10000, effect: 'detect_weakness', stat: 'pAtk-insects', statValue: 1.5, statKind: 'mul', effectTargetKind: 'insect', aggroPoints: 303 },
     { id: 76, name: 'Totem Spirit Bear', levels: 1, mp: 2, buff: 120000, reuse: 120000, effect: 'totem_spirit_bear', stat: 'pAtkMul', statValue: 1.2, statKind: 'mul', extraStats: [{ stat: 'runSpdMul', value: 0.7, kind: 'mul' }], aggroPoints: 268 },
@@ -2491,11 +2491,11 @@ assert.strictEqual(stingData.time.hitTime, 1080, 'Sting should preserve sourced 
 assert.strictEqual(stingData.time.reuse, 11000, 'Sting should preserve sourced reuseDelay 11000');
 assert.strictEqual(stingData.time.buff, 21000, 'Sting should preserve sourced 7x3s bleed duration');
 assert.strictEqual(stingData.levels.length, 49, 'Sting should preserve sourced 49 base levels');
-assert.strictEqual(stingData.levels[0].power, 41, 'Sting level 1 should preserve sourced PDAM power 41');
-assert.strictEqual(stingData.levels[48].power, 609, 'Sting level 49 should preserve sourced PDAM power 609');
+assert.strictEqual(stingData.levels[0].power, 82, 'Sting level 1 should use C4 PDAM power 82');
+assert.strictEqual(stingData.levels[48].power, 1218, 'Sting level 49 should use C4 PDAM power 1218');
 assert.strictEqual(stingData.levels[48].mp, 83, 'Sting level 49 MP should use sourced mpConsume 83');
 const stingTarget = creature({ id: 1000223, hp: 100, maxHp: 100, level: 20 });
-const sting = skill({ selfId: 223, name: 'Sting', spell: false, power: 609, level: 49, distance: 40, buff: 21000 });
+const sting = skill({ selfId: 223, name: 'Sting', spell: false, power: 1218, level: 49, distance: 40, buff: 21000 });
 const stingOutcome = SkillEffects.execute(session(), caster, stingTarget, sting, {
     magicSkill: false,
     rng: () => 0,
@@ -2806,7 +2806,7 @@ const lightningStrikeOutcome = SkillEffects.execute(session(), caster, lightning
 assert.strictEqual(lightningStrike.fetchSkillType(), C4SkillRules.DAMAGE_EFFECT, 'Lightning Strike should resolve as sourced MDAM plus Paralyze');
 assert.strictEqual(lightningStrike.fetchTargetKind(), 'enemy', 'Lightning Strike should preserve sourced TARGET_ONE offensive semantics');
 assert.strictEqual(lightningStrike.fetchSsBoost(), 1, 'Lightning Strike should preserve sourced magic shot boost semantics');
-assert.strictEqual(lightningStrike.fetchSemantic().baseLandRate, 40, 'Lightning Strike should use sourced effectPower 40 as paralyze land rate');
+assert.strictEqual(lightningStrike.fetchSemantic().baseLandRate, 20, 'Lightning Strike should use C4 base land rate 20');
 assert.strictEqual(lightningStrike.fetchSemantic().levelDepend, 1, 'Lightning Strike should preserve sourced lvlDepend 1');
 assert.strictEqual(lightningStrikeOutcome.damage, 77, 'Lightning Strike should keep its magic damage component');
 assert.strictEqual(lightningStrikeOutcome.effect.key, 'paralyze', 'Lightning Strike should apply sourced Paralyze');
@@ -3137,7 +3137,7 @@ assert.strictEqual(howlData.time.reuse, 8000, 'Howl should preserve sourced reus
 assert.strictEqual(howlData.time.buff, 15000, 'Howl should preserve sourced debuff duration');
 assert.strictEqual(howlData.levels.length, 14, 'Howl should preserve sourced 14 base levels');
 assert.strictEqual(howlData.levels[0].power, 40, 'Howl should use sourced power 40 as land rate');
-assert.strictEqual(howlData.levels[13].mp, 53, 'Howl level 14 MP should use sourced mpConsume 53');
+assert.strictEqual(howlData.levels[13].mp, 51, 'Howl level 14 MP should use C4 mpConsume 51');
 const howled = statActor();
 const howl = skill({ selfId: 116, name: 'Howl', spell: false, power: 40, level: 14, buff: 15000, distance: -1 });
 const howlOutcome = SkillEffects.execute(session(), caster, howled, howl, {
@@ -4177,7 +4177,7 @@ assert.strictEqual(massSummonStormCubicData.levels[0].mp, 139, 'Mass Summon Stor
 assert.strictEqual(massSummonStormCubicData.levels[0].itemCount, 20, 'Mass Summon Storm Cubic level 1 should preserve sourced crystal count');
 assert.strictEqual(massSummonStormCubicData.levels[7].power, 1975, 'Mass Summon Storm Cubic level 8 should preserve sourced cubic power');
 assert.strictEqual(massSummonStormCubicData.levels[7].mp, 272, 'Mass Summon Storm Cubic level 8 MP should use sourced initial + consume total');
-assert.strictEqual(massSummonStormCubicData.levels[7].itemCount, 52, 'Mass Summon Storm Cubic level 8 should preserve sourced crystal count');
+assert.strictEqual(massSummonStormCubicData.levels[7].itemCount, 56, 'Mass Summon Storm Cubic level 8 should use C4 crystal count 56');
 const massSummonStormCubic = skill({ selfId: 1328, name: 'Mass Summon Storm Cubic', spell: true, power: 1975, level: 8, distance: -1 });
 assert.strictEqual(massSummonStormCubic.fetchSkillType(), C4SkillRules.SUMMON, 'Mass Summon Storm Cubic should resolve to SUMMON instead of magic damage');
 assert.strictEqual(massSummonStormCubic.fetchTargetKind(), 'party', 'Mass Summon Storm Cubic should preserve sourced TARGET_PARTY semantics');
@@ -4586,7 +4586,7 @@ for (const [level, roll, landed] of [[7, 0.7, true], [7, 0.75, false], [20, 0.47
 // bonus; ten levels later the same skill rank must instead suffer a penalty.
 for (const [id, magicLevel, rate, damage] of [
     [84, 55, 35, 38], [103, 46, 35, 31], [129, 20, 70, 18],
-    [1095, 7, 70, 8], [1167, 25, 35, 18], [1168, 7, 70, 8], [1209, 20, 60, 18]
+    [1095, 7, 70, 8], [1167, 25, 35, 18], [1168, 7, 70, 8], [1209, 20, 35, 18]
 ]) {
     const data = activeSkills.find(entry => entry.selfId === id);
     const poison = skill({ selfId: id, ...data.template, ...data.time, ...data.levels[0] });
@@ -4702,7 +4702,7 @@ EffectStore.remove(venomTarget, 'poison');
 
 const curseFearData = activeSkills.find((entry) => entry.selfId === 1169);
 assert(curseFearData, 'Curse Fear should be present in active skills data');
-assert.strictEqual(curseFearData.time.reuse, 12000, 'Curse Fear should preserve sourced 12 second reuse');
+assert.strictEqual(curseFearData.time.reuse, 20000, 'Curse Fear should use C4 20 second reuse');
 assert.strictEqual(curseFearData.time.buff, 30000, 'Curse Fear should preserve sourced 5x6s Fear duration');
 assert.strictEqual(curseFearData.levels.length, 14, 'Curse Fear should preserve sourced 14 base levels');
 assert.strictEqual(curseFearData.levels[13].power, 20, 'Curse Fear level 14 should preserve sourced power 20');
@@ -4724,7 +4724,7 @@ const horrorData = activeSkills.find((entry) => entry.selfId === 65);
 assert(horrorData, 'Horror should be present in active skills data');
 assert.strictEqual(horrorData.template.distance, 600, 'Horror should preserve sourced castRange 600');
 assert.strictEqual(horrorData.time.hitTime, 3000, 'Horror should preserve sourced hitTime 3000');
-assert.strictEqual(horrorData.time.reuse, 120000, 'Horror should preserve sourced 120 second reuse');
+assert.strictEqual(horrorData.time.reuse, 20000, 'Horror should use C4 20 second reuse');
 assert.strictEqual(horrorData.time.buff, 30000, 'Horror should preserve sourced 5x6s Fear duration');
 assert.strictEqual(horrorData.levels.length, 13, 'Horror should preserve sourced 13 base levels');
 assert.strictEqual(horrorData.levels[0].power, 20, 'Horror level 1 should preserve sourced power 20');
@@ -4748,7 +4748,7 @@ EffectStore.remove(horrorTarget, 'fear');
 
 const anchorData = activeSkills.find((entry) => entry.selfId === 1170);
 assert(anchorData, 'Anchor should be present in active skills data');
-assert.strictEqual(anchorData.time.reuse, 150000, 'Anchor should preserve sourced 150 second reuse');
+assert.strictEqual(anchorData.time.reuse, 180000, 'Anchor should use C4 180 second reuse');
 assert.strictEqual(anchorData.levels.length, 13, 'Anchor should preserve sourced 13 base levels');
 assert.strictEqual(anchorData.levels[12].power, 20, 'Anchor level 13 should preserve sourced power 20');
 assert.strictEqual(anchorData.levels[12].mp, 69, 'Anchor level 13 MP should use sourced initial + consume total');
@@ -4989,7 +4989,7 @@ const auraSinkOutcome = SkillEffects.execute(session(), caster, auraSinkTarget, 
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(auraSink.fetchTargetKind(), 'enemy', 'Aura Sink should resolve as an enemy mana damage-over-time effect');
-assert.strictEqual(auraSink.fetchSemantic().baseLandRate, 51, 'Aura Sink should use sourced level 6 power as land rate');
+assert.strictEqual(auraSink.fetchSemantic().baseLandRate, 80, 'Aura Sink should use C4 base land rate 80');
 assert.strictEqual(auraSinkOutcome.effect.key, 'aura_sink', 'Aura Sink should apply a structured debuff effect');
 assert.strictEqual(auraSinkOutcome.effect.manaDot.damage, 11, 'Aura Sink level 6 should use sourced ManaDamOverTime value 11');
 assert.strictEqual(auraSinkOutcome.effect.manaDot.count, 10, 'Aura Sink should use sourced 10 mana damage ticks');
@@ -5490,7 +5490,7 @@ const sealGloomOutcome = SkillEffects.execute(session(), caster, sealGloomTarget
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(sealGloom.fetchTargetKind(), 'enemy', 'Seal of Gloom should resolve as an enemy mana damage-over-time effect');
-assert.strictEqual(sealGloom.fetchSemantic().baseLandRate, 53, 'Seal of Gloom should use sourced level 4 power as land rate');
+assert.strictEqual(sealGloom.fetchSemantic().baseLandRate, 40, 'Seal of Gloom should use C4 base land rate 40');
 assert.strictEqual(sealGloomOutcome.effect.key, 'seal_of_gloom', 'Seal of Gloom should apply a structured debuff effect');
 assert.strictEqual(sealGloomOutcome.effect.manaDot.damage, 12, 'Seal of Gloom level 4 should use sourced ManaDamOverTime value 12');
 assert.strictEqual(sealGloomOutcome.effect.manaDot.count, 15, 'Seal of Gloom should use sourced 15 mana damage ticks');
@@ -5729,7 +5729,7 @@ const bleedOutcome = SkillEffects.execute(session(), caster, bleedTarget, bleed,
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(bleed.fetchTargetKind(), 'enemy', 'Bleed should resolve as an enemy debuff');
-assert.strictEqual(bleed.fetchSemantic().baseLandRate, 6, 'Bleed level 4 should use sourced power 6 as land rate');
+assert.strictEqual(bleed.fetchSemantic().baseLandRate, 100, 'Bleed should use C4 base land rate 100');
 assert.strictEqual(bleed.fetchSemantic().levelDepend, 2, 'Bleed should preserve sourced lvlDepend metadata');
 assert.strictEqual(bleed.fetchSemantic().castRange, 40, 'Bleed should preserve sourced castRange metadata');
 assert.strictEqual(bleed.fetchSemantic().effectRange, 400, 'Bleed should preserve sourced effectRange metadata');
@@ -5753,7 +5753,7 @@ const itemBleedOutcome = SkillEffects.execute(session(), caster, itemBleedTarget
 assert.strictEqual(itemBleed.fetchSkillType(), C4SkillRules.EFFECT, 'Item Bleed should resolve as sourced BLEED effect semantics');
 assert.strictEqual(itemBleed.fetchTargetKind(), 'enemy', 'Item Bleed should resolve as an enemy debuff');
 assert.strictEqual(itemBleed.fetchSsBoost(), 0, 'Item Bleed should not use shot boost semantics');
-assert.strictEqual(itemBleed.fetchSemantic().baseLandRate, 5, 'Item Bleed should use sourced power 5 as land rate');
+assert.strictEqual(itemBleed.fetchSemantic().baseLandRate, 50, 'Item Bleed should use C4 base land rate 50');
 assert.strictEqual(itemBleed.fetchSemantic().levelDepend, 1, 'Item Bleed should preserve sourced lvlDepend metadata');
 assert.strictEqual(itemBleedOutcome.effect.dot.count, 7, 'Item Bleed should use sourced 7 damage ticks');
 assert.strictEqual(itemBleedOutcome.effect.dot.intervalMs, 3000, 'Item Bleed should tick every sourced 3 seconds');
@@ -6384,9 +6384,9 @@ assert.strictEqual(fossilization.fetchSemantic().baseLandRate, 10, 'Fossilizatio
 assert.strictEqual(fossilization.fetchSemantic().coolTime, 1800, 'Fossilization should preserve sourced coolTime 1800');
 assert.strictEqual(fossilization.fetchSemantic().castRange, 1000, 'Fossilization should preserve sourced castRange metadata');
 assert.strictEqual(fossilization.fetchSemantic().effectRange, 1500, 'Fossilization should preserve sourced effectRange metadata');
-assert.strictEqual(fossilizationOutcome.effect.key, 'paralyze', 'Fossilization should apply sourced Paralyze');
+assert.strictEqual(fossilizationOutcome.effect.key, 'petrification', 'Fossilization should apply C4 petrification');
 assert.strictEqual(EffectRestrictions.canMove(fossilizationTarget), false, 'Fossilization should block movement');
-EffectStore.remove(fossilizationTarget, 'paralyze');
+EffectStore.remove(fossilizationTarget, 'petrification');
 
 [
     { id: 4112, name: 'Ordinary Attack' },
@@ -6785,9 +6785,9 @@ const mentalShieldOutcome = SkillEffects.execute(session(), caster, mentallyProt
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(mentalShieldOutcome.effect.key, 'mental_shield', 'Mental Shield should apply a structured buff effect');
-assert.strictEqual(EffectStats.add(mentallyProtected, 'rootResist'), 50, 'Mental Shield level 4 should add sourced rootResist 50');
-assert.strictEqual(EffectStats.add(mentallyProtected, 'sleepResist'), 50, 'Mental Shield level 4 should add sourced sleepResist 50');
-assert.strictEqual(EffectStats.add(mentallyProtected, 'mentalResist'), 50, 'Mental Shield level 4 should add sourced mentalResist 50');
+assert.strictEqual(EffectStats.add(mentallyProtected, 'rootResist'), 80, 'Mental Shield level 4 should add C4 rootResist 80');
+assert.strictEqual(EffectStats.add(mentallyProtected, 'sleepResist'), 80, 'Mental Shield level 4 should add C4 sleepResist 80');
+assert.strictEqual(EffectStats.add(mentallyProtected, 'mentalResist'), 80, 'Mental Shield level 4 should add C4 mentalResist 80');
 
 const sleepAgainstShield = SkillEffects.execute(session(), caster, mentallyProtected, sleep, {
     magicSkill: true,
@@ -7182,12 +7182,13 @@ const focusOutcome = SkillEffects.execute(session(), caster, focusTarget, focus,
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(focusOutcome.effect.key, 'focus', 'Focus should apply a structured buff effect');
-assert.strictEqual(EffectStats.add(focusTarget, 'pCritRateAdd'), 30, 'Focus level 3 should use sourced pCritRate +30');
+assert.strictEqual(EffectStats.multiplier(focusTarget, 'pCritRateMul'), 1.3, 'Focus level 3 should use C4 pCritRateMul 1.3');
+assert.strictEqual(EffectStats.add(focusTarget, 'pCritRateAdd'), 0, 'Focus level 3 should not use flat pCritRateAdd');
 calculateStats({}, focusTarget);
 assert.strictEqual(
     focusTarget.collectiveCritical,
-    Formulas.calcCritical(30, 40) + 30,
-    'Focus level 3 should apply the sourced L2J pCritRate addition'
+    Formulas.calcCritical(30, 40) * 1.3,
+    'Focus level 3 should apply the C4 relative pCritRate multiplier'
 );
 
 const deathWhisperTarget = statActor();
@@ -7307,7 +7308,7 @@ assert.strictEqual(EffectStats.multiplier(berserkerTarget, 'mDefMul'), 0.84, 'Be
 assert.strictEqual(EffectStats.multiplier(berserkerTarget, 'castSpdMul'), 1.08, 'Berserker Spirit level 2 should use sourced mAtkSpd 1.08');
 assert.strictEqual(EffectStats.multiplier(berserkerTarget, 'pAtkSpdMul'), 1.08, 'Berserker Spirit level 2 should use sourced pAtkSpd 1.08');
 assert.strictEqual(EffectStats.add(berserkerTarget, 'runSpdAdd'), 8, 'Berserker Spirit level 2 should use sourced runSpd +8');
-assert.strictEqual(EffectStats.add(berserkerTarget, 'pEvasionRateAdd'), -4, 'Berserker Spirit level 2 should use sourced pEvasionRate -4');
+assert.strictEqual(EffectStats.add(berserkerTarget, 'pEvasionRateAdd'), 0, 'Berserker Spirit level 2 should not apply an evasion penalty in C4');
 calculateStats({}, berserkerTarget);
 assert.strictEqual(berserkerTarget.collectivePAtk, Math.round(Formulas.calcPAtk(20, 30, 100) * 1.08), 'Berserker Spirit should boost PAtk');
 assert.strictEqual(berserkerTarget.collectiveMAtk, Math.round(Formulas.calcMAtk(20, 30, 50) * 1.16), 'Berserker Spirit should boost MAtk');
@@ -7316,7 +7317,7 @@ assert.strictEqual(berserkerTarget.collectiveMDef, Math.round(Formulas.calcMDef(
 assert.strictEqual(berserkerTarget.collectiveAtkSpd, Math.round(Formulas.calcAtkSpd(30, 300) * 1.08), 'Berserker Spirit should boost PAtkSpd');
 assert.strictEqual(berserkerTarget.collectiveCastSpd, Math.round(Formulas.calcCastSpd(30) * 1.08), 'Berserker Spirit should boost MAtkSpd');
 assert.strictEqual(berserkerTarget.collectiveRunSpd, Formulas.calcSpeed(30, 120) + 8, 'Berserker Spirit should add run speed');
-assert.strictEqual(berserkerTarget.collectiveEvasion, Math.round(Formulas.calcEvasion(20, 30, 2) - 4), 'Berserker Spirit should reduce evasion');
+assert.strictEqual(berserkerTarget.collectiveEvasion, Math.round(Formulas.calcEvasion(20, 30, 2)), 'Berserker Spirit should keep evasion unchanged in C4');
 
 const agilityTarget = statActor();
 const agility = skill({ selfId: 1087, name: 'Agility', spell: true, power: 1, level: 3, buff: 1200000 });
@@ -7452,7 +7453,7 @@ const gloomOutcome = SkillEffects.execute(session(), caster, gloomTarget, curseG
 });
 assert.strictEqual(curseGloom.fetchSkillType(), C4SkillRules.EFFECT, 'Curse Gloom should preserve sourced DEBUFF semantics');
 assert.strictEqual(gloomOutcome.damage, 0, 'Curse Gloom must not inflict direct damage');
-assert.strictEqual(curseGloom.fetchSemantic().durationMs, 120000, 'Curse Gloom should preserve the two-minute C4 debuff');
+assert.strictEqual(curseGloom.fetchSemantic().durationMs, 15000, 'Curse Gloom should use the 15s C4 debuff duration');
 assert.strictEqual(curseGloom.fetchSemantic().magicLevel, 74, 'Curse Gloom should use sourced level13 magic level');
 assert.strictEqual(curseGloom.fetchSemantic().levelDepend, 2, 'Curse Gloom should preserve sourced level dependence');
 assert.strictEqual(gloomOutcome.effect.key, 'curse_gloom', 'Curse Gloom should apply a structured debuff effect');

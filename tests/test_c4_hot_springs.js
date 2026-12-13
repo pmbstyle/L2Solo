@@ -52,6 +52,9 @@ assert.deepStrictEqual(semantic(4552, 10).stats, { pEvasionRateAdd: -10, pAccura
 assert.deepStrictEqual(semantic(4553, 4).stats, { pAtkSpdMul: 1.16, pAtkMul: 0.96 });
 assert.deepStrictEqual(semantic(4554, 10).stats, { castSpdMul: 1, magicalMpConsumeMul: 0.84 });
 assert.strictEqual(semantic(4551, 1).mpInitialConsume, 14);
-assert.strictEqual(semantic(4555, 1).skillType, C4SkillRules.NOT_DONE);
+assert.strictEqual(semantic(4555, 1).skillType, C4SkillRules.PASSIVE);
+assert.deepStrictEqual(semantic(4555, 1).stats, {
+    poisonVuln: 0.8, bleedVuln: 0.8, rootVuln: 0.8, stunVuln: 0.8, paralyzeVuln: 0.8
+});
 
 console.log('C4 Hot Springs disease semantics checks passed');

@@ -102,7 +102,7 @@ function actorAt(x, id = 2000001, cp = 0) {
 {
     const savedRandom = Math.random;
     try {
-        for (const [id, level, stat, multiplier] of [[122, 1, 'pDef', 0.77], [115, 1, 'pAtk', 0.8], [115, 2, 'pAtk', 0.8], [115, 3, 'pAtk', 0.77]]) {
+        for (const [id, level, stat, multiplier, durationMs] of [[122, 1, 'pDef', 0.77, 15000], [115, 1, 'pAtk', 0.8, 10000], [115, 2, 'pAtk', 0.8, 10000], [115, 3, 'pAtk', 0.77, 15000]]) {
             for (const resisted of [false, true]) {
                 const caster = Object.assign(actorAt(0), {
                     mp: 1000,
@@ -143,7 +143,7 @@ function actorAt(x, id = 2000001, cp = 0) {
                     assert.strictEqual(after, resisted ? before : Math.round(before * multiplier));
                     const effect = EffectStore.list(mob).find(entry => entry.id === id);
                     assert.strictEqual(!!effect, !resisted, 'only landed debuffs change the monster');
-                    if (effect) assert(effect.expiresAt - Date.now() > 14000 && effect.expiresAt - Date.now() <= 15000);
+                    if (effect) assert(effect.expiresAt - Date.now() > durationMs - 1000 && effect.expiresAt - Date.now() <= durationMs);
                     assert.strictEqual(mob.fetchHp(), 100, 'debuff hate must not invent HP damage');
                     assert.strictEqual(mob.state.fetchCombats(), true, 'landed and resisted debuffs provoke a passive mob');
                     assert.strictEqual(mob.fetchCombatTarget(), caster);

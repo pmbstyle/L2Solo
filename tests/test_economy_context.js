@@ -892,8 +892,8 @@ async function run() {
         Planner.sourceFacts = function (...args) { walks++; walked?.add(Number(args[1])); return walk.apply(this, args); };
         try {
             const T = Date.now();
-            let bot = { ...equippedFixture(990031, 2, 44, 20000), spotId: near.id, loc: near.center };
-            bot.stats = { ...bot.stats, coldCombat: Profile.legacySnapshot(bot, Profile.skillRecordsFromTree(2, 44), T) };
+            let bot = { ...equippedFixture(990031, 2, 45, 20000), spotId: near.id, loc: near.center };
+            bot.stats = { ...bot.stats, coldCombat: Profile.legacySnapshot(bot, Profile.skillRecordsFromTree(2, 45), T) };
             for (let n = 0; n < 3; n++) for (const spot of [near, far]) bot = { ...bot, stats: { ...bot.stats,
                 huntEfficiency: Hunt.record(bot, { spotId: spot.id, timestamp: T, cycleMs: 60000, adena: 900, costs: 50, exp: 300, kills: 10 }) } };
             const built = Economy.forState(bot, { timestamp: T, spots: keptSpots });

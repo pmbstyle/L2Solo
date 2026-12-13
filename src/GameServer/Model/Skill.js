@@ -38,7 +38,7 @@ class SkillModel {
     }
 
     fetchDistance() {
-        return this.model.distance;
+        return this.semantic.castRange ?? this.model.distance;
     }
 
     fetchConsumedHp() {

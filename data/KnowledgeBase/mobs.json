@@ -46223,7 +46223,9 @@
       "expModifier": 1.2
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4279:2"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -46520,7 +46522,9 @@
       "expModifier": 1.2
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4279:2"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -70293,7 +70297,7 @@
       "accuracy": 78.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 73.86335345031,
+      "evasion": 77.86335345031,
       "mAtk": 141,
       "mDef": 169,
       "maxHp": 3186,
@@ -92044,7 +92048,9 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4035:2"
+      "4035:2",
+      "4278:1",
+      "4333:3"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -104708,7 +104714,12 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4073:4"
+      "4071:4",
+      "4073:4",
+      "4273:2",
+      "4274:1",
+      "4285:4",
+      "4287:4"
     ],
     "spawnIds": [],
     "spoils": [
@@ -114610,7 +114621,11 @@
     "skillIds": [
       "4036:2",
       "4153:2",
-      "4160:2"
+      "4160:2",
+      "4278:1",
+      "4285:4",
+      "4287:4",
+      "4333:3"
     ],
     "spawnIds": [],
     "spoils": [
@@ -116713,7 +116728,10 @@
       "expModifier": 2.31
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4276:1",
+      "4281:2"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -118306,7 +118324,10 @@
       "expModifier": 3.24
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4278:1",
+      "4333:3"
+    ],
     "spawnIds": [],
     "spoils": [
       {
@@ -131308,7 +131329,7 @@
       "castSpeed": 333,
       "evasion": 52.86335345031,
       "mAtk": 30,
-      "mDef": 64,
+      "mDef": 127,
       "maxHp": 1028,
       "maxMp": 192,
       "pAtk": 44,
@@ -131498,7 +131519,12 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4247:2"
+      "4071:4",
+      "4116:8",
+      "4247:2",
+      "4273:2",
+      "4274:1",
+      "4284:3"
     ],
     "spawnIds": [],
     "spoils": [
@@ -138366,7 +138392,9 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4078:2"
+      "4078:2",
+      "4275:3",
+      "4278:1"
     ],
     "spawnIds": [],
     "spoils": [
@@ -140819,7 +140847,11 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4076:2"
+      "4071:4",
+      "4076:2",
+      "4273:2",
+      "4274:1",
+      "4285:4"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -145515,7 +145547,10 @@
       "expModifier": 2.34
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4276:1",
+      "4281:2"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -146512,7 +146547,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4035:2"
+      "4035:2",
+      "4279:2"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -151632,7 +151668,10 @@
       "expModifier": 3.24
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4278:1",
+      "4333:3"
+    ],
     "spawnIds": [],
     "spoils": [
       {
@@ -153509,7 +153548,7 @@
       "castSpeed": 333,
       "evasion": 61.86335345031,
       "mAtk": 59,
-      "mDef": 84,
+      "mDef": 168,
       "maxHp": 1720,
       "maxMp": 315.12,
       "pAtk": 95,
@@ -153677,7 +153716,12 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4248:2"
+      "4071:3",
+      "4116:8",
+      "4248:2",
+      "4275:3",
+      "4278:1",
+      "4284:3"
     ],
     "spawnIds": [],
     "spoils": [
@@ -161613,7 +161657,11 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4274:1",
+      "4275:3",
+      "4278:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -162732,7 +162780,9 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4285:4"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -165018,7 +165068,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4035:2"
+      "4035:2",
+      "4279:2"
     ],
     "spawnIds": [],
     "spoils": [
@@ -169166,7 +169217,7 @@
       "castSpeed": 333,
       "evasion": 58.86335345031,
       "mAtk": 48,
-      "mDef": 77,
+      "mDef": 154,
       "maxHp": 975,
       "maxMp": 273,
       "pAtk": 77,
@@ -169189,7 +169240,12 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4248:2"
+      "4071:3",
+      "4116:8",
+      "4248:2",
+      "4275:3",
+      "4278:1",
+      "4284:3"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -226576,7 +226632,7 @@
       "accuracy": 83.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 78.86335345031,
+      "evasion": 82.86335345031,
       "mAtk": 202,
       "mDef": 199,
       "maxHp": 1943,
@@ -227317,7 +227373,7 @@
       "accuracy": 84.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 79.86335345031,
+      "evasion": 83.86335345031,
       "mAtk": 216,
       "mDef": 206,
       "maxHp": 2016,
@@ -227992,7 +228048,7 @@
       "accuracy": 85.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 80.86335345031,
+      "evasion": 84.86335345031,
       "mAtk": 231,
       "mDef": 212,
       "maxHp": 2091,
@@ -251929,7 +251985,7 @@
       "accuracy": 85.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 80.86335345031,
+      "evasion": 84.86335345031,
       "mAtk": 231,
       "mDef": 212,
       "maxHp": 2091,
@@ -253681,7 +253737,9 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4032:4"
+      "4032:4",
+      "4275:3",
+      "4278:1"
     ],
     "spawnIds": [],
     "spoils": [
@@ -253832,7 +253890,10 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4275:3",
+      "4278:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -254143,7 +254204,9 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4002:3"
+      "4002:3",
+      "4278:1",
+      "4333:3"
     ],
     "spawnIds": [],
     "spoils": [
@@ -254294,7 +254357,10 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4275:3",
+      "4278:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -256300,7 +256366,11 @@
       "expModifier": 3.24
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4071:4",
+      "4273:2",
+      "4274:1"
+    ],
     "spawnIds": [],
     "spoils": [
       {
@@ -256450,7 +256520,11 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4071:4",
+      "4273:2",
+      "4274:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -256717,7 +256791,10 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4033:5"
+      "4033:5",
+      "4071:4",
+      "4273:2",
+      "4274:1"
     ],
     "spawnIds": [],
     "spoils": [
@@ -256868,7 +256945,11 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4071:4",
+      "4273:2",
+      "4274:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -258082,7 +258163,10 @@
       "expModifier": 3.24
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4275:3",
+      "4278:1"
+    ],
     "spawnIds": [],
     "spoils": [
       {
@@ -258232,7 +258316,10 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4275:3",
+      "4278:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -258499,7 +258586,9 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4067:6"
+      "4067:6",
+      "4275:3",
+      "4278:1"
     ],
     "spawnIds": [],
     "spoils": [
@@ -258650,7 +258739,10 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4275:3",
+      "4278:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -259511,7 +259603,9 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4067:3"
+      "4067:3",
+      "4275:3",
+      "4278:1"
     ],
     "spawnIds": [],
     "spoils": [
@@ -259662,7 +259756,10 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4275:3",
+      "4278:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -259973,6 +260070,7 @@
     },
     "raidBoss": false,
     "skillIds": [
+      "4071:3",
       "4073:4"
     ],
     "spawnIds": [],
@@ -260124,7 +260222,9 @@
       "expModifier": 2.23
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4071:3"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -260413,7 +260513,9 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4032:4"
+      "4032:4",
+      "4275:3",
+      "4278:1"
     ],
     "spawnIds": [],
     "spoils": [
@@ -261843,7 +261945,10 @@
       "expModifier": 2.6
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4276:1",
+      "4281:2"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -262338,7 +262443,9 @@
       "expModifier": 1.2
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4071:3"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -262833,7 +262940,10 @@
       "expModifier": 1.2
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4085:1",
+      "4086:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -263788,7 +263898,7 @@
       "castSpeed": 333,
       "evasion": 57.86335345031,
       "mAtk": 44,
-      "mDef": 75,
+      "mDef": 149,
       "maxHp": 1383,
       "maxMp": 259.2,
       "pAtk": 71,
@@ -263978,7 +264088,12 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4250:2"
+      "4071:4",
+      "4116:8",
+      "4250:2",
+      "4273:2",
+      "4274:1",
+      "4284:3"
     ],
     "spawnIds": [],
     "spoils": [
@@ -264107,7 +264222,7 @@
       "castSpeed": 333,
       "evasion": 54.86335345031,
       "mAtk": 35,
-      "mDef": 68,
+      "mDef": 136,
       "maxHp": 774,
       "maxMp": 218.52,
       "pAtk": 57,
@@ -264130,7 +264245,12 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4247:2"
+      "4071:4",
+      "4116:8",
+      "4247:2",
+      "4273:2",
+      "4274:1",
+      "4284:3"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -283118,7 +283238,7 @@
       "accuracy": 65.11335345031,
       "attackSpeed": 249,
       "castSpeed": 227,
-      "evasion": 68.86335345031,
+      "evasion": 72.86335345031,
       "mAtk": 96,
       "mDef": 142,
       "maxHp": 640,
@@ -290977,7 +291097,7 @@
       "accuracy": 83.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 78.86335345031,
+      "evasion": 82.86335345031,
       "mAtk": 202,
       "mDef": 199,
       "maxHp": 3886,
@@ -318007,7 +318127,9 @@
       "expModifier": 1.897777777778
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4071:3"
+    ],
     "spawnIds": [
       "spawn-924-56474c234bee",
       "spawn-924-6d796c15f784",
@@ -369982,7 +370104,7 @@
       "accuracy": 81.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 76.86335345031,
+      "evasion": 80.86335345031,
       "mAtk": 176,
       "mDef": 187,
       "maxHp": 3598,
@@ -371024,7 +371146,7 @@
       "accuracy": 86.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 81.86335345031,
+      "evasion": 85.86335345031,
       "mAtk": 247,
       "mDef": 219,
       "maxHp": 4336,
@@ -379103,7 +379225,7 @@
       "accuracy": 94.86335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 94.86335345031,
+      "evasion": 98.86335345031,
       "mAtk": 532,
       "mDef": 315,
       "maxHp": 6438,
@@ -381775,7 +381897,7 @@
       "accuracy": 112.61335345031,
       "attackSpeed": 278,
       "castSpeed": 253,
-      "evasion": 107.86335345031,
+      "evasion": 111.86335345031,
       "mAtk": 957,
       "mDef": 425,
       "maxHp": 8458,
@@ -480774,7 +480896,7 @@
       "castSpeed": 253,
       "evasion": 111.86335345031,
       "mAtk": 957,
-      "mDef": 468,
+      "mDef": 476,
       "maxHp": 16916,
       "maxMp": 1673,
       "pAtk": 1892,
@@ -481236,7 +481358,7 @@
       "castSpeed": 182,
       "evasion": 111.86335345031,
       "mAtk": 957,
-      "mDef": 468,
+      "mDef": 476,
       "maxHp": 21145,
       "maxMp": 1673,
       "pAtk": 2389,
@@ -481741,7 +481863,7 @@
       "castSpeed": 182,
       "evasion": 111.86335345031,
       "mAtk": 957,
-      "mDef": 468,
+      "mDef": 476,
       "maxHp": 21145,
       "maxMp": 1673,
       "pAtk": 1795,
@@ -482246,7 +482368,7 @@
       "castSpeed": 253,
       "evasion": 112.86335345031,
       "mAtk": 994,
-      "mDef": 476,
+      "mDef": 485,
       "maxHp": 21485,
       "maxMp": 1710,
       "pAtk": 1775,
@@ -482720,7 +482842,7 @@
       "castSpeed": 253,
       "evasion": 112.86335345031,
       "mAtk": 994,
-      "mDef": 476,
+      "mDef": 485,
       "maxHp": 21485,
       "maxMp": 1710,
       "pAtk": 1334,
@@ -486325,7 +486447,7 @@
       "castSpeed": 182,
       "evasion": 111.86335345031,
       "mAtk": 957,
-      "mDef": 669,
+      "mDef": 681,
       "maxHp": 8458,
       "maxMp": 1673,
       "pAtk": 2172,
@@ -486752,7 +486874,7 @@
       "castSpeed": 253,
       "evasion": 111.86335345031,
       "mAtk": 957,
-      "mDef": 468,
+      "mDef": 476,
       "maxHp": 8458,
       "maxMp": 1673,
       "pAtk": 1563,
@@ -487176,7 +487298,7 @@
       "castSpeed": 182,
       "evasion": 112.86335345031,
       "mAtk": 994,
-      "mDef": 681,
+      "mDef": 693,
       "maxHp": 8594,
       "maxMp": 1710,
       "pAtk": 2242,
@@ -487598,7 +487720,7 @@
       "castSpeed": 182,
       "evasion": 112.86335345031,
       "mAtk": 994,
-      "mDef": 681,
+      "mDef": 693,
       "maxHp": 8594,
       "maxMp": 1710,
       "pAtk": 2242,
@@ -488042,7 +488164,7 @@
       "castSpeed": 182,
       "evasion": 112.86335345031,
       "mAtk": 994,
-      "mDef": 476,
+      "mDef": 485,
       "maxHp": 8594,
       "maxMp": 1710,
       "pAtk": 2242,
@@ -488460,7 +488582,7 @@
       "castSpeed": 253,
       "evasion": 114.86335345031,
       "mAtk": 1031,
-      "mDef": 495,
+      "mDef": 508,
       "maxHp": 8728,
       "maxMp": 1747,
       "pAtk": 1664,
@@ -488945,7 +489067,7 @@
       "castSpeed": 182,
       "evasion": 114.86335345031,
       "mAtk": 1031,
-      "mDef": 495,
+      "mDef": 508,
       "maxHp": 8728,
       "maxMp": 1747,
       "pAtk": 2543,
@@ -489384,7 +489506,7 @@
       "castSpeed": 253,
       "evasion": 114.86335345031,
       "mAtk": 1031,
-      "mDef": 495,
+      "mDef": 508,
       "maxHp": 8728,
       "maxMp": 1747,
       "pAtk": 1375,
@@ -489822,7 +489944,7 @@
       "castSpeed": 253,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 8856,
       "maxMp": 1784,
       "pAtk": 2075,
@@ -490264,7 +490386,7 @@
       "castSpeed": 227,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 8856,
       "maxMp": 1784,
       "pAtk": 3464,
@@ -490767,7 +490889,7 @@
       "castSpeed": 253,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 8980,
       "maxMp": 1821,
       "pAtk": 1765,
@@ -491230,7 +491352,7 @@
       "castSpeed": 182,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 8980,
       "maxMp": 1821,
       "pAtk": 2026,
@@ -491710,7 +491832,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 9100,
       "maxMp": 1859,
       "pAtk": 1996,
@@ -492239,7 +492361,7 @@
       "castSpeed": 182,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 9100,
       "maxMp": 1859,
       "pAtk": 2291,
@@ -492683,7 +492805,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 9216,
       "maxMp": 1896,
       "pAtk": 1540,
@@ -493143,7 +493265,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 9216,
       "maxMp": 1896,
       "pAtk": 1863,
@@ -493581,7 +493703,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 9326,
       "maxMp": 1934,
       "pAtk": 1912,
@@ -493999,7 +494121,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 9326,
       "maxMp": 1934,
       "pAtk": 1738,
@@ -494486,7 +494608,7 @@
       "castSpeed": 182,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 9432,
       "maxMp": 1972,
       "pAtk": 2249,
@@ -494945,7 +495067,7 @@
       "castSpeed": 253,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 9432,
       "maxMp": 1972,
       "pAtk": 2155,
@@ -495475,7 +495597,7 @@
       "castSpeed": 182,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 9532,
       "maxMp": 2011,
       "pAtk": 3372,
@@ -495921,7 +496043,7 @@
       "castSpeed": 253,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 9532,
       "maxMp": 2011,
       "pAtk": 2006,
@@ -496455,7 +496577,7 @@
       "castSpeed": 253,
       "evasion": 126.86335345031,
       "mAtk": 1333,
-      "mDef": 634,
+      "mDef": 649,
       "maxHp": 9626,
       "maxMp": 2049,
       "pAtk": 1696,
@@ -496961,7 +497083,7 @@
       "castSpeed": 253,
       "evasion": 126.86335345031,
       "mAtk": 1333,
-      "mDef": 634,
+      "mDef": 649,
       "maxHp": 9626,
       "maxMp": 2049,
       "pAtk": 2052,
@@ -497451,7 +497573,7 @@
       "castSpeed": 289,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 9216,
       "maxMp": 1896,
       "pAtk": 1630,
@@ -497855,7 +497977,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 9100,
       "maxMp": 1859,
       "pAtk": 2195,
@@ -498293,7 +498415,7 @@
       "castSpeed": 253,
       "evasion": 126.86335345031,
       "mAtk": 1333,
-      "mDef": 634,
+      "mDef": 649,
       "maxHp": 9626,
       "maxMp": 2049,
       "pAtk": 2257,
@@ -498715,7 +498837,7 @@
       "castSpeed": 182,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 9532,
       "maxMp": 2011,
       "pAtk": 2303,
@@ -499153,7 +499275,7 @@
       "castSpeed": 253,
       "evasion": 129.86335345031,
       "mAtk": 1406,
-      "mDef": 671,
+      "mDef": 686,
       "maxHp": 9798,
       "maxMp": 2127,
       "pAtk": 2141,
@@ -499629,7 +499751,7 @@
       "castSpeed": 182,
       "evasion": 127.86335345031,
       "mAtk": 1370,
-      "mDef": 644,
+      "mDef": 659,
       "maxHp": 9716,
       "maxMp": 2088,
       "pAtk": 2913,
@@ -500045,7 +500167,7 @@
       "castSpeed": 253,
       "evasion": 127.86335345031,
       "mAtk": 1370,
-      "mDef": 644,
+      "mDef": 659,
       "maxHp": 9716,
       "maxMp": 2088,
       "pAtk": 2097,
@@ -500462,7 +500584,7 @@
       "castSpeed": 253,
       "evasion": 114.86335345031,
       "mAtk": 1031,
-      "mDef": 495,
+      "mDef": 508,
       "maxHp": 8728,
       "maxMp": 1747,
       "pAtk": 1664,
@@ -500884,7 +501006,7 @@
       "castSpeed": 253,
       "evasion": 114.86335345031,
       "mAtk": 1031,
-      "mDef": 495,
+      "mDef": 508,
       "maxHp": 8728,
       "maxMp": 1747,
       "pAtk": 1831,
@@ -501326,7 +501448,7 @@
       "castSpeed": 253,
       "evasion": 114.86335345031,
       "mAtk": 1031,
-      "mDef": 495,
+      "mDef": 508,
       "maxHp": 8728,
       "maxMp": 1747,
       "pAtk": 1375,
@@ -501833,7 +501955,7 @@
       "castSpeed": 253,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 8856,
       "maxMp": 1784,
       "pAtk": 2075,
@@ -502257,7 +502379,7 @@
       "castSpeed": 227,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 8856,
       "maxMp": 1784,
       "pAtk": 3464,
@@ -502721,7 +502843,7 @@
       "castSpeed": 182,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 8980,
       "maxMp": 1821,
       "pAtk": 2451,
@@ -503144,7 +503266,7 @@
       "castSpeed": 182,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 8980,
       "maxMp": 1821,
       "pAtk": 2026,
@@ -503587,7 +503709,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 9100,
       "maxMp": 1859,
       "pAtk": 1996,
@@ -504010,7 +504132,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 9100,
       "maxMp": 1859,
       "pAtk": 1649,
@@ -504459,7 +504581,7 @@
       "castSpeed": 182,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 9216,
       "maxMp": 1896,
       "pAtk": 2139,
@@ -504902,7 +505024,7 @@
       "castSpeed": 182,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 9216,
       "maxMp": 1896,
       "pAtk": 2588,
@@ -505328,7 +505450,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 9326,
       "maxMp": 1934,
       "pAtk": 1912,
@@ -505811,7 +505933,7 @@
       "castSpeed": 182,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 9326,
       "maxMp": 1934,
       "pAtk": 2414,
@@ -506275,7 +506397,7 @@
       "castSpeed": 253,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 9432,
       "maxMp": 1972,
       "pAtk": 1619,
@@ -506823,7 +506945,7 @@
       "castSpeed": 182,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 9432,
       "maxMp": 1972,
       "pAtk": 2994,
@@ -507352,7 +507474,7 @@
       "castSpeed": 253,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 9532,
       "maxMp": 2011,
       "pAtk": 2428,
@@ -507821,7 +507943,7 @@
       "castSpeed": 182,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 9532,
       "maxMp": 2011,
       "pAtk": 2787,
@@ -508290,7 +508412,7 @@
       "castSpeed": 253,
       "evasion": 126.86335345031,
       "mAtk": 1333,
-      "mDef": 634,
+      "mDef": 649,
       "maxHp": 9626,
       "maxMp": 2049,
       "pAtk": 1696,
@@ -508709,7 +508831,7 @@
       "castSpeed": 182,
       "evasion": 126.86335345031,
       "mAtk": 1333,
-      "mDef": 634,
+      "mDef": 649,
       "maxHp": 9626,
       "maxMp": 2049,
       "pAtk": 2851,
@@ -509157,7 +509279,7 @@
       "castSpeed": 182,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 9216,
       "maxMp": 1896,
       "pAtk": 2588,
@@ -509605,7 +509727,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 9100,
       "maxMp": 1859,
       "pAtk": 2195,
@@ -510065,7 +510187,7 @@
       "castSpeed": 182,
       "evasion": 126.86335345031,
       "mAtk": 1333,
-      "mDef": 634,
+      "mDef": 649,
       "maxHp": 9626,
       "maxMp": 2049,
       "pAtk": 3136,
@@ -510487,7 +510609,7 @@
       "castSpeed": 253,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 9532,
       "maxMp": 2011,
       "pAtk": 1658,
@@ -510947,7 +511069,7 @@
       "castSpeed": 182,
       "evasion": 129.86335345031,
       "mAtk": 1406,
-      "mDef": 671,
+      "mDef": 686,
       "maxHp": 9798,
       "maxMp": 2127,
       "pAtk": 2973,
@@ -511401,7 +511523,7 @@
       "castSpeed": 253,
       "evasion": 127.86335345031,
       "mAtk": 1370,
-      "mDef": 644,
+      "mDef": 659,
       "maxHp": 9716,
       "maxMp": 2088,
       "pAtk": 2097,
@@ -511817,7 +511939,7 @@
       "castSpeed": 253,
       "evasion": 127.86335345031,
       "mAtk": 1370,
-      "mDef": 644,
+      "mDef": 659,
       "maxHp": 9716,
       "maxMp": 2088,
       "pAtk": 2097,
@@ -512278,7 +512400,7 @@
       "castSpeed": 253,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 22140,
       "maxMp": 1784,
       "pAtk": 1886,
@@ -512695,7 +512817,7 @@
       "castSpeed": 253,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 22140,
       "maxMp": 1784,
       "pAtk": 1886,
@@ -513222,7 +513344,7 @@
       "castSpeed": 253,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 22450,
       "maxMp": 1821,
       "pAtk": 1941,
@@ -513645,7 +513767,7 @@
       "castSpeed": 289,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 22450,
       "maxMp": 1821,
       "pAtk": 1698,
@@ -514133,7 +514255,7 @@
       "castSpeed": 253,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 22450,
       "maxMp": 1821,
       "pAtk": 1941,
@@ -514599,7 +514721,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 22750,
       "maxMp": 1859,
       "pAtk": 1996,
@@ -515050,7 +515172,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 1076,
+      "mDef": 1104,
       "maxHp": 22750,
       "maxMp": 1859,
       "pAtk": 1996,
@@ -515517,7 +515639,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 22750,
       "maxMp": 1859,
       "pAtk": 1996,
@@ -516003,7 +516125,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 2050,
@@ -516475,7 +516597,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 2050,
@@ -516962,7 +517084,7 @@
       "castSpeed": 182,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 2847,
@@ -517427,7 +517549,7 @@
       "castSpeed": 182,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 23315,
       "maxMp": 1934,
       "pAtk": 2921,
@@ -517945,7 +518067,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 27978,
       "maxMp": 1934,
       "pAtk": 2103,
@@ -518519,7 +518641,7 @@
       "castSpeed": 253,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 998,
+      "mDef": 1023,
       "maxHp": 28296,
       "maxMp": 1972,
       "pAtk": 2155,
@@ -519025,7 +519147,7 @@
       "castSpeed": 253,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 28596,
       "maxMp": 2011,
       "pAtk": 2207,
@@ -519561,7 +519683,7 @@
       "castSpeed": 253,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 28296,
       "maxMp": 1972,
       "pAtk": 2155,
@@ -520047,7 +520169,7 @@
       "castSpeed": 253,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 28596,
       "maxMp": 2011,
       "pAtk": 2207,
@@ -520605,7 +520727,7 @@
       "castSpeed": 253,
       "evasion": 126.86335345031,
       "mAtk": 1333,
-      "mDef": 634,
+      "mDef": 649,
       "maxHp": 28878,
       "maxMp": 2049,
       "pAtk": 2257,
@@ -521037,7 +521159,7 @@
       "castSpeed": 163,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 22450,
       "maxMp": 1821,
       "pAtk": 5991,
@@ -521480,7 +521602,7 @@
       "castSpeed": 163,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 28296,
       "maxMp": 1972,
       "pAtk": 6652,
@@ -521890,7 +522012,7 @@
       "castSpeed": 253,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 13284,
       "maxMp": 1784,
       "pAtk": 1417,
@@ -522354,7 +522476,7 @@
       "castSpeed": 253,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 13284,
       "maxMp": 1784,
       "pAtk": 2282,
@@ -522814,7 +522936,7 @@
       "castSpeed": 253,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 26568,
       "maxMp": 1784,
       "pAtk": 1715,
@@ -523208,7 +523330,7 @@
       "castSpeed": 253,
       "evasion": 115.86335345031,
       "mAtk": 1069,
-      "mDef": 505,
+      "mDef": 519,
       "maxHp": 22140,
       "maxMp": 1784,
       "pAtk": 1715,
@@ -523605,7 +523727,7 @@
       "castSpeed": 253,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 22450,
       "maxMp": 1821,
       "pAtk": 1765,
@@ -524020,7 +524142,7 @@
       "castSpeed": 253,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 17960,
       "maxMp": 1821,
       "pAtk": 1941,
@@ -524436,7 +524558,7 @@
       "castSpeed": 289,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 17960,
       "maxMp": 1821,
       "pAtk": 1544,
@@ -524854,7 +524976,7 @@
       "castSpeed": 289,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 22450,
       "maxMp": 1821,
       "pAtk": 1544,
@@ -525270,7 +525392,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 18200,
       "maxMp": 1859,
       "pAtk": 1649,
@@ -525728,7 +525850,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 18200,
       "maxMp": 1859,
       "pAtk": 1814,
@@ -526189,7 +526311,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 22750,
       "maxMp": 1859,
       "pAtk": 1814,
@@ -526739,7 +526861,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 13650,
       "maxMp": 1859,
       "pAtk": 1814,
@@ -527290,7 +527412,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 22750,
       "maxMp": 1859,
       "pAtk": 1996,
@@ -527796,7 +527918,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 27300,
       "maxMp": 1859,
       "pAtk": 1499,
@@ -528301,7 +528423,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 1863,
@@ -528829,7 +528951,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 18432,
       "maxMp": 1896,
       "pAtk": 1863,
@@ -529354,7 +529476,7 @@
       "castSpeed": 289,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 1347,
@@ -529881,7 +530003,7 @@
       "castSpeed": 289,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 1793,
@@ -530407,7 +530529,7 @@
       "castSpeed": 289,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 1973,
@@ -530890,7 +531012,7 @@
       "castSpeed": 289,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 1482,
@@ -531370,7 +531492,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 805,
+      "mDef": 825,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 1863,
@@ -531809,7 +531931,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 27648,
       "maxMp": 1896,
       "pAtk": 2255,
@@ -532246,7 +532368,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 18652,
       "maxMp": 1934,
       "pAtk": 1912,
@@ -532750,7 +532872,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 23315,
       "maxMp": 1934,
       "pAtk": 1912,
@@ -533213,7 +533335,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 23315,
       "maxMp": 1934,
       "pAtk": 1912,
@@ -533673,7 +533795,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 27978,
       "maxMp": 1934,
       "pAtk": 2103,
@@ -534093,7 +534215,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 27978,
       "maxMp": 1934,
       "pAtk": 2103,
@@ -534512,7 +534634,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 27978,
       "maxMp": 1934,
       "pAtk": 2544,
@@ -534957,7 +535079,7 @@
       "castSpeed": 253,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 27978,
       "maxMp": 1934,
       "pAtk": 2544,
@@ -535377,7 +535499,7 @@
       "castSpeed": 182,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 18864,
       "maxMp": 1972,
       "pAtk": 2722,
@@ -535820,7 +535942,7 @@
       "castSpeed": 182,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 18864,
       "maxMp": 1972,
       "pAtk": 2722,
@@ -536260,7 +536382,7 @@
       "castSpeed": 182,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 23580,
       "maxMp": 1972,
       "pAtk": 2994,
@@ -536699,7 +536821,7 @@
       "castSpeed": 182,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 23580,
       "maxMp": 1972,
       "pAtk": 2474,
@@ -537139,7 +537261,7 @@
       "castSpeed": 182,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 28296,
       "maxMp": 1972,
       "pAtk": 3293,
@@ -537625,7 +537747,7 @@
       "castSpeed": 182,
       "evasion": 123.86335345031,
       "mAtk": 1258,
-      "mDef": 598,
+      "mDef": 613,
       "maxHp": 28296,
       "maxMp": 1972,
       "pAtk": 2249,
@@ -538107,7 +538229,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 770,
+      "mDef": 790,
       "maxHp": 27300,
       "maxMp": 1859,
       "pAtk": 1814,
@@ -538533,7 +538655,7 @@
       "castSpeed": 253,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 755,
+      "mDef": 775,
       "maxHp": 26940,
       "maxMp": 1821,
       "pAtk": 1765,
@@ -538999,7 +539121,7 @@
       "castSpeed": 182,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 27978,
       "maxMp": 1934,
       "pAtk": 2655,
@@ -539479,7 +539601,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 27300,
       "maxMp": 1859,
       "pAtk": 1814,
@@ -539921,7 +540043,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 27300,
       "maxMp": 1859,
       "pAtk": 1814,
@@ -554126,7 +554248,7 @@
     "defaultEffectiveStats": {
       "accuracy": 92.86335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 92.86335345031,
       "mAtk": 478,
       "mDef": 299,
@@ -554630,7 +554752,7 @@
     "defaultEffectiveStats": {
       "accuracy": 92.86335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 92.86335345031,
       "mAtk": 478,
       "mDef": 299,
@@ -555163,7 +555285,7 @@
     "defaultEffectiveStats": {
       "accuracy": 93.86335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 93.86335345031,
       "mAtk": 505,
       "mDef": 307,
@@ -556336,7 +556458,7 @@
     "defaultEffectiveStats": {
       "accuracy": 99.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 94.86335345031,
       "mAtk": 532,
       "mDef": 315,
@@ -556767,7 +556889,7 @@
     "defaultEffectiveStats": {
       "accuracy": 100.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 95.86335345031,
       "mAtk": 560,
       "mDef": 323,
@@ -557299,7 +557421,7 @@
     "defaultEffectiveStats": {
       "accuracy": 100.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 95.86335345031,
       "mAtk": 560,
       "mDef": 323,
@@ -557874,7 +557996,7 @@
     "defaultEffectiveStats": {
       "accuracy": 101.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 96.86335345031,
       "mAtk": 589,
       "mDef": 331,
@@ -558760,7 +558882,7 @@
     "defaultEffectiveStats": {
       "accuracy": 102.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 97.86335345031,
       "mAtk": 619,
       "mDef": 340,
@@ -559272,7 +559394,7 @@
     "defaultEffectiveStats": {
       "accuracy": 102.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 97.86335345031,
       "mAtk": 619,
       "mDef": 340,
@@ -559803,7 +559925,7 @@
     "defaultEffectiveStats": {
       "accuracy": 103.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 98.86335345031,
       "mAtk": 649,
       "mDef": 348,
@@ -560247,7 +560369,7 @@
     "defaultEffectiveStats": {
       "accuracy": 103.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 98.86335345031,
       "mAtk": 649,
       "mDef": 348,
@@ -560663,7 +560785,7 @@
     "defaultEffectiveStats": {
       "accuracy": 104.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 99.86335345031,
       "mAtk": 681,
       "mDef": 356,
@@ -561664,7 +561786,7 @@
     "defaultEffectiveStats": {
       "accuracy": 95.86335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 95.86335345031,
       "mAtk": 560,
       "mDef": 323,
@@ -562118,7 +562240,7 @@
     "defaultEffectiveStats": {
       "accuracy": 98.86335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 94.86335345031,
       "mAtk": 532,
       "mDef": 315,
@@ -562549,7 +562671,7 @@
     "defaultEffectiveStats": {
       "accuracy": 94.86335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 94.86335345031,
       "mAtk": 532,
       "mDef": 315,
@@ -563053,7 +563175,7 @@
     "defaultEffectiveStats": {
       "accuracy": 99.86335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 99.86335345031,
       "mAtk": 681,
       "mDef": 356,
@@ -563574,7 +563696,7 @@
     "defaultEffectiveStats": {
       "accuracy": 103.61335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 98.86335345031,
       "mAtk": 649,
       "mDef": 348,
@@ -564099,7 +564221,7 @@
     "defaultEffectiveStats": {
       "accuracy": 102.86335345031,
       "attackSpeed": 278,
-      "castSpeed": 276,
+      "castSpeed": 278,
       "evasion": 98.86335345031,
       "mAtk": 649,
       "mDef": 348,
@@ -600027,7 +600149,7 @@
       "castSpeed": 253,
       "evasion": 111.86335345031,
       "mAtk": 957,
-      "mDef": 468,
+      "mDef": 476,
       "maxHp": 4229,
       "maxMp": 1673,
       "pAtk": 1563,
@@ -600443,7 +600565,7 @@
       "castSpeed": 253,
       "evasion": 111.86335345031,
       "mAtk": 957,
-      "mDef": 468,
+      "mDef": 476,
       "maxHp": 4229,
       "maxMp": 1673,
       "pAtk": 1563,
@@ -600899,7 +601021,7 @@
       "castSpeed": 289,
       "evasion": 117.86335345031,
       "mAtk": 1107,
-      "mDef": 528,
+      "mDef": 542,
       "maxHp": 22450,
       "maxMp": 1821,
       "pAtk": 1544,
@@ -601321,7 +601443,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 22750,
       "maxMp": 1859,
       "pAtk": 1814,
@@ -601748,7 +601870,7 @@
       "castSpeed": 253,
       "evasion": 120.86335345031,
       "mAtk": 1182,
-      "mDef": 563,
+      "mDef": 577,
       "maxHp": 23040,
       "maxMp": 1896,
       "pAtk": 1863,
@@ -602283,7 +602405,7 @@
       "castSpeed": 182,
       "evasion": 121.86335345031,
       "mAtk": 1220,
-      "mDef": 572,
+      "mDef": 587,
       "maxHp": 23315,
       "maxMp": 1934,
       "pAtk": 2655,
@@ -602777,7 +602899,7 @@
       "castSpeed": 253,
       "evasion": 124.86335345031,
       "mAtk": 1296,
-      "mDef": 607,
+      "mDef": 622,
       "maxHp": 28596,
       "maxMp": 2011,
       "pAtk": 2006,
@@ -603311,7 +603433,7 @@
       "castSpeed": 253,
       "evasion": 126.86335345031,
       "mAtk": 1333,
-      "mDef": 634,
+      "mDef": 649,
       "maxHp": 28878,
       "maxMp": 2049,
       "pAtk": 2052,
@@ -604278,7 +604400,7 @@
       "castSpeed": 253,
       "evasion": 112.86335345031,
       "mAtk": 994,
-      "mDef": 476,
+      "mDef": 485,
       "maxHp": 8594,
       "maxMp": 1710,
       "pAtk": 1614,
@@ -604802,7 +604924,7 @@
       "castSpeed": 253,
       "evasion": 112.86335345031,
       "mAtk": 994,
-      "mDef": 476,
+      "mDef": 485,
       "maxHp": 12891,
       "maxMp": 1710,
       "pAtk": 1614,
@@ -605152,7 +605274,7 @@
       "castSpeed": 253,
       "evasion": 114.86335345031,
       "mAtk": 1031,
-      "mDef": 495,
+      "mDef": 508,
       "maxHp": 8728,
       "maxMp": 1747,
       "pAtk": 1664,
@@ -605631,7 +605753,7 @@
       "castSpeed": 253,
       "evasion": 118.86335345031,
       "mAtk": 1144,
-      "mDef": 538,
+      "mDef": 552,
       "maxHp": 27300,
       "maxMp": 1859,
       "pAtk": 1814,
@@ -610090,7 +610212,10 @@
       "expModifier": 0
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4278:1",
+      "4333:3"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -613761,7 +613886,10 @@
       "expModifier": 0
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4275:3",
+      "4278:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -739897,7 +740025,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -739997,7 +740127,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -740097,7 +740229,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -740198,7 +740332,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -740300,7 +740435,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -740401,7 +740537,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -740501,7 +740639,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -740601,7 +740741,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -740701,7 +740843,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -740801,7 +740945,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -740901,7 +741047,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -741001,7 +741149,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -741101,7 +741251,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -741201,7 +741353,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -741301,7 +741455,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -741401,7 +741557,9 @@
       "expModifier": 0
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -741501,7 +741659,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -741602,7 +741762,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -741704,7 +741865,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -741805,7 +741967,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -741905,7 +742069,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -742005,7 +742171,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -742105,7 +742273,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -742205,7 +742375,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -742305,7 +742477,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -742405,7 +742579,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -742505,7 +742681,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -742605,7 +742783,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -742705,7 +742885,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -745227,7 +745409,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4035:4"
+      "4035:4",
+      "4045:1"
     ],
     "spawnIds": [
       "spawn-12056-c7b899ce0dd5"
@@ -745330,7 +745513,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [
       "spawn-12057-8b00ef2314f3"
     ],
@@ -745547,7 +745732,11 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4001:4"
+      "4001:4",
+      "4045:1",
+      "4071:4",
+      "4273:2",
+      "4274:1"
     ],
     "spawnIds": [
       "spawn-12059-2ebbcb50a3d5"
@@ -745650,7 +745839,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [
       "spawn-12060-d7c0d98b589c"
     ],
@@ -746370,7 +746561,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -747016,7 +747209,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -747116,7 +747311,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -747216,7 +747413,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -747317,7 +747516,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -747419,7 +747619,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -747520,7 +747721,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -747620,7 +747823,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -747720,7 +747925,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -747820,7 +748027,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -747920,7 +748129,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -748020,7 +748231,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -748120,7 +748333,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -748220,7 +748435,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -748320,7 +748537,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -748420,7 +748639,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -748520,7 +748741,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -748621,7 +748844,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -748723,7 +748947,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -748824,7 +749049,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -748924,7 +749151,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749024,7 +749253,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749124,7 +749355,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749224,7 +749457,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749324,7 +749559,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749424,7 +749661,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749524,7 +749763,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749624,7 +749865,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749724,7 +749967,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749824,7 +750069,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -749924,7 +750171,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -750024,7 +750273,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -750125,7 +750376,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -750227,7 +750479,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -750328,7 +750581,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -750428,7 +750683,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -750528,7 +750785,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -750628,7 +750887,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -750728,7 +750989,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -750828,7 +751091,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -750928,7 +751193,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -751028,7 +751295,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -751128,7 +751397,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -751228,7 +751499,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -751328,7 +751601,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -751429,7 +751704,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -751531,7 +751807,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -751632,7 +751909,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -751732,7 +752011,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -751832,7 +752113,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -751932,7 +752215,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -752032,7 +752317,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -752132,7 +752419,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -752232,7 +752521,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -752332,7 +752623,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -752432,7 +752725,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -752532,7 +752827,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -752632,7 +752929,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -752732,7 +753031,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -753632,7 +753933,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [
       "spawn-12170-5e3ebdeb66e0"
     ],
@@ -753845,7 +754148,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [
       "spawn-12172-496fdfce55e7"
     ],
@@ -754168,7 +754473,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -754267,7 +754574,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -754366,7 +754675,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -754465,7 +754776,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -754564,7 +754877,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -754663,7 +754978,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -754762,7 +755079,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -754861,7 +755180,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -754960,7 +755281,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -755059,7 +755382,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -755158,7 +755483,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -755257,7 +755584,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -755356,7 +755685,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -755455,7 +755786,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -757722,6 +758055,7 @@
     },
     "raidBoss": false,
     "skillIds": [
+      "4045:1",
       "4106:1",
       "4107:1",
       "4108:1",
@@ -757729,7 +758063,8 @@
       "4110:1",
       "4111:1",
       "4112:1",
-      "4113:1"
+      "4113:1",
+      "4122:1"
     ],
     "spawnIds": [
       "spawn-12211-c53d83a85dd9"
@@ -757832,7 +758167,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -757932,7 +758269,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -758032,7 +758371,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -758133,7 +758474,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -758235,7 +758577,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -758336,7 +758679,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -758436,7 +758781,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -758536,7 +758883,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -758636,7 +758985,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -758736,7 +759087,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -758836,7 +759189,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -758936,7 +759291,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -759036,7 +759393,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -759136,7 +759495,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -759236,7 +759597,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -759336,7 +759699,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -759437,7 +759802,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -759539,7 +759905,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -759640,7 +760007,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -759740,7 +760109,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -759840,7 +760211,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -759940,7 +760313,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760040,7 +760415,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760140,7 +760517,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760240,7 +760619,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760340,7 +760721,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760440,7 +760823,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760540,7 +760925,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760640,7 +761027,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760740,7 +761129,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760840,7 +761231,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -760940,7 +761333,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -761040,7 +761435,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -761141,6 +761538,7 @@
     },
     "raidBoss": false,
     "skillIds": [
+      "4045:1",
       "4114:1"
     ],
     "spawnIds": [],
@@ -761243,6 +761641,7 @@
     },
     "raidBoss": false,
     "skillIds": [
+      "4045:1",
       "4115:1"
     ],
     "spawnIds": [],
@@ -761344,7 +761743,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -761444,7 +761845,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -761544,7 +761947,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -761644,7 +762049,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -761744,7 +762151,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -761844,7 +762253,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -761944,7 +762355,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -762044,7 +762457,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -762144,7 +762559,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -762244,7 +762661,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -762344,7 +762763,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -762445,6 +762866,7 @@
     },
     "raidBoss": false,
     "skillIds": [
+      "4045:1",
       "4114:1"
     ],
     "spawnIds": [],
@@ -762547,6 +762969,7 @@
     },
     "raidBoss": false,
     "skillIds": [
+      "4045:1",
       "4115:1"
     ],
     "spawnIds": [],
@@ -762648,7 +763071,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -762748,7 +763173,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -762848,7 +763275,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -762948,7 +763377,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763048,7 +763479,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763148,7 +763581,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763248,7 +763683,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763348,7 +763785,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763448,7 +763887,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763548,7 +763989,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763648,7 +764091,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763748,7 +764193,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763848,7 +764295,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -763948,7 +764397,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -764049,7 +764500,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -764151,7 +764603,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -764252,7 +764705,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -764352,7 +764807,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -764452,7 +764909,9 @@
       "expModifier": 0.1
     },
     "raidBoss": false,
-    "skillIds": [],
+    "skillIds": [
+      "4045:1"
+    ],
     "spawnIds": [],
     "spoils": [],
     "template": {
@@ -764553,7 +765012,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4027:1"
+      "4027:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],
@@ -764655,7 +765115,8 @@
     },
     "raidBoss": false,
     "skillIds": [
-      "4026:1"
+      "4026:1",
+      "4045:1"
     ],
     "spawnIds": [],
     "spoils": [],

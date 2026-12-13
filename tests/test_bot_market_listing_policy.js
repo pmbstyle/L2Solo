@@ -31,7 +31,7 @@ const lowGradeGear = DataCache.items.find((item) => (
     && !starterIds.has(Number(item.selfId))
     && invoke('GameServer/Items/ItemAcquisitionCatalog').hasSource(item.selfId)
 ));
-const spellbook = DataCache.items.find((item) => Number(item.selfId) === 3942); // reachable unmapped C4 book: Party Return
+const spellbook = DataCache.items.find((item) => Number(item.selfId) === 3942); // reachable mapped C4 book: Party Recall
 assert(starterWeapon && lowGradeGear && spellbook, 'datapack fixtures');
 
 function saleItem(item, count = 1, price = 1000) {

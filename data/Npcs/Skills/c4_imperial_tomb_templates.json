@@ -57,13 +57,13 @@
     },
     "time": {
       "hitTime": 1500,
-      "reuse": 6000,
+      "reuse": 8000,
       "buff": 0
     },
     "levels": [
       {
         "level": 1,
-        "power": 13,
+        "power": 14,
         "mp": 13,
         "hp": 0,
         "itemId": 0,
@@ -71,7 +71,7 @@
       },
       {
         "level": 2,
-        "power": 15,
+        "power": 21,
         "mp": 20,
         "hp": 0,
         "itemId": 0,
@@ -79,7 +79,7 @@
       },
       {
         "level": 3,
-        "power": 18,
+        "power": 30,
         "mp": 27,
         "hp": 0,
         "itemId": 0,
@@ -87,7 +87,7 @@
       },
       {
         "level": 4,
-        "power": 20,
+        "power": 42,
         "mp": 35,
         "hp": 0,
         "itemId": 0,
@@ -95,7 +95,7 @@
       },
       {
         "level": 5,
-        "power": 23,
+        "power": 55,
         "mp": 45,
         "hp": 0,
         "itemId": 0,
@@ -103,7 +103,7 @@
       },
       {
         "level": 6,
-        "power": 26,
+        "power": 68,
         "mp": 55,
         "hp": 0,
         "itemId": 0,
@@ -111,7 +111,7 @@
       },
       {
         "level": 7,
-        "power": 29,
+        "power": 82,
         "mp": 65,
         "hp": 0,
         "itemId": 0,
@@ -119,7 +119,7 @@
       },
       {
         "level": 8,
-        "power": 32,
+        "power": 88,
         "mp": 69,
         "hp": 0,
         "itemId": 0,
@@ -127,7 +127,7 @@
       },
       {
         "level": 9,
-        "power": 35,
+        "power": 93,
         "mp": 73,
         "hp": 0,
         "itemId": 0,
@@ -135,7 +135,7 @@
       },
       {
         "level": 10,
-        "power": 38,
+        "power": 98,
         "mp": 75,
         "hp": 0,
         "itemId": 0,
@@ -143,7 +143,7 @@
       },
       {
         "level": 11,
-        "power": 42,
+        "power": 101,
         "mp": 77,
         "hp": 0,
         "itemId": 0,
@@ -151,7 +151,7 @@
       },
       {
         "level": 12,
-        "power": 44,
+        "power": 104,
         "mp": 78,
         "hp": 0,
         "itemId": 0,
@@ -169,13 +169,13 @@
     },
     "time": {
       "hitTime": 5000,
-      "reuse": 6000,
+      "reuse": 20000,
       "buff": 0
     },
     "levels": [
       {
         "level": 1,
-        "power": 37,
+        "power": 9,
         "mp": 13,
         "hp": 0,
         "itemId": 0,
@@ -183,7 +183,7 @@
       },
       {
         "level": 2,
-        "power": 39,
+        "power": 13,
         "mp": 20,
         "hp": 0,
         "itemId": 0,
@@ -191,7 +191,7 @@
       },
       {
         "level": 3,
-        "power": 41,
+        "power": 19,
         "mp": 27,
         "hp": 0,
         "itemId": 0,
@@ -199,7 +199,7 @@
       },
       {
         "level": 4,
-        "power": 43,
+        "power": 26,
         "mp": 35,
         "hp": 0,
         "itemId": 0,
@@ -207,7 +207,7 @@
       },
       {
         "level": 5,
-        "power": 45,
+        "power": 34,
         "mp": 45,
         "hp": 0,
         "itemId": 0,
@@ -215,7 +215,7 @@
       },
       {
         "level": 6,
-        "power": 46,
+        "power": 43,
         "mp": 55,
         "hp": 0,
         "itemId": 0,
@@ -223,7 +223,7 @@
       },
       {
         "level": 7,
-        "power": 48,
+        "power": 51,
         "mp": 65,
         "hp": 0,
         "itemId": 0,
@@ -231,7 +231,7 @@
       },
       {
         "level": 8,
-        "power": 50,
+        "power": 55,
         "mp": 69,
         "hp": 0,
         "itemId": 0,
@@ -239,7 +239,7 @@
       },
       {
         "level": 9,
-        "power": 51,
+        "power": 58,
         "mp": 73,
         "hp": 0,
         "itemId": 0,
@@ -247,7 +247,7 @@
       },
       {
         "level": 10,
-        "power": 53,
+        "power": 61,
         "mp": 75,
         "hp": 0,
         "itemId": 0,
@@ -255,7 +255,7 @@
       },
       {
         "level": 11,
-        "power": 54,
+        "power": 63,
         "mp": 77,
         "hp": 0,
         "itemId": 0,
@@ -263,7 +263,7 @@
       },
       {
         "level": 12,
-        "power": 56,
+        "power": 65,
         "mp": 78,
         "hp": 0,
         "itemId": 0,
@@ -280,14 +280,14 @@
       "distance": 500
     },
     "time": {
-      "hitTime": 5000,
+      "hitTime": 2500,
       "reuse": 6000,
       "buff": 0
     },
     "levels": [
       {
         "level": 1,
-        "power": 37,
+        "power": 5,
         "mp": 13,
         "hp": 0,
         "itemId": 0,
@@ -295,7 +295,7 @@
       },
       {
         "level": 2,
-        "power": 39,
+        "power": 7,
         "mp": 20,
         "hp": 0,
         "itemId": 0,
@@ -303,7 +303,7 @@
       },
       {
         "level": 3,
-        "power": 41,
+        "power": 10,
         "mp": 27,
         "hp": 0,
         "itemId": 0,
@@ -311,7 +311,7 @@
       },
       {
         "level": 4,
-        "power": 43,
+        "power": 13,
         "mp": 35,
         "hp": 0,
         "itemId": 0,
@@ -319,7 +319,7 @@
       },
       {
         "level": 5,
-        "power": 45,
+        "power": 17,
         "mp": 45,
         "hp": 0,
         "itemId": 0,
@@ -327,7 +327,7 @@
       },
       {
         "level": 6,
-        "power": 46,
+        "power": 22,
         "mp": 55,
         "hp": 0,
         "itemId": 0,
@@ -335,7 +335,7 @@
       },
       {
         "level": 7,
-        "power": 48,
+        "power": 26,
         "mp": 65,
         "hp": 0,
         "itemId": 0,
@@ -343,7 +343,7 @@
       },
       {
         "level": 8,
-        "power": 50,
+        "power": 28,
         "mp": 69,
         "hp": 0,
         "itemId": 0,
@@ -351,7 +351,7 @@
       },
       {
         "level": 9,
-        "power": 51,
+        "power": 29,
         "mp": 73,
         "hp": 0,
         "itemId": 0,
@@ -359,7 +359,7 @@
       },
       {
         "level": 10,
-        "power": 53,
+        "power": 31,
         "mp": 75,
         "hp": 0,
         "itemId": 0,
@@ -367,7 +367,7 @@
       },
       {
         "level": 11,
-        "power": 54,
+        "power": 32,
         "mp": 77,
         "hp": 0,
         "itemId": 0,
@@ -375,7 +375,7 @@
       },
       {
         "level": 12,
-        "power": 56,
+        "power": 33,
         "mp": 78,
         "hp": 0,
         "itemId": 0,
