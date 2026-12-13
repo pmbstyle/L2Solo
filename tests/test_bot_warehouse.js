@@ -401,17 +401,26 @@ async function run() {
         fetchItems() { return this.items; },
         stackableExists: () => Promise.resolve(adena)
     };
+    const originalSellItemsToNpc = Database.sellItemsToNpc;
     Database.deleteItem = () => Promise.resolve();
     Database.updateItemAmount = () => Promise.resolve();
+    Database.sellItemsToNpc = async (_charId, lines, validate) => {
+        validate();
+        const payout = lines.reduce((sum, line) => sum + (line.price * line.amount), 0);
+        return {
+            sold: lines.map((line) => ({ objectId: line.objectId, amount: line.expectedAmount - line.amount })),
+            adena: { id: 50, amount: adena.fetchAmount() + payout }
+        };
+    };
     ServerResponse.itemsList = ServerResponse.userInfo = ServerResponse.speak = () => Buffer.alloc(0);
-    SellJunk({
+    await SellJunk({
         actor: { fetchId: () => 57, backpack: junkBackpack },
         coldLifeState: liveState,
         plan: 'shopping',
         shoppingWarehouseDone: 'unreachable',
         dataSendToMe() {}
     });
-    await new Promise((resolve) => setImmediate(resolve));
+    Database.sellItemsToNpc = originalSellItemsToNpc;
     assert.deepStrictEqual(junkBackpack.items.map((item) => item.id), [52, 53, 54, 55, 50],
         'sell-junk must retain reserved gear, combat shots, and protected items after a failed warehouse stop');
     console.log('Bot warehouse checks passed');

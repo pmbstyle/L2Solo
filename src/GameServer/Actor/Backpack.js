@@ -1615,7 +1615,7 @@ class Backpack extends BackpackModel {
 
     unequipGear(session, slot, options = {}) {
         if (!options.allowDead && session.actor.isDead()) {
-            return;
+            return false;
         }
 
         // Old saves can contain more than one equipped item in a single slot.
@@ -1625,7 +1625,7 @@ class Backpack extends BackpackModel {
             item.isWearable() && item.fetchEquipped() && item.fetchSlot() === slot
         );
         if (equippedItems.length === 0) {
-            return;
+            return false;
         }
 
         const refreshSkills = options.syncToggles !== false;
@@ -1655,6 +1655,7 @@ class Backpack extends BackpackModel {
         invoke(path.actor).calculateStats(session, session.actor);
         if (refreshSkills) this.refreshEquipmentSkills(session, setSkillsBefore);
         equippedItems.forEach((item) => recordEquipmentEvent(session, item, 'unequip'));
+        return true;
     }
 
     updateDatabaseTimer(characterId, changedItems = this.items.filter((ob) => ob.isWearable())) {

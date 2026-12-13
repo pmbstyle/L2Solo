@@ -48,6 +48,7 @@ module.exports = function(session, parts) {
     session.activeNpcShop = {
         listId,
         npcSelfId: session.activeNpcTalk?.selfId,
+        talk: session.activeNpcTalk || null,
         itemIds,
         prices,
         castleTax

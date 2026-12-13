@@ -294,6 +294,58 @@ async function run() {
             assert.strictEqual(scroll.fetchAmount(), 2, 'scroll must not be consumed on rejection');
             assert.strictEqual(session.packets.some((packet) => packet[0] === 0x81 && packet.readInt32LE(1) === 2), true, 'rejection should send EnchantResult(2)');
         }
+
+        // Trade guards in Enchant.runEnchant and BotTradeService.startPlayerTrade (TON14/L2Solo#98).
+        const BotTradeService = invoke('GameServer/Bot/BotTradeService');
+        for (const tradeKey of ['activeTrade', 'trade', 'botTrade']) {
+            const scroll = item(501, { selfId: 955, amount: 1, stackable: true });
+            const weapon = item(502, { selfId: 2499, kind: 'Weapon.Sword', rank: 'd', pAtk: 79, enchant: 0 });
+            const backpack = backpackWith(scroll, weapon);
+            const session = sessionFor(backpack);
+            session.activeEnchantItem = { itemId: 501, selfId: 955, enchantScroll: { grade: 'D', target: 'weapon', scrollType: 'normal' } };
+            session[tradeKey] = { state: 'open' };
+            let dbCalled = false;
+            Database.enchantInventoryItem = async () => { dbCalled = true; return { result: 'success', scrollAmount: 0, targetId: 502, enchant: 1 }; };
+
+            const blocked = await Enchant.enchant(session, 502, { rng: () => 0 });
+            assert.strictEqual(blocked.ok, false, `Enchant must be blocked during ${tradeKey}`);
+            assert.strictEqual(dbCalled, false, `Enchant must not persist during ${tradeKey}`);
+            assert.strictEqual(session.activeEnchantItem, null, `blocked Enchant during ${tradeKey} must clear activeEnchantItem`);
+
+            // Positive control on the same fixture once trade ends.
+            session[tradeKey] = null;
+            session.activeEnchantItem = { itemId: 501, selfId: 955, enchantScroll: { grade: 'D', target: 'weapon', scrollType: 'normal' } };
+            const allowed = await Enchant.enchant(session, 502, { rng: () => 0 });
+            assert.strictEqual(allowed.ok, true, `positive control: Enchant succeeds once ${tradeKey} ends`);
+            assert.strictEqual(dbCalled, true);
+        }
+
+        // Starting a player-to-bot trade must clear any open activeEnchantItem.
+        const playerBag = backpackWith(item(601, { selfId: 955, amount: 1, stackable: true }));
+        const playerSession = sessionFor(playerBag);
+        playerSession.accountId = 'headless-account-enchant-trade';
+        playerSession.activeEnchantItem = { itemId: 601, selfId: 955 };
+        playerSession.actor.fetchIsOnline = () => true;
+        const botSession = {
+            accountId: 'bot_trade_enchant_guard',
+            botSession: true,
+            actor: {
+                fetchId: () => 900002,
+                fetchName: () => 'headless-char-bot-trade',
+                fetchIsOnline: () => true,
+                isDead: () => false,
+                fetchPrivateStoreType: () => 0,
+                fetchLocX: () => 10,
+                fetchLocY: () => 10,
+                fetchLocZ: () => 0,
+                automation: { abortAll() {} }
+            },
+            dataSendToMe() {}
+        };
+        const started = BotTradeService.startPlayerTrade(playerSession, botSession);
+        assert.strictEqual(started.ok, true, 'starting a bot trade should succeed');
+        assert.strictEqual(playerSession.activeEnchantItem, null, 'BotTradeService.startPlayerTrade must clear activeEnchantItem');
+        BotTradeService.cancel(playerSession, 'test_cleanup', false);
     } finally {
         Database.enchantInventoryItem = originalEnchant;
     }

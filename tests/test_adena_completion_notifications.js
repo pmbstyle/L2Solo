@@ -9,8 +9,13 @@ const AdminGiveAdena = invoke('GameServer/World/Generics/NpcBypasses/AdminGiveAd
 const Database = invoke('Database');
 const ServerResponse = invoke('GameServer/Network/Response');
 const World = invoke('GameServer/World/World');
+const NpcObjectIndex = require('../src/GameServer/World/NpcObjectIndex');
 
 const ticks = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve)); };
+const merchant = {
+    fetchId: () => 7001003, fetchSelfId: () => 7001,
+    fetchLocX: () => 1000, fetchLocY: () => 2000, fetchLocZ: () => -3000, isDead: () => false
+};
 
 function item(id, selfId, cash, price, name) {
     return {
@@ -36,7 +41,13 @@ function makeSession(name, id, withAdena, withJunk) {
         fetchItems() { return this.items; }
     };
     const session = {
-        accountId: 'human', actor: { fetchId: () => id, fetchName: () => name, backpack },
+        accountId: 'human',
+        activeNpcTalk: { objectId: 7001003, selfId: 7001 },
+        actor: {
+            fetchId: () => id, fetchName: () => name,
+            fetchLocX: () => 1020, fetchLocY: () => 2000, fetchLocZ: () => -3000,
+            isDead: () => false, fetchPrivateStoreType: () => 0, backpack
+        },
         dataSendToMe(packet) { log.push(packet); }
     };
     return { session, log, cash };
@@ -46,8 +57,12 @@ async function main() {
     const original = {
         speak: ServerResponse.speak, itemsList: ServerResponse.itemsList, userInfo: ServerResponse.userInfo,
         deleteItem: Database.deleteItem, updateItemAmount: Database.updateItemAmount, setItem: Database.setItem,
-        fetchCharacterName: Database.fetchCharacterName, fetchItems: Database.fetchItems, user: World.user
+        sellItemsToNpc: Database.sellItemsToNpc,
+        fetchCharacterName: Database.fetchCharacterName, fetchItems: Database.fetchItems, user: World.user, npc: World.npc
     };
+    World.npc = { spawns: [merchant], grid: {} };
+    NpcObjectIndex.reset(World);
+    NpcObjectIndex.add(World, merchant);
     ServerResponse.speak = (actor, payload) => `speak:${actor.fetchName()}:${payload.kind}:${payload.text}`;
     ServerResponse.itemsList = () => 'items';
     ServerResponse.userInfo = (actor) => `user:${actor.fetchName()}`;
@@ -60,6 +75,15 @@ async function main() {
         for (const withAdena of [true, false]) {
             calls.length = 0;
             const f = makeSession('Seller', 42, withAdena, true);
+            Database.sellItemsToNpc = async (_charId, lines, validate) => {
+                validate();
+                const payout = lines.reduce((sum, line) => sum + (line.price * line.amount), 0);
+                calls.push([withAdena ? 'sell-update' : 'sell-set', payout]);
+                return {
+                    sold: lines.map((line) => ({ objectId: line.objectId, amount: line.expectedAmount - line.amount })),
+                    adena: withAdena ? { id: 1002, amount: 100 + payout } : { id: 7777, amount: payout }
+                };
+            };
             await SellJunk(f.session, ['sell-junk']);
             await ticks();
             const payout = f.cash.value - (withAdena ? 100 : 0);
@@ -71,7 +95,7 @@ async function main() {
             ];
             assert(payout > 0);
             assert.deepStrictEqual(f.log, expected, `SellJunk withAdena=${withAdena}`);
-            assert.strictEqual(calls.at(-1)[0], withAdena ? 'update' : 'set');
+            assert.strictEqual(calls.at(-1)[0], withAdena ? 'sell-update' : 'sell-set');
         }
 
         // AdminGiveAdena online: target and admin on different connections, and the same connection.
@@ -123,9 +147,11 @@ async function main() {
         Object.assign(ServerResponse, { speak: original.speak, itemsList: original.itemsList, userInfo: original.userInfo });
         Object.assign(Database, {
             deleteItem: original.deleteItem, updateItemAmount: original.updateItemAmount, setItem: original.setItem,
+            sellItemsToNpc: original.sellItemsToNpc,
             fetchCharacterName: original.fetchCharacterName, fetchItems: original.fetchItems
         });
         World.user = original.user;
+        World.npc = original.npc;
     }
 }
 main().then(() => process.exit(process.exitCode || 0)).catch((error) => { console.error(error); process.exit(1); });

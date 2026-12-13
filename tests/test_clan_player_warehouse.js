@@ -203,6 +203,84 @@ async function main() {
             SUM(CASE WHEN operation = 'withdraw' THEN amount ELSE 0 END) AS withdrawn
             FROM clan_warehouse_ledger WHERE clanId = 6400001 AND characterId = 5400001 AND selfId = 1864`]);
         assert.deepStrictEqual(ledger, { deposited: 6, withdrawn: 4 }, 'player clan transfers must remain auditable');
+
+        // TON14/L2Solo#99: ClanWarehouse state guards, equipped=0 SQLite filter, Int32 overflow, and slot cap + positive control.
+        const blockedSession = sessionFor(leader, 'deposit');
+        blockedSession.activeTrade = {};
+        await assert.rejects(
+            ClanWarehouse.deposit(blockedSession, [{ objectId: 7400001, amount: 1 }]),
+            /warehouse NPC/,
+            'ClanWarehouse must block deposits during an active trade'
+        );
+        blockedSession.activeTrade = null;
+        blockedSession.actor.fetchPrivateStoreType = () => 1;
+        await assert.rejects(
+            ClanWarehouse.deposit(blockedSession, [{ objectId: 7400001, amount: 1 }]),
+            /warehouse NPC/,
+            'ClanWarehouse must block deposits during a Private Store'
+        );
+        blockedSession.actor.fetchPrivateStoreType = () => 0;
+
+        // Equipped item directly passed to Database.transferPlayerInventoryBatchToClanWarehouse must be rejected by SQL equipped = 0.
+        await Database.execute([`INSERT INTO items (id, selfId, name, amount, enchant, equipped, slot, characterId)
+            VALUES (7400090, 850, 'Equipped Ring', 1, 0, 1, 4, 5400001)`]);
+        await assert.rejects(
+            Database.transferPlayerInventoryBatchToClanWarehouse({
+                clanId: 6400001,
+                characterId: 5400001,
+                transfers: [{ item: { id: 7400090, selfId: 850, name: 'Equipped Ring', stackable: false }, amount: 1, resolveKey: 'test-equipped-cwh' }]
+            }),
+            /inventory item changed/,
+            'CWH deposit SQL must reject equipped items'
+        );
+
+        // Int32 stack overflow guard in CWH deposit.
+        const [stemCwhRow] = await Database.execute(['SELECT id FROM clan_warehouse_items WHERE clanId = 6400001 AND selfId = 1864']);
+        await Database.execute(['UPDATE clan_warehouse_items SET amount = ? WHERE id = ?', [0x7fffffff - 1, stemCwhRow.id]]);
+        await assert.rejects(
+            Database.transferPlayerInventoryBatchToClanWarehouse({
+                clanId: 6400001,
+                characterId: 5400001,
+                transfers: [{ item: { id: 7400001, selfId: 1864, name: 'Stem', stackable: true }, amount: 2, resolveKey: 'test-overflow-cwh' }]
+            }),
+            /clan warehouse stack overflow/,
+            'CWH deposit must reject stacks exceeding signed Int32'
+        );
+        await Database.execute(['UPDATE clan_warehouse_items SET amount = 2 WHERE id = ?', [stemCwhRow.id]]);
+
+        // CWH slot capacity limit + positive control once capacity allows.
+        const savedCwhCap = options.default.GameServer.clanWarehouseSlots;
+        try {
+            const [existingCount] = await Database.execute(['SELECT COUNT(*) AS total FROM clan_warehouse_items WHERE clanId = 6400001 AND amount > 0']);
+            options.default.GameServer.clanWarehouseSlots = Number(existingCount.total);
+            await assert.rejects(
+                Database.transferPlayerInventoryBatchToClanWarehouse({
+                    clanId: 6400001,
+                    characterId: 5400001,
+                    transfers: [{ item: { id: 7400004, selfId: 352, name: 'Tunic', stackable: false }, amount: 1, resolveKey: 'test-full-cwh' }]
+                }),
+                /clan warehouse is full/,
+                'CWH deposit must reject new rows when clan warehouse is at capacity'
+            );
+            options.default.GameServer.clanWarehouseSlots = Number(existingCount.total) + 1;
+            await assert.rejects(
+                Database.transferPlayerInventoryBatchToClanWarehouse({
+                    clanId: 6400001,
+                    characterId: 5400001,
+                    transfers: [{ item: { id: 7400004, selfId: 352, name: 'Tunic', stackable: false }, amount: 1.5, resolveKey: 'test-float-cwh' }]
+                }),
+                /invalid clan warehouse deposit/,
+                'CWH deposit must reject non-integer transfer amounts'
+            );
+            const okCwh = await Database.transferPlayerInventoryBatchToClanWarehouse({
+                clanId: 6400001,
+                characterId: 5400001,
+                transfers: [{ item: { id: 7400004, selfId: 352, name: 'Tunic', stackable: false }, amount: 1, resolveKey: 'test-ok-cwh' }]
+            });
+            assert.strictEqual(okCwh.length, 1, 'positive control: CWH deposit succeeds when slot is available');
+        } finally {
+            options.default.GameServer.clanWarehouseSlots = savedCwhCap;
+        }
         console.log('Clan player warehouse checks passed');
     } finally {
         await Database.close();

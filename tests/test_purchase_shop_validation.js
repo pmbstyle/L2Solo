@@ -497,6 +497,110 @@ function testLoadSerializationBounded() {
     }
 }
 
+async function testUntaxedNpcProximityStateAndWeightGuards() {
+    const NpcObjectIndex = require('../src/GameServer/World/NpcObjectIndex');
+    const Sell = invoke('GameServer/Network/Request/Sell');
+    const SellShop = invoke('GameServer/World/Generics/NpcBypasses/SellShop');
+    const Database = invoke('Database');
+    const savedNpc = World.npc;
+    const savedPurchaseItem = World.purchaseItem;
+    const savedSellItems = Database.sellItemsToNpc;
+    const merchant = {
+        fetchId: () => 7004999,
+        fetchSelfId: () => 7004,
+        fetchLocX: () => 1000,
+        fetchLocY: () => 2000,
+        fetchLocZ: () => -3000,
+        isDead: () => false
+    };
+    World.npc = { spawns: [merchant], grid: {} };
+    NpcObjectIndex.reset(World);
+    NpcObjectIndex.add(World, merchant);
+    let deliveries = 0;
+    let sellCommits = 0;
+    World.purchaseItem = async () => { deliveries += 1; return true; };
+    Database.sellItemsToNpc = async (_charId, lines, validate) => {
+        validate();
+        sellCommits += 1;
+        return {
+            sold: lines.map((line) => ({ objectId: line.objectId, amount: line.expectedAmount - line.amount })),
+            adena: { id: 570001, amount: 100000 }
+        };
+    };
+    try {
+        const sellItem = {
+            ...makeInventoryItem({ id: 91001, selfId: LESSER_HEAL, amount: 2, stackable: true, mass: 20 }),
+            fetchPrice: () => 40,
+            setAmount() {}
+        };
+        let locX = 1020;
+        let dead = false;
+        let storeType = 0;
+        let load = 100;
+        const actor = makeActor({ adena: 100000, items: [sellItem], load: 100, maxLoad: 150 });
+        actor.backpack.fetchItemFromSelfId(57).setAmount = () => {};
+        actor.fetchLocX = () => locX;
+        actor.fetchLocY = () => 2000;
+        actor.fetchLocZ = () => -3000;
+        actor.isDead = () => dead;
+        actor.fetchPrivateStoreType = () => storeType;
+        actor.backpack.fetchTotalLoad = () => load;
+        const packets = [];
+        const session = {
+            activeNpcTalk: { objectId: 7004999, selfId: 7004 },
+            actor,
+            dataSendToMe: (p) => packets.push(p)
+        };
+        BuyShop(session, ['buy-shop', 'npc']);
+        const listId = session.activeNpcShop.listId;
+        const sellReq = Buffer.alloc(21);
+        sellReq.writeInt32LE(0, 1);
+        sellReq.writeInt32LE(1, 5);
+        sellReq.writeInt32LE(91001, 9);
+        sellReq.writeInt32LE(LESSER_HEAL, 13);
+        sellReq.writeInt32LE(1, 17);
+
+        // Overweight basket (load=100, maxLoad=150; 20x NG_SOULSHOT mass=80 > 50 remaining) must be rejected.
+        packets.length = 0;
+        await Purchase(session, buildPurchasePacket(listId, [[NG_SOULSHOT, 20]]));
+        assert.strictEqual(deliveries, 0, 'PurchaseItems must enforce actor.fetchMaxLoad()');
+        assert.deepStrictEqual(opcodes(packets), [0x25]);
+
+        // Out-of-range merchant, dead, trade, private store, enchant all block untaxed Purchase and Sell.
+        const blockedTransitions = [
+            () => { locX = 5000; return () => { locX = 1020; }; },
+            () => { dead = true; return () => { dead = false; }; },
+            () => { session.activeTrade = {}; return () => { session.activeTrade = null; }; },
+            () => { storeType = 1; return () => { storeType = 0; }; },
+            () => { session.activeEnchantItem = { itemId: 1 }; return () => { session.activeEnchantItem = null; }; }
+        ];
+        for (const enter of blockedTransitions) {
+            const restore = enter();
+            await Purchase(session, buildPurchasePacket(listId, [[NG_SOULSHOT, 1]]));
+            assert.strictEqual(deliveries, 0, 'blocked state/range must reject untaxed NPC Purchase');
+            restore();
+        }
+        // Positive control for untaxed Purchase within range & weight budget.
+        await Purchase(session, buildPurchasePacket(listId, [[NG_SOULSHOT, 1]]));
+        assert.strictEqual(deliveries, 1, 'positive control: nearby valid untaxed NPC Purchase succeeds');
+
+        // Untaxed NPC Sell guards + positive control.
+        SellShop(session, ['sell-shop']);
+        for (const enter of blockedTransitions) {
+            const restore = enter();
+            await Sell(session, sellReq);
+            assert.strictEqual(sellCommits, 0, 'blocked state/range must reject untaxed NPC Sell');
+            restore();
+        }
+        await Sell(session, sellReq);
+        assert.strictEqual(sellCommits, 1, 'positive control: nearby valid untaxed NPC Sell succeeds');
+    } finally {
+        World.npc = savedNpc;
+        World.purchaseItem = savedPurchaseItem;
+        Database.sellItemsToNpc = savedSellItems;
+    }
+}
+
 async function main() {
     try {
         await testUnshoppedPurchaseRejected();
@@ -506,6 +610,7 @@ async function main() {
         await testMerchantTradeValidation();
         testPurchaseItemsBoundsAndDefenseInDepth();
         testLoadSerializationBounded();
+        await testUntaxedNpcProximityStateAndWeightGuards();
     } finally {
         fs.rmSync(isolated.directory, { recursive: true, force: true });
     }

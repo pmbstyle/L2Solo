@@ -302,6 +302,9 @@ const SpoilSweep = {
             session.dataSendToMeAndOthers(ServerResponse.deleteOb(npc.fetchId()), npc);
             NpcObjectIndex.remove(World, npc);
             World.npc.spawns = World.npc.spawns.filter((ob) => ob.fetchId() !== npc.fetchId());
+            const NpcDied = invoke('GameServer/Actor/Generics/NpcDied');
+            NpcDied.clearSweepRetriesForNpc(World, npc.fetchId(), [session]);
+            NpcDied.clearRemovedNpcTarget(World, npc.fetchId(), [actor]);
         });
     }
 };

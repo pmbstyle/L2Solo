@@ -31,6 +31,7 @@ const SoloSelfHeal = invoke('GameServer/Bot/AI/SoloSelfHeal');
 const BotClassPolicy = invoke('GameServer/Bot/AI/BotClassPolicy');
 const { performance } = require('perf_hooks');
 const ActorQueries = require('../World/ActorSpatialQueries');
+const NpcObjectIndex = require('../World/NpcObjectIndex');
 const { hasPlayerClient } = require('./Population/PlayerActivitySignal');
 const BotTownTravel = invoke('GameServer/Bot/AI/BotTownTravel');
 const CompanionInventoryCleanup = require('./AI/CompanionInventoryCleanup');
@@ -211,12 +212,15 @@ function trySweep(session, bot, npc, Generics) {
     if (!session || !bot || !npc || (!session.playerAutopilot && !BotRoles.isSpoiler(bot)) || !targetIsDead(npc)) return false;
     if (npc.fetchAttackable?.() !== true) return false;
 
-    if (!SpoilSweep.isUnswept(npc)) return false;
+    if (!SpoilSweep.isUnswept(npc) || SpoilSweep.corpseExpired(npc)) return false;
     const spoilerId = SpoilSweep.spoilerId(npc);
     if (spoilerId && spoilerId !== targetIdOf(bot)) return false;
 
     const targetId = targetIdOf(npc);
     if (!targetId || session.sweepAttemptedTargetId === targetId) return false;
+    const world = invoke('GameServer/World/World');
+    if ((NpcObjectIndex.isIndexed(world) || (world?.npc?.spawns?.length || 0) > 0)
+        && NpcObjectIndex.find(world, targetId) !== npc) return false;
     if (bot.state?.fetchCasts?.()) return false;
     const skill = bot.skillset?.fetchSkill?.(SWEEP_SKILL_ID);
     if (!skill || !canPaySkill(bot, skill) || bot.canUseSkill?.(skill) === false

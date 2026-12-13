@@ -234,4 +234,126 @@ assert.strictEqual(relation.readInt32LE(5) & ServerResponse.relationChanged.RELA
 ServerResponse.pledgeShowInfoUpdate = originalPledgeInfoUpdate;
 ServerResponse.pledgeShowMemberListAll = originalPledgeAllResponse;
 
-console.log('Clan system checks passed');
+(async () => {
+    const Database = invoke('Database');
+    const savedClanForActor = ClanService.clanForActor;
+    const savedUpdatePrivileges = Database.updateCharacterClanPrivileges;
+    const savedUpdateCrest = Database.updateClanCrest;
+
+    const testClan = {
+        id: 6000099,
+        name: 'headless-clan-1',
+        level: 3,
+        leaderId: 2000091,
+        crestId: 77,
+        dissolvingExpiryTime: 0,
+        members: [
+            { id: 2000091, name: 'headless-char-leader', level: 40, classId: 10, privileges: ClanRules.CP_ALL },
+            { id: 2000092, name: 'headless-char-member', level: 30, classId: 11, privileges: 0 }
+        ]
+    };
+    const leaderActor = {
+        fetchId: () => 2000091,
+        fetchName: () => 'headless-char-leader',
+        fetchLevel: () => 40,
+        fetchClassId: () => 10,
+        fetchClanId: () => 6000099,
+        fetchClanPrivileges: () => ClanRules.CP_ALL
+    };
+    let memberPrivileges = 0;
+    let memberClanId = 6000099;
+    const memberActor = {
+        fetchId: () => 2000092,
+        fetchName: () => 'headless-char-member',
+        fetchLevel: () => 30,
+        fetchClassId: () => 11,
+        fetchClanId: () => memberClanId,
+        fetchClanPrivileges: () => memberPrivileges,
+        setClanPrivileges(value) { memberPrivileges = value; }
+    };
+
+    const privilegeWrites = [];
+    const crestWrites = [];
+    try {
+        ClanService.clanForActor = () => testClan;
+        Database.updateCharacterClanPrivileges = async (charId, value) => {
+            privilegeWrites.push([charId, value]);
+        };
+
+        // Negative controls: negative and non-integer privilege values must be rejected without DB writes.
+        for (const badValue of [-1, -2047, 1.5, Number.NaN, Infinity, 'bad', null, undefined]) {
+            const res = await ClanService.setPrivileges(leaderActor, memberActor, badValue);
+            assert.strictEqual(res.ok, false, `setPrivileges should reject ${String(badValue)}`);
+            assert.strictEqual(res.code, 'invalid_privileges');
+        }
+        assert.deepStrictEqual(privilegeWrites, [], 'invalid privileges must not write to Database');
+
+        // Out-of-range bits are masked with ClanRules.CP_ALL.
+        const maskedAll = await ClanService.setPrivileges(leaderActor, memberActor, 0x1ffff);
+        assert.strictEqual(maskedAll.ok, true);
+        assert.strictEqual(maskedAll.privileges, ClanRules.CP_ALL);
+        assert.strictEqual(memberPrivileges, ClanRules.CP_ALL);
+
+        const maskedBit = await ClanService.setPrivileges(leaderActor, memberActor, (1 << 20) | ClanRules.CP_CL_JOIN_CLAN);
+        assert.strictEqual(maskedBit.ok, true);
+        assert.strictEqual(maskedBit.privileges, ClanRules.CP_CL_JOIN_CLAN);
+        assert.strictEqual(memberPrivileges, ClanRules.CP_CL_JOIN_CLAN);
+
+        // Positive control: valid bitmask persists unchanged.
+        const validMask = ClanRules.CP_CL_JOIN_CLAN | ClanRules.CP_CL_GIVE_TITLE;
+        const validRes = await ClanService.setPrivileges(leaderActor, memberActor, validMask);
+        assert.strictEqual(validRes.ok, true);
+        assert.strictEqual(validRes.privileges, validMask);
+        assert.strictEqual(memberPrivileges, validMask);
+        assert.deepStrictEqual(privilegeWrites, [
+            [2000092, ClanRules.CP_ALL],
+            [2000092, ClanRules.CP_CL_JOIN_CLAN],
+            [2000092, validMask]
+        ]);
+
+        // Departed/ousted member during async setPrivileges must NOT be re-inserted into clan.members.
+        Database.updateCharacterClanPrivileges = async (charId, value) => {
+            privilegeWrites.push([charId, value]);
+            memberClanId = 0;
+            testClan.members = testClan.members.filter((entry) => entry.id !== 2000092);
+        };
+        const departedRes = await ClanService.setPrivileges(leaderActor, memberActor, ClanRules.CP_CL_JOIN_CLAN);
+        assert.deepStrictEqual(departedRes, { ok: false, code: 'not_member' },
+            'setPrivileges must return not_member if target left the clan while DB write was in-flight');
+        assert.strictEqual(testClan.members.some((entry) => entry.id === 2000092), false,
+            'setPrivileges must not re-insert an ousted/departed member into clan.members');
+        assert.strictEqual(memberPrivileges, validMask,
+            'setPrivileges must not overwrite privileges on a departed actor');
+        memberClanId = 6000099;
+
+        // setSmallCrest empty-buffer deletion must not clear clan.crestId before DB commit resolves.
+        Database.updateClanCrest = async (clanId, crestId) => {
+            crestWrites.push([clanId, crestId]);
+            throw new Error('crest update failed');
+        };
+        await assert.rejects(
+            () => ClanService.setSmallCrest(leaderActor, Buffer.alloc(0)),
+            /crest update failed/
+        );
+        assert.strictEqual(testClan.crestId, 77, 'clan.crestId must stay unchanged when DB crest deletion fails');
+
+        // Positive control: successful DB crest deletion updates clan.crestId to 0.
+        Database.updateClanCrest = async (clanId, crestId) => {
+            crestWrites.push([clanId, crestId]);
+        };
+        const deleteRes = await ClanService.setSmallCrest(leaderActor, Buffer.alloc(0));
+        assert.strictEqual(deleteRes.ok, true);
+        assert.strictEqual(deleteRes.deleted, true);
+        assert.strictEqual(testClan.crestId, 0, 'clan.crestId should clear to 0 after DB commit succeeds');
+        assert.deepStrictEqual(crestWrites, [[6000099, 0], [6000099, 0]]);
+    } finally {
+        ClanService.clanForActor = savedClanForActor;
+        Database.updateCharacterClanPrivileges = savedUpdatePrivileges;
+        Database.updateClanCrest = savedUpdateCrest;
+    }
+
+    console.log('Clan system checks passed');
+})().catch((err) => {
+    console.error(err);
+    process.exit(1);
+});

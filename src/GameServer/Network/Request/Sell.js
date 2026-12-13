@@ -7,10 +7,29 @@ const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
 const commitNpcSale = require('../../Inventory/CommitNpcSale');
 const Mutations = require('../../Inventory/InventoryMutationQueue');
 const InventoryLimits = require('../../Inventory/InventoryLimits');
+const MerchantGuard = require('../../World/Generics/NpcMerchantGuard');
+const NpcObjectIndex = require('../../World/NpcObjectIndex');
 
 // Invalid or stale client requests are normal refusals; persistence failures
 // still need an error in the server log.
 class NpcSaleRejected extends Error {}
+
+function canUseNpcSellShop(session, actor, shop) {
+    if (MerchantGuard.hasBlockedShopState(session, actor)) return false;
+    if (session.activeNpcSellShop !== shop) return false;
+    if (shop.talk && session.activeNpcTalk !== shop.talk) return false;
+    const talk = shop.talk || session.activeNpcTalk;
+    const world = invoke('GameServer/World/World');
+    const enforceWorldNpc = Boolean(
+        talk?.objectId
+        || NpcObjectIndex.isIndexed(world)
+        || (world.npc?.spawns?.length || 0) > 0
+    );
+    if (enforceWorldNpc && !MerchantGuard.isNearbyNpcTalk(session, actor, talk, { requireMerchant: true })) {
+        return false;
+    }
+    return true;
+}
 
 function merchantSellRows(actor, store) {
     TradeService.refreshStorePrices(store, actor);
@@ -62,17 +81,23 @@ function sell(session, buffer) {
 }
 
 async function consumeMerchant(session, list, { native = false } = {}) {
-    const trade = session.activeMerchantTrade;
+    const actor = session?.actor;
+    const trade = session?.activeMerchantTrade;
     const store = trade && trade.store;
+    const isLiveActor = () => Boolean(actor && session?.actor === actor && !session?.characterLeaving && !session?.socket?.destroyed);
 
     // A shop on the board trades only through the board (PrivateStoreSell):
     // its window's store is a projection of the record.
     if (store?.afkTrade === true) {
-        session.dataSendToMe(ServerResponse.actionFailed());
+        if (isLiveActor()) session.dataSendToMe(ServerResponse.actionFailed());
         return;
     }
     if (!store || store.storeType !== 3) {
         return sellToNpcShop(session, list);
+    }
+    if (MerchantGuard.hasBlockedShopState(session, actor)) {
+        if (isLiveActor()) session.dataSendToMe(ServerResponse.actionFailed());
+        return;
     }
 
     const sold = [];
@@ -86,14 +111,14 @@ async function consumeMerchant(session, list, { native = false } = {}) {
         BotSocialMemory.recordTradeCompleted(session, trade.merchant, `sold ${detail}`);
     };
     try {
-        TradeService.refreshStorePrices(store, session.actor);
+        TradeService.refreshStorePrices(store, actor);
         const nativeItems = TradeService.nativeStoreItems(store);
         const objectIds = new Set();
         const requested = list.map((line) => {
-            const item = line.objectId ? TradeService.sellableCopy(session.actor, line.selfId, line.objectId) : null;
+            const item = line.objectId ? TradeService.sellableCopy(actor, line.selfId, line.objectId) : null;
             const wanted = nativeItems.find((storeItem) => storeItem.selfId === line.selfId && storeItem.count > 0);
             const amount = Number(line.amount);
-            const quote = item && wanted ? TradeService.storeSaleQuote(store, wanted, session.actor, item) : null;
+            const quote = item && wanted ? TradeService.storeSaleQuote(store, wanted, actor, item) : null;
             const saved = trade.saleQuotes?.get(item?.fetchId());
             const expectedUnitPrice = line.price ?? saved?.price ?? trade.prices?.[line.selfId] ?? quote?.price;
             const matchesPrice = Number(expectedUnitPrice) === Number(quote?.price);
@@ -105,12 +130,15 @@ async function consumeMerchant(session, list, { native = false } = {}) {
             return { item, amount, expectedUnitPrice };
         });
         if (requested.length !== list.length || requested.some((line) => line === null)) {
-            session.dataSendToMe(ServerResponse.actionFailed());
+            if (isLiveActor()) session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
 
         for (const line of requested) {
-            const result = await TradeService.sellToStore(session.actor, store, line.item.fetchSelfId(), line.amount, {
+            if (MerchantGuard.hasBlockedShopState(session, actor) || session.activeMerchantTrade !== trade) {
+                throw new Error('merchant_sell_state_changed');
+            }
+            const result = await TradeService.sellToStore(actor, store, line.item.fetchSelfId(), line.amount, {
                 objectId: line.item.fetchId(),
                 buyerActor: trade.merchant,
                 expectedUnitPrice: line.expectedUnitPrice
@@ -125,8 +153,8 @@ async function consumeMerchant(session, list, { native = false } = {}) {
                 quantity: recordedQty,
                 unitPrice: (result.npcAdena ?? result.totalAdena) / recordedQty,
                 town: store.town || trade.merchant?.session?.coldMarketState?.currentRegion,
-                sellerCharacterId: session.actor.fetchId(),
-                sellerName: session.actor.fetchName(),
+                sellerCharacterId: actor.fetchId(),
+                sellerName: actor.fetchName(),
                 buyerCharacterId: trade.merchant?.fetchId?.(),
                 buyerName: trade.merchant?.fetchName?.()
             });
@@ -134,8 +162,9 @@ async function consumeMerchant(session, list, { native = false } = {}) {
 
         recordSold();
 
-        session.dataSendToMe(ServerResponse.userInfo(session.actor));
-        session.dataSendToMe(ServerResponse.itemsList(session.actor.backpack.fetchItems()));
+        if (!isLiveActor()) return;
+        session.dataSendToMe(ServerResponse.userInfo(actor));
+        session.dataSendToMe(ServerResponse.itemsList(actor.backpack.fetchItems()));
         const soldOut = !store.items.some((item) => Number(item.count || 0) > 0);
         if (soldOut) {
             invoke('GameServer/Bot/Economy/ColdMarketBuyStoreService').closeSoldOutStore(trade.merchant, store);
@@ -143,7 +172,7 @@ async function consumeMerchant(session, list, { native = false } = {}) {
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
-        const rows = merchantSellRows(session.actor, store);
+        const rows = merchantSellRows(actor, store);
         trade.prices = Object.fromEntries(TradeService.nativeStoreItems(store).map(line => [Number(line.selfId), Number(line.price)]));
         trade.saleQuotes = new Map(rows.map(row => [row.item.fetchId(),
             { selfId: row.item.fetchSelfId(), price: row.price, amount: row.amount }]));
@@ -151,14 +180,14 @@ async function consumeMerchant(session, list, { native = false } = {}) {
             session.dataSendToMe(ServerResponse.privateStoreListBuy(
                 trade.merchant,
                 rows,
-                session.actor.backpack.fetchTotalAdena()
+                actor.backpack.fetchTotalAdena()
             ));
         } else {
-            session.dataSendToMe(ServerResponse.sellList(rows, session.actor.backpack.fetchTotalAdena()));
+            session.dataSendToMe(ServerResponse.sellList(rows, actor.backpack.fetchTotalAdena()));
         }
     } catch (err) {
         utils.infoWarn('Sell', 'merchant sell error: %s', err.message || err);
-        session.dataSendToMe(ServerResponse.actionFailed());
+        if (isLiveActor()) session.dataSendToMe(ServerResponse.actionFailed());
         recordSold();
     }
 }
@@ -167,13 +196,14 @@ function sellToNpcShop(session, list) {
     const actor = session.actor;
     const backpack = actor?.backpack;
     const shop = session.activeNpcSellShop;
-    if (!shop || !backpack) {
+    if (!shop || !backpack || !canUseNpcSellShop(session, actor, shop)) {
         session.dataSendToMe(ServerResponse.actionFailed());
         return;
     }
 
     return Mutations.run(backpack, async () => {
         try {
+            if (!canUseNpcSellShop(session, actor, shop)) throw new NpcSaleRejected('NPC sale window changed');
             const seen = new Set();
             if (!Array.isArray(list) || !list.length || list.length > InventoryLimits.MAX_CAPACITY) throw new NpcSaleRejected('invalid NPC sale');
             const requested = list.map(line => {
@@ -189,7 +219,7 @@ function sellToNpcShop(session, list) {
                     expectedAmount: item.fetchAmount(), item };
             });
             const validate = () => {
-                if (session.actor !== actor || session.activeNpcSellShop !== shop) throw new NpcSaleRejected('NPC sale window changed');
+                if (!canUseNpcSellShop(session, actor, shop)) throw new NpcSaleRejected('NPC sale window changed');
                 for (const line of requested) {
                     if (!backpack.fetchItems().includes(line.item) || !NpcSellRules.canSell(line.item)
                         || line.item.fetchAmount() !== line.expectedAmount
@@ -202,7 +232,7 @@ function sellToNpcShop(session, list) {
             if (session.actor === actor) session.dataSendToMe(ServerResponse.actionFailed());
         }
 
-        if (session.actor !== actor || session.activeNpcSellShop !== shop) return;
+        if (!canUseNpcSellShop(session, actor, shop)) return;
         const rows = NpcSellRules.rows(actor);
         shop.items = new Map(rows.map(row => [row.item.fetchId(), {
             selfId: row.item.fetchSelfId(), price: row.price

@@ -40,7 +40,15 @@ function clanFor(session) {
 }
 
 function assertActive(session, mode) {
-    if (!PersonalWarehouse.isWarehouseNpc(session)) throw new Error('warehouse NPC is no longer active');
+    const actor = session?.actor;
+    if (!actor || session.characterLeaving
+        || actor.isDead?.() || actor.state?.fetchDead?.()
+        || session.activeTrade || session.trade || session.botTrade
+        || Number(actor.fetchPrivateStoreType?.() || 0) !== 0
+        || session.activeEnchantItem
+        || !PersonalWarehouse.isWarehouseNpc(session)) {
+        throw new Error('warehouse NPC is no longer active');
+    }
     const clan = clanFor(session);
     if (session.activeWarehouse?.type !== 'clan'
         || Number(session.activeWarehouse?.clanId) !== Number(clan.id)

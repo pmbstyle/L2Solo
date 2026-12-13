@@ -31,10 +31,13 @@ function renderRemoveList(session) {
 // Symbol Maker: `henna-remove` lists drawn symbols, `henna-remove <slot>` erases
 // one and returns half of its dye, matching the reference Symbol Maker flow.
 module.exports = function hennaRemove(session, parts = []) {
+    if (!session?.actor || session.characterLeaving || !HennaService.isNearbySymbolMaker(session)) {
+        if (session && !session.characterLeaving) session.dataSendToMe?.(ServerResponse.actionFailed());
+        return;
+    }
     const slot = Number(parts[1]);
-    if (slot >= 1 && slot <= HennaService.SLOT_COUNT) {
-        HennaService.removeSymbol(session, slot);
-        renderRemoveList(session);
+    if (Number.isInteger(slot) && slot >= 1 && slot <= HennaService.SLOT_COUNT) {
+        HennaService.removeSymbol(session, slot, { onComplete: () => renderRemoveList(session) });
         return;
     }
     renderRemoveList(session);

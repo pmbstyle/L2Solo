@@ -607,8 +607,21 @@ async function testConcurrentStackCapAndQueuedAdenaNotBypassed() {
         utils.infoWarn = originalWarn;
     }
 
-    // Hold the character queue so BOTH paid Purchases pass the synchronous pre-check
-    // and exercise the inside-lock Adena re-validation against double-spending.
+    // Paid NPC purchase on the overweight 2B-soulshot character must be rejected by maxLoad.
+    session.activeNpcTalk = { selfId: 7004 };
+    BuyShop(session, ['buy-shop', 'npc']);
+    const overweightListId = session.activeNpcShop.listId;
+    session.sentPackets.length = 0;
+    await Purchase(session, buildPurchasePacket(overweightListId, [[NG_SPIRITSHOT, 4]]));
+    assert.equal(amountInBag(session.actor, NG_SPIRITSHOT), 0, 'overweight paid Purchase must be rejected by maxLoad');
+    assert(session.sentPackets.some((packet) => packet[0] === 0x25), 'overweight paid Purchase must emit ActionFailed');
+    session.actor?.destructor?.();
+    session.setActor(null);
+
+    // Hold the character queue on a non-overweight character so BOTH paid Purchases pass
+    // the synchronous pre-check and exercise the inside-lock Adena re-validation against double-spending.
+    const budgetProps = await createCharacterProps(9598, 'headless_char98', accountId, { adena: 100 });
+    session.setActor(structuredClone(budgetProps));
     session.activeNpcTalk = { selfId: 7004 };
     BuyShop(session, ['buy-shop', 'npc']);
     const npcListId = session.activeNpcShop.listId;
@@ -624,7 +637,7 @@ async function testConcurrentStackCapAndQueuedAdenaNotBypassed() {
 
     try {
         assert.equal(amountInBag(session.actor, NG_SPIRITSHOT), 4, 'queued Adena re-check allows only one affordable order in bag');
-        assert.equal(amountInDb(await Database.fetchItems(9506), NG_SPIRITSHOT), 4, 'queued Adena re-check allows only one affordable order in DB');
+        assert.equal(amountInDb(await Database.fetchItems(9598), NG_SPIRITSHOT), 4, 'queued Adena re-check allows only one affordable order in DB');
         assert.equal(session.actor.backpack.fetchTotalAdena(), 100 - spiritCost * 4, 'Adena matches single purchase');
         assert(session.actor.backpack.fetchTotalAdena() >= 0 && session.actor.backpack.fetchTotalAdena() <= MAX_INT32);
     } finally {

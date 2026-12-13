@@ -12,6 +12,8 @@ const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const ServerResponse = invoke('GameServer/Network/Response');
 const SellJunk = invoke('GameServer/World/Generics/NpcBypasses/SellJunk');
 const MarketListingPolicy = invoke('GameServer/Bot/Economy/MarketListingPolicy');
+const World = invoke('GameServer/World/World');
+const NpcObjectIndex = require('../src/GameServer/World/NpcObjectIndex');
 
 // A bot's "Sell Unequipped Junk" sells what the cold town visit sells to the
 // NPC (one rule for hot and cold bots, MarketListingPolicy.npcSaleForActor):
@@ -55,7 +57,9 @@ function item(id, selfId, amount) {
 }
 
 const actor = (backpack, crafter = { classId: 0, level: 30 }) => ({ fetchId: () => 77, fetchLevel: () => crafter.level,
-    fetchClassId: () => crafter.classId, fetchName: () => 'HotBot', backpack });
+    fetchClassId: () => crafter.classId, fetchName: () => 'HotBot',
+    fetchLocX: () => 83400, fetchLocY: () => 147900, fetchLocZ: () => -3400,
+    isDead: () => false, fetchPrivateStoreType: () => 0, backpack });
 
 // Since 71143511 a hot crafter learns only the recipe its accepted economy
 // decision crafts, through one committed learn transaction.
@@ -88,6 +92,7 @@ async function sellJunk(accountId, crafter, knownRecipeIds = []) {
     };
     // Prepare the same physical seller and native route used by the hot sale.
     const session = { accountId, actor: actor(backpack, crafter), currentSpot: { id: '-10_30' },
+        activeNpcTalk: { objectId: 7001004, selfId: 7001 },
         coldLifeState: { characterId: 77, phase: 'hot', spotId: '-10_30', activity: 'shopping',
             currentRegion: 'Giran', loc: world.town(), stats: { kitRates, earning } }, dataSendToMe() {} };
     world.economyFor(MarketListingPolicy.actorState(session));
@@ -99,6 +104,8 @@ async function sellJunk(accountId, crafter, knownRecipeIds = []) {
 const originals = {
     deleteItem: Database.deleteItem,
     updateItemAmount: Database.updateItemAmount,
+    sellItemsToNpc: Database.sellItemsToNpc,
+    worldNpc: World.npc,
     itemsList: ServerResponse.itemsList,
     userInfo: ServerResponse.userInfo,
     speak: ServerResponse.speak,
@@ -119,8 +126,23 @@ async function run() {
     assert(Database.isReady());
     world.usePotionSpot();
     await world.buyer([[D_RECIPE, 1], [ANIMAL_BONE, 5], [ENCHANT_ARMOR_D, 1], [MATERIAL_RECIPE, 1]], 77);
+    const merchant = {
+        fetchId: () => 7001004, fetchSelfId: () => 7001,
+        fetchLocX: () => 83400, fetchLocY: () => 147900, fetchLocZ: () => -3400, isDead: () => false
+    };
+    World.npc = { spawns: [merchant], grid: {} };
+    NpcObjectIndex.reset(World);
+    NpcObjectIndex.add(World, merchant);
     Database.deleteItem = () => Promise.resolve();
     Database.updateItemAmount = () => Promise.resolve();
+    Database.sellItemsToNpc = async (_charId, lines, validate) => {
+        validate();
+        const payout = lines.reduce((sum, line) => sum + (line.price * line.amount), 0);
+        return {
+            sold: lines.map((line) => ({ objectId: line.objectId, amount: line.expectedAmount - line.amount })),
+            adena: { id: 1, amount: payout }
+        };
+    };
     const materialRecipeId = Number(ItemDisposition.recipeInfo({ selfId: MATERIAL_RECIPE }).recipe.recipeId);
     Coordinator.economyDecisions.decided = () => ({ activity: { activity: 'crafting', recipeId: materialRecipeId } });
     EconomyCommit.admit = async () => ({ command: 'test-learn' });
@@ -160,7 +182,8 @@ run().then(() => console.log('Hot sell-junk market stock checks passed'))
     .catch((error) => { console.error(error); process.exitCode = 1; })
     .finally(async () => {
         Object.assign(Database, { deleteItem: originals.deleteItem, updateItemAmount: originals.updateItemAmount,
-            learnColdRecipes: originals.learnColdRecipes });
+            sellItemsToNpc: originals.sellItemsToNpc, learnColdRecipes: originals.learnColdRecipes });
+        World.npc = originals.worldNpc;
         Coordinator.economyDecisions.decided = originals.decided;
         EconomyCommit.admit = originals.admit;
         Object.assign(ServerResponse, { itemsList: originals.itemsList, userInfo: originals.userInfo, speak: originals.speak });

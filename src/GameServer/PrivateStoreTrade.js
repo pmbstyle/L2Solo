@@ -181,10 +181,15 @@ async function buyItems(buyerSession, sellerSession, store, rows, options = {}) 
         const storeLine = (Array.isArray(store.items) ? store.items : [])
             .find((line) => parseSafeInt(line?.objectId) === objectId);
         const expectedEnchant = parseSafeInt(entry?.expectedEnchant ?? storeLine?.enchant ?? 0);
+        const template = Number.isSafeInteger(selfId)
+            ? require('./Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, selfId)
+            : null;
+        const isQuestItem = template?.template?.kind === 'Other.Quest' || Number(template?.template?.class2) === 3;
         if (objectId === null || objectId < 1 || seenObjectIds.has(objectId)
             || selfId === null || selfId < 1 || selfId === 57
             || selfId === CLAN_AMBITION_SEAL || CastleServices.isRegalia(selfId)
             || BeginnerShots.isRestricted(selfId)
+            || isQuestItem
             || amount === null || amount < 1
             || price === null || price < 0
             || expectedEnchant === null || expectedEnchant < 0) {

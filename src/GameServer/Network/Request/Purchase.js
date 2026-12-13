@@ -8,8 +8,26 @@ const MarketTelemetry = invoke('GameServer/Bot/Economy/MarketTelemetry');
 const WireD = invoke('Packet/WireD');
 const merchantPurchaseItems = invoke('GameServer/Network/MerchantPurchaseItems');
 const InventoryLimits = require('../../Inventory/InventoryLimits');
+const MerchantGuard = require('../../World/Generics/NpcMerchantGuard');
+const NpcObjectIndex = require('../../World/NpcObjectIndex');
 
 const MAX_INT32 = 0x7fffffff;
+
+function canUseNpcShop(session, actor, shop) {
+    if (MerchantGuard.hasBlockedShopState(session, actor)) return false;
+    if (session.activeNpcShop !== shop) return false;
+    if (shop.talk && session.activeNpcTalk !== shop.talk) return false;
+    const talk = shop.talk || session.activeNpcTalk;
+    const enforceWorldNpc = Boolean(
+        talk?.objectId
+        || NpcObjectIndex.isIndexed(World)
+        || (World.npc?.spawns?.length || 0) > 0
+    );
+    if (enforceWorldNpc && !MerchantGuard.isNearbyNpcTalk(session, actor, talk, { requireMerchant: true })) {
+        return false;
+    }
+    return true;
+}
 
 function purchase(session, buffer) {
     if (!Buffer.isBuffer(buffer) || buffer.length < 9) {
@@ -156,34 +174,43 @@ async function consume(session, data) {
     }
 
     if (session.activeNpcShop) {
-        if (data.listId !== (session.activeNpcShop.listId ?? 0)) {
+        const actor = session.actor;
+        const shop = session.activeNpcShop;
+        if (data.listId !== (shop.listId ?? 0)) {
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
-        if (session.activeNpcShop.castleTax) {
+        if (shop.castleTax) {
             try {
-                await require('../../Siege/CastleServices').purchaseTaxedShop(session, session.activeNpcShop, data.list);
+                await require('../../Siege/CastleServices').purchaseTaxedShop(session, shop, data.list);
             } catch (error) {
                 session.dataSendToMe(ServerResponse.speak(session.actor, { kind: 0, text: error.message }));
                 session.dataSendToMe(ServerResponse.actionFailed());
             }
             return;
         }
-        if (require('../../Siege/CastleServices').shopTaxes(session, [])) {
-            session.dataSendToMe(ServerResponse.speak(session.actor, { kind: 0, text: 'The shop quote has changed. Reopen the buy list.' }));
+        if (!canUseNpcShop(session, actor, shop)) {
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
-        const allowed = session.activeNpcShop.itemIds instanceof Set
-            && session.activeNpcShop.prices instanceof Map
-            && data.list.every((item) => session.activeNpcShop.itemIds.has(item.selfId) && session.activeNpcShop.prices.has(item.selfId));
+        if (require('../../Siege/CastleServices').shopTaxes(session, [])) {
+            session.dataSendToMe(ServerResponse.speak(actor, { kind: 0, text: 'The shop quote has changed. Reopen the buy list.' }));
+            session.dataSendToMe(ServerResponse.actionFailed());
+            return;
+        }
+        const allowed = shop.itemIds instanceof Set
+            && shop.prices instanceof Map
+            && data.list.every((item) => shop.itemIds.has(item.selfId) && shop.prices.has(item.selfId));
         if (!allowed) {
             session.activeNpcShop = null;
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
 
-        await World.purchaseItems(session, data.list, { prices: session.activeNpcShop.prices });
+        await World.purchaseItems(session, data.list, {
+            prices: shop.prices,
+            validate: () => canUseNpcShop(session, actor, shop)
+        });
         return;
     }
 

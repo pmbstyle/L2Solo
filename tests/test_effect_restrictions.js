@@ -182,4 +182,77 @@ clearInterval(rooted.effectTimers?.root);
 clearInterval(silenced.effectTimers?.silence);
 EffectStore.remove(feared, 'fear');
 
+// ValidatePosition (0x48) dead, seated, private-store, leaving, and short-buffer guards (TON14/L2Solo#98).
+function posPacket(x, y, z, head = 0) {
+    const buf = Buffer.alloc(21);
+    buf[0] = 0x48;
+    buf.writeInt32LE(x, 1);
+    buf.writeInt32LE(y, 5);
+    buf.writeInt32LE(z, 9);
+    buf.writeInt32LE(head, 13);
+    buf.writeInt32LE(0, 17);
+    return buf;
+}
+
+let vpDead = false;
+let vpSeated = false;
+let vpStoreType = 0;
+let vpLoc = { locX: 100, locY: 200, locZ: -3000 };
+const vpActor = {
+    effects: {},
+    fetchId: () => 500001,
+    fetchLocX: () => vpLoc.locX,
+    fetchLocY: () => vpLoc.locY,
+    fetchLocZ: () => vpLoc.locZ,
+    fetchHead: () => 0,
+    isDead: () => vpDead,
+    fetchPrivateStoreType: () => vpStoreType,
+    state: {
+        fetchDead: () => vpDead,
+        fetchSeated: () => vpSeated,
+        fetchHits: () => false,
+        fetchCasts: () => false,
+        fetchCombats: () => false
+    },
+    automation: { abortAll() {} },
+    updatePosition(next) {
+        vpLoc = { locX: next.locX, locY: next.locY, locZ: next.locZ };
+    }
+};
+const vpSession = session();
+vpSession.actor = vpActor;
+
+assert.strictEqual(validatePosition(vpSession, Buffer.alloc(10)), false, 'short ValidatePosition buffer must be rejected');
+
+vpDead = true;
+vpSession.packets.length = 0;
+assert.strictEqual(validatePosition(vpSession, posPacket(50000, 60000, -3000)), false, 'dead actor must not relocate via ValidatePosition');
+assert.strictEqual(vpLoc.locX, 100, 'dead actor authoritative locX must stay unchanged');
+assert(vpSession.packets.some((p) => p[0] === 0x47), 'far dead ValidatePosition must snap back with StopMove');
+vpDead = false;
+
+vpSeated = true;
+vpSession.packets.length = 0;
+assert.strictEqual(validatePosition(vpSession, posPacket(50000, 60000, -3000)), false, 'seated actor must not relocate via ValidatePosition');
+assert.strictEqual(vpLoc.locX, 100, 'seated actor authoritative locX must stay unchanged');
+assert(vpSession.packets.some((p) => p[0] === 0x47), 'far seated ValidatePosition must snap back with StopMove');
+vpSeated = false;
+
+vpStoreType = 1;
+vpSession.packets.length = 0;
+assert.strictEqual(validatePosition(vpSession, posPacket(50000, 60000, -3000)), false, 'private-store actor must not relocate via ValidatePosition');
+assert.strictEqual(vpLoc.locX, 100, 'private-store actor authoritative locX must stay unchanged');
+vpStoreType = 0;
+
+vpSession.characterLeaving = true;
+assert.strictEqual(validatePosition(vpSession, posPacket(120, 200, -3000)), false, 'leaving session must not relocate via ValidatePosition');
+assert.strictEqual(vpLoc.locX, 100);
+vpSession.characterLeaving = false;
+
+// Positive control on the same fixture: living, standing, non-store actor updates position cleanly.
+assert.strictEqual(validatePosition(vpSession, posPacket(120, 210, -3000)), true,
+    'positive control: alive standing actor must still validate position');
+assert.strictEqual(vpLoc.locX, 120);
+assert.strictEqual(vpLoc.locY, 210);
+
 console.log('Effect restriction checks passed');

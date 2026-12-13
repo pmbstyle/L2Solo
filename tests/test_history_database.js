@@ -73,18 +73,18 @@ async function tradeWritesWorldAndHistory() {
     await Database.createAccount('history_buyer', 'pw');
     const ownerId = Number((await Database.createCharacter('history_owner', character('HistoryOwner'))).insertId);
     const buyerId = Number((await Database.createCharacter('history_buyer', character('HistoryBuyer'))).insertId);
-    const stockId = Number((await Database.setItem(ownerId, item(1001, 10))).insertId);
+    const stockId = Number((await Database.setItem(ownerId, item(1865, 10, 'Varnish'))).insertId);
     await Database.setItem(buyerId, item(57, 1000, 'Adena'));
     const sale = await Database.createAfkTradeShop(ownerId, {
         storeType: 1, title: 'Sale', town: 'Giran', locX: 83000, locY: 148000, locZ: -3400,
         appearance: { model: { name: 'HistoryOwner' } },
-        lines: [{ objectId: stockId, selfId: 1001, name: 'Item 1001', count: 4, price: 10, stackable: true }]
+        lines: [{ objectId: stockId, selfId: 1865, name: 'Varnish', count: 4, price: 10, stackable: true }]
     });
     const bought = await Database.buyFromAfkTradeShop(buyerId, {
         shopId: sale.shop.id, ownerId, lineId: sale.shop.lines[0].id, amount: 2, expectedPrice: 10, expectedRevision: 1
     });
     const buyerItems = await Database.fetchItems(buyerId);
-    assert.strictEqual(buyerItems.find((row) => Number(row.selfId) === 1001).amount, 2, 'the world holds the bought items');
+    assert.strictEqual(buyerItems.find((row) => Number(row.selfId) === 1865).amount, 2, 'the world holds the bought items');
     assert.strictEqual(buyerItems.find((row) => Number(row.selfId) === 57).amount, 980);
 
     const trades = await Database.readHistory(['SELECT * FROM market_trades WHERE eventKey = ?', [`afk:${bought.eventId}`]]);
