@@ -35,6 +35,30 @@ assert.deepStrictEqual(GatekeeperTeleports.destination(7059, 19), { locX: 83400,
 assert.match(GatekeeperTeleports.html(7080), /Dragon Valley - 6400 Adena/);
 assert.match(GatekeeperTeleports.html(7848), /Forsaken Plains - 840 Adena/);
 assert.match(GatekeeperTeleports.html(7233), /Enchanted Valley/);
+assert.match(GatekeeperTeleports.html(7233), /Anghel Waterfall - 4000 Adena/);
+assert.match(GatekeeperTeleports.html(7233), /Patriots Necropolis - 11900 Adena/);
+assert.match(GatekeeperTeleports.html(7233), /Ascetics Necropolis - 14500 Adena/);
+assert.match(GatekeeperTeleports.html(7233), /Saints Necropolis - 11500 Adena/);
+assert.match(GatekeeperTeleports.html(7233), /Catacomb of Dark Omens - 12800 Adena/);
+assert.strictEqual(GatekeeperTeleports.lists[7233].length, 13, 'Esmeralda (7233) must expose all 13 C4 standard routes');
+
+// Jasmine (7134, Dark Elven Village) -> Gludio costs 4300 Adena while Mirabel (7146, Elven Village) retains 3700 Adena.
+assert.deepStrictEqual(GatekeeperTeleports.destination(7134, 14), { locX: -12672, locY: 122776, locZ: -3116, price: 4300 });
+assert.strictEqual(GatekeeperTeleports.destination(7134, 2), null, 'Jasmine must not expose Elven Village 3700-Adena Gludio route');
+assert.deepStrictEqual(GatekeeperTeleports.destination(7146, 2), { locX: -12672, locY: 122776, locZ: -3116, price: 3700 });
+assert.strictEqual(GatekeeperTeleports.destination(7146, 14), null, 'Mirabel must not expose Dark Elven Village 4300-Adena Gludio route');
+
+// C4 standard destination coordinate fixes.
+assert.deepStrictEqual(GatekeeperTeleports.destination(7134, 465), { locX: -61095, locY: 75104, locZ: -3383, price: 1800 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7134, 466), { locX: -21966, locY: 40544, locZ: -3192, price: 480 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7134, 467), { locX: -10612, locY: 75881, locZ: -3592, price: 760 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7006, 1002), { locX: -106696, locY: 214691, locZ: -3424, price: 3000 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7576, 94), { locX: -4190, locY: -80040, locZ: -2696, price: 620 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7540, 418), { locX: 139714, locY: -177456, locZ: -1536, price: 290 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7540, 419), { locX: 171946, locY: -173352, locZ: 3440, price: 680 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7899, 66), { locX: 94021, locY: 179973, locZ: -3019, price: 2400 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7899, 67), { locX: 73350, locY: 221370, locZ: -3556, price: 2400 });
+assert.deepStrictEqual(GatekeeperTeleports.destination(7899, 68), { locX: 114481, locY: 193033, locZ: -3759, price: 3500 });
 assert.match(GatekeeperTeleports.html(8275), /Forge of the Gods/);
 assert.match(GatekeeperTeleports.html(8320), /Forest of the Dead/);
 for (const npcId of [8275, 8320]) {
