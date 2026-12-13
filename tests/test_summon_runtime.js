@@ -1094,6 +1094,140 @@ async function checkPhantomActions(session, summon, summonSkillId) {
     kai.destructor(boxerSession);
     reflectedAttacker.destructor(boxerSession);
 
+    // Targeted summon skills (e.g. 0x2f Steal Blood) must enforce cast range and
+    // schedule approach when out of range, cancelling cleanly on stop/unsummon.
+    {
+        const State = invoke('GameServer/Model/State');
+        const savedFetchNpc = World.fetchNpc;
+        const corruptedTpl = DataCache.npcs.find((n) => n.selfId === 12194);
+        assert.ok(corruptedTpl, 'Corrupted Man (12194) template exists');
+        const rangedSummon = new Npc(990040, {
+            ...utils.crushOb(corruptedTpl),
+            locX: 0, locY: 0, locZ: 0,
+            ownerId: 2000040,
+            isSummon: true
+        });
+        rangedSummon.setMp(500);
+        const targetMob = {
+            x: 400, y: 0, z: 0,
+            dead: false,
+            state: new State(),
+            effects: {},
+            fetchId: () => 1000040,
+            fetchLocX() { return this.x; },
+            fetchLocY() { return this.y; },
+            fetchLocZ() { return this.z; },
+            fetchRadius: () => 10,
+            fetchAttackable: () => true,
+            isDead() { return this.dead; }
+        };
+        let remoteHits = 0;
+        let approachCalls = 0;
+        let lastApproachCallback = null;
+        rangedSummon.attack = {
+            clearTimers() {},
+            remoteHit: () => { remoteHits += 1; }
+        };
+        rangedSummon.automation = {
+            abortAll() {},
+            stopReplenish() {},
+            destructor() {},
+            scheduleAction(_session, _src, _dst, _range, cb) {
+                approachCalls += 1;
+                lastApproachCallback = cb;
+                return true;
+            }
+        };
+        const owner = {
+            summon: rangedSummon,
+            fetchId: () => 2000040,
+            fetchDestId: () => targetMob.fetchId(),
+            fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0,
+            isDead: () => false
+        };
+        const packets = [];
+        const testSession = {
+            actor: owner,
+            accountId: 'headless_1',
+            dataSendToMe(p) { packets.push(p); },
+            dataSendToMeAndOthers() {}
+        };
+        owner.session = testSession;
+        World.fetchNpc = async () => targetMob;
+        try {
+            // Positive control: target within Steal Blood cast range (400u <= 600u) casts immediately.
+            targetMob.x = 400;
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            assert.strictEqual(remoteHits, 1, 'Steal Blood (0x2f) must cast when target is within 600u range');
+
+            // Pre-resolve stop() race: stopping before target lookup resolves cancels cast completely.
+            remoteHits = 0;
+            approachCalls = 0;
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            SummonControl.stop(testSession, rangedSummon);
+            await new Promise((resolve) => setImmediate(resolve));
+            assert.strictEqual(remoteHits, 0, 'pre-resolve stop() must prevent immediate cast');
+            assert.strictEqual(approachCalls, 0, 'pre-resolve stop() must prevent scheduling approach');
+
+            // Out of range: target at 1800u (> 600u) must schedule approach instead of immediate remoteHit.
+            remoteHits = 0;
+            approachCalls = 0;
+            lastApproachCallback = null;
+            targetMob.x = 1800;
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            assert.strictEqual(remoteHits, 0,
+                'Steal Blood (0x2f) must not call remoteHit immediately at 1800u');
+            assert.ok(approachCalls >= 1,
+                'Steal Blood (0x2f) must schedule approach via automation.scheduleAction when out of range');
+
+            // Arrival while still out of range must reject with ActionFailed instead of casting.
+            packets.length = 0;
+            assert.strictEqual(typeof lastApproachCallback, 'function');
+            lastApproachCallback();
+            assert.strictEqual(remoteHits, 0, 'arrival while still out of cast range must not cast');
+            assert.ok(packets.some((p) => p[0] === 0x25), 'out-of-range arrival must send ActionFailed');
+
+            // Arrival after stepping into cast range (1300 -> 1800 = 500u <= 600u) casts cleanly.
+            approachCalls = 0;
+            lastApproachCallback = null;
+            rangedSummon.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            rangedSummon.setLocXYZ({ locX: 1300, locY: 0, locZ: 0 });
+            lastApproachCallback();
+            assert.strictEqual(remoteHits, 1, 'arrival within cast range must execute remoteHit');
+
+            // Cancelling via stop/new command before arrival must prevent stale approach callback from casting.
+            remoteHits = 0;
+            approachCalls = 0;
+            lastApproachCallback = null;
+            rangedSummon.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            SummonControl.stop(testSession, rangedSummon);
+            rangedSummon.setLocXYZ({ locX: 1300, locY: 0, locZ: 0 });
+            lastApproachCallback();
+            assert.strictEqual(remoteHits, 0, 'cancelled summon skill approach must not cast on late arrival');
+
+            // Target dying before arrival (even within cast range) must not cast on arrival.
+            approachCalls = 0;
+            lastApproachCallback = null;
+            rangedSummon.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            rangedSummon.setLocXYZ({ locX: 1300, locY: 0, locZ: 0 });
+            targetMob.dead = true;
+            targetMob.state.setDead(true);
+            lastApproachCallback();
+            assert.strictEqual(remoteHits, 0, 'summon skill approach must not cast if target died before arrival');
+        } finally {
+            World.fetchNpc = savedFetchNpc;
+            rangedSummon.destructor(testSession);
+        }
+    }
+
     console.log('Summon runtime checks passed');
 })().then(() => {
     fs.rmSync(fixture.directory, { recursive: true, force: true });
