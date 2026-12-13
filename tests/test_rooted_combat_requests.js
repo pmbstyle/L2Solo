@@ -11,6 +11,7 @@ const State = invoke('GameServer/Model/State');
 const Store = invoke('GameServer/Effects/EffectStore');
 const World = invoke('GameServer/World/World');
 const Attack = invoke('GameServer/Actor/Attack');
+const ServerResponse = invoke('GameServer/Network/Response');
 
 async function run() {
     const saved = { npc: World.fetchNpc, user: World.fetchUser, peace: utils.isInPeaceZone };
@@ -112,6 +113,151 @@ async function run() {
         World.fetchNpc = saved.npc; World.fetchUser = saved.user; utils.isInPeaceZone = saved.peace;
         actor.automation.abortAll(actor, { notifyClient: false });
     }
+    await testAttackExecMissingTargetAndNpcError();
     console.log('Rooted combat and PvP request checks passed');
+}
+
+async function testAttackExecMissingTargetAndNpcError() {
+    const saved = {
+        npc: World.fetchNpc,
+        user: World.fetchUser,
+        peace: utils.isInPeaceZone,
+        warn: utils.infoWarn
+    };
+    const packets = [], hits = [], warns = [];
+    const mob = {
+        fetchId: () => 1000001, fetchLocX: () => 40, fetchLocY: () => 0, fetchLocZ: () => 0,
+        fetchRadius: () => 8, fetchAttackable: () => true
+    };
+    let dead = false;
+    const actor = {
+        effects: {}, state: new State(), automation: new Automation(),
+        fetchName: () => 'HeadlessChar1', fetchId: () => 2000001,
+        fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0,
+        fetchHead: () => 0, fetchRadius: () => 8, fetchDestId: () => 1000001,
+        isDead: () => dead, isBlocked() { return this.state.isBlocked(); },
+        backpack: { fetchTotalWeaponKind: () => 'Weapon.DualFist' },
+        attack: Object.assign(new Attack(), { meleeHit(_s, target) { hits.push(target.fetchId()); } })
+    };
+    actor.automation.scheduleAction = (_s, _a, _t, _r, cb) => cb();
+    const session = {
+        actor,
+        dataSendToMe(packet) { packets.push(packet); },
+        dataSendToMeAndOthers(packet) { packets.push(packet); }
+    };
+    actor.session = session;
+    const drain = () => new Promise(resolve => setImmediate(resolve));
+    const actionFailedBytes = ServerResponse.actionFailed();
+
+    try {
+        utils.isInPeaceZone = () => false;
+        utils.infoWarn = (...args) => { warns.push(args.join(' ')); };
+
+        // Positive control: live attackable NPC hits with no ActionFailed or warning.
+        World.fetchNpc = () => Promise.resolve(mob);
+        World.fetchUser = () => Promise.reject(new Error('user_not_found'));
+        AttackExec(session, actor, { id: mob.fetchId(), ctrl: false });
+        await drain();
+        assert.deepStrictEqual(hits, [mob.fetchId()]);
+        assert.strictEqual(packets.length, 0);
+        assert.strictEqual(warns.length, 0);
+
+        // Missing target: must send ActionFailed and not log noisy user_not_found.
+        World.fetchNpc = () => Promise.reject(new Error('npc_not_found'));
+        World.fetchUser = () => Promise.reject(new Error('user_not_found'));
+        AttackExec(session, actor, { id: 9999999, ctrl: false });
+        await drain();
+        assert.strictEqual(hits.length, 1);
+        assert.strictEqual(
+            packets.some(p => Buffer.isBuffer(p) && p.equals(actionFailedBytes)),
+            true,
+            'missing target in AttackExec must send ActionFailed so C4 client input is not locked'
+        );
+        assert.strictEqual(warns.some(w => w.includes('user_not_found')), false);
+
+        // Unexpected NPC handler error: must be logged, send ActionFailed, and not fall through to fetchUser.
+        packets.length = 0;
+        warns.length = 0;
+        let userFallbackCalled = false;
+        World.fetchNpc = () => Promise.resolve({
+            fetchId: () => 1000002,
+            fetchAttackable() { throw new Error('synthetic_npc_handler_boom'); }
+        });
+        World.fetchUser = () => {
+            userFallbackCalled = true;
+            return Promise.reject(new Error('user_not_found'));
+        };
+        AttackExec(session, actor, { id: 1000002, ctrl: false });
+        await drain();
+        assert.strictEqual(userFallbackCalled, false);
+        assert.strictEqual(
+            packets.some(p => Buffer.isBuffer(p) && p.equals(actionFailedBytes)),
+            true,
+            'unexpected NPC handler error in AttackExec must send ActionFailed'
+        );
+        assert.strictEqual(warns.some(w => w.includes('synthetic_npc_handler_boom')), true);
+
+        // Unexpected user handler error: must be logged and send ActionFailed.
+        packets.length = 0;
+        warns.length = 0;
+        World.fetchNpc = () => Promise.reject();
+        World.fetchUser = () => Promise.resolve({
+            fetchId: () => 2000003,
+            fetchPvpFlag() { throw new Error('synthetic_user_handler_boom'); }
+        });
+        AttackExec(session, actor, { id: 2000003, ctrl: false });
+        await drain();
+        assert.strictEqual(
+            packets.some(p => Buffer.isBuffer(p) && p.equals(actionFailedBytes)),
+            true,
+            'unexpected user handler error in AttackExec must send ActionFailed'
+        );
+        assert.strictEqual(warns.some(w => w.includes('synthetic_user_handler_boom')), true);
+
+        // Unexpected World.fetchUser error: must be logged and send ActionFailed.
+        packets.length = 0;
+        warns.length = 0;
+        World.fetchNpc = () => Promise.reject();
+        World.fetchUser = () => Promise.reject(new Error('synthetic_user_lookup_boom'));
+        AttackExec(session, actor, { id: 2000004, ctrl: false });
+        await drain();
+        assert.strictEqual(
+            packets.some(p => Buffer.isBuffer(p) && p.equals(actionFailedBytes)),
+            true,
+            'unexpected fetchUser error in AttackExec must send ActionFailed'
+        );
+        assert.strictEqual(warns.some(w => w.includes('synthetic_user_lookup_boom')), true);
+
+        // Inactive or superseded requests must not send stale ActionFailed on missing targets.
+        World.fetchNpc = () => Promise.reject(new Error('npc_not_found'));
+        World.fetchUser = () => Promise.reject(new Error('user_not_found'));
+        for (const [label, before, after] of [
+            ['dead actor', () => { dead = true; }, () => { dead = false; }],
+            ['replaced actor', () => { session.actor = {}; }, () => { session.actor = actor; }],
+            ['leaving session', () => { session.characterLeaving = true; }, () => { session.characterLeaving = false; }],
+            ['destroyed socket', () => { session.socket = { destroyed: true }; }, () => { delete session.socket; }],
+            ['superseded move generation', () => { actor.moveRequestGeneration = 1; }, () => { actor.moveRequestGeneration = 0; }]
+        ]) {
+            packets.length = 0;
+            warns.length = 0;
+            if (label === 'superseded move generation') {
+                AttackExec(session, actor, { id: 9999999, ctrl: false });
+                before();
+            } else {
+                before();
+                AttackExec(session, actor, { id: 9999999, ctrl: false });
+            }
+            await drain();
+            after();
+            assert.strictEqual(packets.length, 0, `${label}: must not send stale ActionFailed`);
+            assert.strictEqual(warns.length, 0, `${label}: must not log noisy user_not_found`);
+        }
+    } finally {
+        World.fetchNpc = saved.npc;
+        World.fetchUser = saved.user;
+        utils.isInPeaceZone = saved.peace;
+        utils.infoWarn = saved.warn;
+        actor.automation.abortAll(actor, { notifyClient: false });
+    }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
