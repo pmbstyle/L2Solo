@@ -463,6 +463,183 @@ async function hotPartyDungeonAccess() {
     }
 }
 
+async function botVisitGuards() {
+    const C = require('../src/GameServer/Events/SevenSigns/Catalog');
+    const TownNpcApproach = invoke('GameServer/Bot/AI/TownNpcApproach');
+    const NavRecovery = invoke('GameServer/Bot/AI/CompanionNavigationRecovery');
+    const origCurrent = Event.current;
+    const origInteract = Event.interact;
+    const origPlanOpen = TownNpcApproach.planOpen;
+    const origNavMove = NavRecovery.move;
+    const origNpc = World.npc;
+
+    try {
+        const makePriest = (objId, selfId) => {
+            const [x, y, z] = C.locations[selfId][0];
+            return {
+                fetchId: () => objId,
+                fetchSelfId: () => selfId,
+                fetchLocX: () => x,
+                fetchLocY: () => y,
+                fetchLocZ: () => z,
+                fetchHead: () => 0,
+                isDead: () => false
+            };
+        };
+        const dawnPriest = makePriest(98080, 8080);
+        const duskPriest = makePriest(98087, 8087);
+        const [pX, pY, pZ] = C.locations[8080][0];
+        World.npc = {
+            spawns: [dawnPriest, duskPriest],
+            byId: new Map([[98080, dawnPriest], [98087, duskPriest]]),
+            byTemplate: new Map([[8080, [dawnPriest]], [8087, [duskPriest]]])
+        };
+        TownNpcApproach.planOpen = () => ({ ready: false });
+        NavRecovery.move = () => ({ status: 'moving' });
+
+        const run = {
+            world: World,
+            cfg: R.settings({ enabled: true, botParticipation: true }),
+            state: {
+                cycle: 1,
+                period: R.COMPETE,
+                winner: R.NONE,
+                owners: [0, 0, 0, 0],
+                players: {},
+                records: {},
+                pots: {},
+                certificates: {},
+                runs: {}
+            }
+        };
+        Event.current = () => run;
+
+        const makeBotSession = (extra = {}, items = []) => ({
+            accountId: 'bot_101',
+            botSession: true,
+            plan: 'hunting',
+            actor: {
+                fetchId: () => 101,
+                fetchName: () => 'headless-char-101',
+                fetchClassId: () => 1,
+                fetchLevel: () => 30,
+                fetchLocX: () => pX + 50,
+                fetchLocY: () => pY,
+                fetchLocZ: () => pZ,
+                fetchClanId: () => 0,
+                fetchIsOnline: () => true,
+                fetchPrivateStoreType: () => 0,
+                isDead: () => false,
+                moveTo: () => {},
+                state: { fetchCombats: () => false, fetchCasts: () => false, fetchHits: () => false },
+                backpack: {
+                    fetchItems: () => items,
+                    fetchTotalAdena: () => 100000
+                }
+            },
+            ...extra
+        });
+        const makeJunk = (n) => Array.from({ length: n }, (_, i) => ({
+            fetchSelfId: () => 1864 + i,
+            fetchAmount: () => 1,
+            fetchEquipped: () => false
+        }));
+
+        // Positive control: idle solo bot in Dion starts Seven Signs visit with Dion Priests (8080/8087)
+        const idleSession = makeBotSession();
+        assert.equal(Visit.tick(idleSession, idleSession.actor, 10000), true, 'eligible idle bot in Dion starts Seven Signs visit');
+        assert.equal(idleSession.plan, 'shopping');
+
+        // Despawned target NPC aborts active visit cleanly instead of walking until expiry
+        World.npc.spawns = [];
+        World.npc.byId.clear();
+        World.npc.byTemplate.clear();
+        assert.equal(Visit.tick(idleSession, idleSession.actor, 11000), false, 'despawned NPC must end active visit');
+        assert.equal(idleSession.plan, 'hunting');
+        assert.equal(idleSession.signsVisit, undefined);
+        World.npc = {
+            spawns: [dawnPriest, duskPriest],
+            byId: new Map([[98080, dawnPriest], [98087, duskPriest]]),
+            byTemplate: new Map([[8080, [dawnPriest]], [8087, [duskPriest]]])
+        };
+
+        // 80/80 full bag depositing Seal Stones in COMPETE is allowed (give: [])
+        const depositItems = [...makeJunk(79), { fetchSelfId: () => 6361, fetchAmount: () => 500, fetchEquipped: () => false }];
+        const depositSession = makeBotSession({}, depositItems);
+        assert.equal(Visit.tick(depositSession, depositSession.actor, 10000), true, '80/80 bag depositing seal stones in COMPETE is allowed');
+
+        // Active session.spotRelocation must not be hijacked into 'shopping'
+        const travellingSession = makeBotSession({
+            spotRelocation: { spotId: '16_20:plains', viaGatekeeper: true, startedAt: 9000 }
+        });
+        assert.equal(Visit.tick(travellingSession, travellingSession.actor, 10000), false, 'BotVisit must not hijack active spotRelocation');
+        assert.equal(travellingSession.plan, 'hunting');
+
+        // Hot background party member must not be hijacked out of its party loop
+        const partySession = makeBotSession({ hotBackgroundPartyId: 'party-1' });
+        assert.equal(Visit.tick(partySession, partySession.actor, 10000), false, 'BotVisit must not hijack hotBackgroundPartyId member');
+        assert.equal(partySession.plan, 'hunting');
+
+        // Full 80/80 bag winning bot claiming AA (no existing 5575 stack) must not ping-pong every 5s;
+        // positive controls: 79/80 slots, 80/80 with existing 5575 stack, and 80/80 converting full 6361 stack ALL start the visit.
+        run.state.period = R.VALIDATE;
+        run.state.winner = R.DAWN;
+        run.state.players[101] = { side: R.DAWN, seal: R.AVARICE, contribution: 100, credit: 5000 };
+        const roomSession = makeBotSession({}, makeJunk(79));
+        assert.equal(Visit.tick(roomSession, roomSession.actor, 10000), true, 'positive control: 79/80 slots allows AA claim visit');
+        const fullSession = makeBotSession({}, makeJunk(80));
+        assert.equal(Visit.tick(fullSession, fullSession.actor, 10000), false, 'full 80/80 bag without AA stack must skip claim visit');
+        assert.equal(fullSession.plan, 'hunting');
+        // 80/80 with existing 5575 stack (added === 0): Policy.order allows cashing or claiming
+        const existingAaItems = [...makeJunk(79), { fetchSelfId: () => 5575, fetchAmount: () => 100, fetchEquipped: () => false }];
+        const existingAaOrder = Policy.order(run.state, run.cfg, {
+            account: 'bot_101', id: 101, classId: 1, slots: 80, capacity: 80,
+            count: (id) => (id === 5575 ? 100 : id === 57 ? 1000 : 0)
+        }, 10000);
+        assert.ok(existingAaOrder, '80/80 with existing 5575 stack allows exchange (added === 0)');
+        run.state.players[101] = { side: R.DAWN, seal: R.AVARICE, contribution: 100, credit: 5000 };
+        const existingAaClaim = Policy.order(run.state, run.cfg, {
+            account: 'bot_101', id: 101, classId: 1, slots: 80, capacity: 80,
+            count: (id) => (id === 5575 ? 100 : id === 57 ? 2147483647 : 0)
+        }, 10000);
+        assert.ok(existingAaClaim && !existingAaClaim.market, '80/80 with existing 5575 stack allows AA claim');
+        assert.equal(existingAaItems.length, 80);
+        // 80/80 without 5575 converting entire 6361 seal stone stack (freed = 1, added = 1)
+        const convertItems = [...makeJunk(79), { fetchSelfId: () => 6361, fetchAmount: () => 200, fetchEquipped: () => false }];
+        const convertSession = makeBotSession({}, convertItems);
+        assert.equal(Visit.tick(convertSession, convertSession.actor, 10000), true, '80/80 converting full 6361 stack frees 1 slot for 5575');
+
+        // 60s backoff on visit.expires timeout
+        const timeoutSession = makeBotSession({}, makeJunk(79));
+        assert.equal(Visit.tick(timeoutSession, timeoutSession.actor, 10000), true);
+        const expiresAt = timeoutSession.signsVisit.expires;
+        assert.equal(Visit.tick(timeoutSession, timeoutSession.actor, expiresAt), false, 'expired visit ends');
+        assert.equal(timeoutSession.signsCheckAt, expiresAt + 60000, 'expired visit applies 60s backoff');
+
+        // 60s backoff on exhausted navigation route
+        NavRecovery.move = () => ({ status: 'exhausted' });
+        const navFailSession = makeBotSession({}, makeJunk(79));
+        assert.equal(Visit.tick(navFailSession, navFailSession.actor, 10000), false, 'exhausted route ends visit');
+        assert.equal(navFailSession.signsCheckAt, 70000, 'exhausted route applies 60s backoff');
+        NavRecovery.move = () => ({ status: 'moving' });
+
+        // 60s backoff on 'Your inventory' / 'Your load' exchange errors
+        TownNpcApproach.planOpen = () => ({ ready: true });
+        Event.interact = async () => { throw new Error('Your load is too heavy.'); };
+        const loadFailSession = makeBotSession({}, makeJunk(79));
+        const beforeFail = Date.now();
+        assert.equal(Visit.tick(loadFailSession, loadFailSession.actor, beforeFail), true);
+        await loadFailSession.signsVisit.pending;
+        assert(loadFailSession.signsCheckAt >= beforeFail + 59000, 'load/inventory failure applies 60s retry backoff');
+    } finally {
+        Event.current = origCurrent;
+        Event.interact = origInteract;
+        TownNpcApproach.planOpen = origPlanOpen;
+        NavRecovery.move = origNavMove;
+        World.npc = origNpc;
+    }
+}
+
 async function main() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-bots-'));
     options.default.Database.path = path.join(directory, 'world.sqlite');
@@ -471,6 +648,7 @@ async function main() {
     policy();
     soloDungeonRouting();
     await hotPartyDungeonAccess();
+    await botVisitGuards();
     World.user = { sessions: [] };
     World.npc = { spawns: [], grid: {}, nextId: 1000000, raidBossRespawnTimers: new Map() };
     Database.init();

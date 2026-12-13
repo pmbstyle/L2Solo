@@ -29,6 +29,22 @@ function registration(state, cfg, bot) {
     return { side, seal, rank, castle, certificate };
 }
 
+function fitsInventory(bot, offer) {
+    if (bot.slots == null || !offer?.give?.length) return true;
+    const capacity = bot.capacity ?? 80;
+    const takeById = new Map();
+    for (const [id, n] of offer.take || []) takeById.set(id, (takeById.get(id) || 0) + n);
+    let freed = 0;
+    for (const [id, n] of takeById) {
+        if (n > 0 && bot.count(id) > 0 && n >= bot.count(id)) freed++;
+    }
+    let added = 0;
+    for (const [id] of offer.give) {
+        if (!bot.count(id)) added++;
+    }
+    return !added || bot.slots - freed + added <= capacity;
+}
+
 // Plan against a private participant copy. A stale, busy or full bot can
 // decline without changing its vote or credit in the shared transaction.
 function order(state, cfg, bot, now) {
@@ -60,7 +76,10 @@ function order(state, cfg, bot, now) {
     }
     if (state.period !== R.VALIDATE || !side || side !== state.winner) return;
     const aa = count(5575);
-    if (aa && count(57) < MAX) return { market: true, ...R.cash(Math.min(aa, MAX - count(57))) };
+    if (aa && count(57) < MAX) {
+        const cash = { market: true, ...R.cash(Math.min(aa, MAX - count(57))) };
+        if (fitsInventory(bot, cash)) return cash;
+    }
     let award = saved.credit + (saved.bonus || 0);
     if (award > MAX - aa) return;
     if (award) R.exchange(draft, cfg, id, side, 'claim');
@@ -71,7 +90,10 @@ function order(state, cfg, bot, now) {
         take.push(...conversion.take);
         award += conversion.give[0][1];
     }
-    if (award) return { side, participant: draft.players[id], take, give: [[5575, award]] };
+    if (award) {
+        const claim = { side, participant: draft.players[id], take, give: [[5575, award]] };
+        if (fitsInventory(bot, claim)) return claim;
+    }
 }
 
-module.exports = { order, registration };
+module.exports = { order, registration, fitsInventory };

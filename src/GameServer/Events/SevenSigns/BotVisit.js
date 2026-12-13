@@ -5,6 +5,7 @@ const R = require('./Rules');
 const C = require('./Catalog');
 const Policy = require('./BotPolicy');
 const Index = require('../../World/NpcObjectIndex');
+const InventoryLimits = require('../../Inventory/InventoryLimits');
 const { isBotAccount } = require('../../AfkTrade/BoardRules');
 const priests = Object.keys(C.locations).map(Number).filter(C.priest);
 const ai = name => invoke('GameServer/Bot/AI/' + name);
@@ -12,20 +13,23 @@ const ai = name => invoke('GameServer/Bot/AI/' + name);
 function order(session, state, cfg, now) {
     const actor = session.actor;
     if (state.period === R.VALIDATE && (!state.winner || state.players[actor.fetchId()]?.side !== state.winner)) return;
+    const items = actor.backpack.fetchItems();
     const stock = new Map();
-    for (const item of actor.backpack.fetchItems()) {
+    for (const item of items) {
         if (item.fetchEquipped() || item.fetchPetLocked?.()) continue;
         const id = item.fetchSelfId();
         stock.set(id, (stock.get(id) || 0) + item.fetchAmount());
     }
     return Policy.order(state, cfg, { account: session.accountId, id: actor.fetchId(), classId: actor.fetchClassId(),
         clanId: actor.fetchClanId?.(), leader: session.followPlayerSession?.actor?.fetchId(),
+        slots: items.length, capacity: InventoryLimits.forActor(actor),
         count: id => stock.get(id) || 0 }, now);
 }
 
 function eligible(session, bot) {
     return isBotAccount(session.accountId) && !session.playerAutopilot && session.persistenceMode !== 'ephemeral'
         && session.actor === bot && !session.characterLeaving && !session.botSiegeParty && !session.pendingTownTrip
+        && !session.spotRelocation && !session.hotBackgroundPartyId
         && !session.activeTrade && !session.botTrade && !session.activeEnchantItem && !session.coldLifeState?.stats?.tradeMeeting
         && !bot.fetchPrivateStoreType?.() && !bot.fetchKarma?.() && !bot.isDead() && !bot.state.fetchCasts?.()
         && !ai('BotTownTravel').hasCombatThreat(session, bot);
@@ -47,13 +51,13 @@ async function exchange(session, npc) {
     }
 }
 
-function end(session, visit) {
+function end(session, visit, backoff = 5000, now = Date.now()) {
     if (session.signsVisit !== visit) return false;
     delete session.signsVisit;
     ai('TownNpcApproach').reset(session);
     ai('CompanionNavigationRecovery').clear(session);
     if (session.plan === 'shopping') session.plan = visit.resume;
-    session.signsCheckAt = Date.now() + 5000;
+    session.signsCheckAt = now + backoff;
     return false;
 }
 
@@ -87,23 +91,27 @@ function tick(session, bot, now = Date.now()) {
         session.plan = 'shopping';
     }
     if (visit.pending) return true;
-    if (!run || session.plan !== 'shopping' || now >= visit.expires || !eligible(session, bot)
+    if (!run || session.plan !== 'shopping' || !eligible(session, bot)
+        || Index.find(run.world, visit.target.actorId) !== visit.npc || visit.npc.isDead?.()
         || session.partyCompanion && ai('TownTransitPolicy').townAt(session.followPlayerSession?.actor) !== visit.target.town)
-        return end(session, visit);
+        return end(session, visit, 5000, now);
+    if (now >= visit.expires) return end(session, visit, 60000, now);
     const plan = ai('TownNpcApproach').planOpen(session, bot, visit.target, 'seven_signs',
         { bodiesNear: ai('TownNpcBodies').seenBy(bot) });
     if (plan.ready) {
         if (bot.state.fetchCombats?.()) return true;
         bot.automation?.abortAll?.(bot);
+        let retryMs = 5000;
         visit.pending = exchange(session, visit.npc).catch(error => {
-            if (!/^(Your inventory|Your load|Speak to the NPC)/.test(error.message))
+            if (/^(Your inventory|Your load)/.test(error.message)) retryMs = 60000;
+            else if (!/^Speak to the NPC/.test(error.message))
                 require('../../../FailureLog').note('seven_signs.bot_visit', error);
-        }).finally(() => end(session, visit));
+        }).finally(() => end(session, visit, retryMs));
         return true;
     }
     const route = ai('CompanionNavigationRecovery').move(session, bot, plan.destination, 'seven_signs',
         { targetActor: null, arrivalRadius: plan.arrivalRadius });
-    return route.status === 'exhausted' ? end(session, visit) : true;
+    return route.status === 'exhausted' ? end(session, visit, 60000, now) : true;
 }
 
 module.exports = { tick, exchange };
