@@ -35,8 +35,52 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
 
-  server-tests:
+  server-native:
+    name: Build native addon (${{ matrix.target }})
     needs: plan
+    if: needs.plan.outputs.component == 'server'
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: windows-latest
+            target: win32-x64
+          - os: macos-15-intel
+            target: darwin-x64
+          - os: macos-15
+            target: darwin-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ needs.plan.outputs.runtime }}
+      - name: Ensure Rust toolchain
+        shell: bash
+        run: |
+          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustc -vV
+          cargo --version
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Rust workspace tests
+        run: cargo test --workspace
+      - name: Build & verify native addon
+        run: node scripts/build-native.js --out-dir=dist-native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-native-${{ matrix.target }}
+          path: dist-native/l2_napi.${{ matrix.target }}.node
+          retention-days: 7
+          if-no-files-found: error
+
+  server-tests:
+    needs: [plan, server-native]
     if: needs.plan.outputs.component == 'server'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -51,6 +95,11 @@ jobs:
           node-version: ${{ needs.plan.outputs.runtime }}
           cache: npm
       - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       - run: npm run check
         if: matrix.shard == 1
       - run: npm test -- --keep-going --shard=${{ matrix.shard }}/12
@@ -58,7 +107,7 @@ jobs:
           L2NODE_TEST_TIMEOUT_MS: 180000
 
   server:
-    needs: plan
+    needs: [plan, server-native]
     if: needs.plan.outputs.component == 'server'
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -69,6 +118,11 @@ jobs:
           node-version: ${{ needs.plan.outputs.runtime }}
           cache: npm
           cache-dependency-path: launcher/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: server-native-*
+          path: native-artifacts
+          merge-multiple: true
       - run: npm ci
         working-directory: launcher
       - run: npm test
@@ -78,6 +132,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_SOURCE_SHA: ${{ github.sha }}
+          L2SOLO_NATIVE_DIR: ${{ github.workspace }}/native-artifacts
+          L2SOLO_REQUIRE_ALL_NATIVE: '1'
       - uses: actions/upload-artifact@v4
         with:
           name: server-release
@@ -151,9 +207,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [plan, server-tests, server, desktop]
+    needs: [plan, server-native, server-tests, server, desktop]
     if: >-
       always() && needs.plan.result == 'success' &&
+      (needs.server-native.result == 'success' || needs.server-native.result == 'skipped') &&
       (needs.server-tests.result == 'success' || needs.server-tests.result == 'skipped') &&
       (needs.server.result == 'success' || needs.server.result == 'skipped') &&
       (needs.desktop.result == 'success' || needs.desktop.result == 'skipped')
@@ -172,6 +229,7 @@ jobs:
         working-directory: launcher
       - uses: actions/download-artifact@v4
         with:
+          pattern: ${{ needs.plan.outputs.component == 'server' && 'server-release' || 'launcher-*' }}
           path: release-assets
           merge-multiple: true
       - name: Verify artifacts, attach installers and publish complete release

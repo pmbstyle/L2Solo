@@ -1389,6 +1389,7 @@ const tests = [
     'tests/test_wish_quantity_allocation.js',
     'tests/test_economy_ledger.js',
     'tests/test_economy_ledger_cli.js',
+    'tests/test_rust_native_pipeline.js',
 ];
 
 // Real map loading and worker pathfinding are kept in an explicit integration run.

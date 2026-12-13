@@ -1,0 +1,456 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { Worker } = require('node:worker_threads');
+
+const NativeAddon = require('../src/NativeAddon');
+const buildNativeMod = require('../scripts/build-native');
+const ensureNativeMod = require('../scripts/ensure-native');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function writeFile(filePath, content) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, content);
+}
+
+async function runWorkerPurityCheck() {
+    const nativeAddonPath = path.join(ROOT, 'src', 'NativeAddon.js');
+    const loadedModules = await new Promise((resolve, reject) => {
+        const worker = new Worker(
+            `const { parentPort, workerData } = require('node:worker_threads');
+             require(workerData.modPath);
+             parentPort.postMessage(Object.keys(require.cache));`,
+            { eval: true, workerData: { modPath: nativeAddonPath } }
+        );
+        worker.on('message', resolve);
+        worker.on('error', reject);
+        worker.on('exit', (code) => {
+            if (code !== 0) reject(new Error(`Worker exited with code ${code}`));
+        });
+    });
+
+    // Positive control: NativeAddon.js itself was loaded in the worker.
+    assert.ok(
+        loadedModules.some((entry) => entry.endsWith(path.sep + 'NativeAddon.js') || entry.endsWith('/NativeAddon.js')),
+        'Worker purity check must observe NativeAddon.js in require.cache'
+    );
+
+    // Negative control: zero forbidden main-only server modules loaded.
+    const forbidden = ['Database.js', 'Network.js', 'World.js', 'BotManager.js', 'Global.js'];
+    const hits = loadedModules.filter((entry) => forbidden.some((name) => entry.endsWith(path.sep + name) || entry.endsWith('/' + name)));
+    assert.deepEqual(hits, [], `NativeAddon must remain worker-safe; loaded forbidden modules: ${hits.join(', ')}`);
+}
+
+function testCandidateOrderAndFallback(tmpRoot) {
+    const abi = NativeAddon.EXPECTED_ABI;
+    const platform = 'linux';
+    const arch = 'x64';
+    const expected = NativeAddon.candidatePaths({ rootDir: tmpRoot, platform, arch });
+    assert.deepEqual(expected, [
+        path.join(tmpRoot, 'src', 'native', 'l2_napi.linux-x64.node'),
+        path.join(tmpRoot, 'crates', 'l2-napi', 'l2_napi.linux-x64.node'),
+        path.join(tmpRoot, 'src', 'native', 'l2_napi.node'),
+        path.join(tmpRoot, 'crates', 'l2-napi', 'l2_napi.node')
+    ]);
+
+    for (const file of expected) writeFile(file, 'placeholder');
+
+    const stubA = { tag: 'src-native', nativeAbiVersion: () => abi, NativeWishGraph: () => {} };
+    const stubB = { tag: 'crates-legacy', nativeAbiVersion: () => abi, NativeWishGraph: () => {}, ExtraSym: () => {} };
+
+    // Positive control: src/native wins over legacy crates/l2-napi.
+    const first = NativeAddon.loadAddon(abi, ['NativeWishGraph'], {
+        rootDir: tmpRoot,
+        platform,
+        arch,
+        loader: (p) => (p === expected[0] ? stubA : stubB)
+    });
+    assert.equal(first, stubA);
+    assert.equal(NativeAddon.resolvedPath(abi, ['NativeWishGraph'], {
+        rootDir: tmpRoot,
+        platform,
+        arch,
+        loader: (p) => (p === expected[0] ? stubA : stubB)
+    }), expected[0]);
+
+    // Negative control 1: ABI mismatch on candidate 0 falls through to candidate 1.
+    const wrongAbi = NativeAddon.loadAddon(abi, ['NativeWishGraph'], {
+        rootDir: tmpRoot,
+        platform,
+        arch,
+        loader: (p) => (p === expected[0] ? { nativeAbiVersion: () => abi - 1, NativeWishGraph: () => {} } : stubB)
+    });
+    assert.equal(wrongAbi, stubB);
+
+    // Negative control 2: missing required export on candidate 0 falls through to candidate 1.
+    const missingExport = NativeAddon.loadAddon(abi, ['NativeWishGraph', 'ExtraSym'], {
+        rootDir: tmpRoot,
+        platform,
+        arch,
+        loader: (p) => (p === expected[0] ? stubA : stubB)
+    });
+    assert.equal(missingExport, stubB);
+
+    // Negative control 3: load throw on candidate 0 falls through to candidate 1.
+    const throwFirst = NativeAddon.loadAddon(abi, ['NativeWishGraph'], {
+        rootDir: tmpRoot,
+        platform,
+        arch,
+        loader: (p) => {
+            if (p === expected[0]) throw new Error('simulated dlopen error');
+            return stubB;
+        }
+    });
+    assert.equal(throwFirst, stubB);
+
+    // Negative control 4: no matching candidate returns null.
+    const none = NativeAddon.loadAddon(99, ['NativeWishGraph'], {
+        rootDir: tmpRoot,
+        platform,
+        arch,
+        loader: () => stubA
+    });
+    assert.equal(none, null);
+
+    // Default cache + createLoader + resetCache() behavior.
+    const missLoader = NativeAddon.createLoader(9999, ['NativeNonExistent']);
+    assert.equal(missLoader(), null);
+    assert.equal(missLoader(), null);
+    NativeAddon.resetCache();
+    assert.equal(missLoader(), null);
+}
+
+function testBuildHelpers(tmpRoot) {
+    const repoAbi = buildNativeMod.expectedAbiFromSource(ROOT);
+    assert.equal(repoAbi, NativeAddon.EXPECTED_ABI, 'Rust native_abi_version() must match NativeAddon.EXPECTED_ABI');
+    assert.equal(buildNativeMod.resolveExpectedAbi(ROOT), NativeAddon.EXPECTED_ABI);
+
+    // Packaged root (no crates/) falls back to NativeAddon.EXPECTED_ABI.
+    const emptyRoot = path.join(tmpRoot, 'packaged-no-crates');
+    fs.mkdirSync(emptyRoot, { recursive: true });
+    assert.equal(buildNativeMod.expectedAbiFromSource(emptyRoot), null);
+    assert.equal(buildNativeMod.resolveExpectedAbi(emptyRoot), NativeAddon.EXPECTED_ABI);
+
+    // Negative control: Rust vs JS ABI drift must throw.
+    const driftRoot = path.join(tmpRoot, 'abi-drift');
+    writeFile(path.join(driftRoot, 'crates', 'l2-napi', 'src', 'lib.rs'), 'pub fn native_abi_version() -> u32 { 99 }\n');
+    assert.throws(() => buildNativeMod.resolveExpectedAbi(driftRoot, NativeAddon.EXPECTED_ABI), /Native ABI drift/);
+
+    // Fingerprint determinism, sensitivity to .rs/.cargo/toolchain changes, insensitivity to .lean files.
+    const wsRoot = path.join(tmpRoot, 'ws');
+    writeFile(path.join(wsRoot, 'Cargo.toml'), '[workspace]\n');
+    writeFile(path.join(wsRoot, 'Cargo.lock'), 'version = 3\n');
+    writeFile(path.join(wsRoot, 'crates', 'l2-napi', 'Cargo.toml'), '[package]\nname = "l2-napi"\n');
+    writeFile(path.join(wsRoot, 'crates', 'l2-napi', 'src', 'lib.rs'), `pub fn native_abi_version() -> u32 { ${NativeAddon.EXPECTED_ABI} }\n`);
+    writeFile(path.join(wsRoot, 'crates', 'l2-wish-lean', 'Proofs.lean'), '-- lean proof\n');
+
+    const fp1 = buildNativeMod.rustSourceFingerprint(wsRoot, { platform: 'linux', arch: 'x64' });
+    const fp2 = buildNativeMod.rustSourceFingerprint(wsRoot, { platform: 'linux', arch: 'x64' });
+    assert.equal(fp1, fp2);
+    assert.match(fp1, /^[a-f0-9]{64}$/);
+
+    // Editing a Lean file (non-Cargo crate) must not trigger Rust rebuild.
+    writeFile(path.join(wsRoot, 'crates', 'l2-wish-lean', 'Proofs.lean'), '-- lean proof updated\n');
+    assert.equal(buildNativeMod.rustSourceFingerprint(wsRoot, { platform: 'linux', arch: 'x64' }), fp1);
+
+    // Adding .cargo/config.toml must invalidate the fingerprint.
+    writeFile(path.join(wsRoot, '.cargo', 'config.toml'), '[build]\n');
+    const fpCargo = buildNativeMod.rustSourceFingerprint(wsRoot, { platform: 'linux', arch: 'x64' });
+    assert.notEqual(fpCargo, fp1);
+
+    // Editing a Rust file must invalidate the fingerprint.
+    writeFile(
+        path.join(wsRoot, 'crates', 'l2-napi', 'src', 'lib.rs'),
+        `pub fn native_abi_version() -> u32 { ${NativeAddon.EXPECTED_ABI} }\n// edit\n`
+    );
+    const fp3 = buildNativeMod.rustSourceFingerprint(wsRoot, { platform: 'linux', arch: 'x64' });
+    assert.notEqual(fp3, fpCargo);
+
+    // Target triple resolution (explicit, CARGO_BUILD_TARGET env, and negative control).
+    assert.equal(buildNativeMod.resolveTarget('x86_64-unknown-linux-gnu').nodeFilename, 'l2_napi.linux-x64.node');
+    assert.equal(buildNativeMod.resolveTarget('x86_64-pc-windows-msvc').artifactName, 'l2_napi.dll');
+    assert.equal(buildNativeMod.resolveTarget('x86_64-apple-darwin').artifactName, 'libl2_napi.dylib');
+    assert.equal(buildNativeMod.resolveTarget('aarch64-apple-darwin').nodeFilename, 'l2_napi.darwin-arm64.node');
+    assert.throws(() => buildNativeMod.resolveTarget('wasm32-unknown-unknown'), /Unsupported --target/);
+
+    const prevCargoTarget = process.env.CARGO_BUILD_TARGET;
+    try {
+        process.env.CARGO_BUILD_TARGET = 'aarch64-apple-darwin';
+        const envResolved = buildNativeMod.resolveTarget();
+        assert.equal(envResolved.targetTriple, 'aarch64-apple-darwin');
+        assert.equal(envResolved.explicitCargoTarget, false);
+        assert.equal(envResolved.nodeFilename, 'l2_napi.darwin-arm64.node');
+    } finally {
+        if (prevCargoTarget === undefined) delete process.env.CARGO_BUILD_TARGET;
+        else process.env.CARGO_BUILD_TARGET = prevCargoTarget;
+    }
+
+    // Probe negative controls on missing, empty, and corrupt binaries.
+    assert.equal(buildNativeMod.probeNativeBinary(path.join(tmpRoot, 'missing.node'), NativeAddon.EXPECTED_ABI).ok, false);
+    const emptyBin = path.join(tmpRoot, 'empty.node');
+    writeFile(emptyBin, '');
+    assert.equal(buildNativeMod.probeNativeBinary(emptyBin, NativeAddon.EXPECTED_ABI).ok, false);
+    const corruptBin = path.join(tmpRoot, 'corrupt.node');
+    writeFile(corruptBin, 'not a native shared library');
+    assert.equal(buildNativeMod.probeNativeBinary(corruptBin, NativeAddon.EXPECTED_ABI).ok, false);
+}
+
+function testEnsureNativeMatrix(tmpRoot) {
+    const abi = NativeAddon.EXPECTED_ABI;
+
+    // Argument parsing positive + negative controls.
+    assert.deepEqual(ensureNativeMod.parseArgs(['--required', '--quiet']), {
+        required: true, check: false, force: false, quiet: true, outDir: null
+    });
+    assert.throws(() => ensureNativeMod.parseArgs(['--check', '--force']), /cannot be combined/);
+    assert.throws(() => ensureNativeMod.parseArgs(['--unknown-flag']), /Unknown argument/);
+
+    const wsRoot = path.join(tmpRoot, 'ensure-ws');
+    writeFile(path.join(wsRoot, 'Cargo.toml'), '[workspace]\n');
+    writeFile(path.join(wsRoot, 'crates', 'l2-napi', 'Cargo.toml'), '[package]\nname = "l2-napi"\n');
+    writeFile(path.join(wsRoot, 'crates', 'l2-napi', 'src', 'lib.rs'), `pub fn native_abi_version() -> u32 { ${abi} }\n`);
+
+    const binPath = path.join(wsRoot, 'src', 'native', NativeAddon.binaryFilename('linux', 'x64'));
+    const stampPath = path.join(wsRoot, 'src', 'native', NativeAddon.stampFilename('linux', 'x64'));
+    const validFp = buildNativeMod.rustSourceFingerprint(wsRoot, { platform: 'linux', arch: 'x64' });
+    const noop = () => {};
+    let lastExpectedAbi = undefined;
+    const okProbe = (_path, expected) => {
+        lastExpectedAbi = expected;
+        return { ok: expected === abi, abi, reason: expected === abi ? null : 'mismatch' };
+    };
+    let buildCalls = 0;
+    const fakeBuild = ({ outDir }) => {
+        buildCalls++;
+        const dest = path.join(outDir, NativeAddon.binaryFilename('linux', 'x64'));
+        writeFile(dest, 'built-binary');
+        return { destPath: dest, abi };
+    };
+
+    // 1. L2NODE_DISABLE_NATIVE=1 skips normally, fails with --required.
+    const disabledOk = ensureNativeMod.ensureNative({
+        root: wsRoot, env: { L2NODE_DISABLE_NATIVE: '1' }, platform: 'linux', arch: 'x64',
+        log: noop, errorLog: noop
+    });
+    assert.equal(disabledOk.ok, true);
+    assert.equal(disabledOk.status, 'disabled');
+
+    const disabledReq = ensureNativeMod.ensureNative({
+        root: wsRoot, required: true, env: { L2NODE_DISABLE_NATIVE: '1' }, platform: 'linux', arch: 'x64',
+        log: noop, errorLog: noop
+    });
+    assert.equal(disabledReq.ok, false);
+    assert.equal(disabledReq.status, 'disabled');
+
+    // 2. Rust vs JS ABI drift fails loudly even without --required.
+    const driftRes = ensureNativeMod.ensureNative({
+        root: wsRoot, jsExpectedAbi: abi + 1, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(driftRes.ok, false);
+    assert.match(driftRes.reason, /Native ABI drift/);
+
+    // 3. Missing binary: --check fails without invoking buildFn.
+    const missingCheck = ensureNativeMod.ensureNative({
+        root: wsRoot, check: true, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(missingCheck.ok, false);
+    assert.equal(buildCalls, 0);
+
+    // 4. Missing binary + no cargo: fallback normally, failure with --required.
+    const noCargoFallback = ensureNativeMod.ensureNative({
+        root: wsRoot, env: {}, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(noCargoFallback.ok, true);
+    assert.equal(noCargoFallback.status, 'fallback');
+
+    const noCargoRequired = ensureNativeMod.ensureNative({
+        root: wsRoot, required: true, env: {}, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(noCargoRequired.ok, false);
+
+    // 5. Binary present without stamp: --check --required still validates ABI against NativeAddon.EXPECTED_ABI.
+    writeFile(binPath, 'ci-artifact');
+    const ciArtifactCheck = ensureNativeMod.ensureNative({
+        root: wsRoot, check: true, required: true, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(ciArtifactCheck.ok, true);
+    assert.equal(ciArtifactCheck.status, 'ready');
+    assert.equal(ciArtifactCheck.abi, abi);
+    assert.equal(lastExpectedAbi, abi);
+    assert.equal(buildCalls, 0);
+
+    // 6. Matching stamp: instant ready, zero rebuild.
+    writeFile(stampPath, `${validFp}\n`);
+    const freshReady = ensureNativeMod.ensureNative({
+        root: wsRoot, check: true, required: true, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(freshReady.ok, true);
+    assert.equal(freshReady.status, 'ready');
+    assert.equal(buildCalls, 0);
+
+    // 7. Stale stamp: --check fails without modifying files; missing cargo removes stale artifacts before fallback!
+    writeFile(stampPath, '0'.repeat(64) + '\n');
+    const staleCheck = ensureNativeMod.ensureNative({
+        root: wsRoot, check: true, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(staleCheck.ok, false);
+    assert.match(staleCheck.reason, /stale stamp/);
+    assert.equal(fs.existsSync(binPath), true, '--check must remain strictly read-only');
+
+    const staleNoCargo = ensureNativeMod.ensureNative({
+        root: wsRoot, env: {}, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(staleNoCargo.ok, true);
+    assert.equal(staleNoCargo.status, 'fallback');
+    assert.equal(fs.existsSync(binPath), false, 'stale binary must be removed before claiming pure-JS fallback');
+    assert.equal(fs.existsSync(stampPath), false, 'stale stamp must be removed alongside stale binary');
+
+    // 8. Stale stamp with cargo available triggers rebuild.
+    writeFile(binPath, 'old-binary');
+    writeFile(stampPath, '0'.repeat(64) + '\n');
+    const staleRebuild = ensureNativeMod.ensureNative({
+        root: wsRoot, env: {}, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => true, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(staleRebuild.ok, true);
+    assert.equal(staleRebuild.status, 'built');
+    assert.equal(buildCalls, 1);
+
+    // 9. --force rebuilds when cargo exists, and preserves an unprobed binary if cargo is missing.
+    writeFile(stampPath, `${validFp}\n`);
+    const forcedNoCargo = ensureNativeMod.ensureNative({
+        root: wsRoot, force: true, env: {}, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(forcedNoCargo.ok, true);
+    assert.equal(forcedNoCargo.status, 'fallback');
+    assert.equal(fs.existsSync(binPath), true, '--force without cargo must not delete an unprobed binary');
+
+    const forced = ensureNativeMod.ensureNative({
+        root: wsRoot, force: true, env: {}, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => true, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(forced.ok, true);
+    assert.equal(forced.status, 'built');
+    assert.equal(buildCalls, 2);
+
+    // 10. Packaged server root (no crates/): still validates ABI against NativeAddon.EXPECTED_ABI!
+    const pkgRoot = path.join(tmpRoot, 'packaged');
+    fs.mkdirSync(pkgRoot, { recursive: true });
+    const pkgMissing = ensureNativeMod.ensureNative({
+        root: pkgRoot, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(pkgMissing.ok, true);
+    assert.equal(pkgMissing.status, 'fallback');
+
+    const pkgMissingReq = ensureNativeMod.ensureNative({
+        root: pkgRoot, required: true, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(pkgMissingReq.ok, false);
+
+    const pkgBin = path.join(pkgRoot, 'src', 'native', NativeAddon.binaryFilename('linux', 'x64'));
+    writeFile(pkgBin, 'prebuilt');
+    lastExpectedAbi = undefined;
+    const pkgReady = ensureNativeMod.ensureNative({
+        root: pkgRoot, required: true, check: true, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(pkgReady.ok, true);
+    assert.equal(pkgReady.status, 'ready');
+    assert.equal(lastExpectedAbi, abi, 'packaged mode must still enforce NativeAddon.EXPECTED_ABI');
+
+    const pkgBadAbi = ensureNativeMod.ensureNative({
+        root: pkgRoot, required: true, check: true, env: {}, platform: 'linux', arch: 'x64',
+        probeFn: (_p, expected) => ({ ok: false, abi: expected - 1, reason: 'ABI mismatch' }),
+        buildFn: fakeBuild, log: noop, errorLog: noop
+    });
+    assert.equal(pkgBadAbi.ok, false);
+}
+
+function testLiveAdapters() {
+    const expectedAbi = NativeAddon.EXPECTED_ABI;
+    const liveBinary = NativeAddon.resolvedPath(expectedAbi);
+    const mustExistInCi = process.env.CI === 'true' && process.env.L2NODE_DISABLE_NATIVE !== '1';
+    if (mustExistInCi) {
+        assert.ok(liveBinary, 'Native addon must be present and ABI-compatible when CI=true');
+    }
+    if (!liveBinary) return;
+
+    // Positive control: probe works with both absolute and relative paths.
+    const probeAbs = buildNativeMod.probeNativeBinary(liveBinary, expectedAbi);
+    assert.equal(probeAbs.ok, true, `Live native binary failed probe: ${probeAbs.reason}`);
+    assert.equal(probeAbs.abi, expectedAbi);
+
+    const relToCwd = path.relative(process.cwd(), liveBinary);
+    const probeRel = buildNativeMod.probeNativeBinary(relToCwd, expectedAbi);
+    assert.equal(probeRel.ok, true, `Relative path probe failed for ${relToCwd}: ${probeRel.reason}`);
+    assert.equal(probeRel.abi, expectedAbi);
+
+    // Positive control: createLoader() returns identical addon and survives resetCache().
+    const loader = NativeAddon.createLoader(expectedAbi, ['NativeWishGraph', 'NativeGeodataWorld']);
+    const loaded1 = loader();
+    const loaded2 = loader();
+    assert.ok(loaded1);
+    assert.equal(loaded1, loaded2);
+    NativeAddon.resetCache();
+    assert.equal(loader(), loaded1);
+
+    const WishNetworkNative = require('../src/GameServer/Bot/Economy/WishNetworkNative');
+    const BotTargetMatchupNative = require('../src/GameServer/Bot/AI/BotTargetMatchupNative');
+    const ColdCombatProfileNative = require('../src/GameServer/Bot/Population/ColdCombatProfileNative');
+    const GearAcquisitionPlannerNative = require('../src/GameServer/Bot/AI/GearAcquisitionPlannerNative');
+    const GeodataEngineNative = require('../src/GameServer/Geodata/GeodataEngineNative');
+
+    const prevDisable = process.env.L2NODE_DISABLE_NATIVE;
+    try {
+        delete process.env.L2NODE_DISABLE_NATIVE;
+        assert.ok(WishNetworkNative.loadNativeAddon(), 'WishNetworkNative should load live addon');
+        assert.equal(BotTargetMatchupNative.isEnabled(), true, 'BotTargetMatchupNative should be enabled');
+        assert.equal(ColdCombatProfileNative.isEnabled(), true, 'ColdCombatProfileNative should be enabled');
+        assert.equal(GearAcquisitionPlannerNative.isEnabled(), true, 'GearAcquisitionPlannerNative should be enabled');
+        assert.equal(GeodataEngineNative.isEnabled(), true, 'GeodataEngineNative should be enabled');
+
+        process.env.L2NODE_DISABLE_NATIVE = '1';
+        assert.equal(WishNetworkNative.loadNativeAddon(), null, 'WishNetworkNative must honor L2NODE_DISABLE_NATIVE=1');
+        assert.equal(BotTargetMatchupNative.isEnabled(), false, 'BotTargetMatchupNative must honor L2NODE_DISABLE_NATIVE=1');
+        assert.equal(ColdCombatProfileNative.isEnabled(), false, 'ColdCombatProfileNative must honor L2NODE_DISABLE_NATIVE=1');
+        assert.equal(GearAcquisitionPlannerNative.isEnabled(), false, 'GearAcquisitionPlannerNative must honor L2NODE_DISABLE_NATIVE=1');
+        assert.equal(GeodataEngineNative.isEnabled(), false, 'GeodataEngineNative must honor L2NODE_DISABLE_NATIVE=1');
+    } finally {
+        if (prevDisable === undefined) delete process.env.L2NODE_DISABLE_NATIVE;
+        else process.env.L2NODE_DISABLE_NATIVE = prevDisable;
+    }
+}
+
+async function main() {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-native-pipeline-'));
+    try {
+        await runWorkerPurityCheck();
+        testCandidateOrderAndFallback(tmpRoot);
+        testBuildHelpers(tmpRoot);
+        testEnsureNativeMatrix(tmpRoot);
+        testLiveAdapters();
+        console.log('test_rust_native_pipeline: PASS');
+    } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+}
+
+main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+});

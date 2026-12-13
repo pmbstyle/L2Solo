@@ -9,20 +9,14 @@
 // (preserves `TableFingerprint.js`). Pure-JS fallback is always intact and selectable
 // via `L2NODE_DISABLE_NATIVE=1`.
 
-const fs = require('node:fs');
-const path = require('node:path');
+const NativeAddon = require('../../NativeAddon');
 const { CASTLES } = require('../Siege/Rules');
 const SiegeBarriers = require('../Siege/Barriers');
 const GardenOfEvaBarriers = require('./GardenOfEvaBarriers');
 const VirtualObstacles = require('./VirtualObstacles/index');
 const { doors: GOE_DOORS } = require('../../../data/World/garden_of_eva_doors.json');
 
-const ADDON_BASE_DIR = path.resolve(__dirname, '../../../crates/l2-napi');
-const ADDON_CANDIDATES = [
-    path.join(ADDON_BASE_DIR, `l2_napi.${process.platform}-${process.arch}.node`),
-    path.join(ADDON_BASE_DIR, 'l2_napi.node')
-];
-const EXPECTED_ABI = 7;
+const EXPECTED_ABI = NativeAddon.EXPECTED_ABI;
 const MAX_ASTAR_NODES_CAP = 500_000;
 const MAX_OBSTACLES_PER_REGION = 4096;
 const MAX_POLYGON_POINTS = 256;
@@ -35,29 +29,10 @@ const STEP_CHUNK_NODES = 2048;
 const FALLBACK = Symbol('geodata_native_fallback');
 const INSTALLED = Symbol('geodata_native_installed');
 
-let addon = undefined;
 let envLocked = false;
 let envDisabled = false;
 
-function loadAddon() {
-    if (addon !== undefined) return addon;
-    for (let i = 0; i < ADDON_CANDIDATES.length; i++) {
-        if (!fs.existsSync(ADDON_CANDIDATES[i])) continue;
-        try {
-            const mod = require(ADDON_CANDIDATES[i]);
-            if (typeof mod?.nativeAbiVersion === 'function'
-                && mod.nativeAbiVersion() === EXPECTED_ABI
-                && typeof mod.NativeGeodataWorld === 'function') {
-                addon = mod;
-                return addon;
-            }
-        } catch {
-            // Try next platform binary path; fall back cleanly to pure JS if absent.
-        }
-    }
-    addon = null;
-    return addon;
-}
+const loadAddon = NativeAddon.createLoader(EXPECTED_ABI, ['NativeGeodataWorld']);
 
 function isEnabled() {
     if (envLocked ? envDisabled : process.env.L2NODE_DISABLE_NATIVE === '1') return false;
