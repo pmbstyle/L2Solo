@@ -25,6 +25,9 @@ const ARMOR_GRADE_TOLERANCE = Object.freeze({
 });
 const DAMAGE_ROLES = new Set(['dps', 'mage', 'dagger', 'archer']);
 const BUSY_ACTIVITIES = new Set(['shopping', 'merchant', 'traveling', 'crafting', 'dead', 'respawning']);
+// Helmets (slot 6) are optional from C-grade onward (PersonalGearProgression.isCGradeHelmet);
+// evaluate core body/gloves/boots slots so a lagging helmet cannot disqualify a complete kit.
+const CORE_ARMOR_SLOTS = new Set([9, 10, 11, 12, 15]);
 
 function number(value, fallback = 0) {
     const parsed = Number(value);
@@ -40,6 +43,48 @@ function readinessFor(member, cache = null) {
     const key = memberId(member) || member;
     if (!cache.has(key)) cache.set(key, Gear.combatReadiness(member));
     return cache.get(key);
+}
+
+function coreArmorSummary(member, cache = null) {
+    const inventory = member?.inventory;
+    if (!inventory || typeof inventory !== 'object') return null;
+    const id = memberId(member);
+    const key = cache && id ? `core_armor:${id}` : null;
+    if (key && cache.has(key)) return cache.get(key);
+    const Data = invoke('GameServer/DataCache');
+    const Items = require('../Item/ItemTemplateIndex');
+    const gearRole = Gear.roleFor(member);
+    const slotsById = new Map();
+    const rows = Array.isArray(inventory) ? inventory : Object.values(inventory);
+    for (const row of rows) {
+        if (number(row?.amount) < 1) continue;
+        const item = Items.findLast(Data.items, row.selfId, coreArmorSummary);
+        if (!item) continue;
+        const rankName = String(item.etc?.rank || 'none').toLowerCase();
+        const rank = GradeRule.rankOf(rankName);
+        for (const slot of Gear.equippedSlotsFor(row, item.etc?.slot)) {
+            if (!CORE_ARMOR_SLOTS.has(slot)) continue;
+            const slotted = slot === Number(item.etc?.slot || 0)
+                ? item
+                : { ...item, etc: { ...(item.etc || {}), slot } };
+            if (!Gear.suitable(slotted, member, gearRole, rankName)) continue;
+            slotsById.set(slot, Math.max(slotsById.get(slot) ?? 0, rank));
+        }
+    }
+    if (slotsById.has(15)) {
+        slotsById.delete(10);
+        slotsById.delete(11);
+    }
+    let weight = 0;
+    let total = 0;
+    for (const [slot, rank] of slotsById) {
+        const pieceWeight = slot === 15 ? 2 : 1;
+        weight += pieceWeight;
+        total += rank * pieceWeight;
+    }
+    const summary = { weight, rank: weight ? total / weight : 0 };
+    if (key) cache.set(key, summary);
+    return summary;
 }
 
 function availableMember(member, profile, retained = new Set()) {
@@ -119,9 +164,17 @@ function combatCapable(member, profile, readinessCache = null) {
     const requiredRank = requiredGearRank(profile);
     const support = ['healer', 'buffer'].includes(role);
     const armorTolerance = ARMOR_GRADE_TOLERANCE[role] ?? ARMOR_GRADE_TOLERANCE.default;
-    const armorReady = number(readiness.armorRank) >= (role === 'tank'
+    const armorRequired = role === 'tank'
         ? tankArmorRequirement(member, profile)
-        : Math.max(0, requiredRank - armorTolerance));
+        : Math.max(0, requiredRank - armorTolerance);
+    let armorRank = number(readiness.armorRank);
+    if (armorRank < armorRequired) {
+        const coreArmor = coreArmorSummary(member, readinessCache);
+        if (coreArmor && coreArmor.weight >= (role === 'tank' ? 3 : 2)) {
+            armorRank = Math.max(armorRank, coreArmor.rank);
+        }
+    }
+    const armorReady = armorRank >= armorRequired;
     const gradeReady = armorReady && (role === 'tank'
         || number(readiness.weaponRank) >= Math.max(0, requiredRank - (support ? 1 : 0)));
     // The first observed bot raid kill was made by a veteran party whose raw
@@ -136,7 +189,6 @@ function combatCapable(member, profile, readinessCache = null) {
 }
 
 function feasibility(members = [], profile = {}, readinessCache = null) {
-    const bossLevel = number(profile.avgLevel);
     const readiness = members.map((member) => ({
         member,
         role: ClanPolicy.rosterRole(member),
@@ -372,10 +424,21 @@ function assessment(clan = {}, profile = {}, previousGoal = null, options = {}) 
             }
         }
         if (helpers.length) {
-            coreMemberIds = mainIds;
-            eligible.push(...helpers);
-            forecast = (RaidEstimate ||= require('./ClanRaidEstimate')).estimate(eligible, profile, readinessCache,
-                { ...options, clanId: clan.id, coreMemberIds });
+            const expandedEligible = [...eligible, ...helpers];
+            const expandedForecast = (RaidEstimate ||= require('./ClanRaidEstimate')).estimate(expandedEligible, profile, readinessCache,
+                { ...options, clanId: clan.id, coreMemberIds: mainIds,
+                    allowHelpers: options.coreMemberIds ? false : options.allowHelpers });
+            const dropped = expandedForecast.droppedHelperIds?.length ? new Set(expandedForecast.droppedHelperIds) : null;
+            const survivingHelpers = dropped
+                ? helpers.filter(member => !dropped.has(memberId(member)))
+                : helpers;
+            if (survivingHelpers.length) {
+                coreMemberIds = mainIds;
+                eligible.push(...survivingHelpers);
+                forecast = expandedForecast;
+            } else {
+                coreMemberIds = undefined;
+            }
         }
     }
     const ready = structuralReady && forecast.assessment.ready;

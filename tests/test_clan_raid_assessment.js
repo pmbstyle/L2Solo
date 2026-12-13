@@ -107,7 +107,8 @@ async function main() {
     await physicalSupply();
     critDamageAndTimestampChecks();
     grandBossWaveMathChecks();
-    console.log('PASS shared raid math, DD grade, duration/regen, native funding, cached preparation, crit multipliers, grand boss waves and physical clan supply');
+    cGradeHelmetTankReadinessChecks();
+    console.log('PASS shared raid math, DD grade, duration/regen, native funding, cached preparation, crit multipliers, grand boss waves, C-grade helmet tank readiness and physical clan supply');
 }
 
 function critDamageAndTimestampChecks() {
@@ -260,6 +261,106 @@ function grandBossWaveMathChecks() {
     }
     assert(Math.abs(ordinaryEst.seconds - expectedOrdinary) < 1e-9,
         'positive control: ordinary guarded raid boss preserves unchanged 300s wave math');
+}
+
+function cGradeHelmetTankReadinessChecks() {
+    const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
+    const equip = ids => Object.fromEntries(ids.map(selfId => {
+        const item = Data.items.find(row => row.selfId === selfId);
+        assert(item, `catalog item ${selfId} exists`);
+        return [selfId, { selfId, amount: 1, equipped: true, slot: item.etc.slot }];
+    }));
+    const bGradeBoss = { id: 'raid:b-grade-helmet', avgLevel: 55 };
+    const makeTank = (characterId, itemIds, level = 55) => ({
+        characterId,
+        classId: 5,
+        level,
+        phase: 'cold',
+        stats: { classId: 5 },
+        inventory: equip(itemIds)
+    });
+
+    // Real Gear.combatReadiness averages slot 6 equally (1.80 / 1.75 / 1.60 / 1.50 < 2.0),
+    // yet PersonalGearProgression.isCGradeHelmet forbids acquiring C-grade helmets.
+    const twoPieceDHelm = makeTank(910001, [135, 354, 381, 2462, 2438, 45]);
+    const twoPieceNgHelm = makeTank(910002, [135, 354, 381, 2462, 2438, 42]);
+    const fullBodyDHelm = makeTank(910003, [135, 356, 2462, 2438, 45]);
+    const fullBodyNgHelm = makeTank(910004, [135, 356, 2462, 2438, 42]);
+    const fullBodyNoHelm = makeTank(910005, [135, 356, 2462, 2438]);
+    const mixedBChestNgHelm = makeTank(910006, [135, 2376, 381, 2462, 2438, 42]);
+
+    assert.equal(Gear.combatReadiness(twoPieceDHelm).armorRank, 1.8);
+    assert.equal(Gear.combatReadiness(fullBodyDHelm).armorRank, 1.75);
+    assert.equal(Gear.combatReadiness(twoPieceNgHelm).armorRank, 1.6);
+    assert.equal(Gear.combatReadiness(fullBodyNgHelm).armorRank, 1.5);
+
+    const cache = new Map();
+    assert.equal(Raid.combatCapable(twoPieceDHelm, bGradeBoss, cache), true,
+        'complete 2-piece C-grade tank with D helmet qualifies for a B-grade raid');
+    assert.equal(Raid.combatCapable(twoPieceNgHelm, bGradeBoss, cache), true,
+        'complete 2-piece C-grade tank with NG helmet qualifies for a B-grade raid');
+    assert.equal(Raid.combatCapable(fullBodyDHelm, bGradeBoss, cache), true,
+        'complete full-body C-grade tank with D helmet qualifies for a B-grade raid');
+    assert.equal(Raid.combatCapable(fullBodyNgHelm, bGradeBoss, cache), true,
+        'complete full-body C-grade tank with NG helmet qualifies for a B-grade raid');
+    assert.equal(Raid.combatCapable(fullBodyNoHelm, bGradeBoss, cache), true,
+        'positive control: complete full-body C-grade tank without helmet qualifies');
+    assert.equal(Raid.combatCapable(mixedBChestNgHelm, bGradeBoss, cache), true,
+        'mixed B-chest + C-rest tank with NG helmet qualifies for a B-grade raid');
+
+    // Negative controls on the exact same tank/boss fixture.
+    const plainD = makeTank(910007, [135, 58, 59, 61, 553, 45], 60);
+    const incompleteTwoPiece = makeTank(910008, [135, 354, 381, 45]);
+    const cRobeChest = Data.items.find(item => item.etc?.rank === 'c' && item.etc?.slot === 10 && item.template?.kind === 'Armor.Fabric');
+    const cRobeLegs = Data.items.find(item => item.etc?.rank === 'c' && item.etc?.slot === 11 && item.template?.kind === 'Armor.Fabric');
+    assert(cRobeChest && cRobeLegs, 'catalog has C-grade robe pieces');
+    const unsuitableRobeTank = makeTank(910009, [135, cRobeChest.selfId, cRobeLegs.selfId, 2462, 2438, 45]);
+
+    assert.equal(Raid.combatCapable(plainD, bGradeBoss, cache), false,
+        'negative control: plain D-grade tank armor still fails B-grade raid requirement');
+    assert.equal(Raid.combatCapable(incompleteTwoPiece, bGradeBoss, cache), false,
+        'negative control: chest + legs + D helmet without gloves/boots cannot bypass tank armor gate');
+    assert.equal(Raid.combatCapable(unsuitableRobeTank, bGradeBoss, cache), false,
+        'negative control: unsuitable C-grade robe armor cannot qualify a heavy tank');
+
+    // Same parity at A-grade boss (Lv 65, required tank armor rank 3.0): B-grade body + NG helmet qualifies, C-grade body does not.
+    const aGradeBoss = { id: 'raid:a-grade-helmet', avgLevel: 65 };
+    const bTankNgHelm = makeTank(910010, [79, 2376, 2379, 5714, 5730, 42], 65);
+    const cTankDHelmLv65 = makeTank(910011, [135, 354, 381, 2462, 2438, 45], 65);
+    assert.equal(Gear.combatReadiness(bTankNgHelm).armorRank, 2.4);
+    assert.equal(Raid.combatCapable(bTankNgHelm, aGradeBoss, cache), true,
+        'complete B-grade tank with NG helmet qualifies for an A-grade raid');
+    assert.equal(Raid.combatCapable(cTankDHelmLv65, aGradeBoss, cache), false,
+        'negative control: C-grade tank at boss level still fails A-grade raid armor requirement');
+
+    // Healer coreArmorSummary (weight >= 2) positive and negative controls with veteranCompensation inactive.
+    const makeHealer = (characterId, itemIds, level = 55) => ({
+        characterId,
+        classId: 16,
+        level,
+        phase: 'cold',
+        stats: { classId: 16 },
+        inventory: equip(itemIds)
+    });
+    const cMagicWeapon = Data.items.find(item => item.etc?.rank === 'c' && [7, 14].includes(Number(item.etc?.slot))
+        && Gear.suitable(item, { classId: 16, level: 55, stats: { classId: 16 } }, 'healer', 'c'));
+    assert(cMagicWeapon, 'catalog has suitable C-grade healer weapon');
+    const healerMixedNgHelm = makeHealer(910012, [cMagicWeapon.selfId, 443, 471, 5714, 2438, 42]);
+    const healerFullBodyB = makeHealer(910013, [cMagicWeapon.selfId, 444, 42]);
+    const healerSingleChestB = makeHealer(910014, [cMagicWeapon.selfId, 443, 42]);
+    const healerPlainCNgHelm = makeHealer(910015, [cMagicWeapon.selfId, 439, 471, 2462, 2438, 42]);
+    assert(Gear.combatReadiness(healerMixedNgHelm).armorRank === 2
+        && Gear.combatReadiness(healerMixedNgHelm).effectiveLevel < bGradeBoss.avgLevel + Raid.EFFECTIVE_LEVEL_GEAR_COMPENSATION);
+    assert(Gear.combatReadiness(healerFullBodyB).armorRank === 1.5
+        && Gear.combatReadiness(healerFullBodyB).effectiveLevel < bGradeBoss.avgLevel + Raid.EFFECTIVE_LEVEL_GEAR_COMPENSATION);
+    assert.equal(Raid.combatCapable(healerMixedNgHelm, bGradeBoss, cache), true,
+        'healer with mixed B/C robe armor and NG helmet qualifies via core armor rank');
+    assert.equal(Raid.combatCapable(healerFullBodyB, bGradeBoss, cache), true,
+        'healer with B full-body robe (weight 2) and NG helmet qualifies via core armor rank');
+    assert.equal(Raid.combatCapable(healerSingleChestB, bGradeBoss, cache), false,
+        'negative control: healer with only 1-slot B chest + NG helmet (weight 1 < 2) cannot bypass armor gate');
+    assert.equal(Raid.combatCapable(healerPlainCNgHelm, bGradeBoss, cache), false,
+        'negative control: plain C-grade healer without veteran compensation still fails B-grade armor requirement');
 }
 
 async function physicalSupply() {
