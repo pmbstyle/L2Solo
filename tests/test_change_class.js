@@ -5,6 +5,8 @@ require('../src/Global');
 const Actor = invoke('GameServer/Actor/Actor');
 const DataCache = invoke('GameServer/DataCache');
 const Database = invoke('Database');
+const World = invoke('GameServer/World/World');
+const QuestService = invoke('GameServer/Quest/QuestService');
 const ChangeClass = invoke('GameServer/World/Generics/NpcBypasses/ChangeClass');
 const ClassTransfer = invoke('GameServer/ClassTransfer');
 
@@ -53,9 +55,31 @@ Database.fetchSkills = () => Promise.resolve(storedSkills);
 Database.fetchShortcuts = async () => storedSkills.filter(skill => !skill.passive).slice(0, 1)
     .map(skill => ({ kind: 2, slot: 0, id: skill.selfId, unknown: 1 }));
 
-function createSession({ level = 20, classId = 0 } = {}) {
+const templePriest = {
+    fetchId: () => 77070,
+    fetchSelfId: () => 7070,
+    fetchLocX: () => 0,
+    fetchLocY: () => 0,
+    fetchLocZ: () => 0,
+    isDead: () => false
+};
+const nonPriestNpc = {
+    fetchId: () => 77844,
+    fetchSelfId: () => 7844,
+    fetchLocX: () => 0,
+    fetchLocY: () => 0,
+    fetchLocZ: () => 0,
+    isDead: () => false
+};
+World.npc = {
+    ...(World.npc || {}),
+    spawns: [templePriest, nonPriestNpc]
+};
+
+function createSession({ level = 20, classId = 0, activeNpcTalk = { objectId: 77070, selfId: 7070 }, locX = 0, locY = 0, locZ = 0 } = {}) {
     const classInfo = DataCache.classTemplates.find((row) => row.classId === classId);
     const session = {
+        activeNpcTalk,
         packets: [],
         dataSendToMe(packet) { this.packets.push(packet); },
         dataSendToOthers(packet) { this.packets.push(packet); },
@@ -73,9 +97,9 @@ function createSession({ level = 20, classId = 0 } = {}) {
         mp: 30,
         sex: 0,
         classId,
-        locX: 0,
-        locY: 0,
-        locZ: 0,
+        locX,
+        locY,
+        locZ,
         head: 0,
         face: 0,
         hair: 0,
@@ -149,6 +173,60 @@ function createSession({ level = 20, classId = 0 } = {}) {
     assert.strictEqual(DataCache.classTemplates.find((template) => template.classId === 88)?.template.class, 'Duelist', 'third class must have a template for the next login');
     assert.ok(thirdClassSession.actor.skillset.fetchSkills().some((skill) => skill.fetchSelfId() === 329), 'third class skills should be awarded at level 76');
     assert.strictEqual(createSession({ level: 76, classId: 94 }).actor.isSpellcaster(), 1, 'third-class mages must retain caster MP and armor calculations');
+
+    // Proximity, NPC authorization, combat/trade, and actor-switch guards:
+    const remoteSession = createSession({ level: 76, classId: 2, activeNpcTalk: null, locX: 50000, locY: 50000, locZ: -5000 });
+    remoteSession.actor.setHp(1);
+    const remoteMenuRes = await ChangeClass(remoteSession, ['change-class', 'menu', 'human']);
+    assert.strictEqual(remoteMenuRes?.ok, false, 'remote change-class menu bypass must be rejected');
+    assert.strictEqual(remoteSession.packets.some((p) => p[0] === 0x0f), false,
+        'remote change-class menu bypass must not render class transfer HTML');
+
+    const remoteRes = await ChangeClass(remoteSession, ['change-class', '88', 'Duelist']);
+    assert.strictEqual(remoteRes?.ok, false, 'remote change-class bypass with no active NPC must be rejected');
+    assert.strictEqual(remoteSession.actor.fetchClassId(), 2, 'remote bypass must not promote class');
+    assert.strictEqual(remoteSession.actor.fetchHp(), 1, 'remote bypass must not restore vitals');
+
+    const distantSession = createSession({ level: 76, classId: 2, locX: 500, locY: 0, locZ: 0 });
+    const distantRes = await ChangeClass(distantSession, ['change-class', '88', 'Duelist']);
+    assert.strictEqual(distantRes?.ok, false, 'change-class beyond talk range of Temple Priest must be rejected');
+    assert.strictEqual(distantSession.actor.fetchClassId(), 2, 'out-of-range bypass must not promote class');
+
+    const nonPriestSession = createSession({ level: 76, classId: 2, activeNpcTalk: { objectId: 77844, selfId: 7844 } });
+    const nonPriestRes = await ChangeClass(nonPriestSession, ['change-class', '88', 'Duelist']);
+    assert.strictEqual(nonPriestRes?.ok, false, 'change-class via a non-priest NPC must be rejected');
+    assert.strictEqual(nonPriestSession.actor.fetchClassId(), 2, 'non-priest NPC must not promote class');
+
+    const combatSession = createSession({ level: 76, classId: 2 });
+    combatSession.actor.setHp(1);
+    combatSession.actor.state.setCombats(true);
+    const combatRes = await ChangeClass(combatSession, ['change-class', '88', 'Duelist']);
+    assert.strictEqual(combatRes?.ok, false, 'change-class during combat must be rejected');
+    assert.strictEqual(combatSession.actor.fetchClassId(), 2, 'combat bypass must not promote class');
+    assert.strictEqual(combatSession.actor.fetchHp(), 1, 'combat bypass must not heal HP via fillupVitals');
+
+    const tradeSession = createSession({ level: 76, classId: 2 });
+    tradeSession.activeTrade = { partnerId: 9999 };
+    const tradeRes = await ChangeClass(tradeSession, ['change-class', '88', 'Duelist']);
+    assert.strictEqual(tradeRes?.ok, false, 'change-class during active trade must be rejected');
+    assert.strictEqual(tradeSession.actor.fetchClassId(), 2, 'trade bypass must not promote class');
+
+    // Actor switch while queued in QuestService.mutate must abort without promoting or sending HTML to the new actor
+    const switchSession = createSession({ level: 76, classId: 2 });
+    const replacementSession = createSession({ level: 76, classId: 2 });
+    let releaseQueue;
+    const queueGate = new Promise((resolve) => { releaseQueue = resolve; });
+    const blocker = QuestService.mutate(switchSession, () => queueGate);
+    const queuedTransfer = ChangeClass(switchSession, ['change-class', '88', 'Duelist']);
+    switchSession.actor = replacementSession.actor;
+    const packetsBeforeRelease = switchSession.packets.length;
+    releaseQueue();
+    await blocker;
+    const switchRes = await queuedTransfer;
+    assert.strictEqual(switchRes?.ok, false, 'queued change-class must abort if session switches actor before execution');
+    assert.strictEqual(replacementSession.actor.fetchClassId(), 2, 'replacement actor must not be promoted by stale queued transfer');
+    assert.strictEqual(switchSession.packets.slice(packetsBeforeRelease).some((p) => p[0] === 0x0f), false,
+        'aborted actor-switch transfer must not send success HTML to replacement actor');
 
     console.log('Class change checks passed');
 })().catch((err) => {
