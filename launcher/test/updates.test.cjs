@@ -14,14 +14,14 @@ const { Controller } = require('../main/controller.cjs');
 const { RuntimeManager, prepareRuntime, targetFor } = require('../main/runtime.cjs');
 const { ReleaseCatalog } = require('../main/release-catalog.cjs');
 const { LauncherUpdates, validateFeed } = require('../main/launcher-updates.cjs');
-const { requiredServerFiles, assetUrl, listReleases, selectRelease, latestRelease, launcherRelease, validateManifest, validateLauncherManifest, channelOf, newerVersion, ReleaseNotFoundError } = require('../main/releases.cjs');
-const { applyRelease, markerPath, journalPath, recover } = require('../main/installer.cjs');
-const { writeJson, readJson, sha256, canonicalPath } = require('../main/files.cjs');
+const { platforms, requiredServerFiles, assetUrl, listReleases, selectRelease, latestRelease, launcherRelease, validateManifest, validateLauncherManifest, channelOf, newerVersion, ReleaseNotFoundError } = require('../main/releases.cjs');
+const { applyRelease, extractRelease, markerPath, journalPath, recover } = require('../main/installer.cjs');
+const { writeJson, readJson, sha256, canonicalPath, managedPath } = require('../main/files.cjs');
 const { collect, verifyTarget, feeds, feedsForChannel } = require('../scripts/launcher-assets.cjs');
 const { publish: publishRelease, serverInstallers } = require('../scripts/publish-release.cjs');
 const { plan } = require('../scripts/release-plan.cjs');
 const { prepare: preparePreview } = require('../scripts/prepare-preview.cjs');
-const { databaseSchema } = require('../scripts/package-server.cjs');
+const { databaseSchema, validateNativeHeader, collectNativeBinaries } = require('../scripts/package-server.cjs');
 const { prepareWorld, query } = require('./world-fixture.cjs');
 const { acquireDatabaseAccess, rejectUpdateBeforeMigrations } = require('../../scripts/database-access.js');
 
@@ -1002,6 +1002,159 @@ test('the server package reads numbered and named migrations from the database s
     assert.equal(validateManifest({ ...manifest, databaseMigrationNames: real.databaseMigrationNames }, manifest.tag).databaseMigrationNames, real.databaseMigrationNames);
     for (const databaseMigrationNames of [['same', 'same'], [''], ['../escape'], [7], 'first-step']) {
         assert.throws(() => validateManifest({ ...manifest, databaseMigrationNames }, manifest.tag), /Invalid server runtime or compatibility/);
+    }
+});
+
+test('server packaging stages cross-platform native addons under src/native and rejects invalid artifacts', async () => {
+    const makeElf = (machine) => {
+        const buf = Buffer.alloc(24);
+        buf.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], 0);
+        buf.writeUInt16LE(machine, 18);
+        return buf;
+    };
+    const makePe = (machine, peOffset = 64) => {
+        const buf = Buffer.alloc(peOffset + 8);
+        buf[0] = 0x4d; buf[1] = 0x5a;
+        buf.writeUInt32LE(peOffset, 0x3c);
+        buf.set([0x50, 0x45, 0x00, 0x00], peOffset);
+        buf.writeUInt16LE(machine, peOffset + 4);
+        return buf;
+    };
+    const makeMachO = (cpuType) => {
+        const buf = Buffer.alloc(16);
+        buf.writeUInt32BE(0xcffaedfe, 0);
+        buf.writeUInt32LE(cpuType, 4);
+        return buf;
+    };
+
+    const sampleHeaders = {
+        'linux-x64': makeElf(0x003e),
+        'win32-x64': makePe(0x8664, 128),
+        'darwin-x64': makeMachO(0x01000007),
+        'darwin-arm64': makeMachO(0x0100000c)
+    };
+    for (const target of platforms) {
+        assert.equal(managedPath(`src/native/l2_napi.${target}.node`), `src/native/l2_napi.${target}.node`);
+        assert.equal(validateNativeHeader(target, sampleHeaders[target]), true);
+    }
+    assert.throws(() => managedPath('crates/l2-napi/l2_napi.linux-x64.node'), /cannot replace user data/);
+    // Negative controls: OS swaps, architecture swaps, and truncated buffers.
+    assert.equal(validateNativeHeader('win32-x64', sampleHeaders['linux-x64']), false);
+    assert.equal(validateNativeHeader('linux-x64', sampleHeaders['darwin-arm64']), false);
+    assert.equal(validateNativeHeader('darwin-x64', sampleHeaders['darwin-arm64']), false);
+    assert.equal(validateNativeHeader('darwin-arm64', sampleHeaders['darwin-x64']), false);
+    assert.equal(validateNativeHeader('linux-x64', makeElf(0x00b7)), false);
+    assert.equal(validateNativeHeader('win32-x64', makePe(0x014c)), false);
+    assert.equal(validateNativeHeader('darwin-arm64', Buffer.from([0x00, 0x01])), false);
+
+    // Optional mode with no native directory stages nothing; requireAll rejects it.
+    assert.deepEqual(await collectNativeBinaries(directory('stage-empty')), []);
+    await assert.rejects(collectNativeBinaries(directory('stage-missing-dir'), { requireAll: true }), /L2SOLO_NATIVE_DIR is required/);
+
+    // Positive control: all 4 targets + ignored .stamp/.DS_Store stage cleanly into src/native/.
+    const nativeDir = directory('native-all');
+    for (const target of platforms) put(nativeDir, `l2_napi.${target}.node`, sampleHeaders[target]);
+    put(nativeDir, 'l2_napi.linux-x64.stamp', 'a'.repeat(64));
+    put(nativeDir, '.DS_Store', 'ignored');
+    const stageAll = directory('stage-all');
+    const staged = await collectNativeBinaries(stageAll, { nativeDir, requireAll: true });
+    assert.deepEqual(staged, platforms.map(target => `src/native/l2_napi.${target}.node`).sort());
+    for (const rel of staged) {
+        assert.equal(fs.existsSync(path.join(stageAll, rel)), true);
+        if (process.platform !== 'win32') {
+            assert.equal(fs.statSync(path.join(stageAll, rel)).mode & 0o111, 0o111);
+        }
+    }
+
+    // Negative control: missing target rejected under requireAll.
+    const partialDir = directory('native-partial');
+    put(partialDir, 'l2_napi.linux-x64.node', sampleHeaders['linux-x64']);
+    await assert.rejects(collectNativeBinaries(directory('stage-partial'), { nativeDir: partialDir, requireAll: true }), /Missing required native binaries/);
+
+    // Negative control: mismatched OS binary header rejected.
+    const wrongOsDir = directory('native-wrong-os');
+    put(wrongOsDir, 'l2_napi.win32-x64.node', sampleHeaders['linux-x64']);
+    await assert.rejects(collectNativeBinaries(directory('stage-wrong-os'), { nativeDir: wrongOsDir }), /header does not match win32-x64/);
+
+    // Negative control: swapped macOS architecture (darwin-arm64 in darwin-x64 filename) rejected.
+    const swappedMacDir = directory('native-swapped-mac');
+    put(swappedMacDir, 'l2_napi.darwin-x64.node', sampleHeaders['darwin-arm64']);
+    await assert.rejects(collectNativeBinaries(directory('stage-swapped-mac'), { nativeDir: swappedMacDir }), /header does not match darwin-x64/);
+
+    // Negative control: unexpected filename rejected.
+    const unexpectedDir = directory('native-unexpected');
+    put(unexpectedDir, 'l2_napi.windows-x64.node', sampleHeaders['win32-x64']);
+    await assert.rejects(collectNativeBinaries(directory('stage-unexpected'), { nativeDir: unexpectedDir }), /Unexpected native release artifact/);
+
+    // Negative control: empty binary rejected.
+    const emptyBinDir = directory('native-empty-bin');
+    put(emptyBinDir, 'l2_napi.linux-x64.node', Buffer.alloc(0));
+    await assert.rejects(collectNativeBinaries(directory('stage-empty-bin'), { nativeDir: emptyBinDir }), /empty or invalid/);
+
+    // Negative control: symbolic link rejected (Unix).
+    if (process.platform !== 'win32') {
+        const symlinkDir = directory('native-symlink');
+        const realBin = path.join(directory('native-outside'), 'real.node');
+        fs.writeFileSync(realBin, sampleHeaders['linux-x64']);
+        fs.symlinkSync(realBin, path.join(symlinkDir, 'l2_napi.linux-x64.node'));
+        await assert.rejects(collectNativeBinaries(directory('stage-symlink'), { nativeDir: symlinkDir }), /symbolic link/);
+    }
+
+    // End-to-end archive extraction, installation (+x mode), and upgrade replacement of src/native/*.node.
+    async function buildNativeRelease(version, nativeBytes) {
+        const relStage = directory(`native-release-stage-${version}`);
+        const baseFiles = {};
+        for (const file of requiredServerFiles) baseFiles[file] = file === 'package.json' ? JSON.stringify({ name: 'nodel2', version }) : '// ok';
+        const manifestFiles = [];
+        for (const [rel, body] of Object.entries(baseFiles)) {
+            put(relStage, rel, body);
+            manifestFiles.push({ path: rel, bytes: Buffer.byteLength(body), sha256: await sha256(path.join(relStage, rel)) });
+        }
+        const nativeRel = 'src/native/l2_napi.linux-x64.node';
+        put(relStage, nativeRel, nativeBytes);
+        manifestFiles.push({ path: nativeRel, bytes: nativeBytes.length, sha256: await sha256(path.join(relStage, nativeRel)) });
+        const archivePath = path.join(directory(`native-zip-${version}`), `L2Solo-Server-v${version}.zip`);
+        await new Promise((resolve, reject) => {
+            const zip = archiver('zip');
+            const stream = fs.createWriteStream(archivePath);
+            stream.on('close', resolve); zip.on('error', reject); zip.pipe(stream);
+            for (const file of manifestFiles) zip.file(path.join(relStage, file.path), { name: file.path, mode: file.path.endsWith('.node') ? 0o755 : 0o644 });
+            zip.finalize().catch(reject);
+        });
+        const tag = `server-v${version}`;
+        const manifest = validateManifest({
+            schemaVersion: 2, component: 'server', tag, version,
+            minimumLauncherVersion: '0.2.0', databaseSchemaVersion: 83, startupProtocolVersion: 2,
+            runtime: { version: process.versions.node },
+            archive: { name: `L2Solo-Server-v${version}.zip`, bytes: fs.statSync(archivePath).size, sha256: await sha256(archivePath) },
+            files: manifestFiles
+        }, tag);
+        return { archivePath, manifest, nativeRel };
+    }
+
+    const v1Bytes = Buffer.concat([sampleHeaders['linux-x64'], Buffer.from('v1-payload')]);
+    const v2Bytes = Buffer.concat([sampleHeaders['linux-x64'], Buffer.from('v2-payload-updated')]);
+    const rel1 = await buildNativeRelease('0.2.0', v1Bytes);
+    const rel2 = await buildNativeRelease('0.3.0', v2Bytes);
+
+    const unpacked1 = directory('native-unpacked-1');
+    await extractRelease(rel1.archivePath, unpacked1, rel1.manifest);
+    const installRoot = directory('native-installed');
+    await applyRelease(installRoot, unpacked1, rel1.manifest);
+    const installedNative = path.join(installRoot, rel1.nativeRel);
+    assert.deepEqual(fs.readFileSync(installedNative), v1Bytes);
+    if (process.platform !== 'win32') {
+        assert.notEqual(fs.statSync(installedNative).mode & 0o111, 0, 'installed .node binary must preserve +x permission');
+    }
+
+    // Upgrade replacement updates the .node binary and backs up the prior version cleanly.
+    const unpacked2 = directory('native-unpacked-2');
+    await extractRelease(rel2.archivePath, unpacked2, rel2.manifest);
+    const upgraded = await applyRelease(installRoot, unpacked2, rel2.manifest);
+    assert.deepEqual(fs.readFileSync(installedNative), v2Bytes);
+    assert.deepEqual(fs.readFileSync(path.join(upgraded.backup, rel1.nativeRel)), v1Bytes);
+    if (process.platform !== 'win32') {
+        assert.notEqual(fs.statSync(installedNative).mode & 0o111, 0, 'upgraded .node binary must preserve +x permission');
     }
 });
 

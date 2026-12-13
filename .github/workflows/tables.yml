@@ -18,6 +18,9 @@ on:
   push:
     branches: ['tables/**']
 
+permissions:
+  contents: read
+
 # GameTime reads the local clock (isNight): every job of a run in one zone.
 env:
   TZ: UTC
@@ -62,9 +65,39 @@ jobs:
             *) echo "unknown tables '$what' (all, spot, hunt, ways, probe, pick, pick-full, model-hunt)"; exit 1 ;;
           esac
 
+  build-native:
+    name: Build Rust native addon
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ensure Rust toolchain
+        shell: bash
+        run: |
+          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustc -vV
+          cargo --version
+      - uses: Swatinem/rust-cache@v2
+      - run: node scripts/ensure-native.js --required
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-linux-x64
+          path: |
+            src/native/l2_napi.linux-x64.node
+            src/native/l2_napi.linux-x64.stamp
+          retention-days: 3
+          if-no-files-found: error
+
   spot-rows:
     name: Spot rows (${{ matrix.shard }}/12)
-    needs: plan
+    needs: [plan, build-native]
     if: needs.plan.outputs.spot == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -78,6 +111,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       # The spot catalogue stands territory spawns on the geodata ground
       # (SpawnNpcs.catalogueSpawns): the server's floors and spot ids.
       - uses: actions/cache@v4
@@ -94,7 +132,7 @@ jobs:
 
   spot-curves:
     name: Spot curves (${{ matrix.shard }}/12)
-    needs: [plan, spot-rows]
+    needs: [plan, build-native, spot-rows]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -107,6 +145,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       # The spot catalogue stands territory spawns on the geodata ground
       # (SpawnNpcs.catalogueSpawns): the server's floors and spot ids.
       - uses: actions/cache@v4
@@ -128,7 +171,7 @@ jobs:
 
   spot-merge:
     name: ${{ needs.plan.outputs.pick == 'true' && 'Spot pick' || 'Spot table' }}
-    needs: [plan, spot-curves]
+    needs: [plan, build-native, spot-curves]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -137,6 +180,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       # The spot catalogue stands territory spawns on the geodata ground
       # (SpawnNpcs.catalogueSpawns): the server's floors and spot ids.
       - uses: actions/cache@v4
@@ -172,7 +220,7 @@ jobs:
 
   hunt:
     name: Hunt tables
-    needs: plan
+    needs: [plan, build-native]
     if: needs.plan.outputs.hunt == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -182,6 +230,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       # Its spots table builds the same catalogue as the spot jobs
       # (static-tables.js buildSpots): on the geodata ground, the same floors and ids.
       - uses: actions/cache@v4
@@ -202,7 +255,7 @@ jobs:
   # artifacts and the next stage resumes from them.
   model-species:
     name: Model hunts, species (${{ matrix.shard }}/20)
-    needs: plan
+    needs: [plan, build-native]
     if: needs.plan.outputs.model == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -216,6 +269,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       - uses: actions/cache@v4
         with:
           path: data/Geodata
@@ -230,7 +288,7 @@ jobs:
 
   model-check:
     name: Model hunts, check (${{ matrix.shard }}/20)
-    needs: [plan, model-species]
+    needs: [plan, build-native, model-species]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -243,6 +301,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       - uses: actions/cache@v4
         with:
           path: data/Geodata
@@ -265,7 +328,7 @@ jobs:
 
   model-table:
     name: Model hunt table
-    needs: [plan, model-check]
+    needs: [plan, build-native, model-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -274,6 +337,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       - uses: actions/cache@v4
         with:
           path: data/Geodata
@@ -301,7 +369,7 @@ jobs:
   # near 5 min beside its catalogue and geodata setup.
   town-ways:
     name: Town ways (${{ matrix.shard }}/8)
-    needs: plan
+    needs: [plan, build-native]
     if: needs.plan.outputs.ways == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -315,6 +383,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       # The ways are searched on the server's map, from the catalogue's spot centres.
       - uses: actions/cache@v4
         with:
@@ -330,7 +403,7 @@ jobs:
 
   town-ways-merge:
     name: Town ways table
-    needs: [plan, town-ways]
+    needs: [plan, build-native, town-ways]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -339,6 +412,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       # The towns' spurs are searched here, on the same map.
       - uses: actions/cache@v4
         with:

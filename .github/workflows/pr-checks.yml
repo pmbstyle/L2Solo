@@ -4,9 +4,55 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  build-native:
+    name: Build & test Rust native addon
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Ensure Rust toolchain
+        shell: bash
+        run: |
+          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustc -vV
+          cargo --version
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Rust workspace tests
+        run: cargo test --workspace
+
+      - name: Build & verify native addon
+        run: node scripts/ensure-native.js --required
+
+      - name: Upload native addon
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-linux-x64
+          path: |
+            src/native/l2_napi.linux-x64.node
+            src/native/l2_napi.linux-x64.stamp
+          retention-days: 1
+          if-no-files-found: error
+
   node-tests:
     name: Node tests (${{ matrix.shard }}/12)
+    needs: build-native
     runs-on: ubuntu-latest
     # A test file that never exits must not hold its shard for the 6 h default.
     timeout-minutes: 30
@@ -27,9 +73,25 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Download native addon
+        uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+
+      - name: Verify native addon
+        run: node scripts/ensure-native.js --check --required
+
       - name: Check syntax
         if: matrix.shard == 1
         run: npm run check
+
+      - name: Verify pure-JS fallback
+        if: matrix.shard == 1
+        env:
+          L2NODE_DISABLE_NATIVE: '1'
+          L2NODE_TEST_TIMEOUT_MS: 180000
+        run: npm test -- --only=rust_native_pipeline,wish_network,wish_native_facts
 
       - name: Run tests
         env:
@@ -38,6 +100,7 @@ jobs:
 
   castle-siege-geodata:
     name: Castle siege geodata tests
+    needs: build-native
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -47,6 +110,13 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Download native addon
+        uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - name: Verify native addon
+        run: node scripts/ensure-native.js --check --required
       - uses: actions/cache@v4
         with:
           path: data/Geodata

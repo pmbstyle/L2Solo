@@ -13,6 +13,9 @@ on:
   push:
     branches: ['tests/**']
 
+permissions:
+  contents: read
+
 jobs:
   plan:
     name: Plan
@@ -45,9 +48,40 @@ jobs:
           echo "shards=[$(seq -s, 1 "$count")]" >> $GITHUB_OUTPUT
           echo "geodata=$(node scripts/run-tests.js --only="$only" --needs-geodata)" >> $GITHUB_OUTPUT
 
+  build-native:
+    name: Build & test Rust native addon
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ensure Rust toolchain
+        shell: bash
+        run: |
+          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustc -vV
+          cargo --version
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+      - run: node scripts/ensure-native.js --required
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-linux-x64
+          path: |
+            src/native/l2_napi.linux-x64.node
+            src/native/l2_napi.linux-x64.stamp
+          retention-days: 1
+          if-no-files-found: error
+
   tests:
     name: Tests (${{ matrix.shard }}/${{ needs.plan.outputs.count }})
-    needs: plan
+    needs: [plan, build-native]
     runs-on: ubuntu-latest
     # As PR checks: a file that never exits must not hold its shard for 6 h.
     timeout-minutes: 30
@@ -61,6 +95,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: src/native
+      - run: node scripts/ensure-native.js --check --required
       - if: needs.plan.outputs.geodata == 'true'
         uses: actions/cache@v4
         with:
