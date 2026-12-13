@@ -51,6 +51,9 @@ const Situations = require('../Situations');
 // An own lines' look refused for its authority: the row moved since the look (stale) or
 // the body was handed over (fenced).
 const STALE_LOOK = new Set(['stale_market_review', 'hot_handoff_fenced']);
+const HOT_LINE_STALE_MAX_RETRIES = 3;
+const HOT_LINE_STALE_WINDOW_MS = 10_000;
+const HOT_LINE_STALE_BACKOFF_MS = 1_000;
 const RecomputeGeneration = require('./RecomputeGeneration');
 
 const ClanRaidRoster = require('../../Clan/ClanRaidRoster');
@@ -190,6 +193,8 @@ class ColdSimulationCoordinator {
         // took, refused as older than the held one, or dropped (the bot cooled
         // or has no body before its decision arrived).
         this.nearDecisions = { accepted: 0, refused: 0, dropped: 0, linesStale: 0 };
+        this.hotLineStaleRetries = new Map();
+        this.hotLineStaleTimers = new Map();
         this.workerMaxInFlight = null;
         this.workerPlayer = null;
         this.restartCount = 0;
@@ -203,9 +208,15 @@ class ColdSimulationCoordinator {
         this.seen = new Set();
         this.economyDecisions = new ColdEconomyDecisions();
         this.unsubscribeWishRemovals = LifeState.subscribePublications(packet => {
-            if (packet.kind !== 'remove') return;
-            this.economyDecisions.forget(packet.characterId);
-            EconomyContext.forget(packet.characterId);
+            if (packet.kind === 'remove') {
+                this.economyDecisions.forget(packet.characterId);
+                EconomyContext.forget(packet.characterId);
+                this.clearHotLineStaleRetry(packet.characterId);
+                return;
+            }
+            if (packet.previousState?.phase === 'hot' && packet.state?.phase !== 'hot') {
+                this.clearHotLineStaleRetry(packet.characterId);
+            }
         });
         this.seenOrder = [];
         this.waiters = new Map();
@@ -877,7 +888,7 @@ class ColdSimulationCoordinator {
                 const id = Number(payload.characterId), state = LifeState.cachedState(id);
                 const session = World.registeredActorById(id)?.session;
                 if (state?.phase !== 'hot' || !payload.economyDecision || !payload.near || !session?.actor) {
-                    this.nearDecisions.dropped++; this.relookOwnLines(id, payload.near?.market); break;
+                    this.nearDecisions.dropped++; this.clearHotLineStaleRetry(id); this.relookOwnLines(id, payload.near?.market); break;
                 }
                 // A newer decision held: its own lines look again at their next situation.
                 if (Number(payload.near.nearSeq || 0) < Number(session.heldNearSeq || 0)) {
@@ -889,15 +900,19 @@ class ColdSimulationCoordinator {
                 DecisionEvents.receive(session, decision, payload.near);
                 // Its own lines' look (own_lines, taken on this post): applied on the hot row
                 // as it stands now (the look's lines carry their own revisions); a row moved
-                // during the write looks again.
+                // during the write reloads the hot revision and looks again (bounded/backed off).
                 if (payload.near.market) {
                     const hotAuthority = { revision: Number(state.simulation?.revision || 0) };
                     AfkMarket.applyReview(id, payload.near.market, { hotAuthority, canCommitReview: () => {
                         const current = LifeState.cachedState(id);
                         return current?.phase === 'hot' && Number(current.simulation?.revision || 0) === hotAuthority.revision;
-                    } }).catch(error => {
-                        if (STALE_LOOK.has(error.message)) { this.nearDecisions.linesStale++; this.relookOwnLines(id, payload.near.market); }
-                        else FailureLog.note('situations.own_lines_hot', error);
+                    } }).then(() => {
+                        this.clearHotLineStaleRetry(id);
+                    }).catch(error => {
+                        if (STALE_LOOK.has(error.message)) {
+                            this.nearDecisions.linesStale++;
+                            this.handleStaleHotOwnLines(id, payload.near.market, error.message);
+                        } else FailureLog.note('situations.own_lines_hot', error);
                     });
                 }
                 // The body acts on its new decision at its next turn, not at its next tick.
@@ -1889,6 +1904,46 @@ class ColdSimulationCoordinator {
         if (market) DecisionEvents.raiseOn(id, 'goal_failed:line');
     }
 
+    clearHotLineStaleRetry(id) {
+        const key = Number(id);
+        this.hotLineStaleRetries.delete(key);
+        const timer = this.hotLineStaleTimers.get(key);
+        if (timer) {
+            RealClock.clearTimeout(timer);
+            this.hotLineStaleTimers.delete(key);
+        }
+    }
+
+    handleStaleHotOwnLines(id, market, reason) {
+        if (!market || this.stopping) return;
+        const key = Number(id);
+        const nowAt = RealClock.now();
+        const prev = this.hotLineStaleRetries.get(key);
+        const withinWindow = !!prev && (nowAt - prev.windowAt) < HOT_LINE_STALE_WINDOW_MS;
+        const count = withinWindow ? prev.count + 1 : 1;
+        const windowAt = withinWindow ? prev.windowAt : nowAt;
+        this.hotLineStaleRetries.set(key, { count, windowAt });
+        if (count > HOT_LINE_STALE_MAX_RETRIES) return;
+        const reload = reason === 'stale_market_review'
+            ? LifeState.reloadHotRevision(key).catch(() => null)
+            : Promise.resolve(null);
+        reload.then(refreshed => {
+            if (this.stopping || !this.hotLineStaleRetries.has(key)) return;
+            if (refreshed?.advanced) {
+                this.relookOwnLines(key, market);
+                return;
+            }
+            if (this.hotLineStaleTimers.has(key)) return;
+            const delayMs = HOT_LINE_STALE_BACKOFF_MS * count;
+            const timer = RealClock.setTimeout(() => {
+                if (this.hotLineStaleTimers.get(key) === timer) this.hotLineStaleTimers.delete(key);
+                if (!this.stopping) this.relookOwnLines(key, market);
+            }, delayMs);
+            timer.unref?.();
+            this.hotLineStaleTimers.set(key, timer);
+        });
+    }
+
     // A post-commit step that throws is skipped; the commit stays (it is durable). A refusal its owner
     // names with a code (`economy_material_protected`, `cold_postcommit_source_retired`) is logged with
     // the bot; anything else is a bug: counted by step, the first logged with its stack (FailureLog).
@@ -2379,7 +2434,6 @@ class ColdSimulationCoordinator {
             this.economyDecisions.hold(id, decision);
             const preparedState = state;
             try {
-                state = await this.step('training', id, () => this.reviewCommittedEconomy(state, beforeWrite, trained)) || state;
                 const applied = await this.step('economyPlan', id, () => AfkMarket
                     .executePlan(state, request.economyPlan,
                         { beforeWrite, preparedState, step: work => this.step('economyPlan', id, work) }));
@@ -2397,6 +2451,7 @@ class ColdSimulationCoordinator {
                     .reviewPurchaseLimits(state, { beforeWrite });
                 state = checked.state || state;
             });
+            state = await this.step('training', id, () => this.reviewCommittedEconomy(state, beforeWrite, trained)) || state;
         }
         if (request.buffOffer) await this.step('buff', id, () => ColdBuffService
             .applyOffer(request.buffOffer, { beforeWrite }));
@@ -2595,6 +2650,9 @@ class ColdSimulationCoordinator {
         this.cancelSafety();
         Metrics.clearColdSafetyEpoch(epoch);
         this.economyDecisions.clear();
+        for (const timer of this.hotLineStaleTimers.values()) RealClock.clearTimeout(timer);
+        this.hotLineStaleTimers.clear();
+        this.hotLineStaleRetries.clear();
         DiagnosticConfig.developerDiagnostics && (this.counters.workerExits += 1);
         this.tableChannel.detach(this);
         this.worker = null;
@@ -2641,6 +2699,9 @@ class ColdSimulationCoordinator {
         for (const held of this.commitAcknowledgements.values()) held.resolve(false);
         this.commitAcknowledgements.clear();
         this.economyDecisions.clear();
+        for (const timer of this.hotLineStaleTimers.values()) RealClock.clearTimeout(timer);
+        this.hotLineStaleTimers.clear();
+        this.hotLineStaleRetries.clear();
         if (!this.started) {
             this.clearFences();
             return { stopped: true };

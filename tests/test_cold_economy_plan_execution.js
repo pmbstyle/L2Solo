@@ -267,6 +267,197 @@ function stub(object, key, value) { const previous = object[key]; restores.push(
             { preparedState: state, step: work => work() });
         assert(!Afk.ownerRecords(id).some(row => row.storeType === 3 && row.lines.some(line => line.selfId === part.selfId)),
             'cancelling the project permits the old order to close');
+
+        // Regression: plan.take frees stepBids when bag is short before buying, and defers
+        // cleanly with trade_meeting_funding when bag remains short without stepBids.
+        {
+            const sellerId = id + 90;
+            await Database.createAccount('bot_take_s', 'test');
+            await Database.execute([`INSERT INTO characters(id,username,name,classId,race,maxHp,maxMp,sex,face,hair,hairColor,locX,locY,locZ)
+                VALUES (?,?,?,?,0,100,100,0,0,0,0,?,?,?)`, [sellerId, 'bot_take_s', 'TakeSeller', 0, 83396, 147904, -3400]]);
+            const sellStock = await Database.setItem(sellerId, { selfId: 1867, name: 'Animal Skin', amount: 5, enchant: 0, equipped: false, slot: 0 });
+            await Life.upsertState({
+                characterId: sellerId, accountName: 'bot_take_s', name: 'TakeSeller',
+                phase: 'cold', activity: 'shopping', level: 40, adena: 10000,
+                currentRegion: 'Giran', loc: { locX: 83396, locY: 147904, locZ: -3400 },
+                vitals: { hp: 1000, maxHp: 1000, mp: 1000, maxMp: 1000 }, timing: {},
+                inventory: Life.inventorySummaryFromItems(await Database.fetchItems(sellerId)),
+                stats: { classId: 0 }
+            }, 'plan_take_seller_fixture');
+            const replaced = await Database.replaceBoardRecords(sellerId, 'sell_ad', [{
+                storeType: 1, town: 'Giran', title: 'TakeSell', locX: 83396, locY: 147904, locZ: -3400,
+                lines: [{ objectId: Number(sellStock.insertId), selfId: 1867, name: 'Animal Skin', count: 5, price: 5000, stackable: true }]
+            }], { expected: {} });
+            const sellAd = replaced.opened[0];
+            Afk.refreshRecord(sellAd);
+            const sellLine = Afk.boardIndex().records.get(sellAd.id)[0];
+            const takeTuple = [Afk.SELL, 1867, 2, sellAd.id, sellLine.lineId, sellAd.revision, 5000];
+            // Seed buyer with 2000 physical Adena (short of 10000 cost) and a backed buy shop holding 9000 escrow.
+            await Database.execute(['DELETE FROM items WHERE characterId=? AND selfId=57', [id]]);
+            await Database.setItem(id, { selfId: 57, name: 'Adena', amount: 11000, enchant: 0, equipped: false, slot: 0 });
+            const buyShop = (await Database.createAfkTradeShop(id, {
+                kind: 'shop', storeType: 3, custodyPolicy: 0, town: 'Giran', title: 'StepBidEscrow', locX: 83396, locY: 147904, locZ: -3400,
+                lines: [{ selfId: 1864, name: 'Stem', count: 9, price: 1000, stackable: true }]
+            })).shop;
+            Afk.refreshRecord(buyShop);
+            state = await Life.upsertState({
+                ...Life.cachedState(id), adena: 2000,
+                inventory: Life.inventorySummaryFromItems(await Database.fetchItems(id)),
+                stats: { ...Life.cachedState(id).stats, money: [10000, .0001, 0, 0] }
+            }, 'plan_take_step_bids');
+            const buyCalls = [];
+            const origBuyFromShop = Afk.buyFromShop;
+            const origDecided = invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided;
+            Afk.buyFromShop = async (buyerId, store, selfId, qty, opts) => {
+                buyCalls.push({ buyerId, adena: opts.coldState.adena, qty, selfId });
+                return { pending: true, outcome: 'preparing' };
+            };
+            try {
+                // Negative control: without stepBids covering shortfall, plan.take defers cleanly without calling buyFromShop.
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = () => ({ activity: { kind: 'buy', itemId: 1867, bids: [] } });
+                const deferredTake = await Market.executePlan(state, { take: takeTuple }, { preparedState: state, step: work => work() });
+                assert.equal(deferredTake.tradeDeferred, true);
+                assert.equal(deferredTake.reason, 'trade_meeting_funding');
+                assert.equal(buyCalls.length, 0, 'negative control: short bag without stepBids never calls buyFromShop');
+
+                // Negative control: unrelated decided activity (wrong itemId or non-buy kind) must NOT free unrelated bids.
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = () => ({ activity: { kind: 'buy', itemId: 9999, bids: [1864] } });
+                const wrongItemTake = await Market.executePlan(state, { take: takeTuple }, { preparedState: state, step: work => work() });
+                assert.equal(wrongItemTake.tradeDeferred, true);
+                assert.equal(wrongItemTake.reason, 'trade_meeting_funding');
+                assert.equal(buyCalls.length, 0, 'negative control: unrelated itemId activity does not free stepBids');
+                assert.equal(Afk.ownerRecords(id).some(r => r.id === buyShop.id && r.lines.some(l => l.selfId === 1864)), true,
+                    'unrelated 1864 bid stays intact when activity itemId mismatches');
+
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = () => ({ activity: { kind: 'hunt', itemId: 1867, bids: [1864] } });
+                const wrongKindTake = await Market.executePlan(state, { take: takeTuple }, { preparedState: state, step: work => work() });
+                assert.equal(wrongKindTake.tradeDeferred, true);
+                assert.equal(wrongKindTake.reason, 'trade_meeting_funding');
+                assert.equal(buyCalls.length, 0, 'negative control: non-buy activity does not free stepBids');
+
+                // Positive control: with matching buy activity stepBids naming item 1864 (9000 escrow), plan.take frees the bid and buys with 11000 bag.
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = () => ({ activity: { kind: 'buy', itemId: 1867, bids: [1864] } });
+                const taken = await Market.executePlan(state, { take: takeTuple }, { preparedState: state, step: work => work() });
+                assert.equal(taken.pending, true, 'positive control: freed stepBids allow plan.take to proceed');
+                assert.equal(buyCalls.length, 1);
+                assert.equal(buyCalls[0].adena, 11000, 'buyFromShop receives refreshed bag after freeing stepBids');
+            } finally {
+                Afk.buyFromShop = origBuyFromShop;
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = origDecided;
+                Afk.boardIndex().remove(sellAd.id);
+            }
+        }
+
+        // Regression: ColdSimulationCoordinator.step must not swallow PLAN_BID_REFUSALS,
+        // publishBuyAds must advance expectedAuthority after its own repriceBotLines,
+        // and executeReviewCommand must run executePlan before reviewCommittedEconomy training.
+        {
+            await Database.execute(['DELETE FROM items WHERE characterId=? AND selfId=57', [id]]);
+            await Database.setItem(id, { selfId: 57, name: 'Adena', amount: 100000, enchant: 0, equipped: false, slot: 0 });
+            for (const row of Afk.ownerRecords(id).filter(r => r.storeType === Afk.BUY)) {
+                await Afk.closeBotRecord(id, row.id).catch(() => {});
+            }
+            state = await Life.upsertState({
+                ...Life.cachedState(id), adena: 100000, activity: 'hunting',
+                inventory: Life.inventorySummaryFromItems(await Database.fetchItems(id)),
+                stats: { ...Life.cachedState(id).stats, money: [10000, 0.001, 90000, 0, 0.001, 5000, 1867] }
+            }, 'plan_bid_refusal_and_authority');
+
+            // 1. PLAN_BID_REFUSALS caught inside run() when wrapped with coordinator.step().
+            const raised = [];
+            const origRaise = Events.raiseOn;
+            Events.raiseOn = async (cid, kind) => { raised.push([cid, kind]); return Life.cachedState(cid); };
+            try {
+                const errorsBefore = coordinator.counters.afterCommitStepErrors.economyPlan;
+                const refusedBefore = Market.planBidRefused().economy_plan_bid_unfunded || 0;
+                const res = await Market.executePlan(state, { buyAds: [[1864, 1, 5000]] },
+                    { preparedState: state, step: work => coordinator.step('economyPlan', id, work) });
+                assert.equal(res.buyPending, true);
+                assert.equal(res.stale, true, 'PLAN_BID_REFUSALS returns stale even through coordinator.step');
+                assert.equal(Market.planBidRefused().economy_plan_bid_unfunded, refusedBefore + 1,
+                    'planBidRefused counter increments through coordinator.step');
+                assert.equal(coordinator.counters.afterCommitStepErrors.economyPlan, errorsBefore,
+                    'PLAN_BID_REFUSALS is not counted as an afterCommitStepError fault');
+                assert(raised.some(([cid, kind]) => cid === id && kind === 'goal_failed'),
+                    'PLAN_BID_REFUSALS raises goal_failed on buyer');
+
+                // Negative control: non-PLAN_BID_REFUSALS fault (economy_plan_bid_cap) is still caught and counted by coordinator.step.
+                const capBefore = Market.planBidRefused().economy_plan_bid_cap || 0;
+                await Market.executePlan(Life.cachedState(id), { buyAds: [[1867, 1, 200]], buyCaps: [100] },
+                    { preparedState: Life.cachedState(id), step: work => coordinator.step('economyPlan', id, work) });
+                assert.equal(coordinator.counters.afterCommitStepErrors.economyPlan, errorsBefore + 1,
+                    'negative control: non-PLAN_BID_REFUSALS error still counts as afterCommitStepError');
+                assert.equal(Market.planBidRefused().economy_plan_bid_cap || 0, capBefore);
+            } finally { Events.raiseOn = origRaise; }
+
+            // 2. publishBuyAds with reprices.length > 0 on a backed buy shop (escrow refund bumps
+            // simulationRevision) advances expectedAuthority after own repriceBotLines so publish succeeds.
+            const backedCreated = await Database.createAfkTradeShop(id, {
+                kind: 'shop', storeType: 3, custodyPolicy: 0, town: 'Giran', title: 'BackedBuyReprice',
+                locX: 83396, locY: 147904, locZ: -3400,
+                lines: [{ selfId: 1867, name: 'Animal Skin', count: 5, price: 110, stackable: true,
+                    pricing: { price: 110, worth: 110, rival: 0, seenCounter: 0, seenItem: 0, seenFills: 0 } }]
+            });
+            Afk.refreshRecord(backedCreated.shop);
+            await Life.reloadRow(id);
+            const beforeReprice = await Life.upsertState({
+                ...Life.cachedState(id), activity: 'shopping', currentRegion: 'Giran',
+                inventory: Life.inventorySummaryFromItems(await Database.fetchItems(id))
+            }, 'backed_buy_shop_reprice');
+            const revBefore = beforeReprice.simulation.revision;
+            const repricedRes = await Market.executePlan(beforeReprice, { buyAds: [[1867, 5, 100]], buyCaps: [105], buyShop: Afk.BUY },
+                { preparedState: beforeReprice, step: work => coordinator.step('economyPlan', id, work) });
+            assert.notEqual(repricedRes.stale, true, 'publishBuyAds refreshes expectedAuthority after own repriceBotLines');
+            assert.equal(Afk.ownerRecords(id).find(r => r.storeType === Afk.BUY)?.lines[0]?.price, 100,
+                'standing backed buy shop reprices and publishes cleanly without economy_plan_need_changed');
+            assert(Life.cachedState(id).simulation.revision > revBefore, 'repriceBotLines genuinely bumped simulationRevision');
+
+            // 2b. stale_market_review in plan.bidLimits is counted as a refusal (zero afterCommitStepErrors fault).
+            const curBuy = Afk.ownerRecords(id).find(r => r.storeType === Afk.BUY);
+            const curLine = curBuy.lines[0];
+            const staleErrsBefore = coordinator.counters.afterCommitStepErrors.economyPlan;
+            const staleRefBefore = Market.planBidRefused().stale_market_review || 0;
+            const origReprice = Afk.repriceBotLines;
+            Afk.repriceBotLines = async () => { throw Error('stale_market_review'); };
+            try {
+                await Market.executePlan(Life.cachedState(id), {
+                    bidLimits: [[curLine.id, curBuy.id, curBuy.revision, curLine.count, curLine.price, 90]]
+                }, { preparedState: Life.cachedState(id), reviewGoal: false, step: work => coordinator.step('economyPlan', id, work) });
+            } finally { Afk.repriceBotLines = origReprice; }
+            assert.equal(coordinator.counters.afterCommitStepErrors.economyPlan, staleErrsBefore,
+                'stale_market_review in plan.bidLimits is not counted as an afterCommitStepError fault');
+            assert.equal(Market.planBidRefused().stale_market_review, staleRefBefore + 1,
+                'stale_market_review in plan.bidLimits increments planBidRefused counter');
+
+            await Life.upsertState({ ...Life.cachedState(id), activity: 'hunting' }, 'restore_hunting_for_order');
+
+            // 3. executeReviewCommand runs executePlan before reviewCommittedEconomy training so training
+            // does not bump simulationRevision ahead of executePlan's preparedState check.
+            const order = [];
+            const origReview = coordinator.reviewCommittedEconomy;
+            const origExecutePlan = Market.executePlan;
+            coordinator.reviewCommittedEconomy = async (cur, _bw, trainedObj) => {
+                order.push('training');
+                trainedObj.done = true;
+                return await Life.upsertState({ ...cur, stats: { ...cur.stats, trainedMarker: 1 } }, 'test_train_bump');
+            };
+            Market.executePlan = async (...args) => {
+                order.push('executePlan');
+                return origExecutePlan.apply(Market, args);
+            };
+            try {
+                const ordered = await commit({ economyPlan: { buyAds: [[1867, 5, 95]], buyCaps: [98] } });
+                assert(ordered.review, 'commit produces a review command with economyPlan');
+                const cmdRes = await review(ordered.review);
+                assert.equal(cmdRes.ok, true);
+                assert.deepEqual(order, ['executePlan', 'training'], 'executeReviewCommand runs executePlan before training');
+                assert.equal(Afk.ownerRecords(id).find(r => r.storeType === Afk.BUY)?.lines[0]?.price, 95,
+                    'buyAds published at admitted revision before training bumped revision');
+            } finally {
+                coordinator.reviewCommittedEconomy = origReview;
+                Market.executePlan = origExecutePlan;
+            }
+        }
         console.log('test_cold_economy_plan_execution: review command runs the committed plan; stale review refused; ack ok');
     } finally { for (const restore of restores.reverse()) restore(); await world.close(); }
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });

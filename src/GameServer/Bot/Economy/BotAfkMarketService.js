@@ -436,15 +436,22 @@ async function publishBuyAds(ownerId, ads, lines, town, expectedAuthority = null
         reprices.push({ recordId: ad.id, lineId: line.id, selfId: line.selfId, expectedRevision: ad.revision,
             previousPricing: { ...line.pricing }, price: wanted.price, pricing: { ...line.pricing, price: wanted.price } });
     }
+    let nextAuthority = expectedAuthority;
     if (reprices.length) {
         const result = await AfkTrade.repriceBotLines(ownerId, reprices, {
             ...(expectedAuthority?.phase === 'cold' ? { coldAuthority: expectedAuthority }
                 : expectedAuthority?.phase === 'hot' ? { hotAuthority: expectedAuthority } : {})
         });
         if (result.skipped) throw Error('afk_trade_shop_changed');
+        const wrote = expectedAuthority && result.state?.simulation ? EconomyCommit.authority(result.state) : null;
+        if (wrote && wrote.phase === expectedAuthority.phase && wrote.hotAt === expectedAuthority.hotAt
+            && wrote.revision > expectedAuthority.revision
+            && EconomyCommit.sameAuthority(EconomyCommit.authority(LifeState.cachedState(ownerId) || result.state), wrote)) {
+            nextAuthority = wrote;
+        }
     }
     const state = LifeState.snapshot(ownerId);
-    return BotBuyShopService.publish(state, lines, town, { priority, expectedAuthority,
+    return BotBuyShopService.publish(state, lines, town, { priority, expectedAuthority: nextAuthority,
         appearance: async () => {
             const [rows, inventory] = await Promise.all([
                 Database.execute(['SELECT * FROM characters WHERE id=? LIMIT 1', [ownerId]], 'bot-afk:buyer'),
@@ -594,7 +601,7 @@ async function reconcileSellShop(state, goal) {
 // economy_funding_changed: the writer's own allowance check (Database
 // reconcileBotPurchasesUnsafe, reconcileBotBuyAdsUnsafe) finds the money gone.
 const PLAN_BID_REFUSALS = new Set(['economy_plan_bid_unfunded', 'economy_plan_need_changed', 'afk_trade_shop_changed',
-    'board_cap_reached', 'not_enough_adena', 'economy_funding_changed']);
+    'board_cap_reached', 'not_enough_adena', 'economy_funding_changed', 'stale_market_review']);
 const planBidRefused = {};
 // A plan's town trip main does not start, since start: goal_moved (main's goal no longer
 // names the planned wish), refused (GoalExecutor.beginMarketTravel: remote trade, a sale
@@ -657,7 +664,7 @@ async function listOnBoard(state, options = {}) {
     const sale = sellLines(state, stock, inventory, options);
     if (Number(current?.storeType) === AfkTrade.BUY && options.priority !== AfkTrade.SELL) {
         const ads = await listSellAds(ownerId, state, sale.listings, null, inventory, options);
-        return { state, listed: ads.listed, reason: ads.reason, shopTown: null };
+        return { state: ads.state || LifeState.cachedState(ownerId) || state, listed: ads.listed, reason: ads.reason, shopTown: null };
     }
     let listed = 0;
     let reason = null;
@@ -824,7 +831,7 @@ async function executePlanSteps(state, plan, { step = work => work(), beforeWrit
         return { state, ...(!stillPrepared() ? { buyPending: true } : {}) };
     }
     if (plan.bidLimits?.length) await run(async () => {
-        if (!stillPrepared()) throw Error('economy_plan_need_changed');
+        if (!stillPrepared()) return { state, stale: true };
         if (!Array.isArray(plan.bidLimits) || plan.bidLimits.length > BoardRules.buyWants(state)) throw Error('economy_plan_bid_cap');
         const reprices = [], withdrawals = [], seen = new Set(), ads = buyAds(ownerId);
         for (const row of plan.bidLimits) {
@@ -847,10 +854,18 @@ async function executePlanSteps(state, plan, { step = work => work(), beforeWrit
             else reprices.push({ ...move, price: ceiling, pricing: { ...line.pricing, price: ceiling } });
         }
         if (!reprices.length && !withdrawals.length) return { state };
-        const result = await AfkTrade.repriceBotLines(ownerId, reprices, { withdrawals,
-            ...(authority.phase === 'cold' ? { coldAuthority: authority } : { hotAuthority: authority }) });
-        if (result.skipped) throw Error('afk_trade_shop_changed');
-        return result;
+        try {
+            const result = await AfkTrade.repriceBotLines(ownerId, reprices, { withdrawals,
+                ...(authority.phase === 'cold' ? { coldAuthority: authority } : { hotAuthority: authority }) });
+            if (result.skipped) throw Error('afk_trade_shop_changed');
+            return result;
+        } catch (error) {
+            if (error?.message === 'stale_market_review' && FailureLog.refusal(error)) {
+                planBidRefused[error.message] = (planBidRefused[error.message] || 0) + 1;
+                return { state: LifeState.cachedState(ownerId) || state, stale: true };
+            }
+            throw error;
+        }
     });
     if (plan.take) {
         if (!stillPrepared()) return { state, tradeDeferred: true };
@@ -865,10 +880,31 @@ async function executePlanSteps(state, plan, { step = work => work(), beforeWrit
         const result = await run(async () => {
             if (!stillPrepared()) return { state, tradeDeferred: true };
             if (buying && filledSince(plan.take[1])) return { state, buyPending: true };
+            let activeState = state;
+            if (buying) {
+                const cost = plan.take[2] * line.price;
+                const availableBag = current => Math.max(0, PurchaseFunding.budget(current) - PurchaseFunding.clanCredit(current));
+                let bag = availableBag(activeState);
+                if (cost > bag) {
+                    const activity = invoke('GameServer/Bot/Population/ColdSimulationCoordinator')
+                        .economyDecisions.decided(activeState)?.activity;
+                    const bids = activity?.kind === 'buy' && Number(activity.itemId) === Number(line.selfId)
+                        ? activity.bids : null;
+                    const freeing = bids?.length ? freeStepBids(ownerId, bids, cost, bag) : null;
+                    if (freeing) {
+                        const freed = await freeing;
+                        if (freed) {
+                            activeState = freed;
+                            bag = availableBag(activeState);
+                        }
+                    }
+                }
+                if (cost > bag) return { state: activeState, tradeDeferred: true, reason: 'trade_meeting_funding' };
+            }
             try {
                 const trade = buying ? AfkTrade.buyFromShop : AfkTrade.sellToShop;
                 return await trade(ownerId, offer.store, line.selfId, plan.take[2], {
-                    lineId: line.lineId, expectedRevision: line.revision, expectedPrice: line.price, coldState: state
+                    lineId: line.lineId, expectedRevision: line.revision, expectedPrice: line.price, coldState: activeState
                 });
             } catch (error) {
                 // A counterpart may change its need, wallet, stock or route
@@ -876,7 +912,7 @@ async function executePlanSteps(state, plan, { step = work => work(), beforeWrit
                 // room since the plan (ArrowStock). Keep the old records; do not
                 // turn rejection into new consent or an immediate retry loop.
                 if (/^(trade_meeting_|economy_|afk_trade_|board_|not_enough_adena|arrow_stock_limit)/.test(error.message))
-                    return { state, tradeDeferred: true, reason: error.message };
+                    return { state: activeState, tradeDeferred: true, reason: error.message };
                 throw error;
             }
         });
@@ -991,66 +1027,68 @@ async function executePlanSteps(state, plan, { step = work => work(), beforeWrit
     const filledAd = () => (plan.buyAds || []).slice(0, BoardRules.buyWants(state)).some(row => filledSince(row[0]));
     let buyPending = Object.hasOwn(plan, 'buyAds') && (!stillPrepared() || filledAd());
     const published = Object.hasOwn(plan, 'buyAds') && !buyPending ? await run(async () => {
-        if (!stillPrepared()) throw Error('economy_plan_need_changed');
-        if (filledAd()) return { state, buyPending: true };
-        // One read of the owner's records: nothing below writes before publishBuyAds.
-        const ads = buyAds(ownerId), escrow = buyOrderEscrow(ownerId);
-        if (Object.hasOwn(plan, 'buyCaps') && (!Array.isArray(plan.buyCaps) || plan.buyCaps.length !== plan.buyAds.length
-            || plan.buyCaps.some((cap, at) => cap !== null && (!Number.isSafeInteger(cap) || cap < 1 || plan.buyAds[at][2] > cap))))
-            throw Error('economy_plan_bid_cap');
-        // Unenchanted bids: their pricing state needs no forecast (see plan.sell).
-        const ctx = ListingPolicy.cardTraderContext(state);
-        if (Diagnostics.active()) Diagnostics.count('trader_context', 'card', 'plan_buy');
-        let money = PurchaseFunding.budget(state, escrow);
-        // Planned bids come from BuyAdPolicy.linesFor: bidFor admitted each source.
-        // A survival item's ad may spend its kit cost from the survival
-        // reserve, as the meeting and the NPC restock do (each item once):
-        // the tranche the worker decided the bid with (plan.buyKit).
-        let wanted = (plan.buyAds || []).slice(0, BoardRules.buyWants(state)).map((row, at) => {
-            const [selfId, count, price] = row;
-            const intent = row.length === 9 ? require('./TradeIntent').decode(row) : null;
-            const survivalCost = Math.max(0, Math.round(Number(plan.buyKit?.[at]) || 0));
-            if (!(selfId > 0 && count > 0 && price > 0) || !intent && count * price > money
-                || count * price > PurchaseFunding.spendable(state, escrow,
-                    { ...(intent ? PurchaseFunding.intentTerms(intent) : { itemId: selfId }), survivalCost })) {
-                throw Error('economy_plan_bid_unfunded');
+        try {
+            if (!stillPrepared()) throw Error('economy_plan_need_changed');
+            if (filledAd()) return { state, buyPending: true };
+            // One read of the owner's records: nothing below writes before publishBuyAds.
+            const ads = buyAds(ownerId), escrow = buyOrderEscrow(ownerId);
+            if (Object.hasOwn(plan, 'buyCaps') && (!Array.isArray(plan.buyCaps) || plan.buyCaps.length !== plan.buyAds.length
+                || plan.buyCaps.some((cap, at) => cap !== null && (!Number.isSafeInteger(cap) || cap < 1 || plan.buyAds[at][2] > cap))))
+                throw Error('economy_plan_bid_cap');
+            // Unenchanted bids: their pricing state needs no forecast (see plan.sell).
+            const ctx = ListingPolicy.cardTraderContext(state);
+            if (Diagnostics.active()) Diagnostics.count('trader_context', 'card', 'plan_buy');
+            let money = PurchaseFunding.budget(state, escrow);
+            // Planned bids come from BuyAdPolicy.linesFor: bidFor admitted each source.
+            // A survival item's ad may spend its kit cost from the survival
+            // reserve, as the meeting and the NPC restock do (each item once):
+            // the tranche the worker decided the bid with (plan.buyKit).
+            let wanted = (plan.buyAds || []).slice(0, BoardRules.buyWants(state)).map((row, at) => {
+                const [selfId, count, price] = row;
+                const intent = row.length === 9 ? require('./TradeIntent').decode(row) : null;
+                const survivalCost = Math.max(0, Math.round(Number(plan.buyKit?.[at]) || 0));
+                if (!(selfId > 0 && count > 0 && price > 0) || !intent && count * price > money
+                    || count * price > PurchaseFunding.spendable(state, escrow,
+                        { ...(intent ? PurchaseFunding.intentTerms(intent) : { itemId: selfId }), survivalCost })) {
+                    throw Error('economy_plan_bid_unfunded');
+                }
+                if (!intent) money -= count * price;
+                const item = ItemTemplateIndex.find(DataCache.items, selfId);
+                return { selfId, count, price, intent, survivalCost, purchaseCap: plan.buyCaps?.[at] ?? Infinity,
+                    enchant: 0, name: item?.template?.name || `Item ${selfId}`,
+                    slot: Number(item?.etc?.slot || 0), stackable: item?.etc?.stackable === true,
+                    pricing: MarketPricing.lineState(selfId, ctx,
+                        { price, storeType: AfkTrade.BUY, enchant: 0, count: Number(count) }) };
+            });
+            // A standing bid may have been repriced since worker preparation.
+            // Bound its prepared quantity at the price reconciliation will keep;
+            // this does not choose a new price or rebuild the worker's wishes.
+            const budgetState = { ...state, adena: PurchaseFunding.budget(state, escrow) };
+            const owned = AfkTrade.boardIndex().ownerLines(ownerId);
+            wanted = BuyAdPolicy.keepRetainedBids(state, owned, wanted, Number(Packet.moneyPrice(state.stats?.money)), escrow,
+                BuyAdPolicy.heldPurchaseRoot(invoke('GameServer/Bot/Goals/NeedsEvaluator').goal(state)));
+            let town = buyAdTown(state, ads, wanted);
+            for (let pass = 0; pass <= BoardRules.buyWants(state); pass++) {
+                wanted = BuyAdPolicy.retainedLines(budgetState, wanted, owned, town);
+                const nextTown = buyAdTown(state, ads, wanted);
+                if (!wanted.length || nextTown === town) break;
+                town = nextTown;
             }
-            if (!intent) money -= count * price;
-            const item = ItemTemplateIndex.find(DataCache.items, selfId);
-            return { selfId, count, price, intent, survivalCost, purchaseCap: plan.buyCaps?.[at] ?? Infinity,
-                enchant: 0, name: item?.template?.name || `Item ${selfId}`,
-                slot: Number(item?.etc?.slot || 0), stackable: item?.etc?.stackable === true,
-                pricing: MarketPricing.lineState(selfId, ctx,
-                    { price, storeType: AfkTrade.BUY, enchant: 0, count: Number(count) }) };
-        });
-        // A standing bid may have been repriced since worker preparation.
-        // Bound its prepared quantity at the price reconciliation will keep;
-        // this does not choose a new price or rebuild the worker's wishes.
-        const budgetState = { ...state, adena: PurchaseFunding.budget(state, escrow) };
-        const owned = AfkTrade.boardIndex().ownerLines(ownerId);
-        wanted = BuyAdPolicy.keepRetainedBids(state, owned, wanted, Number(Packet.moneyPrice(state.stats?.money)), escrow,
-            BuyAdPolicy.heldPurchaseRoot(invoke('GameServer/Bot/Goals/NeedsEvaluator').goal(state)));
-        let town = buyAdTown(state, ads, wanted);
-        for (let pass = 0; pass <= BoardRules.buyWants(state); pass++) {
-            wanted = BuyAdPolicy.retainedLines(budgetState, wanted, owned, town);
-            const nextTown = buyAdTown(state, ads, wanted);
-            if (!wanted.length || nextTown === town) break;
-            town = nextTown;
-        }
-        if (!wanted.length) {
-            if (ads.length) await publishBuyAds(ownerId, ads, [], ads[0].town, authority);
+            if (!wanted.length) {
+                if (ads.length) await publishBuyAds(ownerId, ads, [], ads[0].town, authority);
+                return { state: LifeState.cachedState(ownerId) || state };
+            }
+            await publishBuyAds(ownerId, ads, wanted, town, authority, plan.buyShop || 0);
             return { state: LifeState.cachedState(ownerId) || state };
+        } catch (error) {
+            // An outcome refusal (the money the worker funded a bid with was spent by an
+            // earlier step, a need or a record that moved, a full board) is counted, the
+            // plan's bids go stale (the next build bids again) and the step goes on. Anything
+            // else (a plan main and the worker disagree on, a retired worker) is a fault.
+            if (!PLAN_BID_REFUSALS.has(error?.message) || !FailureLog.refusal(error)) throw error;
+            planBidRefused[error.message] = (planBidRefused[error.message] || 0) + 1;
+            return { state: LifeState.cachedState(ownerId) || state, buyPending: true, stale: true };
         }
-        await publishBuyAds(ownerId, ads, wanted, town, authority, plan.buyShop || 0);
-        return { state: LifeState.cachedState(ownerId) || state };
-    }).catch((error) => {
-        // An outcome refusal (the money the worker funded a bid with was spent by an
-        // earlier step, a need or a record that moved, a full board) is counted, the
-        // plan's bids go stale (the next build bids again) and the step goes on. Anything
-        // else (a plan main and the worker disagree on, a retired worker) is a fault.
-        if (!PLAN_BID_REFUSALS.has(error?.message) || !FailureLog.refusal(error)) throw error;
-        planBidRefused[error.message] = (planBidRefused[error.message] || 0) + 1;
-        return { state: LifeState.cachedState(ownerId) || state, buyPending: true, stale: true };
     }) : null;
     buyPending ||= !!published?.buyPending;
     if (buyPending) return { state, buyPending: true, ...(!stillPrepared() || published?.stale ? { stale: true } : {}) };

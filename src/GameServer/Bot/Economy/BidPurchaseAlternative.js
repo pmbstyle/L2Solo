@@ -1,7 +1,7 @@
 'use strict';
 
 const { SELL } = require('../../AfkTrade/BoardIndex');
-const { fill, admits } = require('./OfferQuery');
+const { fill, admits, takeableUnits } = require('./OfferQuery');
 const { MAX_INSPECTED } = require('./ReadyTradeChoice');
 const Production = require('./ProductionPolicy');
 
@@ -25,6 +25,8 @@ function cap(selfId, ctx, { units = 1, town, money, enchant = 0, proof = null, p
         if (!groups.has(where)) groups.set(where, { lines: [], npcPrice: 0 });
         return groups.get(where);
     };
+    const buyerState = ctx.state || (ctx.characterId ? { characterId: ctx.characterId } : null);
+    const countOf = line => takeableUnits(line, buyerState);
     const planned = ctx.economy?.network?.activity || ctx.economy?.activity;
     for (const line of (ctx.board?.list(selfId, SELL) || []).slice(0, MAX_INSPECTED)) {
         if (line.ownerId === ctx.characterId || Number(line.enchant || 0) !== enchant
@@ -34,7 +36,7 @@ function cap(selfId, ctx, { units = 1, town, money, enchant = 0, proof = null, p
         if (line.custodyPolicy === 1 && !(planned?.activity === 'shopping' && planned.kind === 'buy'
             && planned.sourceType === 'afk' && planned.quoted === true && planned.executable === true
             && planned.itemId === Number(selfId) && planned.town === line.town
-            && planned.unitPrice === line.price && planned.amount >= units && line.count >= units)) continue;
+            && planned.unitPrice === line.price && planned.amount >= units && countOf(line) >= units)) continue;
         group(line.town)?.lines.push(line);
     }
     const npcAllowed = !Production.GRADED_SHOTS.has(Number(selfId)) || Production.allowsNpcShot(selfId);
@@ -54,7 +56,7 @@ function cap(selfId, ctx, { units = 1, town, money, enchant = 0, proof = null, p
         // Conditional stock cannot provide this independent proof.
         if (proof && route.hours <= meeting.hours && route.fees <= proofMoney) {
             const guaranteed = fill(entry.lines.filter(line => line.custodyPolicy !== 1), units,
-                { npcPrice: entry.npcPrice, money: proofMoney - route.fees });
+                { npcPrice: entry.npcPrice, money: proofMoney - route.fees, countOf });
             if (guaranteed.units === units) {
                 const limit = Math.max(0, Math.floor((guaranteed.cost + route.fees - meeting.fees) / units));
                 if (limit < proof.ceiling) {
@@ -65,7 +67,7 @@ function cap(selfId, ctx, { units = 1, town, money, enchant = 0, proof = null, p
                 }
             }
         }
-        const purchase = fill(entry.lines, units, { npcPrice: entry.npcPrice, money: money - route.fees });
+        const purchase = fill(entry.lines, units, { npcPrice: entry.npcPrice, money: money - route.fees, countOf });
         if (purchase.units !== units) continue;
         // Subtract routes before monetising: identical trips cancel exactly,
         // without a spurious one-Adena discount from floating-point totals.

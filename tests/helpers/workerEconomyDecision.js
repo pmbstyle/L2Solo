@@ -78,7 +78,7 @@ module.exports.nativeFundingReview = async (id, timestamp, terms) => {
     state = { ...state, stats: { ...state.stats, ...economy.statsPacket } };
     const current = economy.watchList.find(row => row.itemId === itemId);
     const fresh = T.project(state, economy.network, economy.projection, id => economy.worth(id), 40,
-        boardReady(), economy.trip.details, economy.survivalReserve).find(row => row.itemId === itemId);
+        boardReady(), economy.trip.details, economy.refillReserve).find(row => row.itemId === itemId);
     if (terms.rivalPrice) boardReady().put({ id: 990190, ownerId: 990191, kind: 'shop', custodyPolicy: 0,
         storeType: 3, town: 'Giran', revision: 1, lines: [{ id: 990192, lineId: 990192,
             selfId: itemId, count: 1, price: terms.rivalPrice, enchant: 0 }] });

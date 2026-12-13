@@ -283,6 +283,149 @@ const dion = { locX: 17000, locY: 145000, locZ: -3000 };
                 Refusals.rememberRefusal = prevRemember;
                 Life.retireMarketErrand = prevRetire;
             }
+
+            // Regression: buyer-attributed trade_meeting_funding on conditional buy_ad (storeType === 3)
+            // withdraws the unfunded buy_ad, whereas seller-attributed trade_meeting_funding keeps it.
+            {
+                const created = await Database.replaceBoardRecords(buyer, 'buy_ad', [{
+                    storeType: 3, town: 'Giran', title: 'UnfundedWtb', ...point,
+                    lines: [{ selfId: itemId, name: 'Animal Skin', count: 1, price: 100, stackable: true,
+                        intent: { itemId, amount: 1, price: 100, key: `resale:${itemId}`, recipeId: 0, valueHours: 1, valueRate: 1 },
+                        pricing: { price: 100, worth: 100, rival: 0, seenCounter: 0, seenItem: 0, seenFills: 0 } }]
+                }], { expected: {} });
+                const wtb = created.opened[0];
+                for (const row of Object.values(created.coldLifeRows || {})) Life.acceptLifecycleRow(row);
+                await Life.reloadRow(buyer);
+                await Life.reloadRow(seller);
+                Afk.refreshRecord(wtb);
+                // Negative control: seller-attributed trade_meeting_funding keeps the buy_ad active.
+                Coordinator.requestMeetingPreparation = id => {
+                    if (Number(id) === seller) {
+                        const err = Error('trade_meeting_funding');
+                        err.actorId = seller;
+                        return Promise.reject(err);
+                    }
+                    return new Promise(() => {});
+                };
+                await Meetings.prepareTrade(seller, { shopId: wtb.id }, itemId, 1);
+                for (let i = 0; i < 20 && Meetings.hasPreparation(buyer); i++) await settle();
+                await settle();
+                assert(Afk.boardIndex().records.get(wtb.id)?.length > 0,
+                    'negative control: seller-attributed trade_meeting_funding must NOT withdraw buyer buy_ad');
+
+                // Positive control: buyer-attributed trade_meeting_funding withdraws the unfunded buy_ad.
+                Coordinator.requestMeetingPreparation = id => {
+                    if (Number(id) === buyer) {
+                        const err = Error('trade_meeting_funding');
+                        err.actorId = buyer;
+                        return Promise.reject(err);
+                    }
+                    return new Promise(() => {});
+                };
+                await Meetings.prepareTrade(seller, { shopId: wtb.id }, itemId, 1);
+                for (let i = 0; i < 25 && (Meetings.hasPreparation(buyer) || (Afk.boardIndex().records.get(wtb.id)?.length || 0) > 0); i++) await settle();
+                assert.equal(Afk.boardIndex().records.get(wtb.id)?.length || 0, 0,
+                    'buyer-attributed trade_meeting_funding withdraws the unfunded conditional buy_ad');
+            }
+
+            // Regression: rememberPriceRefusal preserves fundingDominance proof across updatedAt and
+            // same-route cold revision ticks, while rejecting a refusal after the buyer changed towns.
+            {
+                Refusals.clear();
+                await Life.reloadRow(buyer);
+                await Life.reloadRow(seller);
+                const EconomyCommit = require('../src/GameServer/Bot/Economy/EconomyCommit');
+                const buyerBefore = Life.cachedState(buyer);
+                const route = Refusals.routeFingerprint(buyerBefore);
+                const auth = EconomyCommit.authority(buyerBefore);
+                const remoteLine = Afk.boardIndex().records.get(remote.id)[0];
+                const evidence = {
+                    purchase: { selfId: itemId, enchant: 0, units: 1, cost: 100 },
+                    authority: auth,
+                    route,
+                    scopes: [],
+                    offers: [[remote.id, remoteLine.lineId, remoteLine.revision, 1, 90]],
+                    npcAllowed: true,
+                    fundingDominance: true
+                };
+                const err = Error('trade_meeting_purchase_price_changed');
+                err.actorId = buyer;
+                err.priceEvidence = evidence;
+                // Advance buyer's updatedAt AND cold revision while keeping same route in Giran before rejection arrives.
+                let rejectBuyer = null;
+                Coordinator.requestMeetingPreparation = id => Number(id) === buyer
+                    ? new Promise((_res, rej) => { rejectBuyer = rej; })
+                    : new Promise(() => {});
+                await Meetings.prepareTrade(buyer, { shopId: ad.id }, itemId, 1);
+                await Life.upsertState({ ...Life.cachedState(buyer), updatedAt: Date.now() + 5000 }, 'tick_same_route');
+                rejectBuyer(err);
+                for (let i = 0; i < 20 && Meetings.hasPreparation(buyer); i++) await settle();
+                await settle();
+                assert.equal(Refusals.rejects(line(), 1, Life.cachedState(buyer)), true,
+                    'fundingDominance price refusal survives updatedAt and same-route revision bump');
+                // Negative control: moving the buyer to Dion invalidates the stale route evidence.
+                Refusals.clear();
+                await Life.upsertState({ ...Life.cachedState(buyer), currentRegion: 'Giran', loc: point }, 'back_to_giran');
+                const freshBefore = Life.cachedState(buyer);
+                const movedEvidence = { ...evidence,
+                    authority: EconomyCommit.authority(freshBefore),
+                    route: Refusals.routeFingerprint(freshBefore) };
+                const errMoved = Error('trade_meeting_purchase_price_changed');
+                errMoved.actorId = buyer;
+                errMoved.priceEvidence = movedEvidence;
+                rejectBuyer = null;
+                await Meetings.prepareTrade(buyer, { shopId: ad.id }, itemId, 1);
+                await Life.upsertState({ ...Life.cachedState(buyer), currentRegion: 'Dion', loc: dion }, 'moved_town');
+                rejectBuyer(errMoved);
+                for (let i = 0; i < 20 && Meetings.hasPreparation(buyer); i++) await settle();
+                await settle();
+                assert.equal(Refusals.rejects(line(), 1, Life.cachedState(buyer)), false,
+                    'negative control: changed route town does not record stale price refusal');
+                await Life.upsertState({ ...Life.cachedState(buyer), currentRegion: 'Giran', loc: point }, 'restore_giran');
+                Refusals.clear();
+            }
+
+            // Regression: ColdMarketService.acquire prefers a cheaper cross-town backed shop over a
+            // local conditional sell_ad for non-craft buys, and skips doomed local conditional sell_ads
+            // for craft buys, while keeping local conditional sell_ad when it beats cross-town backed cost.
+            {
+                const giranBuyer = Life.cachedState(buyer);
+                const cheapDionItem = await Database.setItem(remoteSeller, { selfId: 1458, name: 'Crystal: D-Grade', amount: 300, slot: 0 });
+                const cheapDionShop = await Afk.publishBot(remoteSeller, { kind: 'shop', storeType: 1, town: 'Dion', title: 'CheapDionCrys', ...dion,
+                    lines: [{ objectId: Number(cheapDionItem.insertId), selfId: 1458, name: 'Crystal: D-Grade', count: 300, price: 500, stackable: true }] });
+                await Database.setItem(seller, { selfId: 1458, name: 'Crystal: D-Grade', amount: 300, slot: 0 });
+                const giranCrysAd = (await Database.replaceBoardRecords(seller, 'sell_ad', [
+                    { storeType: 1, town: 'Giran', title: 'Expensive', ...point, lines: [{ selfId: itemId, count: 10, price: 100, stackable: true }] },
+                    { storeType: 1, town: 'Giran', title: 'ExpensiveCrys', ...point, lines: [{ selfId: 1458, count: 300, price: 700, stackable: true }] }
+                ], { expected: { [ad.id]: ad.revision } })).opened.find(row => row.lines.some(l => l.selfId === 1458));
+                Afk.refreshRecord(giranCrysAd);
+                try {
+                    const nonCraft = await Market.acquire(giranBuyer, 1458, 280, {
+                        npc: false, money: 500000, r: 0.01, persist: false, purpose: 'supply',
+                        cost: town => town === 'Giran' ? 0 : 1000
+                    });
+                    assert.equal(nonCraft.plan?.town, 'Dion',
+                        'non-craft acquire picks cheaper cross-town backed shop over local conditional sell_ad');
+                    const craft = await Market.acquire(giranBuyer, 1458, 280, {
+                        npc: false, money: 500000, r: 0.01, persist: false, purpose: 'craft_input',
+                        cost: town => town === 'Giran' ? 0 : 1000
+                    });
+                    assert.equal(craft.plan, null,
+                        'craft acquire refuses doomed local conditional sell_ad dominated by cheaper cross-town backed shop');
+                    // Positive control: when trip cost makes cross-town backed shop dearer than local conditional sell_ad,
+                    // acquire keeps the local Giran conditional sell_ad.
+                    const keepLocal = await Market.acquire(giranBuyer, 1458, 280, {
+                        npc: false, money: 500000, r: 0.01, persist: false, purpose: 'craft_input',
+                        cost: town => town === 'Giran' ? 0 : 100000
+                    });
+                    assert.equal(keepLocal.plan?.town, 'Giran',
+                        'positive control: local conditional sell_ad stays selected when cross-town backed trip is dearer');
+                } finally {
+                    await Afk.stop(remoteSeller).catch(() => {});
+                    Afk.boardIndex().remove(cheapDionShop.id);
+                    Afk.boardIndex().remove(giranCrysAd.id);
+                }
+            }
         } finally { Coordinator.requestMeetingPreparation = prevPrepare; }
         console.log('PASS rejected seller ad preserves an equipment goal and releases the obsolete market errand');
     } finally {

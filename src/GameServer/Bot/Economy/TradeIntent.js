@@ -67,19 +67,22 @@ function project(state, network, projection, worth, limit = 3, board = null, rou
     if (!retained.length) return regular;
     const regularById = new Map(regular.map((row, at) => [Number(row.itemId), at]));
     const extra = [], extraById = new Map();
+    const replaces = (candidate, existing) => Number(candidate.amount) > Number(existing.amount)
+        || Number(candidate.amount) === Number(existing.amount)
+            && purchaseWorth(candidate, network.moneyPrice) > purchaseWorth(existing, network.moneyPrice);
     for (const row of retained) {
         const id = Number(row.itemId);
         const regularAt = regularById.get(id);
         if (regularAt !== undefined) {
             // One native order carries one real root certificate. Do not
-            // inflate an unrelated root; keep the larger independently
-            // justified need at the existing priority position.
-            if (Number(row.amount) > Number(regular[regularAt].amount)) regular[regularAt] = row;
+            // inflate an unrelated root; keep the larger (or higher-worth at
+            // equal quantity) independently justified need at the existing position.
+            if (replaces(row, regular[regularAt])) regular[regularAt] = row;
             continue;
         }
         const extraAt = extraById.get(id);
         if (extraAt !== undefined) {
-            if (Number(row.amount) > Number(extra[extraAt].amount)) extra[extraAt] = row;
+            if (replaces(row, extra[extraAt])) extra[extraAt] = row;
         } else if (extra.length < limit) {
             extraById.set(id, extra.length); extra.push(row);
         }
@@ -112,6 +115,9 @@ function retainedProjectIntents(state, network, worth, board = null, routeDetail
     const freeAmount = invoke('GameServer/Bot/Economy/WealthCraftDecision').freeAmount;
     const rate = Number(network.moneyPrice);
     if (!(rate > 0) || !Number.isFinite(rate)) return [];
+    const rawPacketRate = Packet.hasMoney(state?.stats?.money) ? Number(Packet.moneyPrice(state.stats.money)) : 0;
+    const packetRate = Number.isFinite(rawPacketRate) && rawPacketRate > 0 ? rawPacketRate : 0;
+    const fundingRate = Funding.significant(Math.max(packetRate, rate));
     const rows = [], seen = new Set();
     for (let saved = includeOwner ? owner : owner?.inputPreparation; saved && !seen.has(saved); saved = saved.inputPreparation) {
         seen.add(saved);
@@ -149,7 +155,7 @@ function retainedProjectIntents(state, network, worth, board = null, routeDetail
             if (board?.list) {
                 const allowed = admits;
                 const offers = board.list(id, 1), money = offers.length && routeDetails
-                    ? Funding.spendable(state, 0, { r: Funding.significant(rate) }) : 0;
+                    ? Funding.spendable(state, 0, { r: fundingRate, root: Packet.rootId(key) }) : 0;
                 let quote = null;
                 for (let at = 0; at < Math.min(offers.length, 20); at++) {
                     const row = offers[at];
@@ -170,7 +176,7 @@ function retainedProjectIntents(state, network, worth, board = null, routeDetail
             }
             if (!(estimate > 0) || !Number.isFinite(estimate)) continue;
             rows.push({ itemId: id, amount, worth: estimate, key, recipeId: Number(recipe.recipeId), retainedProject: true,
-                valueHours: amount * estimate * rate, valueRate: Funding.significant(rate) });
+                valueHours: amount * estimate * rate, valueRate: fundingRate });
         }
         for (const [id, amount] of Object.entries(Disposition.equipmentMaterialAmounts(state, saved)))
             own[id] = Number(own[id] || 0) + Number(amount || 0);

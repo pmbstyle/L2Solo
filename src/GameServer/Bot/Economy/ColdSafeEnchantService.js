@@ -1,6 +1,5 @@
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
-const Database = invoke('Database');
-const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
+// lazy: ColdSimulationWorker reads scrollPurchase; keep main-only Database/LifeState off top-level load.
 const DataCache = invoke('GameServer/DataCache');
 const EnchantRules = invoke('GameServer/Items/C4EnchantRules');
 const EnchantLimits = invoke('GameServer/EnchantLimits');
@@ -301,6 +300,8 @@ async function enchantSafe(state, options = {}) {
     if (!state || state.phase === 'hot' || !state.characterId || !hasPotential(state)) {
         return { state, enchanted: false, operations: [] };
     }
+    const Database = invoke('Database');
+    const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
     const rows = await Database.fetchItems(state.characterId, 'cold_safe_enchant');
     const operations = plan(rows, options);
     if (!operations.length) return { state, enchanted: false, operations: [] };

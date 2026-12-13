@@ -254,4 +254,40 @@ admissionBoard.put({ id: 900, ownerId: 901, revision: 1, storeType: BUY, town: '
     lines: [{ lineId: 902, selfId: recipe.productId, count: 1, price: 100 }] });
 assert.notEqual(Refusals.admissionFingerprint(admissionBoard, 'recipe-production:9'), scopeBefore,
     'public recipe admission changes retire price refusals on both board mirrors');
+
+// Regression: BidPurchaseAlternative.cap respects BoardClaims (takeableUnits) in both proof and purchase fills.
+{
+    const BoardClaims = require('../src/GameServer/Bot/Economy/BoardClaims');
+    const claimRows = new Map();
+    BoardClaims.useRows(() => claimRows);
+    try {
+        board.clear();
+        npc = [];
+        routes.Dion = { known: true, hours: 0, fees: 0 };
+        const backedLineId = 801;
+        board.put({ id: 800, ownerId: 810, revision: 1, storeType: SELL, kind: 'shop', custodyPolicy: 0,
+            town: 'Dion', lines: [{ lineId: backedLineId, selfId: 1458, enchant: 0, count: 500, price: 600 }] });
+        const bulkCtx = { ...ctx, adena: 1000000, proofMoney: 1000000 };
+        const bulkDeal = [{ payer: 0, selfId: 1458, enchant: 0, count: 280, price: 700 }];
+        // Positive control: unclaimed backed shop (500 units @ 600) caps and rejects 280 @ 700.
+        assert.equal(Alternative.cap(1458, bulkCtx, { units: 280, money: 1000000, town: 'Dion' }), 600);
+        assert.throws(() => Alternative.assertMeetingPurchase(bulkDeal, 0, 'Dion', bulkCtx),
+            /trade_meeting_purchase_price_changed/, 'positive control: unclaimed cheaper backed shop rejects pricier meeting');
+        // Regression: 499 of 500 units claimed by another bot -> takeableUnits = 1 (> 0 so admits() still true),
+        // cannot fill 280 units, so cap is Infinity and assertMeetingPurchase accepts 280 @ 700.
+        claimRows.set('800:801', { key: '800:801', claims: [[99, 499, 'other@1', 0]] });
+        const proof = { ceiling: Infinity, otherCost: 0 };
+        assert.equal(Alternative.cap(1458, bulkCtx, { units: 280, money: 1000000, town: 'Dion', proof, proofMoney: 1000000 }), Infinity,
+            'claimed backed units are excluded from BidPurchaseAlternative.cap');
+        assert.equal(proof.ceiling, Infinity, 'claimed backed units cannot form a dominance proof');
+        assert.doesNotThrow(() => Alternative.assertMeetingPurchase(bulkDeal, 0, 'Dion', bulkCtx),
+            'claimed backed shop cannot falsely reject a 280-unit meeting');
+        // Own-claim control: claims owned by the buyer itself remain takeable by that buyer.
+        claimRows.set('800:801', { key: '800:801', claims: [[buyer.characterId, 499, 'self@1', 0]] });
+        assert.equal(Alternative.cap(1458, bulkCtx, { units: 280, money: 1000000, town: 'Dion' }), 600,
+            'own claims remain takeable in BidPurchaseAlternative.cap');
+    } finally {
+        claimRows.clear();
+    }
+}
 console.log('WTB alternatives: publication, review, quantities, routes, funding and conditional execution passed');

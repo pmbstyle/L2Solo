@@ -6,6 +6,7 @@ const Production = require('./ProductionPolicy');
 const FixedShots = require('./FixedShotOffers');
 const ArrowStock = require('../../Inventory/ArrowStock');
 const GearMarks = require('../AI/GearMarks');
+const Refusals = require('./MeetingPriceRefusals');
 const unlimited = offer => offer.sourceType === 'npc' || offer.sourceType === 'configured_store';
 function reader(state, ctx, deps, { npcOnly = false, town = null } = {}) {
     // Preparation belongs to the existing worker. A reader cannot synchronously
@@ -28,8 +29,16 @@ function reader(state, ctx, deps, { npcOnly = false, town = null } = {}) {
         const offer = Query.bestSellOffer(board?.heads ? board : null, id, {
             ...(town ? { towns: [town] } : {}),
             excludeOwner: state.characterId, maxInspected: 20, cost, others,
-            accept: row => Number(row.price) > 0 && !Number(row.enchant || 0) && row.available !== false
-                && Number.isFinite(cost(row.town)) && Query.admits(row, state)
+            accept: row => {
+                if (!(Number(row.price) > 0) || Number(row.enchant || 0) || row.available === false
+                    || !Number.isFinite(cost(row.town)) || !Query.admits(row, state)) return false;
+                if (row.conditional && row.recordId && board?.records && Refusals.hasFor(state, id)) {
+                    const indexed = board.records.get(Number(row.recordId))?.find(entry => Number(entry.lineId) === Number(row.lineId));
+                    const avail = indexed ? Math.min(capacity, Query.takeableUnits(indexed, state)) : 0;
+                    if (indexed && avail > 0 && Refusals.rejects(indexed, avail, state)) return false;
+                }
+                return true;
+            }
         });
         if (!offer) return null;
         const route = cost.details?.(offer.town);

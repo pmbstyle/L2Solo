@@ -572,8 +572,9 @@ async function prepareTrade(characterId, store, itemId, amount, options = {}) {
         discard(token);
         // A refusal from the buy ad's owner retires the line. A seller's
         // refusal only affects that seller's choices.
-        if (record.storeType === 3 && ['trade_meeting_need_changed', 'trade_meeting_purchase_price_changed']
-            .includes(error.message)) await buyAdRefused(record, line);
+        if (record.storeType === 3 && (['trade_meeting_need_changed', 'trade_meeting_purchase_price_changed'].includes(error.message)
+            || error.message === 'trade_meeting_funding' && (error.actorId == null || Number(error.actorId) === Number(record.ownerId))))
+            await buyAdRefused(record, line);
         else if (record.storeType === 1 && (error.message === 'trade_meeting_need_changed'
             || error.message === 'trade_meeting_funding')) {
             if (life().cachedState(buyer)?.phase === 'cold') {
@@ -613,13 +614,19 @@ function rememberPriceRefusal(buyer, request, evidence) {
         || !scopes.every(scope => typeof scope === 'string')
         || evidence.offers === undefined && typeof evidence.source !== 'string'
         || evidence.items !== undefined && (!Array.isArray(evidence.items) || evidence.items.length > 60
-            || !evidence.items.every(id => Number.isSafeInteger(id) && id > 0))
-        || !EconomyCommit.sameAuthority(EconomyCommit.authority(state), evidence.authority)
-        || Number(state.updatedAt || 0) !== evidence.updatedAt) return;
+            || !evidence.items.every(id => Number.isSafeInteger(id) && id > 0))) return;
+    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
+    const sameAuth = EconomyCommit.sameAuthority(EconomyCommit.authority(state), evidence.authority);
+    const routeMatch = typeof evidence.route === 'string' && state.phase === 'cold'
+        && refusals.routeFingerprint(state) === evidence.route;
+    const ownerValid = evidence.fundingDominance === true
+        ? (typeof evidence.route === 'string' ? routeMatch : sameAuth)
+        : (sameAuth || (routeMatch && Number.isFinite(evidence.minimumFree) && evidence.minimumFree >= 0
+            && invoke('GameServer/Bot/Economy/PurchaseFunding').spendable(state, 0, { free: true }) >= evidence.minimumFree));
+    if (!ownerValid) return;
     const board = afk().boardIndex(), counters = invoke('GameServer/Bot/Economy/MarketCounters');
     const workshops = invoke('GameServer/Bot/Economy/CraftWorkshopService');
     const production = invoke('GameServer/Bot/Economy/ProductionPolicy');
-    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
     const current = () => (evidence.offers !== undefined
         ? evidence.fundingDominance === true && scopes.length === 0 && refusals.witnessCurrent(board, evidence.offers, purchase)
         : refusals.fingerprint(evidence.items

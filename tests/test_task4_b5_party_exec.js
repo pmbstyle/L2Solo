@@ -64,6 +64,7 @@ const ad = (ownerId, selfId, price, custodyPolicy) => {
             assert.equal(await snapshot(), before, 'no money, stock or ad change');
             return { result, calls: bought.slice(n).map(call => call[1]), refreshed: refreshes.includes(buyer) }; };
         const state = () => Life.cachedState(buyer);
+        const arrival = () => ({ ...state(), activity: 'shopping' });
         const partyLines = [partyOre, partyGloves];
 
         // Party seller: the executePlan take and both arrival buys never reach it.
@@ -71,14 +72,14 @@ const ad = (ownerId, selfId, price, custodyPolicy) => {
         let step = await run(() => Market.executePlan(state(), take(partyOre)));
         assert.equal(step.result.tradeDeferred, true, 'take with a party seller is deferred');
         assert.deepEqual(step.calls, [], 'take: no buyFromShop with a party seller');
-        step = await run(() => Cold.tryPurchase(state(), gear(300)));
+        step = await run(() => Cold.tryPurchase(arrival(), gear(300)));
         assert.deepEqual(step.calls, [backedGloves], 'gear arrival skips the cheaper party line and buys the backed one');
-        step = await run(() => Cold.tryPurchase(state(), gear(120)));
+        step = await run(() => Cold.tryPurchase(arrival(), gear(120)));
         assert.deepEqual(step.calls, [], 'gear arrival: only a party line under the cap -> nothing bought');
         assert(step.refreshed, 'gear arrival miss asks the worker for a new card');
-        step = await run(() => Cold.tryPurchase(state(), material(300)));
+        step = await run(() => Cold.tryPurchase(arrival(), material(300)));
         assert.deepEqual(step.calls, [backedOre], 'material arrival (buyHere) skips the party line, buys the backed one');
-        step = await run(() => Cold.tryPurchase(state(), material(220)));
+        step = await run(() => Cold.tryPurchase(arrival(), material(220)));
         assert.deepEqual(step.calls, [], 'material arrival: only a party line under the cap -> nothing bought');
         assert(step.refreshed, 'material arrival miss asks the worker');
 
@@ -88,12 +89,12 @@ const ad = (ownerId, selfId, price, custodyPolicy) => {
         step = await run(() => Market.executePlan(state(), take(plainOre)));
         assert.equal(step.result.tradeDeferred, true);
         assert.deepEqual(step.calls, [], 'take: a party buyer trades with no conditional seller');
-        step = await run(() => Cold.tryPurchase(state(), gear(120)));
+        step = await run(() => Cold.tryPurchase(arrival(), gear(120)));
         assert.deepEqual(step.calls, [], 'gear arrival: a party buyer skips a conditional line');
         assert(step.refreshed);
-        step = await run(() => Cold.tryPurchase(state(), gear(300)));
+        step = await run(() => Cold.tryPurchase(arrival(), gear(300)));
         assert.deepEqual(step.calls, [backedGloves], 'a party buyer still buys a backed line');
-        step = await run(() => Cold.tryPurchase(state(), material(220)));
+        step = await run(() => Cold.tryPurchase(arrival(), material(220)));
         assert.deepEqual(step.calls, [], 'material arrival: a party buyer skips a conditional line');
         assert(step.refreshed);
         assert(!bought.some(call => partyLines.includes(call[1]) || call[1] === plainOre), 'no conditional line was ever bought across a party');
@@ -114,8 +115,8 @@ const ad = (ownerId, selfId, price, custodyPolicy) => {
         await setParty(buyer, null);
         assert.equal(fillable().length, 1, 'control: the same ad is fillable once the owner leaves the party');
         assert.deepEqual((await run(() => Market.executePlan(state(), take(plainOre)))).calls, [plainOre], 'control: take buys');
-        assert.deepEqual((await run(() => Cold.tryPurchase(state(), gear(120)))).calls, [partyGloves], 'control: gear arrival buys');
-        const control = (await run(() => Cold.tryPurchase(state(), material(220)))).calls;
+        assert.deepEqual((await run(() => Cold.tryPurchase(arrival(), gear(120)))).calls, [partyGloves], 'control: gear arrival buys');
+        const control = (await run(() => Cold.tryPurchase(arrival(), material(220)))).calls;
         assert(control.length === 1 && [partyOre, plainOre].includes(control[0]), 'control: material arrival buys a conditional line');
         console.log('PASS task4 b5 N11: executePlan take and arrival (gear, material) skip party sellers and party buyers, backed lines bought, own ad kept; meeting bid fillable only after leaving the party');
     } finally { for (const fn of restore.reverse()) fn(); await world.close(); }

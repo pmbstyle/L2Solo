@@ -123,6 +123,167 @@ async function run() {
     ads = await records();
     assert.deepEqual(ads.map(ad => [ad.lines[0].selfId, ad.lines[0].count, ad.lines[0].price]), [[SHOT, bid.count, bid.price]]);
     assert.equal(await wallet(), 10000);
+    await Afk.replaceBotRecords(owner, 'buy_ad', [], { expected: expected(ads) });
+
+    // 5. Regression: purchaseTerms aligns with purchaseMoney and Database.checkEconomyFundingUnsafe
+    // for graded shot offers (npcPrice === 0, offer.price > survivalPrice, and quoteScale > 1).
+    {
+        const ColdMarket = invoke('GameServer/Bot/Economy/ColdMarketService');
+        const StatsPacket = require('../src/GameServer/Bot/Economy/StatsPacket');
+        const GRADED_SHOT = 1463;
+        const sellerId = 9312;
+        await Native.character(Database, sellerId, 'ShotShopSeller', 'bot_shot_seller');
+        const stock = await Database.setItem(sellerId, { selfId: GRADED_SHOT, name: 'Soulshot: D-Grade', amount: 500, stackable: true });
+        const shop = await Afk.publishBot(sellerId, {
+            kind: 'shop', storeType: 1, town: 'Dion', title: 'DShots', locX: 19000, locY: 145000, locZ: -3100,
+            lines: [{ objectId: Number(stock.insertId), selfId: GRADED_SHOT, name: 'Soulshot: D-Grade', count: 500, price: 25, stackable: true }]
+        });
+        const kitRates = StatsPacket.kitRates({
+            shotId: GRADED_SHOT, shotUse: 100, shotBenefit: 0.001, shotsPay: true, shotsCanRestock: true,
+            potionId: 1060, potionUse: 0, potionRestUse: 0, potionBenefit: 0, scrollHours: 0, bagHours: 2, gapHorizonHours: 1
+        });
+        await Database.execute(['DELETE FROM items WHERE characterId=? AND selfId=57', [owner]]);
+        await Database.setItem(owner, { selfId: 57, name: 'Adena', amount: 5000, stackable: true });
+        const dWeapon = { selfId: 123, amount: 1, equipped: true, equippedCount: 1, equippedSlots: [7], slot: 7, rank: 'd', kind: 'Weapon.Sword' };
+        // Give owner an unfunded wishFocus and kitRates with graded shot 1463 (npcPrice === 0),
+        // then buy from backed shop at offer.price = 25 (> survival estimate): purchaseTerms passes
+        // offer.price (not npcPrice: 0) so native checkEconomyFundingUnsafe accepts the exact buyHere count.
+        const shotBuyer = await Life.upsertState({
+            ...Life.cachedState(owner), activity: 'shopping', adena: 5000,
+            inventory: { ...Life.inventorySummaryFromItems(await Database.fetchItems(owner)), 123: dWeapon },
+            stats: { ...Life.cachedState(owner).stats, classId: 0, money: [36000, 0.001, 4500, 0.001], kitRates }
+        }, 'graded_shot_offer_price');
+        const origKeptKit = Economy.keptKit;
+        let sawRefreshFlag = false;
+        Economy.keptKit = (s, deps, opts) => {
+            if (opts?.refreshBagHours) sawRefreshFlag = true;
+            return {
+                stock: () => ({ itemId: GRADED_SHOT, needed: true, survivalMissing: 100, missing: 0, unitPrice: 12 }),
+                kitCost: (id, q = null) => Number(id) === GRADED_SHOT ? 100 * (Number(q) > 0 ? Number(q) : 12) : 0,
+                refillReserve: 1200,
+                price: id => Number(id) === GRADED_SHOT ? 40 : 0
+            };
+        };
+        try {
+            const bought = await ColdMarket.acquire(shotBuyer, GRADED_SHOT, 100, {
+                purpose: 'shots', money: 5000, npc: false, persist: false
+            });
+            assert.equal(bought.bought, true, 'graded shot buy at offer.price > survivalPrice passes native checkEconomyFundingUnsafe');
+            assert.equal(bought.units, 100);
+            assert.equal(sawRefreshFlag, true, 'shot purchaseTerms/purchaseMoney refreshes bag hours');
+        } finally { Economy.keptKit = origKeptKit; }
+
+        // End-to-end quoteScale forwarding through ColdMarket.acquire -> buyHere -> buyOffer ->
+        // PurchaseFunding.nativeTerms -> Database.checkEconomyFundingUnsafe.
+        // Item 1463 has packet ratio r = 0.0006 (< moneyPrice 0.001), estimate = 50, offer.price = 25
+        // -> quoteScale = 2 -> quoted ratio 0.0012 >= 0.001 (funded).
+        assert.equal(Funding.nativeTerms({ quoteScale: 2 }, GRADED_SHOT).quoteScale, 2,
+            'PurchaseFunding.nativeTerms preserves finite positive quoteScale');
+        assert.equal(Funding.nativeTerms({ quoteScale: Infinity }, GRADED_SHOT).quoteScale, undefined,
+            'PurchaseFunding.nativeTerms drops non-finite quoteScale');
+        assert.equal(Funding.nativeTerms({ quoteScale: 0 }, GRADED_SHOT).quoteScale, undefined,
+            'PurchaseFunding.nativeTerms drops non-positive quoteScale');
+        const scaleBuyer = await Life.upsertState({
+            ...Life.cachedState(owner), activity: 'shopping', adena: await wallet(),
+            stats: { ...Life.cachedState(owner).stats, money: [36000, 0.001, 0, 0, 0.0006, 5000, GRADED_SHOT] }
+        }, 'graded_shot_quote_scale');
+        const shopLine = Afk.boardIndex().records.get(shop.id)[0];
+        const shopStore = Afk.offerOf(shopLine).store;
+        await assert.rejects(Afk.buyFromShop(owner, shopStore, GRADED_SHOT, 10, {
+            lineId: shopLine.lineId, expectedRevision: shopLine.revision, expectedPrice: 25,
+            coldState: scaleBuyer, funding: { itemId: GRADED_SHOT }
+        }), /economy_funding_changed/, 'negative control: missing quoteScale rejects below-moneyPrice shot ratio');
+        const keptKitCalls = [];
+        Economy.keptKit = (s, deps, opts) => {
+            keptKitCalls.push(opts);
+            return {
+                stock: () => ({ itemId: GRADED_SHOT, needed: false, survivalMissing: 0, missing: 0, unitPrice: 50 }),
+                kitCost: () => 0,
+                refillReserve: 0,
+                price: id => Number(id) === GRADED_SHOT ? 50 : 0
+            };
+        };
+        try {
+            const e2eScaled = await ColdMarket.acquire(Life.cachedState(owner), GRADED_SHOT, 10, {
+                purpose: 'shots', towns: ['Dion'], money: 5000, npc: false, persist: false
+            });
+            assert.equal(e2eScaled.bought, true,
+                'positive control: end-to-end ColdMarket.acquire preserves quoteScale through nativeTerms into Database');
+            assert.equal(e2eScaled.units, 10);
+            assert(keptKitCalls.length > 0 && keptKitCalls.every(opts => opts?.refreshBagHours === true),
+                'planPurchase and purchaseTerms/purchaseMoney all pass refreshBagHours: true for shots');
+
+            // Negative control on the same end-to-end fixture: when estimate === offer.price (quoteScale === 1),
+            // below-moneyPrice shot ratio 0.0006 < 0.001 is rejected by ColdMarket.acquire.
+            Economy.keptKit = () => ({
+                stock: () => ({ itemId: GRADED_SHOT, needed: false, survivalMissing: 0, missing: 0, unitPrice: 25 }),
+                kitCost: () => 0,
+                refillReserve: 0,
+                price: id => Number(id) === GRADED_SHOT ? 25 : 0
+            });
+            const unscaledDenied = await ColdMarket.acquire(Life.cachedState(owner), GRADED_SHOT, 10, {
+                purpose: 'shots', towns: ['Dion'], money: 5000, npc: false, persist: false
+            });
+            assert.equal(unscaledDenied.bought, false,
+                'negative control: quoteScale === 1 does not fund below-moneyPrice shot buy through ColdMarket.acquire');
+        } finally { Economy.keptKit = origKeptKit; }
+        await Afk.stop(sellerId).catch(() => {});
+        Afk.boardIndex().remove(shop.id);
+    }
+
+    // 6. Regression: ColdMarketService.tryPurchase freeStepBids subtracts pending clanCredit from bag.
+    {
+        const ColdMarket = invoke('GameServer/Bot/Economy/ColdMarketService');
+        const sellerId = 9313;
+        const GEAR_ITEM = 1867;
+        await Native.character(Database, sellerId, 'ClanCreditSeller', 'bot_clan_credit_s');
+        const stock = await Database.setItem(sellerId, { selfId: GEAR_ITEM, name: 'Animal Skin', amount: 5, stackable: true });
+        const sellShop = await Afk.publishBot(sellerId, {
+            kind: 'shop', storeType: 1, town: 'Dion', title: 'GearSell', locX: 19000, locY: 145000, locZ: -3100,
+            lines: [{ objectId: Number(stock.insertId), selfId: GEAR_ITEM, name: 'Animal Skin', count: 5, price: 5000, stackable: true }]
+        });
+        // Give owner 15000 Adena, lock 5000 in a backed buy shop on OTHER -> physical bag = 10000.
+        // Pending clan errand holds clanPart = 8000 -> free personal bag = 2000 (< 5000 cost <= 10000 raw bag).
+        await Database.execute(['DELETE FROM items WHERE characterId=? AND selfId=57', [owner]]);
+        await Database.setItem(owner, { selfId: 57, name: 'Adena', amount: 15000, stackable: true });
+        const escrowCreated = await Database.createAfkTradeShop(owner, {
+            kind: 'shop', storeType: 3, custodyPolicy: 0, town: 'Dion', title: 'StepBidShop', locX: 19000, locY: 145000, locZ: -3100,
+            lines: [{ selfId: OTHER, name: 'Stem', count: 5, price: 1000, stackable: true,
+                pricing: { price: 1000, worth: 1000, rival: 0, seenCounter: 0, seenItem: 0, seenFills: 0 } }]
+        });
+        Afk.refreshRecord(escrowCreated.shop);
+        await Life.reloadRow(owner);
+        const clanErrand = { selfId: 1868, amount: 1, town: 'Giran', purpose: 'clan', tag: { clanId: 1, clanPart: 8000 }, at: Date.now() };
+        const clanState = await Life.upsertState({
+            ...Life.cachedState(owner), activity: 'shopping', currentRegion: 'Dion', adena: await wallet(),
+            inventory: Life.inventorySummaryFromItems(await Database.fetchItems(owner)),
+            stats: { ...Life.cachedState(owner).stats, money: [36000, 0.0001, 0, 0], marketErrands: [clanErrand], gearMarks: undefined }
+        }, 'clan_credit_step_bids');
+        const gearGoal = {
+            type: 'upgrade_gear',
+            target: { itemId: GEAR_ITEM, amount: 1, adena: 5000 },
+            plan: { expectedBenefit: 'market_search_for_gear', marketTown: 'Dion', valueRate: 0.001, bids: [OTHER] }
+        };
+        // Negative control: without stepBids (bids: []), personal bag after clanCredit (2000) < 5000 -> funding_short.
+        const shortRes = await ColdMarket.tryPurchase(clanState, { ...gearGoal, plan: { ...gearGoal.plan, bids: [] } });
+        assert.equal(shortRes.purchased, false);
+        assert.equal(shortRes.reason, 'funding_short', 'negative control: pending clanCredit is protected without stepBids');
+        // Restore SQLite wallet (finishBlockedPurchase's return travel may debit GK fee) and clear marks.
+        await Database.execute(['UPDATE items SET amount=10000 WHERE characterId=? AND selfId=57', [owner]]);
+        await Life.reloadRow(owner);
+        const cleanClanState = await Life.upsertState({
+            ...Life.cachedState(owner), activity: 'shopping', currentRegion: 'Dion', adena: 10000,
+            inventory: Life.inventorySummaryFromItems(await Database.fetchItems(owner)),
+            stats: { ...Life.cachedState(owner).stats, money: [36000, 0.0001, 0, 0], marketErrands: [clanErrand], gearMarks: undefined }
+        }, 'clan_credit_step_bids_positive');
+        // Positive control: with bids: [OTHER], freeStepBids subtracts clanCredit (2000 < 5000), frees the 5000 escrow bid, and buys cleanly.
+        const okRes = await ColdMarket.tryPurchase(cleanClanState, gearGoal);
+        assert.equal(okRes.purchased, true, 'freeStepBids subtracts pending clanCredit, frees escrow bid, and completes purchase');
+        assert.equal(okRes.spent, 5000);
+        assert.equal(await wallet(), 10000, 'clan credit (8000) remains intact after freeing 5000 escrow and spending 5000');
+        await Afk.stop(sellerId).catch(() => {});
+        Afk.boardIndex().remove(sellShop.id);
+    }
 
     console.log('Survival tranche: native bid check, executePlan and worker bid fund a shot ad by its kit cost');
 }
