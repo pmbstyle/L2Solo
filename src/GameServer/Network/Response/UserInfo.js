@@ -18,6 +18,10 @@ function userInfo(actor) {
     const clan = Pledge.clan(actor);
     const relation = (ClanService.isLeader(actor, clan) ? 0x40 : 0x00) | require('../../Siege/Runtime').relation(actor);
     const movement = movementInfo(actor);
+    // The owner has already received TeleportToLocation. A stats refresh
+    // before world arrival must not put the client back at the departure point.
+    const pending = actor.session?.pendingActorTeleport;
+    const destination = pending?.actor === actor ? pending.destination : null;
     const paperdollId = (slot) => actor.backpack.fetchPaperdollId(slot) || 0;
     const paperdollSelfId = (slot) => actor.backpack.fetchPaperdollSelfId(slot) || 0;
     // Two-hand gear lives in slot 14 locally, but C4 needs it in both weapon fields.
@@ -25,9 +29,9 @@ function userInfo(actor) {
     const weaponSelfId = paperdollSelfId(7) || paperdollSelfId(14);
 
     packet
-        .writeD(actor.fetchLocX())
-        .writeD(actor.fetchLocY())
-        .writeD(actor.fetchLocZ())
+        .writeD(destination?.locX ?? actor.fetchLocX())
+        .writeD(destination?.locY ?? actor.fetchLocY())
+        .writeD(destination?.locZ ?? actor.fetchLocZ())
         .writeD(boatObjectId(actor))
         .writeD(actor.fetchId())
         .writeS(actor.fetchName())
