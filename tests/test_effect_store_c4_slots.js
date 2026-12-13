@@ -136,10 +136,15 @@ EffectStore.apply(prophecyStack, effect('chant_of_victory', 1363, 'buff', {
 }));
 assert.deepStrictEqual(
     [prophecyOfFire.stackFamily, prophecyOfFire.stackOrder, chantOfVictory.stackFamily, chantOfVictory.stackOrder],
-    ['CoV', 1, 'CoV', 1],
-    'Prophecies and Chant of Victory should preserve their shared sourced stack'
+    ['CoV', 1, 'CoV', 2],
+    'Prophecies (tier 1) and Chant of Victory (tier 2) should preserve their shared C4 stack hierarchy'
 );
-assert.deepStrictEqual(EffectStore.list(prophecyStack).map((entry) => entry.key), ['chant_of_victory'], 'only the latest equal CoV-family buff should remain active');
+assert.deepStrictEqual(EffectStore.list(prophecyStack).map((entry) => entry.key), ['chant_of_victory'], 'tier-2 Chant of Victory should replace tier-1 Prophecy of Fire');
+assert.strictEqual(EffectStore.apply(prophecyStack, effect('prophecy_of_fire', 1356, 'buff', {
+    stackFamily: prophecyOfFire.stackFamily,
+    stackOrder: prophecyOfFire.stackOrder,
+    stats: prophecyOfFire.stats
+})), null, 'tier-1 Prophecy of Fire must not overwrite tier-2 Chant of Victory');
 
 const stacked = { activeBuffs: { sprint: Date.now() + 60000 } };
 EffectStore.apply(stacked, effect('sprint', 230, 'buff', {

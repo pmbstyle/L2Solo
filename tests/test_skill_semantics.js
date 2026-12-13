@@ -6384,9 +6384,9 @@ assert.strictEqual(fossilization.fetchSemantic().baseLandRate, 10, 'Fossilizatio
 assert.strictEqual(fossilization.fetchSemantic().coolTime, 1800, 'Fossilization should preserve sourced coolTime 1800');
 assert.strictEqual(fossilization.fetchSemantic().castRange, 1000, 'Fossilization should preserve sourced castRange metadata');
 assert.strictEqual(fossilization.fetchSemantic().effectRange, 1500, 'Fossilization should preserve sourced effectRange metadata');
-assert.strictEqual(fossilizationOutcome.effect.key, 'paralyze', 'Fossilization should apply sourced Paralyze');
+assert.strictEqual(fossilizationOutcome.effect.key, 'petrification', 'Fossilization should apply C4 petrification');
 assert.strictEqual(EffectRestrictions.canMove(fossilizationTarget), false, 'Fossilization should block movement');
-EffectStore.remove(fossilizationTarget, 'paralyze');
+EffectStore.remove(fossilizationTarget, 'petrification');
 
 [
     { id: 4112, name: 'Ordinary Attack' },
