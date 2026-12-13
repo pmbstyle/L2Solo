@@ -754,7 +754,6 @@ function install(Planner, installOptions = {}) {
         }
 
         const maxTargetLv = matchupBridge.normalizeMaxTargetLevel(routeMeta.targetLevel || null);
-        if (maxTargetLv < 0) return yield* origSourceFacts(state, itemId, units, options);
 
         const ground = routeMeta.ground;
         if (ground && ground.cells !== routeMeta.boundGroundCells) {

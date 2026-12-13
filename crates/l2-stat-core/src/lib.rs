@@ -17,10 +17,11 @@ use l2_stat_verified::{
 use std::collections::HashMap;
 
 pub const NUM_STATS: usize = 64;
-pub const MAX_PASSIVES_PER_CALL: usize = 512;
-pub const MAX_EFFECT_BLOCKS_PER_CALL: usize = 256;
+pub const MAX_PASSIVES_PER_CALL: usize = 1024;
+pub const MAX_EFFECT_BLOCKS_PER_CALL: usize = 1024;
 pub const MAX_DELTAS_PER_BLOCK: usize = 64;
 pub const NUMBERS_PASS_OUT_LEN: usize = 20;
+pub const NUMBERS_PASS_TERMS_LEN: usize = 31;
 pub const COMBAT_STATS_OFFSET: usize = 40;
 pub const COMBAT_STATS_LEN: usize = 24;
 
@@ -660,6 +661,21 @@ impl StatCatalog {
         out[17] = eff_str;
         out[18] = eff_dex;
         out[19] = run_spd;
+
+        // Optional powerTerms output (`ColdCombatProfile.numbersPass` -> `kitSlot` / `candidateProfiles`):
+        // when caller supplies `out.len() >= 51`, emit the 31 accumulated term floats at `out[20..51]`:
+        //   [20..26] baseAdd (STR..MEN)
+        //   [26..32] baseMul (STRMul..MENMul)
+        //   [32..42] pAtkMul, pAtkAdd, mAtkMul, mAtkAdd, pDefMul, pDefAdd, mDefMul, mDefAdd, maxHpMul, maxHpAdd
+        //   [42..49] pAtkSpdMul, castSpdMul, accurAdd, evasionAdd, evasionMul, critMul, critAdd
+        //   [49..51] eff_int, eff_wit
+        if out.len() >= NUMBERS_PASS_OUT_LEN + NUMBERS_PASS_TERMS_LEN {
+            out[20..32].copy_from_slice(&acc[0..12]);
+            out[32..42].copy_from_slice(&acc[12..22]);
+            out[42..49].copy_from_slice(&acc[27..34]);
+            out[49] = eff_int;
+            out[50] = eff_wit;
+        }
         Ok(())
     }
 
@@ -734,7 +750,7 @@ mod tests {
         }];
         let eff_ids = [STAT_STR as u8];
         let eff_vals = [2.0];
-        let mut out = [0.0; NUMBERS_PASS_OUT_LEN];
+        let mut out = [0.0; NUMBERS_PASS_OUT_LEN + NUMBERS_PASS_TERMS_LEN];
         let input = NumbersPassInput {
             class_id: 0,
             level: 40.0,
@@ -759,6 +775,13 @@ mod tests {
         assert_eq!(out[17], 42.0); // STR 40 + 2
         assert!(out[5] > 200.0); // pAtk
         assert!(out[19] > 115.0); // runSpd > base 115 due to DEX 30
+        // Power terms output at out[20..51]
+        assert_eq!(out[20], 2.0); // baseAdd.STR
+        assert_eq!(out[26], 1.0); // baseMul.STR
+        assert_eq!(out[32], 1.1); // pAtkMul
+        assert_eq!(out[33], 25.0); // pAtkAdd
+        assert_eq!(out[49], 21.0); // eff_int
+        assert_eq!(out[50], 11.0); // eff_wit
     }
 
     #[test]

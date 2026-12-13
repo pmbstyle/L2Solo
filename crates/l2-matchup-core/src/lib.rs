@@ -21,9 +21,9 @@ pub const SPARE_SECONDS: f64 = 3.0;
 
 pub const NUM_VULNS: usize = 9;
 pub const NUM_BONUSES: usize = 8; // [0]=pAtkUndeadMul, [1..=7]=race bonuses
-pub const MAX_PROFILES_PER_SET: usize = 16;
-pub const MAX_SKILLS_PER_PROFILE: usize = 64;
-pub const MAX_SKILLS_PER_NPC: usize = 32;
+pub const MAX_PROFILES_PER_SET: usize = 64;
+pub const MAX_SKILLS_PER_PROFILE: usize = 256;
+pub const MAX_SKILLS_PER_NPC: usize = 128;
 
 #[inline]
 fn js_round(x: f64) -> f64 {
@@ -601,6 +601,7 @@ pub struct AttackerProfile {
     pub survival_known: bool,
     pub sits_for_mana_normal_only: bool,
     pub has_solo_attack_scores: bool,
+    pub in_whole_bar: bool,
     pub weapon_vuln_idx: u8,
     pub attack_reach: f64,
     pub summon_cast_sec: f64,
@@ -842,6 +843,7 @@ pub struct CompiledProfileSet {
     pub pair: Option<(usize, usize)>, // (owner_idx, pet_idx)
     pub first_receiver_idx: Option<usize>,
     pub cast_seconds: f64,
+    pub cast_seconds_whole_bar: f64,
     pub receivers_survival_valid: bool,
     pub single_owner_whole_bar_nonpos: bool,
     upper_bounds_valid: bool,
@@ -867,6 +869,7 @@ impl CompiledProfileSet {
         let mut owners_count = 0usize;
         let mut first_receiver_idx = None;
         let mut cast_seconds = 0.0_f64;
+        let mut cast_seconds_whole_bar = 0.0_f64;
         let mut receivers_survival_valid = true;
         let mut single_owner_whole_bar_nonpos = false;
         let mut upper_bounds_valid = true;
@@ -893,6 +896,9 @@ impl CompiledProfileSet {
             }
             if p.summon_cast_sec > cast_seconds {
                 cast_seconds = p.summon_cast_sec;
+            }
+            if p.in_whole_bar && p.summon_cast_sec > cast_seconds_whole_bar {
+                cast_seconds_whole_bar = p.summon_cast_sec;
             }
         }
         if first_receiver_idx.is_none() {
@@ -978,6 +984,7 @@ impl CompiledProfileSet {
             pair,
             first_receiver_idx,
             cast_seconds,
+            cast_seconds_whole_bar,
             receivers_survival_valid,
             single_owner_whole_bar_nonpos,
             upper_bounds_valid,
@@ -1073,7 +1080,8 @@ impl CompiledProfileSet {
         };
         let match_eligible = efficiency > MIN_EFFICIENCY;
 
-        let within_recovery = max_target_level == 0 || npc.level <= (max_target_level as f64);
+        let within_recovery = max_target_level == 0
+            || (max_target_level != u32::MAX && npc.level <= (max_target_level as f64));
         let can_hunt = if !solo_safety {
             match_eligible && within_recovery
         } else if !within_recovery {
@@ -1160,8 +1168,13 @@ impl CompiledProfileSet {
                 opening_sec,
                 single_owner,
             );
-            let seconds = (side_total - self.cast_seconds).max(0.0);
-            let pet_seconds = (side_pet - self.cast_seconds).max(0.0);
+            let cast_sec = if single_owner {
+                self.cast_seconds_whole_bar
+            } else {
+                self.cast_seconds
+            };
+            let seconds = (side_total - cast_sec).max(0.0);
+            let pet_seconds = (side_pet - cast_sec).max(0.0);
 
             let mut damage = 0.0_f64;
             let mut area = 0.0_f64;
@@ -1184,6 +1197,9 @@ impl CompiledProfileSet {
                     }
                     None => step,
                 };
+                if single_owner && !self.profiles[index].in_whole_bar {
+                    continue;
+                }
                 let on_pet = matches!(self.pair, Some((_, pet_i)) if pet_i == index);
                 let owner_of_pet = matches!(self.pair, Some((owner_i, _)) if owner_i == index);
                 let time = if on_pet { pet_seconds } else { seconds };
@@ -1265,6 +1281,9 @@ impl CompiledProfileSet {
         let mut pets = 0.0_f64;
         let mut owner = 0.0_f64;
         for p in &self.profiles {
+            if use_whole_bar_owner_hp && !p.in_whole_bar {
+                continue;
+            }
             if p.servitor {
                 if p.max_hp > 0.0 && p.p_def > 0.0 {
                     let inc = incoming_per_second(npc, view_p_atk, pack, p);
@@ -1957,6 +1976,7 @@ mod tests {
             survival_known: true,
             sits_for_mana_normal_only: false,
             has_solo_attack_scores: false,
+            in_whole_bar: true,
             weapon_vuln_idx: 0,
             attack_reach: 40.0,
             summon_cast_sec: 0.0,
@@ -1977,12 +1997,118 @@ mod tests {
         assert_eq!(sm.penalty, 0.0);
         assert!(pset.solo_spot_upper_bound(&cat, &[20001], &[10.0]));
 
+        // Verify max_target_level == u32::MAX rejects all targets while 0 allows unbounded.
+        let v_reject = pset.npc_verdict(&cat, 20001, 1, true, u32::MAX);
+        assert!(v_reject.known);
+        assert!(!v_reject.can_hunt);
+        let v_exact = pset.npc_verdict(&cat, 20001, 1, true, 20);
+        assert!(v_exact.can_hunt);
+        let v_below = pset.npc_verdict(&cat, 20001, 1, true, 19);
+        assert!(!v_below.can_hunt);
+
         // Verify NaN pull-part propagates NaN through spot_matchup (JS Math.min parity).
         let sm_nan = pset.spot_matchup(&cat, true, 0, &[20001], &[10.0], &[0], &[1], &[1], &[f64::NAN]);
         assert!(sm_nan.efficiency.is_nan());
         assert!(sm_nan.safe_fraction.is_nan());
         assert!(!sm_nan.eligible);
         assert!(sm_nan.penalty.is_nan());
+    }
+
+    #[test]
+    fn single_owner_whole_bar_excludes_non_whole_bar_servitor() {
+        let mut cat = NpcCatalog::new();
+        let npc = NpcRecord {
+            huntable: true,
+            level: 40.0,
+            max_hp: 5000.0,
+            p_atk: 600.0,
+            m_atk: 100.0,
+            p_def: 150.0,
+            base_p_def: 150.0,
+            m_def: 150.0,
+            base_m_def: 150.0,
+            eff_base_p_def: 150.0,
+            eff_base_m_def: 150.0,
+            p_def_ratio: 1.0,
+            m_def_ratio: 1.0,
+            accur: 80.0,
+            evasion: 80.0,
+            crit_rate: 40.0,
+            m_crit_rate: 5.0,
+            dex: 30.0,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            atk_radius: 40.0,
+            run_spd: 120.0,
+            melee_ms: 1000.0,
+            melee_only: true,
+            is_bow: false,
+            undead: false,
+            race_idx: 0,
+            mob_weapon_vuln_idx: 0,
+            vuln: [1.0; NUM_VULNS],
+            max_vuln: 1.0,
+            skills: Vec::new(),
+        };
+        cat.register(20002, npc);
+        let base_view = CombatView {
+            p_atk: 300.0,
+            p_atk_rnd: 10.0,
+            m_atk: 100.0,
+            crit_rate: 40.0,
+            crit_damage_mul: 1.0,
+            crit_damage_add: 0.0,
+            m_crit_rate: 5.0,
+            p_def: 150.0,
+            m_def: 150.0,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            dex: 30.0,
+        };
+        let make_profile = |servitor: bool, p_atk: f64, max_hp: f64, in_whole_bar: bool| AttackerProfile {
+            level: 40.0,
+            max_hp,
+            whole_bar_max_hp: max_hp,
+            hp_effective: max_hp,
+            p_def: 150.0,
+            m_def: 150.0,
+            accur: 85.0,
+            evasion: 80.0,
+            attacker: CombatView { p_atk, ..base_view },
+            defender: base_view,
+            normal_swing_ms: 1000.0,
+            normal_soulshot: true,
+            is_bow: false,
+            is_mage: false,
+            servitor,
+            solo_damage_receiver: true,
+            survival_known: true,
+            sits_for_mana_normal_only: false,
+            has_solo_attack_scores: false,
+            in_whole_bar,
+            weapon_vuln_idx: 0,
+            attack_reach: 40.0,
+            summon_cast_sec: 0.0,
+            reflect_dam: 0.0,
+            pet_sustain: None,
+            attacker_bonus: [1.0; NUM_BONUSES],
+            defender_vuln: [1.0; NUM_VULNS],
+            skills: Vec::new(),
+        };
+        // Weak owner + weak first servitor cannot survive alone; a huge second servitor
+        // excluded from whole-bar (`in_whole_bar = false`) must NOT rescue the whole-bar gate,
+        // whereas marking `in_whole_bar = true` (positive control) DOES rescue it.
+        let owner = make_profile(false, 50.0, 200.0, true);
+        let pet1 = make_profile(true, 50.0, 200.0, true);
+        let pet2_excluded = make_profile(true, 50000.0, 50000.0, false);
+        let pet2_included = make_profile(true, 50000.0, 50000.0, true);
+
+        let mut excluded_set =
+            CompiledProfileSet::new(vec![owner.clone(), pet1.clone(), pet2_excluded], None).expect("valid");
+        let mut included_set =
+            CompiledProfileSet::new(vec![owner, pet1, pet2_included], None).expect("valid");
+        assert!(!excluded_set.npc_verdict(&cat, 20002, 1, true, 0).can_hunt);
+        assert!(included_set.npc_verdict(&cat, 20002, 1, true, 0).can_hunt);
     }
 
     #[test]

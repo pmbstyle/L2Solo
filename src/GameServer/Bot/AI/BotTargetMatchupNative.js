@@ -1,8 +1,8 @@
 'use strict';
 
-// Optional native Rust (`l2-napi` -> `l2-matchup-core`, using Lean-verified
+// Required native Rust (`l2-napi` -> `l2-matchup-core`, using Lean-verified
 // `l2-combat-verified` integer primitives `whole_pull` & `clamp_hit_chance_permille`)
-// data-owning accelerator for `BotTargetMatchup` hot spot/entry evaluation:
+// data-owning engine for `BotTargetMatchup` hot spot/entry evaluation:
 //   - `spotMatchup`
 //   - `speciesPulls`
 //   - `spotShares`
@@ -11,20 +11,19 @@
 // Static C4 NPC templates are registered lazily once per worker into a per-thread
 // `NativeNpcCatalog`, and immutable `profiles` arrays are compiled once into a
 // `NativeMatchupProfileSet` held via `WeakMap` (so verdicts die with the array).
-// Pure worker-safe module: zero Database / World / BotManager / Network imports,
-// 100% transparent pure-JS fallback when disabled (`L2NODE_DISABLE_NATIVE=1`),
-// unavailable, or encountering unsupported edge inputs.
+// Pure worker-safe module: zero Database / World / BotManager / Network imports.
 
 const NativeAddon = require('../../../NativeAddon');
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const ColdCombatProfileNative = require('../Population/ColdCombatProfileNative');
 
-const EXPECTED_ABI = NativeAddon.EXPECTED_ABI;
 const MAX_SPOT_HANDLES = 65536;
 const EMPTY_ARR = Object.freeze([]);
-const MAX_PROFILES_PER_SET = 16;
-const MAX_SKILLS_PER_PROFILE = 64;
-const MAX_SKILLS_PER_NPC = 32;
+const MAX_PROFILES_PER_SET = 64;
+const MAX_SKILLS_PER_PROFILE = 256;
+const MAX_SKILLS_PER_NPC = 128;
+const MAX_TARGET_LEVEL_REJECT_ALL = 0xFFFFFFFF;
+const UNKNOWN_NPC_SENTINEL = 0xFFFFFFFF;
 const NPC_STATS_STRIDE = 23;
 const PROFILE_I32_STRIDE = 4;
 const PROFILE_F64_STRIDE = 58;
@@ -66,19 +65,6 @@ const RACE_INDEX = Object.freeze({
     insect: 6,
     plant: 7
 });
-const ATTACKER_BONUS_STATS = Object.freeze([
-    'pAtkUndeadMul',
-    'pAtk-animals',
-    'pAtk-monsters',
-    'pAtk-mcreatures',
-    'pAtk-dragons',
-    'pAtk-giants',
-    'pAtk-insects',
-    'pAtk-plants'
-]);
-
-const FALLBACK = Symbol('matchup_native_fallback');
-const NPC_UNSUPPORTED = Symbol('npc_unsupported');
 
 // Lazy module accessors (never invoked at require-time so worker stubs are installed first).
 let modCache = null;
@@ -112,18 +98,14 @@ function mods() {
 const number = (value, fallback = 1) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const positive = value => Math.max(1, number(value));
 
-let envLocked = false;
-let envDisabled = false;
-
-const loadAddon = NativeAddon.createLoader(EXPECTED_ABI, [
+const requireMatchupAddon = NativeAddon.createRequiredLoader([
     'NativeNpcCatalog',
     'NativeSpotCatalog',
     'NativeMatchupProfileSet'
 ]);
 
-function isEnabled() {
-    if (envLocked ? envDisabled : process.env.L2NODE_DISABLE_NATIVE === '1') return false;
-    return loadAddon() !== null;
+function loadNativeAddon() {
+    return requireMatchupAddon();
 }
 
 // Per-thread reusable scratch buffers (guarded against synchronous re-entry inside try/finally).
@@ -160,10 +142,10 @@ const npcTemplateObserver = function npcTemplateObserver() {};
 let catalog = null;
 let spotCatalog = null;
 let lastNpcRowsMap = null;
-let registeredNpcs = new Map(); // known DataCache selfId (u32) -> true | NPC_UNSUPPORTED
+let registeredNpcs = new Map(); // known DataCache selfId (u32) -> true
 let spotHandles = new WeakMap(); // spot -> { handle, gen, entriesRef, entriesLen, selfIds, counts, pullsRefs, pullsLens, pullVals }
 let nextSpotHandle = 0;
-let compiledSets = new WeakMap(); // profiles -> NativeMatchupProfileSet | FALLBACK
+let compiledSets = new WeakMap(); // profiles -> NativeMatchupProfileSet
 let spotMatchupCache = new WeakMap(); // profiles -> Map<optionsKey, WeakMap<spot, { gen, result }>>
 let catalogEpoch = 0;
 
@@ -182,8 +164,7 @@ function resetCatalogState() {
 function ensureCatalogCurrent(m) {
     const rowsMap = ItemTemplateIndex.lastIndex(m.DataCache.npcs, npcTemplateObserver, true);
     if (!catalog || !spotCatalog || rowsMap !== lastNpcRowsMap) {
-        const mod = loadAddon();
-        if (!mod) return null;
+        const mod = requireMatchupAddon();
         catalogEpoch++;
         catalog = new mod.NativeNpcCatalog();
         spotCatalog = new mod.NativeSpotCatalog();
@@ -198,9 +179,7 @@ function ensureCatalogCurrent(m) {
 }
 
 function ensureNpcRegistered(m, cat, rowsMap, selfId) {
-    const existing = registeredNpcs.get(selfId);
-    if (existing === true) return true;
-    if (existing === NPC_UNSUPPORTED) return false;
+    if (registeredNpcs.get(selfId) === true) return true;
 
     const npc = rowsMap.get(selfId);
     if (!npc) {
@@ -235,8 +214,7 @@ function ensureNpcRegistered(m, cat, rowsMap, selfId) {
         dmgSkills.push(sk);
     }
     if (dmgSkills.length > MAX_SKILLS_PER_NPC) {
-        registeredNpcs.set(selfId, NPC_UNSUPPORTED);
-        return false;
+        throw new RangeError(`NPC ${selfId} damage skill count (${dmgSkills.length}) exceeds native bound (${MAX_SKILLS_PER_NPC})`);
     }
 
     const useLocal = npcScratchBusy;
@@ -339,34 +317,6 @@ function writeCombatView(buf, off, view) {
     buf[off + 11] = Number(view.dex);
 }
 
-// Computes the exact `ColdCombatProfile.defenderView(p, 0, holder)` values directly from
-// `sources0` without reading or writing `ColdCombatProfile`'s shared `defenderViews` WeakMap,
-// so at=0 matchup evaluation never reads stale at=now views and never poisons live fights.
-function computeDefenderViewAt0(m, p, sources0) {
-    const { ColdCombatProfile, CombatantView } = m;
-    if (p.equipment) {
-        const baseShieldPDef = Number(p.equipment.shieldPDef || 0);
-        const shieldPDef = baseShieldPDef * ColdCombatProfile.statMultiplier(p, 'sDefMul', 0, sources0)
-            + (baseShieldPDef > 0 ? ColdCombatProfile.statAdd(p, 'sDefAdd', 0, sources0) : 0);
-        const shieldRate = Number(p.equipment.shieldRate || 0)
-            * ColdCombatProfile.statMultiplier(p, 'rShldMul', 0, sources0);
-        return CombatantView.view({
-            pDef: p.pDef,
-            mDef: p.mDef,
-            dex: p.dex,
-            shieldPDef,
-            shieldRate
-        });
-    }
-    return CombatantView.view({
-        pDef: p.pDef,
-        mDef: p.mDef,
-        dex: p.dex,
-        shieldPDef: p.shieldPDef,
-        shieldRate: p.shieldRate
-    });
-}
-
 const mpReserves = new WeakMap();
 function computeSpendableMp(m, profile, role) {
     const maxMp = number(profile.maxMp, 0);
@@ -384,32 +334,32 @@ function computeSpendableMp(m, profile, role) {
 
 function getCompiledSet(m, profiles) {
     const cached = compiledSets.get(profiles);
-    if (cached) return cached === FALLBACK ? null : cached;
+    if (cached) return cached;
 
-    if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > MAX_PROFILES_PER_SET) {
-        compiledSets.set(profiles, FALLBACK);
-        return null;
+    if (!Array.isArray(profiles) || profiles.length === 0) return null;
+    if (profiles.length > MAX_PROFILES_PER_SET) {
+        throw new RangeError(`BotTargetMatchup profile count (${profiles.length}) exceeds native bound (${MAX_PROFILES_PER_SET})`);
     }
-    const mod = loadAddon();
-    if (!mod) return null;
+    const mod = requireMatchupAddon();
 
     const { Rules, DAMAGE_TYPES, Roles, RestPolicy, PetTankRule, HitRules, CombatantView, ColdCombatProfile, EncounterReadiness } = m;
     const nProfiles = profiles.length;
     const owners = [];
+    let firstOwnerIdx = -1;
+    let firstPetIdx = -1;
     let servitorCount = 0;
     for (let i = 0; i < nProfiles; i++) {
         const p = profiles[i];
         if (!p || typeof p !== 'object') {
-            compiledSets.set(profiles, FALLBACK);
-            return null;
+            throw new TypeError('BotTargetMatchup profiles must contain objects');
         }
-        if (p.servitor === true) servitorCount++;
-        else owners.push(p);
-    }
-    // `BotEncounterReadiness.atWholeBar` keeps only the first servitor for a lone owner.
-    if (owners.length === 1 && servitorCount > 1) {
-        compiledSets.set(profiles, FALLBACK);
-        return null;
+        if (p.servitor === true) {
+            if (firstPetIdx < 0) firstPetIdx = i;
+            servitorCount++;
+        } else {
+            if (firstOwnerIdx < 0) firstOwnerIdx = i;
+            owners.push(p);
+        }
     }
 
     let remainingOwnerHp = NaN;
@@ -420,12 +370,9 @@ function getCompiledSet(m, profiles) {
 
     let pairOwner = -1;
     let pairPet = -1;
-    if (nProfiles === 2) {
-        const petIdx = profiles.findIndex(p => p.servitor === true);
-        if (petIdx >= 0 && PetTankRule.binds(profiles[1 - petIdx])) {
-            pairOwner = 1 - petIdx;
-            pairPet = petIdx;
-        }
+    if (owners.length === 1 && servitorCount >= 1 && PetTankRule.binds(owners[0])) {
+        pairOwner = firstOwnerIdx;
+        pairPet = firstPetIdx;
     }
 
     const now = Date.now();
@@ -449,19 +396,11 @@ function getCompiledSet(m, profiles) {
             const spendable = computeSpendableMp(m, p, role);
             const maxMp = number(p.maxMp, 0);
 
-            let nativeStatsNow = null;
-            let nativeStats0 = null;
-            let sourcesNow = null;
-            let blowRateMul;
-            if (ColdCombatProfileNative.evalProfileCombatStats(p, now, csNowBuf)
-                && ColdCombatProfileNative.evalProfileCombatStats(p, 0, cs0Buf)) {
-                nativeStatsNow = Float64Array.from(csNowBuf);
-                nativeStats0 = Float64Array.from(cs0Buf);
-                blowRateMul = nativeStatsNow[6];
-            } else {
-                sourcesNow = ColdCombatProfile.statSources(p, now);
-                blowRateMul = ColdCombatProfile.statMultiplier(p, 'blowRateMul', now, sourcesNow);
-            }
+            ColdCombatProfileNative.evalProfileCombatStats(p, now, csNowBuf);
+            ColdCombatProfileNative.evalProfileCombatStats(p, 0, cs0Buf);
+            const nativeStatsNow = Float64Array.from(csNowBuf);
+            const nativeStats0 = Float64Array.from(cs0Buf);
+            const blowRateMul = nativeStatsNow[6];
 
             const start = compiledSkills.length;
             const rawSkills = p.skills || [];
@@ -480,8 +419,7 @@ function getCompiledSet(m, profiles) {
 
                 count++;
                 if (count > MAX_SKILLS_PER_PROFILE) {
-                    compiledSets.set(profiles, FALLBACK);
-                    return null;
+                    throw new RangeError(`BotTargetMatchup profile skill count (${count}) exceeds native bound (${MAX_SKILLS_PER_PROFILE})`);
                 }
 
                 const magic = skill.spell === true;
@@ -523,7 +461,7 @@ function getCompiledSet(m, profiles) {
                 });
             }
             skillRanges[i] = [start, count];
-            profileMeta[i] = { isMage, kind, isBow, sourcesNow, nativeStatsNow, nativeStats0 };
+            profileMeta[i] = { isMage, kind, isBow, nativeStatsNow, nativeStats0 };
         }
 
         const totalSkills = compiledSkills.length;
@@ -545,56 +483,47 @@ function getCompiledSet(m, profiles) {
 
         for (let i = 0; i < nProfiles; i++) {
             const p = profiles[i];
-            const { isMage, kind, isBow, sourcesNow, nativeStatsNow, nativeStats0 } = profileMeta[i];
+            const { isMage, kind, isBow, nativeStatsNow, nativeStats0 } = profileMeta[i];
             const bi = i * PROFILE_I32_STRIDE;
             const bf = i * PROFILE_F64_STRIDE;
 
-            let attacker, defender, reflectDam;
-            if (nativeStatsNow && nativeStats0) {
-                attacker = p.equipment
-                    ? CombatantView.view({
-                        pAtk: p.pAtk,
-                        pAtkRnd: p.equipment.pAtkRnd,
-                        mAtk: p.mAtk,
-                        critRate: p.critical,
-                        mCritRate: p.mCritRate,
-                        str: p.str,
-                        critDamageMul: nativeStatsNow[0],
-                        critDamageAdd: nativeStatsNow[1]
-                    })
-                    : CombatantView.view({
-                        pAtk: p.pAtk,
-                        mAtk: p.mAtk,
-                        critRate: p.critical,
-                        mCritRate: p.mCritRate
-                    });
-                if (p.equipment) {
-                    const baseShieldPDef = Number(p.equipment.shieldPDef || 0);
-                    defender = CombatantView.view({
-                        pDef: p.pDef,
-                        mDef: p.mDef,
-                        dex: p.dex,
-                        shieldPDef: baseShieldPDef * nativeStats0[2] + (baseShieldPDef > 0 ? nativeStats0[3] : 0),
-                        shieldRate: Number(p.equipment.shieldRate || 0) * nativeStats0[4]
-                    });
-                } else {
-                    defender = CombatantView.view({
-                        pDef: p.pDef,
-                        mDef: p.mDef,
-                        dex: p.dex,
-                        shieldPDef: p.shieldPDef,
-                        shieldRate: p.shieldRate
-                    });
-                }
-                reflectDam = nativeStats0[5];
+            const attacker = p.equipment
+                ? CombatantView.view({
+                    pAtk: p.pAtk,
+                    pAtkRnd: p.equipment.pAtkRnd,
+                    mAtk: p.mAtk,
+                    critRate: p.critical,
+                    mCritRate: p.mCritRate,
+                    str: p.str,
+                    critDamageMul: nativeStatsNow[0],
+                    critDamageAdd: nativeStatsNow[1]
+                })
+                : CombatantView.view({
+                    pAtk: p.pAtk,
+                    mAtk: p.mAtk,
+                    critRate: p.critical,
+                    mCritRate: p.mCritRate
+                });
+            let defender;
+            if (p.equipment) {
+                const baseShieldPDef = Number(p.equipment.shieldPDef || 0);
+                defender = CombatantView.view({
+                    pDef: p.pDef,
+                    mDef: p.mDef,
+                    dex: p.dex,
+                    shieldPDef: baseShieldPDef * nativeStats0[2] + (baseShieldPDef > 0 ? nativeStats0[3] : 0),
+                    shieldRate: Number(p.equipment.shieldRate || 0) * nativeStats0[4]
+                });
             } else {
-                const holder = { profile: p };
-                const sources0 = ColdCombatProfile.hitSources(holder, 0);
-                attacker = ColdCombatProfile.attackerView(p, now);
-                defender = computeDefenderViewAt0(m, p, sources0);
-                reflectDam = ColdCombatProfile.hitStatAdd(holder, 'reflectDam', 0);
-                profileMeta[i].sources0 = sources0;
+                defender = CombatantView.view({
+                    pDef: p.pDef,
+                    mDef: p.mDef,
+                    dex: p.dex,
+                    shieldPDef: p.shieldPDef,
+                    shieldRate: p.shieldRate
+                });
             }
+            const reflectDam = nativeStats0[5];
 
             const normalShot = ColdCombatProfile.actionShot(p.shot, null);
             const normalSoulshot = normalShot?.soulshot === true;
@@ -606,6 +535,8 @@ function getCompiledSet(m, profiles) {
             const sitsForManaNormalOnly = !Roles.usesCasterWeaponCombat(p) && RestPolicy.sitsForMana(p);
             const hasSoloAttackScores = !!p.soloAttackScores;
             const sustain = p.petSustain || null;
+            // `BotEncounterReadiness.atWholeBar` keeps only the first servitor for a lone owner.
+            const excludedFromWholeBar = owners.length === 1 && p.servitor === true && i !== firstPetIdx;
 
             const pflags = (normalSoulshot ? 1 : 0)
                 | (isBow ? 2 : 0)
@@ -615,7 +546,8 @@ function getCompiledSet(m, profiles) {
                 | (p.survivalKnown !== false ? 32 : 0)
                 | (sitsForManaNormalOnly ? 64 : 0)
                 | (hasSoloAttackScores ? 128 : 0)
-                | (sustain ? 256 : 0);
+                | (sustain ? 256 : 0)
+                | (excludedFromWholeBar ? 512 : 0);
 
             pI[bi] = pflags;
             pI[bi + 1] = weaponVulnIdx;
@@ -659,18 +591,8 @@ function getCompiledSet(m, profiles) {
                 pF[bf + 40] = 0;
             }
 
-            if (nativeStatsNow && nativeStats0) {
-                for (let b = 0; b < NUM_BONUSES; b++) pF[bf + 41 + b] = nativeStatsNow[7 + b];
-                for (let v = 0; v < NUM_VULNS; v++) pF[bf + 49 + v] = nativeStats0[15 + v];
-            } else {
-                const sources0 = profileMeta[i].sources0;
-                for (let b = 0; b < NUM_BONUSES; b++) {
-                    pF[bf + 41 + b] = ColdCombatProfile.statMultiplier(p, ATTACKER_BONUS_STATS[b], now, sourcesNow);
-                }
-                for (let v = 0; v < NUM_VULNS; v++) {
-                    pF[bf + 49 + v] = ColdCombatProfile.statMultiplier(p, VULN_STAT_LIST[v], 0, sources0);
-                }
-            }
+            for (let b = 0; b < NUM_BONUSES; b++) pF[bf + 41 + b] = nativeStatsNow[7 + b];
+            for (let v = 0; v < NUM_VULNS; v++) pF[bf + 49 + v] = nativeStats0[15 + v];
         }
 
         for (let s = 0; s < totalSkills; s++) {
@@ -695,9 +617,6 @@ function getCompiledSet(m, profiles) {
         );
         compiledSets.set(profiles, nativeSet);
         return nativeSet;
-    } catch {
-        compiledSets.set(profiles, FALLBACK);
-        return null;
     } finally {
         if (!useLocal) profScratchBusy = false;
     }
@@ -706,8 +625,10 @@ function getCompiledSet(m, profiles) {
 function normalizeMaxTargetLevel(value) {
     if (!value) return 0;
     const n = Number(value);
-    if (!Number.isInteger(n) || n <= 0 || n > 0xFFFF) return -1;
-    return n;
+    if (!Number.isFinite(n)) return n === -Infinity ? MAX_TARGET_LEVEL_REJECT_ALL : 0;
+    if (n < 1) return MAX_TARGET_LEVEL_REJECT_ALL;
+    if (n > 0xFFFF) return 0;
+    return Math.floor(n);
 }
 
 function spotCacheFor(profiles, optionsKey) {
@@ -748,13 +669,16 @@ function ensureSpotHandle(m, cat, spotCat, rowsMap, spot) {
         let fresh = true;
         for (let i = 0; i < nEntries; i++) {
             const e = entries[i];
+            const rawSid = Number(e?.selfId);
+            const normSid = (Number.isInteger(rawSid) && rawSid >= 0 && rawSid < UNKNOWN_NPC_SENTINEL)
+                ? rawSid : UNKNOWN_NPC_SENTINEL;
             const pulls = e?.pulls;
             const pullsLen = Array.isArray(pulls) ? pulls.length : -1;
-            if (Number(e?.selfId) !== rec.selfIds[i]
-                || e?.count !== rec.counts[i]
+            if (normSid !== rec.selfIds[i]
+                || !Object.is(e?.count, rec.counts[i])
                 || pulls !== rec.pullsRefs[i]
                 || pullsLen !== rec.pullsLens[i]
-                || e?.pull !== rec.pullVals[i]) {
+                || !Object.is(e?.pull, rec.pullVals[i])) {
                 fresh = false;
                 break;
             }
@@ -762,9 +686,9 @@ function ensureSpotHandle(m, cat, spotCat, rowsMap, spot) {
                 const start = rec.pullStarts[i];
                 for (let p = 0; p < pullsLen; p++) {
                     const pair = pulls[p];
-                    const sz = Math.max(1, Math.round(Number(pair?.[0]) || 1));
+                    const sz = Math.min(0xFFFFFFFF, Math.max(1, Math.round(Number(pair?.[0]) || 1)));
                     const pt = Number(pair?.[1]);
-                    if (sz !== rec.pullSizes[start + p] || pt !== rec.pullParts[start + p]) {
+                    if (sz !== rec.pullSizes[start + p] || !Object.is(pt, rec.pullParts[start + p])) {
                         fresh = false;
                         break;
                     }
@@ -805,18 +729,19 @@ function ensureSpotHandle(m, cat, spotCat, rowsMap, spot) {
         let nPulls = 0;
         for (let i = 0; i < nEntries; i++) {
             const entry = entries[i];
-            const sid = Number(entry?.selfId);
-            if (!Number.isInteger(sid) || sid < 0 || sid > 0xFFFFFFFF) return null;
-            if (!ensureNpcRegistered(m, cat, rowsMap, sid)) return null;
+            const rawSid = Number(entry?.selfId);
+            const validSid = Number.isInteger(rawSid) && rawSid >= 0 && rawSid < UNKNOWN_NPC_SENTINEL;
+            const sid = validSid ? rawSid : UNKNOWN_NPC_SENTINEL;
+            if (validSid) ensureNpcRegistered(m, cat, rowsMap, sid);
 
             snapSelfIds[i] = sid;
-            snapCounts[i] = entry.count;
-            snapPullsRefs[i] = entry.pulls;
-            snapPullsLens[i] = Array.isArray(entry.pulls) ? entry.pulls.length : -1;
-            snapPullVals[i] = entry.pull;
+            snapCounts[i] = entry?.count;
+            snapPullsRefs[i] = entry?.pulls;
+            snapPullsLens[i] = Array.isArray(entry?.pulls) ? entry.pulls.length : -1;
+            snapPullVals[i] = entry?.pull;
 
             eIds[i] = sid;
-            eWeights[i] = Math.max(1, number(entry.count));
+            eWeights[i] = Math.max(1, number(entry?.count));
             eStarts[i] = nPulls;
             const pulls = m.Pull.pullsOf(entry);
             const len = pulls.length;
@@ -836,8 +761,7 @@ function ensureSpotHandle(m, cat, spotCat, rowsMap, spot) {
                 }
             }
             for (let p = 0; p < len; p++) {
-                const size = Math.max(1, Math.round(Number(pulls[p][0]) || 1));
-                if (size > 0x7FFF) return null;
+                const size = Math.min(0xFFFFFFFF, Math.max(1, Math.round(Number(pulls[p][0]) || 1)));
                 pSizes[nPulls] = size;
                 pParts[nPulls] = Number(pulls[p][1]);
                 nPulls++;
@@ -883,207 +807,158 @@ function ensureSpotHandle(m, cat, spotCat, rowsMap, spot) {
     }
 }
 
-function install(TargetMatchup, installOptions = {}) {
-    if (!TargetMatchup || typeof TargetMatchup !== 'object') return false;
-    if (installOptions?.lockEnv) {
-        envLocked = true;
-        envDisabled = process.env.L2NODE_DISABLE_NATIVE === '1';
-    }
-    if (TargetMatchup.__nativeInstalled) return true;
-    if (!isEnabled()) return false;
+const EMPTY_SPOT_MATCHUP = Object.freeze({ efficiency: 1, eligible: true, penalty: 0, reason: 'target_efficiency' });
+const DEFAULT_SPOT_MATCHUP = Object.freeze({ efficiency: 1, safeFraction: 1, eligible: true, penalty: 0 });
 
-    const origSpotMatchup = TargetMatchup.spotMatchup;
-    const origSpeciesPulls = TargetMatchup.speciesPulls;
-    const origSpotShares = TargetMatchup.spotShares;
-    const origSoloSpotUpperBound = TargetMatchup.soloSpotUpperBound;
+function spotMatchup(spot, profiles, options = {}) {
+    if (!profiles?.length) return { ...EMPTY_SPOT_MATCHUP };
+    if (!spot || typeof spot !== 'object') return DEFAULT_SPOT_MATCHUP;
+    const maxLv = normalizeMaxTargetLevel(options.maxTargetLevel);
+    const soloSafety = !!options.soloSafety;
+    const optionsKey = `${soloSafety ? 1 : 0}:${maxLv}`;
+    const m = mods();
+    const { cat, spotCat, rowsMap } = ensureCatalogCurrent(m);
+    const spotRec = ensureSpotHandle(m, cat, spotCat, rowsMap, spot);
 
-    function nativeSpotMatchup(spot, profiles, options = {}) {
-        if (!isEnabled() || !profiles?.length || !spot || typeof spot !== 'object') {
-            return origSpotMatchup(spot, profiles, options);
+    const bySpot = spotCacheFor(profiles, optionsKey);
+    const hit = bySpot.get(spot);
+    if (hit && hit.gen === spotRec.gen) return hit.result;
+
+    const nativeSet = getCompiledSet(m, profiles);
+    const useLocal = evalScratchBusy;
+    if (!useLocal) evalScratchBusy = true;
+    try {
+        const out = useLocal ? new Float64Array(4) : spotOutF64;
+        const ok = nativeSet.evalSpotMatchupByHandle(
+            cat, spotCat, spotRec.handle, soloSafety, maxLv, out
+        );
+        if (!ok) {
+            throw new Error(`BotTargetMatchupNative: missing spot handle ${spotRec.handle}`);
         }
-        const maxLv = normalizeMaxTargetLevel(options.maxTargetLevel);
-        if (maxLv < 0) return origSpotMatchup(spot, profiles, options);
+        const result = Object.freeze({
+            efficiency: out[0],
+            safeFraction: out[1],
+            eligible: out[2] !== 0,
+            penalty: out[3]
+        });
+        bySpot.set(spot, { gen: spotRec.gen, result });
+        return result;
+    } finally {
+        if (!useLocal) evalScratchBusy = false;
+    }
+}
 
-        const soloSafety = !!options.soloSafety;
-        const optionsKey = `${soloSafety ? 1 : 0}:${maxLv}`;
-        const m = mods();
-        const state = ensureCatalogCurrent(m);
-        if (!state) return origSpotMatchup(spot, profiles, options);
-        const { cat, spotCat, rowsMap } = state;
+function speciesPulls(profiles, entry, options = {}) {
+    if (!entry) return null;
+    const m = mods();
+    const { cat, rowsMap } = ensureCatalogCurrent(m);
+    const rawSid = Number(entry.selfId);
+    if (!Number.isInteger(rawSid) || rawSid < 0 || rawSid >= UNKNOWN_NPC_SENTINEL) return null;
+    const pulls = m.Pull.pullsOf(entry);
+    const nPulls = pulls.length;
+    if (nPulls === 0) return null;
 
+    const maxLv = normalizeMaxTargetLevel(options.maxTargetLevel);
+    if (!profiles?.length) {
+        const npc = rowsMap.get(rawSid);
+        if (!npc || !m.HuntingTargetPolicy.canHunt(npc)) return null;
+        const npcLevel = Number(npc.template?.level || 0);
+        const withinRecovery = maxLv === 0 || (maxLv !== MAX_TARGET_LEVEL_REJECT_ALL && npcLevel <= maxLv);
+        const allowed = [];
+        let efficiency = 0;
+        let share = 0;
+        for (let i = 0; i < nPulls; i++) {
+            const part = Number(pulls[i][1]);
+            efficiency += part;
+            if (withinRecovery) {
+                allowed.push([pulls[i][0], pulls[i][1]]);
+                share += part;
+            }
+        }
+        return { efficiency, canHunt: share > 0, share, allowed };
+    }
+
+    ensureNpcRegistered(m, cat, rowsMap, rawSid);
+    const nativeSet = getCompiledSet(m, profiles);
+
+    const useLocal = evalScratchBusy;
+    if (!useLocal) evalScratchBusy = true;
+    try {
+        let sizesBuf, partsBuf, allowedBuf, outF;
+        if (useLocal) {
+            sizesBuf = new Uint32Array(nPulls);
+            partsBuf = new Float64Array(nPulls);
+            allowedBuf = new Uint32Array(nPulls);
+            outF = new Float64Array(2);
+        } else {
+            if (entryPullSizesBuf.length < nPulls) {
+                const cap = Math.max(nPulls, 16);
+                entryPullSizesBuf = new Uint32Array(cap);
+                entryPullPartsBuf = new Float64Array(cap);
+                entryOutAllowedBuf = new Uint32Array(cap);
+            }
+            sizesBuf = entryPullSizesBuf;
+            partsBuf = entryPullPartsBuf;
+            allowedBuf = entryOutAllowedBuf;
+            outF = entryOutF64;
+        }
+
+        for (let i = 0; i < nPulls; i++) {
+            sizesBuf[i] = Math.min(0xFFFFFFFF, Math.max(1, Math.round(Number(pulls[i][0]) || 1)));
+            partsBuf[i] = Number(pulls[i][1]);
+        }
+        const known = nativeSet.evalEntryVerdict(
+            cat, rawSid, !!options.soloSafety, maxLv, nPulls,
+            sizesBuf, partsBuf, allowedBuf, outF
+        );
+        if (!known) return null;
+        const allowed = [];
+        for (let i = 0; i < nPulls; i++) {
+            if (allowedBuf[i] !== 0) allowed.push([pulls[i][0], pulls[i][1]]);
+        }
+        const share = outF[1];
+        return { efficiency: outF[0], canHunt: share > 0, share, allowed };
+    } finally {
+        if (!useLocal) evalScratchBusy = false;
+    }
+}
+
+function spotShares(profiles, spot, options = {}) {
+    if (!spot?.npcEntries?.length) return null;
+    let known = false;
+    const shares = new Map(spot.npcEntries.map(entry => {
+        const verdict = speciesPulls(profiles, entry, options);
+        known ||= !!verdict;
+        return [entry, verdict?.share ?? 0];
+    }));
+    return known ? shares : null;
+}
+
+function soloSpotUpperBound(profiles) {
+    if (!profiles?.length) return () => true;
+    const m = mods();
+    let boundCat = ensureCatalogCurrent(m).cat;
+    let nativeSet = getCompiledSet(m, profiles);
+
+    return spot => {
+        if (!spot || typeof spot !== 'object') return true;
+        const { cat, spotCat, rowsMap } = ensureCatalogCurrent(m);
+        if (cat !== boundCat) {
+            boundCat = cat;
+            nativeSet = getCompiledSet(m, profiles);
+        }
         const spotRec = ensureSpotHandle(m, cat, spotCat, rowsMap, spot);
-        if (!spotRec) return origSpotMatchup(spot, profiles, options);
-
-        const bySpot = spotCacheFor(profiles, optionsKey);
-        const hit = bySpot.get(spot);
-        if (hit && hit.gen === spotRec.gen) return hit.result;
-
-        const nativeSet = getCompiledSet(m, profiles);
-        if (!nativeSet) return origSpotMatchup(spot, profiles, options);
-
-        const useLocal = evalScratchBusy;
-        if (!useLocal) evalScratchBusy = true;
-        try {
-            const out = useLocal ? new Float64Array(4) : spotOutF64;
-            const ok = nativeSet.evalSpotMatchupByHandle(
-                cat, spotCat, spotRec.handle, soloSafety, maxLv, out
-            );
-            if (!ok) return origSpotMatchup(spot, profiles, options);
-            const result = Object.freeze({
-                efficiency: out[0],
-                safeFraction: out[1],
-                eligible: out[2] !== 0,
-                penalty: out[3]
-            });
-            bySpot.set(spot, { gen: spotRec.gen, result });
-            return result;
-        } finally {
-            if (!useLocal) evalScratchBusy = false;
+        const res = nativeSet.evalSoloSpotUpperBoundByHandle(cat, spotCat, spotRec.handle);
+        if (res < 0) {
+            throw new Error(`BotTargetMatchupNative: missing spot handle ${spotRec.handle}`);
         }
-    }
-
-    function nativeSpeciesPulls(profiles, entry, options = {}) {
-        if (!isEnabled() || !profiles?.length || !entry) {
-            return origSpeciesPulls(profiles, entry, options);
-        }
-        const maxLv = normalizeMaxTargetLevel(options.maxTargetLevel);
-        const sid = Number(entry.selfId);
-        if (maxLv < 0 || !Number.isInteger(sid) || sid < 0 || sid > 0xFFFFFFFF) {
-            return origSpeciesPulls(profiles, entry, options);
-        }
-        const m = mods();
-        const state = ensureCatalogCurrent(m);
-        if (!state) return origSpeciesPulls(profiles, entry, options);
-        const { cat, rowsMap } = state;
-
-        const nativeSet = getCompiledSet(m, profiles);
-        if (!nativeSet || !ensureNpcRegistered(m, cat, rowsMap, sid)) {
-            return origSpeciesPulls(profiles, entry, options);
-        }
-
-        const pulls = m.Pull.pullsOf(entry);
-        const nPulls = pulls.length;
-        if (nPulls === 0) return null;
-
-        const useLocal = evalScratchBusy;
-        if (!useLocal) evalScratchBusy = true;
-        try {
-            let sizesBuf, partsBuf, allowedBuf, outF;
-            if (useLocal) {
-                sizesBuf = new Uint32Array(nPulls);
-                partsBuf = new Float64Array(nPulls);
-                allowedBuf = new Uint32Array(nPulls);
-                outF = new Float64Array(2);
-            } else {
-                if (entryPullSizesBuf.length < nPulls) {
-                    const cap = Math.max(nPulls, 16);
-                    entryPullSizesBuf = new Uint32Array(cap);
-                    entryPullPartsBuf = new Float64Array(cap);
-                    entryOutAllowedBuf = new Uint32Array(cap);
-                }
-                sizesBuf = entryPullSizesBuf;
-                partsBuf = entryPullPartsBuf;
-                allowedBuf = entryOutAllowedBuf;
-                outF = entryOutF64;
-            }
-
-            for (let i = 0; i < nPulls; i++) {
-                const size = Math.max(1, Math.round(Number(pulls[i][0]) || 1));
-                if (size > 0x7FFF) return origSpeciesPulls(profiles, entry, options);
-                sizesBuf[i] = size;
-                partsBuf[i] = Number(pulls[i][1]);
-            }
-            const known = nativeSet.evalEntryVerdict(
-                cat, sid, !!options.soloSafety, maxLv, nPulls,
-                sizesBuf, partsBuf, allowedBuf, outF
-            );
-            if (!known) return null;
-            const allowed = [];
-            for (let i = 0; i < nPulls; i++) {
-                if (allowedBuf[i] !== 0) allowed.push([pulls[i][0], pulls[i][1]]);
-            }
-            const share = outF[1];
-            return { efficiency: outF[0], canHunt: share > 0, share, allowed };
-        } finally {
-            if (!useLocal) evalScratchBusy = false;
-        }
-    }
-
-    function nativeSpotShares(profiles, spot, options = {}) {
-        if (!spot?.npcEntries?.length) return null;
-        if (!isEnabled() || !profiles?.length) {
-            return origSpotShares(profiles, spot, options);
-        }
-        let known = false;
-        const shares = new Map(spot.npcEntries.map(entry => {
-            const verdict = nativeSpeciesPulls(profiles, entry, options);
-            known ||= !!verdict;
-            return [entry, verdict?.share ?? 0];
-        }));
-        return known ? shares : null;
-    }
-
-    function nativeSoloSpotUpperBound(profiles) {
-        if (!isEnabled() || !profiles?.length) {
-            return origSoloSpotUpperBound(profiles);
-        }
-        const m = mods();
-        const initState = ensureCatalogCurrent(m);
-        if (!initState) return origSoloSpotUpperBound(profiles);
-        const initCat = initState.cat;
-
-        const nativeSet = getCompiledSet(m, profiles);
-        if (!nativeSet) return origSoloSpotUpperBound(profiles);
-
-        let fallbackFn = null;
-        return spot => {
-            if (!isEnabled() || !spot || typeof spot !== 'object') {
-                fallbackFn ||= origSoloSpotUpperBound(profiles);
-                return fallbackFn(spot);
-            }
-            const curState = ensureCatalogCurrent(m);
-            if (!curState || curState.cat !== initCat) {
-                fallbackFn ||= origSoloSpotUpperBound(profiles);
-                return fallbackFn(spot);
-            }
-            const { cat, spotCat, rowsMap } = curState;
-            const spotRec = ensureSpotHandle(m, cat, spotCat, rowsMap, spot);
-            if (!spotRec) {
-                fallbackFn ||= origSoloSpotUpperBound(profiles);
-                return fallbackFn(spot);
-            }
-            const res = nativeSet.evalSoloSpotUpperBoundByHandle(cat, spotCat, spotRec.handle);
-            if (res < 0) {
-                fallbackFn ||= origSoloSpotUpperBound(profiles);
-                return fallbackFn(spot);
-            }
-            return res !== 0;
-        };
-    }
-
-    TargetMatchup.spotMatchup = nativeSpotMatchup;
-    TargetMatchup.speciesPulls = nativeSpeciesPulls;
-    TargetMatchup.spotShares = nativeSpotShares;
-    TargetMatchup.soloSpotUpperBound = nativeSoloSpotUpperBound;
-    TargetMatchup.__nativeInstalled = true;
-    TargetMatchup.__uninstallNative = () => {
-        TargetMatchup.spotMatchup = origSpotMatchup;
-        TargetMatchup.speciesPulls = origSpeciesPulls;
-        TargetMatchup.spotShares = origSpotShares;
-        TargetMatchup.soloSpotUpperBound = origSoloSpotUpperBound;
-        delete TargetMatchup.__nativeInstalled;
-        delete TargetMatchup.__uninstallNative;
-        envLocked = false;
-        envDisabled = false;
+        return res !== 0;
     };
-    return true;
 }
 
 function getMatchupCatalogState() {
-    if (!isEnabled()) return null;
     const m = mods();
     const state = ensureCatalogCurrent(m);
-    if (!state) return null;
     return {
         cat: state.cat,
         spotCat: state.spotCat,
@@ -1097,8 +972,11 @@ function getMatchupCatalogState() {
 }
 
 module.exports = {
-    install,
-    isEnabled,
+    loadNativeAddon,
+    spotMatchup,
+    speciesPulls,
+    spotShares,
+    soloSpotUpperBound,
     resetCatalogState,
     getMatchupCatalogState
 };
