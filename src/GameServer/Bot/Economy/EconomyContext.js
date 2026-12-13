@@ -422,6 +422,12 @@ function leafOutcome(state, leaf, deps = {}, heldUnits = leaf?.heldAtDecision) {
     if (!leaf?.activity) return '';
     const visit = Situations.onVisit(state);
     if (!visit && leaf.activity === 'selling') return saleSpent(state, leaf);
+    if (!visit && leaf.activity === 'shopping') {
+        const held = withHeldUnits(leaf, heldUnits);
+        return leaf.kind === 'buy' && leaf.itemId > 0 && leaf.amount > 0
+            && held.heldAtDecision !== undefined && !(ColdEconomyDecision.remainingToOrder(held, state) > 0)
+            ? 'goal_done:goal' : '';
+    }
     if (!visit && !FIELD_CHECKED.has(leaf.activity)) return '';
     const input = { heldUnits, current: null, prepared: {} };
     const failed = leaf.activity === 'hunting' ? materialDone(state, leaf, input) : leafCheck(state, leaf, deps, input);
@@ -1216,7 +1222,7 @@ function buildForState(state, deps) {
         riskWeight: base.riskWeight, bestSpotId: base.bestSpotId, deathHours: base.deathHours, lostGearHours: base.lostGearHours,
         karmaHours: base.karmaHours, expectedDeathHours: base.expectedDeathHours, stock: base.stock,
         // The earning answer this build holds (its own search's or the held one): the kit's per-spot use.
-        earning: base.earning,
+        earning: base.earning, earningDecided,
         refillReserve: base.refillReserve, kitCost: base.kitCost, hourAdena: base.hourAdena,
         // What a node read, so that a later candidate of this build reusing
         // the node reads it again: a rejected candidate's reads are not kept.
@@ -1342,15 +1348,7 @@ function buildForState(state, deps) {
     // is that price, never the gear ranked ahead of it.
     const gearPlan = state.stats?.equipmentPlan;
     const planned = gearPlan?.strategy === 'market' && gearPlan.status === 'active' ? Number(gearPlan.target?.selfId) || 0 : 0;
-    let cumulative = base.refillReserve;
-    for (const wish of network.queue) {
-        cumulative += cashCharge(wish);
-        if (wish.key === network.focus?.[0]) context.goalBudget = cumulative;
-        if (planned && !context.plannedBudget && Network.rootItem(wish.key) === planned) context.plannedBudget = cumulative;
-        if (wish.key === 'stock:shots' && !wish.funded) context.stockBudget = base.kitCost(wish.object?.itemId) >= wish.price
-            ? Math.min(cumulative, wish.price) : cumulative;
-        if (wish.key === network.activity?.rootKey && wish.funded) context.leafBudget = cumulative;
-    }
+    Object.assign(context, queueBudgets(network, base, planned));
     // The build's facts for its baseline, read over the state it leaves: the bag its clearing
     // left when one stands (its slots are destroyed with this answer, so the bag's next count
     // is a rise, bag_full), else this state, with the request's facts when they were read
@@ -1443,7 +1441,7 @@ function buildForState(state, deps) {
 // npcOwnsPurchase, WishProviders.personalCraftPlan. Shared nodes stay shared.
 // A requirement row without its plan is looked up by key in network.plans
 // (personalCraftPlan); `unresolved` collects those keys for the kept map.
-const NODE_FIELDS = ['kind', 'sourceType', 'quoted', 'executable', 'recipeId', 'missingAmount', 'improvement', 'unseal', 'batches', 'keyInputs',
+const NODE_FIELDS = ['kind', 'sourceType', 'quoted', 'executable', 'awaitingIncoming', 'recipeId', 'missingAmount', 'improvement', 'unseal', 'batches', 'keyInputs',
     'unitPrice', 'town', 'availableUnits'];
 function planTrimmer(unresolved = new Set()) {
     const seen = new Map();
@@ -1493,6 +1491,11 @@ function compactNetwork(network) {
     for (const [key, plan] of all) if (key.startsWith('item:')) plans.set(key, trim(plan));
     if (leaf?.rootKey?.startsWith('power:') && ['crystallize', 'luxury_exchange', 'mammon_unseal'].includes(leaf.kind)
         && all.has(leaf.rootKey)) plans.set(leaf.rootKey, trim(all.get(leaf.rootKey)));
+    const focusKey = network.focus?.[0];
+    if (focusKey && !plans.has(focusKey) && all.has(focusKey)) {
+        const focusPlan = all.get(focusKey);
+        if (focusPlan?.awaitingIncoming && !focusPlan.executable) plans.set(focusKey, trim(focusPlan));
+    }
     for (const key of unresolved) if (!plans.has(key) && all.has(key)) plans.set(key, trim(all.get(key)));
     // The network's input key is the plan's key with its market (~2 KB of
     // text per bot): view() gives it back from them, in its place.
@@ -1928,6 +1931,27 @@ function preparedRouteRows(state) {
     const plan = cache.get(`character:${Number(state.characterId)}`)?.plan;
     return plan?.routeKey === Trip.key(state) ? plan.routeRows : null;
 }
+// Cumulative cash thresholds aligned with WishNetwork.moneyQueue: skip rows
+// that hold no money (!fundable or below the money floor), and do not arm
+// affordability budgets for goals the queue already funded.
+function queueBudgets(network, base, planned = 0) {
+    const budgets = {};
+    const floor = network.hourAdena > 0 ? 1 / network.hourAdena : 0;
+    let cumulative = base.refillReserve, plannedSeen = false;
+    for (const wish of network.queue) {
+        if (!Network.fundable(wish) || !Network.paysFloor(wish, floor, wish.valueHours)) continue;
+        cumulative += cashCharge(wish);
+        if (wish.key === network.focus?.[0] && !wish.funded) budgets.goalBudget = cumulative;
+        if (planned && !plannedSeen && wish.key.startsWith('power:') && Network.rootItem(wish.key) === planned) {
+            plannedSeen = true;
+            if (!wish.funded) budgets.plannedBudget = cumulative;
+        }
+        if (wish.key === 'stock:shots' && !wish.funded) budgets.stockBudget = base.kitCost(wish.object?.itemId) >= wish.price
+            ? Math.min(cumulative, wish.price) : cumulative;
+        if (wish.key === network.activity?.rootKey && wish.funded) budgets.leafBudget = cumulative;
+    }
+    return budgets;
+}
 function forgetGroup(partyId) {
     if (groups.delete(`group:${partyId}`) && Diagnostics.active()) Diagnostics.count('context_group', 'eviction', 'group_release');
 }
@@ -1960,5 +1984,5 @@ function reset() {
 }
 function size() { return { context: cache.size, engine: engine.cache.size, groups: groups.size }; }
 
-module.exports = { visitStopsLeft, decideEarning, bagDecisions, quietGearBuildCount: () => quietGearBuilds, buildDoors: () => ({ ...doors, ...Agenda.counts() }), countDoor,
+module.exports = { visitStopsLeft, decideEarning, bagDecisions, queueBudgets, quietGearBuildCount: () => quietGearBuilds, buildDoors: () => ({ ...doors, ...Agenda.counts() }), countDoor,
     heldBuild: (state, deps = {}) => cache.has(actorKeyOf(state, deps)), earningDue, linkStats, FIELD_ACTIVITIES, captureEventProof, proofIdentity, restartEventProof, restoreEventProof, size, forState, forGroup, forgetGroup, basics, personal, stockReader, kitBag, kitRates, keptKit, shotRefillStock, visitStock, keptTargets, saleKitPublished, shotDemand, stateForActor, bodyPlace, preparedRouteRows, RETAIN_LIMIT, leafCheck, leafOutcome, refillReserve, forgetContext, forget, reset, configure, registerProvider };

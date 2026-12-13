@@ -76,7 +76,8 @@ function uniqueCraftProjects(plan) {
     if (!changed) return plan;
     let result = null;
     for (let i = nodes.length - 1; i >= 0; i--) {
-        const { inputPreparation, ...rest } = nodes[i];
+        const rest = { ...nodes[i] };
+        delete rest.inputPreparation;
         result = result ? { ...rest, inputPreparation: result } : rest;
     }
     return result;
@@ -136,7 +137,8 @@ function withoutRetainedTarget(head, target) {
     }
     let result = null;
     for (let i = nodes.length - 1; i >= 0; i--) {
-        const { inputPreparation, ...rest } = nodes[i];
+        const rest = { ...nodes[i] };
+        delete rest.inputPreparation;
         result = result ? { ...rest, inputPreparation: result } : rest;
     }
     return result;
@@ -154,7 +156,8 @@ function withRetainedCraftPreparation(state, previous, next, timestamp = Date.no
             seen.add(row); nodes.push(row);
         }
         for (let i = nodes.length - 1; i >= 0; i--) {
-            const { inputPreparation, ...rest } = nodes[i];
+            const rest = { ...nodes[i] };
+            delete rest.inputPreparation;
             retained = retained ? { ...rest, inputPreparation: retained } : rest;
         }
         return retained ? uniqueCraftProjects({ ...next, inputPreparation: retained }) : next;
@@ -183,18 +186,56 @@ function withRetainedCraftPreparation(state, previous, next, timestamp = Date.no
     return uniqueCraftProjects(usable?.status === 'active' && hasInputProject(usable) ? { ...next, inputPreparation } : next);
 }
 
+const RESUMABLE_STAGE_KINDS = new Set(['craft', 'luxury_exchange', 'crystallize', 'mammon_unseal']);
+
+function stagePlanKind(focusPlan, focusTarget, network) {
+    if (!focusPlan) return null;
+    if (focusPlan.kind) return focusPlan.kind;
+    const itemKey = focusTarget > 0 ? `item:${focusTarget}` : null;
+    const child = focusPlan.requirements?.find(row => row?.key === itemKey)?.plan
+        || focusPlan.requirements?.[0]?.plan
+        || (itemKey ? network.plans?.get?.(itemKey) : null);
+    return child?.kind || null;
+}
+
+function shouldResumeStoredStage(usable, economy) {
+    const network = economy?.network;
+    if (!network) return false;
+    const activity = network.activity;
+    if (activity === null) return true;
+    // Never interrupt survival stock errands or an emergency weapon bridge.
+    if (!activity || String(activity.rootKey || '').startsWith('stock:') || activity.weaponBridge) return false;
+    const focusKey = network.focus?.[0];
+    if (!focusKey) return false;
+    const Network = invoke('GameServer/Bot/Economy/WishNetwork');
+    const focusWish = (network.queue || []).find(wish => wish.key === focusKey);
+    const focusTarget = Number(focusWish?.object?.itemId || Network.rootItem(focusKey));
+    const focusSlot = Number(focusWish?.object?.slot || Network.rootSlot(focusKey));
+    if (!(focusTarget > 0) || Number(usable.target?.selfId) !== focusTarget) return false;
+    if (focusSlot > 0 && Number(usable.target?.slot) > 0 && Number(usable.target?.slot) !== focusSlot) return false;
+    // Positive-price focus wishes must be funded in the money queue; zero-price
+    // focus wishes (inputs already banked and tripFees === 0) are omitted from
+    // moneyQueue because they require no cash.
+    if (focusWish ? !focusWish.funded : Number(network.focus?.[2] || 0) > 0) return false;
+    const focusPlan = focusWish?.plan || network.plans?.get?.(focusKey);
+    if (!focusPlan?.awaitingIncoming || focusPlan.executable) return false;
+    return RESUMABLE_STAGE_KINDS.has(stagePlanKind(focusPlan, focusTarget, network));
+}
+
 function deferredAcquisitionPlan(state, previous, economy, replanContext = {}, timestamp = Date.now()) {
     if (previous?.reason === 'cancelled') return { ...previous, status: 'deferred', strategy: 'none', next: null };
     const paused = deferredWishPlan(previous, replanContext, state, timestamp);
     const usable = invoke('GameServer/Bot/Economy/ItemDisposition').equipmentInputPlan(state, paused);
-    if (hasInputProject(usable) && usable.status === 'active' && economy.network?.activity === null) {
+    if (hasInputProject(usable) && usable.status === 'active' && shouldResumeStoredStage(usable, economy)) {
         const Warehouse = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');
         if (Warehouse.ready() && Warehouse.hasItems(state)) {
-            const { reason, ...resumed } = usable;
+            const resumed = { ...usable };
+            delete resumed.reason;
             const ready = require('../Economy/CraftWarehousePolicy').stage(
                 { ...state, stats: { ...state.stats, equipmentPlan: resumed } }, Object.values(Warehouse.inventory(state)));
             // Stored inputs are advisory incoming stock, not a physical
-            // executable leaf. With no competing action, resume their owner
+            // executable leaf. With no competing action (or when the focus wish
+            // itself is waiting on those stored inputs), resume their owner
             // so the ordinary warehouse trip can collect the ready stage.
             if (ready?.requests.length) return resumed;
         }

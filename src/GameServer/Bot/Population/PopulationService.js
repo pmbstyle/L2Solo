@@ -1572,8 +1572,16 @@ const PopulationService = {
             if (packet.kind !== 'reset') Help.observe(packet.characterId, packet.state);
         });
         const helpParties = BackgroundPartyState.subscribeChanges(party => Help.observeParty(party));
+        const reobserve = ids => {
+            for (const id of ids || []) service.observe({ characterId: id, state: LifeState.cachedState(id) });
+        };
+        const unsubscribeMeetingEligibility = TradeMeetingService.subscribePartyEligibility?.(reobserve);
+        const unsubscribeClanReservations = invoke('GameServer/Clan/ClanReviewEvents').subscribeOperationReservations?.(reobserve);
         const unsubscribeHelp = service.unsubscribeHelp;
-        service.unsubscribeHelp = () => { unsubscribeHelp(); helpMoves(); helpParties(); };
+        service.unsubscribeHelp = () => {
+            unsubscribeHelp(); helpMoves(); helpParties();
+            unsubscribeMeetingEligibility?.(); unsubscribeClanReservations?.();
+        };
         if (Help.hasDue()) service.wakeHelp();
     },
 
@@ -1615,6 +1623,8 @@ const PopulationService = {
     partyAssemblyInput(state) {
         if (state?.phase !== 'cold' || state.party?.partyId || state.partyId
             || !['hunting', 'resting', 'party_wait'].includes(state.activity)) return null;
+        if (state.stats?.tradeMeeting || !TradeMeetingService.canJoinParty(state.characterId, state)
+            || invoke('GameServer/Clan/ClanReviewEvents').isOperationReserved?.(state.characterId)) return null;
         const objective = partyObjectiveForState(state);
         const spotId = partyObjectiveSpotForState(state, objective);
         if (!spotId || PartyRequestPlanner.formingSkips(state)) return null;
@@ -2189,7 +2199,7 @@ const PopulationService = {
                     // no party slot when a party ends (waitSlot). Each counted.
                     const rewake = why => () => {
                         Situations.note(`party:form:${why}`);
-                        this.partyAssemblyEvents?.rewakeOn(selectedMembers);
+                        this.partyAssemblyEvents?.rewakeOn(selectedMembers, why);
                         return null;
                     };
                     return timedStage('candidate_hydration', () => hydratePartyCandidates(selectedMembers)).then((members) => {
@@ -3152,12 +3162,25 @@ const PopulationService = {
                     .then(() => finalState);
             })
             .then(async (finalState) => {
-                // A side errand on a taken build only (temporary: until the town plan
-                // carries side errands as its own leaves).
-                const trip = workerPlan?.buildTaken === true && !LifeState.hotRow(finalState.characterId)
-                    && !TradeMeetingService.paysInPreparation(finalState.characterId)
-                    && BotWarehouse.beginCraftReturn(finalState, Date.now(), { decided: true });
-                if (trip) finalState = await LifeState.upsertState(trip, 'craft_warehouse_return') || finalState;
+                // Allow ordinary cold hunting steps to start a warehouse craft
+                // return as well as taken builds: a build that ran during
+                // shopping or resting could not start the return there because
+                // beginCraftReturn requires activity === 'hunting'. Re-read the
+                // live cached state after awaiting LifeEvents so a concurrent
+                // party join, trade meeting, or inventory write is never overwritten.
+                const latest = LifeState.cachedState(finalState.characterId);
+                const fresh = latest
+                    && latest.phase === 'cold'
+                    && latest.activity === 'hunting'
+                    && !latest.partyId
+                    && !latest.party?.partyId
+                    && !latest.stats?.tradeMeeting
+                    && Number(latest.simulation?.revision) === Number(finalState.simulation?.revision);
+                const trip = fresh
+                    && !LifeState.hotRow(latest.characterId)
+                    && !TradeMeetingService.paysInPreparation(latest.characterId)
+                    && BotWarehouse.beginCraftReturn(latest, Date.now(), { decided: workerPlan?.buildTaken === true });
+                if (trip) finalState = await LifeState.upsertState(trip, 'craft_warehouse_return') || latest;
                 // A bot that went hot meanwhile speaks through its own AI.
                 if (finalState.phase !== 'hot') GlobalChat.maybeAnnounce(finalState, result.events);
                 return {
@@ -3179,6 +3202,10 @@ const PopulationService = {
         if (marketResult.purchased || marketResult.improved) {
             exchangeWaits.delete(Number(purchasedState.characterId));
             if (purchasedState.activity === 'traveling' || purchasedState.stats?.travel) {
+                if (marketResult.purchased) {
+                    return DecisionEvents.raiseOn(purchasedState.characterId, 'goal_done:goal')
+                        .then((raised) => raised || purchasedState);
+                }
                 return purchasedState;
             }
             const batchState = {
@@ -3253,6 +3280,7 @@ const PopulationService = {
                         return saved || restockedState;
                     });
                 }
+                const beforeCrystalAt = Number(restockedState.stats?.lastImprovement?.at || 0);
                 try {
                     restockedState = await improvement.reviewColdCrystalVisit(restockedState);
                 } catch (error) {
@@ -3261,7 +3289,8 @@ const PopulationService = {
                 }
                 if (LifeState.hotRow(id)) return LifeState.hotRow(id);
                 if (TradeMeetingService.hasPreparation(id) || restockedState.stats?.tradeMeeting) return restockedState;
-                const returnState = GoalExecutor.finishMarketVisit(restockedState, Date.now(), { recoverMissingReturn: true });
+                const wakeVisit = Number(restockedState.stats?.lastImprovement?.at || 0) > beforeCrystalAt;
+                const returnState = GoalExecutor.finishMarketVisit(restockedState, Date.now(), { recoverMissingReturn: true, wakeVisit });
                 if (returnState) exchangeWaits.delete(id);
                 return returnState
                     ? LifeState.upsertState(returnState, 'market_visit_complete').then((saved) => saved || returnState)

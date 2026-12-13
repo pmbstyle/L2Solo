@@ -1,11 +1,9 @@
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const Database = invoke('Database');
 const DataCache = invoke('GameServer/DataCache');
-const EnchantScrolls = invoke('GameServer/Items/C4EnchantScrolls');
 const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const ColdSafeEnchantService = invoke('GameServer/Bot/Economy/ColdSafeEnchantService');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
-const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
 const CrafterStock = require('./CrafterStock');
 const { GRADED_SHOTS } = require('./ProductionPolicy');
 const Floor = require('../Population/SurvivalFloor');
@@ -515,14 +513,64 @@ function craftRequests(state, warehouseItems) {
         .map(item => ({ ...item, reason: 'craft' }));
 }
 
+function relevantCraftItemIds(state, plan) {
+    const ids = new Set();
+    const add = value => { const id = Number(value); if (id > 0 && id !== 57) ids.add(id); };
+    const Recipes = invoke('GameServer/Items/C4RecipeItems');
+    const visitedRecipes = new Set();
+    const addRecipe = recipe => {
+        if (!recipe || visitedRecipes.has(Number(recipe.recipeId))) return;
+        visitedRecipes.add(Number(recipe.recipeId));
+        add(recipe.recipeItemId);
+        add(recipe.productId);
+        for (const row of recipe.materials || []) {
+            add(row.selfId);
+            const primary = Recipes.resolveByProductId?.(Number(row.selfId));
+            if (primary) addRecipe(primary);
+            for (const variant of Recipes.resolveVariantsByProductId?.(Number(row.selfId)) || []) addRecipe(variant);
+        }
+    };
+    const seenPlans = new Set();
+    for (const root of [plan, state.stats?.equipmentPlan]) {
+        for (let node = root; node && !seenPlans.has(node); node = node.inputPreparation) {
+            seenPlans.add(node);
+            add(node.target?.selfId);
+            for (const row of node.materials || []) add(row.selfId);
+            for (const row of node.exchange?.materials || []) add(row.selfId);
+            for (const row of node.combine?.requirements || []) add(row.selfId);
+            for (const key of Object.keys(node.heldInputs || {})) add(key);
+            if (Number(node.recipeId) > 0) addRecipe(Recipes.resolveByRecipeId(Number(node.recipeId)));
+            for (const entry of Object.values(node.componentRecipes || {})) {
+                const rid = Number(entry?.recipeId ?? entry);
+                if (rid > 0) addRecipe(Recipes.resolveByRecipeId(rid));
+            }
+        }
+    }
+    for (const map of [
+        ItemDisposition.retainedEquipmentAmounts(state),
+        ItemDisposition.productionInputAmounts(state),
+        invoke('GameServer/Clan/ClanSupplyPolicy').reservedAmounts(state),
+        state.stats?.clanMaterialDemand
+    ]) {
+        for (const key of Object.keys(map || {})) add(key);
+    }
+    return ids;
+}
+
 // A no-op review is common while a bot accumulates the remaining materials.
-// Only a changed bag, warehouse or ownership invalidates it immediately.
-function craftBagIdentity(state) {
-    const plan = state.stats?.equipmentPlan || {};
-    const items = Object.values(state.inventory || {}).filter(item => Number(item.selfId) !== 57).map(item => [
-        item.selfId, item.amount, item.equippedCount, item.equipped, item.protected, item.protectedAmount,
-        item.reservedAmount, item.acceptedCustomer, item.assignedClan, item.available, item.starterMobLootAmount
-    ]);
+// Hash only craft/plan-relevant bag entries so consumables (SoE, shots, potions,
+// arrows) and unrelated mob drops do not invalidate dedup or the stage cache.
+function craftBagIdentity(state, plan = state.stats?.equipmentPlan || {}) {
+    const relevant = relevantCraftItemIds(state, plan);
+    const inventory = state.inventory || {};
+    const items = [...relevant].sort((a, b) => a - b).flatMap(id => {
+        const item = inventory[id];
+        if (!item) return [];
+        return [[
+            item.selfId, item.amount, item.equippedCount, item.equipped, item.protected, item.protectedAmount,
+            item.reservedAmount, item.acceptedCustomer, item.assignedClan, item.available, item.starterMobLootAmount
+        ]];
+    });
     return require('node:crypto').createHash('sha256').update(JSON.stringify([items,
         plan.recipeId, plan.target, plan.status, plan.strategy, plan.outputAmount, plan.craftProviders, plan.componentRecipes,
         plan.exchange, plan.materials, plan.heldInputs,
@@ -549,20 +597,21 @@ function returnStage(state, stock, identity, bagIdentity, timestamp) {
 // visit again; else it goes once per contents and bag. A party member makes no
 // warehouse trip mid-hunt.
 function beginCraftReturn(state, timestamp = Date.now(), { decided = false } = {}) {
-    const plan = ItemDisposition.equipmentInputPlan(state);
+    const savedPlan = state?.stats?.equipmentPlan;
     if (state?.phase !== 'cold' || state.activity !== 'hunting' || state.party?.partyId || state.partyId
-        || state.stats?.marketReturn || state.stats?.tradeMeeting || plan?.clanGoal
-        || state.stats?.equipmentPlan?.status === 'deferred'
-        || !['craft', 'luxury_exchange'].includes(plan?.strategy) || !['active', 'component_ready', 'ready_to_craft'].includes(plan.status)) return null;
+        || state.stats?.marketReturn || state.stats?.tradeMeeting || !savedPlan || savedPlan.status === 'deferred') return null;
+    const plan = ItemDisposition.equipmentInputPlan(state, savedPlan);
+    if (plan?.clanGoal || !['craft', 'luxury_exchange'].includes(plan?.strategy)
+        || !['active', 'component_ready', 'ready_to_craft'].includes(plan.status)) return null;
     const Index = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');
     if (!Index.ready() || !Index.hasItems(state)) return null;
     const identity = Index.contentIdentity(state), previous = state.stats?.craftWarehouseVisit;
-    const bagIdentity = craftBagIdentity(state);
+    const bagIdentity = craftBagIdentity(state, plan);
     if (!identity || !decided && Number(previous?.target) === Number(plan.target.selfId) && previous?.identity === identity
         && previous?.bagIdentity === bagIdentity) return null;
     let warehouse;
     const stock = () => warehouse ||= Object.values(Index.inventory(state));
-    const policy = require('./CraftWarehousePolicy'), stage = returnStage(state, stock, identity, bagIdentity, timestamp);
+    const stage = returnStage(state, stock, identity, bagIdentity, timestamp);
     // Older parked plans retain their existing one-time collection path.
     const legacy = state.stats?.craftWarehouseDepositKind !== 'active'
         && Number(state.stats?.craftWarehouseDepositTarget) === Number(plan.target?.selfId);
@@ -570,13 +619,17 @@ function beginCraftReturn(state, timestamp = Date.now(), { decided = false } = {
     if (!requests.length) return null;
     const town = invoke('GameServer/World/TownRespawn').getClosestTown(state.loc?.locX, state.loc?.locY, state.loc?.locZ);
     if (!town) return null;
-    return invoke('GameServer/Bot/Population/ColdTrip').toTown(state, {
+    const trip = invoke('GameServer/Bot/Population/ColdTrip').toTown(state, {
         to: { locX: town.locX, locY: town.locY, locZ: town.locZ }, townName: town.name,
         regionName: town.name, arrivalActivity: 'shopping', reason: 'craft_warehouse'
     }, timestamp, {
         marketReturn: { loc: { ...state.loc }, spotId: state.spotId || null, regionName: state.currentRegion || null },
         craftWarehouseVisit: { target: Number(plan.target.selfId), identity, bagIdentity, at: timestamp }
     });
+    if (trip?.stats?.craftWarehouseVisit) {
+        trip.stats.craftWarehouseVisit.bagIdentity = craftBagIdentity(trip, plan);
+    }
+    return trip;
 }
 
 function marketRequests(state, warehouseItems, reserved = new Map(), options = {}) {

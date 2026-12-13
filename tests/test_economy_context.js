@@ -584,6 +584,15 @@ async function run() {
         assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'hunting', inventory: {} }, material), '', 'a held hunt raises nothing');
         assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'hunting' }, { activity: 'shopping', itemId: 1 }), '',
             'a shop is checked where it happens, in town');
+        const boughtGloves = { activity: 'shopping', kind: 'buy', itemId: 50, amount: 1, heldAtDecision: 0, rootKey: 'power:50:9' };
+        assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'hunting',
+            inventory: { 50: { selfId: 50, amount: 1, equipped: true, slot: 9 } } }, boughtGloves), 'goal_done:goal',
+        'an already-filled shopping buy leaf back in the field raises goal_done:goal so wishFocus cannot freeze');
+        assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'resting',
+            inventory: { 50: { selfId: 50, amount: 1, equipped: true, slot: 9 } } }, boughtGloves), 'goal_done:goal',
+        'an already-filled shopping buy leaf while resting also raises goal_done:goal');
+        assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'hunting', inventory: {} }, boughtGloves), '',
+            'control: an unfilled shopping buy leaf in the field stays held until the visit');
         // A sale is spent by the visit that ended after the build took it, the bot back toward its
         // ground: done when its items left the bag, refused when they stayed. Held past the visit, a
         // sale taken in town sent the bot back to town with its next loot.
@@ -1208,6 +1217,98 @@ async function run() {
         materialize: { ...resolveResult.materialize, exp: levelExpGain } }, resolveOptions);
     assert(levelGain.level > resolveInput.level, 'the fixture really earns a new level');
     assert(Situations.woken(levelGain.stats, 'build'), 'actual level gain wakes the build at the rest');
+    {
+        const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+        const greySpot = '-9_-19', viableSpot = '-1_-20';
+        assert.equal(Table.outleveled(greySpot, 26), 1, 'fixture: Lv 26 outlevels -9_-19');
+        assert.equal(Table.outleveled(viableSpot, 26), 0, 'fixture: Lv 26 does not outlevel -1_-20');
+        const greyInput = { ...resolveInput, level: 26, exp: Data.experience[25] + 1, spotId: greySpot,
+            stats: { ...resolveInput.stats, classProgressionLevel: 26, woken: 0, waiting: 7,
+                earning: { spotId: greySpot, at: 100, expected: 0 },
+                wishSections: { at: 200, outleveled: 1, grade: 'D' } } };
+        const greyPromoted = await Life.prepareResolve(greyInput, resolveResult,
+            { ...resolveOptions, moneyEscrowFor: () => 0 });
+        assert(Situations.woken(greyPromoted.stats, 'earning_spot') && Situations.woken(greyPromoted.stats, 'build'),
+            'solo hunting on an outleveled grey-con spot promotes waiting STOP bits without resting');
+        assert.equal(greyPromoted.stats.waiting & 7, 0);
+        const normalInput = { ...greyInput, spotId: viableSpot,
+            stats: { ...greyInput.stats, earning: { spotId: viableSpot, at: 100, expected: 1000 },
+                wishSections: { at: 200, outleveled: 0, grade: 'D' } } };
+        const normalDeferred = await Life.prepareResolve(normalInput, resolveResult,
+            { ...resolveOptions, moneyEscrowFor: () => 0 });
+        assert.equal(Situations.woken(normalDeferred.stats, 'build'), false,
+            'control: solo hunting on a non-outleveled spot keeps STOP waiting bits deferred');
+        assert.equal(normalDeferred.stats.waiting & 7, 7);
+    }
+    {
+        const Network = invoke('GameServer/Bot/Economy/WishNetwork');
+        const Sections = invoke('GameServer/Bot/Economy/DecisionSections');
+        const hourAdena = 1000000, floor = 1 / hourAdena, refillReserve = 1000000;
+        const wishes = [
+            { key: 'power:2500:14', progressionPriority: 3, price: 20000000, valueHours: 50, supported: false, resolved: true },
+            { key: 'power:2501:10', progressionPriority: 3, price: 15000000, valueHours: 40, supported: true, resolved: false },
+            { key: 'power:2502:9', progressionPriority: 0, price: 10000000, valueHours: 1, supported: true, resolved: true },
+            { key: 'power:887:4', progressionPriority: 2, price: 500000, valueHours: 5, supported: true, resolved: true },
+            { key: 'henna:42', progressionPriority: 0, price: 162000, valueHours: 2, supported: true, resolved: true }
+        ];
+        const baseReader = { refillReserve, kitCost: () => 0 };
+        const runQueue = wallet => {
+            const solved = Network.moneyQueue(wishes, wallet, refillReserve, floor);
+            const network = { ...solved, hourAdena, focus: ['henna:42', 0, 162000],
+                activity: { rootKey: 'henna:42', activity: 'improving' } };
+            return { network, budgets: Economy.queueBudgets(network, baseReader, 0) };
+        };
+        const short = runQueue(1200000);
+        assert.equal(short.network.queue.find(row => row.key === 'henna:42').funded, false,
+            'fixture: henna is unfunded at 1.2M wallet');
+        assert.equal(short.budgets.goalBudget, 1662000,
+            'goalBudget sums only fundable, floor-paying rows (ignoring 45M of unsupported/unpaid wishes)');
+        const shortSnapshot = Sections.snapshot({ ...base, adena: 1200000 }, {
+            ...short.budgets, timestamp: Date.now(), network: short.network, persona: context.persona,
+            statsPacket: context.statsPacket, earning: context.earning
+        });
+        assert.deepEqual(shortSnapshot.affordAt, { at: 1662000, kind: 'focus' });
+        assert.deepEqual(Sections.moneyCrossings(1661999, shortSnapshot), [],
+            '1 Adena below affordAt does not raise goal_affordable:focus');
+        assert.deepEqual(Sections.moneyCrossings(1662000, shortSnapshot), ['goal_affordable:focus'],
+            'reaching affordAt raises goal_affordable:focus');
+        assert.equal(runQueue(1661999).network.queue.find(row => row.key === 'henna:42').funded, false,
+            '1 Adena below goalBudget leaves focus unfunded');
+        const exact = runQueue(1662000);
+        assert.equal(exact.network.queue.find(row => row.key === 'henna:42').funded, true,
+            'reaching exact goalBudget actually funds focus in WishNetwork.moneyQueue');
+        assert.equal(exact.budgets.goalBudget, undefined,
+            'already-funded focus does not arm a goalBudget');
+        assert.equal(exact.budgets.leafBudget, 1662000,
+            'leafBudget for funded activity also excludes unfundable/unpaid rows');
+        const exactSnapshot = Sections.snapshot({ ...base, adena: 1662000 }, {
+            ...exact.budgets, timestamp: Date.now(), network: exact.network, persona: context.persona,
+            statsPacket: context.statsPacket, earning: context.earning
+        });
+        assert.equal(exactSnapshot.affordAt, undefined,
+            'already-funded focus leaves affordAt unset instead of arming an unattainable threshold');
+        assert.equal(exactSnapshot.fundedAt, 1662000,
+            'fundedAt uses the uninflated leafBudget so out_of_money fires accurately');
+        const fundedPrior = runQueue(1600000);
+        assert.equal(fundedPrior.network.queue.find(row => row.key === 'power:887:4').funded, true,
+            'positive control: funded prior wish is still counted in cumulative');
+        assert.equal(fundedPrior.budgets.goalBudget, 1662000,
+            'positive control: funded prior wish plus focus still yields exact goalBudget');
+        // Already-funded planned power:887:4 must NOT fall through to a later unfunded resale:887 row.
+        const withResale = Network.moneyQueue([
+            { key: 'power:887:4', progressionPriority: 2, price: 500000, valueHours: 5, supported: true, resolved: true },
+            { key: 'resale:887', progressionPriority: 0, price: 800000, valueHours: 5, supported: true, resolved: true }
+        ], 1600000, refillReserve, floor);
+        const resaleBudgets = Economy.queueBudgets({ ...withResale, hourAdena, focus: ['power:887:4', 0, 500000] }, baseReader, 887);
+        assert.equal(resaleBudgets.plannedBudget, undefined,
+            'already-funded planned power wish does not fall through to a later unfunded resale row');
+        const unfundedPower = Network.moneyQueue([
+            { key: 'power:887:4', progressionPriority: 2, price: 500000, valueHours: 5, supported: true, resolved: true }
+        ], 1200000, refillReserve, floor);
+        assert.equal(Economy.queueBudgets({ ...unfundedPower, hourAdena, focus: ['henna:42', 0, 162000] }, baseReader, 887).plannedBudget,
+            1500000, 'positive control: unfunded planned power wish still arms exact plannedBudget');
+    }
+
     assert.equal(Database.isReady(), false);
     assert.deepEqual(fs.readdirSync(dir), ['config.ini']);
     console.log('PASS actual needs hookup / hard survival floor / no SQL or saves');

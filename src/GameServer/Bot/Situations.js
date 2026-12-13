@@ -413,6 +413,13 @@ const TOWN_EARNING_RECOVERY = new Set(['arrived_town', 'arrived_town:own', 'goal
 const SPOT_ASK_RETRY_MS = 5 * 60 * 1000;
 const SPOT_ASK_MAX_RETRY_MS = 15 * 60 * 1000;
 
+function outleveledBaseline(stats) {
+    const earning = stats?.earning, sections = stats?.wishSections;
+    if (earning?.facts && Object.hasOwn(earning.facts, 'outleveled') && Number(earning.at) > (Number(sections?.at) || 0))
+        return earning.facts.outleveled === 1;
+    return sections?.outleveled === 1;
+}
+
 // What a raise ORs into a bot's bits (raise; BotLifeState.raiseOnRow's SQL on a far
 // row): { woken, waiting, leaf (drop the held step), taken (the decisions
 // its facts took: their bits cleared, woken and waiting on every plane: planes()),
@@ -423,7 +430,10 @@ function delta(name, payload = null, where = OPEN, stats = null) {
     // A spot already marked is no news: the decisions its first mark woke answer it (a
     // body that fails the same walk again while it waits).
     if (marked(stats, name, payload)) return { woken: 0, waiting: 0, leaf: false, taken: 0, facts: {} };
-    const now = !row.heard || !!(planesAt(where) & row.heard);
+    // On an already-outleveled grey-con spot the bot may never need to rest;
+    // hear grade_changed immediately instead of parking earning_spot/build/gear_plan in STOP.
+    const greyGrade = name === 'grade_changed' && outleveledBaseline(stats);
+    const now = !row.heard || greyGrade || !!(planesAt(where) & row.heard);
     // A mark past its owner's cap (SpotRiskPolicy.MAX_SPOT_MARKS, GearMarks.MAX_MARKS and MAX_QUOTES) drops
     // the oldest: counted by owner.
     const facts = raisedFacts(stats, name, payload, owner => count(raisedCounts, `${owner}:dropped`));
@@ -902,6 +912,6 @@ function detectParty(party, held, { deaths = 0, leaderLevel = 1, marks = [] } = 
 
 module.exports = {
     PARTY_DECISIONS, partyHeld, partyWoken, raiseParty, partyDecided, partySpotAnswer, detectParty, outleveledSpot,
-    buffFact, FIELD_ACTIVITIES, OPEN, REST, place, bodyPlace, gated, field, reactive, onVisit, readsFacts, arrivesInTown,
+    buffFact, FIELD_ACTIVITIES, OPEN, WORK, REST, place, bodyPlace, gated, field, reactive, onVisit, readsFacts, arrivesInTown,
     DECISIONS, ALL, FIRST, raise, offerWoke, stepMind, landMind, delta, forgets, withOwnFacts, earningTaken, planes, took, leftParty, applyFacts, spotAsk, counted, note, stop, woken, raised, anyWoken, decided, counts, COUNT_KEYS,
     placeName: where => NAMES.get(where), SITUATIONS, BITS, detect, factNames, roundFacts, roundCrossing, movesSpot };
