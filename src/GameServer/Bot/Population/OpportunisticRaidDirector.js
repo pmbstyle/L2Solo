@@ -29,6 +29,24 @@ const KEYSTONE_ROLES = new Set(['tank', 'healer']);
 const KEYSTONE_FAILURE_STATUSES = new Set(['no_candidates', 'no_roster']);
 const LAST_KNOWN_META_LIMIT = 4096;
 const BUDGET_CUT = new Set(['busy', 'forecast_cpu_budget']);
+const ROSTER_INTRINSIC_FAILURES = new Set([
+    'raid_composition', 'raid_equipment', 'raid_tank_body', 'raid_tank_shield', 'raid_preparation_mana'
+]);
+const SUPPLY_MONOTONIC_FAILURES = new Set([
+    'raid_shot_reserve', 'raid_supplies_unavailable', 'raid_consumables_funds'
+]);
+
+function knownIncompatible(a, b, assessSocial, timestamp) {
+    return [[a, b], [b, a]].some(([source, target]) => {
+        const r = assessSocial(
+            { id: Number(source.characterId), clanId: Number(source.clanId || source.stats?.clanId || 0) },
+            { id: Number(target.characterId), clanId: Number(target.clanId || target.stats?.clanId || 0) },
+            {}, timestamp
+        );
+        return r?.ready === true && (r.disposition === 'hostile' || !!r.diplomaticEnemy
+            || !!r.clanSocial?.diplomaticEnemy || Number(r.effective?.hostility || 0) >= 10);
+    });
+}
 
 function gearSigOf(state) {
     const inv = state.inventory;
@@ -354,6 +372,330 @@ class OpportunisticRaidDirector {
         this.searchCounters.pendingRosters = this.deferredRosters.length;
     }
 
+    replaceDeferredRoster(oldIds, newIds) {
+        const oldKey = oldIds.join(':');
+        this.deferredRosters = this.deferredRosters.map(row => row.join(':') === oldKey ? [...newIds] : row);
+        this.searchCounters.pendingRosters = this.deferredRosters.length;
+    }
+
+    async hydrateIds(ids, search, current, scheduling) {
+        const yieldNow = scheduling.yieldNow || SearchWork.yieldToLoop;
+        const normalized = ids.map(Number);
+        const missing = [];
+        for (const id of normalized) {
+            if (!search.hydrated.has(id) && !missing.includes(id)) missing.push(id);
+        }
+        const freshById = new Map();
+        for (let offset = 0; offset < missing.length; offset += 16) {
+            const batch = missing.slice(offset, offset + 16);
+            await this.memory.ensureMany(batch);
+            if (!current()) return null;
+            const rows = await this.life.statesByIds(batch);
+            if (!current()) return null;
+            for (const id of batch) search.hydrated.add(id);
+            for (const row of rows || []) if (row) freshById.set(Number(row.characterId), row);
+            this.searchCounters.add('hydratedBots', batch.length);
+            await yieldNow();
+            if (!current()) return null;
+        }
+        const loaded = new Set(missing);
+        return normalized.map(id => loaded.has(id) ? freshById.get(id) : this.life.cachedState(id));
+    }
+
+    buildChoices(roster, priority, catalog, alive, claimed, scores) {
+        const score = spot => {
+            if (!scores.has(spot.raidBossTemplateId)) scores.set(spot.raidBossTemplateId, Priority.targetScore(spot));
+            return scores.get(spot.raidBossTemplateId);
+        };
+        const key = `${priority ? 'priority:' : ''}${Math.min(...roster.map(s => s.level))}:${Math.max(...roster.map(s => s.level))}`;
+        const all = catalog.filter(s => alive.has(s.raidBossTemplateId) && !claimed.has(s.raidBossTemplateId)
+            && !this.unreachableBosses.has(s.raidBossTemplateId) && roster.every(m => Policy.recruitLevelAllowed(m, s.avgLevel, s)))
+            .sort((a, b) => score(a) - score(b) || a.avgLevel - b.avgLevel || a.raidBossTemplateId - b.raidBossTemplateId);
+        const offset = (this.bossCursors.get(key) || 0) % Math.max(1, all.length);
+        return { key, offset, cursor: 0, choices: [...all.slice(offset), ...all.slice(0, offset)] };
+    }
+
+    isTransientPveOnly(roster, timestamp) {
+        let hasTransient = false;
+        for (const s of roster) {
+            if (!s || (this.cooldowns.get(Number(s.characterId)) || 0) > timestamp) return false;
+            if (Policy.candidateReady(s, timestamp)) continue;
+            if (Policy.transientPveBlocked(s, timestamp)) { hasTransient = true; continue; }
+            return false;
+        }
+        return hasTransient;
+    }
+
+    async repairRoster(queue, originalRoster, timestamp, search, current, scheduling, allOriginalReady, hydrateConstrained = false) {
+        const assessSocial = this.memory.assess.bind(this.memory);
+        const director = this;
+        const remainingSocial = () => Math.max(0, LIMITS.socialChecks - (director.searchCounters.last?.socialChecks || 0));
+        const surviving = [], seenIds = new Set();
+        let tankCount = 0, healerCount = 0, damageCount = 0;
+        for (const s of originalRoster) {
+            if (!s) continue;
+            const id = Number(s.characterId);
+            if (seenIds.has(id) || (this.cooldowns.get(id) || 0) > timestamp || !Policy.candidateReady(s, timestamp)) continue;
+            const r = Policy.role(s);
+            if (r === 'tank') {
+                if (tankCount >= 1 || !Policy.hasAggression(s)) continue;
+                tankCount++;
+            } else if (r === 'healer') {
+                if (healerCount >= 2) continue;
+                healerCount++;
+            } else if (r === 'damage') {
+                if (damageCount >= 6) continue;
+                damageCount++;
+            } else continue;
+            seenIds.add(id);
+            surviving.push(s);
+        }
+        const hydrateBudget = Math.max(0, LIMITS.hydratedBots - search.hydrated.size);
+        let candidateSurviving = surviving;
+        if (hydrateConstrained) {
+            let unhydratedAllowed = hydrateBudget;
+            candidateSurviving = [];
+            for (const s of surviving) {
+                if (search.hydrated.has(Number(s.characterId))) {
+                    candidateSurviving.push(s);
+                } else if (unhydratedAllowed > 0) {
+                    candidateSurviving.push(s);
+                    unhydratedAllowed--;
+                }
+            }
+        }
+        if (!candidateSurviving.length) {
+            return { roster: null, transientOnly: !hydrateConstrained && this.isTransientPveOnly(originalRoster, timestamp),
+                alreadyRejected: hydrateConstrained };
+        }
+        const anchor = candidateSurviving.find(s => Policy.role(s) === 'tank') || candidateSurviving[0];
+        const base = [];
+        let minLevel = Number(anchor.level), maxLevel = Number(anchor.level);
+        for (const s of [anchor, ...candidateSurviving.filter(m => m !== anchor)]) {
+            const lvl = Number(s.level);
+            const nextMin = Math.min(minLevel, lvl), nextMax = Math.max(maxLevel, lvl);
+            if (nextMax - nextMin > 7) continue;
+            base.push(s);
+            minLevel = nextMin;
+            maxLevel = nextMax;
+        }
+        let kept = base;
+        if (queue.validated) {
+            const keptResult = await SearchWork.run((function* () {
+                const accepted = [];
+                for (const s of base) {
+                    let agrees = true;
+                    for (const peer of accepted) {
+                        if (remainingSocial() <= 0) return { budgetExhausted: true, kept: accepted };
+                        director.searchCounters.add('socialChecks');
+                        agrees = Policy.compatible(s, peer, assessSocial, timestamp);
+                        yield;
+                        if (!agrees) break;
+                    }
+                    if (agrees) accepted.push(s);
+                }
+                return { budgetExhausted: false, kept: accepted };
+            })(), scheduling);
+            if (!keptResult || !current()) return null;
+            if (keptResult.budgetExhausted) {
+                return { roster: null, transientOnly: false, alreadyRejected: true };
+            }
+            kept = keptResult.kept;
+            if (!kept.length || (allOriginalReady && kept.length < 2)) {
+                return { roster: null, transientOnly: false, alreadyRejected: false,
+                    rejection: allOriginalReady ? 'raid_social_conflict' : 'raid_members_changed' };
+            }
+            minLevel = Math.min(...kept.map(s => Number(s.level)));
+            maxLevel = Math.max(...kept.map(s => Number(s.level)));
+        }
+        const keptIds = new Set(kept.map(s => Number(s.characterId)));
+        const need = {
+            tank: 1 - kept.filter(s => Policy.role(s) === 'tank').length,
+            healer: 2 - kept.filter(s => Policy.role(s) === 'healer').length,
+            damage: 6 - kept.filter(s => Policy.role(s) === 'damage').length
+        };
+        const totalNeeded = need.tank + need.healer + need.damage;
+        if (!totalNeeded) {
+            return { roster: null, transientOnly: false, alreadyRejected: hydrateConstrained };
+        }
+        const unhydratedKept = kept.filter(s => !search.hydrated.has(Number(s.characterId))).length;
+        if (unhydratedKept > hydrateBudget) {
+            return { roster: null, transientOnly: false, alreadyRejected: hydrateConstrained };
+        }
+        const minSocialNeeded = queue.validated
+            ? totalNeeded * (9 - totalNeeded) + (totalNeeded * (totalNeeded - 1)) / 2
+            : 36;
+        if (remainingSocial() < minSocialNeeded) {
+            return { roster: null, transientOnly: false, alreadyRejected: true };
+        }
+        const replHydrateBudget = hydrateBudget - unhydratedKept;
+        const otherQueueTanks = new Set();
+        const excludeKeys = new Set(search.assessed);
+        for (const q of search.queues) {
+            if (q !== queue && (!q.choices || q.cursor < q.choices.length) && q.ids.length) {
+                if (need.tank > 0) otherQueueTanks.add(Number(q.ids[0]));
+                excludeKeys.add([...q.ids].map(Number).sort((a, b) => a - b).join(':'));
+            }
+        }
+        const lowBound = maxLevel - 7, highBound = minLevel + 7;
+        const poolIds = [...this.pool.keys()];
+        const shortlistCaps = { tank: 12, healer: 16, damage: 24 };
+        const candidates = await SearchWork.run((function* () {
+            const raw = { tank: [], healer: [], damage: [] };
+            for (const poolId of poolIds) {
+                const numId = Number(poolId);
+                if (!keptIds.has(numId) && (director.cooldowns.get(numId) || 0) <= timestamp
+                    && (replHydrateBudget > 0 || search.hydrated.has(numId))) {
+                    const s = director.life.cachedState(numId);
+                    if (s && Policy.candidateReady(s, timestamp)) {
+                        const lvl = Number(s.level);
+                        if (lvl >= lowBound && lvl <= highBound) {
+                            const r = Policy.role(s);
+                            if (r && need[r] > 0 && (r !== 'tank' || Policy.hasAggression(s))) {
+                                raw[r].push(s);
+                            }
+                        }
+                    }
+                }
+                yield;
+            }
+            if (raw.tank.length < need.tank || raw.healer.length < need.healer || raw.damage.length < need.damage) {
+                return null;
+            }
+            const shortlisted = { tank: [], healer: [], damage: [] };
+            for (const r of ['tank', 'healer', 'damage']) {
+                if (!need[r]) continue;
+                const powerScores = new Map();
+                for (const s of raw[r]) {
+                    powerScores.set(Number(s.characterId), Policy.candidatePower(s));
+                    yield;
+                }
+                raw[r].sort((a, b) => {
+                    const idA = Number(a.characterId), idB = Number(b.characterId);
+                    if (replHydrateBudget < totalNeeded) {
+                        const hydDiff = Number(search.hydrated.has(idB)) - Number(search.hydrated.has(idA));
+                        if (hydDiff) return hydDiff;
+                    }
+                    if (r === 'tank') {
+                        const usedDiff = Number(otherQueueTanks.has(idA)) - Number(otherQueueTanks.has(idB));
+                        if (usedDiff) return usedDiff;
+                    }
+                    return powerScores.get(idB) - powerScores.get(idA) || idA - idB;
+                });
+                yield;
+                const capped = r === 'healer'
+                    ? Policy.shortlistHealers(raw[r], kept, shortlistCaps.healer)
+                    : raw[r].slice(0, shortlistCaps[r]);
+                const filtered = [];
+                const targetCount = need[r] + (r === 'healer' ? 4 : 3);
+                for (const s of capped) {
+                    const candId = Number(s.characterId);
+                    let blocked = false;
+                    if (search.hydrated.has(candId)) {
+                        for (const peer of kept) {
+                            if (remainingSocial() <= minSocialNeeded) break;
+                            director.searchCounters.add('socialChecks');
+                            if (knownIncompatible(s, peer, assessSocial, timestamp)) { blocked = true; break; }
+                            yield;
+                        }
+                    }
+                    if (!blocked) filtered.push(s);
+                    yield;
+                    if (filtered.length >= targetCount && !queue.priority) break;
+                }
+                if (filtered.length < need[r]) return null;
+                if (queue.priority) {
+                    const prioScores = new Map();
+                    for (const s of filtered) {
+                        prioScores.set(Number(s.characterId), Priority.facts(s, r, timestamp).score);
+                        yield;
+                    }
+                    filtered.sort((a, b) => {
+                        const idA = Number(a.characterId), idB = Number(b.characterId);
+                        if (replHydrateBudget < totalNeeded) {
+                            const hydDiff = Number(search.hydrated.has(idB)) - Number(search.hydrated.has(idA));
+                            if (hydDiff) return hydDiff;
+                        }
+                        if (r === 'tank') {
+                            const usedDiff = Number(otherQueueTanks.has(idA)) - Number(otherQueueTanks.has(idB));
+                            if (usedDiff) return usedDiff;
+                        }
+                        return prioScores.get(idB) - prioScores.get(idA) || idA - idB;
+                    });
+                    yield;
+                }
+                shortlisted[r] = filtered;
+            }
+            return shortlisted;
+        })(), scheduling);
+        if (!current()) return null;
+        if (!candidates) {
+            return { roster: null, transientOnly: !hydrateConstrained && this.isTransientPveOnly(originalRoster, timestamp),
+                alreadyRejected: hydrateConstrained };
+        }
+        let assembled = Policy.selectReplacements(kept, candidates, { excludeKeys });
+        if (assembled) {
+            const unhydratedCount = assembled.filter(s => !search.hydrated.has(Number(s.characterId))).length;
+            if (unhydratedCount > hydrateBudget) {
+                const hydratedOnly = {
+                    tank: candidates.tank.filter(s => search.hydrated.has(Number(s.characterId))),
+                    healer: candidates.healer.filter(s => search.hydrated.has(Number(s.characterId))),
+                    damage: candidates.damage.filter(s => search.hydrated.has(Number(s.characterId)))
+                };
+                assembled = Policy.selectReplacements(kept, hydratedOnly, { excludeKeys });
+            }
+        }
+        if (!assembled) {
+            return { roster: null, transientOnly: !hydrateConstrained && this.isTransientPveOnly(originalRoster, timestamp),
+                alreadyRejected: hydrateConstrained };
+        }
+        if (remainingSocial() < minSocialNeeded) {
+            return { roster: null, transientOnly: false, alreadyRejected: true };
+        }
+        const assembledIds = assembled.map(s => Number(s.characterId));
+        const hydrated = await this.hydrateIds(assembledIds, search, current, scheduling);
+        if (!hydrated || !current()) return null;
+        if (!queue.validated) {
+            const accepted = await SearchWork.run(Policy.proposalSteps([hydrated], hydrated,
+                assessSocial, timestamp, this.searchCounters), scheduling);
+            if (!accepted || !current()) return null;
+            if (!accepted.length) {
+                return { roster: null, transientOnly: false, alreadyRejected: true };
+            }
+            if (accepted[0].some(s => (this.cooldowns.get(Number(s.characterId)) || 0) > timestamp)) {
+                return { roster: null, transientOnly: false, alreadyRejected: false, rejection: 'raid_members_changed' };
+            }
+            return { roster: accepted[0], transientOnly: false, alreadyRejected: false };
+        }
+        const stillReady = hydrated.every(s => s && (this.cooldowns.get(Number(s.characterId)) || 0) <= timestamp
+            && Policy.candidateReady(s, timestamp)) && Policy.composition(hydrated).ready;
+        if (!stillReady) {
+            return { roster: null, transientOnly: false, alreadyRejected: false, rejection: 'raid_members_changed' };
+        }
+        const compatible = await SearchWork.run((function* () {
+            for (let i = 0; i < hydrated.length; i++) {
+                const idI = Number(hydrated[i].characterId);
+                for (let j = i + 1; j < hydrated.length; j++) {
+                    const idJ = Number(hydrated[j].characterId);
+                    if (keptIds.has(idI) && keptIds.has(idJ)) continue;
+                    if (remainingSocial() <= 0) return 'budget';
+                    director.searchCounters.add('socialChecks');
+                    if (!Policy.compatible(hydrated[i], hydrated[j], assessSocial, timestamp)) return false;
+                    yield;
+                }
+            }
+            return true;
+        })(), scheduling);
+        if (compatible === null || !current()) return null;
+        if (compatible === 'budget') {
+            return { roster: null, transientOnly: false, alreadyRejected: true };
+        }
+        if (!compatible) {
+            return { roster: null, transientOnly: false, alreadyRejected: false, rejection: 'raid_social_conflict' };
+        }
+        return { roster: hydrated, transientOnly: false, alreadyRejected: false };
+    }
+
     refillForecastBudget(timestamp) {
         this.forecastCpuAt ??= timestamp;
         const windows = Math.max(0, Math.floor((timestamp - this.forecastCpuAt) / LIMITS.forecastWindowMs));
@@ -377,84 +719,159 @@ class OpportunisticRaidDirector {
         return allowed ? pressure : null;
     }
 
-    async discover(timestamp, admitted, scheduling) {
-        const current = scheduling.current, yieldNow = scheduling.yieldNow || SearchWork.yieldToLoop;
+    async discover(timestamp, scheduling) {
+        const current = scheduling.current;
+        const drainOnly = this.draining;
         this.searchCounters.begin(timestamp, this.due);
         const shortlist = await SearchWork.run(Policy.candidateSteps([...this.pool.values()],
-            this.cooldowns, this.tankCursor, timestamp, this.coverage, this.deferredRosters, this.draining), scheduling);
+            this.cooldowns, this.tankCursor, timestamp, this.coverage, this.deferredRosters, drainOnly), scheduling);
         if (!shortlist || !current()) return;
         this.tankCursor = shortlist.tankCursor;
         for (const [reason, count] of Object.entries(shortlist.rejected))
             for (let i = 0; i < count; i++) this.searchCounters.reject('assembly', reason);
         for (const roster of shortlist.proposals) this.searchCounters.roster(roster);
+        if (drainOnly && !shortlist.proposals.length) {
+            this.deferredRosters = [];
+            this.searchCounters.pendingRosters = 0;
+            if (!this.draining) {
+                // A fresh wake arrived while draining: end this empty drain pass
+                // cleanly without arming failure state or swallowing this.due.
+                this.searchCounters.finish('complete');
+                if (Trace.on()) Trace.record({ kind: 'raid', phase: 'search', reason: String(this.due || ''), outcome: 'complete' });
+                this.pendingSearch = null;
+                this.due ||= 'raid_opportunity';
+                return;
+            }
+            this.finishSearch('complete', timestamp); return;
+        }
         if (shortlist.candidates.length < 9) {
+            this.deferredRosters = [];
+            this.searchCounters.pendingRosters = 0;
             this.searchCounters.reject('assembly', 'raid_candidates_small');
             this.lastResult = { reason: 'raid_candidates_small', count: shortlist.candidates.length };
             this.finishSearch('no_candidates', timestamp); return;
         }
-        const members = [];
-        for (let offset = 0; offset < shortlist.candidates.length; offset += 16) {
-            const ids = shortlist.candidates.slice(offset, offset + 16).map(s => s.characterId);
-            await this.memory.ensureMany(ids);
-            if (!current()) return;
-            members.push(...await this.life.statesByIds(ids));
-            if (!current()) return;
-            this.searchCounters.add('hydratedBots', ids.length);
-            await yieldNow();
-        }
-        const rosters = await SearchWork.run(Policy.proposalSteps(shortlist.proposals, members,
-            this.memory.assess.bind(this.memory), timestamp, this.searchCounters), scheduling);
-        if (!rosters || !current()) return;
         this.rosterWindowCursor = ((this.rosterWindowCursor || 0) + 1) % 3;
-        this.searchCounters.add('rostersProposed', rosters.length);
-        this.deferredRosters = rosters.map(roster => roster.map(s => s.characterId));
+        const proposals = shortlist.proposals;
+        this.deferredRosters = proposals.map(roster => roster.map(s => Number(s.characterId)));
         this.searchCounters.pendingRosters = this.deferredRosters.length;
-        if (!rosters.length) {
+        if (!proposals.length) {
             this.lastResult = { reason: 'raid_compatible_roster_missing' };
             this.finishSearch('no_roster', timestamp); return;
         }
-        const catalog = this.catalog.all(), alive = this.catalog.liveTemplateIds();
-        const claimed = new Set(admitted.map(p => Number(p.stats?.objective?.raidBossTemplateId || 0)));
-        const start = shortlist.priorityKey ? (this.rosterCursor || 0) % rosters.length : 0;
-        const ordered = [...rosters.slice(start), ...rosters.slice(0, start)];
+        const start = shortlist.priorityKey ? (this.rosterCursor || 0) % proposals.length : 0;
+        const ordered = [...proposals.slice(start), ...proposals.slice(0, start)];
         this.rosterCursor = start + 1;
         const priorityIndex = ordered.findIndex(r => r.map(s => s.characterId).join(':') === shortlist.priorityKey);
         if (priorityIndex > 0) ordered.unshift(...ordered.splice(priorityIndex, 1));
-        const scores = new Map();
-        const score = spot => {
-            if (!scores.has(spot.raidBossTemplateId)) scores.set(spot.raidBossTemplateId, Priority.targetScore(spot));
-            return scores.get(spot.raidBossTemplateId);
-        };
         const queues = ordered.map(roster => {
-            const ids = roster.map(s => s.characterId), priority = ids.join(':') === shortlist.priorityKey;
-            const key = `${priority ? 'priority:' : ''}${Math.min(...roster.map(s => s.level))}:${Math.max(...roster.map(s => s.level))}`;
-            const all = catalog.filter(s => alive.has(s.raidBossTemplateId) && !claimed.has(s.raidBossTemplateId)
-                && !this.unreachableBosses.has(s.raidBossTemplateId) && roster.every(m => Policy.recruitLevelAllowed(m, s.avgLevel, s)))
-                .sort((a,b) => score(a) - score(b) || a.avgLevel - b.avgLevel || a.raidBossTemplateId - b.raidBossTemplateId);
-            const offset = (this.bossCursors.get(key) || 0) % Math.max(1, all.length);
-            if (!all.length) { this.searchCounters.reject('target', 'raid_no_eligible_boss'); this.retireRoster(ids); }
-            return { ids, key, offset, cursor: 0, choices: [...all.slice(offset), ...all.slice(0, offset)] };
+            const ids = roster.map(s => Number(s.characterId));
+            return { ids, priority: ids.join(':') === shortlist.priorityKey,
+                validated: false, deferredOnce: false, key: null, offset: 0, cursor: 0, choices: null };
         });
-        // Keep IDs and immutable target definitions only. Every paced check
-        // re-reads current native members and diplomacy before asking the worker.
+        // Keep lightweight IDs only. Each paced turn hydrates, validates or
+        // refreshes members live right before asking the worker.
         this.pendingSearch = { queues, cursor: 0, remaining: LIMITS.forecasts,
-            assessed: new Set() };
+            assessed: new Set(), hydrated: new Set(), scores: new Map(), proposedCount: 0 };
     }
 
     async forecastOne(timestamp, admitted, current) {
         const search = this.pendingSearch, catalog = this.catalog.all(), alive = this.catalog.liveTemplateIds();
         const claimed = new Set(admitted.map(p => Number(p.stats?.objective?.raidBossTemplateId || 0)));
-        for (let tried = 0; tried < search.queues.length; tried++) {
-            const queue = search.queues[search.cursor++ % search.queues.length];
-            if (queue.cursor >= queue.choices.length) continue;
-            const roster = queue.ids.map(id => this.life.cachedState(id));
+        const scheduling = { ...this.searchScheduling, current };
+        const assessSocial = this.memory.assess.bind(this.memory);
+        const totalQueues = search.queues.length;
+        const isActiveQueue = q => !q.choices || q.cursor < q.choices.length;
+        const retireQueue = q => {
+            q.choices = [];
+            q.cursor = 0;
+            this.retireRoster(q.ids);
+        };
+        for (let tried = 0; tried < totalQueues; tried++) {
+            const queue = search.queues[search.cursor++ % totalQueues];
+            if (!isActiveQueue(queue)) continue;
+            let roster = queue.ids.map(id => this.life.cachedState(id));
             this.searchCounters.add('revalidatedBots', roster.length);
-            const valid = roster.every(s => s && Policy.candidateReady(s, timestamp)) && Policy.composition(roster).ready
-                && roster.every((s,i) => roster.slice(i+1).every(peer =>
-                    Policy.compatible(s, peer, this.memory.assess.bind(this.memory), timestamp)));
-            if (!valid) {
-                this.searchCounters.reject('assembly', 'raid_members_changed');
-                queue.cursor = queue.choices.length; this.retireRoster(queue.ids); continue;
+            const allReady = roster.every(s => s && (this.cooldowns.get(Number(s.characterId)) || 0) <= timestamp
+                && Policy.candidateReady(s, timestamp));
+            let readyForTargets = false, hydrateConstrained = false, repairAllReady = allReady;
+            if (!queue.validated && allReady) {
+                const unhydratedCount = queue.ids.filter(id => !search.hydrated.has(id)).length;
+                if (search.hydrated.size + unhydratedCount > LIMITS.hydratedBots) {
+                    hydrateConstrained = true;
+                } else if ((this.searchCounters.last?.socialChecks || 0) + 36 > LIMITS.socialChecks) {
+                    retireQueue(queue);
+                    continue;
+                } else {
+                    const hydrated = await this.hydrateIds(queue.ids, search, current, scheduling);
+                    if (!hydrated || !current()) return;
+                    const postHydrateReady = hydrated.every(s => s && (this.cooldowns.get(Number(s.characterId)) || 0) <= timestamp
+                        && Policy.candidateReady(s, timestamp));
+                    if (!postHydrateReady) {
+                        roster = hydrated;
+                        repairAllReady = false;
+                    } else {
+                        const accepted = await SearchWork.run(Policy.proposalSteps([hydrated], hydrated,
+                            assessSocial, timestamp, this.searchCounters), scheduling);
+                        if (!accepted || !current()) return;
+                        if (accepted.length) {
+                            if (accepted[0].some(s => (this.cooldowns.get(Number(s.characterId)) || 0) > timestamp)) {
+                                this.searchCounters.reject('assembly', 'raid_members_changed');
+                                retireQueue(queue);
+                                continue;
+                            }
+                            roster = accepted[0];
+                            queue.validated = true;
+                            search.proposedCount++;
+                            this.searchCounters.add('rostersProposed');
+                            readyForTargets = true;
+                        } else {
+                            retireQueue(queue);
+                            continue;
+                        }
+                    }
+                }
+            } else if (queue.validated && allReady && Policy.composition(roster).ready
+                && roster.every((s, i) => roster.slice(i + 1).every(peer => Policy.compatible(s, peer, assessSocial, timestamp)))) {
+                readyForTargets = true;
+            }
+            if (!readyForTargets) {
+                const repaired = await this.repairRoster(queue, roster, timestamp, search, current, scheduling, repairAllReady, hydrateConstrained);
+                if (!repaired || !current()) return;
+                if (repaired.roster) {
+                    roster = repaired.roster;
+                    const nextIds = roster.map(s => Number(s.characterId));
+                    this.replaceDeferredRoster(queue.ids, nextIds);
+                    queue.ids = nextIds;
+                    queue.choices = null;
+                    queue.cursor = 0;
+                    queue.deferredOnce = false;
+                    if (!queue.validated) {
+                        queue.validated = true;
+                        search.proposedCount++;
+                        this.searchCounters.add('rostersProposed');
+                    }
+                } else if (repaired.transientOnly && !queue.deferredOnce
+                    && search.queues.some(q => q !== queue && isActiveQueue(q))) {
+                    queue.deferredOnce = true;
+                    continue;
+                } else {
+                    if (!repaired.alreadyRejected) this.searchCounters.reject('assembly', repaired.rejection || 'raid_members_changed');
+                    retireQueue(queue);
+                    continue;
+                }
+            }
+            if (!queue.choices) {
+                const built = this.buildChoices(roster, queue.priority, catalog, alive, claimed, search.scores);
+                queue.key = built.key;
+                queue.offset = built.offset;
+                queue.cursor = 0;
+                queue.choices = built.choices;
+                if (!queue.choices.length) {
+                    this.searchCounters.reject('target', 'raid_no_eligible_boss');
+                    this.retireRoster(queue.ids);
+                    continue;
+                }
             }
             // Gather a bounded batch cooperatively. The worker prepares this
             // roster once and selects the shortest viable encounter itself.
@@ -475,7 +892,7 @@ class OpportunisticRaidDirector {
             if (!targets.length) { queue.cursor = inspected; this.retireRoster(queue.ids); continue; }
             const pressure = this.forecastAdmission(Math.max(timestamp, this.now()));
             if (!pressure || !current()) { search.cursor--; return; }
-            const key = queue.ids.join(':');
+            const key = [...queue.ids].sort((a, b) => a - b).join(':');
             if (!search.assessed.has(key)) { search.assessed.add(key); this.searchCounters.add('rostersAssessed'); }
             let spot = targets[0];
             const assessment = await this.assess(roster, spot, timestamp, { fundSupplies: true, targets });
@@ -483,7 +900,15 @@ class OpportunisticRaidDirector {
             const selected = assessment.targetSelection;
             if (selected?.fullForecast) spot = targets.find(s => s.raidBossTemplateId === selected.bossId);
             if (!spot) { this.finishSearch('invalid_target_selection', timestamp); return; }
-            if (selected && !selected.fullForecast) {
+            const failureReasons = !assessment.ready
+                ? (Array.isArray(assessment.reasons) && assessment.reasons.length ? assessment.reasons : [assessment.reason])
+                : [];
+            const intrinsicFailure = failureReasons.some(r => ROSTER_INTRINSIC_FAILURES.has(r));
+            const batchSupplyFailure = !!selected?.fullForecast && !selected.unknown && Number.isFinite(selected.seconds)
+                && failureReasons.some(r => SUPPLY_MONOTONIC_FAILURES.has(r));
+            if (intrinsicFailure) {
+                queue.cursor = queue.choices.length;
+            } else if ((selected && !selected.fullForecast) || batchSupplyFailure) {
                 queue.cursor = inspected;
             } else {
                 // Move only the fully assessed target out of this window's
@@ -503,6 +928,7 @@ class OpportunisticRaidDirector {
             const slow = pressure.utilization >= .75 || pressure.lagMs >= 60 ? 2 : 1;
             this.nextForecastAt = Math.max(timestamp, this.now()) + Math.ceil(spacing * slow);
             this.searchCounters.pacing.nextForecastAt = this.nextForecastAt;
+            queue.deferredOnce = false;
             this.retireRoster(queue.ids);
             this.bossCursors.delete(queue.key);
             this.bossCursors.set(queue.key, (queue.offset + queue.cursor) % Math.max(1, queue.choices.length));
@@ -537,6 +963,17 @@ class OpportunisticRaidDirector {
             else if (!search.remaining) this.finishSearch('forecast_budget', timestamp);
             else this.searchCounters.finish('waiting_pace');
             return; // One worker forecast per scheduler turn.
+        }
+        for (const q of search.queues) {
+            if (q.deferredOnce && isActiveQueue(q)) {
+                this.searchCounters.reject('assembly', 'raid_members_changed');
+                retireQueue(q);
+            }
+        }
+        if (!search.proposedCount) {
+            this.lastResult = { reason: 'raid_compatible_roster_missing' };
+            this.finishSearch('no_roster', timestamp);
+            return;
         }
         this.finishSearch('complete', timestamp);
     }
@@ -577,7 +1014,7 @@ class OpportunisticRaidDirector {
                 this.lastResult = { reason: 'raid_forecast_cpu_rest' }; return;
             }
             if (!this.pendingSearch) {
-                await this.discover(timestamp, admitted, { ...this.searchScheduling, current });
+                await this.discover(timestamp, { ...this.searchScheduling, current });
                 if (!current() || !this.pendingSearch) return;
             }
             await this.forecastOne(timestamp, admitted, current);
