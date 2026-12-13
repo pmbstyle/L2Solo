@@ -2,6 +2,7 @@ const { distance, position, contains, side, territoryCastleId } = require('./Rul
 const ClanRules = require('../Clan/ClanRules');
 const ItemTemplates = require('../Item/ItemTemplateIndex');
 const InventoryLimits = require('../Inventory/InventoryLimits');
+const InventoryQueue = require('../Inventory/InventoryMutationQueue');
 const NpcIndex = require('../World/NpcObjectIndex');
 const MercTickets = require('../Items/C4MercTickets');
 const GroundItems = require('../World/GroundItems');
@@ -158,39 +159,61 @@ function bounded(value, max = MAX_ADENA) {
     return n;
 }
 
+function transactionBusy(session, actor) {
+    return !actor || session.activeTrade || session.botTrade || actor.fetchPrivateStoreType?.()
+        || session.activeEnchantItem || session.persistenceMode === 'ephemeral';
+}
+
 function exchange(session, siege, validate, build) {
     const actor = session.actor;
-    if (!actor || session.castleServicePending || session.activeTrade || session.botTrade || actor.fetchPrivateStoreType?.()
-        || session.activeEnchantItem || session.persistenceMode === 'ephemeral') throw Error('Finish your other transaction first.');
+    if (session.castleServicePending || transactionBusy(session, actor)) throw Error('Finish your other transaction first.');
     session.castleServicePending = true;
     const prepare = () => {
         if (require('./Runtime').battlefield(siege.definition.id) !== siege) throw Error('This castle service is no longer active.');
         siege.tick();
         if (session.actor !== actor || session.characterLeaving) throw Error('Your castle interaction has ended.');
+        if (transactionBusy(session, actor)) throw Error('Finish your other transaction first.');
         validate();
         const state = structuredClone(siege.state);
         const residence = state.residence ??= {};
         const plan = build(residence, state) || {};
+        const take = plan.take || [];
         const give = (plan.give || []).map(([selfId, amount]) => {
             const row = template(selfId);
             if (!row) throw Error('This castle item is unavailable.');
             return { selfId, name: row.template.name, amount, slot: row.etc.slot || 0, stackable: row.etc.stackable === true };
         });
         const backpack = actor.backpack;
+        const mass = rows => rows.reduce((sum, [id, count]) => {
+            const unit = Math.max(0, Number(template(id)?.template.mass || 0));
+            const next = sum + unit * count;
+            return Number.isSafeInteger(next) ? next : Infinity;
+        }, 0);
+        const addedMass = give.length ? mass(plan.give) : 0;
+        const overweight = addedMass > 0 && backpack.fetchTotalLoad() + addedMass - mass(take) > actor.fetchMaxLoad();
         return {
-            take: plan.take || [], give, state: plan.save ? state : null, capacity: InventoryLimits.forActor(actor),
+            take, give, overweight, state: plan.save ? state : null, capacity: InventoryLimits.forActor(actor),
             otherCastles: (plan.otherCastles || []).map(([castle, state]) => [castle.definition.id, state]),
             taxIncome: plan.taxIncome || [], taxAt: siege.clock(),
             usable(row) {
                 const item = backpack.fetchItemRaw(row.id);
-                return item && item.fetchSelfId() === row.selfId && !item.fetchEquipped() && !item.fetchPetLocked?.();
+                return item && item.fetchSelfId() === row.selfId && item.fetchAmount() === row.amount
+                    && !item.fetchEquipped() && !item.fetchPetLocked?.();
             },
             publish({ changed, inserted }) {
                 if (plan.save) siege.state = state;
                 for (const [castle, next] of plan.otherCastles || []) castle.state = next;
+                const removed = [];
                 for (const row of changed) {
                     if (row.amount) backpack.updateAmount(row.id, row.amount);
-                    else backpack.items = backpack.items.filter(item => item.fetchId() !== row.id);
+                    else removed.push(row);
+                }
+                if (removed.length) {
+                    const removedIds = new Set(removed.map(row => row.id));
+                    backpack.items = backpack.items.filter(item => !removedIds.has(item.fetchId()));
+                    invoke('GameServer/Item/Item').bindInventory(backpack);
+                    backpack.inventoryRevision = Number(backpack.inventoryRevision || 0) + 1;
+                    for (const row of removed) backpack.onInventoryChange?.(row.selfId);
                 }
                 for (const row of inserted) backpack.insertItem(row.id, row.selfId, row);
                 if (session.actor !== actor) return;
@@ -202,8 +225,11 @@ function exchange(session, siege, validate, build) {
             }
         };
     };
-    return siege.store.castleServiceTransaction(siege.definition.id, actor.fetchId(), prepare)
-        .finally(() => { session.castleServicePending = false; });
+    return InventoryQueue.run(InventoryQueue.target(actor), () => {
+        if (session.actor !== actor || session.characterLeaving) throw Error('Your castle interaction has ended.');
+        if (transactionBusy(session, actor)) throw Error('Finish your other transaction first.');
+        return siege.store.castleServiceTransaction(siege.definition.id, actor.fetchId(), prepare);
+    }).finally(() => { session.castleServicePending = false; });
 }
 
 function treasury(data, adjustment) {
