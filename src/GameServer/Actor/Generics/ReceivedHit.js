@@ -110,12 +110,18 @@ function creditKill(session, source, victim) {
         || invoke('GameServer/World/ArenaCombatRules').suppressConsequences(attacker, owner)) return null;
     const siege = require('../../Siege/Runtime');
     if (victim === owner ? siege.recordFieldDefeat(attacker, owner) : siege.enemies(attacker, owner)) return null;
+    const inActiveSiegeZone = siege.inActiveBattlefield(attacker, owner);
     const attackerSession = attacker.session || session;
     const Database = invoke('Database');
     const ServerResponse = invoke('GameServer/Network/Response');
-    const outcome = PvpRules.killOutcome({ killerKarma: attacker.fetchKarma(), victimKarma: owner.fetchKarma(),
+    let outcome = PvpRules.killOutcome({ killerKarma: attacker.fetchKarma(), victimKarma: owner.fetchKarma(),
         victimFlagged: owner.fetchPvpFlag() > 0, mutualWar: invoke('GameServer/Clan/ClanWarRuntime').between(attacker, owner).mutual,
         victimIsPlayer: victim === owner });
+    // C4 active Castle Siege battlefields act as PvP zones: suppress PK and
+    // Karma penalties even when combatants are unregistered visitors.
+    if (inActiveSiegeZone && (outcome === 'pk' || outcome === 'karma')) {
+        outcome = 'none';
+    }
     if (victim === owner) {
         const isBotSession = invoke('GameServer/World/World').isBotSession;
         const isPlayer = (character) => !!character.session && !isBotSession(character.session);

@@ -41,12 +41,6 @@ const Q101 = require("../src/GameServer/Quest/quests/Q101_SwordOfSolidarity");
 const Q104 = require("../src/GameServer/Quest/quests/Q104_SpiritOfMirrors");
 const Q157 = require("../src/GameServer/Quest/quests/Q157_RecoverSmuggledGoods");
 const Q160 = require("../src/GameServer/Quest/quests/Q160_NerupasRequest");
-const Q105 = require("../src/GameServer/Quest/quests/Q105_SkirmishWithTheOrcs");
-const Q107 = require("../src/GameServer/Quest/quests/Q107_MercilessPunishment");
-const Q152 = require("../src/GameServer/Quest/quests/Q152_ShardsOfGolem");
-const Q159 = require("../src/GameServer/Quest/quests/Q159_ProtectTheWaterSource");
-const Q162 = require("../src/GameServer/Quest/quests/Q162_CurseOfTheUndergroundFortress");
-const Q163 = require("../src/GameServer/Quest/quests/Q163_LegacyOfThePoet");
 const Q401 = require("../src/GameServer/Quest/quests/Q401_PathToWarrior");
 const Q402 = require("../src/GameServer/Quest/quests/Q402_PathToKnight");
 const Q403 = require("../src/GameServer/Quest/quests/Q403_PathToRogue");
@@ -883,6 +877,369 @@ async function main() {
     assert.deepStrictEqual(allStackSession.actor.backpack.items, []);
   } finally {
     invoke("Database").deleteItem = originalDeleteItem;
+  }
+
+  await verifyPartyQuestAttribution();
+}
+
+async function verifyPartyQuestAttribution() {
+  const NpcDied = invoke("GameServer/Actor/Generics/NpcDied");
+  const PartyCompanionService = invoke("GameServer/Bot/AI/PartyCompanionService");
+  const BotManager = invoke("GameServer/Bot/BotManager");
+  const World = invoke("GameServer/World/World");
+  const State = invoke("GameServer/Model/State");
+  const ClanAllianceService = invoke("GameServer/Clan/ClanAllianceService");
+  const ClanAmbitionService = invoke("GameServer/Clan/ClanAmbitionService");
+
+  const saved = {
+    onKill: QuestService.onKill,
+    giveItem: QuestService.giveItem,
+    takeItem: QuestService.takeItem,
+    membersForLeader: PartyCompanionService.membersForLeader,
+    botSessions: BotManager.sessions,
+    worldUsers: World.user,
+    removeNpc: World.removeNpc,
+    expReward: invoke(path.actor).experienceReward,
+    allianceOnKill: ClanAllianceService.onKill,
+    ambitionOnKill: ClanAmbitionService.onKill,
+  };
+  try {
+    World.removeNpc = () => {};
+    invoke(path.actor).experienceReward = () => {};
+    ClanAllianceService.onKill = async () => {};
+    ClanAmbitionService.onKill = async () => {};
+
+    const makeActor = (id, name, x = 0, { dead = false, z = 0 } = {}) => {
+      const items = new Map();
+      return {
+        effects: {},
+        state: new State(),
+        x,
+        z,
+        dead,
+        items,
+        backpack: {
+          fetchItemFromSelfId: (itemId) => {
+            const amount = items.get(itemId) || 0;
+            return amount ? { fetchAmount: () => amount } : null;
+          },
+        },
+        fetchId: () => id,
+        fetchName: () => name,
+        fetchLevel: () => 20,
+        fetchLocX() { return this.x; },
+        fetchLocY: () => 0,
+        fetchLocZ() { return this.z; },
+        fetchIsOnline: () => true,
+        fetchClanId: () => 0,
+        isDead() { return this.dead; },
+        automation: { abortAll() {} },
+        attack: { clearTimers() {} },
+      };
+    };
+
+    const playerActor = makeActor(2000081, "headless-char-81", 0);
+    const playerSession = {
+      actor: playerActor,
+      accountId: "headless_1",
+      dataSendToMe() {},
+      dataSendToOthers() {},
+      dataSendToMeAndOthers() {},
+    };
+    playerActor.session = playerSession;
+
+    const botActor = makeActor(2000082, "headless-bot-81", 50);
+    const botSession = {
+      actor: botActor,
+      accountId: "bot_headless_81",
+      botSession: true,
+      partyCompanion: true,
+      followPlayerSession: playerSession,
+      dataSendToMe() {},
+      dataSendToOthers() {},
+      dataSendToMeAndOthers() {},
+    };
+    botActor.session = botSession;
+
+    const outsiderActor = makeActor(2000083, "headless-outsider-81", 60);
+    const outsiderSession = {
+      actor: outsiderActor,
+      accountId: "headless_2",
+      dataSendToMe() {},
+      dataSendToOthers() {},
+      dataSendToMeAndOthers() {},
+    };
+    outsiderActor.session = outsiderSession;
+
+    BotManager.sessions = [botSession];
+    World.user = { sessions: [playerSession, outsiderSession] };
+    PartyCompanionService.membersForLeader = (leader) =>
+      leader === playerSession ? [botSession] : [];
+
+    const creditedIds = [];
+    QuestService.onKill = async (sess) => {
+      creditedIds.push(sess.actor.fetchId());
+    };
+
+    const makeMob = (selfId = 5045, questSpawn = undefined) => ({
+      effects: {},
+      state: new State(),
+      questSpawn,
+      fetchId: () => 1000081,
+      fetchSelfId: () => selfId,
+      fetchTemplateId: () => selfId,
+      fetchName: () => "Kuruka Ratman Leader",
+      fetchLevel: () => 20,
+      fetchLocX: () => 40,
+      fetchLocY: () => 0,
+      fetchLocZ: () => 0,
+      fetchAcquiredExp: () => 100,
+      fetchRewardSp: () => 10,
+      fetchRaidBoss: () => false,
+      fetchIsSummon: () => false,
+      fetchAttackable: () => true,
+      isDead: () => true,
+      destructor() {},
+    });
+
+    const questMob = makeMob(5045, { ownerId: playerActor.fetchId(), questId: 414 });
+
+    // Positive control: solo player landing the killing blow receives quest credit, and outsider does not.
+    creditedIds.length = 0;
+    NpcDied(playerSession, playerActor, questMob);
+    await new Promise(setImmediate);
+    assert.ok(
+      creditedIds.includes(playerActor.fetchId()),
+      "positive control: solo killer receives quest onKill",
+    );
+    assert.strictEqual(
+      creditedIds.filter((id) => id === playerActor.fetchId()).length,
+      1,
+      "positive control: solo killer must not be double-credited",
+    );
+    assert.strictEqual(
+      creditedIds.includes(outsiderActor.fetchId()),
+      false,
+      "positive control: non-party outsider gets no quest credit",
+    );
+
+    // Companion bot lands killing blow on player's questSpawn within reward range -> player receives quest onKill.
+    creditedIds.length = 0;
+    NpcDied(botSession, botActor, questMob);
+    await new Promise(setImmediate);
+    assert.strictEqual(
+      creditedIds.includes(outsiderActor.fetchId()),
+      false,
+      "positive control: outsider still excluded",
+    );
+    assert.strictEqual(
+      creditedIds.includes(playerActor.fetchId()),
+      true,
+      `Party member (and questSpawn owner) ${playerActor.fetchId()} must receive QuestService.onKill when companion bot lands the killing blow, credited=${JSON.stringify(creditedIds)}`,
+    );
+    assert.strictEqual(
+      creditedIds.filter((id) => id === playerActor.fetchId()).length,
+      1,
+      "questSpawn owner must not be double-credited",
+    );
+
+    // Out-of-range (>2500) questSpawn owner must NOT receive quest credit.
+    playerActor.x = 5000;
+    creditedIds.length = 0;
+    NpcDied(botSession, botActor, questMob);
+    await new Promise(setImmediate);
+    assert.strictEqual(
+      creditedIds.includes(playerActor.fetchId()),
+      false,
+      "out-of-range questSpawn owner must not receive quest credit",
+    );
+    playerActor.x = 0;
+
+    // Dead questSpawn owner must NOT receive quest credit.
+    playerActor.dead = true;
+    creditedIds.length = 0;
+    NpcDied(botSession, botActor, questMob);
+    await new Promise(setImmediate);
+    assert.strictEqual(
+      creditedIds.includes(playerActor.fetchId()),
+      false,
+      "dead questSpawn owner must not receive quest credit",
+    );
+    playerActor.dead = false;
+
+    // Cross-floor (|ΔZ| > 400) questSpawn owner must NOT receive quest credit.
+    playerActor.z = 500;
+    creditedIds.length = 0;
+    NpcDied(botSession, botActor, questMob);
+    await new Promise(setImmediate);
+    assert.strictEqual(
+      creditedIds.includes(playerActor.fetchId()),
+      false,
+      "cross-floor questSpawn owner (|ΔZ| > 400) must not receive quest credit",
+    );
+    playerActor.z = 0;
+
+    // Leaving questSpawn owner (characterLeaving) must NOT receive quest credit.
+    playerSession.characterLeaving = true;
+    creditedIds.length = 0;
+    NpcDied(botSession, botActor, questMob);
+    await new Promise(setImmediate);
+    assert.strictEqual(
+      creditedIds.includes(playerActor.fetchId()),
+      false,
+      "leaving questSpawn owner must not receive quest credit",
+    );
+    playerSession.characterLeaving = false;
+
+    // Dead owner whose alive summon kills their questSpawn must NOT receive quest credit.
+    const summonActor = {
+      ...makeActor(1900081, "headless-summon-81", 40),
+      fetchKind: () => "Summon",
+      fetchIsSummon: () => true,
+      fetchOwnerId: () => playerActor.fetchId(),
+    };
+    playerActor.dead = true;
+    creditedIds.length = 0;
+    NpcDied(playerSession, summonActor, questMob);
+    await new Promise(setImmediate);
+    assert.strictEqual(
+      creditedIds.includes(playerActor.fetchId()),
+      false,
+      "dead owner must not receive questSpawn credit from a summon kill",
+    );
+    playerActor.dead = false;
+
+    // Non-party outsider killing the player's questSpawn must NOT credit the player or outsider.
+    creditedIds.length = 0;
+    NpcDied(outsiderSession, outsiderActor, questMob);
+    await new Promise(setImmediate);
+    assert.strictEqual(
+      creditedIds.includes(playerActor.fetchId()),
+      false,
+      "non-party outsider killing a questSpawn must not credit the owner",
+    );
+
+    // Real QuestService.onKill end-to-end: questSpawn + ordinary party kills, range/dead/outsider/dedupe checks.
+    QuestService.onKill = saved.onKill;
+    QuestService.giveItem = async (sess, id, amount) => {
+      sess.actor.items.set(id, (sess.actor.items.get(id) || 0) + amount);
+    };
+    QuestService.takeItem = async (sess, id, amount = 1) => {
+      const current = sess.actor.items.get(id) || 0;
+      const remove = amount === -1 ? current : amount;
+      if (current < remove) return false;
+      sess.actor.items.set(id, current - remove);
+      return true;
+    };
+    const attachQ414 = (sess) => {
+      sess.questStatesLoaded = true;
+      sess.questStates = new Map([
+        [
+          414,
+          {
+            session: sess,
+            quest: Q414,
+            isStarted: () => true,
+            getInt: () => 1,
+            set: async () => {},
+            playSound() {},
+          },
+        ],
+      ]);
+      sess.actor.items.set(1579, 1); // Goblin Dwelling Map
+    };
+    attachQ414(playerSession);
+    attachQ414(outsiderSession);
+    botSession.questStatesLoaded = true;
+    botSession.questStates = new Map();
+
+    // 1. Companion kills player's Q414 questSpawn (Kuruka Ratman Leader 5045) -> player receives tooth.
+    NpcDied(botSession, botActor, questMob);
+    await playerSession.questMutationTail;
+    assert.strictEqual(
+      playerActor.items.get(1580),
+      1,
+      "real QuestService.onKill must award Q414 Kuruka Ratman Tooth to the questSpawn owner when companion kills it",
+    );
+
+    // 2. Companion kills ordinary Q414 mob (Goblin Tomb Raider Leader 320) -> nearby alive player receives 1 Green Blood, outsider gets 0.
+    const ordinaryMob = makeMob(320, undefined);
+    NpcDied(botSession, botActor, ordinaryMob);
+    await Promise.all([botSession.questMutationTail, playerSession.questMutationTail]);
+    assert.strictEqual(
+      playerActor.items.get(1578),
+      1,
+      "nearby alive party player must receive quest item when companion kills ordinary quest mob",
+    );
+    assert.strictEqual(
+      outsiderActor.items.get(1578) || 0,
+      0,
+      "non-party outsider must not receive quest item on party kill",
+    );
+
+    // 3. Player lands killing blow on ordinary Q414 mob -> +1 Green Blood only (no double-crediting).
+    NpcDied(playerSession, playerActor, ordinaryMob);
+    await playerSession.questMutationTail;
+    assert.strictEqual(
+      playerActor.items.get(1578),
+      2,
+      "player landing killing blow must not be double-credited",
+    );
+
+    // 4. Out-of-range (>2500) party player gets no credit on companion's ordinary kill.
+    playerActor.x = 5000;
+    NpcDied(botSession, botActor, ordinaryMob);
+    await Promise.all([botSession.questMutationTail, playerSession.questMutationTail]);
+    assert.strictEqual(
+      playerActor.items.get(1578),
+      2,
+      "out-of-range party player must not receive quest item on ordinary party kill",
+    );
+    playerActor.x = 0;
+
+    // 5. Dead party player gets no credit on companion's ordinary kill.
+    playerActor.dead = true;
+    NpcDied(botSession, botActor, ordinaryMob);
+    await Promise.all([botSession.questMutationTail, playerSession.questMutationTail]);
+    assert.strictEqual(
+      playerActor.items.get(1578),
+      2,
+      "dead party player must not receive quest item on ordinary party kill",
+    );
+    playerActor.dead = false;
+
+    // 6. Cross-floor (|ΔZ| > 400) party player gets no credit on companion's ordinary kill.
+    playerActor.z = 500;
+    NpcDied(botSession, botActor, ordinaryMob);
+    await Promise.all([botSession.questMutationTail, playerSession.questMutationTail]);
+    assert.strictEqual(
+      playerActor.items.get(1578),
+      2,
+      "cross-floor party player (|ΔZ| > 400) must not receive quest item on ordinary party kill",
+    );
+    playerActor.z = 0;
+
+    // 7. Leaving party player (characterLeaving) gets no credit on companion's ordinary kill.
+    playerSession.characterLeaving = true;
+    NpcDied(botSession, botActor, ordinaryMob);
+    await Promise.all([botSession.questMutationTail, playerSession.questMutationTail]);
+    assert.strictEqual(
+      playerActor.items.get(1578),
+      2,
+      "leaving party player must not receive quest item on ordinary party kill",
+    );
+    playerSession.characterLeaving = false;
+  } finally {
+    QuestService.onKill = saved.onKill;
+    QuestService.giveItem = saved.giveItem;
+    QuestService.takeItem = saved.takeItem;
+    PartyCompanionService.membersForLeader = saved.membersForLeader;
+    BotManager.sessions = saved.botSessions;
+    World.user = saved.worldUsers;
+    World.removeNpc = saved.removeNpc;
+    invoke(path.actor).experienceReward = saved.expReward;
+    ClanAllianceService.onKill = saved.allianceOnKill;
+    ClanAmbitionService.onKill = saved.ambitionOnKill;
   }
 }
 

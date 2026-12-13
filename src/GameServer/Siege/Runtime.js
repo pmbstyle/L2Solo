@@ -252,6 +252,14 @@ function enemySiege(first, second) {
     return ownSide && otherSide && (ownSide === 'attacker' || otherSide === 'attacker') ? siege : null;
 }
 
+function inActiveBattlefield(first, second) {
+    first = siegeActor(first);
+    second = siegeActor(second);
+    if (!sieges.size || !isCharacter(first) || !isCharacter(second)) return false;
+    const siege = castleAt(position(first));
+    return !!siege && castleAt(position(second)) === siege;
+}
+
 function enemies(first, second) {
     return !!enemySiege(first, second);
 }
@@ -452,7 +460,7 @@ function trackSummon(summon, session) {
 }
 
 module.exports = { start, stop, tick, reconcileBotSupplies, isBotSupplyOrderCurrent, isBotSiegeRecallCurrent, isBotSiegeRecallActive, hasActiveSiegeRecall, status, taxIncome24h, apply, active, participant, castleFor, castleDestination, restartOptions,
-    syncDoors, syncRelation, relation, enemies, recordFieldDefeat, canGuardAttack, guardHealTarget, canHarm, blocksSkill, hitStructure,
+    syncDoors, syncRelation, relation, enemies, inActiveBattlefield, recordFieldDefeat, canGuardAttack, guardHealTarget, canHarm, blocksSkill, hitStructure,
     pvpContext, allowsPvpImpact, entryDestination, admitMovement, guardDied, castFailure, buildHeadquarters, capture,
     changeGates, townTeleportBlocked, siegeTeleportBlocked, trackSummon, admitsBot, enabled: () => sieges.size > 0,
     battlefield: castleId => sieges.get(castleId),

@@ -1,5 +1,4 @@
 const ServerResponse = invoke('GameServer/Network/Response');
-const GeodataEngine  = invoke('GameServer/Geodata/GeodataEngine');
 
 const COMPANION_TELEPORT_OFFSETS = [
     { locX: 80, locY: 0 },
@@ -13,22 +12,32 @@ const COMPANION_TELEPORT_OFFSETS = [
 ];
 
 function isBotSession(session) {
-    return session?.constructor?.name === 'BotSession'
+    return session?.botSession === true
+        || session?.constructor?.name === 'BotSession'
         || String(session?.accountId || '').startsWith('bot_');
 }
 
-function syncPartyCompanions(leaderSession, destination, Generics, companions = null) {
+function commandPartyMembers(leaderSession) {
+    if (!leaderSession?.commandParties?.size) return [];
+    const ClanCommandParty = invoke('GameServer/Bot/AI/ClanCommandParty');
+    return [...leaderSession.commandParties.values()]
+        .filter((group) => ClanCommandParty.current(group))
+        .flatMap((group) => ClanCommandParty.roster(group));
+}
+
+function syncPartyCompanions(leaderSession, destination, Generics, companions = null, options = {}) {
     if (isBotSession(leaderSession)) {
         return 0;
     }
 
     const PartyCompanionService = invoke('GameServer/Bot/AI/PartyCompanionService');
     const SupplyErrand = invoke('GameServer/Bot/AI/BotSupplyErrand');
-    const activeCompanions = companions || PartyCompanionService.membersForLeader(leaderSession);
+    const activeCompanions = companions
+        || [...new Set([...PartyCompanionService.membersForLeader(leaderSession), ...commandPartyMembers(leaderSession)])];
     let moved = 0;
 
     activeCompanions.forEach((companionSession) => {
-        if (!companionSession?.actor) {
+        if (!companionSession?.actor || companionSession === leaderSession) {
             return;
         }
 
@@ -57,6 +66,13 @@ function syncPartyCompanions(leaderSession, destination, Generics, companions = 
         if (companion.isDead?.()) {
             Generics.revive(companionSession, companion, { delayMs: 0 });
         }
+        if (companion.state?.fetchSeated?.() || companion.state?.fetchAnimated?.()) {
+            clearTimeout(companion.postureTimer);
+            companion.postureTimer = null;
+            if (companion.castleChair != null) companion.castleChair = null;
+            companion.state.setSeated?.(false);
+            companion.state.setAnimated?.(false);
+        }
 
         companionSession.deathTimerStart = undefined;
         companionSession.currentTargetId = undefined;
@@ -72,7 +88,12 @@ function syncPartyCompanions(leaderSession, destination, Generics, companions = 
         // location. A teleport must not silently turn a player command off.
         companionSession.stayLocation = companionSession.botStay ? { ...companionDestination } : null;
         companion.unselect?.();
-        Generics.teleportTo(companionSession, companion, companionDestination);
+        Generics.teleportTo(
+            companionSession,
+            companion,
+            companionDestination,
+            options.immediate ? { immediate: true, followCompanions: false } : { followCompanions: false }
+        );
     });
 
     return moved;
@@ -125,7 +146,7 @@ function teleportTo(session, actor, coords, options = {}) {
         // The leader must be at the destination before companions receive an
         // AI wakeup. Otherwise their follow tick still reads the old leader
         // position and immediately schedules a catch-up teleport backwards.
-        if (options.followCompanions !== false) syncPartyCompanions(session, coords, Generics);
+        if (options.followCompanions !== false) syncPartyCompanions(session, coords, Generics, null, options);
         if (session.pendingActorTeleport === pendingTeleport) {
             delete session.pendingActorTeleport;
             invoke('GameServer/World/World').notifyUserStateChanged(session);

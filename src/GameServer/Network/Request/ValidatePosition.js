@@ -5,6 +5,7 @@ const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
 const Response = invoke('GameServer/Network/Response');
 const GardenOfEvaBarriers = require('../../Geodata/GardenOfEvaBarriers');
 const Siege = require('../../Siege/Runtime');
+const { inWaterZone } = require('../../Actor/Generics/UnderwaterCheck');
 
 const FALL_HEIGHT = 333;
 const FALL_THROUGH_TOLERANCE = 100;
@@ -30,10 +31,47 @@ function validatePosition(session, buffer) {
         locY: packet.data[1],
         locZ: packet.data[2],
         head: packet.data[3],
-    });
+    }, packet.data[4]);
 }
 
-function consume(session, data) {
+function canCheckUnderground(actor, data, vehicleId) {
+    return !actor.isFlying?.()
+        && !actor.stateWater
+        && !actor.boatId && !actor.boat
+        && !actor.fetchBoatId?.() && !actor.fetchBoat?.()
+        && !(Number(vehicleId) > 0)
+        && GeodataEngine.hasGeo(data.locX, data.locY)
+        && !inWaterZone(data.locX, data.locY, data.locZ);
+}
+
+function movementAdmitted(actor, coords) {
+    const segment = [actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ(), coords.locX, coords.locY, coords.locZ];
+    return !GardenOfEvaBarriers.blocks(...segment) && Siege.admitMovement(actor, coords);
+}
+
+function snapUnderground(session, actor, data, vehicleId, { applyFallDamage = false } = {}) {
+    if (!canCheckUnderground(actor, data, vehicleId)) return false;
+    const previousZ = Number(actor.fetchLocZ?.());
+    if (!Number.isFinite(previousZ) || data.locZ >= previousZ) return false;
+    const floorZ = GeodataEngine.getHeight(data.locX, data.locY, data.locZ);
+    if (!Number.isFinite(floorZ) || floorZ - data.locZ <= FALL_THROUGH_TOLERANCE) return false;
+    // Reject upward snaps onto roofs, overhangs, or cave ceilings over cells
+    // with missing ground layers (the target floor cannot sit more than one
+    // sub-tolerance step above the actor's prior valid Z).
+    if (floorZ - previousZ > FALL_THROUGH_TOLERANCE) return false;
+    const corrected = { ...data, locZ: floorZ };
+    if (!movementAdmitted(actor, corrected)) {
+        actor.automation?.abortAll?.(actor);
+        EffectRestrictions.stopMovement(session, actor);
+        return true;
+    }
+    if (applyFallDamage) isFalling(actor, corrected);
+    actor.updatePosition(corrected);
+    session.dataSendToMe(Response.validateLocation(actor.fetchId(), corrected));
+    return true;
+}
+
+function consume(session, data, vehicleId = 0) {
     const actor = session?.actor;
     if (!actor || session.characterLeaving) return false;
     if (!Number.isFinite(data?.locX) || !Number.isFinite(data?.locY) || !Number.isFinite(data?.locZ)) {
@@ -53,12 +91,10 @@ function consume(session, data) {
         }
         return false;
     }
-    if (isFalling(actor, data)) {
-        // C4 (Lisvus ValidatePosition): a client that fell through its own map mesh is put back on the geodata floor.
-        const floorZ = GeodataEngine.getHeight(data.locX, data.locY, data.locZ);
-        if (floorZ - data.locZ > FALL_THROUGH_TOLERANCE) {
-            session.dataSendToMe(Response.validateLocation(actor.fetchId(), { ...data, locZ: floorZ }));
-        }
+    if (Number(actor.fallingUntil) > Date.now() && !actor.isFlying?.()) {
+        // C4 (Lisvus ValidatePosition): while the fall cooldown holds, ignore
+        // normal reports but still snap a client that fell under the map floor.
+        snapUnderground(session, actor, data, vehicleId);
         return false;
     }
     const segment = [actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ(), data.locX, data.locY, data.locZ];
@@ -73,6 +109,13 @@ function consume(session, data) {
         EffectRestrictions.stopMovement(session, actor);
         return false;
     }
+    // C4 (Lisvus ValidatePosition): a client that slipped beneath the geodata
+    // floor (whether incrementally or on the first drop packet) is put back on
+    // the floor immediately instead of persisting underground Z.
+    if (snapUnderground(session, actor, data, vehicleId, { applyFallDamage: true })) {
+        return false;
+    }
+    if (isFalling(actor, data)) return false;
     actor.updatePosition(data);
     return true;
 }

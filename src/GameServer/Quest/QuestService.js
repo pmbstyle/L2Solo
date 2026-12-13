@@ -396,19 +396,24 @@ function rewardExpSp(session, exp, sp) {
   ExperienceReward(session, session.actor, baseExp, baseSp);
 }
 
-async function onKill(session, npc, source = session?.actor) {
-  // Work queued for one character is dropped once the connection selected another.
-  const actor = session.actor;
-  return mutate(session, async () => {
-    if (session.actor !== actor) return;
-    await ensureLoaded(session);
-    if (session.actor !== actor) return;
-    await invoke("GameServer/Clan/ClanAllianceService").onKill(session, npc);
-    if (session.actor !== actor) return;
-    await invoke("GameServer/Clan/ClanAmbitionService").onKill(session, npc);
-    if (session.actor !== actor) return;
-    await awardKillProgress(session, npc, source, quests);
-  });
+function isBotSession(session) {
+  return session?.botSession === true
+    || session?.constructor?.name === "BotSession"
+    || String(session?.accountId || "").startsWith("bot_");
+}
+
+function withinPartyKillHeight(actor, npc) {
+  if (typeof actor?.fetchLocZ !== "function" || typeof npc?.fetchLocZ !== "function") return false;
+  return Math.abs(actor.fetchLocZ() - npc.fetchLocZ()) <= PARTY_KILL_MAX_HEIGHT_DIFFERENCE;
+}
+
+function isEligiblePartyMember(member, npc) {
+  const actor = member?.actor;
+  return !!actor
+    && !member.characterLeaving
+    && actor.fetchIsOnline?.() !== false
+    && !actor.isDead?.()
+    && withinPartyKillHeight(actor, npc);
 }
 
 async function awardKillProgress(session, npc, source, handlers) {
@@ -426,17 +431,56 @@ async function awardKillProgress(session, npc, source, handlers) {
   if (before !== activeQuestSnapshot(session)) syncActiveQuests(session);
 }
 
-async function onPartyKill(session, npc, source) {
-  const handlers = partyKillQuests.get(Number(npc.fetchSelfId?.()));
-  const actor = session?.actor;
-  if (!handlers || !actor || npc.questSpawn || session.characterLeaving) return;
-  if (!(Math.abs(actor.fetchLocZ() - npc.fetchLocZ()) <= PARTY_KILL_MAX_HEIGHT_DIFFERENCE)) return;
+function deliverKill(session, npc, source, { includeClanHooks = true, handlers = quests } = {}) {
+  // Work queued for one character is dropped once the connection selected another.
+  const actor = session.actor;
   return mutate(session, async () => {
     if (session.actor !== actor || session.characterLeaving) return;
     await ensureLoaded(session);
     if (session.actor !== actor || session.characterLeaving) return;
+    if (includeClanHooks) {
+      await invoke("GameServer/Clan/ClanAllianceService").onKill(session, npc);
+      if (session.actor !== actor || session.characterLeaving) return;
+      await invoke("GameServer/Clan/ClanAmbitionService").onKill(session, npc);
+      if (session.actor !== actor || session.characterLeaving) return;
+    }
     await awardKillProgress(session, npc, source, handlers);
   });
+}
+
+async function onPartyKill(session, npc, source) {
+  const handlers = partyKillQuests.get(Number(npc.fetchSelfId?.()));
+  if (!handlers || npc.questSpawn || !isEligiblePartyMember(session, npc)) return;
+  return deliverKill(session, npc, source, { includeClanHooks: false, handlers });
+}
+
+async function onKill(session, npc, source = session?.actor, party = null) {
+  if (!session?.actor) return;
+  const participants = Array.isArray(party) ? party : Array.isArray(party?.participants) ? party.participants : null;
+  const rewarded = party && !Array.isArray(party) && party.rewarded instanceof Set ? party.rewarded : null;
+  const ownerId = Number(npc.questSpawn?.ownerId) || 0;
+  if (ownerId) {
+    if (ownerId !== Number(session.actor.fetchId()) && participants) {
+      const owner = participants.find(
+        (member) => Number(member?.actor?.fetchId?.()) === ownerId && isEligiblePartyMember(member, npc),
+      );
+      if (owner) return deliverKill(owner, npc, source, { includeClanHooks: true });
+    }
+    return deliverKill(session, npc, source, { includeClanHooks: true });
+  }
+  const deliveries = [deliverKill(session, npc, source, { includeClanHooks: true })];
+  if (participants) {
+    const seen = new Set([session]);
+    for (const member of participants) {
+      if (!member || seen.has(member) || isBotSession(member) || !isEligiblePartyMember(member, npc)) continue;
+      seen.add(member);
+      const handlers = rewarded && !rewarded.has(member)
+        ? quests.filter((quest) => !quest.partyKillCredit)
+        : quests;
+      deliveries.push(deliverKill(member, npc, source, { includeClanHooks: false, handlers }));
+    }
+  }
+  await Promise.all(deliveries);
 }
 
 function onAttack(session, npc, source, damage) {
