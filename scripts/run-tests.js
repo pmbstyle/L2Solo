@@ -698,6 +698,7 @@ const tests = [
     'tests/test_bot_population_scheduler_slices.js',
     'tests/test_background_work_governor.js',
     'tests/test_background_job_registry.js',
+    'tests/test_world_timescale.js',
     'tests/test_persistent_state_retention.js',
     'tests/test_cold_simulation_owner.js',
     'tests/test_cold_owner_batches.js',
