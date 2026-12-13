@@ -687,18 +687,70 @@ async function releaseOrdinaryPartyMember(state, reason) {
     state = LifeState.cachedState(state.characterId) || state;
     const partyId = state.party?.partyId;
     if (!partyId) return state;
+    if (state.phase !== 'cold') return null;
+    if (invoke('GameServer/Bot/Population/HotPartyLifecycle').pending.has(partyId)) return null;
     const previous = BackgroundPartyState.find(partyId);
-    if (!previous || previous.status !== 'active' || previous.stats?.objective?.clanGoalKey) return null;
-    if (reason === 'siege_supply' && previous.stats?.objective?.sourceKind === 'raid') return null;
-    const released = await LifeState.leaveParty(state, reason, { ownerHandoff: true });
-    if (!released) return null;
-    const remaining = await LifeState.statesForParty(partyId);
-    if (remaining.length < Config.partyMinSize) {
-        await dissolveBackgroundParty(previous, reason, remaining.length);
-    } else {
-        await commitPartyMembership(partyWithRoster(previous, remaining), remaining);
+    const stats = previous?.stats || {};
+    const objective = stats.objective || {};
+    const timestamp = Date.now();
+    if (!previous || previous.status !== 'active' || objective.clanGoalKey || objective.clanOperation
+        || stats.warOperation || stats.clanOperation || stats.playerPartyTakeover) return null;
+    const isRaid = objective.sourceKind === 'raid' || objective.raidBoss === true
+        || !!objective.raidBossTemplateId || objective.opportunisticRaid === true
+        || !!stats.raidEncounter || !!stats.raidAdmission;
+    if ((reason === 'siege_supply' || reason === 'clan_ambition')
+        && (isRaid || !!stats.pvpEncounter || !!objective.fullRoster)) return null;
+    if (stats.pveEncounter || stats.coldCompetition?.wait
+        || PartyMarketBreak.pending(previous, timestamp, memberId => LifeState.cachedState(memberId)).length) return null;
+    const members = await LifeState.statesForParty(partyId);
+    const currentParty = BackgroundPartyState.find(partyId);
+    const expectedIds = (previous.memberIds || []).map(Number);
+    if (!currentParty || currentParty.status !== 'active' || currentParty.revision !== previous.revision
+        || !members.length || members.length !== expectedIds.length
+        || members.some(member => !expectedIds.includes(Number(member.characterId))
+            || member.phase !== 'cold'
+            || member.party?.partyId !== partyId
+            || !!member.stats?.pveEncounter
+            || !!member.stats?.coldCompetition?.wait)) return null;
+    const leaving = new Map([[Number(state.characterId), reason]]);
+    const { party: nextParty, states: nextStates } = BackgroundPartyLifecycle.release(
+        previous, members, leaving, timestamp, {
+            partyMinSize: Config.partyMinSize,
+            chooseLeader: PartyComposition.chooseLeader,
+            roleCoverage: PartyComposition.roleCoverage
+        }
+    );
+    const preparedParty = BackgroundPartyState.prepareCommit({
+        ...nextParty,
+        updatedAt: timestamp,
+        stats: nextParty.status === 'dissolved'
+            ? { ...nextParty.stats, partyBreakReason: reason }
+            : nextParty.stats
+    });
+    const prepared = members.map((member, index) => {
+        const entry = LifeState.preparePartyReview(member, nextStates[index]);
+        return entry && { ...entry, expectedSimulationRevision: Number(member.simulation?.revision || 0) };
+    });
+    if (!preparedParty || prepared.some(entry => !entry)) return null;
+    const result = await Database.commitBackgroundPartyMembership({
+        party: preparedParty.row,
+        members: prepared,
+        review: true,
+        expectedPartyRevision: previous.revision,
+        preserveClanOperations: true
+    }).catch((error) => {
+        if (error?.code !== 'BOT_PARTY_MEMBERSHIP_CONFLICT') {
+            utils.infoWarn('BotPopulation', 'atomic ordinary party release failed for %s: %s', partyId, error.message);
+        }
+        return null;
+    });
+    if (!result?.ok) return null;
+    LifeState.acceptPartyAssignments(prepared, result.lifeRows);
+    BackgroundPartyState.acceptRow(result.partyRow);
+    if (nextParty.status === 'dissolved') {
+        Config.developerDiagnostics && Metrics.recordPartyDissolution();
     }
-    return LifeState.cachedState(state.characterId) || released;
+    return LifeState.cachedState(state.characterId) || null;
 }
 
 const releaseForClanHelp = state => releaseOrdinaryPartyMember(state, 'clan_rescue');
@@ -1224,6 +1276,10 @@ const PopulationService = {
 
     releaseForSiegeSupply(state) {
         return releaseOrdinaryPartyMember(state, 'siege_supply');
+    },
+
+    releaseForClanAmbition(state) {
+        return releaseOrdinaryPartyMember(state, 'clan_ambition');
     },
 
     requestActivation(stateOrName, reason = 'manual', options = {}) {

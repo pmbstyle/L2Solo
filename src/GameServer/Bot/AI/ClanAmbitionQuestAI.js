@@ -13,6 +13,7 @@ const activationRetry = new Map();
 const pendingActivations = new Map();
 const transientActivationRefusals = new Set([
     'in_transit', 'activation_pending', 'player_invite_pending', 'cold_pvp_settling',
+    'already_grouped', 'siege_supply_reserved', 'party_meeting_trip',
     'party_transition_pending', 'party_not_ready', 'no_safe_activation_placement',
     'activation_prepare_failed', 'craft_recipe_sync_failed',
     'encounter_transition_pending', 'encounter_not_ready', 'encounter_fence_failed', 'encounter_changed',
@@ -164,12 +165,32 @@ async function requestLeader(clan) {
         activationRetry.set(id, next);
         return next;
     };
-    if (life.stats?.playerPartyTakeover || life.stats?.tradeMeeting
-        || require('../../Siege/Runtime').isBotSiegeRecallActive(id)) return retryLater();
+    if (life.stats?.playerPartyTakeover || life.stats?.tradeMeeting || life.stats?.partyMeeting
+        || life.stats?.partyMarketReturn
+        || ['dead', 'merchant', 'crafting'].includes(life.activity)
+        || (life.stats?.coldCompetition?.wait?.combat && life.stats.coldCompetition.wait.until > Date.now())
+        || require('../../Siege/Runtime').isBotSiegeRecallActive(id)
+        || require('../Population/RaidSupplyPolicy').occupation(life)
+        || invoke('GameServer/AfkTrade/TradeMeetingService').hasPreparation(id)) return retryLater();
+    const hotActivation = invoke('GameServer/Bot/Population/HotActivation');
+    if (hotActivation.pending.has(id) || hotActivation.hasPlayerInvite?.(id)) return retryLater();
+    const pvpRuntime = invoke('GameServer/Bot/Population/PvpEncounterRuntime');
+    const encounter = pvpRuntime.active(life);
+    if (encounter && (life.party?.partyId || !pvpRuntime.pending.has(encounter.key))) return retryLater();
     if (pendingActivations.has(id)) return pendingActivations.get(id);
-    const pending = invoke('GameServer/Bot/Population/PopulationService').requestActivation(life, 'clan_ambition')
-        .then(result => result?.ok === false && transientActivationRefusals.has(result.reason) ? retryLater() : undefined)
-        .finally(() => pendingActivations.delete(id));
+    const population = invoke('GameServer/Bot/Population/PopulationService');
+    const pending = (async () => {
+        let target = life;
+        if (target.party?.partyId) {
+            if (target.activity === 'traveling' && target.stats?.travel?.reason !== 'party_spot_replan') return retryLater();
+            if (target.activity === 'pk_hunting') return undefined;
+            target = await population.releaseForClanAmbition(target);
+            if (!target || target.party?.partyId) return retryLater();
+            if (target.phase !== 'cold') return undefined;
+        }
+        const result = await population.requestActivation(target, 'clan_ambition');
+        return result?.ok === false && transientActivationRefusals.has(result.reason) ? retryLater() : undefined;
+    })().finally(() => pendingActivations.delete(id));
     pendingActivations.set(id, pending);
     return pending;
 }

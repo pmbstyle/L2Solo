@@ -13,11 +13,23 @@ const TradeMeetings = invoke('GameServer/AfkTrade/TradeMeetingService');
 const SOE_SKILL_ID = 2013;
 const SOE_CAST_MS = TripPayment.SCROLL_CAST_MS;
 const SOE_DISTANCE = 2500;
+const MEETING_STALL_RETRY_MS = 5000;
+const MEETING_STALL_MAX_RETRY_MS = 30000;
 // A supply errand's return whose hot write failed writes again after this, this many writes in all
 // (returnSupplyHot).
 const SUPPLY_RETURN_RETRY_MS = 5000;
 const SUPPLY_RETURN_ATTEMPTS = 4;
 const supplyReturnTimers = new Map();
+
+function standUp(session, bot) {
+    if (!bot?.state?.fetchSeated?.()
+        || bot.isDead?.()
+        || typeof session?.dataSendToMeAndOthers !== 'function'
+        || !invoke('GameServer/Effects/EffectRestrictions').canUseBasicAction(bot)) {
+        return false;
+    }
+    return invoke('GameServer/Actor/Generics/Posture')(session, bot, false);
+}
 
 function distance2d(bot, target) {
     const dx = bot.fetchLocX() - target.x;
@@ -51,11 +63,59 @@ function holdMeeting(session, bot, interrupted = false) {
         if (meetingId && session.meetingTravel?.id === meetingId) session.meetingTravel = undefined;
         return false;
     }
+    standUp(session, bot);
+    const now = Date.now();
+    const locX = bot.fetchLocX(), locY = bot.fetchLocY(), locZ = bot.fetchLocZ();
     const held = session.meetingAiHold;
     if (held?.actor !== bot || held.id !== meetingId) {
-        session.meetingAiHold = { actor: bot, id: meetingId };
+        session.meetingAiHold = {
+            actor: bot,
+            id: meetingId,
+            lastWakeAt: now,
+            stalledSince: now,
+            retryMs: MEETING_STALL_RETRY_MS,
+            lastX: locX,
+            lastY: locY,
+            lastZ: locZ
+        };
         // Wake once on acquisition/recovery, never poll the native queue on
         // waiting ticks. Physical arrivals continue through presenceChanged.
+        TradeMeetings.wake(id);
+        return true;
+    }
+    const moved = locX !== held.lastX || locY !== held.lastY || locZ !== held.lastZ;
+    held.lastX = locX;
+    held.lastY = locY;
+    held.lastZ = locZ;
+    const hasAnchor = marker?.actorId === id && marker.id === meetingId
+        && Number.isFinite(marker.locX) && Number.isFinite(marker.locY) && Number.isFinite(marker.locZ);
+    const atAnchor = hasAnchor
+        && Math.hypot(locX - marker.locX, locY - marker.locY, locZ - marker.locZ) <= 200;
+    const busy = moved
+        || !!session.meetingTravel
+        || !!session.pendingActorTeleport
+        || !!session.townEscape
+        || !!bot.state?.fetchTowards?.()
+        || !!bot.state?.fetchAnimated?.()
+        || !!bot.state?.fetchCasts?.()
+        || !!bot.state?.fetchPickinUp?.();
+    const progressed = atAnchor
+        || moved
+        || !!session.pendingActorTeleport
+        || !!session.townEscape;
+    if (progressed) {
+        held.retryMs = MEETING_STALL_RETRY_MS;
+    }
+    if (atAnchor || busy) {
+        held.stalledSince = 0;
+        return true;
+    }
+    if (!held.stalledSince) held.stalledSince = now;
+    const retryMs = Number(held.retryMs || MEETING_STALL_RETRY_MS);
+    if (now - held.stalledSince >= retryMs && now - held.lastWakeAt >= retryMs) {
+        held.lastWakeAt = now;
+        held.stalledSince = now;
+        held.retryMs = Math.min(MEETING_STALL_MAX_RETRY_MS, retryMs * 2);
         TradeMeetings.wake(id);
     }
     return true;
@@ -170,6 +230,7 @@ function beginEscape(session, bot, town, options = {}) {
     };
 
     session.townEscape = { token, town: town.name, startedAt: Date.now(), completesAt: Date.now() + SOE_CAST_MS };
+    if (session.supplyErrandHidden !== true) standUp(session, bot);
     bot.state.setCasts(true);
     if (session.supplyErrandHidden !== true) {
         session.dataSendToMeAndOthers?.(ServerResponse.skillStarted(bot, bot.fetchId(), skill), bot);
@@ -284,6 +345,7 @@ function request(session, bot, BotAI, reason, options = {}) {
         return 'escape';
     }
 
+    standUp(session, bot);
     bot.moveTo({
         from: { locX: bot.fetchLocX(), locY: bot.fetchLocY(), locZ: bot.fetchLocZ() },
         to: { locX: town.x, locY: town.y, locZ: town.z }
@@ -320,6 +382,7 @@ async function requestMeeting(session, bot, meeting, side) {
     const finish = () => {
         if (!valid()) { session.meetingTravel = undefined; return; }
         session.meetingTravel = undefined;
+        standUp(session, bot);
         bot.moveTo({ from: position(), to: point });
     };
     const hop = async () => {
@@ -340,6 +403,7 @@ async function requestMeeting(session, bot, meeting, side) {
         if (Math.hypot(bot.fetchLocX() - gate.locX, bot.fetchLocY() - gate.locY) > 200) {
             session.meetingTravel = undefined;
             if (session.tradeMeetingPresence) { session.tradeMeetingPresence.waypoint = gate; session.tradeMeetingPresence.atWaypoint = false; }
+            standUp(session, bot);
             bot.moveTo({ from: position(), to: gate });
             return;
         }
@@ -347,6 +411,7 @@ async function requestMeeting(session, bot, meeting, side) {
         const legId = `gk:${step.locX}:${step.locY}:${step.locZ}`;
         const sequence = await pay(legId, step.fee, false);
         if (sequence === null || !valid()) { session.meetingTravel = undefined; return; }
+        standUp(session, bot);
         if (!invoke('GameServer/Actor/Generics/TeleportTo')(session, bot, step, {
             onArrival: async () => {
                 try {
