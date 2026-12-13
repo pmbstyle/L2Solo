@@ -1612,6 +1612,8 @@ function defendCastle(siege, profile, session, bot, ai, at, order, context) {
     if (group < 0) return false;
     if (!alive(bot)) {
         delete session.siegeSortieRoute;
+        session.siegeMarch = null;
+        session.siegeTravel = null;
         if (!Siege.restartOptions(bot)?.castle) return false;
         delete session.siegeDefensePost;
         session.lastDecision = { action: 'siege_defense_fallen', at };
@@ -1626,11 +1628,17 @@ function defendCastle(siege, profile, session, bot, ai, at, order, context) {
     if (siege.active() && contains(position(bot), siege.definition.residence.mass.bounds)) {
         delete session.siegeSortieRoute;
         delete session.siegeDefensePost;
+        session.siegeMarch = null;
+        session.siegeTravel = null;
         const npc = [...siege.objects].find(unit => unit.siegeKey === 'mass' && !unit.siegeRemoved && !unit.isDead());
         if (!npc || !Restrictions.canMove(bot) || go(session, bot, position(npc), 48, true)) return true;
         require('./CastleServices').requestMass(siege, bot);
         session.lastDecision = { action: 'siege_defense_regroup', at };
         return true;
+    }
+    if (contains(position(bot), siege.definition.castleGrounds)) {
+        session.siegeMarch = null;
+        session.siegeTravel = null;
     }
     const members = Party.partySessions(session, { includeDead: true });
     if (healParty(session, bot, members)) return true;
@@ -1658,6 +1666,18 @@ function defendCastle(siege, profile, session, bot, ai, at, order, context) {
             flagOrder = { clanId: objective.target.siegeKey, target: objective.target, destination: objective.point };
         }
     } else {
+        if (!contains(position(bot), siege.definition.battlefield) || session.siegeMarch) {
+            delete session.siegeSortieRoute;
+            delete session.siegeDefensePost;
+            if (defendFromMonster(session, bot, ai, members, at)) return true;
+            const moving = Travel.returnToCamp(session, bot, profile.camp, ai, profile);
+            if (moving || !contains(position(bot), siege.definition.battlefield)) {
+                session.lastDecision = { action: moving ? 'siege_returning' : 'siege_waiting_for_route', at };
+                return true;
+            }
+            session.siegeMarch = null;
+            session.siegeTravel = null;
+        }
         assigned = Defense.defensePost(siege, profile, order, group, bot);
         const raid = Defense.fieldPursuit(siege, profile, order, bot, at)
             || Defense.sortie(siege, profile, order, group, members, at);

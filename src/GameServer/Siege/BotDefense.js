@@ -448,7 +448,14 @@ function garrisonRoute(siege, actor, post) {
 }
 
 function garrisonPost(siege, profile, actor, post) {
-    return garrisonRoute(siege, actor, post) || reachablePost(siege, profile, actor, post);
+    const routed = garrisonRoute(siege, actor, post);
+    if (routed) return routed;
+    if (siege.active() && siege.participant(actor) === 'defender'
+        && !contains(position(actor), siege.definition.castleGrounds)) {
+        const gate = openedApproach(siege) || profile.approaches[0];
+        if (gate?.outside) return { kind: 'gate', point: gate.outside };
+    }
+    return reachablePost(siege, profile, actor, post);
 }
 
 module.exports = { defensePost, orderedPost, reachablePost, garrisonPost, garrisonRoute, sortie, fallenHeadquarters, fieldPursuit };

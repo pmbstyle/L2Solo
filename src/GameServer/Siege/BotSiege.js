@@ -478,8 +478,8 @@ class BotSiege {
             if (member.phase === 'hot') {
                 const session = siege.world.registeredActorById(id)?.session;
                 const attached = session && this.sessions.has(session);
-                const needsRecall = session && (!attached
-                    || (!siege.active() && !contains(position(session.actor), siege.definition.battlefield)));
+                const needsRecall = session?.actor && (!attached
+                    || !contains(position(session.actor), siege.definition.battlefield));
                 if (needsRecall) {
                     const res = await this.recallHotMember(session, {
                         id,
@@ -495,7 +495,13 @@ class BotSiege {
                     if (res.skipped || res.waiting) continue;
                     if (!this.active) return;
                     this.cursor = (index + 1) % roster.length;
-                    if (res.ok) this.retryAt.delete(id);
+                    if (res.ok) {
+                        if (attached) {
+                            this.detach(session);
+                            this.sessions.delete(session);
+                        }
+                        this.retryAt.delete(id);
+                    }
                     return;
                 }
             }

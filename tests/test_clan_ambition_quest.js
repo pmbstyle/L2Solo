@@ -744,13 +744,10 @@ async function botSiegeHotRecall() {
         assert.equal(Cooldown.canCooldown(defSession, { pauseClanAmbition: true }).ok, true);
 
         cooldownCalls.length = 0;
-        const defDirector = new Director({
-            definition: gludioSiege.definition,
-            world: World,
-            state: gludioSiege.state,
+        const defDirector = new Director(Object.assign(Object.create(gludioSiege), {
             active: () => true,
             clock: () => siegeClock
-        }, clanId);
+        }), clanId);
         defDirector.syncParties(gludioSiege.state.botGarrison);
         assert.equal(defDirector.sessions.has(defSession), false, 'hot-party defender not yet attached');
         await defDirector.assembleDefenders(gludioSiege.state.botGarrison, Life, Population, siegeClock);
@@ -760,6 +757,50 @@ async function botSiegeHotRecall() {
         assert.equal(lifeStates.get(raidDefId).phase, 'hot', 'raid-boss hot party is not disrupted');
         assert.equal(lifeStates.get(exClanDefId).phase, 'hot', 'ex-clan defender is never recalled/thrashed');
         assert.equal(defDirector.retryAt.has(defenderId), false);
+
+        // 7b. Attached solo off-field hot defender IS recalled even while siege.active() is true;
+        //     positive control: attached solo ON-FIELD hot defender is NOT recalled.
+        const onFieldDefId = 900988;
+        const onFieldPos = gludioSiege.definition.defenderRestart;
+        const onFieldDefSession = {
+            accountId: 'bot_headless_54h',
+            actor: makeActor(onFieldDefId, { locX: onFieldPos.locX, locY: onFieldPos.locY, locZ: onFieldPos.locZ })
+        };
+        allSessions.push(onFieldDefSession);
+        fakeClan.members.push({ id: onFieldDefId, characterId: onFieldDefId, level: 65, accountName: `bot_headless_${onFieldDefId}`, inventory: {} });
+        lifeStates.set(onFieldDefId, { characterId: onFieldDefId, phase: 'hot', accountName: 'bot_headless_54h', sp: 1000000, stats: { clanId }, loc: onFieldPos });
+        lifeStates.set(soloId, { ...lifeStates.get(soloId), phase: 'hot' });
+        delete soloSession.botSiegeCastleId;
+        delete soloSession.botSiegeParty;
+        gludioSiege.state.botGarrison = { clanId, until: endsAt, parties: [[onFieldDefId, soloId]] };
+        cooldownCalls.length = 0;
+        defDirector.syncParties(gludioSiege.state.botGarrison);
+        assert.equal(defDirector.sessions.has(soloSession), true, 'solo off-field defender attaches via syncParties');
+        assert.equal(defDirector.sessions.has(onFieldDefSession), true, 'solo on-field defender attaches via syncParties');
+        await defDirector.assembleDefenders(gludioSiege.state.botGarrison, Life, Population, siegeClock);
+        assert.equal(cooldownCalls.length, 1, 'assembleDefenders recalls attached off-field defender while siege is active');
+        assert.equal(cooldownCalls[0].id, soloId);
+        assert.equal(lifeStates.get(soloId).phase, 'cold', 'off-field defender cooled for siegeRallyPlacement');
+        assert.equal(defDirector.sessions.has(soloSession), false, 'recalled defender detached from director sessions');
+        // Positive control: next pass activates the cooled off-field defender onto the battlefield without recalling the on-field defender.
+        const savedRequestActivation = Population.requestActivation;
+        const defenderActivations = [];
+        Population.requestActivation = async (member, reason, opts) => {
+            defenderActivations.push({ id: member.characterId, reason, opts });
+            return { ok: true };
+        };
+        try {
+            await defDirector.assembleDefenders(gludioSiege.state.botGarrison, Life, Population, siegeClock);
+        } finally {
+            Population.requestActivation = savedRequestActivation;
+        }
+        assert.equal(cooldownCalls.length, 1, 'positive control: attached on-field defender is not recalled during active siege');
+        assert.equal(defenderActivations.length, 1, 'cooled off-field defender activates onto battlefield defense post');
+        assert.equal(defenderActivations[0].id, soloId);
+        assert.equal(typeof defenderActivations[0].opts?.siegeRallyPlacement, 'function');
+        assert.equal(lifeStates.get(onFieldDefId).phase, 'hot');
+        assert.equal(defDirector.sessions.has(onFieldDefSession), true);
+        gludioSiege.state.botGarrison = { clanId, until: endsAt, parties: [[raidDefId, exClanDefId, defenderId]] };
 
         // If real player approaches while party holds siegeRecall, subsequent skip clears holds so party isn't frozen.
         leaderSession.siegeRecall = { id: `1:${startsAt}:${clanId}`, requesterId: leaderId, expiresAt: Date.now() + 30000 };

@@ -3945,11 +3945,149 @@ function verifyGarrisonPassage(siege, defender, attacker, profile) {
             assert.equal(Barriers.closedMask(siege.definition.id), mask);
             assert(!gate.siegeOpen && !gate.isDead());
         }
+
+        // Autonomous off-field defender during active siege must route via Travel.returnToCamp instead of cross-continent go().
+        const towns = require('../src/GameServer/World/TownRespawn').towns;
+        const ai = invoke('GameServer/Bot/BotAI');
+        const oldCombats = bot.state.fetchCombats();
+        try {
+            order.parties = [[bot.fetchId()]];
+            bot.state.setCombats(false);
+            bot.setLocXYZH(towns.gludin_village);
+            delete defender.siegeDefensePost;
+            delete defender.siegeDestination;
+            defender.siegeMarch = null;
+            defender.siegeTravel = null;
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.lastDecision?.action, 'siege_returning',
+                'off-field autonomous defender routes back via Travel.returnToCamp');
+            assert(defender.siegeMarch, 'off-field autonomous defender begins siege road march');
+            assert.equal(defender.siegeDefensePost, undefined);
+
+            // Unroutable off-field autonomous defender waits for route without cross-continent moveTo calls.
+            const savedFetchItem = bot.backpack.fetchItemFromSelfId;
+            try {
+                bot.backpack.fetchItemFromSelfId = () => null;
+                bot.setLocXYZH(towns.ti_village);
+                defender.siegeMarch = null;
+                defender.siegeTravel = null;
+                delete defender.siegeDefensePost;
+                delete defender.siegeDestination;
+                walk.mock.resetCalls();
+                assault.tick(defender, bot, ai, now);
+                assert.equal(defender.lastDecision?.action, 'siege_waiting_for_route',
+                    'unroutable off-field autonomous defender waits instead of cross-continent pathfinding');
+                assert.equal(walk.mock.callCount(), 0, 'no doomed cross-continent moveTo fired');
+            } finally {
+                bot.backpack.fetchItemFromSelfId = savedFetchItem;
+            }
+
+            // Positive control: once the defender finishes its march on the battlefield, it immediately resumes defense.
+            bot.setLocXYZH(profile.camp);
+            defender.siegeMarch = { road: { waypoints: [profile.camp] }, index: 0, retryAt: 0 };
+            defender.siegeTravel = null;
+            delete defender.siegeDefensePost;
+            delete defender.siegeDestination;
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.siegeMarch, null, 'arrival at battlefield clears siegeMarch');
+            assert(defender.siegeDefensePost, 'positive control: on-field defender immediately resumes castle defense');
+            assert.notEqual(defender.lastDecision?.action, 'siege_waiting_for_route');
+
+            // Death, mass-room entry, and respawn/teleport inside castleGrounds must clear stale siegeMarch and siegeTravel.
+            const staleMarch = () => ({ road: { waypoints: [towns.gludin_village, profile.camp] }, index: 0, retryAt: 0 });
+            const staleTravel = () => ({ until: Date.now() + 20000 });
+            const savedMassAt = siege.massAt;
+            try {
+                bot.setLocXYZH(profile.camp);
+                defender.siegeMarch = staleMarch();
+                defender.siegeTravel = staleTravel();
+                bot.state.setDead(true);
+                assert.equal(assault.tick(defender, bot, ai, now), true);
+                assert.equal(defender.lastDecision?.action, 'siege_defense_fallen');
+                assert.equal(defender.siegeMarch, null, 'on-field death mid-march clears stale siegeMarch');
+                assert.equal(defender.siegeTravel, null, 'on-field death mid-march clears stale siegeTravel');
+
+                bot.setLocXYZH(towns.gludin_village);
+                defender.siegeMarch = staleMarch();
+                defender.siegeTravel = staleTravel();
+                assert.equal(assault.tick(defender, bot, ai, now), false, 'off-field death hands off to ordinary respawn');
+                assert.equal(defender.siegeMarch, null, 'off-field death mid-march still clears stale siegeMarch');
+                assert.equal(defender.siegeTravel, null, 'off-field death mid-march still clears stale siegeTravel');
+                bot.state.setDead(false);
+                delete defender.siegeDeadAt;
+
+                const massNpc = [...siege.objects].find(unit => unit.siegeKey === 'mass' && !unit.siegeRemoved);
+                bot.setLocXYZH(position(massNpc));
+                defender.siegeMarch = staleMarch();
+                defender.siegeTravel = staleTravel();
+                assault.tick(defender, bot, ai, now);
+                assert.equal(defender.lastDecision?.action, 'siege_defense_regroup');
+                assert.equal(defender.siegeMarch, null, 'mass platform clears stale siegeMarch');
+                assert.equal(defender.siegeTravel, null, 'mass platform clears stale siegeTravel');
+
+                const [mx1, my1, mx2, my2, mz] = siege.definition.residence.mass.arrival;
+                const massArrival = { locX: Math.floor((mx1 + mx2) / 2), locY: Math.floor((my1 + my2) / 2), locZ: mz };
+                assert(contains(massArrival, siege.definition.castleGrounds));
+                bot.setLocXYZH(massArrival);
+                defender.siegeMarch = staleMarch();
+                defender.siegeTravel = staleTravel();
+                delete defender.siegeDefensePost;
+                delete defender.siegeDestination;
+                assault.tick(defender, bot, ai, now);
+                assert.equal(defender.siegeMarch, null, 'respawn at mass arrival inside castleGrounds clears stale siegeMarch');
+                assert.equal(defender.siegeTravel, null, 'respawn at mass arrival inside castleGrounds clears stale siegeTravel');
+                assert.notEqual(defender.lastDecision?.action, 'siege_returning');
+                assert.notEqual(defender.lastDecision?.action, 'siege_waiting_for_route');
+                assert(defender.siegeDefensePost, 'defender inside closed castleGrounds resumes defense instead of outside march');
+            } finally {
+                bot.state.setDead(false);
+                delete defender.siegeDeadAt;
+                siege.massAt = savedMassAt;
+            }
+
+            // Combat fallthrough while marching inside battlefield clears stale siegeMarch/siegeTravel and preserves defense post.
+            bot.setLocXYZH(profile.camp);
+            bot.state.setCombats(true);
+            defender.siegeMarch = staleMarch();
+            defender.siegeTravel = staleTravel();
+            delete defender.siegeDefensePost;
+            delete defender.siegeDestination;
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.siegeMarch, null, 'combat fallthrough on battlefield clears stale siegeMarch');
+            assert.equal(defender.siegeTravel, null, 'combat fallthrough on battlefield clears stale siegeTravel');
+            assert.equal(defender.siegeDefensePost?.kind, 'gate', 'combat fallthrough on battlefield assigns reachable defense post');
+            const preservedPost = defender.siegeDefensePost;
+            const sentinelRoute = { until: 0 };
+            defender.siegeSortieRoute = sentinelRoute;
+            bot.state.setCombats(false);
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.siegeMarch, null, 'cleared march does not return after combat ends');
+            assert.notEqual(defender.lastDecision?.action, 'siege_returning');
+            assert.equal(defender.siegeSortieRoute, sentinelRoute, 'subsequent tick does not wipe defense sortie state');
+            assert.equal(defender.siegeDefensePost?.kind, preservedPost.kind);
+            delete defender.siegeSortieRoute;
+
+            // Positive control: combat pause OFF-FIELD still waits for route and preserves siegeMarch until combat ends.
+            bot.setLocXYZH(towns.gludin_village);
+            bot.state.setCombats(true);
+            const offFieldMarch = staleMarch();
+            defender.siegeMarch = offFieldMarch;
+            defender.siegeTravel = null;
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.lastDecision?.action, 'siege_waiting_for_route',
+                'positive control: off-field defender in combat waits for route');
+            assert.equal(defender.siegeMarch, offFieldMarch,
+                'positive control: off-field combat pause preserves siegeMarch for resumption');
+        } finally {
+            bot.state.setCombats(oldCombats);
+        }
     } finally {
         walk.mock.restore();
         order.parties = originalParties;
         bot.setClassId(oldClass);
         bot.setLocXYZH(home);
+        defender.siegeMarch = null;
+        defender.siegeTravel = null;
         delete defender.siegeDefensePost;
         delete defender.siegeDestination;
     }
