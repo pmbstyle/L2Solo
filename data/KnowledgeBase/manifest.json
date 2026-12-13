@@ -45,7 +45,7 @@
     "knownReachableSourcedItems": 1709,
     "mobs": 2321,
     "mobsWithDirectSpawns": 1387,
-    "skills": 1070,
+    "skills": 1071,
     "sourcedItems": 1724,
     "spawnDefinitions": 9146,
     "spawnLocations": 8496,
@@ -117,8 +117,8 @@
   "schemaVersion": 1,
   "sha256": {
     "items.json": "baf13fa3bd90e4542614473538cb768842747129fb977654dd612709367f6a2f",
-    "mobs.json": "6fe1e39c2a9c961b4269accdab98d315c0a7a7935cb501e89a67373b672bd1a0",
-    "skills.json": "55bdae09cf14792ec94071be7d8ba0d14738b94f938d425829f57038d6f26663",
+    "mobs.json": "72aca12862f8656501b39c3c47e164ab68af3998eec98337b11e60ac7ecb7898",
+    "skills.json": "a02a7897bad3d2fe341f08b9164132f8cc79938aa18e939950cecd17ace7075b",
     "spawns.json": "d9d9c37dbdb66d0bb02d66bde910e17d5f397e89cae57f1d51ea6f5528fe110f"
   }
 }
