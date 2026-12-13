@@ -470,8 +470,12 @@ function lifecycleKind(state = {}, facts = NO_FACTS) {
     // A sealed item goes to Mammon on a taken build (a side errand runs only when the
     // build was taken, PopulationService.resolveColdServiceBranch): a woken build's step
     // is main's; a failed visit waits for the build's next waking situation.
+    // While Seven Signs is enabled, only Pushkin-eligible town sources (B-grade gloves/boots)
+    // can be unsealed by BotMammonUnseal; avoid bouncing A/S-grade sealed gear to main.
     if (stats.mammonReturn || (Situations ||= require('../Situations')).woken(stats, 'build')
-        && C4Unseal.sealedHeld(state.inventory)) return 'command';
+        && C4Unseal.sealedHeld(state.inventory)
+        && (require('../../Events/SevenSigns/Rules').permanentSmith()
+            || C4Unseal.sealedHeld(state.inventory, item => C4Unseal.townSource(item.selfId)))) return 'command';
     if (String(plan.strategy || '') === 'craft') {
         if (state.activity !== 'hunting' || ['component_ready', 'ready_to_craft'].includes(String(plan.status || ''))) return 'command';
     }

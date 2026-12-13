@@ -10,7 +10,8 @@ module.exports = ({ one, all, write, enqueue, performTransaction, withCharacterF
         const commit = () => enqueue(() => {
             const result = performTransaction(() => {
                 const row = one('SELECT state FROM seven_signs WHERE id=1');
-                const plan = prepare(row ? JSON.parse(row.state) : null);
+                const beforeState = row ? row.state : null;
+                const plan = prepare(beforeState ? JSON.parse(beforeState) : null);
                 if (coldIds) {
                     const Summary = require('../../Bot/Population/InventorySummary');
                     plan.updated = [];
@@ -41,8 +42,11 @@ module.exports = ({ one, all, write, enqueue, performTransaction, withCharacterF
                         [to, name, slot, objectId, characterId]);
                     inventory.transformed = { ...row, selfId: to, name, slot };
                 }
-                write('INSERT INTO seven_signs(id,state) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state',
-                    [JSON.stringify(plan.state)]);
+                const nextState = JSON.stringify(plan.state);
+                if (nextState !== beforeState) {
+                    write('INSERT INTO seven_signs(id,state) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state',
+                        [nextState]);
+                }
                 return { plan, inventory };
             }, operation);
             publish(result.plan, result.inventory);

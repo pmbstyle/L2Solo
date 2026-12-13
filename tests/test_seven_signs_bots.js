@@ -759,6 +759,148 @@ function botVisitTownNpcs() {
     }
 }
 
+async function unsealAndColdChurn() {
+    const C4Unseal = invoke('GameServer/Items/C4Unseal');
+    const BotMammonUnseal = invoke('GameServer/Bot/AI/BotMammonUnseal');
+    const { lifecycleKind } = require('../src/GameServer/Bot/Population/ColdSimulationKernel');
+
+    const origSevenSigns = options.default.SevenSigns;
+    try {
+        options.default.SevenSigns = { ...(origSevenSigns || {}), enabled: true };
+        const bGradeGlove = C4Unseal.recipes.find((r) => C4Unseal.townSource(r.sourceId));
+        const aGradeArmor = C4Unseal.recipes.find((r) => !C4Unseal.townSource(r.sourceId));
+        assert.ok(bGradeGlove && aGradeArmor, 'found B-grade town and A/S-grade non-town unseal recipes');
+
+        const makeState = (itemId) => ({
+            characterId: 201,
+            level: 65,
+            classId: 2,
+            phase: 'cold',
+            activity: 'hunting',
+            inventory: {
+                [itemId]: { selfId: itemId, amount: 1, equipped: false },
+                57: { selfId: 57, amount: 5000000, equipped: false }
+            },
+            stats: { woken: { build: 1 } }
+        });
+
+        assert.ok(BotMammonUnseal.candidate(makeState(bGradeGlove.sourceId)), 'B-grade glove eligible for Pushkin');
+        assert.equal(BotMammonUnseal.candidate(makeState(aGradeArmor.sourceId)), null, 'A/S-grade armor ineligible for Pushkin while Seven Signs enabled');
+
+        // Positive control: B-grade glove routes to 'command'
+        assert.equal(lifecycleKind(makeState(bGradeGlove.sourceId)), 'command', 'Pushkin-eligible B-grade glove routes to command');
+
+        // Regression: Pushkin-ineligible A/S-grade sealed armor must NOT bounce to main-thread 'command' while Seven Signs enabled
+        assert.notEqual(
+            lifecycleKind(makeState(aGradeArmor.sourceId)),
+            'command',
+            `lifecycleKind must not route Pushkin-ineligible sealed item ${aGradeArmor.sourceId} to command while Seven Signs is enabled`
+        );
+
+        // Positive control: when Seven Signs is disabled (permanent Mammon in Giran), A/S-grade armor DOES route to 'command'
+        options.default.SevenSigns = { ...(origSevenSigns || {}), enabled: false };
+        assert.equal(lifecycleKind(makeState(aGradeArmor.sourceId)), 'command', 'A/S-grade armor routes to command when Seven Signs is disabled');
+    } finally {
+        options.default.SevenSigns = origSevenSigns;
+    }
+
+    // Bots.schedule must skip full-bag (80/80) cold winning bots without fencing the worker,
+    // while 79/80 slots DOES fence and schedule settlement.
+    const origSeedStates = Life.populationSeedStates;
+    const origCachedState = Life.cachedState;
+    const origReady = worker.ready;
+    const origStopping = worker.stopping;
+    const origIsFenced = worker.isFenced;
+    const origFenceBot = worker.fenceBot;
+    const origPost = worker.post;
+    const origEventCurrent = Event.current;
+    try {
+        const makeColdBot = (id, slotCount, classId = 2) => {
+            const inventory = {};
+            for (let i = 0; i < slotCount; i++) {
+                inventory[1864 + i] = { selfId: 1864 + i, amount: 1, stackable: false, equipped: false };
+            }
+            return {
+                characterId: id,
+                accountName: `bot_full_${id}`,
+                phase: 'cold',
+                activity: 'hunting',
+                level: 50,
+                spotId: '16_20:plains',
+                stats: { classId, clanId: 0 },
+                inventory
+            };
+        };
+        const fullBot = makeColdBot(701, 80, 2);
+        const roomBot = makeColdBot(702, 79, 2);
+        const dwarfRoomBot = makeColdBot(703, 85, 55);
+        const dwarfFullBot = makeColdBot(704, 100, 55);
+        const fenced = [];
+        worker.ready = true;
+        worker.stopping = false;
+        worker.isFenced = () => false;
+        worker.post = () => true;
+        worker.fenceBot = async (id) => { fenced.push(id); return { ok: false }; };
+
+        const run = {
+            phase: '1/3',
+            cfg: R.settings({ enabled: true, botParticipation: true }),
+            state: {
+                cycle: 1,
+                period: R.VALIDATE,
+                winner: R.DAWN,
+                owners: [0, R.DAWN, R.DAWN, R.DAWN],
+                players: {
+                    701: { side: R.DAWN, seal: R.AVARICE, contribution: 100, credit: 5000 },
+                    702: { side: R.DAWN, seal: R.AVARICE, contribution: 100, credit: 5000 },
+                    703: { side: R.DAWN, seal: R.AVARICE, contribution: 100, credit: 5000 },
+                    704: { side: R.DAWN, seal: R.AVARICE, contribution: 100, credit: 5000 }
+                }
+            }
+        };
+        Event.current = () => run;
+
+        // Full 80/80 human bot: schedule must NOT fence or create run.pending
+        Life.populationSeedStates = () => [fullBot];
+        Life.cachedState = (id) => (id === 701 ? fullBot : null);
+        Bots.schedule(run, 10000);
+        assert.equal(fenced.length, 0, 'Bots.schedule must skip full-bag cold bot without fencing');
+        assert.equal(run.pending, undefined, 'Bots.schedule must not start settle when all queued bots have full bags');
+
+        // Positive control: 79/80 human bot DOES get scheduled and fenced
+        run.sweepPhase = null;
+        Life.populationSeedStates = () => [roomBot];
+        Life.cachedState = (id) => (id === 702 ? roomBot : null);
+        Bots.schedule(run, 20000);
+        await run.pending;
+        assert.deepEqual(fenced, [702], 'positive control: 79/80 cold bot is scheduled and fenced');
+
+        // Cold Dwarf (classId 55, 100-slot capacity): 85/100 allowed, 100/100 skipped
+        fenced.length = 0;
+        run.sweepPhase = null;
+        Life.populationSeedStates = () => [dwarfFullBot];
+        Life.cachedState = (id) => (id === 704 ? dwarfFullBot : null);
+        Bots.schedule(run, 30000);
+        assert.equal(fenced.length, 0, '100/100 full cold Dwarf is skipped without fencing');
+
+        run.sweepPhase = null;
+        Life.populationSeedStates = () => [dwarfRoomBot];
+        Life.cachedState = (id) => (id === 703 ? dwarfRoomBot : null);
+        Bots.schedule(run, 40000);
+        await run.pending;
+        assert.deepEqual(fenced, [703], '85/100 cold Dwarf uses 100-slot capacity and is scheduled');
+    } finally {
+        Life.populationSeedStates = origSeedStates;
+        Life.cachedState = origCachedState;
+        worker.ready = origReady;
+        worker.stopping = origStopping;
+        worker.isFenced = origIsFenced;
+        worker.fenceBot = origFenceBot;
+        worker.post = origPost;
+        Event.current = origEventCurrent;
+    }
+}
+
 async function main() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-bots-'));
     options.default.Database.path = path.join(directory, 'world.sqlite');
@@ -769,6 +911,7 @@ async function main() {
     await hotPartyDungeonAccess();
     await botVisitGuards();
     botVisitTownNpcs();
+    await unsealAndColdChurn();
     World.user = { sessions: [] };
     World.npc = { spawns: [], grid: {}, nextId: 1000000, raidBossRespawnTimers: new Map() };
     Database.init();
@@ -808,12 +951,17 @@ async function main() {
         for (let i = 0; i < 300 && !worker.ready; i++) await new Promise(resolve => setTimeout(resolve, 50));
         assert(worker.ready);
         await Database.execute(['UPDATE bot_life_state SET simulationRevision=simulationRevision+1 WHERE characterId=?', [id]]);
+        const [changesBeforeNoop] = await Database.execute(['SELECT total_changes() AS n']);
         await Bots.settle(run, [id], worker);
+        const [changesAfterNoop] = await Database.execute(['SELECT total_changes() AS n']);
+        assert.equal(changesAfterNoop.n, changesBeforeNoop.n, 'no-op Bots.settle must not rewrite seven_signs SQLite row');
         assert(!run.state.players[id], 'a stale worker snapshot cannot spend stones or cast a vote');
         assert.equal(await count(id, 6361), 100);
         await Life.reloadRow(id);
         await Event.tick(run);
         await run.pending;
+        const [changesAfterReal] = await Database.execute(['SELECT total_changes() AS n']);
+        assert(changesAfterReal.n > changesAfterNoop.n, 'positive control: real settlement writes to SQLite');
         assert.equal(run.state.players[id]?.credit, 500);
         assert.equal(await count(id, 6361), 0);
         assert(!Life.cachedState(id).inventory[6361]);
