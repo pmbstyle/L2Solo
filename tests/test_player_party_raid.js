@@ -243,13 +243,17 @@ try {
         f.tick(secondHealer, now + 1500);
         assert.equal(f.casts.at(-1).id, f.owner.actor.fetchId(), 'another recharger skips the in-flight target');
         f.healer.actor.casting = false;
-        secondHealer.actor.mp = 650;
+        secondHealer.actor.mp = 400;
         const count = f.casts.length;
         f.tick(secondHealer, now + 3000);
         assert.equal(f.casts.length, count, 'Recharge keeps the casting healer’s MP reserve after the cost');
         secondHealer.actor.mp = 1000;
         f.tick(secondHealer, now + 3100);
+        assert.equal(secondHealer.actor.seated, false, 'a seated recharger stands up before casting Recharge');
+        assert.equal(f.casts.length, count, 'standing up does not dispatch Recharge on the same tick');
+        f.tick(secondHealer, now + 3101);
         assert.equal(f.casts.at(-1).id, archer.actor.fetchId(), 'an interrupted cast releases its recipient');
+        clearTimeout(secondHealer.actor.postureTimer);
         archer.actor.level = f.boss.level = 60;
         f.tick(secondHealer, now + 5500);
         assert.equal(f.casts.at(-1).id, f.owner.actor.fetchId(), 'skip Recharge targets that would gain zero MP at their level');

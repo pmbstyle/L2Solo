@@ -23,6 +23,7 @@ const RAID_RECOVERY_BUFF_WAIT_MS = 8000;
 const RAID_RECHARGE_APPROACH_RETRY_MS = 3000;
 const RAID_HEALER_HOLD_RANGE = 700;
 const RAID_HEALER_BUFF_MIN_MP = 0.5;
+const RAID_RECHARGE_MP_RESERVE = 0.35;
 const ratio = (value, max) => Number(value || 0) / Math.max(1, Number(max || 1));
 const point = actor => ({ locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() });
 const distance = (a, b) => Math.hypot(a.locX - b.locX, a.locY - b.locY, a.locZ - b.locZ);
@@ -234,9 +235,9 @@ function raidHealingRange(bot) {
 function rechargeParty(session, bot, Generics, { owner, members, anchor, anchorHealBelow = PartyHeal.HEAL_BELOW,
     partyId = null, underAttack, combat = true }, now) {
     const skill = SkillCapabilities.manaRechargeSkill(bot);
-    if (!skill || skill.fetchTargetKind() !== 'friendly' || !Intent.usable(bot, skill, 0.6)) return false;
+    if (!skill || skill.fetchTargetKind() !== 'friendly' || !Intent.usable(bot, skill, RAID_RECHARGE_MP_RESERVE)) return false;
     const anchorReady = () => Intent.alive(anchor) && ratio(anchor.fetchHp(), anchor.fetchMaxHp()) >= anchorHealBelow;
-    if (combat && anchor && !anchorReady()) return false;
+    if (combat && anchor && !anchorCoveredForSupport(anchor, members, session, anchorHealBelow, now)) return false;
 
     const skillId = skill.fetchSelfId();
     const semantic = skill.fetchSemantic();
@@ -258,6 +259,10 @@ function rechargeParty(session, bot, Generics, { owner, members, anchor, anchorH
     const canCastHere = actor => Intent.inRange(bot, actor, skill) && !Automation.needsGeodataApproach(session, bot, actor);
     const inRange = candidates.find(({ actor }) => canAttemptRaidAction(owner, actor, skill, now) && canCastHere(actor));
     if (inRange) {
+        if (bot.state.fetchSeated?.() || bot.state.fetchAnimated?.()) {
+            posture(session, bot, false);
+            return true;
+        }
         const targetId = inRange.actor.fetchId();
         Tactics.stop(session, bot);
         posture(session, bot, false);
