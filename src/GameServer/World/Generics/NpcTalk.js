@@ -1,6 +1,8 @@
 const ServerResponse = invoke('GameServer/Network/Response');
 const NpcExchangeShopLists = require('./NpcExchangeShopLists');
 
+const WAREHOUSE_TITLE = /^Warehouse (Keeper|Chief|Freightman)$/i;
+
 function npcTalk(session, npc) {
     const title = npc.fetchTitle?.() || '';
 
@@ -86,13 +88,15 @@ function npcTalk(session, npc) {
         || NpcExchangeShopLists.fetchForNpc(npc.fetchSelfId()).length > 0
         || invoke('GameServer/Items/C4Unseal').townSmith(npc.fetchSelfId())
         || !!invoke('GameServer/Items/C4WeaponSAExchange').station(npc.fetchSelfId());
-    // Temple priests lead with the town Class Transfer/Clan dialog, mirroring
-    // the merchant pattern; any quest branch stays reachable through a
-    // Quest link routed via NpcTalkResponse.
+    // Temple priests and warehouse NPCs lead with their primary service dialog,
+    // mirroring the merchant pattern; any quest branch stays reachable through
+    // a Quest link routed via NpcTalkResponse.
     const templePriest = invoke('GameServer/World/C4TemplePriests').handles(npc.fetchSelfId());
-    if (!QuestService.handlesNpc(npc) || hasNpcShop || templePriest) {
+    const isWarehouse = WAREHOUSE_TITLE.test(title);
+    const hasPrimaryService = hasNpcShop || templePriest || isWarehouse;
+    if (!QuestService.handlesNpc(npc) || hasPrimaryService) {
         showDefaultTalk(session, npc, {
-            questLink: (hasNpcShop || templePriest) && QuestService.handlesNpc(npc)
+            questLink: hasPrimaryService && QuestService.handlesNpc(npc)
         });
         return;
     }
@@ -118,7 +122,7 @@ function showDefaultTalk(session, npc, options = {}) {
     const filename = path + npc.fetchSelfId() + '.html';
     const title = npc.fetchTitle?.() || '';
     const secondProfession = invoke('GameServer/SecondProfession').handles(npc.fetchSelfId());
-    if (/^Warehouse (Keeper|Chief|Freightman)$/i.test(title)) {
+    if (WAREHOUSE_TITLE.test(title)) {
         const clan = session.actor.fetchClan?.();
         const clanLinks = clan && Number(clan.level) >= 1 ? [
             '<br>Clan Warehouse<br><br>',
@@ -132,7 +136,7 @@ function showDefaultTalk(session, npc, options = {}) {
             ...clanLinks,
             ...(secondProfession
                 ? ['<br><a action="bypass -h second-profession">Second profession transfer (3 marks)</a><br>'] : []),
-            ...(options.questLink ? [`<a action="bypass -h html ${npc.fetchSelfId()}-quest">Quest</a><br>`] : []),
+            ...(options.questLink ? [`<br><a action="bypass -h html ${npc.fetchSelfId()}-quest">Quest</a><br>`] : []),
             '</center></body></html>'
         ].join('')));
         session.dataSendToMe(ServerResponse.actionFailed());

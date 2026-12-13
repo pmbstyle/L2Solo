@@ -7,6 +7,7 @@ const { contracts } = require('../src/GameServer/Items/RecipeFieldContracts');
 const Acquisition = require('../src/GameServer/Items/ItemAcquisitionCatalog');
 const RecipeItems = require('../src/GameServer/Items/C4RecipeItems');
 const NpcDied = invoke('GameServer/Actor/Generics/NpcDied');
+const NpcTalk = invoke('GameServer/World/Generics/NpcTalk');
 const QuestAbort = invoke('GameServer/Network/Request/QuestAbort');
 const Item = invoke('GameServer/Item/Item');
 const PickupItem = invoke('GameServer/World/Generics/PickupItem');
@@ -130,6 +131,43 @@ async function claimDuringPickup(session, contract, dropId) {
     }
 }
 
+async function verifyWarehouseQuestAccess(session, world, walderalContact) {
+    const miaRow = DataCache.npcRow(7896);
+    assert.equal(miaRow?.template?.title, 'Warehouse Keeper', 'fixture: Mia (7896) is a non-quest Warehouse Keeper');
+    const mia = {
+        fetchSelfId: () => 7896,
+        fetchId: () => 407896,
+        fetchName: () => miaRow.template.name,
+        fetchTitle: () => miaRow.template.title,
+        fetchLocX: () => 0,
+        fetchLocY: () => 0,
+        fetchLocZ: () => 0,
+        isDead: () => false
+    };
+    NpcTalk(session, mia);
+    await Dialogue.settle(session);
+    const miaHtml = world.page(session);
+    assert.match(miaHtml, /warehouse deposit/, 'positive control: non-quest Warehouse Keeper renders Personal Warehouse links');
+    assert.doesNotMatch(miaHtml, /7896-quest/, 'positive control: non-quest Warehouse Keeper omits Quest link');
+
+    assert.equal(walderalContact.actor.fetchTitle(), 'Warehouse Keeper', 'fixture: Walderal (7844) is Warehouse Keeper');
+    session.actor.setLocXYZ(walderalContact.point);
+    NpcTalk(session, walderalContact.actor);
+    await Dialogue.settle(session);
+    const walderalHtml = world.page(session);
+    assert.match(walderalHtml, /warehouse deposit/,
+        'Aden Warehouse Keeper Walderal (7844) must preserve Personal Warehouse links for Lv 64+ characters');
+    assert.match(walderalHtml, /warehouse withdraw/,
+        'Aden Warehouse Keeper Walderal (7844) must preserve Personal Warehouse withdraw link');
+    assert.match(walderalHtml, /<br><a action="bypass -h html 7844-quest">/,
+        'Aden Warehouse Keeper Walderal (7844) must expose a Quest link separated by a line break for Q1008');
+    assert.equal(walderalHtml.includes('</a><a'), false,
+        'Warehouse Keeper dialog must not concatenate adjacent anchor tags without a line break');
+    await Dialogue.click(session, world, 'html 7844-quest');
+    assert.match(world.page(session), /Map the Tower Garrison/,
+        'clicking Walderal Quest link must open Q1008 dialogue');
+}
+
 async function run() {
     const id = 711101;
     const belowLevel = 711102;
@@ -181,6 +219,7 @@ async function run() {
         }
 
         session = await player(id);
+        await verifyWarehouseQuestAccess(session, world, contacts.get(tower.npc));
         await visit(gateway);
         await click(gateway.id, 'start');
         assert.deepEqual(Service.active(session), []);
