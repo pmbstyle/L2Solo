@@ -309,7 +309,9 @@ function purchaseMoney(state, plan, spent = 0, price = plan.npcPrice, stepBids =
         // An old errand has no valuation. It may still restore its actual
         // missing survival kit, never the former general purchasing cap.
         if (!terms.wholeWallet && (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined))) {
-            const context = plan.economy?.kitCost ? plan.economy : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state);
+            const context = plan.economy?.kitCost ? plan.economy
+                : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state, {},
+                    plan.purpose === 'shots' ? { refreshBagHours: true } : undefined);
             const survival = PurchaseFunding.stockTerms(null, plan.selfId, PurchaseFunding.survivalTranche(context, plan.selfId, Number(price) || null));
             options.survivalCost = survival.survivalCost;
             if (survival.survivalShare !== undefined) options.survivalShare = survival.survivalShare;
@@ -323,15 +325,23 @@ function purchaseMoney(state, plan, spent = 0, price = plan.npcPrice, stepBids =
     return Math.max(0, Math.floor(Math.min(limit, funded)));
 }
 
-function purchaseTerms(state, plan, spent = 0) {
+function purchaseTerms(state, plan, spent = 0, price = plan.npcPrice) {
     const terms = fundingTerms(plan);
     if (plan.purpose === 'clan') return { ...terms, free: true,
         clanPart: Math.min(PurchaseFunding.budget(state), Math.max(0, Number(plan.tag?.clanPart || 0) - spent)) };
     if (!terms.wholeWallet && (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined))) {
+        const context = plan.economy?.kitCost ? plan.economy
+            : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state, {},
+                plan.purpose === 'shots' ? { refreshBagHours: true } : undefined);
+        const unitPrice = Number(price) || null;
         const survival = PurchaseFunding.stockTerms(null, plan.selfId, PurchaseFunding.survivalTranche(
-            invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state), plan.selfId, Number(plan.npcPrice) || null));
+            context, plan.selfId, unitPrice));
         terms.survivalCost = survival.survivalCost;
         if (survival.survivalShare !== undefined) terms.survivalShare = survival.survivalShare;
+        if (plan.purpose === 'shots' && terms.r === undefined) {
+            const scale = PurchaseFunding.quoteScale(context.price?.(plan.selfId), Number(price));
+            if (scale > 0) terms.quoteScale = scale;
+        }
     }
     return terms;
 }
@@ -372,7 +382,9 @@ function planPurchase(state, selfId, amount, options = {}) {
             && countOf(line) >= 1 && Number(line.ownerId ?? line.sourceId) !== Number(state.characterId)
             && (!(npcPrice > 0) || Number(line.price) <= npcPrice));
         const price = Number(first?.price || npcPrice || 0);
-        fundingContext ||= options.economy?.kitCost ? options.economy : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state);
+        fundingContext ||= options.economy?.kitCost ? options.economy
+            : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state, {},
+                options.purpose === 'shots' ? { refreshBagHours: true } : undefined);
         return purchaseMoney(state, { ...options, economy: fundingContext, selfId: Number(selfId), npcPrice: price });
     };
     let plan;
@@ -614,7 +626,7 @@ async function buyHere(state, plan, options = {}) {
         const count = Math.max(0, Math.min(entry.count, plan.amount - units,
             Math.floor(purchaseMoney(current, plan, spent, Number(offer.price)) / Number(offer.price))));
         if (!(count > 0)) continue;
-        const bought = await buyOffer(current, offer, { qty: count, autoEquip: options.autoEquip === true, ...purchaseTerms(current, plan, spent) });
+        const bought = await buyOffer(current, offer, { qty: count, autoEquip: options.autoEquip === true, ...purchaseTerms(current, plan, spent, Number(offer.price)) });
         current = bought.state || current;
         if (bought.pending) return result({ state: current, units, spent, pending: true, meetingId: bought.meetingId, preparation: bought.preparation || null });
         if (!bought.purchased) {
@@ -1104,7 +1116,10 @@ const ColdMarketService = {
         const Bids = invoke('GameServer/Bot/Economy/BotAfkMarketService'), bids = goal.plan?.bids;
         const stepBids = bids?.length ? Bids.stepBidMoney(state.characterId, bids) : 0;
         const freeFor = cost => {
-            const freeing = stepBids > 0 ? Bids.freeStepBids(state.characterId, bids, cost, PurchaseFunding.budget(state)) : null;
+            if (!(stepBids > 0)) return null;
+            const clanCredit = typeof PurchaseFunding.clanCredit === 'function' ? PurchaseFunding.clanCredit(state) : 0;
+            const bag = Math.max(0, PurchaseFunding.budget(state) - clanCredit);
+            const freeing = Bids.freeStepBids(state.characterId, bids, cost, bag);
             return freeing && freeing.then(freed => ColdMarketService.tryPurchase(freed || state, { ...goal, plan: { ...goal.plan, bids: null } }));
         };
         // What the bot may pay (ownEscrow) at the goal root's place in the money queue

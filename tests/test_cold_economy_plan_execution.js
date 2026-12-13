@@ -347,6 +347,117 @@ function stub(object, key, value) { const previous = object[key]; restores.push(
                 Afk.boardIndex().remove(sellAd.id);
             }
         }
+
+        // Regression: ColdSimulationCoordinator.step must not swallow PLAN_BID_REFUSALS,
+        // publishBuyAds must advance expectedAuthority after its own repriceBotLines,
+        // and executeReviewCommand must run executePlan before reviewCommittedEconomy training.
+        {
+            await Database.execute(['DELETE FROM items WHERE characterId=? AND selfId=57', [id]]);
+            await Database.setItem(id, { selfId: 57, name: 'Adena', amount: 100000, enchant: 0, equipped: false, slot: 0 });
+            for (const row of Afk.ownerRecords(id).filter(r => r.storeType === Afk.BUY)) {
+                await Afk.closeBotRecord(id, row.id).catch(() => {});
+            }
+            state = await Life.upsertState({
+                ...Life.cachedState(id), adena: 100000, activity: 'hunting',
+                inventory: Life.inventorySummaryFromItems(await Database.fetchItems(id)),
+                stats: { ...Life.cachedState(id).stats, money: [10000, 0.001, 90000, 0, 0.001, 5000, 1867] }
+            }, 'plan_bid_refusal_and_authority');
+
+            // 1. PLAN_BID_REFUSALS caught inside run() when wrapped with coordinator.step().
+            const raised = [];
+            const origRaise = Events.raiseOn;
+            Events.raiseOn = async (cid, kind) => { raised.push([cid, kind]); return Life.cachedState(cid); };
+            try {
+                const errorsBefore = coordinator.counters.afterCommitStepErrors.economyPlan;
+                const refusedBefore = Market.planBidRefused().economy_plan_bid_unfunded || 0;
+                const res = await Market.executePlan(state, { buyAds: [[1864, 1, 5000]] },
+                    { preparedState: state, step: work => coordinator.step('economyPlan', id, work) });
+                assert.equal(res.buyPending, true);
+                assert.equal(res.stale, true, 'PLAN_BID_REFUSALS returns stale even through coordinator.step');
+                assert.equal(Market.planBidRefused().economy_plan_bid_unfunded, refusedBefore + 1,
+                    'planBidRefused counter increments through coordinator.step');
+                assert.equal(coordinator.counters.afterCommitStepErrors.economyPlan, errorsBefore,
+                    'PLAN_BID_REFUSALS is not counted as an afterCommitStepError fault');
+                assert(raised.some(([cid, kind]) => cid === id && kind === 'goal_failed'),
+                    'PLAN_BID_REFUSALS raises goal_failed on buyer');
+
+                // Negative control: non-PLAN_BID_REFUSALS fault (economy_plan_bid_cap) is still caught and counted by coordinator.step.
+                const capBefore = Market.planBidRefused().economy_plan_bid_cap || 0;
+                await Market.executePlan(Life.cachedState(id), { buyAds: [[1867, 1, 200]], buyCaps: [100] },
+                    { preparedState: Life.cachedState(id), step: work => coordinator.step('economyPlan', id, work) });
+                assert.equal(coordinator.counters.afterCommitStepErrors.economyPlan, errorsBefore + 1,
+                    'negative control: non-PLAN_BID_REFUSALS error still counts as afterCommitStepError');
+                assert.equal(Market.planBidRefused().economy_plan_bid_cap || 0, capBefore);
+            } finally { Events.raiseOn = origRaise; }
+
+            // 2. publishBuyAds with reprices.length > 0 on a backed buy shop (escrow refund bumps
+            // simulationRevision) advances expectedAuthority after own repriceBotLines so publish succeeds.
+            const backedCreated = await Database.createAfkTradeShop(id, {
+                kind: 'shop', storeType: 3, custodyPolicy: 0, town: 'Giran', title: 'BackedBuyReprice',
+                locX: 83396, locY: 147904, locZ: -3400,
+                lines: [{ selfId: 1867, name: 'Animal Skin', count: 5, price: 110, stackable: true,
+                    pricing: { price: 110, worth: 110, rival: 0, seenCounter: 0, seenItem: 0, seenFills: 0 } }]
+            });
+            Afk.refreshRecord(backedCreated.shop);
+            await Life.reloadRow(id);
+            const beforeReprice = await Life.upsertState({
+                ...Life.cachedState(id), activity: 'shopping', currentRegion: 'Giran',
+                inventory: Life.inventorySummaryFromItems(await Database.fetchItems(id))
+            }, 'backed_buy_shop_reprice');
+            const revBefore = beforeReprice.simulation.revision;
+            const repricedRes = await Market.executePlan(beforeReprice, { buyAds: [[1867, 5, 100]], buyCaps: [105], buyShop: Afk.BUY },
+                { preparedState: beforeReprice, step: work => coordinator.step('economyPlan', id, work) });
+            assert.notEqual(repricedRes.stale, true, 'publishBuyAds refreshes expectedAuthority after own repriceBotLines');
+            assert.equal(Afk.ownerRecords(id).find(r => r.storeType === Afk.BUY)?.lines[0]?.price, 100,
+                'standing backed buy shop reprices and publishes cleanly without economy_plan_need_changed');
+            assert(Life.cachedState(id).simulation.revision > revBefore, 'repriceBotLines genuinely bumped simulationRevision');
+
+            // 2b. stale_market_review in plan.bidLimits is counted as a refusal (zero afterCommitStepErrors fault).
+            const curBuy = Afk.ownerRecords(id).find(r => r.storeType === Afk.BUY);
+            const curLine = curBuy.lines[0];
+            const staleErrsBefore = coordinator.counters.afterCommitStepErrors.economyPlan;
+            const staleRefBefore = Market.planBidRefused().stale_market_review || 0;
+            const origReprice = Afk.repriceBotLines;
+            Afk.repriceBotLines = async () => { throw Error('stale_market_review'); };
+            try {
+                await Market.executePlan(Life.cachedState(id), {
+                    bidLimits: [[curLine.id, curBuy.id, curBuy.revision, curLine.count, curLine.price, 90]]
+                }, { preparedState: Life.cachedState(id), reviewGoal: false, step: work => coordinator.step('economyPlan', id, work) });
+            } finally { Afk.repriceBotLines = origReprice; }
+            assert.equal(coordinator.counters.afterCommitStepErrors.economyPlan, staleErrsBefore,
+                'stale_market_review in plan.bidLimits is not counted as an afterCommitStepError fault');
+            assert.equal(Market.planBidRefused().stale_market_review, staleRefBefore + 1,
+                'stale_market_review in plan.bidLimits increments planBidRefused counter');
+
+            await Life.upsertState({ ...Life.cachedState(id), activity: 'hunting' }, 'restore_hunting_for_order');
+
+            // 3. executeReviewCommand runs executePlan before reviewCommittedEconomy training so training
+            // does not bump simulationRevision ahead of executePlan's preparedState check.
+            const order = [];
+            const origReview = coordinator.reviewCommittedEconomy;
+            const origExecutePlan = Market.executePlan;
+            coordinator.reviewCommittedEconomy = async (cur, _bw, trainedObj) => {
+                order.push('training');
+                trainedObj.done = true;
+                return await Life.upsertState({ ...cur, stats: { ...cur.stats, trainedMarker: 1 } }, 'test_train_bump');
+            };
+            Market.executePlan = async (...args) => {
+                order.push('executePlan');
+                return origExecutePlan.apply(Market, args);
+            };
+            try {
+                const ordered = await commit({ economyPlan: { buyAds: [[1867, 5, 95]], buyCaps: [98] } });
+                assert(ordered.review, 'commit produces a review command with economyPlan');
+                const cmdRes = await review(ordered.review);
+                assert.equal(cmdRes.ok, true);
+                assert.deepEqual(order, ['executePlan', 'training'], 'executeReviewCommand runs executePlan before training');
+                assert.equal(Afk.ownerRecords(id).find(r => r.storeType === Afk.BUY)?.lines[0]?.price, 95,
+                    'buyAds published at admitted revision before training bumped revision');
+            } finally {
+                coordinator.reviewCommittedEconomy = origReview;
+                Market.executePlan = origExecutePlan;
+            }
+        }
         console.log('test_cold_economy_plan_execution: review command runs the committed plan; stale review refused; ack ok');
     } finally { for (const restore of restores.reverse()) restore(); await world.close(); }
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });

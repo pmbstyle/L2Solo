@@ -2434,7 +2434,6 @@ class ColdSimulationCoordinator {
             this.economyDecisions.hold(id, decision);
             const preparedState = state;
             try {
-                state = await this.step('training', id, () => this.reviewCommittedEconomy(state, beforeWrite, trained)) || state;
                 const applied = await this.step('economyPlan', id, () => AfkMarket
                     .executePlan(state, request.economyPlan,
                         { beforeWrite, preparedState, step: work => this.step('economyPlan', id, work) }));
@@ -2452,6 +2451,7 @@ class ColdSimulationCoordinator {
                     .reviewPurchaseLimits(state, { beforeWrite });
                 state = checked.state || state;
             });
+            state = await this.step('training', id, () => this.reviewCommittedEconomy(state, beforeWrite, trained)) || state;
         }
         if (request.buffOffer) await this.step('buff', id, () => ColdBuffService
             .applyOffer(request.buffOffer, { beforeWrite }));
