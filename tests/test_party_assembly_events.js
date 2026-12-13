@@ -5,7 +5,9 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'party-assembly-events-'));
 const previousConfig = process.env.L2NODE_CONFIG_FILE;
 process.env.L2NODE_CONFIG_FILE = path.join(directory, 'config.ini');
-fs.writeFileSync(process.env.L2NODE_CONFIG_FILE, `[Database]\npath=${directory}/world.sqlite\nhistoryPath=${directory}/history.sqlite\n`);
+// These synchronous formation assertions require an idle writer. A timer-driven
+// checkpoint legitimately defers an online player's pass on slower machines.
+fs.writeFileSync(process.env.L2NODE_CONFIG_FILE, `[Database]\ncheckpointIntervalMs=600000\npath=${directory}/world.sqlite\nhistoryPath=${directory}/history.sqlite\n`);
 require('../src/Global');
 const DB = invoke('Database'), Life = invoke('GameServer/Bot/Population/BotLifeState');
 const Parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
