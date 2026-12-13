@@ -54,7 +54,7 @@
         "maxHp": 229898.0,
         "maxMp": 667.0,
         "revHp": 495.04,
-        "revMp": 2.14,
+        "revMp": 4.66,
         "corpseTime": 300000
       },
       "collision": {
@@ -366,7 +366,7 @@
         "maxHp": 162561.0,
         "maxMp": 575.0,
         "revHp": 649.74,
-        "revMp": 1.53,
+        "revMp": 3.33,
         "corpseTime": 10000
       },
       "collision": {
@@ -616,7 +616,7 @@
         "maxHp": 325124.0,
         "maxMp": 1660.0,
         "revHp": 649.74,
-        "revMp": 2.14,
+        "revMp": 4.66,
         "corpseTime": 300000
       },
       "collision": {
