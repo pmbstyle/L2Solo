@@ -30,6 +30,7 @@ const FailureLog = require('../../../FailureLog');
 const Diagnostics = require('../Economy/EconomyDiagnostics');
 const HennaRules = invoke('GameServer/Henna/HennaRules');
 const C4WeaponSA = invoke('GameServer/Items/C4WeaponSA');
+const ColdCombatProfileNative = require('./ColdCombatProfileNative');
 
 // Rebuild persisted kits that could have been overwritten by an older resolve.
 // 8: records carry the hot Skill model's numbers (skillRecord).
@@ -817,75 +818,14 @@ function kitEquipment(legacyEquipment, worn, savedEquipment) {
         : { ...legacyEquipment, ...(savedEquipment || {}) };
 }
 
-// The numbers pass: the formulas over a kit part, a list of effects and the
-// night of sourceOptions (statSources; unset: the night of timestamp).
+// The numbers pass: evaluated by the Rust `l2-stat-core` engine over a kit part,
+// active effects and night state (`sourceOptions`; unset: the night of timestamp).
 function profileNumbers(kitPart, effects, timestamp, sourceOptions) {
-    return numbersPass(kitPart, effects, timestamp, sourceOptions).profile;
+    return ColdCombatProfileNative.profileNumbers(kitPart, effects, timestamp, sourceOptions);
 }
-// The pass and its power terms (powerTerms).
+// The pass and its power terms (read by `candidateProfiles` what-ifs).
 function numbersPass(kitPart, effects, timestamp, sourceOptions) {
-    const { classId, level } = kitPart;
-    const profile = { version: kitPart.version, capturedAt: kitPart.capturedAt, classId, characterId: kitPart.characterId,
-        base: kitPart.base, equipment: kitPart.equipment, effects, skills: kitPart.skills };
-    // Resolve effects and passive requirements once for this calculation.
-    const sources = statSources(profile, timestamp, sourceOptions);
-    const equipment = profile.equipment;
-    const terms = powerTerms(profile, level, timestamp, sources);
-    const stats = terms.stats = effectiveStats(terms, profile.base);
-    const { con, wit, men } = stats;
-    const power = formulaPower(terms, equipment, profile.base, stats);
-    const maxMp = ((Formulas.calcMp(level, classId, men) + number(equipment.bonusMp))
-        * multiplier(profile, 'maxMpMul', timestamp, sources)) + add(profile, 'maxMpAdd', timestamp, sources);
-    const maxCp = Math.max(0, Formulas.calcCp(level, classId, con)
-        * multiplier(profile, 'maxCpMul', timestamp, sources) + add(profile, 'maxCpAdd', timestamp, sources));
-    const cpRegen = Math.max(0, number(DataCache.revitalize?.hp?.[level]) * Formulas.calcLevelMod(level)
-        * Formulas.calcBaseMod.CON(con) * multiplier(profile, 'regCp', timestamp, sources));
-    const mCritRate = Formulas.magicCriticalRate({
-        multiplier: multiplier(profile, 'mCritRateMul', timestamp, sources),
-        add: add(profile, 'mCritRateAdd', timestamp, sources),
-        wit,
-        weapon: !!equipment.weaponKind
-    });
-    return { terms, profile: {
-        ...profile, level, race: kitPart.race,
-        maxLoad: Math.max(0, Formulas.calcMaxLoad(con) * multiplier(profile, 'maxLoadMul', timestamp, sources)
-            + add(profile, 'maxLoad', timestamp, sources)),
-        maxCp, cpRegen, maxHp: power.maxHp, maxMp: Math.max(1, maxMp), pAtk: power.pAtk, mAtk: power.mAtk,
-        pDef: power.pDef, mDef: power.mDef, accur: power.accur, evasion: power.evasion,
-        critical: power.critical, mCritRate, atkSpd: power.atkSpd, castSpd: power.castSpd, con: power.con, men: power.men,
-        str: stats.str, dex: stats.dex,
-        // Run speed as the hot CalculateStats.setCollectiveTotalRunSpd: the
-        // template's by DEX, plus and times the effects (the solo walk);
-        // 0 without a template run speed.
-        runSpd: Math.max(0, number(classTemplate(classId).speed?.run) && (Formulas.calcSpeed(stats.dex, number(classTemplate(classId).speed.run))
-            + add(profile, 'runSpdAdd', timestamp, sources)) * multiplier(profile, 'runSpdMul', timestamp, sources)),
-        weaponMask: (WeaponMask.MASK_BY_KIND[equipment.weaponKind] || 0) | (number(equipment.shieldPDef) > 0 ? 1048576 : 0)
-    } };
-}
-
-// The power terms of one numbers pass: level and class, each base stat's
-// effect addition and multiplier, and each power stat's effect multiplier
-// and addition (numbersPass adds stats, its effective base stats). With them
-// the power numbers (formulaPower) follow from the gear raw sums and the base
-// stats alone.
-function powerTerms(profile, level, timestamp, sources) {
-    const terms = { level, classId: profile.classId, baseAdd: {}, baseMul: {} };
-    for (const stat of BASE_STATS) {
-        terms.baseAdd[stat] = add(profile, stat, timestamp, sources);
-        terms.baseMul[stat] = multiplier(profile, `${stat}Mul`, timestamp, sources);
-    }
-    for (const stat of ['pAtk', 'mAtk', 'pDef', 'mDef', 'maxHp']) {
-        terms[`${stat}Mul`] = multiplier(profile, `${stat}Mul`, timestamp, sources);
-        terms[`${stat}Add`] = add(profile, `${stat}Add`, timestamp, sources);
-    }
-    terms.pAtkSpdMul = multiplier(profile, 'pAtkSpdMul', timestamp, sources);
-    terms.castSpdMul = multiplier(profile, 'castSpdMul', timestamp, sources);
-    terms.accurAdd = add(profile, 'pAccuracyCombatAdd', timestamp, sources);
-    terms.evasionAdd = add(profile, 'pEvasionRateAdd', timestamp, sources);
-    terms.evasionMul = multiplier(profile, 'pEvasionMul', timestamp, sources);
-    terms.critMul = multiplier(profile, 'pCritRateMul', timestamp, sources);
-    terms.critAdd = add(profile, 'pCritRateAdd', timestamp, sources);
-    return terms;
+    return ColdCombatProfileNative.numbersPass(kitPart, effects, timestamp, sourceOptions);
 }
 // The six base stats after the effects: { str, dex, con, int, wit, men }.
 function effectiveStats(terms, base) {

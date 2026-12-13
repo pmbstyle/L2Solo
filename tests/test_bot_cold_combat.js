@@ -965,4 +965,64 @@ assert.strictEqual(combatMetrics.heals, partyResult.debug.heals, 'population tel
 PopulationMetrics.counters = originalMetrics.counters;
 PopulationMetrics.lastSummaryCounters = originalMetrics.lastSummaryCounters;
 
+// Rust-only ColdCombatProfileNative edge cases: numbersPass terms, unknown passives,
+// unencodable conditional effect guards, and object-map revitalize.hp tables.
+{
+    const ColdNative = require('../src/GameServer/Bot/Population/ColdCombatProfileNative');
+    const DataCache = invoke('GameServer/DataCache');
+    const now = 1_750_000_000_000;
+    const baseKit = {
+        version: 1,
+        capturedAt: now,
+        classId: 0,
+        characterId: null,
+        level: 40,
+        race: 0,
+        base: { str: 40, dex: 30, con: 43, int: 21, wit: 11, men: 25, pAtk: 10, mAtk: 6, pDef: 80, mDef: 41, atkSpd: 300, accur: 33, evasion: 33, critical: 44 },
+        equipment: { weaponKind: 'Weapon.Sword', armorKinds: ['Armor.Chain'], setKind: '', pAtk: 100, mAtk: 50, pDef: 120, mDef: 70, atkSpd: 379, accur: 35, evasion: 30, critical: 80, shieldPDef: 0, bonusMp: 0 },
+        skills: [{ selfId: 999999, level: 1, passive: true }]
+    };
+    const buffEffects = [
+        { stats: { STR: 2, pAtkMul: 1.15, pAtkAdd: 30 } },
+        {
+            conditionalStats: [
+                { requires: { weaponKinds: ['Weapon.Sword'] }, stats: { pAtkAdd: 12 } },
+                // Non-array `weaponKinds` forces `encodeGuardInto` to return false and
+                // exercises the JS `SkillRequirements` guard path (positive + negative control).
+                { requires: { weaponKinds: 'Weapon.Sword' }, stats: { pAtkAdd: 17 } },
+                { requires: { weaponKinds: 'Weapon.Bow' }, stats: { pAtkAdd: 999 } }
+            ]
+        }
+    ];
+    const pass = ColdNative.numbersPass(baseKit, buffEffects, now, { night: false });
+    assert.strictEqual(pass.terms.baseAdd.STR, 2, 'numbersPass terms must surface STR delta from Rust');
+    assert.strictEqual(pass.terms.baseMul.STR, 1, 'numbersPass terms must surface STR multiplier');
+    assert(Math.abs(pass.terms.pAtkMul - 1.15) < 1e-12, 'numbersPass terms must surface pAtkMul');
+    assert.strictEqual(pass.terms.pAtkAdd, 59, 'native weaponKinds (+12) and met non-array guard (+17) apply while unmet non-array guard (+999) does not');
+    assert.strictEqual(pass.terms.stats.int, 21, 'numbersPass terms must expose effective INT');
+    assert.strictEqual(pass.terms.stats.wit, 11, 'numbersPass terms must expose effective WIT');
+    const cleanKit = { ...baseKit, skills: [] };
+    const cleanPass = ColdNative.numbersPass(cleanKit, buffEffects, now, { night: false });
+    assert.strictEqual(pass.profile.pAtk, cleanPass.profile.pAtk, 'unknown passive selfId must be skipped cleanly');
+
+    // Positive + negative control for object-map revitalize.hp conversion (drives cpRegen)
+    // and automatic cache invalidation on in-place table mutation.
+    const savedRev = DataCache.revitalize;
+    try {
+        assert(cleanPass.profile.cpRegen > 0, 'baseline cpRegen must be positive');
+        const hpObj = Object.fromEntries((savedRev.hp || []).map((v, idx) => [String(idx), v]));
+        DataCache.revitalize = { ...savedRev, hp: hpObj };
+        ColdNative.resetCatalogState();
+        const mapPass = ColdNative.numbersPass(cleanKit, buffEffects, now, { night: false });
+        assert.strictEqual(mapPass.profile.cpRegen, cleanPass.profile.cpRegen, 'object-map revitalize.hp must match array cpRegen');
+        hpObj['40'] = Number(hpObj['40']) * 2;
+        const mutatedPass = ColdNative.numbersPass(cleanKit, buffEffects, now, { night: false });
+        assert(mutatedPass.profile.cpRegen > mapPass.profile.cpRegen,
+            'in-place mutation of object-map revitalize.hp must refresh NativeStatCatalog cpRegen');
+    } finally {
+        DataCache.revitalize = savedRev;
+        ColdNative.resetCatalogState();
+    }
+}
+
 console.log('Cold combat profile checks passed');
