@@ -13,6 +13,8 @@ const charSelected        = invoke('GameServer/Network/Request/CharSelected');
 const charDelete          = invoke('GameServer/Network/Request/CharDelete');
 const createNewChar       = invoke('GameServer/Network/Request/CreateNewChar');
 const enterCharCreation   = invoke('GameServer/Network/Request/EnterCharCreation');
+const authLogin           = invoke('GameServer/Network/Request/AuthLogin');
+const AutopilotRuntime    = invoke('GameServer/PlayerAutopilot/Runtime');
 
 const unhandled = [];
 process.on('unhandledRejection', (error) => unhandled.push(error));
@@ -103,6 +105,14 @@ function createPacket(name) {
     const parts = [Buffer.from([0x0b]), Buffer.from(name, 'ucs2'), Buffer.alloc(2)];
     for (let i = 0; i < 12; i++) parts.push(Buffer.alloc(4));
     return Buffer.concat(parts);
+}
+
+function loginPacket(name, key2 = 1, key1 = 2) {
+    const encoded = Buffer.from(`${name}\0`, 'utf16le');
+    const keys = Buffer.alloc(8);
+    keys.writeInt32LE(key2, 0);
+    keys.writeInt32LE(key1, 4);
+    return Buffer.concat([Buffer.from([0x08]), encoded, keys]);
 }
 
 function release(order) {
@@ -819,6 +829,251 @@ function configureStarterCatalog() {
                 Shared.enterCharacterHall = origHall;
                 AfkTradeService.leave = origLeave;
                 Database.deleteCharacter = origDel;
+            }
+        }
+
+        // --- AuthLogin (0x08) re-auth, concurrency, failure cleanup and malformed packet guards ---
+        {
+            const savedAuth = {
+                fetchCharacters: Shared.fetchCharacters,
+                enterCharacterHall: Shared.enterCharacterHall,
+                enterGame: AutopilotRuntime.enterGame
+            };
+            const halls = [], fetched = [];
+            try {
+                AutopilotRuntime.enterGame = (data, enter) => Promise.resolve(enter(data.username));
+                Shared.fetchCharacters = (account) => {
+                    fetched.push(account);
+                    return Promise.resolve([{ id: 1, name: `char_${account}` }]);
+                };
+                Shared.enterCharacterHall = (session, chars) => {
+                    halls.push({ accountId: session.accountId, chars });
+                    session.characterHall = true;
+                    session.actor = null;
+                };
+
+                // Positive control: fresh unauthenticated session authenticates cleanly.
+                const fresh = {
+                    socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                    accountId: null, actor: null, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                await authLogin(fresh, loginPacket('headless_1'));
+                assert.strictEqual(fresh.accountId, 'headless_1');
+                assert.strictEqual(halls.length, 1);
+                assert.strictEqual(fresh.socket.destroyed, false);
+                assert.strictEqual(fresh.authPending, false);
+
+                // Already-authenticated lobby session must ignore second AuthLogin.
+                await authLogin(fresh, loginPacket('headless_2'));
+                assert.strictEqual(fresh.accountId, 'headless_1',
+                    'authenticated lobby session must not switch accountId on second AuthLogin');
+                assert.strictEqual(fetched.includes('headless_2'), false);
+                assert.strictEqual(halls.length, 1);
+
+                // Live in-world session must ignore AuthLogin and keep its actor intact.
+                const liveActor = { fetchId: () => 500001 };
+                const inWorld = {
+                    socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                    accountId: 'headless_1', characterHall: false, actor: liveActor, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                await authLogin(inWorld, loginPacket('headless_2'));
+                assert.strictEqual(inWorld.accountId, 'headless_1');
+                assert.strictEqual(inWorld.actor, liveActor);
+                assert.strictEqual(halls.length, 1);
+
+                // Concurrent AuthLogin while first is still resolving must not race.
+                let resolvePendingFetch;
+                Shared.fetchCharacters = (account) => {
+                    fetched.push(account);
+                    return new Promise((resolve) => {
+                        resolvePendingFetch = () => resolve([{ id: 2, name: `char_${account}` }]);
+                    });
+                };
+                const racing = {
+                    socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                    accountId: null, actor: null, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                const hallsBeforeRace = halls.length;
+                const p1 = authLogin(racing, loginPacket('headless_1'));
+                const p2 = authLogin(racing, loginPacket('headless_2'));
+                resolvePendingFetch();
+                await Promise.all([p1, p2]);
+                assert.strictEqual(racing.accountId, 'headless_1');
+                assert.strictEqual(halls.length, hallsBeforeRace + 1);
+                assert.strictEqual(racing.authPending, false);
+
+                // Async enterGame window (before accountId is set): authPending alone blocks pipelined 0x08.
+                Shared.fetchCharacters = (account) => {
+                    fetched.push(account);
+                    return Promise.resolve([{ id: 3, name: `char_${account}` }]);
+                };
+                let enterGameCalls = 0;
+                const handoffGate = deferred();
+                AutopilotRuntime.enterGame = (data, enter) => {
+                    enterGameCalls++;
+                    return handoffGate.promise.then(() => enter(data.username));
+                };
+                const handoffSession = {
+                    socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                    accountId: null, actor: null, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                const hallsBeforeHandoff = halls.length;
+                const h1 = authLogin(handoffSession, loginPacket('headless_1'));
+                assert.strictEqual(handoffSession.authPending, true, 'authPending must be set during async enterGame');
+                assert.strictEqual(handoffSession.accountId, null, 'accountId is still unset during async handoff');
+                const h2 = authLogin(handoffSession, loginPacket('headless_2'));
+                assert.strictEqual(h2, undefined, 'second AuthLogin during authPending must be ignored synchronously');
+                assert.strictEqual(enterGameCalls, 1, 'authPending must block duplicate enterGame calls');
+                handoffGate.resolve();
+                await h1;
+                assert.strictEqual(handoffSession.accountId, 'headless_1');
+                assert.strictEqual(handoffSession.authPending, false);
+                assert.strictEqual(halls.length, hallsBeforeHandoff + 1);
+
+                // Disconnect or characterLeaving while enterGame is awaiting bails cleanly and clears authPending.
+                for (const [label, abort] of [
+                    ['destroyed socket during enterGame', (s) => { s.socket.destroyed = true; }],
+                    ['characterLeaving during enterGame', (s) => { s.characterLeaving = true; }]
+                ]) {
+                    const gate = deferred();
+                    AutopilotRuntime.enterGame = (data, enter) => gate.promise.then(() => enter(data.username));
+                    const aborting = {
+                        socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                        accountId: null, actor: null, errors: [],
+                        setAccountId(acc) { this.accountId = acc; },
+                        error(err) { this.errors.push(err); }
+                    };
+                    const hallsBefore = halls.length;
+                    const pending = authLogin(aborting, loginPacket('headless_1'));
+                    abort(aborting);
+                    gate.resolve();
+                    await pending;
+                    assert.strictEqual(aborting.accountId, null, `${label}: must not bind accountId`);
+                    assert.strictEqual(aborting.authPending, false, `${label}: must clear authPending`);
+                    assert.strictEqual(halls.length, hallsBefore, `${label}: must not enter character hall`);
+                }
+
+                // Failed enterGame (async rejection and sync throw) drops session and resets authPending (never wedges).
+                AutopilotRuntime.enterGame = () => Promise.reject(new Error('injected async enterGame failure'));
+                const asyncFail = {
+                    socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                    accountId: null, actor: null, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                await authLogin(asyncFail, loginPacket('headless_1'));
+                assert.strictEqual(asyncFail.authPending, false, 'async enterGame rejection must reset authPending');
+                assert.strictEqual(asyncFail.socket.destroyed, true);
+                assert.strictEqual(asyncFail.errors.length, 1);
+
+                // Verify authPending is not wedged after an enterGame failure if a session is reused/retried.
+                const nonDestroyingRetry = {
+                    socket: { destroyed: false, destroy() {} },
+                    accountId: null, actor: null, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                await authLogin(nonDestroyingRetry, loginPacket('headless_1'));
+                assert.strictEqual(nonDestroyingRetry.authPending, false);
+                assert.strictEqual(nonDestroyingRetry.accountId, null);
+                assert.strictEqual(nonDestroyingRetry.errors.length, 1);
+                AutopilotRuntime.enterGame = (data, enter) => Promise.resolve(enter(data.username));
+                const hallsBeforeRetry = halls.length;
+                await authLogin(nonDestroyingRetry, loginPacket('headless_1'));
+                assert.strictEqual(nonDestroyingRetry.accountId, 'headless_1', 'authPending reset must allow recovery after failure');
+                assert.strictEqual(nonDestroyingRetry.authPending, false);
+                assert.strictEqual(halls.length, hallsBeforeRetry + 1);
+
+                AutopilotRuntime.enterGame = () => { throw new Error('injected sync enterGame throw'); };
+                const syncFail = {
+                    socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                    accountId: null, actor: null, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                assert.doesNotThrow(() => authLogin(syncFail, loginPacket('headless_1')));
+                assert.strictEqual(syncFail.authPending, false, 'sync enterGame throw must reset authPending');
+                assert.strictEqual(syncFail.socket.destroyed, true);
+                assert.strictEqual(syncFail.errors.length, 1);
+
+                // characterLeaving during Shared.fetchCharacters skips enterCharacterHall and clears authPending.
+                AutopilotRuntime.enterGame = (data, enter) => Promise.resolve(enter(data.username));
+                const fetchLeaveGate = deferred();
+                Shared.fetchCharacters = () => fetchLeaveGate.promise;
+                const leavingDuringFetch = {
+                    socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                    accountId: null, actor: null, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                const hallsBeforeLeaveFetch = halls.length;
+                const pendingLeaveFetch = authLogin(leavingDuringFetch, loginPacket('headless_1'));
+                leavingDuringFetch.characterLeaving = true;
+                fetchLeaveGate.resolve([{ id: 4, name: 'char_headless_1' }]);
+                await pendingLeaveFetch;
+                assert.strictEqual(leavingDuringFetch.authPending, false, 'characterLeaving during fetchCharacters clears authPending');
+                assert.strictEqual(halls.length, hallsBeforeLeaveFetch, 'characterLeaving during fetchCharacters skips enterCharacterHall');
+
+                // Shared.fetchCharacters rejection drops session and clears authPending.
+                Shared.fetchCharacters = () => Promise.reject(new Error('injected fetchCharacters failure'));
+                const fetchFail = {
+                    socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                    accountId: null, actor: null, errors: [],
+                    setAccountId(acc) { this.accountId = acc; },
+                    error(err) { this.errors.push(err); }
+                };
+                await authLogin(fetchFail, loginPacket('headless_1'));
+                assert.strictEqual(fetchFail.authPending, false, 'fetchCharacters rejection must reset authPending');
+                assert.strictEqual(fetchFail.socket.destroyed, true);
+                assert.strictEqual(fetchFail.errors.length, 1);
+
+                // Truncated 0x08 packet, unterminated string, and non-Buffer input drop cleanly without uncaught RangeError.
+                for (const [label, badBuffer] of [
+                    ['truncated keys', Buffer.concat([Buffer.from([0x08]), Buffer.from('headless_1\0', 'utf16le')])],
+                    ['unterminated username', Buffer.from([0x08, 0x41, 0x00])],
+                    ['non-Buffer payload', null]
+                ]) {
+                    const badSession = {
+                        socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                        accountId: null, actor: null, errors: [],
+                        setAccountId(acc) { this.accountId = acc; },
+                        error(err) { this.errors.push(err); }
+                    };
+                    assert.doesNotThrow(() => authLogin(badSession, badBuffer), `${label}: must not throw`);
+                    assert.strictEqual(badSession.socket.destroyed, true, `${label}: must destroy socket`);
+                    assert.strictEqual(badSession.errors.length, 1, `${label}: must report error once`);
+                    assert.ok(!badSession.authPending, `${label}: must not leave authPending set`);
+                }
+
+                // Entry guards for null session, characterLeaving, and already-destroyed socket.
+                assert.doesNotThrow(() => authLogin(null, loginPacket('headless_1')));
+                for (const [label, mutator] of [
+                    ['characterLeaving', (s) => { s.characterLeaving = true; }],
+                    ['destroyed socket', (s) => { s.socket.destroyed = true; }]
+                ]) {
+                    const guarded = {
+                        socket: { destroyed: false, destroy() { this.destroyed = true; } },
+                        accountId: null, actor: null, errors: [],
+                        setAccountId(acc) { this.accountId = acc; },
+                        error(err) { this.errors.push(err); }
+                    };
+                    mutator(guarded);
+                    assert.strictEqual(authLogin(guarded, loginPacket('headless_1')), undefined, `${label}: ignored synchronously`);
+                    assert.strictEqual(guarded.accountId, null, `${label}: does not authenticate`);
+                    assert.strictEqual(guarded.errors.length, 0, `${label}: does not invoke error`);
+                }
+            } finally {
+                Shared.fetchCharacters = savedAuth.fetchCharacters;
+                Shared.enterCharacterHall = savedAuth.enterCharacterHall;
+                AutopilotRuntime.enterGame = savedAuth.enterGame;
             }
         }
 
