@@ -126,6 +126,7 @@ async function runEnchant(session, expectedActor, objectId, options = {}) {
 
     if (!actor || !backpack || !active || !scroll || !target || !scrollRule
         || session.characterLeaving
+        || session.activeTrade || session.trade || session.botTrade
         || Number(scroll.fetchSelfId()) !== Number(active.selfId)
         || scroll.fetchAmount() < 1
         || actor.isDead?.()

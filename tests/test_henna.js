@@ -5,17 +5,52 @@ require('../src/Global');
 const Database = require('../src/Database');
 const Generics = invoke(path.actor);
 const Response = invoke('GameServer/Network/Response');
+const World = invoke('GameServer/World/World');
+const NpcObjectIndex = require('../src/GameServer/World/NpcObjectIndex');
+const InventoryMutationQueue = require('../src/GameServer/Inventory/InventoryMutationQueue');
+const HennaEquip = invoke('GameServer/Network/Request/HennaEquip');
+const HennaList = invoke('GameServer/Network/Request/HennaList');
+const HennaItemInfo = invoke('GameServer/Network/Request/HennaItemInfo');
+const HennaRemove = invoke('GameServer/World/Generics/NpcBypasses/HennaRemove');
 const hennaEquipList = invoke('GameServer/Network/Response/HennaEquipList');
 const hennaItemInfo = invoke('GameServer/Network/Response/HennaItemInfo');
 const hennaInfo = invoke('GameServer/Network/Response/HennaInfo');
 
-function buildBackpack({ dyeAmount = 0, adena = 0 } = {}) {
+const SYMBOL_MAKER = {
+    fetchId: () => 8046001,
+    fetchSelfId: () => 8046,
+    fetchKind: () => 'SymbolMaker',
+    fetchTitle: () => 'Symbol Maker',
+    fetchLocX: () => 1000,
+    fetchLocY: () => 2000,
+    fetchLocZ: () => -3000,
+    isDead: () => false
+};
+
+const NON_SYMBOL_MAKER = {
+    fetchId: () => 7001001,
+    fetchSelfId: () => 7001,
+    fetchKind: () => 'Merchant',
+    fetchTitle: () => 'Trader',
+    fetchLocX: () => 1000,
+    fetchLocY: () => 2000,
+    fetchLocZ: () => -3000,
+    isDead: () => false
+};
+
+function buildBackpack({ dyeAmount = 0, adena = 0, adenaStacks = null, extraItems = [], totalLoad = 0 } = {}) {
+    const adenaEntries = Array.isArray(adenaStacks)
+        ? adenaStacks.map((amt, idx) => ({ selfId: 57, amount: amt, objectId: 900 + idx }))
+        : [{ selfId: 57, amount: adena, objectId: 900 }];
     const items = [
-        { selfId: 57, amount: adena, objectId: 900 },
-        { selfId: 4445, amount: dyeAmount, objectId: 901 }
+        ...adenaEntries,
+        { selfId: 4445, amount: dyeAmount, objectId: 950 },
+        ...extraItems
     ];
     return {
         items,
+        fetchItems() { return this.items; },
+        fetchTotalLoad() { return totalLoad; },
         fetchItemFromSelfId(selfId) {
             const entry = this.items.find((item) => item.selfId === Number(selfId) && item.amount > 0);
             if (!entry) return null;
@@ -25,7 +60,9 @@ function buildBackpack({ dyeAmount = 0, adena = 0 } = {}) {
             };
         },
         fetchTotalAdena() {
-            return this.items.find((item) => item.selfId === 57)?.amount || 0;
+            return this.items
+                .filter((item) => item.selfId === 57)
+                .reduce((sum, item) => sum + item.amount, 0);
         },
         deleteItem(session, id, amount, callback) {
             const entry = this.items.find((item) => item.objectId === id);
@@ -36,19 +73,42 @@ function buildBackpack({ dyeAmount = 0, adena = 0 } = {}) {
     };
 }
 
-function buildSession({ classId = 4, dyeAmount = 10, adena = 100000 }) {
+let nextActorId = 1234;
+
+function buildSession({
+    classId = 4, dyeAmount = 10, adena = 100000, adenaStacks = null, extraItems = [],
+    locX = 1050, talk = { objectId: 8046001, selfId: 8046 },
+    dead = false, storeType = 0, combat = false, actorId = null,
+    maxLoad = 0, totalLoad = 0
+}) {
+    const id = actorId ?? nextActorId++;
     const packets = [];
     const session = {
+        accountId: `headless-account-henna-${id}`,
+        activeNpcTalk: talk,
         actor: {
-            fetchId: () => 1234,
+            fetchId: () => id,
+            fetchName: () => `headless-char-henna-${id}`,
             fetchClassId: () => classId,
+            fetchLocX: () => locX,
+            fetchLocY: () => 2000,
+            fetchLocZ: () => -3000,
+            fetchMaxLoad: () => maxLoad,
+            isDead: () => dead,
+            fetchPrivateStoreType: () => storeType,
+            state: {
+                fetchDead: () => dead,
+                fetchCombats: () => combat,
+                fetchHits: () => false,
+                fetchCasts: () => false
+            },
             fetchStr: () => 40,
             fetchDex: () => 30,
             fetchCon: () => 40,
             fetchInt: () => 20,
             fetchWit: () => 20,
             fetchMen: () => 20,
-            backpack: buildBackpack({ dyeAmount, adena })
+            backpack: buildBackpack({ dyeAmount, adena, adenaStacks, extraItems, totalLoad })
         },
         dataSendToMe: (packet) => packets.push(packet)
     };
@@ -81,7 +141,11 @@ async function main() {
         writes.push({ kind: 'delete', characterId, slot });
         return Promise.resolve();
     };
-    const World = invoke('GameServer/World/World');
+    const originalWorldNpc = World.npc;
+    World.npc = { spawns: [SYMBOL_MAKER, NON_SYMBOL_MAKER], grid: {} };
+    NpcObjectIndex.reset(World);
+    NpcObjectIndex.add(World, SYMBOL_MAKER);
+    NpcObjectIndex.add(World, NON_SYMBOL_MAKER);
     const originalPurchase = World.purchaseItem;
     World.purchaseItem = (session, selfId, amount) => {
         purchases.push({ selfId, amount });
@@ -89,16 +153,17 @@ async function main() {
     };
     const DataCache = invoke('GameServer/DataCache');
     const originalFetchItem = DataCache.fetchItemFromSelfId;
-    DataCache.fetchItemFromSelfId = (selfId, callback) => callback({ template: { name: `Dye ${selfId}` } });
+    DataCache.fetchItemFromSelfId = (selfId, callback) => callback({ template: { name: `Dye ${selfId}`, mass: 150 } });
 
+    const drain = () => new Promise((resolve) => setImmediate(resolve));
     let HennaService;
     try {
         HennaService = invoke('GameServer/Henna/HennaService');
 
         // Knight (classId 4) may draw symbol 1: STR+1, CON-3, dye 4445 x10, 5100 adena.
-        const session = buildSession({ classId: 4, dyeAmount: 10, adena: 5100 });
+        const session = buildSession({ classId: 4, dyeAmount: 10, adena: 5100, actorId: 1234 });
         assert.strictEqual(HennaService.drawSymbol(session, 1), true, 'valid draw must succeed');
-        await new Promise((resolve) => setImmediate(resolve));
+        await drain();
         assert.deepStrictEqual(writes, [{ kind: 'upsert', characterId: 1234, slot: 1, symbolId: 1 }], 'draw must persist slot one');
         assert.deepStrictEqual(session.hennas, [1, null, null], 'session must track the drawn symbol');
         assert.strictEqual(session.actor.backpack.items.find((i) => i.selfId === 4445).amount, 0, 'dye must be consumed');
@@ -212,7 +277,9 @@ async function main() {
         }
         const firstProfession = buildSession({ classId: 4, dyeAmount: 30, adena: 15300 });
         assert.strictEqual(HennaService.drawSymbol(firstProfession, 1), true);
+        await drain();
         assert.strictEqual(HennaService.drawSymbol(firstProfession, 1), true, 'repeated symbols remain allowed');
+        await drain();
         assert.strictEqual(HennaService.drawSymbol(firstProfession, 1), false, 'first profession must reject a third symbol');
         assert.strictEqual(firstProfession.actor.backpack.fetchItemFromSelfId(4445).fetchAmount(), 10, 'rejected draw must not consume dyes');
         assert.strictEqual(firstProfession.actor.backpack.fetchTotalAdena(), 5100, 'rejected draw must not consume adena');
@@ -220,10 +287,13 @@ async function main() {
         const capped = buildSession({ classId: 5, dyeAmount: 30, adena: 435000 });
         capped.actor.backpack.items.find((item) => item.selfId === 4445).selfId = 4613;
         assert.strictEqual(HennaService.drawSymbol(capped, 169), true);
+        await drain();
         assert.strictEqual(HennaService.drawSymbol(capped, 169), true, 'installation above the effective +5 cap remains allowed');
+        await drain();
         assert.strictEqual(capped.actor.hennaStats.STR, 5, 'two STR+4 symbols must yield +5');
         assert.strictEqual(capped.actor.hennaStats.CON, -8, 'two CON-4 penalties must yield -8');
         assert.strictEqual(HennaService.drawSymbol(capped, 169), true, 'second profession supports three repeated symbols');
+        await drain();
         assert.strictEqual(capped.actor.hennaStats.STR, 5);
         assert.strictEqual(capped.actor.hennaStats.CON, -12);
         assert.strictEqual(hennaInfo(capped).readInt8(2), 5, 'HennaInfo must expose the capped STR bonus');
@@ -235,11 +305,215 @@ async function main() {
         assert.strictEqual(restoredCap.actor.hennaStats.STR, 5, 'restore must apply the cap');
         assert.strictEqual(restoredCap.actor.hennaStats.CON, -12, 'restore must preserve all penalties');
         assert.strictEqual(HennaService.removeSymbol(restoredCap, 3), true);
+        await drain();
         assert.strictEqual(restoredCap.actor.hennaStats.STR, 5, 'removing one of three leaves a capped bonus');
         assert.strictEqual(restoredCap.actor.hennaStats.CON, -8);
         assert.strictEqual(HennaService.removeSymbol(restoredCap, 2), true);
+        await drain();
         assert.strictEqual(restoredCap.actor.hennaStats.STR, 4, 'removing another must recompute below the cap');
         assert.strictEqual(restoredCap.actor.hennaStats.CON, -4);
+
+        // Split Adena stacks (TON14/L2Solo#98): total 6000 across [3000, 3000] must draw cleanly
+        // without destroying dyes, and insufficient split stacks [2000, 2000] must keep all 10 dyes.
+        const splitPoor = buildSession({ classId: 4, dyeAmount: 10, adenaStacks: [2000, 2000] });
+        assert.strictEqual(HennaService.drawSymbol(splitPoor, 1), false, 'insufficient split Adena must fail');
+        assert.strictEqual(splitPoor.actor.backpack.fetchItemFromSelfId(4445).fetchAmount(), 10,
+            'failed split-Adena draw must never destroy dyes');
+
+        const splitOk = buildSession({ classId: 4, dyeAmount: 10, adenaStacks: [3000, 3000] });
+        assert.strictEqual(HennaService.drawSymbol(splitOk, 1), true,
+            'positive control: split Adena stacks totaling >= price must draw cleanly');
+        await drain();
+        assert.deepStrictEqual(splitOk.hennas, [1, null, null]);
+        assert.strictEqual(splitOk.actor.backpack.fetchTotalAdena(), 900);
+        assert.strictEqual(splitOk.actor.backpack.fetchItemFromSelfId(4445), null);
+
+        // State, Symbol Maker NPC proximity, InventoryMutationQueue, and capacity guards (TON14/L2Solo#98).
+        const guardedCases = [
+            ['no activeNpcTalk', buildSession({ classId: 4, dyeAmount: 10, adena: 10000, talk: null })],
+            ['non-SymbolMaker NPC', buildSession({ classId: 4, dyeAmount: 10, adena: 10000, talk: { objectId: 7001001, selfId: 7001 } })],
+            ['SymbolMaker out of range', buildSession({ classId: 4, dyeAmount: 10, adena: 10000, locX: 5000 })],
+            ['dead actor', buildSession({ classId: 4, dyeAmount: 10, adena: 10000, dead: true })],
+            ['in private store', buildSession({ classId: 4, dyeAmount: 10, adena: 10000, storeType: 1 })],
+            ['in combat', buildSession({ classId: 4, dyeAmount: 10, adena: 10000, combat: true })],
+            ['active trade', Object.assign(buildSession({ classId: 4, dyeAmount: 10, adena: 10000 }), { activeTrade: {} })],
+            ['active enchant', Object.assign(buildSession({ classId: 4, dyeAmount: 10, adena: 10000 }), { activeEnchantItem: { itemId: 1 } })]
+        ];
+        for (const [label, s] of guardedCases) {
+            s.hennas = [1, null, null];
+            assert.strictEqual(HennaService.drawSymbol(s, 1), false, `drawSymbol must reject ${label}`);
+            assert.strictEqual(HennaService.removeSymbol(s, 1), false, `removeSymbol must reject ${label}`);
+            assert.strictEqual(s.hennas[0], 1, `blocked removeSymbol (${label}) must keep tattoo intact`);
+        }
+
+        // Full inventory blocks removeSymbol so tattoo is not erased without refunding dye.
+        const filler = Array.from({ length: 80 }, (_, idx) => ({ selfId: 1872, amount: 1, objectId: 5000 + idx }));
+        const fullBag = buildSession({ classId: 4, dyeAmount: 0, adena: 0, extraItems: filler });
+        fullBag.hennas = [1, null, null];
+        assert.strictEqual(HennaService.removeSymbol(fullBag, 1), false, 'full inventory must block removeSymbol refund');
+        assert.strictEqual(fullBag.hennas[0], 1, 'blocked full-bag remove must keep the tattoo');
+
+        // Weight-limit (template.mass) check on removeSymbol: 5 refunded dyes * 150 mass = 750 load.
+        const overweight = buildSession({ classId: 4, dyeAmount: 0, adena: 0, maxLoad: 1000, totalLoad: 300 });
+        overweight.hennas = [1, null, null];
+        assert.strictEqual(HennaService.removeSymbol(overweight, 1), false,
+            'overweight inventory must block removeSymbol using template.mass');
+        assert.strictEqual(overweight.hennas[0], 1, 'blocked overweight remove must keep the tattoo');
+        assert(overweight.packets.some((p) => p[0] === 0x25), 'overweight remove must emit ActionFailed');
+
+        const withinWeight = buildSession({ classId: 4, dyeAmount: 0, adena: 0, maxLoad: 1000, totalLoad: 250 });
+        withinWeight.hennas = [1, null, null];
+        assert.strictEqual(HennaService.removeSymbol(withinWeight, 1), true,
+            'positive control: dye refund fitting within maxLoad must succeed');
+        await drain();
+        assert.deepStrictEqual(withinWeight.hennas, [null, null, null]);
+
+        // Int32 dye-stack overflow check on removeSymbol (+5 refund against existing stack).
+        const overflowDye = buildSession({ classId: 4, dyeAmount: 0x7fffffff - 4, adena: 0 });
+        overflowDye.hennas = [1, null, null];
+        const purchasesBeforeOverflow = purchases.length;
+        const writesBeforeOverflow = writes.length;
+        assert.strictEqual(HennaService.removeSymbol(overflowDye, 1), false,
+            'removeSymbol must reject dye refund exceeding Int32 max stack');
+        assert.strictEqual(overflowDye.hennas[0], 1, 'Int32 overflow rejection must keep tattoo intact');
+        assert.strictEqual(purchases.length, purchasesBeforeOverflow, 'Int32 overflow must not call purchaseItem');
+        assert.strictEqual(writes.length, writesBeforeOverflow, 'Int32 overflow must not delete DB henna');
+        assert(overflowDye.packets.some((p) => p[0] === 0x25));
+
+        const maxExactDye = buildSession({ classId: 4, dyeAmount: 0x7fffffff - 5, adena: 0 });
+        maxExactDye.hennas = [1, null, null];
+        assert.strictEqual(HennaService.removeSymbol(maxExactDye, 1), true,
+            'positive control: dye refund reaching exact Int32 ceiling must succeed');
+        await drain();
+        assert.deepStrictEqual(maxExactDye.hennas, [null, null, null]);
+
+        // Failed or rejected refund in World.purchaseItem must NOT delete the tattoo or emit SYSTEM_EARNED_S2_S1.
+        const savedMockPurchase = World.purchaseItem;
+        const failedRefundSession = buildSession({ classId: 4, dyeAmount: 0, adena: 0 });
+        failedRefundSession.hennas = [1, null, null];
+        const writesBeforeFail = writes.length;
+        World.purchaseItem = () => Promise.resolve(false);
+        assert.strictEqual(HennaService.removeSymbol(failedRefundSession, 1), true);
+        await drain();
+        assert.strictEqual(failedRefundSession.hennas[0], 1, 'false refund must preserve tattoo in memory');
+        assert.strictEqual(writes.length, writesBeforeFail, 'false refund must not delete tattoo in DB');
+        assert.strictEqual(
+            failedRefundSession.packets.some((p) => p[0] === 0x64 && p.readInt32LE(1) === 53),
+            false,
+            'false refund must not emit SYSTEM_EARNED_S2_S1'
+        );
+        assert(failedRefundSession.packets.some((p) => p[0] === 0x25), 'false refund must emit ActionFailed');
+
+        failedRefundSession.packets.length = 0;
+        World.purchaseItem = () => Promise.reject(new Error('refund_write_error'));
+        assert.strictEqual(HennaService.removeSymbol(failedRefundSession, 1), true);
+        await drain();
+        assert.strictEqual(failedRefundSession.hennas[0], 1, 'rejected refund must preserve tattoo in memory');
+        assert.strictEqual(writes.length, writesBeforeFail, 'rejected refund must not delete tattoo in DB');
+        assert.strictEqual(
+            failedRefundSession.packets.some((p) => p[0] === 0x64 && p.readInt32LE(1) === 53),
+            false,
+            'rejected refund must not emit SYSTEM_EARNED_S2_S1'
+        );
+        assert(failedRefundSession.packets.some((p) => p[0] === 0x25), 'rejected refund must emit ActionFailed');
+
+        // Positive control on same session once World.purchaseItem succeeds.
+        World.purchaseItem = savedMockPurchase;
+        failedRefundSession.packets.length = 0;
+        assert.strictEqual(HennaService.removeSymbol(failedRefundSession, 1), true);
+        await drain();
+        assert.deepStrictEqual(failedRefundSession.hennas, [null, null, null]);
+        assert(failedRefundSession.packets.some((p) => p[0] === 0x64 && p.readInt32LE(1) === 53));
+
+        // Pet-locked dyes are ignored by stackPlan, and a failed deleteItem emits SYSTEM_CANT_DRAW_SYMBOL.
+        const petLockedDye = buildSession({ classId: 4, dyeAmount: 0, adena: 10000, extraItems: [{ selfId: 4445, amount: 10, objectId: 960, petLocked: true }] });
+        assert.strictEqual(HennaService.drawSymbol(petLockedDye, 1), false, 'pet-locked dye stack must not be consumed for henna');
+        assert(petLockedDye.packets.some((p) => p[0] === 0x64 && p.readInt32LE(1) === 899));
+
+        const failingDelete = buildSession({ classId: 4, dyeAmount: 10, adena: 10000 });
+        failingDelete.actor.backpack.deleteItem = () => false;
+        assert.strictEqual(HennaService.drawSymbol(failingDelete, 1), false, 'failed deleteItem must fail drawSymbol');
+        assert(failingDelete.packets.some((p) => p[0] === 0x64 && p.readInt32LE(1) === 899),
+            'failed deleteItem must emit SYSTEM_CANT_DRAW_SYMBOL');
+        assert(!failingDelete.hennas?.some(Boolean), 'failed deleteItem must not fill a henna slot');
+
+        // Pending InventoryMutationQueue blocks drawSymbol & removeSymbol, then succeeds after release.
+        const queuedSession = buildSession({ classId: 4, dyeAmount: 10, adena: 10000 });
+        queuedSession.hennas = [null, 1, null];
+        let releaseHennaQueue;
+        const hold = InventoryMutationQueue.run(InventoryMutationQueue.target(queuedSession.actor), () => new Promise((resolve) => {
+            releaseHennaQueue = resolve;
+        }));
+        assert.strictEqual(HennaService.drawSymbol(queuedSession, 1), false, 'pending queue must block drawSymbol');
+        assert.strictEqual(HennaService.removeSymbol(queuedSession, 2), false, 'pending queue must block removeSymbol');
+        releaseHennaQueue();
+        await hold;
+        assert.strictEqual(HennaService.removeSymbol(queuedSession, 2), true, 'positive control: removeSymbol succeeds after queue drains');
+        await drain();
+
+        // HennaEquip (0xbc), HennaList (0xba), HennaItemInfo (0xbb), and HennaRemove guards + positive controls.
+        const badHennaPackets = [];
+        HennaEquip({ dataSendToMe: (p) => badHennaPackets.push(p) }, Buffer.from([0xbc, 1, 0, 0, 0]));
+        const shortEquipSession = buildSession({ classId: 4, dyeAmount: 10, adena: 10000 });
+        HennaEquip(shortEquipSession, Buffer.from([0xbc, 1]));
+        assert.strictEqual(badHennaPackets[0][0], 0x25, 'HennaEquip without actor must emit ActionFailed');
+        assert(shortEquipSession.packets.some((p) => p[0] === 0x25), 'short HennaEquip buffer must emit ActionFailed');
+        assert(!shortEquipSession.hennas?.some(Boolean), 'short HennaEquip buffer must leave hennas unchanged');
+
+        HennaList({ actor: null, dataSendToMe: () => assert.fail('HennaList without actor must not send') });
+        const listSession = buildSession({ classId: 4, dyeAmount: 10, adena: 10000 });
+        HennaList(listSession);
+        assert(listSession.packets.some((p) => p[0] === 0xe2), 'positive control: HennaList sends HennaEquipList');
+
+        HennaItemInfo({ actor: null, dataSendToMe: () => assert.fail('HennaItemInfo without actor must not send') }, Buffer.from([0xbb, 1, 0, 0, 0]));
+        const itemInfoSession = buildSession({ classId: 4, dyeAmount: 10, adena: 10000 });
+        HennaItemInfo(itemInfoSession, Buffer.from([0xbb, 1]));
+        assert(itemInfoSession.packets.some((p) => p[0] === 0x25), 'short HennaItemInfo buffer must emit ActionFailed');
+        itemInfoSession.packets.length = 0;
+        const infoBuf = Buffer.alloc(5);
+        infoBuf[0] = 0xbb;
+        infoBuf.writeInt32LE(1, 1);
+        HennaItemInfo(itemInfoSession, infoBuf);
+        assert(itemInfoSession.packets.some((p) => p[0] === 0xe3), 'positive control: valid HennaItemInfo sends preview');
+
+        const equipBuf = Buffer.alloc(5);
+        equipBuf[0] = 0xbc;
+        equipBuf.writeInt32LE(1, 1);
+        const packetSession = buildSession({ classId: 4, dyeAmount: 10, adena: 10000 });
+        HennaEquip(packetSession, equipBuf);
+        await drain();
+        assert.deepStrictEqual(packetSession.hennas, [1, null, null], 'positive control: valid HennaEquip packet draws symbol');
+
+        const remoteRemove = buildSession({ classId: 4, dyeAmount: 0, adena: 0, talk: null });
+        remoteRemove.hennas = [1, null, null];
+        HennaRemove(remoteRemove, ['henna-remove', '1']);
+        assert.strictEqual(remoteRemove.hennas[0], 1, 'remote henna-remove bypass without Symbol Maker must be blocked');
+        assert(remoteRemove.packets.some((p) => p[0] === 0x25));
+
+        // Negative control: when refund fails, HennaRemove must NOT emit a stale 0x0f remove-list dialog.
+        packetSession.packets.length = 0;
+        World.purchaseItem = () => Promise.resolve(false);
+        HennaRemove(packetSession, ['henna-remove', '1']);
+        await drain();
+        assert.deepStrictEqual(packetSession.hennas, [1, null, null], 'failed refund via HennaRemove must keep tattoo');
+        assert.strictEqual(packetSession.packets.some((p) => p[0] === 0x0f), false,
+            'failed refund via HennaRemove must not send remove-list HTML dialog');
+        assert(packetSession.packets.some((p) => p[0] === 0x25), 'failed refund via HennaRemove must emit ActionFailed');
+
+        // Positive control: successful HennaRemove emits updated 0x0f HTML after slot clears.
+        World.purchaseItem = savedMockPurchase;
+        packetSession.packets.length = 0;
+        HennaRemove(packetSession, ['henna-remove', '1']);
+        await drain();
+        assert.deepStrictEqual(packetSession.hennas, [null, null, null],
+            'positive control: nearby Symbol Maker henna-remove bypass removes tattoo');
+        const removeHtmlPacket = packetSession.packets.find((p) => p[0] === 0x0f);
+        assert.ok(removeHtmlPacket, 'successful HennaRemove must emit updated NpcHtml (0x0f)');
+        const removeHtmlText = removeHtmlPacket.subarray(5).toString('ucs2');
+        assert.ok(removeHtmlText.includes('You have no tattoos drawn.'),
+            `updated HennaRemove HTML should show no tattoos remaining (got: ${removeHtmlText})`);
+        assert.strictEqual(removeHtmlText.includes('Slot 1:'), false,
+            'updated HennaRemove HTML must not show stale Slot 1 after removal');
 
         // Every base stat uses the same positive-only aggregate cap.
         for (const stat of HennaService.STAT_KEYS) {
@@ -252,6 +526,7 @@ async function main() {
         Generics.calculateStats = originalStats;
         Response.userInfo = originalUserInfo;
         World.purchaseItem = originalPurchase;
+        World.npc = originalWorldNpc;
         DataCache.fetchItemFromSelfId = originalFetchItem;
         Object.assign(Database, original);
     }

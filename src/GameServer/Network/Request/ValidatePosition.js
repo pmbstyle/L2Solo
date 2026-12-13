@@ -13,6 +13,9 @@ const IMMOBILE_XY_TOLERANCE = 16;
 const IMMOBILE_Z_TOLERANCE = 64;
 
 function validatePosition(session, buffer) {
+    if (!session?.actor || session.characterLeaving || !Buffer.isBuffer(buffer) || buffer.length < 21) {
+        return false;
+    }
     const packet = new ReceivePacket(buffer);
 
     packet
@@ -31,25 +34,33 @@ function validatePosition(session, buffer) {
 }
 
 function consume(session, data) {
-    if (!EffectRestrictions.canMove(session.actor)) {
+    const actor = session?.actor;
+    if (!actor || session.characterLeaving) return false;
+    if (!Number.isFinite(data?.locX) || !Number.isFinite(data?.locY) || !Number.isFinite(data?.locZ)) {
+        return false;
+    }
+    const immobile = !EffectRestrictions.canMove(actor)
+        || actor.isDead?.()
+        || actor.state?.fetchDead?.()
+        || actor.state?.fetchSeated?.()
+        || Number(actor.fetchPrivateStoreType?.() || 0) !== 0;
+    if (immobile) {
         // A passive acknowledgement is not a new action. Repeated StopMove
         // and ActionFailed packets here interrupt rooted combat animations.
-        const actor = session.actor;
         if (Math.hypot(data.locX - actor.fetchLocX(), data.locY - actor.fetchLocY()) > IMMOBILE_XY_TOLERANCE
             || Math.abs(data.locZ - actor.fetchLocZ()) > IMMOBILE_Z_TOLERANCE) {
             EffectRestrictions.stopMovement(session, actor);
         }
         return false;
     }
-    if (isFalling(session.actor, data)) {
+    if (isFalling(actor, data)) {
         // C4 (Lisvus ValidatePosition): a client that fell through its own map mesh is put back on the geodata floor.
         const floorZ = GeodataEngine.getHeight(data.locX, data.locY, data.locZ);
         if (floorZ - data.locZ > FALL_THROUGH_TOLERANCE) {
-            session.dataSendToMe(Response.validateLocation(session.actor.fetchId(), { ...data, locZ: floorZ }));
+            session.dataSendToMe(Response.validateLocation(actor.fetchId(), { ...data, locZ: floorZ }));
         }
         return false;
     }
-    const actor = session.actor;
     const segment = [actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ(), data.locX, data.locY, data.locZ];
     if (GardenOfEvaBarriers.blocks(...segment)) {
         actor.automation?.abortAll?.(actor);
@@ -62,7 +73,7 @@ function consume(session, data) {
         EffectRestrictions.stopMovement(session, actor);
         return false;
     }
-    session.actor.updatePosition(data);
+    actor.updatePosition(data);
     return true;
 }
 

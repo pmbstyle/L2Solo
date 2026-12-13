@@ -213,4 +213,68 @@ assert.equal(gauge(), 60200, 'server-driven movement starts the Doom timer on an
 swimmer.actor.setLocXYZ({ locX: -60000, locY: 70000, locZ: -3800 });
 assert.equal(gauge(), 0, 'server-driven movement clears the gauge at the surface');
 assert.equal(swimmer.actor.waterTimer, undefined);
-console.log('Armor sets: C4 equipment packets, player and bot combat, and client passives passed');
+
+// UnequipItem (0x11) state, buffer, queue, and slot-mask guards (TON14/L2Solo#98).
+const InventoryMutationQueue = require('../src/GameServer/Inventory/InventoryMutationQueue');
+const unequipFixture = fixture([629]);
+unequipFixture.equip(629);
+const shieldItem = unequipFixture.actor.backpack.fetchItems().find(item => item.fetchSelfId() === 629);
+assert.equal(shieldItem.fetchEquipped(), true, 'fixture starts with shield equipped');
+const shieldMask = 2 ** shieldItem.fetchSlot();
+
+// Short buffer & invalid slot masks (0, multi-bit 3, -1).
+for (const badBuf of [Buffer.alloc(3), itemRequest(0), itemRequest(3), itemRequest(-1)]) {
+    unequipFixture.session.packets.length = 0;
+    unequipItem(unequipFixture.session, badBuf);
+    assert.equal(shieldItem.fetchEquipped(), true, 'invalid UnequipItem buffer/mask must not unequip');
+    assert(unequipFixture.session.packets.some(p => p[0] === 0x25), 'invalid UnequipItem must emit ActionFailed');
+}
+
+// Empty slot mask must not broadcast CharInfo/UserInfo.
+const emptySlotMask = 2 ** 1;
+unequipFixture.session.packets.length = 0;
+unequipItem(unequipFixture.session, itemRequest(emptySlotMask));
+assert.equal(unequipFixture.session.packets.some(p => p[0] === 0x03 || p[0] === 0x04), false,
+    'empty slot UnequipItem must not broadcast UserInfo/CharInfo');
+assert(unequipFixture.session.packets.some(p => p[0] === 0x25), 'empty slot UnequipItem emits ActionFailed');
+
+// Blocked player states: dead, trade, botTrade, activeTrade, private store, activeEnchantItem, characterLeaving.
+const blockedStates = [
+    () => { unequipFixture.actor.state.setDead(true); return () => unequipFixture.actor.state.setDead(false); },
+    () => { unequipFixture.session.activeTrade = {}; return () => { unequipFixture.session.activeTrade = null; }; },
+    () => { unequipFixture.session.trade = {}; return () => { unequipFixture.session.trade = null; }; },
+    () => { unequipFixture.session.botTrade = {}; return () => { unequipFixture.session.botTrade = null; }; },
+    () => { unequipFixture.actor.model.privateStoreType = 1; return () => { unequipFixture.actor.model.privateStoreType = 0; }; },
+    () => { unequipFixture.session.activeEnchantItem = { itemId: 1 }; return () => { unequipFixture.session.activeEnchantItem = null; }; },
+    () => { unequipFixture.session.characterLeaving = true; return () => { unequipFixture.session.characterLeaving = false; }; }
+];
+for (const enter of blockedStates) {
+    const restore = enter();
+    unequipFixture.session.packets.length = 0;
+    unequipItem(unequipFixture.session, itemRequest(shieldMask));
+    restore();
+    assert.equal(shieldItem.fetchEquipped(), true, 'blocked state must prevent UnequipItem');
+}
+
+// Pending InventoryMutationQueue turn blocks UnequipItem.
+let releaseQueue;
+const queued = InventoryMutationQueue.run(InventoryMutationQueue.target(unequipFixture.actor), () => new Promise((resolve) => {
+    releaseQueue = resolve;
+}));
+unequipFixture.session.packets.length = 0;
+unequipItem(unequipFixture.session, itemRequest(shieldMask));
+assert.equal(shieldItem.fetchEquipped(), true, 'pending InventoryMutationQueue must block UnequipItem');
+assert(unequipFixture.session.packets.some(p => p[0] === 0x25));
+releaseQueue();
+queued.then(() => {
+    // Positive control on the same fixture once unblocked.
+    unequipFixture.session.packets.length = 0;
+    unequipItem(unequipFixture.session, itemRequest(shieldMask));
+    assert.equal(shieldItem.fetchEquipped(), false, 'positive control: valid unblocked UnequipItem must unequip');
+    assert(unequipFixture.session.packets.some(p => p[0] === 0x04), 'positive control: valid UnequipItem sends UserInfo');
+    assert(unequipFixture.session.packets.some(p => p[0] === 0x1b), 'positive control: valid UnequipItem sends ItemsList');
+    console.log('Armor sets: C4 equipment packets, player and bot combat, and client passives passed');
+}).catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+});

@@ -202,7 +202,11 @@ function activeTradeFor(session) {
 
 function attachTrade(trade) {
     trade.playerSession.activeTrade = trade;
+    trade.playerSession.activeEnchantItem = null;
+    trade.playerSession.activeWarehouse = null;
     trade.botSession.activeTrade = trade;
+    trade.botSession.activeEnchantItem = null;
+    trade.botSession.activeWarehouse = null;
 }
 
 function activeTradeBetween(playerSession, botSession) {
