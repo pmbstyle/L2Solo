@@ -4265,7 +4265,7 @@
                 "hp": 0,
                 "itemId": 1459,
                 "itemCount": 2,
-                "itemCountOT": 2,
+                "itemCountOT": 1,
                 "npcId": 12188,
                 "reuse": 20000
             },
@@ -4276,7 +4276,7 @@
                 "hp": 0,
                 "itemId": 1459,
                 "itemCount": 3,
-                "itemCountOT": 3,
+                "itemCountOT": 1,
                 "npcId": 12189,
                 "reuse": 20000
             },
@@ -15439,7 +15439,7 @@
                 "hp": 0,
                 "itemId": 1459,
                 "itemCount": 4,
-                "itemCountOT": 4,
+                "itemCountOT": 3,
                 "npcId": 12474,
                 "reuse": 20000
             },
