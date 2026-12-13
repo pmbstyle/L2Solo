@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 'use strict';
 
-// Ensure the optional Rust napi-rs addon (`src/native/l2_napi.<platform>-<arch>.node`)
+// Ensure the required Rust napi-rs addon (`src/native/l2_napi.<platform>-<arch>.node`)
 // is present, loadable, ABI-compatible, and up to date with `crates/` sources.
 //
 // Usage:
-//   node scripts/ensure-native.js               # verify or build locally (pure-JS fallback if cargo missing)
-//   node scripts/ensure-native.js --required    # verify or build; exit 1 if unavailable
+//   node scripts/ensure-native.js               # verify or build locally; exit 1 if unavailable
+//   node scripts/ensure-native.js --required    # accepted compatibility alias (always required)
 //   node scripts/ensure-native.js --check       # verify only (never invokes cargo or modifies files); exit 1 if missing/stale/bad ABI
 //   node scripts/ensure-native.js --force       # force release rebuild
 
@@ -59,11 +59,9 @@ function removeStaleArtifacts(binaryPath, stampPath) {
 function ensureNative({
     root = DEFAULT_ROOT,
     outDir = null,
-    required = false,
     check = false,
     force = false,
     quiet = false,
-    env = process.env,
     platform = process.platform,
     arch = process.arch,
     jsExpectedAbi = NativeAddon.EXPECTED_ABI,
@@ -78,16 +76,6 @@ function ensureNative({
     const binaryPath = path.join(resolvedOutDir, NativeAddon.binaryFilename(platform, arch));
     const stampPath = path.join(resolvedOutDir, NativeAddon.stampFilename(platform, arch));
     const relBinary = path.relative(resolvedRoot, binaryPath) || binaryPath;
-
-    if (env?.L2NODE_DISABLE_NATIVE === '1') {
-        if (required) {
-            const message = 'Native    :: L2NODE_DISABLE_NATIVE=1 cannot be used with --required';
-            errorLog(message);
-            return { ok: false, status: 'disabled', reason: message, binaryPath, abi: null };
-        }
-        if (!quiet) log('Native    :: skipped (L2NODE_DISABLE_NATIVE=1)');
-        return { ok: true, status: 'disabled', reason: null, binaryPath, abi: null };
-    }
 
     const hasWorkspace = fs.existsSync(path.join(resolvedRoot, 'crates', 'l2-napi', 'Cargo.toml'));
     let expectedAbi;
@@ -128,33 +116,19 @@ function ensureNative({
     }
 
     if (!hasWorkspace) {
-        if (required) {
-            const message = `Native    :: required prebuilt addon unavailable (${reason}): ${relBinary}`;
-            errorLog(message);
-            return { ok: false, status: 'failed', reason, binaryPath, abi: null };
-        }
         if (existingBinary && !force) removeStaleArtifacts(binaryPath, stampPath);
-        if (!quiet) {
-            const removedNote = existingBinary && !force ? '; removed invalid binary' : '';
-            log(`Native    :: prebuilt addon unavailable (${reason})${removedNote}; using pure-JS fallback`);
-        }
-        return { ok: true, status: 'fallback', reason, binaryPath, abi: null };
+        const message = `Native    :: required prebuilt addon unavailable (${reason}): ${relBinary}. Reinstall the server release or run \`npm run build:native\` from a source checkout.`;
+        errorLog(message);
+        return { ok: false, status: 'failed', reason, binaryPath, abi: null };
     }
 
     if (!hasCargoFn()) {
-        if (required) {
-            const message = `Native    :: cargo not found (${reason}); install Rust toolchain or provide prebuilt ${relBinary}`;
-            errorLog(message);
-            return { ok: false, status: 'failed', reason: 'cargo not found', binaryPath, abi: null };
-        }
-        // Never leave a stale/invalid binary active on disk while claiming pure-JS fallback;
-        // preserve an unprobed binary when `--force` skipped validation.
+        // Never leave a stale/invalid binary active on disk; preserve an unprobed
+        // binary when `--force` skipped validation.
         if (existingBinary && !force) removeStaleArtifacts(binaryPath, stampPath);
-        if (!quiet) {
-            const removedNote = existingBinary && !force ? ` (removed stale ${relBinary})` : '';
-            log(`Native    :: cargo not found${removedNote}; using pure-JS fallback`);
-        }
-        return { ok: true, status: 'fallback', reason: 'cargo not found', binaryPath, abi: null };
+        const message = `Native    :: cargo not found (${reason}); install Rust toolchain and run \`npm run build:native\` or provide prebuilt ${relBinary}`;
+        errorLog(message);
+        return { ok: false, status: 'failed', reason: 'cargo not found', binaryPath, abi: null };
     }
 
     const built = buildFn({

@@ -22,7 +22,9 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'NativeAddon.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Economy', 'WishNetworkNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Population', 'ColdCombatProfileNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'BotTargetMatchupNative.js')
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'BotTargetMatchupNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'GearAcquisitionPlannerNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Geodata', 'GeodataEngineNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -38,8 +40,15 @@ async function runWorkerPurityCheck() {
         });
     });
 
-    // Positive control: all native adapter modules loaded in the worker.
-    for (const basename of ['NativeAddon.js', 'WishNetworkNative.js', 'ColdCombatProfileNative.js', 'BotTargetMatchupNative.js']) {
+    // Positive control: all 5 native adapter modules + NativeAddon loaded in the worker.
+    for (const basename of [
+        'NativeAddon.js',
+        'WishNetworkNative.js',
+        'ColdCombatProfileNative.js',
+        'BotTargetMatchupNative.js',
+        'GearAcquisitionPlannerNative.js',
+        'GeodataEngineNative.js'
+    ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
             `Worker purity check must observe ${basename} in require.cache`
@@ -287,55 +296,37 @@ function testEnsureNativeMatrix(tmpRoot) {
         return { destPath: dest, abi };
     };
 
-    // 1. L2NODE_DISABLE_NATIVE=1 skips normally, fails with --required.
-    const disabledOk = ensureNativeMod.ensureNative({
-        root: wsRoot, env: { L2NODE_DISABLE_NATIVE: '1' }, platform: 'linux', arch: 'x64',
-        log: noop, errorLog: noop
-    });
-    assert.equal(disabledOk.ok, true);
-    assert.equal(disabledOk.status, 'disabled');
-
-    const disabledReq = ensureNativeMod.ensureNative({
-        root: wsRoot, required: true, env: { L2NODE_DISABLE_NATIVE: '1' }, platform: 'linux', arch: 'x64',
-        log: noop, errorLog: noop
-    });
-    assert.equal(disabledReq.ok, false);
-    assert.equal(disabledReq.status, 'disabled');
-
-    // 2. Rust vs JS ABI drift fails loudly even without --required.
+    // 1. Rust vs JS ABI drift fails loudly.
     const driftRes = ensureNativeMod.ensureNative({
-        root: wsRoot, jsExpectedAbi: abi + 1, env: {}, platform: 'linux', arch: 'x64',
+        root: wsRoot, jsExpectedAbi: abi + 1, platform: 'linux', arch: 'x64',
         probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
     assert.equal(driftRes.ok, false);
     assert.match(driftRes.reason, /Native ABI drift/);
 
-    // 3. Missing binary: --check fails without invoking buildFn.
+    // 2. Missing binary: --check fails without invoking buildFn.
     const missingCheck = ensureNativeMod.ensureNative({
-        root: wsRoot, check: true, env: {}, platform: 'linux', arch: 'x64',
+        root: wsRoot, check: true, platform: 'linux', arch: 'x64',
         probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
     assert.equal(missingCheck.ok, false);
     assert.equal(buildCalls, 0);
 
-    // 4. Missing binary + no cargo: fallback normally, failure with --required.
-    const noCargoFallback = ensureNativeMod.ensureNative({
-        root: wsRoot, env: {}, platform: 'linux', arch: 'x64',
-        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+    // 3. Missing binary + no cargo fails with actionable build hint (no pure-JS fallback).
+    const errors = [];
+    const noCargo = ensureNativeMod.ensureNative({
+        root: wsRoot, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild,
+        log: noop, errorLog: (msg) => errors.push(msg)
     });
-    assert.equal(noCargoFallback.ok, true);
-    assert.equal(noCargoFallback.status, 'fallback');
+    assert.equal(noCargo.ok, false);
+    assert.equal(noCargo.status, 'failed');
+    assert.match(errors.at(-1), /npm run build:native/);
 
-    const noCargoRequired = ensureNativeMod.ensureNative({
-        root: wsRoot, required: true, env: {}, platform: 'linux', arch: 'x64',
-        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
-    });
-    assert.equal(noCargoRequired.ok, false);
-
-    // 5. Binary present without stamp: --check --required still validates ABI against NativeAddon.EXPECTED_ABI.
+    // 4. Binary present without stamp: --check --required validates ABI against NativeAddon.EXPECTED_ABI.
     writeFile(binPath, 'ci-artifact');
     const ciArtifactCheck = ensureNativeMod.ensureNative({
-        root: wsRoot, check: true, required: true, env: {}, platform: 'linux', arch: 'x64',
+        root: wsRoot, check: true, required: true, platform: 'linux', arch: 'x64',
         probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
     assert.equal(ciArtifactCheck.ok, true);
@@ -344,20 +335,20 @@ function testEnsureNativeMatrix(tmpRoot) {
     assert.equal(lastExpectedAbi, abi);
     assert.equal(buildCalls, 0);
 
-    // 6. Matching stamp: instant ready, zero rebuild.
+    // 5. Matching stamp: instant ready, zero rebuild even when cargo is absent.
     writeFile(stampPath, `${validFp}\n`);
     const freshReady = ensureNativeMod.ensureNative({
-        root: wsRoot, check: true, required: true, env: {}, platform: 'linux', arch: 'x64',
-        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+        root: wsRoot, check: true, required: true, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
     assert.equal(freshReady.ok, true);
     assert.equal(freshReady.status, 'ready');
     assert.equal(buildCalls, 0);
 
-    // 7. Stale stamp: --check fails without modifying files; missing cargo removes stale artifacts before fallback!
+    // 6. Stale stamp: --check fails read-only; missing cargo removes stale artifacts and fails cleanly.
     writeFile(stampPath, '0'.repeat(64) + '\n');
     const staleCheck = ensureNativeMod.ensureNative({
-        root: wsRoot, check: true, env: {}, platform: 'linux', arch: 'x64',
+        root: wsRoot, check: true, platform: 'linux', arch: 'x64',
         probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
     assert.equal(staleCheck.ok, false);
@@ -365,72 +356,66 @@ function testEnsureNativeMatrix(tmpRoot) {
     assert.equal(fs.existsSync(binPath), true, '--check must remain strictly read-only');
 
     const staleNoCargo = ensureNativeMod.ensureNative({
-        root: wsRoot, env: {}, platform: 'linux', arch: 'x64',
+        root: wsRoot, platform: 'linux', arch: 'x64',
         hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
-    assert.equal(staleNoCargo.ok, true);
-    assert.equal(staleNoCargo.status, 'fallback');
-    assert.equal(fs.existsSync(binPath), false, 'stale binary must be removed before claiming pure-JS fallback');
+    assert.equal(staleNoCargo.ok, false);
+    assert.equal(staleNoCargo.status, 'failed');
+    assert.equal(fs.existsSync(binPath), false, 'stale binary must be removed when cargo is unavailable');
     assert.equal(fs.existsSync(stampPath), false, 'stale stamp must be removed alongside stale binary');
 
-    // 8. Stale stamp with cargo available triggers rebuild.
+    // 7. Stale stamp with cargo available triggers rebuild.
     writeFile(binPath, 'old-binary');
     writeFile(stampPath, '0'.repeat(64) + '\n');
     const staleRebuild = ensureNativeMod.ensureNative({
-        root: wsRoot, env: {}, platform: 'linux', arch: 'x64',
+        root: wsRoot, platform: 'linux', arch: 'x64',
         hasCargoFn: () => true, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
     assert.equal(staleRebuild.ok, true);
     assert.equal(staleRebuild.status, 'built');
     assert.equal(buildCalls, 1);
 
-    // 9. --force rebuilds when cargo exists, and preserves an unprobed binary if cargo is missing.
+    // 8. --force rebuilds when cargo exists, fails without deleting an unprobed binary if cargo is missing.
     writeFile(stampPath, `${validFp}\n`);
     const forcedNoCargo = ensureNativeMod.ensureNative({
-        root: wsRoot, force: true, env: {}, platform: 'linux', arch: 'x64',
+        root: wsRoot, force: true, platform: 'linux', arch: 'x64',
         hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
-    assert.equal(forcedNoCargo.ok, true);
-    assert.equal(forcedNoCargo.status, 'fallback');
+    assert.equal(forcedNoCargo.ok, false);
+    assert.equal(forcedNoCargo.status, 'failed');
     assert.equal(fs.existsSync(binPath), true, '--force without cargo must not delete an unprobed binary');
 
     const forced = ensureNativeMod.ensureNative({
-        root: wsRoot, force: true, env: {}, platform: 'linux', arch: 'x64',
+        root: wsRoot, force: true, platform: 'linux', arch: 'x64',
         hasCargoFn: () => true, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
     assert.equal(forced.ok, true);
     assert.equal(forced.status, 'built');
     assert.equal(buildCalls, 2);
 
-    // 10. Packaged server root (no crates/): still validates ABI against NativeAddon.EXPECTED_ABI!
+    // 9. Packaged server root (no crates/): missing addon fails cleanly; prebuilt addon validates ABI without cargo.
     const pkgRoot = path.join(tmpRoot, 'packaged');
     fs.mkdirSync(pkgRoot, { recursive: true });
     const pkgMissing = ensureNativeMod.ensureNative({
-        root: pkgRoot, env: {}, platform: 'linux', arch: 'x64',
-        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+        root: pkgRoot, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
-    assert.equal(pkgMissing.ok, true);
-    assert.equal(pkgMissing.status, 'fallback');
-
-    const pkgMissingReq = ensureNativeMod.ensureNative({
-        root: pkgRoot, required: true, env: {}, platform: 'linux', arch: 'x64',
-        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
-    });
-    assert.equal(pkgMissingReq.ok, false);
+    assert.equal(pkgMissing.ok, false);
+    assert.equal(pkgMissing.status, 'failed');
 
     const pkgBin = path.join(pkgRoot, 'src', 'native', NativeAddon.binaryFilename('linux', 'x64'));
     writeFile(pkgBin, 'prebuilt');
     lastExpectedAbi = undefined;
     const pkgReady = ensureNativeMod.ensureNative({
-        root: pkgRoot, required: true, check: true, env: {}, platform: 'linux', arch: 'x64',
-        probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
+        root: pkgRoot, required: true, check: true, platform: 'linux', arch: 'x64',
+        hasCargoFn: () => false, probeFn: okProbe, buildFn: fakeBuild, log: noop, errorLog: noop
     });
     assert.equal(pkgReady.ok, true);
     assert.equal(pkgReady.status, 'ready');
     assert.equal(lastExpectedAbi, abi, 'packaged mode must still enforce NativeAddon.EXPECTED_ABI');
 
     const pkgBadAbi = ensureNativeMod.ensureNative({
-        root: pkgRoot, required: true, check: true, env: {}, platform: 'linux', arch: 'x64',
+        root: pkgRoot, required: true, check: true, platform: 'linux', arch: 'x64',
         probeFn: (_p, expected) => ({ ok: false, abi: expected - 1, reason: 'ABI mismatch' }),
         buildFn: fakeBuild, log: noop, errorLog: noop
     });
@@ -440,11 +425,7 @@ function testEnsureNativeMatrix(tmpRoot) {
 function testLiveAdapters() {
     const expectedAbi = NativeAddon.EXPECTED_ABI;
     const liveBinary = NativeAddon.resolvedPath(expectedAbi);
-    const mustExistInCi = process.env.CI === 'true' && process.env.L2NODE_DISABLE_NATIVE !== '1';
-    if (mustExistInCi) {
-        assert.ok(liveBinary, 'Native addon must be present and ABI-compatible when CI=true');
-    }
-    if (!liveBinary) return;
+    assert.ok(liveBinary, 'Native addon must be present and ABI-compatible');
 
     // Positive control: probe works with both absolute and relative paths.
     const probeAbs = buildNativeMod.probeNativeBinary(liveBinary, expectedAbi);
@@ -473,31 +454,18 @@ function testLiveAdapters() {
     NativeAddon.resetCache();
     assert.equal(requiredLoader(), loaded1);
 
+    // All 5 wave adapters are Rust-only and load the required live addon directly.
     const WishNetworkNative = require('../src/GameServer/Bot/Economy/WishNetworkNative');
     const BotTargetMatchupNative = require('../src/GameServer/Bot/AI/BotTargetMatchupNative');
     const ColdCombatProfileNative = require('../src/GameServer/Bot/Population/ColdCombatProfileNative');
     const GearAcquisitionPlannerNative = require('../src/GameServer/Bot/AI/GearAcquisitionPlannerNative');
     const GeodataEngineNative = require('../src/GameServer/Geodata/GeodataEngineNative');
 
-    const prevDisable = process.env.L2NODE_DISABLE_NATIVE;
-    try {
-        delete process.env.L2NODE_DISABLE_NATIVE;
-        assert.ok(WishNetworkNative.loadNativeAddon(), 'WishNetworkNative should load live addon');
-        assert.ok(BotTargetMatchupNative.loadNativeAddon(), 'BotTargetMatchupNative should load live addon');
-        assert.ok(ColdCombatProfileNative.loadNativeAddon(), 'ColdCombatProfileNative should load live addon');
-        assert.equal(GearAcquisitionPlannerNative.isEnabled(), true, 'GearAcquisitionPlannerNative should be enabled');
-        assert.equal(GeodataEngineNative.isEnabled(), true, 'GeodataEngineNative should be enabled');
-
-        process.env.L2NODE_DISABLE_NATIVE = '1';
-        assert.ok(WishNetworkNative.loadNativeAddon(), 'WishNetworkNative is Rust-only and ignores L2NODE_DISABLE_NATIVE=1');
-        assert.ok(BotTargetMatchupNative.loadNativeAddon(), 'BotTargetMatchupNative is Rust-only and ignores L2NODE_DISABLE_NATIVE=1');
-        assert.ok(ColdCombatProfileNative.loadNativeAddon(), 'ColdCombatProfileNative is Rust-only and ignores L2NODE_DISABLE_NATIVE=1');
-        assert.equal(GearAcquisitionPlannerNative.isEnabled(), false, 'GearAcquisitionPlannerNative must honor L2NODE_DISABLE_NATIVE=1');
-        assert.equal(GeodataEngineNative.isEnabled(), false, 'GeodataEngineNative must honor L2NODE_DISABLE_NATIVE=1');
-    } finally {
-        if (prevDisable === undefined) delete process.env.L2NODE_DISABLE_NATIVE;
-        else process.env.L2NODE_DISABLE_NATIVE = prevDisable;
-    }
+    assert.ok(WishNetworkNative.loadNativeAddon(), 'WishNetworkNative should load live addon');
+    assert.ok(BotTargetMatchupNative.loadNativeAddon(), 'BotTargetMatchupNative should load live addon');
+    assert.ok(ColdCombatProfileNative.loadNativeAddon(), 'ColdCombatProfileNative should load live addon');
+    assert.ok(GearAcquisitionPlannerNative.loadNativeAddon(), 'GearAcquisitionPlannerNative should load live addon');
+    assert.ok(GeodataEngineNative.loadNativeAddon(), 'GeodataEngineNative should load live addon');
 }
 
 async function main() {
