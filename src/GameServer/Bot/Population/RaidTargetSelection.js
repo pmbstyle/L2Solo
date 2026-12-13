@@ -30,7 +30,7 @@ function assess(members, candidates, options = {}) {
         meta.considered++;
         if (!members.every(s => Policy.levelAllowed(s, spot.avgLevel, spot))) { reject('raid_level'); continue; }
         const npc = Items.find(npcs, spot.raidBossTemplateId);
-        const estimate = npc && Policy.damageEstimate(damage, npc);
+        const estimate = npc && Policy.damageEstimate(damage, npc, { at: preparation.at });
         // Unknown or incomplete data keeps access to full admission. It must
         // never masquerade as proof that this target is impossible.
         if (!estimate?.complete || !Number.isFinite(estimate.grossDps) || !Number.isFinite(estimate.regen)) {

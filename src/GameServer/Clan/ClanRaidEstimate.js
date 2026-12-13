@@ -70,7 +70,7 @@ function estimate(members, spot, cache = new Map(), options = {}) {
                 const plan = Shots.planForState(f.state);
                 const actions = Offense.isMage(f) && boss ? Math.max(...targets.map(target =>
                     Offense.attack(f, target, 720, entry.preparation.at, true).rate)) * 720
-                    : 720000 / Combat.normalAttackMs(f.profile);
+                    : 720000 / Combat.normalAttackMs(f.profile, entry.preparation.at);
                 return { id: Expedition.id(f.state), selfId: plan.selfId, perAction: plan.perAction,
                     stock: Number(f.state.inventory?.[plan.selfId]?.amount || 0) + Shots.beginnerAmount(f.state, plan),
                     required: Math.ceil(actions * plan.perAction * 1.3) };
@@ -89,7 +89,7 @@ function estimate(members, spot, cache = new Map(), options = {}) {
     if (!equipment.length && entry.preparation?.ready) {
         offenseEstimate = npc && Forecast.damageEstimate(
             entry.fighters.filter(f => f.role !== 'healer'), npc,
-            { offenseFor: entry.offenseFor, maxFightSeconds: options.maxFightSeconds ?? 720 });
+            { offenseFor: entry.offenseFor, maxFightSeconds: options.maxFightSeconds ?? 720, at: entry.preparation.at });
         if (offenseEstimate?.complete && Number.isFinite(offenseEstimate.grossDps) && Number.isFinite(offenseEstimate.regen)) {
             const { grossDps, regen, seconds } = offenseEstimate;
             const reason = grossDps <= regen * 1.5 ? 'raid_damage_below_regeneration'

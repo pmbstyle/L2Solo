@@ -36,7 +36,7 @@ async function run() {
     assert.deepEqual(ids(planned.proposals[0]), fixture.expected,
         'the frozen world finds the strong tank, complementary learned support and funded damage immediately');
     const fit = Policy.assessment(planned.proposals[0], boss, { timestamp: at, fundSupplies: true });
-    assert(fit.ready && fit.seconds > 500 && fit.seconds < 530, JSON.stringify(fit.reasons));
+    assert(fit.ready && fit.seconds > 480 && fit.seconds < 510, JSON.stringify({ seconds: fit.seconds, reasons: fit.reasons }));
     assert(fit.supplies.some(s => s.missing > 0) && fit.supplies.every(s => s.cost === s.missing * ask),
         'missing shots are costed at the crafter\'s ask on the board at x50');
     assert.equal(JSON.stringify(pool), before, 'ranking and forecasting never buy, buff or change a live actor');

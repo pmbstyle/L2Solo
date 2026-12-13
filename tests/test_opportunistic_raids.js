@@ -1115,6 +1115,84 @@ async function run() {
             assert.equal(fresh.pool.has(12601), true, 'fresh this.now() admits bot whose wait expired after lastPulseAt');
         } finally { fresh.stop(); }
     }
+
+    // 7. candidatePower() accounts for bow reuseDelay via Formulas.normalAttackMs so
+    //    melee DDs outrank archers instead of ranking by raw pAtk * atkSpd.
+    {
+        const Shots = invoke('GameServer/Inventory/ShotStock');
+        const highMember = (id, classId, level, weaponId, healer = false) => {
+            const armor = [40, 45, 50, ...(healer ? [432, 465] : [347, 376, 625])];
+            const armorSlots = [12, 6, 9, 10, 11, 8];
+            const items = armor.map((selfId, i) => ({
+                selfId, amount: 1, equipped: 1, slot: armorSlots[i],
+                name: Data.items.find(t => t.selfId === selfId).template.name
+            }));
+            if (weaponId != null) {
+                const weaponTpl = Data.items.find(t => t.selfId === weaponId);
+                items.unshift({
+                    selfId: weaponId, amount: 1, equipped: 1,
+                    slot: weaponTpl.etc.slot, name: weaponTpl.template.name
+                });
+            }
+            [114, 114, 118, 876, 876].forEach((selfId, i) => items.push({
+                selfId, amount: 1, equipped: 1, slot: i + 1,
+                name: Data.items.find(t => t.selfId === selfId).template.name
+            }));
+            const s = {
+                characterId: id, name: `headless_char_${id}`, accountName: `headless_${id}`,
+                level, classId, adena: 5000000, phase: 'cold', activity: 'hunting',
+                party: { partyId: null }, updatedAt: at,
+                stats: { classId, coldCombat: { classId, skills: Combat.skillsFor({ classId, level }) } },
+                inventory: Life.inventorySummaryFromItems(items)
+            };
+            const shotPlan = Shots.planForState(s);
+            if (shotPlan?.selfId) {
+                s.inventory[shotPlan.selfId] = { selfId: shotPlan.selfId, amount: 2500, slot: 0, equipped: 0 };
+            }
+            const p = Combat.profileFor(s);
+            s.vitals = { hp: p.maxHp, maxHp: p.maxHp, mp: p.maxMp, maxMp: p.maxMp };
+            return s;
+        };
+
+        const melee70 = highMember(13101, 46, 70, 78);      // Great Sword (B-grade 2H)
+        const weakerMelee70 = highMember(13199, 46, 70, 124); // Two-Handed Sword (D-grade 2H)
+        const archer70 = highMember(13001, 9, 70, 287);     // Bow of Peril (B-grade bow)
+        const archer69 = highMember(13002, 9, 69, 287);     // Bow of Peril (Lv 69)
+        const weakerArcher70 = highMember(13099, 9, 70, 286); // Eminence Bow (C-grade bow)
+        const unarmed70 = highMember(13198, 46, 70, null);
+
+        assert(Policy.candidatePower(melee70) > Policy.candidatePower(archer70),
+            'Lv 70 Great Sword melee DD strictly outranks Lv 70 Bow of Peril archer');
+        assert(Policy.candidatePower(melee70) > Policy.candidatePower(archer69),
+            'Lv 70 Great Sword melee DD strictly outranks Lv 69 Bow of Peril archer');
+        assert(Policy.candidatePower(archer70) > Policy.candidatePower(weakerArcher70),
+            'positive control: higher-pAtk bow still beats lower-pAtk bow');
+        assert(Policy.candidatePower(melee70) > Policy.candidatePower(weakerMelee70),
+            'positive control: non-bow melee ordering is preserved');
+        assert.equal(Policy.candidatePower(unarmed70), 0,
+            'positive control: unarmed damage candidate has zero power');
+
+        // Put archers first with lower characterIds so only candidatePower can place melee ahead.
+        const archers = Array.from({ length: 6 }, (_, i) => highMember(13001 + i, 9, i === 0 ? 70 : 69, 287));
+        const melees = Array.from({ length: 6 }, (_, i) => highMember(13101 + i, 46, 70, 78));
+        const tank70 = highMember(13000, 33, 70, 3);
+        const healers70 = [highMember(13050, 30, 70, 178, true), highMember(13051, 43, 70, 178, true)];
+        const highPool = [tank70, ...healers70, ...archers, ...melees];
+        assert(highPool.every(s => Policy.candidateReady(s, at)),
+            'positive control: all high-level tank, healers, archers and melee DDs are candidateReady');
+
+        const shortlisted = await SearchWork.run(Policy.candidateSteps(highPool, new Map(), 0, at));
+        const rankedDamage = shortlisted.candidates.filter(s => Policy.role(s) === 'damage').map(s => s.characterId);
+        const meleeIds = melees.map(s => s.characterId);
+        assert.deepEqual(rankedDamage.slice(0, 6), meleeIds,
+            'candidateSteps() ranks Lv 70 Great Sword melee DDs ahead of Bow of Peril archers');
+
+        const assembled = Policy.rosters(highPool, neutral, at, 1);
+        assert.equal(assembled.length, 1);
+        const pickedDamage = assembled[0].filter(s => Policy.role(s) === 'damage').map(s => s.characterId);
+        assert.deepEqual(pickedDamage, meleeIds,
+            'rosters() selects Lv 70 Great Sword melee DDs ahead of Bow of Peril archers');
+    }
     console.log('Opportunistic raid recruitment, admission, native combat boundary and healer priority checks passed');
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

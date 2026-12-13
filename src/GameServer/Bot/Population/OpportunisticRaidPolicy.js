@@ -6,6 +6,7 @@ const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
 const Shots = invoke('GameServer/Inventory/ShotStock');
 const Rules = invoke('GameServer/Skills/C4SkillRules');
 const Buffs = invoke('GameServer/Bot/AI/PartyBuffLoadout');
+const F = invoke('GameServer/Formulas');
 const Capabilities = require('../../Clan/ClanCandidateCapabilities');
 const Rewards = require('../../Actor/PartyRewardMath');
 const Supply = require('./RaidSupplyPolicy');
@@ -30,8 +31,10 @@ const role = s => Roles.isPartyMusicFighter(s) ? 'damage'
 function candidatePower(s) {
     if (role(s) !== 'damage') return Gear.combatReadiness(s).effectiveLevel || s.level;
     const weapon = Object.values(s.inventory || {}).find(i => (i.equipped || i.equippedCount > 0) && [7, 14].includes(Number(i.slot)));
-    const stats = require('../../Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, weapon?.selfId)?.stats;
-    return Number(stats?.pAtk || 0) * Number(stats?.atkSpd || 300) * (1 + Number(s.level) / 100);
+    const item = require('../../Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, weapon?.selfId);
+    const stats = item?.stats;
+    const cycle = F.normalAttackMs(Number(stats?.atkSpd || 300), { bow: item?.template?.kind === 'Weapon.Bow', reuseDelay: stats?.reuseDelay ?? 1500 });
+    return Number(stats?.pAtk || 0) * (1000 / cycle) * (1 + Number(s.level) / 100);
 }
 
 function candidateReady(s, timestamp = Date.now()) {
