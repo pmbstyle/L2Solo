@@ -1,6 +1,7 @@
 const FailureLog = require('../../FailureLog');
 const BeginnerShots = require('../Items/C4BeginnerShots');
 const EnchantScrolls = require('../Items/C4EnchantScrolls');
+const InventoryMutationQueue = require('../Inventory/InventoryMutationQueue');
 const InventoryLimits = require('../Inventory/InventoryLimits');
 const ItemModel = require('../Model/Item');
 require('../Item/ItemTemplateIndex');
@@ -34,7 +35,8 @@ function isRealPlayerSession(session) {
 }
 
 function isActorDead(actor) {
-    return Boolean(actor?.isDead?.() || actor?.state?.fetchDead?.());
+    if (typeof actor?.state?.fetchDead === 'function') return Boolean(actor.state.fetchDead());
+    return Boolean(actor?.isDead?.());
 }
 
 function inPrivateStore(actor) {
@@ -200,7 +202,11 @@ function activeTradeFor(session) {
 
 function attachTrade(trade) {
     trade.playerSession.activeTrade = trade;
+    trade.playerSession.activeEnchantItem = null;
+    trade.playerSession.activeWarehouse = null;
     trade.botSession.activeTrade = trade;
+    trade.botSession.activeEnchantItem = null;
+    trade.botSession.activeWarehouse = null;
 }
 
 function activeTradeBetween(playerSession, botSession) {
@@ -668,13 +674,14 @@ async function commit(playerSession) {
 
     const trade = activeTradeFor(playerSession);
     if (!trade || trade.playerSession !== playerSession) return { ok: false, reason: 'no_active_trade' };
-    const prepared = prepareCommit(trade);
-    if (!prepared.ok) return prepared;
 
     // Mark the owner before the first await, so a second confirmation or a
     // cancellation sees the commit that is already running.
     trade.state = 'committing';
-    trade.commitPromise = finishCommit(trade, playerSession, prepared.entries, prepared.databaseTransfers);
+    trade.commitPromise = InventoryMutationQueue.runMany(
+        [trade.playerActor, trade.botActor],
+        () => finishCommit(trade, playerSession)
+    );
     return trade.commitPromise;
 }
 
@@ -755,7 +762,52 @@ function prepareCommit(trade) {
     return { ok: true, entries, databaseTransfers };
 }
 
-async function finishCommit(trade, playerSession, entries, databaseTransfers) {
+async function finishCommit(trade, playerSession) {
+    if (trade.playerSession.characterLeaving) {
+        trade.state = 'open';
+        trade.commitPromise = null;
+        cancelTrade(trade, 'leaving', false);
+        const result = { ok: false, reason: 'leaving', playerActorChanged: true };
+        recordSupplyTrade(trade, 'failed', result.reason, false);
+        return result;
+    }
+    if (trade.playerSession.actor !== trade.playerActor || trade.botSession.actor !== trade.botActor) {
+        trade.state = 'open';
+        trade.commitPromise = null;
+        const playerActorChanged = trade.playerSession.actor !== trade.playerActor;
+        cancelTrade(trade, 'actor_changed', false);
+        const result = { ok: false, reason: 'actor_changed', playerActorChanged };
+        recordSupplyTrade(trade, 'failed', result.reason, false);
+        return result;
+    }
+    if (trade.playerActor.fetchIsOnline?.() === false || trade.botActor.fetchIsOnline?.() === false) {
+        trade.state = 'open';
+        trade.commitPromise = null;
+        cancelTrade(trade, 'disconnected', false);
+        const result = { ok: false, reason: 'disconnected' };
+        recordSupplyTrade(trade, 'failed', result.reason, false);
+        return result;
+    }
+    if (isActorDead(trade.playerActor) || isActorDead(trade.botActor)
+        || inPrivateStore(trade.playerActor)
+        || (!trade.negotiationId && inPrivateStore(trade.botActor))
+        || actorDistance(trade.playerActor, trade.botActor) > TRADE_RANGE) {
+        trade.state = 'open';
+        trade.commitPromise = null;
+        cancelTrade(trade, 'state_changed', false);
+        const result = { ok: false, reason: 'state_changed' };
+        recordSupplyTrade(trade, 'failed', result.reason, false);
+        return result;
+    }
+
+    const prepared = prepareCommit(trade);
+    if (!prepared.ok) {
+        trade.state = 'open';
+        trade.commitPromise = null;
+        return prepared;
+    }
+    const { entries, databaseTransfers } = prepared;
+
     let moved;
     try {
         moved = await Database.transferInventoryBetweenCharacters(databaseTransfers, { validate() {
@@ -785,8 +837,8 @@ async function finishCommit(trade, playerSession, entries, databaseTransfers) {
         // no stale packets; otherwise reopen the trade as before.
         trade.state = 'open';
         trade.commitPromise = null;
-        const playerActorChanged = trade.playerSession.actor !== trade.playerActor;
-        if (playerActorChanged) cancelTrade(trade, 'actor_changed', false);
+        const playerActorChanged = trade.playerSession.actor !== trade.playerActor || Boolean(trade.playerSession.characterLeaving);
+        if (playerActorChanged) cancelTrade(trade, trade.playerSession.characterLeaving ? 'leaving' : 'actor_changed', false);
         const fallbackFailure = error?.message === 'inventory_stack_overflow'
             ? { ok: false, reason: 'inventory_stack_overflow', error }
             : { ok: false, reason: 'database_failed', error };
@@ -816,9 +868,9 @@ async function finishCommit(trade, playerSession, entries, databaseTransfers) {
             direction: trade.direction,
             negotiationId: trade.negotiationId || null,
             partnerSession: trade.botSession,
-            // A side whose session plays another character now: the caller sends
-            // that session nothing about this trade.
-            playerActorChanged: trade.playerSession.actor !== trade.playerActor,
+            // A side whose session plays another character now (or is leaving):
+            // the caller sends that session nothing about this trade.
+            playerActorChanged: trade.playerSession.actor !== trade.playerActor || Boolean(trade.playerSession.characterLeaving),
             botActorChanged: trade.botSession.actor !== trade.botActor,
             moved: publicMoved(entries)
         };

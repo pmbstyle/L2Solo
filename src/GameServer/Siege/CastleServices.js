@@ -5,7 +5,6 @@ const InventoryLimits = require('../Inventory/InventoryLimits');
 const NpcIndex = require('../World/NpcObjectIndex');
 const MercTickets = require('../Items/C4MercTickets');
 const GroundItems = require('../World/GroundItems');
-const GroundItemVisibility = require('../World/GroundItemVisibility');
 const { MAX_ADENA, taxQuote, distributeTax } = require('./CastleFinance');
 
 const CROWN = 6841;
@@ -319,7 +318,7 @@ function removeMercenaryTicket(siege, key) {
     const index = siege.world.items.spawns.indexOf(item);
     if (index === -1) return;
     GroundItems.take(siege.world.items, index);
-    GroundItemVisibility.deleteKnownItem(siege.world, item.fetchId());
+    require('../World/GroundItemVisibility').deleteKnownItem(siege.world, item.fetchId());
 }
 
 function clearMercenaryTickets(siege) {

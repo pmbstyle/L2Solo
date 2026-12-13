@@ -331,6 +331,7 @@ const LEAF_CHECKS = Object.freeze({
         // so a step funded here is paid there.
         const stepBids = leaf.bids?.length ? Funding.stepBids(Funding.ownBids(deps.board?.ownerLines?.(Number(state.characterId))), leaf.bids) : 0;
         return Funding.payable(state, deps.buyOrderEscrow, Funding.nativeTerms({ ...held, ...(holds ? { valueHours: undefined } : {}),
+            ...(held.weaponBridge === true ? { wholeWallet: true } : {}),
             root: Packet.rootId(leaf.rootKey) }, leaf.itemId),
             null, stepBids) >= remaining * offer.unitPrice + trade.route.fees ? '' : SHORT;
     },
@@ -709,6 +710,37 @@ function leafFit(state, deps, timestamp) {
     leafFits.set(state, { spots: deps.spots, timestamp, fits });
     return fits;
 }
+// The kit's hours: the hunting hours to a full bag after the visit's sale
+// (KitRule.bagHours), the slots or the first weight step, read on
+// the row the use is priced on. A row with no bag forecast holds the line
+// (one hour of use).
+function bagHoursFor(state, deps, { row, shotPlan, shotItemId, potionItemId, beginnerCurrent, shotUse, potionUse, maxLoad }) {
+    // The kit is bought for the outing after the visit's sale: its bag is
+    // the one the sale leaves (the loot carried in is no part of it), so a
+    // bot arriving with a full bag of loot does not plan a half-hour outing.
+    // A solo seller's outing ends at the half bag of the goods the last
+    // visit did not try (KitRule.bagHours, the trip rule's count); stock cannot be its own
+    // reason for an earlier visit, so the whole usable kit is kept while
+    // reading the loot.
+    let sold = { slots: 0, load: 0 };
+    const keptAmounts = { [shotItemId]: positive(state.inventory?.[shotItemId]?.amount),
+        ...HealingPotionStock.keptAmounts(state, { targetAmount: Infinity }),
+        736: positive(state.inventory?.[736]?.amount) };
+    // The cheap presence check first; the whole sale list (its slots) only for a bag that holds loot.
+    const sale = { keptAmounts, preparedReservations: deps.saleReservations };
+    if (Disposition.saleCandidates(state, { ...sale, presenceOnly: true }))
+        sold = Disposition.saleSlots(state, Disposition.saleCandidates(state, { ...sale, unlimited: true }));
+    const hours = KitRule.bagHours(state, { row: { stacks: row.stacks, load: row.load },
+        kit: { shotItemId, potionItemId, beginnerId: shotPlan.kind ? BeginnerShots.selfIdFor(shotPlan.kind, shotPlan.rank) : null,
+            beginnerCurrent, shotUse, potionUse },
+        maxLoad, sold });
+    // C4 consumables all weigh something, so the load bounds the hours;
+    // weightless ones with no slot forecast would not: hold the line. A
+    // kit that uses nothing has no target, so its unbounded hours are no failure.
+    if (Number.isFinite(hours)) return hours;
+    if (shotUse > 0 || potionUse > 0) FailureLog.note('economy.kit:consumable_target_unbounded', new Error(`no bag bound for shot ${shotItemId} potion ${potionItemId}`));
+    return 1;
+}
 function foundation(state, deps, persona, timestamp, price, keepRoute = null) {
     const Hunt = invoke('GameServer/Bot/AI/BotHuntEfficiency');
     const Table = invoke('GameServer/Bot/AI/SpotValueTable');
@@ -757,42 +789,18 @@ function foundation(state, deps, persona, timestamp, price, keepRoute = null) {
     const potionRest = spotTable && Hunt.situationOf(state, deps.mode) === 'solo'
         ? RestPotion.stockUse(state, { row: Table.cycle(bestSpotId, tableRole, state.level, shots),
             potion, hour: hourAdena, timestamp }) : { use: 0, hours: 0 };
-    // The kit's hours: the hunting hours to a full bag after the visit's sale
-    // (KitRule.bagHours), the slots or the first weight step, read on
-    // the row the use is priced on. A row with no bag forecast holds the line
-    // (one hour of use).
-    let bagHours = 1;
+    const allPotionUse = potionUse + potionRest.use;
+    let bagHours = 1, bagRow = null;
     if (bestTable?.stacks !== null && bestTable?.stacks !== undefined) {
-        // The kit is bought for the outing after the visit's sale: its bag is
-        // the one the sale leaves (the loot carried in is no part of it), so a
-        // bot arriving with a full bag of loot does not plan a half-hour outing.
-        // A solo seller's outing ends at the half bag of the goods the last
-        // visit did not try (KitRule.bagHours, the trip rule's count); stock cannot be its own
-        // reason for an earlier visit, so the whole usable kit is kept while
-        // reading the loot.
-        let sold = { slots: 0, load: 0 };
-        const keptAmounts = { [shotItemId]: positive(state.inventory?.[shotItemId]?.amount),
-            ...HealingPotionStock.keptAmounts(state, { targetAmount: Infinity }),
-            736: positive(state.inventory?.[736]?.amount) };
-        // The cheap presence check first; the whole sale list (its slots) only for a bag that holds loot.
-        const sale = { keptAmounts, preparedReservations: deps.saleReservations };
-        if (Disposition.saleCandidates(state, { ...sale, presenceOnly: true }))
-            sold = Disposition.saleSlots(state, Disposition.saleCandidates(state, { ...sale, unlimited: true }));
-        const hours = KitRule.bagHours(state, { row: { stacks: bestTable.stacks, load: bestTable.load },
-            kit: { shotItemId, potionItemId, beginnerId: shotPlan.kind ? BeginnerShots.selfIdFor(shotPlan.kind, shotPlan.rank) : null,
-                beginnerCurrent, shotUse, potionUse: potionUse + potionRest.use },
-            maxLoad: invoke('GameServer/Bot/Population/ColdCombatProfile').profileFor(state, timestamp).maxLoad, sold });
-        // C4 consumables all weigh something, so the load bounds the hours;
-        // weightless ones with no slot forecast would not: hold the line. A
-        // kit that uses nothing has no target, so its unbounded hours are no failure.
-        if (Number.isFinite(hours)) bagHours = hours;
-        else if (shotUse > 0 || potionUse + potionRest.use > 0) FailureLog.note('economy.kit:consumable_target_unbounded', new Error(`no bag bound for shot ${shotItemId} potion ${potionItemId}`));
+        const maxLoad = invoke('GameServer/Bot/Population/ColdCombatProfile').profileFor(state, timestamp).maxLoad;
+        bagRow = { stacks: bestTable.stacks, load: bestTable.load, shotUse, potionUse: allPotionUse, maxLoad };
+        bagHours = bagHoursFor(state, deps, { row: bagRow, shotPlan, shotItemId, potionItemId,
+            beginnerCurrent, shotUse, potionUse: allPotionUse, maxLoad });
     }
     // The kit's rates (kitReader; published as stats.kitRates): what stock()
     // and kitCost() read over the live bag, so a kept plan, a later view and
     // main answer them later without this build scope. policy: the auto-shot
     // verdict's use rates, read only in the build (DecisionEvents.nearFields).
-    const allPotionUse = potionUse + potionRest.use;
     // The spot's use per hour by the one rule main reads too (EquipmentIncomeRoute.spotUseOf:
     // this build's answer on its spot, else the table at the bot's spot); the rest is the bot's
     // own. Rounded as published (StatsPacket.roundRates): the build reads what main reads.
@@ -815,7 +823,7 @@ function foundation(state, deps, persona, timestamp, price, keepRoute = null) {
     return { tableRole, hunt, hourAdena, refillReserve: reserve, kitCost, rates,
         lostGearHours, bestSpotId, deathHours, bestTable, stock, scrollHours,
         // The slots the spot's loot fills per hour (its hunt table): the bag's clearing floor.
-        bagStacks: Number(spotTable?.stacks) || 0,
+        bagStacks: Number(spotTable?.stacks) || 0, bagRow,
         earning: income.earning,
         riskWeight: Valuation.riskWeight(state, persona),
         expectedDeathHours: positive(bestTable?.deaths) * deathHours,
@@ -844,12 +852,25 @@ function bagDecisions(state, base, deps, now) {
 // and wallet (kitReader).
 function foundationFromPlan(state, plan, deps, price) {
     const bag = kitBag(state, { hour: plan.hourAdena });
-    const { stock, kitCost, reserve } = readKit(state, ratesNow(plan.rates, state, bag), bag, Funding.budget(state), price,
-        () => plan.rates.scrollHours ??= scrollHoursFor(state, deps.spots, plan.bestSpotId));
-    const scrollHours = () => plan.rates.scrollHours ??= scrollHoursFor(state, deps.spots, plan.bestSpotId, false);
+    let rates = ratesNow(plan.rates, state, bag);
+    let bagRow = plan.bagRow;
+    if (bagRow) {
+        const sameShot = bag.shotId === plan.rates.shotId, samePotion = bag.potionId === plan.rates.potionId;
+        const shotUse = sameShot ? bagRow.shotUse
+            : (bag.shots > 0 ? rates.shotsPay : rates.shotsCanRestock) ? positive(rates.shotUse) : 0;
+        const potionUse = samePotion ? bagRow.potionUse : positive(rates.potionUse) + positive(rates.potionRestUse);
+        if (!sameShot || !samePotion) bagRow = { ...bagRow, shotUse, potionUse };
+        const nextBagHours = Packet.roundRates({ ...rates, bagHours: bagHoursFor(state, deps, {
+            row: bagRow, shotPlan: bag.plan, shotItemId: bag.shotId, potionItemId: bag.potionId,
+            beginnerCurrent: bag.beginner, shotUse, potionUse, maxLoad: bagRow.maxLoad }) }).bagHours;
+        if (nextBagHours !== rates.bagHours) rates = { ...rates, bagHours: nextBagHours };
+    }
+    const { stock, kitCost, reserve } = readKit(state, rates, bag, Funding.budget(state), price,
+        () => rates.scrollHours ??= scrollHoursFor(state, deps.spots, plan.bestSpotId));
+    const scrollHours = () => rates.scrollHours ??= scrollHoursFor(state, deps.spots, plan.bestSpotId, false);
     return { hunt: plan.hunt, hourAdena: plan.hourAdena, refillReserve: reserve,
-        rates: plan.rates, stock, kitCost, scrollHours, lostGearHours: plan.lostGearHours, bestSpotId: plan.bestSpotId,
-        bagStacks: plan.bagStacks, earning: plan.earning,
+        rates, stock, kitCost, scrollHours, lostGearHours: plan.lostGearHours, bestSpotId: plan.bestSpotId,
+        bagStacks: plan.bagStacks, bagRow, earning: plan.earning,
         deathHours: plan.deathHours, riskWeight: plan.riskWeight,
         expectedDeathHours: plan.expectedDeathHours, karmaHours: plan.karmaHours };
 }
@@ -1431,6 +1452,7 @@ function compactNetwork(network) {
         supported: wish.supported, resolved: wish.resolved, progressionPriority: wish.progressionPriority });
     const row = wish => ({ ...facts(wish), plan: trim(wish.plan) });
     const queue = (network.queue || []).map(row);
+    const later = network.agenda ? (network.later || []).map(row) : undefined;
     const at = network.gap ? (network.queue || []).indexOf(network.gap) : -1;
     const leaf = network.activity;
     const activity = !leaf ? leaf : { ...leaf,
@@ -1444,7 +1466,7 @@ function compactNetwork(network) {
     // The network's input key is the plan's key with its market (~2 KB of
     // text per bot): view() gives it back from them, in its place.
     return { ...network, inputKey: undefined, wished: undefined, queue, gap: !network.gap ? network.gap : at >= 0 ? queue[at] : row(network.gap), activity, plans,
-        ...(network.agenda ? { agenda: network.agenda.map(Agenda.stepRow), later: network.later.map(facts) } : {}) };
+        ...(network.agenda ? { agenda: network.agenda.map(Agenda.stepRow), later } : {}) };
 }
 // The build's prices of what the plan's own numbers were made from (the
 // kit, the queue, the watch list): a later view starts from them, so its
@@ -1452,7 +1474,9 @@ function compactNetwork(network) {
 // Other items are priced by the view (~8 of ~140 prices per bot are kept).
 function planPrices(prices, rates, context) {
     const ids = [736, rates.shotId, rates.potionId,
-        ...(context.network?.queue || []).map(row => row.object?.itemId), ...(context.watchList || []).map(row => row.itemId)];
+        ...(context.network?.queue || []).map(row => row.object?.itemId),
+        ...(context.network?.later || []).map(row => row.object?.itemId),
+        ...(context.watchList || []).map(row => row.itemId)];
     const kept = new Map();
     for (const id of ids) if (prices.has(Number(id))) kept.set(Number(id), prices.get(Number(id)));
     return kept;
@@ -1464,7 +1488,7 @@ function planOf(context, base, { key, tripHour, projection = null, knowledgeEnab
     return { pending: !projection, key, actorKey: context.actorKey, timestamp: context.timestamp,
         gearThreatMask: context.gearThreatMask, persona: context.persona, hunt: context.hunt,
         riskWeight: context.riskWeight, bestSpotId: context.bestSpotId, earning: base.earning, bagStacks: base.bagStacks,
-        deathHours: context.deathHours,
+        bagRow: base.bagRow || null, deathHours: context.deathHours,
         lostGearHours: context.lostGearHours, karmaHours: context.karmaHours, expectedDeathHours: context.expectedDeathHours,
         refillReserve: context.refillReserve, rates: base.rates, hourAdena: context.hourAdena,
         routeKey: context.routeKey, routeRows: context.routeRows, tripHour,
@@ -1707,6 +1731,29 @@ function readKit(state, ...args) {
     return { stock: kind => kind === 'shots' ? shots : kit.stock(kind), kitCost, reserve };
 }
 
+// Recompute bagHours on the live bag using the same SpotValueTable + bagHoursFor
+// calculation as worker foundation / foundationFromPlan, so inline town shot
+// restocks stay aligned with worker meeting_prepare targets after bag/sale changes.
+function refreshedBagRates(state, rates, bag, deps = {}) {
+    if (!rates) return rates;
+    const Hunt = invoke('GameServer/Bot/AI/BotHuntEfficiency');
+    const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+    const ShotStock = invoke('GameServer/Inventory/ShotStock');
+    const bestSpotId = state.stats?.earning?.spotId || state.spotId || state.stats?.marketReturn?.spotId;
+    const useShots = state.stats?.earning?.shots !== false;
+    const shots = ShotStock.shotRows(bag.plan, useShots);
+    const spotTable = bestSpotId ? Table.value(bestSpotId, Table.roleFor(state), state.level, shots) : null;
+    const bestTable = spotTable || Hunt.incomeRow(state);
+    if (bestTable?.stacks === null || bestTable?.stacks === undefined) return rates;
+    const maxLoad = invoke('GameServer/Bot/Population/ColdCombatProfile').profileFor(state, Number(deps.timestamp || Date.now())).maxLoad;
+    const shotUse = (bag.shots > 0 ? rates.shotsPay : rates.shotsCanRestock) ? positive(bestTable.shots ?? rates.shotUse) : 0;
+    const potionUse = positive(bestTable.potions ?? rates.potionUse) + positive(rates.potionRestUse);
+    const nextBagHours = Packet.roundRates({ ...rates, bagHours: bagHoursFor(state, deps, {
+        row: { stacks: bestTable.stacks, load: bestTable.load }, shotPlan: bag.plan, shotItemId: bag.shotId,
+        potionItemId: bag.potionId, beginnerCurrent: bag.beginner, shotUse, potionUse, maxLoad }) }).bagHours;
+    return nextBagHours !== rates.bagHours ? { ...rates, bagHours: nextBagHours } : rates;
+}
+
 // A purchase reads stock, kitCost and refillReserve at published kit rates.
 // A town quote can override the prices, and a worker can use its fresh rates.
 function keptKit(state = {}, deps = {}, options = {}) {
@@ -1715,8 +1762,9 @@ function keptKit(state = {}, deps = {}, options = {}) {
     const quote = options.quote;
     const price = !quote ? own : id => { const local = Number(quote(id)); return local > 0 ? local : own(id); };
     const bag = kitBag(state);
-    const rates = options.rates !== undefined ? options.rates : ratesOf(state);
-    const { stock, kitCost, reserve } = readKit(state, ratesNow(rates, state, bag), bag, Funding.budget(state), price);
+    let rates = ratesNow(options.rates !== undefined ? options.rates : ratesOf(state), state, bag);
+    if (options.refreshBagHours) rates = refreshedBagRates(state, rates, bag, deps);
+    const { stock, kitCost, reserve } = readKit(state, rates, bag, Funding.budget(state), price);
     return { stock, kitCost, refillReserve: reserve, price };
 }
 // A restock's stock row of a kind: its amounts from the visit's kit (kit: at the

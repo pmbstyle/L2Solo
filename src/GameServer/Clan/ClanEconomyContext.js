@@ -75,16 +75,18 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
         }
     }
     const hallValues = new Map();
+    const memberTowns = !owned && level >= 2 ? members.map(HallPolicy.memberTown) : [];
     if (!owned && level >= 2) for (const hall of halls) {
         if (Number(hall.ownerId)) continue;
         const upgrades = HallPolicy.desired(hall, members);
+        const hallTown = String(hall.town || '').toLowerCase();
         // Recovery shortens the members' existing rest, while a residence is
         // public status for the leader. Rent is a cost, not extra usefulness.
         const recovery = memberContexts.reduce((sum, context, index) => {
             const rest = Math.max(0, Math.min(1, Number(context.hunt?.restFraction || 0)));
             const recoveryGain = Math.max(positive(upgrades.hp) / (100 + positive(upgrades.hp)),
                 positive(upgrades.mp) / (100 + positive(upgrades.mp)));
-            const local = String(members[index]?.currentRegion || '').toLowerCase() === String(hall.town).toLowerCase();
+            const local = Boolean(hallTown) && memberTowns[index] === hallTown;
             return sum + (horizons[index] || 0) * rest * recoveryGain * (local ? 1 : 0);
         }, 0);
         const value = recovery + horizon * members.length * trait(persona, 'ambition') * positive(hall.grade) / 3;
@@ -95,8 +97,15 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
     }
     // One hall alternative enters the purse; competing lots are not separate
     // promises to buy several residences. The native bid still checks funds.
-    const hallNodes = nodes.filter(node => node.object.kind === 'hall').sort((a, b) => b.valueHours / Math.max(1, b.paths[0].price)
-        - a.valueHours / Math.max(1, a.paths[0].price) || a.object.hallId - b.object.hallId);
+    const hallNodes = nodes.filter(node => node.object.kind === 'hall').sort((a, b) => {
+        const aScore = a.valueHours / Math.max(1, a.paths[0].price);
+        const bScore = b.valueHours / Math.max(1, b.paths[0].price);
+        const diff = bScore - aScore;
+        if (Math.abs(diff) > 1e-12 * Math.max(aScore, bScore)) return diff;
+        return a.paths[0].price - b.paths[0].price
+            || HallPolicy.lotTieBreak(clan.id, a.object.hallId) - HallPolicy.lotTieBreak(clan.id, b.object.hallId)
+            || a.object.hallId - b.object.hallId;
+    });
     const chosenHall = strategy?.objective === 'clan_hall'
         ? hallNodes.find(node => Number(node.object.hallId) === Number(strategy.target.hallId)) : hallNodes[0];
     const selected = nodes.filter(node => node.object.kind !== 'hall').sort((a, b) => b.valueHours / Math.max(1, b.paths[0].price)
@@ -137,8 +146,24 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
     return { actorKey: `clan:${clan.id}`, inputKey, wallet, reserve, incomePerHour: income, network,
         focusObject: eligible.find(node => node.key === network.focus?.[0])?.object || null,
         moneyPrice: network.moneyPrice, hourAdena: network.hourAdena, persona, budgetFor, hallBid,
+        preferredHall: hallNodes[0] ? halls.find(hall => Number(hall.id) === hallNodes[0].object.hallId) || null : null,
         hall: chosenHall && Strategy.spendingAllowed(clan, 'hall') ? halls.find(hall => Number(hall.id) === chosenHall.object.hallId) : null,
         statsPacket: { wishFocus: network.focus, dormantWishes: network.dormant } };
+}
+
+function memberRestFraction(member) {
+    const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+    const role = Table.roleFor(member);
+    const level = Math.max(1, Number(member.level) || 1);
+    const shots = member.stats?.earning?.shots !== false;
+    const spotId = member.stats?.earning?.spotId || member.spotId;
+    let row = spotId ? Table.cycle(spotId, role, level, shots) : null;
+    if (!row) {
+        const fallbackSpot = Table.best(role, level, shots, 'exp')?.spotId;
+        if (fallbackSpot) row = Table.cycle(fallbackSpot, role, level, shots);
+    }
+    const total = positive(row?.fight) + positive(row?.rest);
+    return total > 0 ? Math.max(0, Math.min(1, positive(row.rest) / total)) : 0;
 }
 
 function forClan(clan, inputs = {}) {
@@ -147,6 +172,10 @@ function forClan(clan, inputs = {}) {
     const Decisions = invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions;
     // The basics' own clock: the review's, else now.
     const timestamp = Number(inputs.timestamp || Date.now());
+    const hallRows = inputs.halls || [];
+    const needsHallValuation = Number(clan.level) >= 2
+        && hallRows.some(hall => !Number(hall.ownerId))
+        && !hallRows.some(hall => Number(hall.ownerId) === Number(clan.id));
     const memberContexts = (clan.members || []).map(member => {
         const numbers = Decisions.clanNumbers(member.characterId ?? member.id);
         // ARCH-NOTE: a complete cold decision already supplies the member's
@@ -167,7 +196,8 @@ function forClan(clan, inputs = {}) {
             return Math.max(0, (gain.attack + gain.defence * deathHours()) * clanHorizon);
         };
         return { persona: member.persona || basics().persona, clanHorizon,
-            hunt: { perHour: numbers?.huntPerHour ?? basics().hunt.perHour },
+            hunt: { perHour: numbers?.huntPerHour ?? basics().hunt.perHour,
+                ...(needsHallValuation ? { restFraction: memberRestFraction(member) } : {}) },
             // ARCH-NOTE: Address the member decision, without retaining its
             // multi-KB network key. The clan's unchanged event-key lottery
             // gets a new seed; values and funding stay identical.

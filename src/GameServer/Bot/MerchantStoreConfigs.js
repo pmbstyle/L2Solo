@@ -103,7 +103,7 @@ const traderReserve = (town) => require('./Economy/SupplierRoles').traderGrades(
 // back, the markup is money leaving the world through the spoilers.
 const SCROLL_RATE = 3.4, SCROLL_MARKUP = 1.2;
 const enchantReserve = (selfId, hourlyStock) => ({ selfId, npcRate: SCROLL_RATE, count: BUY_CAP, reserve: true,
-    buyerClasses: Object.freeze([54, 55]), hourlyStock, boardMarkup: SCROLL_MARKUP });
+    buyerClasses: ROLES.spoiler.classes, hourlyStock, boardMarkup: SCROLL_MARKUP });
 
 module.exports = {
     // Talking Island

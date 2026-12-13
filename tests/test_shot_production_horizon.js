@@ -23,8 +23,9 @@ const originalBoard = Afk.boardIndex;
         level: 49, phase: 'cold', activity: 'shopping', currentRegion: 'Giran',
         adena: 1000000, vitals: { hp: 1000, maxHp: 1000, mp: 80, maxMp: 500 },
         loc: { locX: 83396, locY: 147904, locZ: -3400 }, timing: {},
-        inventory: Object.fromEntries([[1458,100],[1459,100],[1785,10000]].map(([selfId,amount]) =>
-            [selfId,{ selfId,amount,stackable:true }])), stats: { classId: 57, money: [1000,.001,0,0] } };
+        inventory: { 4: { selfId: 4, name: 'Club', amount: 1, equipped: true, equippedSlots: [7], slot: 7 },
+            ...Object.fromEntries([[1458,100],[1459,100],[1785,10000]].map(([selfId,amount]) =>
+                [selfId,{ selfId,amount,stackable:true }])) }, stats: { classId: 57, money: [1000,.001,0,0] } };
     state.persona = invoke('GameServer/Bot/AI/BotPersona').generate(state);
     const records = [
         { id: 910920, ownerId: 910921, kind: 'shop', custodyPolicy: 0, storeType: 3, town: 'Giran', revision: 1,
@@ -85,7 +86,7 @@ const originalBoard = Afk.boardIndex;
     assert.equal(bid.count, 1);
     assert(bid.price <= waiting.stats.shotRecipeDemand.maxSpend, 'the public bid retains the finite investment cap');
 
-    const thin = { ...state, adena: 100000000, inventory: {}, stats: { ...state.stats,
+    const thin = { ...state, adena: 100000000, inventory: { 4: state.inventory[4] }, stats: { ...state.stats,
         shotRecipeDemand: { itemId: 1805, recipeId: 21, batches: 8, maxSpend: 1000000,
             inputCash: 150000, amount: 1, at: now } } };
     const thinRecords = noSeller.map(row => row.id === 910930

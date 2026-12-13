@@ -258,6 +258,7 @@ function tripFrom(state, timestamp = Date.now()) {
 function fundingTerms(options = {}) {
     const terms = {};
     if (typeof options.raidPreparationId === 'string') terms.raidPreparationId = options.raidPreparationId;
+    if (options.wholeWallet === true) terms.wholeWallet = true;
     for (const name of ['r', 'root', 'valueHours', 'survivalCost', 'survivalShare', 'side']) {
         if (options[name] !== undefined && options[name] !== null && Number.isFinite(Number(options[name]))) {
             terms[name] = Number(options[name]);
@@ -272,7 +273,7 @@ function fundingTerms(options = {}) {
 // per unit having chosen the seller (EconomyContext LEAF_CHECKS.shopping), as the hot buyer
 // does (CompanionEquipmentShopping): no value cap, or the buyer refuses what the check admits.
 function goalFunding(goal) {
-    return fundingTerms(PurchaseFunding.goalTerms(goal));
+    return goal?.plan?.weaponBridge === true ? { wholeWallet: true } : fundingTerms(PurchaseFunding.goalTerms(goal));
 }
 
 // The card's step for an arrival purchase: the plan's unit price, and the
@@ -307,7 +308,7 @@ function purchaseMoney(state, plan, spent = 0, price = plan.npcPrice, stepBids =
         const options = { itemId: plan.selfId, ...terms };
         // An old errand has no valuation. It may still restore its actual
         // missing survival kit, never the former general purchasing cap.
-        if (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined)) {
+        if (!terms.wholeWallet && (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined))) {
             const context = plan.economy?.kitCost ? plan.economy : invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state);
             const survival = PurchaseFunding.stockTerms(null, plan.selfId, PurchaseFunding.survivalTranche(context, plan.selfId, Number(price) || null));
             options.survivalCost = survival.survivalCost;
@@ -326,7 +327,7 @@ function purchaseTerms(state, plan, spent = 0) {
     const terms = fundingTerms(plan);
     if (plan.purpose === 'clan') return { ...terms, free: true,
         clanPart: Math.min(PurchaseFunding.budget(state), Math.max(0, Number(plan.tag?.clanPart || 0) - spent)) };
-    if (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined)) {
+    if (!terms.wholeWallet && (plan.purpose === 'shots' || (terms.r === undefined && terms.valueHours === undefined))) {
         const survival = PurchaseFunding.stockTerms(null, plan.selfId, PurchaseFunding.survivalTranche(
             invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state), plan.selfId, Number(plan.npcPrice) || null));
         terms.survivalCost = survival.survivalCost;
@@ -461,6 +462,36 @@ function endVisit(current) {
     return { ...current, stats: { ...current.stats,
         townVisit: current.stats?.townVisit ? { ...current.stats.townVisit, completed: true } : null } };
 }
+// Bounded per-visit guard capping non-sale visits to at most one inline conditional
+// meeting per item (shots, safe-enchant scrolls): subsequent passes on the same visit
+// fall back to backed shops and NPCs instead of re-staging a conditional ad whether
+// the first meeting was refused or only partially filled.
+const INLINE_MEETING_LIMIT = 4096;
+const inlineMeetingVisits = new Map();
+function visitKey(state) {
+    const visit = state?.stats?.townVisit;
+    return visit ? `${visit.town || ''}:${Number(visit.startedAt || 0)}:${visit.reason || ''}`
+        : `${state?.currentRegion || ''}:${Number(state?.timing?.activityStartedAt || 0)}`;
+}
+function inlineMeetingTried(state, selfId) {
+    const id = Number(state?.characterId), item = Number(selfId);
+    if (!(id > 0) || !(item > 0)) return false;
+    const key = `${id}:${item}`;
+    const seen = inlineMeetingVisits.get(key);
+    if (seen !== visitKey(state)) return false;
+    inlineMeetingVisits.delete(key);
+    inlineMeetingVisits.set(key, seen);
+    return true;
+}
+function rememberInlineMeeting(state, selfId) {
+    const id = Number(state?.characterId), item = Number(selfId);
+    if (!(id > 0) || !(item > 0)) return;
+    const key = `${id}:${item}`;
+    inlineMeetingVisits.delete(key);
+    inlineMeetingVisits.set(key, visitKey(state));
+    if (inlineMeetingVisits.size > INLINE_MEETING_LIMIT)
+        inlineMeetingVisits.delete(inlineMeetingVisits.keys().next().value);
+}
 
 // A supplier's (crafter, spoiler, station trader) board stock of C/B/A gear and a crafter's graded
 // shots (CrafterStock) at a town visit. First it pays
@@ -566,12 +597,20 @@ async function buyHere(state, plan, options = {}) {
     let units = 0;
     let spent = 0;
     let priceRefused = false;
-    const result = value => priceRefused ? { ...value, priceRefused: true } : value;
+    let transientReason = null;
+    const result = value => {
+        const out = priceRefused ? { ...value, priceRefused: true } : value;
+        if (transientReason && !out.units && !out.pending && !out.hot) return { ...out, reason: transientReason };
+        return out;
+    };
     for (const entry of plan.lines || []) {
         if (current.phase !== 'cold' || LifeState.hotRow(current.characterId)) return { state: current, units, spent, hot: true };
         if (units >= plan.amount) break;
         const offer = AfkTrade.offerOf(entry.line, plan.town);
-        if (!offer || Number(offer.price) !== Number(entry.price)) continue;
+        if (!offer || Number(offer.price) !== Number(entry.price)) {
+            transientReason ||= 'offer_changed';
+            continue;
+        }
         const count = Math.max(0, Math.min(entry.count, plan.amount - units,
             Math.floor(purchaseMoney(current, plan, spent, Number(offer.price)) / Number(offer.price))));
         if (!(count > 0)) continue;
@@ -580,6 +619,10 @@ async function buyHere(state, plan, options = {}) {
         if (bought.pending) return result({ state: current, units, spent, pending: true, meetingId: bought.meetingId, preparation: bought.preparation || null });
         if (!bought.purchased) {
             if (bought.reason === 'trade_meeting_purchase_price_changed') priceRefused = true;
+            if (['offer_changed', 'trade_meeting_preparation_busy', 'trade_meeting_backpressure',
+                'trade_meeting_purchase_price_changed'].includes(bought.reason)) {
+                transientReason ||= bought.reason;
+            }
             continue;
         }
         units += Number(bought.units || 0);
@@ -609,7 +652,7 @@ async function buyHere(state, plan, options = {}) {
         // (options.errand alone) buys the clan's order only: the treasury credit pays for the
         // order, the kit waits for the bot's own restock.
         if (realSeller && (options.basket || options.errand)) {
-            const offer = realSeller, kit = !!options.basket && !plan.raidPreparationId;
+            const offer = realSeller, kit = !!options.basket && !plan.raidPreparationId && plan.wholeWallet !== true;
             const shots = kit && ShotStock.planForState(current).selfId !== Number(plan.selfId);
             if (shots) {
                 const own = await require('./BotWarehouseService').restockPersonalShots(current);
@@ -1056,9 +1099,9 @@ const ColdMarketService = {
             return freeing && freeing.then(freed => ColdMarketService.tryPurchase(freed || state, { ...goal, plan: { ...goal.plan, bids: null } }));
         };
         // What the bot may pay (ownEscrow) at the goal root's place in the money queue
-        // (a weapon bridge: the whole bag).
+        // (a weapon bridge: the whole personal wallet, still protecting pending clan credit).
         let refusedOffer = false, overPlanPrice = false;
-        const budget = activeMaterialPurchase ? 0 : goal.plan?.weaponBridge ? PurchaseFunding.budget(state) + stepBids
+        const budget = activeMaterialPurchase ? 0
             : PurchaseFunding.payable(state, ownEscrow(state), PurchaseFunding.goalTerms(goal), null, stepBids);
         // A purse short of one unit at the card's price is refused for money, not for a
         // missing seller: the visit ends, the bot decides anew (the build admits no step its
@@ -1135,8 +1178,8 @@ const ColdMarketService = {
         { basket: true, autoEquip: true })
             .then(bought => ({ ...bought, purchased: bought.units > 0 }))
             // The native writer funds the line by the same terms the offer
-            // was budgeted with (a weapon bridge: the whole wallet).
-            : buyOffer(state, offer, goal.plan?.weaponBridge ? {} : goalFunding(goal));
+            // was budgeted with (a weapon bridge: wholeWallet).
+            : buyOffer(state, offer, goalFunding(goal));
         return execution.then((bought) => {
             if (bought.pending) return bought;
             if (!bought.purchased) {
@@ -1193,14 +1236,19 @@ const ColdMarketService = {
             // ceiling), so a bot in a town without a shot NPC still plans its purchase.
             const localPrices = staticOffers(plan.selfId).filter(offer => offer.town === current.currentRegion);
             const unitPrice = localPrices.length ? Math.min(...localPrices.map(offer => Number(offer.price))) : undefined;
-            const context = invoke('GameServer/Bot/Economy/EconomyContext').keptKit(current);
+            const context = invoke('GameServer/Bot/Economy/EconomyContext').keptKit(current, {}, { refreshBagHours: true });
             const kit = withdrawal ? invoke('GameServer/Clan/ClanConsumableSupply').refillKit(context, shotRefillTarget) : undefined;
             const targetAmount = require('./TownShotLoad').limitRestock(current, plan, context, kit);
             const restock = ShotStock.restockPlan(current, { plan, unitPrice, kit, context, targetAmount });
             if (restock.needed && restock.amount > 0) {
-                const purchase = planPurchase(current, plan.selfId, restock.targetAmount - restock.currentAmount, {
-                    towns: [current.currentRegion], money: restock.cost, purpose: 'shots'
-                });
+                const shotStock = context.stock('shots');
+                const backedOnly = (shotStock.line > 0 && !shotStock.needed) || inlineMeetingTried(current, plan.selfId);
+                const incoming = (withdrawal || shotStock.refillTarget) ? 0 : Math.max(0, Number(current.acceptedIncoming?.[plan.selfId] || 0));
+                const desired = Math.max(0, restock.targetAmount - restock.currentAmount - incoming);
+                const purchase = desired > 0 ? planPurchase(current, plan.selfId, desired, {
+                    towns: [current.currentRegion], money: restock.cost, purpose: 'shots',
+                    ...(backedOnly ? { backedOnly: true } : {})
+                }) : null;
                 if (purchase) {
                     // a sale visit ends on a pending shot deal like on any other
                     // outcome (no retry on this visit). The ended visit is saved before
@@ -1212,6 +1260,7 @@ const ColdMarketService = {
                     }
                     const bought = await buyHere(current, purchase, { deferRealNpc: true });
                     current = bought.state;
+                    if (bought.preparation && !options.saleVisit) rememberInlineMeeting(current, plan.selfId);
                     if (bought.hot || bought.pending && !options.saleVisit) return current;
                     // A staged meeting delivers the shots later: the pass ends here and the
                     // NPC basket runs on the next pass, after the preparation settles. A busy
@@ -1229,7 +1278,8 @@ const ColdMarketService = {
             const scrolls = invoke('GameServer/Bot/Economy/ColdSafeEnchantService').scrollPurchase(current,
                 id => Number.isFinite(cheapest(id)) ? cheapest(id) : 0);
             const purchase = scrolls && planPurchase(current, scrolls.selfId, scrolls.amount, { towns: [current.currentRegion],
-                money: scrolls.money, npc: false, purpose: 'enchant', side: Number.MAX_SAFE_INTEGER });
+                money: scrolls.money, npc: false, purpose: 'enchant', side: Number.MAX_SAFE_INTEGER,
+                ...(inlineMeetingTried(current, scrolls.selfId) ? { backedOnly: true } : {}) });
             if (purchase?.lines?.length) {
                 if (options.saleVisit) {
                     const ended = endVisit(current);
@@ -1237,6 +1287,7 @@ const ColdMarketService = {
                 }
                 const bought = await buyHere(current, purchase, { skipNpc: true });
                 current = bought.state;
+                if (bought.preparation && !options.saleVisit) rememberInlineMeeting(current, scrolls.selfId);
                 if (bought.hot || bought.pending && !options.saleVisit || bought.preparation) return current;
             }
         }

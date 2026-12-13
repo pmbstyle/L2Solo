@@ -328,7 +328,6 @@ const might = skill(1068, 'Might', 2, 'might', { pAtkMul: 1.12 });
 const concentration = skill(1078, 'Concentration', 3, 'concentration', { cancelAdd: -36 });
 const berserkerSpirit = skill(1062, 'Berserker Spirit', 2, 'berserker_spirit', { pAtkMul: 1.08, pDefMul: 0.92 });
 const blessShield = skill(1243, 'Bless Shield', 1, 'bless_shield', { rShldMul: 1.05 });
-const roleAwareBuffer = actor('RoleAwareBuffer', 49, [might, concentration]);
 const roleMage = actor('RoleMage', 25);
 const roleArcher = actor('RoleArcher', 9);
 const roleTank = actor('RoleTank', 4);
@@ -705,5 +704,267 @@ assert.ok(
 );
 World.npc = originalNpcWorld;
 World.fetchNpcsInRadius = originalFetchNpcsInRadius;
+
+// Item-consuming Lv 78 Spirit-Ore buffs must not deadlock pulling or occupy
+// CoV stack slots when the caster lacks Spirit Ore (3031).
+const spiritOreBuff = (id, name, effect, count, targetKind = 'friendly') => ({
+    ...skill(id, name, 1, effect, { pAtkMul: 1.1 }, targetKind),
+    fetchItemConsumeId: () => 3031,
+    fetchItemConsumeCount: () => count,
+    fetchSemantic: () => ({
+        effectType: 'buff',
+        effect,
+        stats: { pAtkMul: 1.1 },
+        target: targetKind,
+        stackFamily: 'CoV',
+        stackOrder: 1,
+        radius: targetKind === 'party' ? 1000 : 0
+    })
+});
+const pofSkill = spiritOreBuff(1356, 'Prophecy of Fire', 'prophecy_of_fire', 5);
+const powindSkill = spiritOreBuff(1357, 'Prophecy of Wind', 'prophecy_of_wind', 5);
+const covSkill = spiritOreBuff(1363, 'Chant of Victory', 'chant_of_victory', 40, 'party');
+let hierophantOre = 0;
+const hierophantBag = {
+    inventoryRevision: 1,
+    fetchItemFromSelfId: (itemId) => (itemId === 3031 && hierophantOre > 0 ? { fetchAmount: () => hierophantOre } : null)
+};
+const oreHierophant = { ...actor('OreHierophant', 98, [pofSkill]), backpack: hierophantBag };
+const oreDoomcryer = {
+    ...actor('OreDoomcryer', 116, [covSkill]),
+    backpack: { inventoryRevision: 1, fetchItemFromSelfId: () => null }
+};
+const oreTarget = actor('OrePuller', 90);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(oreHierophant, [{ actor: oreTarget, puller: true }], [oreHierophant]),
+    null,
+    'Hierophant without Spirit Ore must skip Prophecy of Fire instead of looping failed casts'
+);
+assert.strictEqual(
+    BotSupportPlanner.hasPendingAction([{ actor: oreTarget, puller: true }], [oreHierophant, oreDoomcryer]),
+    false,
+    'missing Spirit Ore for Prophecies and Chant of Victory must not deadlock party pulling or raid prep'
+);
+const oreShillienSaint = {
+    ...actor('OreShillienSaint', 112, [powindSkill]),
+    backpack: { inventoryRevision: 1, fetchItemFromSelfId: (itemId) => (itemId === 3031 ? { fetchAmount: () => 5 } : null) }
+};
+assert.strictEqual(
+    BotSupportPlanner.nextPartyAction([{ actor: oreTarget, puller: true }], [oreHierophant, oreShillienSaint])?.provider,
+    oreShillienSaint,
+    'an uncastable Prophecy without Spirit Ore must not block another provider with Spirit Ore from supplying CoV'
+);
+hierophantOre = 5;
+hierophantBag.inventoryRevision += 1;
+assert.strictEqual(
+    BotSupportPlanner.nextAction(oreHierophant, [{ actor: oreTarget, puller: true }], [oreHierophant])?.skill,
+    pofSkill,
+    'positive control: Hierophant with 5 Spirit Ore plans Prophecy of Fire normally'
+);
+assert.strictEqual(
+    BotSupportPlanner.hasPendingAction([{ actor: oreTarget, puller: true }], [oreHierophant]),
+    true,
+    'positive control: Hierophant with 5 Spirit Ore keeps pending support action active until cast'
+);
+
+// 3rd-class party and ally auras carry distance: 40 in active.json (not -1),
+// yet SkillExec always casts party/ally skills caster-centred within radius.
+const DataCache = invoke('GameServer/DataCache');
+DataCache.init({ validate: false });
+const SkillModel = invoke('GameServer/Model/Skill');
+const loadNativeSkill = (selfId, level = 1) => {
+    const def = DataCache.skills.find((entry) => Number(entry.selfId) === selfId);
+    const row = def.levels.find((entry) => Number(entry.level) === level);
+    return new SkillModel({ ...utils.crushOb(def), ...row });
+};
+const songOfEarthReal = loadNativeSkill(264, 1);
+const songOfRenewalReal = loadNativeSkill(349, 1);
+const eyeOfPaagrioReal = loadNativeSkill(1364, 1);
+assert.strictEqual(songOfEarthReal.fetchDistance(), -1, 'positive control: 2nd-class Song of Earth has distance -1');
+assert.strictEqual(songOfRenewalReal.fetchDistance(), 40, 'fixture verifies 3rd-class Song of Renewal has distance 40');
+assert.strictEqual(eyeOfPaagrioReal.fetchDistance(), 40, 'fixture verifies 3rd-class Eye of Paagrio has distance 40');
+
+const aura3Provider = actor('SwordMuse', 100, [songOfRenewalReal]);
+aura3Provider.fetchLocX = () => 0;
+aura3Provider.fetchLocY = () => 0;
+aura3Provider.fetchLocZ = () => 0;
+const aura3Near = actor('NearAlly', 90);
+aura3Near.fetchLocX = () => 500;
+aura3Near.fetchLocY = () => 0;
+aura3Near.fetchLocZ = () => 0;
+const aura3Far = actor('FarAlly', 90);
+aura3Far.fetchLocX = () => 1200;
+aura3Far.fetchLocY = () => 0;
+aura3Far.fetchLocZ = () => 0;
+
+for (const skillId of [264, 349, 363, 364, 365, 366, 1362, 1363]) {
+    const nativeAura = loadNativeSkill(skillId, 1);
+    assert.strictEqual(
+        BotSupportPlanner.partyAuraCanReach(aura3Provider, aura3Near, nativeAura),
+        true,
+        `party aura ${skillId} must reach a member at 500 units inside radius 1000`
+    );
+    assert.strictEqual(
+        BotSupportPlanner.partyAuraCanReach(aura3Provider, aura3Far, nativeAura),
+        false,
+        `party aura ${skillId} must reject a member at 1200 units outside radius 1000`
+    );
+}
+
+// Recipient buff-slot overflow protection applies to distance: 40 party auras.
+const aura3Full = actor('Full3rdAuraMember', 90);
+aura3Full.fetchLocX = () => 200;
+aura3Full.fetchLocY = () => 0;
+aura3Full.fetchLocZ = () => 0;
+for (let index = 0; index < 20; index += 1) {
+    EffectStore.apply(aura3Full, {
+        key: `aura3_filler_${index}`,
+        id: 7200 + index,
+        level: 1,
+        type: 'buff',
+        durationMs: 10 * 60 * 1000
+    });
+}
+assert.strictEqual(
+    BotSupportPlanner.nextAction(
+        aura3Provider,
+        [{ actor: aura3Full, leader: true }, { actor: aura3Near, leader: false }],
+        [aura3Provider]
+    ),
+    null,
+    'distance-40 party aura Song of Renewal must wait when an in-range party member is at 20/20 buffs'
+);
+EffectStore.remove(aura3Full, 'aura3_filler_19');
+assert.strictEqual(
+    BotSupportPlanner.nextAction(
+        aura3Provider,
+        [{ actor: aura3Full, leader: true }, { actor: aura3Near, leader: false }],
+        [aura3Provider]
+    )?.skill.fetchSelfId(),
+    349,
+    'positive control: Song of Renewal resumes once every in-range recipient has buff capacity'
+);
+
+// beginSupportCast and cancelPendingSupportCast clear pendingSupportCast immediately
+// when SkillExec executes a distance-40 party or ally aura centred on provider.
+const PartyAwareness = invoke('GameServer/Bot/AI/PartyAwareness');
+const originalPartyActors = PartyAwareness.partyActors;
+const originalLos = invoke('GameServer/Geodata/GeodataEngine').hasLineOfSight;
+try {
+    PartyAwareness.partyActors = () => [aura3Provider, aura3Near];
+    const aura3Session = {};
+    aura3Provider.session = aura3Session;
+    BotSupportPlanner.queueSupportCast(aura3Session, { provider: aura3Provider, target: aura3Near, skill: songOfRenewalReal });
+    assert.strictEqual(
+        BotSupportPlanner.beginSupportCast(aura3Session, aura3Provider, aura3Provider, songOfRenewalReal),
+        true,
+        'distance-40 Song of Renewal cast on provider must match queued party member target'
+    );
+    assert.strictEqual(aura3Session.pendingSupportCast, undefined, 'beginSupportCast must clear pendingSupportCast immediately');
+    assert.strictEqual(aura3Session.activeSupportCast?.targetId, aura3Near.fetchId());
+    BotSupportPlanner.queueSupportCast(aura3Session, { provider: aura3Provider, target: aura3Near, skill: songOfRenewalReal });
+    assert.strictEqual(
+        BotSupportPlanner.cancelPendingSupportCast(aura3Session, aura3Provider, aura3Provider, songOfRenewalReal, 'reuse'),
+        true,
+        'rejected distance-40 Song of Renewal cast on provider must clear pendingSupportCast'
+    );
+    assert.strictEqual(aura3Session.pendingSupportCast, undefined);
+
+    BotSupportPlanner.queueSupportCast(aura3Session, { provider: aura3Provider, target: aura3Near, skill: eyeOfPaagrioReal });
+    assert.strictEqual(
+        BotSupportPlanner.beginSupportCast(aura3Session, aura3Provider, aura3Provider, eyeOfPaagrioReal),
+        true,
+        'distance-40 Eye of Paagrio ally aura cast on provider must match queued member target'
+    );
+    assert.strictEqual(aura3Session.pendingSupportCast, undefined);
+
+    // Negative control: targeted single-target buff queued for another member does NOT match provider.
+    BotSupportPlanner.queueSupportCast(aura3Session, { provider: aura3Provider, target: aura3Near, skill: shieldOne });
+    assert.strictEqual(
+        BotSupportPlanner.beginSupportCast(aura3Session, aura3Provider, aura3Provider, shieldOne),
+        false,
+        'negative control: single-target Shield queued for another member must not match a self cast'
+    );
+    assert(aura3Session.pendingSupportCast, 'single-target pendingSupportCast remains intact on target mismatch');
+    BotSupportPlanner.cancelSupportCast(aura3Session, aura3Provider);
+
+    // castInPlace uses aura radius (1000) rather than distance (40) for 3rd-class party auras.
+    invoke('GameServer/Geodata/GeodataEngine').hasLineOfSight = () => true;
+    aura3Near.supportReservations = {};
+    assert.strictEqual(
+        BotSupportPlanner.nextAction(
+            aura3Provider,
+            [{ actor: aura3Near, leader: true }],
+            [aura3Provider],
+            { castInPlace: true }
+        )?.skill.fetchSelfId(),
+        349,
+        'castInPlace allows distance-40 Song of Renewal for an ally at 500 units inside radius 1000'
+    );
+    assert.strictEqual(
+        BotSupportPlanner.nextAction(
+            aura3Provider,
+            [{ actor: aura3Far, leader: true }],
+            [aura3Provider],
+            { castInPlace: true }
+        ),
+        null,
+        'castInPlace rejects distance-40 Song of Renewal for an ally at 1200 units outside radius 1000'
+    );
+} finally {
+    PartyAwareness.partyActors = originalPartyActors;
+    invoke('GameServer/Geodata/GeodataEngine').hasLineOfSight = originalLos;
+}
+
+// 3rd-class buff exclusions and role targeting in BotSupportPlanner.
+const danceOfShadowReal = loadNativeSkill(366, 1);
+const touchOfLifeReal = loadNativeSkill(341, 1);
+const danceOfSirenReal = loadNativeSkill(365, 1);
+const prophecyOfWaterReal = loadNativeSkill(1355, 1);
+const prophecyOfFireReal = loadNativeSkill(1356, 1);
+const prophecyOfWindReal = loadNativeSkill(1357, 1);
+const spectralDancerActor = actor('SpectralDancer3rd', 107, [danceOfShadowReal, danceOfSirenReal]);
+spectralDancerActor.backpack = { fetchTotalWeaponKind: () => 'Weapon.Dual' };
+const phoenixTankActor = actor('PhoenixTank3rd', 90, [touchOfLifeReal]);
+const archmageActor = actor('Archmage3rd', 94);
+const spiritBag = { inventoryRevision: 1, fetchItemFromSelfId: (id) => (id === 3031 ? { fetchAmount: () => 50 } : null) };
+const pofHierophant = { ...actor('PofHierophant', 98, [prophecyOfFireReal]), backpack: spiritBag };
+const powEvasSaint = { ...actor('PowEvasSaint', 105, [prophecyOfWaterReal]), backpack: spiritBag };
+assert.deepStrictEqual(
+    BotSupportPlanner.supportSkills(phoenixTankActor),
+    [],
+    'Phoenix Knight Touch of Life (1621 HP sacrifice) must not enter pre-pull supportSkills'
+);
+assert.deepStrictEqual(
+    BotSupportPlanner.supportSkills(spectralDancerActor).map((s) => s.fetchSelfId()),
+    [365],
+    'Dance of Shadow is excluded from supportSkills while Dance of Siren remains available for mages'
+);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(spectralDancerActor, [{ actor: phoenixTankActor, leader: true }], [spectralDancerActor]),
+    null,
+    'Spectral Dancer must not cast Dance of Shadow or Dance of Siren on a tank-only party'
+);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(spectralDancerActor, [{ actor: archmageActor, leader: true }], [spectralDancerActor])?.skill.fetchSelfId(),
+    365,
+    'positive control: Spectral Dancer casts Dance of Siren when a mage is in the party'
+);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(archmageActor, prophecyOfFireReal, pofHierophant), false);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(phoenixTankActor, prophecyOfFireReal, pofHierophant), true);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(phoenixTankActor, prophecyOfWaterReal, powEvasSaint), false);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(archmageActor, prophecyOfWaterReal, powEvasSaint), true);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(archmageActor, prophecyOfWindReal, powEvasSaint), false);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(phoenixTankActor, prophecyOfWindReal, powEvasSaint), true);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(pofHierophant, [{ actor: archmageActor, leader: true }, { actor: phoenixTankActor, leader: false }], [pofHierophant])?.target,
+    phoenixTankActor,
+    'Hierophant skips Archmage and assigns Prophecy of Fire to Phoenix Knight'
+);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(powEvasSaint, [{ actor: phoenixTankActor, leader: true }, { actor: archmageActor, leader: false }], [powEvasSaint])?.target,
+    archmageActor,
+    'Eva\'s Saint skips Phoenix Knight and assigns Prophecy of Water to Archmage'
+);
 
 console.log('Bot support planner checks passed');

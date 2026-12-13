@@ -10,6 +10,7 @@ invoke('GameServer/DataCache').init();
 const rootDir = path.resolve(__dirname, '..');
 const databasePath = path.join(rootDir, 'tmp', 'test-clan-simulation-slice2.sqlite');
 const Database = invoke('Database');
+const Config = invoke('GameServer/Clan/ClanSimulationConfig');
 const Policy = invoke('GameServer/Clan/ClanContributionPolicy');
 const ClanEconomyService = invoke('GameServer/Clan/ClanEconomyService');
 
@@ -60,11 +61,21 @@ async function main() {
     try {
         const x1 = Policy.scaledAdenaRequirement(0);
         const previousRate = process.env.L2NODE_PROGRESSION_RATE;
-        useRate('x10');
-        const x10 = Policy.scaledAdenaRequirement(0);
-        useRate(previousRate);
+        let x10;
+        let x10Fallback;
+        let x10Scaled;
+        try {
+            useRate('x10');
+            x10 = Policy.scaledAdenaRequirement(0);
+            x10Fallback = Policy.scaledAdenaRequirement(0, undefined, { levelOneAdenaBase: Config.levelOneAdenaBase });
+            x10Scaled = Policy.scaledAdenaRequirement(0, undefined, { ...Config, adenaRateExponent: 0.59 });
+        } finally {
+            useRate(previousRate);
+        }
         assert.strictEqual(x1, 650000);
-        assert(x10 > x1, 'level-one clan Adena requirement must scale with progression rate');
+        assert.strictEqual(x10, 650000, 'default adenaRateExponent=0 must keep the x1 Adena base at x10');
+        assert.strictEqual(x10Fallback, 650000, 'omitted adenaRateExponent must default to 0');
+        assert(x10Scaled > x1 && x10Scaled < x1 * 10, 'explicit adenaRateExponent override must scale sublinearly');
 
         assert.strictEqual(Policy.personalReserve({ level: 20, adena: 10000,
             stats: { money: [77000, 2e-5, 1500, 0] } }), 1500);

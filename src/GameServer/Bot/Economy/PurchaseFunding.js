@@ -145,9 +145,10 @@ function spendable(state = {}, escrow = 0, options = {}, captureOutput = null) {
     let queueBudget = 0, reason = 'ratio_below_money_price';
     if (!Packet.hasMoney(packet)) {
         if (Diagnostics.active()) moneyPacketMissing++;
-        reason = 'money_packet_missing';
-        queueBudget = Math.max(0, wallet - operatingReserve(state));
-    } else if (options.upperBound) { reason = 'upper_bound'; queueBudget = Math.max(0, wallet - Packet.refillReserve(packet)); }
+        reason = options.wholeWallet === true ? 'weapon_bridge' : 'money_packet_missing';
+        queueBudget = options.wholeWallet === true ? wallet : Math.max(0, wallet - operatingReserve(state));
+    } else if (options.wholeWallet === true) { reason = 'weapon_bridge'; queueBudget = wallet; }
+    else if (options.upperBound) { reason = 'upper_bound'; queueBudget = Math.max(0, wallet - Packet.refillReserve(packet)); }
     else if (options.free === true) {
         // Already credited treasury money belongs to this physical wallet.
         // Exclude it from personal free cash before adding its actual remainder.
@@ -173,7 +174,7 @@ function spendable(state = {}, escrow = 0, options = {}, captureOutput = null) {
     // whose rank is a funded row of the packet (the build funded it there) reads the
     // money above the rows ranked before it; any other (none, Infinity, unfunded)
     // the money above every funded row.
-    if (Packet.hasMoney(packet) && !options.upperBound && options.valueHours !== undefined) {
+    if (Packet.hasMoney(packet) && !options.upperBound && options.wholeWallet !== true && options.valueHours !== undefined) {
         reason = 'finite_value';
         queueBudget = Math.min(worth(packet, options.valueHours),
             budgetFor(packet, wallet, 0, fundedRank(packet, options.r, Number(options.root) || 0) ?? -Infinity, capture,
@@ -181,7 +182,7 @@ function spendable(state = {}, escrow = 0, options = {}, captureOutput = null) {
     }
     // A side purchase carries its own value per Adena and takes only the
     // money no queue row holds.
-    if (Packet.hasMoney(packet) && !options.upperBound && options.side !== undefined) {
+    if (Packet.hasMoney(packet) && !options.upperBound && options.wholeWallet !== true && options.side !== undefined) {
         reason = 'side';
         queueBudget = options.side >= Packet.moneyPrice(packet) ? budgetFor(packet, wallet, 0, -Infinity, capture) : 0;
     }
@@ -206,7 +207,10 @@ function spendable(state = {}, escrow = 0, options = {}, captureOutput = null) {
 // every buyer: hot and cold, main and the native writer. stepBids: the money of the bids
 // the step's buyer takes back before it pays (the card's `bids`, at most STEP_BIDS).
 function payable(state = {}, escrow = 0, options = {}, captureOutput = null, stepBids = 0) {
-    return Math.min(budget(state) + nonnegative(stepBids), spendable(state, escrow, options, captureOutput));
+    const own = options.ownClanErrand || (options.free === true && options.clanPart !== undefined && options.itemId
+        ? { selfId: options.itemId } : null);
+    return Math.min(Math.max(0, budget(state) + nonnegative(stepBids) - clanCredit(state, own)),
+        spendable(state, escrow, options, captureOutput));
 }
 // The money the bot's own backed bids hold per item (item -> count x price of its BUY lines
 // that hold escrow; a conditional bid holds none), from its board lines (BoardIndex.ownerLines,
@@ -277,6 +281,7 @@ function nativeTerms(options = {}, itemId = 0) {
     if (options.survivalShare !== undefined && Number.isFinite(Number(options.survivalShare))) terms.survivalShare = Math.max(0, Number(options.survivalShare));
     if (options.side !== undefined && Number.isFinite(Number(options.side))) terms.side = Math.max(0, Number(options.side));
     if (options.free === true) terms.free = true;
+    if (options.wholeWallet === true) terms.wholeWallet = true;
     if (options.clanPart !== undefined && Number.isFinite(Number(options.clanPart)) && Number(options.clanPart) >= 0) terms.clanPart = Number(options.clanPart);
     return terms;
 }
@@ -304,8 +309,9 @@ function stampRatio(leaf, wish) {
 }
 // The funding terms of a buy goal, one rule for every reader: its root's
 // place in the money queue when the goal carries one, else the money
-// packet's row for its item.
+// packet's row for its item (a weapon bridge spends the whole personal wallet).
 function goalTerms(goal, itemId = goal?.target?.itemId) {
+    if (goal?.plan?.weaponBridge === true) return { itemId, wholeWallet: true };
     return goal?.plan?.valueRate === undefined ? { itemId }
         : { r: goal.plan.valueRate, ...(goal.plan.wishKey ? { root: Packet.rootId(goal.plan.wishKey) } : {}) };
 }

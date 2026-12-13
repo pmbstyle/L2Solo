@@ -6,6 +6,7 @@ const CharacterLocationRuntime = require('../../World/CharacterLocationRuntime')
 const workerProjectorRole = CharacterLocationRuntime.beginWorkerProjectorRole(epoch);
 const path = require('path');
 const { performance, monitorEventLoopDelay } = require('perf_hooks');
+const RealClock = require('../../../RealClock');
 let heapTelemetry = null;
 
 const srcRoot = path.resolve(__dirname, '../../..');
@@ -19,6 +20,15 @@ DataCache.init({ validate: false });
 
 const originalInvoke = global.invoke;
 const npcShopTables = originalInvoke('GameServer/World/Generics/NpcShopBuyLists');
+let cachedNpcEntries = null, cachedNpcEntriesRate = null;
+function workerNpcAllEntries() {
+    const rate = invoke('GameServer/ProgressionRates').profile().multiplier;
+    if (!cachedNpcEntries || cachedNpcEntriesRate !== rate) {
+        cachedNpcEntries = Object.freeze(npcShopTables.allEntries().map(row => Object.freeze(row)));
+        cachedNpcEntriesRate = rate;
+    }
+    return cachedNpcEntries;
+}
 const forbidden = /^(Database|GameServer\/World(?:\/|$)|GameServer\/Bot\/BotManager|GameServer\/Network(?:\/|$)|Server$)/;
 const stubs = new Map([
     ['Database', new Proxy({ isReady: () => false }, {
@@ -75,7 +85,7 @@ const stubs = new Map([
     // The game clock is a pure function of the timestamp (cold night bonuses).
     ['GameServer/World/GameTime', originalInvoke('GameServer/World/GameTime')],
     ['GameServer/World/WorldConstants', originalInvoke('GameServer/World/WorldConstants')],
-    ['GameServer/World/Generics/NpcShopBuyLists', { allEntries: () => [],
+    ['GameServer/World/Generics/NpcShopBuyLists', { allEntries: workerNpcAllEntries,
         townOffers: npcShopTables.townOffers }]
 ]);
 
@@ -143,7 +153,6 @@ const { BoardIndex, recordOf, escrowOf } = require('../../AfkTrade/BoardIndex');
 const ColdPvpResolver = invoke('GameServer/Bot/Population/ColdPvpResolver');
 const { MarketBuyerWaiters, lineEvents, recordClosed } = require('../Economy/MarketBuyerWaiters');
 const SpotIndex = require('../AI/SpotIndex');
-const SpotService = require('../AI/SpotService');
 const SpotValueTable = require('../AI/SpotValueTable');
 // Main's spot table rows (one SharedArrayBuffer per process).
 if (workerData?.spotTable) SpotValueTable.attachShared(workerData.spotTable);
@@ -426,7 +435,7 @@ const occupationPlanner = new ColdOccupationPlanner({
             yield 'candidate';
             if (economy.intentPending) throw Error('trade_meeting_preparation_pending');
             const intents = invoke('GameServer/Bot/Economy/TradeIntent').project(input.state, economy.network, economy.projection,
-                id => economy.worth(id) ?? economy.price(id), 40, economy.board, economy.trip?.details);
+                id => economy.worth(id) ?? economy.price(id), 40, economy.board, economy.trip?.details, economy.survivalReserve);
             if (!intents) throw Error('trade_meeting_preparation_pending');
             const routePlan = invoke('GameServer/Bot/Population/ColdTrip').meetingTownPlan(input.state, request.point);
             if (!routePlan) throw Error('trade_meeting_route');
@@ -482,7 +491,71 @@ const occupationPlanner = new ColdOccupationPlanner({
                         intent = require('../Economy/ProductionMeeting').purchaseIntent(productionOpportunity, line,
                             required.get(line.selfId), request.town);
                     }
-                    if (!intent) throw Error('trade_meeting_need_changed');
+                    const shotWanted = input.state.stats?.shotRecipeDemand;
+                    if (!intent && shotWanted && Number(shotWanted.itemId) === Number(line.selfId)
+                        && required.get(line.selfId) === 1 && Number(line.enchant || 0) === 0
+                        && Number.isSafeInteger(line.price) && line.price > 0) {
+                        const recipe = invoke('GameServer/Items/C4RecipeItems').resolveByRecipeId(Number(shotWanted.recipeId));
+                        const Shots = invoke('GameServer/Bot/Economy/ShotCraftPolicy');
+                        const CraftShop = invoke('GameServer/Bot/Economy/CraftShopService');
+                        const state = input.state;
+                        if (recipe && Number(recipe.recipeItemId) === Number(line.selfId)
+                            && invoke('GameServer/Bot/Economy/ProductionPolicy').GRADED_SHOTS.has(Number(recipe.productId))
+                            && CraftShop.canCraft(state, recipe) && Shots.eligible(state, input.timestamp)
+                            && !(Number(state.inventory?.[line.selfId]?.amount || 0) > 0)) {
+                            if (Number(state.acceptedIncoming?.[line.selfId] || 0) > 0)
+                                throw Error('trade_meeting_preparation_pending');
+                            if (!input.bookKnown) throw Error('trade_meeting_preparation_pending');
+                            const known = (input.knownRecipes || []).some(row => Number(row.recipeId ?? row) === Number(recipe.recipeId))
+                                || Shots.unpackKnown(input.knownShotRecipes || []).includes(Number(recipe.recipeId));
+                            if (!known && !invoke('GameServer/Bot/Economy/WealthCraftDecision').refused(state, recipe.recipeId)) {
+                                const targetIds = new Set([Number(recipe.productId), Number(recipe.recipeItemId),
+                                    ...(recipe.materials || []).map(row => Number(row.selfId))]);
+                                const prepared = yield* OccupationSources.prepare(state, { ...input, targetRecipe: recipe,
+                                    read: id => { if (targetIds.has(Number(id))) input.read(id); },
+                                    stock: economy.stock('shots'), economy, routeRows, routeKey: EconomicTrip.key(state) });
+                                if (prepared) {
+                                    const plan = yield* Shots.recipeShotPlan(state, recipe, prepared.context, {
+                                        ...prepared.options, knownRecipes: input.knownRecipes,
+                                        knownShotRecipes: input.knownShotRecipes, stock: economy.stock('shots'),
+                                        buyOrderEscrow: input.buyOrderEscrow, now: input.timestamp, searchMemo: new Map() });
+                                    if (plan?.series?.gear?.selfId) input.read(Number(plan.series.gear.selfId));
+                                    for (const row of plan?.series?.gear?.purchases || []) input.read(Number(row.selfId));
+                                    for (const row of plan?.series?.basket?.purchases || []) input.read(Number(row.selfId));
+                                    const route = economy.trip?.details?.(request.town);
+                                    if (plan && route?.known && Number.isFinite(route.hours) && route.hours >= 0
+                                        && Number.isFinite(route.fees) && route.fees >= 0) {
+                                        const scrollExits = prepared.options.prepareExits
+                                            ? yield* prepared.options.prepareExits(state, { productId: recipe.recipeItemId },
+                                                { template: { kind: 'Other.Recipe' } }, prepared.context.trip) : [];
+                                        let sale = null;
+                                        for (const exit of scrollExits) { if (!sale || exit.price > sale.price) sale = exit; yield 'quote'; }
+                                        const decision = require('../Economy/ShotProductionFunding').recipePaths(state, recipe, {
+                                            route: plan.series, sale, allowSeeking: false,
+                                            acquisition: { available: true, price: line.price, hours: route.hours, fees: route.fees },
+                                            context: prepared.context });
+                                        const best = decision?.best;
+                                        const r = Number(best?.funding?.r);
+                                        if (best?.kind === 'acquire' && Number(best.valueHours) > 0
+                                            && Number.isFinite(best.valueHours) && Number.isFinite(best.purchaseCap)
+                                            && line.price <= best.purchaseCap && Number.isFinite(r) && r > 0) {
+                                            intent = { itemId: Number(line.selfId), amount: 1, price: Number(line.price),
+                                                key: `production:${Number(recipe.recipeId)}`, recipeId: Number(recipe.recipeId),
+                                                valueHours: Number(best.valueHours),
+                                                valueRate: invoke('GameServer/Bot/Economy/PurchaseFunding').significant(r) };
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!intent) {
+                        const count = required.get(line.selfId);
+                        invoke('GameServer/Bot/Economy/MeetingPriceRefusals').rememberRefusal(input.source?.sourceState || input.state,
+                            input.board, request, { selfId: line.selfId, enchant: Number(line.enchant || 0), units: count, cost: count * line.price },
+                            'trade_meeting_need_changed');
+                        throw Error('trade_meeting_need_changed');
+                    }
                     if (economyDiagnostics.active() && !intents.some(row => row.itemId === line.selfId
                         && row.amount >= required.get(line.selfId)
                         && invoke('GameServer/Bot/Economy/TradeIntent').purchaseWorth(row, economy.network.moneyPrice) >= line.price)) {
@@ -539,16 +612,35 @@ const occupationPlanner = new ColdOccupationPlanner({
             }
             // The native accept checks the same terms (TradeMeeting funding).
             own.survivalCost = [...survival.values()].reduce((a, b) => a + b, 0);
+            const activity = economy.network?.activity;
+            const bridgeMeeting = request.lines.length === 1 && request.lines[0].payer === side
+                && Number(request.lines[0].count) === 1 && activity?.weaponBridge === true
+                && Number(request.lines[0].selfId) === Number(activity.itemId)
+                && !invoke('GameServer/Bot/AI/GearAcquisitionPlanner').combatReadiness(input.state).hasWeapon;
+            if (bridgeMeeting) own.wholeWallet = true;
+            else delete own.wholeWallet;
             // The transaction pays only from the physical wallet, not from
-            // buy-shop escrow. A purchase and its trip take the money its rank
-            // may spend; a side that buys nothing pays its fare from the wallet,
-            // as every trip (TripPayment).
-            const fundingState = { adena: input.state.adena, stats: { money: input.state.stats?.money } };
-            const spendable = survival.size ? invoke('GameServer/Bot/Economy/PurchaseFunding').spendable(fundingState, 0,
-                { ...invoke('GameServer/Bot/Economy/TradeIntent').meetingTerms(request.lines, side), survivalCost: own.survivalCost }) : 0;
+            // buy-shop escrow; counting buy-order escrow against the queue
+            // matches PurchaseFunding.payable (planner, buyer, native accept).
+            const fundingState = { adena: input.state.adena, stats: { money: input.state.stats?.money,
+                ...(input.state.stats?.marketErrand ? { marketErrand: input.state.stats.marketErrand } : {}),
+                ...(input.state.stats?.marketErrands ? { marketErrands: input.state.stats.marketErrands } : {}) } };
+            const spendable = survival.size ? invoke('GameServer/Bot/Economy/PurchaseFunding').payable(fundingState, input.buyOrderEscrow,
+                { ...invoke('GameServer/Bot/Economy/TradeIntent').meetingTerms(request.lines, side), survivalCost: own.survivalCost,
+                    ...(own.wholeWallet === true ? { wholeWallet: true } : {}) }) : 0;
             if (!Number.isSafeInteger(total) || (survival.size ? total > spendable
-                : invoke('GameServer/Bot/Travel/TripPayment').fareShort('meeting', total, Number(input.state.adena || 0))))
+                : invoke('GameServer/Bot/Travel/TripPayment').fareShort('meeting', total, Number(input.state.adena || 0)))) {
+                if (survival.size) {
+                    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
+                    for (const [selfId, count] of required) {
+                        const first = request.lines.find(row => row.payer === side && row.selfId === selfId);
+                        if (first) refusals.rememberRefusal(input.source?.sourceState || input.state, input.board, request,
+                            { selfId, enchant: Number(first.enchant || 0), units: count, cost: count * first.price },
+                            'trade_meeting_funding');
+                    }
+                }
                 throw Error('trade_meeting_funding');
+            }
             try {
                 invoke('GameServer/Bot/Economy/BidPurchaseAlternative').assertMeetingPurchase(request.lines, side, request.town, {
                     state: input.state, characterId: ownId, adena: Number(input.state.adena || 0), hour: economy.hourAdena,
@@ -955,7 +1047,7 @@ function recipeKnowledgeOf(state) {
         && tables.rows('recipes').get(Number(state.characterId)) || NO_RECIPES;
 }
 // The spot a bot stands at, in this worker's spot catalog.
-const standingSpot = state => SpotService.standingSpot(state, planningSpots);
+const standingSpot = state => BotRoute.standingSpot(state, planningSpots);
 // A far bot's next page of a deferred plan (mode page: main moved its row while a
 // sent plan waits with pages deferred, entry.economyPending; temporary: until
 // the town plan pages itself), or a near bot's decision on its post (mode
@@ -1423,9 +1515,9 @@ function stepTrip(state, route, timestamp) {
 // kernel record; the crowd is met at arrival (SpotContest). { route, huntKeys: the
 // mind key of the held choice the trip read (huntSpotKeys without a second read) }.
 // currentSpot: the spot the step's input state stands at.
-function routeTrip(state, currentSpot, leaf, timestamp) {
+function routeTrip(state, currentSpot, leaf, timestamp, activityLeaf = undefined) {
     const search = routeSearch(state, timestamp), out = {};
-    const route = BotRoute.trip(search.owner, state, leaf, { spots: planningSpots, currentSpot, ...search, out });
+    const route = BotRoute.trip(search.owner, state, leaf, { spots: planningSpots, currentSpot, ...search, out, activityLeaf });
     return { route, huntKeys: BotRoute.huntSpotKeyOf(state, out.held) };
 }
 // A solo bot's route search inputs here: its kernel record (the held choice).
@@ -1654,31 +1746,31 @@ function partyMembersAvailable(members) {
 }
 
 function admitPartyGoalPages(payload, msgId) {
-    for (const [id, until] of partyGoalSeen) if (until <= Date.now()) partyGoalSeen.delete(id);
+    for (const [id, until] of partyGoalSeen) if (until <= RealClock.now()) partyGoalSeen.delete(id);
     let entry = partyGoalPages.get(msgId);
     const fail = reason => {
-        if (entry) { clearTimeout(entry.timer); partyGoalPages.delete(msgId); partyGoalJobs--; }
+        if (entry) { RealClock.clearTimeout(entry.timer); partyGoalPages.delete(msgId); partyGoalJobs--; }
         send('party_goal_result', { ok: false, reason }, msgId);
     };
     if (!entry) {
         if (partyGoalSeen.has(msgId)) return fail('party_goal_duplicate');
         if (payload.pageIndex !== 0) return fail('party_goal_page_order');
         if (partyGoalJobs >= 2) return fail('party_goal_busy');
-        if (Date.now() >= payload.replyBy || shuttingDown) return fail('party_goal_expired');
+        if (RealClock.now() >= payload.replyBy || shuttingDown) return fail('party_goal_expired');
         partyGoalJobs++;
         while (partyGoalSeen.size >= 16) partyGoalSeen.delete(partyGoalSeen.keys().next().value);
         partyGoalSeen.set(msgId, payload.replyBy);
         entry = { party: payload.party, members: [], escrows: [],
             timestamp: payload.timestamp, replyBy: payload.replyBy, pageCount: payload.pageCount, nextPage: 0 };
         partyGoalPages.set(msgId, entry);
-        entry.timer = setTimeout(() => fail('party_goal_expired'), Math.max(1, entry.replyBy - Date.now()));
+        entry.timer = RealClock.setTimeout(() => fail('party_goal_expired'), Math.max(1, entry.replyBy - RealClock.now()));
     }
     if (entry.nextPage !== payload.pageIndex || entry.pageCount !== payload.pageCount
         || entry.timestamp !== payload.timestamp || entry.replyBy !== payload.replyBy
         || payload.pageIndex > 0 && entry.party.partyId !== payload.partyId) return fail('party_goal_page_changed');
     entry.members.push(payload.members[0]); entry.escrows.push(payload.escrows[0]); entry.nextPage++;
     if (entry.nextPage !== entry.pageCount) return;
-    clearTimeout(entry.timer); partyGoalPages.delete(msgId);
+    RealClock.clearTimeout(entry.timer); partyGoalPages.delete(msgId);
     if (!invoke('GameServer/Bot/Population/PartyGoalCalculation').validMembers(entry.party, entry.members)) {
         partyGoalJobs--; send('party_goal_result', { ok: false, reason: 'party_goal_roster_changed' }, msgId); return;
     }
@@ -1686,7 +1778,7 @@ function admitPartyGoalPages(payload, msgId) {
 }
 
 function requestPartyGoals(payload, msgId, admitted = false) {
-    if (!kernel || shuttingDown || kernel.stopping || !safetyStateReady || Date.now() >= payload.replyBy) {
+    if (!kernel || shuttingDown || kernel.stopping || !safetyStateReady || RealClock.now() >= payload.replyBy) {
         if (admitted) partyGoalJobs--;
         send('party_goal_result', { ok: false, reason: 'worker_not_ready' }, msgId);
         return;
@@ -1699,7 +1791,7 @@ function requestPartyGoals(payload, msgId, admitted = false) {
         return;
     }
     if (!admitted) {
-        for (const [id, until] of partyGoalSeen) if (until <= Date.now()) partyGoalSeen.delete(id);
+        for (const [id, until] of partyGoalSeen) if (until <= RealClock.now()) partyGoalSeen.delete(id);
         if (partyGoalSeen.has(msgId)) {
             send('party_goal_result', { ok: false, reason: 'party_goal_duplicate' }, msgId); return;
         }
@@ -1709,7 +1801,7 @@ function requestPartyGoals(payload, msgId, admitted = false) {
     }
     let preparedMembers = [];
     partyGoalTail = partyGoalTail.then(async () => {
-        if (shuttingDown || kernel.stopping || Date.now() >= payload.replyBy) return;
+        if (shuttingDown || kernel.stopping || RealClock.now() >= payload.replyBy) return;
         const Calculation = invoke('GameServer/Bot/Population/PartyGoalCalculation');
         // Equal native snapshots keep their worker-owned identity and caches.
         // A freshly committed main snapshot is complete input, never merged
@@ -1731,9 +1823,9 @@ function requestPartyGoals(payload, msgId, admitted = false) {
             // remembered: a query's own snapshot must not displace the bot's held build.
             return EconomyContext.forState(member, { timestamp, spots: planningSpots, board: boardReady(), routeRows,
                 buyOrderEscrow: payload.escrows[at], caller: 'workerPartyGoal', withNodes: true });
-        }, payload.timestamp, () => !shuttingDown && !kernel.stopping && Date.now() < payload.replyBy
+        }, payload.timestamp, () => !shuttingDown && !kernel.stopping && RealClock.now() < payload.replyBy
             && partyMembersAvailable(members), { spots: planningSpots, bridgeReason });
-        if (!shuttingDown && !kernel.stopping && Date.now() < payload.replyBy)
+        if (!shuttingDown && !kernel.stopping && RealClock.now() < payload.replyBy)
             send('party_goal_result', { ok: true, joint, sources: Calculation.sources(members) }, msgId);
     }).catch(error => {
         send('party_goal_result', { ok: false, reason: error.message || 'party_goal_failed' }, msgId);
@@ -1786,7 +1878,7 @@ function send(type, payload = {}, msgId = null, payloadBytes = null, meetingFall
 function stopTimers() {
     if (loopTimer) clearTimeout(loopTimer);
     if (flushTimer) clearInterval(flushTimer);
-    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (heartbeatTimer) RealClock.clearInterval(heartbeatTimer);
     loopTimer = null;
     flushTimer = null;
     heartbeatTimer = null;
@@ -1843,7 +1935,7 @@ function startKernel(config = {}) {
     if (Config.developerDiagnostics) {
         turnDelay = monitorEventLoopDelay({ resolution: TURN_RESOLUTION_MS });
         turnDelay.enable();
-        turnWindowStartedAt = Date.now();
+        turnWindowStartedAt = RealClock.now();
     }
     // The decision trace's records go to main (ColdSimulationCoordinator), which owns the history writer.
     Trace.connect(batch => {
@@ -2145,7 +2237,8 @@ function startKernel(config = {}) {
             if (refreshed && !nullReuse) {
                 if (economyDiagnostics.active()) economyDiagnostics.count('advisory', 'reuse', 'lifecycle');
                 const leaf = refreshed.economy.network.activity;
-                const trip = routeTrip(state, standingSpot(state), leaf, timestamp);
+                const activityLeaf = refreshed.economy.statsPacket?.activityLeaf ?? refreshed.economy.network?.activityLeaf;
+                const trip = routeTrip(state, standingSpot(state), leaf, timestamp, activityLeaf);
                 const { routedState, route, lastFight } = stepTrip(state, trip.route, timestamp);
                 // A town visit's plan from the card: its listings and bids (ColdEconomyPlan,
                 // visit); in the field the card's town leaf starts (no plan is asked).
@@ -2214,7 +2307,8 @@ function startKernel(config = {}) {
             // BotRoute.choose): the trip sets its activity and its spot on arrival; with no trip
             // it stays as it stands (a rest goes on, a clan wait holds).
             const plannedState = { ...state, stats: plannedStats };
-            const trip = routeTrip(plannedState, standingSpot(state), economy.network.activity, timestamp);
+            const activityLeaf = statsPacket?.activityLeaf ?? economy.network?.activityLeaf;
+            const trip = routeTrip(plannedState, standingSpot(state), economy.network.activity, timestamp, activityLeaf);
             const { routedState, route, lastFight } = stepTrip(plannedState, trip.route, timestamp);
             // The spot it goes to when sent to hunt: the trip's own held choice on the planned state.
             if (trip.huntKeys) statsPacket = { ...statsPacket, ...trip.huntKeys };
@@ -2342,7 +2436,7 @@ function startKernel(config = {}) {
         const side = meeting.actorA === id ? 0 : 1;
         const state = meeting.incoming ? { ...entry.state, acceptedIncoming: meeting.incoming[side], incomingPending: false } : entry.state;
         return occupationPlanner.request(id, { state, sourceState: entry.state, timestamp: Date.now(), assetsKey: assetsKey(state),
-            mode: 'meeting', meeting, recipeBook: recipeKnowledgeOf(entry.state).recipeBook, buyOrderEscrow: escrowFor(id),
+            mode: 'meeting', meeting, ...recipeKnowledgeOf(entry.state), buyOrderEscrow: escrowFor(id),
             routeKey: EconomicTrip.key(entry.state), sourceReady: tables.ready('board') && tables.ready('market') }).then(result => {
                 if (!result?.token) {
                     const error = Error(result?.reason || 'trade_meeting_preparation_pending');
@@ -2404,8 +2498,9 @@ function startKernel(config = {}) {
             return new (invoke('GameServer/Bot/Population/ColdCompetitionFrameSizer').ColdCompetitionFrameSizer)(message, []);
         } });
     // Half the shortest batching age: a finished step waits at most 1.5 times its age.
-    flushTimer = setInterval(() => kernel.flushDue(), Math.max(50, Math.min(PLAYER_FLUSH_TARGET_MS, Number(config.flushTargetMs) || 2000) / 2));
-    heartbeatTimer = setInterval(() => {
+    let lastHeartbeatVirtualAt = 0;
+    const emitHeartbeat = () => {
+        lastHeartbeatVirtualAt = Date.now();
         // Read and reset first: the beat's own work (the review, the send) counts in the next beat; a
         // sample counts the whole timer interval, so the resolution comes off (0 = no delay).
         const lagMaxMs = Math.max(0, eventLoopDelay.max / 1e6 - LAG_RESOLUTION_MS) || 0;
@@ -2434,7 +2529,7 @@ function startKernel(config = {}) {
             heapUsed: process.memoryUsage().heapUsed,
             rss: process.memoryUsage().rss,
             eventLoopLagP95Ms: lagP95Ms,
-            turn: takeTurnWindow(Date.now())
+            turn: takeTurnWindow(RealClock.now())
             } : {})
         };
         // A beat main did not take: its frame stays the outbox's for the next beat;
@@ -2446,7 +2541,18 @@ function startKernel(config = {}) {
             Situations.note('heartbeat:send_failed');
             FailureLog.note('worker.heartbeat_send', error);
         }
-    }, Math.max(250, Number(config.heartbeatMs) || 1000));
+    };
+    flushTimer = setInterval(() => {
+        kernel.flushDue();
+        // Keep virtual-TTL SpotContestOutbox events fresh at high time-scale without
+        // spamming full heartbeats when no spot contests are pending.
+        if (RealClock.isAccelerated() && !shuttingDown && outbox
+            && (outbox.queue.length > 0 || outbox.frame)
+            && Date.now() - lastHeartbeatVirtualAt >= 2000) {
+            emitHeartbeat();
+        }
+    }, Math.max(50, Math.min(PLAYER_FLUSH_TARGET_MS, Number(config.flushTargetMs) || 2000) / 2));
+    heartbeatTimer = RealClock.setInterval(emitHeartbeat, Math.max(250, Number(config.heartbeatMs) || 1000));
     loopTimer.unref?.();
     flushTimer.unref?.();
     heartbeatTimer.unref?.();
@@ -2598,7 +2704,7 @@ async function handle(message) {
         buyerWaiters.clear();
         if (shuttingDown) break;
         shuttingDown = true;
-        for (const entry of partyGoalPages.values()) { clearTimeout(entry.timer); partyGoalJobs--; }
+        for (const entry of partyGoalPages.values()) { RealClock.clearTimeout(entry.timer); partyGoalJobs--; }
         partyGoalPages.clear(); partyGoalSeen.clear();
         routeRequests.clear();
         Trace.stop();

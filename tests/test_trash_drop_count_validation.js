@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
 require('../src/Global');
 
+const InventoryMutationQueue = require('../src/GameServer/Inventory/InventoryMutationQueue');
 const Actor = invoke('GameServer/Actor/Actor');
+const Database = invoke('Database');
 const DataCache = invoke('GameServer/DataCache');
 const Item = invoke('GameServer/Item/Item');
 const Request = invoke('GameServer/Network/Request');
@@ -371,7 +373,160 @@ try {
         assert.equal(spawns.length, 0);
     }
 
-    console.log('TrashItem & DropItem count validation: all negative, zero, oversized, non-stackable, coordinate and valid cases passed');
-} finally {
+    // --- Packet-boundary guards for DropItem (0x12), TrashItem (0x59), UseItem (0x14) ---
+    (async () => {
+        const session = createSession();
+        const arrows = addItem(session, 17, 10);
+        const sword = addItem(session, 1, 1);
+        const origEquip = Database.updateItemEquipState;
+        Database.updateItemEquipState = () => Promise.resolve();
+        try {
+            // Truncated or non-buffer UseItem (0x14) must reply ActionFailed without throwing RangeError.
+            for (const badPacket of [null, undefined, Buffer.alloc(0), Buffer.from([0x14]), Buffer.from([0x14, 1, 2, 3])]) {
+                session.packets.length = 0;
+                Request.useItem(session, badPacket);
+                assert.equal(lastOpcode(session), 0x25, 'malformed UseItem must send ActionFailed');
+                assert.equal(sword.fetchEquipped(), false);
+            }
+            const actorless = { packets: [], dataSendToMe(p) { this.packets.push(p); }, actor: null };
+            Request.useItem(actorless, request(0x14, sword.fetchId()));
+            assert.equal(lastOpcode(actorless), 0x25, 'actorless UseItem must send ActionFailed');
+
+            // Active InventoryMutationQueue turn blocks DropItem, TrashItem, and UseItem.
+            let releaseQueue;
+            const queueHold = InventoryMutationQueue.run(session.actor.backpack, () => new Promise((resolve) => {
+                releaseQueue = resolve;
+            }));
+            assert.equal(InventoryMutationQueue.hasPending(session.actor.fetchId()), true);
+            writes.length = 0;
+            spawns.length = 0;
+            session.packets.length = 0;
+            Request.dropItem(session, request(0x12, arrows.fetchId(), 2, 100, 200, -300));
+            assert.equal(lastOpcode(session), 0x25, 'DropItem blocked during pending InventoryMutationQueue');
+            session.packets.length = 0;
+            Request.trashItem(session, request(0x59, arrows.fetchId(), 2));
+            assert.equal(lastOpcode(session), 0x25, 'TrashItem blocked during pending InventoryMutationQueue');
+            session.packets.length = 0;
+            Request.useItem(session, request(0x14, sword.fetchId()));
+            assert.equal(lastOpcode(session), 0x25, 'UseItem blocked during pending InventoryMutationQueue');
+            assert.equal(arrows.fetchAmount(), 10);
+            assert.equal(sword.fetchEquipped(), false);
+            assert.equal(writes.length, 0);
+            assert.equal(spawns.length, 0);
+            releaseQueue();
+            await queueHold;
+
+            // Unowned backpack pending turn also blocks DropItem, TrashItem, and UseItem.
+            const origOwnerId = session.actor.backpack.ownerId;
+            const origFetchId = session.actor.fetchId;
+            session.actor.backpack.ownerId = 0;
+            session.actor.fetchId = () => 0;
+            let releaseUnowned;
+            const unownedHold = InventoryMutationQueue.run(session.actor.backpack, () => new Promise((resolve) => {
+                releaseUnowned = resolve;
+            }));
+            try {
+                assert.equal(InventoryMutationQueue.hasPending(session.actor), true);
+                session.packets.length = 0;
+                Request.dropItem(session, request(0x12, arrows.fetchId(), 2, 100, 200, -300));
+                assert.equal(lastOpcode(session), 0x25, 'DropItem blocked during pending unowned queue');
+                session.packets.length = 0;
+                Request.trashItem(session, request(0x59, arrows.fetchId(), 2));
+                assert.equal(lastOpcode(session), 0x25, 'TrashItem blocked during pending unowned queue');
+                session.packets.length = 0;
+                Request.useItem(session, request(0x14, sword.fetchId()));
+                assert.equal(lastOpcode(session), 0x25, 'UseItem blocked during pending unowned queue');
+                assert.equal(arrows.fetchAmount(), 10);
+                assert.equal(sword.fetchEquipped(), false);
+            } finally {
+                releaseUnowned();
+                await unownedHold;
+                session.actor.backpack.ownerId = origOwnerId;
+                session.actor.fetchId = origFetchId;
+            }
+
+            // Active trade (activeTrade / trade / botTrade) and Private Store block DropItem, TrashItem, UseItem.
+            const blockStates = [
+                { label: 'activeTrade', apply: () => { session.activeTrade = { id: 't1' }; }, clear: () => { session.activeTrade = null; } },
+                { label: 'trade', apply: () => { session.trade = { id: 'p2p' }; }, clear: () => { session.trade = null; } },
+                { label: 'botTrade', apply: () => { session.botTrade = { id: 'bt' }; }, clear: () => { session.botTrade = null; } },
+                { label: 'privateStore', apply: () => { session.actor.setPrivateStoreType(1); }, clear: () => { session.actor.setPrivateStoreType(0); } }
+            ];
+            for (const state of blockStates) {
+                state.apply();
+                try {
+                    session.packets.length = 0;
+                    Request.dropItem(session, request(0x12, arrows.fetchId(), 2, 100, 200, -300));
+                    assert.equal(lastOpcode(session), 0x25, `DropItem blocked during ${state.label}`);
+                    session.packets.length = 0;
+                    Request.trashItem(session, request(0x59, arrows.fetchId(), 2));
+                    assert.equal(lastOpcode(session), 0x25, `TrashItem blocked during ${state.label}`);
+                    session.packets.length = 0;
+                    Request.useItem(session, request(0x14, sword.fetchId()));
+                    assert.equal(lastOpcode(session), 0x25, `UseItem blocked during ${state.label}`);
+                    assert.equal(arrows.fetchAmount(), 10, `${state.label} must preserve arrows`);
+                    assert.equal(sword.fetchEquipped(), false, `${state.label} must preserve sword equip state`);
+                } finally {
+                    state.clear();
+                }
+            }
+
+            // Active enchant blocks DropItem and TrashItem, while UseItem remains allowed (e.g. potions/gear).
+            session.activeEnchantItem = { itemId: 999, selfId: 955 };
+            try {
+                session.packets.length = 0;
+                Request.dropItem(session, request(0x12, arrows.fetchId(), 2, 100, 200, -300));
+                assert.equal(lastOpcode(session), 0x25, 'DropItem blocked during activeEnchantItem');
+                session.packets.length = 0;
+                Request.trashItem(session, request(0x59, arrows.fetchId(), 2));
+                assert.equal(lastOpcode(session), 0x25, 'TrashItem blocked during activeEnchantItem');
+                assert.equal(arrows.fetchAmount(), 10);
+
+                session.packets.length = 0;
+                Request.useItem(session, request(0x14, sword.fetchId()));
+                assert.equal(sword.fetchEquipped(), true, 'UseItem remains allowed while activeEnchantItem is set');
+                // Unequip sword again before leaving check
+                Request.useItem(session, request(0x14, sword.fetchId()));
+                assert.equal(sword.fetchEquipped(), false);
+            } finally {
+                session.activeEnchantItem = null;
+            }
+
+            // characterLeaving suppresses mutation and emits zero packets for DropItem, TrashItem, UseItem.
+            session.characterLeaving = true;
+            try {
+                session.packets.length = 0;
+                Request.dropItem(session, request(0x12, arrows.fetchId(), 2, 100, 200, -300));
+                Request.trashItem(session, request(0x59, arrows.fetchId(), 2));
+                Request.useItem(session, request(0x14, sword.fetchId()));
+                Request.useItem(session, Buffer.from([0x14]));
+                assert.deepEqual(session.packets, [], 'characterLeaving emits zero packets');
+                assert.equal(arrows.fetchAmount(), 10);
+                assert.equal(sword.fetchEquipped(), false);
+            } finally {
+                session.characterLeaving = false;
+            }
+
+            // Idle session still allows UseItem, DropItem, TrashItem normally.
+            session.packets.length = 0;
+            Request.useItem(session, request(0x14, sword.fetchId()));
+            assert.equal(sword.fetchEquipped(), true, 'idle UseItem equips sword');
+            Request.dropItem(session, request(0x12, arrows.fetchId(), 3, 100, 200, -300));
+            assert.equal(arrows.fetchAmount(), 7, 'idle DropItem decrements arrows');
+            Request.trashItem(session, request(0x59, arrows.fetchId(), 2));
+            assert.equal(arrows.fetchAmount(), 5, 'idle TrashItem decrements arrows');
+        } finally {
+            Database.updateItemEquipState = origEquip;
+            [WriteQueue.itemAmount, World.spawnItem] = originals;
+        }
+
+        console.log('TrashItem, DropItem & UseItem validation and packet-boundary guard checks passed');
+    })().catch((error) => {
+        [WriteQueue.itemAmount, World.spawnItem] = originals;
+        console.error(error);
+        process.exitCode = 1;
+    });
+} catch (error) {
     [WriteQueue.itemAmount, World.spawnItem] = originals;
+    throw error;
 }

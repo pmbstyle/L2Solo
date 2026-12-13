@@ -1,4 +1,5 @@
 const refreshPartyMemberships = require('../World/PartyMembershipPublication');
+const RealClock = require('../../RealClock');
 const Database = invoke('Database');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const Policy = invoke('GameServer/Clan/ClanWarehouseEquipmentPolicy');
@@ -77,7 +78,7 @@ async function exchangeCold(request) {
 }
 
 async function resolve(clanId, options) {
-    const deadlineAt = options.deadlineAt ?? Date.now() + 100;
+    const deadlineAt = options.deadlineAt ?? RealClock.now() + 100;
     const rows = await Database.fetchClanWarehouseItems(clanId);
     const preferred = new Set(options.preferredIds || []);
     const cursor = itemCursors.get(clanId) || 0;
@@ -96,13 +97,13 @@ async function resolve(clanId, options) {
     let inspected = 0;
     let pending = false;
     for (const item of stock) {
-        if ((inspected > 0 && Date.now() >= deadlineAt) || exchanged >= 8) { pending = true; break; }
+        if ((inspected > 0 && RealClock.now() >= deadlineAt) || exchanged >= 8) { pending = true; break; }
         let completed = true;
         const memberCursor = memberCursors.get(clanId);
         const memberStart = memberCursor?.itemId === item.id ? memberCursor.memberId : 0;
         const orderedMembers = [...members].sort((a, b) => Number(a.id <= memberStart) - Number(b.id <= memberStart) || a.id - b.id);
         for (const member of orderedMembers) {
-            if (inspected > 0 && Date.now() >= deadlineAt) { completed = false; pending = true; break; }
+            if (inspected > 0 && RealClock.now() >= deadlineAt) { completed = false; pending = true; break; }
             memberCursors.set(clanId, { itemId: item.id, memberId: member.id });
             const session = manager.findSessionById(Number(member.id));
             if (!['hot', 'cold'].includes(member.phase)) continue;

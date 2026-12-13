@@ -91,11 +91,11 @@ assert(FirstPrice.firstPrice(raidId, { spots: [] }), 'raid loot retains a legal 
 function raidReview(supply) {
     const state = structuredClone(fixture), raidBoard = new BoardIndex();
     state.level = 78; state.adena = 1000000000; state.inventory = cInventory(90);
-    state.stats = { classId: 90, equipmentPlan: { target: { selfId: raidId } }, wishFocus: [`power:${raidId}:7`] };
+    state.stats = { classId: 90, equipmentPlan: { target: { selfId: raidId } }, wishFocus: [`power:${raidId}:1`] };
     if (supply.startsWith('quote')) raidBoard.put({ id: 990100, storeType: 1, ownerId: 500, town: 'Giran',
         botOwned: false, lines: [{ id: 1, selfId: raidId, count: 1, price: 1 }] });
     if (supply === 'owned') state.inventory = Planner.equipInventoryUpgrades(state, {
-        ...state.inventory, [raidId]: { selfId: raidId, amount: 1, equipped: false, slot: 7 } });
+        ...state.inventory, [raidId]: { selfId: raidId, amount: 1, equipped: false, slot: 1 } });
     assert.equal(Progression.assess(state).required, false, 'raid supply controls start after the usable C milestone');
     Economy.reset();
     return Economy.forState(state, { board: raidBoard, spots: [], timestamp: 1791335800000,
@@ -118,6 +118,7 @@ assert(quotedRaid.projection.nodes.some(node => Number(node.object?.itemId) === 
 const heldRaid = raidReview('owned');
 assert([1, 2].some(slot => Wishes.worn(heldRaid.state, slot)?.selfId === raidId), 'owned raid jewelry can be equipped');
 assert.equal(heldRaid.state.inventory[raidId].amount, 1);
+assert.equal(heldRaid.state.inventory[raidId].equipped, true, 'owned raid earring equips as a valid upgrade');
 const ClanEconomy = invoke('GameServer/Clan/ClanEconomyContext');
 const clan = { id: 990900, level: 3, leaderId: 990901,
     members: [{ characterId: 990901, level: 78, stats: {}, adena: 0, inventory: {} }], state: {} };

@@ -63,19 +63,26 @@ function raidRecoveryFamilies(actor) {
     return Roles.usesCasterWeaponCombat(actor) ? ['acumen', 'empower'] : ['haste', 'might'];
 }
 
+const BERSERKER_ROLES = new Set(['dagger', 'archer', 'dps', 'spoiler', 'crafter']);
+
 function canTarget(actor, effect) {
-    if (effect !== 'advanced_block') return true;
+    if (effect !== 'advanced_block' && effect !== 'bless_shield') return true;
     if (actor?.backpack?.fetchEquippedArmors) return hasEquippedShield(actor);
-    return !!actor?.inventory && invoke('GameServer/Bot/Population/ColdCombatProfile').hasEquippedShield(actor);
+    if (actor?.inventory) return invoke('GameServer/Bot/Population/ColdCombatProfile').hasEquippedShield(actor);
+    if (effect === 'advanced_block') return false;
+    if (actor?.backpack?.fetchItems) {
+        return actor.backpack.fetchItems().some(i => i.fetchEquipped?.() && Number(i.fetchSlot?.()) === 8);
+    }
+    return true;
 }
 
 function useful(actor, skill, context = {}) {
-    const key=family(skill.fetchSemantic?.()?.effect);
+    const effect=normalize(skill.fetchSemantic?.()?.effect);
+    const key=family(effect);
     if (!canTarget(actor, key)) return false;
     if (situational[key] && context[situational[key]] !== true) return false;
-    if (key==='decrease_weight' || key==='kiss_of_eva') return false;
-    if (key==='bless_shield' && actor.backpack?.fetchItems
-        && !actor.backpack.fetchItems().some(i=>i.fetchEquipped?.() && Number(i.fetchSlot?.())===8)) return false;
+    if (key==='decrease_weight' || key==='kiss_of_eva' || effect==='dance_of_shadow' || effect==='touch_of_life') return false;
+    if (key==='berserker_spirit') return BERSERKER_ROLES.has(Roles.inferRole(actor));
     const caster=Roles.usesCasterWeaponCombat(actor) || ([49,50,51,52].includes(Roles.roleClassId(actor))
         && !!actor.backpack?.fetchEquippedWeapon?.() && !Roles.hasMeleeWeapon(actor));
     if (['might','haste','focus','death_whisper','guidance','vampiric_rage'].includes(key)
@@ -83,7 +90,11 @@ function useful(actor, skill, context = {}) {
     if (['dance_of_warrior','dance_of_fire','dance_of_fury','dance_of_inspiration','song_of_hunter','dance_of_light'].includes(key)) {
         return ClassPolicy.buffUseful(actor,'might') === true && !caster;
     }
-    if (key==='dance_of_mystic') return Roles.inferRole(actor)==='mage';
+    if (effect==='prophecy_of_fire' || effect==='prophecy_of_wind') {
+        return ClassPolicy.buffUseful(actor,'might') === true && !caster;
+    }
+    if (effect==='prophecy_of_water') return caster;
+    if (key==='dance_of_mystic' || effect==='dance_of_siren') return Roles.inferRole(actor)==='mage';
     if (key==='dance_of_concentration') return caster;
     if (key==='wild_magic') return Roles.inferRole(actor)==='mage';
     return ClassPolicy.buffUseful(actor,key) !== false;
@@ -127,6 +138,9 @@ function build(members, providers, context, api) {
         if(api.isAura(skill) && !aura.length)continue;
         const groups=aura.length?[aura]:actors.map(a=>[a]);
         for(const recipients of groups) {
+            if(group==='berserker_spirit' && api.isAura(skill)
+                && recipients.some(a=>Roles.inferRole(a)==='tank'
+                    || (a!==provider && Roles.isPartyCasterSupport(a))))continue;
             recipients.forEach(init);
             const beneficiaries=recipients.filter(a=>api.useful(a,skill,provider,context));
             if(!beneficiaries.length)continue;

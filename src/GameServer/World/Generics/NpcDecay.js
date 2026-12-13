@@ -131,6 +131,15 @@ function decay(world, npc) {
     removeFromWorld(world, npc, `NPC ${npcId}`);
 
     try {
+        const NpcDied = invoke('GameServer/Actor/Generics/NpcDied');
+        NpcDied.clearSweepRetriesForNpc(world, npcId);
+        NpcDied.clearRemovedNpcTarget(world, npcId);
+    }
+    catch (error) {
+        logWarning(`failed to clear stale targets for NPC ${npcId}`, error);
+    }
+
+    try {
         NpcVisibility.deleteKnownNpc(world, sourceSession, npcId);
     }
     catch (error) {
@@ -168,6 +177,21 @@ function decayMany(world, npcs) {
     });
     world.npc.spawns = world.npc.spawns.filter((entry) => !removed.has(entry));
 
+    const NpcDied = invoke('GameServer/Actor/Generics/NpcDied');
+    const removedIds = new Set();
+    for (let i = 0; i < notifications.length; i += 1) {
+        const id = Number(notifications[i].npcId || 0);
+        if (id) removedIds.add(id);
+    }
+    if (removedIds.size) {
+        try {
+            NpcDied.clearSweepRetriesForNpc(world, removedIds);
+            NpcDied.clearRemovedNpcTarget(world, removedIds);
+        }
+        catch (error) {
+            logWarning('failed to clear stale targets during batch decay', error);
+        }
+    }
     notifications.forEach(({ npcId, sourceSession }) => {
         try {
             NpcVisibility.deleteKnownNpc(world, sourceSession, npcId);

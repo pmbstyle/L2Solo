@@ -244,7 +244,20 @@ function supplyFacts(state, kitRates, earning) {
 }
 // lazy: the spot table's module reads the economy modules that read this one.
 let Table = null;
-const outleveledOn = (state, earning) => (Table ||= invoke('GameServer/Bot/AI/SpotValueTable')).outleveled(earning?.spotId, state.level);
+const STANDING_OUTLEVELED_ACTIVITIES = new Set(['hunting', 'resting']);
+function inTownZone(loc) {
+    return !!loc && loc.locX != null && loc.locY != null
+        && Number.isFinite(Number(loc.locX)) && Number.isFinite(Number(loc.locY))
+        && typeof globalThis.utils?.isInTownZone === 'function'
+        && globalThis.utils.isInTownZone(loc.locX, loc.locY);
+}
+function outleveledOn(state, earning) {
+    const table = (Table ||= invoke('GameServer/Bot/AI/SpotValueTable'));
+    if (earning?.spotId != null) return table.outleveled(earning.spotId, state.level);
+    if (state?.spotId == null || partyIdOf(state) || inTownZone(state.loc)) return 0;
+    if (!STANDING_OUTLEVELED_ACTIVITIES.has(state.activity)) return 0;
+    return table.outleveled(state.spotId, state.level);
+}
 // The lines fact (factsOf): the shots' and the potions' place against their line, one number.
 const linesOf = supply => (supply?.[0]?.[2] || 0) * 3 + (supply?.[1]?.[2] || 0);
 // One kind's place in a lines fact (Situations.factNames).

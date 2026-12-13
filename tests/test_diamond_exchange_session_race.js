@@ -114,11 +114,108 @@ async function run() {
         assert(!closedTalk.packets.some(packet => packet[0] === 0x0f), 'a closed NPC page is not reopened');
 
         const control = await sessionFor(710207);
+        let controlVitals = 0;
+        control.actor.statusUpdateVitals = target => { if (target === control.actor) controlVitals++; };
+        const revBeforeControl = Number(control.actor.backpack.inventoryRevision || 0);
         await Exchange(control, ['diamond-exchange', '7126']);
         assert.equal(await world.amount(710207, 7562), 8);
         assert.equal(control.actor.backpack.fetchItemFromSelfId(7126).fetchAmount(), 1);
         assert.match(world.page(control), /Received/);
+        assert.equal(controlVitals, 1, 'diamond exchange refreshes actor vitals/load');
+        assert(Number(control.actor.backpack.inventoryRevision || 0) > revBeforeControl);
+        // Non-vacuous bindInventory check: exact depletion of the remaining 8 diamonds replaces
+        // backpack.items via .filter(...) while updating the ALREADY-EXISTING scroll stack via
+        // setAmount (no insertItem runs). Item.bindInventory must rebind the new array.
+        const scrollItem = control.actor.backpack.fetchItemFromSelfId(7126);
+        await Exchange(control, ['diamond-exchange', '7126']);
+        assert.equal(await world.amount(710207, 7562), 0);
+        assert.equal(scrollItem.fetchAmount(), 2);
+        const revAfterDeplete = Number(control.actor.backpack.inventoryRevision || 0);
+        scrollItem.setAmount(3);
+        assert.equal(Number(control.actor.backpack.inventoryRevision || 0), revAfterDeplete + 1,
+            'exact diamond depletion + existing scroll update must rebind backpack items');
+        scrollItem.setAmount(2);
+        await Database.updateItemAmount(710207, scrollItem.fetchId(), 1);
+        scrollItem.setAmount(1);
         assert.deepEqual(await Database.fetchItems(710202), replacementRows);
+
+        // Detached dead original actor after actor-switch during flush must abort without leaking ActionFailed
+        // onto the replacement character's session (Actor.prototype.isDead sends ActionFailed side-effectfully).
+        const deadSwitch = await sessionFor(710205, 16);
+        const deadOriginal = deadSwitch.actor;
+        await whileDatabaseWaits(deadSwitch, () => {
+            deadOriginal.state.setDead(true);
+            deadSwitch.actor = replacement.actor;
+            deadSwitch.activeNpcTalk = null;
+        });
+        assert.equal(deadSwitch.packets.length, 0, 'dead detached actor must not leak ActionFailed onto replacement session');
+        assert.equal(await world.amount(710205, 7562), 16, 'dead actor during flush aborts diamond exchange');
+        assert.equal(await world.amount(710205, 7126), 0);
+
+        // State guards: trade, enchant, private store, combat, ephemeral, offline, leaving
+        await Service.giveItem(control, 7562, 72);
+        const guardedCases = [
+            [() => { control.activeTrade = { state: 'open' }; }, () => { delete control.activeTrade; }],
+            [() => { control.botTrade = {}; }, () => { delete control.botTrade; }],
+            [() => { control.activeEnchantItem = {}; }, () => { delete control.activeEnchantItem; }],
+            [() => { control.actor.fetchPrivateStoreType = () => 1; }, () => { delete control.actor.fetchPrivateStoreType; }],
+            [() => { control.actor.state.fetchCombats = () => true; }, () => { control.actor.state.fetchCombats = () => false; }],
+            [() => { control.persistenceMode = 'ephemeral'; }, () => { delete control.persistenceMode; }],
+            [() => { control.actor.fetchIsOnline = () => false; }, () => { delete control.actor.fetchIsOnline; }]
+        ];
+        for (const [block, unblock] of guardedCases) {
+            const beforeDiamonds = await world.amount(710207, 7562);
+            block();
+            await Exchange(control, ['diamond-exchange', '7126']);
+            unblock();
+            assert.equal(await world.amount(710207, 7562), beforeDiamonds, 'guarded diamond exchange must not deduct diamonds');
+        }
+        control.characterLeaving = true;
+        control.packets.length = 0;
+        await Exchange(control, ['diamond-exchange', '7126']);
+        assert.equal(control.packets.length, 0, 'leaving session receives no diamond exchange packets');
+        delete control.characterLeaving;
+
+        // Weight limit (+30 mass for Scroll 7126) rejects when load + 30 > fetchMaxLoad
+        const beforeWeightDiamonds = await world.amount(710207, 7562);
+        const currentBagMass = control.actor.backpack.fetchItems().reduce((sum, entry) => sum + Number(entry.fetchMass?.() || 0) * Number(entry.fetchAmount?.() || 0), 0);
+        control.actor.fetchMaxLoad = () => currentBagMass + 10;
+        await Exchange(control, ['diamond-exchange', '7126']);
+        assert.equal(await world.amount(710207, 7562), beforeWeightDiamonds, 'weight limit must block diamond exchange');
+        delete control.actor.fetchMaxLoad;
+
+        // MAX_INT32 stack overflow rejects both in bypass and direct SQLite
+        await Database.updateItemAmount(710207, scrollItem.fetchId(), 2147483647);
+        scrollItem.setAmount(2147483647);
+        await Exchange(control, ['diamond-exchange', '7126']);
+        assert.equal(await world.amount(710207, 7126), 2147483647, 'bypass blocks MAX_INT32 scroll overflow');
+        await assert.rejects(Database.exchangeDimensionalDiamond(710207, 7126), /stack overflow/);
+
+        // Slot limit: 80/80 non-dwarf cannot add a new scroll slot (even with a legacy 0-amount ghost row),
+        // unless depleting the diamond stack frees a slot
+        control.actor.fetchMaxLoad = () => 500000;
+        const diamondRowId = control.actor.backpack.fetchItemFromSelfId(7562).fetchId();
+        await Database.deleteItem(710207, scrollItem.fetchId());
+        control.actor.backpack.items = control.actor.backpack.items.filter(entry => entry.fetchId() !== scrollItem.fetchId());
+        await Database.execute([`INSERT INTO items(selfId,name,amount,equipped,slot,characterId) VALUES (7126,'Ghost Scroll',0,0,0,710207)`]);
+        const neededFillers = 80 - control.actor.backpack.fetchItems().length;
+        for (let i = 0; i < neededFillers; i += 1) {
+            const added = await Database.setItem(710207, { selfId: 1, name: 'Short Sword', amount: 1, equipped: false, slot: 0 });
+            control.actor.backpack.insertItem(Number(added.insertId), 1, { amount: 1 });
+        }
+        assert.equal(control.actor.backpack.fetchItems().length, 80);
+        await assert.rejects(Database.exchangeDimensionalDiamond(710207, 7126), /Inventory is full/);
+        const diamondsAtFull = await world.amount(710207, 7562);
+        await Exchange(control, ['diamond-exchange', '7126']);
+        assert.equal(await world.amount(710207, 7562), diamondsAtFull, 'bypass enforces 80-slot limit when diamonds are not depleted');
+
+        // Exact cost (8 diamonds) frees 1 slot -> succeeds even at 80/80 slots
+        await Database.updateItemAmount(710207, diamondRowId, 8);
+        control.actor.backpack.fetchItemRaw(diamondRowId).setAmount(8);
+        await Exchange(control, ['diamond-exchange', '7126']);
+        assert.equal(await world.amount(710207, 7562), 0);
+        assert.equal(await world.amount(710207, 7126), 1, 'exact diamond depletion frees a slot at 80/80');
+
         console.log('PASS diamond exchange session race: queued and pending character changes, failure, closed dialogue and normal receipt');
     } finally {
         Database.registerCharacterWriteFlush(WriteQueue.flushCharacter);

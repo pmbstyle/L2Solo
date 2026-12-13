@@ -865,6 +865,70 @@ async function run() {
         }
         supplier = { characterId: 990101 };
         agree('Dion', 1, 'the same public quote immediately after the supplier leaves the party');
+
+        // Enchanted (enchant > 0) conditional sell_ads are excluded from main-thread
+        // non-enchanted offer selection (OfferQuery.admits / bestOffer / planPurchase)
+        // because TradeIntent.meetingPurchase rejects enchant !== 0; plain (enchant: 0)
+        // conditional sell_ads and backed (custodyPolicy: 0) enchanted shops remain admitted.
+        const ENCHANT_ITEM = 129; // Sword of Revolution
+        const OfferQuery = require('../src/GameServer/Bot/Economy/OfferQuery');
+        const condEnchanted = { id: 990210, ownerId: 990201, storeType: Afk.SELL, kind: 'sell_ad', custodyPolicy: 1,
+            town: 'Giran', revision: 1, lines: [{ lineId: 990211, selfId: ENCHANT_ITEM, count: 1, price: 50, enchant: 1 }] };
+        selectedBoard.put(condEnchanted);
+        assert.strictEqual(OfferQuery.admits(selectedBoard.list(ENCHANT_ITEM, Afk.SELL, 'Giran')[0], state), false,
+            'OfferQuery.admits rejects an enchanted conditional sell_ad');
+        assert.strictEqual(ColdMarketService.planPurchase(state, ENCHANT_ITEM, 1, { towns: ['Giran'], npc: false, cost: () => 0 }), null,
+            'planPurchase does not select an enchanted conditional sell_ad');
+        const prevOfferOf = Afk.offerOf, prevBestOffer = MarketOpportunity.bestOffer;
+        MarketOpportunity.bestOffer = originals.bestOffer;
+        Afk.offerOf = (row, town) => ({ ...require('../src/GameServer/AfkTrade/BoardIndex').offerFields(row, town),
+            store: { shopId: row.recordId, ownerId: row.ownerId, custodyPolicy: row.custodyPolicy } });
+        try {
+            assert.strictEqual(MarketOpportunity.bestOffer(ENCHANT_ITEM, { town: 'Giran', budget: 1000, buyerCharacterId: state.characterId }), null,
+                'MarketOpportunity.bestOffer excludes an enchanted conditional sell_ad');
+            // Positive control 1: an enchant: 0 conditional sell_ad at a higher price IS selected.
+            selectedBoard.put({ id: 990220, ownerId: 990202, storeType: Afk.SELL, kind: 'sell_ad', custodyPolicy: 1,
+                town: 'Giran', revision: 1, lines: [{ lineId: 990221, selfId: ENCHANT_ITEM, count: 1, price: 80, enchant: 0 }] });
+            const plainPlan = ColdMarketService.planPurchase(state, ENCHANT_ITEM, 1, { towns: ['Giran'], npc: false, cost: () => 0 });
+            assert.strictEqual(plainPlan?.lines?.[0]?.line?.recordId, 990220,
+                'planPurchase skips cheaper enchant: 1 conditional sell_ad and selects enchant: 0 conditional sell_ad');
+            const plainBest = MarketOpportunity.bestOffer(ENCHANT_ITEM, { town: 'Giran', budget: 1000, buyerCharacterId: state.characterId });
+            assert.strictEqual(plainBest?.recordId, 990220,
+                'bestOffer skips cheaper enchant: 1 conditional sell_ad and selects enchant: 0 conditional sell_ad');
+            assert.strictEqual(plainBest?.enchant, 0);
+            // Positive control 2: a backed (custodyPolicy: 0) enchanted shop remains buyable without meeting consent.
+            selectedBoard.put({ id: 990230, ownerId: 990203, storeType: Afk.SELL, kind: 'shop', custodyPolicy: 0,
+                town: 'Giran', revision: 1, lines: [{ lineId: 990231, selfId: ENCHANT_ITEM, count: 1, price: 60, enchant: 1 }] });
+            const backedEnchanted = MarketOpportunity.bestOffer(ENCHANT_ITEM, { town: 'Giran', budget: 1000, buyerCharacterId: state.characterId });
+            assert.strictEqual(backedEnchanted?.recordId, 990230,
+                'backed enchanted shop (custodyPolicy: 0) remains selectable');
+            assert.strictEqual(backedEnchanted?.enchant, 1);
+            // Live staging check: tryPurchase stages nothing when only enchant: 1 conditional sell_ad exists,
+            // and stages a meeting when enchant: 0 conditional sell_ad exists.
+            selectedBoard.remove(990220);
+            selectedBoard.remove(990230);
+            const prevBuyFromShop = Afk.buyFromShop;
+            const staged = [];
+            Afk.buyFromShop = async (_id, store, selfId, qty, opts) => {
+                staged.push({ shopId: store.shopId, selfId, qty, expectedPrice: opts.expectedPrice });
+                return { pending: true, token: 't-enchant-test', preparationId: 't-enchant-test' };
+            };
+            try {
+                const enchState = { ...state, activity: 'shopping', currentRegion: 'Giran', adena: 100000,
+                    stats: { ...state.stats, money: [1000, .001, 0, 0] } };
+                const enchGoal = { type: 'upgrade_gear', status: 'active', target: { itemId: ENCHANT_ITEM, amount: 1, adena: 100 },
+                    plan: { expectedBenefit: 'market_search_for_weapon', marketTown: 'Giran', valueRate: .01 } };
+                const skipped = await ColdMarketService.tryPurchase(enchState, enchGoal);
+                assert.strictEqual(staged.length, 0, 'tryPurchase does not stage an enchant: 1 conditional sell_ad');
+                assert.strictEqual(skipped.purchased, false);
+                selectedBoard.put({ id: 990220, ownerId: 990202, storeType: Afk.SELL, kind: 'sell_ad', custodyPolicy: 1,
+                    town: 'Giran', revision: 1, lines: [{ lineId: 990221, selfId: ENCHANT_ITEM, count: 1, price: 80, enchant: 0 }] });
+                const stagedPlain = await ColdMarketService.tryPurchase(enchState, enchGoal);
+                assert.strictEqual(stagedPlain.pending, true, 'positive control: tryPurchase stages enchant: 0 conditional sell_ad');
+                assert.strictEqual(staged.length, 1);
+                assert.strictEqual(staged[0].shopId, 990220);
+            } finally { Afk.buyFromShop = prevBuyFromShop; }
+        } finally { Afk.offerOf = prevOfferOf; MarketOpportunity.bestOffer = prevBestOffer; }
     } finally {
         Afk.boardIndex = nativeBoardIndex;
         Admission.configureTradeAdmission(id => BotLifeState.cachedState(Number(id)),

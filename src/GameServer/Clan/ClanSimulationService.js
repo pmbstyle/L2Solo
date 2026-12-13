@@ -1,5 +1,6 @@
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
+const RealClock = require('../../RealClock');
 const Database = invoke('Database');
 const ClanRules = invoke('GameServer/Clan/ClanRules');
 const ClanService = invoke('GameServer/Clan/ClanService');
@@ -194,6 +195,20 @@ async function founderThresholds() {
     return founderThresholdTable.table;
 }
 
+function quorumCountFor(founder, pool, target = Config.founderQuorum) {
+    const founderId = number(founder?.characterId);
+    const required = Math.max(1, Math.floor(number(target, Config.founderQuorum)));
+    if (required <= 1) return 1;
+    const seen = new Set();
+    for (const entry of pool || []) {
+        const id = number(entry?.characterId);
+        if (!(id > 0) || id === founderId || seen.has(id)) continue;
+        seen.add(id);
+        if (1 + seen.size >= required) break;
+    }
+    return 1 + seen.size;
+}
+
 function recruitmentScore(founder, candidate, members) {
     const suitability = Policy.clanSuitability(candidate, { level: 0, members }, { threshold: 0 });
     const rolePriority = suitability.roleNeed ? 1 : 0;
@@ -203,15 +218,26 @@ function recruitmentScore(founder, candidate, members) {
 function selectRecruitment(founder, candidates, required) {
     const selected = [];
     const members = [founder];
-    const pool = candidates.filter((candidate) => number(candidate.characterId) !== number(founder.characterId));
+    const selectedIds = new Set([number(founder?.characterId)]);
+    const pool = Array.isArray(candidates) ? candidates : [];
     while (selected.length < required) {
-        const next = pool
-            .filter((candidate) => !selected.some((entry) => entry.characterId === candidate.characterId))
-            .sort((left, right) => recruitmentScore(founder, right, members) - recruitmentScore(founder, left, members)
-                || number(left.characterId) - number(right.characterId))[0];
-        if (!next) break;
-        selected.push(next);
-        members.push(next);
+        let best = null;
+        let bestScore = -Infinity;
+        let bestId = Infinity;
+        for (const candidate of pool) {
+            const id = number(candidate?.characterId);
+            if (!(id > 0) || selectedIds.has(id)) continue;
+            const score = recruitmentScore(founder, candidate, members);
+            if (!best || score > bestScore || (score === bestScore && id < bestId)) {
+                best = candidate;
+                bestScore = score;
+                bestId = id;
+            }
+        }
+        if (!best) break;
+        selected.push(best);
+        selectedIds.add(bestId);
+        members.push(best);
     }
     return selected;
 }
@@ -279,17 +305,18 @@ async function resolveCandidate(candidate, options = {}) {
         }
 
         const pool = options.pool || await candidateProjection();
-        const recruits = selectRecruitment(candidate, pool, Config.founderQuorum - 1);
         const eligibility = Policy.founderEligibility(candidate, {
-            quorumCandidates: [candidate, ...recruits],
+            quorumCount: quorumCountFor(candidate, pool, Config.founderQuorum),
             founderThresholds: options.founderThresholds || await founderThresholds()
         });
         DiagnosticConfig.developerDiagnostics && (metrics.founderEvaluations += 1);
         recordReasons(eligibility.reasons);
         if (!eligibility.ok) {
             DiagnosticConfig.developerDiagnostics && (metrics.founderBlocked += 1);
-            return { ok: false, code: eligibility.reasons[0] || Contracts.REASON_CODES.FOUNDER_NO_QUORUM, eligibility, recruits };
+            return { ok: false, code: eligibility.reasons[0] || Contracts.REASON_CODES.FOUNDER_NO_QUORUM, eligibility, recruits: [] };
         }
+
+        const recruits = selectRecruitment(candidate, pool, Config.founderQuorum - 1);
 
         const result = await Database.createAutonomousClan({
             name: options.name,
@@ -338,8 +365,11 @@ const ClanSimulationService = {
                 const existing = Policy.selectExistingClan(candidate, clans, {
                     threshold: Config.existingClanSuitabilityThreshold
                 });
-                const recruits = selectRecruitment(candidate, candidates, Config.founderQuorum - 1);
-                const eligibility = Policy.founderEligibility(candidate, { quorumCandidates: [candidate, ...recruits], founderThresholds: thresholds });
+                const eligibility = Policy.founderEligibility(candidate, {
+                    quorumCount: quorumCountFor(candidate, candidates, Config.founderQuorum),
+                    founderThresholds: thresholds
+                });
+                const recruits = eligibility.ok ? selectRecruitment(candidate, candidates, Config.founderQuorum - 1) : [];
                 return { candidate, existingClan: existing, recruits, eligibility };
             }));
         }).then((evaluations) => {
@@ -352,14 +382,14 @@ const ClanSimulationService = {
 
     async resolveBatch(limit = Config.resolveBatchSize, options = {}) {
         if (!Config.enabled) return { attempted: 0, created: 0, joined: 0, blocked: 0, budgetStopped: false };
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         const budgetMs = Math.max(1, number(options.budgetMs, Config.founderResolveBudgetMs));
         // The budget bounds the pass's own work (the candidate loop below). The reads before it wait in the
         // database queue behind other statements; that wait keeps nothing else from running, so it is not
         // counted: on a busy world it alone exceeded the budget and no candidate was ever evaluated.
         let deadlineAt = startedAt + budgetMs;
         const safeLimit = Math.max(1, Math.min(2000, Math.floor(number(limit, Config.resolveBatchSize))));
-        const scanOffset = founderScanOffset;
+        let scanOffset = founderScanOffset;
         const summary = { attempted: 0, created: 0, joined: 0, blocked: 0, budgetStopped: false };
         DiagnosticConfig.developerDiagnostics && (metrics.runs += 1);
         const stopForBudget = () => {
@@ -370,26 +400,39 @@ const ClanSimulationService = {
             let candidates = await candidateProjection(safeLimit, scanOffset);
             if (!candidates.length && scanOffset > 0) {
                 founderScanOffset = 0;
+                scanOffset = 0;
                 candidates = await candidateProjection(safeLimit, 0);
             }
             // The clans and the thresholds are read once per batch, so a blocked candidate costs the loop no
             // database wait (like founderCandidates below).
             const clans = candidates.length ? await autonomousClanProjection() : [];
+            if (!clans.length && scanOffset > 0 && candidates.length && candidates[0].level < Config.founderMinLevel) {
+                founderScanOffset = 0;
+                scanOffset = 0;
+                candidates = await candidateProjection(safeLimit, 0);
+            }
             const thresholds = candidates.length ? await founderThresholds() : {};
-            deadlineAt = Date.now() + budgetMs;
+            deadlineAt = RealClock.now() + budgetMs;
             if (!candidates.length) return summary;
             const pool = candidates;
-            const scanStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+            const scanStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
             const reservedIds = new Set();
             let processed = 0;
+            let wrappedEarly = false;
             for (const candidate of candidates) {
-                if (Date.now() >= deadlineAt) {
+                if (!clans.length && candidate.level < Config.founderMinLevel) {
+                    wrappedEarly = true;
+                    break;
+                }
+                if (RealClock.now() >= deadlineAt) {
                     stopForBudget();
                     break;
                 }
                 processed += 1;
                 if (reservedIds.has(candidate.characterId)) continue;
-                const availablePool = pool.filter((entry) => !reservedIds.has(entry.characterId));
+                const availablePool = reservedIds.size
+                    ? pool.filter((entry) => !reservedIds.has(entry.characterId))
+                    : pool;
                 const result = await resolveCandidate(candidate, { clans, pool: availablePool, founderThresholds: thresholds });
                 summary.attempted += 1;
                 if (result.ok && result.clanId && result.characterId) {
@@ -416,19 +459,23 @@ const ClanSimulationService = {
                     });
                 } else summary.blocked += 1;
             }
-            // Joined and founding candidates leave the clanId=0 list; counting
-            // them would skip as many unseen candidates on the next page.
-            founderScanOffset += candidates.slice(0, processed)
-                .filter((candidate) => !reservedIds.has(candidate.characterId)).length;
-            if (processed >= candidates.length && candidates.length < safeLimit) founderScanOffset = 0;
-            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'scan_loop', Date.now() - scanStartedAt);
+            if (wrappedEarly) {
+                founderScanOffset = 0;
+            } else {
+                // Joined and founding candidates leave the clanId=0 list; counting
+                // them would skip as many unseen candidates on the next page.
+                founderScanOffset += candidates.slice(0, processed)
+                    .filter((candidate) => !reservedIds.has(candidate.characterId)).length;
+                if (processed >= candidates.length && candidates.length < safeLimit) founderScanOffset = 0;
+            }
+            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'scan_loop', RealClock.now() - scanStartedAt);
             return summary;
         } finally {
-            const durationMs = DiagnosticConfig.developerDiagnostics ? Math.max(0, Date.now() - startedAt) : 0;
+            const durationMs = DiagnosticConfig.developerDiagnostics ? Math.max(0, RealClock.now() - startedAt) : 0;
             DiagnosticConfig.developerDiagnostics && (metrics.durationMs += durationMs);
             DiagnosticConfig.developerDiagnostics && (metrics.durationSamples += 1);
             DiagnosticConfig.developerDiagnostics && (metrics.durationMaxMs = Math.max(metrics.durationMaxMs, durationMs));
-            if (Date.now() > deadlineAt) DiagnosticConfig.developerDiagnostics && (metrics.budgetOverruns += 1);
+            if (RealClock.now() > deadlineAt) DiagnosticConfig.developerDiagnostics && (metrics.budgetOverruns += 1);
             DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'total', durationMs);
         }
     },

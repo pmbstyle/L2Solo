@@ -196,12 +196,12 @@ test('outbox insertion failure rolls back the actual AFK deal including money an
             face: 0, hair: 0, hairColor: 0, locX: 0, locY: 0, locZ: 0 });
         const ownerId = Number((await Database.createCharacter('fixture', make('Owner'))).insertId);
         const buyerId = Number((await Database.createCharacter('fixture', make('Buyer'))).insertId);
-        const stock = Number((await Database.setItem(ownerId, { selfId: 1001, name: 'Item', amount: 7,
+        const stock = Number((await Database.setItem(ownerId, { selfId: 1865, name: 'Varnish', amount: 7,
             enchant: 0, equipped: false, slot: 0 })).insertId);
         await Database.setItem(buyerId, { selfId: 57, name: 'Adena', amount: 1000, enchant: 0, equipped: false, slot: 0 });
         const opened = await Database.createAfkTradeShop(ownerId, { storeType: 1, title: 'Fixture', town: 'Giran',
             locX: 0, locY: 0, locZ: 0, appearance: { model: { name: 'Owner' } }, lines: [
-                { objectId: stock, selfId: 1001, name: 'Item', count: 4, price: 10, stackable: true }
+                { objectId: stock, selfId: 1865, name: 'Varnish', count: 4, price: 10, stackable: true }
             ] });
         await Database.flushHistory();
         const read = new DatabaseSync(worldPath, { readOnly: true });

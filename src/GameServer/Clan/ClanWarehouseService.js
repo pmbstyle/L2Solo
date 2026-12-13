@@ -1,5 +1,6 @@
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
+const RealClock = require('../../RealClock');
 const Crafting = require('./ClanCraftingPolicy');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const cursors = new Map();
@@ -240,8 +241,8 @@ async function resolveClan(clan, options = {}) {
     const bucket = Math.floor(Date.now() / Math.max(1000, number(Config.resolveIntervalMs, 60000)));
 
     for (const member of members) {
-        if (Date.now() >= deadlineAt || attempted >= batchSize) {
-            budgetStopped = Date.now() >= deadlineAt;
+        if (RealClock.now() >= deadlineAt || attempted >= batchSize) {
+            budgetStopped = RealClock.now() >= deadlineAt;
             if (budgetStopped) DiagnosticConfig.developerDiagnostics && (metrics.budgetStops += 1);
             break;
         }
@@ -271,8 +272,8 @@ async function resolveClan(clan, options = {}) {
         const items = await Database.fetchItems(member.characterId, 'clan_warehouse_resolve');
         const candidates = Policy.depositCandidates(member, items, warehouseRows, { ...Config, demand, goalKey: goal?.goalKey });
         for (const candidate of candidates) {
-            if (Date.now() >= deadlineAt || attempted >= batchSize) {
-                budgetStopped = Date.now() >= deadlineAt;
+            if (RealClock.now() >= deadlineAt || attempted >= batchSize) {
+                budgetStopped = RealClock.now() >= deadlineAt;
                 if (budgetStopped) DiagnosticConfig.developerDiagnostics && (metrics.budgetStops += 1);
                 break;
             }
@@ -353,11 +354,11 @@ const ClanWarehouseService = {
     resolveClan,
 
     resolveBatch(clans = [], options = {}) {
-        const deadlineAt = Date.now() + Math.max(1, number(options.budgetMs, Config.resolveBudgetMs));
+        const deadlineAt = RealClock.now() + Math.max(1, number(options.budgetMs, Config.resolveBudgetMs));
         return Promise.resolve(clans).then(async (entries) => {
             const summary = { attempted: 0, deposited: 0, blocked: 0, units: 0, budgetStopped: false };
             for (const clan of entries || []) {
-                if (Date.now() >= deadlineAt) {
+                if (RealClock.now() >= deadlineAt) {
                     summary.budgetStopped = true;
                     DiagnosticConfig.developerDiagnostics && (metrics.budgetStops += 1);
                     break;

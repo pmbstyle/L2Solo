@@ -1,6 +1,8 @@
 const ItemTemplateIndex = require('./Item/ItemTemplateIndex');
+const InventoryMutationQueue = require('./Inventory/InventoryMutationQueue');
 const Database = invoke('Database');
 const DataCache = invoke('GameServer/DataCache');
+const Item = invoke('GameServer/Item/Item');
 const ServerResponse = invoke('GameServer/Network/Response');
 const ConsoleText = invoke('GameServer/ConsoleText');
 const EnchantRules = invoke('GameServer/Items/C4EnchantRules');
@@ -96,17 +98,35 @@ function configFor(options = {}) {
     });
 }
 
-async function enchant(session, objectId, options = {}) {
+function enchant(session, objectId, options = {}) {
     const actor = session?.actor;
+    if (!actor || session?.characterLeaving) {
+        if (session && !session.characterLeaving) {
+            session.activeEnchantItem = null;
+            sendFailure(session);
+        }
+        return Promise.resolve({ ok: false, result: 'invalid' });
+    }
+    const targetQueue = InventoryMutationQueue.target(actor);
+    return InventoryMutationQueue.run(targetQueue, () => runEnchant(session, actor, objectId, options));
+}
+
+async function runEnchant(session, expectedActor, objectId, options = {}) {
+    if (!session || session.actor !== expectedActor || session.characterLeaving) {
+        return { ok: false, result: 'invalid' };
+    }
+    const actor = expectedActor;
     const backpack = actor?.backpack;
-    const active = session?.activeEnchantItem;
+    const active = session.activeEnchantItem;
     const scroll = active ? backpack?.fetchItemRaw?.(active.itemId) : null;
     const target = backpack?.fetchItemRaw?.(objectId);
     const scrollRule = EnchantRules.resolveScroll(scroll?.fetchSelfId?.() || active?.selfId);
     const config = configFor(options);
-    const finish = () => { if (session) session.activeEnchantItem = null; };
+    const finish = () => { if (session && session.actor === actor) session.activeEnchantItem = null; };
 
     if (!actor || !backpack || !active || !scroll || !target || !scrollRule
+        || session.characterLeaving
+        || session.activeTrade || session.trade || session.botTrade
         || Number(scroll.fetchSelfId()) !== Number(active.selfId)
         || scroll.fetchAmount() < 1
         || actor.isDead?.()
@@ -116,7 +136,7 @@ async function enchant(session, objectId, options = {}) {
         || actor.state?.fetchHits?.()
         || !EnchantRules.validTarget(target, scrollRule)) {
         finish();
-        sendFailure(session);
+        if (session && session.actor === actor && !session.characterLeaving) sendFailure(session);
         return { ok: false, result: 'invalid' };
     }
 
@@ -156,40 +176,53 @@ async function enchant(session, objectId, options = {}) {
             crystalAmount
         });
 
+        const sameSession = session.actor === actor && !session.characterLeaving;
         updateScrollMemory(backpack, scroll, persisted.scrollAmount);
         if (result === 'success') {
             target.setEnchantLevel(nextLevel);
             backpack.visibleLook = null; // the weapon glow may change
-            sendSuccessMessage(session, target, oldLevel);
-            send(session, ServerResponse.enchantResult(0));
+            if (sameSession) {
+                sendSuccessMessage(session, target, oldLevel);
+                send(session, ServerResponse.enchantResult(0));
+            }
         } else if (result === 'blessed-fail') {
             target.setEnchantLevel(0);
             backpack.visibleLook = null;
-            ConsoleText.transmit(session, 1517);
-            send(session, ServerResponse.enchantResult(2));
+            if (sameSession) {
+                ConsoleText.transmit(session, 1517);
+                send(session, ServerResponse.enchantResult(2));
+            }
         } else {
-            sendBreakMessage(session, target, oldLevel);
+            if (sameSession) sendBreakMessage(session, target, oldLevel);
             removeFromMemory(backpack, target);
-            ConsoleText.transmit(session, ConsoleText.caption.earnedAmountOf, [
-                { kind: ConsoleText.kind.item, value: crystalId },
-                { kind: ConsoleText.kind.number, value: crystalAmount }
-            ]);
+            if (sameSession) {
+                ConsoleText.transmit(session, ConsoleText.caption.earnedAmountOf, [
+                    { kind: ConsoleText.kind.item, value: crystalId },
+                    { kind: ConsoleText.kind.number, value: crystalAmount }
+                ]);
+            }
             updateCrystalMemory(backpack, persisted);
-            send(session, ServerResponse.enchantResult(1));
+            if (sameSession) send(session, ServerResponse.enchantResult(1));
         }
 
-        try {
-            invoke(path.actor).calculateStats(session, actor);
-        } catch (error) {
-            utils.infoWarn('Enchant', 'failed to recalculate stats for %s: %s', actor.fetchName?.() || actor.fetchId?.(), error.message);
+        Item.bindInventory(backpack);
+        backpack.inventoryRevision = Number(backpack.inventoryRevision || 0) + 1;
+        if (sameSession) {
+            try {
+                invoke(path.actor).calculateStats(session, actor);
+            } catch (error) {
+                utils.infoWarn('Enchant', 'failed to recalculate stats for %s: %s', actor.fetchName?.() || actor.fetchId?.(), error.message);
+            }
+            refresh(session);
         }
-        refresh(session);
         finish();
         return { ok: true, result, enchant: nextLevel, crystalAmount };
     } catch (error) {
         utils.infoWarn('Enchant', 'failed for %s: %s', actor.fetchName?.() || actor.fetchId?.(), error.message);
         finish();
-        sendFailure(session);
+        if (session && session.actor === actor && !session.characterLeaving) {
+            sendFailure(session);
+        }
         return { ok: false, result: 'error', error };
     }
 }

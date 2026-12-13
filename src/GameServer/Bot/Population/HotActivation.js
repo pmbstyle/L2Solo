@@ -109,6 +109,10 @@ function restoreColdAfterActivationFailure(state, fence = null) {
 const HotActivation = {
     pending: transitions,
 
+    hasPlayerInvite(characterId) {
+        return playerInvitations.has(Number(characterId));
+    },
+
     holdForPlayerInvite(characterIds) {
         const ids = [...new Set(characterIds.map(Number))];
         if (ids.some(id => transitions.has(id) || playerInvitations.has(id))) return null;
@@ -130,15 +134,25 @@ const HotActivation = {
             if (state.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting') return refused('party_meeting_trip', state);
             if (playerInvitations.has(state.characterId) && !options.clanLeaderInvite) return { ok: false, reason: 'player_invite_pending', state };
             const playerInvite = ['remote_invite', 'party_invite'].includes(reason);
-            if (playerInvite && state.party?.partyId) return { ok: false, reason: 'already_grouped', state };
-            const encounter = invoke('GameServer/Bot/Population/PvpEncounterRuntime').active(state);
-            if (encounter) return invoke('GameServer/Bot/Population/PvpEncounterLifecycle').activate(encounter, reason, options);
+            const soloOnly = playerInvite || reason === 'clan_ambition';
+            if (soloOnly && state.party?.partyId) return { ok: false, reason: 'already_grouped', state };
+            const pvpRuntime = invoke('GameServer/Bot/Population/PvpEncounterRuntime');
+            const encounter = pvpRuntime.active(state);
+            if (encounter) {
+                if (reason === 'clan_ambition') {
+                    return {
+                        ok: false,
+                        reason: pvpRuntime.pending.has(encounter.key) ? 'encounter_transition_pending' : 'encounter_not_ready',
+                        state
+                    };
+                }
+                return invoke('GameServer/Bot/Population/PvpEncounterLifecycle').activate(encounter, reason, options);
+            }
             if (state.stats?.coldCompetition?.wait?.combat && state.stats.coldCompetition.wait.until > Date.now()) {
                 return { ok: false, reason: 'cold_pvp_settling' };
             }
             if (state.phase === 'hot' && !options.clanLeaderInvite && !(options.constParty && state.stats?.constPartySession)) return { ok: false, reason: 'already_hot', state };
-            if (state.party?.partyId && options.interruptBackgroundActivity !== true
-                && !['remote_invite', 'party_invite'].includes(reason)) {
+            if (state.party?.partyId && options.interruptBackgroundActivity !== true && !soloOnly) {
                 return invoke('GameServer/Bot/Population/HotPartyLifecycle').activate(state.party.partyId, reason, options);
             }
             if (state.activity === 'pk_hunting'
@@ -220,7 +234,18 @@ const HotActivation = {
                     throw Object.assign(Error('siege_supply_reserved'), { activationRefusal: 'siege_supply_reserved' });
                 if (current.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting')
                     throw Object.assign(Error('party_meeting_trip'), { activationRefusal: 'party_meeting_trip' });
-                if (playerInvite && current.party?.partyId) throw Object.assign(Error('already_grouped'), { partyRefusal: true });
+                if (soloOnly && current.party?.partyId) throw Object.assign(Error('already_grouped'), { partyRefusal: true });
+                if (reason === 'clan_ambition') {
+                    const activeEncounter = pvpRuntime.active(current);
+                    if (activeEncounter) {
+                        const encounterReason = pvpRuntime.pending.has(activeEncounter.key)
+                            ? 'encounter_transition_pending' : 'encounter_not_ready';
+                        throw Object.assign(Error(encounterReason), { activationRefusal: encounterReason });
+                    }
+                    if (current.stats?.coldCompetition?.wait?.combat && current.stats.coldCompetition.wait.until > Date.now()) {
+                        throw Object.assign(Error('cold_pvp_settling'), { activationRefusal: 'cold_pvp_settling' });
+                    }
+                }
                 const moved = current.spotId !== state.spotId || ['locX', 'locY', 'locZ']
                     .some(key => current.loc?.[key] !== state.loc?.[key]);
                 state = current;

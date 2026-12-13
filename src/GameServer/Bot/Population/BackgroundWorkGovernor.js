@@ -2,6 +2,7 @@ const { DiagnosticMetricMap } = require('./DiagnosticMetricMap');
 const Config = invoke('GameServer/Bot/Population/PopulationConfig');
 const Metrics = invoke('GameServer/Bot/Population/PopulationMetrics');
 const Database = invoke('Database');
+const RealClock = require('../../../RealClock');
 
 const state = {
     windowStartedAt: 0,
@@ -63,7 +64,7 @@ function budgetMs(playerProtected) {
 }
 
 function refreshWindow(timestamp) {
-    const now = number(timestamp, Date.now());
+    const now = number(timestamp, RealClock.now());
     if (!state.windowStartedAt || now < state.windowStartedAt || now - state.windowStartedAt >= windowMs()) {
         state.windowStartedAt = now;
         state.generation += 1;
@@ -192,7 +193,7 @@ function admit(options = {}) {
 
 function complete(lease, options = {}) {
     if (!lease || lease.bypassed) return null;
-    const finishedAt = number(options.timestamp, Date.now());
+    const finishedAt = number(options.timestamp, RealClock.now());
     const durationMs = Math.max(0, number(options.durationMs, finishedAt - number(lease.startedAt, finishedAt)));
     if (lease.resource && state.resources.get(lease.resource) === lease.id) state.resources.delete(lease.resource);
     if (lease.generation === state.generation) {
@@ -224,7 +225,7 @@ function serializeJobMetrics() {
     }]));
 }
 
-function snapshot(timestamp = Date.now()) {
+function snapshot(timestamp = RealClock.now()) {
     const now = refreshWindow(timestamp);
     const capMs = budgetMs(state.mode === 'player');
     return {

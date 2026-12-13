@@ -147,6 +147,79 @@ async function main() {
         assert.strictEqual(projection.some((candidate) => candidate.stats.generatedCold === true), true);
 
         const projectedFounder = projection.find((candidate) => candidate.characterId === 4100001);
+        const ineligibleCandidate = projection.find((candidate) => candidate.characterId === 4100002);
+        const originalSuitability = Policy.clanSuitability;
+        const originalEligibility = Policy.founderEligibility;
+        let suitabilityCalls = 0;
+        let eligibilityCalls = 0;
+        Policy.clanSuitability = (...args) => {
+            suitabilityCalls += 1;
+            return originalSuitability(...args);
+        };
+        Policy.founderEligibility = (...args) => {
+            eligibilityCalls += 1;
+            return originalEligibility(...args);
+        };
+        try {
+            const blocked = await ClanSimulationService.resolveCandidate(ineligibleCandidate, {
+                clans: [],
+                pool: projection
+            });
+            assert.strictEqual(blocked.ok, false, 'ineligible founder must be blocked');
+            assert.deepStrictEqual(blocked.recruits, [], 'ineligible founder must not allocate recruits');
+            assert.strictEqual(eligibilityCalls, 1, 'founderEligibility must be evaluated once per candidate');
+            assert.strictEqual(suitabilityCalls, 0, 'ineligible founder must not run selectRecruitment/clanSuitability');
+
+            eligibilityCalls = 0;
+            suitabilityCalls = 0;
+            const dupPool = [
+                null,
+                { characterId: 0 },
+                { characterId: -5 },
+                {},
+                projectedFounder,
+                projection[1],
+                projection[1],
+                projection[2],
+                projection[3]
+            ];
+            const noQuorum = await ClanSimulationService.resolveCandidate({
+                ...projectedFounder,
+                persona: { primaryDrive: 'progression', traits: {
+                    ambition: 0.9,
+                    assertiveness: 0.8,
+                    resilience: 0.8,
+                    sociability: 0.7,
+                    commitment: 0.6
+                } },
+                partyHistory: { 4100002: { runs: 2 } }
+            }, { clans: [], pool: dupPool });
+            assert.strictEqual(noQuorum.ok, false, 'duplicate or invalid pool entries must not satisfy founder quorum');
+            assert.strictEqual(noQuorum.code, 'founder_no_quorum');
+            assert.strictEqual(noQuorum.eligibility.quorumCount, 4);
+            assert.deepStrictEqual(noQuorum.recruits, []);
+            assert.strictEqual(eligibilityCalls, 1);
+            assert.strictEqual(suitabilityCalls, 0, 'insufficient quorum must not run selectRecruitment');
+
+            eligibilityCalls = 0;
+            suitabilityCalls = 0;
+            const evaluations = await ClanSimulationService.founderCandidates(20);
+            assert.strictEqual(evaluations.length, 10);
+            assert.strictEqual(eligibilityCalls, 10, 'founderCandidates must evaluate eligibility once per candidate');
+            const eligibleEval = evaluations.find((entry) => entry.candidate.characterId === 4100001);
+            assert.strictEqual(eligibleEval.eligibility.ok, true);
+            assert.strictEqual(eligibleEval.recruits.length, 4);
+            assert(evaluations
+                .filter((entry) => !entry.eligibility.ok)
+                .every((entry) => entry.recruits.length === 0),
+            'ineligible founderCandidates entries must skip recruitment');
+            // 1 eligible founder selecting 4 recruits from 9 distinct others via linear scan = 9+8+7+6 = 30 calls
+            assert.strictEqual(suitabilityCalls, 30, 'linear recruitment scan must run only for the single eligible founder');
+        } finally {
+            Policy.clanSuitability = originalSuitability;
+            Policy.founderEligibility = originalEligibility;
+        }
+
         const created = await ClanSimulationService.resolveCandidate({
             ...projectedFounder,
             persona: { primaryDrive: 'progression', traits: {
@@ -255,6 +328,31 @@ async function main() {
         assert.strictEqual([raceA, raceB].filter((result) => result.code === 'founder_clan_limit').length, 1);
         const [autonomousCount] = await Database.execute(['SELECT COUNT(*) AS count FROM clan_simulation_clans', []]);
         assert.strictEqual(Number(autonomousCount.count), 1);
+
+        // Deterministic tie-breaking in linear recruitment scan: identical-score candidates
+        // passed in descending ID order must still be chosen by ascending characterId.
+        await Database.execute(['UPDATE characters SET clanId = 0, clanPrivileges = 0', []]);
+        await Database.execute(['DELETE FROM clan_simulation_clans', []]);
+        await Database.execute(['DELETE FROM clans', []]);
+        const tiedCandidates = [4100010, 4100009, 4100008, 4100007, 4100006]
+            .map((id) => projection.find((entry) => entry.characterId === id));
+        const tieBroken = await ClanSimulationService.resolveCandidate({
+            ...projectedFounder,
+            persona: { primaryDrive: 'progression', traits: {
+                ambition: 0.9,
+                assertiveness: 0.8,
+                resilience: 0.8,
+                sociability: 0.7,
+                commitment: 0.6
+            } },
+            partyHistory: { 4100002: { runs: 2 } }
+        }, { clans: [], pool: [null, { characterId: 0 }, { characterId: -1 }, ...tiedCandidates, projectedFounder], name: 'TieBreakClan' });
+        assert.strictEqual(tieBroken.ok, true);
+        assert.deepStrictEqual(
+            tieBroken.recruits.map((entry) => entry.characterId),
+            [4100006, 4100007, 4100008, 4100009],
+            'equal-score recruitment ties must break deterministically by lowest characterId'
+        );
 
         console.log('Clan simulation Slice 1 checks passed');
     } finally {

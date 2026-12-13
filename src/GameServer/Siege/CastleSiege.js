@@ -63,6 +63,7 @@ class CastleSiege {
         this.artifacts = new Set();
         this.flagReinforcements = new Map();
         this.playerSieges = new Map();
+        this.massAt = 0;
         this.state = store.loadCastleSiege(definition.id);
         if (!this.state) this.commit(Rules.firstState(clock(), config));
         else if (this.state.botAttack) this.revise(next => {
@@ -438,6 +439,7 @@ class CastleSiege {
     }
 
     clearBattleObjects() {
+        this.massAt = 0;
         require('./CastleServices').clearMercenaryTickets(this);
         this.flagReinforcements.clear();
         for (const npc of this.objects) {

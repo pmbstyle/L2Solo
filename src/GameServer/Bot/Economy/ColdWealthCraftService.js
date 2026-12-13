@@ -120,7 +120,7 @@ async function rejectedWork(current, accepted, why, recipeId) {
 // marks the recipe refused until the next town look (rejectAccepted).
 const CRAFT_REFUSALS = new Set(['craft_recipe_changed', 'craft_recipe_materials_changed', 'craft_product_changed',
     'craft_product_template_changed', 'craft_material_identity_changed', 'craft material changed',
-    'economy_material_protected']);
+    'economy_material_protected', 'craft_inventory_full']);
 const craftRefused = error => CRAFT_REFUSALS.has(error?.message);
 // refusal: { reason, recipeId, kind: the craft's name in the count, wealth by default }.
 async function rejectAccepted(state, accepted = state, refusal = null) {

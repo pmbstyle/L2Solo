@@ -23,7 +23,9 @@ const STRENGTH_EPSILON = 1e-9;
 // Allow a near-ready clan to make up the difference while preparing.
 const MIN_ENROLLMENT_STRENGTH = 0.9;
 const GUARD_RANGE = 950;
-const ARMOR_SLOTS = new Set([6, 9, 10, 11, 12, 15]);
+// Helmets (slot 6) are optional from C-grade onward (PersonalGearProgression.isCGradeHelmet);
+// score core body/gloves/boots slots, counting full-body armor (slot 15) as chest + legs.
+const ARMOR_SLOTS = new Set([9, 10, 11, 12, 15]);
 const FRIENDLY_TARGETS = new Set(['friendly', 'party', 'ally']);
 const HEAL_TYPES = new Set([SkillRules.HEAL, SkillRules.HEAL_STATIC, SkillRules.HEAL_PERCENT,
     SkillRules.HEAL_CLEANSE, SkillRules.HEAL_HOT, SkillRules.HOT]);
@@ -46,10 +48,21 @@ function memberStrength(member, skills = ColdCombat.skillsFor(member)) {
             if (ARMOR_SLOTS.has(slot)) armor.set(slot, Math.max(armor.get(slot) ?? 0, rank));
         }
     }
+    if (armor.has(15)) {
+        armor.delete(10);
+        armor.delete(11);
+    }
+    let armorWeight = 0;
+    let armorRankSum = 0;
+    for (const [slot, rank] of armor) {
+        const weight = slot === 15 ? 2 : 1;
+        armorWeight += weight;
+        armorRankSum += rank * weight;
+    }
     const level = Number(member.level) || 1;
-    const armorRank = armor.size ? [...armor.values()].reduce((sum, rank) => sum + rank, 0) / armor.size : 0;
+    const armorRank = armorWeight ? armorRankSum / armorWeight : 0;
     const grade = Math.min(weaponRank, armorRank);
-    const gear = Math.max(0, 1 + (grade - B_RANK) * (1 - C_GEAR)) * Math.min(1, armor.size / 4);
+    const gear = Math.max(0, 1 + (grade - B_RANK) * (1 - C_GEAR)) * Math.min(1, armorWeight / 4);
     const expertise = skills.find(skill => Number(skill.selfId) === 239)?.level ?? Grade.rankOf(Grade.gradeForLevel(level));
     const gradePenalty = highestRank > expertise ? 0.22 : 1;
     // The level ramp puts the measured veteran B/C roster above Dion's margin.

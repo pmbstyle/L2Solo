@@ -13,6 +13,7 @@ assert.strictEqual(ClanSimulationConfig.founderMinLevel, 20);
 assert.strictEqual(ClanSimulationConfig.founderQuorum, 5);
 assert.strictEqual(ClanSimulationConfig.maxBotClans, 40);
 assert.strictEqual(ClanSimulationConfig.maxBotMemberShare, 0.70);
+assert.strictEqual(ClanSimulationConfig.adenaRateExponent, 0);
 assert.strictEqual(ClanSimulationConfig.bloodMarkItemId, 1419);
 assert.strictEqual(ClanSimulationConfig.bloodMarkSourceNpcId, 12079);
 assert.strictEqual(ClanSimulationConfig.catastrophicFailureThreshold, 5);

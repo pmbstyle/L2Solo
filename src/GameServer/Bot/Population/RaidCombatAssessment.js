@@ -9,8 +9,9 @@ const Shots = invoke('GameServer/Inventory/ShotStock');
 const F = invoke('GameServer/Formulas');
 const HitRules = invoke('GameServer/Combat/HitRules');
 const Rules = invoke('GameServer/Skills/C4SkillRules');
+const GrandBossRules = require('../../RaidBoss/GrandBossRules');
 const Minions = [...require('../../../../data/Npcs/Minions/c4_raid_bosses.json'),
-    ...require('../../RaidBoss/GrandBossRules').data.minions.filter(row => !row.passive)];
+    ...GrandBossRules.data.minions.filter(row => !row.passive)];
 const Supply = require('./RaidSupplyPolicy');
 const Healing = require('./RaidHealingEstimate');
 const id = s => Number(s?.characterId ?? s?.id);
@@ -21,17 +22,41 @@ for (const row of Minions) {
     guards.get(key).push(row);
 }
 
+function stagingLocation(members) {
+    for (const member of members) {
+        const loc = member?.loc || member?.location || member;
+        if (loc?.locX == null || loc?.locY == null || loc.locX === '' || loc.locY === '') continue;
+        const locX = Number(loc.locX), locY = Number(loc.locY);
+        if (Number.isFinite(locX) && Number.isFinite(locY)) {
+            const locZ = loc?.locZ == null || loc.locZ === '' ? NaN : Number(loc.locZ);
+            return { locX, locY, locZ: Number.isFinite(locZ) ? locZ : 0 };
+        }
+    }
+    return { locX: 0, locY: 0, locZ: 0 };
+}
+
 function prepared(members, timestamp) {
+    const staging = stagingLocation(members);
     let states = structuredClone(members).map(s => {
         const p = Combat.profileFor(s);
-        return { ...s, vitals: { hp: p.maxHp, maxHp: p.maxHp, mp: p.maxMp, maxMp: p.maxMp } };
+        return { ...s, loc: { ...staging }, vitals: { hp: p.maxHp, maxHp: p.maxHp, mp: p.maxMp, maxMp: p.maxMp } };
     });
     const resolver = invoke('GameServer/Bot/Population/BackgroundResolver');
     let at = timestamp;
     for (let pass = 0; pass < 6; pass++) {
         const preparation = resolver.prepareRaidParty(states, at);
         states = preparation.memberResults.map(({ state, result }) => ({ ...state, ...result.patch }));
-        if (preparation.ready) return { states, at: preparation.nextResolveAt, ready: true };
+        if (preparation.ready) {
+            const readyAt = preparation.nextResolveAt;
+            return {
+                states: states.map(s => {
+                    const p = Combat.fightProfile(s, readyAt);
+                    return { ...s, vitals: { hp: p.maxHp, maxHp: p.maxHp, mp: p.maxMp, maxMp: p.maxMp } };
+                }),
+                at: readyAt,
+                ready: true
+            };
+        }
         const next = preparation.nextResolveAt;
         states = states.map(s => ({ ...s, ...resolver.resolveRest({ ...s, activity: 'resting' }, next - at, next, { party: true }).patch }));
         at = next;
@@ -50,17 +75,23 @@ function fightersFor(preparation, roleFor) {
     return held.fighters;
 }
 
-function attack(p, target, charged) {
-    const cycle = Combat.normalAttackMs(p);
+function attack(p, target, charged, at = Date.now()) {
+    const cycle = Combat.normalAttackMs(p, at);
     const hit = Combat;
     let landed = 0;
     for (let i = 0; i < 20; i++) landed += Number(hit.hitSucceeds(p.accur, target.evasion, () => (i + .5) / 20));
+    const sources = Combat.statSources(p, at);
     // The fight's modifier of a normal hit (HitRules.targetModifier: a knife meets no dagger weakness).
-    const modifier = HitRules.targetModifier({ weaponKind: p.equipment.weaponKind, race: target.race, undead: target.undead === true },
-        stat => Combat.npcVulnerability(target, stat), stat => Combat.statMultiplier(p, stat, Date.now()));
-    return { rate: 1000 / cycle, dps: F.calcPhysicalDamage(p.pAtk, 0, target.pDef, 0,
-        { soulshot: charged, rng: () => .5 }) * (1 + Math.min(1, p.critical / 1000))
-        * (landed / 20) * modifier * 1000 / cycle };
+    const modifier = HitRules.targetModifier({ weaponKind: p.equipment?.weaponKind, race: target.race, undead: target.undead === true },
+        stat => Combat.npcVulnerability(target, stat), stat => Combat.statMultiplier(p, stat, at, sources));
+    const critRate = Math.min(1, Math.max(0, Number(p.critical) || 0) / 1000);
+    const criticalDamageMultiplier = Combat.statMultiplier(p, 'pCritDamageMul', at, sources);
+    const criticalDamageAdd = Combat.statAdd(p, 'pCritDamageAdd', at, sources);
+    const baseHit = F.calcPhysicalDamage(p.pAtk, 0, target.pDef, 0, { soulshot: charged, rng: () => .5 });
+    const critHit = F.calcPhysicalDamage(p.pAtk, 0, target.pDef, 0, { critical: true, soulshot: charged,
+        criticalDamageMultiplier, criticalDamageAdd, rng: () => .5 });
+    const hitDamage = (1 - critRate) * baseHit + critRate * critHit;
+    return { rate: 1000 / cycle, dps: hitDamage * (landed / 20) * modifier * 1000 / cycle };
 }
 
 // Check native worn slots and compatible heavy body pieces. Grade is not a
@@ -90,14 +121,14 @@ function guardProfiles(npc) {
         respawnSeconds: Number(r.respawnMs || 300000) / 1000 }));
 }
 
-function damageEstimate(damage, npc, { offenseFor = null, maxFightSeconds = 720 } = {}) {
+function damageEstimate(damage, npc, { offenseFor = null, maxFightSeconds = 720, at = Date.now() } = {}) {
     const boss = Combat.npcCombatStats(npc);
     if (!boss) return null;
     const regen = Number(npc.vitals?.revHp || 0) / 3;
     const adds = guardProfiles(npc);
     const evaluate = horizon => {
         const hit = (fighter, target) => offenseFor ? offenseFor(fighter, target, horizon)
-            : attack(fighter.profile, target, fighter.charged !== false);
+            : attack(fighter.profile, target, fighter.charged !== false, at);
         const attacks = damage.map(f => ({ fighter: f, ...hit(f, boss) }));
         if (offenseFor) for (const action of attacks) {
             action.reserveRate = action.usesShots !== false ? action.reserveRate ?? action.rate : 0;
@@ -116,11 +147,14 @@ function damageEstimate(damage, npc, { offenseFor = null, maxFightSeconds = 720 
                 return a.profile.maxHp * a.count / Math.max(1, dps);
             });
             addSeconds = durations.reduce((sum, value) => sum + value, 0);
-            seconds = boss.maxHp / (grossDps - regen) + addSeconds;
-            for (let i = 0; i < 4; i++) seconds = boss.maxHp / (grossDps - regen)
-                + (require('../../RaidBoss/GrandBossRules').isGrandBoss(npc)
-                    ? durations.reduce((sum, value, index) => sum + value * Math.max(1, Math.ceil(seconds / adds[index].respawnSeconds)), 0)
-                    : addSeconds * Math.max(1, Math.ceil(seconds / 300)));
+            const bossSeconds = boss.maxHp / (grossDps - regen);
+            if (GrandBossRules.isGrandBoss(npc)) {
+                seconds = bossSeconds + durations.reduce((sum, value, index) =>
+                    sum + (value > 0 ? value * (1 + bossSeconds / (value + adds[index].respawnSeconds)) : 0), 0);
+            } else {
+                seconds = bossSeconds + addSeconds;
+                for (let i = 0; i < 4; i++) seconds = bossSeconds + addSeconds * Math.max(1, Math.ceil(seconds / 300));
+            }
         }
         return { attacks, grossDps, regen, adds, addSeconds, seconds, complete: adds.every(a => !!a.profile) };
     };
@@ -182,7 +216,7 @@ function assessment(members, spot, { timestamp = Date.now(), maxFightSeconds = 7
     const fighters = fightersFor(prep, roleFor);
     const coreFighters = fighters.filter(f => core(f.state));
     // Reuse the single set of prepared profiles for independent failures.
-    const estimate = offenseEstimate || damageEstimate(fighters.filter(f => f.role !== 'healer'), npc);
+    const estimate = offenseEstimate || damageEstimate(fighters.filter(f => f.role !== 'healer'), npc, { at: prep.at });
     const { attacks, grossDps, regen, adds, addSeconds, seconds } = estimate;
     if (!Number.isFinite(grossDps) || !Number.isFinite(regen) || fighters.some(f =>
         ![f.profile.pDef, f.profile.maxHp].every(v => Number.isFinite(v) && v > 0))) {
@@ -190,8 +224,22 @@ function assessment(members, spot, { timestamp = Date.now(), maxFightSeconds = 7
     }
     if (grossDps <= regen * 1.5) fail('raid_damage_below_regeneration');
     const tank = coreFighters.find(f => f.role === 'tank');
-    const incoming = target => F.calcPhysicalDamage(target.pAtk, 0, tank.profile.pDef, 0, { rng: () => .5 })
-        * 1000 / F.calcMeleeAtkTime(target.atkSpd);
+    const tankDefender = Combat.defenderView(tank.profile, prep.at);
+    const tankSources = Combat.statSources(tank.profile, prep.at);
+    const incoming = target => {
+        const bow = target.weaponKind === 'Weapon.Bow';
+        const modifier = HitRules.targetModifier(
+            { weaponKind: String(target.weaponKind || '') },
+            stat => Combat.statMultiplier(tank.profile, stat, prep.at, tankSources),
+            () => 1
+        );
+        const damage = HitRules.expectedMelee(Combat.attackerView(target), tankDefender, {
+            bow,
+            modifier,
+            hitChance: Combat.expectedHitChance(target.accur, tank.profile.evasion)
+        });
+        return damage * 1000 / Math.max(250, F.normalAttackMs(target.atkSpd, { bow }));
+    };
     const bossIncoming = incoming(boss);
     const addIncoming = adds.reduce((sum, a) => sum + (a.profile ? incoming(a.profile) * a.count : 0), 0);
     const tankRequiredHp = (bossIncoming + addIncoming) * 12;

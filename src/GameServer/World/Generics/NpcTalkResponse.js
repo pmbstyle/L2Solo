@@ -1,7 +1,45 @@
+const fs = require('fs');
+const nodePath = require('path');
 const ServerResponse = invoke('GameServer/Network/Response');
 
+const HTML_ROOT = nodePath.resolve(__dirname, '../../../../data/Html');
+const HTML_REAL_ROOT = fs.existsSync(HTML_ROOT) ? fs.realpathSync(HTML_ROOT) : HTML_ROOT;
+const BYPASS_DIR = nodePath.resolve(__dirname, 'NpcBypasses');
+const SAFE_HTML_TARGET = /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/;
+const SAFE_BYPASS_COMMAND = /^[A-Za-z0-9_-]+$/;
+const ALLOWED_BYPASS_HANDLERS = new Set(
+    fs.readdirSync(BYPASS_DIR)
+        .filter((name) => name.endsWith('.js'))
+        .map((name) => name.slice(0, -3))
+);
+
+function isOutsideRoot(relative) {
+    return !relative || relative === '..' || relative.startsWith(`..${nodePath.sep}`) || nodePath.isAbsolute(relative);
+}
+
+function resolveSafeHtmlPath(target) {
+    if (typeof target !== 'string' || !SAFE_HTML_TARGET.test(target)) return null;
+    const candidate = nodePath.resolve(HTML_ROOT, `${target}.html`);
+    const relative = nodePath.relative(HTML_ROOT, candidate);
+    if (isOutsideRoot(relative)) return null;
+    if (!utils.fileExists(candidate)) return null;
+    let stat;
+    let realTarget;
+    try {
+        stat = fs.statSync(candidate);
+        realTarget = fs.realpathSync(candidate);
+    } catch {
+        return null;
+    }
+    if (!stat.isFile()) return null;
+    const realRelative = nodePath.relative(HTML_REAL_ROOT, realTarget);
+    if (isOutsideRoot(realRelative)) return null;
+    return realTarget;
+}
+
 function npcTalkResponse(session, data) {
-    let parts = data.link.split(' ') ?? [];
+    if (typeof data?.link !== 'string') return;
+    let parts = data.link.split(' ');
     if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.log("npcTalkResponse link:", data.link, "parts:", parts);
     if (parts.length === 0 || !parts[0]) return;
     if (!['multisell', 'exchange-shop'].includes(parts[0])) session.activeMultiSell = null;
@@ -38,26 +76,37 @@ function npcTalkResponse(session, data) {
             return;
         }
 
-        const path = 'data/Html/';
-        const filename = path + parts[1] + '.html';
-
-        if (utils.fileExists(filename)) {
+        const safeFilename = resolveSafeHtmlPath(parts[1]);
+        if (safeFilename) {
             session.dataSendToMe(
-                ServerResponse.npcHtml(activeNpc?.objectId ?? session.actor?.fetchId?.() ?? 0, utils.parseRawFile(filename))
+                ServerResponse.npcHtml(activeNpc?.objectId ?? session.actor?.fetchId?.() ?? 0, utils.parseRawFile(safeFilename))
             );
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
-        utils.infoWarn('GameServer', 'html file "%s" does not exist', filename);
+        utils.infoWarn('GameServer', 'html file "%s" does not exist or is not allowed', String(parts[1] ?? ''));
+        return;
+    }
+
+    if (!SAFE_BYPASS_COMMAND.test(parts[0])) {
+        utils.infoWarn('GameServer', 'Rejected invalid bypass command: %s', parts[0]);
         return;
     }
 
     // Convert spinal/snake case commands into PascalCase dynamic load routes
     const command = parts[0].replace(/[-_]([a-z])/g, (g) => g[1].toUpperCase());
     const handlerName = command.charAt(0).toUpperCase() + command.slice(1);
+    if (!ALLOWED_BYPASS_HANDLERS.has(handlerName)) {
+        utils.infoWarn('GameServer', 'Unhandled bypass command: %s', parts[0]);
+        return;
+    }
 
     try {
         const handler = invoke(`GameServer/World/Generics/NpcBypasses/${handlerName}`);
+        if (typeof handler !== 'function') {
+            utils.infoWarn('GameServer', 'Unhandled bypass command: %s', parts[0]);
+            return;
+        }
         const result = handler(session, parts);
         // Async bypasses (BotFriends) fail the same way as sync ones, not as an unhandled rejection.
         if (result && typeof result.catch === 'function') {

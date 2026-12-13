@@ -2,6 +2,7 @@
 const { halfLife } = require('../Social/InteractionMemoryPolicy');
 const HOUR = 3600000, DAY = HOUR * 24;
 const LIMITS = { character: 128, clan: 32, recent: 256 };
+const EVIDENCE_LIMIT = 8;
 const TYPES = {
     mob_contested: { harm: 2, trust: -1, halfLife: DAY },
     attacked: { harm: 6, trust: -4, halfLife: DAY * 3 },
@@ -105,9 +106,9 @@ function apply(snapshot, event, at, context = {}) {
         r.budget[category] += credit;
         r.at = clock;
         if (prior) { prior.severity = Math.max(prior.severity, severity); prior.weight += credit; }
-        else r.evidence.push({ episode: fact.episode, category, subject: event.targetId, subjectClanId: fact.targetClanId, witness: event.sourceId,
+        else if (credit > 0) r.evidence.push({ episode: fact.episode, category, subject: event.targetId, subjectClanId: fact.targetClanId, witness: event.sourceId,
             at: event.at, severity, weight: credit });
-        r.evidence = r.evidence.slice(-8);
+        r.evidence = trimEvidence(r.evidence);
         if (!credit) { if (old) Object.assign(old, r); return; }
         const amount = credit / severity;
         r.trust = clamp(r.trust + type.trust * amount, -100);
@@ -136,18 +137,61 @@ function apply(snapshot, event, at, context = {}) {
         const episodes = new Set(histories.filter(e => e.subjectClanId === fact.targetClanId).map(e => e.episode));
         if ((subjects.size >= 2 && episodes.size >= 2) || context.targetLeaderId === event.targetId) update('clan', fact.targetClanId, 0.35);
     }
-    next.relations = limitRelations(next.relations);
+    next.relations = limitRelations(next.relations, at);
     const recent = [...next.recent, { key, at: event.at }].sort((a, b) => b.at - a.at);
     next.replayFloor = Math.max(next.replayFloor, ...recent.slice(LIMITS.recent).map(r => r.at));
     next.recent = recent.slice(0, LIMITS.recent).filter(r => r.at > next.replayFloor);
     next.revision++;
     return next;
 }
-function limitRelations(relations) {
+// Keep separate bounded windows for harm and help so peaceful party churn never evicts harm episodes.
+function trimEvidence(entries = []) {
+    const counts = { harm: 0, help: 0 };
+    const kept = [];
+    for (let i = entries.length - 1; i >= 0; i--) {
+        const entry = entries[i];
+        const bucket = entry?.category === 'harm' ? 'harm' : 'help';
+        if (counts[bucket] >= EVIDENCE_LIMIT) continue;
+        counts[bucket]++;
+        kept.push(entry);
+    }
+    return kept.reverse();
+}
+function hasActiveHarm(row, at) {
+    return (row.evidence || []).some(e => e.category === 'harm' && e.weight > 0
+        && e.at <= at && at - e.at < 3 * DAY);
+}
+function limitRelations(relations, at) {
+    const now = Number.isFinite(at) ? at : Math.max(0, ...relations.map(r => Number(r.at) || 0));
+    const score = r => {
+        const current = r.halfLife > 0 ? relation(r, now) : r;
+        const trust = Number(current.trust) || 0, hostility = Number(current.hostility) || 0;
+        return { hostility, strength: Math.max(Math.abs(trust), hostility) };
+    };
     return Object.entries(LIMITS).filter(([k]) => k !== 'recent').flatMap(([kind, limit]) => {
         const rows = relations.filter(r => r.kind === kind);
-        const priority = r => r.discipline && r.discipline.stage !== 'clear' ? 1000 : 0;
-        return rows.sort((a, b) => priority(b) - priority(a) || Math.max(Math.abs(b.trust), b.hostility) - Math.max(Math.abs(a.trust), a.hostility) || b.at - a.at).slice(0, limit);
+        if (rows.length <= limit) return rows;
+        const scored = new Map(rows.map(r => [r, score(r)]));
+        const byStrength = (a, b) => scored.get(b).strength - scored.get(a).strength || b.at - a.at || a.targetId - b.targetId;
+        const byHarm = (a, b) => scored.get(b).hostility - scored.get(a).hostility
+            || scored.get(b).strength - scored.get(a).strength || b.at - a.at || a.targetId - b.targetId;
+        const disciplined = rows.filter(r => r.discipline && r.discipline.stage !== 'clear').sort(byStrength).slice(0, limit);
+        const remaining = limit - disciplined.length;
+        if (remaining <= 0) return disciplined;
+        const free = rows.filter(r => !(r.discipline && r.discipline.stage !== 'clear'));
+        const harms = free.filter(r => hasActiveHarm(r, now)).sort(byHarm);
+        const others = free.filter(r => !hasActiveHarm(r, now)).sort(byStrength);
+        // Reserve half of the remaining slots for active 3-day harm relations so routine
+        // party-hunting trust churn cannot evict low-score grievances before escalation.
+        const harmCap = Math.floor(remaining / 2);
+        const otherCap = remaining - harmCap;
+        const keptHarm = harms.slice(0, harmCap);
+        const keptOther = others.slice(0, otherCap);
+        const extra = remaining - keptHarm.length - keptOther.length;
+        const overflow = extra > 0
+            ? [...harms.slice(keptHarm.length), ...others.slice(keptOther.length)].slice(0, extra)
+            : [];
+        return [...disciplined, ...keptHarm, ...keptOther, ...overflow];
     });
 }
 
@@ -167,19 +211,20 @@ function castleAssault(snapshot, { attacker, owner, castleId, startsAt, at }) {
         responsibility: defending ? 'aggression' : 'defense' }, ...(row.reasons || [])].slice(0, 3);
     if (defending) {
         const episode = `siege:${castleId}:${startsAt}:${attacker}:${owner}`;
-        row.evidence = [...(row.evidence || []), { episode, category: 'harm', subjectClanId: attacker,
-            at, severity: harm, weight: harm }].slice(-8);
+        row.evidence = trimEvidence([...(row.evidence || []), { episode, category: 'harm', subjectClanId: attacker,
+            at, severity: harm, weight: harm }]);
     }
     row.stance = stance(row, clock);
-    return { ...snapshot, revision: snapshot.revision + 1, relations: limitRelations([...snapshot.relations.filter(r => r !== old), row]) };
+    return { ...snapshot, revision: snapshot.revision + 1, relations: limitRelations([...snapshot.relations.filter(r => r !== old), row], at) };
 }
 function assess(snapshot, target, personal, at, impression = null, index = null) {
     const find = (kind, id) => index ? index.get(`${kind}:${id}`) : snapshot?.relations.find(r => r.kind === kind && r.targetId === id);
     const decisionRow = row => {
         const value = relation(row, at);
         if (!value) return null;
-        const { evidence, budget, ...publicView } = value;
-        return publicView;
+        delete value.evidence;
+        delete value.budget;
+        return value;
     };
     const individual = decisionRow(find('character', target.id));
     const collective = decisionRow(find('clan', target.clanId));

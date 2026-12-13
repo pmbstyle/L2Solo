@@ -607,8 +607,21 @@ async function testConcurrentStackCapAndQueuedAdenaNotBypassed() {
         utils.infoWarn = originalWarn;
     }
 
-    // Hold the character queue so BOTH paid Purchases pass the synchronous pre-check
-    // and exercise the inside-lock Adena re-validation against double-spending.
+    // Paid NPC purchase on the overweight 2B-soulshot character must be rejected by maxLoad.
+    session.activeNpcTalk = { selfId: 7004 };
+    BuyShop(session, ['buy-shop', 'npc']);
+    const overweightListId = session.activeNpcShop.listId;
+    session.sentPackets.length = 0;
+    await Purchase(session, buildPurchasePacket(overweightListId, [[NG_SPIRITSHOT, 4]]));
+    assert.equal(amountInBag(session.actor, NG_SPIRITSHOT), 0, 'overweight paid Purchase must be rejected by maxLoad');
+    assert(session.sentPackets.some((packet) => packet[0] === 0x25), 'overweight paid Purchase must emit ActionFailed');
+    session.actor?.destructor?.();
+    session.setActor(null);
+
+    // Hold the character queue on a non-overweight character so BOTH paid Purchases pass
+    // the synchronous pre-check and exercise the inside-lock Adena re-validation against double-spending.
+    const budgetProps = await createCharacterProps(9598, 'headless_char98', accountId, { adena: 100 });
+    session.setActor(structuredClone(budgetProps));
     session.activeNpcTalk = { selfId: 7004 };
     BuyShop(session, ['buy-shop', 'npc']);
     const npcListId = session.activeNpcShop.listId;
@@ -624,7 +637,7 @@ async function testConcurrentStackCapAndQueuedAdenaNotBypassed() {
 
     try {
         assert.equal(amountInBag(session.actor, NG_SPIRITSHOT), 4, 'queued Adena re-check allows only one affordable order in bag');
-        assert.equal(amountInDb(await Database.fetchItems(9506), NG_SPIRITSHOT), 4, 'queued Adena re-check allows only one affordable order in DB');
+        assert.equal(amountInDb(await Database.fetchItems(9598), NG_SPIRITSHOT), 4, 'queued Adena re-check allows only one affordable order in DB');
         assert.equal(session.actor.backpack.fetchTotalAdena(), 100 - spiritCost * 4, 'Adena matches single purchase');
         assert(session.actor.backpack.fetchTotalAdena() >= 0 && session.actor.backpack.fetchTotalAdena() <= MAX_INT32);
     } finally {
@@ -710,6 +723,324 @@ async function testInventoryMutationQueueInvariants() {
     assert.equal(await InventoryMutationQueue.run(null, () => 'null-ok'), 'null-ok');
     assert.equal(await InventoryMutationQueue.run(undefined, () => 'undef-ok'), 'undef-ok');
     assert.equal(await InventoryMutationQueue.run(42, () => 'prim-ok'), 'prim-ok');
+
+    // 3c. target() resolves owned backpack, actor.fetchId() fallback, unowned bag, and nullish cleanly.
+    assert.deepEqual(InventoryMutationQueue.target({ fetchId: () => 9610, backpack: {} }), { ownerId: 9610 });
+    const ownedWithId = { ownerId: 9611 };
+    assert.equal(InventoryMutationQueue.target({ fetchId: () => 9999, backpack: ownedWithId }), ownedWithId);
+    assert.equal(InventoryMutationQueue.target(null), null);
+
+    // 3d. runMany() acquires locks in deterministic ascending order (genuine AB-BA deadlock freedom),
+    // deduplicates targets, holds both locks for flushCharacter, and releases cleanly on throw.
+    const bagA = { ownerId: 9620 };
+    const bagB = { ownerId: 9621 };
+    const gateA = deferred();
+    const gateB = deferred();
+    const holdA = InventoryMutationQueue.run(bagA, () => gateA.promise);
+    const holdB = InventoryMutationQueue.run(bagB, () => gateB.promise);
+    const manyOrder = [];
+    // Both opposing-order runMany calls enqueue while A and B are separately held:
+    // without deterministic sorting, m1 would take B and block on A while m2 takes A and blocks on B.
+    const m1 = InventoryMutationQueue.runMany([bagB, bagA, bagB], async () => {
+        manyOrder.push('m1-start');
+        assert.equal(InventoryMutationQueue.hasPending(9620), true);
+        assert.equal(InventoryMutationQueue.hasPending(9621), true);
+        await Promise.resolve();
+        manyOrder.push('m1-end');
+    });
+    const m2 = InventoryMutationQueue.runMany([bagA, bagB], async () => {
+        manyOrder.push('m2-start');
+        await Promise.resolve();
+        manyOrder.push('m2-end');
+    });
+    let flushBDone = false;
+    const flushB = InventoryMutationQueue.flushCharacter(9621).then(() => { flushBDone = true; });
+    await Promise.resolve();
+    assert.equal(flushBDone, false, 'flushCharacter(B) waits while runMany holds lock');
+    gateA.resolve();
+    gateB.resolve();
+    await Promise.race([
+        Promise.all([holdA, holdB, m1, m2, flushB]),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('runMany AB-BA deadlock timeout')), 2000))
+    ]);
+    assert.equal(flushBDone, true);
+    assert.deepEqual(manyOrder, ['m1-start', 'm1-end', 'm2-start', 'm2-end']);
+    assert.equal(InventoryMutationQueue.hasPending(9620), false);
+    assert.equal(InventoryMutationQueue.hasPending(9621), false);
+
+    // hasPending(actorOrBag) also reports unowned bags.
+    {
+        const unownedPendingBag = {};
+        const unownedPendingGate = deferred();
+        const unownedPendingHold = InventoryMutationQueue.run(unownedPendingBag, () => unownedPendingGate.promise);
+        assert.equal(InventoryMutationQueue.hasPending(unownedPendingBag), true);
+        assert.equal(InventoryMutationQueue.hasPending({ backpack: unownedPendingBag }), true);
+        unownedPendingGate.resolve();
+        await unownedPendingHold;
+        assert.equal(InventoryMutationQueue.hasPending(unownedPendingBag), false);
+    }
+
+    await assert.rejects(
+        InventoryMutationQueue.runMany([bagA, bagB], () => { throw new Error('sync-boom'); }),
+        /sync-boom/
+    );
+    assert.equal(InventoryMutationQueue.hasPending(9620), false, 'sync throw in runMany releases lock A');
+    assert.equal(InventoryMutationQueue.hasPending(9621), false, 'sync throw in runMany releases lock B');
+
+    // 3e. Async mutators (Enchant, Crystallize, RecipeCrafting, PersonalWarehouse, BotTradeService) serialize on InventoryMutationQueue.
+    const BotTradeService = invoke('GameServer/Bot/BotTradeService');
+    const Enchant = invoke('GameServer/Enchant');
+    const Crystallize = invoke('GameServer/Crystallize');
+    const RecipeCrafting = invoke('GameServer/Crafting/RecipeCrafting');
+    const PersonalWarehouse = invoke('GameServer/Warehouse/PersonalWarehouse');
+    const CharacterWriteQueue = invoke('GameServer/Persistence/CharacterWriteQueue');
+    const qAccount = 'headless_20';
+    const qProps = await createCharacterProps(9520, 'headless_char20', qAccount, { adena: 10000 });
+    const qSession = createRealSession(qAccount);
+    qSession.setActor(structuredClone(qProps));
+    const qActor = qSession.actor;
+    const origWarn2 = utils.infoWarn;
+    const origFlush2 = CharacterWriteQueue.flushCharacter;
+    utils.infoWarn = () => {};
+    try {
+        // Enchant serializes concurrent requests so duplicate confirm sees activeEnchantItem === null
+        const scrollRow = Number((await Database.setItem(9520, { selfId: 955, name: 'Scroll: Enchant Weapon (D)', amount: 2, equipped: false, slot: 0 })).insertId);
+        const dWeaponTpl = DataCache.items.find((it) => String(it?.etc?.rank || '').toLowerCase() === 'd'
+            && Number(it?.etc?.cristals || 0) > 0 && String(it?.template?.kind || '').startsWith('Weapon.'));
+        const wepRow = Number((await Database.setItem(9520, { selfId: dWeaponTpl.selfId, name: dWeaponTpl.template.name, amount: 1, equipped: false, slot: 7 })).insertId);
+        qActor.backpack.insertItem(scrollRow, 955, { amount: 2 });
+        qActor.backpack.insertItem(wepRow, dWeaponTpl.selfId, { amount: 1, enchant: 0 });
+        qSession.activeEnchantItem = { itemId: scrollRow, selfId: 955 };
+        let pendingDuringEnchant = false;
+        const origEnchantDb = Database.enchantInventoryItem;
+        const enchantGate = deferred();
+        const enchantEntered = deferred();
+        Database.enchantInventoryItem = async (...args) => {
+            pendingDuringEnchant = InventoryMutationQueue.hasPending(9520);
+            enchantEntered.resolve();
+            await enchantGate.promise;
+            return origEnchantDb.apply(Database, args);
+        };
+        try {
+            const firstEnchant = Enchant.enchant(qSession, wepRow, { rng: () => 0 });
+            await enchantEntered.promise;
+            const secondEnchant = Enchant.enchant(qSession, wepRow, { rng: () => 0 });
+            enchantGate.resolve();
+            const [r1, r2] = await Promise.all([firstEnchant, secondEnchant]);
+            assert.equal(pendingDuringEnchant, true, 'Enchant.enchant holds InventoryMutationQueue');
+            assert.equal(r1.ok, true);
+            assert.equal(r2.ok, false, 'serialized duplicate Enchant sees cleared activeEnchantItem');
+            assert.equal(qActor.backpack.fetchItemRaw(wepRow).fetchEnchantLevel(), 1);
+        } finally {
+            enchantGate.resolve();
+            Database.enchantInventoryItem = origEnchantDb;
+        }
+
+        // Crystallize holds InventoryMutationQueue during flush
+        qActor.skillset = { fetchSkill: (id) => (id === 248 ? { fetchLevel: () => 5 } : null) };
+        let pendingDuringCryst = false;
+        CharacterWriteQueue.flushCharacter = async (id) => {
+            if (Number(id) === 9520) pendingDuringCryst = InventoryMutationQueue.hasPending(9520);
+            return origFlush2(id);
+        };
+        assert.equal(await Crystallize.crystallize(qSession, wepRow, 1), true);
+        assert.equal(pendingDuringCryst, true, 'Crystallize holds InventoryMutationQueue during flush');
+
+        // RecipeCrafting holds InventoryMutationQueue and waits behind an active turn
+        const stemRow = Number((await Database.setItem(9520, { selfId: 1864, name: 'Stem', amount: 8, equipped: false, slot: 0 })).insertId);
+        const oreRow = Number((await Database.setItem(9520, { selfId: 1869, name: 'Iron Ore', amount: 4, equipped: false, slot: 0 })).insertId);
+        qActor.backpack.insertItem(stemRow, 1864, { amount: 8 });
+        qActor.backpack.insertItem(oreRow, 1869, { amount: 4 });
+        qActor.backpack.fetchDwarvenCraftLevel = () => 6;
+        qActor.backpack.fetchRecipeBook = () => [{ recipeId: 1 }];
+        qActor.setMp(500);
+        const craftOrder = [];
+        const craftGate = deferred();
+        let pendingDuringCraft = false;
+        CharacterWriteQueue.flushCharacter = async (id) => {
+            if (Number(id) === 9520) {
+                pendingDuringCraft = InventoryMutationQueue.hasPending(9520);
+                craftOrder.push('craft-flush');
+            }
+            return origFlush2(id);
+        };
+        const outerHold = InventoryMutationQueue.run(qActor.backpack, async () => {
+            craftOrder.push('outer-start');
+            await craftGate.promise;
+            craftOrder.push('outer-end');
+        });
+        const craftPromise = RecipeCrafting.craftSelf(qSession, 1, () => 0);
+        await Promise.resolve();
+        assert.deepEqual(craftOrder, ['outer-start'], 'RecipeCrafting waits until prior InventoryMutationQueue turn finishes');
+        craftGate.resolve();
+        assert.equal(await craftPromise, true);
+        await outerHold;
+        assert.equal(pendingDuringCraft, true, 'RecipeCrafting holds InventoryMutationQueue during flush');
+        assert.deepEqual(craftOrder, ['outer-start', 'outer-end', 'craft-flush']);
+
+        // PersonalWarehouse.deposit holds InventoryMutationQueue and rebinds backpack after .filter(...)
+        const origNpc = World.npc;
+        World.npc = {
+            spawns: [{
+                fetchId: () => 55001, fetchSelfId: () => 7086, fetchTitle: () => 'Warehouse Keeper',
+                fetchLocX: () => qActor.fetchLocX(), fetchLocY: () => qActor.fetchLocY(), fetchLocZ: () => qActor.fetchLocZ()
+            }]
+        };
+        qSession.activeNpcTalk = { selfId: 7086, objectId: 55001 };
+        qSession.activeWarehouse = { type: 'personal', mode: 'deposit' };
+        let pendingDuringWh = false;
+        CharacterWriteQueue.flushCharacter = async (id) => {
+            if (Number(id) === 9520) pendingDuringWh = InventoryMutationQueue.hasPending(9520);
+            return origFlush2(id);
+        };
+        try {
+            const stemItem = qActor.backpack.fetchItemRaw(stemRow);
+            const oreItem = qActor.backpack.fetchItemRaw(oreRow);
+            await PersonalWarehouse.deposit(qSession, [{ objectId: stemRow, amount: stemItem.fetchAmount() }]);
+            assert.equal(pendingDuringWh, true, 'PersonalWarehouse.deposit holds InventoryMutationQueue');
+            assert.equal(qActor.backpack.fetchItemRaw(stemRow), undefined, 'deposited stack removed from backpack');
+            const revAfterWh = Number(qActor.backpack.inventoryRevision || 0);
+            oreItem.setAmount(oreItem.fetchAmount() - 1);
+            assert.equal(Number(qActor.backpack.inventoryRevision || 0), revAfterWh + 1,
+                'PersonalWarehouse.deposit rebinds backpack items via Item.bindInventory');
+        } finally {
+            World.npc = origNpc;
+        }
+
+        // BotTradeService.commit serializes both actors via runMany and aborts cleanly if leaving while queued
+        const botProps = await createCharacterProps(9521, 'headless_char21', 'bot_headless21', { adena: 2000 });
+        const botSession = createRealSession('bot_headless21');
+        botSession.partyCompanion = true;
+        botSession.followPlayerSession = qSession;
+        botSession.setActor(structuredClone(botProps));
+        try {
+            const botActor = botSession.actor;
+            const adenaRow = botActor.backpack.fetchItemFromSelfId(57);
+            assert.equal(BotTradeService.startBotTrade(botSession, qSession).ok, true);
+            assert.equal(BotTradeService.offerBotItem(botSession, adenaRow.fetchId(), 50).ok, true);
+            const tradeGate = deferred();
+            const tradeOrder = [];
+            const priorTurn = InventoryMutationQueue.run(qActor.backpack, async () => {
+                tradeOrder.push('prior-start');
+                await tradeGate.promise;
+                tradeOrder.push('prior-end');
+            });
+            const tradeCommit = BotTradeService.commit(qSession);
+            qSession.characterLeaving = true;
+            tradeGate.resolve();
+            const [tradeResult] = await Promise.all([tradeCommit, priorTurn]);
+            assert.equal(tradeResult.ok, false);
+            assert.equal(tradeResult.reason, 'leaving');
+            assert.equal(qSession.activeTrade, null);
+            assert.equal(botSession.activeTrade, null);
+            assert.deepEqual(tradeOrder, ['prior-start', 'prior-end']);
+        } finally {
+            qSession.characterLeaving = false;
+            botSession.actor?.destructor?.();
+            botSession.setActor(null);
+        }
+
+        // Cross-actor switch while queued in Enchant and PersonalWarehouse aborts without clobbering actorB
+        const altProps = await createCharacterProps(9522, 'headless_char22', qAccount, { adena: 500 });
+        const origNpc2 = World.npc;
+        World.npc = {
+            spawns: [{
+                fetchId: () => 55001, fetchSelfId: () => 7086, fetchTitle: () => 'Warehouse Keeper',
+                fetchLocX: () => qActor.fetchLocX(), fetchLocY: () => qActor.fetchLocY(), fetchLocZ: () => qActor.fetchLocZ()
+            }]
+        };
+        try {
+            const switchGate = deferred();
+            const holdFirst = InventoryMutationQueue.run(qActor.backpack, () => switchGate.promise);
+            const queuedEnchant = Enchant.enchant(qSession, wepRow, { rng: () => 0 });
+            const queuedWh = PersonalWarehouse.deposit(qSession, [{ objectId: oreRow, amount: 1 }]);
+            qSession.setActor(structuredClone(altProps));
+            qSession.activeEnchantItem = { itemId: 123456, selfId: 955 };
+            qSession.activeNpcTalk = { selfId: 7086, objectId: 55001 };
+            qSession.activeWarehouse = { type: 'personal', mode: 'deposit' };
+            qSession.sentPackets.length = 0;
+            switchGate.resolve();
+            const [encRes] = await Promise.all([queuedEnchant, holdFirst]);
+            await assert.rejects(queuedWh, /warehouse NPC is no longer active/);
+            assert.equal(encRes.ok, false, 'queued Enchant aborts after actor switch');
+            assert.deepEqual(qSession.activeEnchantItem, { itemId: 123456, selfId: 955 },
+                'queued Enchant for actorA must not wipe actorB activeEnchantItem');
+            assert.deepEqual(qSession.sentPackets, [], 'actorB receives no failure packets from actorA queued Enchant');
+
+            // WarehouseDeposit during actor-detach (e.g. Logout during resolveClan) neither throws nor sends stale packets
+            const WarehouseDeposit = invoke('GameServer/Network/Request/WarehouseDeposit');
+            const ClanWarehouse = invoke('GameServer/Warehouse/ClanWarehouse');
+            const origClanDeposit = ClanWarehouse.deposit;
+            const depositGate = deferred();
+            ClanWarehouse.deposit = async () => { await depositGate.promise; return []; };
+            try {
+                qSession.activeWarehouse = { type: 'clan', mode: 'deposit', clanId: 1 };
+                qSession.sentPackets.length = 0;
+                const pkt = Buffer.alloc(13);
+                pkt[0] = 0x31;
+                pkt.writeInt32LE(1, 1);
+                pkt.writeInt32LE(1, 5);
+                pkt.writeInt32LE(1, 9);
+                const pendingDep = WarehouseDeposit(qSession, pkt);
+                qSession.setActor(null);
+                depositGate.resolve();
+                await pendingDep;
+                assert.deepEqual(qSession.sentPackets, [], 'WarehouseDeposit sends no packets after actor detach');
+            } finally {
+                depositGate.resolve();
+                ClanWarehouse.deposit = origClanDeposit;
+            }
+
+            // PetInventory.autoFeedMounted serializes through InventoryMutationQueue
+            const PetInventory = invoke('GameServer/Pets/PetInventory');
+            const PetRuntime = invoke('GameServer/Pets/PetRuntime');
+            const origPersist = PetRuntime.persist;
+            const origFeedMounted = Database.feedMountedPet;
+            const feedActor = qActor;
+            const feedSession = {
+                accountId: qAccount,
+                actor: feedActor,
+                characterLeaving: false,
+                sentPackets: [],
+                dataSendToMe(p) { this.sentPackets.push(p); }
+            };
+            const foodRow = Number((await Database.setItem(9520, { selfId: 2515, name: 'Wolf Food', amount: 3, equipped: false, slot: 0 })).insertId);
+            feedActor.backpack.insertItem(foodRow, 2515, { amount: 3 });
+            feedActor.mounted = true;
+            const mockPet = {
+                ownerSession: feedSession,
+                petData: { dead: false, expired: false },
+                fetchSelfId: () => 12077,
+                fetchPetControlItemObjectId: () => 77777,
+                setCurrentFeed() {}
+            };
+            feedActor.pet = mockPet;
+            let pendingDuringAutoFeed = false;
+            PetRuntime.persist = () => Promise.resolve();
+            Database.feedMountedPet = async () => {
+                pendingDuringAutoFeed = InventoryMutationQueue.hasPending(9520);
+                return { remaining: 2, currentFeed: 500 };
+            };
+            try {
+                await PetInventory.autoFeedMounted(mockPet);
+                assert.equal(pendingDuringAutoFeed, true, 'PetInventory.autoFeedMounted holds InventoryMutationQueue');
+                assert.equal(feedActor.backpack.fetchItemRaw(foodRow).fetchAmount(), 2);
+            } finally {
+                PetRuntime.persist = origPersist;
+                Database.feedMountedPet = origFeedMounted;
+                feedActor.mounted = false;
+                feedActor.pet = null;
+            }
+        } finally {
+            World.npc = origNpc2;
+            qActor.destructor?.();
+        }
+    } finally {
+        CharacterWriteQueue.flushCharacter = origFlush2;
+        utils.infoWarn = origWarn2;
+        qSession.actor?.destructor?.();
+        qSession.setActor(null);
+    }
 
     // 4. Unknown selfId in World.purchaseItem rejects cleanly without wedging the character queue.
     const accountId = 'headless_8';

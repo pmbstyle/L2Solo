@@ -142,6 +142,88 @@ function explicitClanRaidSpot(state = {}, profile = null) {
 // ARCH-NOTE: ALT optimistic damage prefilter preserves exact-safe camps: naked L50 catalogue fixture
 // finds 100% of best safe income with 8 exact probes (default 128 found none).
 const EASIER_CHECKS = 128;
+const EASIER_LINEAR_CHECKS = 48;
+const EASIER_REFINE_CHECKS = 24;
+const EASIER_HABIT_PEERS = 32;
+const compareValueDesc = (a, b) => (a === b ? 0 : b - a);
+
+// Bounded level-band recovery within the remaining EASIER_CHECKS budget when the initial
+// linear scan exhausts EASIER_LINEAR_CHECKS on unallowed higher-level camps while safe
+// lower-level camps sit further down the tail.
+function easierGroundFallback(state, first, { excluded, allowed, mode, count, verdicts, budget }) {
+    const rest = first.ranked.slice(EASIER_LINEAR_CHECKS);
+    const byBand = new Map();
+    for (let idx = 0; idx < rest.length; idx++) {
+        const entry = rest[idx];
+        const band = Math.floor(Number(entry.spot.avgLevel) || 0);
+        let bucket = byBand.get(band);
+        if (!bucket) byBand.set(band, bucket = []);
+        bucket.push({ entry, idx });
+    }
+    const buckets = [...byBand.entries()]
+        .sort(([bandA, listA], [bandB, listB]) =>
+            compareValueDesc(listA[0].entry.value, listB[0].entry.value) || bandB - bandA)
+        .map(([, list]) => list);
+    const cursor = new Int32Array(buckets.length);
+    let probed = 0, best = null, bestIdx = Infinity;
+    // Phase 1: breadth-first sweep across bands (<= 80 C4 levels) so every level band is
+    // sampled before any dense intermediate level range can exhaust the remaining budget.
+    while (!best && probed < budget) {
+        let progressed = false;
+        for (let at = 0; at < buckets.length && probed < budget; at++) {
+            const bucket = buckets[at];
+            if (cursor[at] >= bucket.length) continue;
+            progressed = true;
+            const item = bucket[cursor[at]++];
+            probed++;
+            if (first.verdict(item.entry)) {
+                best = item.entry;
+                bestIdx = item.idx;
+                break;
+            }
+        }
+        if (!progressed) break;
+    }
+    if (!best) {
+        if (count && probed < rest.length) noteCapped();
+        return null;
+    }
+    // Phase 2: probe strictly higher-ranked candidates (idx < bestIdx) in remaining bands
+    // within a tight budget so the highest survivable band/value wins without linear scans.
+    const refineLimit = Math.min(budget, probed + EASIER_REFINE_CHECKS);
+    while (bestIdx > 0 && probed < refineLimit) {
+        let progressed = false;
+        for (let at = 0; at < buckets.length && probed < refineLimit; at++) {
+            const bucket = buckets[at];
+            if (cursor[at] >= bucket.length) continue;
+            const item = bucket[cursor[at]];
+            if (item.idx >= bestIdx) continue;
+            cursor[at]++;
+            progressed = true;
+            probed++;
+            if (first.verdict(item.entry)) {
+                best = item.entry;
+                bestIdx = item.idx;
+            }
+        }
+        if (!progressed) break;
+    }
+    const remaining = budget - probed;
+    if (!(best.value > 0) || remaining <= 0) return best;
+    const floor = best.value * (1 - HABIT_BAND);
+    const peerLimit = Math.min(EASIER_HABIT_PEERS, 1 + remaining);
+    const peers = [best];
+    for (let idx = bestIdx + 1; idx < rest.length && peers.length < peerLimit; idx++) {
+        const entry = rest[idx];
+        if (!(entry.value >= floor)) break;
+        if (verdicts.get(entry) === false) continue;
+        peers.push(entry);
+    }
+    if (peers.length <= 1) return best;
+    return rank(state, { candidates: peers, sorted: true, value: candidate => candidate.value },
+        { excluded, allowed, maxChecks: peers.length, verdicts, mode, count }).pick;
+}
+
 function easierGround(state, { profiles, targetLevel, excluded, survives, accept = null, value = null, allowed, mode, count = false }) {
     const Spots = invoke('GameServer/Bot/Population/SpotProfiles'); // lazy: cycle its search calls this goal
     const lower = Spots.lowerSpots(profiles, targetLevel)
@@ -149,8 +231,17 @@ function easierGround(state, { profiles, targetLevel, excluded, survives, accept
         .map(spot => ({ spot, value: value?.(spot)?.valueHours ?? -Infinity }))
         .sort((a, b) => b.value - a.value || Math.abs(a.spot.avgLevel - targetLevel) - Math.abs(b.spot.avgLevel - targetLevel)
             || b.spot.density - a.spot.density || String(a.spot.id).localeCompare(String(b.spot.id)));
-    return rank(state, { candidates: lower, sorted: true, value: candidate => candidate.value },
-        { excluded, allowed: (candidate, spot) => allowed(spot), maxChecks: EASIER_CHECKS, mode, count }).pick;
+    const verdicts = new Map();
+    const check = (candidate, spot) => allowed(spot);
+    const first = rank(state, { candidates: lower, sorted: true, value: candidate => candidate.value },
+        { excluded, allowed: check, maxChecks: EASIER_LINEAR_CHECKS, verdicts, mode, count: false });
+    if (first.pick) {
+        if (count && first.pick !== first.best) noteHabit();
+        return first.pick;
+    }
+    if (first.ranked.length <= EASIER_LINEAR_CHECKS) return null;
+    const budget = EASIER_CHECKS - Math.min(EASIER_LINEAR_CHECKS, first.ranked.length);
+    return easierGroundFallback(state, first, { excluded, allowed: check, mode, count, verdicts, budget });
 }
 
 // The leveling goal: the spot a bot hunts when no held answer names one (options: the route options of the

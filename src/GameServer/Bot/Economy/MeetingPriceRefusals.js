@@ -110,8 +110,26 @@ function rejects(line, units, buyer) {
             || invoke('GameServer/Bot/Economy/PurchaseFunding').spendable(buyer, 0, { free: true }) >= saved.stable.minimumFree)
         : saved.authority === authority(buyer);
     if (!ownerCurrent || saved.revision !== line.revision || saved.price !== line.price
-        || !saved.sourcesCurrent()) { refused.delete(key); return false; }
+        || !saved.sourcesCurrent(buyer)) { refused.delete(key); return false; }
     return true;
 }
+const REFUSAL_TTL_MS = 60000;
+// A buyer's need or funding refusal of a seller's conditional ad: skip the
+// exact (buyer, record, item, enchant, units) quote until the quote, board,
+// buyer wallet/stock, route, or bounded TTL changes.
+function rememberRefusal(state, board, request, purchase, reason, { ttlMs = REFUSAL_TTL_MS } = {}) {
+    if (!state || state.phase !== 'cold' || !board || !purchase) return;
+    const selfId = Number(purchase.selfId);
+    if (!(selfId > 0)) return;
+    const savedAdena = Number(state.adena || 0);
+    const savedHeld = Number(state.inventory?.[selfId]?.amount || 0);
+    const expiresAt = Date.now() + ttlMs;
+    const current = currentBuyer => Date.now() < expiresAt
+        && (reason === 'trade_meeting_funding'
+            ? Number(currentBuyer?.adena || 0) <= savedAdena
+            : Number(currentBuyer?.adena || 0) === savedAdena
+                && Number(currentBuyer?.inventory?.[selfId]?.amount || 0) === savedHeld);
+    remember(state, board, request, purchase, current, { fundingDominance: true });
+}
 function clear() { refused.clear(); }
-module.exports = { remember, rejects, clear, sourceCheck, admissionFingerprint, fingerprint, witnessCurrent };
+module.exports = { remember, rememberRefusal, rejects, clear, sourceCheck, admissionFingerprint, fingerprint, witnessCurrent };

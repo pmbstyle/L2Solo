@@ -409,6 +409,10 @@ function took(stats, bits, caller, subject = 0, was = null) {
     stats.waiting = (Number(stats.waiting) || 0) & ~planes(bits.taken);
     return stats.woken;
 }
+const TOWN_EARNING_RECOVERY = new Set(['arrived_town', 'arrived_town:own', 'goal_done:visit', 'goal_done:goal']);
+const SPOT_ASK_RETRY_MS = 5 * 60 * 1000;
+const SPOT_ASK_MAX_RETRY_MS = 15 * 60 * 1000;
+
 // What a raise ORs into a bot's bits (raise; BotLifeState.raiseOnRow's SQL on a far
 // row): { woken, waiting, leaf (drop the held step), taken (the decisions
 // its facts took: their bits cleared, woken and waiting on every plane: planes()),
@@ -426,8 +430,13 @@ function delta(name, payload = null, where = OPEN, stats = null) {
     // A gear errand failed on its item (its mark, not a quote's) is its gear source failing, and a mark
     // forgotten its source changing (GearMarks.LIFETIME): either wakes what a stalled source
     // wakes too (source_stalled: the gear plan, whose excluded items moved).
+    // A town arrival or finished visit/goal also re-wakes earning_spot when the bot currently
+    // holds a null earning spot, so town recovery cannot leave it stranded on spotId: null.
     // A decision hears its situations only on its subjects (heardBy).
-    const wakes = (facts.gearMarks && !facts.quote ? WAKES[name] | WAKES.source_stalled : WAKES[name]) & heardBy(stats);
+    const baseWakes = facts.gearMarks && !facts.quote ? WAKES[name] | WAKES.source_stalled : WAKES[name];
+    const earningRecovery = TOWN_EARNING_RECOVERY.has(name) && stats?.earning != null && stats.earning.spotId == null
+        ? BITS.earning_spot : 0;
+    const wakes = (baseWakes | earningRecovery) & heardBy(stats);
     return { woken: now ? wakes : 0, waiting: now ? 0 : wakes << SHIFT[row.heard],
         leaf: payload?.impossible === true, taken: facts.earning && !facts.ended ? BITS.earning_spot : 0, facts };
 }
@@ -516,16 +525,29 @@ function writeFacts(stats, facts) {
 // (earning:no_spot) and traced once: 'none', the caller does its defined fallback until
 // a situation brings a spot. No answer at all: 'wait' (it reads woken already). A unit
 // that holds a spot again forgets its ask (memory.spotAsk = null).
-function spotAsk(memory, earning, subject = 0) {
+function spotAsk(memory, earning, subject = 0, { now = 0, pending = true } = {}) {
     if (!earning) return 'wait';
     const at = Number(earning.at) || 0, ask = memory.spotAsk;
-    if (!ask) { memory.spotAsk = { at, none: false }; return 'ask'; }
-    if (ask.at === at) return 'wait';
-    if (!ask.none) {
-        ask.none = true;
-        count(raisedCounts, 'earning:no_spot');
-        if (Trace.on()) Trace.record({ kind: 'note', bot: subject, name: 'earning:no_spot' });
+    if (!ask) {
+        memory.spotAsk = { at, none: false, attempts: 0, retryAt: 0 };
+        return 'ask';
     }
+    if (ask.none) {
+        if (ask.at !== at) ask.at = at;
+        if (now > 0 && ask.retryAt > 0 && now >= ask.retryAt) {
+            ask.none = false;
+            ask.retryAt = 0;
+            return 'ask';
+        }
+        return 'none';
+    }
+    if (ask.at === at) return pending ? 'wait' : 'ask';
+    ask.at = at;
+    ask.none = true;
+    ask.attempts = (Number(ask.attempts) || 0) + 1;
+    ask.retryAt = now > 0 ? now + Math.min(SPOT_ASK_MAX_RETRY_MS, SPOT_ASK_RETRY_MS * ask.attempts) : 0;
+    count(raisedCounts, 'earning:no_spot');
+    if (Trace.on()) Trace.record({ kind: 'note', bot: subject, name: 'earning:no_spot' });
     return 'none';
 }
 // A body's own copy of the facts its raises write (DecisionEvents: main reads them

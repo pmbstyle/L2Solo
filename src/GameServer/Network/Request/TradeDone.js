@@ -79,7 +79,7 @@ async function tradeDone(session, buffer) {
         // The database moved the items for the character that confirmed; a
         // session that now plays another character gets nothing about it.
         // If this was a paid buff trade, refund the pinned playerId cleanly.
-        if (result.ok && result.playerActorChanged) {
+        if (result.ok && (result.playerActorChanged || session.characterLeaving)) {
             if (reservedBuffTrade) {
                 const buffTrade = reservedBuffTrade;
                 reservedBuffTrade = null;
@@ -105,7 +105,7 @@ async function tradeDone(session, buffer) {
                 tradeSummary?.playerItems || [],
                 tradeSummary?.botItems || []
             );
-            if (result.playerActorChanged || (confirmedActor && session.actor !== confirmedActor)) {
+            if (result.playerActorChanged || session.characterLeaving || (confirmedActor && session.actor !== confirmedActor)) {
                 return;
             }
             if (result.reason === 'inventory_capacity' && confirmation.trade?.botSession) {
@@ -207,7 +207,7 @@ async function tradeDone(session, buffer) {
         session.dataSendToMe(ServerResponse.tradeDone(true));
     } catch (err) {
         utils.infoWarn('TradeDone', 'bot trade exception player=%s trade=%s: %s', playerName, tradeSummary?.id || 'unknown', err.stack || err.message || err);
-        if (confirmedActor && session.actor !== confirmedActor) return;
+        if (session.characterLeaving || (confirmedActor && session.actor !== confirmedActor)) return;
         BotTradeService.cancel(session, 'exception', false);
         session.dataSendToMe(ServerResponse.actionFailed());
         session.dataSendToMe(ServerResponse.tradeDone(false));

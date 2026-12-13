@@ -240,9 +240,13 @@ function requiredCraftCount(finalRecipe, recipe, state, requestedOutput = null, 
 
 function hasCombinationIngredients(items, recipe) {
     // The native blacksmith exchange may consume the currently worn sword;
-    // ordinary craft readiness excludes equipped inputs.
+    // ordinary craft readiness excludes equipped inputs. Enchanted swords are
+    // preserved by Database.combineInventoryItems (COALESCE(enchant, 0) = 0).
     const required = Profit.requirements(recipe), amounts = new Map();
-    for (const item of items || []) amounts.set(Number(item.selfId), (amounts.get(Number(item.selfId)) || 0) + Number(item.amount || 0));
+    for (const item of items || []) {
+        if (Number(item.enchant || 0) !== 0) continue;
+        amounts.set(Number(item.selfId), (amounts.get(Number(item.selfId)) || 0) + Number(item.amount || 0));
+    }
     return !!required && [...required].every(([id, count]) => (amounts.get(id) || 0) >= count);
 }
 
@@ -266,11 +270,12 @@ async function combineDualSword(state, recipe, station) {
             }
         });
     } catch (error) {
+        const message = String(error?.message || error);
         return {
             state: await refreshPhysicalInventory(state),
             crafted: false,
-            reason: 'combine_rejected',
-            error: String(error?.message || error)
+            reason: message === 'combination ingredient changed' ? 'materials_changed' : 'combine_rejected',
+            error: message
         };
     }
 

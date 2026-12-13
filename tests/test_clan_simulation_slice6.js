@@ -12,7 +12,6 @@ const databasePath = path.join(rootDir, 'tmp', 'test-clan-simulation-slice6.sqli
 const DataCache = invoke('GameServer/DataCache');
 const Database = invoke('Database');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
-const ProgressionRates = invoke('GameServer/ProgressionRates');
 const ContributionPolicy = invoke('GameServer/Clan/ClanContributionPolicy');
 const ClanSimulationService = invoke('GameServer/Clan/ClanSimulationService');
 const ClanGoalService = invoke('GameServer/Clan/ClanGoalService');
@@ -97,12 +96,19 @@ async function main() {
     const previousRate = process.env.L2NODE_PROGRESSION_RATE;
     try {
         const requirements = {};
+        const scaledRequirements = {};
+        const scaledConfig = { ...Config, adenaRateExponent: 0.59 };
         for (const rate of ['x1', 'x10', 'x50']) {
             useRate(rate);
             requirements[rate] = ContributionPolicy.scaledAdenaRequirement(0);
+            scaledRequirements[rate] = ContributionPolicy.scaledAdenaRequirement(0, undefined, scaledConfig);
         }
-        assert(requirements.x1 < requirements.x10 && requirements.x10 < requirements.x50);
-        assert(requirements.x50 < requirements.x1 * 50, 'Adena scaling must remain sublinear');
+        assert.strictEqual(requirements.x1, 650000);
+        assert.strictEqual(requirements.x10, 650000, 'default adenaRateExponent=0 must keep the x1 Adena base at x10');
+        assert.strictEqual(requirements.x50, 650000, 'default adenaRateExponent=0 must keep the x1 Adena base at x50');
+        assert(scaledRequirements.x1 < scaledRequirements.x10 && scaledRequirements.x10 < scaledRequirements.x50,
+            'explicit adenaRateExponent override must scale with progression rate');
+        assert(scaledRequirements.x50 < scaledRequirements.x1 * 50, 'Adena scaling must remain sublinear');
 
         useRate('x1');
         ClanSimulationService.resetMetrics();

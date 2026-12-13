@@ -6,6 +6,7 @@ const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
 const Shots = invoke('GameServer/Inventory/ShotStock');
 const Rules = invoke('GameServer/Skills/C4SkillRules');
 const Buffs = invoke('GameServer/Bot/AI/PartyBuffLoadout');
+const F = invoke('GameServer/Formulas');
 const Capabilities = require('../../Clan/ClanCandidateCapabilities');
 const Rewards = require('../../Actor/PartyRewardMath');
 const Supply = require('./RaidSupplyPolicy');
@@ -30,8 +31,10 @@ const role = s => Roles.isPartyMusicFighter(s) ? 'damage'
 function candidatePower(s) {
     if (role(s) !== 'damage') return Gear.combatReadiness(s).effectiveLevel || s.level;
     const weapon = Object.values(s.inventory || {}).find(i => (i.equipped || i.equippedCount > 0) && [7, 14].includes(Number(i.slot)));
-    const stats = require('../../Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, weapon?.selfId)?.stats;
-    return Number(stats?.pAtk || 0) * Number(stats?.atkSpd || 300) * (1 + Number(s.level) / 100);
+    const item = require('../../Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, weapon?.selfId);
+    const stats = item?.stats;
+    const cycle = F.normalAttackMs(Number(stats?.atkSpd || 300), { bow: item?.template?.kind === 'Weapon.Bow', reuseDelay: stats?.reuseDelay ?? 1500 });
+    return Number(stats?.pAtk || 0) * (1000 / cycle) * (1 + Number(s.level) / 100);
 }
 
 function candidateReady(s, timestamp = Date.now()) {
@@ -101,12 +104,235 @@ function hasRaidBuffs(members) {
     return false;
 }
 
+function raidBuffMask(source, { partyOnly = false } = {}) {
+    let mask = 0;
+    for (const skill of Capabilities.learnedSkills(source)) {
+        if (skill.passive) continue;
+        const semantic = Rules.resolveCached(skill);
+        if (semantic.effectType !== 'buff' || !['friendly', 'party', 'ally'].includes(semantic.target)) continue;
+        if (partyOnly && (semantic.target === 'ally' || semantic.sourceTarget === 'clan')) continue;
+        const family = Buffs.family(semantic.effect, semantic.stackFamily);
+        if (family === 'might') mask |= 1;
+        else if (family === 'shield') mask |= 2;
+        if (mask === 3) break;
+    }
+    return mask;
+}
+
+function hasUniversalRaidBuffs(members) {
+    let mask = 0;
+    for (const source of members || []) {
+        if (!source) continue;
+        mask |= raidBuffMask(source, { partyOnly: true });
+        if (mask === 3) return true;
+    }
+    return false;
+}
+
+function shortlistHealers(pool, kept, limit) {
+    if (!(limit > 0)) return [];
+    const out = [], seenIds = new Set();
+    const push = s => {
+        if (!s) return;
+        const sid = id(s);
+        if (seenIds.has(sid)) return;
+        seenIds.add(sid);
+        out.push(s);
+    };
+    if (!hasUniversalRaidBuffs(kept)) {
+        for (const partyOnly of [true, false]) {
+            let bothCount = 0, mightCount = 0, shieldCount = 0;
+            for (const h of pool || []) {
+                if (!h) continue;
+                const mask = raidBuffMask(h, { partyOnly });
+                if (mask === 3 && bothCount < 4) { push(h); bothCount++; }
+                else if ((mask & 1) && mightCount < 3) { push(h); mightCount++; }
+                else if ((mask & 2) && shieldCount < 3) { push(h); shieldCount++; }
+                if (out.length >= limit) return out;
+            }
+        }
+    }
+    for (const h of pool || []) {
+        if (out.length >= limit) break;
+        push(h);
+    }
+    return out;
+}
+
+function hasAggression(s) {
+    return Capabilities.learnedSkills(s).some(skill => !skill.passive && [28, 18].includes(Number(skill.selfId)));
+}
+
+function transientPveBlocked(s, timestamp = Date.now()) {
+    if (!s?.stats?.pveEncounter) return false;
+    return candidateReady({ ...s, stats: { ...s.stats, pveEncounter: null } }, timestamp);
+}
+
+function sortedKey(members) {
+    return members.map(id).sort((a, b) => a - b).join(':');
+}
+
+function dedupeCandidates(list, excludeIds, limit) {
+    const out = [], seen = new Set(excludeIds);
+    for (const s of list || []) {
+        if (!s) continue;
+        const sid = id(s);
+        if (seen.has(sid)) continue;
+        seen.add(sid);
+        out.push(s);
+        if (out.length >= limit) break;
+    }
+    return out;
+}
+
+function selectReplacements(kept, candidates = {}, { excludeKeys = null } = {}) {
+    const baseTanks = [], baseHealers = [], baseDamage = [], baseIds = new Set();
+    let baseMin = Infinity, baseMax = -Infinity;
+    for (const s of kept || []) {
+        if (!s) continue;
+        const memberId = id(s);
+        if (baseIds.has(memberId)) continue;
+        const r = role(s);
+        if (r === 'tank' && baseTanks.length < 1 && hasAggression(s)) baseTanks.push(s);
+        else if (r === 'healer' && baseHealers.length < 2) baseHealers.push(s);
+        else if (r === 'damage' && baseDamage.length < 6) baseDamage.push(s);
+        else continue;
+        baseIds.add(memberId);
+        const lvl = Number(s.level);
+        baseMin = Math.min(baseMin, lvl);
+        baseMax = Math.max(baseMax, lvl);
+    }
+    if (baseIds.size && baseMax - baseMin > 7) return null;
+    const needTank = 1 - baseTanks.length;
+    const needHealers = 2 - baseHealers.length;
+    const needDamage = 6 - baseDamage.length;
+    if (needTank + needHealers + needDamage === 0) return null;
+
+    const poolSource = candidates || {};
+    const baseMembers = [...baseTanks, ...baseHealers, ...baseDamage];
+    const tankChoices = needTank ? dedupeCandidates(poolSource.tank, baseIds, 6) : [null];
+    const healerPool = needHealers
+        ? shortlistHealers((poolSource.healer || []).filter(s => s && !baseIds.has(id(s))), baseMembers, needHealers + 8)
+        : [];
+    const damagePool = needDamage ? dedupeCandidates(poolSource.damage, baseIds, needDamage + 12) : [];
+
+    for (const pickedTank of tankChoices) {
+        const tank = pickedTank || baseTanks[0];
+        if (!tank || !hasAggression(tank)) continue;
+        const tankId = id(tank);
+        if (pickedTank && baseIds.has(tankId)) continue;
+        const tMin = baseIds.size ? Math.min(baseMin, Number(tank.level)) : Number(tank.level);
+        const tMax = baseIds.size ? Math.max(baseMax, Number(tank.level)) : Number(tank.level);
+        if (tMax - tMin > 7) continue;
+
+        const healerCombos = [];
+        if (needHealers === 0) {
+            healerCombos.push([]);
+        } else if (needHealers === 1) {
+            for (const h of healerPool) {
+                if (baseIds.has(id(h)) || id(h) === tankId) continue;
+                if (Math.max(tMax, Number(h.level)) - Math.min(tMin, Number(h.level)) <= 7) healerCombos.push([h]);
+            }
+        } else {
+            for (let i = 0; i < healerPool.length; i++) {
+                const a = healerPool[i];
+                if (baseIds.has(id(a)) || id(a) === tankId) continue;
+                for (let j = i + 1; j < healerPool.length; j++) {
+                    const b = healerPool[j];
+                    if (baseIds.has(id(b)) || id(b) === tankId || id(a) === id(b)) continue;
+                    const lo = Math.min(tMin, Number(a.level), Number(b.level));
+                    const hi = Math.max(tMax, Number(a.level), Number(b.level));
+                    if (hi - lo <= 7) healerCombos.push([a, b]);
+                }
+            }
+        }
+
+        for (const addHealers of healerCombos) {
+            const healers = [...baseHealers, ...addHealers];
+            if (healers.length !== 2) continue;
+            let hMin = tMin, hMax = tMax;
+            for (const h of addHealers) {
+                hMin = Math.min(hMin, Number(h.level));
+                hMax = Math.max(hMax, Number(h.level));
+            }
+            const used = new Set(baseIds);
+            used.add(tankId);
+            for (const h of addHealers) used.add(id(h));
+            const eligibleDamage = damagePool.filter(d => !used.has(id(d))
+                && Math.max(hMax, Number(d.level)) - Math.min(hMin, Number(d.level)) <= 7);
+            if (eligibleDamage.length < needDamage) continue;
+
+            const pickDamageFrom = list => {
+                if (needDamage === 0) return [];
+                for (let startIdx = 0; startIdx <= list.length - needDamage; startIdx++) {
+                    const picked = [];
+                    let dMin = hMin, dMax = hMax;
+                    for (let k = startIdx; k < list.length && picked.length < needDamage; k++) {
+                        const d = list[k];
+                        const lo = Math.min(dMin, Number(d.level)), hi = Math.max(dMax, Number(d.level));
+                        if (hi - lo > 7) continue;
+                        picked.push(d); dMin = lo; dMax = hi;
+                    }
+                    if (picked.length === needDamage) return picked;
+                }
+                return null;
+            };
+
+            let firstDamage = pickDamageFrom(eligibleDamage);
+            if (!firstDamage) continue;
+            let assembled = [tank, ...healers, ...baseDamage, ...firstDamage];
+            if (!composition(assembled).ready && needDamage > 0) {
+                // If clan-aura buffs require same-clan DDs, retry preferring matching-clan damage candidates.
+                const clanIds = new Set([tank, ...healers]
+                    .map(m => Number(m.clanId || m.stats?.clanId || 0)).filter(c => c > 0));
+                for (const cid of clanIds) {
+                    const sameClan = eligibleDamage.filter(d => Number(d.clanId || d.stats?.clanId || 0) === cid);
+                    if (sameClan.length < needDamage) continue;
+                    const clanPicked = pickDamageFrom(sameClan);
+                    if (!clanPicked) continue;
+                    const candidate = [tank, ...healers, ...baseDamage, ...clanPicked];
+                    if (composition(candidate).ready) {
+                        firstDamage = clanPicked;
+                        assembled = candidate;
+                        break;
+                    }
+                }
+            }
+            if (!composition(assembled).ready) continue;
+            if (excludeKeys?.has(sortedKey(assembled))) {
+                let swapped = null;
+                if (needDamage > 0 && eligibleDamage.length > needDamage) {
+                    const prefix = firstDamage.slice(0, -1);
+                    const prefixIds = new Set(prefix.map(id));
+                    const lastId = id(firstDamage[firstDamage.length - 1]);
+                    let pMin = hMin, pMax = hMax;
+                    for (const d of prefix) {
+                        pMin = Math.min(pMin, Number(d.level));
+                        pMax = Math.max(pMax, Number(d.level));
+                    }
+                    for (const alt of eligibleDamage) {
+                        if (prefixIds.has(id(alt)) || id(alt) === lastId) continue;
+                        if (Math.max(pMax, Number(alt.level)) - Math.min(pMin, Number(alt.level)) > 7) continue;
+                        const candidate = [tank, ...healers, ...baseDamage, ...prefix, alt];
+                        if (composition(candidate).ready && !excludeKeys.has(sortedKey(candidate))) {
+                            swapped = candidate; break;
+                        }
+                    }
+                }
+                if (!swapped) continue;
+                assembled = swapped;
+            }
+            return assembled;
+        }
+    }
+    return null;
+}
+
 function composition(members) {
     const tanks = members.filter(s => role(s) === 'tank');
     const healers = members.filter(s => role(s) === 'healer');
     const damage = members.filter(s => role(s) === 'damage');
-    const aggression = tanks.some(s => Capabilities.learnedSkills(s).some(skill => !skill.passive
-        && [28, 18].includes(Number(skill.selfId))));
+    const aggression = tanks.some(hasAggression);
     const ready = members.length === 9 && new Set(members.map(id)).size === 9
         && tanks.length === 1 && healers.length === 2 && damage.length === 6 && aggression
         && Rewards.validMemberIndexes(members.map(s => Number(s.level))).length === 9 && hasRaidBuffs(members);
@@ -165,8 +391,18 @@ function* candidateSteps(candidates, cooldowns, tankCursor, timestamp, coverage 
         priorityTank = ranked[coverage.priorityCursor++ % ranked.length];
         yield;
     }
+    const deferredTanks = [];
+    if (coverage && deferred.length) {
+        for (const ids of deferred) {
+            if (ids.length === 9 && ids.some(k => !byId.has(k))) {
+                const tank = byId.get(ids[0]);
+                if (tank && role(tank) === 'tank' && hasAggression(tank)) deferredTanks.push(tank);
+            }
+            yield;
+        }
+    }
     const healers = [], damage = [], power = new Map(), hints = new Map();
-    const searchAnchors = priorityTank ? [...anchors, priorityTank] : anchors;
+    const searchAnchors = drainOnly ? deferredTanks : [...anchors, ...(priorityTank ? [priorityTank] : []), ...deferredTanks];
     for (const s of pool) {
         if (searchAnchors.some(t => Math.abs(t.level - s.level) <= 7)) {
             const wanted = role(s);
@@ -232,7 +468,51 @@ function* candidateSteps(candidates, cooldowns, tankCursor, timestamp, coverage 
         for (const ids of deferred) {
             const members = [];
             for (const key of ids) { members.push(byId.get(key)); yield; }
-            if (members.length === 9 && members.every(Boolean)) pick(members);
+            if (members.length === 9 && members.every(Boolean)) {
+                pick(members);
+            } else if (members[0] && role(members[0]) === 'tank' && hasAggression(members[0])) {
+                const tank = members[0];
+                const kept = [tank], keptIds = new Set([id(tank)]);
+                let keptHealers = 0, keptDamage = 0;
+                let minLvl = Number(tank.level), maxLvl = Number(tank.level);
+                for (const s of members.slice(1)) {
+                    if (!s || keptIds.has(id(s))) continue;
+                    const r = role(s);
+                    if (r === 'healer') { if (keptHealers >= 2) continue; }
+                    else if (r === 'damage') { if (keptDamage >= 6) continue; }
+                    else continue;
+                    const lo = Math.min(minLvl, Number(s.level)), hi = Math.max(maxLvl, Number(s.level));
+                    if (hi - lo > 7) continue;
+                    kept.push(s); keptIds.add(id(s)); minLvl = lo; maxLvl = hi;
+                    if (r === 'healer') keptHealers++; else keptDamage++;
+                }
+                const nearbyHealers = [], nearbyDamage = [];
+                const needsBuffs = !hasUniversalRaidBuffs(kept);
+                let bothCount = 0, mightCount = 0, shieldCount = 0;
+                for (const h of healers) {
+                    if (keptIds.has(id(h))) continue;
+                    if (Math.max(maxLvl, Number(h.level)) - Math.min(minLvl, Number(h.level)) <= 7) {
+                        const mask = needsBuffs ? raidBuffMask(h, { partyOnly: true }) : 0;
+                        const wantBuff = needsBuffs && ((mask === 3 && bothCount < 4)
+                            || ((mask & 1) && mightCount < 3) || ((mask & 2) && shieldCount < 3));
+                        if (nearbyHealers.length < 10 || wantBuff) {
+                            nearbyHealers.push(h);
+                            if (mask === 3) { bothCount++; mightCount++; shieldCount++; }
+                            else { if (mask & 1) mightCount++; if (mask & 2) shieldCount++; }
+                        }
+                    }
+                    yield;
+                    if (nearbyHealers.length >= 10 && (!needsBuffs || (bothCount >= 4 && mightCount >= 3 && shieldCount >= 3))) break;
+                }
+                for (const d of damage) {
+                    if (keptIds.has(id(d))) continue;
+                    if (Math.max(maxLvl, Number(d.level)) - Math.min(minLvl, Number(d.level)) <= 7) nearbyDamage.push(d);
+                    yield;
+                    if (nearbyDamage.length >= 18) break;
+                }
+                const repaired = selectReplacements(kept, { healer: nearbyHealers, damage: nearbyDamage }, { excludeKeys: seen });
+                if (repaired) pick(repaired);
+            }
             if (proposals.length === 8) break;
         }
         // Drain surviving combinations before filling spare slots with more
@@ -382,4 +662,4 @@ function pullAdmission(members, objective) {
     return null;
 }
 
-module.exports = { isObjective, levelAllowed, recruitLevelAllowed, available, criminal, compatible, role, candidatePower, candidateReady, composition, candidateSteps, proposalSteps, rosterSteps, rosters, prepared, tankArmor, equipmentFailures, damageEstimate, assessment, pullAdmission };
+module.exports = { isObjective, levelAllowed, recruitLevelAllowed, available, criminal, compatible, role, hasAggression, transientPveBlocked, shortlistHealers, selectReplacements, candidatePower, candidateReady, composition, candidateSteps, proposalSteps, rosterSteps, rosters, prepared, tankArmor, equipmentFailures, damageEstimate, assessment, pullAdmission };

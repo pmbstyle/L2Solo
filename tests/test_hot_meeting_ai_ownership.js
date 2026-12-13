@@ -117,6 +117,137 @@ function ordinaryTick() { session.plan = 'hunting'; AI.tick(session); }
         playerDistance = 12000;
         session.plan = 'hunting'; AI.tick(session);
         assert.equal(huntTicks, 1, 'a body beyond the keep radius does not hunt');
-        console.log('PASS hot meeting AI ownership: walk, arrival wait, completion/cancellation, combat/death priority, actor binding and shopping continuation');
+
+        // Seated hot bot held by a meeting stands up immediately via Posture, suppresses
+        // stall retries while animated/busy/at-anchor, and recovers stalled idle travel
+        // with bounded backoff.
+        const StateModel = invoke('GameServer/Model/State');
+        let clock = 1_700_000_000_000;
+        stub(Date, 'now', () => clock);
+        const postureTimers = [];
+        stub(global, 'setTimeout', (fn) => { postureTimers.push(fn); return postureTimers.length; });
+        stub(global, 'clearTimeout', () => {});
+        const stateModel = new StateModel();
+        stateModel.setSeated(true);
+        let seatedX = 0;
+        const seatedBroadcasts = [];
+        const seatedBot = {
+            fetchId: () => 930042,
+            isDead: () => stateModel.fetchDead(),
+            fetchLocX: () => seatedX,
+            fetchLocY: () => 0,
+            fetchLocZ: () => 0,
+            state: stateModel,
+            automation: { abortAll() {} },
+            moveTo() {}
+        };
+        const seatedSession = {
+            actor: seatedBot,
+            accountId: 'bot_headless_meeting_stall',
+            plan: 'hunting',
+            dataSendToMeAndOthers(packet) { seatedBroadcasts.push(packet); },
+            tradeMeetingPresence: { id: 9, actorId: 930042, locX: 2000, locY: 0, locZ: 0 }
+        };
+        states.set(930042, { characterId: 930042, phase: 'hot', stats: { tradeMeeting: [9, 1] } });
+        stub(lod, 'evaluate', () => ({ tier: 'full', playerVisible: true }));
+        const wakesBefore = wakes;
+        AI.tick(seatedSession);
+        assert.equal(stateModel.fetchSeated(), false, 'holdMeeting stands up a seated bot');
+        assert.equal(stateModel.fetchAnimated(), true, 'stand-up animation runs after holdMeeting');
+        assert.equal(seatedBroadcasts.length, 1, 'sitAndStand broadcast is emitted');
+        assert.equal(wakes, wakesBefore + 1, 'initial hold wakes TradeMeetingService once');
+
+        clock += 10000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 1, 'no stall retry while stand-up animation is in flight');
+
+        // Stand-up settles without a move executing (e.g. queue cleared or transient block dropped it).
+        postureTimers.shift()();
+        assert.equal(stateModel.fetchAnimated(), false);
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 1, 'first idle tick starts the stall timer without immediate polling');
+        clock += 4999;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 1, 'no wake before stall retry threshold');
+        clock += 1;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 2, 'stalled bot > 200u from anchor wakes TradeMeetingService after retry interval');
+        clock += 5000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 2, 'exponential backoff suppresses wake at +5s after first retry');
+        clock += 5000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 3, 'second stall retry wakes at +10s backoff');
+
+        // Transient meetingTravel or fetchTowards('path') without actual movement must NOT reset retryMs (now 20s).
+        seatedSession.meetingTravel = { id: 9 };
+        clock += 1000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 3, 'no wake during transient meetingTravel');
+        seatedSession.meetingTravel = undefined;
+        clock += 1000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 3, 'first idle tick after transient meetingTravel restarts stall clock');
+        clock += 10000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 3, 'retryMs remained 20s (not reset to 5s by transient meetingTravel)');
+        clock += 10000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 4, 'third stall retry wakes at +20s backoff');
+
+        // Backoff caps at 30s (next two retries both wait 30s).
+        clock += 29999;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 4, 'fourth retry waits full 30s cap');
+        clock += 1;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 5, 'fourth stall retry wakes at 30s cap');
+        clock += 29999;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 5, 'fifth retry stays capped at 30s');
+        clock += 1;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 6, 'fifth stall retry wakes at 30s cap');
+
+        // Transient fetchTowards('path') without coordinate change also must NOT reset retryMs.
+        stateModel.setTowards('path');
+        clock += 60000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 6, 'walking flag suppresses stall wakes');
+        stateModel.setTowards(false);
+        clock += 1000;
+        AI.tick(seatedSession);
+        clock += 10000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 6, 'non-progressing fetchTowards did not reset 30s retryMs back to 5s');
+
+        // Real coordinate movement resets retryMs back to 5s.
+        seatedX = 100;
+        clock += 1000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 6, 'real movement resets backoff without waking');
+        clock += 1000;
+        AI.tick(seatedSession);
+        clock += 5000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 7, 'after real movement, next stall recovers in 5s again');
+
+        // Positive controls: pickup, pending teleport, or arrival at anchor never trigger stall wakes.
+        stateModel.setPickinUp(true);
+        clock += 60000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 7, 'picking-up bot does not trigger stall wakes');
+        stateModel.setPickinUp(false);
+        seatedSession.pendingActorTeleport = { actor: seatedBot, sequence: 1 };
+        clock += 60000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 7, 'teleporting bot does not trigger stall wakes');
+        delete seatedSession.pendingActorTeleport;
+        seatedX = 2000;
+        clock += 120000;
+        AI.tick(seatedSession);
+        assert.equal(wakes, wakesBefore + 7, 'bot waiting at meeting anchor (<=200u) never triggers stall wakes');
+
+        console.log('PASS hot meeting AI ownership: walk, arrival wait, seated stand-up, stall recovery, completion/cancellation, combat/death priority, actor binding and shopping continuation');
     } finally { for (const restore of restores.reverse()) restore(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

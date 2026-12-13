@@ -4,7 +4,6 @@ require('../src/Global');
 
 const DataCache = invoke('GameServer/DataCache');
 const Database = invoke('Database');
-const ProgressionRates = invoke('GameServer/ProgressionRates');
 const TradeService = invoke('GameServer/Bot/TradeService');
 const Pricing = invoke('GameServer/Bot/Economy/StaticMerchantPricing');
 const Configs = invoke('GameServer/Bot/MerchantStoreConfigs');
@@ -12,6 +11,7 @@ const Shops = invoke('GameServer/World/Generics/NpcShopBuyLists');
 const MarketSnapshot = invoke('GameServer/Bot/Economy/MarketSnapshot');
 const PurchaseItems = invoke('GameServer/World/Generics/PurchaseItems');
 const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
+const { CRYSTAL_IDS } = invoke('GameServer/Items/C4EnchantRules');
 const Anchor = invoke('GameServer/Bot/Economy/PriceAnchor');
 const Fixed = invoke('GameServer/Bot/Economy/FixedShotOffers');
 const Production = invoke('GameServer/Bot/Economy/ProductionPolicy');
@@ -57,6 +57,33 @@ function inventoryItem(selfId, amount) {
 }
 
 async function run() {
+    const grossCrystValOf = (id) => {
+        const item = templates.get(id);
+        const crystals = Math.max(0, Number(item?.etc?.cristals || 0));
+        const crystalId = CRYSTAL_IDS[String(item?.etc?.rank || '').trim().toUpperCase()];
+        const crystal = crystalId ? templates.get(crystalId) : null;
+        return crystals > 0 && crystal ? crystals * NpcSellRules.npcBuyPrice(crystal.template.price) : 0;
+    };
+    const assertReserveAboveLiquidation = (label) => {
+        const reserveIds = new Set();
+        for (const [name, store] of Object.entries(Configs)) {
+            for (const line of store.items || []) {
+                if (line.reserve !== true || line.boardMarkup) continue;
+                const id = Number(line.selfId);
+                reserveIds.add(id);
+                const base = templates.get(id).template.price;
+                const buyback = NpcSellRules.npcBuyPrice(base);
+                const grossCrystVal = grossCrystValOf(id);
+                const cost = Pricing.configuredPrice(line);
+                const ceiling = Anchor.anchor(id);
+                assert(ceiling >= base, `${name} reserve item ${id} anchor ${ceiling} < datapack ${base} at ${label}`);
+                assert(cost > buyback, `${name} reserve item ${id} cost ${cost} <= NPC buy-back ${buyback} at ${label}`);
+                assert(cost > grossCrystVal, `${name} reserve item ${id} cost ${cost} <= gross crystal value ${grossCrystVal} at ${label}`);
+                assert(ceiling > cost, `${name} reserve item ${id} anchor ${ceiling} <= cost ${cost} at ${label}`);
+            }
+        }
+        assert.strictEqual(reserveIds.size, 414, `checked all 414 reserve gear items at ${label}`);
+    };
     let x1SellRows = null;
     for (const rate of [1, 10, 50]) {
         useRates(rate);
@@ -86,11 +113,21 @@ async function run() {
                 addOffer(line.selfId, line.price ?? templates.get(line.selfId).template.price);
             }
         }
-        // The buy lines take from a player only (a bot sells them nothing,
-        // TradeService.acceptsSellerItem), so the margin is against what a
-        // player can buy: the bot-only reserve rows are left out.
+        // Fixed buy lines must stay under 0.9 of EVERY repeatable supply channel a player
+        // can buy from: NPC shops, open fixed sell stores, and public bot supplier AFK
+        // shops (which resell consigned reserve gear down to their 0.6 x anchor cost).
         for (const store of Object.values(Configs).filter((entry) => entry.storeType === 1)) {
-            for (const line of normalize(store)) if (line.reserve !== true) addOffer(line.selfId, line.price);
+            for (const line of normalize(store)) {
+                if (line.reserve !== true) addOffer(line.selfId, line.price);
+            }
+            for (const line of store.items || []) {
+                if (line.reserve === true && !line.boardMarkup) {
+                    const cost = Pricing.configuredPrice(line);
+                    addOffer(line.selfId, cost);
+                    const anchor = Anchor.anchor(line.selfId);
+                    if (anchor > 0) addOffer(line.selfId, anchor);
+                }
+            }
         }
         for (const offer of Pricing.sellersOf(1835)) {
             const line = Configs[offer.sourceName].items.find(item => item.selfId === 1835);
@@ -128,11 +165,17 @@ async function run() {
         // The gear reserve: no row sells a C weapon (Flamberge 71) to an ordinary bot;
         // each of the Giran, Oren and Aden reserve stores lists the crafter row at 0.6 x
         // its price anchor (crafters and spoilers only), and the Giran trader row is
-        // absent (Giran's traders stock B and A). Equal Adena and exp rates keep the anchor
-        // near half the datapack price (a D hunter's income over twice its band's hours).
+        // absent (Giran's traders stock B and A). Equal Adena and exp rates keep the
+        // anchor floored at or just above the datapack price so 0.6 x anchor stays strictly
+        // above both NPC buy-back and gross crystal liquidation.
         const anchorC = Anchor.anchor(71), crafterC = Math.round(0.6 * anchorC), ceilingC = anchorC;
+        const buybackC = NpcSellRules.npcBuyPrice(templates.get(71).template.price);
+        const grossCrystValC = grossCrystValOf(71);
         const shareC = anchorC / templates.get(71).template.price;
-        assert(shareC > 0.35 && shareC < 0.7, `the C anchor is about half the datapack price at x${rate}: ${shareC}`);
+        assert(shareC >= 1 && shareC < 1.01, `the C anchor sits on the datapack/liquidation floor (>= 1.0) at x${rate}: ${shareC}`);
+        assert(anchorC > crafterC && crafterC > Math.max(buybackC, grossCrystValC),
+            `Flamberge anchor (${anchorC}) > supplier cost (${crafterC}) > liquidation (${Math.max(buybackC, grossCrystValC)}) at x${rate}`);
+        assertReserveAboveLiquidation(`x${rate}`);
         assert.strictEqual(Fixed.offers(71, { stats: { classId: 1 } }).length, 0, `no store sells an ordinary bot a C weapon at x${rate}`);
         // A crafter starts its ask at its cost (the crafter row) and asks at most the anchor.
         const crafter = { characterId: 1, currentRegion: 'Giran', stats: { classId: 56 } };
@@ -166,9 +209,9 @@ async function run() {
         }
     }
     // The reserve rows are priced on the anchor: a crafter row is 0.6 x the piece's anchor.
-    // An Exp rate a fifth of the Adena rate makes a band's hours 5 x, and the anchor with
-    // them. The spoiler's C scroll sells at 3.4 x its datapack price before the board has
-    // deals, at any rate.
+    // Above the buy-back floor, an Exp rate a fifth of the Adena rate makes a band's hours
+    // 5 x, and the anchor with them. The spoiler's C scroll sells at 3.4 x its datapack price
+    // before the board has deals, at any rate.
     // C4 carries Adena as a 32-bit count: at x60 every row a bot or a player meets
     // stops at 2,147,483,647.
     const MAX_ADENA = 2147483647;
@@ -176,6 +219,7 @@ async function run() {
     useRates(50);
     const crafterRow = id => Fixed.offers(id).find(row => row.sourceName === 'Squeesh' && row.buyerClasses)?.price;
     const dragonSlayer = Anchor.anchor(81);
+    const forgottenBlade = Anchor.anchor(6364);
     assert.strictEqual(crafterRow(81), Math.round(0.6 * dragonSlayer), 'the Squeesh Dragon Slayer crafter row at x50');
     assert.strictEqual(crafterRow(60), Math.round(0.6 * Anchor.anchor(60)), 'a reserve C piece (Composite Armor) at 0.6 x its anchor at x50');
     assert(Math.abs(Anchor.anchor(60) / templates.get(60).template.price - anchorShare(71)) < 0.001,
@@ -183,12 +227,79 @@ async function run() {
     assert.deepStrictEqual([...new Set(Fixed.offers(951).map(row => row.price))], [Math.round(3.4 * templates.get(951).template.price)],
         'the spoiler scroll row at 3.4 x the datapack price at x50, no Adena rate');
     useRates(50, 10);
-    assert(Math.abs(Anchor.anchor(81) / dragonSlayer - 5) < 0.01, 'an Adena rate 5 x the Exp rate prices the anchor 5 x');
+    assert(Math.abs(Anchor.anchor(6364) / forgottenBlade - 5) < 0.01,
+        'above the buy-back floor, an Adena rate 5 x the Exp rate prices the S anchor 5 x');
+    useRates(50, 25);
+    const dragonSlayerAboveFloor = Anchor.anchor(81);
+    assert(dragonSlayerAboveFloor > dragonSlayer, 'Dragon Slayer rises above the buy-back floor at 50/25 rates');
+    useRates(50, 5);
+    assert(Math.abs(Anchor.anchor(81) / dragonSlayerAboveFloor - 5) < 0.01,
+        'above the buy-back floor, reducing the Exp rate 5 x prices the A anchor 5 x');
+    useRates(1, 50);
+    assertReserveAboveLiquidation('1/50');
+    for (const [id, label] of [[497, 'Chain Helmet (gross crystal > 0.6 x datapack)'], [6364, 'Forgotten Blade (S-grade at 1/50)']]) {
+        const anc = Anchor.anchor(id), cost = Math.round(0.6 * anc);
+        const buyback = NpcSellRules.npcBuyPrice(templates.get(id).template.price);
+        const grossCrystVal = grossCrystValOf(id);
+        assert(grossCrystVal > buyback, `${label} crystal liquidation exceeds buy-back`);
+        assert(cost > grossCrystVal && anc > cost,
+            `${label}: anchor (${anc}) > supplier cost (${cost}) > gross crystal value (${grossCrystVal})`);
+    }
     useRates(60);
     for (const [name, store] of Object.entries(Configs)) {
         const prices = [...store.items.map(line => Pricing.botPriceFor(store, line)), ...normalize(store).map(line => line.price),
             ...store.items.flatMap(line => Fixed.offers(line.selfId).map(row => row.price))];
         assert(prices.every(price => price <= MAX_ADENA), `${name}: every row at x60 at or under the Adena maximum`);
+    }
+    // Verify the 5 B-grade items with both open SELL rows and consigned reserve supply
+    // never let NastyDream or MissaSic pay above 0.9 of the cheaper channel across rates.
+    const overlapBuyIds = [79, 91, 97, 856, 887];
+    for (const [label, adena, exp] of [['x1', 1, 1], ['x10', 10, 10], ['x50', 50, 50], ['x60', 60, 60], ['1/50', 1, 50], ['50/5', 50, 5]]) {
+        useRates(adena, exp);
+        for (const storeName of ['NastyDream', 'MissaSic']) {
+            const buyStore = Configs[storeName];
+            const playerBuyLines = normalize(buyStore);
+            for (const id of overlapBuyIds) {
+                const line = buyStore.items.find((entry) => entry.selfId === id);
+                assert(line, `${storeName} buys item ${id}`);
+                const openSell = Math.min(...Object.values(Configs)
+                    .filter((entry) => entry.storeType === 1)
+                    .flatMap((entry) => (entry.items || []).filter((row) => row.selfId === id && row.reserve !== true)
+                        .map((row) => Pricing.configuredPrice(row))));
+                const reserveCost = Math.min(...Object.values(Configs)
+                    .filter((entry) => entry.storeType === 1)
+                    .flatMap((entry) => (entry.items || []).filter((row) => row.selfId === id && row.reserve === true && !row.boardMarkup)
+                        .map((row) => Pricing.configuredPrice(row))));
+                const ceiling = Anchor.anchor(id);
+                const supplier = { characterId: 2, currentRegion: 'Giran', stats: { classId: 56, gnomeStock: { [id]: { cost: reserveCost, ceiling, owed: 0 } } } };
+                const supplierFloor = Disposition.gnomeAsk(supplier, id, 1);
+                const buyPrice = Pricing.botPriceFor(buyStore, line);
+                const playerBuyPrice = playerBuyLines.find((entry) => entry.selfId === id).price;
+                const expectedCap = Math.floor(Math.min(openSell, reserveCost) * 0.9);
+                const npcBuyback = NpcSellRules.npcBuyPrice(templates.get(id).template.price);
+                assert.strictEqual(buyPrice, playerBuyPrice, `${storeName} item ${id} bot/player buy parity at ${label}`);
+                assert.strictEqual(buyPrice, expectedCap, `${storeName} item ${id} capped at 0.9 x min(openSell, reserveCost) at ${label}`);
+                assert(buyPrice < supplierFloor && buyPrice < ceiling && buyPrice < openSell,
+                    `${storeName} item ${id} buyPrice ${buyPrice} below supplierFloor ${supplierFloor}, anchor ${ceiling}, openSell ${openSell} at ${label}`);
+                assert(buyPrice > npcBuyback, `${storeName} item ${id} buyPrice ${buyPrice} stays above NPC buy-back ${npcBuyback} at ${label}`);
+            }
+        }
+    }
+    // Graded shot standing bids are bounded by crafter shotAnchor while reserve shots are enabled,
+    // and fall back to open fixed stores when staticShotsDisabled disables consigned shot stock.
+    useRates(50);
+    assert.strictEqual(Pricing.buyCeiling(1464), Math.floor(Anchor.shotAnchor(1464) * 0.9),
+        'graded shot buyCeiling stays under 0.9 of crafter shotAnchor at x50');
+    // Edge case: when an open SELL line is cheaper than reserve cost, Math.min picks open SELL.
+    Configs.__syntheticCheapOpen = { storeType: 1, town: 'Giran', items: [{ selfId: 79, price: 2000000, count: 10 }] };
+    try {
+        useRates(2);
+        assert.strictEqual(Pricing.buyCeiling(79), Math.floor(2000000 * 0.9),
+            'buyCeiling tracks open SELL when open SELL is cheaper than reserve cost');
+    } finally {
+        delete Configs.__syntheticCheapOpen;
+        useRates(1);
+        Pricing.cheapestPurchase(79);
     }
     useRates(50);
     // Each reserve store (Giran, Oren, Aden) lists exactly the gear a bot's
@@ -229,6 +340,10 @@ async function run() {
         assert.strictEqual(Pricing.cheapestPurchase(71, { forBot: true }), Infinity, 'the switch closes the gear reserve');
         assert.strictEqual(Pricing.cheapestPurchase(1464, { forBot: true }), Infinity, 'the switch closes the shot reserve');
         assert.strictEqual(Fixed.offers(71).length, 0);
+        useRates(50);
+        assert.strictEqual(Pricing.buyCeiling(1464), Math.floor(Pricing.cheapestPurchase(1464) * 0.9),
+            'graded shot buyCeiling relaxes to open fixed store when staticShotsDisabled disables consigned shots');
+        useRates(1);
     } finally {
         Population.staticShotsDisabled = false;
     }

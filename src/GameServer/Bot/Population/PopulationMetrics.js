@@ -3,12 +3,13 @@ const Config = invoke('GameServer/Bot/Population/PopulationConfig');
 const Diagnostics = invoke('GameServer/Bot/Economy/EconomyDiagnostics');
 const { monitorEventLoopDelay } = require('perf_hooks');
 const WorkerHeapTelemetry = require('./WorkerHeapTelemetry');
+const RealClock = require('../../../RealClock');
 // Main's loop delay with diagnostics: 5 ms tells one turn from the next (two tasks back to back with a timer
 // run between them read as two turns); 200 timer runs a second, native.
 const DELAY_RESOLUTION_MS = 5;
 
 function now() {
-    return Date.now();
+    return RealClock.now();
 }
 
 function emptyCounters() {
@@ -205,7 +206,7 @@ const PopulationMetrics = {
         }
 
         let expectedAt = now() + Config.eventLoopSampleMs;
-        this.timer = setInterval(() => {
+        this.timer = RealClock.setInterval(() => {
             const measuredAt = now();
             const lag = Math.max(0, measuredAt - expectedAt);
 
@@ -233,7 +234,7 @@ const PopulationMetrics = {
         this.heapObserver?.close();
         this.heapObserver = null;
         if (!this.timer) return;
-        clearInterval(this.timer);
+        RealClock.clearInterval(this.timer);
         this.timer = null;
     },
 

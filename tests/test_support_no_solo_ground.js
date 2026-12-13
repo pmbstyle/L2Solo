@@ -219,6 +219,61 @@ async function run() {
     assert(hunt.debug.wins > 0, 'the party fight beats the real starter mobs');
     assert(hunt.memberResults.every(entry => entry.result.materialize.exp > 0), 'all four mystics earn shared exp');
 
+    // Protected starter search must apply the exact solo safety verdict (allowed):
+    // a Lv1 Orc Mystic seeded on -10_-19 Gremlins passes the coarse upper bound but
+    // fails exact solo safety, so EquipmentIncomeRoute.search must return null rather
+    // than locking earning.spotId onto -10_-19 and hiding no_solo_ground party recovery;
+    // a safe Lv1 Orc Fighter on the same starter field still keeps -10_-19.
+    const gremlins = { id: '-10_-19', name: 'Gremlin', minLevel: 1, maxLevel: 1, avgLevel: 1,
+        density: 15, center: { locX: -56296, locY: -113547, locZ: -678 },
+        tags: [], tagsAuthoritative: true, localStarterRegions: ['orc'], localUntilLevel: 5,
+        npcSelfIds: [5198], npcEntries: [{ selfId: 5198, name: 'Gremlin', level: 1, count: 15, production: 3600 }] };
+    const orcSpots = [gremlins, field];
+    const gremlinStarter = (characterId, classId, role, shotId) => {
+        const state = { characterId, name: `headless-char-${characterId}`, accountName: `headless-account-${characterId}`,
+            phase: 'cold', activity: 'hunting', level: 1, exp: 0, adena: 85, spotId: gremlins.id,
+            loc: { ...gremlins.center }, timing: {}, stats: { classId, role,
+                generatedCold: true, populationWave: 1, starterRegion: 'orc',
+                wishFocus: ['power:1129:12', 0, 529], money: [1, 1, 1188, 529],
+                coldCombat: { skillSource: 'database',
+                    skills: Cold.skillSnapshotsFromRecords(Cold.skillRecordsFromTree(classId, 1)) } },
+            inventory: {
+                ...Object.fromEntries([[425, 10], [461, 11], [2368, 14]].map(([selfId, slot]) =>
+                    [selfId, { selfId, amount: 1, equipped: true, equippedSlots: [slot], slot }])),
+                [shotId]: { selfId: shotId, amount: 100 }
+            } };
+        const profile = Cold.profileFor(state, at);
+        state.vitals = { hp: profile.maxHp, maxHp: profile.maxHp, mp: profile.maxMp, maxMp: profile.maxMp };
+        return state;
+    };
+    const gremlinMystic = gremlinStarter(910149, 49, 'buffer', 5790);
+    assert.strictEqual(Matchup.soloSpotUpperBound(Matchup.stateProfiles(gremlinMystic, { mode: 'solo', timestamp: at }))(gremlins),
+        true, 'coarse upper bound admits -10_-19, so solo safety must come from allowed');
+    assert.strictEqual(Routes.isSpotAllowedForState(gremlins, gremlinMystic, { mode: 'solo', timestamp: at }), false,
+        'exact solo safety refuses -10_-19 Gremlins for the Lv1 Orc Mystic starter kit');
+    const mysticFound = Route.search(gremlinMystic, { spots: orcSpots, timestamp: at, required: true });
+    assert.strictEqual(mysticFound.route, null,
+        'real EquipmentIncomeRoute.search refuses unsafe protected starter spot -10_-19');
+    assert.strictEqual(Route.search(mystic, { spots: [field], timestamp: at, required: true }).route, null,
+        'real EquipmentIncomeRoute.search also refuses unsafe protected starter spot -9_-19');
+    const mysticAnswered = { ...gremlinMystic, stats: { ...gremlinMystic.stats,
+        earning: Route.answerOf(mysticFound.route, at, mysticFound.error, gremlinMystic) } };
+    assert.strictEqual(mysticAnswered.stats.earning.spotId, null, 'rejected starter search yields null earning spotId');
+    assert.strictEqual(Request.supportWithoutGround(mysticAnswered, orcSpots), true,
+        'null earning answer from real search triggers supportWithoutGround');
+    const mysticRequest = Request.partyRequestForPlan(mysticAnswered, null, at, { spots: orcSpots });
+    assert.strictEqual(mysticRequest?.status, 'open', 'stranded Orc Mystic opens a party request');
+    assert.strictEqual(mysticRequest?.reason, 'no_solo_ground', 'party request reason is no_solo_ground');
+    assert.strictEqual(Request.meetingKey(mysticRequest, gremlinMystic.level, orcSpots), 'orc_village:0',
+        'stranded Orc Mystic meets at orc_village:0');
+
+    const orcFighter = gremlinStarter(910144, 44, 'dps', 5789);
+    assert.strictEqual(Routes.isSpotAllowedForState(gremlins, orcFighter, { mode: 'solo', timestamp: at }), true,
+        'exact solo safety allows -10_-19 Gremlins for the Lv1 Orc Fighter starter kit');
+    const fighterFound = Route.search(orcFighter, { spots: orcSpots, timestamp: at, required: true });
+    assert.strictEqual(fighterFound.route?.spot?.id, '-10_-19',
+        'safe protected starter Lv1 Orc Fighter still preserves its starter spot -10_-19');
+
     // Party progress -> a party: a bot that levels sooner in a party of two (itself and a
     // partner of its level) at its earning spot asks for a party there.
     const earner = { ...young, stats: { ...young.stats, earning: { spotId: 'ground46', income: 1000 } } };

@@ -12,7 +12,9 @@ function handler(action, size) {
         if (action === 'rename') work = Inventory.rename(session, id);
         else if (action === 'use') work = Inventory.use(session, id);
         else work = Inventory.transfer(session, id, amount, action);
-        Promise.resolve(work).catch(() => session.dataSendToMe?.(Response.actionFailed()));
+        Promise.resolve(work).catch(() => {
+            if (!session.characterLeaving) session.dataSendToMe?.(Response.actionFailed());
+        });
     };
 }
 module.exports = { rename: handler('rename', 3), use: handler('use', 5), deposit: handler('deposit', 9), withdraw: handler('withdraw', 9) };

@@ -2,6 +2,7 @@ const Rules = invoke('GameServer/Skills/C4SkillRules');
 const Effects = invoke('GameServer/Effects/EffectStore');
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const Attack = invoke('GameServer/Skills/WeaponMask');
+const { hasRequiredSkillItems } = require('../../Skills/SkillItemRequirements');
 
 function alive(actor) {
     return !!actor && actor.isDead?.() !== true && actor.state?.fetchDead?.() !== true && !(actor.fetchHp?.() <= 0);
@@ -17,6 +18,7 @@ function usable(actor, skill, reserve = 0, readyAt) {
     if (Number(skill.fetchConsumedHp?.() || 0) >= Number(actor.fetchHp?.() || Infinity)) return false;
     const limit = semantic.condition?.actorHpPercentAtMost;
     if (limit != null && Number(actor.fetchHp?.()) / Math.max(1, Number(actor.fetchMaxHp?.())) * 100 > limit) return false;
+    if (!hasRequiredSkillItems(actor, skill)) return false;
     const required = Number(semantic.requires?.weaponsAllowed) || 0;
     return !required || (required & Attack.weaponMaskFor(actor)) !== 0;
 }

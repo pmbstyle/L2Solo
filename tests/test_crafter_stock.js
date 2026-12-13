@@ -184,6 +184,290 @@ assert(listing.price >= weapon.price && listing.price <= weapon.ceiling,
     `ask ${listing.price} within [cost ${weapon.price}, ceiling ${weapon.ceiling}]`);
 assert(!market.npc.some(entry => Number(entry.selfId) === weapon.selfId), 'never sold to an NPC');
 
+// 4b. Defense-in-depth: pre-patch persisted gnomeStock rows whose saved cost/ceiling sit
+// below NPC buy-back or gross crystal liquidation are still floored strictly above both
+// by gnomeAsk, MarketListingPolicy, and MarketPricing.look.
+{
+    const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
+    const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
+    const MarketPricing = invoke('GameServer/Bot/Economy/MarketPricing');
+    const { CRYSTAL_IDS } = invoke('GameServer/Items/C4EnchantRules');
+    const grossCrystValOf = (id) => {
+        const entry = ItemTemplateIndex.find(DataCache.items, id);
+        const crystals = Math.max(0, Number(entry?.etc?.cristals || 0));
+        const crystalId = CRYSTAL_IDS[String(entry?.etc?.rank || '').trim().toUpperCase()];
+        const crystal = crystalId ? ItemTemplateIndex.find(DataCache.items, crystalId) : null;
+        return crystals > 0 && crystal ? crystals * NpcSellRules.npcBuyPrice(crystal.template.price) : 0;
+    };
+    const flambergeBuyback = NpcSellRules.npcBuyPrice(ItemTemplateIndex.find(DataCache.items, 71).template.price);
+    const flambergeGrossCryst = grossCrystValOf(71);
+    const flambergeLiquidation = Math.max(flambergeBuyback, flambergeGrossCryst);
+    const legacyRow = { cost: 647565, ceiling: 1079275, owed: 1 };
+    const legacyLow = warsmith({ stats: { classId: 57, generatedCold: true, gnomeStock: { 71: legacyRow } } });
+    assert(flambergeGrossCryst > flambergeBuyback, 'Flamberge gross crystal liquidation exceeds NPC buy-back');
+    assert(legacyRow.cost < flambergeBuyback && legacyRow.ceiling < flambergeBuyback,
+        'fixture reproduces pre-patch sub-buyback cost and ceiling');
+    for (const candidate of [1, 800000, flambergeBuyback, flambergeGrossCryst, 5000000, NaN, undefined, -500]) {
+        assert.strictEqual(Disposition.gnomeAsk(legacyLow, 71, candidate), flambergeLiquidation + 1,
+            `legacy low-ceiling gnomeStock floors ask (${candidate}) strictly above liquidation`);
+    }
+    const dragonBuyback = NpcSellRules.npcBuyPrice(ItemTemplateIndex.find(DataCache.items, 81).template.price);
+    const dragonGrossCryst = grossCrystValOf(81);
+    assert.strictEqual(dragonGrossCryst, 16200000, 'Dragon Slayer gross crystal liquidation is 16.2M');
+    const legacySplit = warsmith({ stats: { classId: 57, generatedCold: true,
+        gnomeStock: { 81: { cost: 11341221, ceiling: 18902035, owed: 1 } } } });
+    assert(11341221 < dragonBuyback && 18902035 > dragonGrossCryst, 'fixture reproduces sub-buyback cost with above-liquidation ceiling');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, 1), dragonGrossCryst + 1, 'low ask clamps up to gross crystal value + 1');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, 15000000), dragonGrossCryst + 1, 'ask above buy-back but below crystal liquidation clamps up to 16,200,001');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, NaN), dragonGrossCryst + 1, 'NaN ask clamps to liquidation floor');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, undefined), dragonGrossCryst + 1, 'undefined ask clamps to liquidation floor');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, -100), dragonGrossCryst + 1, 'negative ask clamps to liquidation floor');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, 17500000), 17500000, 'mid ask above liquidation stays unchanged');
+    assert.strictEqual(Disposition.gnomeAsk(legacySplit, 81, 25000000), 18902035, 'high ask stays capped at ceiling');
+    const shotBuyback = NpcSellRules.npcBuyPrice(ItemTemplateIndex.find(DataCache.items, 1463).template.price);
+    const legacyShot = warsmith({ stats: { classId: 57, generatedCold: true,
+        gnomeStock: { 1463: { cost: 3, ceiling: 4, owed: 100 } } } });
+    assert.strictEqual(Disposition.gnomeAsk(legacyShot, 1463, 1), shotBuyback + 1, 'legacy low-ceiling shot floors above buy-back');
+    const weaponLiquidation = Math.max(NpcSellRules.npcBuyPrice(template.template.price), grossCrystValOf(weapon.selfId));
+    const legacyCost = Math.max(1, Math.floor(weaponLiquidation * 0.4));
+    const legacyListed = warsmith({ inventory: { [weapon.selfId]: { selfId: weapon.selfId, name: template.template.name, amount: 1,
+        kind: template.template.kind, rank: template.etc.rank } },
+    stats: { classId: 57, generatedCold: true,
+        gnomeStock: { [weapon.selfId]: { cost: legacyCost, ceiling: Math.max(1, weaponLiquidation - 1), owed: 1 } } } });
+    const legacyMarket = ListingPolicy.evaluate(legacyListed, { now: t0, decisionPoint: 'stock' });
+    const legacyListing = legacyMarket.listings.find(entry => Number(entry.selfId) === weapon.selfId);
+    assert(legacyListing && legacyListing.price > weaponLiquidation,
+        `legacy low-cost gnomeStock lists strictly above liquidation (${legacyListing?.price} > ${weaponLiquidation})`);
+    const lookLine = { ownerId: legacyListed.characterId, recordId: 1, lineId: 1, selfId: weapon.selfId, storeType: 1,
+        custodyPolicy: 0, count: 1, price: legacyCost, town: 'Giran', revision: 1,
+        pricing: MarketPricing.lineState(weapon.selfId, ListingPolicy.traderContext(legacyListed, { now: t0 }), { price: legacyCost }) };
+    const review = MarketPricing.look(legacyListed, [lookLine], {
+        ...ListingPolicy.traderContext(legacyListed, { now: t0, demandFor: () => ({ known: true, applicableUnits: 0, delayHours: 0 }) }),
+        reviewReasons: new Map([[lookLine.lineId, 2]])
+    });
+    assert.strictEqual(review?.withdrawals?.length || 0, 0, 'legacy gnomeStock line is repriced rather than withdrawn');
+    assert.strictEqual(review?.reprices?.[0]?.price, weaponLiquidation + 1,
+        `MarketPricing.look reprices legacy sub-liquidation line to ${weaponLiquidation + 1}`);
+    const questItem = ItemTemplateIndex.find(DataCache.items, 1455);
+    assert(questItem && questItem.template.kind === 'Other.Quest' && questItem.template.price > 200,
+        'fixture 1455 is a priced non-sellable non-crystallizable quest item');
+    const unsellableStock = warsmith({ stats: { classId: 57, generatedCold: true,
+        gnomeStock: { 1455: { cost: 100, ceiling: 200, owed: 1 } } } });
+    assert.strictEqual(Disposition.gnomeAsk(unsellableStock, 1455, 1), 100,
+        'non-sellable non-crystallizable item is not floored by NPC buy-back');
+    assert.strictEqual(Disposition.gnomeAsk(warsmith(), 71, 123), 123, 'unstocked item passes price through unchanged');
+    const synthetic = warsmith({ stats: { classId: 57, generatedCold: true,
+        gnomeStock: { 9999999: { cost: 10, ceiling: 20, owed: 1 } } } });
+    assert.strictEqual(Disposition.gnomeAsk(synthetic, 9999999, 1), 10, 'unknown item without template keeps its own cost floor');
+}
+
+// 4c. Consigned gnomeStock BUY-ad / BUY-shop floor: suppliers never answer public BUY
+// shops or conditional BUY ads below gnomeFloor (shotAnchor for graded shots; max(cost,
+// npcBuyback + 1, grossCrystalValue + 1) for gear), even under TendencyRoll.MIN,
+// partial fills, rival SELL quotes, conditionalKept, selectedAnswerRecord, or stale
+// saleHold entries, while still listing consigned stock and accepting >= floor bids.
+{
+    const { BoardIndex } = require('../src/GameServer/AfkTrade/BoardIndex');
+    const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
+    const MarketPricing = invoke('GameServer/Bot/Economy/MarketPricing');
+    const PriceDecision = invoke('GameServer/Bot/Economy/PriceDecision');
+    const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
+    const { CRYSTAL_IDS } = invoke('GameServer/Items/C4EnchantRules');
+    const grossCrystValOf = (id) => {
+        const entry = ItemTemplateIndex.find(DataCache.items, id);
+        const crystals = Math.max(0, Number(entry?.etc?.cristals || 0));
+        const crystalId = CRYSTAL_IDS[String(entry?.etc?.rank || '').trim().toUpperCase()];
+        const crystal = crystalId ? ItemTemplateIndex.find(DataCache.items, crystalId) : null;
+        return crystals > 0 && crystal ? crystals * NpcSellRules.npcBuyPrice(crystal.template.price) : 0;
+    };
+    const trip = () => 0;
+    trip.details = () => ({ known: true, hours: 0, fees: 0 });
+    const mkOpts = (board, extra = {}) => ({
+        board,
+        now: t0,
+        tripCost: trip,
+        economy: { hourAdena: 500000, moneyPrice: 0.000002, worth: () => 0, trip, board },
+        persona: { traits: { assertiveness: 0.5, caution: 0.0, commitment: 0.5 }, understanding: 0.3 },
+        npcOffersFor: () => [],
+        keptAmounts: {},
+        preparedReservations: {},
+        ...extra
+    });
+    const ssc = ItemTemplateIndex.find(DataCache.items, 1464);
+    const sscAnchor = Price.shotAnchor(1464);
+    const sscCost = Math.floor(0.6 * sscAnchor);
+    const flamberge = ItemTemplateIndex.find(DataCache.items, 71);
+    const flamFloor = Math.max(NpcSellRules.npcBuyPrice(flamberge.template.price), grossCrystValOf(71)) + 1;
+    const dragon = ItemTemplateIndex.find(DataCache.items, 81);
+    const dragonFloor = Math.max(NpcSellRules.npcBuyPrice(dragon.template.price), grossCrystValOf(81)) + 1;
+    const baseShotSmith = warsmith({
+        inventory: { 1464: { selfId: 1464, name: ssc.template.name, amount: 5000, kind: ssc.template.kind, rank: ssc.etc.rank } },
+        stats: { classId: 57, generatedCold: true, gnomeStock: { 1464: { cost: sscCost, ceiling: sscAnchor, owed: 5000 } } }
+    });
+    const baseGearSmith = warsmith({
+        inventory: {
+            71: { selfId: 71, name: flamberge.template.name, amount: 3, kind: flamberge.template.kind, rank: flamberge.etc.rank },
+            81: { selfId: 81, name: dragon.template.name, amount: 3, kind: dragon.template.kind, rank: dragon.etc.rank }
+        },
+        stats: {
+            classId: 57,
+            generatedCold: true,
+            gnomeStock: {
+                71: { cost: flamFloor, ceiling: Math.max(flamFloor + 200000, Price.anchor(71)), owed: 3 },
+                // Legacy pre-patch sub-liquidation cost/ceiling row must still enforce liquidation + 1.
+                81: { cost: 100000, ceiling: 200000, owed: 3 }
+            }
+        }
+    });
+    assert.strictEqual(Disposition.gnomeFloor(baseShotSmith, 1464), sscAnchor, 'graded shot floor is its shotAnchor');
+    assert.strictEqual(Disposition.gnomeFloor(baseGearSmith, 71), flamFloor, 'consigned gear floor matches cost/liquidation');
+    assert.strictEqual(Disposition.gnomeFloor(baseGearSmith, 81), dragonFloor, 'legacy low-cost consigned gear floors above crystal liquidation');
+    assert.strictEqual(Disposition.gnomeFloor(warsmith(), 71), 0, 'non-consigned item has zero gnomeFloor');
+
+    const runSubFloorSweep = (baseState, selfId, floor, rivalPrice, cases) => {
+        for (const scenario of cases) {
+            const board = new BoardIndex();
+            board.put({
+                id: 901, ownerId: 880001, kind: scenario.conditional ? 'buy_ad' : 'shop',
+                custodyPolicy: scenario.conditional ? 1 : 0, revision: 1, storeType: 3, town: 'Giran',
+                lines: [{ lineId: 902, selfId, count: scenario.count, price: scenario.price }]
+            });
+            if (scenario.rival) {
+                board.put({
+                    id: 903, ownerId: 880002, kind: 'shop', custodyPolicy: 0, revision: 1, storeType: 1, town: 'Giran',
+                    lines: [{ lineId: 904, selfId, count: 1000, price: rivalPrice }]
+                });
+            }
+            let hits = 0;
+            let listedCount = 0;
+            for (let i = 0; i < 60; i++) {
+                const candidate = { ...baseState, characterId: 997000 + i };
+                const extra = scenario.conditionalKept
+                    ? { kept: new Map([[`${selfId}:0`, rivalPrice]]), keptCounts: new Map([[`${selfId}:0`, 1]]),
+                        conditionalKept: new Set([`${selfId}:0`]), stored: new Map([[selfId, 2]]) }
+                    : scenario.selected
+                        ? { selectedAnswer: { selfId, enchant: 0, recordId: 901 } }
+                        : {};
+                const res = ListingPolicy.evaluate(candidate, mkOpts(board, extra));
+                if (res.answers.some(a => Number(a.item.selfId) === selfId)) hits++;
+                const listed = res.listings.find(l => Number(l.selfId) === selfId);
+                if (listed) {
+                    assert(listed.price >= floor, `${scenario.label}: listing price ${listed.price} >= floor ${floor}`);
+                    listedCount++;
+                }
+            }
+            assert.strictEqual(hits, 0, `${scenario.label}: 0/60 suppliers may answer sub-floor bid ${scenario.price} < ${floor}`);
+            assert.strictEqual(listedCount, 60, `${scenario.label}: sub-floor bid must not starve consigned listing`);
+        }
+    };
+
+    runSubFloorSweep(baseShotSmith, 1464, sscAnchor, sscAnchor, [
+        { label: 'SSC 1a full backed', price: 1, count: 5000, conditional: false, rival: false },
+        { label: 'SSC 1a partial w/ rival', price: 1, count: 100, conditional: false, rival: true },
+        { label: 'SSC cost-1 conditional', price: sscCost - 1, count: 5000, conditional: true, rival: true },
+        { label: 'SSC anchor-1 backed', price: sscAnchor - 1, count: 5000, conditional: false, rival: true },
+        { label: 'SSC anchor-1 conditionalKept', price: sscAnchor - 1, count: 5000, conditional: true, rival: true, conditionalKept: true },
+        { label: 'SSC anchor-1 selectedAnswerRecord', price: sscAnchor - 1, count: 5000, conditional: true, rival: true, selected: true }
+    ]);
+    runSubFloorSweep(baseGearSmith, 71, flamFloor, flamFloor + 200000, [
+        { label: 'Flamberge 1a partial w/ rival', price: 1, count: 1, conditional: false, rival: true },
+        { label: 'Flamberge buyback-1 backed', price: NpcSellRules.npcBuyPrice(flamberge.template.price) - 1, count: 3, conditional: false, rival: false },
+        { label: 'Flamberge floor-1 conditional', price: flamFloor - 1, count: 3, conditional: true, rival: true },
+        { label: 'Flamberge floor-1 selectedAnswerRecord', price: flamFloor - 1, count: 3, conditional: true, rival: true, selected: true }
+    ]);
+    runSubFloorSweep(baseGearSmith, 81, dragonFloor, dragonFloor + 2000000, [
+        { label: 'Legacy Dragon Slayer 1a partial w/ rival', price: 1, count: 1, conditional: false, rival: true },
+        { label: 'Legacy Dragon Slayer floor-1 conditionalKept', price: dragonFloor - 1, count: 3, conditional: true, rival: true, conditionalKept: true }
+    ]);
+
+    // Positive non-vacuity checks: bids at or above gnomeFloor remain eligible and answerable,
+    // and non-consigned items are unaffected by gnomeFloor.
+    const chooseOrig = PriceDecision.chooseByValue;
+    try {
+        PriceDecision.chooseByValue = (opts) => opts.find(opt => opt.action === 'ad') || opts[0] || null;
+        for (const [label, stateObj, selfId, validPrice] of [
+            ['SSC at shotAnchor', baseShotSmith, 1464, sscAnchor],
+            ['Flamberge at floor', baseGearSmith, 71, flamFloor],
+            ['Flamberge above ceiling', baseGearSmith, 71, Math.max(flamFloor + 500000, Price.anchor(71) + 500000)]
+        ]) {
+            const board = new BoardIndex();
+            board.put({
+                id: 911, ownerId: 880005, kind: 'shop', custodyPolicy: 0, revision: 1, storeType: 3, town: 'Giran',
+                lines: [{ lineId: 912, selfId, count: 1, price: validPrice }]
+            });
+            const ctx = ListingPolicy.traderContext(stateObj, mkOpts(board));
+            const best = MarketPricing.bestAnswer(selfId, ctx, { units: 1 });
+            assert(best && best.line.price === validPrice, `${label}: bestAnswer admits >= floor bid (${validPrice})`);
+            const res = ListingPolicy.evaluate(stateObj, mkOpts(board));
+            assert(res.answers.some(a => Number(a.item.selfId) === selfId && a.line.price === validPrice),
+                `${label}: evaluate answers valid >= floor bid`);
+        }
+
+        // Enchanted consigned gear (+3) still enforces at least the +0 consignment floor in bestAnswer.
+        const enchBoard = new BoardIndex();
+        enchBoard.put({
+            id: 915, ownerId: 880007, kind: 'shop', custodyPolicy: 0, revision: 1, storeType: 3, town: 'Giran',
+            lines: [{ lineId: 916, selfId: 71, enchant: 3, count: 1, price: flamFloor - 1 }]
+        });
+        assert.strictEqual(MarketPricing.bestAnswer(71, ListingPolicy.traderContext(baseGearSmith, mkOpts(enchBoard)), { units: 1, enchant: 3 }), null,
+            'enchanted consigned gear rejects sub-floor +3 bid');
+        enchBoard.put({
+            id: 917, ownerId: 880008, kind: 'shop', custodyPolicy: 0, revision: 1, storeType: 3, town: 'Giran',
+            lines: [{ lineId: 918, selfId: 71, enchant: 3, count: 1, price: flamFloor }]
+        });
+        assert.strictEqual(MarketPricing.bestAnswer(71, ListingPolicy.traderContext(baseGearSmith, mkOpts(enchBoard)), { units: 1, enchant: 3 })?.line?.lineId, 918,
+            'enchanted consigned gear admits >= floor +3 bid');
+
+        // Non-visit ColdEconomyPlan.prepare exercises economyPlan.take directly (blocked below floor, populated at >= floor).
+        const ColdEconomyPlan = require('../src/GameServer/Bot/Population/ColdEconomyPlan');
+        const runPlan = (board) => {
+            const opts = mkOpts(board);
+            const it = ColdEconomyPlan.prepare(baseGearSmith, { ...opts.economy, network: { activity: { activity: 'hunting' } } }, opts);
+            let step;
+            do step = it.next(); while (!step.done);
+            return step.value;
+        };
+        const planLowBoard = new BoardIndex();
+        planLowBoard.put({
+            id: 919, ownerId: 880009, kind: 'buy_ad', custodyPolicy: 1, revision: 1, storeType: 3, town: 'Giran',
+            lines: [{ lineId: 920, selfId: 71, count: 1, price: flamFloor - 1 }]
+        });
+        assert.strictEqual(runPlan(planLowBoard).take, undefined, 'ColdEconomyPlan omits take for sub-floor consigned BUY ad');
+        const planOkBoard = new BoardIndex();
+        const planOkPrice = flamFloor + 100000;
+        planOkBoard.put({
+            id: 923, ownerId: 880010, kind: 'buy_ad', custodyPolicy: 1, revision: 1, storeType: 3, town: 'Giran',
+            lines: [{ lineId: 924, selfId: 71, count: 1, price: planOkPrice }]
+        });
+        assert.deepStrictEqual(runPlan(planOkBoard).take, [3, 71, 1, 923, 924, 1, planOkPrice],
+            'ColdEconomyPlan populates take for >= floor consigned BUY ad');
+
+        // saleHold cache invalidation when stats.gnomeStock is added without changing board or bag count.
+        const holdBoard = new BoardIndex();
+        holdBoard.put({
+            id: 921, ownerId: 880006, kind: 'shop', custodyPolicy: 0, revision: 1, storeType: 3, town: 'Giran',
+            lines: [{ lineId: 922, selfId: 71, count: 1, price: flamFloor - 1000 }]
+        });
+        const saleHold = new Map();
+        const unconsigned = warsmith({
+            characterId: 997900,
+            inventory: { 71: { selfId: 71, name: flamberge.template.name, amount: 1, kind: flamberge.template.kind, rank: flamberge.etc.rank } },
+            stats: { classId: 57, generatedCold: true }
+        });
+        const beforeConsign = ListingPolicy.evaluate(unconsigned, mkOpts(holdBoard, { saleHold }));
+        assert.strictEqual(beforeConsign.answers.length, 1, 'non-consigned bot can answer the bid and populate saleHold');
+        const afterConsign = ListingPolicy.evaluate({
+            ...unconsigned,
+            stats: { ...unconsigned.stats, gnomeStock: { 71: { cost: flamFloor, ceiling: flamFloor + 200000, owed: 1 } } }
+        }, mkOpts(holdBoard, { saleHold }));
+        assert.strictEqual(afterConsign.answers.length, 0, 'holdKey invalidates saleHold once gnomeStock is attached');
+        assert(afterConsign.listings.some(l => Number(l.selfId) === 71 && l.price >= flamFloor),
+            'after consignment attaches, saleHold recomputes and lists at >= floor');
+    } finally {
+        PriceDecision.chooseByValue = chooseOrig;
+    }
+}
+
 // 5. Shots: a crafter in Giran stocks each graded shot its Create Item level crafts at
 // 0.6 x the shot's anchor (PriceAnchor.shotAnchor: no static shot row sells to a bot), each topped
 // up to its lot when it can carry it, never a grade above its craft level, at any drop rate.
@@ -311,5 +595,148 @@ assert.strictEqual(moneyCuts() - freeBefore, 0, 'a crafter that owes nothing has
             'after the warm-up every anchor is a cache hit');
     } finally { Table.best = best; }
 }
-console.log('crafter stock: ok');
-process.exit(0);
+// Real ColdSimulationWorker regression: evaluating a supplier holding consigned
+// stats.gnomeStock (ItemDisposition.gnomeAsk -> NpcSellRules.canSell -> CastleServices.isRegalia)
+// must never load forbidden GameServer/Network/Response inside the cold worker.
+(async () => {
+    const workerEconomyDecision = require('./helpers/workerEconomyDecision');
+    const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
+    const { CRYSTAL_IDS } = invoke('GameServer/Items/C4EnchantRules');
+    const warAxe = ItemTemplateIndex.find(DataCache.items, 162);
+    const shotC = ItemTemplateIndex.find(DataCache.items, 1464);
+    const potion = ItemTemplateIndex.find(DataCache.items, 1061);
+    const crystals = Math.max(0, Number(template?.etc?.cristals || 0));
+    const crystalId = CRYSTAL_IDS[String(template?.etc?.rank || '').trim().toUpperCase()];
+    const crystal = crystalId ? ItemTemplateIndex.find(DataCache.items, crystalId) : null;
+    const grossCryst = crystals > 0 && crystal ? crystals * NpcSellRules.npcBuyPrice(crystal.template.price) : 0;
+    const liquidation = Math.max(NpcSellRules.npcBuyPrice(template.template.price), grossCryst);
+    const workerSmith = warsmith({
+        characterId: 996901,
+        accountName: 'bot_996901',
+        name: 'WorkerSmith',
+        loc: { locX: 83400, locY: 147943, locZ: -3404 },
+        inventory: {
+            162: { selfId: 162, name: warAxe.template.name, amount: 1, equipped: true, slot: warAxe.etc.slot, kind: warAxe.template.kind, rank: warAxe.etc.rank },
+            1464: { selfId: 1464, name: shotC.template.name, amount: 5000, kind: shotC.template.kind, rank: shotC.etc.rank },
+            1061: { selfId: 1061, name: potion.template.name, amount: 50, kind: potion.template.kind, rank: potion.etc.rank },
+            [weapon.selfId]: { selfId: weapon.selfId, name: template.template.name, amount: 1, kind: template.template.kind, rank: template.etc.rank }
+        },
+        stats: {
+            classId: 57,
+            generatedCold: true,
+            gnomeStock: { [weapon.selfId]: { cost: Math.max(1, Math.floor(liquidation * 0.4)), ceiling: Math.max(1, liquidation - 1), owed: 1 } }
+        }
+    });
+    const { rowOf } = require('../src/GameServer/AfkTrade/BoardIndex');
+    const subFloorBid = {
+        id: 996990, ownerId: 996991, kind: 'shop', custodyPolicy: 0, storeType: 3, town: 'Giran', revision: 1,
+        lines: [{ id: 996992, lineId: 996992, selfId: weapon.selfId, count: 1, price: liquidation, enchant: 0 }]
+    };
+    const visit = await workerEconomyDecision(workerSmith, {
+        townVisit: true,
+        timestamp: t0,
+        boardRows: [[subFloorBid.id, rowOf(subFloorBid)]]
+    });
+    const sellRow = (visit?.plan?.economyPlan?.sell || []).find(entry => Number(entry[0]) === weapon.selfId);
+    assert(sellRow && Number(sellRow[2]) === liquidation + 1,
+        `cold worker townVisit prices legacy consigned weapon ${weapon.selfId} at liquidation + 1 (${sellRow?.[2]} vs ${liquidation + 1})`);
+
+    // Real ColdSimulationWorker bilateral meeting consent: a sub-floor conditional BUY ad
+    // is rejected with trade_meeting_sale_changed (0 forbidden modules), while an above-floor
+    // conditional BUY ad passes seller consent cleanly (non-vacuous positive control).
+    const makeCondBuyAd = (id, lineId, price) => ({
+        id, ownerId: 996991, kind: 'buy_ad', custodyPolicy: 1, storeType: 3, town: 'Giran', revision: 1,
+        lines: [{ id: lineId, lineId, selfId: weapon.selfId, count: 1, price, enchant: 0 }]
+    });
+    const makeMeetingReq = (token, ad, price) => ({
+        token, actorA: workerSmith.characterId, actorB: 996991, seqA: 1, seqB: 1,
+        town: 'Giran', point: { locX: 83400, locY: 147943, locZ: -3404 },
+        parties: [
+            { characterId: workerSmith.characterId, phase: 'cold', revision: 0, hotAt: 0, sequence: 1, needRevision: 0, route: { fee: 0, scroll: false, method: 'walk', durationMs: 0 } },
+            { characterId: 996991, phase: 'cold', revision: 0, hotAt: 0, sequence: 1, needRevision: 0, route: { fee: 0, scroll: false, method: 'walk', durationMs: 0 } }
+        ],
+        lines: [{ payer: 1, itemId: 1, selfId: weapon.selfId, enchant: 0, count: 1, price, adId: ad.id, adRevision: ad.revision, certificate: null }]
+    });
+    const lowCondAd = makeCondBuyAd(996995, 996996, liquidation);
+    await assert.rejects(
+        workerEconomyDecision(workerSmith, {
+            timestamp: t0,
+            boardRows: [[lowCondAd.id, rowOf(lowCondAd)]],
+            meetingRequest: makeMeetingReq('consigned-floor-reject', lowCondAd, liquidation)
+        }),
+        /trade_meeting_sale_changed/,
+        `cold worker meeting consent rejects sub-floor conditional BUY ad at ${liquidation}`
+    );
+    const highPrice = Math.max(liquidation + 1, Price.anchor(weapon.selfId)) * 4;
+    const highCondAd = makeCondBuyAd(996997, 996998, highPrice);
+    const highConsent = await workerEconomyDecision(workerSmith, {
+        timestamp: t0,
+        boardRows: [[highCondAd.id, rowOf(highCondAd)]],
+        meetingRequest: makeMeetingReq('consigned-floor-accept', highCondAd, highPrice)
+    });
+    assert.strictEqual(highConsent?.request?.lines?.[0]?.price, highPrice,
+        `cold worker meeting consent accepts above-floor conditional BUY ad at ${highPrice}`);
+
+    // 3rd-class transfer parity: Maestro (118) retains Warsmith (57) crafter/shot/gear supplier
+    // roles, and Fortune Seeker (117) retains Bounty Hunter (55) spoiler/enchant-scroll roles.
+    const SupplierRoles = invoke('GameServer/Bot/Economy/SupplierRoles');
+    const warsmith78 = warsmith({ characterId: 997057, level: 78, stats: { classId: 57, generatedCold: true } });
+    const maestro78 = warsmith({ characterId: 997118, level: 78, stats: { classId: 118, generatedCold: true } });
+    const bountyHunter78 = warsmith({ characterId: 997055, level: 78, stats: { classId: 55, generatedCold: true } });
+    const fortuneSeeker78 = warsmith({ characterId: 997117, level: 78, stats: { classId: 117, generatedCold: true } });
+    const duelist78 = warsmith({ characterId: 997088, level: 78, stats: { classId: 88, generatedCold: true } });
+
+    assert.strictEqual(SupplierRoles.roleOf(warsmith78), 'crafter', 'positive control: Warsmith is a crafter supplier');
+    assert.strictEqual(SupplierRoles.roleOf(maestro78), 'crafter', 'Maestro retains crafter supplier role');
+    assert.strictEqual(SupplierRoles.roleOf(bountyHunter78), 'spoiler', 'positive control: Bounty Hunter is a spoiler supplier');
+    assert.strictEqual(SupplierRoles.roleOf(fortuneSeeker78), 'spoiler', 'Fortune Seeker retains spoiler supplier role');
+    assert.strictEqual(SupplierRoles.roleOf(duelist78), null, 'negative control: non-dwarf 3rd class has no supplier role');
+
+    assert.strictEqual(Stock.isCrafter(warsmith78), true);
+    assert.strictEqual(Stock.isCrafter(maestro78), true, 'Maestro retains CrafterStock.isCrafter');
+    assert.strictEqual(Stock.isCrafter(fortuneSeeker78), false, 'Fortune Seeker is not a crafter');
+    assert.strictEqual(Stock.isCrafter(duelist78), false);
+
+    assert.strictEqual(Production.allowsFixed(crafterRow, maestro78, { consignment: true }), true,
+        'Maestro can restock reserve gear on consignment');
+    assert.strictEqual(Production.allowsFixed(crafterRow, maestro78), false,
+        'Maestro cannot buy consigned reserve gear for personal use');
+    assert.strictEqual(Production.allowsFixed(crafterRow, fortuneSeeker78, { consignment: true }), true,
+        'Fortune Seeker can restock reserve gear on consignment');
+    assert.strictEqual(Production.allowsFixed(crafterRow, duelist78, { consignment: true }), false,
+        'negative control: Duelist cannot access supplier reserve gear');
+    assert.strictEqual(Production.allowsFixed(crafterRow, null, { consignment: true }), false,
+        'null buyer is refused class-restricted reserve lines');
+
+    const maestroOffers = Stock.townOffers(maestro78);
+    assert.deepStrictEqual(maestroOffers, Stock.townOffers(warsmith78),
+        'Maestro receives the same town reserve gear and graded shot offers as Warsmith');
+    assert([1467, 2514, 3952].every(shotId => maestroOffers.some(offer => offer.selfId === shotId)),
+        'Maestro town offers include S-grade shots');
+    const maestroPlan = Stock.restock(maestro78, { offers: maestroOffers, now: t0 });
+    assert(maestroPlan.rows.some(row => [1467, 2514, 3952].includes(row.selfId)),
+        'Maestro restocks S-grade shots on consignment');
+    const fortuneOffers = Stock.townOffers(fortuneSeeker78);
+    assert.deepStrictEqual(fortuneOffers, Stock.townOffers(bountyHunter78),
+        'Fortune Seeker receives the same town reserve gear offers as Bounty Hunter');
+
+    for (const scrollId of [951, 947, 729]) {
+        const scrollRow = Fixed.offers(scrollId).find(row => Array.isArray(row.buyerClasses));
+        assert(scrollRow, `enchant scroll ${scrollId} has a spoiler reserve row`);
+        assert.strictEqual(Production.allowsFixed(scrollRow, bountyHunter78), true,
+            `positive control: Bounty Hunter can buy enchant scroll reserve ${scrollId}`);
+        assert.strictEqual(Production.allowsFixed(scrollRow, fortuneSeeker78), true,
+            `Fortune Seeker retains enchant scroll reserve access for ${scrollId}`);
+        assert(Fixed.offers(scrollId, fortuneSeeker78).length > 0,
+            `FixedShotOffers exposes enchant scroll ${scrollId} to Fortune Seeker`);
+        assert.strictEqual(Production.allowsFixed(scrollRow, maestro78), false,
+            `Maestro is excluded from spoiler enchant scroll reserve ${scrollId}`);
+        assert.strictEqual(Production.allowsFixed(scrollRow, duelist78), false,
+            `negative control: Duelist is excluded from enchant scroll reserve ${scrollId}`);
+    }
+    console.log('crafter stock: ok');
+    process.exit(0);
+})().catch((error) => {
+    console.error(error);
+    process.exit(1);
+});

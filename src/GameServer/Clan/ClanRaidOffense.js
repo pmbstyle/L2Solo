@@ -35,7 +35,7 @@ function planFor(fighter, target, at, charged = fighter.charged !== false) {
     const supply = charged ? { soulshot: shotPlan.kind === 'soulshot', spiritshot: shotPlan.kind !== 'soulshot',
         blessedSpiritshot: shotPlan.kind === 'blessedSpiritshot' } : null;
     const meleeShot = Combat.actionShot(supply);
-    const meleeDps = expectedDamage(native, attacker, null, target, meleeShot, at) * 1000 / Combat.normalAttackMs(profile);
+    const meleeDps = expectedDamage(native, attacker, null, target, meleeShot, at) * 1000 / Combat.normalAttackMs(profile, at);
     const mob = target.boss ? { ...target, raidBossMaxHp: target.maxHp } : target;
     const cooldowns = { ...(state.stats?.coldCombat?.cooldowns || {}) };
     let selected = null, itemCasts = Infinity;
@@ -76,7 +76,7 @@ function planFor(fighter, target, at, charged = fighter.charged !== false) {
 
 function attack(fighter, target, seconds, at, charged = fighter.charged !== false, coldReuse = false) {
     const plan = planFor(fighter, target, at, charged), horizon = Math.max(.001, seconds), ms = horizon * 1000;
-    if (!plan.selected) return { dps: plan.meleeDps, rate: plan.usesShots ? 1000 / Combat.normalAttackMs(fighter.profile) : 0,
+    if (!plan.selected) return { dps: plan.meleeDps, rate: plan.usesShots ? 1000 / Combat.normalAttackMs(fighter.profile, at) : 0,
         usesShots: plan.usesShots, magic: true };
     const affordable = Math.min(plan.itemCasts, plan.cost > 0 ? Math.floor(plan.mp / plan.cost) : Infinity);
     const count = cycle => ms < plan.castMs ? 0 : Math.min(affordable, 1 + Math.floor((ms - plan.castMs) / cycle));
@@ -100,7 +100,7 @@ function forRaid(fighters, timestamp, physicalAttack, { coldReuse = false } = {}
         let variants = targets.get(target);
         if (!variants) { variants = new Map(); targets.set(target, variants); }
         const charged = fighter.charged !== false;
-        if (!variants.has(charged)) variants.set(charged, physicalAttack(fighter.profile, target, charged));
+        if (!variants.has(charged)) variants.set(charged, physicalAttack(fighter.profile, target, charged, timestamp));
         return variants.get(charged);
     };
 }

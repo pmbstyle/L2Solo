@@ -4,6 +4,7 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 const GeodataEngine = require('./GeodataEngine');
 const RestartBackoff = require('../../WorkerRestartBackoff');
+const RealClock = require('../../RealClock');
 
 // Crash reasons whose stack was already logged (each crash is logged, the
 // stack once per reason).
@@ -36,7 +37,7 @@ class BoundedPathfindingWorkerPool {
         this.nextId = 1;
         this.started = false;
         this.shuttingDown = false;
-        this.townWindowAt = Date.now();
+        this.townWindowAt = RealClock.now();
         this.townWorkMs = 0;
         this.budgetTimer = null;
         // Always counted (status line): worker crashes and respawns.
@@ -67,7 +68,7 @@ class BoundedPathfindingWorkerPool {
             this.onWorkerFailure({ index, worker: null, task: null }, error);
             return;
         }
-        const slot = { index, worker, task: null, upSince: Date.now() };
+        const slot = { index, worker, task: null, upSince: RealClock.now() };
         this.workers[index] = slot;
         worker.on('message', (message) => this.onMessage(slot, message));
         worker.on('error', (error) => this.onWorkerFailure(slot, error));
@@ -108,7 +109,7 @@ class BoundedPathfindingWorkerPool {
             cancelled: false,
             settled: false,
             timer: null,
-            queuedAt: DiagnosticConfig.developerDiagnostics ? Date.now() : null,
+            queuedAt: DiagnosticConfig.developerDiagnostics ? RealClock.now() : null,
             cancelFlag: new Int32Array(new SharedArrayBuffer(4)),
             resolve: null,
             reject: null
@@ -117,7 +118,7 @@ class BoundedPathfindingWorkerPool {
             task.resolve = resolve;
             task.reject = reject;
         });
-        task.timer = setTimeout(() => this.cancelTask(task, 'path request timed out', 'PATH_TIMEOUT'), timeoutMs);
+        task.timer = RealClock.setTimeout(() => this.cancelTask(task, 'path request timed out', 'PATH_TIMEOUT'), timeoutMs);
         task.timer.unref?.();
         this.tasks.set(id, task);
         if (key) this.latestByKey.set(key, id);
@@ -159,8 +160,8 @@ class BoundedPathfindingWorkerPool {
 
     dispatch() {
         if (this.shuttingDown) return;
-        if (Date.now() - this.townWindowAt >= 1000) {
-            this.townWindowAt = Date.now();
+        if (RealClock.now() - this.townWindowAt >= 1000) {
+            this.townWindowAt = RealClock.now();
             this.townWorkMs = 0;
         }
         this.workers.forEach((slot) => {
@@ -169,10 +170,10 @@ class BoundedPathfindingWorkerPool {
             if (eligible < 0) {
                 if (this.queue.length && !this.budgetTimer) {
                     DiagnosticConfig.developerDiagnostics && (this.metrics.budgetDeferrals++);
-                    this.budgetTimer = setTimeout(() => {
+                    this.budgetTimer = RealClock.setTimeout(() => {
                         this.budgetTimer = null;
                         this.dispatch();
-                    }, Math.max(1, 1000 - (Date.now() - this.townWindowAt)));
+                    }, Math.max(1, 1000 - (RealClock.now() - this.townWindowAt)));
                     this.budgetTimer.unref?.();
                 }
                 return;
@@ -182,7 +183,7 @@ class BoundedPathfindingWorkerPool {
             if (!task) return;
             task.state = 'running';
             slot.task = task;
-            DiagnosticConfig.developerDiagnostics && (this.metrics.maxQueueWaitMs = Math.max(this.metrics.maxQueueWaitMs, Date.now() - task.queuedAt));
+            DiagnosticConfig.developerDiagnostics && (this.metrics.maxQueueWaitMs = Math.max(this.metrics.maxQueueWaitMs, RealClock.now() - task.queuedAt));
             slot.worker.postMessage({ type: 'path', id: task.id, request: task.request, cancelBuffer: task.cancelFlag.buffer });
         });
     }
@@ -227,12 +228,12 @@ class BoundedPathfindingWorkerPool {
         if (this.workers[slot.index] === slot) this.workers[slot.index] = null;
         if (this.shuttingDown) return;
         const index = slot.index;
-        const restart = RestartBackoff.next(this.restartCrashes[index], slot.upSince || 0, Date.now(), RestartBackoff.AT_ONCE_FIRST_MS);
+        const restart = RestartBackoff.next(this.restartCrashes[index], slot.upSince || 0, RealClock.now(), RestartBackoff.AT_ONCE_FIRST_MS);
         this.restartCrashes[index] = restart.crashes;
         this.health.crashes += 1;
         this.logCrash(index, failure, restart);
-        clearTimeout(this.restartTimers[index]);
-        this.restartTimers[index] = setTimeout(() => {
+        RealClock.clearTimeout(this.restartTimers[index]);
+        this.restartTimers[index] = RealClock.setTimeout(() => {
             this.restartTimers[index] = null;
             if (this.shuttingDown) return;
             this.health.respawns += 1;
@@ -262,7 +263,7 @@ class BoundedPathfindingWorkerPool {
     }
 
     cleanupTask(task) {
-        clearTimeout(task.timer);
+        RealClock.clearTimeout(task.timer);
         this.tasks.delete(task.id);
         if (task.key && this.latestByKey.get(task.key) === task.id) this.latestByKey.delete(task.key);
     }
@@ -288,8 +289,8 @@ class BoundedPathfindingWorkerPool {
     shutdown() {
         if (this.shuttingDown) return Promise.resolve();
         this.shuttingDown = true;
-        clearTimeout(this.budgetTimer);
-        this.restartTimers.forEach((timer) => clearTimeout(timer));
+        RealClock.clearTimeout(this.budgetTimer);
+        this.restartTimers.forEach((timer) => RealClock.clearTimeout(timer));
         this.queue.splice(0).forEach((task) => this.finishTask(task, null, taskError('path worker pool shut down', 'POOL_SHUTDOWN')));
         this.workers.forEach((slot) => {
             if (slot?.task) {

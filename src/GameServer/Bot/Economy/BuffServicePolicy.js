@@ -2,6 +2,7 @@ const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const Loadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 const Effects = invoke('GameServer/Effects/EffectStore');
 const HuntEfficiency = invoke('GameServer/Bot/AI/BotHuntEfficiency');
+const { hasRequiredSkillItems } = require('../../Skills/SkillItemRequirements');
 
 const EXCLUDED_CLASSES = new Set([21, 34, 49, 50, 51, 52]);
 
@@ -13,11 +14,12 @@ function serviceClass(provider) {
 
 function eligibleSkill(skill) {
     const semantic = skill?.fetchSemantic?.() || {};
-    const effect = String(semantic.effect || '').toLowerCase();
+    const effect = Loadout.normalize(semantic.effect);
     return semantic.effectType === 'buff'
         && (semantic.target || skill.fetchTargetKind?.()) === 'friendly'
+        && !(Number(skill?.fetchConsumedHp?.() || 0) > 0)
         && effect && !effect.startsWith('song_of_') && !effect.startsWith('dance_of_')
-        && !['kiss_of_eva', 'decrease_weight'].includes(effect);
+        && !['kiss_of_eva', 'decrease_weight', 'touch_of_life'].includes(effect);
 }
 
 function sameClan(provider, recipient) {
@@ -79,6 +81,7 @@ function hotSkills(provider, recipient) {
     const Planner = invoke('GameServer/Bot/AI/BotSupportPlanner');
     const known = Planner.supportSkills(provider)
         .filter(eligibleSkill)
+        .filter((skill) => hasRequiredSkillItems(provider, skill))
         .filter((skill) => Loadout.useful(recipient, skill))
         .filter((skill) => needsPaidBuff(recipient, skill))
         .filter((skill) => Planner.canPlanSupportAction(recipient, provider, skill, [{ actor: recipient, leader: true }]));

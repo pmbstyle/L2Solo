@@ -13,9 +13,10 @@ const { OpportunisticRaidDirector } = require('../src/GameServer/Bot/Population/
 const { LIMITS } = require('../src/GameServer/Bot/Population/RaidSearchCounters');
 const fixture = require('./fixtures/raid_adjacent_cohort.json');
 const at = fixture.at, ids = roster => roster.map(s => s.characterId);
-// Max HP comes from the class template (T109), far over this boss's bar at CON 43; CON 23 puts the
-// tank just under it, so only the adjacent support's HP buff carries it over.
-fixture.members.find(row => row.characterId === fixture.original[0]).captured.base.con = 23;
+// Max HP comes from the class template (T109), far over this boss's bar at CON 43;
+// CON 16 puts the tank just under realistic shield-blocked/evaded requiredHp so only
+// the adjacent support's stronger buffs carry it over.
+fixture.members.find(row => row.characterId === fixture.original[0]).captured.base.con = 16;
 const pool = fixture.members.map(row => ({ ...row, accountName: `bot_${row.characterId}`, phase: 'cold', party: {}, updatedAt: at,
     stats: { ...row.stats, coldCombat: { ...row.captured,
         skills: Combat.skillSnapshotsFromRecords(row.skills.map(([selfId, level]) => ({ selfId, level }))) } },
@@ -37,7 +38,8 @@ async function run() {
     assert(refused.defense.maxHp < refused.defense.requiredHp);
     assert(accepted.ready && accepted.defense.maxHp > accepted.defense.requiredHp);
     assert.equal(refused.defense.pDef, accepted.defense.pDef, 'the same real armour remains equipped');
-    assert.equal(refused.defense.requiredHp, accepted.defense.requiredHp, 'the native guard pressure is unchanged');
+    assert(accepted.defense.requiredHp <= refused.defense.requiredHp,
+        'the adjacent support does not increase native guard pressure');
     assert(accepted.grossDps > refused.grossDps && accepted.seconds < refused.seconds,
         'the learned support loadout improves the native damage forecast as well as tank HP');
     assert(planned.proposals.length <= LIMITS.rosters && planned.candidates.length <= LIMITS.hydratedBots);

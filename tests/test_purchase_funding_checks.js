@@ -146,6 +146,40 @@ assert.equal(Packet.lineOf(Packet.kitRates({ ...rates, shotsPay: false, shotsCan
 assert.deepEqual(Packet.dangerPrice({ deathHours: 0.4, riskWeight: 1.5 }), [0.4, 1.5]);
 assert.deepEqual([Packet.deathHours([0.4, 1.5]), Packet.riskWeight([0.4, 1.5]), Packet.deathHours(undefined)], [0.4, 1.5, undefined]);
 
+// Weapon-bridge wholeWallet funding bypasses refillReserve and queue rows while still
+// protecting pending clan credit, and strictly requires wholeWallet === true / weaponBridge === true.
+{
+    const bridgePacket = Packet.money({ hourAdena: 1000, moneyPrice: .001, refillReserve: 15000, firstUnfundedPrice: 0 });
+    Packet.addFunded(bridgePacket, .01, 4000, 999, Packet.MONEY_ROWS, 'power:999:7');
+    Packet.addFunded(bridgePacket, .005, 5000, 129, Packet.MONEY_ROWS, 'power:129:7');
+    const unarmed = { characterId: 72, level: 22, adena: 10000, stats: { classId: 0, money: bridgePacket } };
+    assert.deepEqual(Funding.goalTerms({ target: { itemId: 129 }, plan: { valueRate: .005, wishKey: 'power:129:7', weaponBridge: true } }),
+        { itemId: 129, wholeWallet: true }, 'weaponBridge goalTerms yields wholeWallet');
+    assert.deepEqual(Funding.goalTerms({ target: { itemId: 129 }, plan: { valueRate: .005, wishKey: 'power:129:7', weaponBridge: 1 } }),
+        { r: .005, root: Packet.rootId('power:129:7') }, 'non-boolean truthy weaponBridge never yields wholeWallet');
+    assert.deepEqual(Funding.nativeTerms({ wholeWallet: true }, 129), { itemId: 129, wholeWallet: true });
+    assert.deepEqual(Funding.nativeTerms({ wholeWallet: 1 }, 129), { itemId: 129 }, 'non-boolean wholeWallet is dropped');
+    assert.equal(Funding.spendable(unarmed, 0, { r: .005 }), 0, 'non-bridge purchase still enforces refillReserve');
+    assert.equal(Funding.spendable(unarmed, 0, { itemId: 129 }), 0, 'non-bridge item lookup still enforces refillReserve');
+    assert.equal(Funding.spendable(unarmed, 0, { wholeWallet: 1 }), 0, 'truthy non-boolean wholeWallet does not bypass refillReserve');
+    assert.equal(Funding.spendable(unarmed, 0, { itemId: 129, wholeWallet: true }), 10000,
+        'weaponBridge wholeWallet spends full wallet when wallet < refillReserve');
+    assert.equal(Funding.payable(unarmed, 0, { itemId: 129, wholeWallet: true }), 10000);
+    assert.equal(Funding.spendable(unarmed, 0, { itemId: 129, wholeWallet: true, valueHours: .001, side: 0 }), 10000,
+        'wholeWallet is not capped by valueHours or side terms');
+    const noPacket = { characterId: 72, level: 22, adena: 10000, stats: { classId: 0 } };
+    assert.equal(Funding.spendable(noPacket, 0, { wholeWallet: true }), 10000,
+        'wholeWallet bypasses operatingReserve when money packet is absent');
+    const clanErrand = { selfId: 1785, amount: 1, town: 'Giran', purpose: 'clan', at: Date.now(), tag: { clanId: 3, clanPart: 6000 } };
+    const withClan = { ...unarmed, stats: { ...unarmed.stats, marketErrand: clanErrand, marketErrands: [clanErrand] } };
+    assert.equal(Funding.spendable(withClan, 0, { itemId: 129, wholeWallet: true }), 4000,
+        'wholeWallet still protects pending clan credit');
+    assert.equal(Funding.payable(withClan, 0, { itemId: 129, wholeWallet: true }), 4000);
+    const paidBridge = Funding.packetAfterPurchase(bridgePacket, 1000, { itemId: 129, wholeWallet: true });
+    assert.equal(Packet.fundedCumulative(paidBridge, 0), 4000, 'wholeWallet payment preserves unrelated funded rows');
+    assert.equal(Packet.fundedCumulative(paidBridge, 1), 4000, 'wholeWallet payment clears the bridge item funded row');
+}
+
 // ARCH-NOTE: the previous fixture pinned removed percentage reserves and a removed
 // priority ladder. The packet now proves planner/shop agreement on the real shared gate.
 const plan = { status: 'active', strategy: 'market', target: { selfId: 123, slot: 7 }, market: { price: 30000, sourceType: 'npc', town: 'Giran' } };

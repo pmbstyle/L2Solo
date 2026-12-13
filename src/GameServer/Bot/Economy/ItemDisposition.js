@@ -166,15 +166,51 @@ function gnomeStock(state, selfId) {
     const row = state?.stats?.gnomeStock?.[Number(selfId)];
     return row && Number(row.cost) > 0 ? row : null;
 }
+function grossCrystalValue(template) {
+    if (!template) return 0;
+    const kind = String(template.template?.kind || '');
+    if (!(kind.startsWith('Weapon.') || kind.startsWith('Armor.'))) return 0;
+    const crystals = Math.max(0, Number(template.etc?.cristals || 0));
+    if (!(crystals > 0)) return 0;
+    const crystalId = CRYSTAL_IDS[String(template.etc?.rank || '').trim().toUpperCase()];
+    const crystal = crystalId ? templateFor(crystalId) : null;
+    if (!crystal) return 0;
+    return crystals * NpcSellRules.npcBuyPrice(basePrice(null, crystal));
+}
+
 // An ask for a supplier's stock: a graded shot's at its ceiling, the anchor (our rule: a
 // consumable keeps one price, as an NPC's does; CrafterStock), other stock clamped to
-// [cost, ceiling]; any other item's as asked.
+// [floor, ceiling] (floored strictly above both NPC buy-back and gross crystal liquidation
+// so pre-patch persisted stock rows never list at a liquidation profit); any other item's as asked.
 function gnomeAsk(state, selfId, price) {
     const row = gnomeStock(state, selfId);
     if (!row) return price;
-    const ceiling = Math.max(Number(row.cost), Number(row.ceiling) || Infinity);
-    if (Number.isFinite(ceiling) && invoke('GameServer/Bot/Economy/ProductionPolicy').GRADED_SHOTS.has(Number(selfId))) return ceiling;
-    return Math.min(Math.max(Number(price), Number(row.cost)), ceiling);
+    const id = Number(selfId);
+    const template = templateFor(id);
+    const base = template ? basePrice(null, template) : 0;
+    const sellable = base > 0 && NpcSellRules.canSell({
+        fetchSelfId: () => id,
+        fetchKind: () => template?.template?.kind,
+        fetchClass2: () => template?.template?.class2,
+        fetchPetLocked: () => false,
+        fetchEquipped: () => false
+    });
+    const buybackFloor = sellable ? NpcSellRules.npcBuyPrice(base) + 1 : 0;
+    const grossCrystVal = grossCrystalValue(template);
+    const crystalFloor = grossCrystVal > 0 ? grossCrystVal + 1 : 0;
+    const liquidationFloor = Math.max(buybackFloor, crystalFloor);
+    const floor = Math.max(Number(row.cost) || 0, liquidationFloor);
+    const ceiling = Math.max(floor, Number(row.ceiling) || Infinity);
+    if (Number.isFinite(ceiling) && invoke('GameServer/Bot/Economy/ProductionPolicy').GRADED_SHOTS.has(id)) return ceiling;
+    const asked = Number(price);
+    return Math.min(Math.max(Number.isNaN(asked) ? floor : asked, floor), ceiling);
+}
+
+// Minimum unit price a supplier accepts for consigned stock: the shot anchor for
+// graded shots and max(cost, buy-back + 1, gross crystal liquidation + 1) for gear,
+// or 0 for items not held on consignment.
+function gnomeFloor(state, selfId) {
+    return gnomeStock(state, selfId) ? gnomeAsk(state, selfId, 0) : 0;
 }
 
 // Consumables a bot sells to the NPC beyond its working stock: wrong-grade
@@ -209,7 +245,7 @@ function isSpareConsumable(item, template = templateFor(item?.selfId)) {
     return basePrice(item, template) > 0;
 }
 
-function isNpcOnlyItem(item, template = templateFor(item?.selfId), state = null) {
+function isNpcOnlyItem(item, template = templateFor(item?.selfId)) {
     if (isQuestItem(item, template)) return false;
     if (ArrowStock.isArrow(item)) return true;
     if (isStarterEquipment(item, template)) return true;
@@ -1114,6 +1150,7 @@ module.exports = {
     isGradeCrystal,
     gnomeStock,
     gnomeAsk,
+    gnomeFloor,
     isNpcOnlyItem,
     isQuestItem,
     isRecipeItem,

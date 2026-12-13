@@ -13,7 +13,7 @@ const { profileFor } = require('./BotSiegeProfiles');
 const gludioRoutes = require('../../../data/World/gludio_siege_routes.json');
 const otherRoutes = require('../../../data/World/castle_siege_roads.json');
 const gateByTown = new Map(Object.entries(GATEKEEPER_TOWNS).map(([id, town]) => [town, Number(id)]));
-const townApproachRange = 6000;
+const townApproachRange = 6500;
 const rallyRadius = 1400;
 const rallyRings = Array.from({ length: 24 }, (_, index) => 64 + 56 * index);
 const rallyStallMs = 90000;

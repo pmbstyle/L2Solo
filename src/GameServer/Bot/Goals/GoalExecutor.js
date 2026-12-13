@@ -147,11 +147,19 @@ function finishVisit(state, timestamp, options) {
     // spot in town (a town trip keeps the field it left as its spot: read as standing
     // there, the worker would start no trip).
     // A visit with no way back saved ends only where its caller asks (recoverMissingReturn).
-    if (!state.party?.partyId && !state.partyId && !returningParty) return !state.stats?.marketReturn?.loc && !options.recoverMissingReturn ? null : {
-        ...state, activity: 'resting', spotId: null,
-        stats: { ...state.stats, marketReturn: null, partyMarketReturn: null, shopTown: null, restUntil: timestamp },
-        timing: { ...state.timing, activityStartedAt: timestamp, nextResolveAt: timestamp }
-    };
+    if (!state.party?.partyId && !state.partyId && !returningParty) {
+        if (!state.stats?.marketReturn?.loc && !options.recoverMissingReturn) return null;
+        const nextStats = { ...state.stats, marketReturn: null, partyMarketReturn: null, shopTown: null, restUntil: timestamp };
+        if (nextStats.earning != null && nextStats.earning.spotId == null) {
+            const Situations = invoke('GameServer/Bot/Situations');
+            Situations.raise(nextStats, 'goal_done:visit', null, Situations.OPEN, state.characterId);
+        }
+        return {
+            ...state, activity: 'resting', spotId: null,
+            stats: nextStats,
+            timing: { ...state.timing, activityStartedAt: timestamp, nextResolveAt: timestamp }
+        };
+    }
     let destination = state.stats?.marketReturn;
     let clanReturn = !!state.stats?.partyMarketReturn;
     if (returningParty?.status === 'active') {

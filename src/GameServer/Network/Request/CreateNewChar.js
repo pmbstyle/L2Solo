@@ -37,49 +37,71 @@ function createNewChar(session, buffer) {
 }
 
 function consume(session, data) {
-    return Database.fetchCharacterName(data.name).then((rows) => {
-        if (rows[0]) {
-            return session.dataSendToMe(
-                ServerResponse.charCreateFail(0x02)
-            );
-        }
+    // C4 creates characters only from the character hall, one mutation at a time.
+    if (!session?.accountId || session.actor || session.characterLeaving || session.characterMutating || session.socket?.destroyed) return;
+    const selection = session.characterSelection = (session.characterSelection || 0) + 1;
+    session.characterMutating = true;
+    const stillInLobby = () => session.characterSelection === selection
+        && !session.socket?.destroyed && !session.actor && !session.characterLeaving;
 
-        return Shared.fetchClassInformation(data.classId).then((classInfo) => {
-            const spawns = fetchSpawnPoints(data.classId);
-            const coords = spawns[utils.randomNumber(utils.size(spawns))];
-
-            data = {
-                ...data, ...classInfo.vitals, ...coords
-            };
-
-            return Database.createCharacter(session.accountId, data).then((packet) => {
-                // Success is reported once the starter kit is written; a
-                // failed write reaches the catch below instead.
-                const charId = Number(packet.insertId);
-                return Promise.all([
-                    awardBaseSkills   (charId, data.classId),
-                    awardBaseGear     (charId, data.classId),
-                    awardBaseShots    (charId, data.classId),
-                    awardBaseShortcuts(charId, data.classId)
-                ]);
-            }).then(() => {
-                session.dataSendToMe(
-                    ServerResponse.charCreateSuccess()
+    let pending;
+    try {
+        pending = Database.fetchCharacterName(data.name).then((rows) => {
+            if (!stillInLobby()) return;
+            if (rows[0]) {
+                return session.dataSendToMe(
+                    ServerResponse.charCreateFail(0x02)
                 );
+            }
 
-                return Shared.fetchCharacters(session.accountId).then((characters) => {
-                    Shared.enterCharacterHall(session, characters);
+            return Shared.fetchClassInformation(data.classId).then((classInfo) => {
+                if (!stillInLobby()) return;
+                const spawns = fetchSpawnPoints(data.classId);
+                const coords = spawns[utils.randomNumber(utils.size(spawns))];
+
+                data = {
+                    ...data, ...classInfo.vitals, ...coords
+                };
+
+                return Database.createCharacter(session.accountId, data).then((packet) => {
+                    // Success is reported once the starter kit is written; a
+                    // failed write reaches the catch below instead.
+                    const charId = Number(packet.insertId);
+                    return Promise.all([
+                        awardBaseSkills   (charId, data.classId),
+                        awardBaseGear     (charId, data.classId),
+                        awardBaseShots    (charId, data.classId),
+                        awardBaseShortcuts(charId, data.classId)
+                    ]);
+                }).then(() => {
+                    if (!stillInLobby()) return;
+                    session.dataSendToMe(
+                        ServerResponse.charCreateSuccess()
+                    );
+
+                    return Shared.fetchCharacters(session.accountId).then((characters) => {
+                        if (!stillInLobby()) return;
+                        Shared.enterCharacterHall(session, characters);
+                    });
                 });
             });
-        });
-    }).catch((error) => {
-        // A rejected promise nobody handles takes the whole server down. The
-        // client only ever sees a failed creation.
-        utils.infoWarn('Character', 'failed to create %s: %s', data.name, error.message);
+        }).catch((error) => {
+            // A rejected promise nobody handles takes the whole server down. The
+            // client only ever sees a failed creation.
+            utils.infoWarn('Character', 'failed to create %s: %s', data.name, error?.message ?? error);
 
-        session.dataSendToMe(
-            ServerResponse.charCreateFail(0x00)
-        );
+            if (stillInLobby()) {
+                session.dataSendToMe(
+                    ServerResponse.charCreateFail(0x00)
+                );
+            }
+        });
+    } catch (error) {
+        session.characterMutating = false;
+        throw error;
+    }
+    return Promise.resolve(pending).finally(() => {
+        session.characterMutating = false;
     });
 }
 

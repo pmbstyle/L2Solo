@@ -359,6 +359,99 @@ async function main() {
         assert.equal((await snapshot(strategic.clanId)).level, 2, 'funded clan advances before the next wave of reviews');
         assert.equal((await one('SELECT sp FROM characters WHERE id=?', [strategic.leaderId])).sp, 10);
         assert.equal((await one("SELECT COUNT(*) n FROM clan_warehouse_ledger WHERE clanId=? AND operation='level_up_consume'", [strategic.clanId])).n, 1);
+
+        // Level 0 clans have no clan warehouse: review scheduling must enqueue
+        // goal_plan without supplies, PLAN preserves level 0 production scheduling,
+        // and supplies resume once upgraded to level 1.
+        const lv0 = await fixture(720007, 0, Rules.LEVEL_REQUIREMENTS[0].sp);
+        Events.changed(lv0.clanId, 'treasury');
+        await Actions.scheduleReviews();
+        const lv0Queued = await sql('SELECT actionType, status FROM clan_actions WHERE clanId=? ORDER BY id', [lv0.clanId]);
+        assert.deepEqual(lv0Queued.map(row => row.actionType), ['goal_plan'], 'level 0 review must skip supplies');
+        assert.equal((await one("SELECT COUNT(*) AS n FROM clan_actions WHERE clanId=? AND actionType='supplies'", [lv0.clanId])).n, 0);
+        assert.equal((await one("SELECT COUNT(*) AS n FROM clan_actions WHERE clanId=? AND reasonCode='warehouse_level_unavailable'", [lv0.clanId])).n, 0);
+        await runType(lv0.clanId, 'goal_plan');
+        assert.equal((await one("SELECT COUNT(*) AS n FROM clan_actions WHERE clanId=? AND actionType='production' AND status='pending'", [lv0.clanId])).n, 1,
+            'level 0 PLAN must preserve production scheduling for non-LLM clans');
+        assert.equal((await one("SELECT COUNT(*) AS n FROM clan_actions WHERE clanId=? AND actionType='supplies'", [lv0.clanId])).n, 0);
+        await runContribution(lv0.clanId);
+        assert.equal((await snapshot(lv0.clanId)).level, 1);
+        assert.equal((await one("SELECT COUNT(*) AS n FROM clan_actions WHERE clanId=? AND reasonCode='warehouse_level_unavailable'", [lv0.clanId])).n, 0);
+
+        const Exchange = invoke('GameServer/Clan/ClanWarehouseEquipmentService');
+        const originalExchange = Exchange.resolveClan;
+        await sql('DELETE FROM clan_actions WHERE clanId=?', [lv0.clanId]);
+        await Events.drain();
+        Events.changed(lv0.clanId, 'treasury');
+        await Actions.scheduleReviews();
+        const lv1Queued = await sql('SELECT actionType, status FROM clan_actions WHERE clanId=? ORDER BY id', [lv0.clanId]);
+        assert.deepEqual(lv1Queued.map(row => row.actionType).sort(), ['goal_plan', 'supplies'],
+            'level 1 review must enqueue supplies alongside goal_plan');
+        assert(lv1Queued.every(row => row.status === 'pending'));
+        let exchangeCalls = 0;
+        Exchange.resolveClan = async (...args) => {
+            exchangeCalls++;
+            return originalExchange(...args);
+        };
+        try {
+            await runType(lv0.clanId, 'supplies');
+        } finally {
+            Exchange.resolveClan = originalExchange;
+        }
+        assert.equal(exchangeCalls, 1, 'level 1 supplies action must run warehouse equipment exchange normally');
+
+        // Defense-in-depth: a legacy queued supplies action on a level 0 clan must skip
+        // warehouse equipment exchange while still preserving production scheduling.
+        const lv0Guard = await fixture(720008, 0, 0, false);
+        await Database.enqueueClanAction({ clanId: lv0Guard.clanId, actionType: 'supplies',
+            actionKey: 'handoff:lv0:legacy-supplies', priority: 90 });
+        exchangeCalls = 0;
+        Exchange.resolveClan = async (...args) => {
+            exchangeCalls++;
+            return originalExchange(...args);
+        };
+        try {
+            await runType(lv0Guard.clanId, 'supplies');
+        } finally {
+            Exchange.resolveClan = originalExchange;
+        }
+        assert.equal(exchangeCalls, 0, 'legacy level 0 supplies action must not run warehouse equipment exchange');
+        assert.equal((await one("SELECT COUNT(*) AS n FROM clan_actions WHERE clanId=? AND actionType='production' AND status='pending'", [lv0Guard.clanId])).n, 1,
+            'legacy level 0 supplies action must still schedule production');
+
+        // An empty-string level row must not coerce to 0, and a lookup failure must
+        // restore all drained review events.
+        await sql('DELETE FROM clan_actions WHERE clanId=?', [lv0Guard.clanId]);
+        await Events.drain();
+        Events.changed(lv0Guard.clanId, 'treasury');
+        const originalExecute = Database.execute;
+        Database.execute = async (query, tag) => {
+            if (tag === 'clan-review:levels') return [{ id: lv0Guard.clanId, level: '' }];
+            return originalExecute.call(Database, query, tag);
+        };
+        try {
+            await Actions.scheduleReviews();
+        } finally {
+            Database.execute = originalExecute;
+        }
+        const emptyLevelQueued = await sql('SELECT actionType FROM clan_actions WHERE clanId=? ORDER BY id', [lv0Guard.clanId]);
+        assert.deepEqual(emptyLevelQueued.map(row => row.actionType).sort(), ['goal_plan', 'supplies'],
+            'empty-string clan level must not coerce to 0 and skip supplies');
+
+        await Events.drain();
+        Events.changed(lv0Guard.clanId, 'treasury');
+        Database.execute = async (query, tag) => {
+            if (tag === 'clan-review:levels') throw new Error('injected_level_lookup_failure');
+            return originalExecute.call(Database, query, tag);
+        };
+        try {
+            await assert.rejects(Actions.scheduleReviews(), /injected_level_lookup_failure/);
+        } finally {
+            Database.execute = originalExecute;
+        }
+        assert.deepEqual(await Events.drain(), [{ clanId: lv0Guard.clanId, causes: ['treasury'] }],
+            'failed level lookup must restore drained review events');
+
         console.log('Clan cash handoff: startup, 0→1, 1→2, cold/hot SP, duplicate payment, reserved cash and committed warehouse inputs passed');
     } finally {
         Events.stop();

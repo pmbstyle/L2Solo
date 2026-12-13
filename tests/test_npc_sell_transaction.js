@@ -9,6 +9,9 @@ const Database = invoke('Database');
 const Data = invoke('GameServer/DataCache');
 const Backpack = invoke('GameServer/Actor/Backpack');
 const Sell = invoke('GameServer/Network/Request/Sell');
+const SellJunk = invoke('GameServer/World/Generics/NpcBypasses/SellJunk');
+const World = invoke('GameServer/World/World');
+const NpcObjectIndex = require('../src/GameServer/World/NpcObjectIndex');
 const Purchase = invoke('GameServer/World/Generics/PurchaseItem');
 const Rules = invoke('GameServer/Items/NpcSellRules');
 const InventoryLimits = invoke('GameServer/Inventory/InventoryLimits');
@@ -166,7 +169,53 @@ const balance = session => session.actor.backpack.fetchTotalAdena();
         await Database.close();
         await Database.init();
         assert.equal(Native.amount(await rows(bulk), 57), 100 + 30 * price, 'correct payout survives reopening');
+        assert.equal(Native.amount(await rows(rollback), 57), 100);
         assert.equal(Native.amount(await rows(rollback), 955), 2, 'rollback survives reopening');
+
+        // SellJunk real-SQLite atomicity & race check (TON14/L2Solo#97):
+        // concurrent SellJunk calls serialize cleanly and pay exactly once, and a
+        // SQLite rollback leaves both items and Adena unchanged.
+        const savedNpc = World.npc;
+        const merchant = {
+            fetchId: () => 7001097, fetchSelfId: () => 7001,
+            fetchLocX: () => 1000, fetchLocY: () => 2000, fetchLocZ: () => -3000, isDead: () => false
+        };
+        World.npc = { spawns: [merchant], grid: {} };
+        NpcObjectIndex.reset(World);
+        NpcObjectIndex.add(World, merchant);
+        try {
+            const junkSession = await session([[955, 1], [955, 1]], 100);
+            junkSession.accountId = 'headless-account-selljunk-tx';
+            junkSession.activeNpcTalk = { objectId: 7001097, selfId: 7001 };
+            junkSession.actor.fetchName = () => 'headless-char-selljunk-tx';
+            junkSession.actor.fetchLocX = () => 1010;
+            junkSession.actor.fetchLocY = () => 2000;
+            junkSession.actor.fetchLocZ = () => -3000;
+            junkSession.actor.isDead = () => false;
+            junkSession.actor.fetchPrivateStoreType = () => 0;
+
+            await Promise.all([SellJunk(junkSession), SellJunk(junkSession)]);
+            assert.equal(Native.amount(await rows(junkSession), 955), 0, 'concurrent SellJunk must consume each item once');
+            assert.equal(balance(junkSession), 100 + (2 * price), 'concurrent SellJunk must pay exactly once');
+            assert.equal(Native.amount(await rows(junkSession), 57), balance(junkSession), 'SellJunk DB and memory balances must match');
+
+            const driftSession = await session([[955, 1]], 100);
+            driftSession.accountId = 'headless-account-selljunk-drift';
+            driftSession.activeNpcTalk = { objectId: 7001097, selfId: 7001 };
+            driftSession.actor.fetchName = () => 'headless-char-selljunk-drift';
+            driftSession.actor.fetchLocX = () => 1010;
+            driftSession.actor.fetchLocY = () => 2000;
+            driftSession.actor.fetchLocZ = () => -3000;
+            driftSession.actor.isDead = () => false;
+            driftSession.actor.fetchPrivateStoreType = () => 0;
+            const staleRow = driftSession.actor.backpack.fetchItemFromSelfId(955);
+            await Database.deleteItem(driftSession.actor.fetchId(), staleRow.fetchId());
+            await SellJunk(driftSession);
+            assert.equal(Native.amount(await rows(driftSession), 57), 100,
+                'SellJunk racing a concurrently moved/deleted DB item must not credit Adena');
+        } finally {
+            World.npc = savedNpc;
+        }
         console.log('NPC sale transaction: expanded inventories, overlap, replay, duplicates, stale rows, rollback, pickup credit and payout bounds passed');
     } finally {
         Response.userInfo = originalUserInfo;

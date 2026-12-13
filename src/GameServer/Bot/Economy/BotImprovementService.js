@@ -13,7 +13,9 @@ const roleOf = kind => ROLE_OF[kind] ? catalog().IMPROVEMENT_ROLES[ROLE_OF[kind]
 const pendingCold = new Map(), pendingHot = new WeakMap();
 let improvementDeferred = 0, improvementRetired = 0;
 const INPUT_REJECTIONS = new Set(['improvement_source_changed', 'improvement_missing_materials', 'improvement_missing_template',
-    'invalid_bot_enchant', 'invalid_bot_henna', 'invalid_bot_crystal_quest', 'invalid_bot_luxury_exchange', 'soul_crystal_resonance']);
+    'invalid_bot_enchant', 'invalid_bot_crystallization', 'invalid_bot_henna', 'invalid_bot_crystal_quest',
+    'invalid_bot_luxury_exchange', 'soul_crystal_resonance',
+    'already_owned', 'incompatible_loadout', 'arrow_stock_limit']);
 const rejectedInput = error => INPUT_REJECTIONS.has(error?.message);
 // A committed improvement is its held step done: one goal_done:goal raised where the bot
 // is, as a purchase that landed, hot and cold: a far row's bits (DecisionEvents.raiseOn),

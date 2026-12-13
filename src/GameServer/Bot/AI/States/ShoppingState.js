@@ -24,6 +24,7 @@ const HotTownRebuff = invoke('GameServer/Bot/AI/HotTownRebuff');
 const TownChatter = invoke('GameServer/Bot/AI/TownChatter');
 const HealingPotionStock = invoke('GameServer/Bot/AI/HealingPotionStock');
 const MarketListingPolicy = invoke('GameServer/Bot/Economy/MarketListingPolicy');
+const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const TradeMeetings = invoke('GameServer/AfkTrade/TradeMeetingService');
 const AfkTradeService = invoke('GameServer/AfkTrade/AfkTradeService');
 const ColdCraftingService = invoke('GameServer/Bot/Economy/ColdCraftingService');
@@ -56,9 +57,9 @@ function findStoreSession(actorId) {
 // (TradeService.findAfkBuyerForActor); without it, every line it can fill.
 async function sellInventoryToAfk(bot, store, coldState = null, sale = null) {
     const sold = [];
-    let state = coldState;
+    let state = coldState || bot?.session?.coldLifeState || null;
     const left = sale ? new Map(Object.entries(sale).map(([selfId, units]) => [Number(selfId), Number(units)])) : null;
-    const candidates = TradeService.sellableActorItems(bot, coldState).map((item) => ({
+    const candidates = TradeService.sellableActorItems(bot, state).map((item) => ({
         objectId: Number(item.fetchId?.()),
         selfId: Number(item.fetchSelfId?.()),
         amount: Number(item.fetchAmount?.())
@@ -67,6 +68,8 @@ async function sellInventoryToAfk(bot, store, coldState = null, sale = null) {
         const currentStore = AfkTradeService.recordStore(store?.shopId) || store;
         const line = currentStore.items?.find((entry) => Number(entry.selfId) === item.selfId && Number(entry.count) > 0);
         if (!line) continue;
+        const floor = ItemDisposition.gnomeFloor(state, item.selfId);
+        if (floor > 0 && !(Number(line.price) >= floor)) continue;
         const qty = Math.min(item.amount, Number(line.count), left ? Number(left.get(item.selfId) || 0) : Infinity);
         if (qty <= 0) continue;
         if (left) left.set(item.selfId, left.get(item.selfId) - qty);
@@ -1129,7 +1132,9 @@ module.exports = {
                 const seller = { ...offer, locX: Number(companionErrand.target.locX),
                     locY: Number(companionErrand.target.locY), locZ: Number(companionErrand.target.locZ) };
                 const result = await invoke('GameServer/Bot/Economy/NpcRestockPlan').purchaseForActor(bot, {
-                    town: offer.town, seller, extras: [{ selfId: companionErrand.itemId,
+                    town: offer.town, seller,
+                    ...(companionErrand.funding?.wholeWallet === true ? { potions: false, scrolls: false, shots: false } : {}),
+                    extras: [{ selfId: companionErrand.itemId,
                         amount: purchaseAmount, offer: seller, funding: companionErrand.funding, autoEquip: true }] });
                 if (!current() || !LifeState.hotRow(bot.fetchId())) return;
                 const line = result.receipts.flatMap(row => row.lines || [])

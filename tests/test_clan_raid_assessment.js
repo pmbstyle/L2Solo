@@ -105,7 +105,262 @@ async function main() {
         });
     } finally {await worker.shutdown();}
     await physicalSupply();
-    console.log('PASS shared raid math, DD grade, duration/regen, native funding, cached preparation and physical clan supply');
+    critDamageAndTimestampChecks();
+    grandBossWaveMathChecks();
+    cGradeHelmetTankReadinessChecks();
+    console.log('PASS shared raid math, DD grade, duration/regen, native funding, cached preparation, crit multipliers, grand boss waves, C-grade helmet tank readiness and physical clan supply');
+}
+
+function critDamageAndTimestampChecks() {
+    const Offense = require('../src/GameServer/Clan/ClanRaidOffense');
+    const Selection = require('../src/GameServer/Bot/Population/RaidTargetSelection');
+    const Rules = invoke('GameServer/Skills/C4SkillRules');
+    const pastAt = new Date(2025, 0, 15, 2, 0, 0, 0).getTime();
+    const futureAt = new Date(2030, 0, 15, 2, 0, 0, 0).getTime();
+    const dd = members.find(s => Raid.raidRole(s) === 'damage');
+    const bossNpc = Data.npcs.find(row => row.selfId === spot.raidBossTemplateId);
+    const bossStats = Combat.npcCombatStats(bossNpc);
+    const baseProfile = Combat.fightProfile(dd, pastAt);
+    assert(baseProfile.critical > 0, 'test DD has positive critical rate');
+    const critRate = Math.min(1, Math.max(0, Number(baseProfile.critical) || 0) / 1000);
+
+    const dwSemantic = Rules.resolveCached({ selfId: 1242, level: 3 });
+    const dofSemantic = Rules.resolveCached({ selfId: 274, level: 1 });
+    assert.equal(dwSemantic.stats.pCritDamageMul, 1.35);
+    assert.equal(dofSemantic.stats.pCritDamageMul, 1.5);
+    const dwEffect = { id: 1242, key: 'death_whisper', type: 'buff', expiresAt: pastAt + 1200000, stats: { ...dwSemantic.stats } };
+    const dofEffect = { id: 274, key: 'dance_of_fire', type: 'buff', expiresAt: pastAt + 120000, stats: { ...dofSemantic.stats } };
+    const flatCritEffect = { id: 9991242, key: 'crit_add_test', type: 'buff', expiresAt: pastAt + 1200000, stats: { pCritDamageAdd: 200 } };
+
+    const baseHit = Forecast.attack(baseProfile, bossStats, true, pastAt);
+    const withDw = Forecast.attack({ ...baseProfile, effects: [...baseProfile.effects, dwEffect] }, bossStats, true, pastAt);
+    const withDof = Forecast.attack({ ...baseProfile, effects: [...baseProfile.effects, dofEffect] }, bossStats, true, pastAt);
+    const withBoth = Forecast.attack({ ...baseProfile, effects: [...baseProfile.effects, dwEffect, dofEffect] }, bossStats, true, pastAt);
+    const withFlat = Forecast.attack({ ...baseProfile, effects: [...baseProfile.effects, flatCritEffect] }, bossStats, true, pastAt);
+
+    const expectedRatio = mul => ((1 - critRate) + critRate * 2 * mul) / ((1 - critRate) + critRate * 2);
+    assert(Math.abs(withDw.dps / baseHit.dps - expectedRatio(1.35)) < 1e-9,
+        'Death Whisper Lv 3 scales critical hit portion by 1.35x');
+    assert(Math.abs(withDof.dps / baseHit.dps - expectedRatio(1.5)) < 1e-9,
+        'Dance of Fire scales critical hit portion by 1.5x');
+    assert(Math.abs(withBoth.dps / baseHit.dps - expectedRatio(1.35 * 1.5)) < 1e-9,
+        'Death Whisper and Dance of Fire stack multiplicatively');
+    assert(withFlat.dps > baseHit.dps, 'pCritDamageAdd increases physical raid attack DPS');
+
+    // Negative control: at zero crit rate, crit damage buffs must not alter hit DPS.
+    const zeroCritBase = Forecast.attack({ ...baseProfile, critical: 0 }, bossStats, true, pastAt);
+    const zeroCritBuffed = Forecast.attack({ ...baseProfile, critical: 0,
+        effects: [...baseProfile.effects, dwEffect, dofEffect, flatCritEffect] }, bossStats, true, pastAt);
+    assert.equal(zeroCritBuffed.dps, zeroCritBase.dps, 'crit damage modifiers affect critical hits only');
+
+    // Shifted timestamp: timed buffs active at preparation.at (in the past relative to Date.now())
+    // must apply in attack(), damageEstimate(), assessment(), target selection, and clan offense.
+    const timedProfile = { ...baseProfile, effects: [...baseProfile.effects, dwEffect] };
+    const expiredHit = Forecast.attack({ ...timedProfile }, bossStats, true, pastAt + 2000000);
+    assert.equal(expiredHit.dps, baseHit.dps, 'timed crit buff expires after its expiresAt');
+    const activeEstimate = Forecast.damageEstimate([{ state: dd, profile: timedProfile }], bossNpc, { at: pastAt });
+    const expiredEstimate = Forecast.damageEstimate([{ state: dd, profile: { ...timedProfile } }], bossNpc, { at: pastAt + 2000000 });
+    assert(activeEstimate.grossDps > expiredEstimate.grossDps,
+        'damageEstimate() evaluates timed buffs at options.at rather than Date.now()');
+
+    // Bow attack reuse buff active at pastAt (expired at Date.now()) uses at in normalAttackMs.
+    const bowProfile = { ...baseProfile, equipment: { ...baseProfile.equipment, weaponKind: 'Weapon.Bow', attackReuseDelay: 1500 },
+        effects: [...baseProfile.effects, { id: 9991243, key: 'bow_reuse_test', type: 'buff', expiresAt: pastAt + 1200000, stats: { atkReuseMul: 0.5 } }] };
+    const fastBow = Forecast.attack({ ...bowProfile }, bossStats, true, pastAt);
+    const slowBow = Forecast.attack({ ...bowProfile }, bossStats, true, pastAt + 2000000);
+    assert(fastBow.rate > slowBow.rate && fastBow.dps > slowBow.dps,
+        'attack() passes at into Combat.normalAttackMs for timed bow reuse buffs');
+
+    // ClanRaidOffense.forRaid threads timestamp into physicalAttack for non-mage party members.
+    const fakeMage = { state: { ...dd, characterId: 9991244, classId: 12, stats: { ...dd.stats, classId: 12 } }, profile: baseProfile, role: 'damage' };
+    const physFighter = { state: dd, profile: { ...timedProfile }, role: 'damage' };
+    const expiredPhysFighter = { state: dd, profile: { ...timedProfile }, role: 'damage' };
+    const raidOffensePast = Offense.forRaid([fakeMage, physFighter], pastAt, Forecast.attack, { coldReuse: true });
+    const raidOffenseExpired = Offense.forRaid([fakeMage, expiredPhysFighter], pastAt + 2000000, Forecast.attack, { coldReuse: true });
+    assert.equal(raidOffensePast(physFighter, bossStats, 60).dps, withDw.dps,
+        'ClanRaidOffense.forRaid threads timestamp to physicalAttack');
+    assert.equal(raidOffenseExpired(expiredPhysFighter, bossStats, 60).dps, baseHit.dps);
+
+    // Full assessment, RaidTargetSelection, and ClanRaidEstimate at historical timestamp match future timestamp,
+    // and strictly beat a roster without Death Whisper (1242).
+    const pastRandom = Random.assessment(members, spot, { timestamp: pastAt, fundSupplies: true });
+    const futureRandom = Random.assessment(members, spot, { timestamp: futureAt, fundSupplies: true });
+    const pastClan = Estimate.estimate(members, spot, new Map(), { timestamp: pastAt });
+    const pastSelection = Selection.assess(members, [spot], { timestamp: pastAt, fundSupplies: true });
+    assert(pastRandom.ready && futureRandom.ready && pastClan.assessment.ready && pastSelection.ready);
+    assert.equal(pastRandom.grossDps, futureRandom.grossDps, 'assessment() evaluates timed buffs at preparation.at, not Date.now()');
+    assert.equal(pastRandom.seconds, futureRandom.seconds);
+    assert.equal(pastClan.assessment.seconds, pastRandom.seconds, 'ClanRaidEstimate matches assessment at shifted timestamp');
+    assert.equal(pastSelection.targetSelection.seconds, pastRandom.seconds, 'RaidTargetSelection matches assessment at shifted timestamp');
+
+    const withoutDw = structuredClone(members);
+    for (const s of withoutDw) s.stats.coldCombat.skills = s.stats.coldCombat.skills.filter(skill => Number(skill.selfId) !== 1242);
+    const unbuffedRandom = Random.assessment(withoutDw, spot, { timestamp: pastAt, fundSupplies: true });
+    assert(unbuffedRandom.ready && pastRandom.grossDps > unbuffedRandom.grossDps && pastRandom.seconds < unbuffedRandom.seconds,
+        'positive control: Prophet Death Whisper (1242) measurably increases raid DPS and shortens fight duration');
+}
+
+function grandBossWaveMathChecks() {
+    const prep = Forecast.prepared(members, timestamp);
+    const baseFighters = Forecast.fightersFor(prep, Raid.raidRole).filter(f => f.role !== 'healer');
+    const scaleRoster = (mult, copies = 1) => Array.from({ length: copies }, () =>
+        baseFighters.map(f => ({ ...f, profile: { ...f.profile, pAtk: f.profile.pAtk * mult } }))).flat();
+
+    // Queen Ant (12001), Core (12052), and Orfen (12169):
+    // capable clan rosters produce finite bounded duration <= 720s strictly decreasing
+    // as roster DPS rises (even when guard clear duration > guard respawnSeconds),
+    // while underpowered rosters are cleanly rejected (seconds > 720 or grossDps <= regen).
+    const capableMult = { 12001: 1.5, 12052: 2.5, 12169: 2.5 };
+    for (const bossId of [12001, 12052, 12169]) {
+        const bossNpc = Data.npcs.find(row => row.selfId === bossId);
+        assert(bossNpc, `Grand Boss ${bossId} exists in DataCache`);
+        const underRegen = Forecast.damageEstimate(scaleRoster(0.5, 1), bossNpc, { at: prep.at });
+        assert(underRegen.grossDps <= underRegen.regen && underRegen.seconds === Infinity,
+            `Grand Boss ${bossId}: under-regen roster cleanly rejected with Infinity`);
+
+        const slowRoster = Forecast.damageEstimate(scaleRoster(1.2, 2), bossNpc, { at: prep.at });
+        assert(slowRoster.grossDps > slowRoster.regen && Number.isFinite(slowRoster.seconds) && slowRoster.seconds > 720,
+            `Grand Boss ${bossId}: finite underpowered roster cleanly exceeds 720s cap`);
+
+        const capableRoster = scaleRoster(capableMult[bossId], 3);
+        const strongerRoster = scaleRoster(capableMult[bossId] + 1, 3);
+        const strongestRoster = scaleRoster(capableMult[bossId] + 2, 3);
+        const capEst = Forecast.damageEstimate(capableRoster, bossNpc, { at: prep.at });
+        const strongerEst = Forecast.damageEstimate(strongerRoster, bossNpc, { at: prep.at });
+        const strongestEst = Forecast.damageEstimate(strongestRoster, bossNpc, { at: prep.at });
+
+        assert(Number.isFinite(capEst.seconds) && capEst.seconds > 0 && capEst.seconds <= 720,
+            `Grand Boss ${bossId}: capable roster gives bounded duration <= 720s (got ${capEst.seconds})`);
+        assert(strongerEst.grossDps > capEst.grossDps && strongestEst.grossDps > strongerEst.grossDps);
+        assert(strongestEst.seconds < strongerEst.seconds && strongerEst.seconds < capEst.seconds,
+            `Grand Boss ${bossId}: fight duration strictly decreases as roster DPS rises`);
+
+        // Verify exact closed-form wave equation (value * (1 + bossSeconds / (value + respawnSeconds))).
+        const bossStats = Combat.npcCombatStats(bossNpc);
+        const bossSeconds = bossStats.maxHp / (capEst.grossDps - capEst.regen);
+        const expectedSeconds = bossSeconds + capEst.adds.reduce((sum, guard) => {
+            if (!guard.profile) return sum;
+            const guardDps = capableRoster.reduce((acc, f) =>
+                acc + Forecast.attack(f.profile, guard.profile, f.charged !== false, prep.at).dps * (f.contribution ?? 1), 0) * .65;
+            const value = guard.profile.maxHp * guard.count / Math.max(1, guardDps);
+            return sum + (value > 0 ? value * (1 + bossSeconds / (value + guard.respawnSeconds)) : 0);
+        }, 0);
+        assert(Math.abs(capEst.seconds - expectedSeconds) < 1e-9,
+            `Grand Boss ${bossId}: matches closed-form guard-respawn duration`);
+    }
+
+    // Positive control: ordinary guarded raid boss retains the unchanged 300s 4-pass wave formula.
+    const ordinaryNpc = Data.npcs.find(row => row.selfId === 10431);
+    assert(ordinaryNpc && Forecast.guardProfiles(ordinaryNpc).length > 0, 'ordinary raid boss 10431 has guards');
+    const ordinaryEst = Forecast.damageEstimate(baseFighters, ordinaryNpc, { at: prep.at });
+    const ordinaryBoss = Combat.npcCombatStats(ordinaryNpc);
+    const ordinaryBossSeconds = ordinaryBoss.maxHp / (ordinaryEst.grossDps - ordinaryEst.regen);
+    let expectedOrdinary = ordinaryBossSeconds + ordinaryEst.addSeconds;
+    for (let i = 0; i < 4; i++) {
+        expectedOrdinary = ordinaryBossSeconds + ordinaryEst.addSeconds * Math.max(1, Math.ceil(expectedOrdinary / 300));
+    }
+    assert(Math.abs(ordinaryEst.seconds - expectedOrdinary) < 1e-9,
+        'positive control: ordinary guarded raid boss preserves unchanged 300s wave math');
+}
+
+function cGradeHelmetTankReadinessChecks() {
+    const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
+    const equip = ids => Object.fromEntries(ids.map(selfId => {
+        const item = Data.items.find(row => row.selfId === selfId);
+        assert(item, `catalog item ${selfId} exists`);
+        return [selfId, { selfId, amount: 1, equipped: true, slot: item.etc.slot }];
+    }));
+    const bGradeBoss = { id: 'raid:b-grade-helmet', avgLevel: 55 };
+    const makeTank = (characterId, itemIds, level = 55) => ({
+        characterId,
+        classId: 5,
+        level,
+        phase: 'cold',
+        stats: { classId: 5 },
+        inventory: equip(itemIds)
+    });
+
+    // Real Gear.combatReadiness averages slot 6 equally (1.80 / 1.75 / 1.60 / 1.50 < 2.0),
+    // yet PersonalGearProgression.isCGradeHelmet forbids acquiring C-grade helmets.
+    const twoPieceDHelm = makeTank(910001, [135, 354, 381, 2462, 2438, 45]);
+    const twoPieceNgHelm = makeTank(910002, [135, 354, 381, 2462, 2438, 42]);
+    const fullBodyDHelm = makeTank(910003, [135, 356, 2462, 2438, 45]);
+    const fullBodyNgHelm = makeTank(910004, [135, 356, 2462, 2438, 42]);
+    const fullBodyNoHelm = makeTank(910005, [135, 356, 2462, 2438]);
+    const mixedBChestNgHelm = makeTank(910006, [135, 2376, 381, 2462, 2438, 42]);
+
+    assert.equal(Gear.combatReadiness(twoPieceDHelm).armorRank, 1.8);
+    assert.equal(Gear.combatReadiness(fullBodyDHelm).armorRank, 1.75);
+    assert.equal(Gear.combatReadiness(twoPieceNgHelm).armorRank, 1.6);
+    assert.equal(Gear.combatReadiness(fullBodyNgHelm).armorRank, 1.5);
+
+    const cache = new Map();
+    assert.equal(Raid.combatCapable(twoPieceDHelm, bGradeBoss, cache), true,
+        'complete 2-piece C-grade tank with D helmet qualifies for a B-grade raid');
+    assert.equal(Raid.combatCapable(twoPieceNgHelm, bGradeBoss, cache), true,
+        'complete 2-piece C-grade tank with NG helmet qualifies for a B-grade raid');
+    assert.equal(Raid.combatCapable(fullBodyDHelm, bGradeBoss, cache), true,
+        'complete full-body C-grade tank with D helmet qualifies for a B-grade raid');
+    assert.equal(Raid.combatCapable(fullBodyNgHelm, bGradeBoss, cache), true,
+        'complete full-body C-grade tank with NG helmet qualifies for a B-grade raid');
+    assert.equal(Raid.combatCapable(fullBodyNoHelm, bGradeBoss, cache), true,
+        'positive control: complete full-body C-grade tank without helmet qualifies');
+    assert.equal(Raid.combatCapable(mixedBChestNgHelm, bGradeBoss, cache), true,
+        'mixed B-chest + C-rest tank with NG helmet qualifies for a B-grade raid');
+
+    // Negative controls on the exact same tank/boss fixture.
+    const plainD = makeTank(910007, [135, 58, 59, 61, 553, 45], 60);
+    const incompleteTwoPiece = makeTank(910008, [135, 354, 381, 45]);
+    const cRobeChest = Data.items.find(item => item.etc?.rank === 'c' && item.etc?.slot === 10 && item.template?.kind === 'Armor.Fabric');
+    const cRobeLegs = Data.items.find(item => item.etc?.rank === 'c' && item.etc?.slot === 11 && item.template?.kind === 'Armor.Fabric');
+    assert(cRobeChest && cRobeLegs, 'catalog has C-grade robe pieces');
+    const unsuitableRobeTank = makeTank(910009, [135, cRobeChest.selfId, cRobeLegs.selfId, 2462, 2438, 45]);
+
+    assert.equal(Raid.combatCapable(plainD, bGradeBoss, cache), false,
+        'negative control: plain D-grade tank armor still fails B-grade raid requirement');
+    assert.equal(Raid.combatCapable(incompleteTwoPiece, bGradeBoss, cache), false,
+        'negative control: chest + legs + D helmet without gloves/boots cannot bypass tank armor gate');
+    assert.equal(Raid.combatCapable(unsuitableRobeTank, bGradeBoss, cache), false,
+        'negative control: unsuitable C-grade robe armor cannot qualify a heavy tank');
+
+    // Same parity at A-grade boss (Lv 65, required tank armor rank 3.0): B-grade body + NG helmet qualifies, C-grade body does not.
+    const aGradeBoss = { id: 'raid:a-grade-helmet', avgLevel: 65 };
+    const bTankNgHelm = makeTank(910010, [79, 2376, 2379, 5714, 5730, 42], 65);
+    const cTankDHelmLv65 = makeTank(910011, [135, 354, 381, 2462, 2438, 45], 65);
+    assert.equal(Gear.combatReadiness(bTankNgHelm).armorRank, 2.4);
+    assert.equal(Raid.combatCapable(bTankNgHelm, aGradeBoss, cache), true,
+        'complete B-grade tank with NG helmet qualifies for an A-grade raid');
+    assert.equal(Raid.combatCapable(cTankDHelmLv65, aGradeBoss, cache), false,
+        'negative control: C-grade tank at boss level still fails A-grade raid armor requirement');
+
+    // Healer coreArmorSummary (weight >= 2) positive and negative controls with veteranCompensation inactive.
+    const makeHealer = (characterId, itemIds, level = 55) => ({
+        characterId,
+        classId: 16,
+        level,
+        phase: 'cold',
+        stats: { classId: 16 },
+        inventory: equip(itemIds)
+    });
+    const cMagicWeapon = Data.items.find(item => item.etc?.rank === 'c' && [7, 14].includes(Number(item.etc?.slot))
+        && Gear.suitable(item, { classId: 16, level: 55, stats: { classId: 16 } }, 'healer', 'c'));
+    assert(cMagicWeapon, 'catalog has suitable C-grade healer weapon');
+    const healerMixedNgHelm = makeHealer(910012, [cMagicWeapon.selfId, 443, 471, 5714, 2438, 42]);
+    const healerFullBodyB = makeHealer(910013, [cMagicWeapon.selfId, 444, 42]);
+    const healerSingleChestB = makeHealer(910014, [cMagicWeapon.selfId, 443, 42]);
+    const healerPlainCNgHelm = makeHealer(910015, [cMagicWeapon.selfId, 439, 471, 2462, 2438, 42]);
+    assert(Gear.combatReadiness(healerMixedNgHelm).armorRank === 2
+        && Gear.combatReadiness(healerMixedNgHelm).effectiveLevel < bGradeBoss.avgLevel + Raid.EFFECTIVE_LEVEL_GEAR_COMPENSATION);
+    assert(Gear.combatReadiness(healerFullBodyB).armorRank === 1.5
+        && Gear.combatReadiness(healerFullBodyB).effectiveLevel < bGradeBoss.avgLevel + Raid.EFFECTIVE_LEVEL_GEAR_COMPENSATION);
+    assert.equal(Raid.combatCapable(healerMixedNgHelm, bGradeBoss, cache), true,
+        'healer with mixed B/C robe armor and NG helmet qualifies via core armor rank');
+    assert.equal(Raid.combatCapable(healerFullBodyB, bGradeBoss, cache), true,
+        'healer with B full-body robe (weight 2) and NG helmet qualifies via core armor rank');
+    assert.equal(Raid.combatCapable(healerSingleChestB, bGradeBoss, cache), false,
+        'negative control: healer with only 1-slot B chest + NG helmet (weight 1 < 2) cannot bypass armor gate');
+    assert.equal(Raid.combatCapable(healerPlainCNgHelm, bGradeBoss, cache), false,
+        'negative control: plain C-grade healer without veteran compensation still fails B-grade armor requirement');
 }
 
 async function physicalSupply() {

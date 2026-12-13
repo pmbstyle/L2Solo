@@ -917,10 +917,15 @@ class WishNetwork {
             const acquired = Math.min(amount, Number(plan.availableUnits ?? Infinity));
             if (plan.activity && plan.executable && ready && acquired > 0) {
                 const leafKey = `${rootKey}:${key}:${plan.activity}`;
+                const rootNode = byKey.get(rootKey);
+                const leafItem = Number(plan.itemId || (typeof node.object === 'number' ? node.object : node.object?.itemId) || 0);
+                const bridgeLeaf = rootNode?.weaponBridge === true && plan.activity === 'shopping'
+                    && leafItem > 0 && leafItem === Number(rootNode.object?.itemId || rootItem(rootKey));
                 const leaf = pass.leaves.get(leafKey) || { ...plan, key: leafKey, nodeKey: key, rootKey, activity: plan.activity, ...(staged ? { staged } : {}),
                     ...(plan.kind === 'crystallize' ? { improvement: { ...plan.improvement, amount: plan.batches || 1 } } : {}),
                     object: node.object, amount: acquired, ...(acquired < amount ? { wanted: amount } : {}),
                     ...(required.has(rootKey) ? { required: true } : {}),
+                    ...(bridgeLeaf ? { weaponBridge: true } : {}),
                     price: stockFor ? plan.price * (complete.execution ? 1 : acquired / amount)
                         : plan.basePrice * acquired + tripValue(plan.tripEntries, 'fees'),
                     effort: stockFor ? plan.effort * (complete.execution ? 1 : acquired / amount)

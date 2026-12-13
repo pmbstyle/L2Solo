@@ -447,6 +447,20 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
             partyId: party.partyId, at: now };
         return true;
     }
+    const SiegeRuntime = require('../../Siege/Runtime');
+    const siegeRecalling = !raidObjective && members.some(s => SiegeRuntime.hasActiveSiegeRecall(s, now));
+    // Halt new pulls once no living monster threatens any member; do not wait on post-kill
+    // CombatStance (fetchCombats stays true for 15s and would otherwise livelock pulls).
+    if (siegeRecalling && !incoming && !members.some(s => Awareness.npcThreateningActor(s))) {
+        Support.cancelSupportCast(session, bot);
+        owner.backgroundHuntTarget = null;
+        owner.backgroundSearchDestination = null;
+        Tactics.stop(session, bot);
+        session.currentTargetId = undefined;
+        bot.unselect?.();
+        session.lastDecision = { action: 'party_siege_recall', partyId: party.partyId, at: now };
+        return true;
+    }
     if (!incoming && returnPending) {
         if (returning(session) && !Revival.partyCombatInProgress(revivalAnchor)) {
             Support.cancelSupportCast(session, bot);

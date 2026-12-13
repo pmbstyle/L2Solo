@@ -547,11 +547,11 @@ function botLocation(bot) {
     return { locX: bot.fetchLocX(), locY: bot.fetchLocY(), locZ: bot.fetchLocZ() };
 }
 
-// The ground the body stands on (SpotService.standingSpot, the cold worker's rule): a body
+// The ground the body stands on (BotRoute.standingSpot, the cold worker's rule): a body
 // far from its spot (on the road, in town) stands on none and reads no far ground's verdict.
 function currentHuntingGround(session, bot) {
     try {
-        return SpotService.standingSpot({ spotId: session.currentSpot?.id, loc: botLocation(bot) });
+        return invoke('GameServer/Bot/Population/BotRoute').standingSpot({ spotId: session.currentSpot?.id, loc: botLocation(bot) });
     } catch (error) {
         FailureLog.note('ai.hunting_ground', error);
         return null;
@@ -635,10 +635,10 @@ function tickSpotRelocation(session, bot) {
     if (relocation.method === 'town_gatekeeper') return BotSpotTravel.tick(session, bot);
     if (relocation.method === 'soe_gatekeeper') return true;
 
-    // The walk ends by the arrival rule (SpotService.arrivedAt) that "stands on its spot"
+    // The walk ends by the arrival rule (BotRoute.arrivedAt) that "stands on its spot"
     // reads, so a body that finished its walk is on its spot for the hold and the hunt.
     const target = SpotService.findById(relocation.spotId) || { id: relocation.spotId, center: relocation.destination };
-    if (SpotService.arrivedAt(target, botLocation(bot))) {
+    if (invoke('GameServer/Bot/Population/BotRoute').arrivedAt(target, botLocation(bot))) {
         finishWalkRelocation(session, bot, target);
         return false;
     }
@@ -698,7 +698,7 @@ function beginSpotRelocation(session, bot, spot, BotAI, deferredOccupation = nul
 // with no target walks back to its held spot (BotDecisionService move_to_spot).
 function reconcilePhysicalSpot(session, bot) {
     if (session.spotRelocation || session.currentSpot) return;
-    const physical = SpotService.findCurrentSpot(botLocation(bot));
+    const physical = invoke('GameServer/Bot/Population/BotRoute').physicalSpot(botLocation(bot));
     if (physical) SpotService.assignSpot(session, physical);
 }
 

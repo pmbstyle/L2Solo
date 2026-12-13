@@ -78,7 +78,7 @@ function sumBy(rows, keyOf) {
     const baseline = sumBy(await journalRows(), (row) => Number(row.selfId));
     const before = await worldTotals();
 
-    const stockId = Number((await Database.setItem(ownerId, item(1001, 10))).insertId);
+    const stockId = Number((await Database.setItem(ownerId, item(1865, 10, 'Varnish'))).insertId);
     await Database.setItem(customerId, item(57, 1000, 'Adena'));
     await Database.setItem(ownerId, item(57, 100, 'Adena'));
 
@@ -93,7 +93,7 @@ function sumBy(rows, keyOf) {
     const sale = await Database.createAfkTradeShop(ownerId, {
         storeType: 1, title: 'Sale', town: 'Giran', locX: 83000, locY: 148000, locZ: -3400,
         appearance: { model: { name: 'JournalOwner' } },
-        lines: [{ objectId: stockId, selfId: 1001, name: 'Item 1001', count: 4, price: 10, stackable: true }]
+        lines: [{ objectId: stockId, selfId: 1865, name: 'Varnish', count: 4, price: 10, stackable: true }]
     });
     await Database.buyFromAfkTradeShop(customerId, {
         shopId: sale.shop.id, ownerId, lineId: sale.shop.lines[0].id, amount: 2, expectedPrice: 10, expectedRevision: 1
@@ -115,13 +115,13 @@ function sumBy(rows, keyOf) {
     // A bot action written through the summary sync carries its reason.
     await Database.syncInventorySummary(customerId, {
         57: { selfId: 57, name: 'Adena', amount: 1500 },
-        1001: { selfId: 1001, name: 'Item 1001', amount: 2 },
+        1865: { selfId: 1865, name: 'Varnish', amount: 2 },
         2002: { selfId: 2002, name: 'Item 2002', amount: 1 }
     }, 'npc_liquidation');
 
     // A statement that fails halfway is rolled back and not journaled.
     await assert.rejects(Database.execute([
-        'UPDATE items SET amount = amount - 7 WHERE characterId = ? AND selfId IN (1001, 2002)', [ownerId]
+        'UPDATE items SET amount = amount - 7 WHERE characterId = ? AND selfId IN (1865, 2002)', [ownerId]
     ], 'test:failing-update'));
 
     const after = await worldTotals();

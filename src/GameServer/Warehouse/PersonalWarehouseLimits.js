@@ -12,10 +12,15 @@ function playerCapacity() {
     return Number.isSafeInteger(configured) && configured >= 1 && configured <= 1000 ? configured : 300;
 }
 
+function clanCapacity() {
+    const configured = Number(global.options?.default?.GameServer?.clanWarehouseSlots ?? 150);
+    return Number.isSafeInteger(configured) && configured >= 1 && configured <= 1000 ? configured : 150;
+}
+
 function forActor(actor) {
     if (isPlayer(actor?.session)) return playerCapacity();
     return (Number(actor?.fetchRace?.()) === 4 ? 120 : 100)
         + Math.max(0, Math.min(8, Skills.skillLevel(actor, 1371))) * 6;
 }
 
-module.exports = { isPlayer, playerCapacity, forActor };
+module.exports = { isPlayer, playerCapacity, clanCapacity, forActor };

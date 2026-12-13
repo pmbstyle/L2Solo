@@ -126,4 +126,27 @@ assert(dualBridge?.combine && Number(dualBridge.bridgeCost) > gladiator.adena, '
 assert.strictEqual(Gear.equipmentBridgeReason(gladiator), 'class_armor_bridge',
     'a member that can buy its class armour leaves to buy it while saving for the weapon');
 
-console.log('Affordable weapon bridge checks passed');
+// Inside ColdSimulationWorker, NpcShopBuyLists.allEntries must return the real NPC shop
+// entries (cached per rate) so WishProviders emits the priority-4 weapon bridge wish.
+(async () => {
+    const workerEconomyDecision = require('./helpers/workerEconomyDecision');
+    const town = invoke('GameServer/World/TownRespawn').towns.de_village;
+    const timestamp = Date.now();
+    const unarmedWorker = {
+        characterId: 9400004, accountName: 'headless_1', name: 'headless_char1',
+        level: 10, exp: Number(Data.experience[9] || 0), adena: 5000,
+        phase: 'cold', activity: 'shopping', currentRegion: 'Dark Elven Village',
+        loc: { locX: town.locX, locY: town.locY, locZ: town.locZ },
+        vitals: { hp: 500, maxHp: 500, mp: 200, maxMp: 200 },
+        inventory: { 57: { selfId: 57, name: 'Adena', amount: 5000 } },
+        stats: { classId: 0, generatedCold: true },
+        updatedAt: timestamp, timing: {}
+    };
+    const captured = await workerEconomyDecision(unarmedWorker, { timestamp, nativeRoutes: true });
+    assert.strictEqual(captured.activity?.activity, 'shopping',
+        'ColdSimulationWorker must emit a weapon-bridge shopping step for an unarmed bot');
+    assert(WEAPON_SLOTS.has(Number(byId(captured.activity?.itemId)?.etc?.slot || 0)),
+        `ColdSimulationWorker weapon bridge must target a weapon, got ${captured.activity?.itemId}`);
+    assert.strictEqual(captured.activity?.sourceType, 'npc');
+    console.log('Affordable weapon bridge checks passed');
+})().catch(error => { console.error(error); process.exitCode = 1; });

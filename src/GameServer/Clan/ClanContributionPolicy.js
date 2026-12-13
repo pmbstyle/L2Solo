@@ -26,7 +26,7 @@ function personalReserve(state = {}, config = Config) {
 function scaledAdenaRequirement(level = 0, rates = ProgressionRates.profile(), config = Config) {
     const base = Number(level) <= 0 ? config.levelOneAdenaBase : config.levelTwoAdenaBase;
     const rate = Math.max(0.01, number(rates?.adena, 1));
-    const exponent = Math.max(0, number(config.adenaRateExponent, 0.59));
+    const exponent = Math.max(0, number(config.adenaRateExponent, 0));
     return Math.max(1, Math.ceil(Math.max(0, number(base)) * Math.pow(rate, exponent)));
 }
 

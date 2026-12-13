@@ -17,7 +17,6 @@ const DataCache = invoke('GameServer/DataCache');
 const NpcShopBuyLists = invoke('GameServer/World/Generics/NpcShopBuyLists');
 const BotMarketPricing = invoke('GameServer/Bot/Economy/BotMarketPricing');
 const SpotProfiles = invoke('GameServer/Bot/Population/SpotProfiles');
-const SpotService = invoke('GameServer/Bot/AI/SpotService');
 const ClanSocial = invoke('GameServer/Clan/ClanSocialRuntime');
 const HuntEfficiency = invoke('GameServer/Bot/AI/BotHuntEfficiency');
 const BackgroundPartyState = invoke('GameServer/Bot/Population/BackgroundPartyState');
@@ -37,6 +36,7 @@ const { STEP_MS: PVP_STEP_MS } = require('./PvpEncounterBudget');
 const ColdStateDelta = require('./ColdStateDelta');
 const InventorySummary = require('./InventorySummary');
 const RestartBackoff = require('../../../WorkerRestartBackoff');
+const RealClock = require('../../../RealClock');
 const { ColdCommitQueue } = require('./ColdCommitQueue');
 const StepLateness = require('./StepLateness');
 const { ColdSnapshotQueue } = require('./ColdSnapshotQueue');
@@ -74,8 +74,8 @@ function sharedCommandFailure(error) {
 // alive the full ms after the awaited work had ended.
 function within(promise, ms, timedOut = undefined) {
     let timer = null;
-    return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(timedOut), ms); })])
-        .finally(() => clearTimeout(timer));
+    return Promise.race([promise, new Promise((resolve) => { timer = RealClock.setTimeout(() => resolve(timedOut), ms); })])
+        .finally(() => RealClock.clearTimeout(timer));
 }
 
 // Longest stretch the initial full snapshot builds rows without yielding.
@@ -222,7 +222,7 @@ class ColdSimulationCoordinator {
             incrementalPvp: true,
             onEncounter: encounter => invoke('GameServer/Bot/Population/PvpEncounterRuntime').register(encounter),
             contestContextAllowed: (state, event) => {
-                const physical = SpotService.findCurrentSpot(state.loc);
+                const physical = invoke('GameServer/Bot/Population/BotRoute').physicalSpot(state.loc);
                 const spot = SpotProfiles.findById(event.spotId);
                 return physical?.id === event.spotId && (['revenge', 'clan_war'].includes(event.action) || !!spot?.npcEntries?.some(row => Number(row.selfId) === event.npcId));
             },
@@ -326,10 +326,10 @@ class ColdSimulationCoordinator {
                 // A party leader with deferred party work is acked when that work settles
                 // (afterCommit ARCH-NOTE); every other result is acked now.
                 const held = results.filter((result) => result.deferred), now = results.filter((result) => !result.deferred);
-                const startedAt = Config.developerDiagnostics ? Date.now() : 0;
+                const startedAt = Config.developerDiagnostics ? RealClock.now() : 0;
                 this.handleCommitResults(now)
                     .catch((error) => { this.finishCommitAcknowledgements(now, false); this.recordError(error); })
-                    .finally(() => { if (Config.developerDiagnostics) this.queue.recordStage('ackBuild', Date.now() - startedAt); });
+                    .finally(() => { if (Config.developerDiagnostics) this.queue.recordStage('ackBuild', RealClock.now() - startedAt); });
                 if (!held.length) return;
                 // The flush is over here: the deferred party work starts now, not inside it.
                 const ack = Promise.all(held.map((result) => result.deferred()))
@@ -340,9 +340,9 @@ class ColdSimulationCoordinator {
                             const id = Number(result.characterId);
                             if (this.heldAcks.get(id)?.ack === ack) this.heldAcks.delete(id);
                         }
-                        if (Config.developerDiagnostics) this.queue.recordStage('partyAck', Date.now() - startedAt);
+                        if (Config.developerDiagnostics) this.queue.recordStage('partyAck', RealClock.now() - startedAt);
                     });
-                const holding = { startedAt: Date.now(), ack };
+                const holding = { startedAt: RealClock.now(), ack };
                 for (const result of held) this.heldAcks.set(Number(result.characterId), holding);
             },
             onPause: () => this.setPauseReason('commit_queue_high_water', true),
@@ -396,7 +396,7 @@ class ColdSimulationCoordinator {
             invoke('GameServer/Bot/Population/ColdOccupationSources').initialise();
             this.queue.start();
             this.startWorker();
-            this.watchdogTimer = setInterval(() => this.watchdog(), 1000);
+            this.watchdogTimer = RealClock.setInterval(() => this.watchdog(), 1000);
             const encounters = invoke('GameServer/Bot/Population/PvpEncounterRuntime');
             LifeState.everyState().forEach(s => encounters.register(s.stats?.pvpEncounter));
             this.pvpEncounterTimer = setInterval(() => {
@@ -436,7 +436,7 @@ class ColdSimulationCoordinator {
         this.competitionFrameAdmission = null;
         this.ready = false;
         this.snapshotsLoaded = false;
-        this.lastHeartbeatAt = Date.now();
+        this.lastHeartbeatAt = RealClock.now();
         this.lastWorkerMessage = null;
         this.terminateCause = null;
         const worker = new this.WorkerClass(this.workerPath, {
@@ -485,8 +485,8 @@ class ColdSimulationCoordinator {
             table.detail = delta.detail;
         } else {
             // A gap, a repeat, or a delta before any full table: ask for a full one, at most once per 5 s.
-            if (Date.now() - this.diagnosticsResyncAt > 5000) {
-                this.diagnosticsResyncAt = Date.now();
+            if (RealClock.now() - this.diagnosticsResyncAt > 5000) {
+                this.diagnosticsResyncAt = RealClock.now();
                 this.post('diagnostics_resync', {});
             }
             return;
@@ -580,7 +580,7 @@ class ColdSimulationCoordinator {
         let resolve, reject;
         const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
         Object.assign(promise, { meetingToken: token, epoch, worker, termsDigest: this.meetingTermsDigest(request), resolve, reject, frames: [], reservedPages: 0, reservedBytes: 0 });
-        promise.timer = setTimeout(() => {
+        promise.timer = RealClock.setTimeout(() => {
             this.post('command_ack', { results: [{ kind: 'meeting', characterId: id, commandId: token,
                 pageIndex: -1, ok: false, reason: 'preparation_timeout' }] });
             this.finishMeetingPreparation(id, promise, null, Error('trade_meeting_preparation_timeout'));
@@ -635,7 +635,7 @@ class ColdSimulationCoordinator {
         const held = this.commandInflight.get(Number(id));
         if (promise.settled) return;
         promise.settled = true;
-        clearTimeout(promise.timer);
+        RealClock.clearTimeout(promise.timer);
         if (held === promise) this.commandInflight.delete(Number(id)); else if (held?.meetingPending === promise) delete held.meetingPending;
         if (promise.reservedPages) invoke('GameServer/AfkTrade/TradeMeetingService')
             .adjustTransportPages(-promise.reservedPages, -promise.reservedBytes);
@@ -698,6 +698,7 @@ class ColdSimulationCoordinator {
                     const proof = { token: result.token, characterId: identity.characterId, sequence: own.sequence,
                         authority: { phase: own.phase, hotAt: own.hotAt, revision: own.revision },
                         route: own.route, survivalCost: own.survivalCost,
+                        ...(own.wholeWallet === true ? { wholeWallet: true } : {}),
                         certificates: result.lines.map(line => line.payer === side ? line.certificate : null),
                         dependencies: result.dependencies || [], sources: result.lines.map(line => [line.adId, line.adRevision]), epoch, worker, approved: true };
                     this.finishMeetingPreparation(identity.characterId, held, proof);
@@ -837,14 +838,14 @@ class ColdSimulationCoordinator {
                 }
             } else if (payload.phase === 'running') {
                 this.ready = true;
-                utils.infoSuccess('ColdWorker', 'running after a %d ms boot', Date.now() - this.lastHeartbeatAt);
-                this.lastHeartbeatAt = Date.now();
+                utils.infoSuccess('ColdWorker', 'running after a %d ms boot', RealClock.now() - this.lastHeartbeatAt);
+                this.lastHeartbeatAt = RealClock.now();
                 this.syncWorkerPressure();
                 if (this.pauseReasons.size) this.post('pause', { reasons: [...this.pauseReasons] });
                 await this.sendSnapshots(true);
             } else if (payload.phase === 'snapshots_loaded') {
                 this.snapshotsLoaded = true;
-                this.loadedAt = Date.now();
+                this.loadedAt = RealClock.now();
                 this.storeWorkerSnapshot(payload, false);
                 utils.infoSuccess('ColdWorker', 'ready states=%d queueHead=%s', Number(payload.states || 0), payload.queueHead?.kind || 'unknown');
             } else if (payload.phase === 'state_loaded') {
@@ -932,7 +933,7 @@ class ColdSimulationCoordinator {
             }
             break;
         case 'heartbeat':
-            this.lastHeartbeatAt = Date.now();
+            this.lastHeartbeatAt = RealClock.now();
             this.noteBusy(payload);
             this.storeWorkerSnapshot(payload, true);
             if (!this.stopping) Metrics.recordColdSafetyTotals(epoch, payload.safety);
@@ -1023,11 +1024,11 @@ class ColdSimulationCoordinator {
         try {
             return await new Promise((resolve, reject) => {
                 this.waiters.set(msgId, { resolve, reject, expectedType: 'autopilot_plan_result' });
-                timer = setTimeout(() => resolve(null), 10000).unref();
+                timer = RealClock.setTimeout(() => resolve(null), 10000).unref();
                 if (!this.post('autopilot_plan_request', { state, permissions }, msgId)) resolve(null);
             });
         } finally {
-            clearTimeout(timer);
+            RealClock.clearTimeout(timer);
             this.waiters.delete(msgId);
         }
     }
@@ -1040,7 +1041,7 @@ class ColdSimulationCoordinator {
         if (this.partyGoalRequests >= 2) return { ok: false, reason: 'party_goal_busy' };
         const worker = this.worker, epoch = this.workerEpoch;
         const timestamp = Number(options.timestamp || Date.now());
-        const replyBy = Date.now() + Math.max(50, Math.min(5000, Number(options.timeoutMs) || 5000));
+        const replyBy = RealClock.now() + Math.max(50, Math.min(5000, Number(options.timeoutMs) || 5000));
         const expected = Calculation.sources(members);
         const escrowFor = member => AfkMarket.buyOrderEscrow(member.characterId);
         const escrows = members.map(escrowFor);
@@ -1050,7 +1051,7 @@ class ColdSimulationCoordinator {
         try {
             const result = await new Promise((resolve, reject) => {
                 this.waiters.set(msgId, { resolve, reject, expectedType: 'party_goal_result' });
-                timer = setTimeout(() => reject(new Error('party_goal_timeout')), Math.max(1, replyBy - Date.now()));
+                timer = RealClock.setTimeout(() => reject(new Error('party_goal_timeout')), Math.max(1, replyBy - RealClock.now()));
                 const payload = { party, members, escrows, timestamp, replyBy };
                 const bytes = Protocol.byteLength(Protocol.envelope('party_goal_request', epoch, payload, msgId));
                 const pages = bytes <= Protocol.MAX_MESSAGE_BYTES ? [{ payload, bytes }]
@@ -1066,7 +1067,7 @@ class ColdSimulationCoordinator {
                 waitStarted = performance.now();
             });
             if (options.onWorkerWait && waitStarted !== undefined) options.onWorkerWait(performance.now() - waitStarted);
-            if (this.worker !== worker || this.workerEpoch !== epoch || this.stopping || Date.now() >= replyBy) {
+            if (this.worker !== worker || this.workerEpoch !== epoch || this.stopping || RealClock.now() >= replyBy) {
                 FailureLog.note('cold.party_goal_stale_worker', new Error('party_goal_stale_worker'));
                 return { ok: false, reason: 'party_goal_stale_worker' };
             }
@@ -1082,7 +1083,7 @@ class ColdSimulationCoordinator {
                 FailureLog.note(`cold.${error.message}`, error);
             return { ok: false, reason: error.message };
         } finally {
-            clearTimeout(timer);
+            RealClock.clearTimeout(timer);
             this.waiters.delete(msgId);
             this.partyGoalRequests--;
         }
@@ -1139,7 +1140,7 @@ class ColdSimulationCoordinator {
             isCurrent: (worker, epoch) => this.worker === worker && this.workerEpoch === epoch
                 && this.ready && this.snapshotsLoaded && !this.stopping,
             onTotals: (epoch, totals) => Metrics.recordColdSafetyTotals(epoch, totals),
-            now: () => Date.now(), timeoutMs: Math.max(1000, Number(Config.coldOwnerResolveTimeoutMs) || 10000) });
+            now: () => RealClock.now(), timeoutMs: Math.max(1000, Number(Config.coldOwnerResolveTimeoutMs) || 10000) });
         return this.safetyTransport;
     }
 
@@ -1174,7 +1175,7 @@ class ColdSimulationCoordinator {
     }
 
     pollSafety(timestamp) {
-        return this.safetyTransport?.pulse(timestamp) || false;
+        return this.safetyTransport?.pulse(RealClock.isAccelerated() ? RealClock.now() : timestamp) || false;
     }
 
     cancelSafety() {
@@ -1271,7 +1272,7 @@ class ColdSimulationCoordinator {
         };
 
         for (const entry of entries) {
-            if (rowsSent + page.length > 0 && Date.now() >= deadlineAt) break;
+            if (rowsSent + page.length > 0 && RealClock.now() >= deadlineAt) break;
             await this.ensureCraftRecipes(entry.state || entry);
             const row = StateWire.packEntry({ state: entry.state || entry });
             const rowBytes = Protocol.byteLength([row]) - 2;
@@ -1315,12 +1316,12 @@ class ColdSimulationCoordinator {
 
         // A page of fresh recipe loads can take most of a second on cold caches;
         // hand the loop back inside a page too, not only between pages.
-        let sliceStartedAt = Date.now();
+        let sliceStartedAt = RealClock.now();
         for (let stateIndex = 0; stateIndex < states.length; stateIndex++) {
-            if (Date.now() - sliceStartedAt >= SNAPSHOT_SLICE_MS) {
+            if (RealClock.now() - sliceStartedAt >= SNAPSHOT_SLICE_MS) {
                 DiagnosticConfig.developerDiagnostics && (this.counters.snapshotYields += 1);
                 await yieldToLoop();
-                sliceStartedAt = Date.now();
+                sliceStartedAt = RealClock.now();
             }
             if (stateIndex % pageSize === 0) {
                 await invoke('GameServer/Social/InteractionMemoryRuntime').ensureMany(
@@ -1397,7 +1398,7 @@ class ColdSimulationCoordinator {
     }
 
     startSnapshotJob(mode, work, pressure = {}) {
-        const startedAt = Config.developerDiagnostics ? Date.now() : 0;
+        const startedAt = Config.developerDiagnostics ? RealClock.now() : 0;
         this.snapshotInFlightInitial = mode === 'full';
         const job = (async () => {
             try {
@@ -1406,7 +1407,7 @@ class ColdSimulationCoordinator {
                     mode,
                     rows: Number(result?.rowsSent || 0),
                     pages: Number(result?.pagesSent || 0),
-                    durationMs: Date.now() - startedAt,
+                    durationMs: RealClock.now() - startedAt,
                     deferred: false,
                     error: result?.ok === false ? 'send_failed' : null,
                     lagMs: Number(pressure.lagMs || 0),
@@ -1418,7 +1419,7 @@ class ColdSimulationCoordinator {
                     mode,
                     rows: 0,
                     pages: 0,
-                    durationMs: Date.now() - startedAt,
+                    durationMs: RealClock.now() - startedAt,
                     deferred: false,
                     error: error?.message || String(error),
                     lagMs: Number(pressure.lagMs || 0),
@@ -1533,14 +1534,14 @@ class ColdSimulationCoordinator {
 
         DiagnosticConfig.developerDiagnostics && (this.counters.snapshotDirtyRuns += 1);
         return this.startSnapshotJob('dirty', async () => {
-            const startedAt = Date.now();
+            const startedAt = RealClock.now();
             try {
                 const result = await this.sendIncrementalEntries(plan.entries, plan.pageSize, null,
                     startedAt + (lease?.budgetMs || Math.max(1, Number(Config.schedulerSliceMs) || 12)));
                 if (result.ok) plan.entries.slice(0, result.rowsSent).forEach(entry => this.snapshotQueue.complete(entry, true));
                 return result;
             } finally {
-                if (lease) governor.complete(lease, { durationMs: Date.now() - startedAt });
+                if (lease) governor.complete(lease, { durationMs: RealClock.now() - startedAt });
             }
         }, pressure);
     }
@@ -1722,7 +1723,7 @@ class ColdSimulationCoordinator {
         let timer = null;
         try {
             const payload = await new Promise((resolve, reject) => {
-                timer = setTimeout(() => reject(new Error('cold_worker_accept_timeout')), Math.max(50, Number(timeoutMs) || 500));
+                timer = RealClock.setTimeout(() => reject(new Error('cold_worker_accept_timeout')), Math.max(50, Number(timeoutMs) || 500));
                 this.waiters.set(msgId, { resolve, reject });
             });
             return { ok: true, reason: 'accepted', ...payload };
@@ -1730,7 +1731,7 @@ class ColdSimulationCoordinator {
             this.waiters.delete(msgId);
             return { ok: false, reason: error.message };
         } finally {
-            clearTimeout(timer);
+            RealClock.clearTimeout(timer);
         }
     }
 
@@ -2437,14 +2438,14 @@ class ColdSimulationCoordinator {
             // The member may already be acked while its leader's deferred work
             // still precedes handoff. Keep those exact promises across both waits.
             captureCommitAcks();
-            msgId = this.post('fence', { characterId: id, deadlineAt: Date.now() + timeoutMs });
+            msgId = this.post('fence', { characterId: id, deadlineAt: RealClock.now() + timeoutMs });
             if (!msgId) {
                 const stillFenced = this.dropFence(id, fenceToken);
                 if (!stillFenced) this.flushDeferredColdResync(id);
                 return { ok: false, reason: 'fence_send_failed', fenceToken: null };
             }
             const response = new Promise((resolve, reject) => {
-                timer = setTimeout(() => reject(new Error('cold_worker_fence_timeout')), Math.max(50, Number(timeoutMs) || 500));
+                timer = RealClock.setTimeout(() => reject(new Error('cold_worker_fence_timeout')), Math.max(50, Number(timeoutMs) || 500));
                 this.waiters.set(msgId, { resolve, reject });
             });
             const fenced = await response;
@@ -2474,7 +2475,7 @@ class ColdSimulationCoordinator {
             }
             return { ok: false, reason: error.message, fenceToken: null };
         } finally {
-            clearTimeout(timer);
+            RealClock.clearTimeout(timer);
             this.economyDecisions.forget(id);
         }
     }
@@ -2482,7 +2483,7 @@ class ColdSimulationCoordinator {
     watchdog() {
         if (!this.worker || this.stopping) return;
         this.syncWorkerPressure();
-        const now = Date.now();
+        const now = RealClock.now();
         // While the main thread itself stood still (the Mac slept, a long pause)
         // it could receive no heartbeat, so that time is no evidence against the worker.
         const stalled = this.lastWatchdogAt ? now - this.lastWatchdogAt - 1000 : 0;
@@ -2515,7 +2516,7 @@ class ColdSimulationCoordinator {
         this.worker.terminate().catch(() => null);
     }
 
-    raidForecastPressure(now = Date.now()) {
+    raidForecastPressure(now = RealClock.now()) {
         const sample = this.lastWorkerSnapshot;
         const heartbeatAgeMs = Math.max(0, now - this.lastHeartbeatAt);
         return { ready: !!this.worker && this.ready && this.snapshotsLoaded && !this.stopping
@@ -2606,7 +2607,7 @@ class ColdSimulationCoordinator {
         this.pauseReasons.delete('heartbeat_stale');
         if (this.stopping) return;
         // Healthy means up 30 s after loading its world (the shared restart rule).
-        const restart = RestartBackoff.next(this.restartCount, this.loadedAt, Date.now());
+        const restart = RestartBackoff.next(this.restartCount, this.loadedAt, RealClock.now());
         this.loadedAt = 0;
         const restartDelay = restart.delayMs;
         this.restartCount = restart.crashes;
@@ -2614,7 +2615,7 @@ class ColdSimulationCoordinator {
         Trace.record({ kind: 'restart', worker: 'cold', reason: this.terminateCause || `exit_${Number(code || 0)}` });
         utils.infoWarn('ColdWorker', 'worker exited code=%d cause=%s last message %s; restarting in %dms',
             Number(code || 0), this.terminateCause || 'worker_own_exit', this.lastWorkerMessage || 'none', restartDelay);
-        this.restartTimer = setTimeout(() => this.startWorker(), restartDelay);
+        this.restartTimer = RealClock.setTimeout(() => this.startWorker(), restartDelay);
         this.restartTimer.unref?.();
     }
 
@@ -2648,11 +2649,11 @@ class ColdSimulationCoordinator {
         if (this.pvpEncounterTimer) clearInterval(this.pvpEncounterTimer);
         await invoke('GameServer/Bot/Population/PvpEncounterRuntime').stop();
         await this.competitionActions.stop();
-        if (this.watchdogTimer) clearInterval(this.watchdogTimer);
+        if (this.watchdogTimer) RealClock.clearInterval(this.watchdogTimer);
         if (this.reconcileTimer) clearInterval(this.reconcileTimer);
         if (this.snapshotContinuationTimer) clearTimeout(this.snapshotContinuationTimer);
         if (this.historyCleanupTimer) clearInterval(this.historyCleanupTimer);
-        if (this.restartTimer) clearTimeout(this.restartTimer);
+        if (this.restartTimer) RealClock.clearTimeout(this.restartTimer);
         this.watchdogTimer = null;
         this.reconcileTimer = null;
         this.snapshotContinuationTimer = null;
@@ -2663,7 +2664,7 @@ class ColdSimulationCoordinator {
         await within(this.criticalSnapshotInFlight || Promise.resolve(), 10000).catch(() => null);
         let drained = null;
         if (worker && this.worker === worker && this.workerEpoch === epoch) {
-            const msgId = this.post('shutdown', { deadlineAt: Date.now() + 10000 });
+            const msgId = this.post('shutdown', { deadlineAt: RealClock.now() + 10000 });
             if (msgId) {
                 drained = await within(new Promise((resolve, reject) => this.waiters.set(msgId, { resolve, reject })),
                     10000, null).catch(() => null);
@@ -2689,7 +2690,7 @@ class ColdSimulationCoordinator {
     // How long this leader's commit_ack has waited for its party work (0: not held).
     heldAckAgeMs(characterId) {
         const held = this.heldAcks.get(Number(characterId));
-        return held ? Math.max(1, Date.now() - held.startedAt) : 0;
+        return held ? Math.max(1, RealClock.now() - held.startedAt) : 0;
     }
 
     // The worker answers with its copy of the bot, in the log (Kernel.traceBot).
@@ -2732,7 +2733,7 @@ class ColdSimulationCoordinator {
             ready: this.ready,
             snapshotsLoaded: this.snapshotsLoaded,
             epoch: this.workerEpoch,
-            heartbeatAgeMs: this.worker ? Math.max(0, Date.now() - this.lastHeartbeatAt) : null,
+            heartbeatAgeMs: this.worker ? Math.max(0, RealClock.now() - this.lastHeartbeatAt) : null,
             worker: { ...this.lastWorkerSnapshot },
             refusals: { commitRefused: { ...this.refusals.commitRefused },
                 staleCommand: this.refusals.staleCommand, commandDbErrors: this.refusals.commandDbErrors,

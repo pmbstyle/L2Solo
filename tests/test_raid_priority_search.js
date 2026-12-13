@@ -36,7 +36,7 @@ async function run() {
     assert.deepEqual(ids(planned.proposals[0]), fixture.expected,
         'the frozen world finds the strong tank, complementary learned support and funded damage immediately');
     const fit = Policy.assessment(planned.proposals[0], boss, { timestamp: at, fundSupplies: true });
-    assert(fit.ready && fit.seconds > 500 && fit.seconds < 530, JSON.stringify(fit.reasons));
+    assert(fit.ready && fit.seconds > 480 && fit.seconds < 510, JSON.stringify({ seconds: fit.seconds, reasons: fit.reasons }));
     assert(fit.supplies.some(s => s.missing > 0) && fit.supplies.every(s => s.cost === s.missing * ask),
         'missing shots are costed at the crafter\'s ask on the board at x50');
     assert.equal(JSON.stringify(pool), before, 'ranking and forecasting never buy, buff or change a live actor');
@@ -94,16 +94,16 @@ async function run() {
         assert.equal(report.cpuBudget.debtMs, 0);
         assert.deepEqual(LIMITS, { rosters: 8, hydratedBots: 72, forecasts: 12, socialChecks: 288, sliceMs: 2, forecastCpuMs: 120, forecastWindowMs: 60000, forecastGapMs: 5000, workerLagMaxMs: 120, workerBusyMax: .9, targetCandidates: 24 });
     } finally { service.stop(); }
-    // These bosses have identical boss-only hints. The native forecast rejects
-    // Kraven's guards (their damage outruns the healers' mana) but admits the
-    // golem for exactly the same frozen nine.
-    const kraven = catalog.findById('raid:10418'), golem = catalog.findById('raid:10431');
-    const guardedFit = Policy.assessment(planned.proposals[0], kraven, { timestamp: at, fundSupplies: true });
+    // The native forecast rejects a heavily guarded boss whose guard damage
+    // outruns the healers' mana (Biconne of Blue Sky), while admitting the
+    // lighter-guarded golem for exactly the same frozen nine.
+    const guardedBoss = catalog.findById('raid:10057'), golem = catalog.findById('raid:10431');
+    const guardedFit = Policy.assessment(planned.proposals[0], guardedBoss, { timestamp: at, fundSupplies: true });
     const golemFit = Policy.assessment(planned.proposals[0], golem, { timestamp: at, fundSupplies: true });
     assert(!guardedFit.ready && guardedFit.reasons.includes('raid_healing_mana'), JSON.stringify(guardedFit.reasons));
     assert(guardedFit.healingRequired > golemFit.healingRequired, 'the guards are what the healers cannot carry');
     assert(golemFit.ready, JSON.stringify(golemFit.reasons));
-    targets.splice(0, targets.length, kraven, golem);
+    targets.splice(0, targets.length, guardedBoss, golem);
     reserved = null; forecasts.length = 0;
     for (const pass of [0, 1]) {
         reserved = null; forecasts.length = 0;

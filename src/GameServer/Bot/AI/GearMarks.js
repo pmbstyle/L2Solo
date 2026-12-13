@@ -56,7 +56,8 @@ const SELLER_REFUSALS = new Set(['no_affordable_offer', 'low_tier_offer_missing'
 const sellerRefused = reason => SELLER_REFUSALS.has(reason);
 // The refusals for money (marking the quote), by the hot body's errors and the cold board writer's
 // codes: the bag short of the line, or the line past the step's place in the money queue.
-const FUNDING_REFUSALS = new Set(['Not enough Adena.', 'not_enough_adena', 'insufficient_adena', 'economy_funding_changed', 'npc_line_not_funded']);
+const FUNDING_REFUSALS = new Set(['Not enough Adena.', 'not_enough_adena', 'insufficient_adena',
+    'economy_funding_changed', 'npc_line_not_funded', 'trade_meeting_funding']);
 // Whether a shop step's refusal marks its quote: at the seller or for money, by the hot body's
 // errors and the cold buyer's reasons (funding_short: its purse, or the writer's money refusal).
 const quoteRefused = reason => SELLER_REFUSALS.has(reason) || FUNDING_REFUSALS.has(reason) || reason === 'funding_short';

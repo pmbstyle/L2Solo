@@ -179,6 +179,40 @@ async function run() {
     assert.strictEqual(result.state.inventory[57].amount, 20000000,
         'the blacksmith exchange must not charge bot Adena');
 
+    // Enchanted source swords must be excluded by hasCombinationIngredients so
+    // cold bots reject with materials_changed instead of looping combine_rejected.
+    let enchantedCombineCalls = 0;
+    Database.fetchItems = async () => [
+        { id: 1, selfId: 123, amount: 1, enchant: 4, equipped: 1, slot: 7 },
+        { id: 2, selfId: 129, amount: 1, enchant: 0, equipped: 0, slot: 0 },
+        { id: 3, selfId: 57, amount: 20000000, enchant: 0, equipped: 0, slot: 0 }
+    ];
+    Database.combineInventoryItems = async () => {
+        enchantedCombineCalls += 1;
+        throw new Error('should not invoke combineInventoryItems for enchanted swords');
+    };
+    const enchantedRefusal = await ColdCraftingService.craft({
+        ...readyState,
+        activity: 'crafting',
+        stats: { ...readyState.stats, equipmentPlan: readyPlan }
+    });
+    assert.strictEqual(enchantedRefusal.crafted, false);
+    assert.strictEqual(enchantedRefusal.reason, 'materials_changed',
+        'enchanted sword must trigger materials_changed before hitting Database.combineInventoryItems');
+    assert.strictEqual(enchantedCombineCalls, 0);
+
+    // A mid-transaction combination ingredient race must also classify as materials_changed
+    Database.fetchItems = async () => physical;
+    Database.combineInventoryItems = async () => { throw new Error('combination ingredient changed'); };
+    const raceRefusal = await ColdCraftingService.craft({
+        ...readyState,
+        activity: 'crafting',
+        stats: { ...readyState.stats, equipmentPlan: readyPlan }
+    });
+    assert.strictEqual(raceRefusal.crafted, false);
+    assert.strictEqual(raceRefusal.reason, 'materials_changed',
+        'combination ingredient changed from SQLite must surface as materials_changed so cold bots do not loop');
+
     const sellerStore = { storeType: 1, items: [{ selfId: 129, count: 1, price: 100000 }] };
     const seller = {
         fetchId: () => 77,

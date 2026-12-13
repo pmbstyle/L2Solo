@@ -171,6 +171,219 @@ async function run() {
     BasicAction(actionSession, actionActor, { actionId: 37 });
     BasicAction(actionSession, actionActor, { actionId: 51 });
     assert.deepStrictEqual(opened, ['dwarven', 'common'], 'C4 Actions must dispatch Dwarven and General Manufacture to their matching shops');
+    ManufactureShop.open = originalOpen;
+
+    // ManufactureShop.open must refuse active Private Store, active trade, mounted, combat/cast, and missing craft skill
+    {
+        const AfkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
+        const origAfkFind = AfkTrade.findOwnerProjection;
+        const origAfkStop = AfkTrade.stop;
+        const origUserInfo = ServerResponse.userInfo;
+        const origCharInfo = ServerResponse.charInfo;
+        AfkTrade.findOwnerProjection = () => null;
+        ServerResponse.userInfo = () => Buffer.alloc(0);
+        ServerResponse.charInfo = () => Buffer.alloc(0);
+        try {
+            const makeCandidate = (opts = {}) => {
+                const a = actor(opts.id ?? 400, [], { storeType: opts.storeType ?? 0 });
+                a.fetchMounted = () => !!opts.mounted;
+                a.state = {
+                    fetchSeated: () => false, setSeated: () => {},
+                    fetchCasts: () => !!opts.casts, fetchHits: () => !!opts.hits, fetchCombats: () => !!opts.combats
+                };
+                a.backpack.fetchDwarvenCraftLevel = () => opts.level ?? 1;
+                a.backpack.fetchCommonCraftLevel = () => opts.level ?? 1;
+                const s = session(a);
+                if (opts.trade) s.activeTrade = { state: 'committing' };
+                return s;
+            };
+            assert.strictEqual(ManufactureShop.open(makeCandidate({ storeType: 1 }), 'dwarven'), false, 'Active sell store must block ManufactureShop.open');
+            assert.strictEqual(ManufactureShop.open(makeCandidate({ storeType: 3 }), 'dwarven'), false, 'Active buy store must block ManufactureShop.open');
+            assert.strictEqual(ManufactureShop.open(makeCandidate({ trade: true }), 'dwarven'), false, 'Active trade must block ManufactureShop.open');
+            assert.strictEqual(ManufactureShop.open(makeCandidate({ mounted: true }), 'dwarven'), false, 'Mounted actor must block ManufactureShop.open');
+            assert.strictEqual(ManufactureShop.open(makeCandidate({ casts: true }), 'dwarven'), false, 'Casting actor must block ManufactureShop.open');
+            assert.strictEqual(ManufactureShop.open(makeCandidate({ level: 0 }), 'dwarven'), false, 'Zero craft level must block ManufactureShop.open');
+            const activeMfgSession = makeCandidate({ storeType: ManufactureShop.MANUFACTURE, level: 1 });
+            assert.strictEqual(ManufactureShop.open(activeMfgSession, 'dwarven'), true, 'Active manufacture shop must be able to reopen manage window');
+            assert.strictEqual(activeMfgSession.actor.fetchPrivateStoreType(), ManufactureShop.MANUFACTURE_MANAGE);
+            const idleSession = makeCandidate({ level: 1 });
+            assert.strictEqual(ManufactureShop.open(idleSession, 'dwarven'), true, 'Idle skilled dwarf must open ManufactureShop');
+            assert.strictEqual(idleSession.actor.fetchPrivateStoreType(), ManufactureShop.MANUFACTURE_MANAGE);
+
+            // publish() must enforce canManage (e.g., combat) and MAX_INT32 price cap
+            const pubCombat = makeCandidate({ storeType: ManufactureShop.MANUFACTURE_MANAGE, combats: true });
+            assert.strictEqual(ManufactureShop.publish(pubCombat, [{ recipeId: 1, price: 100 }]), false, 'Combat must block ManufactureShop.publish');
+            const pubOverPrice = makeCandidate({ storeType: ManufactureShop.MANUFACTURE_MANAGE });
+            assert.strictEqual(ManufactureShop.publish(pubOverPrice, [{ recipeId: 1, price: 0x80000000 }]), false, 'Price above MAX_INT32 must block ManufactureShop.publish');
+
+            // Async AfkTrade.stop path: success, rejection handled cleanly (ActionFailed, no unhandled rejection), and leaving session
+            AfkTrade.findOwnerProjection = () => ({ ownerId: 391 });
+            AfkTrade.stop = async () => {};
+            const afkOkSession = makeCandidate({ id: 391, level: 1 });
+            assert.strictEqual(await ManufactureShop.open(afkOkSession, 'dwarven'), true, 'Async AfkTrade.stop success opens ManufactureShop');
+            assert.strictEqual(afkOkSession.actor.fetchPrivateStoreType(), ManufactureShop.MANUFACTURE_MANAGE);
+
+            AfkTrade.stop = async () => { throw new Error('afk stop boom'); };
+            const afkFailSession = makeCandidate({ id: 392, level: 1 });
+            assert.strictEqual(await ManufactureShop.open(afkFailSession, 'dwarven'), false, 'Async AfkTrade.stop rejection returns false cleanly');
+            assert.strictEqual(afkFailSession.packets.at(-1)[0], 0x25, 'Async AfkTrade.stop rejection sends ActionFailed');
+
+            const afkLeaveSession = makeCandidate({ id: 393, level: 1 });
+            AfkTrade.stop = async () => { afkLeaveSession.characterLeaving = true; throw new Error('afk stop boom'); };
+            assert.strictEqual(await ManufactureShop.open(afkLeaveSession, 'dwarven'), false);
+            assert.strictEqual(afkLeaveSession.packets.length, 0, 'Leaving session receives no packets after AfkTrade.stop rejection');
+        } finally {
+            AfkTrade.findOwnerProjection = origAfkFind;
+            AfkTrade.stop = origAfkStop;
+            ServerResponse.userInfo = origUserInfo;
+            ServerResponse.charInfo = origCharInfo;
+        }
+    }
+
+    // RecipeShopSellList & RecipeShopManageList must bound oversized values via WireD.bounded
+    {
+        const richCustomer = actor(401, [item(4011, 57, 0x180000000)]);
+        const boundedSell = ServerResponse.recipeShopSellList(crafter, richCustomer);
+        assert.strictEqual(boundedSell.readUInt32LE(13), 0xffffffff, 'RecipeShopSellList must saturate oversized Adena via WireD.bounded');
+        const bigPriceCrafter = actor(402, []);
+        ManufactureShop.shop(bigPriceCrafter).entries = [{ recipeId: 1, price: 0x180000000 }];
+        const boundedManage = ServerResponse.recipeShopManageList(bigPriceCrafter);
+        assert.strictEqual(boundedManage[0], 0xd8);
+        assert.strictEqual(boundedManage.readUInt32LE(37), 0xffffffff, 'RecipeShopManageList must saturate oversized price via WireD.bounded');
+    }
+
+    // ManufactureShop.craft must reject customer slot overflow, weight overflow, and crafter Adena MAX_INT32 overflow
+    {
+        const richCrafter = actor(410, [item(4101, 57, 2147483600)], { storeType: 5, mp: 100 });
+        const richCrafterSession = session(richCrafter);
+        ManufactureShop.shop(richCrafter).entries = [{ recipeId: 1, price: 100 }];
+        const payer = actor(411, [item(4111, 1864, 10), item(4112, 1869, 10), item(4113, 57, 500)]);
+        const payerSession = session(payer);
+        World.user = { sessions: [richCrafterSession, payerSession] };
+        assert.strictEqual(await ManufactureShop.craft(payerSession, 410, 1, () => 0), false, 'Crafter Adena MAX_INT32 overflow must be rejected');
+
+        // Customer at 80/80 slots when materials + Adena are not fully depleted must be rejected
+        const okCrafter = actor(412, [item(4121, 57, 100)], { storeType: 5, mp: 100 });
+        const okCrafterSession = session(okCrafter);
+        ManufactureShop.shop(okCrafter).entries = [{ recipeId: 1, price: 100 }];
+        const fullBag = [item(4131, 1864, 10), item(4132, 1869, 10), item(4133, 57, 500)];
+        for (let i = 0; i < 77; i += 1) fullBag.push(item(4200 + i, 5000 + i, 1));
+        const fullCustomer = actor(413, fullBag);
+        fullCustomer.fetchRace = () => 0;
+        const fullCustomerSession = session(fullCustomer);
+        World.user = { sessions: [okCrafterSession, fullCustomerSession] };
+        assert.strictEqual(await ManufactureShop.craft(fullCustomerSession, 412, 1, () => 0), false, 'Customer at 80/80 slots must be rejected');
+
+        // Weight overflow check via real DataCache template.mass shape (and reducing-weight craft allowed while overweight)
+        const prevProdMass = DataCache.items[0].template.mass;
+        try {
+            DataCache.items[0].template.mass = 10;
+            const heavyCustomer = actor(414, [item(4141, 1864, 4), item(4142, 1869, 2), item(4143, 57, 500)]);
+            heavyCustomer.fetchMaxLoad = () => 100;
+            heavyCustomer.backpack.fetchTotalLoad = () => 0;
+            const heavyCustomerSession = session(heavyCustomer);
+            World.user = { sessions: [okCrafterSession, heavyCustomerSession] };
+            assert.strictEqual(await ManufactureShop.craft(heavyCustomerSession, 412, 1, () => 0), false, 'Overweight workshop customer must be rejected via template.mass');
+
+            const heavyMat1 = { ...item(4151, 1864, 4), fetchMass: () => 2000 };
+            const heavyMat2 = { ...item(4152, 1869, 2), fetchMass: () => 1000 };
+            const reducingCustomer = actor(415, [heavyMat1, heavyMat2, item(4153, 57, 500)]);
+            reducingCustomer.fetchMaxLoad = () => 100;
+            reducingCustomer.backpack.fetchTotalLoad = () => 10000;
+            const reducingCustomerSession = session(reducingCustomer);
+            World.user = { sessions: [okCrafterSession, reducingCustomerSession] };
+            assert.strictEqual(await ManufactureShop.craft(reducingCustomerSession, 412, 1, () => 0), true, 'Weight-reducing workshop craft succeeds even while overweight');
+        } finally {
+            if (prevProdMass === undefined) delete DataCache.items[0].template.mass;
+            else DataCache.items[0].template.mass = prevProdMass;
+        }
+    }
+
+    // Real SQLite Database.craftForCustomer checks: exact-balance Adena deletion (no ghost 0-row),
+    // human equipped-material rejection, MAX_INT32 product & fee caps, and slot cap.
+    {
+        const fs = require('node:fs');
+        const os = require('node:os');
+        const path = require('node:path');
+        const { DatabaseSync } = require('node:sqlite');
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-mfg-shop-db-'));
+        const dbPath = path.join(tmpDir, 'world.sqlite');
+        const prevDbPath = options.default.Database.path;
+        Database.craftForCustomer = originalCraftForCustomer;
+        try {
+            options.default.Database.path = dbPath;
+            Database.init();
+            await Database.createAccount('headless_1', 'pw');
+            await Database.createCharacter('headless_1', {
+                name: 'headless_char1', race: 4, classId: 53, maxHp: 500, maxMp: 500,
+                sex: 0, face: 0, hair: 0, hairColor: 0, locX: 0, locY: 0, locZ: 0
+            });
+            await Database.createCharacter('headless_1', {
+                name: 'headless_char2', race: 0, classId: 0, maxHp: 500, maxMp: 500,
+                sex: 0, face: 0, hair: 0, hairColor: 0, locX: 0, locY: 0, locZ: 0
+            });
+            const crafterId = Number((await Database.fetchCharacterName('headless_char1'))[0].id);
+            const customerId = Number((await Database.fetchCharacterName('headless_char2'))[0].id);
+
+            // Equipped material must be rejected even for human workshop crafts
+            const eqMat = Number((await Database.setItem(customerId, { selfId: 1864, name: 'Stem', amount: 5, equipped: true, slot: 0 })).insertId);
+            await assert.rejects(Database.craftForCustomer(crafterId, customerId, {
+                materials: [{ id: eqMat, selfId: 1864, amount: 1 }],
+                product: { selfId: 17, name: 'Wooden Arrow', amount: 10, stackable: true, slot: 0 },
+                crafterMp: 400, price: 0, adena: { name: 'Adena' }
+            }), /customer craft material changed/);
+
+            // Exact-balance Adena payment must DELETE the SQLite row (zero ghost 0-amount rows) and remove from memory
+            const matId = Number((await Database.setItem(customerId, { selfId: 1864, name: 'Stem', amount: 4, equipped: false, slot: 0 })).insertId);
+            const mat2Id = Number((await Database.setItem(customerId, { selfId: 1869, name: 'Iron Ore', amount: 2, equipped: false, slot: 0 })).insertId);
+            const custAdenaId = Number((await Database.setItem(customerId, { selfId: 57, name: 'Adena', amount: 100, equipped: false, slot: 0 })).insertId);
+            const craftAdenaId = Number((await Database.setItem(crafterId, { selfId: 57, name: 'Adena', amount: 50, equipped: false, slot: 0 })).insertId);
+
+            // NaN price must reject rather than silently coercing into a free craft
+            await assert.rejects(Database.craftForCustomer(crafterId, customerId, {
+                materials: [{ id: matId, selfId: 1864, amount: 4 }, { id: mat2Id, selfId: 1869, amount: 2 }],
+                product: { selfId: 17, name: 'Wooden Arrow', amount: 500, stackable: true, slot: 0 },
+                crafterMp: 400, price: Number.NaN, adena: { name: 'Adena' }
+            }), /craft_fee_overflow/);
+
+            // Crafter Adena MAX_INT32 overflow rejected atomically
+            await Database.updateItemAmount(crafterId, craftAdenaId, 2147483600);
+            await assert.rejects(Database.craftForCustomer(crafterId, customerId, {
+                materials: [{ id: matId, selfId: 1864, amount: 4 }, { id: mat2Id, selfId: 1869, amount: 2 }],
+                product: { selfId: 17, name: 'Wooden Arrow', amount: 500, stackable: true, slot: 0 },
+                crafterMp: 400, price: 100, adena: { name: 'Adena' }
+            }), /craft_fee_overflow/);
+            await Database.updateItemAmount(crafterId, craftAdenaId, 50);
+
+            // Legacy 0-amount ghost Adena row with lower id must be ignored by customerAdena/crafterAdena queries
+            const ghostCheckDb = new DatabaseSync(dbPath);
+            try {
+                ghostCheckDb.prepare("INSERT INTO items(id,selfId,name,amount,equipped,slot,characterId) VALUES (1,57,'Adena',0,0,0,?)").run(customerId);
+            } finally {
+                ghostCheckDb.close();
+            }
+
+            const dbCrafter = actor(crafterId, [item(craftAdenaId, 57, 50)], { storeType: 5, mp: 100 });
+            const dbCustomer = actor(customerId, [item(matId, 1864, 4), item(mat2Id, 1869, 2), item(custAdenaId, 57, 100)]);
+            const dbCrafterSession = session(dbCrafter);
+            const dbCustomerSession = session(dbCustomer);
+            World.user = { sessions: [dbCrafterSession, dbCustomerSession] };
+            ManufactureShop.shop(dbCrafter).entries = [{ recipeId: 1, price: 100 }];
+
+            assert.strictEqual(await ManufactureShop.craft(dbCustomerSession, crafterId, 1, () => 0), true, 'Exact-balance craft must succeed');
+            assert.strictEqual(dbCustomer.backpack.fetchItems().some((entry) => entry.fetchSelfId() === 57), false,
+                'Exact-balance Adena payment must remove Adena item from memory backpack');
+            await Database.close();
+            const raw = new DatabaseSync(dbPath, { readOnly: true });
+            const ghostRow = raw.prepare('SELECT id, amount FROM items WHERE id = ?').get(custAdenaId);
+            raw.close();
+            assert.strictEqual(ghostRow, undefined, 'Exact-balance Adena payment must DELETE row from SQLite (no ghost 0-amount row)');
+        } finally {
+            await Database.close?.().catch(() => {});
+            options.default.Database.path = prevDbPath;
+            fs.rmSync(tmpDir, { recursive: true, force: true });
+        }
+    }
 
     console.log('Manufacture shop checks passed');
 }

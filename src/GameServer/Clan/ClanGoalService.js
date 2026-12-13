@@ -3,6 +3,7 @@ const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
 const InventorySummary = require('../Bot/Population/InventorySummary');
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
+const RealClock = require('../../RealClock');
 const Database = invoke('Database');
 const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const Config = invoke('GameServer/Clan/ClanSimulationConfig');
@@ -674,11 +675,11 @@ const ClanGoalService = {
 
     resolveBatch(limit = Config.resolveBatchSize, options = {}) {
         if (!Config.enabled) return Promise.resolve({ attempted: 0, changed: 0, budgetStopped: false });
-        const deadlineAt = Date.now() + Math.max(1, number(options.budgetMs, Config.resolveBudgetMs));
+        const deadlineAt = RealClock.now() + Math.max(1, number(options.budgetMs, Config.resolveBudgetMs));
         return clanProjection().then(async (clans) => {
             const summary = { attempted: 0, changed: 0, completed: 0, budgetStopped: false };
             for (const clan of clans.slice(0, Math.max(1, number(limit, Config.resolveBatchSize)))) {
-                if (Date.now() >= deadlineAt) {
+                if (RealClock.now() >= deadlineAt) {
                     summary.budgetStopped = true;
                     DiagnosticConfig.developerDiagnostics && (metrics.budgetStops += 1);
                     break;

@@ -132,6 +132,113 @@ async function main() {
     assert.strictEqual(cougarItems.length, 2, 'two tickets produce independent control items');
     assert(cougarItems.every(item => item.fetchAmount() === 1));
     assert.strictEqual(read.prepare('SELECT petData FROM items WHERE id=?').get(secondCougar.id).petData, null, 'new collar has no inherited progress');
+
+    // State guards, pending lock, weight limit, dynamic InventoryLimits (Expand Inventory 1372),
+    // vitals refresh, Item.bindInventory, and actor-switch packet suppression in NpcBypasses/PetExchange
+    const PetBypass = invoke('GameServer/World/Generics/NpcBypasses/PetExchange');
+    await Quests.giveItem(session, 7584, 3);
+    const currentManager = World.npc.spawns[0];
+    currentManager.isDead = () => false;
+    session.actor.fetchIsOnline = () => true;
+    session.actor.state.fetchCombats = () => false;
+    session.actor.state.fetchCasts = () => false;
+    let petVitalsCalls = 0;
+    session.actor.statusUpdateVitals = target => { if (target === session.actor) petVitalsCalls += 1; };
+
+    const blockedGuards = [
+        [() => { currentManager.isDead = () => true; }, () => { currentManager.isDead = () => false; }],
+        [() => { session.actor.fetchIsOnline = () => false; }, () => { session.actor.fetchIsOnline = () => true; }],
+        [() => { session.activeEnchantItem = {}; }, () => { delete session.activeEnchantItem; }],
+        [() => { session.actor.state.fetchCombats = () => true; }, () => { session.actor.state.fetchCombats = () => false; }],
+        [() => { session.actor.state.fetchCasts = () => true; }, () => { session.actor.state.fetchCasts = () => false; }]
+    ];
+    for (const [block, unblock] of blockedGuards) {
+        Exchange.menu(session);
+        const token = session.activePetExchange.token;
+        block();
+        await assert.rejects(Exchange.exchange(session, token, 7584));
+        unblock();
+    }
+
+    // Weight limit: positive deltaMass blocks when exceeding fetchMaxLoad, while equal mass (20 -> 20) stays allowed
+    const bagLoadNow = session.actor.backpack.fetchItems().reduce((sum, entry) => sum + Number(entry.fetchMass?.() || 0) * Number(entry.fetchAmount?.() || 0), 0);
+    const cougarCollarTpl = DataCache.items.find(item => item.selfId === 6649);
+    const origCollarMass = cougarCollarTpl.template.mass;
+    try {
+        cougarCollarTpl.template.mass = 50;
+        session.actor.fetchMaxLoad = () => bagLoadNow + 5;
+        Exchange.menu(session);
+        await assert.rejects(Exchange.exchange(session, session.activePetExchange.token, 7584), /Weight limit/);
+    } finally {
+        cougarCollarTpl.template.mass = origCollarMass;
+        session.actor.fetchMaxLoad = () => bagLoadNow + 500000;
+    }
+
+    // 80/80 slots blocks when ticket stack > 1, and Expand Inventory skill (1372) raises SQLite & service capacity above 80
+    const ticketEntry = session.actor.backpack.fetchItemFromSelfId(7584);
+    assert.strictEqual(ticketEntry.fetchAmount(), 3);
+    const fillNeed = 80 - session.actor.backpack.fetchItems().length;
+    for (let i = 0; i < fillNeed; i += 1) {
+        const filler = await Database.setItem(2000001, { selfId: 1, name: 'Short Sword', amount: 1, equipped: false, slot: 0 });
+        session.actor.backpack.insertItem(Number(filler.insertId), 1, { amount: 1 });
+    }
+    assert.strictEqual(session.actor.backpack.fetchItems().length, 80);
+    Exchange.menu(session);
+    await assert.rejects(Exchange.exchange(session, session.activePetExchange.token, 7584), /Inventory is full/);
+    await assert.rejects(Database.exchangePetTicket(2000001, ticketEntry.fetchId()), /Inventory is full/);
+
+    // Grant Expand Inventory (1372 lv1 -> 86 slots): now succeeds via PetBypass, refreshes vitals, rebinds backpack
+    read.prepare("INSERT INTO skills(characterId,selfId,level,name,passive) VALUES (2000001,1372,1,'Expand Inventory',1)").run();
+    session.actor.skillset = { fetchSkill: skillId => (skillId === 1372 ? { fetchLevel: () => 1 } : null) };
+    const revBeforePet = Number(session.actor.backpack.inventoryRevision || 0);
+    Exchange.menu(session);
+    await PetBypass(session, ['pet-exchange', 'exchange', session.activePetExchange.token, '7584']);
+    assert.strictEqual(count(7584), 2);
+    assert.strictEqual(petVitalsCalls, 1, 'pet ticket exchange refreshes actor vitals/load');
+    assert(Number(session.actor.backpack.inventoryRevision || 0) > revBeforePet);
+    const revBound = Number(session.actor.backpack.inventoryRevision || 0);
+    ticketEntry.setAmount(ticketEntry.fetchAmount() - 1);
+    assert.strictEqual(Number(session.actor.backpack.inventoryRevision || 0), revBound + 1, 'pet ticket exchange rebinds backpack items');
+    ticketEntry.setAmount(ticketEntry.fetchAmount() + 1);
+
+    // Leaving session receives zero packets from NpcBypasses/PetExchange
+    session.characterLeaving = true;
+    packets.length = 0;
+    await PetBypass(session, ['pet-exchange']);
+    assert.strictEqual(packets.length, 0, 'leaving session receives no pet-exchange packets');
+    delete session.characterLeaving;
+
+    // petExchangePending prevents a second concurrent exchange while DB write is in flight,
+    // and NpcBypasses/PetExchange must not overwrite activePetExchange/re-render menu on concurrent rejection
+    const origExchangeTicket = Database.exchangePetTicket;
+    let releaseTicket;
+    const ticketStarted = new Promise(resolve => {
+        Database.exchangePetTicket = async (...args) => {
+            resolve();
+            await new Promise(done => { releaseTicket = done; });
+            return origExchangeTicket.apply(Database, args);
+        };
+    });
+    let firstCall = null;
+    try {
+        Exchange.menu(session);
+        const firstToken = session.activePetExchange.token;
+        firstCall = Exchange.exchange(session, firstToken, 7584);
+        await ticketStarted;
+        await PetBypass(session, ['pet-exchange', 'exchange', firstToken, '7584']);
+        assert.strictEqual(session.activePetExchange, null, 'concurrent bypass rejection must not re-issue menu token while commit is pending');
+        Exchange.menu(session);
+        const secondToken = session.activePetExchange.token;
+        await assert.rejects(Exchange.exchange(session, secondToken, 7584), /menu again/);
+        releaseTicket();
+        await firstCall;
+        firstCall = null;
+    } finally {
+        releaseTicket?.();
+        if (firstCall) await firstCall.catch(() => {});
+        Database.exchangePetTicket = origExchangeTicket;
+    }
+
     assert(invoke('GameServer/World/Generics/NpcShopBuyLists').fetchForNpc(7829).some(item => item.selfId === 7582), 'Cooper sells baby food');
     assert.strictEqual(read.prepare('PRAGMA quick_check').get().quick_check, 'ok');
     console.log('Pet ticket drops, quest completion, manager exchanges, replay rejection and pet summoning passed');

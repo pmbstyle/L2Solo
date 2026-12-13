@@ -4,22 +4,37 @@ const World = invoke('GameServer/World/World');
 const ArenaCombatRules = invoke('GameServer/World/ArenaCombatRules');
 const SummonPvp = require('../SummonPvp');
 
+function releaseRaidHeal(session, data) {
+    if (data?.raidHealRequestId) {
+        invoke('GameServer/Bot/AI/RaidHealQueue').cancelRequest(session, data.raidHealRequestId);
+    }
+}
+
 function cancelFailedSupportTarget(session, actor, data, skill) {
     const target = { fetchId: () => Number(data?.id || 0) };
+    releaseRaidHeal(session, data);
     invoke('GameServer/Bot/AI/BotActionFeedback').record(session, actor, target, skill, 'rejected', 'missing_target');
     invoke('GameServer/Bot/AI/BotSupportPlanner').cancelPendingSupportCast(session, actor, target, skill, 'missing_target');
     invoke('GameServer/Bot/AI/BotPartyChat').cancelExpectedSkillResult(session, actor, target, skill);
+    session?.dataSendToMe?.(invoke('GameServer/Network/Response').actionFailed());
 }
 
 function canStartSkill(session, actor, data) {
-    if (actor.isDead?.()) return false;
+    if (actor.isDead?.()) {
+        releaseRaidHeal(session, data);
+        return false;
+    }
     const restrictions = invoke('GameServer/Effects/EffectRestrictions');
     if (!restrictions.canCast(actor)) {
+        releaseRaidHeal(session, data);
         restrictions.reject(session);
         return false;
     }
     if (actor.isBlocked?.()) {
-        invoke(path.actor).queueRequest(session, actor, 'skill', data);
+        const queued = data && typeof data === 'object' && !data.fromSelection && data.id !== undefined
+            ? { ...data, explicitTarget: true }
+            : data;
+        invoke(path.actor).queueRequest(session, actor, 'skill', queued);
         return false;
     }
     return true;
@@ -27,7 +42,11 @@ function canStartSkill(session, actor, data) {
 
 function skillExec(session, actor, data) {
     const skill = actor.skillset.fetchSkill(data.selfId);
-    if (!skill || !canStartSkill(session, actor, data)) return;
+    if (!skill) {
+        releaseRaidHeal(session, data);
+        return;
+    }
+    if (!canStartSkill(session, actor, data)) return;
     const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
 
     function startCast(target) {
@@ -38,7 +57,11 @@ function skillExec(session, actor, data) {
     function scheduleCast(target, callback, options) {
         // Target lookups and approaches outlive the request's initial action
         // check. A different request may have started casting or swinging.
-        if (!canStartSkill(session, actor, data) || !actor.attack.validateSkillTarget(session, actor, target, skill)) return;
+        if (!canStartSkill(session, actor, data)) return;
+        if (!actor.attack.validateSkillTarget(session, actor, target, skill)) {
+            releaseRaidHeal(session, data);
+            return;
+        }
         const range = skill.fetchDistance();
         const offensive = skill.fetchTargetKind() === 'enemy';
         const focus = session.siegePvpFocus;
@@ -51,7 +74,7 @@ function skillExec(session, actor, data) {
     }
 
     if (skill.fetchTargetKind() === 'self') {
-        actor.attack.remoteHit(session, actor, skill);
+        startCast(actor);
         return;
     }
 
@@ -83,45 +106,53 @@ function skillExec(session, actor, data) {
         return;
     }
 
-    World.fetchNpc(data.id).then((npc) => {
-        const enemySummon = skill.fetchTargetKind() === 'enemy' && SummonPvp.isSummon(npc);
-        if (enemySummon && !SummonPvp.allowRequest(session, actor, npc, data.ctrl)) return;
-
-        scheduleCast(npc, () => {
+    const handleNpc = (npc) => {
+        try {
+            const enemySummon = skill.fetchTargetKind() === 'enemy' && SummonPvp.isSummon(npc);
             if (enemySummon && !SummonPvp.allowRequest(session, actor, npc, data.ctrl)) return;
 
-            if (SpoilSweep.isSpoilSkill(data.selfId)) {
-                SpoilSweep.castSpoil(session, actor, npc, skill);
-                return;
-            }
+            scheduleCast(npc, () => {
+                if (enemySummon && !SummonPvp.allowRequest(session, actor, npc, data.ctrl)) return;
 
-            if (SpoilSweep.isSpoilFestivalSkill(data.selfId)) {
-                const radius = Math.max(0, Number(skill.fetchSemantic?.().radius) || 0);
-                const nearby = radius > 0
-                    ? actor.attack.fetchSkillTargetsInRadius(actor, npc.fetchLocX(), npc.fetchLocY(), radius)
-                    : [];
-                SpoilSweep.castSpoilTargets(session, actor, [npc, ...nearby], skill);
-                return;
-            }
+                if (SpoilSweep.isSpoilSkill(data.selfId)) {
+                    SpoilSweep.castSpoil(session, actor, npc, skill);
+                    return;
+                }
 
-            if (SpoilSweep.isSweepSkill(data.selfId)) {
-                SpoilSweep.castSweep(session, actor, npc, skill);
-                return;
-            }
+                if (SpoilSweep.isSpoilFestivalSkill(data.selfId)) {
+                    const radius = Math.max(0, Number(skill.fetchSemantic?.().radius) || 0);
+                    const nearby = radius > 0
+                        ? actor.attack.fetchSkillTargetsInRadius(actor, npc.fetchLocX(), npc.fetchLocY(), radius)
+                        : [];
+                    SpoilSweep.castSpoilTargets(session, actor, [npc, ...nearby], skill);
+                    return;
+                }
 
-            if (skill.fetchTargetKind() === 'holy') {
-                actor.attack.remoteHit(session, npc, skill);
-            }
-            else if (skill.fetchTargetKind() === 'corpse_mob' && npc.fetchAttackable?.() && npc.isDead?.()) {
-                actor.attack.remoteHit(session, npc, skill);
-            }
-            else if (skill.fetchTargetKind() === 'enemy' && (enemySummon || npc.fetchAttackable?.() === true || data.ctrl === true)) {
-                actor.attack.remoteHit(session, npc, skill);
-            }
-        }, { allowDeadTarget: SpoilSweep.isSweepSkill(data.selfId)
-            && (session.playerAutopilot || String(session?.accountId || '').startsWith('bot_')) });
-    }).catch(() => {
-        World.fetchUser(data.id).then((user) => {
+                if (SpoilSweep.isSweepSkill(data.selfId)) {
+                    SpoilSweep.castSweep(session, actor, npc, skill);
+                    return;
+                }
+
+                if (skill.fetchTargetKind() === 'holy') {
+                    actor.attack.remoteHit(session, npc, skill);
+                }
+                else if (skill.fetchTargetKind() === 'corpse_mob' && npc.fetchAttackable?.() && npc.isDead?.()) {
+                    actor.attack.remoteHit(session, npc, skill);
+                }
+                else if (skill.fetchTargetKind() === 'enemy' && (enemySummon || npc.fetchAttackable?.() === true || data.ctrl === true)) {
+                    actor.attack.remoteHit(session, npc, skill);
+                }
+            }, { allowDeadTarget: SpoilSweep.isSweepSkill(data.selfId)
+                && (session.playerAutopilot || String(session?.accountId || '').startsWith('bot_')) });
+        }
+        catch (err) {
+            cancelFailedSupportTarget(session, actor, data, skill);
+            utils.infoWarn('GameServer', 'Skill -> ' + err);
+        }
+    };
+
+    const handleUser = (user) => {
+        try {
             scheduleCast(user, () => {
                 if (skill.fetchTargetKind() !== 'enemy') {
                     startCast(user);
@@ -137,9 +168,19 @@ function skillExec(session, actor, data) {
                     actor.attack.remoteHit(session, user, skill);
                 }
             }, { allowDeadTarget: skill.fetchTargetKind() === 'corpse_player' });
-        }).catch((err) => {
+        }
+        catch (err) {
             cancelFailedSupportTarget(session, actor, data, skill);
             utils.infoWarn('GameServer', 'Skill -> ' + err);
+        }
+    };
+
+    World.fetchNpc(data.id).then(handleNpc).catch(() => {
+        World.fetchUser(data.id).then(handleUser).catch((err) => {
+            cancelFailedSupportTarget(session, actor, data, skill);
+            if (err && err.message !== 'user_not_found') {
+                utils.infoWarn('GameServer', 'Skill -> ' + err);
+            }
         });
     });
 }

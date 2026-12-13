@@ -11,7 +11,7 @@ const positive = value => Math.max(0, Number(value) || 0);
 const NO_REQUIREMENTS = Object.freeze([]);
 // What a kept step's check, card and act read: nothing else is held per bot.
 const STEP_FIELDS = ['key', 'nodeKey', 'rootKey', 'activity', 'kind', 'sourceType', 'quoted', 'executable', 'town', 'itemId',
-    'amount', 'wanted', 'unitPrice', 'availableUnits', 'price', 'valueHours', 'object', 'npcId', 'staged', 'required'];
+    'amount', 'wanted', 'unitPrice', 'availableUnits', 'price', 'valueHours', 'object', 'npcId', 'staged', 'required', 'weaponBridge'];
 function stepRow(leaf) {
     const row = { requirements: NO_REQUIREMENTS };
     for (const field of STEP_FIELDS) if (leaf[field] !== undefined) row[field] = leaf[field];

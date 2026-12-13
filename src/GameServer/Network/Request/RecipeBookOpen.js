@@ -20,6 +20,10 @@ function openRecipeBook(session, dwarven) {
 }
 
 function recipeBookOpen(session, buffer) {
+    if (!buffer || buffer.length < 5) {
+        session?.dataSendToMe?.(ServerResponse.actionFailed());
+        return;
+    }
     const packet = new ReceivePacket(buffer);
     packet.readD();
     openRecipeBook(session, Number(packet.data[0]) === 0);

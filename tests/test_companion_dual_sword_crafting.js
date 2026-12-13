@@ -127,6 +127,52 @@ async function run() {
     await assert.rejects(Service.execute(interrupted.session,interrupted.bot,interrupted.session.companionShopping),/interrupted/);
     Database.combineInventoryItems=original;
     assert.strictEqual((await Database.fetchItems(interrupted.id)).filter(i=>[73,75].includes(i.selfId)).length,2,'interruption is checked inside commit before consuming inputs');
+
+    // Enchanted swords (+5) must not be consumed into +0 duals
+    {
+        const ench = await actorCase({stored:false, second:false});
+        await Database.setItem(ench.id, {selfId:75, name:'Caliburs', amount:1, enchant:5, slot:0});
+        await assert.rejects(Database.combineInventoryItems(ench.id, {
+            ingredients:[{selfId:73, amount:1}, {selfId:75, amount:1}],
+            product:{selfId:2576, name:'Shamshir*Caliburs', amount:1, slot:14}
+        }), /ingredient changed/, 'combineInventoryItems must not destroy enchanted swords into +0 duals');
+        assert.strictEqual((await Database.fetchItems(ench.id)).find(i=>i.selfId===75).enchant, 5);
+    }
+
+    // Consuming an equipped sword when applyBestUpgrades does not equip the result must still
+    // recalculate stats, sync toggle skills, broadcast CharInfo, and rebind ItemModel.
+    {
+        const unequipCase = await actorCase({stored:false});
+        unequipCase.session.companionShopping = {kind:'dual_sword_combine', recipeId:902576, target:{actorId:100, npcSelfId:7846}};
+        const Upgrade = invoke('GameServer/Bot/AI/BotEquipmentUpgrade');
+        const Generics = invoke('GameServer/Actor/Generics');
+        const ToggleSkills = invoke('GameServer/Skills/ToggleSkills');
+        const origUpgrade = Upgrade.applyBestUpgrades;
+        const origCalc = Generics.calculateStats;
+        const origSync = ToggleSkills.syncEquipment;
+        let calcCount = 0, syncCount = 0, charInfoBroadcasts = 0;
+        Upgrade.applyBestUpgrades = () => [];
+        Generics.calculateStats = () => { calcCount += 1; };
+        ToggleSkills.syncEquipment = () => { syncCount += 1; };
+        unequipCase.session.dataSendToOthers = () => { charInfoBroadcasts += 1; };
+        try {
+            const res = await Service.execute(unequipCase.session, unequipCase.bot, unequipCase.session.companionShopping);
+            assert.strictEqual(res.completed, false);
+            assert.strictEqual(calcCount, 1, 'consuming an equipped sword without replacement equip must recalculate stats');
+            assert.strictEqual(syncCount, 1, 'consuming an equipped sword without replacement equip must sync toggle skills');
+            assert.strictEqual(charInfoBroadcasts, 1, 'consuming an equipped sword without replacement equip must broadcast CharInfo');
+            const craftedDual = unequipCase.bot.backpack.fetchItemFromSelfId(2576);
+            assert(craftedDual, 'crafted dual sword must exist in backpack');
+            const revBefore = Number(unequipCase.bot.backpack.inventoryRevision || 0);
+            craftedDual.setAmount(2);
+            assert.strictEqual(unequipCase.bot.backpack.inventoryRevision, revBefore + 1, 'dual crafting must rebind backpack items');
+        } finally {
+            Upgrade.applyBestUpgrades = origUpgrade;
+            Generics.calculateStats = origCalc;
+            ToggleSkills.syncEquipment = origSync;
+        }
+    }
+
     await Database.close();Database.init();
     rows=await Database.fetchItems(id);
     assert.strictEqual(rows.filter(i=>i.selfId===2576).length,1);

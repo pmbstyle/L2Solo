@@ -470,6 +470,7 @@ parentPort.on('message', message => {
         await Database.createAccount('bot_one_decision', 'fixture');
         await Database.execute(['UPDATE characters SET username=? WHERE id=?', ['bot_one_decision', id]]);
         await Database.setItem(id, { selfId: 57, name: 'Adena', amount: 20000 });
+        await Database.setItem(id, { selfId: 1, name: 'Short Sword', amount: 1, equipped: true, slot: 7 });
         const now = Date.now();
         let state = await Life.upsertState({ characterId: id, name: 'OneDecision', accountName: 'bot_one_decision',
             level: 20, exp: Number(DataCache.experience[19]), phase: 'cold', activity: 'hunting', currentRegion: 'Gludio',

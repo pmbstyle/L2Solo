@@ -414,14 +414,15 @@ test('a deferred errand whose held answer is its own empty ground raises once an
 
 test('unsafe ground raises spot_dangerous once and walks to the held spot, else stands off', () => {
     // The body stands on party ground (inside its arrival radius, on no other spot's cell).
-    const unsafe = { ...alternative, id: 'unsafe-ground', name: 'Party ground', center: { ...town },
+    const partyField = { locX: 90000, locY: 20000, locZ: -3000 };
+    const unsafe = { ...alternative, id: 'unsafe-ground', name: 'Party ground', center: { ...partyField },
         tags: ['party_required'], tagsAuthoritative: true };
     const restoreAt = restores.length;
     stub(Spots, 'ensureIndexed', () => [primary, alternative, unsafe]);
     try {
         // The worker publishes the leaf's spot when it may hunt there (BotRoute.huntSpot).
         const onUnsafe = chosen => {
-            const f = fixture(town, chosen, chosen.spotId === primary.id ? { huntSpot: { spotId: primary.id } } : {});
+            const f = fixture(partyField, chosen, chosen.spotId === primary.id ? { huntSpot: { spotId: primary.id } } : {});
             f.session.currentSpot = unsafe;
             return f;
         };
@@ -775,6 +776,184 @@ test('an errand it cannot start in town does not hold the body there: it walks t
     waiting.session.nearRaise = { seq: 1, names: [{ name: 'goal_done:visit', payload: null, seq: 1 }], impossible: false };
     assert.equal(Decision.suggest(waiting.session.botStatus, waiting.session).reason, 'awaiting_hunt_answer');
     assert.equal(searchCalls.length, 0, 'main searches no spot');
+});
+
+test('a hot bot in Dion plaza or on an outleveled camp does not hold a non-hunting leaf over an overlapping spot', () => {
+    const dionPlaza = { locX: 15631, locY: 142885, locZ: -2704 };
+    const dionField = { locX: 15631, locY: 136000, locZ: -2704 };
+    const overlap = {
+        ...alternative,
+        id: '2_23',
+        name: 'Dion overlapping field',
+        minLevel: 15,
+        maxLevel: 25,
+        avgLevel: 21,
+        center: { ...dionPlaza }
+    };
+    const outleveledCamp = {
+        ...alternative,
+        id: '2_22',
+        name: 'Dion outskirts',
+        minLevel: 15,
+        maxLevel: 25,
+        avgLevel: 21,
+        center: { ...dionField }
+    };
+    const errand = { activity: 'shopping', itemId: 1459, amount: 24, town: 'Dion' };
+    const restoreAt = restores.length;
+    try {
+        stub(Spots, 'ensureIndexed', () => [primary, alternative, overlap, outleveledCamp]);
+        assert.equal(Spots.findCurrentSpot(dionPlaza)?.id, overlap.id, 'fixture: raw SpotService overlaps Dion plaza');
+
+        const inDion = fixture(dionPlaza, errand, holds(primary));
+        inDion.session.currentSpot = overlap;
+        const dionDecision = Decision.suggest(inDion.session.botStatus, inDion.session);
+        assert.equal(dionDecision.action, 'move_to_spot', 'town plaza must not hold occupation over overlapping spot');
+        assert.equal(dionDecision.spot?.id, primary.id, 'routes to held spot from Dion plaza');
+
+        const onOutleveled = fixture(dionField, errand, holds(primary));
+        onOutleveled.session.currentSpot = outleveledCamp;
+        const outleveledDecision = Decision.suggest(onOutleveled.session.botStatus, onOutleveled.session);
+        assert.equal(outleveledDecision.action, 'move_to_spot', 'outleveled camp must release occupation to held spot');
+        assert.equal(outleveledDecision.spot?.id, primary.id, 'routes to held spot from outleveled camp');
+
+        const onSuitable = fixture(alternative.center, errand, holds(primary));
+        onSuitable.session.currentSpot = alternative;
+        assert.equal(Decision.suggest(onSuitable.session.botStatus, onSuitable.session).action, 'continue_occupation',
+            'positive control: non-outleveled non-town camp still holds occupation');
+    } finally { while (restores.length > restoreAt) restores.pop()(); }
+});
+
+test('a town plaza overlapping a target spot does not falsely satisfy arrival, walk completion, or near fight spot risk', () => {
+    const BotRoute = invoke('GameServer/Bot/Population/BotRoute');
+    const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
+    const tiPlaza = { locX: -84108, locY: 244604, locZ: -3728 };
+    const tiField = { locX: -88500, locY: 241000, locZ: -3728 };
+    const tiSpot = {
+        ...alternative,
+        id: '-15_40',
+        name: 'Talking Island outskirts',
+        npcNames: [],
+        minLevel: 55,
+        maxLevel: 59,
+        avgLevel: 57,
+        center: { ...tiField }
+    };
+    const tiLeaf = { activity: 'hunting', spotId: tiSpot.id };
+    const restoreAt = restores.length;
+    try {
+        stub(Spots, 'ensureIndexed', () => [primary, alternative, tiSpot]);
+        assert.equal(Spots.arrivedAt(tiSpot, tiPlaza), true,
+            'fixture: raw SpotService.arrivedAt overlaps Talking Island plaza in cell -15_40');
+        assert.equal(BotRoute.arrivedAt(tiSpot, tiPlaza), false,
+            'BotRoute.arrivedAt excludes Talking Island plaza');
+        assert.equal(BotRoute.arrivedAt(tiSpot, tiField), true,
+            'positive control: BotRoute.arrivedAt accepts non-town field in cell -15_40');
+
+        // (a) Hunting leaf targeting overlapping spot from inside town plaza routes out of town.
+        const inTown = fixture(tiPlaza, tiLeaf, holds(tiSpot));
+        inTown.session.currentSpot = null;
+        const townDecision = Decision.suggest(inTown.session.botStatus, inTown.session);
+        assert.equal(townDecision.action, 'move_to_spot', 'inside Talking Island plaza must move_to_spot, not search_locally');
+        assert.equal(townDecision.spot?.id, tiSpot.id);
+
+        const inField = fixture(tiField, tiLeaf, holds(tiSpot));
+        inField.session.currentSpot = tiSpot;
+        assert.equal(Decision.suggest(inField.session.botStatus, inField.session).action, 'search_locally',
+            'positive control: outside town zone on -15_40 hunts locally');
+
+        // (b) Walk relocation must not finish while the body is still inside the town plaza.
+        const walking = fixture(tiPlaza, tiLeaf, holds(tiSpot));
+        walking.session.currentSpot = null;
+        walking.session.spotRelocation = {
+            mode: 'walk',
+            method: 'walk',
+            spotId: tiSpot.id,
+            destination: { ...tiField },
+            startedAt: Date.now(),
+            lastCommandAt: 0
+        };
+        walking.tick();
+        assert.equal(walking.session.spotRelocation?.spotId, tiSpot.id,
+            'tickSpotRelocation must not finish walk while still inside Talking Island plaza');
+        assert.equal(walking.session.currentSpot, null, 'currentSpot stays unset while inside town');
+
+        Object.assign(walking.loc, tiField);
+        walking.tick();
+        assert.equal(walking.session.spotRelocation, undefined,
+            'positive control: walk completes once the body steps outside the town zone');
+        assert.equal(walking.session.currentSpot?.id, tiSpot.id);
+
+        // (c) recordNearFight inside an overlapping town plaza records no hunting-spot risk.
+        const townFight = fixture(tiPlaza, tiLeaf, holds(tiSpot));
+        townFight.session.currentSpot = tiSpot;
+        const townRecorded = LifeState.recordNearFight(townFight.session, townFight.session.coldLifeState, { won: true });
+        assert.equal(townRecorded.stats.spotRisk, undefined,
+            'recordNearFight must treat a fight inside Talking Island plaza as off-spot');
+        assert.equal(townRecorded.stats.fightsWon, 1);
+
+        Object.assign(townFight.loc, tiField);
+        const fieldRecorded = LifeState.recordNearFight(townFight.session, townFight.session.coldLifeState, { won: true });
+        assert.equal(fieldRecorded.stats.spotRisk?.spotId, tiSpot.id,
+            'positive control: recordNearFight outside town records spotRisk on -15_40');
+    } finally { while (restores.length > restoreAt) restores.pop()(); }
+});
+
+test('a hot body on outleveled ground with null earning.spotId asks spot_empty even when TOWN-plane waiting is set', () => {
+    const outleveled = { ...primary, id: '-9_-19', name: 'Starter Keltirs', minLevel: 1, maxLevel: 4, avgLevel: 2,
+        center: { locX: -51000, locY: -111000, locZ: -240 } };
+    const restoreAt = restores.length;
+    try {
+        stub(Spots, 'ensureIndexed', () => [primary, alternative, outleveled]);
+        assert.equal(Spots.findCurrentSpot(outleveled.center)?.id, outleveled.id,
+            'fixture: physical spot resolves to outleveled -9_-19');
+        const townWaitBits = ((Situations.BITS.earning_spot | Situations.BITS.build | Situations.BITS.gear_plan) << 8)
+            | Situations.BITS.build | Situations.BITS.gear_plan;
+        const none = {
+            woken: 0,
+            waiting: townWaitBits,
+            earning: { spotId: null, shots: true, income: 0, expected: 0, earning: 0, error: 0, at: 1 },
+            huntSpot: { spotId: null }
+        };
+        const f = fixture(outleveled.center, null, none);
+        f.session.currentSpot = outleveled;
+        f.session.coldLifeState.spotId = outleveled.id;
+        const stats = () => f.session.coldLifeState.stats;
+        const raisedSeq = () => Number(stats().situationSeq || 0);
+        assert.equal(Decision.suggest(f.session.botStatus, f.session).reason, 'no_hunting_route',
+            'first suggest on outleveled ground with null earning.spotId triggers displaced ask');
+        assert(Situations.woken(stats(), 'earning_spot'), 'first ask wakes earning_spot');
+        assert.equal(raisedSeq(), 1, 'first ask increments situationSeq');
+        assert.equal(f.session.spotAsk?.at, 1, 'fixture: spotAsk is now initialized for earning.at = 1');
+
+        // Second suggest with initialized spotAsk, cleared woken/nearRaise, and TOWN-plane waiting intact:
+        // exercises pending = Situations.woken(...) (would latch 'wait' under Situations.raised).
+        f.session.coldLifeState = { ...f.session.coldLifeState, stats: { ...stats(), woken: 0, waiting: townWaitBits } };
+        f.session.nearRaise = null;
+        assert.equal(Situations.raised(stats(), 'earning_spot'), true,
+            'fixture: TOWN-plane waiting makes Situations.raised true');
+        assert.equal(Situations.woken(stats(), 'earning_spot'), false,
+            'fixture: woken cleared while TOWN-plane waiting stays set');
+        assert.equal(Decision.suggest(f.session.botStatus, f.session).reason, 'no_hunting_route',
+            'second suggest with initialized spotAsk still triggers displaced ask');
+        assert(Situations.woken(stats(), 'earning_spot'),
+            'spot_empty re-wakes earning_spot despite TOWN-plane waiting on initialized spotAsk');
+        assert.equal(raisedSeq(), 2, 'second ask increments situationSeq');
+
+        // Positive control on same initialized session: actively woken earning_spot waits without re-raising.
+        f.session.nearRaise = null;
+        assert.equal(Decision.suggest(f.session.botStatus, f.session).reason, 'no_hunting_route');
+        assert.equal(raisedSeq(), 2, 'control: actively woken earning_spot waits without re-raising spot_empty');
+
+        // Positive control: same null earning.spotId on appropriate-level primary (Lv 55-59 for Lv 57) does not ask.
+        const matched = fixture(primary.center, { activity: 'hunting', spotId: null }, none);
+        matched.session.currentSpot = primary;
+        matched.session.coldLifeState.spotId = primary.id;
+        assert.equal(Decision.suggest(matched.session.botStatus, matched.session).reason, 'selected_hunting_ground',
+            'control: non-outleveled ground with null earning.spotId keeps hunting without asking');
+        assert.equal(Situations.woken(matched.session.coldLifeState.stats, 'earning_spot'), false,
+            'control: earning_spot stays unwoken on appropriate-level ground');
+    } finally { while (restores.length > restoreAt) restores.pop()(); }
 });
 
 (async () => {

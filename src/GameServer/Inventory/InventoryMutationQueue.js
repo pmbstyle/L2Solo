@@ -8,10 +8,32 @@ const unowned = new WeakMap();
 const activeLocks = new AsyncLocalStorage();
 const activeCharacterTokens = new Map();
 const activeUnownedTokens = new WeakMap();
+const unownedIds = new WeakMap();
+let nextUnownedId = 1;
 
 function characterKey(id) {
     const numeric = Number(id);
     return Number.isFinite(numeric) && numeric !== 0 ? numeric : null;
+}
+
+function unownedOrder(obj) {
+    let id = unownedIds.get(obj);
+    if (id === undefined) {
+        id = nextUnownedId++;
+        unownedIds.set(obj, id);
+    }
+    return id;
+}
+
+function target(actorOrBackpack) {
+    if (!actorOrBackpack || typeof actorOrBackpack !== 'object') return actorOrBackpack;
+    const bag = actorOrBackpack.backpack && typeof actorOrBackpack.backpack === 'object'
+        ? actorOrBackpack.backpack
+        : actorOrBackpack;
+    if (characterKey(bag.ownerId) !== null) return bag;
+    const actorId = characterKey(actorOrBackpack.fetchId?.());
+    if (actorId !== null) return { ownerId: actorId };
+    return bag;
 }
 
 function run(backpack, work) {
@@ -58,6 +80,34 @@ function run(backpack, work) {
     return result;
 }
 
+function runMany(targets, work) {
+    const entries = [];
+    const seenOwned = new Set();
+    const seenUnowned = new Set();
+    for (const raw of targets || []) {
+        const resolved = target(raw);
+        const ownedKey = characterKey(resolved?.ownerId);
+        if (ownedKey !== null) {
+            if (!seenOwned.has(ownedKey)) {
+                seenOwned.add(ownedKey);
+                entries.push({ kind: 0, order: ownedKey, target: resolved });
+            }
+        } else if (resolved && typeof resolved === 'object' && !seenUnowned.has(resolved)) {
+            seenUnowned.add(resolved);
+            entries.push({ kind: 1, order: unownedOrder(resolved), target: resolved });
+        }
+    }
+    entries.sort((a, b) => (a.kind - b.kind) || (a.order - b.order));
+    const step = (index) => {
+        if (index >= entries.length) {
+            try { return Promise.resolve(work()); }
+            catch (error) { return Promise.reject(error); }
+        }
+        return run(entries[index].target, () => step(index + 1));
+    };
+    return step(0);
+}
+
 async function flushCharacter(id) {
     const key = characterKey(id);
     if (key === null) return;
@@ -69,11 +119,21 @@ async function flushCharacter(id) {
     while (characters.has(key)) await characters.get(key);
 }
 
+function hasPending(targetOrId) {
+    if (targetOrId && typeof targetOrId === 'object') {
+        const resolved = target(targetOrId);
+        const ownedKey = characterKey(resolved?.ownerId);
+        if (ownedKey !== null) return characters.has(ownedKey);
+        return Boolean(resolved && typeof resolved === 'object' && unowned.has(resolved));
+    }
+    const key = characterKey(targetOrId);
+    return key !== null && characters.has(key);
+}
+
 module.exports = {
     run,
+    runMany,
+    target,
     flushCharacter,
-    hasPending: (id) => {
-        const key = characterKey(id);
-        return key !== null && characters.has(key);
-    }
+    hasPending
 };

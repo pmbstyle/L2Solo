@@ -1,4 +1,5 @@
 const FailureLog = require('../../../FailureLog');
+const RealClock = require('../../../RealClock');
 const PartyMarketBreak = require('./PartyMarketBreak');
 const HotPartyGuests = require('./HotPartyGuests');
 const Situations = require('../Situations');
@@ -33,7 +34,7 @@ const PersistentStateRetention = invoke('GameServer/Bot/Population/PersistentSta
 const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
 const PartyComposition = invoke('GameServer/Bot/Population/BackgroundPartyComposition');
 const GearAcquisitionPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
-const GearPlanSelection = invoke('GameServer/Bot/AI/GearPlanSelection');
+invoke('GameServer/Bot/AI/GearPlanSelection');
 const DecisionEvents = require('../AI/DecisionEvents');
 const PlayerRings = require('./PlayerRings');
 const DecisionSections = require('../Economy/DecisionSections');
@@ -79,10 +80,10 @@ const ClanEquipmentPartyPolicy = invoke('GameServer/Bot/Population/ClanEquipment
 const ClanSimulationConfig = invoke('GameServer/Clan/ClanSimulationConfig');
 const ClanSimulationService = invoke('GameServer/Clan/ClanSimulationService');
 const ClanActionService = invoke('GameServer/Clan/ClanActionService');
-const ClanEconomyService = invoke('GameServer/Clan/ClanEconomyService');
-const ClanGoalService = invoke('GameServer/Clan/ClanGoalService');
-const ClanPartyService = invoke('GameServer/Clan/ClanPartyService');
-const ClanMarketService = invoke('GameServer/Clan/ClanMarketService');
+invoke('GameServer/Clan/ClanEconomyService');
+invoke('GameServer/Clan/ClanGoalService');
+invoke('GameServer/Clan/ClanPartyService');
+invoke('GameServer/Clan/ClanMarketService');
 
 const { partyObjectiveForState } = PartyRequestPlanner;
 
@@ -686,18 +687,70 @@ async function releaseOrdinaryPartyMember(state, reason) {
     state = LifeState.cachedState(state.characterId) || state;
     const partyId = state.party?.partyId;
     if (!partyId) return state;
+    if (state.phase !== 'cold') return null;
+    if (invoke('GameServer/Bot/Population/HotPartyLifecycle').pending.has(partyId)) return null;
     const previous = BackgroundPartyState.find(partyId);
-    if (!previous || previous.status !== 'active' || previous.stats?.objective?.clanGoalKey) return null;
-    if (reason === 'siege_supply' && previous.stats?.objective?.sourceKind === 'raid') return null;
-    const released = await LifeState.leaveParty(state, reason, { ownerHandoff: true });
-    if (!released) return null;
-    const remaining = await LifeState.statesForParty(partyId);
-    if (remaining.length < Config.partyMinSize) {
-        await dissolveBackgroundParty(previous, reason, remaining.length);
-    } else {
-        await commitPartyMembership(partyWithRoster(previous, remaining), remaining);
+    const stats = previous?.stats || {};
+    const objective = stats.objective || {};
+    const timestamp = Date.now();
+    if (!previous || previous.status !== 'active' || objective.clanGoalKey || objective.clanOperation
+        || stats.warOperation || stats.clanOperation || stats.playerPartyTakeover) return null;
+    const isRaid = objective.sourceKind === 'raid' || objective.raidBoss === true
+        || !!objective.raidBossTemplateId || objective.opportunisticRaid === true
+        || !!stats.raidEncounter || !!stats.raidAdmission;
+    if ((reason === 'siege_supply' || reason === 'clan_ambition')
+        && (isRaid || !!stats.pvpEncounter || !!objective.fullRoster)) return null;
+    if (stats.pveEncounter || stats.coldCompetition?.wait
+        || PartyMarketBreak.pending(previous, timestamp, memberId => LifeState.cachedState(memberId)).length) return null;
+    const members = await LifeState.statesForParty(partyId);
+    const currentParty = BackgroundPartyState.find(partyId);
+    const expectedIds = (previous.memberIds || []).map(Number);
+    if (!currentParty || currentParty.status !== 'active' || currentParty.revision !== previous.revision
+        || !members.length || members.length !== expectedIds.length
+        || members.some(member => !expectedIds.includes(Number(member.characterId))
+            || member.phase !== 'cold'
+            || member.party?.partyId !== partyId
+            || !!member.stats?.pveEncounter
+            || !!member.stats?.coldCompetition?.wait)) return null;
+    const leaving = new Map([[Number(state.characterId), reason]]);
+    const { party: nextParty, states: nextStates } = BackgroundPartyLifecycle.release(
+        previous, members, leaving, timestamp, {
+            partyMinSize: Config.partyMinSize,
+            chooseLeader: PartyComposition.chooseLeader,
+            roleCoverage: PartyComposition.roleCoverage
+        }
+    );
+    const preparedParty = BackgroundPartyState.prepareCommit({
+        ...nextParty,
+        updatedAt: timestamp,
+        stats: nextParty.status === 'dissolved'
+            ? { ...nextParty.stats, partyBreakReason: reason }
+            : nextParty.stats
+    });
+    const prepared = members.map((member, index) => {
+        const entry = LifeState.preparePartyReview(member, nextStates[index]);
+        return entry && { ...entry, expectedSimulationRevision: Number(member.simulation?.revision || 0) };
+    });
+    if (!preparedParty || prepared.some(entry => !entry)) return null;
+    const result = await Database.commitBackgroundPartyMembership({
+        party: preparedParty.row,
+        members: prepared,
+        review: true,
+        expectedPartyRevision: previous.revision,
+        preserveClanOperations: true
+    }).catch((error) => {
+        if (error?.code !== 'BOT_PARTY_MEMBERSHIP_CONFLICT') {
+            utils.infoWarn('BotPopulation', 'atomic ordinary party release failed for %s: %s', partyId, error.message);
+        }
+        return null;
+    });
+    if (!result?.ok) return null;
+    LifeState.acceptPartyAssignments(prepared, result.lifeRows);
+    BackgroundPartyState.acceptRow(result.partyRow);
+    if (nextParty.status === 'dissolved') {
+        Config.developerDiagnostics && Metrics.recordPartyDissolution();
     }
-    return LifeState.cachedState(state.characterId) || released;
+    return LifeState.cachedState(state.characterId) || null;
 }
 
 const releaseForClanHelp = state => releaseOrdinaryPartyMember(state, 'clan_rescue');
@@ -971,7 +1024,7 @@ const PopulationService = {
             .catch(error => utils.infoWarn('ClanReview', 'startup: %s', error.message));
         // The summary timers run without diagnostics too: the overdue line
         // (logSummary) is the signal that a bot stopped stepping.
-        this.initialSummaryTimer = setTimeout(() => {
+        this.initialSummaryTimer = RealClock.setTimeout(() => {
             this.logSummary('start');
             this.initialSummaryTimer = null;
         }, 5000);
@@ -980,7 +1033,7 @@ const PopulationService = {
             this.initialSummaryTimer.unref();
         }
 
-        this.summaryTimer = setInterval(() => {
+        this.summaryTimer = RealClock.setInterval(() => {
             this.logSummary('summary');
         }, Config.summaryIntervalMs);
 
@@ -993,7 +1046,7 @@ const PopulationService = {
             // in its worker. This timer publishes the player-activity and lag
             // signal that the worker pressure and work admissions read.
             this.refreshSchedulerTelemetry();
-            this.schedulerTimer = setInterval(() => {
+            this.schedulerTimer = RealClock.setInterval(() => {
                 this.refreshSchedulerTelemetry();
             }, Config.schedulerIntervalMs);
 
@@ -1059,15 +1112,15 @@ const PopulationService = {
         invoke('GameServer/Bot/AI/BotTownTravel').stopSupplyReturns();
         const coldStop = ColdSimulationCoordinator.stop();
         if (this.initialSummaryTimer) {
-            clearTimeout(this.initialSummaryTimer);
+            RealClock.clearTimeout(this.initialSummaryTimer);
             this.initialSummaryTimer = null;
         }
         if (this.summaryTimer) {
-            clearInterval(this.summaryTimer);
+            RealClock.clearInterval(this.summaryTimer);
             this.summaryTimer = null;
         }
         if (this.schedulerTimer) {
-            clearInterval(this.schedulerTimer);
+            RealClock.clearInterval(this.schedulerTimer);
             this.schedulerTimer = null;
         }
         if (this.backgroundJobRegistry) {
@@ -1236,6 +1289,10 @@ const PopulationService = {
 
     releaseForSiegeSupply(state) {
         return releaseOrdinaryPartyMember(state, 'siege_supply');
+    },
+
+    releaseForClanAmbition(state) {
+        return releaseOrdinaryPartyMember(state, 'clan_ambition');
     },
 
     requestActivation(stateOrName, reason = 'manual', options = {}) {
@@ -1442,7 +1499,7 @@ const PopulationService = {
             canWork: () => this.started && !this.resolving
                 && Number(Database.pending()) < 4
                 && Number(Metrics.currentEventLoopLag()) < 40,
-            forecastPressure: timestamp => ColdSimulationCoordinator.raidForecastPressure(timestamp),
+            forecastPressure: timestamp => ColdSimulationCoordinator.raidForecastPressure(RealClock.isAccelerated() ? RealClock.now() : timestamp),
             dissolve: async (party, reason) => {
                 const current = BackgroundPartyState.find(party.partyId);
                 if (!current || current.status !== 'active') return;
@@ -1468,7 +1525,7 @@ const PopulationService = {
             life: LifeState, coordinator: ColdSimulationCoordinator, memory: Memory,
             market: ColdMarketService, catalog: Catalog, assess, bossFree, form: service.form,
             onAssessment: verdict => { service.searchCounters.lastPreparation = verdict; },
-            onReleased: ids => service.remember(ids, Date.now())
+            onReleased: ids => service.onPreparationReleased(ids, Date.now())
         });
         this.opportunisticRaids = service;
         await BackgroundPartyState.init();
@@ -1690,7 +1747,7 @@ const PopulationService = {
         }
 
         this.clanActionRunning = true;
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         let needsContinuation = true;
         return Promise.resolve().then(() => ClanActionService.resolveBatch({
             limit: ClanSimulationConfig.actionBatchSize,
@@ -1702,7 +1759,7 @@ const PopulationService = {
             utils.infoWarn('ClanSimulation', 'action resolve failed: %s', error.message);
             return { attempted: 0, claimed: 0, resolved: 0, released: 0, succeeded: 0, failed: 0, leftRunning: 0, error: error.message };
         }).finally(() => {
-            BackgroundWorkGovernor.complete(admission.lease, { durationMs: Date.now() - startedAt });
+            BackgroundWorkGovernor.complete(admission.lease, { durationMs: RealClock.now() - startedAt });
             this.scheduleClanActions(needsContinuation || ClanActionService.hasEvents());
             if (ClanActionService.hasEvents()) this.nextClanActionAt = 0;
             this.clanActionRunning = false;
@@ -1733,14 +1790,14 @@ const PopulationService = {
         // after the competing action releases SQLite instead of colliding
         // with that action again at the next full-minute boundary.
         this.nextClanFounderAt = Date.now() + Math.max(1000, Number(ClanSimulationConfig.resolveIntervalMs) || 60000);
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         return Promise.resolve().then(() => ClanSimulationService.resolveBatch(ClanSimulationConfig.resolveBatchSize, {
             budgetMs: admission.budgetMs
         })).catch((error) => {
             utils.infoWarn('ClanSimulation', 'founder resolve failed: %s', error.message);
             return { attempted: 0, created: 0, joined: 0, blocked: 0, error: error.message };
         }).finally(() => {
-            BackgroundWorkGovernor.complete(admission.lease, { durationMs: Date.now() - startedAt });
+            BackgroundWorkGovernor.complete(admission.lease, { durationMs: RealClock.now() - startedAt });
             this.clanFounderRunning = false;
         });
     },
@@ -1748,12 +1805,12 @@ const PopulationService = {
     resolveClanSimulation() {
         if (ClanSimulationConfig.enabled === false) return Promise.resolve(null);
         const activity = this.playerActivityProfile();
-        const startedAt = Config.developerDiagnostics ? Date.now() : 0;
+        const startedAt = Config.developerDiagnostics ? RealClock.now() : 0;
         return this.resolveClanActions(activity).then((actions) => this.resolveClanFounders(activity).then((founder) => ({
             actions,
             founder,
             playerProtected: !!activity?.protected,
-            ...(Config.developerDiagnostics ? { elapsedMs: Date.now() - startedAt } : {})
+            ...(Config.developerDiagnostics ? { elapsedMs: RealClock.now() - startedAt } : {})
         })));
     },
 
@@ -2028,12 +2085,12 @@ const PopulationService = {
 
         this.partyFormationRunning = true;
         this.partyFormationPending = false;
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         const deadlineAt = startedAt + formationBudgetMs;
         let budgetStopRecorded = false;
         // A pass its budget stopped left work undone: its group is retried (partyFormationPending).
         const budgetReached = () => {
-            if (Date.now() < deadlineAt) return false;
+            if (RealClock.now() < deadlineAt) return false;
             if (!budgetStopRecorded) {
                 budgetStopRecorded = true;
                 this.partyFormationPending = true;
@@ -2042,9 +2099,9 @@ const PopulationService = {
             return true;
         };
         const timedStage = (name, work) => {
-            const stageStartedAt = Config.developerDiagnostics ? Date.now() : 0;
+            const stageStartedAt = Config.developerDiagnostics ? RealClock.now() : 0;
             return Promise.resolve().then(work).finally(() => {
-                Config.developerDiagnostics && Metrics.recordPartyFormationStage(name, Date.now() - stageStartedAt);
+                Config.developerDiagnostics && Metrics.recordPartyFormationStage(name, RealClock.now() - stageStartedAt);
             });
         };
         const objectiveOf = partyObjectiveMemo();
@@ -2077,7 +2134,7 @@ const PopulationService = {
                     requiredPartyRequestCount
                 }));
             })
-            .then(({ states, partyRequestBacklog, requiredPartyRequestCount }) => {
+            .then(({ states, partyRequestBacklog }) => {
                 const activeParties = occupiedPartySlots();
                 const slots = Math.max(0, partyCapacityLimit() - activeParties);
                 const clanDemand = states.some(state => ClanPartyCapacity.required(objectiveOf(state)));
@@ -2173,7 +2230,7 @@ const PopulationService = {
                 return [];
             })
             .finally(() => {
-                Config.developerDiagnostics && Metrics.recordPartyFormationDuration(Date.now() - startedAt);
+                Config.developerDiagnostics && Metrics.recordPartyFormationDuration(RealClock.now() - startedAt);
                 this.formationEnded();
             });
     },
@@ -2302,7 +2359,7 @@ const PopulationService = {
     recruitBackgroundMembers(candidates = [], options = {}) {
         const deadlineAt = Number(options.deadlineAt || Infinity);
         const budgetReached = () => {
-            if (Date.now() < deadlineAt) return false;
+            if (RealClock.now() < deadlineAt) return false;
             options.markBudgetStop?.();
             return true;
         };
@@ -2542,7 +2599,7 @@ const PopulationService = {
 
         const retryMs = Math.max(1000, Number(options.default.Database?.checkpointResetRetryMs) || 5000);
         const cooldownMs = Math.max(retryMs, Number(options.default.Database?.checkpointResetCooldownMs) || 60000);
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         this.walResetRunning = true;
         this.nextWalResetAt = timestamp + retryMs;
         return Database.checkpoint({ mode: 'truncate', busyTimeoutMs }).then((result) => {
@@ -2553,7 +2610,7 @@ const PopulationService = {
             } else if (Number(result.busy || 0) > 0) {
                 Database.noteMaintenanceRefusal('wal_truncate', 'busy');
             } else {
-                this.walTruncateEstimateMs = Math.max(1, Date.now() - startedAt);
+                this.walTruncateEstimateMs = Math.max(1, RealClock.now() - startedAt);
                 this.nextWalResetAt = Date.now() + cooldownMs;
                 Config.developerDiagnostics && console.info(
                     'DB          :: adaptive WAL truncate complete wal=%dMB frames=%d/%d duration=%dms',
@@ -2569,7 +2626,7 @@ const PopulationService = {
             FailureLog.note('db.wal_truncate', error);
             return null;
         }).finally(() => {
-            BackgroundWorkGovernor.complete(admission.lease, { durationMs: Date.now() - startedAt });
+            BackgroundWorkGovernor.complete(admission.lease, { durationMs: RealClock.now() - startedAt });
             this.walResetRunning = false;
         });
     },
@@ -2605,7 +2662,7 @@ const PopulationService = {
         });
         if (!admission) return Promise.resolve(null);
 
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         const budgetMs = admission.budgetMs;
         this.stateRetentionRunning = true;
         return Database.cooperatively(() => PersistentStateRetention.runNextBatch({
@@ -2621,7 +2678,7 @@ const PopulationService = {
             compactedConversationRetentionMs: Config.compactedConversationRetentionMs,
             conversationMaxUncompactedRows: Config.conversationMaxUncompactedRows
         }), budgetMs).then((result) => {
-            const durationMs = Date.now() - startedAt;
+            const durationMs = RealClock.now() - startedAt;
             this.stateRetentionPassRows += Math.max(0, Number(result?.rowsRemoved || 0));
             if (result?.cycleComplete) {
                 const pauseMs = this.stateRetentionPassRows > 0
@@ -2633,11 +2690,11 @@ const PopulationService = {
             Config.developerDiagnostics && Metrics.recordStateRetention(result || {}, durationMs, durationMs > budgetMs);
             return result;
         }).catch((error) => {
-            Config.developerDiagnostics && Metrics.recordStateRetention({ errors: 1 }, Date.now() - startedAt);
+            Config.developerDiagnostics && Metrics.recordStateRetention({ errors: 1 }, RealClock.now() - startedAt);
             FailureLog.note('db.state_retention', error);
             return null;
         }).finally(() => {
-            BackgroundWorkGovernor.complete(admission.lease, { durationMs: Date.now() - startedAt });
+            BackgroundWorkGovernor.complete(admission.lease, { durationMs: RealClock.now() - startedAt });
             this.stateRetentionRunning = false;
         });
     },
@@ -2903,7 +2960,8 @@ const PopulationService = {
                 .then(saved => ({ok:!!saved,state:saved || state}));
         }
         if (GearAcquisitionPlanner.isCraftService(state)) {
-            const { equipmentPlan, ...serviceStats } = state.stats || {};
+            const serviceStats = { ...(state.stats || {}) };
+            delete serviceStats.equipmentPlan;
             const serviceState = {
                 ...state,
                 timing: { ...(state.timing || {}), nextResolveAt: null },
@@ -3081,6 +3139,9 @@ const PopulationService = {
         const preparation = ColdShotEconomyService.review(updatedState, Date.now(), { edge: tripEdge })
             .then(async (shotEconomy) => {
                 const current = shotEconomy.state || updatedState;
+                if (shotEconomy.pending || TradeMeetingService.paysInPreparation(current.characterId)) {
+                    return { state: current, pending: true };
+                }
                 const deposited = inTown && !released.aborted && (current.stats?.equipmentPlan?.inputPreparation
                     || require('../Economy/CraftWarehousePolicy').planFor(current))
                     && invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(current)
@@ -3089,6 +3150,9 @@ const PopulationService = {
             });
         // The goal on arrival: the held card's step over the bag as the visit found it.
         return preparation.then((marketLifecycle) => {
+            if (marketLifecycle.pending) {
+                return { marketLifecycle, marketResult: { state: marketLifecycle.state, pending: true, purchased: false }, goal: null };
+            }
             const goal = NeedsEvaluator.goal(marketLifecycle.state);
             return (heldVisit(marketLifecycle.state)
                 ? Promise.resolve({ state: marketLifecycle.state, purchased: false, reason: 'other_town_deferred' })
@@ -3109,6 +3173,7 @@ const PopulationService = {
                 // A side errand on a taken build only (temporary: until the town plan
                 // carries side errands as its own leaves).
                 const trip = workerPlan?.buildTaken === true && !LifeState.hotRow(finalState.characterId)
+                    && !TradeMeetingService.paysInPreparation(finalState.characterId)
                     && BotWarehouse.beginCraftReturn(finalState, Date.now(), { decided: true });
                 if (trip) finalState = await LifeState.upsertState(trip, 'craft_warehouse_return') || finalState;
                 // A bot that went hot meanwhile speaks through its own AI.

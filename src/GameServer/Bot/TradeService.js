@@ -498,6 +498,7 @@ function previewSaleToStore(actor, store, options = {}) {
     const lines = [];
 
     let liveBudget = store.kind === 'player' ? Number(options.buyerActor?.backpack?.fetchTotalAdena?.() || 0) : Infinity;
+    const sellerState = options.state || actor?.session?.coldLifeState || null;
     sellableActorItems(actor, options.state)
         .forEach((inventoryItem) => {
             const storeItem = store.items.find((item) => item.selfId === inventoryItem.fetchSelfId() && item.count > 0);
@@ -506,6 +507,8 @@ function previewSaleToStore(actor, store, options = {}) {
             if (!acceptsSellerItem(actor, storeItem)) return;
 
             const price = storeItemPrice(store, storeItem, actor);
+            const floor = isBotActor(actor) ? ItemDisposition.gnomeFloor(sellerState, inventoryItem.fetchSelfId()) : 0;
+            if (floor > 0 && !(price >= floor)) return;
             const already = lines.filter(line => line.selfId === inventoryItem.fetchSelfId()).reduce((sum, line) => sum + line.qty, 0);
             const qty = Math.min(inventoryItem.fetchAmount(), storeItem.count - already,
                 options.sale ? Number(options.sale[storeItem.selfId] || 0) - already : Infinity,

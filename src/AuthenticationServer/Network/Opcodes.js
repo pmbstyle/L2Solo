@@ -3,7 +3,7 @@ const ClientRequest = invoke('AuthenticationServer/Network/Request');
 // Establishes an `Opcode` table to handle client packets
 const Opcodes = {
     table: (() => {
-        const table = utils.tupleAlloc(0xff, (_, packet) => {
+        const table = utils.tupleAlloc(0x100, (_, packet) => {
             utils.infoWarn('AuthServer', 'unknown Opcode 0x%s', utils.toHex(packet[0]));
         });
 

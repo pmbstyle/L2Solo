@@ -1,4 +1,5 @@
 const DiagnosticConfig = require('./PopulationConfig');
+const RealClock = require('../../../RealClock');
 const FailureLog = require('../../../FailureLog');
 const Protocol = require('./ColdSimulationProtocol');
 const InventorySummary = require('./InventorySummary');
@@ -11,6 +12,10 @@ const TICK_MS = 25;
 
 function delay(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function realDelay(ms) {
+    return new Promise((resolve) => RealClock.setTimeout(resolve, ms));
 }
 
 function percentile(values, ratio = 0.95) {
@@ -62,6 +67,7 @@ class ColdCommitQueue {
         this.windowRows = options.windowRows || (() => this.maxRows);
         this.capacityPressure = false;
         this.now = options.now || Date.now;
+        this.wallNow = options.wallNow || (options.now ? this.now : () => RealClock.now());
         this.targetMs = Math.max(100, Number(options.targetMs) || 2000);
         this.hardMs = Math.max(this.targetMs, Number(options.hardMs) || 5000);
         this.p1TargetMs = Math.max(10, Number(options.p1TargetMs) || 100);
@@ -426,6 +432,7 @@ class ColdCommitQueue {
         if (DiagnosticConfig.developerDiagnostics) this.flushReasons[reason] = Number(this.flushReasons[reason] || 0) + 1;
         batch.forEach((entry) => { this.bytes = Math.max(0, this.bytes - entry.bytes); });
         const startedAt = this.now();
+        const wallStartedAt = this.wallNow();
         let results = [];
         let handoffError = null;
         let afterCommitMs = 0;
@@ -447,21 +454,21 @@ class ColdCommitQueue {
                     results.push({ ok: false, characterId: proposal.characterId, reason: error?.message || 'prepare_error', proposal });
                 }
             }
-            DiagnosticConfig.developerDiagnostics && this.recordStage('prepare', this.now() - startedAt);
+            DiagnosticConfig.developerDiagnostics && this.recordStage('prepare', this.wallNow() - wallStartedAt);
             if (prepared.length) {
-                const commitStartedAt = DiagnosticConfig.developerDiagnostics ? this.now() : 0;
+                const commitStartedAt = DiagnosticConfig.developerDiagnostics ? this.wallNow() : 0;
                 let committed;
                 try {
                     committed = await this.retryBusy(() => this.commit(prepared));
                 } finally {
                     // Includes database queueing and busy retries, not just SQL execution.
-                    DiagnosticConfig.developerDiagnostics && this.recordStage('commitCall', this.now() - commitStartedAt);
+                    DiagnosticConfig.developerDiagnostics && this.recordStage('commitCall', this.wallNow() - commitStartedAt);
                 }
                 const byId = new Map(prepared.map((entry) => [Number(entry.nextState.characterId), entry]));
                 for (const result of committed || []) {
                     const entry = byId.get(Number(result.characterId));
                     if (result.ok) {
-                        const afterStartedAt = DiagnosticConfig.developerDiagnostics ? this.now() : 0;
+                        const afterStartedAt = DiagnosticConfig.developerDiagnostics ? this.wallNow() : 0;
                         try {
                             await this.afterCommit(entry, result);
                         } catch (error) {
@@ -473,7 +480,7 @@ class ColdCommitQueue {
                             this.failures.afterCommitErrors += 1;
                             this.failures.lastAfterCommitError = { reason: result.afterCommitError, at: Date.now() };
                         } finally {
-                            if (DiagnosticConfig.developerDiagnostics) afterCommitMs += this.now() - afterStartedAt;
+                            if (DiagnosticConfig.developerDiagnostics) afterCommitMs += this.wallNow() - afterStartedAt;
                         }
                         DiagnosticConfig.developerDiagnostics && (this.counters.committed += 1);
                     } else if (Protocol.staleRefusal(result)) {
@@ -499,10 +506,11 @@ class ColdCommitQueue {
         } finally {
             DiagnosticConfig.developerDiagnostics && this.recordStage('afterCommit', afterCommitMs);
             if (stepMs) for (const [step, ms] of Object.entries(stepMs)) this.recordStep(step, ms);
-            if (windowLease) this.completeWindowFlush(windowLease, this.now() - startedAt);
+            const wallDurationMs = this.wallNow() - wallStartedAt;
+            if (windowLease) this.completeWindowFlush(windowLease, wallDurationMs);
             if (!this.size()) this.capacityBlocked = false;
             if (DiagnosticConfig.developerDiagnostics) {
-            this.samples.commit.push(this.now() - startedAt);
+            this.samples.commit.push(wallDurationMs);
             if (this.samples.commit.length > 256) this.samples.commit.shift();
             this.samples.queue.push(...batch.map((entry) => startedAt - entry.queuedAt));
             if (this.samples.queue.length > 512) this.samples.queue.splice(0, this.samples.queue.length - 512);
@@ -548,12 +556,16 @@ class ColdCommitQueue {
         this.stopping = true;
         clearTimeout(this.timer);
         this.timer = null;
-        const deadline = this.now() + Math.max(100, Number(timeoutMs) || 10000);
-        while ((this.size() || this.flushing) && this.now() < deadline) {
+        const deadline = this.wallNow() + Math.max(100, Number(timeoutMs) || 10000);
+        const sleep = RealClock.isAccelerated() ? realDelay : delay;
+        while ((this.size() || this.flushing) && this.wallNow() < deadline) {
             if (!this.flushing) {
-                if (!await this.flushDue(true) && this.size())
-                    await delay(Math.max(1, Math.min(deadline - this.now(), this.nextDueAt(true) - this.now())));
-            } else await delay(10);
+                if (!await this.flushDue(true) && this.size()) {
+                    const remainingWall = Math.max(1, deadline - this.wallNow());
+                    const nextVirtWait = Math.max(1, this.nextDueAt(true) - this.now());
+                    await sleep(Math.max(1, Math.min(remainingWall, Math.ceil(nextVirtWait / RealClock.scale()))));
+                }
+            } else await sleep(10);
         }
         return { drained: this.size() === 0 && !this.flushing, ...this.snapshot() };
     }

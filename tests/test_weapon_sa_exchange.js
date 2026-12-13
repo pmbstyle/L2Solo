@@ -1,7 +1,5 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 require('./helpers/databaseIsolation');
 const isolated = require('./helpers/isolatedSocialDatabase')('rule-physical-sa');
 const { DatabaseSync } = require('node:sqlite');
@@ -376,6 +374,65 @@ async function run() {
     await Bypass(a, ['weapon-sa', 'apply', a.activeWeaponSA.token]);
     assert.match(html(a), /installed.*Enchantment \+16 preserved/);
     assert.equal(item.fetchSelfId(), 4681);
+    // Material-consuming install replaced backpack.items via .filter(...); verify
+    // WeaponSa.js rebound the new array via Item.bindInventory.
+    const revAfterConsumeInstall = Number(a.actor.backpack.inventoryRevision || 0);
+    item.setEnchantLevel(17);
+    assert.equal(Number(a.actor.backpack.inventoryRevision || 0), revAfterConsumeInstall + 1,
+        'material-consuming weapon SA install must rebind backpack items');
+    item.setEnchantLevel(16);
+
+    // Removing - Light increases real template mass (430 -> 1430); bypass must
+    // reject both before and inside the SQLite transaction when load exceeds fetchMaxLoad,
+    // and refresh vitals on success.
+    const lightRemove = Catalog.recipes.find(r => r.sourceId === 4683 && r.productId === 72 && r.station === 'mammon');
+    assert(lightRemove, 'Stormbringer - Light removal recipe exists');
+    const lightWeapon = await setup(a, lightRemove, 11);
+    let saVitalsCalls = 0;
+    a.actor.statusUpdateVitals = target => { if (target === a.actor) saVitalsCalls++; };
+    a.actor.fetchMaxLoad = () => 1000;
+    await Bypass(a, ['weapon-sa', 'preview', String(lightWeapon.fetchId()), lightRemove.id]);
+    await Bypass(a, ['weapon-sa', 'apply', a.activeWeaponSA.token]);
+    assert.match(html(a), /carrying too much weight/);
+    assert.equal(lightWeapon.fetchSelfId(), 4683);
+    assert.equal((await Database.fetchItems(1)).find(r => r.id === lightWeapon.fetchId()).selfId, 4683);
+    assert.equal(saVitalsCalls, 0);
+
+    // Mid-flush TOCTOU: maxLoad drops while awaiting withCharacterFlush -> must reject inside transaction
+    let dynamicMaxLoad = 5000;
+    a.actor.fetchMaxLoad = () => dynamicMaxLoad;
+    Database.registerCharacterWriteFlush(async characterId => {
+        if (characterId === 1) dynamicMaxLoad = 1000;
+        await WriteQueue.flushCharacter(characterId);
+    });
+    try {
+        await Bypass(a, ['weapon-sa', 'preview', String(lightWeapon.fetchId()), lightRemove.id]);
+        await Bypass(a, ['weapon-sa', 'apply', a.activeWeaponSA.token]);
+        assert.match(html(a), /carrying too much weight/);
+        assert.equal(lightWeapon.fetchSelfId(), 4683, 'mid-flush weight drop must abort weapon SA inside transaction');
+        assert.equal((await Database.fetchItems(1)).find(r => r.id === lightWeapon.fetchId()).selfId, 4683);
+        assert.equal(saVitalsCalls, 0);
+    } finally {
+        Database.registerCharacterWriteFlush(WriteQueue.flushCharacter);
+    }
+
+    a.actor.fetchMaxLoad = () => 5000;
+    a.characterLeaving = true;
+    a.packets.length = 0;
+    await Bypass(a, ['weapon-sa', 'preview', String(lightWeapon.fetchId()), lightRemove.id]);
+    assert.equal(a.packets.length, 0, 'leaving session receives no weapon-sa packets');
+    delete a.characterLeaving;
+
+    const revBefore = Number(a.actor.backpack.inventoryRevision || 0);
+    await Bypass(a, ['weapon-sa', 'preview', String(lightWeapon.fetchId()), lightRemove.id]);
+    await Bypass(a, ['weapon-sa', 'apply', a.activeWeaponSA.token]);
+    assert.equal(lightWeapon.fetchSelfId(), 72);
+    assert.equal(lightWeapon.fetchEnchantLevel(), 11);
+    assert.equal(saVitalsCalls, 1, 'weapon SA exchange refreshes actor vitals/load');
+    assert.equal(Number(a.actor.backpack.inventoryRevision || 0), revBefore + 1);
+    delete a.actor.fetchMaxLoad;
+    delete a.actor.statusUpdateVitals;
+
     await questToWeapon(a);
     console.log('Weapon SA exchange: 328 enchanted round trips, all 978 recipes, selected instance, costs, rollback, replay, NPC/ownership guards and dialogs passed');
 }

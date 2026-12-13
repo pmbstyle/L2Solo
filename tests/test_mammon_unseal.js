@@ -158,6 +158,57 @@ async function run() {
     assert.strictEqual(persisted.selfId,5765);
     assert.strictEqual(persisted.enchant,7);
     assert.strictEqual((await Database.fetchItems(id)).find(i=>i.selfId===57).amount,123);
+
+    // Player MammonUnseal bypass guards: activeEnchantItem, offline, dead NPC,
+    // leaving session, pet-locked item, and weight limit (Avadon Boots 1170 -> 1180).
+    const MammonBypass = invoke('GameServer/World/Generics/NpcBypasses/MammonUnseal');
+    await Database.setItem(id, { selfId: 600, name: 'Avadon Boots', amount: 1, enchant: 4, slot: 12 });
+    const avadonRow = (await Database.fetchItems(id)).find(i => i.selfId === 600);
+    backpack.insertItem(avadonRow.id, avadonRow.selfId, avadonRow);
+    const avadon = backpack.fetchItemRaw(avadonRow.id);
+    const bypassPackets = [];
+    session.dataSendToMe = packet => bypassPackets.push(packet);
+    let unsealVitals = 0;
+    actor.statusUpdateVitals = target => { if (target === actor) unsealVitals++; };
+    actor.fetchIsOnline = () => true;
+    World.npc.spawns[0].isDead = () => false;
+
+    const currentBagMass = backpack.fetchItems().reduce((sum, entry) => sum + Number(entry.fetchMass?.() || 0) * Number(entry.fetchAmount?.() || 0), 0);
+    const blockedCases = [
+        [() => { session.activeEnchantItem = {}; }, () => { delete session.activeEnchantItem; }],
+        [() => { actor.fetchIsOnline = () => false; }, () => { actor.fetchIsOnline = () => true; }],
+        [() => { World.npc.spawns[0].isDead = () => true; }, () => { World.npc.spawns[0].isDead = () => false; }],
+        [() => { avadon.fetchPetLocked = () => true; }, () => { delete avadon.fetchPetLocked; }],
+        [() => { actor.fetchMaxLoad = () => currentBagMass + 5; }, () => { actor.fetchMaxLoad = () => currentBagMass + 5000; }]
+    ];
+    for (const [block, unblock] of blockedCases) {
+        block();
+        await MammonBypass(session, ['mammon-unseal', 'exchange', String(avadon.fetchId()), '5730']);
+        unblock();
+        assert.strictEqual(avadon.fetchSelfId(), 600);
+        assert.strictEqual((await Database.fetchItems(id)).find(i => i.id === avadon.fetchId()).selfId, 600);
+        assert.strictEqual(unsealVitals, 0);
+    }
+
+    session.characterLeaving = true;
+    bypassPackets.length = 0;
+    await MammonBypass(session, ['mammon-unseal', 'exchange', String(avadon.fetchId()), '5730']);
+    assert.strictEqual(bypassPackets.length, 0, 'leaving session receives no mammon-unseal packets');
+    assert.strictEqual(avadon.fetchSelfId(), 600);
+    delete session.characterLeaving;
+
+    const revBefore = Number(backpack.inventoryRevision || 0);
+    await MammonBypass(session, ['mammon-unseal', 'exchange', String(avadon.fetchId()), '5730']);
+    assert.strictEqual(avadon.fetchSelfId(), 5730);
+    assert.strictEqual(avadon.fetchEnchantLevel(), 4);
+    assert.strictEqual((await Database.fetchItems(id)).find(i => i.id === avadon.fetchId()).selfId, 5730);
+    assert.strictEqual(unsealVitals, 1, 'mammon unseal refreshes actor vitals/load');
+    assert.strictEqual(Number(backpack.inventoryRevision || 0), revBefore + 1);
+    const revBound = Number(backpack.inventoryRevision || 0);
+    avadon.setEnchantLevel(5);
+    assert.strictEqual(Number(backpack.inventoryRevision || 0), revBound + 1, 'bound unsealed item updates backpack revision');
+    avadon.setEnchantLevel(4);
+
     console.log('Mammon: 92 C4 recipes, ownership/range/replay protection, hot errand, cold travel, free exchange and enchanted SQLite reopen passed');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>Database.close());

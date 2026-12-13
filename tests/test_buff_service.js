@@ -554,6 +554,270 @@ async function persistState(current) {
         const stagedResult = await stagedTrade;
         assert.strictEqual(stagedResult.applied, 2);
         assert.strictEqual(EffectStore.list(stagedPlayer).length, 2);
+
+        // Lv 78 Spirit-Ore buffs (e.g. Prophecy of Fire 1356) must require and consume
+        // Spirit Ore (3031) in both hot paid-buff services and cold buff offers.
+        const loadSkill = (skillId, level = 1) => {
+            const definition = DataCache.skills.find(entry => Number(entry.selfId) === skillId);
+            const learned = definition.levels.find(entry => Number(entry.level) === level);
+            return new SkillModel({ ...utils.crushOb(definition), ...learned });
+        };
+        const shieldSkill = loadSkill(1040, 3);
+        const pofReal = loadSkill(1356, 1);
+        let oreStock = 0;
+        let oreDeletes = 0;
+        const oreProvider = hotActor(9004, 'OreHierophant');
+        oreProvider.fetchClassId = () => 98;
+        oreProvider.skillset = {
+            fetchSkills: () => [shieldSkill, pofReal],
+            fetchSkill: id => (id === 1040 ? shieldSkill : id === 1356 ? pofReal : null)
+        };
+        oreProvider.backpack = {
+            items: oreProvider.backpack.items,
+            fetchItems: () => oreProvider.backpack.items,
+            fetchItemFromSelfId: id => {
+                if (id === 57) return oreProvider.backpack.items.find(item => item.fetchSelfId() === 57);
+                if (id === 3031 && oreStock > 0) {
+                    return { fetchId: () => 303101, fetchSelfId: () => 3031, fetchAmount: () => oreStock };
+                }
+                return null;
+            },
+            deleteItem: (_session, objectId, count, cb) => {
+                if (objectId !== 303101 || oreStock < count) return false;
+                oreStock -= count;
+                oreDeletes += 1;
+                cb?.();
+                return true;
+            }
+        };
+        const oreArcher = hotActor(9005, 'OreArcher');
+        oreArcher.fetchClassId = () => 92;
+        oreArcher.effects = {};
+        const oreProviderSession = { actor: oreProvider, dataSendToMeAndOthers() {} };
+        const oreArcherSession = { actor: oreArcher };
+        assert.deepStrictEqual(
+            Policy.hotSkills(oreProvider, oreArcher).map(entry => entry.fetchSelfId()),
+            [1040],
+            'hot buff service must omit Prophecy of Fire without Spirit Ore while keeping ordinary buffs'
+        );
+        oreStock = 5;
+        assert.deepStrictEqual(
+            Policy.hotSkills(oreProvider, oreArcher).map(entry => entry.fetchSelfId()),
+            [1040, 1356],
+            'positive control: hot buff service includes Prophecy of Fire when 5 Spirit Ore are carried'
+        );
+        const paidOre = await Hot.completeNativeTrade({
+            playerSession: oreArcherSession, botSession: oreProviderSession,
+            buffService: { playerId: 9005, providerId: 9004, price: 0, skills: [1356] }
+        }, { wait: async () => {} });
+        assert.strictEqual(paidOre.applied, 1, 'positive control: Prophecy of Fire lands when Spirit Ore is present');
+        assert.strictEqual(oreStock, 0, 'paid Prophecy cast must consume 5 Spirit Ore');
+        assert.strictEqual(oreDeletes, 1, 'paid Prophecy cast must delete Spirit Ore from backpack');
+
+        // Removing Spirit Ore mid-cast must abort the paid Prophecy cast without applying the effect.
+        const interruptedArcher = hotActor(9006, 'InterruptedOreArcher');
+        interruptedArcher.fetchClassId = () => 92;
+        interruptedArcher.effects = {};
+        oreStock = 5;
+        const interruptedOre = await Hot.completeNativeTrade({
+            playerSession: { actor: interruptedArcher }, botSession: oreProviderSession,
+            buffService: { playerId: 9006, providerId: 9004, price: 0, skills: [1356] }
+        }, { wait: async () => { oreStock = 0; } });
+        assert.strictEqual(interruptedOre.applied, 0, 'losing Spirit Ore mid-cast must abort the paid Prophecy');
+        assert.strictEqual(EffectStore.list(interruptedArcher).length, 0);
+
+        // Cold buff offers also gate Spirit-Ore Prophecies on Spirit Ore stock.
+        const coldOreSeller = {
+            ...state(9007, 98),
+            level: 78,
+            stats: {
+                classId: 98,
+                money: [6000, 0, 0, 0],
+                coldCombat: { skillSource: 'database', skills: [{ selfId: 1040, level: 3 }, { selfId: 1356, level: 1 }], effects: [] }
+            }
+        };
+        const coldOreBuyer = { ...state(9008, 92), level: 78 };
+        const noOreColdOffer = Offer.offer(coldOreSeller, coldOreBuyer);
+        assert.deepStrictEqual(noOreColdOffer?.effects, [[1040, 3]],
+            'cold buff offer must skip Prophecy of Fire without Spirit Ore while keeping Shield');
+        const withOreColdSeller = {
+            ...coldOreSeller,
+            inventory: { ...coldOreSeller.inventory, 3031: { selfId: 3031, amount: 5 } }
+        };
+        const withOreColdOffer = Offer.offer(withOreColdSeller, coldOreBuyer);
+        assert(withOreColdOffer?.effects.some(([selfId]) => selfId === 1356),
+            'positive control: cold buff offer includes Prophecy of Fire when 5 Spirit Ore are carried');
+
+        // Aggregated per-item checks reject bundles whose combined Spirit Ore exceeds stock.
+        const singleOreAdapter = Cold.skillAdapter({ selfId: 1356, level: 1 });
+        assert.strictEqual(Offer.hasColdSkillItems(withOreColdSeller, [singleOreAdapter]), true);
+        assert.strictEqual(Offer.hasColdSkillItems(withOreColdSeller, [singleOreAdapter, singleOreAdapter]), false,
+            'aggregated Spirit Ore check must sum across all skills in an offer');
+
+        // Atomic cold Prophecy settlement via ColdBuffService.applyOffer & Database.purchaseColdBuffs:
+        // (a) removing Spirit Ore from cached provider state after offer creation returns stale_offer;
+        // (b) missing Spirit Ore in SQLite items returns not_enough_items with no Adena/MP/effect mutation;
+        // (c) a landed sale deducts 5 Spirit Ore from SQLite items and cached LifeState.inventory (8 -> 3),
+        //     and a subsequent offer omits Prophecy of Fire once remaining ore < 5.
+        const coldPofSellerId = await character('buff_service_cold_pof_seller', 'ColdPofSeller', 500000);
+        const coldPofBuyerId = await character('buff_service_cold_pof_buyer', 'ColdPofBuyer', 500000);
+        const coldPofBuyer2Id = await character('buff_service_cold_pof_buyer2', 'ColdPofBuyer2', 500000);
+        await Database.setItem(coldPofSellerId, { selfId: 3031, name: 'Spirit Ore', amount: 8, equipped: false, slot: 0 });
+        const coldPofSeller = {
+            ...state(coldPofSellerId, 98),
+            level: 78,
+            adena: 500000,
+            stats: {
+                classId: 98,
+                money: [100000, 0, 0, 0],
+                coldCombat: { skillSource: 'database', skills: [{ selfId: 1040, level: 3 }, { selfId: 1356, level: 1 }], effects: [] }
+            },
+            inventory: {
+                57: { selfId: 57, name: 'Adena', amount: 500000 },
+                3031: { selfId: 3031, name: 'Spirit Ore', amount: 8 }
+            }
+        };
+        const coldPofBuyer = {
+            ...state(coldPofBuyerId, 92),
+            level: 78,
+            adena: 500000,
+            stats: { ...state(coldPofBuyerId, 92).stats, money: [100000, 0, 0, 0] },
+            inventory: { 57: { selfId: 57, name: 'Adena', amount: 500000 } }
+        };
+        const coldPofBuyer2 = {
+            ...state(coldPofBuyer2Id, 92),
+            level: 78,
+            adena: 500000,
+            stats: { ...state(coldPofBuyer2Id, 92).stats, money: [100000, 0, 0, 0] },
+            inventory: { 57: { selfId: 57, name: 'Adena', amount: 500000 } }
+        };
+        for (const current of [coldPofSeller, coldPofBuyer, coldPofBuyer2]) {
+            await Database.execute([
+                `INSERT INTO bot_life_state (characterId, accountName, characterName, level, activity, phase,
+                    spotId, hp, maxHp, mp, maxMp, adena, statsJson, inventorySummary, updatedAt)
+                    VALUES (?, ?, ?, 78, 'hunting', 'cold', ?, 100, 100, 2000, 2000, 500000, ?, ?, ?)`,
+                [current.characterId, `buff_service_${current.characterId}`, current.name, current.spotId,
+                    JSON.stringify(current.stats), JSON.stringify(current.inventory), Date.now()]
+            ]);
+        }
+        const pofNow = Date.now();
+        const pofPacket = Offer.offer(coldPofSeller, coldPofBuyer, pofNow);
+        assert(pofPacket && pofPacket.effects.some(([selfId]) => selfId === 1356),
+            'offer includes Prophecy of Fire when 8 Spirit Ore are held');
+        const pofCache = new Map([
+            [coldPofSellerId, coldPofSeller],
+            [coldPofBuyerId, coldPofBuyer],
+            [coldPofBuyer2Id, coldPofBuyer2]
+        ]);
+        const origCached = LifeState.cachedState;
+        const origAccept = LifeState.acceptSimulationOwnership;
+        const origDirty = Coordinator.markDirty;
+        try {
+            LifeState.cachedState = id => pofCache.get(Number(id)) || null;
+            LifeState.acceptSimulationOwnership = (id, revision, committed) => {
+                const updated = { ...committed, simulation: revision };
+                pofCache.set(Number(id), updated);
+                return updated;
+            };
+            Coordinator.markDirty = () => true;
+
+            // (a) Removing Spirit Ore from cached provider state after offer creation -> stale_offer.
+            pofCache.set(coldPofSellerId, {
+                ...coldPofSeller,
+                inventory: { 57: { selfId: 57, name: 'Adena', amount: 500000 } }
+            });
+            assert.strictEqual((await Cold.applyOffer(pofPacket, { timestamp: pofNow })).reason, 'stale_offer',
+                'applyOffer must refuse with stale_offer after Spirit Ore is removed from cached inventory');
+
+            // (b) Direct Database.purchaseColdBuffs rejects when SQLite items lacks enough Spirit Ore.
+            pofCache.set(coldPofSellerId, coldPofSeller);
+            const tooMuchOre = await Database.purchaseColdBuffs({
+                payerId: coldPofBuyerId, providerId: coldPofSellerId, spotId: 'test-spot',
+                payerRevision: 0, providerRevision: 0, price: 1000, mpCost: 50,
+                effects: Offer.expand(pofPacket.effects, pofNow),
+                consumedItems: [{ selfId: 3031, count: 9 }], timestamp: pofNow
+            });
+            assert.strictEqual(tooMuchOre.ok, false);
+            assert.strictEqual(tooMuchOre.reason, 'not_enough_items',
+                'SQLite transaction must refuse with not_enough_items when Spirit Ore is short');
+            assert.strictEqual((await Database.fetchItems(coldPofSellerId)).find(i => i.selfId === 3031).amount, 8,
+                'refused purchase must leave Spirit Ore untouched');
+            assert.strictEqual((await Database.fetchItems(coldPofBuyerId)).find(i => i.selfId === 57).amount, 500000,
+                'refused purchase must leave buyer Adena untouched');
+
+            // (c) Landed cold Prophecy sale atomically deducts 5 Spirit Ore from SQLite and LifeState (8 -> 3).
+            const landedPof = await Cold.applyOffer(pofPacket, { timestamp: pofNow });
+            assert.strictEqual(landedPof.ok, true, `cold Prophecy sale failed: ${JSON.stringify(landedPof)}`);
+            const sellerSqlOre = (await Database.fetchItems(coldPofSellerId)).find(i => i.selfId === 3031);
+            assert.strictEqual(Number(sellerSqlOre?.amount), 3, 'SQLite items must decrement Spirit Ore from 8 to 3');
+            const updatedSeller = pofCache.get(coldPofSellerId);
+            assert.strictEqual(Number(updatedSeller.inventory['3031']?.amount), 3,
+                'cached LifeState seller inventory must decrement Spirit Ore from 8 to 3');
+            const sellerStateRow = await Database.execute([
+                'SELECT inventorySummary FROM bot_life_state WHERE characterId = ?', [coldPofSellerId]
+            ]);
+            assert.strictEqual(Number(JSON.parse(sellerStateRow[0].inventorySummary)['3031']?.amount), 3,
+                'bot_life_state.inventorySummary must persist decremented Spirit Ore');
+            const nextPofOffer = Offer.offer(updatedSeller, coldPofBuyer2, pofNow + 1000);
+            assert.deepStrictEqual(nextPofOffer?.effects, [[1040, 3]],
+                'subsequent offer must omit Prophecy of Fire once remaining Spirit Ore drops below 5');
+
+            // Consuming exact remaining stock (5 -> 0) deletes the SQLite item row and inventorySummary entry.
+            await Database.execute(['UPDATE items SET amount = 5 WHERE characterId = ? AND selfId = 3031', [coldPofSellerId]]);
+            updatedSeller.inventory['3031'] = { selfId: 3031, name: 'Spirit Ore', amount: 5 };
+            const exactPofPacket = Offer.offer(updatedSeller, coldPofBuyer2, pofNow + 2000);
+            assert(exactPofPacket?.effects.some(([selfId]) => selfId === 1356));
+            const exactLanded = await Cold.applyOffer(exactPofPacket, { timestamp: pofNow + 2000 });
+            assert.strictEqual(exactLanded.ok, true, `exact-ore Prophecy sale failed: ${JSON.stringify(exactLanded)}`);
+            assert.strictEqual((await Database.fetchItems(coldPofSellerId)).find(i => i.selfId === 3031), undefined,
+                'consuming the last Spirit Ore must delete the SQLite item row');
+            assert.strictEqual(pofCache.get(coldPofSellerId).inventory['3031'], undefined,
+                'consuming the last Spirit Ore must remove 3031 from cached LifeState inventory');
+        } finally {
+            LifeState.cachedState = origCached;
+            LifeState.acceptSimulationOwnership = origAccept;
+            Coordinator.markDirty = origDirty;
+        }
+
+        // Role-specific 3rd-class Prophecy and HP-sacrifice filtering across hot & cold buff services.
+        const powReal = loadSkill(1355, 1);
+        const tolReal = loadSkill(341, 1);
+        const tolColdAdapter = Cold.skillAdapter({ selfId: 341, level: 1 });
+        assert.strictEqual(tolColdAdapter.fetchConsumedHp(), 1621, 'cold skillAdapter exposes HP consumption for Touch of Life');
+        assert.strictEqual(Policy.eligibleSkill(tolReal), false, 'Touch of Life must not be sold by buff service');
+        assert.strictEqual(Policy.eligibleSkill(tolColdAdapter), false, 'cold Touch of Life adapter must match hot buff service ineligibility');
+        assert.strictEqual(Cold.skillAdapter({ selfId: 1040, level: 3 }).fetchConsumedHp(), 0,
+            'positive control: ordinary Shield has zero HP consumption in cold skillAdapter');
+        const oreMage = hotActor(9009, 'OreArchmage');
+        oreMage.fetchClassId = () => 94;
+        oreMage.effects = {};
+        oreStock = 5;
+        assert.deepStrictEqual(
+            Policy.hotSkills(oreProvider, oreMage).map(entry => entry.fetchSelfId()),
+            [1040],
+            'hot buff service must not sell Prophecy of Fire to a mage'
+        );
+        const coldOreMage = { ...state(9010, 94), level: 78 };
+        const coldPofToMage = Offer.offer(withOreColdSeller, coldOreMage);
+        assert(!coldPofToMage?.effects.some(([selfId]) => selfId === 1356),
+            'cold buff service must not sell Prophecy of Fire to a mage');
+        const evasSaintProvider = hotActor(9011, 'OreEvasSaint');
+        evasSaintProvider.fetchClassId = () => 105;
+        evasSaintProvider.skillset = {
+            fetchSkills: () => [shieldSkill, powReal],
+            fetchSkill: id => (id === 1040 ? shieldSkill : id === 1355 ? powReal : null)
+        };
+        evasSaintProvider.backpack = oreProvider.backpack;
+        assert.deepStrictEqual(
+            Policy.hotSkills(evasSaintProvider, oreArcher).map(entry => entry.fetchSelfId()),
+            [1040],
+            'hot buff service must not sell Prophecy of Water to a physical archer'
+        );
+        assert.deepStrictEqual(
+            Policy.hotSkills(evasSaintProvider, oreMage).map(entry => entry.fetchSelfId()),
+            [1040, 1355],
+            'positive control: hot buff service sells Prophecy of Water to a mage when Spirit Ore is carried'
+        );
     } finally {
         Effects.execute = originalExecute; Manager.botTell = originalTell;
         Response.skillStarted = originalStarted;

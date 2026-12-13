@@ -1,4 +1,5 @@
 const FailureLog = require('./FailureLog');
+const RealClock = require('./RealClock');
 const ItemTemplateIndex = require('./GameServer/Item/ItemTemplateIndex');
 const BeginnerShots = require('./GameServer/Items/C4BeginnerShots');
 const InventoryLimits = require('./GameServer/Inventory/InventoryLimits');
@@ -13,6 +14,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { randomInt } = require('node:crypto');
 const MIN_RANDOM_CREST_ID = 0x10000000;
 const mutationAdmission = new AsyncLocalStorage();
+const weaponSAValidator = new AsyncLocalStorage();
 // Bots the overdue line named: who moves their revision, with the caller (a
 // worker step begun before the move is refused). Four bots, 60 lines each.
 const revisionTrace = new Map();
@@ -223,13 +225,13 @@ function yieldToEventLoop() {
 // After a job: yield when the drain slice (or a cooperatively() caller's
 // slice) is spent, then settle the job's promise.
 function afterQueueJob(settle) {
-    const at = now();
+    const at = RealClock.now();
     const cooperativeSpent = cooperative.depth > 0 && at - cooperative.sliceStartedAt >= cooperative.sliceMs;
     if (!cooperativeSpent && !(drainSliceStartedAt > 0 && at - drainSliceStartedAt >= DB_QUEUE_SLICE_MS)) return settle();
     metrics.queueYields += 1;
     // The slice's own immediate, armed before this one, has ended it.
     return yieldToEventLoop().then(() => {
-        if (cooperative.depth > 0) cooperative.sliceStartedAt = now();
+        if (cooperative.depth > 0) cooperative.sliceStartedAt = RealClock.now();
         return settle();
     });
 }
@@ -368,8 +370,10 @@ const REFUSALS = new Set(['economy_material_protected', 'economy_funding_changed
     'craft_recipe_changed', 'craft_recipe_materials_changed', 'craft_product_changed', 'craft_product_template_changed',
     'craft_material_identity_changed', 'improvement_source_changed', 'improvement_source_retired',
     'improvement_missing_materials',
-    'soul_crystal_resonance', 'afk_trade_shop_changed', 'afk_trade_stock_changed', 'inventory_item_changed',
-    'board_cap_reached', 'not_enough_adena']);
+    'soul_crystal_resonance', 'already_owned', 'incompatible_loadout', 'arrow_stock_limit',
+    'afk_trade_shop_changed', 'afk_trade_stock_changed', 'inventory_item_changed',
+    'inventory_full', 'inventory_overweight',
+    'board_cap_reached', 'not_enough_adena', 'not_enough_items']);
 const refused = error => FailureLog.refusal(error) && REFUSALS.has(error.message);
 
 // Named operations: OPERATION_NAMES of any kind, then OPERATION_FAILURE_NAMES more for
@@ -403,17 +407,17 @@ function enqueue(work, { operation = 'raw', read = false, onTiming = null } = {}
         return Promise.reject(new Error(`SQLite shutdown is in progress (${operation})`));
     }
     const timed = DiagnosticConfig.developerDiagnostics;
-    const queuedAt = timed ? now() : 0;
+    const queuedAt = timed ? RealClock.now() : 0;
     metrics.pending += 1;
     if (timed) metrics.maxPending = Math.max(metrics.maxPending, metrics.pending);
     const characterIds = jobCharacterIds;
     const job = characterIds ? () => { applyJobCharacterWrites(characterIds); return work(); } : work;
     const execute = () => {
         if (drainSliceStartedAt === 0) {
-            drainSliceStartedAt = now();
+            drainSliceStartedAt = RealClock.now();
             setImmediate(endDrainSlice);
         }
-        const startedAt = now();
+        const startedAt = RealClock.now();
         const wait = timed ? startedAt - queuedAt : 0;
         EconomyJournal.begin(operation);
         const candidateCheckpoint = connection?.isTransaction ? ClanReviewInputs.candidateCheckpoint() : null;
@@ -427,24 +431,24 @@ function enqueue(work, { operation = 'raw', read = false, onTiming = null } = {}
                 ClanDyeStock.publish();
             }
             committed = true;
-            if (timed) record(operation, wait, now() - startedAt, read);
+            if (timed) record(operation, wait, RealClock.now() - startedAt, read);
             return result;
         } catch (error) {
             EconomyJournal.discard();
             if (connection?.isTransaction) ClanReviewInputs.restoreCandidateCheckpoint(candidateCheckpoint);
             else ClanReviewInputs.discardCandidateCommit();
-            if (timed) record(operation, wait, now() - startedAt, read, refused(error) ? 'refused' : 'failed');
+            if (timed) record(operation, wait, RealClock.now() - startedAt, read, refused(error) ? 'refused' : 'failed');
             throw error;
         } finally {
             metrics.pending -= 1;
-            noteJobRun(operation, now() - startedAt);
+            noteJobRun(operation, RealClock.now() - startedAt);
             // A committed job may have added history outbox rows (directly or
             // by a trigger); the history thread sleeps until told. Outside the
             // try: nothing here can turn a committed job into a discard.
             if (committed && !read && operation !== 'history:outbox-delete') History.wake();
             if (typeof onTiming === 'function') {
                 // Observability must never turn a committed operation into a failure.
-                try { onTiming(timed ? { waitMs: wait, runMs: now() - startedAt } : undefined); }
+                try { onTiming(timed ? { waitMs: wait, runMs: RealClock.now() - startedAt } : undefined); }
                 catch (_) { /* Timing delivery is best effort. */ }
             }
         }
@@ -2951,10 +2955,13 @@ function checkEconomyFundingUnsafe(characterId, step, amount, funding = {}, wall
     const budget = PurchaseFunding.payable({
         characterId,
         ...(clanRaid ? { clanId: Number(one('SELECT clanId FROM characters WHERE id=?', [characterId])?.clanId || 0) } : {}),
-        adena: wallet, stats: raidPreparationId ? { ...stats, money: packet } : { money: packet },
+        adena: wallet, stats: raidPreparationId ? { ...stats, money: packet }
+            : { money: packet, ...(stats.marketErrand ? { marketErrand: stats.marketErrand } : {}),
+                ...(stats.marketErrands ? { marketErrands: stats.marketErrands } : {}) },
         ...(raidPreparationId ? { inventory: { [itemId]: { amount: Number(one(
             'SELECT COALESCE(SUM(amount),0) amount FROM items WHERE characterId=? AND selfId=?', [characterId, itemId]).amount) } } } : {})
-    }, escrow, { r, root, itemId, valueHours, side, survivalCost, survivalShare, clanPart, raidPreparationId, free: funding.free === true }, fundingCapture);
+    }, escrow, { r, root, itemId, valueHours, side, survivalCost, survivalShare, clanPart, raidPreparationId,
+        free: funding.free === true, wholeWallet: funding.wholeWallet === true }, fundingCapture);
     if (Diagnostics.active()) stageNativeDiagnostic(characterId, step, 'native_funding', amount <= budget ? 'allowed' : 'funding_changed',
         { item: Number(funding.itemId), cost: amount, wallet, budget, available: budget, reserve: Number(StatsPacket.refillReserve(packet)),
             priorityReserve: fundingCapture?.priorityReserve, moneyPrice: Number(StatsPacket.moneyPrice(packet)), escrow,
@@ -4180,7 +4187,7 @@ function repriceAfkTradeLineUnsafe(characterId, id, unitPrice, expectedRevision,
     const reserved = Number(shop.escrowAdena || 0) + difference;
     if (!Number.isSafeInteger(reserved) || reserved < 0) throw new Error('invalid_afk_trade_budget');
     if (difference > 0) afkTradeDebitAdenaUnsafe(characterId, difference);
-    if (difference < 0) afkTradeCreditAdenaUnsafe(characterId, -difference);
+    if (difference < 0) afkTradeCreditAdenaUnsafe(characterId, -difference, { enforceInt32: false });
     const changedIds = difference ? [57] : [];
     if (returned > 0 && shop.custodyPolicy !== 1 && Number(shop.storeType) === 1) {
         afkTradeCreditItemUnsafe(characterId, line, returned);
@@ -4234,12 +4241,30 @@ function afkTradeDebitAdenaUnsafe(characterId, amount) {
     }
 }
 
-function afkTradeCreditAdenaUnsafe(characterId, amount) {
+function isNonTransferableAfkItem(selfId) {
+    const id = Number(selfId);
+    if (!Number.isSafeInteger(id) || id < 1 || id === 57) return true;
+    if (id === ClanRules.LEVEL_REQUIREMENTS[4].itemId) return true;
+    if (require('./GameServer/Siege/CastleServices').isRegalia(id)) return true;
+    if (BeginnerShots.isRestricted(id)) return true;
+    const template = ItemTemplateIndex.find(DataCache.items, id);
+    if (template && (template.template?.kind === 'Other.Quest' || Number(template.template?.class2) === 3)) return true;
+    return false;
+}
+
+function afkTradeCreditAdenaUnsafe(characterId, amount, { enforceInt32 = true } = {}) {
     const value = Math.max(0, Math.floor(Number(amount) || 0));
     if (value === 0) return 0;
+    const totalExisting = afkTradeAdenaRowsUnsafe(characterId).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+    if (!Number.isSafeInteger(totalExisting + value) || (enforceInt32 && totalExisting + value > 0x7fffffff)) {
+        throw new Error('inventory_stack_overflow');
+    }
     const row = one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = 57 ORDER BY id LIMIT 1', [characterId]);
     if (row) {
         const total = Number(row.amount) + value;
+        if (!Number.isSafeInteger(total) || (enforceInt32 && total > 0x7fffffff)) {
+            throw new Error('inventory_stack_overflow');
+        }
         write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [total, row.id, characterId]);
         return Number(row.id);
     }
@@ -4248,20 +4273,56 @@ function afkTradeCreditAdenaUnsafe(characterId, amount) {
         VALUES (57, 'Adena', ?, 0, 0, 0, ?)`, [value, characterId]).insertId);
 }
 
-function afkTradeCreditItemUnsafe(characterId, item, amount) {
+function afkTradeCreditItemUnsafe(characterId, item, amount, { enforceCapacity = false, maxLoad = null } = {}) {
     const count = Math.max(1, Math.floor(Number(amount) || 1));
+    if (!Number.isSafeInteger(count) || count < 1 || count > 0x7fffffff) {
+        throw new Error('inventory_stack_overflow');
+    }
     const selfId = Number(item.selfId);
     const enchant = Math.max(0, Number(item.enchant || 0));
-    const stackable = Number(item.stackable || 0) === 1 && !item.petData;
-    if (stackable) {
-        const target = one(`SELECT id, amount FROM items
-            WHERE characterId = ? AND selfId = ? AND enchant = ? AND equipped = 0 AND petData IS NULL AND amount > 0
-            ORDER BY id LIMIT 1`, [characterId, selfId, enchant]);
-        if (target) {
-            const total = Number(target.amount) + count;
-            write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [total, target.id, characterId]);
-            return [Number(target.id)];
+    const template = ItemTemplateIndex.find(DataCache.items, selfId);
+    const stackable = (Number(item.stackable || 0) === 1 || template?.etc?.stackable === true) && !item.petData;
+    const target = stackable ? one(`SELECT id, amount FROM items
+        WHERE characterId = ? AND selfId = ? AND enchant = ? AND equipped = 0 AND petData IS NULL AND amount > 0
+        ORDER BY id LIMIT 1`, [characterId, selfId, enchant]) : null;
+    if (target) {
+        const total = Number(target.amount) + count;
+        if (!Number.isSafeInteger(total) || total > 0x7fffffff) {
+            throw new Error('inventory_stack_overflow');
         }
+    }
+    if (enforceCapacity) {
+        const existingRows = all('SELECT selfId, amount FROM items WHERE characterId = ? AND amount > 0', [characterId]);
+        const addedSlots = target ? 0 : (stackable ? 1 : count);
+        if (addedSlots > 0) {
+            const ownerChar = one('SELECT race FROM characters WHERE id = ?', [characterId]);
+            const expandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [characterId]);
+            const slotLimit = InventoryLimits.capacity(ownerChar?.race, expandSkill?.level);
+            if (existingRows.length + addedSlots > slotLimit) {
+                throw new Error('inventory_full');
+            }
+        }
+        const resolvedMaxLoad = typeof maxLoad === 'function' ? maxLoad() : maxLoad;
+        if (typeof resolvedMaxLoad === 'number' && Number.isFinite(resolvedMaxLoad) && resolvedMaxLoad > 0) {
+            const template = ItemTemplateIndex.find(DataCache.items, selfId);
+            const unitMass = Math.max(0, Number(template?.template?.mass || 0));
+            if (unitMass > 0) {
+                const addedMass = unitMass * count;
+                let currentLoad = 0;
+                for (const existingRow of existingRows) {
+                    const rowTpl = ItemTemplateIndex.find(DataCache.items, Number(existingRow.selfId));
+                    currentLoad += Math.max(0, Number(rowTpl?.template?.mass || 0)) * Number(existingRow.amount || 0);
+                }
+                if (!Number.isSafeInteger(addedMass) || currentLoad + addedMass > resolvedMaxLoad) {
+                    throw new Error('inventory_overweight');
+                }
+            }
+        }
+    }
+    if (target) {
+        const total = Number(target.amount) + count;
+        write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [total, target.id, characterId]);
+        return [Number(target.id)];
     }
     const inserted = [];
     const rows = stackable ? 1 : count;
@@ -4282,7 +4343,7 @@ function afkTradeCreditItemUnsafe(characterId, item, amount) {
 }
 
 function afkTradeTakeItemUnsafe(characterId, itemId, selfId, enchant, amount) {
-    if (Number(selfId) === ClanRules.LEVEL_REQUIREMENTS[4].itemId) throw new Error('quest_item_not_transferable');
+    if (isNonTransferableAfkItem(selfId)) throw new Error('quest_item_not_transferable');
     const count = Math.max(1, Math.floor(Number(amount) || 1));
     const source = itemId
         ? one('SELECT * FROM items WHERE id = ? AND characterId = ?', [itemId, characterId])
@@ -4349,7 +4410,7 @@ function settlesLaterUnsafe(ownerId) {
 
 // Gives a record owner `amount` of `item` (selfId 57 for adena): into a
 // settlement for a cold bot, into the bag for anyone else. Returns where.
-function creditRecordOwnerUnsafe(ownerId, item, amount, at = now()) {
+function creditRecordOwnerUnsafe(ownerId, item, amount, at = now(), { enforceInt32 = true } = {}) {
     const owner = Number(ownerId);
     const count = Math.floor(Number(amount) || 0);
     if (count <= 0) return null;
@@ -4362,7 +4423,7 @@ function creditRecordOwnerUnsafe(ownerId, item, amount, at = now()) {
         setPendingSettlementUnsafe(owner, true);
         return 'settlement';
     }
-    if (selfId === 57) afkTradeCreditAdenaUnsafe(owner, count);
+    if (selfId === 57) afkTradeCreditAdenaUnsafe(owner, count, { enforceInt32 });
     else afkTradeCreditItemUnsafe(owner, item, count);
     return 'bag';
 }
@@ -4405,8 +4466,8 @@ function closeBoardRecordUnsafe(shop, { ownMove = true, at = now() } = {}) {
     const lines = all('SELECT * FROM afk_trade_lines WHERE shopId = ? AND count > 0 ORDER BY id', [shop.id]);
     const changed = [];
     const give = (item, amount) => {
-        if (!ownMove) return creditRecordOwnerUnsafe(ownerId, item, amount, at);
-        if (Number(item.selfId) === 57) afkTradeCreditAdenaUnsafe(ownerId, amount);
+        if (!ownMove) return creditRecordOwnerUnsafe(ownerId, item, amount, at, { enforceInt32: false });
+        if (Number(item.selfId) === 57) afkTradeCreditAdenaUnsafe(ownerId, amount, { enforceInt32: false });
         else afkTradeCreditItemUnsafe(ownerId, item, amount);
         return 'bag';
     };
@@ -4919,7 +4980,7 @@ function reconcileBotBuyAdsUnsafe(characterId, held, configs, timestamp, { bidWa
         }
     }
     if (difference > 0) afkTradeDebitAdenaUnsafe(characterId, difference);
-    else if (difference < 0) afkTradeCreditAdenaUnsafe(characterId, -difference);
+    else if (difference < 0) afkTradeCreditAdenaUnsafe(characterId, -difference, { enforceInt32: false });
     const kept = new Set(wanted.filter(row => row.previous).map(row => row.previous.id));
     const removed = held.filter(shop => !kept.has(shop.id));
     removed.forEach(shop => deleteBoardRecordUnsafe(shop.id, timestamp));
@@ -4962,7 +5023,7 @@ function creditBoardSettlementsUnsafe(characterId) {
     }
     const changedIds = new Set([57]);
     for (const row of rows) {
-        if (Number(row.selfId) === 57) afkTradeCreditAdenaUnsafe(id, row.amount);
+        if (Number(row.selfId) === 57) afkTradeCreditAdenaUnsafe(id, row.amount, { enforceInt32: false });
         else afkTradeCreditItemUnsafe(id, row, row.amount);
         changedIds.add(Number(row.selfId));
     }
@@ -5526,13 +5587,25 @@ const Database = {
     },
 
     purchaseColdBuffs({ payerId, providerId, spotId, payerRevision, providerRevision,
-        price, mpCost, effects, timestamp = now() } = {}) {
+        price, mpCost, effects, consumedItems = [], timestamp = now() } = {}) {
         const payer = Number(payerId), provider = Number(providerId);
         const fee = Number(price), mana = Number(mpCost);
         if (!Number.isSafeInteger(payer) || payer <= 0 || !Number.isSafeInteger(provider) || provider <= 0
             || payer === provider || !spotId || !Number.isSafeInteger(fee) || fee < 0
             || !Number.isSafeInteger(mana) || mana < 0 || !Array.isArray(effects)
-            || effects.length < 1 || effects.length > 20) return Promise.resolve({ ok: false, reason: 'invalid_request' });
+            || effects.length < 1 || effects.length > 20 || !Array.isArray(consumedItems)) {
+            return Promise.resolve({ ok: false, reason: 'invalid_request' });
+        }
+        const requiredItems = new Map();
+        for (const entry of consumedItems) {
+            const selfId = Number(entry?.selfId);
+            const count = Number(entry?.count);
+            if (!Number.isSafeInteger(selfId) || selfId <= 0 || selfId === 57
+                || !Number.isSafeInteger(count) || count <= 0) {
+                return Promise.resolve({ ok: false, reason: 'invalid_request' });
+            }
+            requiredItems.set(selfId, (requiredItems.get(selfId) || 0) + count);
+        }
         return withCharacterFlush(payer, () => withCharacterFlush(provider, () => inTransaction(() => {
             const rows = [payer, provider].map(id => one('SELECT * FROM bot_life_state WHERE characterId = ?', [id]));
             const [buyer, seller] = rows;
@@ -5565,11 +5638,32 @@ const Database = {
             })) {
                 return { ok: false, reason: 'already_buffed' };
             }
+            const itemDeductions = [];
+            for (const [selfId, requiredCount] of requiredItems) {
+                const itemRows = all(
+                    'SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0 ORDER BY id',
+                    [provider, selfId]
+                );
+                const totalHeld = itemRows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+                if (totalHeld < requiredCount) return { ok: false, reason: 'not_enough_items' };
+                itemDeductions.push({ selfId, requiredCount, itemRows, remainingTotal: totalHeld - requiredCount });
+            }
             const payerBalance = afkTradeAdenaRowsUnsafe(payer).reduce((sum, row) => sum + Number(row.amount || 0), 0);
             if (payerBalance < fee) return { ok: false, reason: 'not_enough_adena' };
             if (fee > 0) {
                 afkTradeDebitAdenaUnsafe(payer, fee);
                 afkTradeCreditAdenaUnsafe(provider, fee);
+            }
+            for (const { itemRows, requiredCount } of itemDeductions) {
+                let remaining = requiredCount;
+                for (const row of itemRows) {
+                    const used = Math.min(remaining, Number(row.amount || 0));
+                    const next = Number(row.amount || 0) - used;
+                    if (next > 0) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [next, row.id, provider]);
+                    else write('DELETE FROM items WHERE id = ? AND characterId = ?', [row.id, provider]);
+                    remaining -= used;
+                    if (remaining === 0) break;
+                }
             }
             const nextEffects = effects.reduce((list, next) => {
                 const displaced = EffectStore.displacedBy(list, next);
@@ -5586,6 +5680,14 @@ const Database = {
             const sellerInventory = InventorySummary.read(seller.inventorySummary);
             buyerInventory['57'] = { ...(buyerInventory['57'] || {}), selfId: 57, name: 'Adena', amount: buyerAdena };
             sellerInventory['57'] = { ...(sellerInventory['57'] || {}), selfId: 57, name: 'Adena', amount: sellerAdena };
+            for (const { selfId, remainingTotal } of itemDeductions) {
+                const key = String(selfId);
+                if (remainingTotal > 0) {
+                    sellerInventory[key] = { ...(sellerInventory[key] || {}), selfId, amount: remainingTotal };
+                } else {
+                    delete sellerInventory[key];
+                }
+            }
             write(`UPDATE bot_life_state SET statsJson = ?, inventorySummary = ?, adena = ?,
                 simulationRevision = simulationRevision + 1, updatedAt = ? WHERE characterId = ?`,
             [JSON.stringify(buyerStats), InventorySummary.saved(buyerInventory), buyerAdena, timestamp, payer]);
@@ -6282,7 +6384,7 @@ const Database = {
                             changedIds.push(Number(line.selfId));
                         } else {
                             const refund = Number(line.price) * Number(line.count);
-                            afkTradeCreditAdenaUnsafe(characterId, refund);
+                            afkTradeCreditAdenaUnsafe(characterId, refund, { enforceInt32: false });
                             write('UPDATE afk_trade_shops SET escrowAdena = escrowAdena - ? WHERE id = ?', [refund, recordId]);
                             changedIds.push(57);
                         }
@@ -6331,7 +6433,7 @@ const Database = {
             checkEconomyFundingUnsafe(buyerId, step, total, { ...details.funding, itemId: line.selfId });
             const timestamp = now();
             afkTradeDebitAdenaUnsafe(buyerId, total);
-            afkTradeCreditItemUnsafe(buyerId, line, quantity);
+            afkTradeCreditItemUnsafe(buyerId, line, quantity, { enforceCapacity: true, maxLoad: details.maxLoad });
             creditRecordOwnerUnsafe(shop.ownerId, { selfId: 57 }, total, timestamp);
             write('UPDATE afk_trade_lines SET count = count - ?, fills = fills + 1, updatedAt = ? WHERE id = ?', [quantity, timestamp, lineId]);
             write('UPDATE afk_trade_shops SET revision = revision + 1, updatedAt = ? WHERE id = ?', [timestamp, shopId]);
@@ -6455,7 +6557,7 @@ const Database = {
             const changedSelfIds = [];
             for (const item of resolved) {
                 const { line, quantity, total } = item;
-                afkTradeCreditItemUnsafe(buyerId, line, quantity);
+                afkTradeCreditItemUnsafe(buyerId, line, quantity, { enforceCapacity: true, maxLoad: details.maxLoad });
                 creditRecordOwnerUnsafe(shop.ownerId, { selfId: 57 }, total, timestamp);
                 write('UPDATE afk_trade_lines SET count = count - ?, fills = fills + 1, updatedAt = ? WHERE id = ?',
                     [quantity, timestamp, line.id]);
@@ -7871,7 +7973,7 @@ const Database = {
     cooperatively(work, sliceMs = DB_QUEUE_SLICE_MS) {
         const outermost = cooperative.depth === 0;
         if (outermost) {
-            cooperative.sliceStartedAt = now();
+            cooperative.sliceStartedAt = RealClock.now();
             cooperative.sliceMs = Math.max(1, Number(sliceMs) || DB_QUEUE_SLICE_MS);
         }
         cooperative.depth += 1;
@@ -8100,20 +8202,33 @@ const Database = {
     },
 
     buyFromLivePrivateStore(buyerId, details) {
+        const CastleServices = require('./GameServer/Siege/CastleServices');
         const sellerId = Number(details.sellerId), quantity = Number(details.amount), price = Number(details.price);
+        const selfId = Number(details.selfId);
         const total = quantity * price;
         if (!Number.isSafeInteger(buyerId) || buyerId < 1 || !Number.isSafeInteger(sellerId) || sellerId < 1
             || !Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(price) || price < 1
-            || !Number.isSafeInteger(total) || buyerId === sellerId || BeginnerShots.isRestricted(details.selfId)) {
+            || !Number.isSafeInteger(total) || buyerId === sellerId
+            || !Number.isSafeInteger(selfId) || selfId < 1 || selfId === 57
+            || selfId === ClanRules.LEVEL_REQUIREMENTS[4].itemId
+            || CastleServices.isRegalia(selfId)
+            || BeginnerShots.isRestricted(selfId)) {
             return Promise.reject(Error('invalid_private_store_purchase'));
         }
         return withCharacterFlushes([buyerId, sellerId], () => inTransaction(() => {
             details.validate();
             const source = one('SELECT * FROM items WHERE id = ? AND characterId = ?', [details.objectId, sellerId]);
-            if (!source || Number(source.selfId) !== Number(details.selfId) || Number(source.amount) < quantity
-                || Number(source.equipped) !== 0 || Number(source.selfId) === 57) throw Error('private_store_stock_changed');
+            if (!source || Number(source.selfId) !== selfId || Number(source.amount) < quantity
+                || Number(source.equipped) !== 0 || Number(source.selfId) === 57
+                || Number(source.selfId) === ClanRules.LEVEL_REQUIREMENTS[4].itemId
+                || CastleServices.isRegalia(Number(source.selfId))) {
+                throw Error('private_store_stock_changed');
+            }
             const template = ItemTemplateIndex.findStrict(DataCache.items, Number(source.selfId));
             if (!template) throw Error('private_store_item_unavailable');
+            if (template.template?.kind === 'Other.Quest' || Number(template.template?.class2) === 3) {
+                throw Error('private_store_stock_changed');
+            }
             checkArrowPurchaseUnsafe(buyerId, source.selfId, quantity);
             const sellerAdena = afkTradeAdenaRowsUnsafe(sellerId).reduce((sum, row) => sum + Number(row.amount), 0);
             if (!Number.isSafeInteger(sellerAdena + total)) throw Error('private_store_adena_overflow');
@@ -8207,6 +8322,9 @@ const Database = {
                 }
                 const template = ItemTemplateIndex.findStrict(DataCache.items, Number(source.selfId));
                 if (!template) throw Error('private_store_item_unavailable');
+                if (template.template?.kind === 'Other.Quest' || Number(template.template?.class2) === 3) {
+                    throw Error('private_store_stock_changed');
+                }
                 checkArrowPurchaseUnsafe(buyer, source.selfId, req.amount, null, pendingArrows);
                 pendingArrows.push({ selfId: source.selfId, amount: req.amount });
                 resolved.push({ req, source, template, stackable: template.etc?.stackable === true && !source.petData });
@@ -8928,14 +9046,17 @@ const Database = {
             item: transfer?.item || {},
             sourceItemId: Number(transfer?.item?.id || 0),
             selfId: Number(transfer?.item?.selfId || 0),
-            requested: Math.floor(Number(transfer?.amount) || 0),
+            requested: typeof transfer?.amount === 'number' && Number.isSafeInteger(transfer.amount)
+                ? transfer.amount
+                : Number.NaN,
             key: String(transfer?.resolveKey || '').trim()
         }));
         const sourceIds = new Set(normalized.map((transfer) => transfer.sourceItemId));
         const resolveKeys = new Set(normalized.map((transfer) => transfer.key));
         if (!clan || !character || !normalized.length
             || normalized.some((transfer) => (
-                !transfer.sourceItemId || !transfer.selfId || transfer.requested <= 0 || !transfer.key
+                !transfer.sourceItemId || !transfer.selfId
+                || !Number.isSafeInteger(transfer.requested) || transfer.requested <= 0 || !transfer.key
             ))
             || sourceIds.size !== normalized.length || resolveKeys.size !== normalized.length) {
             return Promise.reject(new Error('invalid clan warehouse deposit'));
@@ -8946,13 +9067,15 @@ const Database = {
             const member = one('SELECT id, clanId FROM characters WHERE id = ?', [character]);
             if (!clanRow || !member || Number(member.clanId) !== clan) throw new Error('character is no longer in this clan');
             const prepared = normalized.map((transfer) => {
-                const source = one(`SELECT id, selfId, name, amount, enchant, petData
-                    FROM items WHERE id = ? AND characterId = ?`, [transfer.sourceItemId, character]);
-                if (!source || Number(source.selfId) !== transfer.selfId || Number(source.amount) < transfer.requested) {
+                const source = one(`SELECT id, selfId, name, amount, enchant, petData, equipped
+                    FROM items WHERE id = ? AND characterId = ? AND equipped = 0`, [transfer.sourceItemId, character]);
+                if (!source || Number(source.equipped) !== 0 || Number(source.selfId) !== transfer.selfId || Number(source.amount) < transfer.requested) {
                     throw new Error('inventory item changed');
                 }
                 return { ...transfer, source };
             });
+            const clanSlotCap = require('./GameServer/Warehouse/PersonalWarehouseLimits').clanCapacity();
+            let currentSlots = Number(one('SELECT COUNT(*) AS total FROM clan_warehouse_items WHERE clanId = ? AND amount > 0', [clan]).total || 0);
             const simulation = one('SELECT stateJson FROM clan_simulation_clans WHERE clanId = ?', [clan]);
             const previousState = jsonObject(simulation?.stateJson);
             let warehouseRevision = simulation
@@ -8961,20 +9084,30 @@ const Database = {
             const timestamp = now();
             const results = prepared.map(({ item, sourceItemId, selfId, requested, key, source }) => {
                 const sourceEnchant = Math.max(0, Number(source.enchant) || 0);
-                const stackable = item.stackable === true;
+                const stackable = item.stackable === true && !source.petData;
                 const target = stackable ? one(`SELECT id, amount FROM clan_warehouse_items
-                    WHERE clanId = ? AND selfId = ? AND enchant = ? ORDER BY id LIMIT 1`, [clan, selfId, sourceEnchant]) : null;
+                    WHERE clanId = ? AND selfId = ? AND enchant = ? AND petData IS NULL ORDER BY id LIMIT 1`, [clan, selfId, sourceEnchant]) : null;
                 const warehouseIds = [];
                 let warehouseAmount = 1;
                 if (target) {
                     warehouseIds.push(Number(target.id));
                     warehouseAmount = Number(target.amount || 0) + requested;
+                    if (!Number.isSafeInteger(warehouseAmount) || warehouseAmount > 0x7fffffff) {
+                        throw new Error('clan warehouse stack overflow');
+                    }
                     write('UPDATE clan_warehouse_items SET amount = ?, updatedAt = ? WHERE id = ? AND clanId = ?', [
                         warehouseAmount, timestamp, target.id, clan
                     ]);
                 } else {
                     const rows = stackable ? 1 : requested;
                     const rowAmount = stackable ? requested : 1;
+                    if (!Number.isSafeInteger(rowAmount) || rowAmount > 0x7fffffff) {
+                        throw new Error('clan warehouse stack overflow');
+                    }
+                    if (currentSlots + rows > clanSlotCap) {
+                        throw new Error('clan warehouse is full');
+                    }
+                    currentSlots += rows;
                     for (let index = 0; index < rows; index += 1) {
                         warehouseIds.push(Number(write(`INSERT INTO clan_warehouse_items
                             (clanId, selfId, name, kind, amount, enchant, petData, createdAt, updatedAt)
@@ -9185,14 +9318,34 @@ const Database = {
             return { currentFeed, remaining:food.amount-1 };
         }, 'pet:mount-food'));
     },
-    exchangeDimensionalDiamond(characterId, itemId) {
+    exchangeDimensionalDiamond(characterId, itemId, options = {}) {
         return withCharacterFlush(characterId, () => inTransaction(() => {
+            options?.validate?.();
             const recipe = require('./GameServer/Items/DimensionalDiamondCatalog').recipe(itemId);
             if (!recipe) throw new Error('Invalid dimensional diamond exchange');
-            const diamonds = all('SELECT id, amount FROM items WHERE characterId = ? AND selfId = 7562 AND equipped = 0 ORDER BY id', [characterId]);
+            const diamonds = all('SELECT id, amount FROM items WHERE characterId = ? AND selfId = 7562 AND equipped = 0 AND amount > 0 ORDER BY id', [characterId]);
             if (diamonds.reduce((sum, item) => sum + item.amount, 0) < recipe.cost) throw new Error('Not enough dimensional diamonds');
             const template = ItemTemplateIndex.findStrictRequired(DataCache.items, itemId);
             if (!template?.etc.stackable) throw new Error('Missing teleport scroll template');
+            let remainingPreview = recipe.cost;
+            let freedSlots = 0;
+            for (const item of diamonds) {
+                const used = Math.min(remainingPreview, item.amount);
+                if (!used) break;
+                remainingPreview -= used;
+                if (used === item.amount) freedSlots += 1;
+            }
+            const scroll = one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? AND equipped = 0 AND amount > 0 ORDER BY id LIMIT 1', [characterId, itemId]);
+            if (scroll) {
+                const nextAmount = Number(scroll.amount) + 1;
+                if (!Number.isSafeInteger(nextAmount) || nextAmount > 2147483647) throw new Error('Inventory stack overflow');
+            } else if (freedSlots === 0) {
+                const ownerRow = one('SELECT race FROM characters WHERE id = ?', [characterId]);
+                const expandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [characterId]);
+                const slotLimit = InventoryLimits.capacity(ownerRow?.race, expandSkill?.level || 0);
+                const currentSlots = Number(one('SELECT COUNT(*) AS count FROM items WHERE characterId = ? AND amount > 0', [characterId])?.count || 0);
+                if (currentSlots + 1 > slotLimit) throw new Error('Inventory is full');
+            }
             const changed = new Set();
             let remaining = recipe.cost;
             for (const item of diamonds) {
@@ -9203,7 +9356,6 @@ const Database = {
                 if (used === item.amount) write('DELETE FROM items WHERE id = ?', [item.id]);
                 else write('UPDATE items SET amount = ? WHERE id = ?', [item.amount - used, item.id]);
             }
-            const scroll = one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? AND equipped = 0 ORDER BY id LIMIT 1', [characterId, itemId]);
             if (scroll) { write('UPDATE items SET amount = amount + 1 WHERE id = ?', [scroll.id]); changed.add(scroll.id); }
             else changed.add(Number(write('INSERT INTO items(selfId, name, amount, characterId) VALUES (?, ?, 1, ?)', [itemId, template.template.name, characterId]).insertId));
             return [...changed].map(id => one('SELECT * FROM items WHERE id = ? AND characterId = ?', [id, characterId]) || { id, amount: 0 });
@@ -9401,13 +9553,19 @@ const Database = {
             return true;
         }, 'item:soul-crystal'));
     },
-    exchangePetTicket(characterId, ticketId) {
+    exchangePetTicket(characterId, ticketId, options = {}) {
         return withCharacterFlush(characterId, () => inTransaction(() => {
+            options?.validate?.();
             const ticket = one('SELECT selfId, amount, equipped FROM items WHERE id = ? AND characterId = ?', [ticketId, characterId]);
             const output = require('./GameServer/Pets/PetExchangeData').tickets[ticket?.selfId];
             if (!ticket || !output || ticket.amount < 1 || ticket.equipped) throw new Error('Pet ticket missing or no longer owned');
-            const slots = one('SELECT COUNT(*) AS count FROM items WHERE characterId = ?', [characterId]).count;
-            if (ticket.amount > 1 && slots >= 80) throw new Error('Inventory is full');
+            if (ticket.amount > 1) {
+                const ownerRow = one('SELECT race FROM characters WHERE id = ?', [characterId]);
+                const expandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [characterId]);
+                const slotLimit = InventoryLimits.capacity(ownerRow?.race, expandSkill?.level || 0);
+                const slots = Number(one('SELECT COUNT(*) AS count FROM items WHERE characterId = ? AND amount > 0', [characterId])?.count || 0);
+                if (slots >= slotLimit) throw new Error('Inventory is full');
+            }
             const remaining = ticket.amount - 1;
             if (remaining) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [remaining, ticketId, characterId]);
             else write('DELETE FROM items WHERE id = ? AND characterId = ?', [ticketId, characterId]);
@@ -9689,17 +9847,19 @@ const Database = {
     // row keeps vitals saved at level-up only, so it lags a hot body's.
     craftInventoryItems(characterId, { materials, product, mp, coldState = null, economyCommand = null,
         recipeId = 0, batches = 1, random = Math.random, validate = null, liveMp = null }) {
+        const MAX_STACK = 0x7fffffff;
         return withCharacterFlush(characterId, () => inTransaction(() => {
             const step = economyStepUnsafe(characterId, economyCommand, EconomyCommit.KINDS.craft);
             if (step?.replay) return step.replay;
-            validate?.();
+            const live = validate?.();
+            if (!step && live?.mp != null) mp = live.mp;
             let success = !!product;
             if (step) {
                 const recipe = C4Recipes.resolveByRecipeId(recipeId);
                 if (!recipe || !Number.isSafeInteger(batches) || batches < 1 || batches > 64
                     || !one('SELECT recipeId FROM character_recipes WHERE characterId=? AND recipeId=?', [characterId, recipeId])) throw Error('craft_recipe_changed');
                 const skill = one('SELECT level FROM skills WHERE characterId=? AND selfId=?',
-                    [characterId, recipe.type === 'dwarven' ? 172 : 132]);
+                    [characterId, recipe.type === 'dwarven' ? 172 : 1320]);
                 const currentMp = step.row.phase === 'cold' ? Number(step.row.mp) : Number(liveMp?.() || 0);
                 if (Number(skill?.level || 0) < Number(recipe.level) || currentMp < recipe.mpCost * batches) throw Error('craft_skill_or_mp_changed');
                 const required = new Map(), supplied = new Map();
@@ -9733,9 +9893,24 @@ const Database = {
                 if (Diagnostics.active()) stageNativeDiagnostic(characterId, step, 'craft_material', 'validated',
                     { item: Number(material.selfId), nativeId: Number(source.id), recipeId: Number(recipeId), owned: Number(source.amount), requested: Number(material.amount) });
             }
-            const target = product?.stackable ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? ORDER BY id LIMIT 1', [characterId, product.selfId]) : null;
+            const target = product?.stackable ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? AND amount > 0 ORDER BY id LIMIT 1', [characterId, product.selfId]) : null;
             let productId = Number(target?.id || 0);
             const productAmount = Number(target?.amount || 0) + Number(product?.amount || 0);
+            if (product && (!Number.isSafeInteger(productAmount) || productAmount <= 0 || productAmount > MAX_STACK)) {
+                throw new Error('craft_product_overflow');
+            }
+            if (product && !target) {
+                const freedSlots = sources.filter((source) => source.amount <= 0).length;
+                const neededSlots = product.stackable ? 1 : Number(product.amount);
+                const netAddedSlots = neededSlots - freedSlots;
+                if (netAddedSlots > 0) {
+                    const ownerRow = one('SELECT race FROM characters WHERE id = ?', [characterId]);
+                    const expandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [characterId]);
+                    const slotLimit = InventoryLimits.capacity(ownerRow?.race, expandSkill?.level || 0);
+                    const currentSlots = Number(one('SELECT COUNT(*) AS count FROM items WHERE characterId = ? AND amount > 0', [characterId])?.count || 0);
+                    if (currentSlots + netAddedSlots > slotLimit) throw new Error('craft_inventory_full');
+                }
+            }
             sources.forEach((source) => source.amount <= 0 ? write('DELETE FROM items WHERE id = ? AND characterId = ?', [source.id, characterId]) : write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [source.amount, source.id, characterId]));
             if (target) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [productAmount, productId, characterId]);
             else if (product) {
@@ -9755,10 +9930,15 @@ const Database = {
         }, 'craft:self'));
     },
 
+    withWeaponSAValidator(validator, work) {
+        return weaponSAValidator.run(validator, work);
+    },
+
     exchangeWeaponSA(characterId, { npcId, recipeId, sourceObjectId, expectedSelfId, expectedEnchant, validate, smith, expectedOwner, expectedTax }) {
         let publishIncome;
         return withCharacterFlush(characterId, () => inTransaction(() => {
             validate();
+            weaponSAValidator.getStore()?.();
             const catalog = invoke('GameServer/Items/C4WeaponSAExchange');
             const recipe = catalog.resolve(npcId, recipeId);
             const target = recipe && ItemTemplateIndex.findStrictRequired(DataCache.items, recipe.productId);
@@ -9881,7 +10061,7 @@ const Database = {
             for (const [selfId, amount] of required) {
                 const rows = all(`SELECT id, selfId, amount, equipped, slot
                     FROM items
-                    WHERE characterId = ? AND selfId = ? AND amount > 0
+                    WHERE characterId = ? AND selfId = ? AND amount > 0 AND COALESCE(enchant, 0) = 0
                     ORDER BY equipped ASC, id`, [characterId, selfId]);
                 if (rows.reduce((sum, row) => sum + Number(row.amount || 0), 0) < amount) {
                     throw new Error('combination ingredient changed');
@@ -10512,18 +10692,24 @@ const Database = {
                 } else if (clanCraft.learning) throw new Error('clan recipe knowledge changed');
                 crafterMp = Number(clanCrafter.mp) - Number(clanCraft.mpCost);
             }
+            const MAX_STACK = 0x7fffffff;
             const sources = [];
             for (const material of [...materials].sort((left, right) => Number(left.id) - Number(right.id))) {
                 const source = one('SELECT id, selfId, amount, equipped FROM items WHERE id = ? AND characterId = ?', [material.id, customerId]);
-                if (!source || (workshop || liveWorkshop) && source.equipped || Number(source.selfId) !== Number(material.selfId) || Number(source.amount) < Number(material.amount)) throw new Error('customer craft material changed');
+                if (!source || source.equipped || Number(source.selfId) !== Number(material.selfId) || Number(source.amount) < Number(material.amount)) throw new Error('customer craft material changed');
                 sources.push({ id: Number(source.id), amount: Number(source.amount) - Number(material.amount) });
                 if (Diagnostics.active()) stageNativeDiagnostic(customerId, null, 'craft_material', 'validated',
                     { item: Number(material.selfId), nativeId: Number(source.id), recipeId: Number(clanCraft?.recipeId || 0), owned: Number(source.amount), requested: Number(material.amount) });
             }
-            const fee = Number(price) || 0;
-            const customerAdena = fee > 0 ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = 57 ORDER BY id LIMIT 1', [customerId]) : null;
+            const fee = price == null ? 0 : Number(price);
+            if (!Number.isSafeInteger(fee) || fee < 0 || fee > MAX_STACK) throw Error('craft_fee_overflow');
+            const customerAdena = fee > 0 ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = 57 AND amount > 0 ORDER BY id LIMIT 1', [customerId]) : null;
             if (fee > 0 && (!customerAdena || Number(customerAdena.amount) < fee)) throw new Error('customer adena changed');
-            let crafterAdena = fee > 0 ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = 57 ORDER BY id LIMIT 1', [crafterId]) : null;
+            let crafterAdena = fee > 0 ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = 57 AND amount > 0 ORDER BY id LIMIT 1', [crafterId]) : null;
+            if (fee > 0 && crafterAdena) {
+                const projectedCrafterAdena = Number(crafterAdena.amount) + fee;
+                if (!Number.isSafeInteger(projectedCrafterAdena) || projectedCrafterAdena > MAX_STACK) throw Error('craft_fee_overflow');
+            }
             // One native roll after validated physical inputs and fees;
             // the saved completion returns before every mutable quote check.
             if (step) {
@@ -10534,10 +10720,23 @@ const Database = {
             const warehouseOutput = !!manualOrder && clanOrder.final === true;
             const target = product?.stackable ? warehouseOutput
                 ? one('SELECT id, amount FROM clan_warehouse_items WHERE clanId = ? AND selfId = ? AND enchant = 0 ORDER BY id LIMIT 1', [manualOrder.clanId, product.selfId])
-                : one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? ORDER BY id LIMIT 1', [customerId, product.selfId]) : null;
+                : one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? AND amount > 0 ORDER BY id LIMIT 1', [customerId, product.selfId]) : null;
             let productId = Number(target?.id || 0);
             const productAmount = Number(target?.amount || 0) + Number(product?.amount || 0);
-            if (!Number.isSafeInteger(productAmount) || productAmount < 0) throw Error('craft_product_overflow');
+            if (product && (!Number.isSafeInteger(productAmount) || productAmount <= 0 || productAmount > MAX_STACK)) throw Error('craft_product_overflow');
+            if (!warehouseOutput && product && !target) {
+                const freedSlots = sources.filter((source) => source.amount <= 0).length
+                    + (fee > 0 && Number(customerAdena.amount) === fee ? 1 : 0);
+                const neededSlots = product.stackable ? 1 : Number(product.amount);
+                const netAddedSlots = neededSlots - freedSlots;
+                if (netAddedSlots > 0) {
+                    const customerRow = one('SELECT race FROM characters WHERE id = ?', [customerId]);
+                    const expandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [customerId]);
+                    const slotLimit = InventoryLimits.capacity(customerRow?.race, expandSkill?.level || 0);
+                    const currentSlots = Number(one('SELECT COUNT(*) AS count FROM items WHERE characterId = ? AND amount > 0', [customerId])?.count || 0);
+                    if (currentSlots + netAddedSlots > slotLimit) throw new Error('craft_inventory_full');
+                }
+            }
             sources.forEach((source) => source.amount <= 0 ? write('DELETE FROM items WHERE id = ? AND characterId = ?', [source.id, customerId]) : write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [source.amount, source.id, customerId]));
             if (warehouseOutput && product) {
                 if (target) write('UPDATE clan_warehouse_items SET amount = ?, updatedAt = ? WHERE id = ? AND clanId = ?', [productAmount, now(), productId, manualOrder.clanId]);
@@ -10582,10 +10781,12 @@ const Database = {
             }
             let nextCrafterAdena = null;
             if (fee > 0) {
-                write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [Number(customerAdena.amount) - fee, customerAdena.id, customerId]);
+                const nextCustomerAdena = Number(customerAdena.amount) - fee;
+                if (nextCustomerAdena <= 0) write('DELETE FROM items WHERE id = ? AND characterId = ?', [customerAdena.id, customerId]);
+                else write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [nextCustomerAdena, customerAdena.id, customerId]);
                 if (crafterAdena) {
                     nextCrafterAdena = Number(crafterAdena.amount) + fee;
-                    if (!Number.isSafeInteger(nextCrafterAdena)) throw Error('craft_fee_overflow');
+                    if (!Number.isSafeInteger(nextCrafterAdena) || nextCrafterAdena > MAX_STACK) throw Error('craft_fee_overflow');
                     write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [nextCrafterAdena, crafterAdena.id, crafterId]);
                 } else {
                     const id = write('INSERT INTO items (selfId, name, amount, equipped, slot, characterId) VALUES (57, ?, ?, 0, 0, ?)', [adena?.name || 'Adena', fee, crafterId]).insertId;
@@ -10656,6 +10857,7 @@ const Database = {
 
     transferPetInventory(characterId, controlId, command) {
         return withCharacterFlush(characterId, () => inTransaction(() => {
+            command?.validate?.();
             const collar = one('SELECT selfId, petData FROM items WHERE id = ? AND characterId = ?', [controlId, characterId]);
             if (!collar || !require('./GameServer/Pets/PetRules').TYPES[collar.selfId]) throw new Error('Pet control item no longer owned');
             const state = collar.petData ? JSON.parse(collar.petData) : {};
@@ -10666,12 +10868,23 @@ const Database = {
             let playerItem = null;
             let currentFeed;
             if (command.direction === 'deposit') {
+                const CastleServices = require('./GameServer/Siege/CastleServices');
                 const source = one('SELECT * FROM items WHERE id = ? AND characterId = ?', [command.itemId, characterId]);
-                if (!source || source.id === controlId || source.equipped || source.amount < amount || source.petData || require('./GameServer/Pets/PetRules').TYPES[source.selfId]) throw new Error('Item cannot be given to a pet');
-                const target = command.stackable ? inventory.find(item => item.selfId === source.selfId && !item.equipped) : null;
+                const template = source ? ItemTemplateIndex.find(DataCache.items, Number(source.selfId)) : null;
+                const stackable = template ? Boolean(template.etc?.stackable) : Boolean(command.stackable);
+                const isQuest = String(template?.template?.kind || '').includes('Quest');
+                if (!source || source.id === controlId || source.equipped || source.amount < amount || source.petData
+                    || (!stackable && (Number(source.amount) !== 1 || amount !== 1))
+                    || isQuest
+                    || BeginnerShots.isRestricted(source.selfId)
+                    || CastleServices.isRegalia(source.selfId)
+                    || require('./GameServer/Pets/PetRules').TYPES[source.selfId]) {
+                    throw new Error('Item cannot be given to a pet');
+                }
+                const target = stackable ? inventory.find(item => item.selfId === source.selfId && !item.equipped) : null;
                 if (target) {
-                    if (target.amount + amount > 2147483647) throw new Error('Pet stack overflow');
-                    target.amount += amount;
+                    if (!Number.isSafeInteger(Number(target.amount) + amount) || Number(target.amount) + amount > 2147483647) throw new Error('Pet stack overflow');
+                    target.amount = Number(target.amount) + amount;
                 } else {
                     if (inventory.length >= 80) throw new Error('Pet inventory is full');
                     // Reserve an object ID in the same AUTOINCREMENT namespace as player items.
@@ -10691,11 +10904,23 @@ const Database = {
                 } else {
                     if (source.equipped) throw new Error('Unequip the pet item first');
                     if (command.direction === 'withdraw') {
-                        const target = command.stackable ? one('SELECT * FROM items WHERE characterId = ? AND selfId = ? AND petData IS NULL ORDER BY id LIMIT 1', [characterId, source.selfId]) : null;
-                        if (target && target.amount + amount > 2147483647) throw new Error('Inventory stack overflow');
+                        const template = ItemTemplateIndex.find(DataCache.items, Number(source.selfId));
+                        const stackable = template ? Boolean(template.etc?.stackable) : Boolean(command.stackable);
+                        if (!stackable && amount !== 1) throw new Error('Invalid pet item amount');
+                        const target = stackable ? one('SELECT * FROM items WHERE characterId = ? AND selfId = ? AND petData IS NULL AND amount > 0 ORDER BY id LIMIT 1', [characterId, source.selfId]) : null;
+                        if (target) {
+                            const nextAmount = Number(target.amount) + amount;
+                            if (!Number.isSafeInteger(nextAmount) || nextAmount > 2147483647) throw new Error('Inventory stack overflow');
+                        } else {
+                            const ownerRow = one('SELECT race FROM characters WHERE id = ?', [characterId]);
+                            const expandSkill = one('SELECT level FROM skills WHERE characterId = ? AND selfId = 1372', [characterId]);
+                            const slotLimit = InventoryLimits.capacity(ownerRow?.race, expandSkill?.level || 0);
+                            const currentSlots = Number(one('SELECT COUNT(*) AS count FROM items WHERE characterId = ? AND amount > 0', [characterId])?.count || 0);
+                            if (currentSlots + 1 > slotLimit) throw new Error('Inventory is full');
+                        }
                         const id = target?.id || Number(write('INSERT INTO items(selfId, name, amount, enchant, characterId) VALUES (?, ?, ?, ?, ?)', [source.selfId, source.name, amount, source.enchant || 0, characterId]).insertId);
-                        if (target) write('UPDATE items SET amount = ? WHERE id = ?', [target.amount + amount, id]);
-                        playerItem = { ...source, id, amount: (target?.amount || 0) + amount, equipped: false };
+                        if (target) write('UPDATE items SET amount = ? WHERE id = ?', [Number(target.amount) + amount, id]);
+                        playerItem = { ...source, id, amount: (Number(target?.amount) || 0) + amount, equipped: false };
                     } else if (command.direction === 'consume') {
                         // Eaten food and the feed it gives are one write, as in feedMountedPet.
                         const Rules = require('./GameServer/Pets/PetRules');

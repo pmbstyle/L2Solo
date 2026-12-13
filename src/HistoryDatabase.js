@@ -14,6 +14,7 @@ const Statements = require('./DatabaseStatements');
 const HistoryStore = require('./HistoryStore');
 const Trace = require('./GameServer/Bot/DecisionTrace');
 const PopulationConfig = require('./GameServer/Bot/Population/PopulationConfig');
+const RealClock = require('./RealClock');
 let worldToken = '';
 
 const FLUSH_TIMEOUT_MS = 10000;
@@ -78,7 +79,7 @@ function settle(id, error, value) {
     const entry = pending.get(id);
     if (!entry) return;
     pending.delete(id);
-    clearTimeout(entry.timer);
+    RealClock.clearTimeout(entry.timer);
     if (error) entry.reject(error);
     else entry.resolve(value);
     if (!pending.size) worker?.unref();
@@ -178,7 +179,7 @@ function spawn() {
         if (PopulationConfig.developerDiagnostics) counters.restarts += 1;
         Trace.record({ kind: 'restart', worker: 'history', reason: String(error.message).slice(0, 64) });
         utils.infoWarn('DB', 'history thread stopped (%s); restarting', error.message);
-        restartTimer = setTimeout(() => {
+        restartTimer = RealClock.setTimeout(() => {
             restartTimer = null;
             spawn();
         }, 1000);
@@ -225,7 +226,7 @@ function request(type, timeoutMs) {
     if (!worker) return Promise.reject(new Error('history_worker_unavailable'));
     const id = ++nextId;
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => settle(id, new Error(`history_${type}_timeout`)), timeoutMs);
+        const timer = RealClock.setTimeout(() => settle(id, new Error(`history_${type}_timeout`)), timeoutMs);
         timer.unref?.();
         pending.set(id, { resolve, reject, timer });
         worker.ref();
@@ -244,13 +245,13 @@ function flush() {
 // moved outbox id (the caller deletes the outbox rows up to it).
 async function stop() {
     if (!config) return 0;
-    clearTimeout(restartTimer);
+    RealClock.clearTimeout(restartTimer);
     restartTimer = null;
     stopping = true;
     if (config.trace) {
-        const deadline = Date.now() + 500;
-        while ((Trace.stats().queued || Trace.stats().inFlight) && Date.now() < deadline)
-            await new Promise(resolve => setTimeout(resolve, 10));
+        const deadline = RealClock.now() + 500;
+        while ((Trace.stats().queued || Trace.stats().inFlight) && RealClock.now() < deadline)
+            await new Promise(resolve => RealClock.setTimeout(resolve, 10));
         const left = Trace.stats(); Trace.stop();
         if (left.queued || left.inFlight) utils.infoWarn('DB', 'decision trace stop dropped %d pending records', left.queued + left.inFlight);
     }

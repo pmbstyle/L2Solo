@@ -225,6 +225,153 @@ async function main() {
         const heal = NpcSkills.forNpc({ fetchIsPet: () => true, fetchSelfId: () => 12312, fetchLevel: () => level }).find(skill => skill.fetchSelfId() === 4713);
         assert.strictEqual(heal.fetchLevel(), expected); assert.strictEqual(heal.fetchTargetKind(), 'self');
     }
+    // Restricted items (Castle Regalia 6841, Beginner Shots 5789) must be rejected on pet deposit
+    // at both service and SQLite layers; withdraw must enforce player slot/weight limits and rebind backpack.
+    {
+        const bag = new Backpack({ id: 2000001, paperdoll: [], items: read.prepare('SELECT * FROM items WHERE characterId=2000001').all() });
+        session.actor.backpack = bag;
+        let maxLoad = 100000;
+        session.actor.fetchMaxLoad = () => maxLoad;
+        let vitalsRefreshed = 0;
+        session.actor.statusUpdateVitals = () => { vitalsRefreshed += 1; };
+        bag.spawnPetFromItem(session, { itemObjectId: 100, npcId: 12077 });
+        const guardPet = session.actor.pet;
+        await guardPet.persistTail;
+
+        const regaliaRow = await Database.setItem(2000001, { selfId: 6841, name: "Lord's Crown", amount: 1, equipped: false, slot: 0 });
+        const shotRow = await Database.setItem(2000001, { selfId: 5789, name: 'Soulshot: No Grade for Beginners', amount: 50, equipped: false, slot: 0 });
+        const stemRow = await Database.setItem(2000001, { selfId: 1864, name: 'Stem', amount: 2, equipped: false, slot: 0 });
+        const swordRow = await Database.setItem(2000001, { selfId: 1, name: 'Short Sword', amount: 1, equipped: false, slot: 0 });
+        bag.insertItem(Number(regaliaRow.insertId), 6841, { amount: 1 });
+        bag.insertItem(Number(shotRow.insertId), 5789, { amount: 50 });
+        bag.insertItem(Number(stemRow.insertId), 1864, { amount: 2 });
+        bag.insertItem(Number(swordRow.insertId), 1, { amount: 1 });
+
+        await assert.rejects(Inventory.transfer(session, Number(regaliaRow.insertId), 1, 'deposit'), /cannot be transferred/);
+        await assert.rejects(Inventory.transfer(session, Number(shotRow.insertId), 10, 'deposit'), /cannot be transferred/);
+        await assert.rejects(Database.transferPetInventory(2000001, 100, { direction: 'deposit', itemId: Number(regaliaRow.insertId), amount: 1, stackable: false }), /cannot be given/);
+        await assert.rejects(Database.transferPetInventory(2000001, 100, { direction: 'deposit', itemId: Number(shotRow.insertId), amount: 10, stackable: true }), /cannot be given/);
+
+        // Deposit full Stem stack & Short Sword, verify ItemModel rebinding + vitals refresh
+        await Inventory.transfer(session, Number(stemRow.insertId), 2, 'deposit');
+        assert.strictEqual(bag.fetchItemRaw(Number(stemRow.insertId)), undefined);
+        const revAfterDeposit = Number(bag.inventoryRevision || 0);
+        const retainedShot = bag.fetchItemRaw(Number(shotRow.insertId));
+        retainedShot.setAmount(49);
+        assert.strictEqual(bag.inventoryRevision, revAfterDeposit + 1, 'Pet deposit removing a stack must rebind backpack items');
+        retainedShot.setAmount(50);
+        await Inventory.transfer(session, Number(swordRow.insertId), 1, 'deposit');
+        assert(vitalsRefreshed >= 2, 'Pet transfers must refresh owner vitals/weight');
+
+        // Weight limit must block withdrawing heavy sword when exceeding maxLoad
+        const petSword = Inventory.items(guardPet).find((entry) => entry.fetchSelfId() === 1);
+        assert(petSword, 'Short Sword must be in pet inventory');
+        maxLoad = bag.fetchTotalLoad() + 1;
+        await assert.rejects(Inventory.transfer(session, petSword.fetchId(), 1, 'withdraw'), /Weight limit/);
+        maxLoad = 500000;
+
+        // Slot limit must block withdrawing non-stackable item when player is at 80/80 slots (both service & SQLite)
+        const fillers = [];
+        const needSlots = 80 - bag.fetchItems().length;
+        for (let i = 0; i < needSlots; i += 1) {
+            const filler = await Database.setItem(2000001, { selfId: 2, name: 'Long Sword', amount: 1, equipped: false, slot: 0 });
+            fillers.push(Number(filler.insertId));
+            bag.insertItem(Number(filler.insertId), 2, { amount: 1 });
+        }
+        assert.strictEqual(bag.fetchItems().length, 80);
+        await assert.rejects(Inventory.transfer(session, petSword.fetchId(), 1, 'withdraw'), /Inventory is full/);
+        await assert.rejects(Database.transferPetInventory(2000001, 100, { direction: 'withdraw', itemId: petSword.fetchId(), amount: 1, stackable: false }), /Inventory is full/);
+
+        // Legacy 0-amount ghost stack must not bypass slot limit or revive on withdraw
+        const petStem = Inventory.items(guardPet).find((entry) => entry.fetchSelfId() === 1864);
+        assert(petStem, 'Stem must be in pet inventory');
+        const ghostStem = Number(read.prepare("INSERT INTO items(selfId,name,amount,equipped,slot,characterId) VALUES (1864,'Stem',0,0,0,2000001)").run().lastInsertRowid);
+        await assert.rejects(Database.transferPetInventory(2000001, 100, { direction: 'withdraw', itemId: petStem.fetchId(), amount: 1 }), /Inventory is full/);
+        read.prepare('DELETE FROM items WHERE id=?').run(ghostStem);
+
+        // Expand Inventory skill (1372) raises SQLite & service capacity above 80;
+        // also verify direct DB withdraw derives stackable from template when command.stackable is omitted
+        read.prepare("INSERT INTO skills(characterId,selfId,level,name,passive) VALUES (2000001,1372,1,'Expand Inventory',1)").run();
+        session.actor.skills = { fetch: (skillId) => (skillId === 1372 ? { fetchLevel: () => 1 } : null) };
+        const stemDirect = await Database.transferPetInventory(2000001, 100, { direction: 'withdraw', itemId: petStem.fetchId(), amount: 1 });
+        assert.strictEqual(stemDirect.playerItem.amount, 1);
+        const stemStacked = await Database.transferPetInventory(2000001, 100, { direction: 'withdraw', itemId: petStem.fetchId(), amount: 1 });
+        assert.strictEqual(stemStacked.playerItem.id, stemDirect.playerItem.id, 'Template-derived stackable merges into existing player stack even when command.stackable is omitted');
+        assert.strictEqual(stemStacked.playerItem.amount, 2);
+        bag.insertItem(stemStacked.playerItem.id, 1864, { amount: 2 });
+        guardPet.petData.inventory = stemStacked.inventory;
+        read.prepare('DELETE FROM skills WHERE characterId=2000001 AND selfId=1372').run();
+        delete session.actor.skills;
+
+        // Pre-existing legacy restricted item in petData.inventory must still be withdrawable (no-trap),
+        // and a 0-mass withdraw must succeed even when already overweight.
+        const adenaRow = await Database.setItem(2000001, { selfId: 57, name: 'Adena', amount: 10, equipped: false, slot: 0 });
+        bag.insertItem(Number(adenaRow.insertId), 57, { amount: 10 });
+        const removedFillerIds = [fillers.pop(), fillers.pop(), fillers.pop()];
+        for (const fid of removedFillerIds) {
+            await Database.deleteItem(2000001, fid);
+            bag.items = bag.items.filter((entry) => entry.fetchId() !== fid);
+        }
+        await Inventory.transfer(session, Number(adenaRow.insertId), 10, 'deposit');
+        const petAdena = Inventory.items(guardPet).find((entry) => entry.fetchSelfId() === 57);
+        assert(petAdena, 'Adena must be in pet inventory');
+        maxLoad = Math.max(1, bag.fetchTotalLoad() - 10);
+        await Inventory.transfer(session, petAdena.fetchId(), 10, 'withdraw');
+        assert.strictEqual(bag.fetchItemFromSelfId(57).fetchAmount(), 10, '0-mass withdraw succeeds even while overweight');
+        maxLoad = 500000;
+
+        // Seed a legacy restricted item (Castle Regalia 6841) directly in petData.inventory and verify withdrawal works
+        const legacyId = 9991234;
+        const legacyState = JSON.parse(read.prepare('SELECT petData FROM items WHERE id=100').get().petData);
+        legacyState.inventory.push({ id: legacyId, selfId: 6841, name: "Lord's Crown", enchant: 0, amount: 1, equipped: false });
+        read.prepare('UPDATE items SET petData=? WHERE id=100').run(JSON.stringify(legacyState));
+        guardPet.petData.inventory = legacyState.inventory;
+        await Inventory.transfer(session, legacyId, 1, 'withdraw');
+        assert(bag.fetchItems().some((entry) => entry.fetchSelfId() === 6841), 'Legacy restricted item in pet inventory can be withdrawn without being trapped');
+
+        // In-transaction validate must abort if activeEnchantItem or ephemeral mode is set during persist
+        await Inventory.transfer(session, stemStacked.playerItem.id, 1, 'deposit');
+        const petStemRetry = Inventory.items(guardPet).find((entry) => entry.fetchSelfId() === 1864);
+        assert(petStemRetry, 'Stem must be back in pet inventory');
+        const origPersist = Runtime.persist;
+        Runtime.persist = async (...args) => {
+            const res = await origPersist.apply(Runtime, args);
+            session.activeEnchantItem = {};
+            return res;
+        };
+        try {
+            await assert.rejects(Inventory.transfer(session, petStemRetry.fetchId(), 1, 'withdraw'), /Pet changed/);
+        } finally {
+            Runtime.persist = origPersist;
+            delete session.activeEnchantItem;
+        }
+        Runtime.persist = async (...args) => {
+            const res = await origPersist.apply(Runtime, args);
+            session.persistenceMode = 'ephemeral';
+            return res;
+        };
+        try {
+            await assert.rejects(Inventory.transfer(session, petStemRetry.fetchId(), 1, 'withdraw'), /Pet changed|ephemeral/);
+        } finally {
+            Runtime.persist = origPersist;
+            delete session.persistenceMode;
+        }
+
+        // PetItemList (0xb2) must filter non-representable IDs and clamp oversized amounts via WireD.bounded
+        const petListPkt = Response.petItemList([
+            { fetchClass1: () => 0, fetchId: () => 0x100000000, fetchSelfId: () => 57, fetchAmount: () => 1, fetchClass2: () => 4, fetchEquipped: () => false, fetchEnchantLevel: () => 0, fetchSlot: () => 0, fetchKind: () => 'Other.Adena' },
+            { fetchClass1: () => 0, fetchId: () => 555, fetchSelfId: () => 57, fetchAmount: () => 0x180000000, fetchClass2: () => 4, fetchEquipped: () => false, fetchEnchantLevel: () => 0, fetchSlot: () => 0, fetchKind: () => 'Other.Adena' }
+        ]);
+        assert.strictEqual(petListPkt[0], 0xb2);
+        assert.strictEqual(petListPkt.readUInt16LE(1), 1, 'PetItemList must omit non-representable objectIds');
+        assert.strictEqual(petListPkt.readUInt32LE(13), 0xffffffff, 'PetItemList must saturate oversized amounts via WireD.bounded');
+
+        Control.unsummon(session, session.actor, guardPet);
+        await guardPet.teardownTail;
+        delete session.actor.fetchMaxLoad;
+        delete session.actor.statusUpdateVitals;
+    }
+
     assert.strictEqual(read.prepare('PRAGMA quick_check').get().quick_check, 'ok');
     read.close();
     await Database.close();

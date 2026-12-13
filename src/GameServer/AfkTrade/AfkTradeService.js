@@ -942,6 +942,7 @@ async function buyFromShop(characterId, store, selfId, amount, options = {}) {
         expectedRevision: options.expectedRevision,
         economyCommand: admission.command,
         validate,
+        maxLoad: () => onlineSession(characterId)?.actor?.fetchMaxLoad?.(),
         funding: options.funding,
         autoEquip: options.autoEquip
     }); } finally { EconomyCommit.finish(characterId, admission.command); }
@@ -973,6 +974,7 @@ async function buyPackageFromShop(characterId, store, rows, options = {}) {
                 expectedPrice: row.expectedPrice
             })),
             expectedRevision: options.expectedRevision,
+            maxLoad: () => onlineSession(characterId)?.actor?.fetchMaxLoad?.(),
             validate
         });
     } finally {
@@ -990,6 +992,10 @@ async function sellToShop(characterId, store, selfId, amount, options = {}) {
     if (!store?.afkTrade || Number(store.storeType) !== BUY || (!line && !options.economyCommand)) throw new Error('afk_trade_demand_changed');
     if (store.conditional) return require('./TradeMeetingService').trade(characterId, store, selfId, amount, options);
     const admission = await admitBotTrade(characterId, EconomyCommit.KINDS.afkSell, options);
+    const validate = options.validate || admission.validate ? () => {
+        options.validate?.();
+        admission.validate?.();
+    } : undefined;
     let result;
     try { result = await Database.sellToAfkTradeShop(characterId, {
         shopId: store.shopId,
@@ -1000,7 +1006,7 @@ async function sellToShop(characterId, store, selfId, amount, options = {}) {
         expectedPrice: options.expectedPrice ?? line?.price,
         expectedRevision: options.expectedRevision,
         economyCommand: admission.command,
-        validate: admission.validate
+        validate
     }); } finally { EconomyCommit.finish(characterId, admission.command); }
     return deliverTrade({ ...result, economyCommand: admission.command }, 'purchase', characterId);
 }

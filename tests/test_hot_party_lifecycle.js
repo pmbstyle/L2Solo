@@ -239,6 +239,39 @@ async function run() {
     assert((await Lifecycle.cooldown(party.partyId, 'test', { ignoreVisibility: true })).ok);
     const recoveryPartyId = party.partyId;
 
+    // Siege recall cooldown: ignoreCooldownGrace + pauseClanAmbition skips the 120s grace timer
+    // and clan_ambition block while still respecting real-player keepHotRadius visibility.
+    const siegeGraceParty = await createParty([23, 24], { spotId: 'spot_grace' });
+    assert((await Lifecycle.activate(siegeGraceParty.partyId)).ok, 'siege grace party activates');
+    const graceSessions = Manager.sessions.filter(s => s.hotBackgroundPartyId === siegeGraceParty.partyId);
+    graceSessions[0].clanAmbitionActive = true;
+    graceSessions.forEach(s => { s.populationHotAt = Date.now(); });
+    const PopulationConfig = invoke('GameServer/Bot/Population/PopulationConfig');
+    const oldKeepHot = PopulationConfig.cooldownGraceMs;
+    const oldRealPlayers = Population.realPlayerSessions;
+    PopulationConfig.cooldownGraceMs = 120000;
+    try {
+        // Without pauseClanAmbition: blocked by clan_ambition.
+        const blockedAmbition = await Lifecycle.cooldown(siegeGraceParty.partyId, 'castle_siege', {});
+        assert.strictEqual(blockedAmbition.ok, false);
+        // With pauseClanAmbition ONLY (no ignoreCooldownGrace): still blocked by 120s cooldownGraceMs!
+        const blockedGrace = await Lifecycle.cooldown(siegeGraceParty.partyId, 'castle_siege', { pauseClanAmbition: true });
+        assert.strictEqual(blockedGrace.ok, false, 'without ignoreCooldownGrace, cooldownGraceMs must still block cooldown');
+        // With pauseClanAmbition + ignoreCooldownGrace, a nearby real player still blocks cooldown.
+        Population.realPlayerSessions = () => [{ actor: { fetchLocX: () => graceSessions[0].actor.fetchLocX(), fetchLocY: () => graceSessions[0].actor.fetchLocY() } }];
+        const playerNear = await Lifecycle.cooldown(siegeGraceParty.partyId, 'castle_siege', { pauseClanAmbition: true, ignoreCooldownGrace: true });
+        assert.strictEqual(playerNear.ok, false, 'ignoreCooldownGrace must still respect nearby real players');
+        // With no real player nearby, pauseClanAmbition + ignoreCooldownGrace cools down immediately.
+        Population.realPlayerSessions = () => [];
+        const cooledGrace = await Lifecycle.cooldown(siegeGraceParty.partyId, 'castle_siege', { pauseClanAmbition: true, ignoreCooldownGrace: true });
+        assert.strictEqual(cooledGrace.ok, true, 'pauseClanAmbition + ignoreCooldownGrace cools freshly-activated party immediately');
+        assert.strictEqual(cooledGrace.states.length, 2);
+        assert([23, 24].every(id => Life.cachedState(id).phase === 'cold'));
+    } finally {
+        PopulationConfig.cooldownGraceMs = oldKeepHot;
+        Population.realPlayerSessions = oldRealPlayers;
+    }
+
     party = await createParty([21, 22], {
         objective: { sourceKind: 'raid', raidBoss: true, raidBossTemplateId: 999999,
             npcId: 999999, sourceLevel: 10 }

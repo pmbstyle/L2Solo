@@ -169,7 +169,8 @@ function holdKey(base, item, ctx, opts) {
         opts.stockQuote, Number(opts.standingPrice || 0), opts.selectedAnswerRecord, opts.rollKey.slice(3),
         Counters.revisionOf(counter), Counters.meetingRevisionOf(counter), Number(ctx.marketTrades?.[counter] || 0),
         ctx.economy?.worth?.(id) ?? null, ctx.ownStock?.known ?? null,
-        stock ? [stock.units, stock.listedUnits, stock.prices?.size || 0] : null]);
+        stock ? [stock.units, stock.listedUnits, stock.prices?.size || 0] : null,
+        ItemDisposition.gnomeFloor(ctx.state, id)]);
 }
 
 function foreignConditionalBid(ctx, selfId) {
@@ -285,8 +286,9 @@ function evaluate(state, options = {}) {
             // actually chooses the opposite bid. Backed custody stays native.
             if (options.conditionalKept?.has(keptKey) && ctx.board?.first(item.selfId, 3,
                 { excludeOwner: ctx.characterId, enchant: item.enchant || 0 })) {
+                const marketOnly = ItemDisposition.isGradeCrystal(item) || !!ItemDisposition.gnomeStock(state, item.selfId);
                 const chosen = disposition(item, {
-                    town: state.currentRegion, room: roomFor(item, options.stored), stockQuote: true,
+                    town: state.currentRegion, room: marketOnly ? 1 : roomFor(item, options.stored), stockQuote: true,
                     standingPrice: kept.get(keptKey) ?? kept.get(Number(item.selfId)),
                     rollKey: rollKey(item), selectedAnswerRecord
                 });

@@ -1,4 +1,6 @@
 const refreshPartyMemberships = require('../../World/PartyMembershipPublication');
+const InventoryMutationQueue = require('../../Inventory/InventoryMutationQueue');
+const Item = invoke('GameServer/Item/Item');
 const Catalog = invoke('GameServer/Items/C4Unseal');
 const Mammon = invoke('GameServer/World/GiranMammon');
 const Karma = invoke('GameServer/Karma');
@@ -50,24 +52,31 @@ async function execute(session,bot,errand) {
     if (!String(session.accountId||'').startsWith('bot_') || session.actor !== bot
         || session.companionShopping !== errand || session.plan !== 'shopping') throw Error('unseal_errand_interrupted');
     const Service = invoke('GameServer/Items/MammonUnsealService');
-    const oldTalk = session.activeNpcTalk;
-    try {
-        session.activeNpcTalk = {objectId:errand.target.actorId,selfId:errand.target.npcSelfId};
-        Service.nearby(session);
-        const item = bot.backpack.fetchItemRaw(errand.objectId);
-        if (!item) throw Error('unseal_item_missing');
-        if (item.fetchEquipped()) bot.backpack.unequipGear(session,item.fetchSlot());
-        await Service.exchange(session,errand.objectId,errand.productId,() => {
-            if (session.actor !== bot || session.companionShopping !== errand || session.plan !== 'shopping') throw Error('unseal_errand_interrupted');
-        });
-        invoke('GameServer/Bot/AI/BotEquipmentUpgrade').applyBestUpgrades(session,{force:true});
-        session.coldLifeState = {...session.coldLifeState,inventory:Life.inventorySummaryFromItems(bot.backpack.fetchItems())};
-        refreshPartyMemberships([session], invoke);
-        if (!candidate(session.coldLifeState) && session.coldLifeState.stats?.mammonReturn) {
-            session.coldLifeState.stats = {...session.coldLifeState.stats,mammonReturn:null};
-        }
-        return {completed:true};
-    } finally { session.activeNpcTalk = oldTalk; }
+    return InventoryMutationQueue.run(InventoryMutationQueue.target(bot), async () => {
+        if (session.actor !== bot || session.companionShopping !== errand || session.plan !== 'shopping') throw Error('unseal_errand_interrupted');
+        const oldTalk = session.activeNpcTalk;
+        try {
+            session.activeNpcTalk = {objectId:errand.target.actorId,selfId:errand.target.npcSelfId};
+            Service.nearby(session);
+            const item = bot.backpack.fetchItemRaw(errand.objectId);
+            if (!item) throw Error('unseal_item_missing');
+            if (item.fetchEquipped()) bot.backpack.unequipGear(session,item.fetchSlot());
+            await Service.exchange(session,errand.objectId,errand.productId,() => {
+                if (session.actor !== bot || session.companionShopping !== errand || session.plan !== 'shopping') throw Error('unseal_errand_interrupted');
+            });
+            if (bot.backpack) {
+                Item.bindInventory(bot.backpack);
+                bot.backpack.inventoryRevision = Number(bot.backpack.inventoryRevision || 0) + 1;
+            }
+            invoke('GameServer/Bot/AI/BotEquipmentUpgrade').applyBestUpgrades(session,{force:true});
+            session.coldLifeState = {...session.coldLifeState,inventory:Life.inventorySummaryFromItems(bot.backpack.fetchItems())};
+            refreshPartyMemberships([session], invoke);
+            if (!candidate(session.coldLifeState) && session.coldLifeState.stats?.mammonReturn) {
+                session.coldLifeState.stats = {...session.coldLifeState.stats,mammonReturn:null};
+            }
+            return {completed:true};
+        } finally { session.activeNpcTalk = oldTalk; }
+    });
 }
 // Cold solo bots use the existing SoE/gatekeeper transit model. Party members
 // wait for a town errand instead of abandoning their group to cross the map;

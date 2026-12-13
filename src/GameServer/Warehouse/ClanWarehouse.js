@@ -1,5 +1,6 @@
 const { canDeposit } = require('./WarehouseItemRules');
 const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
+const InventoryMutationQueue = require('../Inventory/InventoryMutationQueue');
 const Database = invoke('Database');
 const DataCache = invoke('GameServer/DataCache');
 const Item = invoke('GameServer/Item/Item');
@@ -39,7 +40,15 @@ function clanFor(session) {
 }
 
 function assertActive(session, mode) {
-    if (!PersonalWarehouse.isWarehouseNpc(session)) throw new Error('warehouse NPC is no longer active');
+    const actor = session?.actor;
+    if (!actor || session.characterLeaving
+        || actor.isDead?.() || actor.state?.fetchDead?.()
+        || session.activeTrade || session.trade || session.botTrade
+        || Number(actor.fetchPrivateStoreType?.() || 0) !== 0
+        || session.activeEnchantItem
+        || !PersonalWarehouse.isWarehouseNpc(session)) {
+        throw new Error('warehouse NPC is no longer active');
+    }
     const clan = clanFor(session);
     if (session.activeWarehouse?.type !== 'clan'
         || Number(session.activeWarehouse?.clanId) !== Number(clan.id)
@@ -88,117 +97,138 @@ function resolveKey(clanId, characterId, operation) {
     return `player:${operation}:${clanId}:${characterId}:${Date.now()}:${transferSequence}`;
 }
 
-async function deposit(session, lines) {
-    const clan = assertActive(session, 'deposit');
-    const actor = session.actor;
-    const talk = session.activeNpcTalk;
-    const backpack = actor.backpack;
-    await CharacterWriteQueue.flushCharacter(actor.fetchId());
-    const inventory = backpack.fetchItems().filter(canDeposit);
-    if (!validateLines(lines, inventory)) throw new Error('invalid clan warehouse deposit');
+function rebindBackpack(backpack) {
+    if (!backpack) return;
+    Item.bindInventory(backpack);
+    backpack.inventoryRevision = Number(backpack.inventoryRevision || 0) + 1;
+}
 
-    const transfers = lines.map((line) => {
-        const source = inventory.find((item) => Number(item.fetchId()) === Number(line.objectId));
-        return {
+async function deposit(session, lines) {
+    const expectedActor = session?.actor;
+    const outcome = await InventoryMutationQueue.run(InventoryMutationQueue.target(expectedActor), async () => {
+        if (!expectedActor || session?.actor !== expectedActor || session.characterLeaving) {
+            throw new Error('clan warehouse window is no longer active');
+        }
+        const clan = assertActive(session, 'deposit');
+        const actor = expectedActor;
+        const talk = session.activeNpcTalk;
+        const backpack = actor.backpack;
+        await CharacterWriteQueue.flushCharacter(actor.fetchId());
+        const inventory = backpack.fetchItems().filter(canDeposit);
+        if (!validateLines(lines, inventory)) throw new Error('invalid clan warehouse deposit');
+
+        const transfers = lines.map((line) => {
+            const source = inventory.find((item) => Number(item.fetchId()) === Number(line.objectId));
+            return {
+                item: {
+                    id: source.fetchId(),
+                    selfId: source.fetchSelfId(),
+                    name: source.fetchName?.(),
+                    kind: source.fetchKind?.(),
+                    stackable: source.fetchStackable?.(),
+                    petData: source.fetchPetData?.()
+                },
+                amount: Number(line.amount),
+                resolveKey: resolveKey(clan.id, actor.fetchId(), 'deposit')
+            };
+        });
+        const results = await Database.transferPlayerInventoryBatchToClanWarehouse({
+            clanId: clan.id,
+            characterId: actor.fetchId(),
+            transfers,
+            validate: () => {
+                if (session.actor !== actor || session.activeNpcTalk !== talk || assertActive(session, 'deposit').id !== clan.id)
+                    throw Error('clan warehouse window is no longer active');
+            }
+        });
+        results.forEach((transferred) => {
+            const source = inventory.find((item) => Number(item.fetchId()) === Number(transferred.sourceItemId));
+            if (!source) return;
+            if (Number(transferred.inventoryAmount) <= 0) {
+                backpack.items = backpack.items.filter((item) => item !== source);
+            } else {
+                source.setAmount(transferred.inventoryAmount);
+            }
+        });
+        if (results.length) rebindBackpack(backpack);
+        return { clanId: clan.id, results };
+    });
+    await invoke('GameServer/Clan/ClanWarehouseEquipmentService').resolveClan(outcome.clanId, {
+        preferredIds: outcome.results.flatMap((result) => result.warehouseIds || [result.warehouseId])
+    }).catch((error) => utils.infoWarn('ClanGear', 'exchange deferred: %s', error.message));
+    return list(outcome.clanId);
+}
+
+function withdraw(session, lines) {
+    const expectedActor = session?.actor;
+    return InventoryMutationQueue.run(InventoryMutationQueue.target(expectedActor), async () => {
+        if (!expectedActor || session?.actor !== expectedActor || session.characterLeaving) {
+            throw new Error('clan warehouse window is no longer active');
+        }
+        const clan = assertActive(session, 'withdraw');
+        if (!canWithdraw(session, clan)) throw new Error('only the clan leader may withdraw');
+        const actor = expectedActor;
+        const talk = session.activeNpcTalk;
+        const backpack = actor.backpack;
+        const assertWithdrawContext = () => {
+            const activeClan = assertActive(session, 'withdraw');
+            if (session.actor !== actor || session.activeNpcTalk !== talk
+                || Number(activeClan.id) !== Number(clan.id)) {
+                throw Error('clan warehouse window is no longer active');
+            }
+            if (!canWithdraw(session, activeClan)) throw Error('only the clan leader may withdraw');
+        };
+        await CharacterWriteQueue.flushCharacter(actor.fetchId());
+        const stored = await list(clan.id);
+        assertWithdrawContext();
+        if (!validateLines(lines, stored, { withdraw: true })) throw new Error('invalid clan warehouse withdrawal');
+        if (!lines.length) return stored;
+
+        const selected = lines.map((line) => {
+            const source = stored.find((item) => Number(item.fetchId()) === Number(line.objectId));
+            return { item: source, amount: Number(line.amount) };
+        });
+        WithdrawLimits.assertActorCapacity(actor, selected);
+
+        const transfers = selected.map(({ item: source, amount }) => ({
             item: {
                 id: source.fetchId(),
                 selfId: source.fetchSelfId(),
                 name: source.fetchName?.(),
-                kind: source.fetchKind?.(),
-                stackable: source.fetchStackable?.(),
-                petData: source.fetchPetData?.()
+                stackable: source.fetchStackable?.() === true,
+                mass: source.fetchMass?.()
             },
-            amount: Number(line.amount),
-            resolveKey: resolveKey(clan.id, actor.fetchId(), 'deposit')
-        };
-    });
-    const results = await Database.transferPlayerInventoryBatchToClanWarehouse({
-        clanId: clan.id,
-        characterId: actor.fetchId(),
-        transfers,
-        validate: () => {
-            if (session.actor !== actor || session.activeNpcTalk !== talk || assertActive(session, 'deposit').id !== clan.id)
-                throw Error('clan warehouse window is no longer active');
+            amount,
+            resolveKey: resolveKey(clan.id, actor.fetchId(), 'withdraw')
+        }));
+        const results = await Database.transferClanWarehouseBatchToPlayerInventory({
+            clanId: clan.id,
+            characterId: actor.fetchId(),
+            transfers,
+            maxLoad: () => actor.fetchMaxLoad?.(),
+            validate: () => {
+                assertWithdrawContext();
+                WithdrawLimits.assertActorCapacity(actor, selected);
+            }
+        });
+        for (const transferred of results) {
+            const target = backpack.fetchItems().find((item) => Number(item.fetchId()) === Number(transferred.inventoryId));
+            if (target) {
+                target.setAmount(transferred.inventoryAmount);
+            } else {
+                const added = warehouseItem({
+                    id: transferred.inventoryId,
+                    selfId: transferred.selfId,
+                    amount: transferred.inventoryAmount,
+                    petData: transferred.petData,
+                    enchant: transferred.enchant
+                });
+                if (added) backpack.items.push(added);
+            }
         }
+        if (results.length) rebindBackpack(backpack);
+        return list(clan.id);
     });
-    results.forEach((transferred) => {
-        const source = inventory.find((item) => Number(item.fetchId()) === Number(transferred.sourceItemId));
-        if (!source) return;
-        if (Number(transferred.inventoryAmount) <= 0) {
-            backpack.items = backpack.items.filter((item) => item !== source);
-        } else {
-            source.setAmount(transferred.inventoryAmount);
-        }
-    });
-    await invoke('GameServer/Clan/ClanWarehouseEquipmentService').resolveClan(clan.id, {
-        preferredIds: results.flatMap((result) => result.warehouseIds || [result.warehouseId])
-    }).catch((error) => utils.infoWarn('ClanGear', 'exchange deferred: %s', error.message));
-    return list(clan.id);
-}
-
-async function withdraw(session, lines) {
-    const clan = assertActive(session, 'withdraw');
-    if (!canWithdraw(session, clan)) throw new Error('only the clan leader may withdraw');
-    const actor = session.actor;
-    const talk = session.activeNpcTalk;
-    const backpack = actor.backpack;
-    const assertWithdrawContext = () => {
-        const activeClan = assertActive(session, 'withdraw');
-        if (session.actor !== actor || session.activeNpcTalk !== talk
-            || Number(activeClan.id) !== Number(clan.id)) {
-            throw Error('clan warehouse window is no longer active');
-        }
-        if (!canWithdraw(session, activeClan)) throw Error('only the clan leader may withdraw');
-    };
-    await CharacterWriteQueue.flushCharacter(actor.fetchId());
-    const stored = await list(clan.id);
-    assertWithdrawContext();
-    if (!validateLines(lines, stored, { withdraw: true })) throw new Error('invalid clan warehouse withdrawal');
-    if (!lines.length) return stored;
-
-    const selected = lines.map((line) => {
-        const source = stored.find((item) => Number(item.fetchId()) === Number(line.objectId));
-        return { item: source, amount: Number(line.amount) };
-    });
-    WithdrawLimits.assertActorCapacity(actor, selected);
-
-    const transfers = selected.map(({ item: source, amount }) => ({
-        item: {
-            id: source.fetchId(),
-            selfId: source.fetchSelfId(),
-            name: source.fetchName?.(),
-            stackable: source.fetchStackable?.() === true,
-            mass: source.fetchMass?.()
-        },
-        amount,
-        resolveKey: resolveKey(clan.id, actor.fetchId(), 'withdraw')
-    }));
-    const results = await Database.transferClanWarehouseBatchToPlayerInventory({
-        clanId: clan.id,
-        characterId: actor.fetchId(),
-        transfers,
-        maxLoad: () => actor.fetchMaxLoad?.(),
-        validate: () => {
-            assertWithdrawContext();
-            WithdrawLimits.assertActorCapacity(actor, selected);
-        }
-    });
-    for (const transferred of results) {
-        const target = backpack.fetchItems().find((item) => Number(item.fetchId()) === Number(transferred.inventoryId));
-        if (target) {
-            target.setAmount(transferred.inventoryAmount);
-        } else {
-            const added = warehouseItem({
-                id: transferred.inventoryId,
-                selfId: transferred.selfId,
-                amount: transferred.inventoryAmount,
-                petData: transferred.petData,
-                enchant: transferred.enchant
-            });
-            if (added) backpack.items.push(added);
-        }
-    }
-    return list(clan.id);
 }
 
 module.exports = { clanFor, canView, canWithdraw, list, deposit, withdraw };

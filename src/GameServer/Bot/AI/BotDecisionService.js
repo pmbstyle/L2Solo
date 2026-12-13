@@ -174,22 +174,25 @@ const BotDecisionService = {
             // A player's command waits for its answer: the card still names the spot it replaced.
             if (DecisionEvents.commandPending(session)) return { action: 'search_locally', reason: 'awaiting_command_answer' };
             const loc = physicalLocation(status, session);
-            const physical = SpotService.findCurrentSpot(loc);
+            const physical = Route().physicalSpot(loc);
             // An errand holds the body only on its ground while it may hunt there
-            // (BotRoute.occupationHolds over SpotService.standingSpot, its marks, the ground
-            // raised empty and the spot it goes to when sent to hunt: the cold trip's rule and
-            // reads); with none under it (a town after a visit), pushed off it or its ground
-            // empty for it with a spot elsewhere, it goes hunting as a finished visit does
-            // (completedVisit below), the errand kept for the field.
+            // (BotRoute.occupationHolds over BotRoute.standingSpot, its marks, the ground
+            // raised empty, outleveled ground, and the spot it goes to when sent to hunt:
+            // the cold trip's rule and reads); with none under it (a town after a visit),
+            // pushed off it, outleveled, or its ground empty for it with a spot elsewhere,
+            // it goes hunting as a finished visit does (completedVisit below), the errand
+            // kept for the field.
             const occupied = !!leaf?.activity && leaf.activity !== 'hunting';
-            const standing = occupied ? SpotService.standingSpot({ spotId: session.currentSpot?.id, loc }) : null;
-            // The held spot is read only for ground raised empty (the rule's one clause that reads it);
-            // groundLook replaces the stats it writes: read them at each ask.
+            const standing = occupied ? Route().standingSpot({ spotId: session.currentSpot?.id, loc }) : null;
+            // The held spot is read only for ground raised empty or outleveled (the rule's
+            // clauses that read it); groundLook replaces the stats it writes: read them at each ask.
             const holds = () => {
                 const emptyGround = DecisionEvents.statsFor(session).emptyGround;
-                const heldThere = String(emptyGround ?? '') === String(standing.id) ? DecisionEvents.heldSpotId(session) : null;
+                const outleveled = Route().isOutleveledGround(standing, status.level ?? session.actor?.fetchLevel?.());
+                const heldThere = (String(emptyGround ?? '') === String(standing.id) || outleveled)
+                    ? DecisionEvents.heldSpotId(session) : null;
                 return Route().occupationHolds(leaf, standing, DecisionEvents.excludedSpotIds(session),
-                    { emptyGround, heldSpotId: heldThere === 'pending' ? null : heldThere });
+                    { emptyGround, heldSpotId: heldThere === 'pending' ? null : heldThere, outleveled });
             };
             if (standing && holds()) {
                 // A deferred errand keeps its wish, but cannot pin a hunter
@@ -217,13 +220,15 @@ const BotDecisionService = {
             const spot = heldId ? SpotService.findById(heldId) : null;
             if (spot) DecisionEvents.spotHeld(session);
             // Its ground holds no hunt (BotRoute.noHuntHere: its marks exclude it, or it raised it
-            // empty this stay) and no spot was read above (a body with no hunting leaf reads none there).
-            const displaced = !spot && !!physical && Route().noHuntHere(physical, DecisionEvents.excludedSpotIds(session),
-                DecisionEvents.statsFor(session).emptyGround);
-            // On its spot by the arrival rule (SpotService.arrivedAt: its ground or the arrival
-            // radius), not an exact cell: a body that arrived on a neighbouring cell stays.
-            // With none published, the ground its leaf plans holds it.
-            const arrived = spot && SpotService.arrivedAt(spot, loc) ? spot : null;
+            // empty this stay; or BotRoute.isOutleveledGround: deeply outleveled below the bot)
+            // and no spot was read above (a body with no hunting leaf reads none there).
+            const displaced = !spot && !!physical && (Route().noHuntHere(physical, DecisionEvents.excludedSpotIds(session),
+                DecisionEvents.statsFor(session).emptyGround)
+                || Route().isOutleveledGround(physical, status.level ?? session.actor?.fetchLevel?.()));
+            // On its spot by the arrival rule (BotRoute.arrivedAt: its ground or the arrival
+            // radius, never inside a town plaza), not an exact cell: a body that arrived on
+            // a neighbouring cell stays. With none published, the ground its leaf plans holds it.
+            const arrived = spot && Route().arrivedAt(spot, loc) ? spot : null;
             if (hunt && (arrived || (spot ? String(physical?.id ?? '') === String(spot.id) : !displaced && plannedOn(physical?.id ?? null)))) {
                 const look = groundLook(session, arrived || physical);
                 if (look === 'rest') return { action: 'rest', reason: 'ground_needs_rest' };

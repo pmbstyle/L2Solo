@@ -140,6 +140,7 @@ async function execute(session,bot,errand) {
             return {completed:false,reason:'components_withdrawn'};
         }
         let product = bot.backpack.fetchItemFromSelfId(recipe.productId);
+        let unequippedSource = false;
         if (!product) {
             const template = ItemTemplateIndex.findNumericRowRequired(DataCache.items, recipe.productId);
             // Same bot-only atomic combination and fee policy as cold crafting.
@@ -147,19 +148,33 @@ async function execute(session,bot,errand) {
                 ingredients:recipe.materials,product:{selfId:recipe.productId,name:template.template.name,amount:1,slot:14},
                 validate:() => validate(session,bot,errand)
             });
+            const changedSelfIds = [recipe.productId];
             for (const source of result.sources) {
                 const item = bot.backpack.fetchItemRaw(source.id);
                 if (!item) continue;
+                changedSelfIds.push(item.fetchSelfId());
                 if (source.remaining > 0) item.setAmount(source.remaining);
                 else {
-                    if (item.fetchEquipped()) bot.backpack.unequipPaperdoll(item.fetchSlot());
+                    if (item.fetchEquipped()) {
+                        item.setEquipped(false);
+                        bot.backpack.unequipPaperdoll(item.fetchSlot());
+                        unequippedSource = true;
+                    }
                     bot.backpack.items = bot.backpack.items.filter(i=>i!==item);
                 }
             }
             product = new Item(result.product.id,{...utils.crushOb(template),amount:1,equipped:false});
             bot.backpack.items.push(product);
+            Item.bindInventory(bot.backpack);
+            bot.backpack.inventoryRevision = Number(bot.backpack.inventoryRevision || 0) + 1;
+            for (const selfId of new Set(changedSelfIds)) bot.backpack.onInventoryChange?.(selfId);
         }
         invoke('GameServer/Bot/AI/BotEquipmentUpgrade').applyBestUpgrades(session,{force:true});
+        if (unequippedSource && !product.fetchEquipped()) {
+            invoke('GameServer/Actor/Generics').calculateStats(session, bot);
+            invoke('GameServer/Skills/ToggleSkills').syncEquipment(session, bot);
+            session.dataSendToOthers?.(invoke('GameServer/Network/Response').charInfo(bot), bot);
+        }
         refreshState(session,bot);
         const completed = product.fetchEquipped();
         if (completed) session.coldLifeState.stats = {...session.coldLifeState.stats,equipmentPlan:{

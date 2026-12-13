@@ -129,12 +129,68 @@ function reconcileBotSupplies() {
 }
 
 function isBotSupplyOrderCurrent(characterId, orderId) {
-    if (typeof orderId !== 'string') return false;
+    const id = Number(characterId);
+    if (!Number.isFinite(id) || id <= 0 || typeof orderId !== 'string') return false;
     const [castleId, startsAt, clanId] = orderId.split(':').map(Number);
     if (!botSieges.has(castleId)) return false;
-    const { state } = sieges.get(castleId);
-    return state.startsAt === startsAt && state.owner !== clanId
-        && Boolean(state.botAttacks?.[clanId]?.memberIds?.includes(characterId));
+    const siege = sieges.get(castleId);
+    const { state } = siege;
+    return state.startsAt === startsAt && siege.clock() < state.endsAt && state.owner !== clanId
+        && Boolean(state.botAttacks?.[clanId]?.memberIds?.includes(id));
+}
+
+function isBotSiegeRecallCurrent(requesterId, orderId) {
+    const id = Number(requesterId);
+    if (!Number.isFinite(id) || id <= 0 || typeof orderId !== 'string') return false;
+    if (orderId.startsWith('defend:')) {
+        const [, castleId, until, clanId] = orderId.split(':').map(Number);
+        if (!botSieges.has(castleId)) return false;
+        const siege = sieges.get(castleId);
+        const { state } = siege;
+        return state.owner === clanId && state.botGarrison?.clanId === clanId
+            && state.botGarrison?.until === until && siege.clock() < state.botGarrison.until
+            && Boolean(state.botGarrison.parties?.some(party => party.includes(id)));
+    }
+    return isBotSupplyOrderCurrent(id, orderId);
+}
+
+function isBotSiegeRecallActive(characterId) {
+    const id = Number(characterId);
+    if (!Number.isFinite(id) || id <= 0) return false;
+    for (const castleId of botSieges.keys()) {
+        const siege = sieges.get(castleId);
+        if (!siege) continue;
+        const at = siege.clock();
+        const { state } = siege;
+        if (state.owner && state.botGarrison?.clanId === state.owner && at < state.botGarrison.until
+            && state.botGarrison.parties?.some(party => party.includes(id))) {
+            return true;
+        }
+        if (state.startsAt - at <= 120 * 60000 && at < state.endsAt) {
+            for (const [clanId, attack] of Object.entries(state.botAttacks || {})) {
+                if (Number(clanId) !== Number(state.owner) && attack?.memberIds?.includes(id)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+function hasActiveSiegeRecall(session, now = Date.now()) {
+    if (!session) return false;
+    const hold = session.siegeRecall || session.siegeSupply;
+    if (!hold) return false;
+    const requesterId = hold.requesterId ?? session.actor?.fetchId?.();
+    const valid = Number(hold.expiresAt) > now
+        && (!hold.partyId || session.hotBackgroundPartyId === hold.partyId)
+        && isBotSiegeRecallCurrent(requesterId, hold.id);
+    if (!valid) {
+        delete session.siegeRecall;
+        delete session.siegeSupply;
+        return false;
+    }
+    return true;
 }
 
 function active(castleId = GLUDIO.id) {
@@ -395,7 +451,7 @@ function trackSummon(summon, session) {
     siege.summons.add(summon);
 }
 
-module.exports = { start, stop, tick, reconcileBotSupplies, isBotSupplyOrderCurrent, status, taxIncome24h, apply, active, participant, castleFor, castleDestination, restartOptions,
+module.exports = { start, stop, tick, reconcileBotSupplies, isBotSupplyOrderCurrent, isBotSiegeRecallCurrent, isBotSiegeRecallActive, hasActiveSiegeRecall, status, taxIncome24h, apply, active, participant, castleFor, castleDestination, restartOptions,
     syncDoors, syncRelation, relation, enemies, recordFieldDefeat, canGuardAttack, guardHealTarget, canHarm, blocksSkill, hitStructure,
     pvpContext, allowsPvpImpact, entryDestination, admitMovement, guardDied, castFailure, buildHeadquarters, capture,
     changeGates, townTeleportBlocked, siegeTeleportBlocked, trackSummon, admitsBot, enabled: () => sieges.size > 0,

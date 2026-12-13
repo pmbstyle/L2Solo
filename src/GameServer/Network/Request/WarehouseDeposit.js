@@ -13,16 +13,21 @@ function lines(buffer) {
 }
 
 module.exports = async function warehouseDeposit(session, buffer) {
+    const actor = session?.actor;
     try {
+        if (!actor || session.characterLeaving) throw new Error('warehouse deposit window is not active');
         const requested = lines(buffer);
         if (!requested) throw new Error('malformed warehouse deposit packet');
         const active = session.activeWarehouse;
         if (!active || active.mode !== 'deposit') throw new Error('warehouse deposit window is not active');
         await (active.type === 'clan' ? ClanWarehouse : Warehouse).deposit(session, requested);
-        session.dataSendToMe(ServerResponse.itemsList(session.actor.backpack.fetchItems()));
+        if (!session || session.actor !== actor || session.characterLeaving) return;
+        session.dataSendToMe(ServerResponse.itemsList(actor.backpack.fetchItems()));
     } catch (error) {
         utils.infoWarn('Warehouse', 'deposit rejected: %s', error.message);
-        session.dataSendToMe(ServerResponse.actionFailed());
+        if (session && session.actor === actor && !session.characterLeaving) {
+            session.dataSendToMe(ServerResponse.actionFailed());
+        }
     }
 };
 module.exports.lines = lines;

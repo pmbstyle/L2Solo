@@ -630,6 +630,1372 @@ async function run() {
         if (reason === 'hydration_stop') assert.equal(reads, 1, 'shutdown stops the remaining hydration pages');
         cancelled.stop();
     }
+
+    // 1. Plateau keystone readiness wake: at constant pool size (15 bots),
+    //    idle HP/MP/position publications and unchanged town bounces wake no search,
+    //    while a tank transitioning from unready (missing heavy armor) to ready wakes immediately.
+    {
+        const armoredTank = member(12001, 32, 26, 3);
+        const nakedInv = { ...armoredTank.inventory };
+        delete nakedInv[347];
+        delete nakedInv[376];
+        const tank = { ...armoredTank, inventory: nakedInv };
+        assert.equal(Policy.available(tank, at), true, 'unarmored tank is still in the available pool');
+        assert.equal(Policy.candidateReady(tank, at), false, 'unarmored tank is not yet raid-ready');
+        const plateauMap = new Map([
+            [tank.characterId, tank],
+            [12002, member(12002, 42, 26, 178, true)],
+            [12003, member(12003, 29, 26, 178, true)],
+            ...Array.from({ length: 12 }, (_, i) => [12010 + i, member(12010 + i, 56, 26, 168)])
+        ]);
+        let publishPlateau = null, plateauFormations = 0;
+        const plateau = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => plateauMap.get(id),
+                statesByIds: async ids => ids.map(id => plateauMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishPlateau = fn;
+                    for (const s of plateauMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async () => fit,
+            form: async (members, o) => {
+                plateauFormations++;
+                return { partyId: 'plateau-raid', memberIds: members.map(s => s.characterId), startedAt: at, stats: { objective: o } };
+            }
+        });
+        try {
+            await plateau.start();
+            await plateau.pulse(at);
+            assert.equal(plateau.pool.size, 15);
+            assert.equal(plateau.poolAtFailure, 15);
+            assert.equal(plateau.nextCooldownWakeAt, 0);
+            assert.equal(plateau.snapshot().search.total.searches, 1);
+            assert.equal(plateauFormations, 0);
+
+            // Idle HP/MP/position publications must not thrash, wake searches, or re-run candidateReady.
+            const originalReady = Policy.candidateReady;
+            let readyCalls = 0;
+            Policy.candidateReady = (...args) => { readyCalls++; return originalReady(...args); };
+            try {
+                for (const [id, s] of plateauMap) {
+                    plateauMap.set(id, { ...s, vitals: { ...s.vitals, hp: Math.max(1, s.vitals.hp - 10), mp: Math.max(0, s.vitals.mp - 5) }, loc: { locX: id, locY: 1, locZ: 0 } });
+                    publishPlateau({ characterId: id });
+                }
+            } finally { Policy.candidateReady = originalReady; }
+            assert.equal(readyCalls, 0, 'idle HP/MP/position publications take the fast path without calling Policy.candidateReady');
+            await plateau.pulse(at + 60000);
+            await plateau.pulse(at + 3600000);
+            assert.equal(plateau.due, null);
+            assert.equal(plateau.snapshot().search.total.searches, 1, 'idle HP/MP/position updates wake no search');
+
+            // An already-ready healer leaving for town and returning unchanged must not wake a search.
+            const healerState = plateauMap.get(12002);
+            plateauMap.set(12002, { ...healerState, activity: 'shopping' });
+            publishPlateau({ characterId: 12002 });
+            plateauMap.set(12002, { ...healerState, activity: 'hunting' });
+            publishPlateau({ characterId: 12002 });
+            await plateau.pulse(at + 3600001);
+            assert.equal(plateau.snapshot().search.total.searches, 1, 'unchanged town bounce of ready healer wakes no search');
+
+            // Tank equips heavy armor at constant pool size 15 -> keystone wake fires and raid forms.
+            plateauMap.set(tank.characterId, { ...armoredTank, inventory: { ...armoredTank.inventory } });
+            assert.equal(Policy.candidateReady(plateauMap.get(tank.characterId), at), true);
+            publishPlateau({ characterId: tank.characterId });
+            assert.equal(plateau.pool.size, 15);
+            assert.equal(plateau.due, 'raid_opportunity', 'tank becoming ready wakes raid_opportunity immediately');
+            await plateau.pulse(at + 3600002);
+            assert.equal(plateau.snapshot().search.total.searches, 2);
+            assert.equal(plateauFormations, 1, 'search woken by tank readiness forms the raid');
+        } finally { plateau.stop(); }
+    }
+
+    // 2. Constant-pool turnover and progression wakes (changedSinceFailure >= ROSTER).
+    {
+        // 2a. Pool turnover at constant pool.size = 15 (9 DDs leave, 9 new ready DDs enter).
+        const turnoverMap = new Map([
+            [12101, member(12101, 32, 26, 3)],
+            [12102, member(12102, 42, 26, 178, true)],
+            [12103, member(12103, 29, 26, 178, true)],
+            ...Array.from({ length: 12 }, (_, i) => [12110 + i, member(12110 + i, 56, 26, 168)])
+        ]);
+        let publishTurnover = null, turnoverFormations = 0;
+        const turnover = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => turnoverMap.get(id),
+                statesByIds: async ids => ids.map(id => turnoverMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishTurnover = fn;
+                    for (const s of turnoverMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async members => members.some(s => s.characterId >= 12150) ? fit : { ready: false, reason: 'raid_fight_too_long' },
+            form: async (members, o) => {
+                turnoverFormations++;
+                return { partyId: 'turnover-raid', memberIds: members.map(s => s.characterId), startedAt: at, stats: { objective: o } };
+            }
+        });
+        try {
+            await turnover.start();
+            let t = at;
+            for (let step = 0; step < 12 && turnover.due; step++, t += 5000) await turnover.pulse(t);
+            assert.equal(turnover.pool.size, 15);
+            assert.equal(turnover.poolAtFailure, 15);
+            assert.equal(turnover.snapshot().search.total.searches, 1);
+
+            for (let i = 0; i < 8; i++) {
+                const leavingId = 12110 + i;
+                const enteringId = 12150 + i;
+                turnoverMap.set(leavingId, { ...turnoverMap.get(leavingId), activity: 'shopping' });
+                publishTurnover({ characterId: leavingId });
+                turnoverMap.set(enteringId, member(enteringId, 56, 26, 168));
+                publishTurnover({ characterId: enteringId });
+            }
+            assert.equal(turnover.pool.size, 15);
+            assert.equal(turnover.due, null, '8 DD replacements stay below the ROSTER threshold');
+            await turnover.pulse(t + 60000);
+            assert.equal(turnover.snapshot().search.total.searches, 1);
+
+            turnoverMap.set(12118, { ...turnoverMap.get(12118), activity: 'shopping' });
+            publishTurnover({ characterId: 12118 });
+            turnoverMap.set(12158, member(12158, 56, 26, 168));
+            publishTurnover({ characterId: 12158 });
+            assert.equal(turnover.pool.size, 15);
+            assert.equal(turnover.due, 'raid_opportunity', '9th replacement at constant pool size wakes search');
+            for (let step = 0; step < 12 && turnover.due; step++) await turnover.pulse(t + 60001 + step * 5000);
+            assert.equal(turnover.snapshot().search.total.searches, 2);
+            assert.equal(turnoverFormations, 1);
+        } finally { turnover.stop(); }
+
+        // 2b. Progression (level-up) of 9 existing pool members at constant pool.size = 15.
+        const progMap = new Map([
+            [12201, member(12201, 32, 26, 3)],
+            [12202, member(12202, 42, 26, 178, true)],
+            [12203, member(12203, 29, 26, 178, true)],
+            ...Array.from({ length: 12 }, (_, i) => [12210 + i, member(12210 + i, 56, 26, 168)])
+        ]);
+        let publishProg = null, progFormations = 0;
+        const prog = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => progMap.get(id),
+                statesByIds: async ids => ids.map(id => progMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishProg = fn;
+                    for (const s of progMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async members => members.filter(s => s.level >= 27).length >= 6 ? fit : { ready: false, reason: 'raid_fight_too_long' },
+            form: async (members, o) => {
+                progFormations++;
+                return { partyId: 'prog-raid', memberIds: members.map(s => s.characterId), startedAt: at, stats: { objective: o } };
+            }
+        });
+        try {
+            await prog.start();
+            let t = at;
+            for (let step = 0; step < 12 && prog.due; step++, t += 5000) await prog.pulse(t);
+            assert.equal(prog.poolAtFailure, 15);
+            assert.equal(prog.snapshot().search.total.searches, 1);
+
+            for (let i = 0; i < 8; i++) {
+                const id = 12210 + i;
+                progMap.set(id, { ...progMap.get(id), level: 27 });
+                publishProg({ characterId: id });
+            }
+            assert.equal(prog.due, null);
+            progMap.set(12218, { ...progMap.get(12218), level: 27 });
+            publishProg({ characterId: 12218 });
+            assert.equal(prog.pool.size, 15);
+            assert.equal(prog.due, 'raid_opportunity', '9 members leveling up at constant pool size wakes search');
+            for (let step = 0; step < 12 && prog.due; step++) await prog.pulse(t + 60000 + step * 5000);
+            assert.equal(prog.snapshot().search.total.searches, 2);
+            assert.equal(progFormations, 1);
+        } finally { prog.stop(); }
+    }
+
+    // 3. Cooldown expiry wake: failed search arms nextCooldownWakeAt when ready pool members
+    //    are on raid cooldown, wakes at expiry, and stays silent with no cooldowns.
+    {
+        const cdRoster = party.map((s, idx) => ({ ...structuredClone(s), characterId: 12300 + idx }));
+        const cdMap = new Map(cdRoster.map(s => [s.characterId, s]));
+        let cdFormations = 0;
+        const cdDirector = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => cdMap.get(id),
+                statesByIds: async ids => ids.map(id => cdMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    for (const s of cdMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async () => fit,
+            form: async (members, o) => {
+                cdFormations++;
+                return { partyId: 'cooldown-raid', memberIds: members.map(s => s.characterId), startedAt: at, stats: { objective: o } };
+            }
+        });
+        try {
+            await cdDirector.start();
+            cdDirector.remember(cdRoster.map(s => s.characterId), at);
+            await cdDirector.pulse(at);
+            assert.equal(cdDirector.snapshot().search.total.searches, 1);
+            assert.equal(cdDirector.poolAtFailure, 9);
+            assert.equal(cdDirector.nextCooldownWakeAt, at + config.opportunisticRaidMemberCooldownMs);
+            assert.equal(cdFormations, 0);
+
+            await cdDirector.pulse(at + 60000);
+            await cdDirector.pulse(at + config.opportunisticRaidMemberCooldownMs - 1);
+            assert.equal(cdDirector.snapshot().search.total.searches, 1, 'no search runs before cooldown expiry');
+
+            await cdDirector.pulse(at + config.opportunisticRaidMemberCooldownMs);
+            assert.equal(cdDirector.snapshot().search.total.searches, 2, 'cooldown expiry wakes search');
+            assert.equal(cdFormations, 1, 'expired cooldown roster forms raid');
+        } finally { cdDirector.stop(); }
+    }
+
+    // 4. Cancelled preparation recovery wired through real RaidSupplyPreparation.cancel() -> onReleased,
+    //    plus boot-cleanup check that orphaned preparation cancellation during start() keeps wake reason 'start'.
+    {
+        const { RaidSupplyPreparation } = require('../src/GameServer/Bot/Population/RaidSupplyPreparation');
+        const prepRoster = party.map((s, idx) => ({ ...structuredClone(s), characterId: 12400 + idx }));
+        const prepMap = new Map(prepRoster.map(s => [s.characterId, s]));
+        // Seed one orphaned preparation marker on a single member to verify start() cleanup preserves wake 'start'.
+        const orphanPlan = { id: 'orphan-prep', memberIds: prepRoster.map(s => s.characterId), startedAt: at - 60000,
+            expiresAt: at + 600000, objective: { sourceKind: 'raid', opportunisticRaid: true, raidBossTemplateId: 10366, sourceLevel: 23, spotId: spot.id } };
+        prepMap.set(12400, { ...prepMap.get(12400), activity: 'party_wait', stats: { ...prepMap.get(12400).stats, raidSupplyPreparation: orphanPlan } });
+        let prepClock = at, prepFormations = 0, requireSupplies = true, publishPrep = null;
+        const prepLife = {
+            cachedState: id => prepMap.get(id),
+            statesByIds: async ids => ids.map(id => prepMap.get(id)).filter(Boolean),
+            populationSeedStates: () => [...prepMap.values()],
+            upsertState: async next => {
+                prepMap.set(next.characterId, next);
+                publishPrep?.({ characterId: next.characterId });
+                return next;
+            },
+            subscribePublications: fn => {
+                publishPrep = fn;
+                for (const s of prepMap.values()) fn({ characterId: s.characterId });
+                return () => {};
+            }
+        };
+        const prepDirector = new OpportunisticRaidDirector({
+            config,
+            now: () => prepClock,
+            database: { execute: async () => [] },
+            life: prepLife,
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot, secondSpot], findById: id => id === secondSpot.id ? secondSpot : spot,
+                liveTemplateIds: () => new Set([10366, 10362]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async members => requireSupplies
+                ? { ...fit, kits: members.map(s => [s.characterId, Combat.kitEvents(s).join(':')]),
+                    supplies: [{ id: 12403, selfId: 1463, target: 2600, missing: 100 }] }
+                : fit,
+            form: async (members, o) => {
+                prepFormations++;
+                return { partyId: 'post-cancel-raid', memberIds: members.map(s => s.characterId), startedAt: prepClock, stats: { objective: o } };
+            }
+        });
+        const realPreps = new RaidSupplyPreparation({
+            life: prepLife,
+            coordinator: {
+                fenceBot: async () => ({ ok: true, fenceToken: 1 }),
+                notifyState: () => {},
+                releaseFence: () => {}
+            },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            market: {
+                planPurchase: (_state, _selfId, missing) => ({ units: missing, cost: missing * 10, landed: missing * 10, npcPrice: 10, town: 'Gludio', lines: [] }),
+                tripFrom: () => () => 0
+            },
+            catalog: { findById: id => id === secondSpot.id ? secondSpot : spot },
+            assess: async () => fit,
+            bossFree: () => true,
+            form: prepDirector.form,
+            onReleased: ids => prepDirector.onPreparationReleased(ids, prepClock)
+        });
+        prepDirector.preparations = realPreps;
+        try {
+            await prepDirector.start();
+            assert.equal(prepDirector.due, 'start', 'orphaned preparation cleanup during start() must not override wake reason start');
+            // Clear the orphan-cleanup cooldown so the first search can reserve the supply preparation immediately.
+            prepDirector.cooldowns.clear();
+            await prepDirector.pulse(at);
+            assert.equal(prepDirector.snapshot().search.total.preparationsStarted, 1);
+            assert.equal(realPreps.plans.size, 1);
+            assert.equal(prepDirector.due, null);
+            assert.equal(prepDirector.poolAtFailure, null);
+
+            // Real RaidSupplyPreparation.cancel() releases bots and invokes onReleased -> onPreparationReleased.
+            const cancelAt = at + 120000;
+            prepClock = cancelAt;
+            requireSupplies = false;
+            const [reservedPlan] = realPreps.plans.values();
+            await realPreps.cancel(reservedPlan, 'raid_supplies_unavailable');
+            assert.equal(realPreps.plans.size, 0);
+            assert.equal(prepDirector.due, 'raid_ended', 'real RaidSupplyPreparation.cancel() wakes the director via onReleased');
+
+            // Within interval, pulse arms pacingAt; at pacingAt search runs, sees released bots
+            // on cooldown, and arms nextCooldownWakeAt so cooldown expiry forms the raid.
+            await prepDirector.pulse(cancelAt);
+            assert.equal(prepDirector.pacingAt, at + config.opportunisticRaidIntervalMs);
+            prepClock = at + config.opportunisticRaidIntervalMs;
+            await prepDirector.pulse(prepClock);
+            assert.equal(prepDirector.snapshot().search.total.searches, 2);
+            assert.equal(prepDirector.poolAtFailure, 9);
+            assert.equal(prepDirector.nextCooldownWakeAt, cancelAt + config.opportunisticRaidMemberCooldownMs);
+            assert.equal(prepFormations, 0);
+
+            prepClock = cancelAt + config.opportunisticRaidMemberCooldownMs - 1;
+            await prepDirector.pulse(prepClock);
+            assert.equal(prepDirector.snapshot().search.total.searches, 2);
+            prepClock = cancelAt + config.opportunisticRaidMemberCooldownMs;
+            await prepDirector.pulse(prepClock);
+            assert.equal(prepDirector.snapshot().search.total.searches, 3);
+            assert.equal(prepFormations, 1, 'director recovers from cancelled preparation and forms once cooldown expires');
+        } finally { prepDirector.stop(); }
+    }
+
+    // 5. Anti-storm guards: ready keystone transiently in town during finishSearch returning unchanged,
+    //    cash oscillation with ample ready keystones, and DD de-levels must NOT wake searches.
+    {
+        const stormMap = new Map([
+            [12501, member(12501, 32, 26, 3)],
+            [12502, member(12502, 32, 26, 3)],
+            [12503, member(12503, 32, 26, 3)],
+            [12504, member(12504, 42, 26, 178, true)],
+            [12505, member(12505, 29, 26, 178, true)],
+            ...Array.from({ length: 12 }, (_, i) => [12510 + i, member(12510 + i, 56, 26, 168)])
+        ]);
+        // Tank 12503 starts temporarily out of cash while tanks 12501 & 12502 are ready (scarce === false).
+        stormMap.set(12503, { ...stormMap.get(12503), adena: 0 });
+        let publishStorm = null, hostileStorm = false;
+        const storm = new OpportunisticRaidDirector({
+            config,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => stormMap.get(id),
+                statesByIds: async ids => ids.map(id => stormMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishStorm = fn;
+                    for (const s of stormMap.values()) fn({ characterId: s.characterId });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot], liveTemplateIds: () => new Set([10366]) },
+            memory: {
+                ensureMany: async () => {},
+                assess: () => hostileStorm ? { ready: true, disposition: 'hostile', effective: { hostility: 20 } } : neutral()
+            },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async () => ({ ready: false, reason: 'raid_fight_too_long' }),
+            form: async () => assert.fail('must not form')
+        });
+        try {
+            await storm.start();
+            // First search fails 'complete' -> records all 17 bots (including tank 12502) in lastKnownMeta.
+            let t = at;
+            for (let step = 0; step < 12 && storm.due; step++, t += 5000) await storm.pulse(t);
+            assert.equal(storm.snapshot().search.total.searches, 1);
+
+            // Tank 12502 leaves for town BEFORE the second search runs and fails with 'no_roster'.
+            const tank2 = stormMap.get(12502);
+            stormMap.set(12502, { ...tank2, activity: 'shopping' });
+            publishStorm({ characterId: 12502 });
+            assert.equal(storm.pool.has(12502), false);
+            hostileStorm = true;
+            storm.wake('boss_spawned');
+            t += 60000;
+            await storm.pulse(t);
+            assert.equal(storm.snapshot().search.total.searches, 2);
+            assert.equal(storm.failureStatus, 'no_roster');
+
+            // Tank 12502 returns from town unchanged -> metaAtFailure preserved from lastKnownMeta -> NO wake!
+            stormMap.set(12502, { ...tank2, activity: 'hunting' });
+            publishStorm({ characterId: 12502 });
+            assert.equal(storm.due, null, 'already-ready tank returning from town after being absent at finishSearch must not cause a wake storm');
+
+            // With 2 ready tanks (12501, 12502) at failure, tank 12503 oscillating cash only (no gear/level/class/role upgrade)
+            // must not trigger a single-keystone immediate wake.
+            storm.wake('boss_spawned');
+            t += 60000;
+            await storm.pulse(t);
+            assert.equal(storm.snapshot().search.total.searches, 3);
+            assert.equal(storm.keystonesAtFailure.tank, 2);
+            stormMap.set(12503, { ...stormMap.get(12503), adena: 5000000 });
+            publishStorm({ characterId: 12503 });
+            assert.equal(storm.due, null, 'cash-only oscillation with >=2 ready tanks must not wake immediately');
+
+            // De-leveling 9 DDs (26 -> 25) is not progression and must not wake a search.
+            for (let i = 0; i < 9; i++) {
+                const id = 12510 + i;
+                stormMap.set(id, { ...stormMap.get(id), level: 25 });
+                publishStorm({ characterId: id });
+            }
+            assert.equal(storm.due, null, 'de-leveling 9 DDs must not count as progression');
+            assert.equal(storm.changedSinceFailure.size, 1, 'only tank 12503 readiness change counted, not the 9 de-levels');
+        } finally { storm.stop(); }
+    }
+
+    // 6. Live clock freshness: when this.now() advances past lastPulseAt, publications evaluate
+    //    Policy.available against the fresh clock instead of stale lastPulseAt.
+    {
+        const t0 = at;
+        let liveClock = t0;
+        const waitingBot = {
+            ...member(12601, 56, 26, 168),
+            stats: { ...member(12601, 56, 26, 168).stats, coldCompetition: { wait: { until: t0 + 3000 } } }
+        };
+        const liveMap = new Map([[12601, waitingBot]]);
+        let publishLive = null;
+        const fresh = new OpportunisticRaidDirector({
+            config,
+            now: () => liveClock,
+            database: { execute: async () => [] },
+            life: {
+                cachedState: id => liveMap.get(id),
+                statesByIds: async ids => ids.map(id => liveMap.get(id)).filter(Boolean),
+                subscribePublications: fn => {
+                    publishLive = fn;
+                    fn({ characterId: 12601 });
+                    return () => {};
+                }
+            },
+            parties: { admitted: () => [], subscribeChanges: () => () => {} },
+            catalog: { all: () => [spot], liveTemplateIds: () => new Set([10366]) },
+            memory: { ensureMany: async () => {}, assess: neutral },
+            canWork: () => true,
+            bossFree: () => true,
+            assess: async () => fit,
+            form: async () => null
+        });
+        try {
+            await fresh.start();
+            await fresh.pulse(t0);
+            assert.equal(fresh.pool.has(12601), false, 'bot with active wait timer is excluded at t0');
+            // Advance live wall clock 5s without another pulse: wait expired at t0 + 3000.
+            liveClock = t0 + 5000;
+            publishLive({ characterId: 12601 });
+            assert.equal(fresh.pool.has(12601), true, 'fresh this.now() admits bot whose wait expired after lastPulseAt');
+        } finally { fresh.stop(); }
+    }
+
+    // 7. candidatePower() accounts for bow reuseDelay via Formulas.normalAttackMs so
+    //    melee DDs outrank archers instead of ranking by raw pAtk * atkSpd.
+    {
+        const Shots = invoke('GameServer/Inventory/ShotStock');
+        const highMember = (id, classId, level, weaponId, healer = false) => {
+            const armor = [40, 45, 50, ...(healer ? [432, 465] : [347, 376, 625])];
+            const armorSlots = [12, 6, 9, 10, 11, 8];
+            const items = armor.map((selfId, i) => ({
+                selfId, amount: 1, equipped: 1, slot: armorSlots[i],
+                name: Data.items.find(t => t.selfId === selfId).template.name
+            }));
+            if (weaponId != null) {
+                const weaponTpl = Data.items.find(t => t.selfId === weaponId);
+                items.unshift({
+                    selfId: weaponId, amount: 1, equipped: 1,
+                    slot: weaponTpl.etc.slot, name: weaponTpl.template.name
+                });
+            }
+            [114, 114, 118, 876, 876].forEach((selfId, i) => items.push({
+                selfId, amount: 1, equipped: 1, slot: i + 1,
+                name: Data.items.find(t => t.selfId === selfId).template.name
+            }));
+            const s = {
+                characterId: id, name: `headless_char_${id}`, accountName: `headless_${id}`,
+                level, classId, adena: 5000000, phase: 'cold', activity: 'hunting',
+                party: { partyId: null }, updatedAt: at,
+                stats: { classId, coldCombat: { classId, skills: Combat.skillsFor({ classId, level }) } },
+                inventory: Life.inventorySummaryFromItems(items)
+            };
+            const shotPlan = Shots.planForState(s);
+            if (shotPlan?.selfId) {
+                s.inventory[shotPlan.selfId] = { selfId: shotPlan.selfId, amount: 2500, slot: 0, equipped: 0 };
+            }
+            const p = Combat.profileFor(s);
+            s.vitals = { hp: p.maxHp, maxHp: p.maxHp, mp: p.maxMp, maxMp: p.maxMp };
+            return s;
+        };
+
+        const melee70 = highMember(13101, 46, 70, 78);      // Great Sword (B-grade 2H)
+        const weakerMelee70 = highMember(13199, 46, 70, 124); // Two-Handed Sword (D-grade 2H)
+        const archer70 = highMember(13001, 9, 70, 287);     // Bow of Peril (B-grade bow)
+        const archer69 = highMember(13002, 9, 69, 287);     // Bow of Peril (Lv 69)
+        const weakerArcher70 = highMember(13099, 9, 70, 286); // Eminence Bow (C-grade bow)
+        const unarmed70 = highMember(13198, 46, 70, null);
+
+        assert(Policy.candidatePower(melee70) > Policy.candidatePower(archer70),
+            'Lv 70 Great Sword melee DD strictly outranks Lv 70 Bow of Peril archer');
+        assert(Policy.candidatePower(melee70) > Policy.candidatePower(archer69),
+            'Lv 70 Great Sword melee DD strictly outranks Lv 69 Bow of Peril archer');
+        assert(Policy.candidatePower(archer70) > Policy.candidatePower(weakerArcher70),
+            'positive control: higher-pAtk bow still beats lower-pAtk bow');
+        assert(Policy.candidatePower(melee70) > Policy.candidatePower(weakerMelee70),
+            'positive control: non-bow melee ordering is preserved');
+        assert.equal(Policy.candidatePower(unarmed70), 0,
+            'positive control: unarmed damage candidate has zero power');
+
+        // Put archers first with lower characterIds so only candidatePower can place melee ahead.
+        const archers = Array.from({ length: 6 }, (_, i) => highMember(13001 + i, 9, i === 0 ? 70 : 69, 287));
+        const melees = Array.from({ length: 6 }, (_, i) => highMember(13101 + i, 46, 70, 78));
+        const tank70 = highMember(13000, 33, 70, 3);
+        const healers70 = [highMember(13050, 30, 70, 178, true), highMember(13051, 43, 70, 178, true)];
+        const highPool = [tank70, ...healers70, ...archers, ...melees];
+        assert(highPool.every(s => Policy.candidateReady(s, at)),
+            'positive control: all high-level tank, healers, archers and melee DDs are candidateReady');
+
+        const shortlisted = await SearchWork.run(Policy.candidateSteps(highPool, new Map(), 0, at));
+        const rankedDamage = shortlisted.candidates.filter(s => Policy.role(s) === 'damage').map(s => s.characterId);
+        const meleeIds = melees.map(s => s.characterId);
+        assert.deepEqual(rankedDamage.slice(0, 6), meleeIds,
+            'candidateSteps() ranks Lv 70 Great Sword melee DDs ahead of Bow of Peril archers');
+
+        const assembled = Policy.rosters(highPool, neutral, at, 1);
+        assert.equal(assembled.length, 1);
+        const pickedDamage = assembled[0].filter(s => Policy.role(s) === 'damage').map(s => s.characterId);
+        assert.deepEqual(pickedDamage, meleeIds,
+            'rosters() selects Lv 70 Great Sword melee DDs ahead of Bow of Peril archers');
+    }
+
+    // 8. Live queue churn recovery: lazy per-turn hydration, live replacement on transient
+    //    pveEncounter churn, single-turn deferral for sole unreplaceable pveEncounter tanks,
+    //    deferred-drain repair across CPU-cut windows, and fullForecast supply-batch pruning.
+    {
+        const syntheticMember = (id, classId, level, weapon, healer = false) => ({
+            ...member(id, classId, level, weapon, healer),
+            name: `headless_char_${id}`,
+            accountName: `headless_${id}`
+        });
+        const makeDirector = (stateMap, spots, assessFn, onForm, extra = {}) => {
+            let publish = null;
+            const service = new OpportunisticRaidDirector({
+                config,
+                database: { execute: async () => [] },
+                life: {
+                    cachedState: id => stateMap.get(id),
+                    statesByIds: async ids => ids.map(id => stateMap.get(id)).filter(Boolean),
+                    subscribePublications: fn => {
+                        publish = fn;
+                        for (const s of stateMap.values()) fn({ characterId: s.characterId });
+                        return () => {};
+                    }
+                },
+                parties: { admitted: () => [], subscribeChanges: () => () => {} },
+                catalog: { all: () => spots, liveTemplateIds: () => new Set(spots.map(s => s.raidBossTemplateId)) },
+                memory: { ensureMany: async () => {}, assess: neutral },
+                canWork: () => true,
+                bossFree: () => true,
+                assess: assessFn,
+                form: onForm,
+                ...extra
+            });
+            return { service, publish: id => publish?.({ characterId: id }) };
+        };
+        const pveMarker = { version: 1, key: 'mob', hp: 500, at, slices: 1 };
+
+        // 8a. Live slot repair across 15s CPU pacing + lazy hydration.
+        {
+            const churnMap = new Map([
+                [14001, syntheticMember(14001, 32, 26, 3)],
+                [14002, syntheticMember(14002, 32, 26, 3)],
+                [14003, syntheticMember(14003, 32, 26, 3)],
+                [14011, syntheticMember(14011, 42, 26, 178, true)],
+                [14012, syntheticMember(14012, 29, 26, 178, true)],
+                [14013, syntheticMember(14013, 42, 26, 178, true)],
+                [14014, syntheticMember(14014, 29, 26, 178, true)],
+                ...Array.from({ length: 14 }, (_, i) => [14020 + i, syntheticMember(14020 + i, 56, 26, 168)])
+            ]);
+            let formedMembers = null;
+            const assessedTanks = [];
+            const { service, publish } = makeDirector(
+                churnMap,
+                [spot, secondSpot],
+                async members => {
+                    assessedTanks.push(members[0].characterId);
+                    if (assessedTanks.length === 1) {
+                        return { ready: false, reason: 'raid_tank_survival', workMs: 30 };
+                    }
+                    return { ...fit, workMs: 30 };
+                },
+                async (members, objective) => {
+                    formedMembers = members;
+                    return { partyId: 'churn-repaired', memberIds: members.map(s => s.characterId), startedAt: at + 15000, stats: { objective } };
+                }
+            );
+            try {
+                await service.start();
+                await service.pulse(at);
+                assert.equal(assessedTanks.length, 1);
+                assert.equal(service.snapshot().search.total.hydratedBots, 9,
+                    'lazy hydration hydrates only the evaluated 9-bot roster on the first forecast');
+                assert(service.pendingSearch && service.pendingSearch.queues.length >= 2);
+
+                const nextQueue = service.pendingSearch.queues[service.pendingSearch.cursor % service.pendingSearch.queues.length];
+                const nextOriginalIds = [...nextQueue.ids];
+                const nextMembers = nextOriginalIds.map(id => churnMap.get(id));
+                const busyIds = [
+                    nextMembers.find(s => Policy.role(s) === 'healer').characterId,
+                    ...nextMembers.filter(s => Policy.role(s) === 'damage').slice(0, 2).map(s => s.characterId)
+                ];
+                const keptOriginalIds = nextOriginalIds.filter(id => !busyIds.includes(id));
+                for (const id of busyIds) {
+                    const prev = churnMap.get(id);
+                    const busy = { ...prev, stats: { ...prev.stats, pveEncounter: pveMarker } };
+                    churnMap.set(id, busy);
+                    publish(id);
+                    assert.equal(Policy.candidateReady(busy, at + 15000), false, 'positive control: pveEncounter excludes bot from candidateReady');
+                    assert.equal(Policy.transientPveBlocked(busy, at + 15000), true, 'positive control: pveEncounter is detected as transient');
+                }
+
+                await service.pulse(at + 15000);
+                assert(formedMembers && formedMembers.length === 9,
+                    'queued roster repairs transiently busy healer and DDs from live pool instead of aborting');
+                assert.equal(formedMembers[0].characterId, nextOriginalIds[0],
+                    'repaired roster preserves the targeted queue anchor tank rather than skipping to another queue');
+                assert(keptOriginalIds.every(id => formedMembers.some(m => m.characterId === id)),
+                    'repaired roster retains all surviving non-busy members of the queued roster');
+                assert(busyIds.every(id => !formedMembers.some(m => m.characterId === id)),
+                    'repaired roster excludes all pveEncounter bots');
+                assert(Policy.composition(formedMembers).ready,
+                    'repaired roster satisfies full composition and raid buff coverage');
+                const report = service.snapshot().search;
+                assert.equal(report.rejections.assembly.raid_members_changed || 0, 0,
+                    'transient pveEncounter churn causes zero raid_members_changed aborts when live replacements exist');
+                assert(report.total.hydratedBots <= 72 && report.total.socialChecks <= 288);
+            } finally { service.stop(); }
+        }
+
+        // 8b. Sole unreplaceable tank in transient pveEncounter defers once vs permanent unavailability rejecting.
+        {
+            const buildTwoBandMap = () => new Map([
+                [14101, syntheticMember(14101, 32, 26, 3)],
+                [14102, syntheticMember(14102, 42, 26, 178, true)],
+                [14103, syntheticMember(14103, 29, 26, 178, true)],
+                ...Array.from({ length: 6 }, (_, i) => [14110 + i, syntheticMember(14110 + i, 56, 26, 168)]),
+                [14201, syntheticMember(14201, 32, 36, 3)],
+                [14202, syntheticMember(14202, 42, 36, 178, true)],
+                [14203, syntheticMember(14203, 29, 36, 178, true)],
+                ...Array.from({ length: 6 }, (_, i) => [14210 + i, syntheticMember(14210 + i, 56, 36, 168)])
+            ]);
+            const lv34Spot = { ...spot, id: 'raid:54001', raidBossTemplateId: 54001, avgLevel: 34 };
+            const lv34Spot2 = { ...spot, id: 'raid:54002', raidBossTemplateId: 54002, avgLevel: 34 };
+            const twoBandSpots = [spot, secondSpot, lv34Spot, lv34Spot2];
+
+            // Positive case: sole tank of the second queue transiently enters pveEncounter, then finishes before next tick.
+            const transientMap = buildTwoBandMap();
+            let transientFormedTank = null, firstAssessedTank = null;
+            const transientRun = makeDirector(
+                transientMap,
+                twoBandSpots,
+                async members => {
+                    const tankId = members[0].characterId;
+                    if (firstAssessedTank === null) firstAssessedTank = tankId;
+                    if (tankId === firstAssessedTank) return { ready: false, reason: 'raid_tank_survival', workMs: 30 };
+                    return { ...fit, workMs: 30 };
+                },
+                async (members, objective) => {
+                    transientFormedTank = members[0].characterId;
+                    return { partyId: 'deferred-tank-raid', memberIds: members.map(s => s.characterId), startedAt: at + 30000, stats: { objective } };
+                }
+            );
+            try {
+                await transientRun.service.start();
+                await transientRun.service.pulse(at);
+                const secondTankId = firstAssessedTank === 14101 ? 14201 : 14101;
+                const savedTank = transientMap.get(secondTankId);
+                transientMap.set(secondTankId, { ...savedTank, stats: { ...savedTank.stats, pveEncounter: pveMarker } });
+                transientRun.publish(secondTankId);
+
+                await transientRun.service.pulse(at + 15000);
+                assert.equal(transientFormedTank, null);
+                assert.equal(transientRun.service.snapshot().search.rejections.assembly.raid_members_changed || 0, 0,
+                    'sole unreplaceable tank with transient pveEncounter defers once instead of aborting');
+
+                transientMap.set(secondTankId, savedTank);
+                transientRun.publish(secondTankId);
+                await transientRun.service.pulse(at + 30000);
+                assert.equal(transientFormedTank, secondTankId,
+                    'deferred queue succeeds and forms once the tank finishes its transient mob fight');
+                assert.equal(transientRun.service.snapshot().search.rejections.assembly.raid_members_changed || 0, 0);
+            } finally { transientRun.service.stop(); }
+
+            // Negative control: permanent unavailability (shopping, not pveEncounter) immediately rejects with raid_members_changed.
+            const permMap = buildTwoBandMap();
+            let permFirstTank = null, permFormed = 0;
+            const permRun = makeDirector(
+                permMap,
+                twoBandSpots,
+                async members => {
+                    const tankId = members[0].characterId;
+                    if (permFirstTank === null) permFirstTank = tankId;
+                    if (tankId === permFirstTank) return { ready: false, reason: 'raid_tank_survival', workMs: 30 };
+                    return { ...fit, workMs: 30 };
+                },
+                async (members, objective) => {
+                    permFormed++;
+                    return { partyId: 'perm-raid', memberIds: members.map(s => s.characterId), startedAt: at + 15000, stats: { objective } };
+                }
+            );
+            try {
+                await permRun.service.start();
+                await permRun.service.pulse(at);
+                const secondTankId = permFirstTank === 14101 ? 14201 : 14101;
+                permMap.set(secondTankId, { ...permMap.get(secondTankId), activity: 'shopping' });
+                permRun.publish(secondTankId);
+
+                await permRun.service.pulse(at + 15000);
+                assert.equal(permFormed, 0);
+                assert.equal(permRun.service.snapshot().search.rejections.assembly.raid_members_changed, 1,
+                    'negative control: permanently unavailable unreplaceable tank still rejects with raid_members_changed');
+            } finally { permRun.service.stop(); }
+        }
+
+        // 8c. Deferred roster survives CPU-cut draining window when non-tank members enter pveEncounter,
+        //     and empty drain closes cleanly without false raid_candidates_small.
+        {
+            const buildDrainMap = () => new Map([
+                [14301, syntheticMember(14301, 32, 26, 3)],
+                [14302, syntheticMember(14302, 32, 26, 3)],
+                [14311, syntheticMember(14311, 42, 26, 178, true)],
+                [14312, syntheticMember(14312, 29, 26, 178, true)],
+                [14313, syntheticMember(14313, 42, 26, 178, true)],
+                [14314, syntheticMember(14314, 29, 26, 178, true)],
+                ...Array.from({ length: 12 }, (_, i) => [14320 + i, syntheticMember(14320 + i, 56, 26, 168)])
+            ]);
+
+            const drainMap = buildDrainMap();
+            let drainFormed = null, firstTank = null;
+            const drainRun = makeDirector(
+                drainMap,
+                [spot, secondSpot],
+                async members => {
+                    if (firstTank === null) firstTank = members[0].characterId;
+                    if (members[0].characterId === firstTank) return { ready: false, reason: 'raid_tank_survival', workMs: 120 };
+                    return { ...fit, workMs: 120 };
+                },
+                async (members, objective) => {
+                    drainFormed = members;
+                    return { partyId: 'drain-repaired', memberIds: members.map(s => s.characterId), startedAt: at + 60000, stats: { objective } };
+                }
+            );
+            try {
+                await drainRun.service.start();
+                await drainRun.service.pulse(at);
+                assert.equal(drainRun.service.draining, true);
+                assert.equal(drainRun.service.deferredRosters.length, 1);
+                const deferredIds = drainRun.service.deferredRosters[0];
+                const busyDds = deferredIds.filter(id => Policy.role(drainMap.get(id)) === 'damage').slice(0, 2);
+                for (const id of busyDds) {
+                    const prev = drainMap.get(id);
+                    drainMap.set(id, { ...prev, stats: { ...prev.stats, pveEncounter: pveMarker } });
+                    drainRun.publish(id);
+                }
+                await drainRun.service.pulse(at + 60000);
+                assert(drainFormed && drainFormed.length === 9,
+                    'draining continuation repairs deferred roster whose DDs entered pveEncounter instead of aborting');
+                assert.equal(drainFormed[0].characterId, deferredIds[0], 'repaired deferred roster preserves its anchor tank');
+                assert(busyDds.every(id => !drainFormed.some(m => m.characterId === id)));
+            } finally { drainRun.service.stop(); }
+
+            // Positive control (no wake mid-drain): if the sole deferred tank drops out during drain, draining finishes cleanly without false raid_candidates_small.
+            const emptyDrainMap = buildDrainMap();
+            const emptyDrain = makeDirector(
+                emptyDrainMap,
+                [spot, secondSpot],
+                async () => ({ ready: false, reason: 'raid_tank_survival', workMs: 120 }),
+                async () => assert.fail('must not form')
+            );
+            try {
+                await emptyDrain.service.start();
+                await emptyDrain.service.pulse(at);
+                assert.equal(emptyDrain.service.draining, true);
+                const deferredTankId = emptyDrain.service.deferredRosters[0][0];
+                const prevTank = emptyDrainMap.get(deferredTankId);
+                emptyDrainMap.set(deferredTankId, { ...prevTank, stats: { ...prevTank.stats, pveEncounter: pveMarker } });
+                emptyDrain.publish(deferredTankId);
+                await emptyDrain.service.pulse(at + 60000);
+                assert.equal(emptyDrain.service.due, null);
+                assert.equal(emptyDrain.service.deferredRosters.length, 0, 'empty drain clears stale deferredRosters');
+                assert.equal(emptyDrain.service.snapshot().search.lastSearch.status, 'complete');
+                assert.equal(emptyDrain.service.snapshot().search.rejections.assembly.raid_candidates_small || 0, 0,
+                    'empty drain must not falsely report raid_candidates_small when pool is healthy');
+            } finally { emptyDrain.service.stop(); }
+
+            // Mid-drain async wake race: wake('raid_ended') arriving during SearchWork.run on an empty drain
+            // must not report no_candidates or swallow this.due; next pulse runs a fresh non-draining search.
+            const midWakeMap = buildDrainMap();
+            let midWakeTriggered = false, midWakeFormed = 0, midWakeSearchCount = 0;
+            const midWake = makeDirector(
+                midWakeMap,
+                [spot, secondSpot],
+                async () => {
+                    midWakeSearchCount++;
+                    return midWakeSearchCount === 1
+                        ? { ready: false, reason: 'raid_tank_survival', workMs: 120 }
+                        : { ...fit, workMs: 120 };
+                },
+                async (members, objective) => {
+                    midWakeFormed++;
+                    return { partyId: 'mid-drain-wake', memberIds: members.map(s => s.characterId), startedAt: at + 60001, stats: { objective } };
+                },
+                {
+                    searchScheduling: {
+                        maxSteps: 2,
+                        yieldNow: async () => {
+                            if (midWake.service.draining && !midWakeTriggered) {
+                                midWakeTriggered = true;
+                                midWake.service.wake('raid_ended');
+                            }
+                        }
+                    }
+                }
+            );
+            try {
+                await midWake.service.start();
+                await midWake.service.pulse(at);
+                assert.equal(midWake.service.draining, true);
+                const deferredTankId = midWake.service.deferredRosters[0][0];
+                midWakeMap.set(deferredTankId, { ...midWakeMap.get(deferredTankId), stats: { ...midWakeMap.get(deferredTankId).stats, pveEncounter: pveMarker } });
+                midWake.publish(deferredTankId);
+
+                await midWake.service.pulse(at + 60000);
+                assert.equal(midWakeTriggered, true, 'positive control: wake fired mid-SearchWork.run during drain');
+                assert(midWake.service.due, 'mid-drain wake remains armed instead of being swallowed');
+                assert.equal(midWake.service.draining, false);
+                assert.equal(midWake.service.failureStatus, null, 'mid-drain wake does not arm no_candidates failure state');
+                assert.equal(midWake.service.deferredRosters.length, 0);
+                assert.equal(midWake.service.snapshot().search.rejections.assembly.raid_candidates_small || 0, 0);
+
+                // Next pulse immediately executes the fresh non-draining search and forms with the surviving tank.
+                await midWake.service.pulse(at + 60001);
+                assert.equal(midWakeFormed, 1, 'fresh non-draining search runs on next pulse and forms raid');
+            } finally { midWake.service.stop(); }
+        }
+
+        // 8d. targetSelection failure cursor advancement: exhausted targetSelection batches advance past
+        //     all 24 evaluated bosses (preventing O(N^2) re-evaluation), while intrinsic failures retire
+        //     all >24 bosses immediately, and non-targetSelection failures or refused ready formations
+        //     advance by 1 boss cleanly.
+        {
+            const singleRosterMap = new Map(party.map((s, idx) => [14400 + idx, {
+                ...structuredClone(s), characterId: 14400 + idx, name: `headless_char_${14400 + idx}`, accountName: `headless_${14400 + idx}`
+            }]));
+            // 30 eligible bosses (> LIMITS.targetCandidates = 24) distinguishes batch-skip from full retirement.
+            const batchSpots = Array.from({ length: 30 }, (_, i) => ({
+                ...secondSpot, id: `raid:${55000 + i}`, raidBossTemplateId: 55000 + i
+            }));
+
+            // Monotonic supply failure with targetSelection skips the first 24-boss batch, checks the remaining 6, then completes in 2 forecasts.
+            const supplyCalls = [];
+            const supplyRun = makeDirector(
+                singleRosterMap,
+                batchSpots,
+                async (_members, _spot, _now, terms) => {
+                    supplyCalls.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
+                    return {
+                        ready: false,
+                        reason: 'raid_supplies_unavailable',
+                        reasons: ['raid_supplies_unavailable'],
+                        targetSelection: {
+                            bossId: terms.targets[0].raidBossTemplateId,
+                            considered: terms.targets.length,
+                            rejected: {},
+                            unknown: 0,
+                            fullForecast: true,
+                            seconds: 240
+                        }
+                    };
+                },
+                async () => assert.fail('must not form')
+            );
+            try {
+                await supplyRun.service.start();
+                for (let step = 0; step < 5; step++) await supplyRun.service.pulse(at + step * 5000);
+                assert.deepEqual(supplyCalls, [
+                    { count: 24, firstBoss: 55000 },
+                    { count: 6, firstBoss: 55024 }
+                ], 'monotonic supply failure skips each 24-boss screened batch instead of retrying every boss individually');
+                assert.equal(supplyRun.service.due, null);
+                assert.equal(supplyRun.service.snapshot().search.lastSearch.status, 'complete');
+            } finally { supplyRun.service.stop(); }
+
+            // Exhausted targetSelection batch failure (raid_healing_mana) advances across the 24-boss batch
+            // to bosses 24..29 instead of re-evaluating 23 remaining bosses from the same exhausted batch.
+            const exhaustedBatches = [];
+            let exhaustedFormed = 0;
+            const exhaustedRun = makeDirector(
+                singleRosterMap,
+                batchSpots,
+                async (_members, _spot, _now, terms) => {
+                    exhaustedBatches.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
+                    if (exhaustedBatches.length === 1) {
+                        return {
+                            ready: false,
+                            reason: 'raid_healing_mana',
+                            reasons: ['raid_healing_mana'],
+                            targetSelection: {
+                                bossId: terms.targets[0].raidBossTemplateId,
+                                considered: terms.targets.length,
+                                rejected: {},
+                                unknown: 0,
+                                fullForecast: true,
+                                seconds: 240
+                            }
+                        };
+                    }
+                    return {
+                        ...fit,
+                        targetSelection: {
+                            bossId: terms.targets[0].raidBossTemplateId,
+                            considered: terms.targets.length,
+                            rejected: {},
+                            unknown: 0,
+                            fullForecast: true,
+                            seconds: 260
+                        }
+                    };
+                },
+                async (members, objective) => {
+                    exhaustedFormed++;
+                    return { partyId: 'exhausted-second-batch', memberIds: members.map(s => s.characterId), startedAt: at + 5000, stats: { objective } };
+                }
+            );
+            try {
+                await exhaustedRun.service.start();
+                await exhaustedRun.service.pulse(at);
+                await exhaustedRun.service.pulse(at + 5000);
+                assert.deepEqual(exhaustedBatches, [
+                    { count: 24, firstBoss: 55000 },
+                    { count: 6, firstBoss: 55024 }
+                ], 'exhausted targetSelection batch advances past all 24 evaluated bosses to the next batch');
+                assert.equal(exhaustedFormed, 1);
+            } finally { exhaustedRun.service.stop(); }
+
+            // Regression check: a 9-boss untankable batch completes in 1 forecast (no O(N^2) re-evaluation).
+            const nineSpots = batchSpots.slice(0, 9);
+            const nineCalls = [];
+            const nineRun = makeDirector(
+                singleRosterMap,
+                nineSpots,
+                async (_members, _spot, _now, terms) => {
+                    nineCalls.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
+                    return {
+                        ready: false,
+                        reason: 'raid_tank_survival',
+                        reasons: ['raid_tank_survival'],
+                        targetSelection: {
+                            bossId: terms.targets[0].raidBossTemplateId,
+                            considered: terms.targets.length,
+                            rejected: {},
+                            unknown: 0,
+                            fullForecast: true,
+                            seconds: 200
+                        }
+                    };
+                },
+                async () => assert.fail('must not form')
+            );
+            try {
+                await nineRun.service.start();
+                for (let step = 0; step < 6; step++) await nineRun.service.pulse(at + step * 5000);
+                assert.deepEqual(nineCalls, [{ count: 9, firstBoss: 55000 }],
+                    'a 9-boss untankable targetSelection batch runs only 1 forecast instead of retrying 8..1 remaining bosses');
+                assert.equal(nineRun.service.due, null);
+                assert.equal(nineRun.service.snapshot().search.lastSearch.status, 'complete');
+            } finally { nineRun.service.stop(); }
+
+            // Use exactly 24 bosses (= LIMITS.targetCandidates) for positive controls so a wrongful batch skip
+            // leaves 0 remaining targets and fails instead of falling through to bosses 24..29.
+            const singleBatchSpots = batchSpots.slice(0, 24);
+
+            // Positive control 1: single-target non-targetSelection failure advances cursor by 1 (55000 -> 55001) and forms.
+            const singleTargetBatches = [];
+            let singleTargetFormed = 0;
+            const singleTargetRun = makeDirector(
+                singleRosterMap,
+                singleBatchSpots,
+                async (_members, _spot, _now, terms) => {
+                    singleTargetBatches.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
+                    if (singleTargetBatches.length === 1) {
+                        return {
+                            ready: false,
+                            reason: 'raid_healing_mana',
+                            reasons: ['raid_healing_mana']
+                        };
+                    }
+                    return { ...fit };
+                },
+                async (members, objective) => {
+                    singleTargetFormed++;
+                    return { partyId: 'single-target-second-boss', memberIds: members.map(s => s.characterId), startedAt: at + 5000, stats: { objective } };
+                }
+            );
+            try {
+                await singleTargetRun.service.start();
+                await singleTargetRun.service.pulse(at);
+                await singleTargetRun.service.pulse(at + 5000);
+                assert.deepEqual(singleTargetBatches, [
+                    { count: 24, firstBoss: 55000 },
+                    { count: 23, firstBoss: 55001 }
+                ], 'positive control: single-target failure without targetSelection advances by 1 boss');
+                assert.equal(singleTargetFormed, 1);
+            } finally { singleTargetRun.service.stop(); }
+
+            // Positive control 2: a ready targetSelection verdict whose formation is refused advances by 1 (55000 -> 55001).
+            const refusedReadyBatches = [];
+            let refusedReadyFormed = 0;
+            let formAttempts = 0;
+            const refusedReadyRun = makeDirector(
+                singleRosterMap,
+                singleBatchSpots,
+                async (_members, _spot, _now, terms) => {
+                    refusedReadyBatches.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
+                    return {
+                        ...fit,
+                        targetSelection: {
+                            bossId: terms.targets[0].raidBossTemplateId,
+                            considered: terms.targets.length,
+                            rejected: {},
+                            unknown: 0,
+                            fullForecast: true,
+                            seconds: 180
+                        }
+                    };
+                },
+                async (members, objective) => {
+                    formAttempts++;
+                    if (formAttempts === 1) return null;
+                    refusedReadyFormed++;
+                    return { partyId: 'ready-refused-second-boss', memberIds: members.map(s => s.characterId), startedAt: at + 5000, stats: { objective } };
+                }
+            );
+            try {
+                await refusedReadyRun.service.start();
+                await refusedReadyRun.service.pulse(at);
+                await refusedReadyRun.service.pulse(at + 5000);
+                assert.deepEqual(refusedReadyBatches, [
+                    { count: 24, firstBoss: 55000 },
+                    { count: 23, firstBoss: 55001 }
+                ], 'positive control: refused ready targetSelection advances by 1 boss instead of skipping the batch');
+                assert.equal(refusedReadyFormed, 1);
+            } finally { refusedReadyRun.service.stop(); }
+
+            // Roster-intrinsic failure (raid_tank_body) immediately retires the queue across all 30 bosses in 1 forecast.
+            let intrinsicCalls = 0;
+            const intrinsicRun = makeDirector(
+                singleRosterMap,
+                batchSpots,
+                async () => {
+                    intrinsicCalls++;
+                    return { ready: false, reason: 'raid_tank_body', reasons: ['raid_tank_body'] };
+                },
+                async () => assert.fail('must not form')
+            );
+            try {
+                await intrinsicRun.service.start();
+                for (let step = 0; step < 5; step++) await intrinsicRun.service.pulse(at + step * 5000);
+                assert.equal(intrinsicCalls, 1, 'roster-intrinsic raid_tank_body retires all 30 bosses in 1 forecast');
+                assert.equal(intrinsicRun.service.due, null);
+                assert.equal(intrinsicRun.service.snapshot().search.lastSearch.status, 'complete');
+            } finally { intrinsicRun.service.stop(); }
+        }
+
+        // 8e. Already-validated queue repair on turn 2+ and accurate raid_social_conflict attribution.
+        {
+            const buildValidatedMap = () => new Map([
+                [14501, syntheticMember(14501, 32, 26, 3)],
+                [14502, syntheticMember(14502, 42, 26, 178, true)],
+                [14503, syntheticMember(14503, 29, 26, 178, true)],
+                ...Array.from({ length: 7 }, (_, i) => [14510 + i, syntheticMember(14510 + i, 56, 26, 168)])
+            ]);
+            const vMap = buildValidatedMap();
+            let vCalls = 0, vFormed = null;
+            const vRun = makeDirector(
+                vMap,
+                [spot, secondSpot],
+                async () => {
+                    vCalls++;
+                    return vCalls === 1 ? { ready: false, reason: 'raid_healing_mana', workMs: 20 } : { ...fit, workMs: 20 };
+                },
+                async (members, objective) => {
+                    vFormed = members;
+                    return { partyId: 'validated-repaired', memberIds: members.map(s => s.characterId), startedAt: at + 10000, stats: { objective } };
+                }
+            );
+            try {
+                await vRun.service.start();
+                await vRun.service.pulse(at);
+                assert.equal(vCalls, 1);
+                assert.equal(vRun.service.pendingSearch.queues[0].validated, true);
+                const droppedDd = vRun.service.pendingSearch.queues[0].ids.find(id => Policy.role(vMap.get(id)) === 'damage');
+                vMap.set(droppedDd, { ...vMap.get(droppedDd), stats: { ...vMap.get(droppedDd).stats, pveEncounter: pveMarker } });
+                vRun.publish(droppedDd);
+
+                await vRun.service.pulse(at + 10000);
+                assert(vFormed && vFormed.length === 9, 'already-validated queue repairs missing DD on turn 2 and forms');
+                assert(!vFormed.some(m => m.characterId === droppedDd));
+                const vReport = vRun.service.snapshot().search;
+                assert.equal(vReport.rejections.assembly.raid_members_changed || 0, 0);
+                assert(vReport.lastSearch.socialChecks > 36 && vReport.lastSearch.socialChecks <= 288,
+                    'validated-queue repair counts its base and replacement social checks within LIMITS.socialChecks');
+            } finally { vRun.service.stop(); }
+
+            // Social budget cap check: when socialChecks is already at LIMITS.socialChecks (288), validated repair stops without exceeding 288.
+            const budgetMap = buildValidatedMap();
+            let budgetCalls = 0;
+            const budgetSocialRun = makeDirector(
+                budgetMap,
+                [spot, secondSpot],
+                async () => {
+                    budgetCalls++;
+                    return { ready: false, reason: 'raid_healing_mana', workMs: 20 };
+                },
+                async () => assert.fail('must not form when social budget is exhausted')
+            );
+            try {
+                await budgetSocialRun.service.start();
+                await budgetSocialRun.service.pulse(at);
+                assert.equal(budgetCalls, 1);
+                budgetSocialRun.service.searchCounters.add('socialChecks', 288 - budgetSocialRun.service.searchCounters.last.socialChecks);
+                const droppedDd = budgetSocialRun.service.pendingSearch.queues[0].ids.find(id => Policy.role(budgetMap.get(id)) === 'damage');
+                budgetMap.set(droppedDd, { ...budgetMap.get(droppedDd), stats: { ...budgetMap.get(droppedDd).stats, pveEncounter: pveMarker } });
+                budgetSocialRun.publish(droppedDd);
+                await budgetSocialRun.service.pulse(at + 10000);
+                assert.equal(budgetCalls, 1, 'exhausted socialChecks budget blocks validated-queue repair before forecasting');
+                assert.equal(budgetSocialRun.service.snapshot().search.lastSearch.socialChecks, 288,
+                    'LIMITS.socialChecks (288) is strictly enforced on validated-queue repair');
+            } finally { budgetSocialRun.service.stop(); }
+
+            // Negative control: if the only replacement DD is hostile once hydrated, records raid_social_conflict (not raid_members_changed).
+            const hMap = buildValidatedMap();
+            let hCalls = 0, hostileIds = new Set();
+            const hRun = makeDirector(
+                hMap,
+                [spot, secondSpot],
+                async () => {
+                    hCalls++;
+                    return { ready: false, reason: 'raid_healing_mana', workMs: 20 };
+                },
+                async () => assert.fail('hostile replacement must not form'),
+                {
+                    memory: {
+                        ensureMany: async ids => { for (const id of ids) hostileIds.add(Number(id)); },
+                        assess: (src, dst) => {
+                            if (!hostileIds.has(src.id) || !hostileIds.has(dst.id)) return { ready: false };
+                            if (src.id === 14516 || dst.id === 14516) {
+                                return { ready: true, disposition: 'hostile', effective: { hostility: 25 } };
+                            }
+                            return neutral();
+                        }
+                    }
+                }
+            );
+            try {
+                await hRun.service.start();
+                await hRun.service.pulse(at);
+                assert.equal(hCalls, 1);
+                const queueIds = hRun.service.pendingSearch.queues[0].ids;
+                assert(!queueIds.includes(14516), 'positive control: 14516 is the unhydrated spare DD');
+                const droppedDd = queueIds.find(id => Policy.role(hMap.get(id)) === 'damage');
+                hMap.set(droppedDd, { ...hMap.get(droppedDd), stats: { ...hMap.get(droppedDd).stats, pveEncounter: pveMarker } });
+                hRun.publish(droppedDd);
+
+                await hRun.service.pulse(at + 10000);
+                assert.equal(hCalls, 1, 'hostile replacement does not invoke worker forecast');
+                assert.equal(hRun.service.snapshot().search.rejections.assembly.raid_social_conflict, 1,
+                    'social incompatibility on validated-queue repair is attributed to raid_social_conflict');
+                assert.equal(hRun.service.snapshot().search.rejections.assembly.raid_members_changed || 0, 0);
+            } finally { hRun.service.stop(); }
+        }
+
+        // 8f. Duplicate-queue collapse prevention + deferredOnce retirement when sole tank stays in pveEncounter.
+        {
+            const dupMap = new Map([
+                [14601, syntheticMember(14601, 32, 26, 3)],
+                [14602, syntheticMember(14602, 32, 26, 3)],
+                [14603, syntheticMember(14603, 32, 26, 3)],
+                [14611, syntheticMember(14611, 42, 26, 178, true)],
+                [14612, syntheticMember(14612, 29, 26, 178, true)],
+                ...Array.from({ length: 6 }, (_, i) => [14620 + i, syntheticMember(14620 + i, 56, 26, 168)])
+            ]);
+            const dupAssessed = [];
+            const dupRun = makeDirector(
+                dupMap,
+                [spot, secondSpot],
+                async members => {
+                    dupAssessed.push(members[0].characterId);
+                    return { ready: false, reason: 'raid_tank_survival', workMs: 30 };
+                },
+                async () => assert.fail('must not form')
+            );
+            try {
+                await dupRun.service.start();
+                await dupRun.service.pulse(at);
+                assert.equal(dupAssessed.length, 1);
+                const q1 = dupRun.service.pendingSearch.queues[1];
+                const q2 = dupRun.service.pendingSearch.queues[2];
+                const q1Tank = q1.ids[0];
+                const q2Tank = q2.ids[0];
+                assert.notEqual(q1Tank, q2Tank);
+
+                // Put q1's tank into transient pveEncounter: q1 must NOT collapse into q2's exact roster.
+                dupMap.set(q1Tank, { ...dupMap.get(q1Tank), stats: { ...dupMap.get(q1Tank).stats, pveEncounter: pveMarker } });
+                dupRun.publish(q1Tank);
+
+                await dupRun.service.pulse(at + 15000);
+                assert.deepEqual(dupAssessed.slice(1), [q2Tank], 'q1 defers instead of collapsing into active q2');
+                assert.equal(q1.deferredOnce, true);
+                assert.equal(dupRun.service.deferredRosters.filter(r => r[0] === q1Tank).length, 1,
+                    'q1 remains uniquely tracked in deferredRosters while q2 retires cleanly');
+                assert.equal(dupRun.service.deferredRosters.filter(r => r[0] === q2Tank).length, 0);
+
+                // Keep q1's tank in pveEncounter through its retry turn -> retires cleanly with raid_members_changed.
+                await dupRun.service.pulse(at + 30000);
+                await dupRun.service.pulse(at + 45000);
+                assert.equal(dupRun.service.snapshot().search.rejections.assembly.raid_members_changed, 1,
+                    'persisting pveEncounter retires deferredOnce queue cleanly on retry without double-assessing q2');
+            } finally { dupRun.service.stop(); }
+        }
+
+        // 8g. Buff-bearing healer preservation behind non-buff healers + hydratedBots <= 72 cap enforcement.
+        {
+            const makeHealOnly = (id, level) => {
+                const s = syntheticMember(id, 30, level, 178, true);
+                // Keep only pure healing skills (no Might/Shield) to test buff-aware healer shortlisting.
+                const healOnly = s.stats.coldCombat.skills.filter(sk => ![1068, 1040, 1007, 1006, 1240, 1242].includes(Number(sk.selfId)));
+                s.stats.coldCombat.skills = healOnly.filter(sk => {
+                    const sem = invoke('GameServer/Skills/C4SkillRules').resolveCached(sk);
+                    return sem.effectType !== 'buff';
+                });
+                return s;
+            };
+            const tank = syntheticMember(14700, 32, 26, 3);
+            const nonBuffKeptHealer = makeHealOnly(14701, 26);
+            const highNonBuffHealers = Array.from({ length: 12 }, (_, i) => makeHealOnly(14710 + i, 33));
+            const lowBuffHealer = syntheticMember(14730, 42, 26, 178, true);
+            const dds = Array.from({ length: 6 }, (_, i) => syntheticMember(14740 + i, 56, 26, 168));
+            assert.equal(Policy.composition([tank, nonBuffKeptHealer, highNonBuffHealers[0], ...dds]).ready, false,
+                'positive control: non-buff healers alone fail composition raid-buff coverage');
+            assert.equal(Policy.composition([tank, nonBuffKeptHealer, lowBuffHealer, ...dds]).ready, true,
+                'positive control: buff-bearing healer completes composition raid-buff coverage');
+
+            const selected = Policy.selectReplacements(
+                [tank, nonBuffKeptHealer, ...dds],
+                { healer: [...highNonBuffHealers, lowBuffHealer] }
+            );
+            assert(selected && selected.some(m => m.characterId === lowBuffHealer.characterId),
+                'selectReplacements retains buff-bearing healer even behind 12 higher-level non-buff healers');
+
+            // Clan-aura-only Overlord in kept must not prevent shortlistHealers from retaining a party-buff healer
+            // when a clanless DD replacement joins.
+            const overlordKept = { ...syntheticMember(14702, 51, 40, 178, true), clanId: 77 };
+            overlordKept.stats = {
+                ...overlordKept.stats,
+                coldCombat: {
+                    ...overlordKept.stats.coldCombat,
+                    // Strip party/friendly Might & Shield, leaving only Overlord clan-aura buffs (1003/1005) and heals.
+                    skills: overlordKept.stats.coldCombat.skills.filter(sk => ![1007, 1009, 1010].includes(Number(sk.selfId)))
+                }
+            };
+            const clanTank = { ...syntheticMember(14703, 32, 40, 3), clanId: 77 };
+            const clanDds = Array.from({ length: 5 }, (_, i) => ({ ...syntheticMember(14750 + i, 56, 40, 168), clanId: 77 }));
+            const clanlessDd = syntheticMember(14759, 56, 40, 168);
+            const highNonBuff40 = Array.from({ length: 12 }, (_, i) => makeHealOnly(14760 + i, 44));
+            const partyBuff40 = syntheticMember(14780, 42, 40, 178, true);
+            assert.equal(Policy.composition([clanTank, overlordKept, highNonBuff40[0], ...clanDds, clanlessDd]).ready, false,
+                'positive control: clan-aura-only Overlord cannot buff a clanless DD');
+            assert.equal(Policy.composition([clanTank, overlordKept, partyBuff40, ...clanDds, clanlessDd]).ready, true,
+                'positive control: party-buff healer covers the clanless DD');
+            const selectedWithOverlord = Policy.selectReplacements(
+                [clanTank, overlordKept, ...clanDds],
+                { healer: [...highNonBuff40, partyBuff40], damage: [clanlessDd] }
+            );
+            assert(selectedWithOverlord && selectedWithOverlord.some(m => m.characterId === partyBuff40.characterId),
+                'clan-aura-only Overlord in kept still allows party-buff healer retention for clanless replacements');
+
+            // Verify hydratedBots cap (72) holds during repairRoster via hydratedOnly fallback.
+            const capMap = new Map([
+                [14801, syntheticMember(14801, 32, 26, 3)],
+                [14802, syntheticMember(14802, 42, 26, 178, true)],
+                [14803, syntheticMember(14803, 29, 26, 178, true)],
+                ...Array.from({ length: 8 }, (_, i) => [14810 + i, syntheticMember(14810 + i, 56, 26, 168)])
+            ]);
+            let capCalls = 0, capFormed = null;
+            const capRun = makeDirector(
+                capMap,
+                [spot, secondSpot],
+                async () => {
+                    capCalls++;
+                    return capCalls === 1 ? { ready: false, reason: 'raid_healing_mana', workMs: 20 } : { ...fit, workMs: 20 };
+                },
+                async (members, objective) => {
+                    capFormed = members;
+                    return { partyId: 'cap-repaired', memberIds: members.map(s => s.characterId), startedAt: at + 10000, stats: { objective } };
+                }
+            );
+            try {
+                await capRun.service.start();
+                await capRun.service.pulse(at);
+                assert.equal(capCalls, 1);
+                const queueIds = capRun.service.pendingSearch.queues[0].ids;
+                const spares = [14810, 14811, 14812, 14813, 14814, 14815, 14816, 14817].filter(id => !queueIds.includes(id));
+                assert.equal(spares.length, 2);
+                // Mark one spare already hydrated and fill search.hydrated to exactly 72 so zero new hydrations are allowed.
+                capRun.service.pendingSearch.hydrated.add(spares[1]);
+                for (let pad = 90000; capRun.service.pendingSearch.hydrated.size < 72; pad++) {
+                    capRun.service.pendingSearch.hydrated.add(pad);
+                }
+                const droppedDd = queueIds.find(id => Policy.role(capMap.get(id)) === 'damage');
+                capMap.set(droppedDd, { ...capMap.get(droppedDd), stats: { ...capMap.get(droppedDd).stats, pveEncounter: pveMarker } });
+                capRun.publish(droppedDd);
+
+                await capRun.service.pulse(at + 10000);
+                assert(capFormed && capFormed.some(m => m.characterId === spares[1]),
+                    'repairRoster reuses already-hydrated replacement when hydratedBots is at LIMITS.hydratedBots (72)');
+                assert(!capFormed.some(m => m.characterId === spares[0]),
+                    'repairRoster does not hydrate beyond LIMITS.hydratedBots');
+                assert.equal(capRun.service.snapshot().search.total.hydratedBots, 9,
+                    'zero additional DB hydrations occurred while at the 72-bot cap');
+            } finally { capRun.service.stop(); }
+        }
+    }
     console.log('Opportunistic raid recruitment, admission, native combat boundary and healer priority checks passed');
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

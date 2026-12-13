@@ -207,6 +207,58 @@ async function run() {
     Service.menu(a, 1);
     assert.match(html(a), /Previous/);
     assert(html(a).length < 8192);
+    // Dwarven Crystallize (0x72, GameServer/Crystallize): state guards, C4 enchant bonus,
+    // in-transaction validation, ItemModel rebinding, and statusUpdateVitals refresh.
+    const Crystallize = invoke('GameServer/Crystallize');
+    const C4EnchantRules = invoke('GameServer/Items/C4EnchantRules');
+    a.actor.skillset = { fetchSkill: (id) => (id === 248 ? { fetchLevel: () => 5 } : null) };
+    const dWeaponTpl = Data.items.find(item => item.etc?.rank === 'd' && item.etc.cristals > 0 && item.template.kind.startsWith('Weapon.'));
+    const dwarfSword = await add(a, dWeaponTpl.selfId, 1, 5);
+    const expectedDwarfCrystals = C4EnchantRules.crystalCount(dwarfSword);
+    assert(expectedDwarfCrystals > Number(dWeaponTpl.etc.cristals), 'enchanted D weapon must grant bonus crystals');
+    for (const [label, applyBlock, revertBlock] of [
+        ['ephemeral', () => { a.persistenceMode = 'ephemeral'; }, () => { delete a.persistenceMode; }],
+        ['activeTrade', () => { a.activeTrade = { state: 'open' }; }, () => { delete a.activeTrade; }],
+        ['botTrade', () => { a.botTrade = { state: 'open' }; }, () => { delete a.botTrade; }],
+        ['activeEnchantItem', () => { a.activeEnchantItem = {}; }, () => { delete a.activeEnchantItem; }],
+        ['combat', () => { a.actor.state.fetchCombats = () => true; }, () => { a.actor.state.fetchCombats = () => false; }],
+        ['casting', () => { a.actor.state.fetchCasts = () => true; }, () => { a.actor.state.fetchCasts = () => false; }],
+        ['offline', () => { a.actor.fetchIsOnline = () => false; }, () => { a.actor.fetchIsOnline = () => true; }],
+        ['leaving', () => { a.characterLeaving = true; }, () => { a.characterLeaving = false; }],
+        ['petLocked', () => { dwarfSword.fetchPetLocked = () => true; }, () => { delete dwarfSword.fetchPetLocked; }]
+    ]) {
+        applyBlock();
+        try {
+            assert.strictEqual(await Crystallize.crystallize(a, dwarfSword.fetchId(), 1), false,
+                `Dwarven Crystallize must reject during ${label}`);
+        } finally {
+            revertBlock();
+        }
+    }
+    // Equipping the item during flush must abort inside the SQLite transaction
+    const origFlush = WriteQueue.flushCharacter;
+    WriteQueue.flushCharacter = async () => { dwarfSword.setEquipped(true); };
+    try {
+        assert.strictEqual(await Crystallize.crystallize(a, dwarfSword.fetchId(), 1), false,
+            'Dwarven Crystallize must reject when item is equipped during flush');
+    } finally {
+        WriteQueue.flushCharacter = origFlush;
+        dwarfSword.setEquipped(false);
+    }
+    const existingDCrystals = Number(a.actor.backpack.fetchItemFromSelfId(1458)?.fetchAmount() || 0);
+    a.actor.loadUpdated = false;
+    assert.strictEqual(await Crystallize.crystallize(a, dwarfSword.fetchId(), 1), true,
+        'Dwarven Crystallize must succeed when idle and award enchant bonus crystals');
+    const newDCrystalItem = a.actor.backpack.fetchItemFromSelfId(1458);
+    assert.strictEqual(newDCrystalItem.fetchAmount(), existingDCrystals + expectedDwarfCrystals,
+        'Dwarven Crystallize must award C4EnchantRules.crystalCount including over-enchant bonus');
+    assert.strictEqual(a.actor.loadUpdated, true, 'Dwarven Crystallize must refresh actor vitals/weight');
+    const revBefore = Number(a.actor.backpack.inventoryRevision || 0);
+    newDCrystalItem.setAmount(newDCrystalItem.fetchAmount() + 1);
+    assert.strictEqual(a.actor.backpack.inventoryRevision, revBefore + 1,
+        'Dwarven Crystallize must rebind backpack items via Item.bindInventory');
+    newDCrystalItem.setAmount(newDCrystalItem.fetchAmount() - 1);
+
     const beforeClose = await Database.fetchItems(1);
     await Database.close(); Database.init();
     assert.deepEqual(await Database.fetchItems(1), beforeClose, 'items and crystals survive SQLite reopen');

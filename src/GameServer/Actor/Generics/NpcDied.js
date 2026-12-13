@@ -95,9 +95,142 @@ function clearSweepRetry(spoilerSession, retries, npcId) {
     }
 }
 
+function corpseStillInWorld(world, npc) {
+    if (!npc || SpoilSweep.corpseExpired(npc)) return false;
+    const npcId = Number(npc.fetchId?.() || 0);
+    if (!npcId) return false;
+    if (NpcObjectIndex.isIndexed(world) || (world?.npc?.spawns?.length || 0) > 0) {
+        return NpcObjectIndex.find(world, npcId) === npc;
+    }
+    return true;
+}
+
+function normalizeNpcIds(npcIdOrSet) {
+    if (npcIdOrSet instanceof Set) {
+        return npcIdOrSet.size ? npcIdOrSet : null;
+    }
+    const id = Number(npcIdOrSet || 0);
+    return id ? id : null;
+}
+
+function clearSweepRetriesForNpc(world, npcIdOrSet, extraSessions = []) {
+    const target = normalizeNpcIds(npcIdOrSet);
+    if (!target) return;
+    const isSet = target instanceof Set;
+    const hasExtras = Array.isArray(extraSessions) && extraSessions.length > 0;
+    const seen = hasExtras ? new Set() : null;
+
+    const cleanSession = (candidate) => {
+        if (!candidate) return;
+        if (seen) {
+            if (seen.has(candidate)) return;
+            seen.add(candidate);
+        }
+        if (candidate.sweepRetriesByNpcId instanceof Map) {
+            const retries = candidate.sweepRetriesByNpcId;
+            if (!isSet) {
+                const retry = retries.get(target);
+                if (retry?.timer) clearTimeout(retry.timer);
+                clearSweepRetry(candidate, retries, target);
+            } else if (retries.size <= target.size) {
+                for (const [entryId, retry] of [...retries.entries()]) {
+                    if (!target.has(entryId)) continue;
+                    if (retry?.timer) clearTimeout(retry.timer);
+                    clearSweepRetry(candidate, retries, entryId);
+                }
+            } else {
+                for (const entryId of target) {
+                    const retry = retries.get(entryId);
+                    if (!retry) continue;
+                    if (retry.timer) clearTimeout(retry.timer);
+                    clearSweepRetry(candidate, retries, entryId);
+                }
+            }
+        }
+        if (candidate.pendingSweeps instanceof Map) {
+            const pending = candidate.pendingSweeps;
+            if (!isSet) {
+                pending.delete(target);
+            } else if (pending.size <= target.size) {
+                for (const entryId of [...pending.keys()]) {
+                    if (target.has(entryId)) pending.delete(entryId);
+                }
+            } else {
+                for (const entryId of target) pending.delete(entryId);
+            }
+            if (!pending.size) delete candidate.pendingSweeps;
+        }
+    };
+
+    const sessions = world?.user?.sessions;
+    if (Array.isArray(sessions)) {
+        for (let i = 0; i < sessions.length; i += 1) cleanSession(sessions[i]);
+    }
+    if (hasExtras) {
+        for (let i = 0; i < extraSessions.length; i += 1) cleanSession(extraSessions[i]);
+    }
+}
+
+function isSelfCenteredQueuedSkill(actor, data) {
+    const skill = actor?.skillset?.fetchSkill?.(data?.selfId);
+    if (!skill) return false;
+    const kind = skill.fetchTargetKind?.();
+    return ['self', 'party', 'ally', 'corpse_ally', 'pet'].includes(kind)
+        || skill.fetchSemantic?.()?.sourceTarget === 'aura';
+}
+
+function clearRemovedNpcTarget(world, npcIdOrSet, extraActors = []) {
+    const target = normalizeNpcIds(npcIdOrSet);
+    if (!target) return;
+    const matches = target instanceof Set ? (value) => target.has(value) : (value) => value === target;
+    const hasExtras = Array.isArray(extraActors) && extraActors.length > 0;
+    const seen = hasExtras ? new Set() : null;
+
+    const cleanActor = (candidateSession, candidateActor) => {
+        if (!candidateActor) return;
+        if (seen) {
+            if (seen.has(candidateActor)) return;
+            seen.add(candidateActor);
+        }
+        const currentDestId = Number(candidateActor.fetchDestId?.() || 0);
+        const queue = candidateActor.attack?.queue;
+        if (queue?.name === 'attack' && matches(Number(queue.data?.id ?? currentDestId))) {
+            candidateActor.attack.resetQueuedEvent?.();
+        }
+        else if (queue?.name === 'skill') {
+            const queuedId = queue.data?.fromSelection
+                ? currentDestId
+                : (queue.data?.id !== undefined ? Number(queue.data.id) : currentDestId);
+            if (matches(queuedId) && !isSelfCenteredQueuedSkill(candidateActor, queue.data)) {
+                if (queue.data?.raidHealRequestId && candidateSession) {
+                    invoke('GameServer/Bot/AI/RaidHealQueue').cancelRequest(candidateSession, queue.data.raidHealRequestId);
+                }
+                candidateActor.attack.resetQueuedEvent?.();
+            }
+        }
+        if (matches(currentDestId)) {
+            candidateActor.setDestId?.(undefined);
+        }
+    };
+
+    const sessions = world?.user?.sessions;
+    if (Array.isArray(sessions)) {
+        for (let i = 0; i < sessions.length; i += 1) {
+            const candidate = sessions[i];
+            cleanActor(candidate, candidate?.actor);
+        }
+    }
+    if (hasExtras) {
+        for (let i = 0; i < extraActors.length; i += 1) {
+            const extraActor = extraActors[i];
+            cleanActor(extraActor?.session, extraActor);
+        }
+    }
+}
+
 function autoSweepSpoiledCorpse(npc, Generics) {
     const spoilerId = SpoilSweep.spoilerId(npc);
-    if (!SpoilSweep.isSweepable(npc) || !spoilerId) return false;
+    if (!SpoilSweep.isSweepable(npc) || !spoilerId || !corpseStillInWorld(World, npc)) return false;
 
     const spoilerSession = (World.user?.sessions || []).find((candidate) => (
         (candidate?.playerAutopilot || String(candidate?.accountId || '').startsWith('bot_'))
@@ -165,6 +298,7 @@ function npcDied(session, actor, npc) {
             .catch(error => FailureLog.note('kill.quest', error));
         NpcObjectIndex.remove(World, npc);
         World.npc.spawns = World.npc.spawns.filter((spawn) => spawn.fetchId() !== npc.fetchId());
+        clearRemovedNpcTarget(World, npc.fetchId(), [actor, summonOwner?.actor]);
         session.dataSendToMeAndOthers?.(invoke('GameServer/Network/Response').deleteOb(npc.fetchId()), npc);
         if (actor?.fetchIsSummon?.() === true) actor.attack?.clearTimers?.();
         return;
@@ -265,3 +399,5 @@ module.exports.PARTY_EXP_SP_BONUS = PartyRewardMath.PARTY_EXP_SP_BONUS;
 module.exports.partyRewardShares = partyRewardShares;
 module.exports.validPartyMembers = validPartyMembers;
 module.exports.autoSweepSpoiledCorpse = autoSweepSpoiledCorpse;
+module.exports.clearSweepRetriesForNpc = clearSweepRetriesForNpc;
+module.exports.clearRemovedNpcTarget = clearRemovedNpcTarget;

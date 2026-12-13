@@ -102,7 +102,7 @@ let coordinator = null;
 (async () => {
     const spot = {
         id: 'worker-party-spot', name: 'Worker Party Spot', region: 'Talking Island',
-        center: { locX: -84191, locY: 244577, locZ: -3729 },
+        center: { locX: -95000, locY: 244577, locZ: -3729 },
         minLevel: 1, maxLevel: 30, avgLevel: 15, density: 1,
         npcSelfIds: [1], rewards: { exp: 10, sp: 2, adenaMin: 1, adenaMax: 1 },
         mob: { hp: 100, damage: 1 }
