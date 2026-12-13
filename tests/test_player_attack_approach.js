@@ -11,6 +11,10 @@ const Backpack = invoke('GameServer/Actor/Backpack');
 const Item = invoke('GameServer/Item/Item');
 const Formulas = invoke('GameServer/Formulas');
 const PvpFlag = invoke('GameServer/Actor/PvpFlag');
+const SkillExec = invoke('GameServer/Actor/Generics/SkillExec');
+const EffectStore = invoke('GameServer/Effects/EffectStore');
+const EffectRestrictions = invoke('GameServer/Effects/EffectRestrictions');
+const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
 
 (async () => {
     const saved = { npc: World.fetchNpc, user: World.fetchUser, start: Timer.start, clear: Timer.clear,
@@ -116,5 +120,287 @@ const PvpFlag = invoke('GameServer/Actor/PvpFlag');
         Date.now = saved.now; global.setTimeout = saved.timeout; global.clearTimeout = saved.clearTimeout;
         PvpFlag.mark = saved.mark;
     }
+    await testPlayerSkillReactiveApproach();
     console.log('Player attack approach and repeated-click checks passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function testPlayerSkillReactiveApproach() {
+    const saved = {
+        npc: World.fetchNpc,
+        start: Timer.start,
+        clear: Timer.clear,
+        now: Date.now,
+        setTimeout: global.setTimeout,
+        clearTimeout: global.clearTimeout,
+        castSweep: SpoilSweep.castSweep
+    };
+    let now = 10000;
+    try {
+        Date.now = () => now;
+        global.setTimeout = (cb, ms) => ({ cb, ms, cleared: false, unref() {} });
+        global.clearTimeout = (t) => { if (t) t.cleared = true; };
+        Timer.start = (handler, callback, ms) => { handler.timer = { callback, due: now + ms }; };
+        Timer.clear = (handler) => { delete handler.timer; };
+
+        const target = {
+            x: 400, y: 0, z: 0,
+            state: new State(),
+            effects: {},
+            fetchId: () => 1000033,
+            fetchLocX() { return this.x; },
+            fetchLocY() { return this.y; },
+            fetchLocZ() { return this.z; },
+            fetchRadius: () => 10,
+            fetchAttackable: () => true,
+            isDead() { return this.state.fetchDead(); }
+        };
+        const meleeSkill = {
+            fetchSelfId: () => 3,
+            fetchTargetKind: () => 'enemy',
+            fetchDistance: () => 40,
+            fetchCalculatedHitTime: () => 1000
+        };
+        const sweepSkill = {
+            fetchSelfId: () => 42,
+            fetchTargetKind: () => 'corpse_mob',
+            fetchDistance: () => 20,
+            fetchCalculatedHitTime: () => 500
+        };
+        const skills = new Map([[3, meleeSkill], [42, sweepSkill]]);
+        let remoteHits = 0;
+        let sweeps = 0;
+        const packets = [];
+        const actor = {
+            x: 0, y: 0, z: 0,
+            effects: {},
+            state: new State(),
+            automation: new Automation(),
+            attack: new Attack(),
+            fetchId: () => 2000033,
+            fetchLocX() { return this.x; },
+            fetchLocY() { return this.y; },
+            fetchLocZ() { return this.z; },
+            setLocXYZ(c) { this.x = c.locX; this.y = c.locY; this.z = c.locZ; },
+            fetchHead: () => 0,
+            fetchRadius: () => 10,
+            fetchCollectiveRunSpd: () => 120,
+            fetchDestId: () => target.fetchId(),
+            isDead: () => false,
+            isBlocked: () => false,
+            canUseSkill: () => true,
+            skillset: { fetchSkill: (id) => skills.get(id) }
+        };
+        const session = {
+            actor,
+            accountId: 'headless_1',
+            dataSendToMe(p) { packets.push(p); },
+            dataSendToMeAndOthers(p) { packets.push(p); }
+        };
+        actor.session = session;
+        actor.attack.remoteHit = () => { remoteHits += 1; };
+        SpoilSweep.castSweep = () => { sweeps += 1; };
+        World.fetchNpc = async () => target;
+
+        // 1) Reactive ValidatePosition / UpdatePosition refresh on player skill approach.
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        assert.strictEqual(actor.state.fetchTowards(), 'remote', 'skill approach must keep towards=remote semantics');
+
+        // Positive control: player updates position to x=100 (still 300u away > 40u range) -> skill must NOT fire early.
+        actor.setLocXYZ({ locX: 100, locY: 0, locZ: 0 });
+        actor.automation.refreshPlayerAttackApproach(session, actor);
+        assert.strictEqual(remoteHits, 0, 'positive control: out-of-range position update must not fire skill early');
+
+        // Player arrives at x=365 (35u <= 40u cast range) via ValidatePosition/UpdatePosition -> skill MUST fire immediately.
+        actor.setLocXYZ({ locX: 365, locY: 0, locZ: 0 });
+        actor.automation.refreshPlayerAttackApproach(session, actor);
+        assert.strictEqual(
+            remoteHits,
+            1,
+            'Player skill approach must track ValidatePosition / target closure reactively and fire on entering cast range instead of stalling on static timer'
+        );
+
+        // 2) Target closing distance fires skill via watchPlayerAttackRange without needing another ValidatePosition.
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        const approach = actor.automation.playerSkillApproach;
+        assert.strictEqual(actor.automation.playerAttackApproach, null, 'skill approach stays off weapon playerAttackApproach');
+        assert.ok(approach && approach.rangeTimer, 'player skill approach must install range watcher');
+        approach.rangeTimer.cb();
+        assert.strictEqual(remoteHits, 1, 'positive control: watcher must not fire while target is still out of range');
+        target.x = 30;
+        approach.rangeTimer.cb();
+        assert.strictEqual(remoteHits, 2, 'target closing into cast range must fire skill via range watcher');
+        assert.strictEqual(actor.x, 0, 'early watcher firing must preserve player position');
+
+        // 3) Corpse skill (Sweeper) approaching a dead mob must not be aborted by watchPlayerAttackRange.
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 200;
+        target.state.setDead(true);
+        SkillExec(session, actor, { selfId: 42, id: target.fetchId() });
+        await new Promise(setImmediate);
+        const sweepApproach = actor.automation.playerSkillApproach;
+        assert.ok(sweepApproach && sweepApproach.rangeTimer, 'corpse skill approach must track range reactively');
+        sweepApproach.rangeTimer.cb();
+        assert.strictEqual(actor.automation.playerSkillApproach, sweepApproach, 'dead corpse target must not abort Sweeper approach');
+        actor.setLocXYZ({ locX: 185, locY: 0, locZ: 0 });
+        actor.automation.refreshPlayerAttackApproach(session, actor);
+        assert.strictEqual(sweeps, 1, 'Sweeper must fire upon entering cast range of dead corpse');
+
+        // 4) Rooted player casting out-of-range skill must preserve rooted rejection (no stationary waiter).
+        target.state.setDead(false);
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        packets.length = 0;
+        EffectStore.apply(actor, { key: 'root', id: 1201, type: 'debuff', durationMs: 60000 });
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        assert.strictEqual(actor.automation.playerAttackApproach, null, 'rooted out-of-range skill must not create a stationary attack waiter');
+        assert.strictEqual(actor.automation.playerSkillApproach, null, 'rooted out-of-range skill must not create a skill approach');
+        assert.strictEqual(packets.some((p) => p[0] === 0x25), true, 'rooted out-of-range skill must send ActionFailed');
+        EffectStore.remove(actor, 'root');
+
+        // 5) Debuff interactions during skill approach:
+        //    - Silence + root interrupts cleanly without calling skill or emitting spurious ActionFailed.
+        //    - Physical mute alone keeps skill approach running (gated on canCast, not canAttack).
+        //    - Physical mute + root freezes interpolated in-range coords so immediate rooted recast succeeds.
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        const hitsBeforeSilenceRoot = remoteHits;
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        packets.length = 0;
+        now += 3100;
+        EffectStore.apply(actor, { key: 'silence', id: 1064, type: 'debuff', durationMs: 60000 });
+        const silenceRoot = EffectStore.apply(actor, { key: 'root', id: 1201, type: 'debuff', durationMs: 60000 });
+        EffectRestrictions.interruptOnApply(session, actor, silenceRoot);
+        assert.strictEqual(actor.automation.playerSkillApproach, null, 'silence + root aborts skill approach');
+        assert.strictEqual(remoteHits, hitsBeforeSilenceRoot, 'silence + root must not execute the skill');
+        assert.strictEqual(packets.some((p) => p[0] === 0x25), false, 'silence + root must not emit spurious ActionFailed');
+        EffectStore.remove(actor, 'silence');
+        EffectStore.remove(actor, 'root');
+
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        const hitsBeforePhysMute = remoteHits;
+        EffectStore.apply(actor, { key: 'physical_mute', id: 1336, type: 'debuff', durationMs: 60000 });
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        const physMuteApproach = actor.automation.playerSkillApproach;
+        assert.ok(physMuteApproach, 'physical mute does not block skill approach');
+        physMuteApproach.rangeTimer.cb();
+        assert.strictEqual(actor.automation.playerSkillApproach, physMuteApproach, 'watcher keeps skill approach alive under physical mute');
+        actor.setLocXYZ({ locX: 370, locY: 0, locZ: 0 });
+        actor.automation.refreshPlayerAttackApproach(session, actor);
+        assert.strictEqual(remoteHits, hitsBeforePhysMute + 1, 'physical mute does not prevent skill execution upon entering range');
+
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        packets.length = 0;
+        now += actor.automation.timer.action.timer.due - now;
+        const physMuteRoot = EffectStore.apply(actor, { key: 'root', id: 1201, type: 'debuff', durationMs: 60000 });
+        EffectRestrictions.interruptOnApply(session, actor, physMuteRoot);
+        assert.strictEqual(actor.automation.playerSkillApproach, null, 'root aborts active skill movement cleanly');
+        assert(actor.x >= 360, 'root freezes interpolated skill approach progress inside cast range');
+        assert.strictEqual(packets.some((p) => p[0] === 0x25), false, 'root interrupt does not emit spurious ActionFailed');
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        assert.strictEqual(remoteHits, hitsBeforePhysMute + 2, 'rooted physically muted player can cast immediately from frozen in-range coords');
+        EffectStore.remove(actor, 'physical_mute');
+        EffectStore.remove(actor, 'root');
+
+        // 6) Fallback arrival range re-check: stationary target casts on fallback (positive control),
+        //    escaping target re-chases instead of casting out of range, lagging ValidatePosition
+        //    re-chases instead of casting short, and out-of-view escape aborts cleanly.
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        const hitsBeforeFallback = remoteHits;
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        const stationaryTimer = actor.automation.timer.action.timer;
+        now = stationaryTimer.due;
+        stationaryTimer.callback();
+        assert.strictEqual(remoteHits, hitsBeforeFallback + 1, 'positive control: stationary fallback casts on arrival');
+
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        const escapeTimer = actor.automation.timer.action.timer;
+        const escapeApproach = actor.automation.playerSkillApproach;
+        target.x = 800;
+        now = escapeTimer.due;
+        escapeTimer.callback();
+        assert.strictEqual(remoteHits, hitsBeforeFallback + 1, 'escaping target must not take a 40u skill from 430u away');
+        assert.ok(actor.automation.playerSkillApproach && actor.automation.playerSkillApproach !== escapeApproach,
+            'escaping target on fallback starts a fresh skill chase');
+        assert.notStrictEqual(actor.automation.timer.action.timer, escapeTimer, 're-chase installs a new arrival timer');
+        now = actor.automation.timer.action.timer.due;
+        actor.automation.timer.action.timer.callback();
+        assert.strictEqual(remoteHits, hitsBeforeFallback + 2, 're-chase completes and casts once reaching escaping target');
+
+        // Lagging ValidatePosition rebases interpolation without extending dueAt: fallback must re-chase rather than fire short.
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        const lagTimer = actor.automation.timer.action.timer;
+        const lagApproach = actor.automation.playerSkillApproach;
+        now += 2000;
+        actor.setLocXYZ({ locX: 150, locY: 0, locZ: 0 });
+        actor.automation.refreshPlayerAttackApproach(session, actor);
+        assert.strictEqual(actor.automation.timer.action.timer, lagTimer, 'lagging position report does not extend dueAt');
+        now = lagTimer.due;
+        lagTimer.callback();
+        assert.strictEqual(remoteHits, hitsBeforeFallback + 2, 'lagging fallback stops short of cast range and must not cast early');
+        assert.ok(actor.automation.playerSkillApproach && actor.automation.playerSkillApproach !== lagApproach,
+            'lagging fallback starts a continuation chase');
+        now = actor.automation.timer.action.timer.due;
+        actor.automation.timer.action.timer.callback();
+        assert.strictEqual(remoteHits, hitsBeforeFallback + 3, 'continuation chase casts once player reaches cast range');
+
+        // Target teleported out of view: fallback aborts cleanly without looping.
+        actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+        target.x = 400;
+        SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+        await new Promise(setImmediate);
+        const lostTimer = actor.automation.timer.action.timer;
+        target.x = 50000;
+        now = lostTimer.due;
+        lostTimer.callback();
+        assert.strictEqual(remoteHits, hitsBeforeFallback + 3, 'out-of-view target must not receive skill cast');
+        assert.strictEqual(actor.automation.playerSkillApproach, null, 'out-of-view fallback aborts skill approach cleanly');
+        assert.strictEqual(actor.automation.timer.action.timer, undefined, 'out-of-view fallback clears action timer');
+
+        // Blocked movement (e.g., siege barrier rejecting moveCreature): fallback aborts cleanly without re-chasing.
+        const SiegeRuntime = require('../src/GameServer/Siege/Runtime');
+        const savedAdmitMovement = SiegeRuntime.admitMovement;
+        try {
+            actor.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+            target.x = 400;
+            SkillExec(session, actor, { selfId: 3, id: target.fetchId() });
+            await new Promise(setImmediate);
+            const blockedTimer = actor.automation.timer.action.timer;
+            SiegeRuntime.admitMovement = () => false;
+            now = blockedTimer.due;
+            blockedTimer.callback();
+            assert.strictEqual(remoteHits, hitsBeforeFallback + 3, 'blocked movement must not cast out of range');
+            assert.strictEqual(actor.automation.playerSkillApproach, null, 'blocked movement aborts skill approach cleanly');
+            assert.strictEqual(actor.automation.timer.action.timer, undefined, 'blocked movement clears action timer');
+        } finally {
+            SiegeRuntime.admitMovement = savedAdmitMovement;
+        }
+    } finally {
+        World.fetchNpc = saved.npc;
+        Timer.start = saved.start;
+        Timer.clear = saved.clear;
+        Date.now = saved.now;
+        global.setTimeout = saved.setTimeout;
+        global.clearTimeout = saved.clearTimeout;
+        SpoilSweep.castSweep = saved.castSweep;
+    }
+}

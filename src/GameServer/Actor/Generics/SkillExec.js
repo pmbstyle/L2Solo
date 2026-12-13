@@ -68,9 +68,17 @@ function skillExec(session, actor, data) {
         const wallSkill = offensive && (session.siegeDefensePost?.kind === 'wall'
             || focus?.counterfire && focus.id === target.fetchId());
         const rangedSiegeSkill = offensive && range > 70 && (target.siegeType === 'guard' || wallSkill);
+        const corpseTarget = SpoilSweep.isSweepSkill(data.selfId)
+            || ['corpse_mob', 'corpse_player', 'corpse_pet', 'corpse_ally'].includes(skill.fetchTargetKind());
+        const scheduleOptions = {
+            ...options,
+            action: 'skill',
+            ...(corpseTarget ? { corpseTarget: true } : {}),
+            ...(rangedSiegeSkill || wallSkill ? { rangedSiegeSkill, wallSkill } : {})
+        };
         actor.automation.scheduleAction(session, actor, target, range, () => {
             if (canStartSkill(session, actor, data)) callback();
-        }, rangedSiegeSkill || wallSkill ? { ...options, rangedSiegeSkill, wallSkill } : options);
+        }, scheduleOptions);
     }
 
     if (skill.fetchTargetKind() === 'self') {

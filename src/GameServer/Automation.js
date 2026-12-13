@@ -337,6 +337,7 @@ class Automation extends SelectedModel {
 
     scheduleAction(session, src, dst, radius, callback, options = {}) {
         const weaponAttack = options.action === 'attack';
+        const skillCast = options.action === 'skill';
         const approachRange = weaponAttack ? radius : null;
         const rangedSkillRange = options.rangedSiegeSkill ? radius : null;
         // MoveToPawn interpolates a straight line. Bot actions must not use
@@ -380,8 +381,9 @@ class Automation extends SelectedModel {
         }
         // Stop inside the legal hit range. Integer client coordinates must
         // not strand a stationary target just outside the exact boundary.
-        const movementRadius = weaponAttack
-            ? Math.max(0, actionRange - Math.min(10, actionRange / 4))
+        const playerReactiveApproach = movingSelf && !movingBot && (weaponAttack || skillCast);
+        const movementRadius = (weaponAttack || (skillCast && movingSelf && !movingBot))
+            ? Math.max(0, actionRange - Math.min(10, Math.max(1, actionRange / 4)))
             : followingPawn ? Math.max(0, actionRange - 1) : actionRange;
         if (!invoke('GameServer/Effects/EffectRestrictions').canMove(src)) {
             if (weaponAttack && movingSelf && !movingBot) {
@@ -417,20 +419,23 @@ class Automation extends SelectedModel {
         // C4 may send no further position report before a root or a new
         // action interrupts MoveToPawn. Track the player's progress too,
         // keeping its accepted floor instead of interpolating to the NPC Z.
-        if (!followingPawn && (!movingSelf || movingBot || weaponAttack)) {
+        if (!followingPawn && (!movingSelf || movingBot || weaponAttack || skillCast)) {
             this.startMoveInterpolation(session, src, stopCoords, ticks, undefined, movementOptions);
         }
 
         // Players report position intermittently. Keep the fallback arrival,
         // but allow an accepted position update to shorten its stale estimate.
-        const approach = movingSelf && !movingBot && weaponAttack ? {
+        // Keep skill approaches off playerAttackApproach so EffectRestrictions'
+        // rooted weapon-attack continuity hook does not re-dispatch skills.
+        const approach = playerReactiveApproach ? {
             session, src, dst, movementRadius, actionRange, dueAt: Date.now() + ticks,
             stopCoords, finish: null, timerRevision: 0, radius, callback, options
         } : null;
-        this.playerAttackApproach = approach;
+        this.playerAttackApproach = weaponAttack ? approach : null;
+        this.playerSkillApproach = skillCast ? approach : null;
         // Arrived
         const arrive = () => {
-            if (approach && this.playerAttackApproach !== approach) return;
+            if (approach && this.activePlayerApproach() !== approach) return;
             this.clearPlayerAttackApproach();
             if (approach) Timer.clear(this.timer.action);
             this.stopMoveInterpolation({ updatePosition: !approach });
@@ -478,15 +483,46 @@ class Automation extends SelectedModel {
         }
     }
 
+    activePlayerApproach() {
+        return this.playerAttackApproach || this.playerSkillApproach || null;
+    }
+
+    shouldAbortPlayerApproach(approach, { checkLostFromView = false } = {}) {
+        const restrictions = invoke('GameServer/Effects/EffectRestrictions');
+        const isSkill = approach.options?.action === 'skill';
+        const allowDeadTarget = approach.options?.allowDeadTarget === true
+            || approach.options?.corpseTarget === true;
+        return !!(
+            approach.src.state?.fetchDead?.()
+            || (!allowDeadTarget && approach.dst.state?.fetchDead?.())
+            || (approach.stationary && Number(approach.src.fetchDestId?.()) !== Number(approach.dst.fetchId()))
+            || (isSkill ? !restrictions.canCast(approach.src) : !restrictions.canAttack(approach.src))
+            || (checkLostFromView && AttackRange.lostFromView(approach.src, approach.dst))
+        );
+    }
+
     schedulePlayerAttackArrival(approach, delay) {
         const revision = ++approach.timerRevision;
         Timer.start(this.timer.action, () => {
-            if (this.playerAttackApproach !== approach || approach.timerRevision !== revision) return;
+            if (this.activePlayerApproach() !== approach || approach.timerRevision !== revision) return;
             if (this.finishPlayerAttackInRange(approach)) return;
             // The target may have moved farther away since this deadline
             // was set. Complete only the distance actually travelled; the
             // attack callback can start a new chase from this position.
-            this.updateMovePosition();
+            const advanced = this.updateMovePosition();
+            if (approach.options?.action === 'skill'
+                && AttackRange.distance2d(approach.src, approach.dst) > approach.actionRange) {
+                const restrictions = invoke('GameServer/Effects/EffectRestrictions');
+                if (advanced === false
+                    || !restrictions.canMove(approach.src)
+                    || this.shouldAbortPlayerApproach(approach, { checkLostFromView: true })) {
+                    this.abortAll(approach.src);
+                    return;
+                }
+                this.scheduleAction(approach.session, approach.src, approach.dst,
+                    approach.radius, approach.callback, approach.options);
+                return;
+            }
             approach.stopCoords = {
                 locX: approach.src.fetchLocX(),
                 locY: approach.src.fetchLocY(),
@@ -498,11 +534,13 @@ class Automation extends SelectedModel {
 
     clearPlayerAttackApproach() {
         clearTimeout(this.playerAttackApproach?.rangeTimer);
+        clearTimeout(this.playerSkillApproach?.rangeTimer);
         this.playerAttackApproach = null;
+        this.playerSkillApproach = null;
     }
 
     finishPlayerAttackInRange(approach) {
-        if (this.playerAttackApproach !== approach) return false;
+        if (this.activePlayerApproach() !== approach) return false;
         if (AttackRange.distance2d(approach.src, approach.dst) > approach.actionRange) return false;
         approach.stopCoords = {
             locX: approach.src.fetchLocX(),
@@ -515,11 +553,9 @@ class Automation extends SelectedModel {
 
     watchPlayerAttackRange(approach) {
         approach.rangeTimer = setTimeout(() => {
-            if (this.playerAttackApproach !== approach) return;
+            if (this.activePlayerApproach() !== approach) return;
             const restrictions = invoke('GameServer/Effects/EffectRestrictions');
-            if (approach.src.state?.fetchDead?.() || approach.dst.state?.fetchDead?.()
-                || approach.stationary && Number(approach.src.fetchDestId?.()) !== Number(approach.dst.fetchId())
-                || !restrictions.canAttack(approach.src)) {
+            if (this.shouldAbortPlayerApproach(approach)) {
                 this.abortAll(approach.src);
                 return;
             }
@@ -538,7 +574,7 @@ class Automation extends SelectedModel {
     }
 
     refreshPlayerAttackApproach(session, actor) {
-        const approach = this.playerAttackApproach;
+        const approach = this.activePlayerApproach();
         if (!approach || approach.session !== session || approach.src !== actor) return;
         if (approach.stationary) return;
         if (actor.isDead?.() || !invoke('GameServer/Effects/EffectRestrictions').canMove(actor)) return;
