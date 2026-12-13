@@ -1,13 +1,11 @@
 'use strict';
-// Worker-safe optional native Rust adapter for `GeodataEngine` (Wave 5).
-// Wraps `walkStraight` (powering both `canWalkStraight` and `straightMoveEnd`),
-// `hasLineOfSight`, `findPath`, and `findPathSteps` (chunked resumable A* for
-// responsive `PathfindingWorker` cancellation) with `NativeGeodataWorld`
-// (`crates/l2-geodata-core` + Aeneas/Lean-verified `crates/l2-geodata-verified`).
-//
-// Zero edits to `GeodataEngine.js`, `GardenOfEvaBarriers.js`, or `VirtualObstacles/`
-// (preserves `TableFingerprint.js`). Pure-JS fallback is always intact and selectable
-// via `L2NODE_DISABLE_NATIVE=1`.
+// Required native Rust (`l2-napi` -> `l2-geodata-core` + Aeneas/Lean-verified
+// `l2-geodata-verified`) engine for `GeodataEngine` (Wave 5):
+//   - `walkStraight` (powering both `canWalkStraight` and `straightMoveEnd`)
+//   - `hasLineOfSight`
+//   - `findPath`
+//   - `findPathSteps` (chunked resumable A* for responsive `PathfindingWorker` cancellation)
+// Pure worker-safe module: zero Database / World / BotManager / Network imports.
 
 const NativeAddon = require('../../NativeAddon');
 const { CASTLES } = require('../Siege/Rules');
@@ -16,37 +14,21 @@ const GardenOfEvaBarriers = require('./GardenOfEvaBarriers');
 const VirtualObstacles = require('./VirtualObstacles/index');
 const { doors: GOE_DOORS } = require('../../../data/World/garden_of_eva_doors.json');
 
-const EXPECTED_ABI = NativeAddon.EXPECTED_ABI;
-const MAX_ASTAR_NODES_CAP = 500_000;
+const MAX_ASTAR_NODES_CAP = 2_000_000;
 const MAX_OBSTACLES_PER_REGION = 4096;
 const MAX_POLYGON_POINTS = 256;
-const MAX_REGION_RETRIES = 64;
+const MAX_REGION_RETRIES = 256;
 const MAX_LAYER_STEP = 64;
 const MAX_RETAINED_PATH_FLOATS = 4096 * 3;
 // Nodes expanded per generator yield inside `findPathSteps` (~1.5-2.5ms in Rust),
 // ensuring `PathfindingWorker` checks `cancelFlag` and `SLICE_MS` promptly.
 const STEP_CHUNK_NODES = 2048;
-const FALLBACK = Symbol('geodata_native_fallback');
-const INSTALLED = Symbol('geodata_native_installed');
 
-let envLocked = false;
-let envDisabled = false;
+const requireGeodataAddon = NativeAddon.createRequiredLoader(['NativeGeodataWorld']);
 
-const loadAddon = NativeAddon.createLoader(EXPECTED_ABI, ['NativeGeodataWorld']);
-
-function isEnabled() {
-    if (envLocked ? envDisabled : process.env.L2NODE_DISABLE_NATIVE === '1') return false;
-    return loadAddon() !== null;
+function loadNativeAddon() {
+    return requireGeodataAddon();
 }
-
-function setLockEnv(disabled = process.env.L2NODE_DISABLE_NATIVE === '1') {
-    envLocked = true;
-    envDisabled = Boolean(disabled);
-}
-
-const origVirtualCheck = VirtualObstacles.checkObstacle;
-const origSiegeBlocks = SiegeBarriers.blocks;
-const origGoeBlocks = GardenOfEvaBarriers.blocks;
 
 function footprintFor({ bounds, footprint, group, position }) {
     const [minX, minY, minZ, maxX, maxY, maxZ] = bounds;
@@ -143,9 +125,9 @@ let staticBarrierBuffers = null;
 // Per-thread `NativeGeodataWorld` state + zero-alloc reusable scratch buffers.
 let world = null;
 let evalBusy = false;
-// Monotonic token identifying the current stepped search session; abandoning a
-// generator without calling `.return()` never permanently locks out native,
-// while resuming a superseded generator falls back cleanly to pure JS.
+// Monotonic token identifying the single active stepped search session per
+// thread; abandoning a generator without calling `.return()` never permanently
+// locks out native, while resuming a superseded generator throws explicitly.
 let nextStepToken = 1;
 let activeStepToken = 0;
 let lastRegionsRef = null;
@@ -175,8 +157,7 @@ let pathOutPoints = new Float64Array(1024 * 3);
 
 function ensureWorld() {
     if (world) return world;
-    const mod = loadAddon();
-    if (!mod) return null;
+    const mod = requireGeodataAddon();
     const next = new mod.NativeGeodataWorld();
     if (!staticBarrierBuffers) staticBarrierBuffers = buildStaticBarrierBuffers();
     next.setSiegeCastles(
@@ -434,21 +415,17 @@ function registerRegionOnDemand(w, engine, rx, ry) {
     }
     const buf = engine.regions[key];
     const idx = engine[indexProp];
-    if (buf && idx) {
-        if (!(buf instanceof Uint8Array) || !(idx instanceof Int32Array) || idx.length !== 65536) {
-            return false;
-        }
-        w.registerRegion(rx, ry, idx, buf);
+    const i32Idx = idx instanceof Int32Array
+        ? idx
+        : (idx instanceof Uint32Array ? new Int32Array(idx.buffer, idx.byteOffset, idx.length) : null);
+    if (buf && i32Idx && (buf instanceof Uint8Array) && i32Idx.length === 65536) {
+        w.registerRegion(rx, ry, i32Idx, buf);
         recordTrackedRegion(key, indexProp, buf, idx, Boolean(engine.missing[key]));
         return true;
     }
-    if (!buf && !idx) {
-        w.registerMissingRegion(rx, ry);
-        recordTrackedRegion(key, indexProp, undefined, undefined, Boolean(engine.missing[key]));
-        return true;
-    }
-    // Partial test fixture (buffer without offset index or index without raw buffer): defer to JS.
-    return false;
+    w.registerMissingRegion(rx, ry);
+    recordTrackedRegion(key, indexProp, buf, idx, Boolean(engine.missing[key]));
+    return true;
 }
 
 function coordsValid(a, b, c, d, e, f) {
@@ -473,7 +450,9 @@ function finishPathResult(w, rc, options) {
             scratch = new Float64Array(neededFloats);
         }
         rc = w.drainPendingPath(scratch);
-        if (rc < 0) return FALLBACK;
+        if (rc < 0) {
+            throw new Error(`GeodataEngineNative: failed to drain pending path (rc=${rc})`);
+        }
     } else {
         nodesExpanded = pathOutMeta[0];
         const flags = pathOutMeta[1];
@@ -505,10 +484,11 @@ function finishPathResult(w, rc, options) {
 }
 
 function parseFindPathOptions(maxNodes, opts) {
-    const effectiveMaxNodes = maxNodes === undefined ? 2000 : Number(maxNodes);
-    if (!Number.isFinite(effectiveMaxNodes) || effectiveMaxNodes < 0 || effectiveMaxNodes > MAX_ASTAR_NODES_CAP) {
-        return null;
-    }
+    const rawMaxNodes = maxNodes === undefined ? 2000 : Number(maxNodes);
+    if (Number.isNaN(rawMaxNodes)) return null;
+    const effectiveMaxNodes = rawMaxNodes <= 0
+        ? 0
+        : Math.min(MAX_ASTAR_NODES_CAP, Math.trunc(rawMaxNodes));
     const options = opts || {};
     const preserveTurns = options.preserveTurns === true;
     const goalRadius = Math.max(0, Number(options.goalRadius || 0));
@@ -521,7 +501,7 @@ function parseFindPathOptions(maxNodes, opts) {
     }
     return {
         options,
-        effectiveMaxNodes: Math.trunc(effectiveMaxNodes),
+        effectiveMaxNodes,
         preserveTurns,
         goalRadius,
         goalZTolerance,
@@ -529,157 +509,207 @@ function parseFindPathOptions(maxNodes, opts) {
     };
 }
 
-function install(engine, options = {}) {
-    if (!engine || engine[INSTALLED]) return engine;
-    if (options.lockEnv) setLockEnv(process.env.L2NODE_DISABLE_NATIVE === '1');
+function ensureSyncedObstacles(w, target) {
+    if (!syncObstaclesIfNeeded(w, target)) {
+        throw new RangeError('GeodataEngineNative: virtual obstacle limits exceeded');
+    }
+}
 
-    const orig = {
-        getCellData: engine.getCellData,
-        readCell: engine.readCell,
-        stepTo: engine.stepTo,
-        checkVirtualObstacles: engine.checkVirtualObstacles,
-        getRegionBuffer: engine.getRegionBuffer,
-        hasGeo: engine.hasGeo,
-        walkStraight: engine.walkStraight,
-        canWalkStraight: engine.canWalkStraight,
-        hasLineOfSight: engine.hasLineOfSight,
-        findPath: engine.findPath,
-        findPathSteps: engine.findPathSteps
-    };
-
-    function canUseNative(target, requireWrappedWalk = false) {
-        if (evalBusy || !isEnabled()) return false;
-        if (target.getCellData !== orig.getCellData
-            || target.readCell !== orig.readCell
-            || target.stepTo !== orig.stepTo
-            || target.checkVirtualObstacles !== orig.checkVirtualObstacles
-            || target.getRegionBuffer !== orig.getRegionBuffer
-            || target.hasGeo !== orig.hasGeo
-            || target.canWalkStraight !== orig.canWalkStraight) {
-            return false;
+function walkStraight(target, fromX, fromY, fromZ, toX, toY, toZ, stop) {
+    if (!coordsValid(fromX, fromY, fromZ, toX, toY, toZ)) {
+        if (stop) {
+            stop.cx = fromX >> 4;
+            stop.cy = fromY >> 4;
+            stop.cz = Number.isFinite(fromZ) ? fromZ : 0;
         }
-        if (requireWrappedWalk && target.walkStraight !== wrappedWalkStraight) return false;
-        if (VirtualObstacles.checkObstacle !== origVirtualCheck) return false;
-        if (SiegeBarriers.blocks !== origSiegeBlocks) return false;
-        if (GardenOfEvaBarriers.blocks !== origGoeBlocks) return false;
-        return true;
+        return false;
+    }
+    const w = ensureWorld();
+    if (evalBusy) {
+        throw new Error('GeodataEngineNative: re-entrant walkStraight call');
+    }
+    evalBusy = true;
+    try {
+        ensureSyncedObstacles(w, target);
+        syncTrackedRegions(w, target);
+        const gardenClosed = readBarrierMasks();
+        coordsF64[0] = fromX;
+        coordsF64[1] = fromY;
+        coordsF64[2] = fromZ;
+        coordsF64[3] = toX;
+        coordsF64[4] = toY;
+        coordsF64[5] = toZ;
+
+        for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
+            const hints = (target.hasGeo(fromX, fromY) ? 1 : 0) | (target.hasGeo(toX, toY) ? 2 : 0);
+            const rc = w.walkStraight(coordsF64, gardenClosed, siegeMaskScratch, hints, walkOutI32, walkOutF64);
+            if (rc === -2) {
+                registerRegionOnDemand(w, target, walkOutI32[0], walkOutI32[1]);
+                continue;
+            }
+            if (stop) {
+                stop.cx = walkOutI32[0];
+                stop.cy = walkOutI32[1];
+                stop.cz = walkOutF64[0];
+            }
+            return rc === 1;
+        }
+        throw new RangeError(`GeodataEngineNative: walkStraight exceeded ${MAX_REGION_RETRIES} region loads`);
+    } finally {
+        evalBusy = false;
+    }
+}
+
+function hasLineOfSight(target, fromX, fromY, fromZ, toX, toY, toZ) {
+    if (!coordsValid(fromX, fromY, fromZ, toX, toY, toZ)) return false;
+    const w = ensureWorld();
+    if (evalBusy) {
+        throw new Error('GeodataEngineNative: re-entrant hasLineOfSight call');
+    }
+    evalBusy = true;
+    try {
+        ensureSyncedObstacles(w, target);
+        syncTrackedRegions(w, target);
+        const gardenClosed = readBarrierMasks();
+        coordsF64[0] = fromX;
+        coordsF64[1] = fromY;
+        coordsF64[2] = fromZ;
+        coordsF64[3] = toX;
+        coordsF64[4] = toY;
+        coordsF64[5] = toZ;
+
+        for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
+            const rc = w.hasLineOfSight(coordsF64, gardenClosed, siegeMaskScratch, losOutI32);
+            if (rc === -2) {
+                registerRegionOnDemand(w, target, losOutI32[0], losOutI32[1]);
+                continue;
+            }
+            return rc === 1;
+        }
+        throw new RangeError(`GeodataEngineNative: hasLineOfSight exceeded ${MAX_REGION_RETRIES} region loads`);
+    } finally {
+        evalBusy = false;
+    }
+}
+
+function findPath(target, startX, startY, startZ, endX, endY, endZ, maxNodes = 2000, opts = {}) {
+    if (!coordsValid(startX, startY, startZ, endX, endY, endZ)) return null;
+    const parsed = parseFindPathOptions(maxNodes, opts);
+    if (!parsed) return null;
+    const w = ensureWorld();
+    if (evalBusy) {
+        throw new Error('GeodataEngineNative: re-entrant findPath call');
     }
 
-    function runWalkStraight(target, fromX, fromY, fromZ, toX, toY, toZ, stop) {
-        if (!canUseNative(target) || !coordsValid(fromX, fromY, fromZ, toX, toY, toZ)) {
-            return orig.walkStraight.call(target, fromX, fromY, fromZ, toX, toY, toZ, stop);
+    const myToken = ++nextStepToken;
+    activeStepToken = myToken;
+    evalBusy = true;
+    try {
+        ensureSyncedObstacles(w, target);
+        syncTrackedRegions(w, target);
+        const gardenClosed = readBarrierMasks();
+
+        coordsF64[0] = startX;
+        coordsF64[1] = startY;
+        coordsF64[2] = startZ;
+        coordsF64[3] = endX;
+        coordsF64[4] = endY;
+        coordsF64[5] = endZ;
+
+        pathOptsF64[0] = parsed.goalRadius;
+        pathOptsF64[1] = parsed.goalZTolerance;
+        pathOptsF64[2] = parsed.heuristicWeight;
+        pathOptsI32[0] = parsed.effectiveMaxNodes;
+        pathOptsI32[1] = parsed.preserveTurns ? 1 : 0;
+
+        let started = false;
+        for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
+            const hints = (target.hasGeo(startX, startY) ? 1 : 0) | (target.hasGeo(endX, endY) ? 2 : 0);
+            const rc = w.startFindPath(
+                coordsF64,
+                pathOptsF64,
+                pathOptsI32,
+                gardenClosed,
+                siegeMaskScratch,
+                hints,
+                pathOutPoints,
+                pathOutMeta
+            );
+            if (rc === -2) {
+                registerRegionOnDemand(w, target, pathOutMeta[0], pathOutMeta[1]);
+                continue;
+            }
+            if (rc === -3) {
+                started = true;
+                break;
+            }
+            return finishPathResult(w, rc, parsed.options);
         }
-        const w = ensureWorld();
-        if (!w) {
-            return orig.walkStraight.call(target, fromX, fromY, fromZ, toX, toY, toZ, stop);
+        if (!started) {
+            throw new RangeError(`GeodataEngineNative: startFindPath exceeded ${MAX_REGION_RETRIES} region loads`);
+        }
+
+        for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
+            const rc = w.stepFindPath(
+                MAX_ASTAR_NODES_CAP + 1,
+                gardenClosed,
+                siegeMaskScratch,
+                pathOutPoints,
+                pathOutMeta
+            );
+            if (rc === -2) {
+                registerRegionOnDemand(w, target, pathOutMeta[0], pathOutMeta[1]);
+                continue;
+            }
+            if (rc === -4) return null;
+            if (rc === -3) continue;
+            return finishPathResult(w, rc, parsed.options);
+        }
+        throw new RangeError(`GeodataEngineNative: findPath exceeded ${MAX_REGION_RETRIES} region loads`);
+    } finally {
+        if (w === world && activeStepToken === myToken) {
+            try {
+                w.cancelFindPath();
+            } catch {
+                // Ignore cleanup failure on aborted native session.
+            }
+            activeStepToken = 0;
+        }
+        evalBusy = false;
+    }
+}
+
+function* findPathSteps(target, startX, startY, startZ, endX, endY, endZ, maxNodes = 2000, opts = {}) {
+    yield;
+    if (!coordsValid(startX, startY, startZ, endX, endY, endZ)) return null;
+    const parsed = parseFindPathOptions(maxNodes, opts);
+    if (!parsed) return null;
+    const w = ensureWorld();
+
+    const myToken = ++nextStepToken;
+    activeStepToken = myToken;
+    try {
+        let started = false;
+        if (evalBusy) {
+            throw new Error('GeodataEngineNative: re-entrant findPathSteps call');
         }
         evalBusy = true;
         try {
-            if (!syncObstaclesIfNeeded(w, target)) {
-                return orig.walkStraight.call(target, fromX, fromY, fromZ, toX, toY, toZ, stop);
-            }
+            ensureSyncedObstacles(w, target);
             syncTrackedRegions(w, target);
             const gardenClosed = readBarrierMasks();
-            coordsF64[0] = fromX;
-            coordsF64[1] = fromY;
-            coordsF64[2] = fromZ;
-            coordsF64[3] = toX;
-            coordsF64[4] = toY;
-            coordsF64[5] = toZ;
-
-            for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
-                const hints = (target.hasGeo(fromX, fromY) ? 1 : 0) | (target.hasGeo(toX, toY) ? 2 : 0);
-                const rc = w.walkStraight(coordsF64, gardenClosed, siegeMaskScratch, hints, walkOutI32, walkOutF64);
-                if (rc === -2) {
-                    if (!registerRegionOnDemand(w, target, walkOutI32[0], walkOutI32[1])) break;
-                    continue;
-                }
-                if (stop) {
-                    stop.cx = walkOutI32[0];
-                    stop.cy = walkOutI32[1];
-                    stop.cz = walkOutF64[0];
-                }
-                return rc === 1;
-            }
-        } catch {
-            // Fall back transparently to pure JS on any native error.
-        } finally {
-            evalBusy = false;
-        }
-        return orig.walkStraight.call(target, fromX, fromY, fromZ, toX, toY, toZ, stop);
-    }
-
-    function runHasLineOfSight(target, fromX, fromY, fromZ, toX, toY, toZ) {
-        if (!canUseNative(target) || !coordsValid(fromX, fromY, fromZ, toX, toY, toZ)) {
-            return orig.hasLineOfSight.call(target, fromX, fromY, fromZ, toX, toY, toZ);
-        }
-        const w = ensureWorld();
-        if (!w) {
-            return orig.hasLineOfSight.call(target, fromX, fromY, fromZ, toX, toY, toZ);
-        }
-        evalBusy = true;
-        try {
-            if (!syncObstaclesIfNeeded(w, target)) {
-                return orig.hasLineOfSight.call(target, fromX, fromY, fromZ, toX, toY, toZ);
-            }
-            syncTrackedRegions(w, target);
-            const gardenClosed = readBarrierMasks();
-            coordsF64[0] = fromX;
-            coordsF64[1] = fromY;
-            coordsF64[2] = fromZ;
-            coordsF64[3] = toX;
-            coordsF64[4] = toY;
-            coordsF64[5] = toZ;
-
-            for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
-                const rc = w.hasLineOfSight(coordsF64, gardenClosed, siegeMaskScratch, losOutI32);
-                if (rc === -2) {
-                    if (!registerRegionOnDemand(w, target, losOutI32[0], losOutI32[1])) break;
-                    continue;
-                }
-                return rc === 1;
-            }
-        } catch {
-            // Fall back transparently to pure JS on any native error.
-        } finally {
-            evalBusy = false;
-        }
-        return orig.hasLineOfSight.call(target, fromX, fromY, fromZ, toX, toY, toZ);
-    }
-
-    function runFindPathOneShot(target, startX, startY, startZ, endX, endY, endZ, maxNodes, opts) {
-        if (!canUseNative(target, true) || !coordsValid(startX, startY, startZ, endX, endY, endZ)) {
-            return FALLBACK;
-        }
-        const parsed = parseFindPathOptions(maxNodes, opts);
-        if (!parsed) return FALLBACK;
-        const w = ensureWorld();
-        if (!w) return FALLBACK;
-
-        // Supersede any abandoned stepped session cleanly (if a paused generator
-        // resumes later, its token check falls back to pure JS instead of clobbering).
-        const myToken = ++nextStepToken;
-        activeStepToken = myToken;
-        evalBusy = true;
-        try {
-            if (!syncObstaclesIfNeeded(w, target)) return FALLBACK;
-            syncTrackedRegions(w, target);
-            const gardenClosed = readBarrierMasks();
-
             coordsF64[0] = startX;
             coordsF64[1] = startY;
             coordsF64[2] = startZ;
             coordsF64[3] = endX;
             coordsF64[4] = endY;
             coordsF64[5] = endZ;
-
             pathOptsF64[0] = parsed.goalRadius;
             pathOptsF64[1] = parsed.goalZTolerance;
             pathOptsF64[2] = parsed.heuristicWeight;
             pathOptsI32[0] = parsed.effectiveMaxNodes;
             pathOptsI32[1] = parsed.preserveTurns ? 1 : 0;
 
-            let started = false;
             for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
                 const hints = (target.hasGeo(startX, startY) ? 1 : 0) | (target.hasGeo(endX, endY) ? 2 : 0);
                 const rc = w.startFindPath(
@@ -693,9 +723,7 @@ function install(engine, options = {}) {
                     pathOutMeta
                 );
                 if (rc === -2) {
-                    if (!registerRegionOnDemand(w, target, pathOutMeta[0], pathOutMeta[1])) {
-                        return FALLBACK;
-                    }
+                    registerRegionOnDemand(w, target, pathOutMeta[0], pathOutMeta[1]);
                     continue;
                 }
                 if (rc === -3) {
@@ -704,212 +732,75 @@ function install(engine, options = {}) {
                 }
                 return finishPathResult(w, rc, parsed.options);
             }
-            if (!started) return FALLBACK;
+            if (!started) {
+                throw new RangeError(`GeodataEngineNative: startFindPath exceeded ${MAX_REGION_RETRIES} region loads`);
+            }
+        } finally {
+            evalBusy = false;
+        }
 
-            for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
-                const rc = w.stepFindPath(
-                    MAX_ASTAR_NODES_CAP + 1,
+        let regionLoads = 0;
+        for (;;) {
+            if (w !== world || activeStepToken !== myToken) {
+                throw new Error('GeodataEngineNative: findPathSteps session superseded');
+            }
+            let stepRc = -3;
+            let stepRes = null;
+            if (evalBusy) {
+                throw new Error('GeodataEngineNative: re-entrant findPathSteps step');
+            }
+            evalBusy = true;
+            try {
+                const gardenClosed = readBarrierMasks();
+                stepRc = w.stepFindPath(
+                    STEP_CHUNK_NODES,
                     gardenClosed,
                     siegeMaskScratch,
                     pathOutPoints,
                     pathOutMeta
                 );
-                if (rc === -2) {
-                    if (!registerRegionOnDemand(w, target, pathOutMeta[0], pathOutMeta[1])) {
-                        return FALLBACK;
+                if (stepRc === -2) {
+                    regionLoads++;
+                    if (regionLoads > MAX_REGION_RETRIES) {
+                        throw new RangeError(`GeodataEngineNative: findPathSteps exceeded ${MAX_REGION_RETRIES} region loads`);
                     }
-                    continue;
+                    registerRegionOnDemand(w, target, pathOutMeta[0], pathOutMeta[1]);
+                } else if (stepRc === -4) {
+                    throw new Error('GeodataEngineNative: findPathSteps session invalidated');
+                } else if (stepRc !== -3) {
+                    stepRes = finishPathResult(w, stepRc, parsed.options);
                 }
-                if (rc === -4) return FALLBACK;
-                if (rc === -3) continue;
-                return finishPathResult(w, rc, parsed.options);
-            }
-        } catch {
-            // Fall back transparently to pure JS on any native error.
-        } finally {
-            if (w === world && activeStepToken === myToken) {
-                try {
-                    w.cancelFindPath();
-                } catch {
-                    // Ignore cleanup failure on aborted native session.
-                }
-                activeStepToken = 0;
-            }
-            evalBusy = false;
-        }
-        return FALLBACK;
-    }
-
-    function wrappedWalkStraight(fromX, fromY, fromZ, toX, toY, toZ, stop) {
-        return runWalkStraight(this, fromX, fromY, fromZ, toX, toY, toZ, stop);
-    }
-
-    function wrappedHasLineOfSight(fromX, fromY, fromZ, toX, toY, toZ) {
-        return runHasLineOfSight(this, fromX, fromY, fromZ, toX, toY, toZ);
-    }
-
-    function wrappedFindPath(startX, startY, startZ, endX, endY, endZ, maxNodes = 2000, opts = {}) {
-        const res = runFindPathOneShot(this, startX, startY, startZ, endX, endY, endZ, maxNodes, opts);
-        if (res !== FALLBACK) return res;
-        return orig.findPath.call(this, startX, startY, startZ, endX, endY, endZ, maxNodes, opts);
-    }
-
-    function* wrappedFindPathSteps(startX, startY, startZ, endX, endY, endZ, maxNodes = 2000, opts = {}) {
-        yield;
-        if (!canUseNative(this, true) || !coordsValid(startX, startY, startZ, endX, endY, endZ)) {
-            const gen = orig.findPathSteps.call(this, startX, startY, startZ, endX, endY, endZ, maxNodes, opts);
-            gen.next();
-            return yield* gen;
-        }
-        const parsed = parseFindPathOptions(maxNodes, opts);
-        const w = parsed ? ensureWorld() : null;
-        if (!parsed || !w) {
-            const gen = orig.findPathSteps.call(this, startX, startY, startZ, endX, endY, endZ, maxNodes, opts);
-            gen.next();
-            return yield* gen;
-        }
-
-        const myToken = ++nextStepToken;
-        activeStepToken = myToken;
-        let fallbackToJs = false;
-        try {
-            let started = false;
-            evalBusy = true;
-            try {
-                if (!syncObstaclesIfNeeded(w, this)) {
-                    fallbackToJs = true;
-                } else {
-                    syncTrackedRegions(w, this);
-                    const gardenClosed = readBarrierMasks();
-                    coordsF64[0] = startX;
-                    coordsF64[1] = startY;
-                    coordsF64[2] = startZ;
-                    coordsF64[3] = endX;
-                    coordsF64[4] = endY;
-                    coordsF64[5] = endZ;
-                    pathOptsF64[0] = parsed.goalRadius;
-                    pathOptsF64[1] = parsed.goalZTolerance;
-                    pathOptsF64[2] = parsed.heuristicWeight;
-                    pathOptsI32[0] = parsed.effectiveMaxNodes;
-                    pathOptsI32[1] = parsed.preserveTurns ? 1 : 0;
-
-                    for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
-                        const hints = (this.hasGeo(startX, startY) ? 1 : 0) | (this.hasGeo(endX, endY) ? 2 : 0);
-                        const rc = w.startFindPath(
-                            coordsF64,
-                            pathOptsF64,
-                            pathOptsI32,
-                            gardenClosed,
-                            siegeMaskScratch,
-                            hints,
-                            pathOutPoints,
-                            pathOutMeta
-                        );
-                        if (rc === -2) {
-                            if (!registerRegionOnDemand(w, this, pathOutMeta[0], pathOutMeta[1])) {
-                                fallbackToJs = true;
-                                break;
-                            }
-                            continue;
-                        }
-                        if (rc === -3) {
-                            started = true;
-                            break;
-                        }
-                        const immediate = finishPathResult(w, rc, parsed.options);
-                        if (immediate === FALLBACK) {
-                            fallbackToJs = true;
-                            break;
-                        }
-                        return immediate;
-                    }
-                    if (!started && !fallbackToJs) fallbackToJs = true;
-                }
-            } catch {
-                fallbackToJs = true;
             } finally {
                 evalBusy = false;
             }
 
-            if (!fallbackToJs) {
-                let regionLoads = 0;
-                for (;;) {
-                    let stepRc = -3;
-                    let stepRes = FALLBACK;
-                    evalBusy = true;
-                    try {
-                        if (w !== world || activeStepToken !== myToken) {
-                            fallbackToJs = true;
-                        } else {
-                            const gardenClosed = readBarrierMasks();
-                            stepRc = w.stepFindPath(
-                                STEP_CHUNK_NODES,
-                                gardenClosed,
-                                siegeMaskScratch,
-                                pathOutPoints,
-                                pathOutMeta
-                            );
-                            if (stepRc === -2) {
-                                regionLoads++;
-                                if (regionLoads > MAX_REGION_RETRIES
-                                    || !registerRegionOnDemand(w, this, pathOutMeta[0], pathOutMeta[1])) {
-                                    fallbackToJs = true;
-                                }
-                            } else if (stepRc === -4) {
-                                fallbackToJs = true;
-                            } else if (stepRc !== -3) {
-                                stepRes = finishPathResult(w, stepRc, parsed.options);
-                                if (stepRes === FALLBACK) fallbackToJs = true;
-                            }
-                        }
-                    } catch {
-                        fallbackToJs = true;
-                    } finally {
-                        evalBusy = false;
-                    }
-
-                    if (fallbackToJs) break;
-                    if (stepRc === -2) continue;
-                    if (stepRc === -3) {
-                        yield;
-                        // Abort cleanly to JS if native was disabled, reset, superseded, or mutated across yield.
-                        if (w !== world || activeStepToken !== myToken || !canUseNative(this, true)) {
-                            fallbackToJs = true;
-                            break;
-                        }
-                        continue;
-                    }
-                    return stepRes;
+            if (stepRc === -2) continue;
+            if (stepRc === -3) {
+                yield;
+                if (w !== world || activeStepToken !== myToken) {
+                    throw new Error('GeodataEngineNative: findPathSteps session superseded');
                 }
+                continue;
             }
-        } finally {
-            if (w === world && activeStepToken === myToken) {
-                try {
-                    w.cancelFindPath();
-                } catch {
-                    // Ignore cleanup failure on aborted native session.
-                }
-                activeStepToken = 0;
-            }
+            return stepRes;
         }
-
-        const gen = orig.findPathSteps.call(this, startX, startY, startZ, endX, endY, endZ, maxNodes, opts);
-        gen.next();
-        return yield* gen;
+    } finally {
+        if (w === world && activeStepToken === myToken) {
+            try {
+                w.cancelFindPath();
+            } catch {
+                // Ignore cleanup failure on aborted native session.
+            }
+            activeStepToken = 0;
+        }
     }
-
-    engine.walkStraight = wrappedWalkStraight;
-    engine.hasLineOfSight = wrappedHasLineOfSight;
-    engine.findPath = wrappedFindPath;
-    engine.findPathSteps = wrappedFindPathSteps;
-    engine[INSTALLED] = true;
-    return engine;
 }
 
 module.exports = {
-    EXPECTED_ABI,
-    isEnabled,
-    setLockEnv,
-    install,
+    loadNativeAddon,
+    walkStraight,
+    hasLineOfSight,
+    findPath,
+    findPathSteps,
     reset
 };

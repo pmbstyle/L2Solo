@@ -318,24 +318,31 @@ try {
     });
 
     check('missing geodata and real NSWE walls/layers prevent cosmetic movement', () => {
+        const { installSyntheticMap } = require('./helpers/synthetic_geodata');
         const npc = npcAt(); const player = observer(); const world = worldFor([npc], [player]);
         Geo.hasGeo = () => false;
         assert.equal(Wander.start(npc, world, [player], moveRandom), false);
         assert.equal(player.packets.length, 0);
-        Geo.hasGeo = () => true;
+        Geo.hasGeo = originalGeo.hasGeo;
         Geo.canWalkStraight = originalGeo.canWalkStraight;
-        Geo.getCellData = (x, _y, z) => ({ z, nswe: x < 16 ? 14 : 13 });
-        assert.equal(Wander.start(npc, world, [player], moveRandom), false, 'wall');
-        Geo.getCellData = (_x, _y, z) => ({ z: z < 32 ? 0 : 3000, nswe: 15 });
-        Geo.getHeight = () => 64;
-        npc.spawnOrigin = { locX: -92, locY: -92, locZ: 0 };
-        assert.equal(Wander.start(npc, world, [player], moveRandom), false, 'no XY move');
-        npc.spawnOrigin = { locX: -76, locY: -92, locZ: 0 };
-        Geo.getHeight = () => 3000;
-        assert.equal(Wander.start(npc, world, [player], moveRandom), false, 'different floor');
-        Geo.getHeight = () => 0;
-        assert.equal(Wander.start(npc, world, [player], moveRandom), true, 'same floor');
-        stop(npc);
+        let restoreGeo = installSyntheticMap(Geo, (cx) => ({ z: 0, nswe: cx < 1 ? 14 : 13 }));
+        try {
+            assert.equal(Wander.start(npc, world, [player], moveRandom), false, 'wall');
+            restoreGeo();
+            restoreGeo = installSyntheticMap(Geo, () => ({ layers: [{ z: 0, nswe: 15 }, { z: 3000, nswe: 15 }] }));
+            Geo.getHeight = () => 64;
+            npc.spawnOrigin = { locX: -92, locY: -92, locZ: 0 };
+            assert.equal(Wander.start(npc, world, [player], moveRandom), false, 'no XY move');
+            npc.spawnOrigin = { locX: -76, locY: -92, locZ: 0 };
+            Geo.getHeight = () => 3000;
+            assert.equal(Wander.start(npc, world, [player], moveRandom), false, 'different floor');
+            Geo.getHeight = () => 0;
+            assert.equal(Wander.start(npc, world, [player], moveRandom), true, 'same floor');
+            stop(npc);
+        } finally {
+            restoreGeo();
+            Geo.hasGeo = () => true;
+        }
     });
 
     check('overlapping observers receive one route each and unknown/out-of-range clients receive none', () => {

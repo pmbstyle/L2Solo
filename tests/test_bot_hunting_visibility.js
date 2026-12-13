@@ -23,14 +23,20 @@ function npc(id, x) {
 }
 
 async function main() {
+    const { installSyntheticMap } = require('./helpers/synthetic_geodata');
+    let restoreSyntheticGeo = null;
+    const setSyntheticMap = (cellAt, bounds) => {
+        if (restoreSyntheticGeo) restoreSyntheticGeo();
+        restoreSyntheticGeo = installSyntheticMap(Geo, cellAt, bounds);
+    };
+    restores.push(() => { if (restoreSyntheticGeo) { restoreSyntheticGeo(); restoreSyntheticGeo = null; } });
     try {
-        // Use the real ray check against a synthetic NSWE wall, including
+        // Use the real Rust ray check against a synthetic NSWE wall, including
         // the same-cell different-floor case used by overlapping rooms.
         const origin = npc(1, 8), hidden = npc(2, 24);
-        replace(Geo, 'hasGeo', () => true);
-        replace(Geo, 'getCellData', (x, _y, z) => ({ z, nswe: x < 16 ? 14 : 13 }));
+        setSyntheticMap((cx) => ({ z: 0, nswe: cx < 1 ? 14 : 13 }));
         assert.equal(Visibility.canSee(origin, hidden), false);
-        Geo.getCellData = (_x, _y, z) => ({ z: z < 32 ? 0 : 64, nswe: 15 });
+        setSyntheticMap(() => ({ layers: [{ z: 0, nswe: 15 }, { z: 64, nswe: 15 }] }));
         assert.equal(Visibility.canSee(origin, { ...origin, fetchLocZ: () => 64 }), false);
         assert.equal(Visibility.canSee(origin, hidden), true);
 
@@ -255,11 +261,10 @@ async function main() {
         // side, the ground round it does not open back into it. It takes the
         // mob it can walk out to; with none in sight it walks off to search.
         Geo.canWalkStraight = realWalk;
-        Geo.getCellData = (x, y, z) => {
-            const cx = x >> 4, cy = y >> 4;
+        setSyntheticMap((cx, cy) => {
             const nswe = cy === 0 && cx === 1 ? 13 : cy === 0 && cx === -1 ? 14 : cx === 0 && cy === 1 ? 7 : cx === 0 && cy === -1 ? 11 : 15;
-            return { z, nswe };
-        };
+            return { z: 0, nswe };
+        });
         const skirtHunter = { ...bot, moves: [], moveTo(coords) { this.moves.push(coords); } };
         skirtHunter.state = { ...bot.state, fetchTowards: () => false };
         const skirtSession = { actor: skirtHunter, plan: 'hunting' };

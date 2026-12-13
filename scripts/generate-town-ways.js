@@ -75,16 +75,14 @@ const sameCell = (a, b) => a.locX >> 4 === b.locX >> 4 && a.locY >> 4 === b.locY
 const onFloor = (p) => ({ locX: p.locX, locY: p.locY, locZ: Geo.getHeight(p.locX, p.locY, p.locZ) });
 
 // The search as a walk issues it, and why it found nothing: 'cap' (the node
-// budget ran out) or 'closed' (no cell left to try). The search pauses every
-// 128 expanded nodes: the pauses count them.
+// budget ran out: searchStats.exhausted === false) or 'closed' (exhausted or
+// blocked before expanding any node).
 function search(a, b, maxNodes, goalRadius = 0) {
-    const steps = Geo.findPathSteps(a.locX, a.locY, a.locZ, b.locX, b.locY, b.locZ, maxNodes,
-        { debug: false, goalRadius, goalZTolerance: 64 });
-    let step = steps.next(), pauses = 0;
-    while (!step.done) { pauses++; step = steps.next(); }
-    const path = step.value;
+    const searchStats = {};
+    const path = Geo.findPath(a.locX, a.locY, a.locZ, b.locX, b.locY, b.locZ, maxNodes,
+        { debug: false, goalRadius, goalZTolerance: 64, searchStats });
     if (Array.isArray(path) && path.length) return { path };
-    return { path: null, reason: pauses >= Math.floor(maxNodes / 128) ? 'cap' : 'closed' };
+    return { path: null, reason: searchStats.exhausted === false ? 'cap' : 'closed' };
 }
 
 // Leg verdicts by their two points (the search's only inputs): the town checks

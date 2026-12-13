@@ -42,7 +42,7 @@ pub const MAX_DOORS_PER_CASTLE: usize = 32;
 pub const MAX_GOE_DOORS: usize = 256;
 pub const MAX_OBSTACLES_PER_REGION: usize = 4096;
 pub const MAX_POLYGON_POINTS: usize = 256;
-pub const MAX_ASTAR_NODES_CAP: u32 = 500_000;
+pub const MAX_ASTAR_NODES_CAP: u32 = 2_000_000;
 
 /// Fast non-cryptographic FxHasher for internal integer coordinate maps (zero external deps).
 #[derive(Default)]
@@ -622,12 +622,31 @@ impl GeodataWorld {
         }
     }
 
+    fn shrink_search_buffers(&mut self) {
+        const HIGH_WATER: usize = 131_072;
+        const BASELINE: usize = 16_384;
+        self.nodes.clear();
+        self.best_costs.clear();
+        self.open.clear();
+        if self.nodes.capacity() > HIGH_WATER {
+            self.nodes.shrink_to(BASELINE);
+        }
+        if self.best_costs.capacity() > HIGH_WATER {
+            self.best_costs.shrink_to(BASELINE);
+        }
+        if self.open.capacity() > HIGH_WATER {
+            self.open.shrink_to(BASELINE);
+        }
+    }
+
     pub fn cancel_find_path(&mut self) {
         self.active_search = None;
+        self.shrink_search_buffers();
     }
 
     pub fn clear_regions(&mut self) {
         self.active_search = None;
+        self.shrink_search_buffers();
         self.region_slots.clear();
         self.region_map.clear();
     }
@@ -1773,10 +1792,8 @@ impl GeodataWorld {
             };
         }
 
-        // Reuse arena buffers cleanly.
-        self.nodes.clear();
-        self.best_costs.clear();
-        self.open.clear();
+        // Reuse arena buffers cleanly and release peak RSS after oversized searches.
+        self.shrink_search_buffers();
 
         let start_h = Self::session_heuristic(&session, start_cx, start_cy, start_cell_z);
         let start_f = heuristic_weight * start_h;
@@ -1967,6 +1984,7 @@ impl GeodataWorld {
 
         let Some(t_idx) = session.target_idx else {
             let exhausted = self.open.is_empty() && session.nodes_expanded <= session.max_nodes;
+            self.shrink_search_buffers();
             return StepFindPathOutcome::NotFound {
                 exhausted,
                 target_found: false,
@@ -2079,6 +2097,7 @@ impl GeodataWorld {
                 pt.2,
                 false,
             ) {
+                self.shrink_search_buffers();
                 return StepFindPathOutcome::NotFound {
                     exhausted: false,
                     target_found: true,
@@ -2088,6 +2107,7 @@ impl GeodataWorld {
             previous = pt;
         }
 
+        self.shrink_search_buffers();
         StepFindPathOutcome::Found {
             points: path,
             nodes_expanded: session.nodes_expanded,
@@ -2431,5 +2451,18 @@ mod tests {
             WalkStraightOutcome::Result { stop_cz, .. } => assert_eq!(stop_cz, -5000.0),
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn shrink_search_buffers_releases_oversized_capacity() {
+        let mut world = GeodataWorld::new();
+        world.nodes.reserve(200_000);
+        world.open.reserve(200_000);
+        world.best_costs.reserve(200_000);
+        assert!(world.nodes.capacity() > 131_072);
+        world.cancel_find_path();
+        assert!(world.nodes.capacity() <= 131_072);
+        assert!(world.open.capacity() <= 131_072);
+        assert!(world.best_costs.capacity() <= 131_072);
     }
 }

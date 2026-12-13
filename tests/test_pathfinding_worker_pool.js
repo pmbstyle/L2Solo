@@ -1,6 +1,7 @@
 process.env.BOT_DEVELOPER_DIAGNOSTICS = 'true'; // This fixture inspects optional developer metrics.
 const assert = require('assert');
 const { EventEmitter } = require('events');
+const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
 
@@ -160,7 +161,47 @@ async function run() {
     await townSecond;
     await budgetPool.shutdown();
 
-    if (process.env.L2NODE_SKIP_RAW_GEODATA_TESTS !== '1') {
+    const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
+    const GeodataEngineNative = require('../src/GameServer/Geodata/GeodataEngineNative');
+    assert.ok(GeodataEngineNative.loadNativeAddon(), 'GeodataEngineNative must load required Rust addon');
+    // Positive & negative controls for clamped maxNodes (Infinity / >cap / negative)
+    // and explicit error when resuming a superseded findPathSteps generator.
+    assert.deepStrictEqual(
+        GeodataEngine.findPath(8, 8, 0, 8, 8, 0, Infinity, { debug: false }),
+        [{ locX: 8, locY: 8, locZ: 0 }],
+        'Infinity maxNodes must clamp to MAX_ASTAR_NODES_CAP instead of silently returning null'
+    );
+    assert.deepStrictEqual(
+        GeodataEngine.findPath(8, 8, 0, 8, 8, 0, 2_000_001, { debug: false }),
+        [{ locX: 8, locY: 8, locZ: 0 }],
+        'over-cap maxNodes must clamp instead of returning null'
+    );
+    assert.deepStrictEqual(
+        GeodataEngine.findPath(8, 8, 0, 8, 8, 0, -1, { debug: false }),
+        [{ locX: 8, locY: 8, locZ: 0 }],
+        'negative maxNodes must clamp to 0 and preserve already-at-goal parity'
+    );
+    {
+        const { installSyntheticMap } = require('./helpers/synthetic_geodata');
+        const restore = installSyntheticMap(
+            GeodataEngine,
+            (cx, cy) => ({ z: 0, nswe: (cx === 50 && cy === 50) ? 0 : 15 }),
+            { minCx: 0, maxCx: 60, minCy: 0, maxCy: 60, defaultZ: 0 }
+        );
+        try {
+            // Goal cell (50, 50) is sealed so A* expands > STEP_CHUNK_NODES (2048) and yields mid-search.
+            const gen = GeodataEngine.findPathSteps(8, 8, 0, 808, 808, 0, 20000, { debug: false });
+            assert.strictEqual(gen.next().done, false, 'initial yield');
+            assert.strictEqual(gen.next().done, false, 'chunk yield during long synthetic search');
+            GeodataEngine.findPath(8, 8, 0, 24, 8, 0, 100, { debug: false });
+            assert.throws(() => gen.next(), /superseded/, 'resuming a superseded findPathSteps generator must throw');
+        } finally {
+            restore();
+        }
+    }
+
+    const runeRegionPath = path.join(GeodataEngine.getGeodataDir(), '21_16.l2j');
+    if (process.env.L2NODE_SKIP_RAW_GEODATA_TESTS !== '1' && fs.existsSync(runeRegionPath)) {
         const realPool = new BoundedPathfindingWorkerPool({ size: 1, queueLimit: 2 });
         const realPath = await realPool.request({
             startX: 53027,
@@ -174,14 +215,9 @@ async function run() {
         assert.deepStrictEqual(realPath, [{ locX: 53027, locY: 102938, locZ: -1064 }],
             'the real worker boundary must return a structured-clone-safe geodata path');
 
-        // A Rune town corridor whose search is several times one 150 ms
-        // worker turn in pure JS: it continues over turns instead of failing.
-        // When the optional Rust geodata addon is built locally, the native
-        // search finishes faster than one 150 ms turn, so verify both the
-        // native corridor output and multi-turn turn-charging in pure JS.
-        const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
-        const GeodataEngineNative = require('../src/GameServer/Geodata/GeodataEngineNative');
-        const nativeActive = GeodataEngineNative.isEnabled();
+        // A Rune town corridor: verify native Rust pathfinding returns the
+        // full corridor + lanes, charges positive worker time, and yields
+        // across chunks when stepped via findPathSteps.
         const giran = { startX: 83384, startY: 149256, startZ: -3400, goalRadius: 64, townCorridor: true };
         const rune = { startX: 38208, startY: -48048, startZ: 896, goalRadius: 64, townCorridor: true };
         const longCorridor = { ...rune, endX: 44704, endY: -47472, endZ: -792, maxNodes: 150000,
@@ -192,29 +228,21 @@ async function run() {
         await realPool.shutdown();
         assert(corridor.path?.length >= 2 && corridor.lanes?.length === 8,
             `a town corridor longer than one worker turn must return its path and every lane (${corridor.code})`);
-        if (nativeActive) {
-            assert(charged > 0, 'the pool must charge positive native search work');
-            const jsPool = new BoundedPathfindingWorkerPool({
-                size: 1,
-                queueLimit: 2,
-                workerFactory: (workerPath) => new Worker(workerPath, {
-                    env: { ...process.env, L2NODE_DISABLE_NATIVE: '1' },
-                    workerData: {
-                        developerDiagnostics: true,
-                        sharedGeodata: GeodataEngine.sharedDescriptor()
-                    }
-                })
-            });
-            const jsBefore = jsPool.stats().workerMs;
-            const jsCorridor = await jsPool.request(longCorridor, { key: 'town:long:js', timeoutMs: 15000 });
-            const jsCharged = jsPool.stats().workerMs - jsBefore;
-            await jsPool.shutdown();
-            assert.deepStrictEqual(corridor.path, jsCorridor.path,
-                'native and pure-JS Rune corridor paths must match bit-exact');
-            assert(jsCharged > 150, 'the pool must be charged the search work of every turn, not only the last');
-        } else {
-            assert(charged > 150, 'the pool must be charged the search work of every turn, not only the last');
+        assert(charged > 0, 'the pool must charge positive native search work');
+        const steps = GeodataEngine.findPathSteps(
+            longCorridor.startX, longCorridor.startY, longCorridor.startZ,
+            longCorridor.endX, longCorridor.endY, longCorridor.endZ,
+            longCorridor.maxNodes, { goalRadius: longCorridor.goalRadius, debug: false }
+        );
+        let yields = 0;
+        let stepped = steps.next();
+        while (!stepped.done) {
+            yields++;
+            stepped = steps.next();
         }
+        assert(yields >= 2, `long native corridor search must yield between chunks (got ${yields})`);
+        assert.deepStrictEqual(stepped.value, corridor.path,
+            'chunked findPathSteps must match worker-returned Rune corridor path');
 
         // A search cancelled after its first turn. An unreachable goal keeps
         // the search running (maxNodes) far past the moment it is stopped.
@@ -240,7 +268,7 @@ async function run() {
 
             const cancelFlag = new Int32Array(new SharedArrayBuffer(4));
             send(2, unreachable, cancelFlag);
-            await new Promise((resolve) => setTimeout(resolve, nativeActive ? 15 : 250));
+            await new Promise((resolve) => setTimeout(resolve, 15));
             Atomics.store(cancelFlag, 0, 1);
             const cancelled = await reply(2);
             assert.strictEqual(cancelled.code, 'STALE_PATH', 'a search cancelled mid-flight must end as stale');

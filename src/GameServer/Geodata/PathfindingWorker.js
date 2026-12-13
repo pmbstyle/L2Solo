@@ -3,7 +3,6 @@ require('../../Global');
 const { parentPort, workerData } = require('worker_threads');
 invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics = workerData?.developerDiagnostics === true;
 const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
-require('./GeodataEngineNative').install(GeodataEngine, { lockEnv: true });
 GeodataEngine.attachShared(workerData?.sharedGeodata);
 const TownPathCorridor = invoke('GameServer/Geodata/TownPathCorridor');
 const { heapRecord, observe } = invoke('GameServer/Bot/Population/WorkerHeapTelemetry');
