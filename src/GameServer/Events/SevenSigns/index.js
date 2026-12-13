@@ -167,7 +167,7 @@ function mayEnter(actor, seal) {
 }
 function strife() {
     const state = current?.state;
-    return state?.period === R.VALIDATE ? state.owners[R.STRIFE] : 0;
+    return state && R.controls(state, R.STRIFE) ? state.owners[R.STRIFE] : 0;
 }
 function canUse(session, npc) {
     if (!npc?.sevenSigns || npc.fetchSelfId() === 8092) return true;

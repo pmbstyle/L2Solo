@@ -67,6 +67,39 @@ function rules() {
     R.advance(state, +new Date(2026, 5, 8, 19), cfg);
     assert.equal(state.period, R.COMPETE);
     assert.equal(state.cycle, 8);
+
+    // Positive control: previous owner (Dawn) winning again with >= 10% Strife votes retains Strife.
+    const winRetainState = R.initial(start, cfg);
+    winRetainState.period = R.COMPETE;
+    winRetainState.owners = [0, 0, 0, R.DAWN];
+    for (let id = 1; id <= 10; id++) {
+        R.join(winRetainState, cfg, id, R.DAWN, id === 1 ? R.STRIFE : R.AVARICE, { rank: 1 });
+    }
+    R.exchange(winRetainState, cfg, 1, R.DAWN, 'contribute', 6362, 10);
+    const retainResult = R.standings(winRetainState);
+    assert.equal(retainResult.winner, R.DAWN, 'winning Dawn stays overall winner');
+    assert.equal(retainResult.owners[R.STRIFE], R.DAWN, 'winning Dawn retains Strife at 10%');
+
+    // Losing cabal must not retain ownership of a seal even with >= 10% votes.
+    const duskWinState = R.initial(start, cfg);
+    duskWinState.period = R.COMPETE;
+    duskWinState.owners = [0, 0, 0, R.DAWN];
+    R.join(duskWinState, cfg, 1, R.DUSK, R.AVARICE, { rank: 1 });
+    R.exchange(duskWinState, cfg, 1, R.DUSK, 'contribute', 6362, 100);
+    R.join(duskWinState, cfg, 2, R.DAWN, R.STRIFE, { rank: 1 });
+    const duskWin = R.standings(duskWinState);
+    assert.equal(duskWin.winner, R.DUSK);
+    assert.equal(duskWin.owners[R.STRIFE], R.NONE, 'losing Dawn must not retain Seal of Strife during Dusk victory');
+
+    // Draw (winner === NONE) must not retain any previously owned seal.
+    const drawState = R.initial(start, cfg);
+    drawState.period = R.COMPETE;
+    drawState.owners = [0, 0, 0, R.DAWN];
+    R.join(drawState, cfg, 1, R.DAWN, R.STRIFE, { rank: 1 });
+    R.join(drawState, cfg, 2, R.DUSK, R.AVARICE, { rank: 1 });
+    const drawResult = R.standings(drawState);
+    assert.equal(drawResult.winner, R.NONE);
+    assert.equal(drawResult.owners[R.STRIFE], R.NONE, 'draw must not retain previous Seal of Strife owner');
 }
 
 function giranSpawns() {
@@ -491,6 +524,27 @@ async function integration() {
         Event.mercenary(template);
         assert.equal(template.template.name, 'Recruit');
         assert.equal(template.selfId, 12752);
+
+        // Persisted losing/draw Seal of Strife owner must not activate strife() or alter taxLimit() / mercenaries.
+        await Event.transact(reopened, state => {
+            state.winner = R.DUSK;
+            state.owners = [0, R.DUSK, 0, R.DAWN];
+        });
+        assert.equal(Event.strife(), R.NONE, 'strife() ignores losing Seal of Strife owner');
+        assert.equal(Event.taxLimit(), 15, 'taxLimit() stays neutral when losing cabal is listed on Strife');
+        const neutralTemplate = { selfId: 12301, template: {}, stats: {}, vitals: {} };
+        Event.mercenary(neutralTemplate);
+        assert.equal(neutralTemplate.selfId, 12301, 'mercenary() does not swap when Strife is not controlled by winner');
+        await Event.transact(reopened, state => {
+            state.winner = R.NONE;
+            state.owners = [0, 0, 0, R.DAWN];
+        });
+        assert.equal(Event.strife(), R.NONE, 'strife() returns NONE on draw even if Strife owner is set');
+        assert.equal(Event.taxLimit(), 15, 'taxLimit() stays neutral on draw');
+        await Event.transact(reopened, state => {
+            state.winner = R.DUSK;
+            state.owners = [0, 1, 1, 1];
+        });
         move(C.locations[8112][0]);
         reopened.scanAt = 0;
         await Event.transact(reopened, state => { state.next = Date.now() - 1000; });

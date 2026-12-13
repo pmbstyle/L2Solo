@@ -79,8 +79,8 @@ function standings(state) {
     }
     const winner = teams[1].total === teams[2].total ? NONE : teams[1].total > teams[2].total ? DUSK : DAWN;
     const owners = state.owners.map((old, seal) => {
-        if (winner && teams[winner].percent[seal] >= 35) return winner;
-        return old && teams[old].percent[seal] >= 10 ? old : NONE;
+        if (!seal || !winner) return NONE;
+        return teams[winner].percent[seal] >= (old === winner ? 10 : 35) ? winner : NONE;
     });
     return { teams, winner, owners };
 }
