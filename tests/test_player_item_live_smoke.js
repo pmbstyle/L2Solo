@@ -621,7 +621,11 @@ async function createChar(port, dbPath, account, charName) {
     const c = new TcpPlayerClient({ host: '127.0.0.1', port, timeoutMs: 10000 });
     try {
         await c.authenticate({ account });
+        const beforeCreate = c.seq;
         await c.createChar({ name: charName, race: 0, sex: 0, classId: 0 });
+        // Character creation also refreshes the lobby. Closing with that reply
+        // unread can reset the TCP connection on Windows.
+        await waitPacket(c, p => p.seq > beforeCreate && p.name === 'CharSelectInfo', 10000, 'updated character list');
     } finally {
         c.close();
     }
