@@ -1614,6 +1614,12 @@ class Attack {
     applyReflectedDamage(session, actor, creature, reflected) {
         if (!(reflected > 0) || actor.isDead?.()) return;
 
+        const playableDefender = !!creature && !creature.fetchKind && Number(creature.fetchId?.()) >= 2000000;
+        const defenderSession = creature?.session || (session?.actor === creature ? session : null);
+        if (playableDefender && typeof defenderSession?.dataSendToMe === 'function') {
+            ConsoleText.transmit(defenderSession, ConsoleText.caption.actorHit, [{ kind: ConsoleText.kind.number, value: reflected }]);
+        }
+
         if (Number(actor.fetchId?.()) >= 2000000) {
             invoke(path.actor).receivedHit(actor.session || session, actor, reflected, { source: creature });
         } else {

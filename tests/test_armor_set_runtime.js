@@ -191,6 +191,129 @@ npc.hit(defender.session, defender.actor, 100);
 assert.deepEqual([500 - defender.actor.fetchHp(), 500 - npc.fetchHp()], [95, 5], 'live PvE reflection');
 npc.destructor(defender.session);
 
+// Reflected damage system message (ConsoleText.caption.actorHit = 35):
+// playable reflecting defender receives actorHit for reflected damage (PvE and PvP),
+// while an NPC defender reflecting onto a player must not send actorHit to the attacker.
+{
+    const EffectStore = invoke('GameServer/Effects/EffectStore');
+    const ConsoleText = invoke('GameServer/ConsoleText');
+    const GenericsNpc = invoke(path.npc);
+    const GenericsActor = invoke(path.actor);
+    const origNpcReceivedHit = GenericsNpc.receivedHit;
+    const origActorReceivedHit = GenericsActor.receivedHit;
+    try {
+        GenericsNpc.receivedHit = (_s, _defender, attackerNpc, dmg) => {
+            attackerNpc.hp = Math.max(0, attackerNpc.hp - dmg);
+        };
+        GenericsActor.receivedHit = (_s, targetPlayer, dmg) => {
+            targetPlayer.hp = Math.max(0, targetPlayer.hp - dmg);
+        };
+
+        const attackHelper = new Attack();
+        const actorHitMessages = (pkts) => pkts.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.actorHit);
+
+        const runPveCase = (withReflect) => {
+            const defenderPackets = [];
+            const reflectDefender = {
+                effects: {},
+                fetchId: () => 2000035,
+                fetchMaxHp: () => 4000,
+                fetchHp: () => 4000,
+                isDead: () => false
+            };
+            const defenderSession = {
+                actor: reflectDefender,
+                accountId: 'headless_1',
+                dataSendToMe: (pkt) => defenderPackets.push(pkt),
+                dataSendToMeAndOthers: () => {}
+            };
+            reflectDefender.session = defenderSession;
+            if (withReflect) {
+                EffectStore.apply(reflectDefender, { key: 'reflect_damage', id: 86, type: 'buff', stats: { reflectDam: 20 }, durationMs: 60000 });
+            }
+            const attackerNpc = {
+                hp: 1000,
+                fetchId: () => 1000035,
+                fetchKind: () => 'Monster',
+                fetchDispSelfId: () => 1000093,
+                isDead: () => false
+            };
+
+            const { reflected } = attackHelper.meleeDamage(attackerNpc, reflectDefender, 100, false);
+            attackHelper.applyReflectedDamage(defenderSession, attackerNpc, reflectDefender, reflected);
+            return { reflected, npcHp: attackerNpc.hp, hitMsgs: actorHitMessages(defenderPackets) };
+        };
+
+        // Positive control: without Reflect Damage, 0 reflected damage and 0 actorHit messages.
+        const noReflect = runPveCase(false);
+        assert.strictEqual(noReflect.reflected, 0, 'positive control: no reflectDam reflects 0');
+        assert.strictEqual(noReflect.npcHp, 1000, 'positive control: attacker NPC takes 0 damage');
+        assert.strictEqual(noReflect.hitMsgs.length, 0, 'positive control: no actorHit system message sent');
+
+        // PvE reflect: attacker NPC loses 20 HP AND reflecting player receives SystemMessage actorHit (35) for 20 damage.
+        const withReflect = runPveCase(true);
+        assert.strictEqual(withReflect.reflected, 20, 'baseline: 20% of 100 reflected');
+        assert.strictEqual(withReflect.npcHp, 980, 'baseline: attacker NPC HP reduced by 20');
+        assert.strictEqual(
+            withReflect.hitMsgs.length,
+            1,
+            'Attack.applyReflectedDamage must transmit ConsoleText.caption.actorHit (35) to the reflecting player'
+        );
+        assert.strictEqual(withReflect.hitMsgs[0].readInt32LE(13), 20, 'reflected actorHit message reports exact reflected damage');
+
+        // PvP reflect: attacker player passes attackerSession, defender player receives actorHit on defenderSession only.
+        const attackerPackets = [];
+        const pvpDefenderPackets = [];
+        const pvpAttacker = { hp: 1000, effects: {}, fetchId: () => 2000036, isDead: () => false };
+        const pvpDefender = { hp: 4000, effects: {}, fetchId: () => 2000037, fetchMaxHp: () => 4000, fetchHp: () => 4000, isDead: () => false };
+        const pvpAttackerSession = { actor: pvpAttacker, accountId: 'headless_1', dataSendToMe: (p) => attackerPackets.push(p), dataSendToMeAndOthers: () => {} };
+        const pvpDefenderSession = { actor: pvpDefender, accountId: 'headless_2', dataSendToMe: (p) => pvpDefenderPackets.push(p), dataSendToMeAndOthers: () => {} };
+        pvpAttacker.session = pvpAttackerSession;
+        pvpDefender.session = pvpDefenderSession;
+        attackHelper.applyReflectedDamage(pvpAttackerSession, pvpAttacker, pvpDefender, 15);
+        assert.strictEqual(pvpAttacker.hp, 985, 'PvP reflected damage reduces attacking player HP');
+        assert.strictEqual(actorHitMessages(pvpDefenderPackets).length, 1, 'PvP reflecting defender receives actorHit message');
+        assert.strictEqual(actorHitMessages(pvpDefenderPackets)[0].readInt32LE(13), 15);
+        assert.strictEqual(actorHitMessages(attackerPackets).length, 0, 'PvP attacker must not receive defender reflected actorHit message');
+
+        // Negative control: NPC defender reflecting damage onto a player must NOT send actorHit to the attacker's session.
+        attackerPackets.length = 0;
+        const npcDefender = {
+            effects: {},
+            fetchId: () => 1000038,
+            fetchKind: () => 'Monster',
+            fetchMaxHp: () => 4000,
+            fetchHp: () => 4000,
+            isDead: () => false
+        };
+        attackHelper.applyReflectedDamage(pvpAttackerSession, pvpAttacker, npcDefender, 12);
+        assert.strictEqual(pvpAttacker.hp, 973, 'NPC reflected damage still reduces attacking player HP');
+        assert.strictEqual(
+            actorHitMessages(attackerPackets).length,
+            0,
+            'negative control: NPC defender reflecting damage must not transmit actorHit to the attacker session'
+        );
+
+        // Minimal defender session without dataSendToMe must not throw during reflected damage feedback.
+        const minimalDefender = {
+            effects: {},
+            fetchId: () => 2000039,
+            fetchMaxHp: () => 4000,
+            fetchHp: () => 4000,
+            isDead: () => false
+        };
+        minimalDefender.session = { actor: minimalDefender };
+        assert.doesNotThrow(
+            () => attackHelper.applyReflectedDamage(pvpAttackerSession, pvpAttacker, minimalDefender, 10),
+            'applyReflectedDamage must guard missing defenderSession.dataSendToMe'
+        );
+        assert.strictEqual(pvpAttacker.hp, 963, 'reflected HP loss still applies when defender session lacks dataSendToMe');
+    } finally {
+        GenericsNpc.receivedHit = origNpcReceivedHit;
+        GenericsActor.receivedHit = origActorReceivedHit;
+    }
+}
+
 const coldDefender = defender.coldProfile();
 const mob = { maxHp: 1000, pAtk: 1000, atkSpd: 300, accur: coldDefender.evasion + 50, weaponKind: 'Weapon.Sword' };
 const options = { time: 0, at: now, rng: () => 0.5 };
