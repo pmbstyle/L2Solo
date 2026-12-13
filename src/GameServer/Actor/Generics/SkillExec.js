@@ -40,6 +40,34 @@ function canStartSkill(session, actor, data) {
     return true;
 }
 
+function summonOwner(npc) {
+    if (npc?.ownerSession?.actor) return npc.ownerSession.actor;
+    const ownerId = Number(npc?.fetchOwnerId?.()) || 0;
+    if (ownerId <= 0) return null;
+    const registered = World.registeredActorById?.(ownerId)?.actor;
+    if (registered) return registered;
+    return (World.user?.sessions || []).find((s) => Number(s?.actor?.fetchId?.()) === ownerId)?.actor || null;
+}
+
+function isFriendlySummonTarget(actor, npc) {
+    if (!SummonPvp.isSummon(npc) || npc.isDead?.() === true || npc.state?.fetchDead?.() === true) return false;
+    const ownerId = Number(npc.fetchOwnerId?.()) || 0;
+    if (ownerId > 0 && ownerId === Number(actor?.fetchId?.())) return true;
+    if (actor?.summon === npc || actor?.pet === npc) return true;
+
+    const owner = summonOwner(npc);
+    if (!owner) return false;
+    if (owner === actor) return true;
+    if (ArenaCombatRules.suppressConsequences(actor, npc)) return false;
+    if (ArenaCombatRules.isArenaParticipant(actor) || ArenaCombatRules.isArenaParticipant(npc)) return false;
+    if (require('../../Siege/Runtime').enemies(actor, owner)) return false;
+    const Risk = invoke('GameServer/Bot/AI/BotPvpRisk');
+    if (Risk.sameParty(actor?.session, owner.session) || Risk.sameClan(actor, owner)) return true;
+    if (owner.fetchPvpFlag?.() > 0 || owner.fetchKarma?.() > 0) return false;
+    if (invoke('GameServer/Clan/ClanWarRuntime').between(actor, owner).mutual) return false;
+    return true;
+}
+
 function skillExec(session, actor, data) {
     const skill = actor.skillset.fetchSkill(data.selfId);
     if (!skill) {
@@ -117,11 +145,21 @@ function skillExec(session, actor, data) {
 
     const handleNpc = (npc) => {
         try {
-            const enemySummon = skill.fetchTargetKind() === 'enemy' && SummonPvp.isSummon(npc);
+            const targetKind = skill.fetchTargetKind();
+            const enemySummon = targetKind === 'enemy' && SummonPvp.isSummon(npc);
             if (enemySummon && !SummonPvp.allowRequest(session, actor, npc, data.ctrl)) return;
+            const friendlySummon = targetKind === 'friendly' && SummonPvp.isSummon(npc);
+            if (friendlySummon && !isFriendlySummonTarget(actor, npc)) {
+                cancelFailedSupportTarget(session, actor, data, skill);
+                return;
+            }
 
             scheduleCast(npc, () => {
                 if (enemySummon && !SummonPvp.allowRequest(session, actor, npc, data.ctrl)) return;
+                if (friendlySummon && !isFriendlySummonTarget(actor, npc)) {
+                    cancelFailedSupportTarget(session, actor, data, skill);
+                    return;
+                }
 
                 if (SpoilSweep.isSpoilSkill(data.selfId)) {
                     SpoilSweep.castSpoil(session, actor, npc, skill);
@@ -142,13 +180,16 @@ function skillExec(session, actor, data) {
                     return;
                 }
 
-                if (skill.fetchTargetKind() === 'holy') {
+                if (targetKind === 'holy') {
                     actor.attack.remoteHit(session, npc, skill);
                 }
-                else if (skill.fetchTargetKind() === 'corpse_mob' && npc.fetchAttackable?.() && npc.isDead?.()) {
+                else if (friendlySummon) {
+                    startCast(npc);
+                }
+                else if (targetKind === 'corpse_mob' && npc.fetchAttackable?.() && npc.isDead?.()) {
                     actor.attack.remoteHit(session, npc, skill);
                 }
-                else if (skill.fetchTargetKind() === 'enemy' && (enemySummon || npc.fetchAttackable?.() === true || data.ctrl === true)) {
+                else if (targetKind === 'enemy' && (enemySummon || npc.fetchAttackable?.() === true || data.ctrl === true)) {
                     actor.attack.remoteHit(session, npc, skill);
                 }
             }, { allowDeadTarget: SpoilSweep.isSweepSkill(data.selfId)

@@ -4,6 +4,8 @@
 // they all get one packet.
 const VITALS_RADIUS_SQUARED = 3500 * 3500;
 
+const PET_STATUS_METHODS = ['fetchId', 'fetchLocX', 'fetchLocY', 'fetchLocZ', 'fetchHp', 'fetchMaxHp', 'fetchMp', 'fetchMaxMp', 'fetchLevel'];
+
 function broadcastVitals(npc) {
     const World = invoke('GameServer/World/World');
     const x = Number(npc.fetchLocX()), y = Number(npc.fetchLocY());
@@ -14,9 +16,22 @@ function broadcastVitals(npc) {
         session.dataSendToMe(packet ||= invoke('GameServer/Actor/Actor').vitalsPacket(npc));
     }
 
-    if (npc.fetchIsSummon?.() === true) {
-        const ownerSession = World.user.sessions.find((session) => Number(session.actor?.fetchId?.()) === Number(npc.fetchOwnerId?.()));
-        ownerSession?.dataSendToMe?.(invoke('GameServer/Network/Response').petStatusUpdate(npc));
+    if (npc.fetchIsSummon?.() === true || npc.fetchIsPet?.() === true) {
+        const ownerId = Number(npc.fetchOwnerId?.()) || 0;
+        const ownerSession = npc.ownerSession
+            || (ownerId > 0 ? World.registeredActorById?.(ownerId)?.session : null)
+            || (ownerId > 0 ? World.user?.sessions?.find((session) => Number(session.actor?.fetchId?.()) === ownerId) : null);
+        if (!ownerSession?.dataSendToMe
+            || ownerSession.botSession === true
+            || World.isBotSession?.(ownerSession)
+            || ownerSession.socket?.destroyed
+            || ownerSession.characterLeaving
+            || !ownerSession.actor) {
+            return;
+        }
+        if (PET_STATUS_METHODS.every((method) => typeof npc[method] === 'function')) {
+            ownerSession.dataSendToMe(invoke('GameServer/Network/Response').petStatusUpdate(npc));
+        }
     }
 }
 

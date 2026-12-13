@@ -3,7 +3,6 @@ require('../src/Global');
 const DataCache = invoke('GameServer/DataCache');
 const World = invoke('GameServer/World/World');
 const Backpack = invoke('GameServer/Actor/Backpack');
-const Runtime = invoke('GameServer/Pets/PetRuntime');
 const Rules = invoke('GameServer/Pets/PetRules');
 const Skills = invoke('GameServer/Npc/NpcSkills');
 const Control = invoke('GameServer/Npc/SummonControl');
@@ -193,12 +192,300 @@ async function main() {
     assert(effect.expiresAt-Date.now()>29000 && effect.expiresAt-Date.now()<=30000);
     await dismiss();
     const star=await spawn(3501,35);star.setHp(1);
-    const healSkill=Skills.forNpc(star).find(s=>s.fetchSelfId()===4713);const mp=star.fetchMp();
+    const mp=star.fetchMp();
     Control.useSkillAction(session,session.actor,star,1006);
     await wait(3000*333/star.fetchCollectiveCastSpd()+150);star.automation.stopReplenish();
     assert.strictEqual(star.fetchMp(),mp-11);assert.strictEqual(star.fetchHp(),99,'Bright Heal restores only its caster');
     const burst=Skills.forNpc(star).find(s=>s.fetchSelfId()===4712);
     star.markSkillReuse(burst,100);assert.strictEqual(star.canUseSkill(burst,100),true,'Bright Burst has no artificial one-second cooldown');
+
+    // Single-target friendly buffs/heals/recharges via SkillExec must dispatch
+    // onto live friendly pets/summons (rejecting hostile/dead summons and mobs)
+    // and refresh client PetInfo/PetStatusUpdate when effects apply.
+    {
+        const SkillExec = invoke('GameServer/Actor/Generics/SkillExec');
+        const EffectRestrictions = invoke('GameServer/Effects/EffectRestrictions');
+        const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
+        const Attack = invoke('GameServer/Actor/Attack');
+        const Skill = invoke('GameServer/Model/Skill');
+
+        const origFetchNpc = World.fetchNpc;
+        const origFetchUser = World.fetchUser;
+        const origActiveSummon = Control.activeSummon;
+        const origCanCast = EffectRestrictions.canCast;
+        const origCanTarget = PartyBuffLoadout.canTarget;
+        const origWorldUser = World.user;
+
+        try {
+            EffectRestrictions.canCast = () => true;
+            PartyBuffLoadout.canTarget = () => true;
+
+            const friendlyBuff = {
+                fetchSelfId: () => 1204,
+                fetchTargetKind: () => 'friendly',
+                fetchDistance: () => 400,
+                fetchSemantic: () => ({ target: 'friendly', effect: 'wind_walk', effectType: 'buff' })
+            };
+            const petOnlyBuff = {
+                fetchSelfId: () => 1140,
+                fetchTargetKind: () => 'pet',
+                fetchDistance: () => 400,
+                fetchSemantic: () => ({ target: 'pet', effect: 'servitor_physical_shield', effectType: 'buff' })
+            };
+            const allyPlayer = {
+                fetchId: () => 1002,
+                fetchName: () => 'headless-char-2',
+                fetchPvpFlag: () => 0,
+                fetchKarma: () => 0,
+                fetchClanId: () => 0,
+                isDead: () => false,
+                fetchLocX: () => 100, fetchLocY: () => 100, fetchLocZ: () => 0
+            };
+            const enemyPlayer = {
+                fetchId: () => 1003,
+                fetchName: () => 'headless-char-3',
+                fetchPvpFlag: () => 1,
+                fetchKarma: () => 0,
+                fetchClanId: () => 0,
+                isDead: () => false,
+                fetchLocX: () => 100, fetchLocY: () => 100, fetchLocZ: () => 0
+            };
+            const playerSummon = {
+                fetchId: () => 9001,
+                fetchName: () => 'Shadow',
+                isDead: () => false,
+                fetchIsSummon: () => true,
+                fetchIsPet: () => false,
+                fetchOwnerId: () => 1001,
+                fetchAttackable: () => false,
+                fetchLocX: () => 100, fetchLocY: () => 100, fetchLocZ: () => 0,
+                model: { isSummon: true, kind: 'Summon', ownerId: 1001 }
+            };
+            const allyPet = {
+                fetchId: () => 9002,
+                fetchName: () => 'Hatchling',
+                isDead: () => false,
+                fetchIsSummon: () => false,
+                fetchIsPet: () => true,
+                fetchOwnerId: () => 1002,
+                fetchAttackable: () => false,
+                fetchLocX: () => 100, fetchLocY: () => 100, fetchLocZ: () => 0,
+                model: { isPet: true, kind: 'Pet', ownerId: 1002 }
+            };
+            const enemySummon = {
+                fetchId: () => 9003,
+                fetchName: () => 'EnemyShadow',
+                isDead: () => false,
+                fetchIsSummon: () => true,
+                fetchIsPet: () => false,
+                fetchOwnerId: () => 1003,
+                fetchAttackable: () => false,
+                fetchLocX: () => 100, fetchLocY: () => 100, fetchLocZ: () => 0,
+                model: { isSummon: true, kind: 'Summon', ownerId: 1003 }
+            };
+            const deadSummon = {
+                fetchId: () => 9004,
+                fetchName: () => 'DeadShadow',
+                isDead: () => true,
+                state: { fetchDead: () => true },
+                fetchIsSummon: () => true,
+                fetchIsPet: () => false,
+                fetchOwnerId: () => 1001,
+                fetchAttackable: () => false,
+                fetchLocX: () => 100, fetchLocY: () => 100, fetchLocZ: () => 0
+            };
+            const monster = {
+                fetchId: () => 9005,
+                fetchName: () => 'Gremlin',
+                isDead: () => false,
+                fetchIsSummon: () => false,
+                fetchIsPet: () => false,
+                fetchAttackable: () => true,
+                fetchLocX: () => 100, fetchLocY: () => 100, fetchLocZ: () => 0
+            };
+
+            const remoteHitCalls = [];
+            const caster = {
+                fetchId: () => 1001,
+                fetchName: () => 'headless-char-1',
+                fetchClanId: () => 0,
+                isDead: () => false,
+                isBlocked: () => false,
+                fetchLocX: () => 100, fetchLocY: () => 100, fetchLocZ: () => 0,
+                skillset: {
+                    fetchSkill: (id) => (id === 1204 ? friendlyBuff : id === 1140 ? petOnlyBuff : null)
+                },
+                automation: {
+                    scheduleAction: (_session, _actor, _target, _range, cb) => cb()
+                },
+                attack: {
+                    validateSkillTarget: () => true,
+                    remoteHit: (_session, target, skill) => {
+                        remoteHitCalls.push({ targetId: target.fetchId(), skillId: skill.fetchSelfId() });
+                    }
+                }
+            };
+            const casterSession = { actor: caster, dataSendToMe: () => {} };
+            const allySession = { actor: allyPlayer, partyCompanion: true, followPlayerSession: casterSession, dataSendToMe: () => {} };
+            const enemySession = { actor: enemyPlayer, dataSendToMe: () => {} };
+            caster.session = casterSession;
+            allyPlayer.session = allySession;
+            enemyPlayer.session = enemySession;
+            World.user = { sessions: [casterSession, allySession, enemySession] };
+
+            const npcsById = new Map([
+                [9001, playerSummon],
+                [9002, allyPet],
+                [9003, enemySummon],
+                [9004, deadSummon],
+                [9005, monster]
+            ]);
+            Control.activeSummon = (a) => (a === caster ? playerSummon : null);
+            World.fetchNpc = async (id) => {
+                const found = npcsById.get(Number(id));
+                if (found) return found;
+                throw new Error('npc_not_found');
+            };
+            World.fetchUser = async (id) => {
+                if (Number(id) === allyPlayer.fetchId()) return allyPlayer;
+                throw new Error('user_not_found');
+            };
+
+            // Positive control 1: friendly buff on another player executes remoteHit.
+            SkillExec(casterSession, caster, { id: allyPlayer.fetchId(), selfId: 1204, ctrl: false });
+            await new Promise((r) => setImmediate(r));
+            assert.deepStrictEqual(remoteHitCalls, [{ targetId: allyPlayer.fetchId(), skillId: 1204 }],
+                'friendly single-target buff on player must invoke remoteHit');
+
+            // Positive control 2: pet-only buff (targetKind=pet) on own summon executes remoteHit.
+            remoteHitCalls.length = 0;
+            SkillExec(casterSession, caster, { id: playerSummon.fetchId(), selfId: 1140, ctrl: false });
+            await new Promise((r) => setImmediate(r));
+            assert.deepStrictEqual(remoteHitCalls, [{ targetId: playerSummon.fetchId(), skillId: 1140 }],
+                'targetKind=pet buff on own summon must invoke remoteHit');
+
+            // Single-target friendly buff on own summon executes remoteHit.
+            remoteHitCalls.length = 0;
+            SkillExec(casterSession, caster, { id: playerSummon.fetchId(), selfId: 1204, ctrl: false });
+            await new Promise((r) => setImmediate(r));
+            assert.deepStrictEqual(remoteHitCalls, [{ targetId: playerSummon.fetchId(), skillId: 1204 }],
+                'single-target friendly buff (Wind Walk 1204) on own summon must execute remoteHit');
+
+            // Single-target friendly buff on a party ally's pet executes remoteHit.
+            remoteHitCalls.length = 0;
+            SkillExec(casterSession, caster, { id: allyPet.fetchId(), selfId: 1204, ctrl: false });
+            await new Promise((r) => setImmediate(r));
+            assert.deepStrictEqual(remoteHitCalls, [{ targetId: allyPet.fetchId(), skillId: 1204 }],
+                'single-target friendly buff on a friendly party pet must execute remoteHit');
+
+            // Hostile enemy summon, dead summon, and ordinary monster must NOT accept friendly single-target buffs.
+            for (const [label, targetId] of [['hostile enemy summon', 9003], ['dead summon', 9004], ['monster', 9005]]) {
+                remoteHitCalls.length = 0;
+                SkillExec(casterSession, caster, { id: targetId, selfId: 1204, ctrl: false });
+                await new Promise((r) => setImmediate(r));
+                assert.deepStrictEqual(remoteHitCalls, [],
+                    `single-target friendly buff must not execute on ${label}`);
+            }
+
+            // Real buff execution onto a live pet refreshes client PetInfo (0xb1) and PetStatusUpdate (0xb5).
+            const windWalkData = DataCache.skills.find((entry) => entry.selfId === 1204);
+            const windWalk = new Skill({ ...utils.crushOb(windWalkData), ...windWalkData.levels[1] });
+            const baseRunSpd = star.fetchCollectiveRunSpd();
+            World.user = origWorldUser;
+            World.fetchNpc = async (id) => {
+                if (Number(id) === star.fetchId()) return star;
+                throw new Error('npc_not_found');
+            };
+            session.actor.skillset = { fetchSkill: (id) => (Number(id) === 1204 ? windWalk : null) };
+            session.actor.attack = new Attack();
+            session.actor.automation.scheduleAction = (_s, _a, _t, _r, cb) => cb();
+            session.actor.setMp(100);
+            session.packets.length = 0;
+
+            const realSetTimeout = global.setTimeout;
+            global.setTimeout = (fn, delay) => realSetTimeout(fn, delay > 5000 ? delay : 0);
+            try {
+                SkillExec(session, session.actor, { id: star.fetchId(), selfId: 1204, ctrl: false });
+                await new Promise((r) => setImmediate(r));
+                await new Promise((r) => realSetTimeout(r, 40));
+            } finally {
+                global.setTimeout = realSetTimeout;
+            }
+            assert(Effects.list(star).some((e) => e.id === 1204), 'Wind Walk must apply to the targeted pet');
+            assert(star.fetchCollectiveRunSpd() > baseRunSpd, 'Wind Walk must raise pet run speed');
+            assert(session.packets.some((p) => p[0] === 0xb1), 'buffing a pet must send PetInfo (0xb1) to owner');
+            assert(session.packets.some((p) => p[0] === 0xb5), 'buffing a pet must send PetStatusUpdate (0xb5) to owner');
+
+            // Refresh guards: destroyed/leaving owner sockets, BotSessions, and lightweight mock summons must not throw or build wasted packets.
+            const BroadcastVitals = invoke('GameServer/Npc/Generics/BroadcastVitals');
+            const Response = invoke('GameServer/Network/Response');
+            const origPetInfo = Response.petInfo;
+            const origPetStatusUpdate = Response.petStatusUpdate;
+            let builtPetPackets = 0;
+            try {
+                Response.petInfo = (...args) => { builtPetPackets += 1; return origPetInfo(...args); };
+                Response.petStatusUpdate = (...args) => { builtPetPackets += 1; return origPetStatusUpdate(...args); };
+                const guardAttack = new Attack();
+                const origVisibleReal = World.fetchVisibleRealPlayers;
+                World.fetchVisibleRealPlayers = () => [];
+                try {
+                    const guardedSessions = [
+                        { label: 'destroyed socket', sess: { actor: session.actor, socket: { destroyed: true }, packets: [], dataSendToMe(p) { this.packets.push(p); } } },
+                        { label: 'leaving session', sess: { actor: session.actor, characterLeaving: true, packets: [], dataSendToMe(p) { this.packets.push(p); } } },
+                        { label: 'bot session', sess: { actor: session.actor, botSession: true, accountId: 'bot_guard_test', packets: [], dataSendToMe(p) { this.packets.push(p); } } }
+                    ];
+                    const savedOwnerSession = star.ownerSession;
+                    try {
+                        for (const { label, sess } of guardedSessions) {
+                            builtPetPackets = 0;
+                            star.ownerSession = sess;
+                            guardAttack.refreshSummonClientStatus(sess, star);
+                            BroadcastVitals(star);
+                            assert.strictEqual(builtPetPackets, 0, `${label} must skip building PetInfo/PetStatusUpdate packets`);
+                            assert.strictEqual(sess.packets.length, 0, `${label} must receive zero pet status packets`);
+                        }
+                    } finally {
+                        star.ownerSession = savedOwnerSession;
+                    }
+
+                    // Lightweight mock summon omitting optional PetInfo/PetStatusUpdate getters must not throw.
+                    const partialSummon = {
+                        ownerSession: session,
+                        fetchId: () => 990099,
+                        fetchOwnerId: () => session.actor.fetchId(),
+                        fetchIsSummon: () => true,
+                        fetchIsPet: () => false,
+                        fetchLocX: () => 100,
+                        fetchLocY: () => 100,
+                        fetchHp: () => 50,
+                        fetchName: () => 'PartialSummon',
+                        fetchCollectivePAtk: () => 10
+                    };
+                    session.packets.length = 0;
+                    assert.doesNotThrow(() => guardAttack.refreshSummonClientStatus(session, partialSummon),
+                        'refreshSummonClientStatus must not throw on partial mock summon');
+                    assert.doesNotThrow(() => BroadcastVitals(partialSummon),
+                        'BroadcastVitals must not throw on partial mock summon');
+                    assert.strictEqual(session.packets.length, 0,
+                        'partial mock summon missing required wire fields must not emit broken packets');
+                } finally {
+                    World.fetchVisibleRealPlayers = origVisibleReal;
+                }
+            } finally {
+                Response.petInfo = origPetInfo;
+                Response.petStatusUpdate = origPetStatusUpdate;
+            }
+        } finally {
+            World.fetchNpc = origFetchNpc;
+            World.fetchUser = origFetchUser;
+            Control.activeSummon = origActiveSummon;
+            EffectRestrictions.canCast = origCanCast;
+            PartyBuffLoadout.canTarget = origCanTarget;
+            World.user = origWorldUser;
+            invoke('GameServer/Effects/EffectTicker').clearAll(star);
+        }
+    }
+
     await dismiss();
     console.log('C4 pet skills: species, MP tables/packets, exact cougar heals/regen, gates, manual casts, Wild Stun and ImmobileBuff passed');
 }
