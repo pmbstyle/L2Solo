@@ -838,6 +838,13 @@ GameRequest.sell.consumeMerchant = (session, list, options) => {
     capturedPrivateSell = { session, list, options };
 };
 const privateSellSession = {
+    actor: {
+        fetchId: () => 50002,
+        fetchName: () => 'headless-char-privatesell',
+        isDead: () => false,
+        fetchPrivateStoreType: () => 0,
+        backpack: {}
+    },
     activeMerchantTrade: {
         merchant: { fetchId: () => 50001 },
         store: { storeType: 3 }
@@ -859,6 +866,172 @@ GameRequest.sell.consumeMerchant = originalConsumeMerchant;
 assert.strictEqual(capturedPrivateSell.session, privateSellSession, 'C4 private sale should execute against the selected buyer store');
 assert.deepStrictEqual(capturedPrivateSell.list, [{ objectId: 70001, selfId: 1864, amount: 4, price: 62 }], 'C4 private sale should parse object id, amount, and advertised price exactly');
 assert.deepStrictEqual(capturedPrivateSell.options, { native: true }, 'C4 private sale should preserve the native refresh path');
+
+// TON14/L2Solo#99: PrivateStore.publishBuy / publishSell state & restricted-item guards + positive controls.
+buyValidationSession.actor.store = undefined;
+for (const badBuyId of [57, 9999999, 1160, 6841, 5789, 2375]) {
+    assert.strictEqual(
+        PrivateStore.publishBuy(buyValidationSession, [{ selfId: badBuyId, enchant: 0, count: 1, price: 10 }]),
+        false,
+        `PrivateStore.publishBuy must reject restricted/invalid selfId ${badBuyId}`
+    );
+}
+buyValidationSession.actor.isDead = () => true;
+assert.strictEqual(
+    PrivateStore.publishBuy(buyValidationSession, [{ selfId: 1864, enchant: 0, count: 1, price: 10 }]),
+    false,
+    'PrivateStore.publishBuy must re-check canManage and block dead actors'
+);
+buyValidationSession.actor.isDead = () => false;
+assert.strictEqual(
+    PrivateStore.publishBuy(buyValidationSession, [{ selfId: 1864, enchant: 0, count: 1, price: 10 }]),
+    true,
+    'positive control: PrivateStore.publishBuy accepts valid tradeable material when alive'
+);
+
+const sellValidationItems = new Map([
+    [701, { fetchId: () => 701, fetchSelfId: () => 1160, fetchAmount: () => 1, fetchEquipped: () => false, fetchKind: () => 'Other.Quest', fetchClass2: () => 3 }],
+    [702, { fetchId: () => 702, fetchSelfId: () => 5789, fetchAmount: () => 10, fetchEquipped: () => false, fetchKind: () => 'Other.Consumable', fetchClass2: () => 5 }],
+    [703, { fetchId: () => 703, fetchSelfId: () => 1864, fetchAmount: () => 5, fetchEquipped: () => false, fetchKind: () => 'Other.Material', fetchClass2: () => 5 }]
+]);
+const sellValidationSession = {
+    actor: {
+        ...buyValidationBaseActor,
+        fetchId: () => 900103,
+        fetchName: () => 'headless-char-sell-store',
+        fetchPrivateStoreType: () => 2,
+        setPrivateStoreType(next) { this.storeType = next; },
+        fetchPrivateStore() { return this.store; },
+        setPrivateStore(next) { this.store = next; },
+        isDead: () => false,
+        state: { fetchSeated: () => true },
+        backpack: {
+            ...buyValidationBaseActor.backpack,
+            fetchItemRaw: (id) => sellValidationItems.get(id) || null
+        }
+    },
+    dataSendToMe() {},
+    dataSendToOthers() {},
+    dataSendToMeAndOthers() {}
+};
+assert.strictEqual(PrivateStore.publishSell(sellValidationSession, false, [{ objectId: 701, count: 1, price: 10 }]), false,
+    'PrivateStore.publishSell must block quest items');
+assert.strictEqual(PrivateStore.publishSell(sellValidationSession, false, [{ objectId: 702, count: 1, price: 10 }]), false,
+    'PrivateStore.publishSell must block beginner shots');
+sellValidationSession.actor.isDead = () => true;
+assert.strictEqual(PrivateStore.publishSell(sellValidationSession, false, [{ objectId: 703, count: 1, price: 10 }]), false,
+    'PrivateStore.publishSell must re-check canManage and block dead actors');
+sellValidationSession.actor.isDead = () => false;
+assert.strictEqual(PrivateStore.publishSell(sellValidationSession, false, [{ objectId: 703, count: 1, price: 10 }]), true,
+    'positive control: PrivateStore.publishSell accepts valid tradeable material when alive');
+
+// TON14/L2Solo#99: PrivateStoreSell (0x96) AFK buy-shop guards and PrivateStore.open actor-pin check.
+const AfkTradeService = invoke('GameServer/AfkTrade/AfkTradeService');
+(async () => {
+    const savedFindProjection = AfkTradeService.findProjection;
+    const savedFindOwnerProjection = AfkTradeService.findOwnerProjection;
+    const savedStop = AfkTradeService.stop;
+    const savedSellToShop = AfkTradeService.sellToShop;
+    try {
+        let liveProjection = { actor: { fetchPrivateStore: () => ({ afkTrade: true, storeType: 3, items: [{ selfId: 1864, count: 10, price: 62 }, { selfId: 1160, count: 10, price: 62 }] }) } };
+        const afkSellCalls = [];
+        AfkTradeService.findProjection = () => liveProjection;
+        AfkTradeService.sellToShop = async (...args) => { afkSellCalls.push(args); };
+        const afkBag = new Map([
+            [70001, { fetchId: () => 70001, fetchSelfId: () => 1864, fetchAmount: () => 10, fetchEquipped: () => false, fetchPetLocked: () => false, fetchKind: () => 'Other.Material', fetchClass2: () => 5 }],
+            [70002, { fetchId: () => 70002, fetchSelfId: () => 1864, fetchAmount: () => 10, fetchEquipped: () => false, fetchPetLocked: () => true, fetchKind: () => 'Other.Material', fetchClass2: () => 5 }],
+            [70003, { fetchId: () => 70003, fetchSelfId: () => 1160, fetchAmount: () => 10, fetchEquipped: () => false, fetchPetLocked: () => false, fetchKind: () => 'Other.Quest', fetchClass2: () => 3 }]
+        ]);
+        const makeAfkSellSession = (overrides = {}) => {
+            const sent = [];
+            const actor = {
+                fetchId: () => 50002,
+                isDead: () => false,
+                fetchPrivateStoreType: () => 0,
+                backpack: { fetchItemRaw: (id) => afkBag.get(id) || null },
+                ...(overrides.actor || {})
+            };
+            return {
+                actor,
+                sent,
+                socket: { destroyed: false },
+                activeMerchantTrade: {
+                    merchant: { fetchId: () => 50001 },
+                    store: { afkTrade: true, storeType: 3, items: [{ selfId: 1864, count: 10, price: 62 }] }
+                },
+                dataSendToMe(p) { sent.push(p); },
+                ...(overrides.session || {})
+            };
+        };
+        const makeSellBuf = (objectId, selfId) => {
+            const b = Buffer.from(privateSellRequest);
+            b.writeInt32LE(objectId, 9);
+            b.writeInt32LE(selfId, 13);
+            return b;
+        };
+        await Promise.all([
+            GameRequest.privateStoreSell(makeAfkSellSession({ actor: { isDead: () => true } }), makeSellBuf(70001, 1864)),
+            GameRequest.privateStoreSell(makeAfkSellSession({ actor: { fetchPrivateStoreType: () => 1 } }), makeSellBuf(70001, 1864)),
+            GameRequest.privateStoreSell(makeAfkSellSession(), makeSellBuf(70002, 1864)),
+            GameRequest.privateStoreSell(makeAfkSellSession(), makeSellBuf(70003, 1160)),
+            GameRequest.privateStoreSell(makeAfkSellSession({ session: { characterLeaving: true } }), makeSellBuf(70001, 1864)),
+            GameRequest.privateStoreSell(makeAfkSellSession({ session: { socket: { destroyed: true } } }), makeSellBuf(70001, 1864))
+        ]);
+        assert.strictEqual(afkSellCalls.length, 0, 'blocked PrivateStoreSell states and restricted items must not call sellToShop');
+
+        // Missing projection from the very first call must NOT fall back to cached store.
+        AfkTradeService.findProjection = () => null;
+        const missingProjSession = makeAfkSellSession();
+        await GameRequest.privateStoreSell(missingProjSession, makeSellBuf(70001, 1864));
+        assert.strictEqual(afkSellCalls.length, 0, 'absent projection from first call must not fall back to stale store');
+        assert(missingProjSession.sent.some((p) => p[0] === 0x25));
+
+        // Positive control on the same fixture: valid alive seller sells normal material,
+        // and the validate callback re-checks petLocked before commit.
+        AfkTradeService.findProjection = () => liveProjection;
+        const validAfk = makeAfkSellSession();
+        await GameRequest.privateStoreSell(validAfk, makeSellBuf(70001, 1864));
+        assert.strictEqual(afkSellCalls.length, 1, 'positive control: valid PrivateStoreSell calls AfkTradeService.sellToShop');
+        const validateRow = afkSellCalls[0][4]?.validate;
+        assert.strictEqual(typeof validateRow, 'function', 'PrivateStoreSell must pass actor-pinning validate callback');
+        assert.doesNotThrow(() => validateRow(), 'validate callback passes while item is unlocked');
+        const origBagEntry = afkBag.get(70001);
+        afkBag.set(70001, { ...origBagEntry, fetchPetLocked: () => true });
+        assert.throws(() => validateRow(), /afk_trade_demand_changed/,
+            'validate callback must reject an item that becomes pet-locked before commit');
+        afkBag.set(70001, origBagEntry);
+
+        // PrivateStore.open must not open a manage window if actor switched during AfkTrade.stop.
+        let openedWindow = false;
+        const switchedSession = {
+            actor: {
+                ...buyValidationBaseActor,
+                fetchId: () => 900104,
+                fetchName: () => 'headless-char-open-switch',
+                isDead: () => false,
+                setPrivateStoreType() { openedWindow = true; },
+                fetchPrivateStoreType: () => 0
+            },
+            dataSendToMe() {},
+            dataSendToOthers() {}
+        };
+        AfkTradeService.findOwnerProjection = () => ({ shopId: 1 });
+        AfkTradeService.stop = async () => {
+            switchedSession.actor = { fetchId: () => 900105, fetchName: () => 'headless-char-other' };
+        };
+        const openResult = await PrivateStore.open(switchedSession, PrivateStore.SELL);
+        assert.strictEqual(openResult, false, 'PrivateStore.open must abort if session.actor changed during AfkTrade.stop');
+        assert.strictEqual(openedWindow, false);
+    } finally {
+        AfkTradeService.findProjection = savedFindProjection;
+        AfkTradeService.findOwnerProjection = savedFindOwnerProjection;
+        AfkTradeService.stop = savedStop;
+        AfkTradeService.sellToShop = savedSellToShop;
+    }
+})().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+});
 
 const dualPaperdoll = fakePaperdoll();
 dualPaperdoll[7] = {};

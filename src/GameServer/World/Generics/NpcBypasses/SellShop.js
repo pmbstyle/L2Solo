@@ -9,6 +9,7 @@ module.exports = function(session) {
     const rows = NpcSellRules.rows(session.actor);
     session.activeNpcSellShop = {
         npcSelfId: session.activeNpcTalk?.selfId,
+        talk: session.activeNpcTalk || null,
         items: new Map(rows.map((row) => [row.item.fetchId(), {
             selfId: row.item.fetchSelfId(),
             price: row.price

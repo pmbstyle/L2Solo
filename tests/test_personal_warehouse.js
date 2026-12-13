@@ -142,6 +142,28 @@ World.npc.spawns.push({
     assert(session.actor.backpack.items.some(item => item.fetchSelfId() === 1252),
         'quest items already stored by older versions remain withdrawable');
 
+    // TON14/L2Solo#99: block dead, trade, private store, and enchant states in PersonalWarehouse + positive control.
+    const stateChecks = [
+        () => { session.actor.isDead = () => true; return () => { session.actor.isDead = () => false; }; },
+        () => { session.activeTrade = {}; return () => { session.activeTrade = null; }; },
+        () => { session.trade = {}; return () => { session.trade = null; }; },
+        () => { session.botTrade = {}; return () => { session.botTrade = null; }; },
+        () => { session.actor.fetchPrivateStoreType = () => 1; return () => { session.actor.fetchPrivateStoreType = () => 0; }; },
+        () => { session.activeEnchantItem = { itemId: 1 }; return () => { session.activeEnchantItem = null; }; }
+    ];
+    for (const enter of stateChecks) {
+        const restore = enter();
+        assert.strictEqual(Warehouse.isWarehouseNpc(session), false, 'blocked state must fail isWarehouseNpc');
+        await assert.rejects(
+            Warehouse.deposit(session, [{ objectId: 42, amount: 1 }]),
+            /warehouse NPC/,
+            'blocked state must reject personal warehouse deposit'
+        );
+        restore();
+    }
+    assert.strictEqual(Warehouse.isWarehouseNpc(session), true,
+        'positive control: valid unblocked session near Warehouse Keeper passes isWarehouseNpc');
+
     session.activeNpcTalk.objectId = 999999;
     await assert.rejects(
         Warehouse.deposit(session, [{ objectId: 42, amount: 1 }]),

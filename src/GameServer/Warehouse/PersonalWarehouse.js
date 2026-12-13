@@ -14,8 +14,17 @@ const WithdrawLimits = require('./WarehouseWithdrawLimits');
 const MAX_LINES = 100;
 const INTERACTION_RADIUS = 300;
 
+function hasBlockedState(session, actor = session?.actor) {
+    if (!session || !actor || session.actor !== actor || session.characterLeaving) return true;
+    if (actor.isDead?.() || actor.state?.fetchDead?.()) return true;
+    if (session.activeTrade || session.trade || session.botTrade) return true;
+    if (Number(actor.fetchPrivateStoreType?.() || 0) !== 0) return true;
+    if (session.activeEnchantItem) return true;
+    return false;
+}
+
 function isWarehouseNpc(session) {
-    if (!session || session.characterLeaving) return false;
+    if (hasBlockedState(session)) return false;
     const active = session.activeNpcTalk;
     const actor = session.actor;
     const npc = NpcObjectIndex.find(World, Number(active?.objectId));
@@ -55,7 +64,7 @@ function list(owner) {
 }
 
 function assertWindowActive(session, actor, talk, activeWindow) {
-    if (session.actor !== actor || session.activeNpcTalk !== talk || !isWarehouseNpc(session)) {
+    if (hasBlockedState(session, actor) || session.activeNpcTalk !== talk || !isWarehouseNpc(session)) {
         throw Error('warehouse NPC is no longer active');
     }
     if (activeWindow && session.activeWarehouse !== activeWindow) {

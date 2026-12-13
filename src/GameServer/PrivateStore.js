@@ -1,6 +1,9 @@
 const ServerResponse = invoke('GameServer/Network/Response');
 const WireH = invoke('Packet/WireH');
 const posture = invoke('GameServer/Actor/Generics/Posture');
+const DataCache = invoke('GameServer/DataCache');
+const ItemTemplateIndex = require('./Item/ItemTemplateIndex');
+const BeginnerShots = require('./Items/C4BeginnerShots');
 const { ITEM: { seal: CLAN_AMBITION_SEAL } } = require('./Clan/ClanAmbitionRules');
 
 const SELL = 1;
@@ -8,6 +11,17 @@ const BUY = 3;
 const SELL_MANAGE = 2;
 const BUY_MANAGE = 4;
 const Limits = require('./PrivateStoreLimits');
+
+function isRestrictedTemplate(selfId, template) {
+    const id = Number(selfId);
+    if (!Number.isSafeInteger(id) || id < 1 || id === 57) return true;
+    if (id === CLAN_AMBITION_SEAL || require('./Siege/CastleServices').isRegalia(id) || BeginnerShots.isRestricted(id)) return true;
+    if (!template) return true;
+    const kind = template.template?.kind || '';
+    const class2 = Number(template.template?.class2);
+    if (kind === 'Other.Quest' || kind === 'Other.PetCollar' || class2 === 3) return true;
+    return false;
+}
 
 function checkRowCount(session, type, count) {
     const limit = Limits.forActor(session?.actor, type);
@@ -45,12 +59,25 @@ function hasActiveTrade(session) {
 }
 
 function canManage(actor, session = actor?.session) {
-    return actor && !hasActiveTrade(session) && !actor.isDead?.() && !actor.fetchMounted?.() && !actor.state?.fetchCasts?.() && !actor.state?.fetchHits?.();
+    return Boolean(actor
+        && !session?.characterLeaving
+        && !hasActiveTrade(session)
+        && !session?.trade
+        && !session?.botTrade
+        && !session?.activeEnchantItem
+        && !actor.isDead?.()
+        && !actor.state?.fetchDead?.()
+        && !actor.fetchMounted?.()
+        && !actor.mounted
+        && !actor.state?.fetchCasts?.()
+        && !actor.state?.fetchHits?.());
 }
 
 function openManageWindow(session, type) {
     const actor = session?.actor;
     if (!canManage(actor, session)) return false;
+    session.activeWarehouse = null;
+    session.activeEnchantItem = null;
     const manageType = type === SELL ? SELL_MANAGE : BUY_MANAGE;
     actor.setPrivateStoreType(manageType);
     posture(session, actor, false);
@@ -68,7 +95,10 @@ function open(session, type) {
     if (!canManage(actor, session)) return false;
     const AfkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
     if (!AfkTrade.findOwnerProjection(actor.fetchId())) return openManageWindow(session, type);
-    return AfkTrade.stop(actor.fetchId()).then(() => openManageWindow(session, type));
+    return AfkTrade.stop(actor.fetchId()).then(() => {
+        if (session.actor !== actor || session.characterLeaving) return false;
+        return openManageWindow(session, type);
+    });
 }
 
 function setTitle(session, type, value) {
@@ -81,15 +111,20 @@ function setTitle(session, type, value) {
 
 function publishSell(session, packageSale, rows) {
     const actor = session?.actor;
-    if (!actor || Number(actor.fetchPrivateStoreType()) !== SELL_MANAGE || !Array.isArray(rows)) return false;
+    if (!canManage(actor, session) || Number(actor.fetchPrivateStoreType()) !== SELL_MANAGE || !Array.isArray(rows)) return false;
     if (!checkRowCount(session, SELL, rows.length)) return false;
     const ids = new Set();
     const items = rows.map((row) => {
         const item = actor.backpack.fetchItemRaw(row.objectId);
-        if (item?.fetchSelfId() === CLAN_AMBITION_SEAL || require('./Siege/CastleServices').isRegalia(item?.fetchSelfId())) return null;
-        if (!item || item.fetchPetLocked?.() || item.fetchEquipped() || item.fetchSelfId() === 57 || !Number.isSafeInteger(row.count) || row.count < 1 || row.count > item.fetchAmount() || !Number.isSafeInteger(row.price) || row.price < 0 || ids.has(item.fetchId())) return null;
+        const selfId = Number(item?.fetchSelfId?.() || 0);
+        if (!item || selfId === CLAN_AMBITION_SEAL || require('./Siege/CastleServices').isRegalia(selfId)
+            || BeginnerShots.isRestricted(selfId)
+            || item.fetchKind?.() === 'Other.Quest' || Number(item.fetchClass2?.()) === 3) return null;
+        if (item.fetchPetLocked?.() || item.fetchEquipped() || selfId === 57
+            || !Number.isSafeInteger(row.count) || row.count < 1 || row.count > item.fetchAmount()
+            || !Number.isSafeInteger(row.price) || row.price < 0 || ids.has(item.fetchId())) return null;
         ids.add(item.fetchId());
-        return { objectId: item.fetchId(), selfId: item.fetchSelfId(), count: row.count, price: row.price,
+        return { objectId: item.fetchId(), selfId, count: row.count, price: row.price,
             enchant: Number(item.fetchEnchantLevel?.() || 0) };
     });
     if (items.some((row) => !row)) return false;
@@ -108,12 +143,15 @@ function publishSell(session, packageSale, rows) {
 
 function publishBuy(session, rows) {
     const actor = session?.actor;
-    if (!actor || Number(actor.fetchPrivateStoreType()) !== BUY_MANAGE || !Array.isArray(rows)) return false;
+    if (!canManage(actor, session) || Number(actor.fetchPrivateStoreType()) !== BUY_MANAGE || !Array.isArray(rows)) return false;
     if (!checkRowCount(session, BUY, rows.length)) return false;
     const ids = new Set(); let total = 0;
     const items = rows.map((row) => {
         const enchant = row.enchant ?? 0;
-        if (!Number.isSafeInteger(row.selfId) || row.selfId < 1
+        const template = Number.isSafeInteger(row.selfId)
+            ? ItemTemplateIndex.find(DataCache.items, row.selfId)
+            : null;
+        if (isRestrictedTemplate(row.selfId, template)
             || !Number.isSafeInteger(enchant) || !WireH.isRepresentable(enchant)
             || !Number.isSafeInteger(row.count) || row.count < 1
             || !Number.isSafeInteger(row.price) || row.price < 1 || ids.has(row.selfId)) return null;

@@ -25,6 +25,7 @@ function validatePurchaseBasket(actor, items, purchaseOptions) {
     // Validate the complete basket before charging. Splitting equipment into
     // physical copies must never turn a client count into unbounded DB work,
     // and cumulative stack counts must remain representable in C4 Int32.
+    let addedMass = 0;
     for (const item of items) {
         const selfId = item?.selfId;
         const template = Number.isSafeInteger(selfId) ? ItemTemplateIndex.find(DataCache.items, selfId) : null;
@@ -44,6 +45,21 @@ function validatePurchaseBasket(actor, items, purchaseOptions) {
         if (slots > Limits.forActor(actor)) {
             return { ok: false, kind: 'actionFailed' };
         }
+        const unitMass = Math.max(0, Number(template.template?.mass ?? template.mass ?? 0));
+        if (unitMass > 0) {
+            const lineMass = unitMass * item.amount;
+            if (!Number.isSafeInteger(lineMass) || !Number.isSafeInteger(addedMass + lineMass)) {
+                return { ok: false, kind: 'actionFailed' };
+            }
+            addedMass += lineMass;
+        }
+    }
+    const maxLoad = typeof actor.fetchMaxLoad === 'function' ? Number(actor.fetchMaxLoad() || 0) : 0;
+    const currentLoad = typeof backpack.fetchTotalLoad === 'function' ? Number(backpack.fetchTotalLoad() || 0) : null;
+    if (purchaseOptions.free !== true && addedMass > 0 && maxLoad > 0
+        && currentLoad !== null && Number.isFinite(currentLoad)
+        && currentLoad + addedMass > maxLoad) {
+        return { ok: false, kind: 'actionFailed' };
     }
     // Calculate total cost from explicit shop quotes only (never un-shopped defaults)
     let totalCost = 0;
@@ -112,8 +128,12 @@ function purchaseItems(session, items, purchaseOptions = {}) {
     const basket = Array.isArray(items)
         ? items.map((item) => ({ selfId: item?.selfId, amount: item?.amount }))
         : null;
+    const validate = typeof purchaseOptions?.validate === 'function' ? purchaseOptions.validate : null;
     const frozenOptions = { free, prices };
 
+    if (validate && !validate()) {
+        return rejectPurchase(session, actor, { kind: 'actionFailed' });
+    }
     const initial = validatePurchaseBasket(actor, basket, frozenOptions);
     if (!initial.ok) {
         return rejectPurchase(session, actor, initial);
@@ -121,8 +141,8 @@ function purchaseItems(session, items, purchaseOptions = {}) {
 
     const world = this;
     return Mutations.run(backpack, async () => {
-        if (!isActiveSession(session, actor)) {
-            return false;
+        if (!isActiveSession(session, actor) || (validate && !validate())) {
+            return rejectPurchase(session, actor, { kind: 'actionFailed' });
         }
         const check = validatePurchaseBasket(actor, basket, frozenOptions);
         if (!check.ok) {
