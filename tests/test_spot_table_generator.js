@@ -14,7 +14,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spot-table-'));
 function generate(jobs) {
     const out = path.join(dir, `table-${jobs}.json`);
     const result = spawnSync(process.execPath, [path.join(root, 'scripts', 'generate-spot-table.js'),
-        '--spots=2', '--hours=0.1', '--curve-hours=0.05', `--jobs=${jobs}`, `--out=${out}`],
+        '--revision=fixture', '--spots=2', '--hours=0.1', '--curve-hours=0.05', `--jobs=${jobs}`, `--out=${out}`],
     { cwd: root, encoding: 'utf8', env: { ...process.env } });
     assert.strictEqual(result.status, 0, `generator failed: ${result.stderr}`);
     return fs.readFileSync(out, 'utf8');
