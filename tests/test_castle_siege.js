@@ -2056,6 +2056,153 @@ async function verifySiegeTargetSpreading(store, clans) {
     }
 }
 
+function verifyPostRestartOverwhelmedProtection() {
+    const Assault = require('../src/GameServer/Siege/BotAssault');
+    const Travel = require('../src/GameServer/Siege/BotSiegeTravel');
+    const insideLoc = { locX: -13692, locY: 116611, locZ: -3216 };
+    const outsideLoc = { locX: -46932, locY: 140883, locZ: -2936 };
+    const makeActor = (id, loc) => ({
+        fetchId: () => id,
+        fetchLocX: () => loc.locX,
+        fetchLocY: () => loc.locY,
+        fetchLocZ: () => loc.locZ,
+        isDead: () => false
+    });
+    const makeSiege = (clanId, memberIds, flagHp) => {
+        const withdrawn = [];
+        const siege = {
+            definition: GLUDIO,
+            flagReinforcements: new Set(),
+            doors: new Map(),
+            guards: new Map(),
+            objects: new Set(),
+            artifacts: new Set(),
+            summons: new Set(),
+            active: () => true,
+            state: {
+                owner: 0,
+                registrations: { [clanId]: 'attacker' },
+                battle: {
+                    flags: { [clanId]: { position: insideLoc, hp: flagHp } },
+                    doors: {},
+                    towers: {},
+                    seals: {}
+                },
+                botAttacks: {
+                    [clanId]: {
+                        clanId,
+                        leaderId: memberIds[0],
+                        memberIds,
+                        parties: [memberIds],
+                        engineers: [],
+                        reserve: []
+                    }
+                }
+            },
+            withdrawBots(id) { withdrawn.push(id); },
+            dismissBotSiegeSummons() {}
+        };
+        return { siege, withdrawn };
+    };
+
+    const clanId = 920001;
+    const nineIds = Array.from({ length: 9 }, (_, i) => 920101 + i);
+    const twentySixIds = Array.from({ length: 26 }, (_, i) => 920201 + i);
+    const origRegistered = World.registeredActorById;
+    try {
+        // Positive control: live hot roster wiped outside battlefield with 0 flag HP withdraws after 60s.
+        const hotOutside = new Map(nineIds.map(id => [id, {
+            actor: makeActor(id, outsideLoc),
+            session: { botSiegeParty: nineIds, siegeRally: { startedAt: 1_000_000, arrived: true } }
+        }]));
+        World.registeredActorById = id => hotOutside.get(id) || null;
+        const ctrl = makeSiege(clanId, nineIds, 0);
+        const ctrlProgress = { assemblyStartedAt: 1_000_000 };
+        Assault.stage(ctrl.siege, 1_500_000, ctrlProgress, clanId);
+        assert.deepEqual(ctrl.withdrawn, [], 'positive control: does not withdraw before 60s elapse');
+        Assault.stage(ctrl.siege, 1_560_000, ctrlProgress, clanId);
+        assert.deepEqual(ctrl.withdrawn, [clanId], 'positive control: live hot roster wiped outside battlefield for 60s withdraws');
+
+        // Post-restart all-cold roster: must NOT withdraw 60s after restart while bots re-activate.
+        World.registeredActorById = () => null;
+        const cold = makeSiege(clanId, nineIds, 0);
+        const coldProgress = { assemblyStartedAt: 2_000_000 };
+        Assault.stage(cold.siege, 2_001_000, coldProgress, clanId);
+        Assault.stage(cold.siege, 2_062_000, coldProgress, clanId);
+        Assault.stage(cold.siege, 2_000_000 + Travel.rallyTravelLimitMs - 1000, coldProgress, clanId);
+        assert.deepEqual(cold.withdrawn, [], 'cold/re-activating roster is protected throughout post-restart grace');
+        assert.equal(coldProgress.overwhelmedAt, null);
+
+        // Bounded expiry: permanently cold roster still withdraws once post-restart grace + 60s elapse.
+        Assault.stage(cold.siege, 2_000_000 + Travel.rallyTravelLimitMs, coldProgress, clanId);
+        assert.deepEqual(cold.withdrawn, [], 'expiry starts the 60s overwhelmed timer rather than withdrawing immediately');
+        Assault.stage(cold.siege, 2_000_000 + Travel.rallyTravelLimitMs + 60_000, coldProgress, clanId);
+        assert.deepEqual(cold.withdrawn, [clanId], 'permanently cold roster withdraws after grace plus 60s');
+
+        // Mixed hot+cold roster: 1 early member in town while 25 remain cold must NOT withdraw.
+        const earlyTown = new Map([[twentySixIds[0], {
+            actor: makeActor(twentySixIds[0], outsideLoc),
+            session: { botSiegeParty: twentySixIds }
+        }]]);
+        World.registeredActorById = id => earlyTown.get(id) || null;
+        const mixed = makeSiege(clanId, twentySixIds, 0);
+        const mixedProgress = { assemblyStartedAt: 2_000_000 };
+        Assault.stage(mixed.siege, 2_001_000, mixedProgress, clanId);
+        Assault.stage(mixed.siege, 2_062_000, mixedProgress, clanId);
+        assert.deepEqual(mixed.withdrawn, [], 'single early town-activated member does not trigger withdrawal while 25 remain cold');
+
+        // Hot-in-background-party awaiting siege recall after restart is also protected during grace.
+        const bgRecall = new Map(nineIds.map(id => [id, {
+            actor: makeActor(id, outsideLoc),
+            session: { hotBackgroundPartyId: 42 }
+        }]));
+        World.registeredActorById = id => bgRecall.get(id) || null;
+        const recall = makeSiege(clanId, nineIds, 0);
+        const recallProgress = { assemblyStartedAt: 2_000_000 };
+        Assault.stage(recall.siege, 2_001_000, recallProgress, clanId);
+        Assault.stage(recall.siege, 2_062_000, recallProgress, clanId);
+        assert.deepEqual(recall.withdrawn, [], 'background-party members awaiting siege recall are protected during grace');
+
+        // Rallying hot roster after restart: protected while rallying, then withdraws normally once arrived and wiped.
+        const rallies = new Map(nineIds.map(id => [id, { startedAt: 2_005_000 }]));
+        const rallying = new Map(nineIds.map(id => [id, {
+            actor: makeActor(id, outsideLoc),
+            session: { botSiegeParty: nineIds, siegeRally: rallies.get(id) }
+        }]));
+        World.registeredActorById = id => rallying.get(id) || null;
+        const activeRally = makeSiege(clanId, nineIds, 0);
+        const rallyProgress = { assemblyStartedAt: 2_000_000 };
+        Assault.stage(activeRally.siege, 2_006_000, rallyProgress, clanId);
+        Assault.stage(activeRally.siege, 2_067_000, rallyProgress, clanId);
+        assert.deepEqual(activeRally.withdrawn, [], 'post-restart rallying roster is not withdrawn before arriving');
+
+        for (const rally of rallies.values()) rally.arrived = true;
+        Assault.stage(activeRally.siege, 2_120_000, rallyProgress, clanId);
+        assert.deepEqual(activeRally.withdrawn, [], 'wipe after rally arrival starts 60s timer');
+        Assault.stage(activeRally.siege, 2_180_000, rallyProgress, clanId);
+        assert.deepEqual(activeRally.withdrawn, [clanId], 'once arrived and wiped outside battlefield, clan withdraws after 60s');
+
+        // Stalled rallying roster that never arrives still withdraws after rallyTravelLimitMs + 60s.
+        for (const rally of rallies.values()) delete rally.arrived;
+        const stalled = makeSiege(clanId, nineIds, 0);
+        const stalledProgress = { assemblyStartedAt: 2_000_000 };
+        Assault.stage(stalled.siege, 2_005_000 + Travel.rallyTravelLimitMs, stalledProgress, clanId);
+        assert.deepEqual(stalled.withdrawn, [], 'stalled rally begins 60s withdrawal countdown at rallyTravelLimitMs');
+        Assault.stage(stalled.siege, 2_005_000 + Travel.rallyTravelLimitMs + 60_000, stalledProgress, clanId);
+        assert.deepEqual(stalled.withdrawn, [clanId], 'stalled rallying roster withdraws after rallyTravelLimitMs plus 60s');
+
+        // Negative control: intact flag (hp > 0) never withdraws even past grace.
+        const intact = makeSiege(clanId, nineIds, 5000);
+        const intactProgress = { assemblyStartedAt: 2_000_000 };
+        Assault.stage(intact.siege, 2_000_000 + Travel.rallyTravelLimitMs, intactProgress, clanId);
+        Assault.stage(intact.siege, 2_000_000 + Travel.rallyTravelLimitMs + 60_000, intactProgress, clanId);
+        assert.deepEqual(intact.withdrawn, [], 'intact HQ flag never triggers overwhelmed withdrawal');
+        console.log('Bot siege post-restart cold/rallying roster withdrawal protection passed');
+    } finally {
+        World.registeredActorById = origRegistered;
+    }
+}
+
 async function verifyBotAttack(store, clans) {
     const { overwhelmed, supplyList, selectApproach, formPartyPlan } = require('../src/GameServer/Siege/BotAttackPlan');
     const gludio = require('../src/GameServer/Siege/BotSiegeProfiles').profileFor(GLUDIO.id);
@@ -6200,6 +6347,7 @@ async function main() {
         await verifyPlayerOrders(store, clans);
         await verifySiegeDiplomacy(store, clans);
         await verifySiegeTargetSpreading(store, clans);
+        verifyPostRestartOverwhelmedProtection();
         verifyActiveBattlefieldPkImmunity();
         console.log('Gludio siege lifecycle, native casts, geometry and persistence checks passed');
         console.log('All other C4 castles: independent registration, geometry, guards, capture and restart checks passed');
