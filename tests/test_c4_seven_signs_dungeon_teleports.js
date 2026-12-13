@@ -114,8 +114,12 @@ assert.strictEqual(talkPackets[0][0], 0x0f, 'talking to an outside Ziggurat must
 assert.ok(talkPackets[0].includes(Buffer.from('Enter the Forbidden Sanctum', 'ucs2')));
 assert.strictEqual(talkPackets[1][0], 0x25, 'Ziggurat talk must terminate the interaction packet sequence');
 
+const World = invoke('GameServer/World/World');
+const SevenSigns = require('../src/GameServer/Events/SevenSigns');
+
 let teleported = null;
 const originalInvoke = global.invoke;
+const originalSpawns = World.npc?.spawns;
 global.invoke = function mockedInvoke(route) {
     if (route === path.actor) {
         return { teleportTo: (session, actor, destination) => { teleported = { session, actor, destination }; } };
@@ -123,8 +127,40 @@ global.invoke = function mockedInvoke(route) {
     return originalInvoke(route);
 };
 try {
-    const actor = {};
-    const session = { actor, activeNpcTalk: { selfId: 8095 } };
+    SevenSigns.stop(World);
+    assert.strictEqual(Boolean(SevenSigns.current()), false, 'Seven Signs is disabled for gatekeeper guard checks');
+
+    const [zX, zY, zZ] = DungeonTeleports.DUNGEONS[0].outside.spawn;
+    let zigguratDead = false;
+    const ziggurat = {
+        fetchId: () => 88095,
+        fetchSelfId: () => 8095,
+        fetchLocX: () => zX,
+        fetchLocY: () => zY,
+        fetchLocZ: () => zZ,
+        isDead: () => zigguratDead
+    };
+    World.npc = { ...(World.npc || {}), spawns: [ziggurat] };
+
+    let loc = { x: zX, y: zY, z: zZ };
+    let actorDead = false;
+    let storeType = 0;
+    const makeActor = (extra = {}) => ({
+        fetchId: () => 1001,
+        fetchName: () => 'headless-char-1',
+        fetchLocX: () => loc.x,
+        fetchLocY: () => loc.y,
+        fetchLocZ: () => loc.z,
+        fetchKarma: () => 0,
+        isDead: () => actorDead,
+        fetchIsOnline: () => true,
+        fetchPrivateStoreType: () => storeType,
+        ...extra
+    });
+
+    // Positive control: nearby player at live Ziggurat teleports cleanly even when Seven Signs is disabled.
+    const actor = makeActor();
+    const session = { actor, activeNpcTalk: { objectId: 88095, selfId: 8095 }, dataSendToMe: () => {} };
     SevenSignsDungeonTeleport(session);
     assert.strictEqual(teleported.session, session);
     assert.strictEqual(teleported.actor, actor);
@@ -134,7 +170,7 @@ try {
     teleported = null;
     SevenSignsDungeonTeleport({
         actor,
-        activeNpcTalk: { selfId: 7006 },
+        activeNpcTalk: { objectId: 88095, selfId: 7006 },
         dataSendToMe: (packet) => rejectedPackets.push(packet)
     });
     assert.strictEqual(teleported, null, 'a forged dungeon bypass from another NPC must not teleport');
@@ -142,15 +178,56 @@ try {
 
     const redPackets = [];
     SevenSignsDungeonTeleport({
-        actor: { fetchId: () => 2000903, fetchName: () => 'Red', fetchKarma: () => 500 },
-        activeNpcTalk: { selfId: 8095 },
+        actor: makeActor({ fetchId: () => 2000903, fetchName: () => 'Red', fetchKarma: () => 500 }),
+        activeNpcTalk: { objectId: 88095, selfId: 8095 },
         dataSendToMe: (packet) => redPackets.push(packet)
     });
     assert.strictEqual(teleported, null, 'a Ziggurat must refuse a player with karma');
     assert(redPackets[0][0] === 0x4a && redPackets[0].includes(Buffer.from('Go away, you\'re not welcome here.', 'ucs2')),
         'a Ziggurat must tell a player with karma he is not welcome');
+
+    // Remote teleport (> 250 units away) must be rejected even when Seven Signs is disabled.
+    const remotePackets = [];
+    teleported = null;
+    loc = { x: zX + 100000, y: zY + 100000, z: zZ };
+    SevenSignsDungeonTeleport({
+        actor,
+        activeNpcTalk: { objectId: 88095, selfId: 8095 },
+        dataSendToMe: (packet) => remotePackets.push(packet)
+    });
+    assert.strictEqual(teleported, null, 'a Ziggurat must reject remote teleports when Seven Signs is disabled');
+    assert.strictEqual(remotePackets[0][0], 0x25);
+
+    // Dead Ziggurat, despawned Ziggurat, dead player, active trade, active store, and active enchant must all be rejected.
+    loc = { x: zX, y: zY, z: zZ };
+    for (const [label, setup, teardown] of [
+        ['dead Ziggurat', () => { zigguratDead = true; }, () => { zigguratDead = false; }],
+        ['missing Ziggurat', () => { World.npc.spawns = []; }, () => { World.npc.spawns = [ziggurat]; }],
+        ['dead player', () => { actorDead = true; }, () => { actorDead = false; }],
+        ['active trade', s => { s.activeTrade = { id: 1 }; }, () => {}],
+        ['active bot trade', s => { s.botTrade = { id: 1 }; }, () => {}],
+        ['active enchant', s => { s.activeEnchantItem = { id: 1 }; }, () => {}],
+        ['active private store', () => { storeType = 1; }, () => { storeType = 0; }]
+    ]) {
+        const packets = [];
+        teleported = null;
+        const guardSession = {
+            actor,
+            activeNpcTalk: { objectId: 88095, selfId: 8095 },
+            dataSendToMe: (packet) => packets.push(packet)
+        };
+        setup(guardSession);
+        try {
+            SevenSignsDungeonTeleport(guardSession);
+            assert.strictEqual(teleported, null, `Ziggurat teleport must reject ${label}`);
+            assert.strictEqual(packets[0][0], 0x25, `Ziggurat teleport must send ActionFailed for ${label}`);
+        } finally {
+            teardown(guardSession);
+        }
+    }
 } finally {
     global.invoke = originalInvoke;
+    if (World.npc) World.npc.spawns = originalSpawns;
 }
 
 console.log('C4 Seven Signs dungeon Ziggurat checks passed');
