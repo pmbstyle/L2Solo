@@ -3,6 +3,10 @@ const World = invoke('GameServer/World/World');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ServerResponse = invoke('GameServer/Network/Response');
 
+function isLiveActorSession(session, actor) {
+    return Boolean(session && actor && session.actor === actor && !session.characterLeaving && !session.socket?.destroyed);
+}
+
 function onlineSessionByName(name) {
     const lookup = String(name || '').toLowerCase();
     return (World.user?.sessions || []).find((session) => (
@@ -11,36 +15,53 @@ function onlineSessionByName(name) {
 }
 
 function requestGiveNickName(session, buffer) {
+    if (!session?.actor || session.characterLeaving) return Promise.resolve({ ok: false, code: 'no_actor' });
+    if (!Buffer.isBuffer(buffer) || buffer.length < 5) {
+        session.dataSendToMe?.(ServerResponse.actionFailed());
+        return Promise.resolve({ ok: false, code: 'malformed_packet' });
+    }
     const packet = new ReceivePacket(buffer);
-    packet.readS().readS();
+    try {
+        packet.readS().readS();
+    } catch {
+        session.dataSendToMe?.(ServerResponse.actionFailed());
+        return Promise.resolve({ ok: false, code: 'malformed_packet' });
+    }
     return consume(session, { name: packet.data[0], title: packet.data[1] });
 }
 
 function consume(session, data) {
-    const clan = ClanService.clanForActor(session.actor);
+    const actor = session?.actor;
+    if (!actor || session.characterLeaving) {
+        return Promise.resolve({ ok: false, code: 'no_actor' });
+    }
+    const clan = ClanService.clanForActor(actor);
     const member = clan?.members?.find((entry) => (
         String(entry.name || '').toLowerCase() === String(data.name || '').toLowerCase()
     ));
     const targetSession = member ? onlineSessionByName(member.name) : null;
+    const targetActor = targetSession?.actor || null;
 
-    if (!member || !targetSession?.actor) {
+    if (!member || !targetActor) {
         session.dataSendToMe(ServerResponse.actionFailed());
         return Promise.resolve({ ok: false, code: member ? 'target_offline' : 'not_member' });
     }
 
-    return ClanService.setMemberTitle(session.actor, targetSession.actor, data.title).then((result) => {
+    return ClanService.setMemberTitle(actor, targetActor, data.title).then((result) => {
         if (!result.ok) {
-            session.dataSendToMe(ServerResponse.actionFailed());
+            if (isLiveActorSession(session, actor)) session.dataSendToMe(ServerResponse.actionFailed());
             return result;
         }
 
-        targetSession.dataSendToMe(ServerResponse.userInfo(targetSession.actor));
-        targetSession.dataSendToOthers?.(ServerResponse.charInfo(targetSession.actor), targetSession.actor);
-        targetSession.dataSendToOthers?.(ServerResponse.relationChanged(targetSession.actor), targetSession.actor);
+        if (isLiveActorSession(targetSession, targetActor)) {
+            targetSession.dataSendToMe(ServerResponse.userInfo(targetActor));
+            targetSession.dataSendToOthers?.(ServerResponse.charInfo(targetActor), targetActor);
+            targetSession.dataSendToOthers?.(ServerResponse.relationChanged(targetActor), targetActor);
+        }
         return result;
     }).catch((err) => {
         utils.infoWarn('Clan', 'set clan member title failed: %s', err.message);
-        session.dataSendToMe(ServerResponse.actionFailed());
+        if (isLiveActorSession(session, actor)) session.dataSendToMe(ServerResponse.actionFailed());
         return { ok: false, code: 'title_failed' };
     });
 }

@@ -500,11 +500,20 @@ const ClanService = {
             return Promise.resolve({ ok: false, code: 'not_member' });
         }
 
-        const value = number(privileges);
+        const raw = typeof privileges === 'number'
+            ? privileges
+            : (typeof privileges === 'string' && privileges.trim() !== '' ? Number(privileges) : Number.NaN);
+        if (!Number.isInteger(raw) || raw < 0) {
+            return Promise.resolve({ ok: false, code: 'invalid_privileges' });
+        }
+        const value = raw & ClanRules.CP_ALL;
         return Database.updateCharacterClanPrivileges(targetActor.fetchId(), value).then(() => {
+            if (number(targetActor.fetchClanId?.()) !== number(clan.id)) {
+                return { ok: false, code: 'not_member' };
+            }
             targetActor.setClanPrivileges?.(value);
             replaceMember(clan, actorMember(targetActor));
-            return { ok: true, clan };
+            return { ok: true, clan, privileges: value };
         });
     },
 
@@ -525,8 +534,10 @@ const ClanService = {
             return Promise.resolve({ ok: false, code: 'clan_dissolving' });
         }
         if (crestData.length === 0) {
-            clan.crestId = 0;
-            return Database.updateClanCrest(clan.id, 0).then(() => ({ ok: true, clan, deleted: true }));
+            return Database.updateClanCrest(clan.id, 0).then(() => {
+                clan.crestId = 0;
+                return { ok: true, clan, deleted: true };
+            });
         }
         if (crestData.length > SMALL_CREST_MAX_BYTES) {
             return Promise.resolve({ ok: false, code: 'crest_too_large' });
