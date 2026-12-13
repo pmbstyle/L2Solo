@@ -1118,11 +1118,417 @@ async function botSiegeHotRecall() {
     }
 }
 
+async function botClanAmbitionSoloActivation() {
+    const Life = invoke('GameServer/Bot/Population/BotLifeState');
+    const Parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
+    const Population = invoke('GameServer/Bot/Population/PopulationService');
+    const HotActivation = invoke('GameServer/Bot/Population/HotActivation');
+    const HotPartyLifecycle = invoke('GameServer/Bot/Population/HotPartyLifecycle');
+    const PvpEncounterLifecycle = invoke('GameServer/Bot/Population/PvpEncounterLifecycle');
+    const TradeMeetings = invoke('GameServer/AfkTrade/TradeMeetingService');
+    const Placement = invoke('GameServer/Bot/Population/ActivationPlacement');
+    const Coordinator = invoke('GameServer/Bot/Population/ColdSimulationCoordinator');
+    const Manager = invoke('GameServer/Bot/BotManager');
+    const at = Date.now();
+    await Database.execute(['UPDATE bot_life_state SET phase = ? WHERE characterId = ?', ['cold', bot.actor.fetchId()]],
+        'test:ambition:cold-before-init');
+    await Life.init();
+    await Parties.init();
+
+    const old = {
+        hotPartyActivate: HotPartyLifecycle.activate,
+        pvpLifecycleActivate: PvpEncounterLifecycle.activate,
+        hasPreparation: TradeMeetings.hasPreparation,
+        resolvePlacement: Placement.resolve,
+        fenceBot: Coordinator.fenceBot,
+        acceptColdState: Coordinator.acceptColdState,
+        loadAndSpawnBot: Manager.loadAndSpawnBot,
+        commitMembership: Database.commitBackgroundPartyMembership
+    };
+
+    const hotPartyCalls = [];
+    const pvpLifecycleCalls = [];
+    const spawnedAccounts = [];
+    const acceptedColdFences = [];
+    let fenceHook = null;
+    let fenceSeq = 1;
+    let preparationBlockedId = null;
+
+    const seedColdBot = async (id, account, name, clanId) => {
+        await Database.execute(['INSERT INTO accounts(username,password) VALUES (?,?)', [account, 'test']]);
+        await Database.execute([`INSERT INTO characters (id,username,name,classId,race,level,exp,sp,maxHp,maxMp,sex,face,hair,hairColor,locX,locY,locZ,clanId)
+            VALUES (?,?,?,2,0,66,100,?,500,500,0,0,0,0,83400,148600,-3400,?)`,
+        [id, account, name, cost + 1000, clanId]]);
+        await Life.upsertState({
+            characterId: id,
+            accountName: account,
+            name,
+            phase: 'cold',
+            activity: 'hunting',
+            spotId: 'ambition_party_spot',
+            level: 66,
+            sp: cost + 1000,
+            loc: { locX: 83400, locY: 148600, locZ: -3400 },
+            vitals: { hp: 500, maxHp: 500, mp: 500, maxMp: 500 },
+            stats: { clanId, role: 'fighter' },
+            timing: { nextResolveAt: at + 60000 }
+        }, 'test_ambition_solo_seed');
+    };
+
+    const formColdParty = async (partyId, memberIds, objective = { npcId: 10 }, extraStats = {}) => {
+        const prepared = Parties.prepareCommit({
+            partyId,
+            leaderId: memberIds[0],
+            memberIds,
+            spotId: 'ambition_party_spot',
+            status: 'active',
+            startedAt: at,
+            nextResolveAt: at + 60000,
+            stats: { objective, ...extraStats }
+        });
+        assert(prepared, `party ${partyId} must prepare cleanly`);
+        const assigned = memberIds.map((memberId, idx) => Life.preparePartyAssignment(
+            Life.cachedState(memberId),
+            partyId,
+            idx === 0 ? 'fighter' : 'healer',
+            memberIds[0],
+            at + 60000
+        ));
+        const committed = await Database.commitBackgroundPartyMembership({ party: prepared.row, members: assigned });
+        assert(committed.ok, `party ${partyId} must commit cleanly`);
+        Life.acceptPartyAssignments(assigned, committed.lifeRows);
+        return Parties.acceptRow(committed.partyRow);
+    };
+
+    const makeClan = (clanId, leaderId, account) => ({
+        id: clanId,
+        leaderId,
+        level: 4,
+        members: [{ characterId: leaderId, level: 66, accountName: account, inventory: {} }]
+    });
+
+    try {
+        HotPartyLifecycle.activate = async (...args) => {
+            hotPartyCalls.push(args);
+            return { ok: true };
+        };
+        PvpEncounterLifecycle.activate = async (...args) => {
+            pvpLifecycleCalls.push(args);
+            return { ok: true };
+        };
+        TradeMeetings.hasPreparation = (characterId) => (
+            preparationBlockedId !== null && Number(characterId) === preparationBlockedId
+                ? true : old.hasPreparation.call(TradeMeetings, characterId)
+        );
+        Placement.resolve = (state) => ({ loc: { ...state.loc }, spot: { id: state.spotId || 'ambition_party_spot' } });
+        Coordinator.fenceBot = async (characterId) => {
+            if (fenceHook) await fenceHook(characterId);
+            return { ok: true, fenceToken: `fence-${characterId}-${fenceSeq++}` };
+        };
+        Coordinator.acceptColdState = async (state, timeoutMs, fence) => {
+            acceptedColdFences.push({ characterId: state?.characterId, fenceToken: fence?.fenceToken || null });
+            return { ok: true };
+        };
+        Manager.loadAndSpawnBot = async (accountName, data) => {
+            spawnedAccounts.push({ accountName, characterId: data.coldLifeState?.characterId });
+            return { accountId: accountName, actor: { fetchId: () => data.coldLifeState?.characterId } };
+        };
+
+        // 1. 3-bot ordinary cold hunting party: releases ONLY clan leader, keeps 2 mates active & cold.
+        await seedColdBot(2060001, 'bot_headless_amb1', 'headless-char-amb1', 9061);
+        await seedColdBot(2060002, 'bot_headless_amb2', 'headless-char-amb2', 9062);
+        await seedColdBot(2060003, 'bot_headless_amb3', 'headless-char-amb3', 9062);
+        await formColdParty('bgp_ambition_three', [2060001, 2060002, 2060003]);
+        await Bot.requestLeader(makeClan(9061, 2060001, 'bot_headless_amb1'));
+        assert.equal(hotPartyCalls.length, 0, 'clan_ambition must never activate the whole cold hunting party');
+        assert.deepEqual(spawnedAccounts.map(s => s.accountName), ['bot_headless_amb1'],
+            'only the clan leader activates hot');
+        assert.equal(Life.cachedState(2060001).party?.partyId || null, null, 'leader left ordinary hunting party');
+        const keptParty = Parties.find('bgp_ambition_three');
+        assert(keptParty && keptParty.status === 'active', 'remaining 2 party members keep their active cold party');
+        assert.deepEqual(keptParty.memberIds.sort((a, b) => a - b), [2060002, 2060003]);
+        assert(keptParty.memberIds.includes(keptParty.leaderId), 'remaining party elects a surviving leader');
+        for (const mateId of [2060002, 2060003]) {
+            assert.equal(Life.cachedState(mateId).phase, 'cold', 'bystander stays cold');
+            assert.equal(Life.cachedState(mateId).party?.partyId, 'bgp_ambition_three');
+        }
+
+        // 2. 2-bot ordinary cold hunting party: releases leader, dissolves 1-bot remnant cleanly, bystander stays cold solo.
+        spawnedAccounts.length = 0;
+        await seedColdBot(2060004, 'bot_headless_amb4', 'headless-char-amb4', 9063);
+        await seedColdBot(2060005, 'bot_headless_amb5', 'headless-char-amb5', 9064);
+        await formColdParty('bgp_ambition_two', [2060004, 2060005]);
+        await Bot.requestLeader(makeClan(9063, 2060004, 'bot_headless_amb4'));
+        assert.equal(hotPartyCalls.length, 0, '2-bot ordinary party must not activate into hot state');
+        assert.deepEqual(spawnedAccounts.map(s => s.accountName), ['bot_headless_amb4']);
+        assert.equal(Parties.find('bgp_ambition_two'), null, '1-member remnant party dissolves cleanly');
+        assert.equal(Life.cachedState(2060005).phase, 'cold', 'remaining bystander stays cold');
+        assert.equal(Life.cachedState(2060005).party?.partyId || null, null, 'bystander returns to solo cold hunting');
+
+        // 3. Negative controls: raid party and clan-goal party are NEVER split or activated by clan_ambition.
+        spawnedAccounts.length = 0;
+        await seedColdBot(2060006, 'bot_headless_amb6', 'headless-char-amb6', 9065);
+        await seedColdBot(2060007, 'bot_headless_amb7', 'headless-char-amb7', 9065);
+        await formColdParty('bgp_ambition_raid', [2060006, 2060007],
+            { sourceKind: 'raid', raidBoss: true, raidBossTemplateId: 10131, npcId: 10131 });
+        const raidRetry = await Bot.requestLeader(makeClan(9065, 2060006, 'bot_headless_amb6'));
+        assert(typeof raidRetry === 'number' && raidRetry > Date.now(), 'raid party defers clan_ambition with retry');
+        assert.equal(hotPartyCalls.length, 0);
+        assert.equal(spawnedAccounts.length, 0);
+        assert.equal(Parties.find('bgp_ambition_raid')?.status, 'active');
+        assert.equal(Life.cachedState(2060006).party?.partyId, 'bgp_ambition_raid');
+
+        await seedColdBot(2060008, 'bot_headless_amb8', 'headless-char-amb8', 9066);
+        await seedColdBot(2060009, 'bot_headless_amb9', 'headless-char-amb9', 9066);
+        await formColdParty('bgp_ambition_clan_goal', [2060008, 2060009],
+            { clanGoalKey: 'equip:9066', clanId: 9066, npcId: 10 });
+        const goalRetry = await Bot.requestLeader(makeClan(9066, 2060008, 'bot_headless_amb8'));
+        assert(typeof goalRetry === 'number' && goalRetry > Date.now(), 'clan-goal party defers clan_ambition with retry');
+        assert.equal(hotPartyCalls.length, 0);
+        assert.equal(spawnedAccounts.length, 0);
+        assert.equal(Parties.find('bgp_ambition_clan_goal')?.status, 'active');
+        assert.equal(Life.cachedState(2060008).party?.partyId, 'bgp_ambition_clan_goal');
+
+        // 4. HotActivation solo guard: direct grouped call (pre-fence) and concurrent join during fence (post-fence)
+        //    both refuse with already_grouped without activating or dissolving the party.
+        const preFence = await HotActivation.activate(Life.cachedState(2060006), 'clan_ambition');
+        assert.deepEqual({ ok: preFence.ok, reason: preFence.reason }, { ok: false, reason: 'already_grouped' });
+        assert.equal(hotPartyCalls.length, 0);
+        assert.equal(Parties.find('bgp_ambition_raid')?.status, 'active');
+
+        await seedColdBot(2060010, 'bot_headless_amb10', 'headless-char-amb10', 9067);
+        await seedColdBot(2060011, 'bot_headless_amb11', 'headless-char-amb11', 9067);
+        const soloBeforeFence = Life.cachedState(2060010);
+        acceptedColdFences.length = 0;
+        let expectedGroupedFenceSeq = fenceSeq;
+        fenceHook = async (characterId) => {
+            if (Number(characterId) === 2060010) {
+                fenceHook = null;
+                await formColdParty('bgp_ambition_race', [2060010, 2060011],
+                    { sourceKind: 'raid', raidBoss: true, raidBossTemplateId: 10131, npcId: 10131 });
+            }
+        };
+        const postFence = await HotActivation.activate(soloBeforeFence, 'clan_ambition');
+        assert.deepEqual({ ok: postFence.ok, reason: postFence.reason }, { ok: false, reason: 'already_grouped' });
+        assert.equal(hotPartyCalls.length, 0);
+        assert.equal(spawnedAccounts.length, 0);
+        assert.equal(Parties.find('bgp_ambition_race')?.status, 'active',
+            'post-fence already_grouped refusal must not dissolve the concurrently joined party');
+        assert.equal(Life.cachedState(2060010).phase, 'cold');
+        assert.deepEqual(acceptedColdFences, [{ characterId: 2060010, fenceToken: `fence-2060010-${expectedGroupedFenceSeq}` }],
+            'post-fence already_grouped refusal hands back the concrete fenceToken');
+
+        // 5. Travel guards on grouped leader: personal trip defers WITHOUT leaving party;
+        //    party_spot_replan leaves ordinary party cleanly and activates leader solo.
+        spawnedAccounts.length = 0;
+        await seedColdBot(2060012, 'bot_headless_amb12', 'headless-char-amb12', 9068);
+        await seedColdBot(2060013, 'bot_headless_amb13', 'headless-char-amb13', 9069);
+        await formColdParty('bgp_ambition_travel', [2060012, 2060013]);
+        const personalTripState = {
+            ...Life.cachedState(2060012),
+            activity: 'traveling',
+            stats: { ...Life.cachedState(2060012).stats, travel: { reason: 'market_sale_inventory', arrivalAt: at + 60000 } }
+        };
+        await Life.upsertState(personalTripState, 'test_ambition_personal_trip');
+        const travelRetry = await Bot.requestLeader(makeClan(9068, 2060012, 'bot_headless_amb12'));
+        assert(typeof travelRetry === 'number' && travelRetry > Date.now(), 'personal trip defers without splitting party');
+        assert.equal(Life.cachedState(2060012).party?.partyId, 'bgp_ambition_travel');
+        assert.equal(Parties.find('bgp_ambition_travel')?.status, 'active');
+        assert.equal(spawnedAccounts.length, 0);
+
+        await seedColdBot(2060014, 'bot_headless_amb14', 'headless-char-amb14', 9070);
+        await seedColdBot(2060015, 'bot_headless_amb15', 'headless-char-amb15', 9071);
+        await formColdParty('bgp_ambition_replan', [2060014, 2060015]);
+        const replanState = {
+            ...Life.cachedState(2060014),
+            activity: 'traveling',
+            stats: { ...Life.cachedState(2060014).stats, travel: { reason: 'party_spot_replan', arrivalAt: at + 60000 } }
+        };
+        await Life.upsertState(replanState, 'test_ambition_replan_trip');
+        await Bot.requestLeader(makeClan(9070, 2060014, 'bot_headless_amb14'));
+        assert.equal(hotPartyCalls.length, 0);
+        assert.deepEqual(spawnedAccounts.map(s => s.accountName), ['bot_headless_amb14'],
+            'party_spot_replan releases leader cleanly and activates solo');
+        assert.equal(Life.cachedState(2060014).party?.partyId || null, null);
+        assert.equal(Life.cachedState(2060015).phase, 'cold');
+
+        // 6. Atomic rollback under concurrent mate mutation: bumping a mate's updatedAt/simulationRevision
+        //    aborts the single commitBackgroundPartyMembership transaction with zero split-brain.
+        spawnedAccounts.length = 0;
+        await seedColdBot(2060016, 'bot_headless_amb16', 'headless-char-amb16', 9072);
+        await seedColdBot(2060017, 'bot_headless_amb17', 'headless-char-amb17', 9073);
+        await seedColdBot(2060018, 'bot_headless_amb18', 'headless-char-amb18', 9073);
+        await formColdParty('bgp_ambition_atomic', [2060016, 2060017, 2060018]);
+        let injectedConflict = false;
+        Database.commitBackgroundPartyMembership = async (payload) => {
+            if (!injectedConflict && payload?.party?.partyId === 'bgp_ambition_atomic') {
+                injectedConflict = true;
+                await Database.execute([
+                    'UPDATE bot_life_state SET updatedAt = updatedAt + 5, simulationRevision = simulationRevision + 1 WHERE characterId = ?',
+                    [2060017]
+                ], 'test:ambition:concurrent-mate-bump');
+            }
+            return old.commitMembership.call(Database, payload);
+        };
+        const conflictRetry = await Bot.requestLeader(makeClan(9072, 2060016, 'bot_headless_amb16'));
+        Database.commitBackgroundPartyMembership = old.commitMembership;
+        assert.equal(injectedConflict, true, 'conflict hook ran against the atomic party review commit');
+        assert(typeof conflictRetry === 'number' && conflictRetry > Date.now(), 'concurrent mate conflict defers cleanly');
+        assert.equal(spawnedAccounts.length, 0);
+        assert.equal(hotPartyCalls.length, 0);
+        const [dbPartyRow] = await Database.execute(
+            ['SELECT status, memberIdsJson FROM bot_background_parties WHERE partyId = ?', ['bgp_ambition_atomic']],
+            'test:ambition:atomic-party-check'
+        );
+        assert.equal(dbPartyRow.status, 'active', 'party stays active after atomic rollback');
+        assert.deepEqual(JSON.parse(dbPartyRow.memberIdsJson).sort((a, b) => a - b), [2060016, 2060017, 2060018]);
+        const dbMemberRows = await Database.execute(
+            ['SELECT characterId, partyId, phase FROM bot_life_state WHERE characterId IN (2060016, 2060017, 2060018) ORDER BY characterId'],
+            'test:ambition:atomic-members-check'
+        );
+        assert(dbMemberRows.every(row => row.partyId === 'bgp_ambition_atomic' && row.phase === 'cold'),
+            'leader and mates remain intact in the party with zero split-brain');
+
+        // 7. Party encounter / coldCompetition.wait / PartyMarketBreak guards block releaseOrdinaryPartyMember.
+        await seedColdBot(2060019, 'bot_headless_amb19', 'headless-char-amb19', 9074);
+        await seedColdBot(2060020, 'bot_headless_amb20', 'headless-char-amb20', 9074);
+        await formColdParty('bgp_ambition_pve', [2060019, 2060020], { npcId: 10 }, { pveEncounter: { mobId: 1 } });
+        assert.equal(await Population.releaseForClanAmbition(Life.cachedState(2060019)), null,
+            'pveEncounter blocks ordinary party release');
+        assert.equal(Parties.find('bgp_ambition_pve')?.status, 'active');
+
+        await seedColdBot(2060021, 'bot_headless_amb21', 'headless-char-amb21', 9075);
+        await seedColdBot(2060022, 'bot_headless_amb22', 'headless-char-amb22', 9075);
+        await formColdParty('bgp_ambition_break', [2060021, 2060022], { npcId: 10 }, {
+            marketAbsences: { 2060099: { partyId: 'bgp_ambition_break', characterId: 2060099, until: at + 600000 } }
+        });
+        assert.equal(await Population.releaseForClanAmbition(Life.cachedState(2060021)), null,
+            'active PartyMarketBreak absence blocks ordinary party release');
+        assert.equal(Parties.find('bgp_ambition_break')?.status, 'active');
+
+        // 8. PvP encounter non-fanout: solo, grouped, direct HotActivation, and post-fence race never invoke PvpEncounterLifecycle.
+        spawnedAccounts.length = 0;
+        pvpLifecycleCalls.length = 0;
+        await seedColdBot(2060023, 'bot_headless_amb23', 'headless-char-amb23', 9076);
+        const activePvp = { key: 'enc_ambition_solo', expiresAt: Date.now() + 60000, sides: [] };
+        await Life.upsertState({
+            ...Life.cachedState(2060023),
+            stats: { ...Life.cachedState(2060023).stats, pvpEncounter: activePvp }
+        }, 'test_ambition_pvp_solo');
+        const soloPvpRetry = await Bot.requestLeader(makeClan(9076, 2060023, 'bot_headless_amb23'));
+        assert(typeof soloPvpRetry === 'number' && soloPvpRetry > Date.now(), 'solo active PvP encounter defers');
+        assert.equal(pvpLifecycleCalls.length, 0, 'solo clan_ambition never fans out to PvpEncounterLifecycle');
+        assert.equal(spawnedAccounts.length, 0);
+
+        const directPvp = await HotActivation.activate(Life.cachedState(2060023), 'clan_ambition');
+        assert.deepEqual({ ok: directPvp.ok, reason: directPvp.reason }, { ok: false, reason: 'encounter_not_ready' });
+        assert.equal(pvpLifecycleCalls.length, 0, 'direct HotActivation clan_ambition refuses PvP encounter without fanout');
+
+        await seedColdBot(2060024, 'bot_headless_amb24', 'headless-char-amb24', 9077);
+        await seedColdBot(2060025, 'bot_headless_amb25', 'headless-char-amb25', 9077);
+        await formColdParty('bgp_ambition_pvp_grp', [2060024, 2060025]);
+        await Life.upsertState({
+            ...Life.cachedState(2060024),
+            stats: { ...Life.cachedState(2060024).stats, pvpEncounter: { key: 'enc_ambition_grp', expiresAt: Date.now() + 60000, sides: [] } }
+        }, 'test_ambition_pvp_grp');
+        const grpPvpRetry = await Bot.requestLeader(makeClan(9077, 2060024, 'bot_headless_amb24'));
+        assert(typeof grpPvpRetry === 'number' && grpPvpRetry > Date.now(), 'grouped active PvP encounter defers without splitting');
+        assert.equal(Life.cachedState(2060024).party?.partyId, 'bgp_ambition_pvp_grp');
+        assert.equal(pvpLifecycleCalls.length, 0);
+
+        await seedColdBot(2060026, 'bot_headless_amb26', 'headless-char-amb26', 9078);
+        const prePvpFenceState = Life.cachedState(2060026);
+        acceptedColdFences.length = 0;
+        const expectedPvpFenceSeq = fenceSeq;
+        fenceHook = async (characterId) => {
+            if (Number(characterId) === 2060026) {
+                fenceHook = null;
+                await Life.upsertState({
+                    ...Life.cachedState(2060026),
+                    stats: { ...Life.cachedState(2060026).stats, pvpEncounter: { key: 'enc_ambition_post_fence', expiresAt: Date.now() + 60000, sides: [] } }
+                }, 'test_ambition_pvp_post_fence');
+            }
+        };
+        const postFencePvp = await HotActivation.activate(prePvpFenceState, 'clan_ambition');
+        assert.deepEqual({ ok: postFencePvp.ok, reason: postFencePvp.reason }, { ok: false, reason: 'encounter_not_ready' });
+        assert.equal(pvpLifecycleCalls.length, 0);
+        assert.deepEqual(acceptedColdFences, [{ characterId: 2060026, fenceToken: `fence-2060026-${expectedPvpFenceSeq}` }],
+            'post-fence PvP encounter refusal releases concrete fenceToken');
+
+        // 9. Negative controls for holds checked BEFORE releasing a grouped leader:
+        //    partyMeeting, TradeMeetingService.hasPreparation, RaidSupplyPolicy.held, playerInvite hold, crafting activity.
+        spawnedAccounts.length = 0;
+        const holdCases = [
+            {
+                label: 'partyMeeting',
+                id: 2060027, mateId: 2060028, clanId: 9079, partyId: 'bgp_hold_party_meeting',
+                setup: async (id) => Life.upsertState({ ...Life.cachedState(id), stats: { ...Life.cachedState(id).stats, partyMeeting: 55 } }, 'test_hold')
+            },
+            {
+                label: 'TradeMeetingService.hasPreparation',
+                id: 2060029, mateId: 2060030, clanId: 9080, partyId: 'bgp_hold_meeting_prep',
+                setup: async (id) => { preparationBlockedId = id; },
+                teardown: () => { preparationBlockedId = null; }
+            },
+            {
+                label: 'RaidSupplyPolicy.held',
+                id: 2060031, mateId: 2060032, clanId: 9081, partyId: 'bgp_hold_raid_supply',
+                setup: async (id) => Life.upsertState({
+                    ...Life.cachedState(id),
+                    stats: { ...Life.cachedState(id).stats, raidSupplyPreparation: { id: 'raid_prep_1', expiresAt: Date.now() + 600000 } }
+                }, 'test_hold')
+            },
+            {
+                label: 'playerInvite hold',
+                id: 2060033, mateId: 2060034, clanId: 9082, partyId: 'bgp_hold_player_invite',
+                setup: async (id) => { holdRelease = HotActivation.holdForPlayerInvite([id]); },
+                teardown: () => { holdRelease?.(); holdRelease = null; }
+            },
+            {
+                label: 'crafting activity',
+                id: 2060035, mateId: 2060036, clanId: 9083, partyId: 'bgp_hold_crafting',
+                setup: async (id) => Life.upsertState({ ...Life.cachedState(id), activity: 'crafting' }, 'test_hold')
+            }
+        ];
+        let holdRelease = null;
+        for (const testCase of holdCases) {
+            await seedColdBot(testCase.id, `bot_headless_hold_${testCase.id}`, `headless-char-hold-${testCase.id}`, testCase.clanId);
+            await seedColdBot(testCase.mateId, `bot_headless_hold_${testCase.mateId}`, `headless-char-hold-${testCase.mateId}`, testCase.clanId + 100);
+            await formColdParty(testCase.partyId, [testCase.id, testCase.mateId]);
+            await testCase.setup(testCase.id);
+            try {
+                const retry = await Bot.requestLeader(makeClan(testCase.clanId, testCase.id, `bot_headless_hold_${testCase.id}`));
+                assert(typeof retry === 'number' && retry > Date.now(), `${testCase.label} defers with retry`);
+                assert.equal(Life.cachedState(testCase.id).party?.partyId, testCase.partyId,
+                    `${testCase.label} must not release grouped leader`);
+                assert.equal(Parties.find(testCase.partyId)?.status, 'active',
+                    `${testCase.label} must leave ordinary party intact`);
+                assert.equal(spawnedAccounts.length, 0);
+            } finally {
+                testCase.teardown?.();
+            }
+        }
+        assert.equal(typeof Population.releaseForClanAmbition, 'function');
+    } finally {
+        fenceHook = null;
+        preparationBlockedId = null;
+        Database.commitBackgroundPartyMembership = old.commitMembership;
+        HotPartyLifecycle.activate = old.hotPartyActivate;
+        PvpEncounterLifecycle.activate = old.pvpLifecycleActivate;
+        TradeMeetings.hasPreparation = old.hasPreparation;
+        Placement.resolve = old.resolvePlacement;
+        Coordinator.fenceBot = old.fenceBot;
+        Coordinator.acceptColdState = old.acceptColdState;
+        Manager.loadAndSpawnBot = old.loadAndSpawnBot;
+    }
+}
+
 (async () => {
     await seed();
     await play();
     await botPlays();
     await botSiegeHotRecall();
+    await botClanAmbitionSoloActivation();
     const rows = await Database.execute(['SELECT id, level FROM clans ORDER BY id'], 'test:ambition:levels');
     assert.deepEqual(rows.map(({ level }) => level), [5, 5]);
     console.log('Clan Ambition player and bot quest paths passed');
