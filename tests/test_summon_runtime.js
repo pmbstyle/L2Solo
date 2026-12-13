@@ -1384,6 +1384,145 @@ async function checkPhantomActions(session, summon, summonSkillId) {
         }
     }
 
+    // Npc.hit must report post-Transfer-Pain damage in monsterHit (36), send
+    // summon/pet hit messages instead of monsterHit (36) when a summon/pet is hit,
+    // and never send monsterHit (36) to the player when a confused NPC hits another NPC.
+    {
+        const EffectStore = invoke('GameServer/Effects/EffectStore');
+        const ConsoleText = invoke('GameServer/ConsoleText');
+        const State = invoke('GameServer/Model/State');
+        const readSystemDamage = (packet) => packet.readInt32LE(21);
+        const mobTpl = DataCache.npcs.find((n) => n.selfId === 93);
+        const mob = new Npc(1000041, { ...utils.crushOb(mobTpl), locX: 0, locY: 0, locZ: 0 });
+        const setupPair = (withTransferPain, { isPet = false } = {}) => {
+            const packets = [];
+            const pairSummon = {
+                hp: 500,
+                maxHp: 500,
+                effects: {},
+                state: new State(),
+                fetchId: () => 990041,
+                fetchOwnerId: () => 2000041,
+                fetchIsSummon: () => !isPet,
+                fetchIsPet: () => isPet,
+                fetchKind: () => (isPet ? 'Pet' : 'Summon'),
+                fetchLocX: () => 20, fetchLocY: () => 0, fetchLocZ: () => 0,
+                fetchHp() { return this.hp; },
+                fetchMaxHp() { return this.maxHp; },
+                setHp(v) { this.hp = v; },
+                isDead() { return this.hp <= 0; },
+                broadcastVitals() {}
+            };
+            const master = {
+                hp: 1000,
+                maxHp: 1000,
+                cp: 0,
+                maxCp: 0,
+                effects: {},
+                state: new State(),
+                summon: isPet ? null : pairSummon,
+                pet: isPet ? pairSummon : null,
+                fetchId: () => 2000041,
+                fetchName: () => 'headless-char-41',
+                fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0,
+                fetchHp() { return this.hp; },
+                fetchMaxHp() { return this.maxHp; },
+                setHp(v) { this.hp = v; },
+                fetchCp() { return this.cp; },
+                fetchMaxCp() { return this.maxCp; },
+                setCp(v) { this.cp = v; },
+                fetchPvpFlag: () => 0,
+                setPvpFlag() {},
+                fetchKarma: () => 0,
+                fetchClanId: () => 0,
+                isDead() { return this.hp <= 0; },
+                statusUpdateVitals() {},
+                automation: { replenishVitals() {}, abortAll() {} },
+                attack: {}
+            };
+            const pairSession = {
+                actor: master,
+                accountId: 'headless_1',
+                dataSendToMe: (pkt) => packets.push(pkt),
+                dataSendToOthers: () => {},
+                dataSendToMeAndOthers: (pkt) => packets.push(pkt)
+            };
+            master.session = pairSession;
+            if (withTransferPain) {
+                EffectStore.apply(master, { key: 'transfer_pain', id: 1262, type: 'buff', stats: { transDam: 50 }, durationMs: 60000 });
+            }
+            return { master, summon: pairSummon, session: pairSession, packets };
+        };
+
+        try {
+            // Positive control: without Transfer Pain, monsterHit reports full 100 damage.
+            const plain = setupPair(false);
+            mob.hit(plain.session, plain.master, 100);
+            assert.strictEqual(plain.master.hp, 900, 'master loses full 100 HP without Transfer Pain');
+            const plainMsgs = plain.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit);
+            assert.strictEqual(plainMsgs.length, 1, 'monsterHit sent without Transfer Pain');
+            assert.strictEqual(readSystemDamage(plainMsgs[0]), 100, 'monsterHit reports 100 without Transfer Pain');
+
+            // With 50% Transfer Pain, master loses 50 HP and monsterHit reports 50.
+            const tp = setupPair(true);
+            mob.hit(tp.session, tp.master, 100);
+            assert.strictEqual(tp.master.hp, 950, 'Transfer Pain splits 50 HP to master');
+            assert.strictEqual(tp.summon.hp, 450, 'Transfer Pain splits 50 HP to summon');
+            const tpMsgs = tp.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit);
+            assert.strictEqual(tpMsgs.length, 1, 'master receives monsterHit under Transfer Pain');
+            assert.strictEqual(readSystemDamage(tpMsgs[0]), 50,
+                'monsterHit (36) must report post-Transfer-Pain damage received by master');
+
+            // Direct hit on servitor: sends summonHit (1027) instead of monsterHit (36).
+            const sumCase = setupPair(false);
+            mob.hit(sumCase.session, sumCase.summon, 80);
+            assert.strictEqual(sumCase.summon.hp, 420, 'summon takes 80 damage');
+            assert.strictEqual(sumCase.master.hp, 1000, 'master takes 0 damage on direct summon hit');
+            assert.strictEqual(
+                sumCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit).length,
+                0,
+                'owner must not receive monsterHit (36) when a summon is hit'
+            );
+            const summonMsgs = sumCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === 1027);
+            assert.strictEqual(summonMsgs.length, 1, 'owner receives summonHit (1027) on direct summon hit');
+            assert.strictEqual(readSystemDamage(summonMsgs[0]), 80, 'summonHit (1027) reports 80 damage');
+
+            // Direct hit on pet: sends petHit (1016) instead of monsterHit (36).
+            const petCase = setupPair(false, { isPet: true });
+            mob.hit(petCase.session, petCase.summon, 60);
+            assert.strictEqual(petCase.summon.hp, 440, 'pet takes 60 damage');
+            assert.strictEqual(
+                petCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit).length,
+                0,
+                'owner must not receive monsterHit (36) when a pet is hit'
+            );
+            const petMsgs = petCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === 1016);
+            assert.strictEqual(petMsgs.length, 1, 'owner receives petHit (1016) on direct pet hit');
+            assert.strictEqual(readSystemDamage(petMsgs[0]), 60, 'petHit (1016) reports 60 damage');
+
+            // Confused mob hitting another mob must not send monsterHit (36) to the player session.
+            const confusedCase = setupPair(false);
+            const victimMob = new Npc(1000042, { ...utils.crushOb(mobTpl), locX: 15, locY: 0, locZ: 0 });
+            victimMob.setHp(500);
+            EffectStore.apply(mob, { key: 'confusion', id: 1163, type: 'debuff', durationMs: 30000, confusionMobOnly: true });
+            mob.confusionTarget = victimMob;
+            mob.hit(confusedCase.session, victimMob, 40);
+            assert.strictEqual(victimMob.fetchHp(), 460, 'confused mob damages other mob');
+            assert.strictEqual(
+                confusedCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit).length,
+                0,
+                'player session must not receive monsterHit (36) on confused-NPC hit'
+            );
+            EffectStore.remove(mob, 'confusion');
+            delete mob.confusionTarget;
+            victimMob.destructor(confusedCase.session);
+            invoke('GameServer/Actor/CombatStance').clear(plain.master);
+            invoke('GameServer/Actor/CombatStance').clear(tp.master);
+        } finally {
+            mob.destructor({ dataSendToMeAndOthers() {} });
+        }
+    }
+
     console.log('Summon runtime checks passed');
 })().then(() => {
     fs.rmSync(fixture.directory, { recursive: true, force: true });

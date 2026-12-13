@@ -35,6 +35,8 @@ const ConsoleText = {
         unequipped        : 417,
         loadLimitExceeded : 422,
         spoilActivated    : 612,
+        petHit            : 1016,
+        summonHit         : 1027,
     },
 
     kind: {
