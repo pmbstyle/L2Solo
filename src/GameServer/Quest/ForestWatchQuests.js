@@ -83,7 +83,7 @@ const chapters = [
                 text: 'Clear the undead ahead of the convoy in the deeper Forest of the Dead. Give the all-clear to Captain Mathias in Rune.',
                 label: 'Give the convoy the all-clear',
                 hunts: [
-                    { name: 'Deep road', targets: [1574, 1578], count: 4 },
+                    { name: 'Deep road', targets: [1574, 1576, 1577, 1578, 1579], count: 4 },
                     { name: 'Vampire patrol', targets: [1582, 1585, 1587, 1588, 1589], count: 6 }
                 ]
             }

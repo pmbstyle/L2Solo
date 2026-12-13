@@ -31,8 +31,8 @@ const assignments = [
         classes: [97, 98, 105, 112, 116],
         name: 'Protect the Relief Patrol',
         stages: [
-            { area: 'Forest of the Dead', targets: [1552, 1562], count: 6 },
-            { area: 'Forest of the Dead', targets: [1574, 1578], count: 6 }
+            { area: 'Forest of the Dead', targets: [1551, 1552, 1557, 1561, 1562], count: 6 },
+            { area: 'Forest of the Dead', targets: [1574, 1576, 1577, 1578, 1579], count: 6 }
         ]
     },
     {
