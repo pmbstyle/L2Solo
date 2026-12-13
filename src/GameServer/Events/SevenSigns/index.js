@@ -4,6 +4,7 @@ const R = require('./Rules');
 const C = require('./Catalog');
 const Index = require('../../World/NpcObjectIndex');
 const InventoryLimits = require('../../Inventory/InventoryLimits');
+const InventoryQueue = require('../../Inventory/InventoryMutationQueue');
 const Templates = require('../../Item/ItemTemplateIndex');
 const FailureLog = require('../../../FailureLog');
 const response = () => invoke('GameServer/Network/Response');
@@ -64,6 +65,10 @@ function publishInventory(session, actor, { changed, inserted, transformed }) {
         else bag.items = bag.items.filter(i => i.fetchId() !== row.id);
     }
     for (const row of inserted) bag.insertItem(row.id, row.selfId, row);
+    if (transformed || changed.some(row => !row.amount)) {
+        invoke('GameServer/Item/Item').bindInventory(bag);
+        bag.inventoryRevision = (bag.inventoryRevision || 0) + 1;
+    }
     if (session.actor !== actor) return;
     session.dataSendToMe(response().itemsList(bag.fetchItems()));
     session.dataSendToMe(response().userInfo(actor));
@@ -107,7 +112,11 @@ async function interact(session, npc, build) {
     R.check(!session.sevenSignsPending, 'Wait for your current exchange.');
     session.sevenSignsPending = true;
     try {
-        const plan = await transact(run, build, session, npc);
+        const actor = session.actor;
+        const plan = await InventoryQueue.run(InventoryQueue.target(actor), () => {
+            R.check(session.actor === actor);
+            return transact(run, build, session, npc);
+        });
         if (current === run) plan.after?.();
         return plan;
     } finally { delete session.sevenSignsPending; }
@@ -118,8 +127,9 @@ async function tick(run) {
     run.busy = true;
     try {
         const now = Date.now();
-        if (!run.state || now >= run.state.next || Object.values(run.state.runs).some(r => now >= r.end)) {
-            await transact(run);
+        if (!run.state || now >= run.state.next || Object.values(run.state.runs).some(r =>
+            now >= r.end || !r.admitted && now >= r.start)) {
+            await transact(run, (state, cfg, at) => require('./Festival').admit(state, cfg, at, run.world));
         }
         if (current !== run) return;
         const state = run.state;

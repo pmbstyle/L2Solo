@@ -26,7 +26,7 @@ function populate(run, rotation, movingOnly) {
         if (C.priest(id) || C.guide(id)) {
             if (Array.from(Index.ofTemplate(world, id)).length) continue;
         } else if (id === 8092) {
-            if (state.period !== R.VALIDATE) continue;
+            if (!R.marketOpen(state)) continue;
         } else if ([8111, 8112, 8113].includes(id) ? !avarice : !gnosis) continue;
         const moving = Mammon.traveling(id);
         const points = moving ? [locations[rotation % locations.length]] : locations;
@@ -79,8 +79,20 @@ function applySigns(session, state) {
     ticker.refreshEffects(session, actor);
 }
 
+// Lisvus boss zones 12011 and 12012, including the passage between the two
+// rooms. The ordinary Disciples hunting area ends before this lower floor.
+function inChamber({ locX, locY, locZ }) {
+    return locX >= 184165 && locX <= 185971 && locY >= -13498 && locY <= -8711
+        && locZ >= -5504 && locZ <= -5104;
+}
+
 function blockedDungeon(actor, point) {
-    if (point.locZ > -3800 || !Event.current()?.cfg.restrictDungeons) return;
+    const run = Event.current();
+    if (run && inChamber(point)) {
+        if (R.controls(run.state, R.AVARICE) && run.state.players[actor.fetchId()]?.side === run.state.winner) return;
+        return require('../../World/C4SevenSignsDungeonTeleports').DUNGEONS.find(d => d.name === 'Necropolis of the Disciples');
+    }
+    if (point.locZ > -3800 || !run?.cfg.restrictDungeons) return;
     const areas = require('../../World/WorldAreaCatalog');
     const dungeon = require('../../World/C4SevenSignsDungeonTeleports').DUNGEONS.find(d =>
         areas.AREAS.some(area => area.name === d.name && areas.matches(area, point)));
@@ -112,7 +124,7 @@ function sync(run, now) {
         const actor = session.actor;
         if (!actor?.fetchIsOnline?.() || actor.isDead() || session.persistenceMode === 'ephemeral'
             || session.characterLeaving) continue;
-        if (cfg.restrictDungeons) enforce(session, actor);
+        enforce(session, actor);
         if (R.controls(state, R.GNOSIS)) applySigns(session, state);
     }
 }

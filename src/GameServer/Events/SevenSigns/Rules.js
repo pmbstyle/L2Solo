@@ -157,6 +157,10 @@ function canIssueCertificates(state, cfg, siege) {
         && (state.certificates[siege.definition.id] || 0) + 10 <= 300;
 }
 
+function marketOpen(state) {
+    return state.period === RESULTS || state.period === VALIDATE;
+}
+
 function cash(count) {
     return { take: [[5575, amount(count)]], give: [[57, amount(count)]] };
 }
@@ -189,4 +193,4 @@ function exchange(state, cfg, id, side, action, item, count) {
 
 module.exports = { NONE, DUSK, DAWN, PREPARE, COMPETE, RESULTS, VALIDATE, AVARICE, GNOSIS, STRIFE,
     sides, seals, periods, stones, values, levels, points, MIN, settings, permanentSmith, initial, advance, standings,
-    pause, nextWeek, controls, accessible, check, amount, join, exchange, cash, canIssueCertificates };
+    pause, nextWeek, controls, accessible, check, amount, join, exchange, cash, marketOpen, canIssueCertificates };

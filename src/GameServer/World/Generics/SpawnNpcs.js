@@ -338,7 +338,7 @@ function spawnNpcs() {
                         definitions++;
                         this.npc.definitions.push(fixedDefinition);
                         // Keep catalogue ordinals stable even when live spawns are managed by the seals.
-                        if (signs.enabled && [10283, 10286, 8126].includes(spawn.selfId)) return;
+                        if (signs.enabled && [10283, 10286, 8092, 8126].includes(spawn.selfId)) return;
                         if (isPeriodic(spawn)) this.npc.periodDefinitions.push(fixedDefinition);
                         if (isPeriodActive(spawn, this.npc.periodMode)) {
                             spawnDefinition(this, fixedDefinition, {

@@ -145,7 +145,10 @@ function action(session, npc, [cmd, a, b], state, cfg, now) {
         state.certificates[castleId] = (state.certificates[castleId] || 0) + 10;
         return { take: [[57, 10000]], give: [[6388, 10]] };
     }
-    if (cmd === 'cash' && id === 8092) return R.cash(a);
+    if (cmd === 'cash' && id === 8092) {
+        R.check(R.marketOpen(state));
+        return R.cash(a);
+    }
     if (cmd === 'spirit' && npc.sevenSigns && [8111, 8112].includes(id)) {
         R.check(id === 8112 || state.winner === p?.side && R.controls(state, R.AVARICE));
         return travel(C.locations[id === 8111 ? 8112 : 8111][0]);

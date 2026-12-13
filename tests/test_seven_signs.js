@@ -74,12 +74,14 @@ function giranSpawns() {
     const all = Data.npcSpawns;
     const settings = options.default.SevenSigns;
     try {
-        Data.npcSpawns = all.filter(group => ['giran_mammon', 'giran_crystallization_station'].includes(group.selfId));
+        Data.npcSpawns = all.filter(group => ['giran_mammon', 'giran_crystallization_station'].includes(group.selfId))
+            .concat(all.map(group => ({ ...group, spawns: group.spawns.filter(n => n.selfId === 8092) })).filter(g => g.spawns.length));
         for (const enabled of [false, true]) {
             options.default.SevenSigns = { enabled, freeMammon: true };
             const world = { npc: { spawns: [], nextId: 1 } };
             spawn.call(world);
-            assert.equal(world.npc.definitions.length, 2, 'preserve catalogue indices');
+            assert.equal(world.npc.definitions.length, 3, 'preserve catalogue indices');
+            assert.equal(world.npc.spawns.some(npc => npc.fetchSelfId() === 8092), !enabled);
             assert.equal(world.npc.spawns.some(npc => npc.fetchSelfId() === 8126), !enabled);
             assert.deepEqual(Mammon.snapshot(world).npcs.map(n => n.place), enabled ? [] : ['Giran']);
             assert(world.npc.spawns.some(npc => npc.fetchSelfId() === 90001));
@@ -143,6 +145,9 @@ async function integration() {
         await reset();
         const run = Event.current();
         await Event.transact(run, state => { state.period = 1; state.next = Date.now() + 86400000; });
+        await Event.tick(run);
+        assert(!find(8092));
+        assert.throws(() => Dialog.action(session, { fetchSelfId: () => 8092 }, ['cash', '1'], run.state, run.cfg));
         await Event.transact(run, state => { state.start = Date.now() - 16 * R.MIN; });
         const ids = Object.keys(C.locations).map(Number);
         for (const id of ids) {
@@ -222,8 +227,19 @@ async function integration() {
             const now = Date.now();
             Object.assign(state.runs['2-1'], { start: now - 3 * R.MIN, end: now + 15 * R.MIN });
         });
-        move(Festival.room(2, 1));
-        Festival.sync(run, Date.now());
+        const pending = structuredClone(run.state);
+        const booking = pending.runs['2-1'];
+        booking.members.push(2, 3, 4, 5);
+        booking.names.push('Absent', 'Offline', 'Away', 'Left');
+        const tooFew = structuredClone(pending);
+        Festival.admit(tooFew, { minimum: 5 }, Date.now(), World);
+        assert(!tooFew.runs['2-1'], 'a leader alone cannot start a five-person round');
+        Festival.admit(pending, run.cfg, Date.now(), World);
+        assert.deepEqual(booking.members, [1]);
+        assert.equal(booking.names.length, 1);
+        await Event.tick(run);
+        assert(run.state.runs['2-1'].admitted);
+        assert(Event.distance(actor, Festival.room(2, 1)) < 5);
         const target = World.npc.spawns.find(n => n.festivalRun);
         assert(target && target.fetchLevel() > 0 && target.fetchMaxHp() > 0);
         const rewards = invoke('GameServer/World/Generics/NpcRewards');
@@ -244,8 +260,12 @@ async function integration() {
         assert.equal(run.state.records[1].score, 8);
         assert(!World.npc.spawns.some(n => n.festivalRun));
         await Event.transact(run, state => {
-            state.next = Date.now() - 16 * R.MIN;
+            state.next = Date.now() - 1000;
         });
+        await Event.tick(run);
+        assert.equal(run.state.period, R.RESULTS);
+        assert(find(8092), 'marketeers are available during results');
+        await Event.transact(run, state => { state.next = Date.now() - 1000; });
         await Event.tick(run);
         assert.equal(run.state.period, 3);
         assert(find(8113) && find(10283) && !find(10286));
@@ -258,6 +278,9 @@ async function integration() {
         await reset();
         const reopened = Event.current();
         assert.equal(reopened.state.players[1].credit, 50);
+        assert.equal(Event.status(actor).readInt32LE(21), 4550, 'status includes the festival payout');
+        const zones = require('../src/GameServer/Events/SevenSigns/World');
+        assert(!zones.blockedDungeon(actor, C.coords(C.locations[8112][0])));
         talk(session, find(8078));
         await Dialog.bypass(session, ['seven-signs', 'claim']);
         await Dialog.bypass(session, ['seven-signs', 'claim']);
@@ -405,13 +428,20 @@ async function integration() {
         assert.throws(() => shop.open(session), /Seal access denied/);
         assert(!session.activeMultiSell);
         assert(!Event.mayEnter(actor, 1));
+        for (const point of [C.locations[8112][0], [184410, -10111, -5488], [185000, -13000, -5488]]) {
+            assert.equal(zones.blockedDungeon(actor, C.coords(point))?.name, 'Necropolis of the Disciples');
+        }
         assert.equal(Event.taxLimit(), 5);
         const template = { selfId: 12301, template: {}, stats: {}, vitals: {} };
         Event.mercenary(template);
         assert.equal(template.template.name, 'Recruit');
         assert.equal(template.selfId, 12752);
+        move(C.locations[8112][0]);
+        reopened.scanAt = 0;
         await Event.transact(reopened, state => { state.next = Date.now() - 1000; });
         await Event.tick(reopened);
+        assert(!find(8092) && !find(8112));
+        assert(Event.distance(actor, C.locations[8112][0]) > 2000);
         assert(!find(8113) && !find(10283));
         assert.deepEqual(Mammon.snapshot(World).npcs, []);
     } finally {

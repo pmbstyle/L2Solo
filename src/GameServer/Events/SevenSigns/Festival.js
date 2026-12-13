@@ -42,6 +42,32 @@ function enter(session, npc, state, cfg, now, stone) {
     return { take: [[stone, fee[index] / value]], message: 'Registered. Stay at the Oracle until ' + new Date(slot.start).toLocaleTimeString() };
 }
 
+// Freeze the actual roster in the ledger before starting a wave. A restart
+// during a round must not admit late arrivals or split the prize again.
+function admit(state, cfg, now, world) {
+    const party = invoke('GameServer/Bot/AI/PartyCompanionService');
+    for (const [key, round] of Object.entries(state.runs)) {
+        if (round.admitted || now < round.start || now >= round.end) continue;
+        const leader = Array.from(world.user.sessions).find(s => s.actor?.fetchId() === round.members[0]);
+        const group = leader && party.groundLootLeader(leader) === leader
+            ? [leader, ...party.membersForLeader(leader)] : [];
+        const eligible = new Set();
+        for (const s of group) {
+            const actor = s.actor, id = actor?.fetchId();
+            if (!actor?.fetchIsOnline() || s.characterLeaving || actor.isDead() || actor.fetchLevel() > R.levels[round.index]
+                || state.players[id]?.side !== round.side || !round.members.includes(id)) continue;
+            if (Event.distance(actor, C.locations[round.guide][0]) < 650) eligible.add(id);
+        }
+        if (!eligible.has(round.members[0]) || eligible.size < cfg.minimum) {
+            delete state.runs[key];
+            continue;
+        }
+        round.names = round.names.filter((_, i) => eligible.has(round.members[i]));
+        round.members = round.members.filter(id => eligible.has(id));
+        round.admitted = true;
+    }
+}
+
 function finish(state, now) {
     for (const [key, run] of Object.entries(state.runs)) {
         if (now < run.end) continue;
@@ -61,7 +87,7 @@ function kill(session, npc) {
     tag.respawn = now + tag.delay;
     const id = session.actor.fetchId();
     const round = run.state.runs[tag.key];
-    if (!round || round.start !== tag.start || now >= round.end || !round.members.includes(id)
+    if (!round?.admitted || round.start !== tag.start || now >= round.end || !round.members.includes(id)
         || Event.distance(session.actor, room(round.side, round.index)) > 1300) return;
     return Event.transact(run, state => {
         const live = state.runs[tag.key];
@@ -84,7 +110,7 @@ function sync(run, now) {
     }
     for (const [key, round] of Object.entries(state.runs)) {
         const { start, unit, index, side, guide, members } = round;
-        if (now < start) continue;
+        if (!round.admitted || now < start || now >= round.end) continue;
         if (!waves.has(key)) waves.set(key, { start, entered: new Set(), monsters: new Map() });
         const wave = waves.get(key);
         for (const id of members) {
@@ -118,11 +144,11 @@ function sync(run, now) {
         for (const side of [1, 2]) for (let index = 0; index < 5; index++) {
             if (Event.distance(session.actor, room(side, index)) > 1030) continue;
             const live = state.runs[side + '-' + index];
-            if (live?.members.includes(id) && now >= live.start) continue;
+            if (live?.admitted && live.members.includes(id) && now >= live.start && now < live.end) continue;
             Event.teleport(session, C.locations[(side === 2 ? 8127 : 8137) + index][0]);
             break;
         }
     }
 }
 
-module.exports = { fee, room, windowFor, enter, finish, kill, sync };
+module.exports = { fee, room, windowFor, enter, admit, finish, kill, sync };

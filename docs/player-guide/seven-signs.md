@@ -29,7 +29,7 @@ With access restrictions on, registered characters can enter during competition.
 
 ## Festival of Darkness
 
-Ask your priest to visit the Oracle. Choose a level bracket and speak to the corresponding guide. The leader pays in one colour of seal stones. Everyone must be nearby, registered on the same side and within the level limit. Remain near the guide until the round starts.
+Ask your priest to visit the Oracle. Choose a level bracket and speak to the corresponding guide. The leader pays in one colour of seal stones. Everyone must be nearby, registered on the same side and within the level limit. Remain near the guide until the round starts. At the start, the leader and at least the configured minimum party size (including the leader) must still qualify. Otherwise the round is cancelled and the entry fee stays in the prize pool. Only admitted party members share the prize.
 
 | Maximum level | Points | Blue | Green | Red |
 | --- | ---: | ---: | ---: | ---: |
