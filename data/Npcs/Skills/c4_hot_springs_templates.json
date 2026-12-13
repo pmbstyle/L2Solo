@@ -387,7 +387,7 @@
     "selfId": 4555,
     "template": {
       "name": "NPC Resist Mutant",
-      "passive": false,
+      "passive": true,
       "spell": false,
       "distance": -1
     },
