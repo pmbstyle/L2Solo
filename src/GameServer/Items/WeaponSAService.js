@@ -22,6 +22,7 @@ function nearby(session) {
         || session.persistenceMode === 'ephemeral'
         || Math.hypot(actor.fetchLocX() - npc.fetchLocX(), actor.fetchLocY() - npc.fetchLocY()) > 200
         || Math.abs(actor.fetchLocZ() - npc.fetchLocZ()) > 200) throw Error('Speak to a nearby smith outside combat, trade or enchanting.');
+    if (npc.sevenSigns && !require('../Events/SevenSigns').canUse(session, npc)) throw Error('Seal access denied.');
     return npc;
 }
 function usable(item) { return item && item.isWeapon() && item.fetchAmount() === 1 && !item.fetchEquipped() && !item.fetchPetLocked?.(); }
@@ -46,7 +47,7 @@ function menu(session, operation = 'install', page = 0, message = '') {
         ${page > 0 ? `<a action="bypass -h weapon-sa menu ${operation} ${page - 1}">Previous</a><br>` : ''}
         ${page + 1 < pages ? `<a action="bypass -h weapon-sa menu ${operation} ${page + 1}">Next</a><br>` : ''}
         ${Catalog.links(npc.fetchSelfId())}
-        ${npc.fetchSelfId() === 8126 ? '<a action="bypass -h mammon-unseal">Unseal equipment</a><br>' : ''}`);
+        ${npc.fetchSelfId() === 8126 ? `<a action="bypass -h ${npc.sevenSigns ? 'seven-signs home' : 'mammon-unseal'}">Unseal equipment</a><br>` : ''}`);
 }
 function preview(session, objectId, recipeId) {
     const npc = nearby(session), actor = session.actor;

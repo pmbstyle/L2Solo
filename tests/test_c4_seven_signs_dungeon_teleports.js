@@ -77,6 +77,8 @@ for (const dungeon of DungeonTeleports.DUNGEONS) {
     for (const endpoint of [dungeon.outside, dungeon.inside]) {
         const spawn = endpoint.spawn;
         const destination = endpoint.destination;
+        assert.ok(DungeonTeleports.html(endpoint.npcId).includes('bypass -h html ' + endpoint.npcId + '-quest'));
+        assert.ok(DungeonTeleports.html(endpoint.npcId).includes('bypass -h seven-signs-dungeon-teleport'));
         assert.deepStrictEqual(DungeonTeleports.destination(endpoint.npcId), {
             locX: destination[0], locY: destination[1], locZ: destination[2]
         });

@@ -26,6 +26,7 @@ DataCache.npcSpawns = groups;
 const world = { npc: { nextId: 1000000, spawns: [], periodMode: 'day' } };
 SpawnNpcs.call(world);
 const staticSpawns = groups.flatMap(group => group.spawns)
+    .filter(spawn => !require('../src/GameServer/Events/SevenSigns/Rules').settings().enabled || spawn.selfId !== 8092)
     .filter(spawn => !SiegeRules.settings(options.default.Sieges).enabled || !SiegeRules.MANAGED_NPCS.has(spawn.selfId));
 assert.deepStrictEqual(world.npc.spawns.map(npc => npc.fetchSelfId()), staticSpawns.map(spawn => spawn.selfId));
 const NpcInfo = invoke('GameServer/Network/Response/NpcInfo');

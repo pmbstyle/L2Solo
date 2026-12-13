@@ -564,7 +564,7 @@ if (process.argv[2] === '--bootstrap') {
     const namedMigrations = ['bot-economy-intents', 'bot-items-synced', 'c4-grand-boss-respawn-windows', 'castle-autonomous-finances',
         'castle-tax-income', 'character-party-presets', 'drop-bot-goal-state', 'drop-capacity-backoffs-and-solo-avoid',
         'drop-kit-targets', 'drop-revenge-and-conflict-windows', 'drop-unused-bot-life-indexes', 'drop-war-supply-tickets',
-        'gludio-castle-siege', 'player-autopilot-goals'];
+        'gludio-castle-siege', 'player-autopilot-goals', 'seven-signs-c4'];
     const freshPath = path.join(outputDir, 'fresh.sqlite');
     bootstrap(freshPath);
     const fresh = open(freshPath);
@@ -602,7 +602,7 @@ if (process.argv[2] === '--bootstrap') {
     const rewindTo83 = (databasePath, { stray84 = false } = {}) => {
         bootstrap(databasePath);
         const db = open(databasePath);
-        db.exec('DROP TABLE named_migrations; DROP TABLE castle_tax_income; DROP TABLE player_autopilot');
+        db.exec('DROP TABLE named_migrations; DROP TABLE castle_tax_income; DROP TABLE player_autopilot; DROP TABLE seven_signs');
         if (stray84) {
             db.exec('INSERT INTO schema_migrations(version, appliedAt) VALUES (84, 0)');
         } else {
@@ -619,6 +619,8 @@ if (process.argv[2] === '--bootstrap') {
     rewindTo83(version83Path);
     bootstrap(version83Path);
     const upgraded83 = open(version83Path);
+    assert.deepStrictEqual(upgraded83.prepare('SELECT id, state FROM seven_signs').all(), [],
+        'the upgrade creates an empty Seven Signs ledger for an existing world');
     assert(upgraded83.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'castle_tax_income'").get());
     assert.deepStrictEqual(schemaShape(upgraded83), freshShape, 'an upgraded world reaches the fresh bot row indexes');
     const firstRows = namedRows(upgraded83);

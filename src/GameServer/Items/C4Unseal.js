@@ -1,5 +1,8 @@
 const { recipes } = require('../../../data/Items/c4_unseal.json');
 const Diagnostics = require('../Bot/Economy/EconomyDiagnostics');
+// Lisvus C4 trainer dialogs offering multisell 1002 (B-grade gloves and boots).
+const townSmiths = new Set([7298, 7300, 7317, 7458, 7471, 7678, 7688, 7846, 7898, 8271, 8316, 8583]);
+const townSources = new Set([554, 600, 601, 612, 2439, 2464, 2475, 2487]);
 const bySource = new Map();
 const byProduct = new Map();
 const productIndex = require('../Knowledge/NativeServiceIndex').currentIndex(['productId'], rows => {
@@ -49,6 +52,8 @@ function sealedHeld(inventory, accept = null) {
 }
 module.exports = {
     recipes,
+    townSmith: id => townSmiths.has(Number(id)),
+    townSource: id => townSources.has(Number(id)),
     forProduct: id => byProduct.get(Number(id)) || null,
     options: id => bySource.get(Number(id)) || [],
     resolve,

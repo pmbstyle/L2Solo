@@ -13,6 +13,12 @@ const quests = QuestRegistry.activeQuests();
 const byId = new Map(quests.map((quest) => [quest.id, quest]));
 const attackQuests = new Map();
 const skillQuests = new Map();
+const partyKillQuests = new Map();
+const PARTY_KILL_MAX_HEIGHT_DIFFERENCE = 400;
+for (const quest of quests) if (quest.partyKillCredit) for (const npcId of quest.killNpcs || []) {
+  if (!partyKillQuests.has(npcId)) partyKillQuests.set(npcId, []);
+  partyKillQuests.get(npcId).push(quest);
+}
 for (const quest of quests) for (const npcId of quest.skillNpcs || []) {
   if (!skillQuests.has(npcId)) skillQuests.set(npcId, []);
   skillQuests.get(npcId).push(quest);
@@ -401,18 +407,35 @@ async function onKill(session, npc, source = session?.actor) {
     if (session.actor !== actor) return;
     await invoke("GameServer/Clan/ClanAmbitionService").onKill(session, npc);
     if (session.actor !== actor) return;
-    const ownerId = Number(npc.questSpawn?.ownerId) || 0;
-    if (ownerId && ownerId !== Number(session.actor.fetchId())) return;
-    const spawnedQuestId = Number(npc.questSpawn?.questId) || 0;
-    const before = activeQuestSnapshot(session);
-    const npcId = Number(npc.fetchSelfId());
-    for (const quest of quests) {
-      if (spawnedQuestId && spawnedQuestId !== quest.id) continue;
-      if (!quest.killNpcs?.includes(npcId)) continue;
-      const state = states(session).get(quest.id);
-      if (state?.isStarted()) await quest.onKill(state, npc, source);
-    }
-    if (before !== activeQuestSnapshot(session)) syncActiveQuests(session);
+    await awardKillProgress(session, npc, source, quests);
+  });
+}
+
+async function awardKillProgress(session, npc, source, handlers) {
+  const ownerId = Number(npc.questSpawn?.ownerId) || 0;
+  if (ownerId && ownerId !== Number(session.actor.fetchId())) return;
+  const spawnedQuestId = Number(npc.questSpawn?.questId) || 0;
+  const before = activeQuestSnapshot(session);
+  const npcId = Number(npc.fetchSelfId());
+  for (const quest of handlers) {
+    if (spawnedQuestId && spawnedQuestId !== quest.id) continue;
+    if (!quest.killNpcs?.includes(npcId)) continue;
+    const state = states(session).get(quest.id);
+    if (state?.isStarted()) await quest.onKill(state, npc, source);
+  }
+  if (before !== activeQuestSnapshot(session)) syncActiveQuests(session);
+}
+
+async function onPartyKill(session, npc, source) {
+  const handlers = partyKillQuests.get(Number(npc.fetchSelfId?.()));
+  const actor = session?.actor;
+  if (!handlers || !actor || npc.questSpawn || session.characterLeaving) return;
+  if (!(Math.abs(actor.fetchLocZ() - npc.fetchLocZ()) <= PARTY_KILL_MAX_HEIGHT_DIFFERENCE)) return;
+  return mutate(session, async () => {
+    if (session.actor !== actor || session.characterLeaving) return;
+    await ensureLoaded(session);
+    if (session.actor !== actor || session.characterLeaving) return;
+    await awardKillProgress(session, npc, source, handlers);
   });
 }
 
@@ -478,7 +501,7 @@ function onSkillSee(session, npc, skill, source = session?.actor) {
 
 function active(session) {
   return [...states(session).values()]
-    .filter((state) => state.isStarted())
+    .filter((state) => state.isStarted() && state.quest.clientJournal !== false)
     .map((state) => ({
       id: state.quest.id,
       condition: state.quest.clientCondition?.(state) ?? state.getInt("cond"),
@@ -495,6 +518,7 @@ module.exports = {
   onTalk,
   onEvent,
   onKill,
+  onPartyKill,
   handlesNpc,
   hasTalk,
   mutate,

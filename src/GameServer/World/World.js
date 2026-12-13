@@ -329,6 +329,7 @@ const World = {
         DayNightSpawnManager.stop(this);
         GardenOfEvaDoors.stop(this);
         require('../Siege/Runtime').stop(this);
+        require('../Events/SevenSigns').stop(this);
         require('../Events/Christmas').stop(this);
         this.user  = { sessions : [], revision: 0 };
         createUserLocationIndex(this.user);
@@ -349,6 +350,7 @@ const World = {
         RaidBossMinionManager.start(this);
         this.indexSpawnsInGrid();
         require('../Events/Christmas').start(this);
+        if (invoke('Database').isReady()) await require('../Events/SevenSigns').start(this);
         DayNightSpawnManager.start(this);
         invoke('GameServer/Npc/NpcAggro').startAggroTicker(this);
         return this;

@@ -991,7 +991,7 @@ module.exports = {
             const currentGround = currentHuntingGround(session, bot);
             const matchupProfiles = TargetMatchup.actorProfiles([bot]);
             const groundSafety = currentGround
-                ? LevelingRoutes.groundVerdict(currentGround, { level: bot.fetchLevel() }, {
+                ? LevelingRoutes.groundVerdict(currentGround, { level: bot.fetchLevel(), characterId: bot.fetchId() }, {
                     mode: 'solo',
                     matchupProfiles,
                     equipment: equippedItems(bot)
@@ -1045,7 +1045,7 @@ module.exports = {
                 return;
             }
             const ground = currentHuntingGround(session, bot);
-            const allowed = !ground || LevelingRoutes.groundVerdict(ground, { level: bot.fetchLevel() }, {
+            const allowed = !ground || LevelingRoutes.groundVerdict(ground, { level: bot.fetchLevel(), characterId: bot.fetchId() }, {
                 mode: 'solo', equipment: equippedItems(bot)
             }).allowed;
             if (allowed && isSoloHunter(session) &&
@@ -1082,7 +1082,7 @@ module.exports = {
             const ground = currentHuntingGround(session, bot);
             if (leaf?.activity && leaf.activity !== 'hunting' && !session.currentTargetId
                 && !BotTownTravel.inCombat(session, bot)
-                && (!ground || LevelingRoutes.groundVerdict(ground, { level: bot.fetchLevel() }, {
+                && (!ground || LevelingRoutes.groundVerdict(ground, { level: bot.fetchLevel(), characterId: bot.fetchId() }, {
                     mode: 'solo', equipment: equippedItems(bot)
                 }).allowed)) {
                 session.deferredOccupation = DecisionService.occupationKey(leaf);
@@ -1107,7 +1107,7 @@ module.exports = {
         if (isSoloHunter(session)) {
             const currentGround = currentHuntingGround(session, bot);
             const groundSafety = currentGround
-                ? LevelingRoutes.groundVerdict(currentGround, { level: bot.fetchLevel() }, {
+                ? LevelingRoutes.groundVerdict(currentGround, { level: bot.fetchLevel(), characterId: bot.fetchId() }, {
                     mode: 'solo',
                     equipment: equippedItems(bot)
                 })
@@ -1128,7 +1128,7 @@ module.exports = {
                 // for town (no spot to hunt is no reason to stay on ground it may not hunt).
                 // Its raise unanswered (pending), it stands off until the answer.
                 const off = DecisionService.offGroundSpot(session, currentGround, held => LevelingRoutes.groundVerdict(held,
-                    { level: bot.fetchLevel() }, { mode: 'solo', equipment: equippedItems(bot) }).allowed);
+                    { level: bot.fetchLevel(), characterId: bot.fetchId() }, { mode: 'solo', equipment: equippedItems(bot) }).allowed);
                 const destination = off.spot || null, none = off.ask === 'none';
                 session.lastDecision = {
                     action: destination ? 'move_to_spot' : none ? 'leave_for_town' : 'avoid_hunting_ground',

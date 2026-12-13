@@ -224,6 +224,12 @@ or
 https://drive.google.com/file/d/1nIsV6wthb_hO6o1lPGGK8GVZf7GFlC0h/view?usp=sharing
 
 
+**Rebuilding bot tables**
+
+Run `npm run tables -- --jobs=4` after installing geodata. The command skips current tables, splits town routes and hunt simulations between workers, then builds the spot table with the updated gear. It finishes with `node scripts/check-tables.js --strict`. Each route worker loads the map, so use fewer jobs on machines with limited RAM.
+
+If interrupted, run the same command again. Completed spot tasks in `tmp/spot-cache` can be reused with a different worker count. A changed simulation, catalogue, equipment table, Node version or calculation settings starts a separate cache. The cache is local and can be removed after a successful build.
+
 **Configuration**
 
 Committed defaults live in `config/default.ini`.

@@ -111,7 +111,8 @@ const SERVER_PACKET_NAMES = {
     0xf2: 'ShowXMasSeal',
     0xf3: 'EtcStatusUpdate',
     0xf4: 'ShortBuffStatusUpdate',
-    0xf5: 'SSQStatus'
+    0xf5: 'SSQStatus',
+    0xf8: 'SignsSky'
 };
 
 // 0xfe packets by their sub-opcode (the H after the opcode).

@@ -96,6 +96,7 @@ const DataCache = {
             ...C4LateTownGatekeepers.npcs,
             ...require('./World/GiranMammon').npcs,
             ...require('./World/GiranCrystallizationStation').npcs,
+            require('./World/GiantsCaveSurveyor').template,
             ...validateModel(path + 'Npcs/clan_halls'),
             ...C4SevenSignsDungeonTeleports.npcs
         ], npcAiTypes);
@@ -192,6 +193,7 @@ const DataCache = {
                     ? { ...spawn, total: 1, coords: GrandBosses.data.locations[spawn.selfId] } : spawn
             )) }));
         DataCache.npcSpawns.push({ selfId: 'c4_grand_boss_ambient', bounds: [], spawns: GrandBosses.data.ambientSpawns });
+        DataCache.npcSpawns.push(require('./World/GiantsCaveSurveyor').spawn);
         DataCache.adminShop       = validateModel(path + 'Admin/Shop/shop');
 
         DataCache.items = [
@@ -210,6 +212,7 @@ const DataCache = {
             ...validateModel(path + 'Items/Weapons/c4_necropolis_of_sacrifice'),
             ...validateModel(path + 'Items/Weapons/c4_raid_bosses'),
             ...validateModel(path + 'Items/Others/others'),
+            ...require('./Events/SevenSigns/Catalog').items,
             ...validateModel(path + 'Items/Others/c4_christmas'),
             ...require('../../data/Items/Others/c4_castle_services.json'),
             ...validateModel(path + 'Items/Others/c4_soul_crystals'),

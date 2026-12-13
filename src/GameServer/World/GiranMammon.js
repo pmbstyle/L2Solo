@@ -1,4 +1,4 @@
-// Permanent custom service, independent of the Seven Signs cycle.
+// Free service only when Seven Signs is disabled. The traveling smith shares this model.
 // C4 NPC 8126: Lisvus datapack/sql/npc.sql.
 const npcId = 8126;
 const loc = { locX: 83482, locY: 149266, locZ: -3405 };

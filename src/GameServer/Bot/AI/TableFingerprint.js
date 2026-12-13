@@ -56,12 +56,12 @@ const GAME_DATA = ['data/Npcs', 'data/Items', 'data/Skills', 'data/Templates', '
 // Gear ladders, item sources and hennas (hunt gear/sources/henna; the spot table's kit surface reads gear.json).
 const GEAR_LADDERS = ['src/GameServer/Bot/AI/GearAcquisitionPlanner.js', 'src/GameServer/Bot/AI/BotEquipmentCompatibility.js',
     'src/GameServer/World/Generics/NpcShopBuyLists.js', 'src/GameServer/Bot/Economy/BotLuxuryExchange.js',
-    'src/GameServer/Henna/HennaRules.js', 'data/Recipes', 'data/Henna'];
+    'src/GameServer/World/GiantsCaveSurveyor.js', 'src/GameServer/Henna/HennaRules.js', 'data/Recipes', 'data/Henna'];
 // The generators themselves (the spot generator shares the hunt model's helpers; the hunt build runs the spot
 // generator's hunt and catalogue).
 const SHARED_GENERATOR = ['scripts/generate-spot-table.js', 'scripts/hunt-tables/common.js',
     'scripts/hunt-tables/HuntModel.js', 'scripts/hunt-tables/static-tables.js'];
-const HUNT_GENERATOR = ['scripts/hunt-tables/build.js', 'scripts/hunt-tables/rotation.js',
+const HUNT_GENERATOR = ['scripts/hunt-tables/build.js', 'scripts/hunt-tables/parallel.js', 'scripts/hunt-tables/rotation.js',
     'scripts/hunt-tables/corrections.js', 'scripts/hunt-tables/ceilings.js',
     // Its mob and spot list (no header: it moves only with the catalogue), its nearest towns.
     'data/Bots/spot-reward-npcs.json', 'src/GameServer/World/TownRespawn.js'];

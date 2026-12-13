@@ -28,8 +28,20 @@ const siegeLabels = {
     registrationLeadMinutes: 'Registration cutoff (hours)',
     durationMinutes: 'Siege duration (minutes)'
 };
+const sevenLabels = {
+    enabled: 'Enable Seven Signs',
+    botParticipation: 'Bot participation',
+    changeHour: 'Monday reset hour',
+    phaseMinutes: 'Accelerated phase (minutes)',
+    restrictDungeons: 'Restrict dungeon access',
+    castleRules: 'Castle participation rules',
+    dawnFee: 'Dawn entry fee (Adena)',
+    maxContribution: 'Contribution limit',
+    festivalMinPlayers: 'Festival party size',
+    mammonMinutes: 'Mammon travel interval (minutes)'
+};
 const christmasLabels = { christmasDecorations: 'Christmas decorations', christmasEvent: 'Christmas event' };
-const sectionOrder = ['General', 'Progression', 'Enchant', 'BotPopulation', 'ClanSimulation', 'ClanWars', 'Sieges', 'SeasonalEvents', 'AI', 'GameServer', 'AuthServer', 'WorldObserver', 'Database'];
+const sectionOrder = ['General', 'Progression', 'Enchant', 'BotPopulation', 'ClanSimulation', 'ClanWars', 'Sieges', 'SevenSigns', 'SeasonalEvents', 'AI', 'GameServer', 'AuthServer', 'WorldObserver', 'Database'];
 const groups = {
     General: [
         ['Progression', ['maxLevel', 'progressionPreset']],
@@ -67,6 +79,7 @@ const groups = {
         ['Participation', ['enabled', 'botSieges']],
         ['Schedule', ['intervalDays', 'registrationLeadMinutes', 'durationMinutes']]
     ],
+    SevenSigns: [['Seven Signs', Object.keys(sevenLabels)]],
     SeasonalEvents: [['Christmas', Object.keys(christmasLabels)]],
     AI: [
         ['Provider connection', ['enabled', 'apiUrl', 'apiKey']],
@@ -94,6 +107,7 @@ const hiddenSections = new Set(['Perf']);
 function fieldVisible(section, key) {
     if (hiddenSections.has(section)) return false;
     if (section === 'Sieges') return Object.hasOwn(siegeLabels, key);
+    if (section === 'SevenSigns') return Object.hasOwn(sevenLabels, key);
     return section === 'Database' ? key === 'path' : !hiddenFields[section]?.has(key);
 }
 function fieldLayout(section, key) {
@@ -101,7 +115,7 @@ function fieldLayout(section, key) {
     for (const [group, keys] of groups[section] || []) {
         const index = keys.indexOf(key);
         if (index >= 0) return { group, order: order + index,
-            label: { Sieges: siegeLabels, SeasonalEvents: christmasLabels }[section]?.[key] };
+            label: { SevenSigns: sevenLabels, Sieges: siegeLabels, SeasonalEvents: christmasLabels }[section]?.[key] };
         order += keys.length;
     }
     return { group: 'Other options', order: 10000 };

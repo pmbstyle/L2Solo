@@ -295,7 +295,9 @@ class CastleSiege {
 
     spawnGuard(slot) {
         const [key, id, locX, locY, locZ, head] = slot;
-        const guard = this.spawn(id, { locX, locY, locZ, head }, 'guard', key, { template: { hostile: true } });
+        const template = npcTemplate(id, { template: { hostile: true } });
+        if (key < 0) require('../Events/SevenSigns').mercenary(template);
+        const guard = this.spawnTemplate(template, { locX, locY, locZ, head }, 'guard', key);
         guard.siegeStationary = key < 0 && id >= 12301 && id <= 12305;
         guard.siegeHealSkill = invoke('GameServer/Npc/NpcSkills').forNpc(guard).find(skill => skill.fetchSelfId() === 4027);
         this.guards.set(key, guard);
@@ -799,6 +801,10 @@ class CastleSiege {
     }
 
     hitStructure(target, damage, attacker = 0) {
+        if (target.siegeType === 'door' && damage > 0) {
+            const strife = require('../Events/SevenSigns').strife();
+            if (strife) damage = Math.max(1, Math.round(damage / (strife === 2 ? 1.1 : 0.8)));
+        }
         const hp = Math.max(0, target.fetchHp() - damage);
         const opensOuter = target.siegeType === 'door' && ['wall', 'outer'].includes(target.siegeDoor.group)
             && !target.siegeDoor.interior && hp === 0 && !this.outerBreached();

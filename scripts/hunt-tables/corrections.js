@@ -58,19 +58,25 @@ function wearList(ids, items) {
 
 // The mobs of a level window, one solo and one crowd species per level gap,
 // from the spot catalogue (table 2, the pull of their spawn group).
-function sampleMobs(tables, level, seed, admits = () => true) {
+function speciesIndex(tables) {
     const combatOf = new Map(tables.mobs.mobs.map(mob => [mob[0], mob]));
+    const index = new Map();
+    for (const spot of tables.spots.spots) for (const [npcId, , pull] of spot[5]) {
+        const mob = combatOf.get(npcId);
+        if (!mob) continue;
+        const key = tables.mobs.combats[mob[2]][0] + '/' + (pull > 1.05 ? 'crowd' : 'solo');
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push({ spot, npcId, pull });
+    }
+    return index;
+}
+
+function sampleMobs(index, level, seed, admits = () => true) {
     const picks = [];
     for (const gap of GAPS) {
         const want = level - gap;
         for (const danger of ['solo', 'crowd']) {
-            const candidates = [];
-            for (const spot of tables.spots.spots) for (const [npcId, , pull] of spot[5]) {
-                const mob = combatOf.get(npcId);
-                if (!mob || tables.mobs.combats[mob[2]][0] !== want) continue;
-                if ((danger === 'crowd') !== (pull > 1.05)) continue;
-                candidates.push({ spot, npcId, pull });
-            }
+            const candidates = (index.get(want + '/' + danger) || []).slice();
             if (!candidates.length) continue;
             candidates.sort((a, b) => C.hash(`${seed}|${a.spot[0]}|${a.npcId}`) - C.hash(`${seed}|${b.spot[0]}|${b.npcId}`));
             // The first species the kit's solo gate admits (a refused mob is
@@ -119,6 +125,7 @@ function rotKind(rot) {
 function build(tables, options = {}) {
     const generator = require('../generate-spot-table');
     tables.spots = C.readTable('spots');
+    const species = speciesIndex(tables);
     const items = itemRows(tables.gear);
     const tasks = [];
     // A split-kit first class is sampled once per future line (C.kitFutures).
@@ -132,7 +139,7 @@ function build(tables, options = {}) {
                 const profile = kitProfile(key, level, ids, items);
                 const admits = candidate => !!rot && M.mobHour({ key, classId, level, profile, rot, shots: true },
                     mobInput(tables, candidate.npcId, candidate.pull)) !== null;
-                for (const pick of sampleMobs(tables, level, `${key}|${level}|${gearName}`, admits)) {
+                for (const pick of sampleMobs(species, level, `${key}|${level}|${gearName}`, admits)) {
                     tasks.push({ key, classId, level, gearName, ids, pick: { ...pick, level: level - pick.gap } });
                 }
             }
@@ -148,6 +155,8 @@ function build(tables, options = {}) {
     try {
         generator.loadSimulation(file);
         chosen.forEach((task, index) => {
+            // Keep global spot ids and sample indices, including the fit/test split.
+            if (options.jobs > 1 && index % options.jobs !== options.index) return;
             const spot = spots[index];
             const kit = task.ids ? bot => { bot.inventory = M.kitState(task.key, task.level, wearList(task.ids, items)).inventory; } : null;
             // The hunt's line: a split-kit key's future second class (its reference bot), else any.

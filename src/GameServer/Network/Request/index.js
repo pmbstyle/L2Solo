@@ -1,4 +1,5 @@
 module.exports = {
+    requestSSQStatus: require('./RequestSSQStatus'),
     recommend: require('./Recommend'),
     skillCoolTime: require('./SkillCoolTime'),
                action: require('./Action'),

@@ -39,6 +39,7 @@ function syncPartyCompanions(leaderSession, destination, Generics, companions = 
         }
 
         const companion = companionSession.actor;
+        if (require('../../Events/SevenSigns/World').blockedDungeon(companion, destination)) return;
         if (PartyCompanionService.staysOutOfTown(companion, destination)) {
             return;
         }

@@ -11,9 +11,10 @@ const path = require('path');
 // spawns take most of it).
 const root = path.resolve(__dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spot-table-'));
-function generate(jobs) {
+function generate(jobs, revision) {
     const out = path.join(dir, `table-${jobs}.json`);
     const result = spawnSync(process.execPath, [path.join(root, 'scripts', 'generate-spot-table.js'),
+        ...(revision ? ['--revision=' + revision] : []),
         '--spots=2', '--hours=0.1', '--curve-hours=0.05', `--jobs=${jobs}`, `--out=${out}`],
     { cwd: root, encoding: 'utf8', env: { ...process.env } });
     assert.strictEqual(result.status, 0, `generator failed: ${result.stderr}`);
@@ -53,7 +54,7 @@ try {
     const day = startIds('day', () => (seed = seed * 48271 % 2147483647) / 2147483647);
     assert.deepStrictEqual(day, night, 'two starts give the same spot ids');
     const one = generate(1);
-    const two = generate(2);
+    const two = generate(2, JSON.parse(one).header.revision);
     assert.strictEqual(one, two, 'the table does not depend on the number of workers');
     const table = JSON.parse(one);
     const roles = table.roles.length;

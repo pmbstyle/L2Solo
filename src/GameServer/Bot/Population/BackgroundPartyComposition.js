@@ -108,7 +108,7 @@ function bestCandidates(candidates, limit, compare) {
     return best;
 }
 
-function buildAround(anchor, candidates, maxSize, levelRange, memoryPreference) {
+function buildAround(anchor, candidates, maxSize, levelRange, memoryPreference, preferDamage) {
     const eligible = candidates.filter((state) => Math.abs(levelOf(state) - levelOf(anchor)) <= levelRange);
     const selected = [anchor];
     const used = new Set([Number(anchor.characterId)]);
@@ -128,12 +128,14 @@ function buildAround(anchor, candidates, maxSize, levelRange, memoryPreference) 
         coverage[role] = 1;
     });
 
+    // Once support slots are covered, a dungeon party needs the damage
+    // to finish long pulls. Keep the normal affinity order within each role.
     while (selected.length < maxSize) {
-        const state = bestCandidates(
-            eligible.filter((candidate) => !used.has(Number(candidate.characterId)) && sharesExperience([...selected, candidate])),
-            1,
-            compareCandidate(anchor, coverage, selected, memoryPreference)
-        )[0];
+        const available = eligible.filter(candidate => !used.has(Number(candidate.characterId))
+            && sharesExperience([...selected, candidate]));
+        const damage = preferDamage && available.filter(candidate => !SUPPORT_ROLES.includes(roleForState(candidate)));
+        const state = bestCandidates(damage?.length ? damage : available, 1,
+            compareCandidate(anchor, coverage, selected, memoryPreference))[0];
         if (!state) break;
         selected.push(state);
         used.add(Number(state.characterId));
@@ -171,7 +173,7 @@ function selectMembers(candidates = [], options = {}) {
     const anchors = options.anchorIds?.size ? unique.filter(state => options.anchorIds.has(Number(state.characterId))) : unique;
 
     const best = anchors.reduce((current, anchor) => {
-        const candidate = buildAround(anchor, unique, maxSize, levelRange, memoryPreference);
+        const candidate = buildAround(anchor, unique, maxSize, levelRange, memoryPreference, options.preferDamage);
         if (candidate.members.length < minSize) return current;
         if (!current || candidate.score > current.score) return candidate;
         if (candidate.score === current.score && candidate.levelSpread < current.levelSpread) return candidate;

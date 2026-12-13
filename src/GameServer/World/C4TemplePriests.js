@@ -22,4 +22,4 @@ function handles(npcId) {
     return PRIESTS.has(Number(npcId));
 }
 
-module.exports = { handles };
+module.exports = { handles, ids: [...PRIESTS] };

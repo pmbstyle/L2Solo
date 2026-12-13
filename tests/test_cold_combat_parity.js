@@ -307,20 +307,22 @@ const PARTY = [
 // injured Bishop it no longer kills the Tarlk Basilisk inside the 15 s party round (both alive, mob at 715).
 // T124: the cold fight rolls the hot rules it lacked (a spell's level-fail roll, drains,
 // effects, damage over time): the fights that meet them, or roll after them, were re-pinned.
+// Ordinary hunts keep the two most useful songs and price spells for the
+// actual pull. These fixtures are training groups, not raid encounters.
 const PARTY_GOLDEN = {
-    'tank, charges, healer, songs, servitor': { won: true, actions: 27, skillUses: 16, musicUses: 4, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1008, 2924, 976, 7, 2, 0, 1, 0, 0],
-            [1002, 3481, 677, 7, 7, 0, 0, 0, 0],
-            [1011, 2112, 2296, 3, 3, 0, 0, 0, 0],
-            [1006, 2891, 586, 4, 4, 0, 0, 4, 0],
+    'tank, charges, healer, songs, servitor': { won: true, actions: 24, skillUses: 11, musicUses: 2, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1008, 2949, 976, 6, 2, 0, 1, 0, 0],
+            [1002, 3481, 768, 6, 5, 0, 0, 0, 0],
+            [1011, 2112, 2311, 2, 2, 0, 0, 0, 0],
+            [1006, 2891, 856, 5, 2, 0, 0, 2, 0],
             [1004, 2058, 2262, 1, 0, 0, 0, 0, 0]] },
-    'casters and a dancer': { won: true, actions: 13, skillUses: 10, musicUses: 2, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1001, 1519, 2179, 4, 4, 0, 0, 0, 0],
-            [1005, 1975, 2171, 2, 2, 0, 0, 0, 0],
+    'casters and a dancer': { won: true, actions: 10, skillUses: 8, musicUses: 2, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1001, 1823, 2239, 2, 2, 0, 0, 0, 0],
+            [1005, 1823, 2186, 2, 2, 0, 0, 0, 0],
             [1003, 2200, 2311, 2, 2, 0, 0, 0, 0],
             [1010, 2748, 856, 2, 2, 0, 0, 2, 0]] },
     'injured with potions': { won: true, actions: 16, skillUses: 12, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 1, mobHp: 0, help: 0, members: [[1012, 2123, 842, 6, 5, 0, 1, 0, 0],
             [1002, 3395, 768, 5, 5, 0, 0, 0, 0],
             [1009, 1010, 1234, 2, 2, 0, 2, 0, 0]] },
-    'necromancer corpse servitor': { won: true, actions: 4, skillUses: 3, musicUses: 0, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1005, 1907, 2171, 2, 2, 0, 0, 0, 0],
+    'necromancer corpse servitor': { won: true, actions: 5, skillUses: 3, musicUses: 0, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1005, 1839, 2186, 2, 2, 0, 0, 0, 0],
             [1003, 2200, 2334, 1, 1, 0, 0, 0, 0]] },
     'tank with shots and healer': { won: false, actions: 22, skillUses: 6, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: 715, help: 0, members: [[1017, 1703, 561, 8, 1, 6, 1, 0, 0],
             [1011, 2198, 2183, 5, 5, 0, 1, 0, 0]] }

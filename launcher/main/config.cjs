@@ -79,6 +79,9 @@ function fieldInput(section, key, value) {
         const displayed = Number(value) * storedMinutes / displayMinutes;
         return { type: 'text', value: storedMinutes !== displayMinutes && value.trim() && Number.isFinite(displayed) ? String(displayed) : value };
     }
+    if (section === 'SevenSigns' && ['enabled', 'botParticipation', 'castleRules', 'restrictDungeons'].includes(key)) {
+        return { type: 'boolean', value: String(/^true$/i.test(value)) };
+    }
     if (section === 'SeasonalEvents' && /^christmas(Decorations|Event)$/.test(key)) {
         return { type: 'boolean', value: String(/^true$/i.test(value)) };
     }
@@ -122,6 +125,9 @@ function settings(root) {
 function validate(section, key, value, label) {
     if (typeof value !== 'string' || value.length > 8192 || /[\r\n\0]/.test(value)) throw new Error(`Invalid value for ${section}.${key}`);
     const numbers = {
+        'SevenSigns.changeHour': [0, 23, true], 'SevenSigns.phaseMinutes': [0, 10080, true],
+        'SevenSigns.dawnFee': [0, 100000000, true], 'SevenSigns.maxContribution': [10, 100000000, true],
+        'SevenSigns.festivalMinPlayers': [1, 9, true], 'SevenSigns.mammonMinutes': [1, 1440, true],
         'General.maxLevel': [1, 78, true], 'General.expRate': [0.01, 10000], 'General.spRate': [0.01, 10000],
         'General.adenaRate': [0.01, 10000], 'General.dropChanceRate': [0.01, 10000], 'General.spoilRate': [0.01, 10000],
         'BotPopulation.maxPlayingPopulation': [0, 100000, true], 'BotPopulation.pvpAggression': [0, 1],

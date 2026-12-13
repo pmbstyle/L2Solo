@@ -54,11 +54,14 @@ function plan(state, options) {
 // plan needs a party, else of the first holding one (PartyRequestPlanner.memberObjective:
 // its open request, its clan's call, its plan); none when no member holds one.
 // acquisitionGoal: that member's active plan.
-function partyObjective(members) {
+function partyObjective(members, current = null) {
     const Request = (PartyRequestPlannerMod ||= require('./PartyRequestPlanner')), Stay = (PartyStayMod ||= require('./PartyStay'));
     const owner = members.find(member => Stay.needsParty(member.stats?.equipmentPlan) && Request.memberObjective(member))
         || members.find(member => Request.memberObjective(member));
-    return { objective: owner ? Request.memberObjective(owner) : null,
+    // Joining cleared the volunteers' individual LFPs. Keep the shared
+    // room until a real duty replaces it or the party route ends it.
+    const training = current?.reason === require('./SevenSignsHunt').LEVELING ? current : null;
+    return { objective: owner ? Request.memberObjective(owner) : training,
         acquisitionGoal: owner?.stats?.equipmentPlan?.status === 'active' ? owner.stats.equipmentPlan : null };
 }
 

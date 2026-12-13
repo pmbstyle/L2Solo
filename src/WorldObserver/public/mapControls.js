@@ -10,7 +10,8 @@
         svg.append(marker);
         function renderMarker() {
             marker.replaceChildren();
-            if (!destinationPlace) return;
+            if (!destinationPlace || state.snapshot?.mammon?.npcs.some(({ anchor }) =>
+                anchor.locX === destinationPlace.loc.locX && anchor.locY === destinationPlace.loc.locY)) return;
             const point = project(destinationPlace.loc);
             const units = 1 / getMetrics().scale;
             const circle = document.createElementNS(svg.namespaceURI, 'circle');
@@ -49,6 +50,10 @@
             if (!snapshot) return [];
             const areas = snapshot.areas || [...new Map(getActors().filter((actor) => actor.area?.mapAnchor).map((actor) => [actor.area.id, actor.area])).values()];
             return [
+                ...(snapshot.mammon?.npcs || []).map(npc => ({
+                    id: 'mammon:' + npc.objectId, name: [npc.name, npc.place].filter(Boolean).join(' · '),
+                    loc: npc.anchor, kind: 'Mammon'
+                })),
                 ...(snapshot.labels || []).map((entry) => ({ id: `town:${entry.name}`, name: entry.name, loc: entry, kind: 'Town' })),
                 ...areas.filter((entry) => entry.mapAnchor).map((entry) => ({ id: `area:${entry.id}`, name: entry.name, loc: entry.mapAnchor, kind: 'Dungeon' }))
             ];
@@ -60,22 +65,28 @@
             destinationSignature = signature;
             const selected = destination.value;
             destination.replaceChildren(new Option(observerText('Choose a town or dungeon'), ''));
-            for (const kind of ['Town', 'Dungeon']) {
-                const group = document.createElement('optgroup'); group.label = kind === 'Town' ? observerText('Towns & villages') : observerText('Dungeons');
-                entries.filter((entry) => entry.kind === kind).forEach((entry) => group.append(new Option(entry.name, entry.id)));
+            const labels = { Mammon: 'Mammon', Town: observerText('Towns & villages'), Dungeon: observerText('Dungeons') };
+            for (const [kind, label] of Object.entries(labels)) {
+                const members = entries.filter(entry => entry.kind === kind);
+                if (!members.length) continue;
+                const group = document.createElement('optgroup');
+                group.label = label;
+                members.forEach(entry => group.append(new Option(entry.name, entry.id)));
                 destination.append(group);
             }
-            destination.value = selected;
+            destination.value = entries.some(entry => entry.id === selected) ? selected : '';
+            renderMarker();
         }
         function focus(value) {
             const place = places().find((entry) => entry.id === value);
             if (!place) return false;
             const point = project(place.loc);
-            destinationPlace = place;
+            destinationPlace = place.kind === 'Mammon' ? null : place;
             state.followCharacter = false; followButton.setAttribute('aria-pressed', 'false');
             const rect = document.getElementById('worldMap').getBoundingClientRect();
             const aspect = Math.max(.5, rect.width / Math.max(1, rect.height));
-            const height = 2800, width = height * aspect;
+            const height = place.kind === 'Mammon' ? 1900 / Math.max(1, aspect) : 2800;
+            const width = height * aspect;
             applyViewport({ x: point.x - width / 2, y: point.y - height / 2, width, height });
             destination.value = value;
             const old = document.getElementById('destinationGuide'); old?.remove();

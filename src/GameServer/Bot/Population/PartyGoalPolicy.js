@@ -66,7 +66,7 @@ function joint(party, members, { context = null } = {}) {
             spotId: activity.spotId, npcId: activity.npcId || null, itemId: activity.itemId || null }
         : goals.find(goal => goal.spotId === party.stats?.objective?.spotId) || goals[0];
     const previous = party.stats?.objective;
-    const objective = previous?.clanGoalKey || previous?.sourceKind === 'raid' || previous?.helpDeal
+    const objective = previous?.reason === require('./SevenSignsHunt').LEVELING || previous?.clanGoalKey || previous?.sourceKind === 'raid' || previous?.helpDeal
         ? previous : selected ? { ...previous, ...selected, status: 'open', priority: previous?.priority || 'preferred',
             objectiveKey: ['joint', selected.spotId, selected.npcId || 0].join(':') } : previous;
     return { objective, memberGoals: goals, ...(context?.statsPacket || {}) };
@@ -139,6 +139,22 @@ function formingVerdict(members, requested, { spots, timestamp = Date.now(), bri
 }
 
 function judgeForming(members, requested, { spots, timestamp, solo, bridgeReason }) {
+    const Hunt = require('./SevenSignsHunt');
+    const training = requested?.reason === Hunt.LEVELING;
+    if (training) {
+        members = members.filter(m => PartyStay.joins(m, { now: timestamp, bridgeReason }));
+        if (members.length < 2) return { formingAccepted: [] };
+    }
+    const dungeon = Hunt.formation(members, requested, spots, timestamp);
+    if (dungeon) {
+        const roster = formingMembers(members, { ...requested, spotId: dungeon.id }, { spots, timestamp, solo, bridgeReason });
+        // formingMembers rechecks the smaller roster's shares. Also check
+        // the actual unassisted kit before sending that roster to this room.
+        if (roster.length === members.length || training && roster.length >= 2
+            && Hunt.formation(roster, requested, [dungeon], timestamp)) return { formingSpotId: dungeon.id,
+            formingAccepted: roster.map(member => Number(member.characterId)) };
+    }
+    if (training) return { formingAccepted: [] };
     if (!CraftMaterialParty.isObjective(requested)) return { formingAccepted: formingMembers(members, requested,
         { spots, timestamp, solo, bridgeReason }).map(member => Number(member.characterId)) };
     const decisions = new Map();

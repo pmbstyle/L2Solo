@@ -2,6 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 require('../src/Global');
+options.default.SevenSigns = { enabled: false };
 const Database = invoke('Database');
 const Data = invoke('GameServer/DataCache');
 const World = invoke('GameServer/World/World');
@@ -53,6 +54,11 @@ async function run() {
     const session = {actor,accountId:'bot_mammon',plan:'shopping',activeNpcTalk:{selfId:8126,objectId:123},
         dataSendToMe(){},dataSendToOthers(){}};
     const source = backpack.fetchItemFromSelfId(5290);
+    options.default.SevenSigns = { enabled: true, freeMammon: true };
+    await assert.rejects(Service.exchange(session, source.fetchId(), 5765), /Seal access denied/);
+    assert.equal(Bot.plan(session, actor, { name: 'Giran' }, { stats: { classId: 2 } }), null);
+    assert.equal(Bot.candidate({ inventory: { 5290: { selfId: 5290, amount: 1 } }, stats: { classId: 2 } }), null);
+    options.default.SevenSigns = { enabled: false };
     invoke('GameServer/World/Generics/NpcTalk')(session,World.npc.spawns[0]);
     // Talking to Blacksmith of Mammon while unavailable (combat/private store/trade/ephemeral)
     // must send ActionFailed instead of throwing an uncaught exception out of arrival timers.

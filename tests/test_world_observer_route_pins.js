@@ -121,6 +121,13 @@ async function expectFile(url, contentType, includes) {
     assert.strictEqual(changes.status, 200);
     assert.deepStrictEqual(changes.headers, JSON_HEADERS);
     assert.strictEqual(json(changes).reset, true, 'an unknown revision asks the client to reset');
+    const mammon = json(bootstrap).mammon;
+    assert.deepStrictEqual(mammon, { revision: '', npcs: [] });
+    const idle = '/observer/api/world/changes?since=' + json(changes).revision + '&mammon=';
+    assert.strictEqual((await call('GET', idle)).status, 204);
+    const despawn = await call('GET', idle + '8126');
+    assert.strictEqual(despawn.status, 200, 'a Mammon-only change must clear markers in a quiet world');
+    assert.deepStrictEqual(json(despawn).mammon, mammon);
     const clans = await call('GET', '/observer/api/clans');
     assert.strictEqual(clans.status, 200);
     assert.deepStrictEqual([json(clans).total, typeof json(clans).totals], [0, 'object']);

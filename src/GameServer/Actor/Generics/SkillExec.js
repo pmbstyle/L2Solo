@@ -64,7 +64,9 @@ function skillExec(session, actor, data) {
         }
         const range = skill.fetchDistance();
         const offensive = skill.fetchTargetKind() === 'enemy';
-        const wallSkill = offensive && session.siegeDefensePost?.kind === 'wall';
+        const focus = session.siegePvpFocus;
+        const wallSkill = offensive && (session.siegeDefensePost?.kind === 'wall'
+            || focus?.counterfire && focus.id === target.fetchId());
         const rangedSiegeSkill = offensive && range > 70 && (target.siegeType === 'guard' || wallSkill);
         actor.automation.scheduleAction(session, actor, target, range, () => {
             if (canStartSkill(session, actor, data)) callback();

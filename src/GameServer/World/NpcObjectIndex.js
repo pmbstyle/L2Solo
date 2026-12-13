@@ -49,6 +49,14 @@ function find(world, id) {
     return (world?.npc?.spawns || []).find((npc) => npc?.fetchId?.() === id) || null;
 }
 
+function nearbyTalkNpc(world, session) {
+    const actor = session?.actor, talk = session?.activeNpcTalk;
+    const npc = find(world, talk?.objectId);
+    if (!actor || actor.isDead() || !npc || npc.fetchSelfId() !== talk.selfId || npc.isDead()) return null;
+    const distance = Math.hypot(actor.fetchLocX() - npc.fetchLocX(), actor.fetchLocY() - npc.fetchLocY());
+    return distance <= 250 && Math.abs(actor.fetchLocZ() - npc.fetchLocZ()) <= 250 ? npc : null;
+}
+
 function isIndexed(world) {
     return indexes.has(world?.npc);
 }
@@ -98,4 +106,4 @@ function nearestOfTemplate(world, selfId, locX, locY) {
     return best;
 }
 
-module.exports = { reset, add, remove, find, nearTemplate, nearestOfTemplate, isIndexed, ofTemplate };
+module.exports = { reset, add, remove, find, nearbyTalkNpc, nearTemplate, nearestOfTemplate, isIndexed, ofTemplate };

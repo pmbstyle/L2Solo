@@ -107,6 +107,14 @@ function restedLine(persona = null) {
     return { hp: THRESHOLDS.rested.hp + shift, mp: THRESHOLDS.rested.mp + shift };
 }
 
+// Ordinary background hunts use the same line to schedule and finish
+// the shared rest. Leave healers a larger reserve for the next pull.
+const huntLine = { hp: THRESHOLDS.locked.hp, mp: 0.75 };
+const healerLine = { hp: THRESHOLDS.locked.hp, mp: 0.85 };
+function partyHuntLine(subject) {
+    return BotRoles.isHealer(subject) ? healerLine : huntLine;
+}
+
 // When a rest is over, hot (RestingState) and cold (BackgroundResolver.resolveRest)
 // alike: at the bot's rested line (restedLine; MP too when it rests for mana:
 // restWaitsForMana / ColdRest.requiresManaRecovery), a party member at the
@@ -115,12 +123,12 @@ function restedLine(persona = null) {
 // on a full bar, HP and MP, as the whole-bar pull verdict that picked the
 // fight admits it there: no stand, refuse and sit again. The pet rested either
 // way (petRested).
-function restOver(vitals, { mana = false, pet = null, party = false, persona = null, whole = false } = {}) {
+function restOver(vitals, { mana = false, pet = null, party = false, persona = null, whole = false, line = null } = {}) {
     if (!petRested(pet)) return false;
     const hp = Number(vitals?.hp) || 0, mp = Number(vitals?.mp) || 0;
     const maxHp = Math.max(1, Number(vitals?.maxHp) || 0), maxMp = Math.max(1, Number(vitals?.maxMp) || 0);
     if (whole) return hp >= maxHp && mp >= maxMp;
-    const line = party ? THRESHOLDS.locked : restedLine(persona);
+    line ||= party ? THRESHOLDS.locked : restedLine(persona);
     return hp / maxHp >= line.hp && (!mana || mp / maxMp >= line.mp);
 }
 
@@ -146,4 +154,4 @@ function sitsToRest(seated, standing, missingHp, missingMp, mana) {
     return ticks(seated) <= ticks(standing);
 }
 
-module.exports = { THRESHOLDS, restsForMana, sitsForMana, restWaitsForMana, needsRest, needsRetreat, petRested, restedLine, restOver, raidReady, sitsToRest };
+module.exports = { THRESHOLDS, restsForMana, sitsForMana, restWaitsForMana, needsRest, needsRetreat, petRested, restedLine, partyHuntLine, restOver, raidReady, sitsToRest };

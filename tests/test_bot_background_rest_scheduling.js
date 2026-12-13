@@ -383,7 +383,7 @@ try {
     const need = Math.max(...last.result.members.map(({ state, vitals }) => {
         const atSit = { ...vitals, mp: Math.min(vitals.maxMp, vitals.mp + standing.mp * last.foughtMs / tick),
             hp: Math.min(vitals.maxHp, vitals.hp + standing.hp * last.foughtMs / tick) };
-        return BackgroundResolver.resolveRest({ ...state, vitals: atSit }, 0, sitAt2, { party: true }).patch.stats.restUntil;
+        return BackgroundResolver.resolveRest({ ...state, vitals: atSit }, 0, sitAt2, { party: true, hunt: true }).patch.stats.restUntil;
     }));
     assert(Math.abs(rest - need) <= 1, `the party rest ends at its last fight's end + the rest it needs (${rest - need} ms off)`);
     assert(worn2.party.memberResults.every(({ result }) => result.doneAt === at), 'its members\' clock is the round\'s end');

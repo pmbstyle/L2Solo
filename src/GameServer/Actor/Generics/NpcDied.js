@@ -359,10 +359,14 @@ function npcDied(session, actor, npc) {
             .catch(error => FailureLog.note('kill.raid_memory', error)));
     }
 
-    // C4's ordinary quest callback is attributed to the actual killer, not to
-    // every party member that receives shared EXP.
-    invoke('GameServer/Quest/QuestService').onKill(session, npc, actor)
-        .catch((error) => FailureLog.note('kill.quest', error));
+    // Ordinary quests still route through the killer. Opted-in quests also
+    // credit other party members who earned a share of this kill.
+    const quests = invoke('GameServer/Quest/QuestService');
+    quests.onKill(session, npc, actor).catch(error => FailureLog.note('kill.quest', error));
+    for (const { session: member, exp, sp } of rewards) {
+        if (member === session || !(exp > 0 || sp > 0)) continue;
+        quests.onPartyKill(member, npc, actor).catch(error => FailureLog.note('kill.quest', error));
+    }
 
     // Each member's share is its own consequence: one that fails does not cost the others theirs.
     rewards.forEach(({ session: memberSession, exp, sp }) => killEffect('kill.rewards', () => {

@@ -93,7 +93,7 @@ function adapter(profile) {
     const result={actor,state,policies:new Map()};adapters.set(profile,result);return result;
 }
 // mobHp: the mob's HP now (the MP price caps damage at it), else its max HP.
-function select(profile,{hp,mp,cooldowns,time,charges=0,mob,mobHp=null,party=false,pvp=false,prepare=false,summon=null}) {
+function select(profile,{hp,mp,cooldowns,time,charges=0,mob,mobHp=null,party=false,hunt=false,pvp=false,prepare=false,summon=null}) {
     const cached=adapter(profile);Object.assign(cached.state,{hp,mp,cooldowns,time,charges});
     cached.actor.summon = summon?.active && !(Number(summon.hp) <= 0) ? activeServitor : null;
     const mode=ClassPolicy.modeFor(cached.actor,{party,pvp});
@@ -102,6 +102,7 @@ function select(profile,{hp,mp,cooldowns,time,charges=0,mob,mobHp=null,party=fal
     const target=mob?{fetchHp:()=>mobHp??mob.maxHp,fetchPDef:()=>mob.pDef,fetchMDef:()=>mob.mDef,
         fetchUndead:()=>mob.undead===true,matchupTarget:mob}:null;
     const fight={...policy,raid:mob?.raidBossMaxHp!=null};
+    if (hunt && party && !pvp && !fight.raid && role === 'mage') fight.huntTargets = Math.max(1, Number(mob?.pull) || 1);
     if(prepare)return Utility.selectChargePlan(cached.actor,role,fight,target)?.skill.coldRecord||null;
     const selected=Utility.select(cached.actor,target,role,fight);
     return selected?{skill:selected.skill.coldRecord,magic:selected.skill.fetchSpell()===true,

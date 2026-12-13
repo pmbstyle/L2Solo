@@ -15,8 +15,12 @@ const Diagnostics = require('./EconomyDiagnostics');
 const { isBotAccount } = require('../../AfkTrade/BoardRules');
 const { keepsForEvent } = require('../../Events/ChristmasBots');
 
-function holdsChristmasStock(state, selfId) {
-    return keepsForEvent(selfId) && isBotAccount(state?.accountName);
+function holdsEventStock(state, selfId) {
+    const currency = [6360, 6361, 6362, 5575, 6388].includes(Number(selfId));
+    if (!currency && !keepsForEvent(selfId) || !isBotAccount(state?.accountName)) return false;
+    if (!currency) return true;
+    const cfg = require('../../Events/SevenSigns/Rules').settings();
+    return cfg.enabled && cfg.botParticipation;
 }
 
 const SELLABLE_KINDS = ['Weapon.', 'Armor.', 'Other.Material', 'Other.Shot'];
@@ -804,7 +808,7 @@ function unreservedActorItems(state, items = []) {
     return (items || []).filter((item) => {
         if (actorItemValue(item, 'equipped', 'fetchEquipped')) return true;
         const selfId = Number(actorItemValue(item, 'selfId', 'fetchSelfId') || 0);
-        if (holdsChristmasStock(state, selfId)) return false;
+        if (holdsEventStock(state, selfId)) return false;
         const protectedAmount = Math.min(
             Number(actorItemValue(item, 'amount', 'fetchAmount') || 0),
             Number(reserved[selfId] || 0)
@@ -831,7 +835,7 @@ function protectedStarterLootAmount(item, kind) {
 // known: the item's template and NPC-only class, when the caller has read them.
 function saleFreeAmount(state, item, reserved = {}, known = null) {
     if (!item) return 0;
-    if (holdsChristmasStock(state, item.selfId)) return 0;
+    if (holdsEventStock(state, item.selfId)) return 0;
     const template = known ? known.template : templateFor(item.selfId), kind = kindFor(item, template);
     const npcOnly = known ? known.npcOnly : isNpcOnlyItem(item, template, state);
     const protectedAmount = npcOnly ? 0 : protectedStarterLootAmount(item, kind);
@@ -1088,7 +1092,7 @@ function warehouseCandidates(state) {
             const keys = new Set(active.paused || !active.recipe ? [] : Policy.keyInputs(state, active.recipe).map(row => Number(row.selfId)));
             for (const [id, needed] of Object.entries(demand)) {
                 const item = state.inventory?.[id];
-                if (!item || item.equipped || keys.has(Number(id)) || holdsChristmasStock(state, id)
+                if (!item || item.equipped || keys.has(Number(id)) || holdsEventStock(state, id)
                     || !(isWarehouseCandidate(item) || isGradeCrystal(item))) continue;
                 const free = Number(stock.bag[id] || 0);
                 const amount = Math.min(free, Math.max(0, Number(needed) - Number(stock.warehouse[id] || 0)));
@@ -1098,7 +1102,7 @@ function warehouseCandidates(state) {
         }
         for (const [id, held] of Object.entries(retained)) {
             const item = state.inventory?.[id];
-            if (!item || item.equipped || holdsChristmasStock(state, id) || !(isWarehouseCandidate(item) || isGradeCrystal(item))) continue;
+            if (!item || item.equipped || holdsEventStock(state, id) || !(isWarehouseCandidate(item) || isGradeCrystal(item))) continue;
             const other = Number(primary[id] || 0) + Number(production[id] || 0) + Number(clan[id] || 0);
             const free = invoke('GameServer/Bot/Economy/WealthCraftDecision').freeAmount(state, item, { [id]: other });
             const amount = Math.min(free, Math.max(0, Number(held) - Number(stored[id]?.amount || 0)));
@@ -1110,7 +1114,7 @@ function warehouseCandidates(state) {
     }
     const reserved = saleReservations(state);
     return Object.values(state?.inventory || {}).flatMap((item) => {
-        if (holdsChristmasStock(state, item.selfId)) return [];
+        if (holdsEventStock(state, item.selfId)) return [];
         const equipped = Math.max(0, Number(item.equippedCount ?? (item.equipped ? 1 : 0)) || 0);
         // Reservations include equipped copies, as in unreservedActorItems.
         const keep = gnomeStock(state, item.selfId) ? Number(item.amount || 0)

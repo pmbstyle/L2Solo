@@ -2208,7 +2208,8 @@ function applySchemaMigrations() {
         ['player-autopilot-goals', () => connection.exec(`CREATE TABLE IF NOT EXISTS player_autopilot (
             characterId INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
             goal TEXT NOT NULL, result TEXT NOT NULL, collected INTEGER NOT NULL DEFAULT 0
-        )`)]
+        )`)],
+        ['seven-signs-c4', () => connection.exec('CREATE TABLE IF NOT EXISTS seven_signs (id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)')]
     ];
     const migrate = (apply, record) => {
         connection.exec('BEGIN IMMEDIATE');
@@ -9384,7 +9385,29 @@ const Database = {
             return changed;
         }, 'quest:second-profession'));
     },
-    applyQuestStep(characterId, questId, expected, next, takes, gives, experience = null, beginner = null, pk = null, removeRecipes = []) {
+    completeThirdProfessionTrial(characterId) {
+        return withCharacterFlush(characterId, () => inTransaction(() => {
+            const trial = require('./GameServer/Quest/ThirdProfessionTrial');
+            const character = one('SELECT classId, level FROM characters WHERE id = ?', [characterId]);
+            const quest = one('SELECT state, variables FROM character_quests WHERE characterId = ? AND questId = ?',
+                [characterId, trial.id]);
+            const route = trial.forClass(character?.classId);
+            const saved = JSON.parse(quest?.variables || '{}');
+            if (quest?.state !== 'started' || !trial.readyToFinish(route, saved) || character.level < trial.minLevel) {
+                throw new Error('Third profession field trial is not ready');
+            }
+
+            const { classId } = route;
+            const result = write('UPDATE characters SET classId = ? WHERE id = ? AND classId = ? AND level >= ?',
+                [classId, characterId, character.classId, trial.minLevel]);
+            if (Number(result.affectedRows) !== 1) throw new Error('Third profession class changed');
+            const variables = { targetClassId: String(classId), revision: String((Number(saved.revision) || 0) + 1) };
+            write(UPSERT_CHARACTER_QUEST, [characterId, trial.id, 'completed', JSON.stringify(variables)]);
+            return { classId, variables };
+        }, 'quest:third-profession'));
+    },
+    applyQuestStep(characterId, questId, expected, next, takes, gives, experience = null, beginner = null,
+        pk = null, removeRecipes = [], inventory = null) {
         return withCharacterFlush(characterId, () => inTransaction(() => {
             if (!require('./GameServer/Quest/QuestRegistry').entries.some(e => e.id === questId && e.status === 'active')) throw new Error('Unsupported quest');
             const row = one('SELECT state, variables FROM character_quests WHERE characterId = ? AND questId = ?', [characterId, questId]);
@@ -9410,6 +9433,16 @@ const Database = {
             for (const give of gives) {
                 if (!Number.isSafeInteger(give.amount) || give.amount < 1 || (!give.stackable && give.amount !== 1)) throw new Error('Invalid quest reward');
                 const item = give.stackable ? one('SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? ORDER BY id LIMIT 1', [characterId, give.selfId]) : null;
+                if (inventory) {
+                    const bag = all('SELECT selfId, amount FROM items WHERE characterId = ? AND amount > 0', [characterId]);
+                    const mass = id => ItemTemplateIndex.findStrictRequired(DataCache.items, id)?.template.mass || 0;
+                    const load = bag.reduce((sum, row) => sum + mass(row.selfId) * row.amount, 0);
+                    const reason = require('./GameServer/Inventory/PickupCapacity').refusal(
+                        { ...inventory, slots: bag.length, load, held: Number(item?.amount) > 0 },
+                        { stackable: give.stackable, mass: mass(give.selfId), amount: give.amount });
+                    if (reason) throw new Error(`quest_reward_${reason}`);
+                    if (item && item.amount + give.amount > 2147483647) throw new Error('quest_reward_stack');
+                }
                 if (item) { write('UPDATE items SET amount = ? WHERE id = ?', [item.amount + give.amount, item.id]); changed.add(item.id); }
                 else changed.add(Number(write('INSERT INTO items(selfId, name, amount, characterId) VALUES (?, ?, ?, ?)', [give.selfId, give.name, give.amount, characterId]).insertId));
             }
@@ -13374,6 +13407,8 @@ const Database = {
     }
 };
 
+Object.assign(Database, require('./GameServer/Events/SevenSigns/Repository')({ one, all, write, enqueue, performTransaction,
+    withCharacterFlush, withCharacterFlushes, bagRevisionSet, syncInventorySummaryUnsafe }));
 const ClanLevelSp = require('./GameServer/Clan/ClanLevelSpRepository')({ one, write, run, withCharacterFlushes });
 Object.assign(Database, require('./GameServer/Clan/ClanWarRepository').create({ one, all, write, enqueue, inTransaction, withCharacterFlushes, flushJournals, now }));
 Object.assign(Database, require('./GameServer/Siege/Repository').create({

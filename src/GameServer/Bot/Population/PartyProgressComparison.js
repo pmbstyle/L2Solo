@@ -249,6 +249,13 @@ function prepare(members, { objective, party, spots, timestamp } = {}) {
         }
         return member;
     });
+    const signs = require('../../Events/SevenSigns/Ground');
+    const seal = signs.sealFor(spot);
+    const price = seal && signs.trainingPrice(members);
+    const estimate = price && require('./SevenSignsHunt').forecast(spot, buffed, timestamp, price);
+    if (seal && (signs.verdict(seal, members[0], members) === false || price && !estimate)) {
+        return { rows: new Map(), spots, timestamp, spot, roster: key };
+    }
     // A party's healer heals what the others take (a C4 party takes one for it): a
     // member that does not rest for mana fights on without its rest and does not
     // die of the damage. Our choice: no heal model beyond.
@@ -261,7 +268,7 @@ function prepare(members, { objective, party, spots, timestamp } = {}) {
     // level without shots (a melee blow fires no spiritshot). Our choice: the table
     // simulates no party kit; a C4 starter mystic hunts its home field in a party. Temporary: until
     // the tables carry a party-role row (a mystic priced at a fighter's blow overstates the party's kills).
-    const lines = members.map(member => {
+    const lines = estimate ? [] : members.map(member => {
         const own = Table.roleFor(member), options = { spoilSkillLevel: Rewards.spoilSkillLevel(member) };
         const Shots = invoke('GameServer/Inventory/ShotStock');
         const shots = Shots.shotRows(Shots.planForState(member));
@@ -289,17 +296,17 @@ function prepare(members, { objective, party, spots, timestamp } = {}) {
         return { fight, rest: healed[index] ? 0 : rest,
             walk: 3600 / cycle.kph - cycle.fight - rest, cap: positive(cycle.cap) };
     });
-    const gross = Table.value(spot.id, 'dps', level, true) || Table.value(spot.id, 'mage', level, true);
-    const safe = Match.spotMatchup(spot, Match.stateProfiles(buffed[0],
+    const gross = estimate || Table.value(spot.id, 'dps', level, true) || Table.value(spot.id, 'mage', level, true);
+    const safe = !!estimate || Match.spotMatchup(spot, Match.stateProfiles(buffed[0],
         { timestamp, capacityStates: buffed, mode: 'party', buffed: true }), { soloSafety: true }).eligible;
     // The party's share of the spot: what the spawns its members may fight give back (the
     // highest production of their rows), the party alone on it, as a solo bot's value shares
     // a spot only with its own party (SpotEconomics); its kills are cut to it. The live crowd
     // is met at arrival, never valued. Counted as party_value:crowd:cut (developer diagnostics).
-    const forecast = partyKills(cycles);
+    const forecast = estimate ? 0 : partyKills(cycles);
     const crowd = Table.huntShare(Math.max(0, ...values.map(row => positive(row?.production))), 1, forecast);
     if (crowd < 1) invoke('GameServer/Bot/Economy/EconomyDiagnostics').count('party_value', 'crowd', 'cut');
-    const kills = forecast * crowd;
+    const kills = estimate ? estimate.kills : forecast * crowd;
     // A member's share of the party's kills: its share of their damage.
     const rate = cycles.reduce((sum, cycle) => sum + (cycle ? 1 / cycle.fight : 0), 0);
     // The party's exp (C4, L2J Lisvus L2Party.distributeXpAndSp: each kill's exp at
@@ -329,6 +336,15 @@ function prepare(members, { objective, party, spots, timestamp } = {}) {
             rows.set(member.characterId, { measured: true, kills: hourKills, exp: positive(observed.exp) * perHour,
                 adena: positive(observed.adena) * perHour, loot: positive(observed.loot) * perHour,
                 costs: positive(observed.costs) * perHour, deaths: deathsOf(hourKills), spotId, source: 'own_party', travelHours: 0 });
+            continue;
+        }
+        if (estimate) {
+            rows.set(member.characterId, { kills, exp: positive(expOf.get(index)),
+                adena: estimate.adena / members.length,
+                loot: estimate.loot / members.length + (index === spoilerIndex ? estimate.spoil : 0),
+                shots: estimate.shots.get(member.characterId) || 0, potions: 0,
+                deaths: deathsOf(kills), spotId, source: 'seven_signs_party',
+                travelHours: WalkBack.tripHours(member.loc, spot, member, spots) });
             continue;
         }
         if (!safe || !gross?.kills || !raw?.kills || !share || !kills) continue;
@@ -470,6 +486,13 @@ function compare(state, peers, options = {}) {
         hour ? reader() : null);
     const solo = soloRoute(state, prepared.spots, prepared.timestamp, peers, held);
     const party = hour ? partyRoute(state, hour, prepared.spot, reader()) : null;
+    // Volunteers compare time to level, not time to buy their next piece.
+    // Keep the same risk, travel, supply and persona tests for joining and staying.
+    if (options.objective?.reason === require('./SevenSignsHunt').LEVELING) {
+        const answer = evaluate({ solo, party, remaining: remainingExp(state), lean: partyLean(state),
+            assemblyHours: options.party ? 0 : positive(party?.travelHours) + firstStepHours() });
+        return { ...answer, at: prepared.timestamp, soloSource: solo?.source || null, partySource: party?.source || null };
+    }
     const materialParty = Material.isObjective(options.objective);
     const agreement = materialParty ? options.party?.stats?.agreement || Material.agreement(members, options.objective)
         : options.party?.stats?.agreement;

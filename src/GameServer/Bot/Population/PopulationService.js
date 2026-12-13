@@ -805,9 +805,22 @@ async function createBackgroundParty(members = [], objectiveOverride = null, opt
         // Judged where the party will hunt: its required objective, else the spot its members'
         // objective names (a preferred request's), never where its first member stands now.
         const ground = requested ? null : members.map(partyObjectiveForState).find(objective => objective?.spotId);
-        const verdict = await formingVerdict(members, requested || (ground ? { spotId: ground.spotId } : null), options);
+        const training = ground?.reason === PartyRequestPlanner.DUNGEON_LEVELING;
+        const meeting = ground?.priority === 'preferred'
+            && (training || ['party_progress', 'no_solo_ground'].includes(ground.reason));
+        const verdict = await formingVerdict(members, requested || (ground ? { spotId: ground.spotId,
+            ...(meeting ? { priority: ground.priority, reason: ground.reason } : {}) } : null), options);
         const accepted = new Set(verdict?.formingAccepted || []);
+        const originalSize = members.length;
         members = members.filter(member => accepted.has(Number(member.characterId)));
+        if (meeting && verdict?.formingSpotId && (training || members.length === originalSize)) {
+            const signs = require('../../Events/SevenSigns/Ground');
+            const spot = invoke('GameServer/Bot/AI/SpotIndex').spotById(SpotProfiles.ensure(), verdict.formingSpotId);
+            if (spot && signs.sealFor(spot) && signs.trainingPrice(members)
+                && signs.verdict(signs.sealFor(spot), members[0], members) !== false) {
+                objectiveOverride = { ...ground, spotId: spot.id, objectiveKey: `spot:${spot.id}` };
+            } else { options.onDeferred?.(); return null; }
+        } else if (training) members = []; // never travel to a provisional meeting spot
         // Forming's no (a verdict) closes the roster's requests; a busy or failed worker's none asks again.
         if (members.length < Config.partyMinSize) {
             if (verdict) await options.onRefused?.(); else options.onDeferred?.();
@@ -1640,7 +1653,7 @@ const PopulationService = {
         // solo answer (re-decided at its grade, gear, death, party_left: the solo side of
         // the verdict). HP, loot and coordinates refresh the reference only.
         const supportRole = PartyComposition.supportRole(state, objective);
-        return { key: `spot:${spotId}`, seeks,
+        return { key: objective?.reason === PartyRequestPlanner.DUNGEON_LEVELING ? objective.objectiveKey : `spot:${spotId}`, seeks,
             supportKey: supportRole ? `${state.level}:${supportRole}` : null,
             meetingKey: seeks ? PartyRequestPlanner.meetingKey(objective, state.level, SpotProfiles.ensure()) : null,
             stamp: [state.clanId ?? state.stats?.clanId ?? null, objective?.spotId ?? null, request?.status ?? null,
@@ -2174,6 +2187,10 @@ const PopulationService = {
                         .map((state) => state.characterId), reason)
                         .catch((error) => { FailureLog.note('party.unformable_close', error); return 0; });
                     const unformable = reason => close(group, reason);
+                    // A volunteer keeps hunting solo while the band fills. A lone
+                    // publication must not close its own request before peers arrive.
+                    const training = requestedObjective?.reason === PartyRequestPlanner.DUNGEON_LEVELING;
+                    if (training && group.length < Math.max(partyLimits.minSize, Math.min(4, partyLimits.maxSize))) return null;
                     if (group.length < partyLimits.minSize) return unformable('too_few_members');
 
                     const select = CraftMaterialParty.isObjective(requestedObjective)
@@ -2183,8 +2200,9 @@ const PopulationService = {
                     // fill a roster built around one of them only when too few asked (a material
                     // roster picks its own supports).
                     const asked = group.filter(state => objectiveOf(state)?.status === 'open');
+                    if (training && moved && !asked.some(m => moved.has(Number(m.characterId)))) return null;
                     const limits = { minSize: partyLimits.minSize, maxSize: partyLimits.maxSize, levelRange: partyLimits.levelRange,
-                        anchorIds: new Set(asked.map(state => Number(state.characterId))) };
+                        preferDamage: training, anchorIds: training && moved ? moved : new Set(asked.map(state => Number(state.characterId))) };
                     // Too wide a level spread among the askers alone: a roster around each asker with the willing as fill.
                     let selectedMembers = asked.length >= partyLimits.minSize && !CraftMaterialParty.isObjective(requestedObjective)
                         ? select(asked, limits) : [];

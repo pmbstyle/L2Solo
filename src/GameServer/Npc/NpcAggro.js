@@ -74,6 +74,10 @@ function engages(npc, actor, now, silent) {
     const horizontal = distanceSquared(npc, actor);
     const dz = npc.fetchLocZ() - actor.fetchLocZ();
     let range = aggroRadius(npc);
+    if (npc.festivalRun) {
+        if (!npc.festivalRun.members.includes(actor.fetchId?.())) return false;
+        if (now >= npc.festivalRun.swarmAt) range = 1200;
+    }
     if (siegeGuard) {
         // Lisvus L2SiegeGuardAI searches by physical attack range in 3D.
         range = AttackRange.effectiveRange(npc, actor, range);

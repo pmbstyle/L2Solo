@@ -127,7 +127,13 @@ const goddard = {
 // These four castles use the same floor plan. Anchor it on the first outer
 // leaf and resolve each waypoint on the corresponding floor in native geodata.
 const standardLayouts = new Map([
-    [2, { rotation: 32768 }], [3, { rotation: 16384 }], [4, { rotation: 16384 }],
+    [2, { rotation: 32768 }],
+    // Giran's side camps need to round the bank before heading for the bridge.
+    [3, { rotation: 16384, bridgeBypass: [
+        { bounds: [110000, 146900, -4500, 112858, 149919, -2700], point: point(109576, 146696, -2912) },
+        { bounds: [110600, 140000, -4500, 112858, 142200, -2700], point: point(110600, 142456, -3008) }
+    ] }],
+    [4, { rotation: 16384 }],
     [6, { rotation: 32768, townWaypoints: [
         point(111784, 224808, -3544), point(124136, 234088, -4616), point(128008, 231928, -4432),
         point(126968, 230264, -4040), point(126968, 228616, -3920), point(125944, 228616, -3392),
@@ -139,7 +145,7 @@ const standardLayouts = new Map([
 ]);
 const profiles = new Map([gludio, aden, goddard].map(profile => [profile.id, profile]));
 
-function standardProfile(castle, { rotation, townWaypoints }) {
+function standardProfile(castle, { rotation, townWaypoints, bridgeBypass }) {
     const geo = invoke('GameServer/Geodata/GeodataEngine');
     const origin = GLUDIO.doors[0].position;
     const front = castle.doors.find(door => door.group === 'outer');
@@ -194,6 +200,7 @@ function standardProfile(castle, { rotation, townWaypoints }) {
         sealHall: zone(gludio.sealHall), hall: ground(gludio.hall), seal: ground(gludio.seal),
         sealEntrances: gludio.sealEntrances.map(ground), teleportApproach: ground(gludio.teleportApproach)
     };
+    if (bridgeBypass) profile.approaches[0].bridgeBypass = bridgeBypass;
     profile.steps = standardSteps(profile);
     return profile;
 }

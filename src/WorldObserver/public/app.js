@@ -343,6 +343,7 @@ const els = {
     regionLabels: document.querySelector('#regionLabels'),
     pointsLayer: document.querySelector('#pointsLayer'),
     raidBossLayer: document.querySelector('#raidBossLayer'),
+    mammonLayer: document.querySelector('#mammonLayer'),
     npcSpawnLayer: document.querySelector('#npcSpawnLayer'),
     selectedCard: document.querySelector('#selectedCard'),
     selectedInspector: document.querySelector('#selectedInspector'),
@@ -2462,6 +2463,7 @@ function renderPoints() {
 
 function renderMapPoints() {
     els.pointsLayer.innerHTML = '';
+    renderMammonPoints();
     if (!state.snapshot) {
         renderRaidBossPoints();
         renderKnowledgeNpcPoints();
@@ -2473,6 +2475,61 @@ function renderMapPoints() {
     clusters.forEach((cluster) => cluster.size === 1 ? renderSinglePoint(cluster) : renderCluster(cluster));
     renderRaidBossPoints();
     renderKnowledgeNpcPoints();
+}
+
+function renderMammonPoints() {
+    const layer = els.mammonLayer;
+    const mammon = state.snapshot?.mammon;
+    if (!layer) return;
+    // Retain keyboard focus through ordinary actor updates and map zooms.
+    if (!mammon?.npcs.length) {
+        layer.replaceChildren();
+        delete layer.dataset.revision;
+        return;
+    }
+    if (layer.dataset.revision !== mammon.revision) {
+        layer.replaceChildren();
+        layer.dataset.revision = mammon.revision;
+        for (const npc of mammon.npcs) {
+            const smith = npc.id === 8126;
+            const { locX, locY, locZ } = npc.loc;
+            const description = [npc.name, npc.place, [locX, locY, locZ].join(', ')].filter(Boolean).join(' · ');
+            const group = svgEl('g', {
+                class: 'mammon-point ' + (smith ? 'smith' : 'merchant'),
+                role: 'button', tabindex: 0, 'aria-label': description
+            });
+            addPointHandlers(group, () => focusMapDestination('mammon:' + npc.objectId));
+            const title = svgEl('title');
+            title.textContent = description;
+            group.appendChild(title);
+            group.appendChild(svgEl('circle', { r: 16, fill: 'transparent' }));
+            group.appendChild(svgEl('circle', { class: 'mammon-ring', r: 12 }));
+            // Anvil and stacked coins, drawn in local screen pixels.
+            group.appendChild(svgEl('path', {
+                class: 'mammon-symbol',
+                d: smith ? 'M-8 -5H7V-1H4Q1 2 4 4H6V6H-5V4H-3Q0 1 -3 -1Q-7 -1 -8 -5Z'
+                    : 'M-6 -4a6 2.5 0 1 0 12 0a6 2.5 0 1 0 -12 0 M-6 -1Q0 4 6 -1V1Q0 6 -6 1Z M-6 3Q0 8 6 3V5Q0 10 -6 5Z'
+            }));
+            for (const [style, value, y] of [
+                ['short', 'Mammon', smith ? -18 : 25],
+                ['name', npc.name, smith ? -33 : 26],
+                ['place', npc.place, smith ? -18 : 41]
+            ]) {
+                const label = svgEl('text', { class: style, y, 'text-anchor': 'middle' });
+                label.textContent = value;
+                group.appendChild(label);
+            }
+            layer.appendChild(group);
+        }
+    }
+    const view = visibleMapViewport();
+    layer.classList.toggle('detailed', view.width < 4200);
+    mammon.npcs.forEach((npc, i) => {
+        const { x, y } = project(npc.anchor);
+        const group = layer.children[i];
+        group.setAttribute('transform', 'translate(' + x + ',' + y + ') scale(' + screenUnits(1) + ')');
+        group.setAttribute('tabindex', x >= view.x && x <= view.x + view.width && y >= view.y && y <= view.y + view.height ? 0 : -1);
+    });
 }
 
 function renderRaidBossPoints() {
@@ -3293,6 +3350,7 @@ function renderSignals(actor) {
 
 function renderSelectedCard() {
     const actor = selectedActor();
+    els.selectedCard.hidden = Boolean(state.snapshot?.mammon?.npcs.length && !actor && !state.selectedRaidBossId && !state.clusterScope);
     if (!actor) {
         const raidBoss = raidBossItems().find((boss) => String(boss.id) === String(state.selectedRaidBossId));
         if (raidBoss) {
@@ -3681,7 +3739,7 @@ function clearClusterScope(resetViewport = false) {
 
 function applyWorldChanges(data) {
     if (!state.snapshot) return false;
-    const mapChanged = Boolean(data.reset || data.removals?.length || data.upserts?.some((next) => {
+    const mapChanged = Boolean(data.reset || data.mammon || data.removals?.length || data.upserts?.some((next) => {
         const kind = next.kind || 'bot';
         const previous = actorById(next.id, kind);
         return !previous || mapActorSignature(asMapActor(previous, kind)) !== mapActorSignature(next);
@@ -3753,7 +3811,8 @@ async function refresh() {
             if (state.pendingRoute) applyRoute(state.pendingRoute);
             return;
         }
-        const response = await fetch(`/observer/api/world/changes?since=${encodeURIComponent(state.worldRevision)}`, { cache: 'no-store' });
+        const mammon = encodeURIComponent(state.snapshot.mammon?.revision || '');
+        const response = await fetch(`/observer/api/world/changes?since=${encodeURIComponent(state.worldRevision)}&mammon=${mammon}`, { cache: 'no-store' });
         if (response.status === 204) {
             window.WorldObserverShell?.connection(true);
             const epoch = response.headers.get('X-Observer-Epoch');
@@ -3776,6 +3835,7 @@ async function refresh() {
         }
         state.worldEpoch = changes.epoch || state.worldEpoch;
         const changed = applyWorldChanges(changes);
+        if (changes.mammon) renderMapDestinations();
         reconcileSelectedActor();
         renderActorUpdates({ mapChanged: changed.mapChanged });
         if (changed.selectedChanged && state.selectedId && !state.detailLoading) {

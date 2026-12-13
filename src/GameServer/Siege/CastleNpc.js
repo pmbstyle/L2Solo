@@ -55,11 +55,12 @@ function shopPage(siege, page) {
 
 function management(siege, npc, actor, page, detail) {
     const residence = siege.state.residence || {};
+    const signs = require('../Events/SevenSigns').current();
     if (page === 'doors' && Services.canManage(siege, actor, ClanRules.CP_CS_OPEN_DOOR)) return doorLinks(siege, npc, true);
     if (page === 'treasury' && Services.canManage(siege, actor)) return `Treasury: ${residence.treasury || 0} Adena<br>
-        Current tax: ${residence.tax || 0}%<br>
+        Current tax: ${Math.min(residence.tax || 0, require('../Events/SevenSigns').taxLimit())}%<br>
         ${input}${link('deposit $amount', 'Deposit Adena')}${link('withdraw $amount', 'Withdraw Adena')}
-        ${Services.isLord(siege, actor) ? link('tax $amount', 'Set tax (0–15%)') : ''}${link('home', 'Back')}`;
+        ${Services.isLord(siege, actor) ? link('tax $amount', `Set tax (0–${require('../Events/SevenSigns').taxLimit()}%)`) : ''}${link('home', 'Back')}`;
     if (page === 'functions' && Services.canManage(siege, actor)) {
         return Object.keys(labels).map(kind => link(`function ${kind}`,
             `${labels[kind]} (${Services.functionLevel(siege, kind) || 'off'})`)).join('') + link('home', 'Back');
@@ -78,7 +79,7 @@ function management(siege, npc, actor, page, detail) {
     if (page === 'manor' && Services.canManage(siege, actor)) return require('./CastleManor').ownerMenu(siege, detail, link);
     if (page === 'report' && Services.isLord(siege, actor)) return `Next siege: ${new Date(siege.state.startsAt).toUTCString()}<br>
         Registered attacking clans: ${Object.values(siege.state.registrations).filter(side => side === 'attacker').length}<br>
-        Castle tax: ${residence.tax || 0}%<br>Treasury: ${residence.treasury || 0} Adena<br>` + link('home', 'Back');
+        Castle tax: ${Math.min(residence.tax || 0, require('../Events/SevenSigns').taxLimit())}%<br>Treasury: ${residence.treasury || 0} Adena<br>` + link('home', 'Back');
     if (page === 'goods' && Services.canManage(siege, actor)) return siege.definition.residence.goods.map(([id, cost]) =>
         link(`goods-buy ${id}`, `${name(id)} (${goodsPrice(id, cost)} Adena)`)).join('') + link('home', 'Back');
     return [
@@ -86,6 +87,9 @@ function management(siege, npc, actor, page, detail) {
         Services.canManage(siege, actor, ClanRules.CP_CS_DISMISS) && link('banish-confirm', 'Dismiss outsiders'),
         Services.canManage(siege, actor) && (link('treasury', 'Taxes and treasury') +
             link('functions', 'Manage castle functions') + link('manor', 'Manage Manor') + link('goods', 'Castle products')),
+        signs && Services.isLord(siege, actor)
+            && require('../Events/SevenSigns/Rules').canIssueCertificates(signs.state, signs.cfg, siege)
+            && '<a action="bypass -h seven-signs certificates">10 Dawn certificates (10000 Adena)</a><br>',
         Services.isLord(siege, actor) && (link('report', 'Receive a report') + link('crown', 'Receive the Lord’s Crown')),
         Services.functionLevel(siege, 'support') > 0 && link('support', 'Support magic'),
         Services.functionLevel(siege, 'teleport') > 0 && link('travel', 'Teleport')

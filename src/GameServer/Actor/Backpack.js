@@ -655,7 +655,7 @@ class Backpack extends BackpackModel {
                 session.dataSendToMe(ServerResponse.actionFailed());
                 return true;
             case 'SevenSignsRecord':
-                session.dataSendToMe(ServerResponse.ssqStatus());
+                session.dataSendToMe(require('../Events/SevenSigns').status(session.actor));
                 return true;
             case 'SpecialXMas':
                 session.dataSendToMe(ServerResponse.showXMasSeal(item.fetchSelfId()));

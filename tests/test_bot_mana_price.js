@@ -29,6 +29,13 @@ assert.strictEqual(pick(hawkeye, 0.3), null, 'a Hawkeye at 30% MP keeps shooting
 // (T117: Prominence pays its C4 initial MP too).
 assert.strictEqual(pick(sorcerer, 1), 1231, 'a full-MP Sorcerer casts the fastest paying nuke');
 assert.strictEqual(pick(sorcerer, 0.3), 1275, 'a Sorcerer low on MP casts the nuke with the best damage per rest');
+assert.strictEqual(pick(sorcerer, 0.8, { party: true, hunt: true }), 1275,
+    'a mage switches to the cheaper nuke sooner when the party shares its rest');
+assert.strictEqual(pick(sorcerer, 0.8, { party: true }), 1231, 'non-hunting casts keep their old price');
+const spellsinger = profileOf(27, 55);
+assert.strictEqual(pick(spellsinger, 1, { party: true, hunt: true }), 1265);
+assert.strictEqual(pick(spellsinger, 1, { party: true, hunt: true, mob: { ...mob, pull: 3 } }), 1174,
+    'the same MP buys three hits on a pack');
 // A staff caster's weapon only finishes (BotRoles.usesCasterWeaponCombat):
 // its alternative to a nuke is nothing, so it keeps casting as MP falls.
 assert.strictEqual(pick(bishop, 0.3), 1177, 'a Bishop at 30% MP still casts Wind Strike');
