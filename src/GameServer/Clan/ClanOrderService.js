@@ -96,7 +96,8 @@ function memberOffer(state, itemId, cap = Infinity) {
         town: state.currentRegion || 'Giran',
         budget: Math.min(PurchaseFunding.payable(state,
             invoke('GameServer/Bot/Economy/BotAfkMarketService').buyOrderEscrow(state.characterId), { free: true }), cap),
-        buyerCharacterId: state.characterId
+        buyerCharacterId: state.characterId,
+        accept: candidate => !candidate.conditional && candidate.custodyPolicy !== 1
     });
 }
 

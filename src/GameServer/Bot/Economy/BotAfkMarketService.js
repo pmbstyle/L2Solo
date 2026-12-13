@@ -865,10 +865,31 @@ async function executePlanSteps(state, plan, { step = work => work(), beforeWrit
         const result = await run(async () => {
             if (!stillPrepared()) return { state, tradeDeferred: true };
             if (buying && filledSince(plan.take[1])) return { state, buyPending: true };
+            let activeState = state;
+            if (buying) {
+                const cost = plan.take[2] * line.price;
+                const availableBag = current => Math.max(0, PurchaseFunding.budget(current) - PurchaseFunding.clanCredit(current));
+                let bag = availableBag(activeState);
+                if (cost > bag) {
+                    const activity = invoke('GameServer/Bot/Population/ColdSimulationCoordinator')
+                        .economyDecisions.decided(activeState)?.activity;
+                    const bids = activity?.kind === 'buy' && Number(activity.itemId) === Number(line.selfId)
+                        ? activity.bids : null;
+                    const freeing = bids?.length ? freeStepBids(ownerId, bids, cost, bag) : null;
+                    if (freeing) {
+                        const freed = await freeing;
+                        if (freed) {
+                            activeState = freed;
+                            bag = availableBag(activeState);
+                        }
+                    }
+                }
+                if (cost > bag) return { state: activeState, tradeDeferred: true, reason: 'trade_meeting_funding' };
+            }
             try {
                 const trade = buying ? AfkTrade.buyFromShop : AfkTrade.sellToShop;
                 return await trade(ownerId, offer.store, line.selfId, plan.take[2], {
-                    lineId: line.lineId, expectedRevision: line.revision, expectedPrice: line.price, coldState: state
+                    lineId: line.lineId, expectedRevision: line.revision, expectedPrice: line.price, coldState: activeState
                 });
             } catch (error) {
                 // A counterpart may change its need, wallet, stock or route
@@ -876,7 +897,7 @@ async function executePlanSteps(state, plan, { step = work => work(), beforeWrit
                 // room since the plan (ArrowStock). Keep the old records; do not
                 // turn rejection into new consent or an immediate retry loop.
                 if (/^(trade_meeting_|economy_|afk_trade_|board_|not_enough_adena|arrow_stock_limit)/.test(error.message))
-                    return { state, tradeDeferred: true, reason: error.message };
+                    return { state: activeState, tradeDeferred: true, reason: error.message };
                 throw error;
             }
         });

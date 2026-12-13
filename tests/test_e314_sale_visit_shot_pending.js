@@ -382,6 +382,47 @@ const bot = (reason, stats = {}) => ({ characterId: 731410, name: 'E314Buyer', l
         assert.equal(afterPending.stats.shotRecipeDemand.itemId, recipeB.recipeItemId,
             'pending recipe meeting keeps shotRecipeDemand until the scroll is actually delivered and learned');
         AfkTrade.boardIndex().remove(scrollRecId);
+
+        // Regression: inline graded shot restock bounds maxPrice to worth so overpriced conditional sell_ads
+        // are skipped while reasonably priced ones are staged.
+        {
+            const gradedShotId = 1465; // Soulshot: B-grade (no NPC price)
+            const Decisions = invoke('GameServer/Bot/Population/ColdEconomyDecision');
+            const origEconomyFor = Decisions.economyFor;
+            const origRestock = ShotStock.restockPlan;
+            const origPlanForState = ShotStock.planForState;
+            Decisions.economyFor = () => ({ worth: () => 200 });
+            ShotStock.planForState = () => ({ selfId: gradedShotId });
+            ShotStock.restockPlan = () => ({ needed: true, amount: 100, targetAmount: 100, currentAmount: 0, cost: 50000, unitPrice: 0 });
+            const overpriced = record(731441, gradedShotId, 1000, 100);
+            const overpricedId = Number(overpriced?.shop?.id ?? nextRecord);
+            const gradedBot = {
+                ...bot('restock'), characterId: 731440, level: 60,
+                stats: { ...bot('restock').stats, townVisit: { town: 'Giran', startedAt: Date.now() - 4000, reason: 'restock' } }
+            };
+            try {
+                const beforeOver = meetingRequests.length;
+                await ColdMarket.finishTownErrands(gradedBot);
+                assert.equal(meetingRequests.length, beforeOver,
+                    'overpriced graded shot conditional sell_ad (1000 > worth 200) must NOT stage a meeting');
+                const fair = record(731442, gradedShotId, 180, 100);
+                const fairId = Number(fair?.shop?.id ?? nextRecord);
+                try {
+                    await ColdMarket.finishTownErrands({
+                        ...gradedBot,
+                        stats: { ...gradedBot.stats, townVisit: { town: 'Giran', startedAt: Date.now() - 2000, reason: 'restock' } }
+                    });
+                    assert.equal(meetingRequests.length, beforeOver + 1,
+                        'positive control: fairly priced graded shot conditional sell_ad (180 <= worth 200) stages a meeting');
+                    assert.equal(meetingRequests.at(-1).selfId, gradedShotId);
+                } finally { AfkTrade.boardIndex().remove(fairId); }
+            } finally {
+                AfkTrade.boardIndex().remove(overpricedId);
+                Decisions.economyFor = origEconomyFor;
+                ShotStock.restockPlan = origRestock;
+                ShotStock.planForState = origPlanForState;
+            }
+        }
         console.log('E314 pending shot deal ends the sale visit: passed');
     } finally {
         World.user = kept.user;

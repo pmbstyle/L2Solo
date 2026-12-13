@@ -207,7 +207,10 @@ function forClan(clan, inputs = {}) {
     const equipment = inputs.equipment || (clan.members || []).flatMap(member => member.stats?.equipmentPlan
         ? [{ memberId: member.characterId ?? member.id, plan: member.stats.equipmentPlan }] : []);
     const proofOffer = Object.hasOwn(inputs, 'proofOffer') ? inputs.proofOffer : Number(clan.level) === 2
-        ? invoke('GameServer/Bot/Economy/MarketOpportunity').bestOffer(Rules.LEVEL_REQUIREMENTS[2].itemId, { budget: Infinity }) : null;
+        ? invoke('GameServer/Bot/Economy/MarketOpportunity').bestOffer(Rules.LEVEL_REQUIREMENTS[2].itemId, {
+            budget: Infinity,
+            accept: candidate => !candidate.conditional && candidate.custodyPolicy !== 1
+        }) : null;
     return build(clan, { ...inputs, proofOffer, equipment, memberContexts });
 }
 module.exports = { build, forClan, treasury, reset: () => engine.clear() };

@@ -435,7 +435,7 @@ const occupationPlanner = new ColdOccupationPlanner({
             yield 'candidate';
             if (economy.intentPending) throw Error('trade_meeting_preparation_pending');
             const intents = invoke('GameServer/Bot/Economy/TradeIntent').project(input.state, economy.network, economy.projection,
-                id => economy.worth(id) ?? economy.price(id), 40, economy.board, economy.trip?.details, economy.survivalReserve);
+                id => economy.worth(id) ?? economy.price(id), 40, economy.board, economy.trip?.details, economy.refillReserve);
             if (!intents) throw Error('trade_meeting_preparation_pending');
             const routePlan = invoke('GameServer/Bot/Population/ColdTrip').meetingTownPlan(input.state, request.point);
             if (!routePlan) throw Error('trade_meeting_route');
@@ -445,6 +445,7 @@ const occupationPlanner = new ColdOccupationPlanner({
                 : { fee: routePlan.route.fee, scroll: !!routePlan.scroll, method: routePlan.method, durationMs: routePlan.durationMs };
             let total = own.route.fee, sellerDecision = null;
             let productionReviewed = false, productionOpportunity = null;
+            let shotCraftReviewed = false, shotCraftPlan = null;
             const survival = new Map();
             const required = new Map(), sold = new Map();
             for (const line of request.lines) if (line.payer === side) required.set(line.selfId, (required.get(line.selfId) || 0) + line.count);
@@ -549,6 +550,97 @@ const occupationPlanner = new ColdOccupationPlanner({
                             }
                         }
                     }
+                    const shotPrep = input.state.stats?.shotCraft?.preparing;
+                    if (!intent && shotPrep && Number(shotPrep.at) + 30 * 60 * 1000 > input.timestamp
+                        && Number(line.enchant || 0) === 0 && Number.isSafeInteger(line.price) && line.price > 0) {
+                        const recipe = invoke('GameServer/Items/C4RecipeItems').resolveByRecipeId(Number(shotPrep.recipeId));
+                        const batches = Number(shotPrep.batches);
+                        const Shots = invoke('GameServer/Bot/Economy/ShotCraftPolicy');
+                        const CraftShop = invoke('GameServer/Bot/Economy/CraftShopService');
+                        const state = input.state;
+                        if (recipe && Number.isSafeInteger(batches) && batches > 0 && batches <= 64
+                            && invoke('GameServer/Bot/Economy/ProductionPolicy').GRADED_SHOTS.has(Number(recipe.productId))
+                            && CraftShop.canCraft(state, recipe) && Shots.eligible(state, input.timestamp)
+                            && !invoke('GameServer/Bot/Economy/WealthCraftDecision').refused(state, recipe.recipeId)) {
+                            if (Number(state.acceptedIncoming?.[line.selfId] || 0) > 0)
+                                throw Error('trade_meeting_preparation_pending');
+                            if (!input.bookKnown) throw Error('trade_meeting_preparation_pending');
+                            const known = (input.knownRecipes || []).some(row => Number(row.recipeId ?? row) === Number(recipe.recipeId))
+                                || Shots.unpackKnown(input.knownShotRecipes || []).includes(Number(recipe.recipeId));
+                            if (known) {
+                                if (!shotCraftReviewed) {
+                                    shotCraftReviewed = true;
+                                    const targetIds = new Set([Number(recipe.productId), Number(recipe.recipeItemId), Number(line.selfId),
+                                        ...(Number(shotPrep.crystalGear) > 0 ? [Number(shotPrep.crystalGear)] : []),
+                                        ...(recipe.materials || []).map(row => Number(row.selfId))]);
+                                    const prepared = yield* OccupationSources.prepare(state, { ...input, targetRecipe: recipe,
+                                        read: id => { if (targetIds.has(Number(id))) input.read(id); },
+                                        stock: economy.stock('shots'), economy, routeRows, routeKey: EconomicTrip.key(state) });
+                                    if (prepared) {
+                                        shotCraftPlan = yield* Shots.recipeShotPlan(state, recipe, prepared.context, {
+                                            ...prepared.options, knownRecipes: input.knownRecipes,
+                                            knownShotRecipes: input.knownShotRecipes, stock: economy.stock('shots'),
+                                            buyOrderEscrow: input.buyOrderEscrow, now: input.timestamp, searchMemo: new Map() });
+                                        for (const candidate of [shotCraftPlan?.first, shotCraftPlan?.series]) {
+                                            if (candidate?.gear?.selfId) input.read(Number(candidate.gear.selfId));
+                                            for (const row of candidate?.gear?.purchases || []) input.read(Number(row.selfId));
+                                            for (const row of candidate?.basket?.purchases || []) input.read(Number(row.selfId));
+                                        }
+                                    }
+                                }
+                                intent = require('../Economy/ProductionMeeting').shotPurchaseIntent(shotCraftPlan, line,
+                                    required.get(line.selfId), request.town);
+                            }
+                        }
+                    }
+                    let raidSupplyFloor = 0;
+                    if (!intent && Number(line.enchant || 0) === 0 && Number.isSafeInteger(line.price) && line.price > 0) {
+                        const RaidSupply = require('./RaidSupplyPolicy');
+                        const marker = RaidSupply.held(input.state, input.timestamp);
+                        const supply = marker?.supply;
+                        const count = required.get(line.selfId);
+                        if (supply && Number(supply.selfId) === Number(line.selfId) && supply.town === request.town
+                            && line.price <= Number(supply.priceCap)) {
+                            const missing = Math.max(0, Number(supply.target)
+                                - Number(input.state.inventory?.[line.selfId]?.amount || 0)
+                                - Number(input.state.acceptedIncoming?.[line.selfId] || 0));
+                            const raidBudget = RaidSupply.purchaseBudget(input.state,
+                                { itemId: line.selfId, raidPreparationId: marker.id }, input.timestamp);
+                            if (count > 0 && count <= missing && raidBudget !== null && count * line.price <= raidBudget) {
+                                const Packet = require('../Economy/StatsPacket');
+                                const packet = input.state.stats?.money;
+                                const rate = Math.max(1e-6, Packet.hasMoney(packet)
+                                    ? Number(Packet.moneyPrice(packet)) : Number(economy.network.moneyPrice || 1e-6));
+                                const valueRate = invoke('GameServer/Bot/Economy/PurchaseFunding').significant(rate);
+                                const isShot = invoke('GameServer/Inventory/ShotStock').SHOT_IDS.includes(Number(line.selfId));
+                                intent = { itemId: Number(line.selfId), amount: count, price: Number(line.price),
+                                    key: isShot ? 'stock:shots' : 'stock:potions', recipeId: 0,
+                                    valueHours: count * line.price * valueRate, valueRate };
+                                raidSupplyFloor = Math.min(raidBudget, count * line.price);
+                            }
+                        }
+                    }
+                    if (!intent && Number(line.enchant || 0) === 0 && Number.isSafeInteger(line.price) && line.price > 0) {
+                        const FixedOffers = require('../Economy/FixedShotOffers');
+                        const cheapestStatic = id => Math.min(Infinity,
+                            ...(OccupationSources.npcOffersFor(id) || []).map(offer => Number(offer.price)).filter(price => price > 0),
+                            ...FixedOffers.offers(id).map(offer => Number(offer.price)).filter(price => price > 0));
+                        const scrolls = invoke('GameServer/Bot/Economy/ColdSafeEnchantService').scrollPurchase(
+                            input.state, id => Number.isFinite(cheapestStatic(id)) ? cheapestStatic(id) : 0);
+                        const count = required.get(line.selfId);
+                        const missing = scrolls ? Math.max(0, Number(scrolls.amount) - Number(input.state.acceptedIncoming?.[line.selfId] || 0)) : 0;
+                        if (scrolls && Number(scrolls.selfId) === Number(line.selfId) && Number(scrolls.weaponSelfId) > 0
+                            && count > 0 && count <= missing && count * line.price <= Number(scrolls.money)) {
+                            const Packet = require('../Economy/StatsPacket');
+                            const packet = input.state.stats?.money;
+                            const rate = Math.max(1e-6, Packet.hasMoney(packet)
+                                ? Number(Packet.moneyPrice(packet)) : Number(economy.network.moneyPrice || 1e-6));
+                            const valueRate = invoke('GameServer/Bot/Economy/PurchaseFunding').significant(rate);
+                            intent = { itemId: Number(line.selfId), amount: count, price: Number(line.price),
+                                key: `enchant:${Number(scrolls.weaponSelfId)}:${Number(scrolls.selfId)}`, recipeId: 0,
+                                valueHours: count * line.price * valueRate, valueRate };
+                        }
+                    }
                     if (!intent) {
                         const count = required.get(line.selfId);
                         invoke('GameServer/Bot/Economy/MeetingPriceRefusals').rememberRefusal(input.source?.sourceState || input.state,
@@ -569,7 +661,8 @@ const occupationPlanner = new ColdOccupationPlanner({
                     line.needAdId = line.needAdRevision = 0; own.needRevision = own.revision;
                     // Survival first (each item's kit cost once), the rest by the
                     // wish's rank, as every other restock (PurchaseFunding.stockAllowance).
-                    survival.set(line.selfId, Math.round(economy.kitCost?.(line.selfId, line.price) || 0));
+                    const kitSurvival = Math.round(economy.kitCost?.(line.selfId, line.price) || 0);
+                    survival.set(line.selfId, Math.max(kitSurvival, raidSupplyFloor));
                     total += line.count * line.price;
                 } else {
                     // An old own SELL quote must not bypass personal stock

@@ -572,8 +572,9 @@ async function prepareTrade(characterId, store, itemId, amount, options = {}) {
         discard(token);
         // A refusal from the buy ad's owner retires the line. A seller's
         // refusal only affects that seller's choices.
-        if (record.storeType === 3 && ['trade_meeting_need_changed', 'trade_meeting_purchase_price_changed']
-            .includes(error.message)) await buyAdRefused(record, line);
+        if (record.storeType === 3 && (['trade_meeting_need_changed', 'trade_meeting_purchase_price_changed'].includes(error.message)
+            || error.message === 'trade_meeting_funding' && (error.actorId == null || Number(error.actorId) === Number(record.ownerId))))
+            await buyAdRefused(record, line);
         else if (record.storeType === 1 && (error.message === 'trade_meeting_need_changed'
             || error.message === 'trade_meeting_funding')) {
             if (life().cachedState(buyer)?.phase === 'cold') {

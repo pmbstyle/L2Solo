@@ -267,6 +267,86 @@ function stub(object, key, value) { const previous = object[key]; restores.push(
             { preparedState: state, step: work => work() });
         assert(!Afk.ownerRecords(id).some(row => row.storeType === 3 && row.lines.some(line => line.selfId === part.selfId)),
             'cancelling the project permits the old order to close');
+
+        // Regression: plan.take frees stepBids when bag is short before buying, and defers
+        // cleanly with trade_meeting_funding when bag remains short without stepBids.
+        {
+            const sellerId = id + 90;
+            await Database.createAccount('bot_take_s', 'test');
+            await Database.execute([`INSERT INTO characters(id,username,name,classId,race,maxHp,maxMp,sex,face,hair,hairColor,locX,locY,locZ)
+                VALUES (?,?,?,?,0,100,100,0,0,0,0,?,?,?)`, [sellerId, 'bot_take_s', 'TakeSeller', 0, 83396, 147904, -3400]]);
+            const sellStock = await Database.setItem(sellerId, { selfId: 1867, name: 'Animal Skin', amount: 5, enchant: 0, equipped: false, slot: 0 });
+            await Life.upsertState({
+                characterId: sellerId, accountName: 'bot_take_s', name: 'TakeSeller',
+                phase: 'cold', activity: 'shopping', level: 40, adena: 10000,
+                currentRegion: 'Giran', loc: { locX: 83396, locY: 147904, locZ: -3400 },
+                vitals: { hp: 1000, maxHp: 1000, mp: 1000, maxMp: 1000 }, timing: {},
+                inventory: Life.inventorySummaryFromItems(await Database.fetchItems(sellerId)),
+                stats: { classId: 0 }
+            }, 'plan_take_seller_fixture');
+            const replaced = await Database.replaceBoardRecords(sellerId, 'sell_ad', [{
+                storeType: 1, town: 'Giran', title: 'TakeSell', locX: 83396, locY: 147904, locZ: -3400,
+                lines: [{ objectId: Number(sellStock.insertId), selfId: 1867, name: 'Animal Skin', count: 5, price: 5000, stackable: true }]
+            }], { expected: {} });
+            const sellAd = replaced.opened[0];
+            Afk.refreshRecord(sellAd);
+            const sellLine = Afk.boardIndex().records.get(sellAd.id)[0];
+            const takeTuple = [Afk.SELL, 1867, 2, sellAd.id, sellLine.lineId, sellAd.revision, 5000];
+            // Seed buyer with 2000 physical Adena (short of 10000 cost) and a backed buy shop holding 9000 escrow.
+            await Database.execute(['DELETE FROM items WHERE characterId=? AND selfId=57', [id]]);
+            await Database.setItem(id, { selfId: 57, name: 'Adena', amount: 11000, enchant: 0, equipped: false, slot: 0 });
+            const buyShop = (await Database.createAfkTradeShop(id, {
+                kind: 'shop', storeType: 3, custodyPolicy: 0, town: 'Giran', title: 'StepBidEscrow', locX: 83396, locY: 147904, locZ: -3400,
+                lines: [{ selfId: 1864, name: 'Stem', count: 9, price: 1000, stackable: true }]
+            })).shop;
+            Afk.refreshRecord(buyShop);
+            state = await Life.upsertState({
+                ...Life.cachedState(id), adena: 2000,
+                inventory: Life.inventorySummaryFromItems(await Database.fetchItems(id)),
+                stats: { ...Life.cachedState(id).stats, money: [10000, .0001, 0, 0] }
+            }, 'plan_take_step_bids');
+            const buyCalls = [];
+            const origBuyFromShop = Afk.buyFromShop;
+            const origDecided = invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided;
+            Afk.buyFromShop = async (buyerId, store, selfId, qty, opts) => {
+                buyCalls.push({ buyerId, adena: opts.coldState.adena, qty, selfId });
+                return { pending: true, outcome: 'preparing' };
+            };
+            try {
+                // Negative control: without stepBids covering shortfall, plan.take defers cleanly without calling buyFromShop.
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = () => ({ activity: { kind: 'buy', itemId: 1867, bids: [] } });
+                const deferredTake = await Market.executePlan(state, { take: takeTuple }, { preparedState: state, step: work => work() });
+                assert.equal(deferredTake.tradeDeferred, true);
+                assert.equal(deferredTake.reason, 'trade_meeting_funding');
+                assert.equal(buyCalls.length, 0, 'negative control: short bag without stepBids never calls buyFromShop');
+
+                // Negative control: unrelated decided activity (wrong itemId or non-buy kind) must NOT free unrelated bids.
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = () => ({ activity: { kind: 'buy', itemId: 9999, bids: [1864] } });
+                const wrongItemTake = await Market.executePlan(state, { take: takeTuple }, { preparedState: state, step: work => work() });
+                assert.equal(wrongItemTake.tradeDeferred, true);
+                assert.equal(wrongItemTake.reason, 'trade_meeting_funding');
+                assert.equal(buyCalls.length, 0, 'negative control: unrelated itemId activity does not free stepBids');
+                assert.equal(Afk.ownerRecords(id).some(r => r.id === buyShop.id && r.lines.some(l => l.selfId === 1864)), true,
+                    'unrelated 1864 bid stays intact when activity itemId mismatches');
+
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = () => ({ activity: { kind: 'hunt', itemId: 1867, bids: [1864] } });
+                const wrongKindTake = await Market.executePlan(state, { take: takeTuple }, { preparedState: state, step: work => work() });
+                assert.equal(wrongKindTake.tradeDeferred, true);
+                assert.equal(wrongKindTake.reason, 'trade_meeting_funding');
+                assert.equal(buyCalls.length, 0, 'negative control: non-buy activity does not free stepBids');
+
+                // Positive control: with matching buy activity stepBids naming item 1864 (9000 escrow), plan.take frees the bid and buys with 11000 bag.
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = () => ({ activity: { kind: 'buy', itemId: 1867, bids: [1864] } });
+                const taken = await Market.executePlan(state, { take: takeTuple }, { preparedState: state, step: work => work() });
+                assert.equal(taken.pending, true, 'positive control: freed stepBids allow plan.take to proceed');
+                assert.equal(buyCalls.length, 1);
+                assert.equal(buyCalls[0].adena, 11000, 'buyFromShop receives refreshed bag after freeing stepBids');
+            } finally {
+                Afk.buyFromShop = origBuyFromShop;
+                invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions.decided = origDecided;
+                Afk.boardIndex().remove(sellAd.id);
+            }
+        }
         console.log('test_cold_economy_plan_execution: review command runs the committed plan; stale review refused; ack ok');
     } finally { for (const restore of restores.reverse()) restore(); await world.close(); }
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });

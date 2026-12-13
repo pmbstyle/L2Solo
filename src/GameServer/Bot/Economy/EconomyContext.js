@@ -1041,6 +1041,33 @@ function buildShadow(seen, held, routeKey, versions) {
     else linkCount('routeRows', linkJudged(!!held && held.plan.routeKey !== routeKey, Sections.movedInput('routeRows', seen.routeRows, versions)));
     seen.routeRows = linkOwn('routeRows', versions);
 }
+// Whether a held plan's stock queue lags the live bag for any item in a
+// meeting_prepare deal (e.g. shots consumed since the held build).
+function dealStockNeedsFreshBuild(state, plan, deal, sourceBoard, deps) {
+    if (!plan?.rates || !plan?.network?.queue) return false;
+    const bag = kitBag(state, { hour: plan.hourAdena });
+    const stockItems = [
+        ['shots', Number(bag.shotId || plan.stockRoots?.get('stock:shots') || 0)],
+        ['potions', Number(bag.potionId || plan.stockRoots?.get('stock:potions') || 0)],
+        ['scrolls', Number(plan.stockRoots?.get('stock:scrolls') || 0)]
+    ].filter(([, id]) => id > 0 && deal.has(id));
+    if (!stockItems.length) return false;
+    const price = pricing(state, plan.persona, sourceBoard, plan.timestamp, deps, undefined, new Map(plan.prices)).price;
+    const rates = refreshedBagRates(state, ratesNow(plan.rates, state, bag), bag, deps);
+    const read = readKit(state, rates, bag, Funding.budget(state), price,
+        () => plan.rates.scrollHours ?? scrollHoursFor(state, deps.spots, plan.bestSpotId));
+    for (const [kind, itemId] of stockItems) {
+        const live = read.stock(kind);
+        if (!live || Number(live.itemId) !== itemId || !live.needed) continue;
+        const liveMissing = Math.max(0, Number(live.survivalMissing || 0) + Number(live.missing || 0));
+        if (!(liveMissing > 0)) continue;
+        const wish = plan.network.queue.find(row => row.key === `stock:${kind}` && Number(row.object?.itemId) === itemId);
+        const heldMissing = Number(wish?.object?.amount || wish?.plan?.missingAmount || 0);
+        if (!wish || liveMissing > heldMissing) return true;
+    }
+    return false;
+}
+
 function buildForState(state, deps) {
     const diagnostic = Diagnostics.active();
     const inputSequence = Number(state.stats?.decisionSeq || 0);
@@ -1067,7 +1094,11 @@ function buildForState(state, deps) {
     // A reader is served the held entry while its identity holds. A caller that needs
     // the member's graph nodes (a worker group solve) builds unless the held entry kept
     // them (the main thread keeps them, the worker a party member's).
-    const holds = !decide && !!held && !proofIdentity(state, held.plan.eventProof, held.plan.network?.activity);
+    // When meeting_prepare evaluates a stock deal (e.g. shots depleted after the held
+    // build), rebuild if the live bag needs more of that stock item than the held queue.
+    const dealStale = !!(deps.deal?.size && held?.plan && !held.plan.pending
+        && dealStockNeedsFreshBuild(state, held.plan, deps.deal, sourceBoard, deps));
+    const holds = !decide && !dealStale && !!held && !proofIdentity(state, held.plan.eventProof, held.plan.network?.activity);
     if (next || holds && !(deps.withNodes && !held.projection)) {
         passed(deps, next ? 4 : 1);
         const entry = next || held;
@@ -1280,7 +1311,7 @@ function buildForState(state, deps) {
     Object.assign(context, valueReaders(state, network, projection.values, persona, knowledgeEnabled,
         base.kitCost, () => context.statsPacket.money));
     context.watchList = TradeIntent.project(state, network, projection, id => context.worth(id) ?? price(id),
-        BoardRules.buyWants(state), context.board, context.trip?.details, base.survivalReserve);
+        BoardRules.buyWants(state), context.board, context.trip?.details, base.refillReserve);
     context.intentPending = context.watchList === null;
     context.watchList ||= [];
     context.statsPacket = { wishFocus: network.focus, dormantWishes: network.dormant,
@@ -1633,7 +1664,7 @@ function view(state, plan, deps, built = {}) {
         || state.stats?.equipmentPlan?.status === 'deferred' && state.stats?.equipmentPlan?.reason === 'wish_focus') {
         const watch = TradeIntent.project(state, network, context.projection,
             id => context.worth(id) ?? price(id), BoardRules.buyWants(state),
-            context.board, context.trip?.details, context.survivalReserve);
+            context.board, context.trip?.details, context.refillReserve);
         if (watch) context.watchList = Agenda.bidsAfter(watch, network.filled);
     }
     return context;

@@ -81,6 +81,69 @@ async function run() {
     assert.strictEqual(deposits.length, 1);
     assert.strictEqual(deposits[0].characterId, 501);
     assert.strictEqual(deposits[0].expectedSimulationRevision, 3);
+
+    // Regression: clan market offer selectors exclude conditional sell_ads (custodyPolicy: 1) upstream
+    // and accept backed shops (custodyPolicy: 0) consistently with backedOnly: true acquisition.
+    const condOffer = { price: 40000, sourceType: 'afk_bot_store', sourceId: 901, town: 'Giran', conditional: true, custodyPolicy: 1, available: true, count: 1 };
+    const backedOffer = { price: 50000, sourceType: 'afk_bot_store', sourceId: 900, town: 'Giran', conditional: false, custodyPolicy: 0, available: true, count: 1 };
+    const seenAccepts = [];
+    Market.bestOffer = (_itemId, opts = {}) => {
+        seenAccepts.push(opts.accept);
+        const candidates = [condOffer, backedOffer].filter(c => c.price <= (opts.budget ?? Infinity) && (!opts.accept || opts.accept(c)));
+        return candidates[0] || null;
+    };
+    const memberPick = originals.memberOffer({ characterId: 501, currentRegion: 'Giran', adena: 100000, stats: {} }, BLOOD_MARK, 100000);
+    assert.strictEqual(memberPick?.sourceId, 900, 'ClanOrderService.memberOffer skips conditional sell_ad and picks backed shop');
+    assert.strictEqual(seenAccepts[seenAccepts.length - 1](condOffer), false, 'memberOffer accept rejects conditional sell_ad');
+    assert.strictEqual(seenAccepts[seenAccepts.length - 1](backedOffer), true, 'memberOffer accept admits backed shop');
+
+    // Negative control: when ONLY a conditional sell_ad exists, ClanMarketService skips with market_no_offer instead of funding a doomed errand.
+    Market.bestOffer = (_itemId, opts = {}) => (!opts.accept || opts.accept(condOffer)) ? condOffer : null;
+    member = { characterId: 501, name: 'Buyer', phase: 'cold', activity: 'hunting', currentRegion: 'Giran', adena: 900000,
+        inventory: {}, stats: { money: [77000, 2e-5, 15000, 1200000, 4e-5, 20000, 1463] }, simulation: { revision: 4 } };
+    const skippedCond = await ClanMarketService.resolveClan(clan);
+    assert.strictEqual(skippedCond.reason, 'market_no_offer', 'ClanMarketService skips conditional-only board before funding clan credit');
+    assert.strictEqual(acquired.length, 1, 'conditional-only offer does not dispatch acquire');
+    assert.strictEqual(clanPaid, 50000, 'conditional-only offer does not spend clan treasury');
+
+    // ColdMarketService.tryPurchase forwards backedOnly: true on clan market_errand in another town.
+    {
+        const Afk = invoke('GameServer/AfkTrade/AfkTradeService');
+        const { BoardIndex } = require('../src/GameServer/AfkTrade/BoardIndex');
+        const origBoardIndex = Afk.boardIndex;
+        const origTry = ColdMarketService.acquire;
+        const origUpsert = LifeState.upsertState;
+        ColdMarketService.acquire = originals.acquire;
+        LifeState.upsertState = async (next) => next;
+        try {
+            const board = new BoardIndex();
+            board.put({ id: 98001, ownerId: 901, storeType: 1, custodyPolicy: 1, kind: 'sell_ad', town: 'Dion', revision: 1,
+                lines: [{ lineId: 98002, selfId: BLOOD_MARK, enchant: 0, count: 1, price: 40000 }] });
+            Afk.boardIndex = () => board;
+            const errandState = {
+                characterId: 501, name: 'Buyer', phase: 'cold', activity: 'shopping', currentRegion: 'Giran', adena: 100000,
+                loc: { locX: 83396, locY: 147904, locZ: -3400 },
+                inventory: {}, stats: { townVisit: { completed: true },
+                    marketErrand: { selfId: BLOOD_MARK, amount: 1, town: 'Dion', purpose: 'clan', free: true, maxPrice: 60000, money: 60000, at: Date.now() } },
+                simulation: { revision: 5 }
+            };
+            const res = await ColdMarketService.tryPurchase(errandState, { type: 'market_errand' });
+            assert.strictEqual(res.bought, false);
+            assert.strictEqual(res.plan, null, 'clan market_errand forwarding to another town rejects conditional-only sell_ad via backedOnly');
+            assert.strictEqual(res.traveling, false);
+
+            // Positive control on the same fixture: adding a backed shop in Dion plans Dion and dispatches travel cleanly.
+            board.put({ id: 98003, ownerId: 902, storeType: 1, custodyPolicy: 0, kind: 'shop', town: 'Dion', revision: 1,
+                lines: [{ lineId: 98004, selfId: BLOOD_MARK, enchant: 0, count: 1, price: 50000 }] });
+            const posRes = await ColdMarketService.tryPurchase(errandState, { type: 'market_errand' });
+            assert.strictEqual(posRes.plan?.town, 'Dion', 'positive control: clan market_errand plans backed Dion shop');
+            assert.strictEqual(posRes.traveling, true, 'positive control: clan market_errand travels to Dion when a backed shop is listed');
+        } finally {
+            Afk.boardIndex = origBoardIndex;
+            ColdMarketService.acquire = origTry;
+            LifeState.upsertState = origUpsert;
+        }
+    }
     console.log('Clan market purchase by trip checks passed');
 }
 

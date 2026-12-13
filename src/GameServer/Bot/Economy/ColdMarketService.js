@@ -976,6 +976,7 @@ async function buyErrand(state, options = {}) {
     }
     let refusedAtPlanning = false;
     const terms = { towns: [errand.town], purpose: errand.purpose, ...savedRoute(errand), ...fundingTerms(errand),
+        ...(errand.purpose === 'clan' ? { backedOnly: true } : {}),
         onPriceRefusal: () => { refusedAtPlanning = true; },
         money: errand.money ?? Infinity, maxPrice: errand.maxPrice ?? Infinity };
     const plan = amount > 0 ? planPurchase(state, errand.selfId, amount,
@@ -1021,6 +1022,7 @@ const ColdMarketService = {
             // The errand's town is another one: the bot goes on there.
             return acquire(state, errand.selfId, errand.amount, { money: errand.money ?? Infinity,
                 maxPrice: errand.maxPrice ?? Infinity, purpose: errand.purpose, towns: [errand.town],
+                ...(errand.purpose === 'clan' ? { backedOnly: true } : {}),
                 ...savedRoute(errand), ...fundingTerms(errand), existingErrand: errand })
                 .then((result) => ({ ...result, purchased: result.bought, improved: result.supplied === true,
                     reason: result.supplied ? 'clan_stock_filled' : 'market_errand_town' }));
@@ -1245,8 +1247,12 @@ const ColdMarketService = {
                 const backedOnly = (shotStock.line > 0 && !shotStock.needed) || inlineMeetingTried(current, plan.selfId);
                 const incoming = (withdrawal || shotStock.refillTarget) ? 0 : Math.max(0, Number(current.acceptedIncoming?.[plan.selfId] || 0));
                 const desired = Math.max(0, restock.targetAmount - restock.currentAmount - incoming);
+                const rawShotCap = Number(restock.unitPrice) > 0 ? Number(restock.unitPrice)
+                    : Number(invoke('GameServer/Bot/Population/ColdEconomyDecision').economyFor(current).worth(plan.selfId));
+                const maxPrice = Number.isFinite(rawShotCap) && rawShotCap > 0 ? Math.floor(rawShotCap) : Infinity;
                 const purchase = desired > 0 ? planPurchase(current, plan.selfId, desired, {
                     towns: [current.currentRegion], money: restock.cost, purpose: 'shots',
+                    ...(Number.isFinite(maxPrice) ? { maxPrice } : {}),
                     ...(backedOnly ? { backedOnly: true } : {})
                 }) : null;
                 if (purchase) {

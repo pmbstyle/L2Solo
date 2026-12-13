@@ -283,6 +283,50 @@ const dion = { locX: 17000, locY: 145000, locZ: -3000 };
                 Refusals.rememberRefusal = prevRemember;
                 Life.retireMarketErrand = prevRetire;
             }
+
+            // Regression: buyer-attributed trade_meeting_funding on conditional buy_ad (storeType === 3)
+            // withdraws the unfunded buy_ad, whereas seller-attributed trade_meeting_funding keeps it.
+            {
+                const created = await Database.replaceBoardRecords(buyer, 'buy_ad', [{
+                    storeType: 3, town: 'Giran', title: 'UnfundedWtb', ...point,
+                    lines: [{ selfId: itemId, name: 'Animal Skin', count: 1, price: 100, stackable: true,
+                        intent: { itemId, amount: 1, price: 100, key: `resale:${itemId}`, recipeId: 0, valueHours: 1, valueRate: 1 },
+                        pricing: { price: 100, worth: 100, rival: 0, seenCounter: 0, seenItem: 0, seenFills: 0 } }]
+                }], { expected: {} });
+                const wtb = created.opened[0];
+                for (const row of Object.values(created.coldLifeRows || {})) Life.acceptLifecycleRow(row);
+                await Life.reloadRow(buyer);
+                await Life.reloadRow(seller);
+                Afk.refreshRecord(wtb);
+                // Negative control: seller-attributed trade_meeting_funding keeps the buy_ad active.
+                Coordinator.requestMeetingPreparation = id => {
+                    if (Number(id) === seller) {
+                        const err = Error('trade_meeting_funding');
+                        err.actorId = seller;
+                        return Promise.reject(err);
+                    }
+                    return new Promise(() => {});
+                };
+                await Meetings.prepareTrade(seller, { shopId: wtb.id }, itemId, 1);
+                for (let i = 0; i < 20 && Meetings.hasPreparation(buyer); i++) await settle();
+                await settle();
+                assert(Afk.boardIndex().records.get(wtb.id)?.length > 0,
+                    'negative control: seller-attributed trade_meeting_funding must NOT withdraw buyer buy_ad');
+
+                // Positive control: buyer-attributed trade_meeting_funding withdraws the unfunded buy_ad.
+                Coordinator.requestMeetingPreparation = id => {
+                    if (Number(id) === buyer) {
+                        const err = Error('trade_meeting_funding');
+                        err.actorId = buyer;
+                        return Promise.reject(err);
+                    }
+                    return new Promise(() => {});
+                };
+                await Meetings.prepareTrade(seller, { shopId: wtb.id }, itemId, 1);
+                for (let i = 0; i < 25 && (Meetings.hasPreparation(buyer) || (Afk.boardIndex().records.get(wtb.id)?.length || 0) > 0); i++) await settle();
+                assert.equal(Afk.boardIndex().records.get(wtb.id)?.length || 0, 0,
+                    'buyer-attributed trade_meeting_funding withdraws the unfunded conditional buy_ad');
+            }
         } finally { Coordinator.requestMeetingPreparation = prevPrepare; }
         console.log('PASS rejected seller ad preserves an equipment goal and releases the obsolete market errand');
     } finally {

@@ -60,7 +60,8 @@ async function resolveClan(clan) {
     const maxUnitPrice = order ? number(order.maxUnitPrice) : Infinity;
     const candidates = ClanOrderService.marketMembers(clan, [...assigned]);
     const warehouse = playerControlled ? [] : await Database.fetchClanWarehouseItems(clan.id);
-    const initialOffer = playerControlled ? null : MarketOpportunity.bestOffer(itemId, { budget: Infinity });
+    const backedOnly = candidate => !candidate.conditional && candidate.custodyPolicy !== 1;
+    const initialOffer = playerControlled ? null : MarketOpportunity.bestOffer(itemId, { budget: Infinity, accept: backedOnly });
     const economy = playerControlled ? null : ClanEconomy.forClan(clan, {
         warehouse, halls: await Database.fetchClanHallAuctions(), proofOffer: initialOffer });
     const clanBudget = economy ? Math.min(economy.budgetFor('level', itemId),
@@ -86,7 +87,7 @@ async function resolveClan(clan) {
         const state = await stateFor(candidate.characterId);
         if (!state || state.phase !== 'cold' || String(state.party?.partyId || '') !== '') continue;
         const nextOffer = playerControlled ? ClanOrderService.memberOffer(state, itemId, Math.min(maxUnitPrice, remainingBudget))
-            : MarketOpportunity.bestOffer(itemId, { buyerCharacterId: state.characterId,
+            : MarketOpportunity.bestOffer(itemId, { buyerCharacterId: state.characterId, accept: backedOnly,
                 budget: Math.min(Number(goal.plan.maxPrice) || Infinity, PurchaseFunding.payable(state,
                     invoke('GameServer/Bot/Economy/BotAfkMarketService').buyOrderEscrow(state.characterId), { free: true }) + clanBudget) });
         if (nextOffer) {
@@ -114,7 +115,7 @@ async function resolveClan(clan) {
     const placed = { price: Number(offer.price), sourceType: offer.sourceType, sourceId: offer.sourceId, town: offer.town };
     const purchase = await ColdMarketService.acquire(buyer, itemId, 1, {
         towns: offer.town ? [offer.town] : null, maxPrice: Number(offer.price), npc: offer.sourceType === 'npc',
-        purpose: 'clan', money: Number(offer.price), free: true, clanPart,
+        backedOnly: true, purpose: 'clan', money: Number(offer.price), free: true, clanPart,
         tag: { clanId: clan.id, offer: placed, clanPart }
     });
     if (!purchase.bought || !purchase.state) {

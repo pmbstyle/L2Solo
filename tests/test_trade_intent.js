@@ -201,3 +201,123 @@ assert.equal(Intent.meetingPurchase({ ...rootNetwork, queue: [firstCrystal, futu
     Intent.project({}, { quantityPrepared: true, queue: [futureOnly] }, {}, () => 0, 40), crystalTerms), null,
     'a quoted future craft alternative cannot impersonate the funded actual acquisition');
 console.log('PASS exchange inputs survive craft alternatives and meetings retain each funded root quantity');
+
+// Regression: TradeIntent.project prefers higher purchaseWorth on equal amount for retainedProjectIntents,
+// aligns retainedProjectIntents valueRate with state.stats.money, and uses explicit refillReserve for shotRecipeInvestment.
+{
+    require('../src/Global');
+    invoke('GameServer/DataCache').init();
+    const Recipes = invoke('GameServer/Items/C4RecipeItems');
+    const Warehouse = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');
+    const GearPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
+    const { BoardIndex } = require('../src/GameServer/AfkTrade/BoardIndex');
+    const recipe = Recipes.resolveByRecipeId(457);
+    const part = recipe.materials.find(row => Number(row.selfId) !== Number(recipe.recipeItemId));
+    const origReady = Warehouse.ready, origInv = Warehouse.inventory, origConsid = GearPlanner.considerable;
+    Warehouse.ready = () => true;
+    Warehouse.inventory = () => ({});
+    GearPlanner.considerable = () => true;
+    try {
+        const board = new BoardIndex();
+        board.put({ id: 99501, ownerId: 99502, storeType: 1, custodyPolicy: 1, kind: 'sell_ad', town: 'Giran', revision: 1,
+            lines: [{ lineId: 99503, selfId: part.selfId, enchant: 0, count: part.amount, price: 25000 }] });
+        const routeDetails = () => ({ known: true, fees: 0, hours: 0 });
+        const state = {
+            characterId: 99500, level: 65, adena: 10000000, inventory: {},
+            stats: {
+                classId: 0, money: [10000, 0.002, 0, 0],
+                equipmentPlan: {
+                    status: 'active', strategy: 'craft', clanGoal: { clanId: 5, goalKey: 'eq:1' },
+                    recipeId: recipe.recipeId, target: { selfId: recipe.productId, slot: 14 },
+                    heldInputs: {}, craftProviders: { [recipe.recipeId]: { publicStation: true } }
+                }
+            }
+        };
+        const lowWorthNetwork = {
+            quantityPrepared: true, moneyPrice: 0.001,
+            queue: [{ key: `power:${recipe.productId}:14`, object: { itemId: recipe.productId }, valueHours: 10, ratio: 0.01,
+                plan: { missingAmount: 1, requirements: [{ key: `item:${part.selfId}`, amount: part.amount,
+                    plan: plannedPurchase('afk', true, true, part.amount) }] } }]
+        };
+        const projected = Intent.project(state, lowWorthNetwork, {}, id => id === recipe.productId ? 10000000 : 100, 40, board, routeDetails);
+        const row = projected.find(entry => entry.itemId === part.selfId);
+        assert(row && row.retainedProject === true, 'equal-amount retainedProjectIntent replaces lower-worth regular row');
+        assert.equal(row.amount, part.amount);
+        assert.equal(Intent.purchaseWorth(row, lowWorthNetwork.moneyPrice), 25000, 'boosted retained worth survives equal-amount merge');
+        assert.equal(row.valueRate, 0.002, 'retainedProjectIntent valueRate aligns with state.stats.money floor');
+        assert(Funding.spendable(state, 0, Funding.intentTerms(row)) > 0, 'aligned valueRate passes native funding check');
+
+        // Regression: when 0 < packetRate < network.moneyPrice, fundingRate uses Math.max(packetRate, rate)
+        // and Funding.spendable passes root: Packet.rootId(key) so the project unlocks its own reserved row.
+        const Packet = require('../src/GameServer/Bot/Economy/StatsPacket');
+        const rootKey = `power:${recipe.productId}:14`;
+        const lowPacket = Packet.money({ hourAdena: 1000, moneyPrice: 0.0005, refillReserve: 10000, firstUnfundedPrice: 0 });
+        Packet.addFunded(lowPacket, 0.005, 5000000, recipe.productId, Packet.MONEY_ROWS, rootKey);
+        const lowPacketState = {
+            ...state, adena: 1000000,
+            stats: { ...state.stats, money: lowPacket }
+        };
+        const lowPacketProjected = Intent.project(lowPacketState, lowWorthNetwork, {}, id => id === recipe.productId ? 10000000 : 100, 40, board, routeDetails);
+        const lowPacketRow = lowPacketProjected.find(entry => entry.itemId === part.selfId);
+        assert(lowPacketRow && lowPacketRow.retainedProject === true, 'retainedProjectIntent unlocks its own reserved packet row via root');
+        assert.equal(lowPacketRow.valueRate, Funding.significant(lowWorthNetwork.moneyPrice),
+            'fundingRate uses Math.max(packetRate, network.moneyPrice) when 0 < packetRate < network.moneyPrice');
+        assert.equal(Intent.purchaseWorth(lowPacketRow, lowWorthNetwork.moneyPrice), 25000,
+            'passing root unlocks quote budget even when packet row reserves money above wallet');
+
+        // Negative control: when regular has higher purchaseWorth at the same amount, regular wins.
+        const highWorthNetwork = {
+            ...lowWorthNetwork,
+            queue: [{ ...lowWorthNetwork.queue[0], valueHours: part.amount * 50000 * lowWorthNetwork.moneyPrice }]
+        };
+        const keptRegular = Intent.project(state, highWorthNetwork, {}, id => id === recipe.productId ? 10000000 : 100, 40, board, routeDetails);
+        const regularRow = keptRegular.find(entry => entry.itemId === part.selfId);
+        assert.equal(regularRow.retainedProject, undefined, 'negative control: higher-worth regular row is not replaced on equal amount');
+        assert.equal(Intent.purchaseWorth(regularRow, highWorthNetwork.moneyPrice), 50000);
+    } finally {
+        Warehouse.ready = origReady;
+        Warehouse.inventory = origInv;
+        GearPlanner.considerable = origConsid;
+    }
+    console.log('PASS equal-amount retainedProjectIntents tiebreak and persisted moneyPrice alignment');
+
+    // Regression: EconomyContext.forState(meeting_prepare) rebuilds when a deal stock item
+    // depleted below the held build's stock:shots queue (and keeps held cache when unchanged).
+    {
+        const EconomyContext = invoke('GameServer/Bot/Economy/EconomyContext');
+        const ShotStock = invoke('GameServer/Inventory/ShotStock');
+        const now = Date.now();
+        const actorId = 99510;
+        const dWeapon = { selfId: 123, amount: 1, equipped: true, equippedCount: 1, equippedSlots: [7], slot: 7, rank: 'd', kind: 'Weapon.Sword' };
+        const shotId = ShotStock.planForState({ level: 25, stats: { classId: 0 }, inventory: { 123: dWeapon } }).selfId;
+        const baseState = {
+            characterId: actorId, name: 'StockFreshTest', level: 25, adena: 500000,
+            phase: 'cold', activity: 'shopping', currentRegion: 'Giran',
+            loc: { locX: 83396, locY: 147904, locZ: -3400 },
+            vitals: { hp: 1000, maxHp: 1000, mp: 1000, maxMp: 1000 },
+            inventory: {
+                123: dWeapon,
+                [shotId]: { selfId: shotId, amount: 20000, stackable: true }
+            },
+            stats: { classId: 0, generatedCold: true },
+            timing: { lastResolvedAt: now - 1000, nextResolveAt: now + 60000 }
+        };
+        const built = EconomyContext.forState(baseState, { timestamp: now, caller: 'step' });
+        const heldState = { ...baseState, stats: { ...baseState.stats, ...built.statsPacket } };
+        const doorsBefore = [...(EconomyContext.buildDoors().meeting_prepare || [0, 0, 0, 0, 0])];
+        // Negative control: unchanged full shot stock serves from held cache (door 1).
+        EconomyContext.forState(heldState, { timestamp: now, caller: 'meeting_prepare', deal: new Set([shotId]) });
+        const doorsAfterHit = [...(EconomyContext.buildDoors().meeting_prepare || [0, 0, 0, 0, 0])];
+        assert.equal(doorsAfterHit[1], doorsBefore[1] + 1, 'negative control: unchanged stock reuses held plan in meeting_prepare');
+        // Positive control: depleted shots in bag bypass stale held plan and rebuild stock:shots in queue.
+        const depleted = { ...heldState, inventory: { ...heldState.inventory, [shotId]: { selfId: shotId, amount: 0, stackable: true } } };
+        const fresh = EconomyContext.forState(depleted, { timestamp: now, caller: 'meeting_prepare', deal: new Set([shotId]) });
+        const doorsAfterRebuild = [...(EconomyContext.buildDoors().meeting_prepare || [0, 0, 0, 0, 0])];
+        assert.equal(doorsAfterRebuild[1], doorsAfterHit[1], 'depleted stock bypasses stale held cache in meeting_prepare');
+        assert(fresh.network.queue.some(row => row.key === 'stock:shots' && Number(row.object?.itemId) === shotId
+            && Number(row.object?.amount || row.plan?.missingAmount || 0) > 0),
+        'fresh meeting_prepare build populates stock:shots for depleted bag');
+        EconomyContext.forget(actorId);
+        console.log('PASS meeting_prepare rebuilds stale held build when deal stock depletes');
+    }
+}
