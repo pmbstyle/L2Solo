@@ -1433,6 +1433,32 @@ function verifySiegeTravel(Travel, gludio, actor) {
     assert(walkerSession.siegeMarch.transit && step);
     assert.deepEqual(xyz(walkerSession.siegeMarch.road.waypoints.at(-1)), xyz(towns.oren_town));
 
+    // Goddard exitRestart lands in Rune upper plaza (6011.89u 3D from rune_town); walkers must reach Rune GK without SoE.
+    const goddard = CASTLES.find(castle => castle.id === 7);
+    const goddardProfile = require('../src/GameServer/Siege/BotSiegeProfiles').profileFor(goddard.id);
+    const goddardExit = exitRestart(goddard);
+    assert(distance(goddardExit, towns.rune_town) > 6000 && distance(goddardExit, towns.rune_town) <= 6500);
+    const goddardExitTransit = Travel.transportNeeds(goddard, { loc: goddardExit });
+    assert(goddardExitTransit?.fee > 0, 'Goddard exitRestart has a Rune gatekeeper route');
+    assert.equal(goddardExitTransit.scroll, false, 'Goddard exitRestart walks to Rune gatekeeper without a scroll');
+    const goddardExitSession = {};
+    let goddardStep;
+    const goddardExitWalker = { ...walker, fetchLocX: () => goddardExit.locX, fetchLocY: () => goddardExit.locY,
+        fetchLocZ: () => goddardExit.locZ, moveTo({ to }) { goddardStep = to; } };
+    assert(Travel.returnToCamp(goddardExitSession, goddardExitWalker, goddardProfile.camp, {}, goddardProfile));
+    assert(goddardExitSession.siegeMarch?.transit && goddardStep, 'Goddard exitRestart starts transit march without a scroll');
+    const goddardWaypoints = goddardExitSession.siegeMarch.road.waypoints;
+    assert.deepEqual(xyz(goddardWaypoints.at(-1)), xyz(towns.rune_town));
+    for (let i = 1; i < goddardWaypoints.length; i++) {
+        assert(Geo.canWalkStraight(...xyz(goddardWaypoints[i - 1]), ...xyz(goddardWaypoints[i])),
+            `Goddard exitRestart -> Rune leg ${i} is directly walkable`);
+    }
+    // Control beyond townApproachRange still requires a Scroll of Escape when no spot townWay applies.
+    const farBeyondRune = { ...goddardExit, locX: goddardExit.locX - 600 };
+    assert(distance(farBeyondRune, towns.rune_town) > 6500);
+    const farBeyondTransit = Travel.transportNeeds(goddard, { loc: farBeyondRune });
+    assert.equal(farBeyondTransit?.scroll, true, 'origin beyond townApproachRange still requires a Scroll of Escape');
+
     const goddardField = { locX: 156179, locY: -57434, locZ: -3144 };
     const spotId = '26_-10';
     const fieldTransit = Travel.transportNeeds(GLUDIO, { loc: goddardField, spotId });
