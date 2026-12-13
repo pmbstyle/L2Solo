@@ -9,6 +9,8 @@ members = [
     "crates/l2-stat-core",
     "crates/l2-planner-verified",
     "crates/l2-planner-core",
+    "crates/l2-geodata-verified",
+    "crates/l2-geodata-core",
     "crates/l2-napi",
 ]
 

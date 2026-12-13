@@ -1,0 +1,7 @@
+[package]
+name = "l2-geodata-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+l2-geodata-verified = { path = "../l2-geodata-verified" }

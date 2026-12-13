@@ -38,7 +38,8 @@ L2NODE_DISABLE_NATIVE=1 npm start
 | 2 | `crates/l2-combat-verified` | `crates/l2-combat-lean` (7 theorems) | `crates/l2-matchup-core` | `src/GameServer/Bot/AI/BotTargetMatchupNative.js` |
 | 3 | `crates/l2-stat-verified` | `crates/l2-stat-lean` (7 theorems) | `crates/l2-stat-core` | `src/GameServer/Bot/Population/ColdCombatProfileNative.js` |
 | 4 | `crates/l2-planner-verified` | `crates/l2-planner-lean` (9 theorems) | `crates/l2-planner-core` | `src/GameServer/Bot/AI/GearAcquisitionPlannerNative.js` |
-| FFI | — | — | `crates/l2-napi` (`ABI=6`) | Built via `npm run build:native` |
+| 5 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` (9 theorems) | `crates/l2-geodata-core` | `src/GameServer/Geodata/GeodataEngineNative.js` |
+| FFI | — | — | `crates/l2-napi` (`ABI=7`) | Built via `npm run build:native` |
 
 ## Re-Verifying Lean 4 Proofs
 
@@ -49,4 +50,5 @@ lake -d crates/l2-wish-lean    -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-combat-lean  -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-stat-lean    -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-planner-lean -KaeneasDir=/path/to/aeneas/backends/lean build
+lake -d crates/l2-geodata-lean -KaeneasDir=/path/to/aeneas/backends/lean build
 ```

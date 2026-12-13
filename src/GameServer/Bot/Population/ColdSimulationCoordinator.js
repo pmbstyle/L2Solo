@@ -58,6 +58,7 @@ const RecomputeGeneration = require('./RecomputeGeneration');
 
 const ClanRaidRoster = require('../../Clan/ClanRaidRoster');
 const GeodataEngine = require('../../Geodata/GeodataEngine');
+require('../../Geodata/GeodataEngineNative').install(GeodataEngine);
 const SpotValueTable = require('../AI/SpotValueTable');
 // Private main-thread provenance survives the queue's shallow clone but is
 // excluded from JSON/wire sizing and cannot be supplied by a Worker message.

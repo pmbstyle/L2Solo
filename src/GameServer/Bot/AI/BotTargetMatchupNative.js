@@ -20,7 +20,7 @@ const path = require('node:path');
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const ColdCombatProfileNative = require('../Population/ColdCombatProfileNative');
 
-const EXPECTED_ABI = 6;
+const EXPECTED_ABI = 7;
 const MAX_SPOT_HANDLES = 65536;
 const EMPTY_ARR = Object.freeze([]);
 const MAX_PROFILES_PER_SET = 16;

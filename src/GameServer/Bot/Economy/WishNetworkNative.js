@@ -14,7 +14,7 @@ const MAX_NATIVE_TRIPS = 64;
 const MAX_SAFE_INT = Number.MAX_SAFE_INTEGER;
 const BASE_OUT_CAP = 8192;
 const MAX_RETAINED_OUT_CAP = 65536;
-const EXPECTED_ABI = 6;
+const EXPECTED_ABI = 7;
 const FALLBACK = Symbol('wish_native_fallback');
 
 const KIND_CODE = Object.freeze({

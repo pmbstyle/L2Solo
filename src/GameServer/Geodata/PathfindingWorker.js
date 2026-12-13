@@ -3,6 +3,7 @@ require('../../Global');
 const { parentPort, workerData } = require('worker_threads');
 invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics = workerData?.developerDiagnostics === true;
 const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
+require('./GeodataEngineNative').install(GeodataEngine, { lockEnv: true });
 GeodataEngine.attachShared(workerData?.sharedGeodata);
 const TownPathCorridor = invoke('GameServer/Geodata/TownPathCorridor');
 const { heapRecord, observe } = invoke('GameServer/Bot/Population/WorkerHeapTelemetry');
@@ -42,7 +43,18 @@ function* search(request) {
 
 // The engine is re-initialised only between searches, so a paused search
 // never continues on changed navigation data.
+function closeJobSteps(target) {
+    if (typeof target?.steps?.return === 'function') {
+        try {
+            target.steps.return();
+        } catch {
+            // Ignore generator cleanup errors on cancellation or shutdown.
+        }
+    }
+}
+
 function start({ id, request, cancelBuffer }) {
+    if (job) closeJobSteps(job);
     if (request.townCorridor) {
         if (loadedRevision !== null && loadedRevision !== request.navigationRevision) GeodataEngine.init();
         loadedRevision = request.navigationRevision;
@@ -82,6 +94,7 @@ function runSlice() {
             }
         }
     } catch (error) {
+        closeJobSteps(job);
         reply = { id: job.id, ok: false, code: error?.code, error: error?.message || String(error) };
     }
     job.workMs += performance.now() - sliceStart;

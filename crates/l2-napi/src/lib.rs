@@ -6,6 +6,14 @@
 //! FFI calls per solve) with strict boundary validation so invalid FFI inputs return `Err`
 //! instead of ever panicking across the Node-API boundary.
 
+use l2_geodata_core::{
+    CastleBarriers, CastleDoorPlane, CellSlot, DynamicBarriers, FindPathOptions, FindPathOutcome,
+    GeodataWorld, LosOutcome, ObstacleShape, RegionData, StepFindPathOutcome, WalkStraightOutcome,
+    MAX_ASTAR_NODES_CAP, MAX_CASTLES, MAX_DOORS_PER_CASTLE, MAX_GOE_DOORS,
+    MAX_OBSTACLES_PER_REGION, MAX_POLYGON_POINTS, MAX_REGION_BYTES,
+};
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock, RwLock, Weak};
 use l2_matchup_core::{
     AttackerProfile, BotAttackSkill, CombatView, CompiledProfileSet, MobDamageSkill, NpcCatalog,
     NpcRecord, PetSustain, SpotCatalog, SpotRecord, MAX_PROFILES_PER_SET, MAX_SKILLS_PER_NPC,
@@ -1683,7 +1691,653 @@ pub fn spot_habit_roll_native(char_id_str: String, spot_id: String) -> f64 {
     spot_habit_roll(&char_id_str, &spot_id)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct RegionContentKey {
+    bytes_len: usize,
+    bytes_hash: u64,
+    index_hash: u64,
+}
+
+fn hash_bytes_sample(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325 ^ (bytes.len() as u64);
+    let step = (bytes.len() / 256).max(1);
+    let mut i = 0usize;
+    while i < bytes.len() {
+        h ^= bytes[i] as u64;
+        h = h.wrapping_mul(0x100000001b3);
+        i += step;
+    }
+    for &b in bytes.iter().take(16) {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    for &b in bytes.iter().rev().take(16) {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn hash_index_sample(index: &[i32]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325 ^ (index.len() as u64);
+    let step = (index.len() / 256).max(1);
+    let mut i = 0usize;
+    while i < index.len() {
+        h ^= index[i] as u32 as u64;
+        h = h.wrapping_mul(0x100000001b3);
+        i += step;
+    }
+    h
+}
+
+/// Process-wide weak-reference intern cache so Main and PathfindingWorkers share one
+/// immutable `Arc<RegionData>` per `.l2j` region while automatically reclaiming memory
+/// when worlds drop (and verifying full slice equality on hits so synthetic test buffers
+/// never alias).
+fn intern_region_data(index: &[i32], bytes: &[u8]) -> Result<Arc<RegionData>> {
+    static INTERN: OnceLock<RwLock<HashMap<RegionContentKey, Vec<Weak<RegionData>>>>> =
+        OnceLock::new();
+    let cache = INTERN.get_or_init(|| RwLock::new(HashMap::new()));
+    let key = RegionContentKey {
+        bytes_len: bytes.len(),
+        bytes_hash: hash_bytes_sample(bytes),
+        index_hash: hash_index_sample(index),
+    };
+
+    if let Ok(guard) = cache.read() {
+        if let Some(bucket) = guard.get(&key) {
+            for weak in bucket {
+                if let Some(existing) = weak.upgrade() {
+                    if existing.index() == index && existing.bytes() == bytes {
+                        return Ok(existing);
+                    }
+                }
+            }
+        }
+    }
+
+    let created = Arc::new(
+        RegionData::new(index.to_vec(), bytes.to_vec()).map_err(Error::from_reason)?,
+    );
+    if let Ok(mut guard) = cache.write() {
+        // Re-check under write lock so concurrent worker threads share one Arc.
+        let bucket = guard.entry(key).or_default();
+        bucket.retain(|w| w.strong_count() > 0);
+        for weak in bucket.iter() {
+            if let Some(existing) = weak.upgrade() {
+                if existing.index() == index && existing.bytes() == bytes {
+                    return Ok(existing);
+                }
+            }
+        }
+        bucket.push(Arc::downgrade(&created));
+        if guard.len() > 256 {
+            guard.retain(|_, v| {
+                v.retain(|w| w.strong_count() > 0);
+                !v.is_empty()
+            });
+        }
+    }
+    Ok(created)
+}
+
+#[napi]
+pub struct NativeGeodataWorld {
+    inner: GeodataWorld,
+    scratch: [CellSlot; 4],
+    pending_path: Option<Vec<(f64, f64, f64)>>,
+}
+
+#[napi]
+impl NativeGeodataWorld {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: GeodataWorld::new(),
+            scratch: [
+                CellSlot::new(),
+                CellSlot::new(),
+                CellSlot::new(),
+                CellSlot::new(),
+            ],
+            pending_path: None,
+        }
+    }
+
+    #[napi]
+    pub fn clear_regions(&mut self) {
+        self.pending_path = None;
+        self.inner.clear_regions();
+    }
+
+    #[napi]
+    pub fn register_region(
+        &mut self,
+        rx: i32,
+        ry: i32,
+        index: Int32Array,
+        bytes: Uint8Array,
+    ) -> Result<()> {
+        if index.len() != 65536 {
+            return Err(Error::from_reason("region index must have 65536 entries"));
+        }
+        if bytes.len() > MAX_REGION_BYTES {
+            return Err(Error::from_reason("region bytes exceed limit"));
+        }
+        let shared = intern_region_data(index.as_ref(), bytes.as_ref())?;
+        self.inner
+            .register_shared_region(rx, ry, shared)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn register_missing_region(&mut self, rx: i32, ry: i32) -> Result<()> {
+        self.inner
+            .register_missing_region(rx, ry)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn has_region_entry(&self, rx: i32, ry: i32) -> bool {
+        self.inner.has_region_entry(rx, ry)
+    }
+
+    #[napi]
+    pub fn clear_obstacles(&mut self) {
+        self.inner.clear_obstacles();
+    }
+
+    #[napi]
+    pub fn set_region_obstacles(
+        &mut self,
+        rx: i32,
+        ry: i32,
+        shape_types: Uint8Array,
+        shape_f64: Float64Array,
+        poly_xy: Float64Array,
+    ) -> Result<()> {
+        let count = shape_types.len();
+        if count > MAX_OBSTACLES_PER_REGION {
+            return Err(Error::from_reason("too many obstacles in region"));
+        }
+        if shape_f64.len()
+            < count
+                .checked_mul(7)
+                .ok_or_else(|| Error::from_reason("shape_f64 overflow"))?
+        {
+            return Err(Error::from_reason("shape_f64 buffer too small"));
+        }
+        if poly_xy.len() % 2 != 0 {
+            return Err(Error::from_reason("poly_xy length must be even"));
+        }
+        let total_poly_pts = poly_xy.len() / 2;
+        let mut shapes = Vec::with_capacity(count);
+        for i in 0..count {
+            let off = i * 7;
+            match shape_types[i] {
+                0 => shapes.push(ObstacleShape::Circle {
+                    x: shape_f64[off],
+                    y: shape_f64[off + 1],
+                    r_sq: shape_f64[off + 2],
+                }),
+                1 => {
+                    let start = validate_nonneg_i32(shape_f64[off] as i32, "poly_start")? as usize;
+                    let plen = validate_nonneg_i32(shape_f64[off + 1] as i32, "poly_len")? as usize;
+                    if plen > MAX_POLYGON_POINTS || start.saturating_add(plen) > total_poly_pts {
+                        return Err(Error::from_reason("polygon slice out of bounds"));
+                    }
+                    let mut pts = Vec::with_capacity(plen);
+                    for p in 0..plen {
+                        let po = (start + p) * 2;
+                        pts.push((poly_xy[po], poly_xy[po + 1]));
+                    }
+                    shapes.push(ObstacleShape::Polygon {
+                        points: pts,
+                        min_x: shape_f64[off + 2],
+                        max_x: shape_f64[off + 3],
+                        min_y: shape_f64[off + 4],
+                        max_y: shape_f64[off + 5],
+                    });
+                }
+                2 => shapes.push(ObstacleShape::BoxDoor {
+                    min_x: shape_f64[off],
+                    max_x: shape_f64[off + 1],
+                    min_y: shape_f64[off + 2],
+                    max_y: shape_f64[off + 3],
+                    door_wall: shape_f64[off + 4] as u8,
+                    door_min: shape_f64[off + 5],
+                    door_max: shape_f64[off + 6],
+                }),
+                3 => shapes.push(ObstacleShape::HorizWall {
+                    y: shape_f64[off],
+                    min_x: shape_f64[off + 1],
+                    max_x: shape_f64[off + 2],
+                    gate_x: shape_f64[off + 3],
+                    half_gate: shape_f64[off + 4],
+                }),
+                4 => shapes.push(ObstacleShape::VertWall {
+                    x: shape_f64[off],
+                    min_y: shape_f64[off + 1],
+                    max_y: shape_f64[off + 2],
+                    gate_y: shape_f64[off + 3],
+                    half_gate: shape_f64[off + 4],
+                }),
+                _ => return Err(Error::from_reason("unknown obstacle shape type")),
+            }
+        }
+        self.inner
+            .set_region_obstacles(rx, ry, shapes)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn set_siege_castles(
+        &mut self,
+        castle_bounds: Float64Array,
+        castle_door_counts: Uint32Array,
+        door_f64: Float64Array,
+    ) -> Result<()> {
+        let n_castles = castle_door_counts.len();
+        if n_castles > MAX_CASTLES {
+            return Err(Error::from_reason("too many castles"));
+        }
+        if castle_bounds.len() < n_castles * 6 {
+            return Err(Error::from_reason("castle_bounds too small"));
+        }
+        let mut total_doors: usize = 0;
+        for i in 0..n_castles {
+            let d = castle_door_counts[i] as usize;
+            if d > MAX_DOORS_PER_CASTLE {
+                return Err(Error::from_reason("too many doors in castle"));
+            }
+            total_doors = total_doors
+                .checked_add(d)
+                .ok_or_else(|| Error::from_reason("door count overflow"))?;
+        }
+        if door_f64.len() < total_doors * 12 {
+            return Err(Error::from_reason("door_f64 too small"));
+        }
+        let mut castles = Vec::with_capacity(n_castles);
+        let mut d_cursor = 0usize;
+        for c in 0..n_castles {
+            let bo = c * 6;
+            let d_cnt = castle_door_counts[c] as usize;
+            let mut doors = Vec::with_capacity(d_cnt);
+            for _ in 0..d_cnt {
+                let fo = d_cursor * 12;
+                doors.push(CastleDoorPlane {
+                    pos_x: door_f64[fo],
+                    pos_y: door_f64[fo + 1],
+                    pos_z: door_f64[fo + 2],
+                    tx: door_f64[fo + 3],
+                    ty: door_f64[fo + 4],
+                    nx: door_f64[fo + 5],
+                    ny: door_f64[fo + 6],
+                    min_z: door_f64[fo + 7],
+                    max_z: door_f64[fo + 8],
+                    min_along: door_f64[fo + 9],
+                    max_along: door_f64[fo + 10],
+                    plane: door_f64[fo + 11],
+                });
+                d_cursor += 1;
+            }
+            castles.push(CastleBarriers {
+                bounds: [
+                    castle_bounds[bo],
+                    castle_bounds[bo + 1],
+                    castle_bounds[bo + 2],
+                    castle_bounds[bo + 3],
+                    castle_bounds[bo + 4],
+                    castle_bounds[bo + 5],
+                ],
+                doors,
+            });
+        }
+        self.inner
+            .set_siege_castles(castles)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn set_garden_of_eva_doors(&mut self, door_bounds: Float64Array) -> Result<()> {
+        if door_bounds.len() % 6 != 0 {
+            return Err(Error::from_reason("door_bounds length must be multiple of 6"));
+        }
+        let n = door_bounds.len() / 6;
+        if n > MAX_GOE_DOORS {
+            return Err(Error::from_reason("too many Garden of Eva doors"));
+        }
+        let mut doors = Vec::with_capacity(n);
+        for i in 0..n {
+            let o = i * 6;
+            doors.push([
+                door_bounds[o],
+                door_bounds[o + 1],
+                door_bounds[o + 2],
+                door_bounds[o + 3],
+                door_bounds[o + 4],
+                door_bounds[o + 5],
+            ]);
+        }
+        self.inner
+            .set_garden_of_eva_doors(doors)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn walk_straight(
+        &mut self,
+        coords_f64: Float64Array,
+        garden_closed: bool,
+        siege_masks: Int32Array,
+        has_geo_hints: u32,
+        mut out_i32: Int32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<i32> {
+        if coords_f64.len() < 6 || out_i32.len() < 2 || out_f64.len() < 1 {
+            return Err(Error::from_reason("walk_straight buffers too small"));
+        }
+        let b = DynamicBarriers {
+            garden_closed,
+            siege_masks: &siege_masks,
+        };
+        match self.inner.walk_straight_with(
+            coords_f64[0],
+            coords_f64[1],
+            coords_f64[2],
+            coords_f64[3],
+            coords_f64[4],
+            coords_f64[5],
+            b,
+            (has_geo_hints & 1) != 0,
+            (has_geo_hints & 2) != 0,
+            &mut self.scratch[0],
+        ) {
+            WalkStraightOutcome::Result {
+                reached,
+                stop_cx,
+                stop_cy,
+                stop_cz,
+            } => {
+                out_i32[0] = stop_cx;
+                out_i32[1] = stop_cy;
+                out_f64[0] = stop_cz;
+                Ok(if reached { 1 } else { 0 })
+            }
+            WalkStraightOutcome::NeedRegion(rx, ry) => {
+                out_i32[0] = rx;
+                out_i32[1] = ry;
+                Ok(-2)
+            }
+        }
+    }
+
+    #[napi]
+    pub fn has_line_of_sight(
+        &mut self,
+        coords_f64: Float64Array,
+        garden_closed: bool,
+        siege_masks: Int32Array,
+        mut out_i32: Int32Array,
+    ) -> Result<i32> {
+        if coords_f64.len() < 6 || out_i32.len() < 2 {
+            return Err(Error::from_reason("has_line_of_sight buffers too small"));
+        }
+        let b = DynamicBarriers {
+            garden_closed,
+            siege_masks: &siege_masks,
+        };
+        match self.inner.has_line_of_sight_with(
+            coords_f64[0],
+            coords_f64[1],
+            coords_f64[2],
+            coords_f64[3],
+            coords_f64[4],
+            coords_f64[5],
+            b,
+            &mut self.scratch,
+        ) {
+            LosOutcome::Result(vis) => Ok(if vis { 1 } else { 0 }),
+            LosOutcome::NeedRegion(rx, ry) => {
+                out_i32[0] = rx;
+                out_i32[1] = ry;
+                Ok(-2)
+            }
+        }
+    }
+
+    fn write_step_outcome(
+        &mut self,
+        outcome: StepFindPathOutcome,
+        out_points: &mut Float64Array,
+        out_meta: &mut Int32Array,
+    ) -> i32 {
+        match outcome {
+            StepFindPathOutcome::Yielded => -3,
+            StepFindPathOutcome::SessionInvalidated => -4,
+            StepFindPathOutcome::Found {
+                points,
+                nodes_expanded,
+            } => {
+                let n = points.len();
+                out_meta[0] = nodes_expanded.min(i32::MAX as u32) as i32;
+                out_meta[1] = 2; // target_found=1, exhausted=0
+                if out_points.len() < n * 3 {
+                    out_meta[0] = n.min(i32::MAX as usize) as i32;
+                    out_meta[1] = nodes_expanded.min(i32::MAX as u32) as i32;
+                    self.pending_path = Some(points);
+                    return -1;
+                }
+                for (i, (x, y, z)) in points.into_iter().enumerate() {
+                    let o = i * 3;
+                    out_points[o] = x;
+                    out_points[o + 1] = y;
+                    out_points[o + 2] = z;
+                }
+                n as i32
+            }
+            StepFindPathOutcome::NotFound {
+                exhausted,
+                target_found,
+                nodes_expanded,
+            } => {
+                out_meta[0] = nodes_expanded.min(i32::MAX as u32) as i32;
+                out_meta[1] = (if exhausted { 1 } else { 0 }) | (if target_found { 2 } else { 0 });
+                0
+            }
+            StepFindPathOutcome::NeedRegion(rx, ry) => {
+                out_meta[0] = rx;
+                out_meta[1] = ry;
+                -2
+            }
+        }
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_find_path(
+        &mut self,
+        coords_f64: Float64Array,
+        opts_f64: Float64Array,
+        opts_i32: Int32Array,
+        garden_closed: bool,
+        siege_masks: Int32Array,
+        has_geo_hints: u32,
+        mut out_points: Float64Array,
+        mut out_meta: Int32Array,
+    ) -> Result<i32> {
+        self.pending_path = None;
+        if coords_f64.len() < 6
+            || opts_f64.len() < 3
+            || opts_i32.len() < 2
+            || out_meta.len() < 2
+        {
+            return Err(Error::from_reason("start_find_path parameter buffers too small"));
+        }
+        let max_nodes = if opts_i32[0] <= 0 {
+            0
+        } else {
+            (opts_i32[0] as u32).min(MAX_ASTAR_NODES_CAP)
+        };
+        let opts = FindPathOptions {
+            max_nodes,
+            goal_radius: opts_f64[0],
+            goal_z_tolerance: opts_f64[1],
+            heuristic_weight: opts_f64[2],
+            preserve_turns: opts_i32[1] != 0,
+        };
+        let b = DynamicBarriers {
+            garden_closed,
+            siege_masks: &siege_masks,
+        };
+        let outcome = self.inner.start_find_path(
+            coords_f64[0],
+            coords_f64[1],
+            coords_f64[2],
+            coords_f64[3],
+            coords_f64[4],
+            coords_f64[5],
+            opts,
+            b,
+            (has_geo_hints & 1) != 0,
+            (has_geo_hints & 2) != 0,
+        );
+        Ok(self.write_step_outcome(outcome, &mut out_points, &mut out_meta))
+    }
+
+    #[napi]
+    pub fn step_find_path(
+        &mut self,
+        chunk_nodes: u32,
+        garden_closed: bool,
+        siege_masks: Int32Array,
+        mut out_points: Float64Array,
+        mut out_meta: Int32Array,
+    ) -> Result<i32> {
+        self.pending_path = None;
+        if out_meta.len() < 2 {
+            return Err(Error::from_reason("step_find_path out_meta too small"));
+        }
+        let b = DynamicBarriers {
+            garden_closed,
+            siege_masks: &siege_masks,
+        };
+        let outcome = self.inner.step_find_path(chunk_nodes, b);
+        Ok(self.write_step_outcome(outcome, &mut out_points, &mut out_meta))
+    }
+
+    #[napi]
+    pub fn cancel_find_path(&mut self) {
+        self.pending_path = None;
+        self.inner.cancel_find_path();
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn find_path(
+        &mut self,
+        coords_f64: Float64Array,
+        opts_f64: Float64Array,
+        opts_i32: Int32Array,
+        garden_closed: bool,
+        siege_masks: Int32Array,
+        mut out_points: Float64Array,
+        mut out_meta: Int32Array,
+    ) -> Result<i32> {
+        self.pending_path = None;
+        if coords_f64.len() < 6
+            || opts_f64.len() < 3
+            || opts_i32.len() < 2
+            || out_meta.len() < 2
+        {
+            return Err(Error::from_reason("find_path parameter buffers too small"));
+        }
+        let max_nodes = if opts_i32[0] <= 0 {
+            0
+        } else {
+            (opts_i32[0] as u32).min(MAX_ASTAR_NODES_CAP)
+        };
+        let opts = FindPathOptions {
+            max_nodes,
+            goal_radius: opts_f64[0],
+            goal_z_tolerance: opts_f64[1],
+            heuristic_weight: opts_f64[2],
+            preserve_turns: opts_i32[1] != 0,
+        };
+        let b = DynamicBarriers {
+            garden_closed,
+            siege_masks: &siege_masks,
+        };
+        match self.inner.find_path(
+            coords_f64[0],
+            coords_f64[1],
+            coords_f64[2],
+            coords_f64[3],
+            coords_f64[4],
+            coords_f64[5],
+            opts,
+            b,
+        ) {
+            FindPathOutcome::Found {
+                points,
+                nodes_expanded,
+            } => {
+                let n = points.len();
+                out_meta[0] = nodes_expanded.min(i32::MAX as u32) as i32;
+                out_meta[1] = 2;
+                if out_points.len() < n * 3 {
+                    out_meta[0] = n.min(i32::MAX as usize) as i32;
+                    out_meta[1] = nodes_expanded.min(i32::MAX as u32) as i32;
+                    self.pending_path = Some(points);
+                    return Ok(-1);
+                }
+                for (i, (x, y, z)) in points.into_iter().enumerate() {
+                    let o = i * 3;
+                    out_points[o] = x;
+                    out_points[o + 1] = y;
+                    out_points[o + 2] = z;
+                }
+                Ok(n as i32)
+            }
+            FindPathOutcome::NotFound {
+                exhausted,
+                target_found,
+                nodes_expanded,
+            } => {
+                out_meta[0] = nodes_expanded.min(i32::MAX as u32) as i32;
+                out_meta[1] = (if exhausted { 1 } else { 0 }) | (if target_found { 2 } else { 0 });
+                Ok(0)
+            }
+            FindPathOutcome::NeedRegion(rx, ry) => {
+                out_meta[0] = rx;
+                out_meta[1] = ry;
+                Ok(-2)
+            }
+        }
+    }
+
+    #[napi]
+    pub fn drain_pending_path(&mut self, mut out_points: Float64Array) -> Result<i32> {
+        let Some(points) = self.pending_path.take() else {
+            return Ok(0);
+        };
+        let n = points.len();
+        if out_points.len() < n * 3 {
+            self.pending_path = Some(points);
+            return Ok(-1);
+        }
+        for (i, (x, y, z)) in points.into_iter().enumerate() {
+            let o = i * 3;
+            out_points[o] = x;
+            out_points[o + 1] = y;
+            out_points[o + 2] = z;
+        }
+        Ok(n as i32)
+    }
+}
+
 #[napi]
 pub fn native_abi_version() -> u32 {
-    6
+    7
 }

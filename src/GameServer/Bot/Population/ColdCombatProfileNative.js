@@ -18,7 +18,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const EXPECTED_ABI = 6;
+const EXPECTED_ABI = 7;
 const MAX_PASSIVES_PER_CALL = 512;
 const MAX_EFFECT_BLOCKS_PER_CALL = 256;
 const NUMBERS_PASS_OUT_LEN = 20;
