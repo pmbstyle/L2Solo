@@ -7,6 +7,7 @@
 // standing errand: bring back Scrolls of Ancient Magic from anything inside, and
 // each one is exchanged for a Blank Scroll. There is no Seven Signs condition of
 // any kind in the pinned handler - no seal, no side, no participation check.
+const NpcIndex = require('../../World/NpcObjectIndex');
 const GATEKEEPERS = require('../../World/C4SevenSignsDungeonTeleports').npcs.map(npc => npc.selfId);
 
 const ANCIENT_SCROLL = 5902;
@@ -40,6 +41,7 @@ const link = (event, label) => `<a action="bypass -h quest 385 ${event}">${label
 module.exports = {
     id: 385,
     name: 'Yoke of the Past',
+    questItems: [ANCIENT_SCROLL],
     npcs: GATEKEEPERS,
     startNpcs: GATEKEEPERS,
     killNpcs: [...CHANCES.keys()],
@@ -49,8 +51,8 @@ module.exports = {
     canTalk: () => true,
 
     async onEvent(state, event) {
-        const npcId = Number(state.session.activeNpcTalk?.selfId);
-        if (!GATEKEEPERS.includes(npcId)) return null;
+        const npc = NpcIndex.nearbyTalkNpc(invoke('GameServer/World/World'), state.session);
+        if (!npc || !GATEKEEPERS.includes(Number(npc.fetchSelfId()))) return null;
 
         if (event === 'start') {
             if (state.isStarted()) return null;
@@ -74,10 +76,7 @@ module.exports = {
         }
 
         if (event === 'quit') {
-            await step(state, {
-                takes: [[ANCIENT_SCROLL, count(state, ANCIENT_SCROLL)]].filter(([, n]) => n > 0),
-                status: 'created', variables: {}
-            });
+            await require('../QuestStep').abandon(state, [ANCIENT_SCROLL]);
             state.playSound('ItemSound.quest_finish');
             return page('Then the past keeps its own.');
         }
