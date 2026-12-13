@@ -19,7 +19,7 @@ function* prepareBasket(recipe, planFor, ownedFor = () => null, batches = 1, con
     const required = facts.gross;
     const purchases = [], owned = [], trips = new Map(), allocated = new Map();
     let cashCost = 0, ownedValue = 0, actualCashFees = 0, travelHours = 0, processingHours = 0,
-        extraMp = 0, residualValue = 0, unknownTrip = false;
+        extraMp = 0, residualValue = 0, unknownTrip = false, dominated = false;
     for (const [selfId, needed] of required) {
         let missing = needed;
         const stock = (selfId === entry ? context.recipeStock : ownedFor(selfId)) || {};
@@ -44,11 +44,13 @@ function* prepareBasket(recipe, planFor, ownedFor = () => null, batches = 1, con
         if (!plan?.whole || Number(plan.units ?? missing) < missing || !Number.isFinite(Number(plan.cost))
             || Number(plan.cost) < 0 || !Number.isFinite(Number(plan.landed))) {
             if (meta && (context.monotonicSupply === true || context.monotonicPurchase === true) && prevAllocated === 0
+                && !plan?.dominated
                 && (!plan?.whole || Number(plan.units ?? missing) < missing)) {
                 meta.monotonicFail = true;
             }
             return null;
         }
+        if (plan.dominated) dominated = true;
         for (const input of plan.ownedInputs || []) {
             const inputId = Number(input.selfId), used = Number(input.count), stock = ownedFor(inputId);
             const total = Number(allocated.get(inputId) || 0) + used;
@@ -84,7 +86,8 @@ function* prepareBasket(recipe, planFor, ownedFor = () => null, batches = 1, con
     if (entry) processingHours += Number(context.learningHours || 0);
     const cost = cashCost + ownedValue + tripEquivalent;
     return Number.isFinite(cost) ? { purchases, owned, cashCost, ownedValue, actualCashFees, travelHours,
-        processingHours, extraMp, residualValue, tripTowns: trips, unknownTrip, cost: Math.ceil(cost), batches, facts } : null;
+        processingHours, extraMp, residualValue, tripTowns: trips, unknownTrip, cost: Math.ceil(cost), batches, facts,
+        ...(dominated ? { dominated: true } : {}) } : null;
 }
 function drain(iterator) { let step; do { step = iterator.next(); } while (!step.done); return step.value; }
 function basketFor(recipe, planFor, ownedFor = () => null, batches = 1, context = {}) {
@@ -245,7 +248,7 @@ function* searchQuantity({ state, recipe, planFor, exits = [], ownedFor = () => 
             if (meta.monotonicFail) break;
             continue;
         }
-        if (monotonic && basket.cashCost + basket.actualCashFees > adenaLimit) {
+        if (monotonic && !basket.dominated && basket.cashCost + basket.actualCashFees > adenaLimit) {
             if (refusal && exits.length) refusal.reason = 'no_outcome';
             break;
         }

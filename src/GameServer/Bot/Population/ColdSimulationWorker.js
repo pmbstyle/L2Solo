@@ -750,7 +750,8 @@ const occupationPlanner = new ColdOccupationPlanner({
                     const npcAllowed = invoke('GameServer/Bot/Economy/ProductionPolicy').allowsNpcShot(itemId);
                     if (error.independentPriceProof && refusals.witnessCurrent(input.board, error.priceWitness, error.purchase)) {
                         error.priceEvidence = { purchase: error.purchase, authority: EconomyCommit.authority(input.state),
-                            updatedAt: Number(input.state.updatedAt || 0), scopes: [], offers: error.priceWitness, npcAllowed,
+                            route: refusals.routeFingerprint(input.state),
+                            scopes: [], offers: error.priceWitness, npcAllowed,
                             fundingDominance: true };
                         refusals.remember(slot.input.sourceState, input.board, request, error.purchase,
                             refusals.sourceCheck(input.board, error.priceEvidence, {
@@ -771,7 +772,8 @@ const occupationPlanner = new ColdOccupationPlanner({
                     const admission = refusals.admissionFingerprint(input.board, admissionScope);
                     if (admissionScope != null && admission === null) throw error;
                     const base = { purchase: error.purchase, authority: EconomyCommit.authority(input.state),
-                        updatedAt: Number(input.state.updatedAt || 0), scopes, npcAllowed, admissionScope, admission };
+                        route: refusals.routeFingerprint(input.state),
+                        scopes, npcAllowed, admissionScope, admission };
                     const broad = { ...base, source: refusals.fingerprint(tokens) };
                     const items = [...input.exactReads.keys()];
                     const exactTokens = () => [items.map(id => [id, boardIndex.itemFingerprint(id)]),

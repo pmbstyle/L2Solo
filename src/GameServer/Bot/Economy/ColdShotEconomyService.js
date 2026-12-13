@@ -122,12 +122,31 @@ function recheck(state, selected, { physicalOnly = false } = {}) {
     // inspected board lines and the NPC shop of the town the bot stands in, one
     // call; none in the field (a crafter buys only where it stands, ColdMarketService.acquire).
     const here = state.activity === 'shopping' ? state.currentRegion : null;
+    const Refusals = require('./MeetingPriceRefusals');
+    const { MAX_INSPECTED } = require('./ReadyTradeChoice');
     const purchase = (id, amount, query = {}) => {
         if (!here || id === gearId && sourceCode === -3 && hintedTown !== here) return null;
         const npcOffers = query.npc === true && Production.allowsNpcShot(id) ? Source.npcOffersFor(id) : [];
-        const best = OfferQuery.cheapestTown(board, id, { amount, cost: trip, excludeOwner: state.characterId,
-            quoteDepth: Price.QUOTE_DEPTH, towns: [here], npcOffers,
+        const countOf = line => OfferQuery.takeableUnits(line, state);
+        const acceptFill = (line, count) => !(line.custodyPolicy === 1 && Refusals.rejects(line, count, state));
+        let best = OfferQuery.cheapestTown(board, id, { amount, cost: trip, excludeOwner: state.characterId,
+            quoteDepth: Price.QUOTE_DEPTH, towns: [here], npcOffers, countOf, acceptFill,
             accept: line => !Number(line.enchant || 0) && OfferQuery.admits(line, state) });
+        if (best?.whole && best.lines?.some(entry => entry.line.custodyPolicy === 1)) {
+            const ownerAdena = Math.max(0, Number(state.adena || 0));
+            const alt = OfferQuery.cheapestTown(board, id, { amount, cost: trip, excludeOwner: state.characterId,
+                quoteDepth: Math.max(Price.QUOTE_DEPTH, MAX_INSPECTED), npcOffers, countOf,
+                moneyForTown: where => {
+                    const route = trip.details?.(where);
+                    return route?.known && Number.isFinite(route.fees) && route.fees <= ownerAdena ? ownerAdena - route.fees : 0;
+                },
+                accept: line => line.custodyPolicy !== 1 && !Number(line.enchant || 0) && OfferQuery.admits(line, state) });
+            if (alt?.whole && alt.town !== here && Number(alt.landed) < Number(best.landed)) {
+                best = OfferQuery.cheapestTown(board, id, { amount, cost: trip, excludeOwner: state.characterId,
+                    quoteDepth: Price.QUOTE_DEPTH, towns: [here], npcOffers, countOf,
+                    accept: line => line.custodyPolicy !== 1 && !Number(line.enchant || 0) && OfferQuery.admits(line, state) });
+            }
+        }
         return best?.whole ? { ...best, tripDetails: trip.details?.(best.town), selfId: Number(id) } : null;
     };
     let gear = null;

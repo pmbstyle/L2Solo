@@ -810,10 +810,17 @@ async function acquire(state, selfId, amount, options = {}) {
             if (amount <= 0) return { state, bought: false, supplied: true, units: withdrawal.amount, spent: 0, traveling: false, plan: null };
         }
     }
+    const hasConditionalLine = candidate => !!candidate?.lines?.some(entry => entry.line?.custodyPolicy === 1 || entry.line?.conditional);
     const here = state.activity === 'shopping' ? state.currentRegion : null, craft = CRAFT_PURPOSES.has(options.purpose);
     const visitTown = craft ? here : state.stats?.travel?.townName || here;
     const local = visitTown ? planPurchase(state, selfId, amount, { ...options, towns: [visitTown] }) : null;
-    const plan = local || (craft ? null : planPurchase(state, selfId, amount, options));
+    let plan = local || (craft ? null : planPurchase(state, selfId, amount, options));
+    if (local && hasConditionalLine(local) && !options.backedOnly && !options.sourcePlan) {
+        const alt = planPurchase(state, selfId, amount, { ...options, towns: null, backedOnly: true });
+        if (alt && alt.town !== local.town && alt.units >= local.units && Number(alt.landed) < Number(local.landed)) {
+            plan = craft ? planPurchase(state, selfId, amount, { ...options, towns: [visitTown], backedOnly: true }) : alt;
+        }
+    }
     if (Diagnostics.active()) purchaseObservation(state, selfId, amount, options.money, 'acquire_request', plan ? 'planned' : 'no_source',
         Trace.detailed(state.characterId) ? { planned: Number(plan?.units || 0), caller: options.purpose || 'acquire', town: plan?.town } : undefined);
     if (!plan) return { state, bought: false, units: 0, traveling: false, plan: null };
@@ -1250,11 +1257,24 @@ const ColdMarketService = {
                 const rawShotCap = Number(restock.unitPrice) > 0 ? Number(restock.unitPrice)
                     : Number(invoke('GameServer/Bot/Population/ColdEconomyDecision').economyFor(current).worth(plan.selfId));
                 const maxPrice = Number.isFinite(rawShotCap) && rawShotCap > 0 ? Math.floor(rawShotCap) : Infinity;
-                const purchase = desired > 0 ? planPurchase(current, plan.selfId, desired, {
+                let purchase = desired > 0 ? planPurchase(current, plan.selfId, desired, {
                     towns: [current.currentRegion], money: restock.cost, purpose: 'shots',
                     ...(Number.isFinite(maxPrice) ? { maxPrice } : {}),
                     ...(backedOnly ? { backedOnly: true } : {})
                 }) : null;
+                if (purchase && !backedOnly && purchase.lines?.some(entry => entry.line?.custodyPolicy === 1 || entry.line?.conditional)) {
+                    const alt = planPurchase(current, plan.selfId, desired, {
+                        money: restock.cost, purpose: 'shots', backedOnly: true,
+                        ...(Number.isFinite(maxPrice) ? { maxPrice } : {})
+                    });
+                    if (alt && alt.town !== current.currentRegion && alt.units >= purchase.units
+                        && Number(alt.landed) < Number(purchase.landed)) {
+                        purchase = planPurchase(current, plan.selfId, desired, {
+                            towns: [current.currentRegion], money: restock.cost, purpose: 'shots', backedOnly: true,
+                            ...(Number.isFinite(maxPrice) ? { maxPrice } : {})
+                        });
+                    }
+                }
                 if (purchase) {
                     // a sale visit ends on a pending shot deal like on any other
                     // outcome (no retry on this visit). The ended visit is saved before

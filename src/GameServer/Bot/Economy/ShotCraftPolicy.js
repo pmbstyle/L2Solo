@@ -402,20 +402,21 @@ function* recipeShotSearch(state, recipe, context, options = {}) {
             const stock = ownFor(inputId);
             return stock ? { ...stock, count: Math.max(0, stock.count - Number(allocation.allocated?.get(inputId) || 0)) } : null;
         };
-        let best = null;
+        let best = null, dominated = false;
         if (options.preparePurchase && missing < crystalsExhaustedAt) {
             best = yield* options.preparePurchase(state, id, missing, { npc: false, cost: trip });
+            dominated = best?.dominated === true;
             if (best?.whole) best = { ...best, gear: { selfId: id, source: 'crystals', price: best.cost / missing,
                 cash: best.cost, crystals: missing, town: best.town }, score: best.landed };
             else {
                 best = null;
-                if (monotonicPurchase && missing < crystalsExhaustedAt) crystalsExhaustedAt = missing;
+                if (monotonicPurchase && !dominated && missing < crystalsExhaustedAt) crystalsExhaustedAt = missing;
             }
         }
         if (best && !sourceAllowed(best.gear)) best = null;
         // Buying ready crystals does not require Crystallize. Breaking gear
         // does: a C recipe alone cannot make an Artisan break C equipment.
-        if (!canBreakGear) return best;
+        if (!canBreakGear) return best || (dominated ? { whole: false, units: 0, dominated: true } : null);
         const take = (gear, scored) => {
             best = { town: gear.town, units: missing, whole: true,
                 cost: scored.cash, ownedValue: scored.ownedValue, landed: scored.cash + scored.travel, tripDetails: scored.details,
@@ -526,7 +527,7 @@ function* recipeShotSearch(state, recipe, context, options = {}) {
                 }
             }
         }
-        return best;
+        return best || (dominated ? { whole: false, units: 0, dominated: true } : null);
     };
     const preparePurchase = (id, amount, allocation) => Number(id) === crystalId ? prepareCrystal(id, amount, allocation)
         : options.preparePurchase(state, id, amount, { npc: true, cost: trip });
@@ -586,7 +587,7 @@ function* recipeShotPlan(state, recipe, context, options = {}) {
             const towns = new Map(candidate.basket.purchases.map(row => [Number(row.selfId), row.town]));
             const preparePurchase = function* (owner, id, amount, query) {
                 const bought = yield* options.preparePurchase(owner, id, amount, query);
-                return bought && towns.has(Number(id)) && towns.get(Number(id)) !== bought.town ? null : bought;
+                return bought?.whole && towns.has(Number(id)) && towns.get(Number(id)) !== bought.town ? null : bought;
             };
             const physical = yield* recipeShotSearch(state, recipe, { ...context, fixedBatches: batches }, {
                 ...options, physicalOnly: true, planningGear: gear, prepareCandidate: null,
@@ -601,7 +602,7 @@ function* recipeShotPlan(state, recipe, context, options = {}) {
     const towns = new Map(first.basket.purchases.map(row => [Number(row.selfId), row.town]));
     const preparePurchase = function* (owner, id, amount, query) {
         const bought = yield* options.preparePurchase(owner, id, amount, query);
-        return bought && towns.has(Number(id)) && towns.get(Number(id)) !== bought.town ? null : bought;
+        return bought?.whole && towns.has(Number(id)) && towns.get(Number(id)) !== bought.town ? null : bought;
     };
     const series = yield* recipeShotSearch(projected, recipe, context, { ...options,
         planningGear: first.gear || null, horizonFirst: first, horizonState: state,

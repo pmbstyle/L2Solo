@@ -5,8 +5,33 @@
 // Remember the exact buyer, quote and quantity while its
 // authority and sources hold, or while a dominating backed outside option
 // and its route remain valid. This is selection advice, not consent.
-const refused = new Map(), LIMIT = 1024;
+const refused = new Map(), byBuyer = new Map(), byBuyerItem = new Map(), LIMIT = 1024;
 const scopeGroups = new WeakMap();
+const bump = (map, key, delta) => {
+    const next = (map.get(key) || 0) + delta;
+    if (next > 0) map.set(key, next);
+    else map.delete(key);
+};
+function setRefused(key, buyerId, itemId, entry) {
+    deleteRefused(key);
+    refused.set(key, { ...entry, buyerId, itemId });
+    bump(byBuyer, buyerId, 1);
+    bump(byBuyerItem, `${buyerId}:${itemId}`, 1);
+    if (refused.size > LIMIT) deleteRefused(refused.keys().next().value);
+}
+function deleteRefused(key) {
+    const existing = refused.get(key);
+    if (!existing) return;
+    refused.delete(key);
+    bump(byBuyer, existing.buyerId, -1);
+    bump(byBuyerItem, `${existing.buyerId}:${existing.itemId}`, -1);
+}
+function hasAnyFor(buyer) {
+    return !!(refused.size && buyer && byBuyer.has(Number(buyer.characterId)));
+}
+function hasFor(buyer, selfId) {
+    return !!(refused.size && buyer && byBuyerItem.has(`${Number(buyer.characterId)}:${Number(selfId)}`));
+}
 const authority = state => [state?.phase, Number(state?.simulation?.revision ?? -1),
     Number(state?.lastHotAt || state?.simulation?.lastHotAt || 0), Number(state?.updatedAt || 0)].join(':');
 const keyOf = (owner, record, item, enchant, units) => `${owner}:${record}:${item}:${enchant}:${units}`;
@@ -79,6 +104,7 @@ function stableRoute(state) {
     // The buyer's whole route frame (its activity, point, scroll count), not only what its route rows read.
     return JSON.stringify([state?.phase, JSON.stringify(invoke('GameServer/Bot/Economy/EconomicTrip').frame(state)), state?.stats?.tradeMeeting || null]);
 }
+const routeFingerprint = state => fingerprint(stableRoute(state)).slice(0, 16);
 function remember(state, board, request, purchase, sourcesCurrent, { minimumFree, fundingDominance = false } = {}) {
     if (!state || !board || !purchase || typeof sourcesCurrent !== 'function') return;
     const payer = Number(request.actorA) === Number(state.characterId) ? 0 : 1;
@@ -92,11 +118,9 @@ function remember(state, board, request, purchase, sourcesCurrent, { minimumFree
         && line.revision === lines[0].adRevision && lines.every(part => part.price === line.price));
     if (!quote) return;
     const key = keyOf(buyerId, quote.recordId, quote.selfId, quote.enchant || 0, purchase.units);
-    refused.delete(key);
     const stable = (fundingDominance === true || Number.isFinite(minimumFree) && minimumFree >= 0) && state.phase === 'cold'
         ? { minimumFree: fundingDominance === true ? null : minimumFree, route: stableRoute(state) } : null;
-    refused.set(key, { authority: authority(state), stable, revision: quote.revision, price: quote.price, sourcesCurrent });
-    if (refused.size > LIMIT) refused.delete(refused.keys().next().value);
+    setRefused(key, buyerId, Number(quote.selfId), { authority: authority(state), stable, revision: quote.revision, price: quote.price, sourcesCurrent });
 }
 
 function rejects(line, units, buyer) {
@@ -110,7 +134,7 @@ function rejects(line, units, buyer) {
             || invoke('GameServer/Bot/Economy/PurchaseFunding').spendable(buyer, 0, { free: true }) >= saved.stable.minimumFree)
         : saved.authority === authority(buyer);
     if (!ownerCurrent || saved.revision !== line.revision || saved.price !== line.price
-        || !saved.sourcesCurrent(buyer)) { refused.delete(key); return false; }
+        || !saved.sourcesCurrent(buyer)) { deleteRefused(key); return false; }
     return true;
 }
 const REFUSAL_TTL_MS = 60000;
@@ -131,5 +155,5 @@ function rememberRefusal(state, board, request, purchase, reason, { ttlMs = REFU
                 && Number(currentBuyer?.inventory?.[selfId]?.amount || 0) === savedHeld);
     remember(state, board, request, purchase, current, { fundingDominance: true });
 }
-function clear() { refused.clear(); }
-module.exports = { remember, rememberRefusal, rejects, clear, sourceCheck, admissionFingerprint, fingerprint, witnessCurrent };
+function clear() { refused.clear(); byBuyer.clear(); byBuyerItem.clear(); }
+module.exports = { remember, rememberRefusal, rejects, hasFor, hasAnyFor, stableRoute, routeFingerprint, clear, sourceCheck, admissionFingerprint, fingerprint, witnessCurrent };

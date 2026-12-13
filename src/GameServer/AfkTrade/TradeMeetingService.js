@@ -614,13 +614,19 @@ function rememberPriceRefusal(buyer, request, evidence) {
         || !scopes.every(scope => typeof scope === 'string')
         || evidence.offers === undefined && typeof evidence.source !== 'string'
         || evidence.items !== undefined && (!Array.isArray(evidence.items) || evidence.items.length > 60
-            || !evidence.items.every(id => Number.isSafeInteger(id) && id > 0))
-        || !EconomyCommit.sameAuthority(EconomyCommit.authority(state), evidence.authority)
-        || Number(state.updatedAt || 0) !== evidence.updatedAt) return;
+            || !evidence.items.every(id => Number.isSafeInteger(id) && id > 0))) return;
+    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
+    const sameAuth = EconomyCommit.sameAuthority(EconomyCommit.authority(state), evidence.authority);
+    const routeMatch = typeof evidence.route === 'string' && state.phase === 'cold'
+        && refusals.routeFingerprint(state) === evidence.route;
+    const ownerValid = evidence.fundingDominance === true
+        ? (typeof evidence.route === 'string' ? routeMatch : sameAuth)
+        : (sameAuth || (routeMatch && Number.isFinite(evidence.minimumFree) && evidence.minimumFree >= 0
+            && invoke('GameServer/Bot/Economy/PurchaseFunding').spendable(state, 0, { free: true }) >= evidence.minimumFree));
+    if (!ownerValid) return;
     const board = afk().boardIndex(), counters = invoke('GameServer/Bot/Economy/MarketCounters');
     const workshops = invoke('GameServer/Bot/Economy/CraftWorkshopService');
     const production = invoke('GameServer/Bot/Economy/ProductionPolicy');
-    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
     const current = () => (evidence.offers !== undefined
         ? evidence.fundingDominance === true && scopes.length === 0 && refusals.witnessCurrent(board, evidence.offers, purchase)
         : refusals.fingerprint(evidence.items
