@@ -8,6 +8,7 @@ const FailureLog = require('../../../FailureLog');
 const { killEffect } = require('../../World/KillEffect');
 
 const PARTY_REWARD_RADIUS = 2500;
+const PARTY_QUEST_MAX_HEIGHT_DIFFERENCE = 400;
 const PendingSweep = invoke('GameServer/Bot/AI/PendingSweep');
 const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
 const SWEEP_RETRY_DELAY_MS = 250;
@@ -31,6 +32,26 @@ function uniqueSessions(sessions) {
         seen.add(memberSession);
         return true;
     });
+}
+
+function withinQuestHeight(actor, npc) {
+    if (typeof actor?.fetchLocZ !== 'function' || typeof npc?.fetchLocZ !== 'function') return false;
+    return Math.abs(actor.fetchLocZ() - npc.fetchLocZ()) <= PARTY_QUEST_MAX_HEIGHT_DIFFERENCE;
+}
+
+function questRecipient(killerSession, participants, npc) {
+    const ownerId = Number(npc.questSpawn?.ownerId) || 0;
+    if (!ownerId) return killerSession;
+    const owner = participants.find((memberSession) => (
+        Number(memberSession.actor?.fetchId?.()) === ownerId
+        && !memberSession.characterLeaving
+        && withinQuestHeight(memberSession.actor, npc)
+    ));
+    if (owner) return owner;
+    return Number(killerSession?.actor?.fetchId?.()) === ownerId
+        && !killerSession.actor.isDead?.()
+        && !killerSession.characterLeaving
+        ? killerSession : null;
 }
 
 function partyLeaderSession(killerSession) {
@@ -340,10 +361,11 @@ function npcDied(session, actor, npc) {
         }));
     }
     const PetRuntime = invoke('GameServer/Pets/PetRuntime');
+    let participants = [];
     let rewards = [];
     killEffect('kill.rewards', () => {
         const rewardActor = ownerSession?.actor || actor;
-        const participants = rewardParticipants(session, npc);
+        participants = rewardParticipants(session, npc);
         const rewardLevel = Math.max(...participants.map(levelOf), Number(rewardActor.fetchLevel?.() || 1));
         const base = invoke('GameServer/Progression/MobExperience').rewards(npc.fetchAcquiredExp(), npc.fetchRewardSp(),
             rewardLevel, npc.fetchLevel?.());
@@ -359,13 +381,18 @@ function npcDied(session, actor, npc) {
             .catch(error => FailureLog.note('kill.raid_memory', error)));
     }
 
-    // Ordinary quests still route through the killer. Opted-in quests also
-    // credit other party members who earned a share of this kill.
+    // Deliver a single quest callback: personal questSpawn kills go to the
+    // eligible nearby owner on the same floor; ordinary kills pass nearby party
+    // participants and EXP/SP-rewarded members to QuestService so party players
+    // receive quest credit without double-crediting opted-in partyKillCredit quests.
     const quests = invoke('GameServer/Quest/QuestService');
-    quests.onKill(session, npc, actor).catch(error => FailureLog.note('kill.quest', error));
-    for (const { session: member, exp, sp } of rewards) {
-        if (member === session || !(exp > 0 || sp > 0)) continue;
-        quests.onPartyKill(member, npc, actor).catch(error => FailureLog.note('kill.quest', error));
+    const recipient = questRecipient(session, participants, npc);
+    const rewarded = new Set(rewards.filter(({ exp, sp }) => exp > 0 || sp > 0).map(({ session: member }) => member));
+    if (recipient) {
+        killEffect('kill.quest', () => {
+            quests.onKill(recipient, npc, actor, { participants, rewarded })
+                ?.catch?.((error) => FailureLog.note('kill.quest', error));
+        });
     }
 
     // Each member's share is its own consequence: one that fails does not cost the others theirs.
