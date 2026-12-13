@@ -105,7 +105,97 @@ async function main() {
         });
     } finally {await worker.shutdown();}
     await physicalSupply();
-    console.log('PASS shared raid math, DD grade, duration/regen, native funding, cached preparation and physical clan supply');
+    critDamageAndTimestampChecks();
+    console.log('PASS shared raid math, DD grade, duration/regen, native funding, cached preparation, crit multipliers and physical clan supply');
+}
+
+function critDamageAndTimestampChecks() {
+    const Offense = require('../src/GameServer/Clan/ClanRaidOffense');
+    const Selection = require('../src/GameServer/Bot/Population/RaidTargetSelection');
+    const Rules = invoke('GameServer/Skills/C4SkillRules');
+    const pastAt = new Date(2025, 0, 15, 2, 0, 0, 0).getTime();
+    const futureAt = new Date(2030, 0, 15, 2, 0, 0, 0).getTime();
+    const dd = members.find(s => Raid.raidRole(s) === 'damage');
+    const bossNpc = Data.npcs.find(row => row.selfId === spot.raidBossTemplateId);
+    const bossStats = Combat.npcCombatStats(bossNpc);
+    const baseProfile = Combat.fightProfile(dd, pastAt);
+    assert(baseProfile.critical > 0, 'test DD has positive critical rate');
+    const critRate = Math.min(1, Math.max(0, Number(baseProfile.critical) || 0) / 1000);
+
+    const dwSemantic = Rules.resolveCached({ selfId: 1242, level: 3 });
+    const dofSemantic = Rules.resolveCached({ selfId: 274, level: 1 });
+    assert.equal(dwSemantic.stats.pCritDamageMul, 1.35);
+    assert.equal(dofSemantic.stats.pCritDamageMul, 1.5);
+    const dwEffect = { id: 1242, key: 'death_whisper', type: 'buff', expiresAt: pastAt + 1200000, stats: { ...dwSemantic.stats } };
+    const dofEffect = { id: 274, key: 'dance_of_fire', type: 'buff', expiresAt: pastAt + 120000, stats: { ...dofSemantic.stats } };
+    const flatCritEffect = { id: 9991242, key: 'crit_add_test', type: 'buff', expiresAt: pastAt + 1200000, stats: { pCritDamageAdd: 200 } };
+
+    const baseHit = Forecast.attack(baseProfile, bossStats, true, pastAt);
+    const withDw = Forecast.attack({ ...baseProfile, effects: [...baseProfile.effects, dwEffect] }, bossStats, true, pastAt);
+    const withDof = Forecast.attack({ ...baseProfile, effects: [...baseProfile.effects, dofEffect] }, bossStats, true, pastAt);
+    const withBoth = Forecast.attack({ ...baseProfile, effects: [...baseProfile.effects, dwEffect, dofEffect] }, bossStats, true, pastAt);
+    const withFlat = Forecast.attack({ ...baseProfile, effects: [...baseProfile.effects, flatCritEffect] }, bossStats, true, pastAt);
+
+    const expectedRatio = mul => ((1 - critRate) + critRate * 2 * mul) / ((1 - critRate) + critRate * 2);
+    assert(Math.abs(withDw.dps / baseHit.dps - expectedRatio(1.35)) < 1e-9,
+        'Death Whisper Lv 3 scales critical hit portion by 1.35x');
+    assert(Math.abs(withDof.dps / baseHit.dps - expectedRatio(1.5)) < 1e-9,
+        'Dance of Fire scales critical hit portion by 1.5x');
+    assert(Math.abs(withBoth.dps / baseHit.dps - expectedRatio(1.35 * 1.5)) < 1e-9,
+        'Death Whisper and Dance of Fire stack multiplicatively');
+    assert(withFlat.dps > baseHit.dps, 'pCritDamageAdd increases physical raid attack DPS');
+
+    // Negative control: at zero crit rate, crit damage buffs must not alter hit DPS.
+    const zeroCritBase = Forecast.attack({ ...baseProfile, critical: 0 }, bossStats, true, pastAt);
+    const zeroCritBuffed = Forecast.attack({ ...baseProfile, critical: 0,
+        effects: [...baseProfile.effects, dwEffect, dofEffect, flatCritEffect] }, bossStats, true, pastAt);
+    assert.equal(zeroCritBuffed.dps, zeroCritBase.dps, 'crit damage modifiers affect critical hits only');
+
+    // Shifted timestamp: timed buffs active at preparation.at (in the past relative to Date.now())
+    // must apply in attack(), damageEstimate(), assessment(), target selection, and clan offense.
+    const timedProfile = { ...baseProfile, effects: [...baseProfile.effects, dwEffect] };
+    const expiredHit = Forecast.attack({ ...timedProfile }, bossStats, true, pastAt + 2000000);
+    assert.equal(expiredHit.dps, baseHit.dps, 'timed crit buff expires after its expiresAt');
+    const activeEstimate = Forecast.damageEstimate([{ state: dd, profile: timedProfile }], bossNpc, { at: pastAt });
+    const expiredEstimate = Forecast.damageEstimate([{ state: dd, profile: { ...timedProfile } }], bossNpc, { at: pastAt + 2000000 });
+    assert(activeEstimate.grossDps > expiredEstimate.grossDps,
+        'damageEstimate() evaluates timed buffs at options.at rather than Date.now()');
+
+    // Bow attack reuse buff active at pastAt (expired at Date.now()) uses at in normalAttackMs.
+    const bowProfile = { ...baseProfile, equipment: { ...baseProfile.equipment, weaponKind: 'Weapon.Bow', attackReuseDelay: 1500 },
+        effects: [...baseProfile.effects, { id: 9991243, key: 'bow_reuse_test', type: 'buff', expiresAt: pastAt + 1200000, stats: { atkReuseMul: 0.5 } }] };
+    const fastBow = Forecast.attack({ ...bowProfile }, bossStats, true, pastAt);
+    const slowBow = Forecast.attack({ ...bowProfile }, bossStats, true, pastAt + 2000000);
+    assert(fastBow.rate > slowBow.rate && fastBow.dps > slowBow.dps,
+        'attack() passes at into Combat.normalAttackMs for timed bow reuse buffs');
+
+    // ClanRaidOffense.forRaid threads timestamp into physicalAttack for non-mage party members.
+    const fakeMage = { state: { ...dd, characterId: 9991244, classId: 12, stats: { ...dd.stats, classId: 12 } }, profile: baseProfile, role: 'damage' };
+    const physFighter = { state: dd, profile: { ...timedProfile }, role: 'damage' };
+    const expiredPhysFighter = { state: dd, profile: { ...timedProfile }, role: 'damage' };
+    const raidOffensePast = Offense.forRaid([fakeMage, physFighter], pastAt, Forecast.attack, { coldReuse: true });
+    const raidOffenseExpired = Offense.forRaid([fakeMage, expiredPhysFighter], pastAt + 2000000, Forecast.attack, { coldReuse: true });
+    assert.equal(raidOffensePast(physFighter, bossStats, 60).dps, withDw.dps,
+        'ClanRaidOffense.forRaid threads timestamp to physicalAttack');
+    assert.equal(raidOffenseExpired(expiredPhysFighter, bossStats, 60).dps, baseHit.dps);
+
+    // Full assessment, RaidTargetSelection, and ClanRaidEstimate at historical timestamp match future timestamp,
+    // and strictly beat a roster without Death Whisper (1242).
+    const pastRandom = Random.assessment(members, spot, { timestamp: pastAt, fundSupplies: true });
+    const futureRandom = Random.assessment(members, spot, { timestamp: futureAt, fundSupplies: true });
+    const pastClan = Estimate.estimate(members, spot, new Map(), { timestamp: pastAt });
+    const pastSelection = Selection.assess(members, [spot], { timestamp: pastAt, fundSupplies: true });
+    assert(pastRandom.ready && futureRandom.ready && pastClan.assessment.ready && pastSelection.ready);
+    assert.equal(pastRandom.grossDps, futureRandom.grossDps, 'assessment() evaluates timed buffs at preparation.at, not Date.now()');
+    assert.equal(pastRandom.seconds, futureRandom.seconds);
+    assert.equal(pastClan.assessment.seconds, pastRandom.seconds, 'ClanRaidEstimate matches assessment at shifted timestamp');
+    assert.equal(pastSelection.targetSelection.seconds, pastRandom.seconds, 'RaidTargetSelection matches assessment at shifted timestamp');
+
+    const withoutDw = structuredClone(members);
+    for (const s of withoutDw) s.stats.coldCombat.skills = s.stats.coldCombat.skills.filter(skill => Number(skill.selfId) !== 1242);
+    const unbuffedRandom = Random.assessment(withoutDw, spot, { timestamp: pastAt, fundSupplies: true });
+    assert(unbuffedRandom.ready && pastRandom.grossDps > unbuffedRandom.grossDps && pastRandom.seconds < unbuffedRandom.seconds,
+        'positive control: Prophet Death Whisper (1242) measurably increases raid DPS and shortens fight duration');
 }
 
 async function physicalSupply() {
