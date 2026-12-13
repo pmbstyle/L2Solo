@@ -2072,13 +2072,13 @@ function startKernel(config = {}) {
         // { route, answer (the decision taken) }.
         // A clan war party follows its war's movement each step (temporary: until the
         // clan planners' pass moves war movement onto the war's events).
-        partyRoute: ({ leader, party, members, spot, timestamp, held }) => {
+        partyRoute: ({ leader, party, members, spot, timestamp, held, evacuate = false }) => {
             if (party.stats?.warOperation && !tables.ready('clan_wars')) return null;
             const war = require('./ClanWarMovement').route({ leader, party, members, spot, timestamp,
                 spots: planningSpots, wars: kernel.interactionMemory.clanWars });
             if (war.active) return { route: war.route };
             const out = {};
-            const route = BotRoute.route(leader, spot, party, members, { spots: planningSpots, timestamp, held, out });
+            const route = BotRoute.route(leader, spot, party, members, { spots: planningSpots, timestamp, held, out, evacuate });
             return { route, answer: out.answer };
         },
         // writtenAt: the row's write stamp, the real now (timestamp is the

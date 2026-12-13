@@ -52,11 +52,12 @@ const WishNetwork = require('../Economy/WishNetwork');
 // record at every read (activity, travel and the duties move step by step).
 // Crystal inputs a gear plan prepared hold no bot here: the held leaf orders an
 // improvement before a hunt (trip: occupationHolds), a hunting leaf hunts.
-function routable(state, party, partyMembers) {
+function routable(state, party, partyMembers, { allowResting = false } = {}) {
     if (!state || state.phase !== 'cold' || state.stats?.travel) return false;
     if (!party && ClanPartyDuty.waiting(state)) return false;
-    if (!(state.activity === 'hunting' || (party && state.activity === 'grouped'))) return false;
-    return !(party && partyMembers.some((member) => ['resting', 'traveling', 'dead'].includes(member.activity)));
+    if (!(state.activity === 'hunting' || (party && (state.activity === 'grouped' || allowResting && state.activity === 'resting')))) return false;
+    const blocked = allowResting ? ['traveling', 'dead'] : ['resting', 'traveling', 'dead'];
+    return !(party && partyMembers.some((member) => blocked.includes(member.activity)));
 }
 
 // A map point inside a C4 town outline never counts as standing on a hunting ground,
@@ -178,8 +179,8 @@ function heldVerdict(frame, spot, state, judge) {
 // materialRoute, materialSources } or null when the bot may not be routed now
 // or the search threw (nothing to keep: the next trip start searches again).
 // Reads no leaf and no focus.
-function choose(state, currentSpot, party, partyMembers = [], { spots, timestamp, frame = null }) {
-    if (!routable(state, party, partyMembers)) return null;
+function choose(state, currentSpot, party, partyMembers = [], { spots, timestamp, frame = null, allowResting = false }) {
+    if (!routable(state, party, partyMembers, { allowResting })) return null;
     frame = frame || frameFor(state, party, partyMembers, timestamp);
     const { partyRoute, excludedSpotIds, role, options } = frame;
     const currentId = currentSpotId(state, party, spots);
@@ -335,8 +336,8 @@ function leafChoice(state, leaf, { spots, timestamp, frame = null, owner = null 
 // catalog, the bot is already there, or no arrival point. The reason fields
 // are read here, at the trip's start: a kept choice is read later, from
 // another place (its death pressure and its ground are those of the start).
-function record(state, chosen, party, partyMembers = [], { spots, currentSpot = null, timestamp, frame = null }) {
-    if (!chosen?.spotId || !routable(state, party, partyMembers)) return null;
+function record(state, chosen, party, partyMembers = [], { spots, currentSpot = null, timestamp, frame = null, allowResting = false }) {
+    if (!chosen?.spotId || !routable(state, party, partyMembers, { allowResting })) return null;
     const selected = SpotIndex.spotById(spots, chosen.spotId);
     if (!selected) return null;
     const partyRoute = !!party;
@@ -392,13 +393,14 @@ function record(state, chosen, party, partyMembers = [], { spots, currentSpot = 
 // (held: { spotId }, Situations.partyHeld), else one search, its answer given to
 // out.answer ({ spotId (null: none) , materialRoute, materialSources }: the party
 // spot decision the run takes; none given when the party may not be routed now).
-function route(state, currentSpot, party, partyMembers = [], { spots, timestamp, held = null, out = null }) {
-    if (!routable(state, party, partyMembers)) return null;
+function route(state, currentSpot, party, partyMembers = [], { spots, timestamp, held = null, out = null, evacuate = false }) {
+    const allowResting = !!evacuate;
+    if (!routable(state, party, partyMembers, { allowResting })) return null;
     // A held answer searches nothing: its frame is built by record, only for a trip.
     const frame = held ? null : frameFor(state, party, partyMembers, timestamp);
-    const chosen = held ? { spotId: held.spotId } : choose(state, currentSpot, party, partyMembers, { spots, timestamp, frame });
+    const chosen = held ? { spotId: held.spotId } : choose(state, currentSpot, party, partyMembers, { spots, timestamp, frame, allowResting });
     if (!held && chosen && out) out.answer = chosen;
-    return record(state, chosen, party, partyMembers, { spots, currentSpot, timestamp, frame });
+    return record(state, chosen, party, partyMembers, { spots, currentSpot, timestamp, frame, allowResting });
 }
 
 // Does the bot's accepted non-hunting leaf hold it where it stands: only on its

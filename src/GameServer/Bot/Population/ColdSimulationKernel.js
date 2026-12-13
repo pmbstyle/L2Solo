@@ -2018,8 +2018,13 @@ class ColdSimulationKernel {
         const signs = require('../../Events/SevenSigns/Ground');
         if (signs.registering(party, run.spot, run.members, timestamp)) return { party, route: null, none: false };
         const sevenSigns = signs.routeKey(run.members);
-        const decide = Situations.partyWoken(current) || (held?.sevenSigns ?? null) !== sevenSigns;
-        const routed = this.partyRoute({ leader, party: current, members: run.members, spot: run.spot, timestamp, held: decide ? null : held });
+        const spotDenied = !!leader && !!run.spot
+            && signs.verdict(signs.sealFor(run.spot), leader, run.members) === false;
+        const heldDenied = !spotDenied && !!leader && !!held?.spotId && String(held.spotId) !== String(run.spot?.id || '')
+            && signs.verdict(signs.sealFor({ id: held.spotId }), leader, run.members) === false;
+        const decide = Situations.partyWoken(current) || (held?.sevenSigns ?? null) !== sevenSigns || spotDenied || heldDenied;
+        const routed = this.partyRoute({ leader, party: current, members: run.members, spot: run.spot, timestamp,
+            held: decide ? null : held, evacuate: spotDenied });
         const answer = routed?.answer;
         // A spot the party only met at that no longer stands for it ends its objective
         // (BotRoute.choose): the answer is held for the party as it now routes.
@@ -2028,7 +2033,7 @@ class ColdSimulationKernel {
             woken: Situations.partyDecided(current, 'party_spot', { subject: leaderId, answer: answer.spotId ?? 'none', was: held?.spotId }),
             ...(current.stats?.signsWaitAt != null ? { signsWaitAt: null } : {}),
             partySpot: { ...Situations.partySpotAnswer(current, answer, timestamp, facts), ...(sevenSigns ? { sevenSigns } : {}) } } };
-        return { party: current, route: routed?.route || null, none: !!answer && answer.spotId == null };
+        return { party: current, route: routed?.route || null, none: !!answer && answer.spotId == null, evacuate: spotDenied };
     }
 
     async resolvePartyStep(partyId, captured = this.capturePartyResolverSource(partyId)) {
@@ -2188,16 +2193,18 @@ class ColdSimulationKernel {
                 return;
             }
             const route = spotStep?.route || null;
-            const fightHoldsTrip = PveEncounter.holdsTrip(run.party, route, startedAt);
+            const fightHoldsTrip = !spotStep?.evacuate && PveEncounter.holdsTrip(run.party, route, startedAt);
             if (route?.needed && !fightHoldsTrip) {
                 const arrivalAt = startedAt + Math.max(1000, Number(route.travelMs) || HUNTING_TRAVEL_MS);
-                const travellingMembers = run.members.map((state) => (
-                    beginHuntingTrip(state, route, startedAt)
-                    || {
-                        ...state,
-                        timing: { ...(state.timing || {}), nextResolveAt: arrivalAt }
-                    }
-                ));
+                const travellingMembers = run.members.map((state) => {
+                    const source = state.stats?.restUntil != null
+                        ? { ...state, stats: { ...state.stats, restUntil: null } } : state;
+                    return beginHuntingTrip(source, route, startedAt)
+                        || {
+                            ...source,
+                            timing: { ...(source.timing || {}), nextResolveAt: arrivalAt }
+                        };
+                });
                 const travellingParty = {
                     ...run.party,
                     spotId: route.spotId,
@@ -2206,6 +2213,7 @@ class ColdSimulationKernel {
                         ...(CraftMaterialPartyRoute.retarget(
                             PartySpotRiskPolicy.withBackoff(run.party, route.spotBackoff, startedAt),
                             route.materialSources).stats || {}),
+                        ...(run.party.stats?.restUntil != null ? { restUntil: null } : {}),
                         pveEncounter: null,
                         travel: {
                             reason: 'party_spot_replan',
