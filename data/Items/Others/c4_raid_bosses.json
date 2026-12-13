@@ -22,7 +22,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 120,
-      "price": 1750000
+      "price": 15000000
     },
     "etc": {
       "stackable": false,
@@ -37,7 +37,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 120,
-      "price": 750000
+      "price": 1800000
     },
     "etc": {
       "stackable": false,
@@ -52,7 +52,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 120,
-      "price": 1250000
+      "price": 7000000
     },
     "etc": {
       "stackable": false,
@@ -67,7 +67,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 120,
-      "price": 250000
+      "price": 750000
     },
     "etc": {
       "stackable": false,
@@ -82,7 +82,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 120,
-      "price": 250000
+      "price": 3000000
     },
     "etc": {
       "stackable": false,
@@ -97,7 +97,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 120,
-      "price": 100000
+      "price": 350000
     },
     "etc": {
       "stackable": false,
@@ -112,7 +112,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 120,
-      "price": 2250000
+      "price": 30000000
     },
     "etc": {
       "stackable": false,
@@ -127,7 +127,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 120,
-      "price": 1250000
+      "price": 4500000
     },
     "etc": {
       "stackable": false,

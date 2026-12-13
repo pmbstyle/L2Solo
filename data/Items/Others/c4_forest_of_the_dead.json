@@ -22,7 +22,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 30,
-      "price": 250000
+      "price": 450000
     },
     "etc": {
       "stackable": true,
@@ -52,7 +52,7 @@
       "class1": 4,
       "class2": 0,
       "mass": 30,
-      "price": 170000
+      "price": 150000
     },
     "etc": {
       "stackable": true,
