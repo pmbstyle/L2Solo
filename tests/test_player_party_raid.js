@@ -9,7 +9,6 @@ const Safety = invoke('GameServer/Bot/AI/BotRaidSafety');
 const Revival = invoke('GameServer/Bot/AI/PartyRevivalService');
 const Tactics = invoke('GameServer/Bot/AI/BotPvpTactics');
 const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
-const Awareness = invoke('GameServer/Bot/AI/PartyAwareness');
 const Effects = invoke('GameServer/Effects/EffectStore');
 const Visibility = invoke('GameServer/Bot/AI/BotHuntingVisibility');
 const Geodata = invoke('GameServer/Geodata/GeodataEngine');
@@ -244,13 +243,17 @@ try {
         f.tick(secondHealer, now + 1500);
         assert.equal(f.casts.at(-1).id, f.owner.actor.fetchId(), 'another recharger skips the in-flight target');
         f.healer.actor.casting = false;
-        secondHealer.actor.mp = 650;
+        secondHealer.actor.mp = 400;
         const count = f.casts.length;
         f.tick(secondHealer, now + 3000);
         assert.equal(f.casts.length, count, 'Recharge keeps the casting healer’s MP reserve after the cost');
         secondHealer.actor.mp = 1000;
         f.tick(secondHealer, now + 3100);
+        assert.equal(secondHealer.actor.seated, false, 'a seated recharger stands up before casting Recharge');
+        assert.equal(f.casts.length, count, 'standing up does not dispatch Recharge on the same tick');
+        f.tick(secondHealer, now + 3101);
         assert.equal(f.casts.at(-1).id, archer.actor.fetchId(), 'an interrupted cast releases its recipient');
+        clearTimeout(secondHealer.actor.postureTimer);
         archer.actor.level = f.boss.level = 60;
         f.tick(secondHealer, now + 5500);
         assert.equal(f.casts.at(-1).id, f.owner.actor.fetchId(), 'skip Recharge targets that would gain zero MP at their level');
@@ -1250,6 +1253,250 @@ try {
         assert.equal(p.extra.companionShopping, undefined);
         assert.equal(p.extra.followPlayerSession, p.extra, 'the captain keeps its local party membership');
         assert.equal(p.group.members.size, 3);
+    }
+    {
+        // Raid combat buff refresh: dedicated buffers (PP/WC/OL) and eligible hybrid
+        // healer-buffers (EE/SE) refresh expired regular buffs and post-resurrection
+        // recovery buffs in combat without neglecting urgent tank healing or MP reserves.
+        const PartyRaidCombat = invoke('GameServer/Bot/AI/PartyRaidCombat');
+        const f = fixture(17); // Human player leader is also a Prophet to verify bots do not defer to human
+        const sws = session(actor(5, 21), f.owner);
+        const prophet = session(actor(6, 17), f.owner);
+        const se = session(actor(7, 43), f.owner);
+        const bishop = session(actor(8, 16), f.owner);
+        const mage = session(actor(9, 27), f.owner);
+        for (const member of [sws, prophet, se, bishop, mage]) {
+            f.sessions.push(insertSession(member));
+            Manager.sessions.push(member);
+        }
+        const song = new Skill({ selfId: 267, level: 1, passive: false, mp: 60, distance: 1000, buff: 120000 });
+        const shield = new Skill({ selfId: 1040, level: 3, passive: false, mp: 35, distance: 600, buff: 1200000 });
+        const empower = new Skill({ selfId: 1059, level: 3, passive: false, mp: 39, distance: 600, buff: 1200000 });
+        const heal = new Skill({ selfId: 1217, level: 1, passive: false, spell: true, mp: 50, distance: 600, power: 500, hitTime: 5000 });
+        sws.actor.skills = [song];
+        prophet.actor.skills = [shield];
+        f.owner.actor.skills = [shield];
+        se.actor.skills = [empower, heal];
+        bishop.actor.skills = [heal];
+        f.boss.destId = f.tank.actor.fetchId();
+
+        // Positive control: SWS renews missing Song of Warding during raid combat.
+        const now = Date.now();
+        f.casts.length = 0;
+        f.tick(sws, now);
+        assert.equal(f.casts.at(-1)?.s, sws, 'Positive control: SWS casts missing Song of Warding during raid combat');
+        assert.equal(f.casts.at(-1)?.selfId, 267);
+        assert.equal(sws.lastDecision.action, 'raid_rebuff');
+        sws.pendingSupportCast = undefined;
+
+        // Apply song across party so music is satisfied, leaving regular buffs expired.
+        for (const member of f.sessions) {
+            Effects.apply(member.actor, { key: 'song_of_warding', id: 267, level: 1, type: 'buff', durationMs: 120000 });
+        }
+
+        // Regression 1: Prophet refreshes expired Shield in raid combat (even alongside a human Prophet).
+        f.casts.length = 0;
+        prophet.actor.hitting = true;
+        f.tick(prophet, now + 500);
+        assert.equal(f.casts.at(-1)?.s, prophet, 'Prophet must refresh expired regular buffs during raid combat');
+        assert.equal(f.casts.at(-1)?.selfId, 1040);
+        assert.equal(prophet.lastDecision.action, 'raid_rebuff');
+        assert.equal(prophet.actor.hitting, false, 'Prophet interrupts auto-attack to refresh expired buff');
+        prophet.pendingSupportCast = undefined;
+
+        // Regression 2: Shillien Elder (role=healer) refreshes expired Empower on mage when tank is safe & MP >= 50%.
+        for (const member of f.sessions) {
+            Effects.apply(member.actor, { key: 'shield', id: 1040, level: 3, type: 'buff', durationMs: 1200000 });
+            if (member !== mage) {
+                Effects.apply(member.actor, { key: 'empower', id: 1059, level: 3, type: 'buff', durationMs: 1200000 });
+            }
+        }
+        f.casts.length = 0;
+        f.tick(se, now + 1000);
+        assert.equal(f.casts.at(-1)?.s, se, 'Shillien Elder must refresh expired Empower on mage during raid combat');
+        assert.equal(f.casts.at(-1)?.selfId, 1059);
+        assert.equal(f.casts.at(-1)?.id, mage.actor.fetchId());
+        assert.equal(se.lastDecision.action, 'raid_rebuff');
+        se.pendingSupportCast = undefined;
+
+        // Safety negative control 1: SE below 50% MP preserves emergency heal reserve and skips combat buffs.
+        f.casts.length = 0;
+        se.actor.mp = 400;
+        f.tick(se, now + 1500);
+        assert.equal(f.casts.length, 0, 'SE below 50% MP must not spend heal reserve on combat buffs');
+        se.actor.mp = 1000;
+
+        // Safety negative control 2: Tank in rescue HP (<= 50%) blocks SE combat buffs even with incoming heal.
+        f.casts.length = 0;
+        f.tank.actor.hp = 450;
+        bishop.actor.casting = true;
+        bishop.actor.attack.activeCast = { target: f.tank.actor, skill: heal, landsAt: now + 5000 };
+        f.tick(se, now + 2000);
+        assert.equal(f.casts.length, 0, 'SE must not cast buffs while tank is at or below rescue HP');
+
+        // Safety negative control 3: Tank wounded (80% HP) with NO incoming heal blocks SE combat buffs.
+        f.casts.length = 0;
+        f.tank.actor.hp = 800;
+        bishop.actor.casting = false;
+        bishop.actor.attack.activeCast = null;
+        f.tick(se, now + 2500);
+        assert.equal(f.casts.length, 0, 'SE must not cast buffs while tank is below 85% HP with no incoming heal');
+
+        // Positive control for covered tank: Tank at 80% HP WITH Bishop heal incoming lets SE refresh Empower.
+        f.casts.length = 0;
+        bishop.actor.casting = true;
+        bishop.actor.attack.activeCast = { target: f.tank.actor, skill: heal, landsAt: now + 6000 };
+        f.tick(se, now + 3000);
+        assert.equal(f.casts.at(-1)?.selfId, 1059, 'SE may refresh Empower when wounded tank (>50% HP) is covered by another healer');
+        assert.equal(f.casts.at(-1)?.id, mage.actor.fetchId());
+        se.pendingSupportCast = undefined;
+        bishop.actor.casting = false;
+        bishop.actor.attack.activeCast = null;
+        f.tank.actor.hp = 1000;
+
+        // Safety negative control 4: SE under direct attack does not pause to cast regular buffs.
+        f.casts.length = 0;
+        f.add.destId = se.actor.fetchId();
+        f.tick(se, now + 3250);
+        assert.equal(f.casts.length, 0, 'SE under direct raid add attack must not cast regular buffs');
+        f.add.destId = null;
+
+        // Safety negative control 5: Out-of-range recipient is not chased during combat rebuff (castInPlace).
+        f.casts.length = 0;
+        mage.actor.x = 1200;
+        f.tick(se, now + 3500);
+        assert.equal(f.casts.length, 0, 'combat rebuff must not cast at or chase an out-of-range recipient');
+        mage.actor.x = 0;
+
+        // Regression 3: Post-resurrection recovery (hotRaidNeedsRebuff) includes eligible SE as provider.
+        f.casts.length = 0;
+        mage.hotRaidNeedsRebuff = true;
+        const recoveryCasts = [];
+        const directGenerics = {
+            skillExec(s, _actor, data) { recoveryCasts.push({ casterId: s.actor.fetchId(), targetId: data.id, skillId: data.selfId }); }
+        };
+        const seRecovered = PartyRaidCombat.combatRaidBuffs(se, f.tank, [f.tank, mage, se], directGenerics, now + 4000);
+        assert.equal(seRecovered, true, 'SE (role=healer) must be eligible to rebuff a resurrected mage during hotRaidNeedsRebuff');
+        assert.deepEqual(recoveryCasts, [{ casterId: se.actor.fetchId(), targetId: mage.actor.fetchId(), skillId: 1059 }]);
+        se.pendingSupportCast = undefined;
+        mage.hotRaidNeedsRebuff = false;
+        mage.hotRaidRebuffUntil = undefined;
+
+        // Regression 4 (seated/animated healer + expired pendingSupportCast):
+        // A seated SE stands up first without queuing a premature support cast or falling through,
+        // waits through the stand-up animation, then casts once standing; an expired pendingSupportCast clears cleanly.
+        f.casts.length = 0;
+        se.actor.seated = true;
+        se.actor.state.fetchAnimated = () => !!se.actor.animated;
+        se.actor.state.setAnimated = v => { se.actor.animated = v; };
+        try {
+            f.tick(se, now + 4500);
+            assert.equal(se.actor.seated, false, 'seated SE stands up before casting combat buff');
+            assert.equal(se.actor.animated, true, 'stand-up animation starts cleanly');
+            assert.equal(f.casts.length, 0, 'seated SE must not dispatch buff skillExec while standing up');
+            assert.equal(se.pendingSupportCast, undefined, 'seated SE must not lock pendingSupportCast while standing up');
+
+            f.tick(se, now + 5000);
+            assert.equal(se.actor.seated, false, 'standing animation must not re-sit SE');
+            assert.equal(f.casts.length, 0, 'SE must wait for stand-up animation before casting buff');
+            assert.equal(se.pendingSupportCast, undefined);
+
+            clearTimeout(se.actor.postureTimer);
+            se.actor.animated = false;
+            f.tick(se, now + 5500);
+            assert.equal(f.casts.at(-1)?.selfId, 1059, 'once standing, SE casts Empower cleanly');
+            assert.equal(se.lastDecision.action, 'raid_rebuff');
+
+            // Expired pendingSupportCast without active native cast must clear and unlock SE.
+            f.casts.length = 0;
+            se.pendingSupportCast = { providerId: se.actor.fetchId(), targetId: mage.actor.fetchId(), skillId: 1059, expiresAt: now + 5900 };
+            f.tick(se, now + 6000);
+            assert.equal(f.casts.at(-1)?.selfId, 1059, 'expired pendingSupportCast must clear instead of permanently locking combatRaidBuffs');
+            se.pendingSupportCast = undefined;
+        } finally {
+            clearTimeout(se.actor.postureTimer);
+            se.actor.seated = false;
+            se.actor.animated = false;
+        }
+
+        // Regression 5 (symmetric underAttackIds):
+        // When SE is under add attack while leader needs Empower (higher actionCompare priority)
+        // and tank needs Shield, Prophet must NOT defer to attacked SE and must cast Shield on tank.
+        Effects.remove(f.owner.actor, 'empower');
+        Effects.remove(f.tank.actor, 'shield');
+        f.casts.length = 0;
+        f.add.destId = se.actor.fetchId();
+        f.tick(prophet, now + 6500);
+        assert.equal(f.casts.at(-1)?.s, prophet, 'Prophet must cast Shield instead of deferring to an attacked SE');
+        assert.equal(f.casts.at(-1)?.selfId, 1040);
+        assert.equal(f.casts.at(-1)?.id, f.tank.actor.fetchId());
+        prophet.pendingSupportCast = undefined;
+        // Positive control on same fixture: when SE is NOT under attack, SE takes leader Empower.
+        f.add.destId = null;
+        f.casts.length = 0;
+        f.tick(se, now + 6600);
+        assert.equal(f.casts.at(-1)?.s, se, 'unattacked SE takes leader Empower on the same fixture');
+        assert.equal(f.casts.at(-1)?.selfId, 1059);
+        assert.equal(f.casts.at(-1)?.id, f.owner.actor.fetchId());
+        se.pendingSupportCast = undefined;
+        Effects.apply(f.owner.actor, { key: 'empower', id: 1059, level: 3, type: 'buff', durationMs: 1200000 });
+        Effects.apply(f.tank.actor, { key: 'shield', id: 1040, level: 3, type: 'buff', durationMs: 1200000 });
+
+        // Regression 6 (transient tank HP dip preserves hotRaidNeedsRebuff):
+        // A transient uncovered tank HP dip must not prematurely clear hotRaidNeedsRebuff while SE has >= 50% MP.
+        recoveryCasts.length = 0;
+        mage.hotRaidNeedsRebuff = true;
+        mage.hotRaidRebuffUntil = undefined;
+        f.tank.actor.hp = 800; // transient uncovered dip (< 85%)
+        assert.equal(PartyRaidCombat.combatRaidBuffs(mage, f.tank, [f.tank, mage, se], directGenerics, now + 7000), false);
+        assert.equal(mage.hotRaidNeedsRebuff, true, 'transient uncovered tank HP dip must not clear hotRaidNeedsRebuff when SE has >= 50% MP');
+        f.tank.actor.hp = 1000;
+        assert.equal(PartyRaidCombat.combatRaidBuffs(se, f.tank, [f.tank, mage, se], directGenerics, now + 8000), true,
+            'once tank recovers, SE dispatches pending recovery Empower');
+        assert.deepEqual(recoveryCasts, [{ casterId: se.actor.fetchId(), targetId: mage.actor.fetchId(), skillId: 1059 }]);
+        se.pendingSupportCast = undefined;
+        mage.hotRaidNeedsRebuff = false;
+        mage.hotRaidRebuffUntil = undefined;
+
+        // Regression 7 (caster-centered party/ally auras with distance: 40):
+        // 3rd-class chants and Pa'agrio auras carry distance: 40 with radius 1000/400; combatRaidBuffs
+        // must validate them by aura radius rather than Intent.inRange(distance=40).
+        const wc = session(actor(10, 52), f.owner);
+        const ol = session(actor(11, 51), f.owner);
+        const cov = new Skill({ selfId: 1363, level: 1, passive: false, mp: 100, distance: 40, buff: 300000 });
+        const eyeOfPaagrio = new Skill({ selfId: 1364, level: 1, passive: false, mp: 100, distance: 40, buff: 1200000 });
+        wc.actor.skills = [cov];
+        ol.actor.skills = [eyeOfPaagrio];
+        f.tank.actor.x = 200; // > 40 cast distance, <= 400 ally radius and <= 1000 party radius
+        const auraCasts = [];
+        const auraGenerics = {
+            skillExec(s, _actor, data) { auraCasts.push({ casterId: s.actor.fetchId(), targetId: data.id, skillId: data.selfId }); }
+        };
+        assert.equal(PartyRaidCombat.combatRaidBuffs(wc, f.tank, [f.tank, wc], auraGenerics, now + 9000), true,
+            'Warcryer must cast distance-40 party aura Chant of Victory when recipient is 200u away (within 1000 radius)');
+        assert.equal(auraCasts.at(-1)?.skillId, 1363);
+        wc.pendingSupportCast = undefined;
+
+        // Ally aura (Eye of Paagrio 1364, distance 40, radius 400) for same-clan ally at 200u vs out-of-radius 500u.
+        const origTankClan = f.tank.actor.fetchClanId;
+        f.tank.actor.fetchClanId = () => 77;
+        ol.actor.fetchClanId = () => 77;
+        f.sessions.push(insertSession(ol));
+        auraCasts.length = 0;
+        assert.equal(PartyRaidCombat.combatRaidBuffs(ol, f.tank, [f.tank, ol], auraGenerics, now + 9500), true,
+            'Overlord must cast distance-40 ally aura Eye of Paagrio when clanmate is 200u away (within 400 radius)');
+        assert.equal(auraCasts.at(-1)?.skillId, 1364);
+        ol.pendingSupportCast = undefined;
+
+        // Negative control: Overlord does not cast Eye of Paagrio when the only recipient is 500u away (> 400 radius).
+        Effects.apply(ol.actor, { key: 'eye_of_paagrio', id: 1364, level: 1, type: 'buff', durationMs: 1200000 });
+        f.tank.actor.x = 500;
+        auraCasts.length = 0;
+        assert.equal(PartyRaidCombat.combatRaidBuffs(ol, f.tank, [f.tank, ol], auraGenerics, now + 10000), false,
+            'Overlord must not cast ally aura Eye of Paagrio when recipient is outside its 400 radius');
+        assert.equal(auraCasts.length, 0);
+        f.tank.actor.x = 0;
+        f.tank.actor.fetchClanId = origTankClan;
     }
     console.log('Player party raid opening, shared tactics, healer stance, sleep, rescue, retreat and teleport checks passed');
 } finally {

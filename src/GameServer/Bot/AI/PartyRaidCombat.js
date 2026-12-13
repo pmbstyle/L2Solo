@@ -9,6 +9,7 @@ const Support = invoke('GameServer/Bot/AI/BotSupportPlanner');
 const Intent = invoke('GameServer/Bot/AI/BotSkillIntent');
 const Feedback = invoke('GameServer/Bot/AI/BotActionFeedback');
 const PartyHeal = invoke('GameServer/Bot/AI/PartyHealPolicy');
+const RaidHealQueue = invoke('GameServer/Bot/AI/RaidHealQueue');
 const Automation = invoke('GameServer/Automation');
 const Geodata = invoke('GameServer/Geodata/GeodataEngine');
 const Formulas = invoke('GameServer/Formulas');
@@ -21,6 +22,8 @@ const RAID_AGGRESSION_RETRY_MS = 5000;
 const RAID_RECOVERY_BUFF_WAIT_MS = 8000;
 const RAID_RECHARGE_APPROACH_RETRY_MS = 3000;
 const RAID_HEALER_HOLD_RANGE = 700;
+const RAID_HEALER_BUFF_MIN_MP = 0.5;
+const RAID_RECHARGE_MP_RESERVE = 0.35;
 const ratio = (value, max) => Number(value || 0) / Math.max(1, Number(max || 1));
 const point = actor => ({ locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() });
 const distance = (a, b) => Math.hypot(a.locX - b.locX, a.locY - b.locY, a.locZ - b.locZ);
@@ -42,7 +45,7 @@ function raidClaimMap(owner) {
     return owner.backgroundRaidActionClaims || (owner.backgroundRaidActionClaims = new Map());
 }
 
-function canAttemptRaidAction(owner, target, skill, now, retryMs = RAID_ACTION_RETRY_MS) {
+function canAttemptRaidAction(owner, target, skill, now) {
     const claims = raidClaimMap(owner);
     for (const [key, until] of claims) if (Number(until) <= now) claims.delete(key);
     return Number(claims.get(raidActionKey(target, skill)) || 0) <= now;
@@ -87,7 +90,7 @@ function raidMinionPickup(owner, members, raidPlan, mainTank, now, playerLeader,
             const distance = Threats.distance(member.actor, target);
             return distance <= 1800
                 && (Restrictions.canMove(member.actor) || distance <= Number(skill.fetchDistance?.() || 0))
-                && canAttemptRaidAction(owner, target, skill, now, RAID_AGGRESSION_RETRY_MS);
+                && canAttemptRaidAction(owner, target, skill, now);
         });
         candidates.sort((a, b) => Threats.distance(a.actor, target) - Threats.distance(b.actor, target)
             || a.actor.fetchId() - b.actor.fetchId());
@@ -105,32 +108,109 @@ function castRaidSkill(session, bot, target, skill, Generics) {
     Generics.skillExec(session, bot, { id: target.fetchId(), selfId: skill.fetchSelfId(), ctrl: true });
 }
 
-function combatRaidBuffs(session, owner, members, Generics, now, { regularProviders } = {}) {
-    const supportMembers = regularProviders ?? members.filter(s => !['tank', 'healer'].includes(Roles.inferRole(s.actor)));
+function anchorCoveredForSupport(anchor, members, session, anchorHealBelow, now) {
+    if (!anchor) return true;
+    if (!Intent.alive(anchor)) return false;
+    const hpRatio = ratio(anchor.fetchHp(), anchor.fetchMaxHp());
+    if (hpRatio >= anchorHealBelow) return true;
+    return hpRatio > PartyHeal.RAID_TANK_RESCUE_AT
+        && RaidHealQueue.incoming(members.filter(member => member !== session), anchor, now).length > 0;
+}
+
+function isRegularRaidBuffer(actor) {
+    const role = Roles.inferRole(actor);
+    return role === 'healer' || (role === 'buffer' && !Roles.isPartyMusicFighter(actor));
+}
+
+function hasPendingSupportCast(member, now) {
+    const pending = member.pendingSupportCast;
+    if (!pending) return false;
+    if (pending.expiresAt !== undefined && Number(pending.expiresAt) <= now) {
+        if (!member.actor.state.fetchCasts?.()) member.pendingSupportCast = undefined;
+        return false;
+    }
+    return true;
+}
+
+function inSupportCastRange(provider, target, skill) {
+    const semantic = skill?.fetchSemantic?.() || {};
+    const targetKind = skill?.fetchTargetKind?.() || semantic.target;
+    if (targetKind === 'party') return Support.partyAuraCanReach(provider, target, skill);
+    if (targetKind === 'ally') {
+        const radius = Math.max(0, Number(semantic.radius) || 0);
+        if (radius <= 0 || !provider?.fetchLocX || !target?.fetchLocX) return true;
+        return Math.hypot(provider.fetchLocX() - target.fetchLocX(), provider.fetchLocY() - target.fetchLocY()) <= radius;
+    }
+    return Intent.inRange(provider, target, skill);
+}
+
+function combatRaidBuffs(session, owner, members, Generics, now, {
+    regularProviders,
+    anchor,
+    anchorHealBelow,
+    underAttack = false,
+    underAttackIds = null,
+    playerLeader = null
+} = {}) {
+    const raidAnchor = anchor === undefined
+        ? (members.find(s => Roles.inferRole(s.actor) === 'tank')?.actor || owner?.actor || null)
+        : anchor;
+    const healBelow = anchorHealBelow ?? (raidAnchor && Roles.inferRole(raidAnchor) === 'tank'
+        ? PartyHeal.RAID_TANK_HEAL_BELOW : PartyHeal.HEAL_BELOW);
+    const isUnderAttack = s => underAttackIds
+        ? underAttackIds.has(Number(s.actor.fetchId?.() || 0))
+        : (s === session && underAttack);
+    const eligibleHealer = s => ratio(s.actor.fetchMp(), s.actor.fetchMaxMp()) >= RAID_HEALER_BUFF_MIN_MP
+        && !isUnderAttack(s)
+        && anchorCoveredForSupport(raidAnchor, members, s, healBelow, now);
+    const recoverySupportMembers = regularProviders ?? members.filter(s => {
+        if (s === playerLeader) return false;
+        const role = Roles.inferRole(s.actor);
+        if (role === 'tank') return false;
+        if (role === 'healer') return ratio(s.actor.fetchMp(), s.actor.fetchMaxMp()) >= RAID_HEALER_BUFF_MIN_MP;
+        return true;
+    });
+    const supportMembers = regularProviders ?? recoverySupportMembers.filter(s =>
+        Roles.inferRole(s.actor) !== 'healer' || eligibleHealer(s));
     const recoveryOptions = { raidRecovery: true, allowAttackInterrupt: true, castInPlace: Boolean(regularProviders) };
     for (const member of members.filter(s => s.hotRaidNeedsRebuff)) {
         member.hotRaidRebuffUntil ||= now + RAID_RECOVERY_BUFF_WAIT_MS;
         if (now >= member.hotRaidRebuffUntil || !Support.hasPendingAction(
-            [{ actor: member.actor }], supportMembers.map(s => s.actor), recoveryOptions)) {
+            [{ actor: member.actor }], recoverySupportMembers.map(s => s.actor), recoveryOptions)) {
             member.hotRaidNeedsRebuff = false;
             member.hotRaidRebuffUntil = undefined;
         }
     }
     const recovering = members.filter(s => s.hotRaidNeedsRebuff);
-    const providers = supportMembers.filter(s => !s.actor.state.fetchCasts?.() && !s.pendingSupportCast
+    const readyProviders = list => list.filter(s => !s.actor.state.fetchCasts?.() && !hasPendingSupportCast(s, now)
         && Restrictions.canCast(s.actor)).map(s => s.actor);
+    const providers = readyProviders(supportMembers);
     const recipient = member => ({ actor: member.actor, leader: member === owner });
     let action = recovering.length && Support.nextPartyAction(recovering.map(recipient), providers, recoveryOptions);
     if (!action && (regularProviders || !recovering.length)) {
-        const options = regularProviders
-            ? { preferGroupBuffs: true, allowAttackInterrupt: true, castInPlace: true }
-            : { musicOnly: true, allowAttackInterrupt: true };
-        action = Support.nextPartyAction(members.map(recipient), providers, options);
+        if (regularProviders) {
+            action = Support.nextPartyAction(members.map(recipient), providers,
+                { preferGroupBuffs: true, allowAttackInterrupt: true, castInPlace: true });
+        } else if (isRegularRaidBuffer(session.actor)) {
+            const regularReady = readyProviders(supportMembers.filter(s => isRegularRaidBuffer(s.actor)));
+            if (regularReady.includes(session.actor)) {
+                action = Support.nextPartyAction(members.map(recipient), regularReady,
+                    { preferGroupBuffs: true, allowAttackInterrupt: true, castInPlace: true });
+            }
+        } else {
+            const musicProviders = readyProviders(supportMembers.filter(s => Roles.inferRole(s.actor) !== 'healer'));
+            action = Support.nextPartyAction(members.map(recipient), musicProviders,
+                { musicOnly: true, allowAttackInterrupt: true });
+        }
     }
     if (!action || action.provider !== session.actor) return false;
     // Battle rebuffs never drag a provider through the encounter to reach an
     // outlying recipient. Other members keep their native attack cycles.
-    if (!invoke('GameServer/Bot/AI/BotSkillIntent').inRange(session.actor, action.target, action.skill)) return false;
+    if (!inSupportCastRange(session.actor, action.target, action.skill)) return false;
+    if (session.actor.state.fetchSeated?.() || session.actor.state.fetchAnimated?.()) {
+        posture(session, session.actor, false);
+        return true;
+    }
     Tactics.stop(session, session.actor);
     posture(session, session.actor, false);
     Support.queueSupportCast(session, action);
@@ -155,9 +235,9 @@ function raidHealingRange(bot) {
 function rechargeParty(session, bot, Generics, { owner, members, anchor, anchorHealBelow = PartyHeal.HEAL_BELOW,
     partyId = null, underAttack, combat = true }, now) {
     const skill = SkillCapabilities.manaRechargeSkill(bot);
-    if (!skill || skill.fetchTargetKind() !== 'friendly' || !Intent.usable(bot, skill, 0.6)) return false;
+    if (!skill || skill.fetchTargetKind() !== 'friendly' || !Intent.usable(bot, skill, RAID_RECHARGE_MP_RESERVE)) return false;
     const anchorReady = () => Intent.alive(anchor) && ratio(anchor.fetchHp(), anchor.fetchMaxHp()) >= anchorHealBelow;
-    if (combat && anchor && !anchorReady()) return false;
+    if (combat && anchor && !anchorCoveredForSupport(anchor, members, session, anchorHealBelow, now)) return false;
 
     const skillId = skill.fetchSelfId();
     const semantic = skill.fetchSemantic();
@@ -179,6 +259,10 @@ function rechargeParty(session, bot, Generics, { owner, members, anchor, anchorH
     const canCastHere = actor => Intent.inRange(bot, actor, skill) && !Automation.needsGeodataApproach(session, bot, actor);
     const inRange = candidates.find(({ actor }) => canAttemptRaidAction(owner, actor, skill, now) && canCastHere(actor));
     if (inRange) {
+        if (bot.state.fetchSeated?.() || bot.state.fetchAnimated?.()) {
+            posture(session, bot, false);
+            return true;
+        }
         const targetId = inRange.actor.fetchId();
         Tactics.stop(session, bot);
         posture(session, bot, false);
@@ -235,8 +319,9 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
     const isRaidTank = session === raidTank;
     const bossHeldByTank = !!raidTank && Threats.alive(raidTank.actor) && Number(raidPlan.boss.fetchDestId?.()) === Number(raidTank.actor.fetchId());
     if (bossHeldByTank) owner.raidOpenedBossId = raidPlan.boss.fetchId();
-    const attackers = [raidPlan.boss, ...raidPlan.minions]
-        .filter(npc => Threats.alive(npc) && Number(npc.fetchDestId?.()) === Number(bot.fetchId()));
+    const liveRaidNpcs = [raidPlan.boss, ...raidPlan.minions].filter(Threats.alive);
+    const underAttackIds = new Set(liveRaidNpcs.map(npc => Number(npc.fetchDestId?.() || 0)).filter(Boolean));
+    const attackers = liveRaidNpcs.filter(npc => Number(npc.fetchDestId?.()) === Number(bot.fetchId()));
     const defense = attackers.length ? ClassTactics.selfAction(bot, {
         role, activeMobs: attackers.length, raidBoss: true, target: attackers[0]
     }) : null;
@@ -270,7 +355,22 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
         return true;
     }
 
-    if (!isRaidTank && combatBuffs?.(session, supportOwner, near, Generics, now)) return true;
+    const buffAnchor = supportMembers.includes(supportAnchor) ? supportAnchor : supportOwner;
+    let anchor = null;
+    if (!isRaidTank) {
+        anchor = buffAnchor;
+        if (anchor === session) {
+            anchor = supportMembers.find(member => member !== session && Intent.alive(member.actor)
+                && Threats.distance(bot, member.actor) <= RAID_HEALER_HOLD_RANGE);
+        }
+    }
+    if (!isRaidTank && combatBuffs?.(session, supportOwner, near, Generics, now, {
+        anchor: buffAnchor?.actor || null,
+        anchorHealBelow: buffAnchor === raidTank ? PartyHeal.RAID_TANK_HEAL_BELOW : PartyHeal.HEAL_BELOW,
+        underAttack: attackers.length > 0,
+        underAttackIds,
+        playerLeader
+    })) return true;
     if (!isRaidTank && session.hotRaidNeedsRebuff) {
         Tactics.stop(session, bot);
         session.currentTargetId = undefined;
@@ -280,11 +380,6 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
         return true;
     }
     if (!isRaidTank) {
-        let anchor = supportMembers.includes(supportAnchor) ? supportAnchor : supportOwner;
-        if (anchor === session) {
-            anchor = supportMembers.find(member => member !== session && Intent.alive(member.actor)
-                && Threats.distance(bot, member.actor) <= RAID_HEALER_HOLD_RANGE);
-        }
         if (rechargeParty(session, bot, Generics, {
             owner: supportOwner, members: supportMembers, partyId, anchor: anchor?.actor,
             anchorHealBelow: anchor === raidTank && SkillCapabilities.healSkills(bot).length
@@ -299,7 +394,7 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
     if (isRaidTank && Number(raidPlan.boss.fetchDestId?.() || 0) !== Number(bot.fetchId())) {
         const aggression = SkillCapabilities.aggressionSkill(bot);
         if (aggression && ClassTactics.usable(bot, aggression, 0.08)
-            && canAttemptRaidAction(owner, raidPlan.boss, aggression, now, RAID_AGGRESSION_RETRY_MS)) {
+            && canAttemptRaidAction(owner, raidPlan.boss, aggression, now)) {
             rememberRaidAction(owner, raidPlan.boss, aggression, now, RAID_AGGRESSION_RETRY_MS);
             castRaidSkill(session, bot, raidPlan.boss, aggression, Generics);
             session.lastDecision = { action: 'raid_taunt_boss', targetId: raidPlan.boss.fetchId(),
