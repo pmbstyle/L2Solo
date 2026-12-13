@@ -30,7 +30,12 @@ function takeableUnits(line, buyer) {
     return line.recordId ? claims().unclaimed(line, buyer?.characterId) : Number(line.count);
 }
 function staticAdmits(line, buyer, excludeEnchant = false) {
-    if (!line || (excludeEnchant && Number(line.enchant || 0))) return false;
+    if (!line) return false;
+    // Conditional sell ads trade through worker meeting preparation, whose
+    // selected-quote consent (TradeIntent.meetingPurchase) requires enchant === 0.
+    // Backed shops execute directly without meeting consent.
+    const conditional = !!(line.conditional || line.custodyPolicy === 1);
+    if ((excludeEnchant || conditional) && Number(line.enchant || 0)) return false;
     return sourceAllowed(line, undefined, buyer) && !GearMarks.refused(buyer?.stats, line);
 }
 function liveAdmits(line, buyer, session = null) {
@@ -97,11 +102,6 @@ function bestSellOffer(index, selfId, options = {}) {
 // countOf(line): the units of a line the buyer may take (its count less what other
 // bots' errands claim, BoardClaims.unclaimed; the line's count by default).
 const lineCount = line => Number(line.count);
-function takeable(line, { npcPrice = 0, maxPrice = Infinity, excludeOwner = 0, countOf = lineCount }) {
-    const price = Number(line.price);
-    return !(excludeOwner && Number(line.ownerId ?? line.sourceId) === Number(excludeOwner))
-        && price > 0 && price <= maxPrice && !(npcPrice > 0 && price > npcPrice) && countOf(line) > 0;
-}
 // A group's earlier quotes own only a local allocation. Keep the original
 // line/count intact for stock validation and never consume the public book.
 function unclaimedCount(line, claimed) {
