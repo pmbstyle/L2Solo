@@ -625,6 +625,11 @@ class Attack {
             selfEffectOnly,
             chargeCount: actor.activeSkillChargeCount
         });
+        if (SummonPvp.isSummon(target)
+            && (outcome?.effect || outcome?.applied || outcome?.heal > 0 || outcome?.mpRestore > 0
+                || outcome?.cleansed?.length > 0 || outcome?.cancelled?.length > 0)) {
+            this.refreshSummonClientStatus(session, target);
+        }
         // A hostile control/debuff is aggression even without HP
         // damage (and even if resisted): the same party wake as a hit.
         if (!(outcome.damage > 0) && skill.fetchTargetKind?.() === 'enemy') this.recordPlayerAggression(session, actor, target);
@@ -670,6 +675,36 @@ class Attack {
         if (outcome.spoilOnHit) {
             outcome.spoiled = invoke('GameServer/Npc/SpoilSweep').trySpoilCrush(session, actor, target, skill);
         }
+    }
+
+    refreshSummonClientStatus(session, target) {
+        if (!SummonPvp.isSummon(target) || target.state?.fetchDead?.() === true || target.isDead?.() === true) return;
+        const World = invoke('GameServer/World/World');
+        const ownerId = Number(target.fetchOwnerId?.()) || 0;
+        const ownerSession = target.ownerSession
+            || (ownerId > 0 && Number(session?.actor?.fetchId?.()) === ownerId ? session : null)
+            || (ownerId > 0 ? World.registeredActorById?.(ownerId)?.session : null)
+            || (ownerId > 0 ? (World.user?.sessions || []).find((s) => Number(s?.actor?.fetchId?.()) === ownerId) : null);
+        if (!ownerSession?.dataSendToMe
+            || ownerSession.botSession === true
+            || World.isBotSession?.(ownerSession)
+            || ownerSession.socket?.destroyed
+            || ownerSession.characterLeaving
+            || !ownerSession.actor) {
+            return;
+        }
+        const statusMethods = ['fetchId', 'fetchLocX', 'fetchLocY', 'fetchLocZ', 'fetchHp', 'fetchMaxHp', 'fetchMp', 'fetchMaxMp', 'fetchLevel'];
+        const hasStatus = statusMethods.every((method) => typeof target[method] === 'function');
+        if (!hasStatus) return;
+        const infoMethods = [
+            'fetchName', 'fetchTitle', 'fetchHead', 'fetchRadius', 'fetchSize',
+            'fetchCollectivePAtk', 'fetchCollectivePDef', 'fetchCollectiveMAtk', 'fetchCollectiveMDef',
+            'fetchCollectiveAccur', 'fetchCollectiveEvasion', 'fetchCollectiveCastSpd', 'fetchCollectiveAtkSpd'
+        ];
+        if (infoMethods.every((method) => typeof target[method] === 'function')) {
+            ownerSession.dataSendToMe(ServerResponse.petInfo(target, ownerSession.actor));
+        }
+        ownerSession.dataSendToMe(ServerResponse.petStatusUpdate(target));
     }
 
     finishRemoteCast(session, actor, skill, magicSkill, target = null, siegeContext = null) {

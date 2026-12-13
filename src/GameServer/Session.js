@@ -118,6 +118,7 @@ class Session {
         this.hennas = [null, null, null];
         this.knownNpcIds?.clear();
         this.knownCharacterActors?.clear();
+        GroundItemVisibility.clearSession?.(this);
         this.worldEntryActor = null;
         this.characterHall = false;
         this.characterLeaving = false;

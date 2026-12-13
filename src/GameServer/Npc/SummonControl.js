@@ -4,33 +4,33 @@ const Formulas = invoke('GameServer/Formulas');
 const NpcSkills = invoke('GameServer/Npc/NpcSkills');
 
 const SummonSkillActions = new Map([
-    [0x20, { skillId: 4230, target: 'selected' }], // Wild Hog Cannon - Mode Change
-    [0x29, { skillId: 4230, target: 'selected' }], // Wild Hog Cannon - Attack
-    [0x24, { skillId: 4259, target: 'selected' }], // Soulless - Toxic Smoke
-    [0x27, { skillId: 4138, target: 'corpse' }],   // Soulless - Parasite Burst
+    [0x20, { skillId: 4230, target: 'selected', approach: true }], // Wild Hog Cannon - Mode Change
+    [0x29, { skillId: 4230, target: 'selected', approach: true }], // Wild Hog Cannon - Attack
+    [0x24, { skillId: 4259, target: 'selected', approach: true }], // Soulless - Toxic Smoke
+    [0x27, { skillId: 4138, target: 'corpse', approach: true }],   // Soulless - Parasite Burst
     [0x2a, { skillId: 4378, target: 'self' }],     // Kai the Cat - Self Damage Shield
-    [0x2b, { skillId: 4137, target: 'selected' }], // Unicorn Merrow - Hydro Screw
+    [0x2b, { skillId: 4137, target: 'selected', approach: true }], // Unicorn Merrow - Hydro Screw
     [0x2c, { skillId: 4139, target: 'self' }],     // Big Boom - Boom Attack
-    [0x2d, { skillId: 4025, target: 'owner' }],    // Unicorn Boxer - Master Recharge
-    [0x2e, { skillId: 4261, target: 'selected' }], // Mew the Cat - Mega Storm Strike
-    [0x2f, { skillId: 4260, target: 'selected' }], // Silhouette - Steal Blood
-    [0x30, { skillId: 4068, target: 'selected' }], // Mechanic Golem - Mech. Cannon
-    [1000, { skillId: 4079, target: 'selected' }], // Siege Golem - Siege Hammer
-    [1003, { skillId: 4710, target: 'selected' }], // Wind Hatchling/Strider - Wild Stun
+    [0x2d, { skillId: 4025, target: 'owner', approach: true }],    // Unicorn Boxer - Master Recharge
+    [0x2e, { skillId: 4261, target: 'selected', approach: true }], // Mew the Cat - Mega Storm Strike
+    [0x2f, { skillId: 4260, target: 'selected', approach: true }], // Silhouette - Steal Blood
+    [0x30, { skillId: 4068, target: 'selected', approach: true }], // Mechanic Golem - Mech. Cannon
+    [1000, { skillId: 4079, target: 'selected', approach: true }], // Siege Golem - Siege Hammer
+    [1003, { skillId: 4710, target: 'selected', approach: true }], // Wind Hatchling/Strider - Wild Stun
     [1004, { skillId: 4711, target: 'self' }],     // Wind Hatchling/Strider - Wild Defense
-    [1005, { skillId: 4712, target: 'selected' }], // Star Hatchling/Strider - Bright Burst
+    [1005, { skillId: 4712, target: 'selected', approach: true }], // Star Hatchling/Strider - Bright Burst
     [1006, { skillId: 4713, target: 'self' }],    // Star Hatchling/Strider - Bright Heal
-    [1007, { skillId: 4699, target: 'owner' }],
-    [1008, { skillId: 4700, target: 'owner' }],
-    [1009, { skillId: 4701, target: 'owner' }],
-    [1010, { skillId: 4702, target: 'owner' }],
-    [1011, { skillId: 4703, target: 'owner' }],
-    [1012, { skillId: 4704, target: 'owner' }],
+    [1007, { skillId: 4699, target: 'owner', approach: true }],
+    [1008, { skillId: 4700, target: 'owner', approach: true }],
+    [1009, { skillId: 4701, target: 'owner', approach: true }],
+    [1010, { skillId: 4702, target: 'owner', approach: true }],
+    [1011, { skillId: 4703, target: 'owner', approach: true }],
+    [1012, { skillId: 4704, target: 'owner', approach: true }],
     [1013, { skillId: 4705, target: 'selected', approach: true }], // Nightshade - Curse of Shade
     [1014, { skillId: 4706, target: 'self' }],                     // Nightshade - Mass Curse of Shade
     [1015, { skillId: 4707, target: 'partyMember', approach: true }], // Nightshade - Shade Sacrifice
-    [1016, { skillId: 4709, target: 'selected' }],
-    [1017, { skillId: 4708, target: 'selected' }]
+    [1016, { skillId: 4709, target: 'selected', approach: true }],
+    [1017, { skillId: 4708, target: 'selected', approach: true }]
 ]);
 
 const FollowDistance = 80;
@@ -126,6 +126,7 @@ function sendStopMove(session, summon) {
 
 function stop(session, summon) {
     delete summon.attackTargetId;
+    summon.skillCastGeneration = (Number(summon.skillCastGeneration) || 0) + 1;
     summon.controlMode = 'idle';
     summon.followOwner = false;
     clearFollowTimer(summon);
@@ -255,6 +256,7 @@ function selectedTarget(actor) {
 }
 
 function moveToTarget(session, actor, summon) {
+    summon.skillCastGeneration = (Number(summon.skillCastGeneration) || 0) + 1;
     selectedTarget(actor).then((target) => {
         if (!target || target === summon) {
             session.dataSendToMe(ServerResponse.actionFailed());
@@ -263,6 +265,7 @@ function moveToTarget(session, actor, summon) {
 
         clearFollowTimer(summon);
         clearResumeTimer(summon);
+        summon.skillCastGeneration = (Number(summon.skillCastGeneration) || 0) + 1;
         summon.controlMode = 'move';
         summon.followOwner = false;
         summon.attack?.clearTimers?.();
@@ -278,6 +281,7 @@ function attack(session, actor, summon) {
         return;
     }
 
+    summon.skillCastGeneration = (Number(summon.skillCastGeneration) || 0) + 1;
     selectedTarget(actor).then((target) => {
         if (!target || target === summon) {
             session.dataSendToMe(ServerResponse.actionFailed());
@@ -291,6 +295,7 @@ function attack(session, actor, summon) {
 
         clearFollowTimer(summon);
         clearResumeTimer(summon);
+        summon.skillCastGeneration = (Number(summon.skillCastGeneration) || 0) + 1;
         summon.controlMode = 'attack';
         summon.attackTargetId = target.fetchId();
         summon.followOwner = false;
@@ -361,6 +366,7 @@ function attackTick(session, summon, target) {
 
     invoke('GameServer/Bot/AI/BotMobCompetition').record(summon, target);
     session.dataSendToMeAndOthers(ServerResponse.attack(summon, target.fetchId(), hit), summon);
+    invoke('GameServer/Actor/CombatStance').scheduleIdleStop(session, summon);
     summon.state.setHits(true);
     invoke('GameServer/Actor/PvpFlag').attack(session, summon, target);
 
@@ -407,6 +413,7 @@ function unsummon(session, actor, summon) {
     stop(session, summon);
     clearLifetimeTimer(summon);
     clearPetFeedTimer(summon);
+    invoke('GameServer/Actor/CombatStance').clear(summon);
     summon.destructor?.(session);
     clearTimeout(summon.timer?.petCorpse);
     if (summon.ownerSession && summon.petData?.version === 1) {
@@ -552,9 +559,15 @@ function useSkillAction(session, actor, summon, actionId, explicitTarget = null)
         return true;
     }
 
+    const castGeneration = (Number(summon.skillCastGeneration) || 0) + 1;
+    summon.skillCastGeneration = castGeneration;
+
     resolveSkillTarget(session, actor, summon, config, explicitTarget).then((target) => {
+        if (summon.skillCastGeneration !== castGeneration) return;
+        const castRange = Math.max(0, Number(skill.fetchDistance?.()) || 0);
+        const needsApproach = config.approach === true && target !== summon && castRange > 0;
         if (!target || activeSummon(actor) !== summon || !canUseActionSkill(summon, skill) ||
-            (config.approach && !canSeeSkillTarget(summon, target))) {
+            (needsApproach && !canSeeSkillTarget(summon, target))) {
             session.dataSendToMe(ServerResponse.actionFailed());
             return;
         }
@@ -572,11 +585,26 @@ function useSkillAction(session, actor, summon, actionId, explicitTarget = null)
         };
         const restoreFollow = () => {
             if (resumeFollow && activeSummon(actor) === summon) startFollowOwner(session, actor, summon);
+            else if (summon.controlMode === 'cast') summon.controlMode = 'idle';
+        };
+        const isTargetStillValid = () => {
+            if (config.target === 'partyMember') return isPartySkillTarget(session, actor, summon, target);
+            if (config.target === 'corpse') {
+                return target?.fetchAttackable?.() === true
+                    && (target.state?.fetchDead?.() === true || target.isDead?.() === true)
+                    && target.corpseDecayState !== 'removed';
+            }
+            if (config.target === 'selected') return isValidEnemyTarget(actor, target);
+            if (config.target === 'owner') {
+                return target === actor && target.state?.fetchDead?.() !== true && target.isDead?.() !== true;
+            }
+            return true;
         };
         const cast = () => {
-            if (summon.controlMode !== 'cast' || activeSummon(actor) !== summon) return;
-            if (!canUseActionSkill(summon, skill) || (config.approach && !canSeeSkillTarget(summon, target)) ||
-                (config.target === 'partyMember' && !isPartySkillTarget(session, actor, summon, target))) {
+            if (summon.controlMode !== 'cast' || summon.skillCastGeneration !== castGeneration || activeSummon(actor) !== summon) return;
+            if (!canUseActionSkill(summon, skill)
+                || (needsApproach && (distance2d(summon, target) > castRange || !canSeeSkillTarget(summon, target)))
+                || !isTargetStillValid()) {
                 session.dataSendToMe(ServerResponse.actionFailed());
                 restoreFollow();
                 return;
@@ -591,8 +619,8 @@ function useSkillAction(session, actor, summon, actionId, explicitTarget = null)
                 summon.timer.summonResume.unref?.();
             }
         };
-        if (config.approach) {
-            if (summon.automation.scheduleAction(session, summon, target, skill.fetchDistance(), cast) === false) restoreFollow();
+        if (needsApproach && distance2d(summon, target) > castRange) {
+            if (summon.automation.scheduleAction(session, summon, target, castRange, cast) === false) restoreFollow();
         } else cast();
     });
 

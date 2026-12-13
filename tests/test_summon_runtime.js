@@ -1094,6 +1094,435 @@ async function checkPhantomActions(session, summon, summonSkillId) {
     kai.destructor(boxerSession);
     reflectedAttacker.destructor(boxerSession);
 
+    // Targeted summon skills (e.g. 0x2f Steal Blood) must enforce cast range and
+    // schedule approach when out of range, cancelling cleanly on stop/unsummon.
+    {
+        const State = invoke('GameServer/Model/State');
+        const savedFetchNpc = World.fetchNpc;
+        const corruptedTpl = DataCache.npcs.find((n) => n.selfId === 12194);
+        assert.ok(corruptedTpl, 'Corrupted Man (12194) template exists');
+        const rangedSummon = new Npc(990040, {
+            ...utils.crushOb(corruptedTpl),
+            locX: 0, locY: 0, locZ: 0,
+            ownerId: 2000040,
+            isSummon: true
+        });
+        rangedSummon.setMp(500);
+        const targetMob = {
+            x: 400, y: 0, z: 0,
+            dead: false,
+            state: new State(),
+            effects: {},
+            fetchId: () => 1000040,
+            fetchLocX() { return this.x; },
+            fetchLocY() { return this.y; },
+            fetchLocZ() { return this.z; },
+            fetchRadius: () => 10,
+            fetchAttackable: () => true,
+            isDead() { return this.dead; }
+        };
+        let remoteHits = 0;
+        let approachCalls = 0;
+        let lastApproachCallback = null;
+        rangedSummon.attack = {
+            clearTimers() {},
+            remoteHit: () => { remoteHits += 1; }
+        };
+        rangedSummon.automation = {
+            abortAll() {},
+            stopReplenish() {},
+            destructor() {},
+            scheduleAction(_session, _src, _dst, _range, cb) {
+                approachCalls += 1;
+                lastApproachCallback = cb;
+                return true;
+            }
+        };
+        const owner = {
+            summon: rangedSummon,
+            fetchId: () => 2000040,
+            fetchDestId: () => targetMob.fetchId(),
+            fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0,
+            isDead: () => false
+        };
+        const packets = [];
+        const testSession = {
+            actor: owner,
+            accountId: 'headless_1',
+            dataSendToMe(p) { packets.push(p); },
+            dataSendToMeAndOthers() {}
+        };
+        owner.session = testSession;
+        World.fetchNpc = async () => targetMob;
+        try {
+            // Positive control: target within Steal Blood cast range (400u <= 600u) casts immediately.
+            targetMob.x = 400;
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            assert.strictEqual(remoteHits, 1, 'Steal Blood (0x2f) must cast when target is within 600u range');
+
+            // Pre-resolve stop() race: stopping before target lookup resolves cancels cast completely.
+            remoteHits = 0;
+            approachCalls = 0;
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            SummonControl.stop(testSession, rangedSummon);
+            await new Promise((resolve) => setImmediate(resolve));
+            assert.strictEqual(remoteHits, 0, 'pre-resolve stop() must prevent immediate cast');
+            assert.strictEqual(approachCalls, 0, 'pre-resolve stop() must prevent scheduling approach');
+
+            // Out of range: target at 1800u (> 600u) must schedule approach instead of immediate remoteHit.
+            remoteHits = 0;
+            approachCalls = 0;
+            lastApproachCallback = null;
+            targetMob.x = 1800;
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            assert.strictEqual(remoteHits, 0,
+                'Steal Blood (0x2f) must not call remoteHit immediately at 1800u');
+            assert.ok(approachCalls >= 1,
+                'Steal Blood (0x2f) must schedule approach via automation.scheduleAction when out of range');
+
+            // Arrival while still out of range must reject with ActionFailed instead of casting.
+            packets.length = 0;
+            assert.strictEqual(typeof lastApproachCallback, 'function');
+            lastApproachCallback();
+            assert.strictEqual(remoteHits, 0, 'arrival while still out of cast range must not cast');
+            assert.ok(packets.some((p) => p[0] === 0x25), 'out-of-range arrival must send ActionFailed');
+
+            // Arrival after stepping into cast range (1300 -> 1800 = 500u <= 600u) casts cleanly.
+            approachCalls = 0;
+            lastApproachCallback = null;
+            rangedSummon.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            rangedSummon.setLocXYZ({ locX: 1300, locY: 0, locZ: 0 });
+            lastApproachCallback();
+            assert.strictEqual(remoteHits, 1, 'arrival within cast range must execute remoteHit');
+
+            // Cancelling via stop/new command before arrival must prevent stale approach callback from casting.
+            remoteHits = 0;
+            approachCalls = 0;
+            lastApproachCallback = null;
+            rangedSummon.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            SummonControl.stop(testSession, rangedSummon);
+            rangedSummon.setLocXYZ({ locX: 1300, locY: 0, locZ: 0 });
+            lastApproachCallback();
+            assert.strictEqual(remoteHits, 0, 'cancelled summon skill approach must not cast on late arrival');
+
+            // Target dying before arrival (even within cast range) must not cast on arrival.
+            approachCalls = 0;
+            lastApproachCallback = null;
+            rangedSummon.setLocXYZ({ locX: 0, locY: 0, locZ: 0 });
+            assert.strictEqual(SummonControl.useSkillAction(testSession, owner, rangedSummon, 0x2f), true);
+            await new Promise((resolve) => setImmediate(resolve));
+            rangedSummon.setLocXYZ({ locX: 1300, locY: 0, locZ: 0 });
+            targetMob.dead = true;
+            targetMob.state.setDead(true);
+            lastApproachCallback();
+            assert.strictEqual(remoteHits, 0, 'summon skill approach must not cast if target died before arrival');
+        } finally {
+            World.fetchNpc = savedFetchNpc;
+            rangedSummon.destructor(testSession);
+        }
+    }
+
+    // Servitors broadcasting Attack (0x05) via SummonControl must schedule
+    // AutoAttackStop (0x2c) on idle expiry and cancel it cleanly on unsummon/destructor.
+    {
+        const State = invoke('GameServer/Model/State');
+        const Formulas = invoke('GameServer/Formulas');
+        const saved = {
+            now: Date.now,
+            setTimeout: global.setTimeout,
+            clearTimeout: global.clearTimeout,
+            hitChance: Formulas.calcHitChance,
+            worldNpc: World.npc
+        };
+        const timers = new Map();
+        let now = 5000;
+        const advance = (ms) => {
+            const end = now + ms;
+            const nextDue = () => [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+            for (let next = nextDue(); next; next = nextDue()) {
+                const [id, timer] = next;
+                now = timer.at;
+                timers.delete(id);
+                timer.fn();
+            }
+            now = end;
+        };
+        try {
+            Date.now = () => now;
+            global.setTimeout = (fn, ms) => {
+                const id = { unref() {} };
+                timers.set(id, { fn, at: now + ms });
+                return id;
+            };
+            global.clearTimeout = (id) => timers.delete(id);
+            Formulas.calcHitChance = () => true;
+
+            const summonTpl = DataCache.npcs.find((n) => n.selfId === 12194)
+                || DataCache.npcs.find((n) => n.template?.kind === 'Summon');
+            assert.ok(summonTpl, 'Summon template exists');
+            const stanceSummon = new Npc(990042, {
+                ...utils.crushOb(summonTpl),
+                locX: 0, locY: 0, locZ: 0,
+                ownerId: 2000042,
+                isSummon: true
+            });
+            stanceSummon.automation = { abortAll() {}, stopReplenish() {}, destructor() {} };
+            stanceSummon.attack = { clearTimers() {}, queueTimer(fn, ms) { setTimeout(fn, ms); }, hit() {} };
+            const packets = [];
+            const owner = {
+                summon: stanceSummon,
+                fetchId: () => 2000042,
+                fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0,
+                isDead: () => false
+            };
+            const stanceSession = {
+                actor: owner,
+                accountId: 'headless_1',
+                dataSendToMe: (p) => packets.push(p),
+                dataSendToMeAndOthers: (p) => packets.push(p)
+            };
+            owner.session = stanceSession;
+            stanceSummon.session = stanceSession;
+            World.npc = { spawns: [stanceSummon], grid: {}, nextId: 990043 };
+
+            const mob = {
+                dead: false,
+                hp: 500,
+                state: new State(),
+                effects: {},
+                fetchId: () => 1000042,
+                fetchLocX: () => 25, fetchLocY: () => 0, fetchLocZ: () => 0,
+                fetchRadius: () => 10,
+                fetchAttackable: () => true,
+                fetchHp() { return this.hp; },
+                fetchCollectivePDef: () => 50,
+                fetchLevel: () => 20,
+                isDead() { return this.dead; },
+                receiveDamage() {}
+            };
+
+            // Positive control: active attack emits Attack (0x05) without premature AutoAttackStop (0x2c).
+            stanceSummon.controlMode = 'attack';
+            stanceSummon.attackTarget = mob;
+            SummonControl.attackTick(stanceSession, stanceSummon, mob);
+            assert.ok(packets.some((p) => p[0] === 0x05 && p.readInt32LE(1) === stanceSummon.fetchId()),
+                'servitor attack emits 0x05 Attack');
+            assert.strictEqual(
+                packets.filter((p) => p[0] === 0x2c && p.readInt32LE(1) === stanceSummon.fetchId()).length,
+                0,
+                'no premature AutoAttackStop while fighting living target'
+            );
+
+            // Target dies, servitor stops, and 16s pass -> AutoAttackStop (0x2c) must be broadcast.
+            mob.dead = true;
+            mob.hp = 0;
+            mob.state.setDead(true);
+            SummonControl.attackTick(stanceSession, stanceSummon, mob);
+            SummonControl.stop(stanceSession, stanceSummon);
+            advance(16000);
+            const stopCount = packets.filter((p) => p[0] === 0x2c && p.readInt32LE(1) === stanceSummon.fetchId()).length;
+            assert.strictEqual(stopCount, 1,
+                'servitor must broadcast AutoAttackStop (0x2c) after leaving combat');
+
+            // Relayed mob attack through a bystander session that later disconnects still delivers 0x2c via live owner session.
+            const savedWorldUser = World.user;
+            try {
+                const relayedSummon = new Npc(990044, {
+                    ...utils.crushOb(summonTpl),
+                    locX: 0, locY: 0, locZ: 0,
+                    ownerId: owner.fetchId(),
+                    isSummon: true
+                });
+                const bystanderPackets = [];
+                const bystanderSession = {
+                    actor: { fetchId: () => 2000099 },
+                    socket: { destroyed: false },
+                    dataSendToMeAndOthers: (p) => bystanderPackets.push(p)
+                };
+                registerSessions([stanceSession]);
+                const packetsBeforeRelay = packets.length;
+                invoke('GameServer/Actor/CombatStance').scheduleIdleStop(bystanderSession, relayedSummon);
+                bystanderSession.socket.destroyed = true;
+                advance(16000);
+                assert.strictEqual(
+                    packets.slice(packetsBeforeRelay).filter((p) => p[0] === 0x2c && p.readInt32LE(1) === relayedSummon.fetchId()).length,
+                    1,
+                    'disconnecting a relayed bystander session must not drop servitor AutoAttackStop for the live owner'
+                );
+                assert.strictEqual(bystanderPackets.length, 0, 'destroyed bystander session must not receive AutoAttackStop');
+                relayedSummon.destructor(stanceSession);
+            } finally {
+                World.user = savedWorldUser;
+            }
+
+            // Unsummoning before idle stance expiry cancels the timer so no post-DeleteOb 0x2c fires.
+            mob.dead = false;
+            mob.hp = 500;
+            mob.state.setDead(false);
+            stanceSummon.controlMode = 'attack';
+            SummonControl.attackTick(stanceSession, stanceSummon, mob);
+            SummonControl.unsummon(stanceSession, owner, stanceSummon);
+            const packetsAfterUnsummon = packets.length;
+            advance(16000);
+            assert.strictEqual(
+                packets.slice(packetsAfterUnsummon).filter((p) => p[0] === 0x2c && p.readInt32LE(1) === stanceSummon.fetchId()).length,
+                0,
+                'unsummoning servitor must cancel pending idle AutoAttackStop timer'
+            );
+        } finally {
+            Date.now = saved.now;
+            global.setTimeout = saved.setTimeout;
+            global.clearTimeout = saved.clearTimeout;
+            Formulas.calcHitChance = saved.hitChance;
+            World.npc = saved.worldNpc;
+        }
+    }
+
+    // Npc.hit must report post-Transfer-Pain damage in monsterHit (36), send
+    // summon/pet hit messages instead of monsterHit (36) when a summon/pet is hit,
+    // and never send monsterHit (36) to the player when a confused NPC hits another NPC.
+    {
+        const EffectStore = invoke('GameServer/Effects/EffectStore');
+        const ConsoleText = invoke('GameServer/ConsoleText');
+        const State = invoke('GameServer/Model/State');
+        const readSystemDamage = (packet) => packet.readInt32LE(21);
+        const mobTpl = DataCache.npcs.find((n) => n.selfId === 93);
+        const mob = new Npc(1000041, { ...utils.crushOb(mobTpl), locX: 0, locY: 0, locZ: 0 });
+        const setupPair = (withTransferPain, { isPet = false } = {}) => {
+            const packets = [];
+            const pairSummon = {
+                hp: 500,
+                maxHp: 500,
+                effects: {},
+                state: new State(),
+                fetchId: () => 990041,
+                fetchOwnerId: () => 2000041,
+                fetchIsSummon: () => !isPet,
+                fetchIsPet: () => isPet,
+                fetchKind: () => (isPet ? 'Pet' : 'Summon'),
+                fetchLocX: () => 20, fetchLocY: () => 0, fetchLocZ: () => 0,
+                fetchHp() { return this.hp; },
+                fetchMaxHp() { return this.maxHp; },
+                setHp(v) { this.hp = v; },
+                isDead() { return this.hp <= 0; },
+                broadcastVitals() {}
+            };
+            const master = {
+                hp: 1000,
+                maxHp: 1000,
+                cp: 0,
+                maxCp: 0,
+                effects: {},
+                state: new State(),
+                summon: isPet ? null : pairSummon,
+                pet: isPet ? pairSummon : null,
+                fetchId: () => 2000041,
+                fetchName: () => 'headless-char-41',
+                fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0,
+                fetchHp() { return this.hp; },
+                fetchMaxHp() { return this.maxHp; },
+                setHp(v) { this.hp = v; },
+                fetchCp() { return this.cp; },
+                fetchMaxCp() { return this.maxCp; },
+                setCp(v) { this.cp = v; },
+                fetchPvpFlag: () => 0,
+                setPvpFlag() {},
+                fetchKarma: () => 0,
+                fetchClanId: () => 0,
+                isDead() { return this.hp <= 0; },
+                statusUpdateVitals() {},
+                automation: { replenishVitals() {}, abortAll() {} },
+                attack: {}
+            };
+            const pairSession = {
+                actor: master,
+                accountId: 'headless_1',
+                dataSendToMe: (pkt) => packets.push(pkt),
+                dataSendToOthers: () => {},
+                dataSendToMeAndOthers: (pkt) => packets.push(pkt)
+            };
+            master.session = pairSession;
+            if (withTransferPain) {
+                EffectStore.apply(master, { key: 'transfer_pain', id: 1262, type: 'buff', stats: { transDam: 50 }, durationMs: 60000 });
+            }
+            return { master, summon: pairSummon, session: pairSession, packets };
+        };
+
+        try {
+            // Positive control: without Transfer Pain, monsterHit reports full 100 damage.
+            const plain = setupPair(false);
+            mob.hit(plain.session, plain.master, 100);
+            assert.strictEqual(plain.master.hp, 900, 'master loses full 100 HP without Transfer Pain');
+            const plainMsgs = plain.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit);
+            assert.strictEqual(plainMsgs.length, 1, 'monsterHit sent without Transfer Pain');
+            assert.strictEqual(readSystemDamage(plainMsgs[0]), 100, 'monsterHit reports 100 without Transfer Pain');
+
+            // With 50% Transfer Pain, master loses 50 HP and monsterHit reports 50.
+            const tp = setupPair(true);
+            mob.hit(tp.session, tp.master, 100);
+            assert.strictEqual(tp.master.hp, 950, 'Transfer Pain splits 50 HP to master');
+            assert.strictEqual(tp.summon.hp, 450, 'Transfer Pain splits 50 HP to summon');
+            const tpMsgs = tp.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit);
+            assert.strictEqual(tpMsgs.length, 1, 'master receives monsterHit under Transfer Pain');
+            assert.strictEqual(readSystemDamage(tpMsgs[0]), 50,
+                'monsterHit (36) must report post-Transfer-Pain damage received by master');
+
+            // Direct hit on servitor: sends summonHit (1027) instead of monsterHit (36).
+            const sumCase = setupPair(false);
+            mob.hit(sumCase.session, sumCase.summon, 80);
+            assert.strictEqual(sumCase.summon.hp, 420, 'summon takes 80 damage');
+            assert.strictEqual(sumCase.master.hp, 1000, 'master takes 0 damage on direct summon hit');
+            assert.strictEqual(
+                sumCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit).length,
+                0,
+                'owner must not receive monsterHit (36) when a summon is hit'
+            );
+            const summonMsgs = sumCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === 1027);
+            assert.strictEqual(summonMsgs.length, 1, 'owner receives summonHit (1027) on direct summon hit');
+            assert.strictEqual(readSystemDamage(summonMsgs[0]), 80, 'summonHit (1027) reports 80 damage');
+
+            // Direct hit on pet: sends petHit (1016) instead of monsterHit (36).
+            const petCase = setupPair(false, { isPet: true });
+            mob.hit(petCase.session, petCase.summon, 60);
+            assert.strictEqual(petCase.summon.hp, 440, 'pet takes 60 damage');
+            assert.strictEqual(
+                petCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit).length,
+                0,
+                'owner must not receive monsterHit (36) when a pet is hit'
+            );
+            const petMsgs = petCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === 1016);
+            assert.strictEqual(petMsgs.length, 1, 'owner receives petHit (1016) on direct pet hit');
+            assert.strictEqual(readSystemDamage(petMsgs[0]), 60, 'petHit (1016) reports 60 damage');
+
+            // Confused mob hitting another mob must not send monsterHit (36) to the player session.
+            const confusedCase = setupPair(false);
+            const victimMob = new Npc(1000042, { ...utils.crushOb(mobTpl), locX: 15, locY: 0, locZ: 0 });
+            victimMob.setHp(500);
+            EffectStore.apply(mob, { key: 'confusion', id: 1163, type: 'debuff', durationMs: 30000, confusionMobOnly: true });
+            mob.confusionTarget = victimMob;
+            mob.hit(confusedCase.session, victimMob, 40);
+            assert.strictEqual(victimMob.fetchHp(), 460, 'confused mob damages other mob');
+            assert.strictEqual(
+                confusedCase.packets.filter((p) => p[0] === 0x64 && p.readInt32LE(1) === ConsoleText.caption.monsterHit).length,
+                0,
+                'player session must not receive monsterHit (36) on confused-NPC hit'
+            );
+            EffectStore.remove(mob, 'confusion');
+            delete mob.confusionTarget;
+            victimMob.destructor(confusedCase.session);
+            invoke('GameServer/Actor/CombatStance').clear(plain.master);
+            invoke('GameServer/Actor/CombatStance').clear(tp.master);
+        } finally {
+            mob.destructor({ dataSendToMeAndOthers() {} });
+        }
+    }
+
     console.log('Summon runtime checks passed');
 })().then(() => {
     fs.rmSync(fixture.directory, { recursive: true, force: true });

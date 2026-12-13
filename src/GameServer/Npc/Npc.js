@@ -161,6 +161,7 @@ class Npc extends NpcModel {
         }
         this.#automation?.stopReplenish();
         this.#attack?.clearTimers?.();
+        invoke('GameServer/Actor/CombatStance').clear(this);
         // Despawn without death (quest NPC, minion, day/night, unsummon) must
         // not leave effect timers that later refresh a removed NPC.
         EffectTicker.clearAll(this);
@@ -988,6 +989,9 @@ class Npc extends NpcModel {
         const hit = AttackHelper.prepareNpcMeleeHit(src, dst, hitLanded);
 
         session.dataSendToMeAndOthers(ServerResponse.attack(src, dst.fetchId(), hit), this);
+        if (dst?.fetchIsSummon?.() === true || dst?.fetchIsPet?.() === true) {
+            invoke('GameServer/Actor/CombatStance').scheduleIdleStop(session, dst);
+        }
         src.state.setHits(true);
 
         clearTimeout(this.timer.hit);
@@ -1035,12 +1039,9 @@ class Npc extends NpcModel {
             return;
         }
         const { damage, reflected } = AttackHelper.meleeDamage(this, actor, hit);
-        ConsoleText.transmit(session, ConsoleText.caption.monsterHit, [
-            { kind: ConsoleText.kind.npc, value: this.fetchDispSelfId() }, { kind: ConsoleText.kind.number, value: damage }
-        ]);
 
         if (this.isConfusionTarget(actor) && typeof actor.fetchKind === 'function'
-            && actor.fetchIsSummon?.() !== true) {
+            && actor.fetchIsSummon?.() !== true && actor.fetchIsPet?.() !== true) {
             EffectRestrictions.wakeOnDamage(actor);
             actor.setHp(Math.max(actor.fetchIsKillable?.() === false ? 1 : 0, actor.fetchHp() - damage));
             actor.broadcastVitals?.();
@@ -1055,7 +1056,20 @@ class Npc extends NpcModel {
             return;
         }
 
-        if (actor?.fetchIsSummon?.() === true) {
+        if (actor?.fetchIsSummon?.() === true || actor?.fetchIsPet?.() === true) {
+            const ownerId = Number(actor.fetchOwnerId?.()) || 0;
+            const ownerSession = actor.ownerSession
+                || (ownerId > 0 && Number(session?.actor?.fetchId?.()) === ownerId ? session : null)
+                || (ownerId > 0 ? invoke('GameServer/World/World').registeredActorById?.(ownerId)?.session : null);
+            if (ownerSession?.dataSendToMe) {
+                const caption = actor.fetchIsPet?.() === true
+                    ? ConsoleText.caption.petHit
+                    : ConsoleText.caption.summonHit;
+                ConsoleText.transmit(ownerSession, caption, [
+                    { kind: ConsoleText.kind.npc, value: this.fetchDispSelfId() },
+                    { kind: ConsoleText.kind.number, value: damage }
+                ]);
+            }
             if (this.siegeType === 'guard' && hit > 0 && actor.fetchHp() > 0) {
                 this.siegeLastHit = { at: Date.now(), memberId: actor.fetchOwnerId() };
             }
@@ -1086,8 +1100,17 @@ class Npc extends NpcModel {
             actor.session.incomingThreatAt = Date.now();
         }
         if (!invoke('GameServer/World/ArenaCombatRules').canInteract(this, actor)) return;
-        AttackHelper.tryBreakCast(actor, damage);
-        invoke(path.actor).receivedHit(session, actor, damage, { source: this });
+        if (EffectStore.hasDebuff(actor, 'petrification')) return;
+        const masterDamage = invoke('GameServer/Actor/Generics/ReceivedHit').applyTransferPain(session, actor, damage);
+        const targetSession = actor.session || session;
+        if (targetSession?.dataSendToMe) {
+            ConsoleText.transmit(targetSession, ConsoleText.caption.monsterHit, [
+                { kind: ConsoleText.kind.npc, value: this.fetchDispSelfId() },
+                { kind: ConsoleText.kind.number, value: masterDamage }
+            ]);
+        }
+        AttackHelper.tryBreakCast(actor, masterDamage);
+        invoke(path.actor).receivedHit(session, actor, masterDamage, { source: this, transferPainApplied: true });
         AttackHelper.applyReflectedDamage(session, this, actor, reflected);
     }
 

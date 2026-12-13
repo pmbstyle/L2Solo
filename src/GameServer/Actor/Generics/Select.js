@@ -2,9 +2,13 @@ const ServerResponse = invoke('GameServer/Network/Response');
 const World          = invoke('GameServer/World/World');
 const DataCache      = invoke('GameServer/DataCache');
 const Item           = invoke('GameServer/Item/Item');
+const AttackRange    = invoke('GameServer/Actor/AttackRange');
 const SummonControl  = invoke('GameServer/Npc/SummonControl');
 const TradeService   = invoke('GameServer/Bot/TradeService');
 const merchantPurchaseItems = invoke('GameServer/Network/MerchantPurchaseItems');
+
+const PRIVATE_STORE_INTERACT_RANGE = 150;
+const OPEN_STORE_TYPES = new Set([1, 3, 5]);
 
 function merchantDemandRows(actor, store) {
     const rows = [];
@@ -120,12 +124,57 @@ function openManufactureWindow(session, crafter) {
     session.dataSendToMe(ServerResponse.recipeShopSellList(crafter, session.actor));
 }
 
+function changeSelection(actor, targetId) {
+    actor.selectionGeneration = (Number(actor.selectionGeneration) || 0) + 1;
+    actor.automation?.cancelPlayerInteractApproach?.(actor);
+    actor.setDestId(targetId);
+}
+
+function canInteractWithStore(actor, { requireStanding = false } = {}) {
+    if (actor.isDead?.() || actor.state?.fetchDead?.()) return false;
+    if (Number(actor.fetchPrivateStoreType?.() || 0) !== 0) return false;
+    if (!invoke('GameServer/Effects/EffectRestrictions').canUseBasicAction(actor)) return false;
+    if (requireStanding && actor.state?.fetchSeated?.() === true) return false;
+    return true;
+}
+
+function interactWithStore(session, actor, merchant, isCurrent, openCallback) {
+    if (!isCurrent() || session.characterLeaving || session.socket?.destroyed) return;
+    if (!canInteractWithStore(actor)) {
+        session.dataSendToMe(ServerResponse.actionFailed());
+        return;
+    }
+    if (AttackRange.distance2d(actor, merchant) <= PRIVATE_STORE_INTERACT_RANGE) {
+        openCallback();
+        return;
+    }
+    if (!canInteractWithStore(actor, { requireStanding: true }) || !actor.automation?.scheduleAction) {
+        session.dataSendToMe(ServerResponse.actionFailed());
+        return;
+    }
+    actor.automation.scheduleAction(session, actor, merchant, PRIVATE_STORE_INTERACT_RANGE, () => {
+        if (!isCurrent() || session.characterLeaving || session.socket?.destroyed) return;
+        if (!canInteractWithStore(actor)) {
+            session.dataSendToMe(ServerResponse.actionFailed());
+            return;
+        }
+        if (Number(actor.fetchDestId?.()) !== Number(merchant.fetchId())) return;
+        if (AttackRange.distance2d(actor, merchant) > PRIVATE_STORE_INTERACT_RANGE) {
+            session.dataSendToMe(ServerResponse.actionFailed());
+            return;
+        }
+        openCallback();
+    }, { action: 'interact' });
+}
+
 function select(session, actor, data) {
     if (require('../../Siege/Thrones').select(session, actor, data.id)) return;
     const Generics = invoke(path.actor);
     const moveGeneration = Number(actor.moveRequestGeneration || 0);
+    const selectionGeneration = Number(actor.selectionGeneration || 0);
     const isCurrent = () => session.actor === actor
-        && Number(actor.moveRequestGeneration || 0) === moveGeneration;
+        && Number(actor.moveRequestGeneration || 0) === moveGeneration
+        && Number(actor.selectionGeneration || 0) === selectionGeneration;
     // AI target refreshes are not client double-clicks. Combat planners
     // choose whether to cast, finish with a weapon, or hold their attack.
     const selectionOnly = session?.constructor?.name === 'BotSession'
@@ -133,7 +182,7 @@ function select(session, actor, data) {
     if (selectionOnly && Number(actor.fetchDestId()) === Number(data.id)) return;
 
     if (actor.fetchId() === data.id) { // Click on self
-        actor.setDestId(actor.fetchId());
+        changeSelection(actor, actor.fetchId());
         session.dataSendToMe(ServerResponse.destSelected(actor.fetchDestId()));
         session.dataSendToMe(ServerResponse.relationChanged(actor));
         return;
@@ -143,13 +192,29 @@ function select(session, actor, data) {
     if (afkProjection) {
         const merchant = afkProjection.actor;
         if (merchant.fetchId() !== actor.fetchDestId()) {
-            actor.setDestId(merchant.fetchId());
+            changeSelection(actor, merchant.fetchId());
             session.dataSendToMe(ServerResponse.destSelected(actor.fetchDestId()));
             session.dataSendToMe(ServerResponse.relationChanged(merchant));
             return;
         }
-        sendPrivateStoreMessage(session, merchant);
-        openMerchantTradeWindow(session, merchant);
+        const initialStoreType = Number(merchant.fetchPrivateStoreType?.() || 0);
+        if (initialStoreType && !OPEN_STORE_TYPES.has(initialStoreType)) {
+            sendNotTrading(session);
+            return;
+        }
+        interactWithStore(session, actor, merchant, isCurrent, () => {
+            const liveProjection = invoke('GameServer/AfkTrade/AfkTradeService').findProjection(merchant.fetchId());
+            if (!liveProjection) {
+                sendNotTrading(session);
+                return;
+            }
+            if (AttackRange.distance2d(actor, liveProjection.actor) > PRIVATE_STORE_INTERACT_RANGE) {
+                session.dataSendToMe(ServerResponse.actionFailed());
+                return;
+            }
+            sendPrivateStoreMessage(session, liveProjection.actor);
+            openMerchantTradeWindow(session, liveProjection.actor);
+        });
         return;
     }
 
@@ -161,29 +226,42 @@ function select(session, actor, data) {
         const user = botSession.actor;
         invoke('GameServer/Bot/BotAI').promoteForPlayerInteraction(botSession, 'player_selected', session);
         if (user.fetchId() !== actor.fetchDestId()) { // First click on bot
-            actor.setDestId(user.fetchId());
+            changeSelection(actor, user.fetchId());
             session.dataSendToMe(ServerResponse.destSelected(actor.fetchDestId()));
             session.dataSendToMe(ServerResponse.relationChanged(user));
             return;
         }
         // Second click on bot
         if (user.fetchPrivateStoreType && user.fetchPrivateStoreType() !== 0) {
-            utils.infoWarn('Select', 'Second click on bot "%s" with private store type %d. Plan: %s', user.fetchName(), user.fetchPrivateStoreType(), botSession.plan);
-            session.viewedPrivateStoreSeller = user;
-            const isMerchantBot = botSession.plan === 'merchant';
-            if (user.fetchPrivateStoreType() === 5) {
-                openManufactureWindow(session, user);
-            } else if (isMerchantBot) {
-                utils.infoSuccess('Select', 'Opening native merchant trade window for bot "%s"', user.fetchName());
-                sendPrivateStoreMessage(session, user);
-                openMerchantTradeWindow(session, user);
-            } else if (user.fetchPrivateStoreType() === 1) {
-                sendPrivateStoreMessage(session, user);
-                openMerchantTradeWindow(session, user, { nativeSell: true });
-            } else if (user.fetchPrivateStoreType() === 3) {
-                sendPrivateStoreMessage(session, user);
-                openMerchantTradeWindow(session, user);
+            if (!OPEN_STORE_TYPES.has(Number(user.fetchPrivateStoreType()))) {
+                sendNotTrading(session);
+                return;
             }
+            interactWithStore(session, actor, user, isCurrent, () => {
+                const storeType = Number(user.fetchPrivateStoreType?.() || 0);
+                if (!BotManager.sessions.includes(botSession) || botSession.actor !== user
+                    || user.fetchIsOnline?.() === false || user.isDead?.() || user.state?.fetchDead?.()
+                    || !OPEN_STORE_TYPES.has(storeType)) {
+                    sendNotTrading(session);
+                    return;
+                }
+                utils.infoWarn('Select', 'Second click on bot "%s" with private store type %d. Plan: %s', user.fetchName(), storeType, botSession.plan);
+                session.viewedPrivateStoreSeller = user;
+                const isMerchantBot = botSession.plan === 'merchant';
+                if (storeType === 5) {
+                    openManufactureWindow(session, user);
+                } else if (isMerchantBot) {
+                    utils.infoSuccess('Select', 'Opening native merchant trade window for bot "%s"', user.fetchName());
+                    sendPrivateStoreMessage(session, user);
+                    openMerchantTradeWindow(session, user);
+                } else if (storeType === 1) {
+                    sendPrivateStoreMessage(session, user);
+                    openMerchantTradeWindow(session, user, { nativeSell: true });
+                } else if (storeType === 3) {
+                    sendPrivateStoreMessage(session, user);
+                    openMerchantTradeWindow(session, user);
+                }
+            });
             return;
         }
         // A configured merchant with its store closed (restocking) is not a target.
@@ -201,7 +279,7 @@ function select(session, actor, data) {
         // Another AI pass can select this target while the lookup is pending.
         if (selectionOnly && Number(actor.fetchDestId()) === Number(npc.fetchId())) return;
         if (npc.fetchId() !== actor.fetchDestId()) { // First click on a Creature
-            actor.setDestId(npc.fetchId());
+            changeSelection(actor, npc.fetchId());
             session.dataSendToMe(ServerResponse.destSelected(actor.fetchDestId(), actor.fetchLevel() - npc.fetchLevel()));
             actor.statusUpdateVitals(npc);
         }
@@ -222,23 +300,35 @@ function select(session, actor, data) {
                 if (session.actor !== actor) return;
                 if (selectionOnly && Number(actor.fetchDestId()) === Number(user.fetchId())) return;
                 if (user.fetchId() !== actor.fetchDestId()) { // First click on a User
-                    actor.setDestId(user.fetchId());
+                    changeSelection(actor, user.fetchId());
                     session.dataSendToMe(ServerResponse.destSelected(actor.fetchDestId()));
                     session.dataSendToMe(ServerResponse.relationChanged(user));
                 }
                 else { // Second click on same User
                     if (!isCurrent()) return;
                     if (user.fetchPrivateStoreType && user.fetchPrivateStoreType() !== 0) {
-                        session.viewedPrivateStoreSeller = user;
-                        if (user.fetchPrivateStoreType() === 1) {
-                            sendPrivateStoreMessage(session, user);
-                            openMerchantTradeWindow(session, user, { nativeSell: true });
-                        } else if (user.fetchPrivateStoreType() === 3) {
-                            sendPrivateStoreMessage(session, user);
-                            openMerchantTradeWindow(session, user);
-                        } else if (user.fetchPrivateStoreType() === 5) {
-                            openManufactureWindow(session, user);
+                        if (!OPEN_STORE_TYPES.has(Number(user.fetchPrivateStoreType()))) {
+                            sendNotTrading(session);
+                            return;
                         }
+                        interactWithStore(session, actor, user, isCurrent, () => {
+                            const storeType = Number(user.fetchPrivateStoreType?.() || 0);
+                            if (user.fetchIsOnline?.() === false || user.isDead?.() || user.state?.fetchDead?.()
+                                || !OPEN_STORE_TYPES.has(storeType)) {
+                                sendNotTrading(session);
+                                return;
+                            }
+                            session.viewedPrivateStoreSeller = user;
+                            if (storeType === 1) {
+                                sendPrivateStoreMessage(session, user);
+                                openMerchantTradeWindow(session, user, { nativeSell: true });
+                            } else if (storeType === 3) {
+                                sendPrivateStoreMessage(session, user);
+                                openMerchantTradeWindow(session, user);
+                            } else if (storeType === 5) {
+                                openManufactureWindow(session, user);
+                            }
+                        });
                         return;
                     }
                     Generics.attackRequest(session, actor, data);
