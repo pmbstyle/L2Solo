@@ -4,7 +4,8 @@
 module.exports = function applyExchange({ all, write }, characterId, plan) {
     const rows = all('SELECT id, selfId, name, amount, slot, equipped FROM items WHERE characterId = ? ORDER BY id', [characterId]);
     const original = new Map(rows.map(row => [row.id, row.amount]));
-    const eligible = row => !row.equipped && plan.usable(row);
+    const usableIds = new Set(rows.filter(row => !row.equipped && plan.usable(row)).map(row => row.id));
+    const eligible = row => usableIds.has(row.id);
     for (const [selfId, count, objectId] of plan.take) {
         let remaining = count;
         for (const row of rows) {
@@ -31,6 +32,7 @@ module.exports = function applyExchange({ all, write }, characterId, plan) {
     const addedSlots = grants.reduce((sum, grant) => sum + grant.slots, 0);
     if (addedSlots && rows.filter(row => row.amount > 0).length + addedSlots > plan.capacity)
         throw Error('Your inventory is full.');
+    if (plan.overweight) throw Error('Your load is too heavy.');
     const changed = rows.filter(row => original.get(row.id) !== row.amount);
     if (changed.some(row => row.amount > 2147483647) || grants.some(row => row.amount > 2147483647))
         throw Error('This would exceed the item stack limit.');

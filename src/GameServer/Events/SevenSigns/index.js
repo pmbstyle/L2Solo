@@ -21,6 +21,15 @@ let current;
 function stop(world) {
     if (current?.world !== world) return;
     clearInterval(current.timer);
+    if (current.objects.size || current.waves.size) {
+        const Spawn = invoke('GameServer/World/Generics/SpawnNpcs');
+        for (const npc of current.objects.keys()) Spawn.despawnQuestNpc(world, npc);
+        current.objects.clear();
+        for (const wave of current.waves.values()) {
+            for (const npc of wave.monsters.values()) Spawn.despawnQuestNpc(world, npc);
+        }
+        current.waves.clear();
+    }
     require('./Ground').set(null);
     current = null;
 }
@@ -56,7 +65,7 @@ function inventoryPlan(actor, plan) {
 function publishInventory(session, actor, { changed, inserted, transformed }) {
     if (transformed) {
         const held = actor.backpack.fetchItemRaw(transformed.id);
-        held.model = { ...held.model, ...utils.crushOb(item(transformed.selfId)), ...transformed, equipped: false };
+        if (held) held.model = { ...utils.crushOb(item(transformed.selfId)), ...transformed, equipped: false };
     }
     if (!transformed && !changed.length && !inserted.length) return;
     const bag = actor.backpack;
@@ -126,10 +135,11 @@ async function tick(run) {
     if (run.busy || current !== run) return;
     run.busy = true;
     try {
-        const now = Date.now();
+        let now = Date.now();
         if (!run.state || now >= run.state.next || Object.values(run.state.runs).some(r =>
             now >= r.end || !r.admitted && now >= r.start)) {
             await transact(run, (state, cfg, at) => require('./Festival').admit(state, cfg, at, run.world));
+            now = Date.now();
         }
         if (current !== run) return;
         const state = run.state;
@@ -153,7 +163,9 @@ async function start(world) {
     if (!cfg.enabled) return;
     const run = current = { world, cfg, objects: new Map(), waves: new Map() };
     await tick(run);
-    run.timer = setInterval(() => tick(run).catch(error => FailureLog.note('seven_signs.tick', error)), 1000).unref();
+    if (current === run) {
+        run.timer = setInterval(() => tick(run).catch(error => FailureLog.note('seven_signs.tick', error)), 1000).unref();
+    }
 }
 
 function welcome(session) {
@@ -166,7 +178,7 @@ function mayEnter(actor, seal) {
 }
 function strife() {
     const state = current?.state;
-    return state?.period === R.VALIDATE ? state.owners[R.STRIFE] : 0;
+    return state && R.controls(state, R.STRIFE) ? state.owners[R.STRIFE] : 0;
 }
 function canUse(session, npc) {
     if (!npc?.sevenSigns || npc.fetchSelfId() === 8092) return true;

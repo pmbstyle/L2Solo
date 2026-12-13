@@ -124,8 +124,13 @@ function exitRestart(castle = GLUDIO) {
     return castle.exit || require('../World/TownRespawn').towns.gludin_village;
 }
 
+const STRIFE_MERCENARY_SKILLS = [
+    ...[12725, 12730, 12755, 12760].map(npcId => ({ npcId, skillId: 4027, level: 1 })),
+    ...[12726, 12731, 12756, 12761].map(npcId => ({ npcId, skillId: 4026, level: 1 }))
+];
+
 module.exports = {
-    GLUDIO, CASTLES, NPC_TEMPLATES, MANAGED_NPCS, guardSkills: catalog.guardSkills,
+    GLUDIO, CASTLES, NPC_TEMPLATES, MANAGED_NPCS, guardSkills: [...catalog.guardSkills, ...STRIFE_MERCENARY_SKILLS],
     MIN_CLAN_LEVEL, SEAL, HEADQUARTERS, SIEGE_SUMMONS, SIEGE_WEAPON_SKILLS,
     settings, position, contains, distance, side, rivalHeadquarters, freshBattle, firstState, nextStartAt, nextState, exitRestart,
     territoryCastleId, isSiegeBotMember

@@ -67,6 +67,70 @@ function rules() {
     R.advance(state, +new Date(2026, 5, 8, 19), cfg);
     assert.equal(state.period, R.COMPETE);
     assert.equal(state.cycle, 8);
+
+    // Positive control: previous owner (Dawn) winning again with >= 10% Strife votes retains Strife.
+    const winRetainState = R.initial(start, cfg);
+    winRetainState.period = R.COMPETE;
+    winRetainState.owners = [0, 0, 0, R.DAWN];
+    for (let id = 1; id <= 10; id++) {
+        R.join(winRetainState, cfg, id, R.DAWN, id === 1 ? R.STRIFE : R.AVARICE, { rank: 1 });
+    }
+    R.exchange(winRetainState, cfg, 1, R.DAWN, 'contribute', 6362, 10);
+    const retainResult = R.standings(winRetainState);
+    assert.equal(retainResult.winner, R.DAWN, 'winning Dawn stays overall winner');
+    assert.equal(retainResult.owners[R.STRIFE], R.DAWN, 'winning Dawn retains Strife at 10%');
+
+    // Losing cabal must not retain ownership of a seal even with >= 10% votes.
+    const duskWinState = R.initial(start, cfg);
+    duskWinState.period = R.COMPETE;
+    duskWinState.owners = [0, 0, 0, R.DAWN];
+    R.join(duskWinState, cfg, 1, R.DUSK, R.AVARICE, { rank: 1 });
+    R.exchange(duskWinState, cfg, 1, R.DUSK, 'contribute', 6362, 100);
+    R.join(duskWinState, cfg, 2, R.DAWN, R.STRIFE, { rank: 1 });
+    const duskWin = R.standings(duskWinState);
+    assert.equal(duskWin.winner, R.DUSK);
+    assert.equal(duskWin.owners[R.STRIFE], R.NONE, 'losing Dawn must not retain Seal of Strife during Dusk victory');
+
+    // Draw (winner === NONE) must not retain any previously owned seal.
+    const drawState = R.initial(start, cfg);
+    drawState.period = R.COMPETE;
+    drawState.owners = [0, 0, 0, R.DAWN];
+    R.join(drawState, cfg, 1, R.DAWN, R.STRIFE, { rank: 1 });
+    R.join(drawState, cfg, 2, R.DUSK, R.AVARICE, { rank: 1 });
+    const drawResult = R.standings(drawState);
+    assert.equal(drawResult.winner, R.NONE);
+    assert.equal(drawResult.owners[R.STRIFE], R.NONE, 'draw must not retain previous Seal of Strife owner');
+
+    // Status Page 4 seal acquisition/retention/loss messages across COMPETE, RESULTS, and VALIDATE.
+    const Status = require('../src/GameServer/Events/SevenSigns/Status');
+    const page4Msgs = buf => [buf.readUInt16LE(7), buf.readUInt16LE(13), buf.readUInt16LE(19)];
+
+    const acqState = R.initial(start, cfg);
+    R.advance(acqState, start + 15 * R.MIN, cfg);
+    R.join(acqState, cfg, 1, R.DAWN, R.AVARICE, { rank: 1 });
+    R.exchange(acqState, cfg, 1, R.DAWN, 'contribute', 6362, 100);
+    // Positive control: during COMPETE, newly projected Avarice emits 1290 (acquired) and unacquired seals emit 1292.
+    assert.deepEqual(page4Msgs(Status(acqState, 1, 4)), [1290, 1292, 1292], 'COMPETE newly acquired seal emits 1290');
+    R.advance(acqState, acqState.next, cfg);
+    assert.equal(acqState.period, R.RESULTS);
+    assert.deepEqual(page4Msgs(Status(acqState, 1, 4)), [1290, 1292, 1292], 'RESULTS newly acquired seal still emits 1290');
+    R.advance(acqState, acqState.next, cfg);
+    assert.equal(acqState.period, R.VALIDATE);
+    assert.deepEqual(page4Msgs(Status(acqState, 1, 4)), [1290, 1292, 1292], 'VALIDATE newly acquired seal still emits 1290');
+
+    // Cycle 2: Dawn entered owning Avarice & Gnosis; retains Avarice (10% -> 1289), loses Gnosis (0% -> 1291), acquires Strife (90% -> 1290).
+    const mixedState = R.initial(start, cfg);
+    R.advance(mixedState, start + 15 * R.MIN, cfg);
+    mixedState.owners = [0, R.DAWN, R.DAWN, R.NONE];
+    for (let id = 1; id <= 10; id++) {
+        R.join(mixedState, cfg, id, R.DAWN, id === 1 ? R.AVARICE : R.STRIFE, { rank: 1 });
+    }
+    R.exchange(mixedState, cfg, 1, R.DAWN, 'contribute', 6362, 100);
+    assert.deepEqual(page4Msgs(Status(mixedState, 1, 4)), [1289, 1291, 1290], 'COMPETE mixed retain/lose/acquire messages');
+    R.advance(mixedState, mixedState.next, cfg);
+    assert.deepEqual(page4Msgs(Status(mixedState, 1, 4)), [1289, 1291, 1290], 'RESULTS mixed retain/lose/acquire messages');
+    R.advance(mixedState, mixedState.next, cfg);
+    assert.deepEqual(page4Msgs(Status(mixedState, 1, 4)), [1289, 1291, 1290], 'VALIDATE mixed retain/lose/acquire messages');
 }
 
 function giranSpawns() {
@@ -92,6 +156,60 @@ function giranSpawns() {
     }
 }
 
+function mammonRotationClamp() {
+    const SSWorld = require('../src/GameServer/Events/SevenSigns/World');
+    const now = 1_700_000_000_000;
+    const cfg = R.settings({ enabled: true, phaseMinutes: 10, mammonMinutes: 30 });
+    const makeRun = startAt => ({
+        world: {
+            npc: { spawns: [], grid: {}, nextId: 1000000, raidBossRespawnTimers: new Map() },
+            user: { sessions: [] },
+            addNpcToGrid: () => {},
+            removeNpcFromGrid: () => {}
+        },
+        cfg,
+        objects: new Map(),
+        waves: new Map(),
+        state: {
+            cycle: 1,
+            period: R.VALIDATE,
+            start: startAt,
+            next: startAt + cfg.accelerated,
+            winner: R.DAWN,
+            owners: [0, R.DAWN, R.DAWN, 0],
+            players: {},
+            records: {},
+            pots: {},
+            certificates: {},
+            runs: {}
+        }
+    });
+
+    // Positive control: when now >= state.start, World.sync spawns Merchant (8113) & Blacksmith (8126) cleanly.
+    const okRun = makeRun(now);
+    SSWorld.sync(okRun, now + 1000);
+    assert.equal(okRun.world.npc.spawns.some(n => n.fetchSelfId() === 8113), true, 'Merchant of Mammon spawns when now >= state.start');
+    assert.equal(okRun.world.npc.spawns.some(n => n.fetchSelfId() === 8126), true, 'Blacksmith of Mammon spawns when now >= state.start');
+
+    // When state.start is slightly ahead of now (e.g. schedule switch or clock skew), rotation must clamp to 0 instead of indexing locations[-1].
+    const skewedRun = makeRun(now + 5);
+    assert.doesNotThrow(
+        () => SSWorld.sync(skewedRun, now),
+        'World.sync must clamp negative rotation index when now < state.start'
+    );
+    const merchant = skewedRun.world.npc.spawns.find(n => n.fetchSelfId() === 8113);
+    const smith = skewedRun.world.npc.spawns.find(n => n.fetchSelfId() === 8126);
+    assert(merchant, 'Merchant of Mammon spawns at index 0 under clock skew');
+    assert(smith, 'Blacksmith of Mammon spawns at index 0 under clock skew');
+    assert.equal(Event.distance(merchant, C.locations[8113][0]), 0);
+    assert.equal(Event.distance(smith, C.locations[8126][0]), 0);
+
+    // Missing/corrupted state.start must also default to rotation index 0 instead of NaN.
+    const missingStartRun = makeRun(undefined);
+    assert.doesNotThrow(() => SSWorld.sync(missingStartRun, now), 'World.sync must guard NaN rotation when state.start is missing');
+    assert.equal(Event.distance(missingStartRun.world.npc.spawns.find(n => n.fetchSelfId() === 8113), C.locations[8113][0]), 0);
+}
+
 async function integration() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-'));
     const dbPath = path.join(directory, 'test.sqlite');
@@ -99,6 +217,7 @@ async function integration() {
     options.default.SevenSigns = { enabled: true, festivalMinPlayers: 1 };
     Data.init({ validate: false });
     giranSpawns();
+    mammonRotationClamp();
     const seed = new DatabaseSync(dbPath);
     seed.exec(fs.readFileSync(path.resolve(__dirname, '../database/sql/sqlite.sql'), 'utf8'));
     const [x, y, z] = C.locations[8078][0];
@@ -272,7 +391,20 @@ async function integration() {
         assert.deepEqual(Mammon.snapshot(World).npcs.map(n => n.id), [8113]);
         assert(!Event.mayEnter(actor, 2));
         assert(Event.mayEnter(actor, 1));
+        const waveMob = invoke('GameServer/World/Generics/SpawnNpcs').spawnChildNpc(
+            World, C.template(8092), C.coords(Festival.room(2, 1)), { festivalRun: { key: '2-1', start: Date.now() } }
+        );
+        run.waves.set('2-1', { start: Date.now(), entered: new Set(), monsters: new Map([['Primary0', waveMob]]) });
+        assert(World.npc.spawns.filter(n => n.sevenSigns).length > 0, 'Seven Signs NPCs spawned before stop');
+        assert.equal(World.npc.spawns.filter(n => n.festivalRun).length, 1, 'festival wave monster spawned before stop');
         Event.stop(World);
+        assert.equal(World.npc.spawns.filter(n => n.sevenSigns).length, 0, 'Event.stop despawns all Seven Signs NPCs');
+        assert.equal(World.npc.spawns.filter(n => n.festivalRun).length, 0, 'Event.stop despawns all festival wave monsters');
+        await Event.start(World);
+        clearInterval(Event.current().timer);
+        assert.equal(World.npc.spawns.filter(n => n.fetchSelfId() === 8113).length, 1, 'restarting on the same World does not duplicate Mammon');
+        Event.stop(World);
+        assert.equal(World.npc.spawns.filter(n => n.sevenSigns).length, 0, 'second Event.stop leaves no Seven Signs NPCs');
         await Database.close();
         Database.init();
         await reset();
@@ -389,6 +521,35 @@ async function integration() {
         await Dialog.bypass(session, ['seven-signs', 'smith', '0', String(equipment.fetchId())]);
         assert.equal(await count(product), 1);
         assert.equal(equipment.fetchSelfId(), product);
+
+        // Exchanging Knuckle Duster (4233, explicit attackRange: 40) to Bow (282) or Polearm (94) must not retain stale attackRange: 40.
+        const AttackRange = invoke('GameServer/Actor/AttackRange');
+        const weaponRange = item => AttackRange.fetchNormalAttackRange({
+            effects: {},
+            backpack: {
+                fetchEquippedWeapon: () => item,
+                fetchTotalWeaponKind: () => item.fetchKind?.() || item.model?.kind || ''
+            }
+        });
+        await add(282, 1);
+        const freshBow = actor.backpack.fetchItems().find(i => i.fetchSelfId() === 282);
+        assert.ok(weaponRange(freshBow) >= 500, 'positive control: fresh Elemental Bow has bow range >= 500');
+        const smithRows = [...C.unseal, ...C.upgrade];
+        for (const [targetId, minRange, label] of [[282, 500, 'Elemental Bow'], [94, 66, 'Bec de Corbin']]) {
+            const rowIdx = smithRows.findIndex(([to, from]) => from === 4233 && to === targetId);
+            assert.ok(rowIdx >= C.unseal.length, `found 4233 -> ${targetId} Mammon upgrade row`);
+            const exchangePrice = smithRows[rowIdx][4] || 0;
+            if (exchangePrice > 0) await add(5575, exchangePrice);
+            await add(4233, 1);
+            const kd = actor.backpack.fetchItems().findLast(i => i.fetchSelfId() === 4233);
+            talk(session, smith);
+            await Dialog.bypass(session, ['seven-signs', 'smith', String(rowIdx), String(kd.fetchId())]);
+            assert.equal(kd.fetchSelfId(), targetId, `Knuckle Duster transformed into ${label}`);
+            assert.ok(
+                weaponRange(kd) >= minRange,
+                `exchanged ${label} (${targetId}) must have attack range >= ${minRange} (got ${weaponRange(kd)})`
+            );
+        }
         assert.equal(Event.taxLimit(), 25);
 
         // All twelve C4 trainers offer B-grade conversion without exposing Mammon recipes.
@@ -436,6 +597,27 @@ async function integration() {
         Event.mercenary(template);
         assert.equal(template.template.name, 'Recruit');
         assert.equal(template.selfId, 12752);
+
+        // Persisted losing/draw Seal of Strife owner must not activate strife() or alter taxLimit() / mercenaries.
+        await Event.transact(reopened, state => {
+            state.winner = R.DUSK;
+            state.owners = [0, R.DUSK, 0, R.DAWN];
+        });
+        assert.equal(Event.strife(), R.NONE, 'strife() ignores losing Seal of Strife owner');
+        assert.equal(Event.taxLimit(), 15, 'taxLimit() stays neutral when losing cabal is listed on Strife');
+        const neutralTemplate = { selfId: 12301, template: {}, stats: {}, vitals: {} };
+        Event.mercenary(neutralTemplate);
+        assert.equal(neutralTemplate.selfId, 12301, 'mercenary() does not swap when Strife is not controlled by winner');
+        await Event.transact(reopened, state => {
+            state.winner = R.NONE;
+            state.owners = [0, 0, 0, R.DAWN];
+        });
+        assert.equal(Event.strife(), R.NONE, 'strife() returns NONE on draw even if Strife owner is set');
+        assert.equal(Event.taxLimit(), 15, 'taxLimit() stays neutral on draw');
+        await Event.transact(reopened, state => {
+            state.winner = R.DUSK;
+            state.owners = [0, 1, 1, 1];
+        });
         move(C.locations[8112][0]);
         reopened.scanAt = 0;
         await Event.transact(reopened, state => { state.next = Date.now() - 1000; });

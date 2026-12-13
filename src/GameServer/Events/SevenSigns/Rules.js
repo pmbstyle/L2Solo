@@ -79,8 +79,8 @@ function standings(state) {
     }
     const winner = teams[1].total === teams[2].total ? NONE : teams[1].total > teams[2].total ? DUSK : DAWN;
     const owners = state.owners.map((old, seal) => {
-        if (winner && teams[winner].percent[seal] >= 35) return winner;
-        return old && teams[old].percent[seal] >= 10 ? old : NONE;
+        if (!seal || !winner) return NONE;
+        return teams[winner].percent[seal] >= (old === winner ? 10 : 35) ? winner : NONE;
     });
     return { teams, winner, owners };
 }
@@ -96,7 +96,7 @@ function advance(state, now, cfg) {
         state.next += pause(cfg);
         if (state.period === COMPETE) {
             const { winner, owners } = standings(state);
-            Object.assign(state, { period: RESULTS, winner, owners, runs: {} });
+            Object.assign(state, { period: RESULTS, winner, previousOwners: [...state.owners], owners, runs: {} });
             for (const [index, record] of Object.entries(state.records)) {
                 if (record.side !== winner) continue;
                 const share = Math.floor(state.pots[index] / record.members.length);
@@ -113,6 +113,7 @@ function advance(state, now, cfg) {
             }
             Object.assign(state, { period: PREPARE, cycle: state.cycle + 1, winner: NONE,
                 players, records: {}, best: {}, certificates: {} });
+            delete state.previousOwners;
         }
     }
     return state;

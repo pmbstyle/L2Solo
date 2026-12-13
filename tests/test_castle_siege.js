@@ -5529,6 +5529,206 @@ async function verifyFlagRoutes(store) {
     assert.equal(failures.length, 0, failures.join('\n'));
 }
 
+async function verifyCastleExchangeSafety(store) {
+    const CastleServices = require('../src/GameServer/Siege/CastleServices');
+    const InventoryQueue = require('../src/GameServer/Inventory/InventoryMutationQueue');
+    await Database.createAccount('headless_1', 'fixture');
+    const { insertId: rawCharId } = await Database.createCharacter('headless_1', {
+        name: 'headless-char-1', race: 0, classId: 0, maxHp: 500, maxMp: 500,
+        sex: 0, face: 0, hair: 0, hairColor: 0, locX: 0, locY: 0, locZ: 0
+    });
+    const charId = Number(rawCharId);
+    const [ch] = await Database.fetchCharacters('headless_1');
+    const tpl = Data.classTemplates.find(r => r.classId === ch.classId);
+    const talk = { objectId: 5001, selfId: 7001 };
+    const npc = {
+        fetchId: () => 5001,
+        fetchSelfId: () => 7001,
+        fetchLocX: () => 0,
+        fetchLocY: () => 0,
+        fetchLocZ: () => 0,
+        isDead: () => false
+    };
+    const siege = {
+        definition: { id: 99 },
+        store,
+        state: { owner: 10, residence: { tax: 10, treasury: 0 }, manor: { seeds: {}, crops: {} } },
+        active: () => false,
+        clock: Date.now,
+        tick: () => {},
+        save: () => {}
+    };
+    const origBattlefield = Siege.battlefield;
+    Siege.battlefield = id => (id === 99 ? siege : origBattlefield(id));
+    const session = {
+        accountId: 'headless_1',
+        activeNpcTalk: talk,
+        packets: [],
+        dataSendToMe(p) { this.packets.push(p); },
+        dataSendToOthers() {},
+        dataSendToMeAndOthers(p) { this.packets.push(p); }
+    };
+    const actor = session.actor = new Actor(session, {
+        ...utils.crushOb(tpl),
+        ...ch,
+        hp: 500,
+        mp: 500,
+        maxLoad: 100,
+        isOnline: true,
+        items: [],
+        paperdoll: {}
+    });
+    try {
+        const adenaRow = await Database.setItem(charId, { selfId: 57, amount: 100000, name: 'Adena', slot: 0, equipped: false });
+        actor.backpack.insertItem(Number(adenaRow.insertId), 57, { amount: 100000, equipped: false });
+        const keepRow = await Database.setItem(charId, { selfId: 1061, amount: 3, name: 'Healing Potion', slot: 0, equipped: false });
+        actor.backpack.insertItem(Number(keepRow.insertId), 1061, { amount: 3, equipped: false });
+        const keepItem = actor.backpack.fetchItemRaw(Number(keepRow.insertId));
+
+        const lightItem = Data.items.find(i => i.etc?.stackable && i.template?.mass > 0 && i.template.mass <= 20);
+        const heavyItem = Data.items.find(i => i.etc?.stackable && i.template?.mass >= 150);
+        assert.ok(lightItem && heavyItem, 'found light and heavy stackable items');
+
+        const shopContext = {
+            itemIds: new Set([lightItem.selfId, heavyItem.selfId]),
+            castleTax: {
+                siege,
+                npc,
+                talk,
+                owner: 10,
+                rate: 10,
+                basePrices: new Map([[lightItem.selfId, 100], [heavyItem.selfId, 100]])
+            }
+        };
+        session.activeNpcShop = shopContext;
+
+        // Positive control: light taxed purchase within maxLoad succeeds.
+        await CastleServices.purchaseTaxedShop(session, shopContext, [{ selfId: lightItem.selfId, amount: 1 }]);
+        assert.equal(actor.backpack.fetchItemFromSelfId(lightItem.selfId)?.fetchAmount(), 1, 'light taxed purchase succeeds');
+
+        // Heavy taxed purchase exceeding maxLoad (100) must be rejected without charging Adena.
+        const adenaBeforeHeavy = actor.backpack.fetchTotalAdena();
+        await assert.rejects(
+            () => CastleServices.purchaseTaxedShop(session, shopContext, [{ selfId: heavyItem.selfId, amount: 5 }]),
+            /weight|load|heavy/i,
+            'purchaseTaxedShop must reject purchases exceeding maxLoad'
+        );
+        assert.equal(actor.backpack.fetchTotalAdena(), adenaBeforeHeavy);
+
+        // InventoryMutationQueue lock must be held while CastleServices.exchange executes, and tx-time trade guard must reject.
+        let pendingDuringExchange = false;
+        await CastleServices.exchange(session, siege, () => {
+            pendingDuringExchange = InventoryQueue.hasPending(actor);
+        }, () => ({ take: [], give: [] }));
+        assert.equal(pendingDuringExchange, true, 'CastleServices.exchange must run under InventoryMutationQueue');
+
+        let releaseBlocker;
+        const blocker = new Promise(resolve => { releaseBlocker = resolve; });
+        const holding = InventoryQueue.run(InventoryQueue.target(actor), () => blocker);
+        const queuedExchange = CastleServices.exchange(session, siege, () => {}, () => ({ take: [[57, 10]], give: [] }));
+        session.activeTrade = { id: 'trade-opened-while-queued' };
+        releaseBlocker();
+        await holding;
+        await assert.rejects(queuedExchange, /other transaction/i, 'CastleServices.exchange must re-check trade guard at tx-time');
+        delete session.activeTrade;
+
+        // Mismatched in-memory vs SQLite stack amount must be rejected by usable().
+        const adenaItem = actor.backpack.fetchItemFromSelfId(57);
+        const realAdena = adenaItem.fetchAmount();
+        adenaItem.model.amount = realAdena - 1;
+        await assert.rejects(
+            () => CastleServices.exchange(session, siege, () => {}, () => ({ take: [[57, 10]], give: [] })),
+            /required items/i,
+            'CastleServices.exchange usable() must reject stack whose in-memory amount diverges from SQLite'
+        );
+        adenaItem.model.amount = realAdena;
+
+        // Deleting a lower-id stack alongside updating a higher-id stack must fire onInventoryChange for both and keep bindings intact.
+        assert.ok(adenaItem.fetchId() < keepItem.fetchId(), 'adena stack has lower row id than potion stack');
+        const notified = [];
+        const prevOnChange = actor.backpack.onInventoryChange;
+        actor.backpack.onInventoryChange = selfId => {
+            notified.push(selfId);
+            prevOnChange?.(selfId);
+        };
+        try {
+            await CastleServices.exchange(session, siege, () => {}, () => ({
+                take: [[57, realAdena], [1061, 1]],
+                give: []
+            }));
+        } finally {
+            actor.backpack.onInventoryChange = prevOnChange;
+        }
+        assert.ok(notified.includes(57), 'onInventoryChange must fire for depleted lower-id stack (57)');
+        assert.ok(notified.includes(1061), 'onInventoryChange must fire for updated higher-id stack (1061) in the same exchange');
+        assert.equal(keepItem.fetchAmount(), 2);
+        const revBefore = actor.backpack.inventoryRevision;
+        keepItem.setAmount(3);
+        assert.ok(
+            actor.backpack.inventoryRevision > revBefore,
+            'remaining ItemModel must stay bound to backpack after stack deletion in CastleServices.exchange'
+        );
+    } finally {
+        Siege.battlefield = origBattlefield;
+        actor.destructor();
+        await Database.execute(['DELETE FROM castle_sieges WHERE castleId = ?', [99]]);
+        await Database.execute(['DELETE FROM castle_tax_income WHERE castleId = ?', [99]]);
+        await Database.execute(['DELETE FROM items WHERE characterId = ?', [charId]]);
+        await Database.execute(['DELETE FROM characters WHERE id = ?', [charId]]);
+        await Database.execute(['DELETE FROM accounts WHERE username = ?', ['headless_1']]);
+    }
+}
+
+function verifyStrifeMercenarySkills() {
+    const Npc = invoke('GameServer/Npc/Npc');
+    const NpcSkills = invoke('GameServer/Npc/NpcSkills');
+    const Catalog = require('../src/GameServer/Events/SevenSigns/Catalog');
+    const makeMerc = (baseId, targetId) => {
+        const tpl = structuredClone(Data.npcRow(baseId));
+        if (targetId !== baseId) {
+            const [name, level, maxHp, maxMp, pAtk, pDef, mAtk, mDef, atkSpd, castSpd] = Catalog.mercenaries[targetId];
+            tpl.selfId = targetId;
+            Object.assign(tpl.template, { name, level });
+            Object.assign(tpl.vitals, { maxHp, maxMp });
+            Object.assign(tpl.stats, { pAtk, pDef, mAtk, mDef, atkSpd, castSpd });
+        }
+        return new Npc(990000 + targetId, { ...utils.crushOb(tpl), locX: 0, locY: 0, locZ: 0 });
+    };
+
+    // Positive control: base Cleric (12304, 12309) and Wizard (12305, 12310) carry siege Heal 4027 and Magic Attack 4026.
+    for (const id of [12304, 12309]) {
+        assert.ok(NpcSkills.forNpc(makeMerc(id, id)).some(s => s.fetchSelfId() === 4027), `base Cleric ${id} has Heal 4027`);
+    }
+    for (const id of [12305, 12310]) {
+        assert.ok(NpcSkills.forNpc(makeMerc(id, id)).some(s => s.fetchSelfId() === 4026), `base Wizard ${id} has Magic Attack 4026`);
+    }
+
+    // Dawn (12722..12731) and Dusk (12752..12761) Seal of Strife variants must preserve Cleric (4027) and Wizard (4026) skills.
+    for (const [baseId, strifeId, expectedSkill] of [
+        [12304, 12725, 4027],
+        [12309, 12730, 4027],
+        [12304, 12755, 4027],
+        [12309, 12760, 4027],
+        [12305, 12726, 4026],
+        [12310, 12731, 4026],
+        [12305, 12756, 4026],
+        [12310, 12761, 4026]
+    ]) {
+        const merc = makeMerc(baseId, strifeId);
+        const ids = NpcSkills.forNpc(merc).map(s => s.fetchSelfId());
+        assert.ok(ids.includes(expectedSkill), `Strife mercenary ${strifeId} must retain skill ${expectedSkill} (got ${ids})`);
+        if (expectedSkill === 4026) {
+            assert.ok(merc.fetchSiegeGuardSpells().some(s => s.fetchSelfId() === 4026),
+                `Strife wizard ${strifeId} must expose spell 4026 to siege guard combat`);
+        }
+    }
+
+    // Non-caster Strife mercenaries (Sword/Pole/Bow) remain skill-less like their base templates.
+    for (const [baseId, strifeId] of [[12301, 12722], [12303, 12724], [12301, 12752], [12308, 12759]]) {
+        assert.deepEqual(NpcSkills.forNpc(makeMerc(baseId, strifeId)), []);
+    }
+}
+
 async function main() {
     Data.init();
     verifyCastleServiceData();
@@ -5573,6 +5773,8 @@ async function main() {
             await verifyRivals(store, clans);
             return;
         }
+        await verifyCastleExchangeSafety(store);
+        verifyStrifeMercenarySkills();
         Siege.start(World, store, config, () => now);
         assert.equal(Siege.status().startsAt, START);
         assert.equal(Siege.active(), false);
