@@ -7,15 +7,12 @@ fixture.assertConfigured(options.default);
 const DB = invoke('Database'), Life = invoke('GameServer/Bot/Population/BotLifeState');
 const Clans = invoke('GameServer/Clan/ClanService'), Manager = invoke('GameServer/Bot/BotManager');
 const World = invoke('GameServer/World/World'), Party = invoke('GameServer/Bot/AI/PartyCompanionService');
-const Availability = invoke('GameServer/Bot/AI/BotAvailability');
-const Parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
 const Coordinator = invoke('GameServer/Bot/Population/ColdSimulationCoordinator');
 const AI = invoke('GameServer/Bot/BotAI');
 const restores = [];
 function patch(object, key, value) { const old = object[key]; restores.push(() => { object[key] = old; }); object[key] = value; }
 const query = (sql, params = []) => DB.execute([sql, params]);
 const row = async id => (await query('SELECT * FROM bot_life_state WHERE characterId=?', [id]))[0];
-const stats = row => JSON.parse(row.statsJson || '{}');
 let clan = { id: 77, leaderId: 9001, members: [] };
 const regenerated = [];
 async function seed(id, activity = 'hunting', phase = 'cold', extra = {}) {
@@ -30,14 +27,6 @@ async function seed(id, activity = 'hunting', phase = 'cold', extra = {}) {
         VALUES (?,?,?,20,?,?,10,20,30,100,100,100,100,?,?,?,'{}')`,
     [id, `bot_clan_${id}`, `ClanBot${id}`, phase, activity, at + 60000, at, JSON.stringify(extra)]);
     Life.acceptLifecycleRow(await row(id));
-}
-async function group(partyId, ids, phase = 'cold', partyStats = {}) {
-    for (const id of ids) await seed(id, 'grouped', phase, { backgroundPartyId: partyId, leaderId: ids[0], role: 'dps' });
-    await query(`UPDATE bot_life_state SET partyId=? WHERE characterId IN (${ids.map(() => '?').join(',')})`, [partyId, ...ids]);
-    await query(`INSERT INTO bot_background_parties(partyId,leaderId,memberIdsJson,status,nextResolveAt,statsJson)
-        VALUES (?,?,?,?,?,?)`, [partyId, ids[0], JSON.stringify(ids), phase === 'hot' ? 'hot' : 'active', Date.now() + 60000, JSON.stringify(partyStats)]);
-    for (const id of ids) Life.acceptLifecycleRow(await row(id));
-    Parties.acceptRow((await query('SELECT * FROM bot_background_parties WHERE partyId=?', [partyId]))[0]);
 }
 function actor(id, level = 20) {
     return { fetchId: () => id, fetchName: () => `ClanBot${id}`, fetchLevel: () => level,
@@ -83,9 +72,8 @@ async function main() {
     const arrivals = [];
     patch(Party, 'bringToLeader', (player, session) => { arrivals.push([player, session]); return true; });
     patch(invoke('GameServer/Bot/Population/ActivationPlacement'), 'resolve', () => ({ loc: { locX: 10, locY: 20, locZ: 30 } }));
-    let spawns = 0;
     patch(Manager, 'loadAndSpawnBot', async (_account, data) => {
-        spawns++; assert.equal(data.coldLifeState.party?.partyId, null);
+        assert.equal(data.coldLifeState.party?.partyId, null);
         return body(data.coldLifeState.characterId);
     });
     const player = { actor: actor(9001, 78), dataSendToMe() {} };
@@ -270,6 +258,7 @@ async function main() {
     assert(released.every(s => !s.partyCompanion && !s.followPlayerSession && !s.clanCommandParty));
     assert(messages.length > 0);
     restWithCommander();
+    teleportCommandParties();
     console.log('Clan command parties: native recruitment, three groups, nine-member limit, local support scopes, global loot settings, leadership, movement and disconnect passed');
 }
 // The bot leader of a command party ends its rest when the commander stands and
@@ -348,6 +337,220 @@ function restWithCommander() {
         assert.equal(member.actor.seated, false, 'a member does not sit again beside a walking leader');
     }
     assert.equal(member.actor.moves.length > 0, true, 'a member seated beside the leader follows it within two ticks');
+}
+
+function teleportCommandParties() {
+    const TeleportTo = invoke('GameServer/Actor/Generics/TeleportTo');
+    const Generics = invoke(path.actor);
+    const SupplyErrand = invoke('GameServer/Bot/AI/BotSupplyErrand');
+    const PopulationService = invoke('GameServer/Bot/Population/PopulationService');
+    const SevenSignsWorld = require('../src/GameServer/Events/SevenSigns/World');
+
+    const saved = {
+        membersForLeader: Party.membersForLeader,
+        staysOutOfTown: Party.staysOutOfTown,
+        ownsCompanion: SupplyErrand.ownsCompanion,
+        findClan: Clans.findById,
+        updatePosition: Generics.updatePosition,
+        wakeup: AI.wakeup,
+        phaseScan: PopulationService.requestPhaseScan,
+        notifyState: World.notifyUserStateChanged,
+        blockedDungeon: SevenSignsWorld.blockedDungeon
+    };
+
+    try {
+        const errandIds = new Set([2000035]);
+        const blockedDungeonIds = new Set([2000038]);
+        SupplyErrand.ownsCompanion = (s) => errandIds.has(s?.actor?.fetchId?.());
+        Party.staysOutOfTown = (a) => a.fetchKarma?.() > 0;
+        SevenSignsWorld.blockedDungeon = (a) => (blockedDungeonIds.has(a?.fetchId?.()) ? { name: 'Necropolis of Sacrifice' } : undefined);
+        Clans.findById = (id) => (id === 77 ? { id: 77, leaderId: 2000030 } : null);
+        Generics.updatePosition = (_s, a, coords) => a.setLocXYZ(coords);
+        AI.wakeup = () => {};
+        PopulationService.requestPhaseScan = () => {};
+        World.notifyUserStateChanged = () => {};
+
+        const makeSession = (id, accountId, { karma = 0, seated = false, animated = false, botSession = false } = {}) => {
+            const loc = { locX: 0, locY: 0, locZ: 0 };
+            const a = {
+                loc,
+                postureTimer: null,
+                fetchId: () => id,
+                fetchName: () => `headless-char-${id}`,
+                fetchClanId: () => 77,
+                fetchKarma: () => karma,
+                fetchHead: () => 0,
+                fetchLocX() { return this.loc.locX; },
+                fetchLocY() { return this.loc.locY; },
+                fetchLocZ() { return this.loc.locZ; },
+                setLocXYZ(c) { this.loc = { ...c }; },
+                clearDestId() {},
+                fetchIsOnline: () => true,
+                isDead: () => false,
+                state: {
+                    seated,
+                    animated,
+                    fetchSeated() { return this.seated; },
+                    setSeated(v) { this.seated = v; },
+                    fetchAnimated() { return this.animated; },
+                    setAnimated(v) { this.animated = v; },
+                    fetchDead: () => false
+                },
+                automation: { abortAll() {}, stopReplenish() {} },
+                attack: { abortCast() {}, clearTimers() {}, resetQueuedEvent() {} },
+                unselect() {}
+            };
+            const session = {
+                actor: a,
+                accountId,
+                botSession,
+                dataSendToMe() {},
+                dataSendToOthers() {},
+                dataSendToMeAndOthers() {}
+            };
+            a.session = session;
+            return session;
+        };
+
+        const commander = makeSession(2000030, 'headless_1');
+        const mainComp = makeSession(2000031, 'bot_headless_31');
+        mainComp.partyCompanion = true;
+        mainComp.followPlayerSession = commander;
+
+        const p1Leader = makeSession(2000032, 'bot_headless_32');
+        const p1Resting = makeSession(2000033, 'bot_headless_33', { seated: true });
+        const p1Karma = makeSession(2000034, 'bot_headless_34', { karma: 500 });
+        const p1Errand = makeSession(2000035, 'bot_headless_35');
+        const p1Animated = makeSession(2000037, 'bot_headless_37', { animated: true });
+        p1Animated.actor.postureTimer = setTimeout(() => {}, 60000);
+        p1Animated.actor.postureTimer.unref?.();
+        const p1DungeonBlocked = makeSession(2000038, 'bot_headless_38');
+        // Non-bot-prefixed companion that also owns a cyclic commandParties map must never recurse.
+        const p1Cyclic = makeSession(2000039, 'headless_cycle');
+        const activeGroup = {
+            number: 1,
+            active: true,
+            commander,
+            commanderActor: commander.actor,
+            owner: p1Leader,
+            members: new Set([p1Leader, p1Resting, p1Karma, p1Errand, p1Animated, p1DungeonBlocked, p1Cyclic])
+        };
+        for (const s of activeGroup.members) {
+            s.clanCommandParty = activeGroup;
+            s.partyCompanion = true;
+            s.followPlayerSession = p1Leader;
+        }
+        p1Cyclic.commandParties = new Map([[1, {
+            number: 1,
+            active: true,
+            commander: p1Cyclic,
+            commanderActor: p1Cyclic.actor,
+            owner: commander,
+            members: new Set([commander])
+        }]]);
+
+        const p2Inactive = makeSession(2000036, 'bot_headless_36');
+        const inactiveGroup = {
+            number: 2,
+            active: false,
+            commander,
+            commanderActor: commander.actor,
+            owner: p2Inactive,
+            members: new Set([p2Inactive])
+        };
+        p2Inactive.clanCommandParty = inactiveGroup;
+        p2Inactive.partyCompanion = true;
+        p2Inactive.followPlayerSession = p2Inactive;
+
+        commander.commandParties = new Map([[1, activeGroup], [2, inactiveGroup]]);
+        Party.membersForLeader = (leader) => (leader === commander ? [mainComp] : []);
+
+        const dest = { locX: 83400, locY: 147943, locZ: -3404 };
+        TeleportTo(commander, commander.actor, dest, { immediate: true });
+
+        // Positive control 1: main party companion teleports beside commander.
+        assert.ok(
+            Math.hypot(mainComp.actor.fetchLocX() - dest.locX, mainComp.actor.fetchLocY() - dest.locY) <= 150,
+            'positive control: main-party companion teleported with commander'
+        );
+        // Positive control 2: karma-flagged command-party member stays out of town.
+        assert.strictEqual(p1Karma.actor.fetchLocX(), 0, 'positive control: karma member not teleported into town');
+        // Positive control 3: supply-errand, Seven Signs restricted, and inactive group members stay put.
+        assert.strictEqual(p1Errand.actor.fetchLocX(), 0, 'positive control: supply errand command-party member not teleported');
+        assert.strictEqual(p1DungeonBlocked.actor.fetchLocX(), 0, 'positive control: Seven Signs restricted command-party member not teleported');
+        assert.strictEqual(p2Inactive.actor.fetchLocX(), 0, 'positive control: inactive command party member not teleported');
+
+        // Non-karma command-party members (leader, resting, animated, non-prefixed cyclic) MUST teleport alongside main party.
+        assert.ok(
+            Math.hypot(p1Leader.actor.fetchLocX() - dest.locX, p1Leader.actor.fetchLocY() - dest.locY) <= 200,
+            `Command party p1 leader must teleport with commander, stayed at (${p1Leader.actor.fetchLocX()}, ${p1Leader.actor.fetchLocY()})`
+        );
+        assert.ok(
+            Math.hypot(p1Resting.actor.fetchLocX() - dest.locX, p1Resting.actor.fetchLocY() - dest.locY) <= 200,
+            `Resting command party p1 member must teleport with commander, stayed at (${p1Resting.actor.fetchLocX()}, ${p1Resting.actor.fetchLocY()})`
+        );
+        assert.strictEqual(p1Resting.actor.state.fetchSeated(), false, 'resting command-party member stands up on teleport');
+        assert.ok(
+            Math.hypot(p1Animated.actor.fetchLocX() - dest.locX, p1Animated.actor.fetchLocY() - dest.locY) <= 200,
+            'animated command-party member teleports with commander'
+        );
+        assert.strictEqual(p1Animated.actor.state.fetchAnimated(), false, 'animated command-party member clears animated posture on teleport');
+        assert.strictEqual(p1Animated.actor.postureTimer, null, 'animated command-party member clears pending postureTimer on teleport');
+        assert.ok(
+            Math.hypot(p1Cyclic.actor.fetchLocX() - dest.locX, p1Cyclic.actor.fetchLocY() - dest.locY) <= 200,
+            'non-bot-prefixed companion teleports without re-entering syncPartyCompanions'
+        );
+
+        // Bot sessions flagged via botSession: true (even without bot_ account prefix) must not trigger companion sync.
+        const botFlaggedLeader = makeSession(2000040, 'headless_bot_flag', { botSession: true });
+        botFlaggedLeader.commandParties = commander.commandParties;
+        const botFlaggedCalls = [];
+        assert.strictEqual(
+            TeleportTo.syncPartyCompanions(botFlaggedLeader, dest, {
+                revive() {},
+                teleportTo(s) { botFlaggedCalls.push(s.actor.fetchId()); }
+            }),
+            0,
+            'botSession: true leader must not fan out companion teleports'
+        );
+        assert.strictEqual(botFlaggedCalls.length, 0);
+
+        // Deduplication and followCompanions: false propagation (both non-immediate and immediate).
+        const dedupCalls = [];
+        const recordedOpts = [];
+        activeGroup.members.add(mainComp);
+        mainComp.clanCommandParty = activeGroup;
+        const moved = TeleportTo.syncPartyCompanions(commander, dest, {
+            revive() {},
+            teleportTo(s, _a, _c, opts) {
+                dedupCalls.push(s.actor.fetchId());
+                recordedOpts.push(opts);
+            }
+        });
+        assert.strictEqual(moved, 5, 'duplicate companion across main and command party is counted once');
+        assert.deepStrictEqual(dedupCalls.sort((a, b) => a - b), [2000031, 2000032, 2000033, 2000037, 2000039]);
+        assert(recordedOpts.every((o) => o && o.followCompanions === false && o.immediate === undefined),
+            'non-immediate companion teleports always pass { followCompanions: false }');
+
+        const immediateOpts = [];
+        TeleportTo.syncPartyCompanions(commander, dest, {
+            revive() {},
+            teleportTo(_s, _a, _c, opts) { immediateOpts.push(opts); }
+        }, null, { immediate: true });
+        assert.strictEqual(immediateOpts.length, 5);
+        assert(immediateOpts.every((o) => o && o.immediate === true && o.followCompanions === false),
+            'immediate companion teleports propagate immediate: true and followCompanions: false');
+    } finally {
+        Party.membersForLeader = saved.membersForLeader;
+        Party.staysOutOfTown = saved.staysOutOfTown;
+        SupplyErrand.ownsCompanion = saved.ownsCompanion;
+        Clans.findById = saved.findClan;
+        Generics.updatePosition = saved.updatePosition;
+        AI.wakeup = saved.wakeup;
+        PopulationService.requestPhaseScan = saved.phaseScan;
+        World.notifyUserStateChanged = saved.notifyState;
+        SevenSignsWorld.blockedDungeon = saved.blockedDungeon;
+    }
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
