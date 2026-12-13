@@ -55,7 +55,7 @@ function loginPacket(username) {
     EffectStore.apply(old.actor, {
         key: 'might', id: 1068, level: 3, type: 'buff', stats: { pAtkMul: 1.15 }, durationMs: 60000
     });
-    const fresh = session('acc235');
+    const fresh = session();
     from = calls.length;
     authLogin(fresh, loginPacket('acc235'));
     assert.ok(old.socket.destroyed, 'the replacement closes the old connection');

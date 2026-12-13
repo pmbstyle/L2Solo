@@ -1,3 +1,5 @@
+'use strict';
+
 const World = invoke('GameServer/World/World');
 const AttackRange = invoke('GameServer/Actor/AttackRange');
 const ArenaCombatRules = invoke('GameServer/World/ArenaCombatRules');
@@ -6,6 +8,12 @@ const SummonPvp = require('../SummonPvp');
 function attackExec(session, actor, data) {
     const attackRange = AttackRange.fetchNormalAttackRange(actor, data);
     const moveGeneration = Number(actor.moveRequestGeneration || 0);
+
+    function sendActionFailed() {
+        if (!session || session.actor !== actor || session.characterLeaving || session.socket?.destroyed) return;
+        if (Number(actor.moveRequestGeneration || 0) !== moveGeneration || actor.isDead?.()) return;
+        session.dataSendToMe?.(invoke('GameServer/Network/Response').actionFailed());
+    }
 
     function canStartAttack() {
         if (session.actor !== actor || Number(actor.moveRequestGeneration || 0) !== moveGeneration) return false;
@@ -31,26 +39,34 @@ function attackExec(session, actor, data) {
         }, { collisionAware: true, action: 'attack' });
     }
 
-    World.fetchNpc(data.id).then((npc) => {
-        if (SummonPvp.isSummon(npc)) {
-            if (!canStartAttack() || !SummonPvp.allowRequest(session, actor, npc, data.ctrl)) return;
-            scheduleAttack(npc, () => {
-                if (SummonPvp.allowRequest(session, actor, npc, data.ctrl)) actor.attack.meleeHit(session, npc);
-            });
-            return;
-        }
+    const handleNpc = (npc) => {
+        try {
+            if (SummonPvp.isSummon(npc)) {
+                if (!canStartAttack() || !SummonPvp.allowRequest(session, actor, npc, data.ctrl)) return;
+                scheduleAttack(npc, () => {
+                    if (SummonPvp.allowRequest(session, actor, npc, data.ctrl)) actor.attack.meleeHit(session, npc);
+                });
+                return;
+            }
 
-        const attackable = npc.fetchAttackable?.() === true || data.ctrl === true;
-        scheduleAttack(npc, () => {
-            if (attackable) {
-                actor.attack.meleeHit(session, npc);
-            }
-            else {
-                World.npcTalk(session, npc);
-            }
-        }, attackable ? attackRange : AttackRange.TALK_RANGE);
-    }).catch(() => {
-        World.fetchUser(data.id).then((user) => {
+            const attackable = npc.fetchAttackable?.() === true || data.ctrl === true;
+            scheduleAttack(npc, () => {
+                if (attackable) {
+                    actor.attack.meleeHit(session, npc);
+                }
+                else {
+                    World.npcTalk(session, npc);
+                }
+            }, attackable ? attackRange : AttackRange.TALK_RANGE);
+        }
+        catch (err) {
+            utils.infoWarn('GameServer', 'Attack -> ' + err);
+            sendActionFailed();
+        }
+    };
+
+    const handleUser = (user) => {
+        try {
             scheduleAttack(user, () => {
                 if (data.ctrl || user.fetchPvpFlag?.() > 0 || user.fetchKarma?.() > 0
                     || require('../../Siege/Runtime').enemies(actor, user)) {
@@ -63,9 +79,20 @@ function attackExec(session, actor, data) {
                     actor.attack.meleeHit(session, user);
                 }
             });
-        }).catch((err) => {
+        }
+        catch (err) {
             utils.infoWarn('GameServer', 'Attack -> ' + err);
-        })
+            sendActionFailed();
+        }
+    };
+
+    World.fetchNpc(data.id).then(handleNpc).catch(() => {
+        World.fetchUser(data.id).then(handleUser).catch((err) => {
+            sendActionFailed();
+            if (err && err.message !== 'user_not_found') {
+                utils.infoWarn('GameServer', 'Attack -> ' + err);
+            }
+        });
     });
 }
 
