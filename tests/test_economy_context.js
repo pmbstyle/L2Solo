@@ -584,6 +584,15 @@ async function run() {
         assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'hunting', inventory: {} }, material), '', 'a held hunt raises nothing');
         assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'hunting' }, { activity: 'shopping', itemId: 1 }), '',
             'a shop is checked where it happens, in town');
+        const boughtGloves = { activity: 'shopping', kind: 'buy', itemId: 50, amount: 1, heldAtDecision: 0, rootKey: 'power:50:9' };
+        assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'hunting',
+            inventory: { 50: { selfId: 50, amount: 1, equipped: true, slot: 9 } } }, boughtGloves), 'goal_done:goal',
+        'an already-filled shopping buy leaf back in the field raises goal_done:goal so wishFocus cannot freeze');
+        assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'resting',
+            inventory: { 50: { selfId: 50, amount: 1, equipped: true, slot: 9 } } }, boughtGloves), 'goal_done:goal',
+        'an already-filled shopping buy leaf while resting also raises goal_done:goal');
+        assert.equal(Economy.leafOutcome({ ...base, phase: 'cold', activity: 'hunting', inventory: {} }, boughtGloves), '',
+            'control: an unfilled shopping buy leaf in the field stays held until the visit');
         // A sale is spent by the visit that ended after the build took it, the bot back toward its
         // ground: done when its items left the bag, refused when they stayed. Held past the visit, a
         // sale taken in town sent the bot back to town with its next loot.
@@ -1208,6 +1217,29 @@ async function run() {
         materialize: { ...resolveResult.materialize, exp: levelExpGain } }, resolveOptions);
     assert(levelGain.level > resolveInput.level, 'the fixture really earns a new level');
     assert(Situations.woken(levelGain.stats, 'build'), 'actual level gain wakes the build at the rest');
+    {
+        const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+        const greySpot = '-9_-19', viableSpot = '-1_-20';
+        assert.equal(Table.outleveled(greySpot, 26), 1, 'fixture: Lv 26 outlevels -9_-19');
+        assert.equal(Table.outleveled(viableSpot, 26), 0, 'fixture: Lv 26 does not outlevel -1_-20');
+        const greyInput = { ...resolveInput, level: 26, exp: Data.experience[25] + 1, spotId: greySpot,
+            stats: { ...resolveInput.stats, classProgressionLevel: 26, woken: 0, waiting: 7,
+                earning: { spotId: greySpot, at: 100, expected: 0 },
+                wishSections: { at: 200, outleveled: 1, grade: 'D' } } };
+        const greyPromoted = await Life.prepareResolve(greyInput, resolveResult,
+            { ...resolveOptions, moneyEscrowFor: () => 0 });
+        assert(Situations.woken(greyPromoted.stats, 'earning_spot') && Situations.woken(greyPromoted.stats, 'build'),
+            'solo hunting on an outleveled grey-con spot promotes waiting STOP bits without resting');
+        assert.equal(greyPromoted.stats.waiting & 7, 0);
+        const normalInput = { ...greyInput, spotId: viableSpot,
+            stats: { ...greyInput.stats, earning: { spotId: viableSpot, at: 100, expected: 1000 },
+                wishSections: { at: 200, outleveled: 0, grade: 'D' } } };
+        const normalDeferred = await Life.prepareResolve(normalInput, resolveResult,
+            { ...resolveOptions, moneyEscrowFor: () => 0 });
+        assert.equal(Situations.woken(normalDeferred.stats, 'build'), false,
+            'control: solo hunting on a non-outleveled spot keeps STOP waiting bits deferred');
+        assert.equal(normalDeferred.stats.waiting & 7, 7);
+    }
     {
         const Network = invoke('GameServer/Bot/Economy/WishNetwork');
         const Sections = invoke('GameServer/Bot/Economy/DecisionSections');

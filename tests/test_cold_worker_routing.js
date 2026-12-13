@@ -1105,6 +1105,106 @@ try {
         }
     }
 
+    // Non-earning builds preserve outleveled baseline instead of swallowing spot_outleveled,
+    // and grade_changed on an already-outleveled spot wakes immediately rather than parking in STOP.
+    {
+        const Situations = invoke('GameServer/Bot/Situations');
+        const DecisionSections = invoke('GameServer/Bot/Economy/DecisionSections');
+        const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+        const keltirId = '-9_-19';
+        const viableId = '-1_-20';
+        assert.strictEqual(Table.outleveled(keltirId, 26), 1, 'fixture: Lv 26 outlevels -9_-19');
+        assert.strictEqual(Table.outleveled(viableId, 26), 0, 'fixture: Lv 26 does not outlevel -1_-20');
+        const greyHunter = {
+            characterId: 6411,
+            name: 'GreyConHunter',
+            phase: 'cold',
+            activity: 'hunting',
+            level: 26,
+            spotId: keltirId,
+            loc: { locX: -85000, locY: 243000, locZ: -3700 },
+            vitals: { hp: 700, maxHp: 700, mp: 450, maxMp: 450 },
+            inventory: {},
+            stats: {
+                classId: 50,
+                role: 'buffer',
+                woken: 0,
+                waiting: 0,
+                earning: {
+                    spotId: keltirId, shots: false, income: 0, expected: 0, earning: 0, error: 0, at: 100, drinks: false,
+                    facts: { dead: 0, outleveled: 0, occupation: 0, riskDeaths: 0, recovery: 0, karma: 0, lines: 0 }
+                },
+                wishSections: { at: 100, outleveled: 0, grade: 'D' }
+            }
+        };
+        const mockCtx = earningDecided => ({
+            timestamp: 200,
+            earning: greyHunter.stats.earning,
+            earningDecided,
+            network: { queue: [] },
+            statsPacket: { kitRates: null },
+            persona: { understanding: 0.5 }
+        });
+        const nonEarningSnap = DecisionSections.snapshot(greyHunter, mockCtx(false));
+        assert.strictEqual(nonEarningSnap.outleveled, 0,
+            'non-earning build preserves outleveled: 0 baseline instead of swallowing spot_outleveled');
+        const afterNonEarning = { ...greyHunter, stats: { ...greyHunter.stats, wishSections: nonEarningSnap } };
+        assert(Situations.detect(afterNonEarning, afterNonEarning).includes('spot_outleveled'),
+            'spot_outleveled still fires after a non-earning build');
+        const earningSnap = DecisionSections.snapshot(greyHunter, mockCtx(true));
+        assert.strictEqual(earningSnap.outleveled, 1,
+            'positive control: a build that decided earning_spot advances outleveled to 1');
+
+        // A newly issued player_command to an already-outleveled spot takes earning_spot
+        // (earningDecided: false) and MUST advance outleveled to 1 so round 1 does not
+        // immediately fire spot_outleveled and replace the player command.
+        const commandedStats = Situations.raise(
+            { woken: 0, waiting: 0, earning: { spotId: viableId, at: 100 }, wishSections: { at: 150, outleveled: 0, grade: 'D' } },
+            'player_command', { spotId: keltirId, at: 200, by: 1 },
+            Situations.place({ phase: 'cold', activity: 'hunting', stats: {} }), 6411);
+        assert.strictEqual(commandedStats.earning.command, true, 'fixture: player_command marks earning.command');
+        assert.strictEqual(Situations.woken(commandedStats, 'earning_spot'), false, 'fixture: player_command took earning_spot');
+        const commandedHunter = { ...greyHunter, stats: commandedStats };
+        const commandedSnap = DecisionSections.snapshot(commandedHunter, {
+            ...mockCtx(false), timestamp: 250, earning: commandedStats.earning
+        });
+        assert.strictEqual(commandedSnap.outleveled, 1,
+            'newly issued player_command records outleveled: 1 baseline so commanded spot holds');
+        const afterCommand = { ...commandedHunter, stats: { ...commandedHunter.stats, wishSections: commandedSnap } };
+        assert.strictEqual(Situations.detect(afterCommand, afterCommand).includes('spot_outleveled'), false,
+            'player_command to an already-outleveled spot does not immediately trigger spot_outleveled');
+        // Negative control: once an older command's baseline was recorded as outleveled: 0
+        // (commanded at in-level, later outleveled), a subsequent non-earning build must NOT
+        // swallow spot_outleveled.
+        const agedCommandHunter = { ...greyHunter, stats: {
+            ...commandedStats, wishSections: { at: 250, outleveled: 0, grade: 'D' }
+        } };
+        const agedCommandSnap = DecisionSections.snapshot(agedCommandHunter, {
+            ...mockCtx(false), timestamp: 300, earning: commandedStats.earning
+        });
+        assert.strictEqual(agedCommandSnap.outleveled, 0,
+            'control: aged player_command whose baseline was 0 does not let a non-earning build swallow spot_outleveled');
+        assert(Situations.detect({ ...agedCommandHunter, stats: { ...agedCommandHunter.stats, wishSections: agedCommandSnap } },
+            { ...agedCommandHunter, stats: { ...agedCommandHunter.stats, wishSections: agedCommandSnap } }).includes('spot_outleveled'),
+        'control: aged player_command still raises spot_outleveled after leveling past the spot');
+
+        const greyStats = { woken: 0, waiting: 0, wishSections: { at: 200, outleveled: 1 }, earning: { spotId: keltirId, at: 100 } };
+        const workPlace = Situations.place({ phase: 'cold', activity: 'hunting', stats: {} });
+        const raisedGrey = Situations.raise({ ...greyStats }, 'grade_changed', null, workPlace, 6411);
+        assert.strictEqual(Situations.woken(raisedGrey, 'earning_spot'), true,
+            'grade_changed on an already-outleveled spot wakes earning_spot immediately');
+        assert.strictEqual(Situations.woken(raisedGrey, 'build'), true,
+            'grade_changed on an already-outleveled spot wakes build immediately');
+        assert.strictEqual(Situations.woken(raisedGrey, 'gear_plan'), true,
+            'grade_changed on an already-outleveled spot wakes gear_plan immediately');
+        const normalStats = { woken: 0, waiting: 0, wishSections: { at: 200, outleveled: 0 }, earning: { spotId: viableId, at: 100 } };
+        const raisedNormal = Situations.raise({ ...normalStats }, 'grade_changed', null, workPlace, 6411);
+        assert.strictEqual(Situations.woken(raisedNormal, 'build'), false,
+            'control: grade_changed on a non-outleveled spot still waits for STOP');
+        assert.notStrictEqual(raisedNormal.waiting & 7, 0,
+            'control: non-outleveled grade_changed parks bits in STOP waiting');
+    }
+
     console.log('Cold worker leveling route planning checks passed');
 } finally {
     SpotProfiles.findForState = originalFindForState;

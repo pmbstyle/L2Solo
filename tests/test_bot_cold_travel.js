@@ -173,6 +173,14 @@ assert.strictEqual(handedBack.timing.nextResolveAt, 1000, 'the worker\'s next st
     assert.strictEqual(validEarningExit.stats.woken, 0,
         'control: finishing a solo town visit with a valid earning.spotId leaves woken unchanged');
     assert.strictEqual(Situations.woken(validEarningExit.stats, 'earning_spot'), false);
+    const wakeVisitExit = GoalExecutor.finishMarketVisit({
+        ...shoppingState,
+        stats: { ...shoppingState.stats, woken: 0, waiting: 0, wishSections: {}, earning: { spotId: '9_2', at: 1 } }
+    }, 1000, { wakeVisit: true });
+    assert.strictEqual(Situations.woken(wakeVisitExit.stats, 'build'), true,
+        'finishing a solo town visit after a same-turn purchase/improvement wakes build via goal_done:visit');
+    assert.strictEqual(Situations.woken(wakeVisitExit.stats, 'earning_spot'), false,
+        'control: wakeVisit with valid earning.spotId wakes build only, not earning_spot');
 }
 const ignoringRemoteLead = GoalExecutor.finishMarketVisit({
     ...shoppingState,

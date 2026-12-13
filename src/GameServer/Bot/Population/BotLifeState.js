@@ -3171,6 +3171,7 @@ const BotLifeState = {
         const coldCombat = christmasBots.withoutColdRecovery(nextState.stats.coldCombat);
         if (coldCombat !== nextState.stats.coldCombat) nextState.stats.coldCombat = coldCombat;
         let hard = [];
+        const seen = {};
         if (Situations.readsFacts(state, nextState)) {
             // A round records its rewards/resources/sample immediately. It
             // renews the decision only for a meaningful dependent event; a
@@ -3184,7 +3185,6 @@ const BotLifeState = {
             // options.stepPlan: the step's plan, whose held leaf's own trip and arrival
             // raise nothing (ColdEconomyDecision.stepLeaf, the worker's and main's alike).
             // The round found its spot empty of prey (BackgroundResolver, once a stay).
-            const seen = {};
             hard = Situations.detect(state, nextState, { escrow, leaf: stepLeaf,
                 unhuntable: result.debug?.unhuntable === true, out: seen });
             // A decided town trip for the bag (stats.cleanupDue) ends with the bag's need (its fact at 0).
@@ -3210,7 +3210,13 @@ const BotLifeState = {
             hard.push('spot_disappoints');
         }
         for (const name of hard) Situations.raise(nextState.stats, name, null, where, nextState.characterId);
-        Situations.stop(nextState.stats, where, nextState.characterId);
+        // Solo bots hunting grey-con mobs rarely need to rest; promote pending
+        // STOP-plane decisions (e.g. grade_changed) once the spot is outleveled
+        // so waiting bits cannot starve indefinitely.
+        const stopWhere = where === Situations.WORK && nextActivity === 'hunting'
+            && !(nextState.party?.partyId || nextState.partyId) && seen.facts?.outleveled === 1
+            ? Situations.REST : where;
+        Situations.stop(nextState.stats, stopWhere, nextState.characterId);
         // The worker's post-round economy ask: only a step that took no
         // decision before its round (a party member).
         if (!isMainThread && !state.stats?.tradeMeeting && !beforeResolvePacket) {

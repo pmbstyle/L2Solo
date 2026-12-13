@@ -176,10 +176,26 @@ function snapshot(state, context, money = null, facts = null) {
     const wallet = PurchaseFunding.budget(state, money?.buyOrderEscrow || 0);
     const afford = affordAtOf(context, wallet);
     const bagAt = Number(context.network?.bagShort) || 0;
+    const baseFacts = facts || semanticFacts(state);
+    // Only a build that actually decided earning_spot (or a newly issued
+    // player_command that took earning_spot) advances the outleveled baseline;
+    // any other non-earning build preserves the prior baseline so it cannot
+    // overwrite outleveled: 0 -> 1 and swallow spot_outleveled.
+    const earning = context.earning || state.stats?.earning;
+    const priorSections = state.stats?.wishSections;
+    const newlyCommanded = earning?.command === true
+        && Number(earning.at) > (Number(priorSections?.at) || 0);
+    const keptOutleveled = earning?.facts && Object.hasOwn(earning.facts, 'outleveled')
+        && Number(earning.at) > (Number(priorSections?.at) || 0)
+        ? earning.facts.outleveled
+        : Object.hasOwn(priorSections || {}, 'outleveled') ? priorSections.outleveled : 0;
+    const supply = supplyFacts(state, context.statsPacket.kitRates, context.earning, {
+        outleveled: context.earningDecided === false && !newlyCommanded ? keptOutleveled : undefined
+    });
     return { at: Number(context.timestamp), ...(afford ? { affordAt: afford } : {}),
         ...(bagAt > PurchaseFunding.budget(state) ? { bagAt } : {}),
         ...(context.leafBudget > 0 && context.leafBudget <= wallet ? { fundedAt: context.leafBudget } : {}),
-        ...(facts || semanticFacts(state)), ...supplyFacts(state, context.statsPacket.kitRates, context.earning),
+        ...baseFacts, ...supply,
         incomeError: incomeError(state, context.persona) };
 }
 // Who the friend and the enemy are (WishProviders.relationTargets over the
@@ -237,10 +253,10 @@ function supplyOf(state) {
 }
 // The facts of the kit rates and earning answer a build publishes (snapshot): its
 // baseline reads its own lines and its own spot, so publishing them raises nothing.
-function supplyFacts(state, kitRates, earning) {
+function supplyFacts(state, kitRates, earning, { outleveled } = {}) {
     const stats = { ...state.stats, ...(kitRates ? { kitRates } : {}), ...(earning !== undefined ? { earning } : {}) };
     const supply = supplyOf({ ...state, stats });
-    return { lines: linesOf(supply), outleveled: outleveledOn(state, stats.earning) };
+    return { lines: linesOf(supply), outleveled: outleveled !== undefined ? outleveled : outleveledOn(state, stats.earning) };
 }
 // lazy: the spot table's module reads the economy modules that read this one.
 let Table = null;

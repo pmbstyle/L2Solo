@@ -3192,6 +3192,10 @@ const PopulationService = {
         if (marketResult.purchased || marketResult.improved) {
             exchangeWaits.delete(Number(purchasedState.characterId));
             if (purchasedState.activity === 'traveling' || purchasedState.stats?.travel) {
+                if (marketResult.purchased) {
+                    return DecisionEvents.raiseOn(purchasedState.characterId, 'goal_done:goal')
+                        .then((raised) => raised || purchasedState);
+                }
                 return purchasedState;
             }
             const batchState = {
@@ -3266,6 +3270,7 @@ const PopulationService = {
                         return saved || restockedState;
                     });
                 }
+                const beforeCrystalAt = Number(restockedState.stats?.lastImprovement?.at || 0);
                 try {
                     restockedState = await improvement.reviewColdCrystalVisit(restockedState);
                 } catch (error) {
@@ -3274,7 +3279,8 @@ const PopulationService = {
                 }
                 if (LifeState.hotRow(id)) return LifeState.hotRow(id);
                 if (TradeMeetingService.hasPreparation(id) || restockedState.stats?.tradeMeeting) return restockedState;
-                const returnState = GoalExecutor.finishMarketVisit(restockedState, Date.now(), { recoverMissingReturn: true });
+                const wakeVisit = Number(restockedState.stats?.lastImprovement?.at || 0) > beforeCrystalAt;
+                const returnState = GoalExecutor.finishMarketVisit(restockedState, Date.now(), { recoverMissingReturn: true, wakeVisit });
                 if (returnState) exchangeWaits.delete(id);
                 return returnState
                     ? LifeState.upsertState(returnState, 'market_visit_complete').then((saved) => saved || returnState)

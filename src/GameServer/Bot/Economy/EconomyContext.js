@@ -422,6 +422,12 @@ function leafOutcome(state, leaf, deps = {}, heldUnits = leaf?.heldAtDecision) {
     if (!leaf?.activity) return '';
     const visit = Situations.onVisit(state);
     if (!visit && leaf.activity === 'selling') return saleSpent(state, leaf);
+    if (!visit && leaf.activity === 'shopping') {
+        const held = withHeldUnits(leaf, heldUnits);
+        return leaf.kind === 'buy' && leaf.itemId > 0 && leaf.amount > 0
+            && held.heldAtDecision !== undefined && !(ColdEconomyDecision.remainingToOrder(held, state) > 0)
+            ? 'goal_done:goal' : '';
+    }
     if (!visit && !FIELD_CHECKED.has(leaf.activity)) return '';
     const input = { heldUnits, current: null, prepared: {} };
     const failed = leaf.activity === 'hunting' ? materialDone(state, leaf, input) : leafCheck(state, leaf, deps, input);
@@ -1216,7 +1222,7 @@ function buildForState(state, deps) {
         riskWeight: base.riskWeight, bestSpotId: base.bestSpotId, deathHours: base.deathHours, lostGearHours: base.lostGearHours,
         karmaHours: base.karmaHours, expectedDeathHours: base.expectedDeathHours, stock: base.stock,
         // The earning answer this build holds (its own search's or the held one): the kit's per-spot use.
-        earning: base.earning,
+        earning: base.earning, earningDecided,
         refillReserve: base.refillReserve, kitCost: base.kitCost, hourAdena: base.hourAdena,
         // What a node read, so that a later candidate of this build reusing
         // the node reads it again: a rejected candidate's reads are not kept.

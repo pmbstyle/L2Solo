@@ -152,7 +152,7 @@ function finishVisit(state, timestamp, options) {
     // finished exits shopping even if marketReturn was already cleared.
     if (!state.party?.partyId && !state.partyId && !returningParty) {
         const nextStats = { ...state.stats, marketReturn: null, partyMarketReturn: null, shopTown: null, restUntil: timestamp };
-        if (nextStats.earning != null && nextStats.earning.spotId == null) {
+        if (nextStats.earning != null && nextStats.earning.spotId == null || options.wakeVisit === true) {
             const Situations = invoke('GameServer/Bot/Situations');
             Situations.raise(nextStats, 'goal_done:visit', null, Situations.OPEN, state.characterId);
         }
