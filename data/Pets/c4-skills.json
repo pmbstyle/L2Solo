@@ -123,7 +123,7 @@
       },
       "time": {
         "hitTime": 1100,
-        "reuse": 120000,
+        "reuse": 1200000,
         "buff": 30000
       },
       "levels": [

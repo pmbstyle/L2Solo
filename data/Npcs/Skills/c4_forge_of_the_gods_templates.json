@@ -1128,14 +1128,14 @@
       "distance": 600
     },
     "time": {
-      "hitTime": 3000,
+      "hitTime": 1500,
       "reuse": 15000,
       "buff": 0
     },
     "levels": [
       {
         "level": 1,
-        "power": 187,
+        "power": 0,
         "mp": 78,
         "hp": 0,
         "itemId": 0,

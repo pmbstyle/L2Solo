@@ -424,7 +424,7 @@
       {
         "level": 1,
         "power": 43,
-        "mp": 66,
+        "mp": 83,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -448,7 +448,7 @@
       {
         "level": 1,
         "power": 627,
-        "mp": 78,
+        "mp": 98,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -4073,7 +4073,7 @@
     },
     "time": {
       "hitTime": 4000,
-      "reuse": 10000,
+      "reuse": 8000,
       "buff": 0
     },
     "levels": [
@@ -4184,7 +4184,7 @@
   {
     "selfId": 4711,
     "template": { "name": "Wild Defense", "passive": false, "spell": false, "distance": -1 },
-    "time": { "hitTime": 1100, "reuse": 120000, "buff": 30000 },
+    "time": { "hitTime": 1100, "reuse": 1200000, "buff": 30000 },
     "levels": [{ "level": 1, "power": 0, "mp": 46, "hp": 0, "itemId": 0, "itemCount": 0 }]
   },
   {
