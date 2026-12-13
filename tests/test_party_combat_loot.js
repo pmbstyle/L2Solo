@@ -140,8 +140,12 @@ function allowed(item=drop()){return Policy.allowed(support,leader,item,sessions
         const second=session(2400004,-520,30);
         Object.assign(second,{partyCompanion:true,followPlayerSession:leader,partyCombatLootReadyAt:Date.now()});
         registerSessions(sessions);Bots.sessions=[support,fighter,second];
-        const openCells=Geo.getCellData;
-        Geo.getCellData=(x,y,z)=>({z,nswe:(x>>4)===-22 && (y>>4)===0?0:15});
+        const { installSyntheticMap } = require('./helpers/synthetic_geodata');
+        const restoreGeo = installSyntheticMap(
+            Geo,
+            (cx, cy) => ({ z: 0, nswe: cx === -22 && cy === 0 ? 0 : 15 }),
+            { minCx: -40, maxCx: 0, minCy: -4, maxCy: 4 }
+        );
         try {
             const shaded=drop(-400);GroundItems.put(World.items,shaded);ready();second.partyCombatLootReadyAt=Date.now();
             Loot.queueRandomGroundPickup(leader,shaded);
@@ -149,7 +153,7 @@ function allowed(item=drop()){return Policy.allowed(support,leader,item,sessions
             assert.strictEqual(second.actor.x,-420,'the support with a clear line runs to the drop during the fight');
             assert.strictEqual(World.items.spawns.length,0,'and collects it');
             assert.strictEqual(support.actor.x,-300,'the support behind the tree does not run into it');
-        } finally {Geo.getCellData=openCells;}
+        } finally { restoreGeo(); }
         console.log('Party combat loot: tank protection, attack/skill clearance, priorities, native movement/distribution, reassignment and interruption passed');
     } finally {sessions.forEach(s=>s.actor.automation.abortAll(s.actor,{notifyClient:false}));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

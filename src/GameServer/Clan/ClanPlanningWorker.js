@@ -162,9 +162,6 @@ global.invoke = (name) => {
     return loaded;
 };
 invoke('GameServer/Bot/Economy/StaticMerchantPricing').useBoard(() => tables.ready('board') ? boardIndex : null);
-try {
-    require('../Bot/AI/GearAcquisitionPlannerNative').install(invoke('GameServer/Bot/AI/GearAcquisitionPlanner'), { lockEnv: true });
-} catch { /* optional native accelerator fallback */ }
 invoke('GameServer/Bot/Economy/MarketCounters').useTable(() => tables.rows('market'));
 invoke('GameServer/Bot/Population/RaidSupplyPolicy').useMarket(() => ({
     board: tables.ready('board') ? boardIndex : null,

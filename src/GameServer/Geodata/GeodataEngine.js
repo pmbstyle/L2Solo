@@ -3,37 +3,18 @@ const { isMainThread } = require('worker_threads');
 const SharedGeodata = require('./SharedGeodata');
 const GardenOfEvaBarriers = require('./GardenOfEvaBarriers');
 const SiegeBarriers = require('../Siege/Barriers');
+const GeodataEngineNative = require('./GeodataEngineNative');
 const VirtualObstacles = invoke('GameServer/Geodata/VirtualObstacles/index');
 
 const REGION_OFFSET_X = 20;
 const REGION_OFFSET_Y = 18;
-const MAX_LAYER_STEP = 64;
 // A layer count is one byte in the L2J block format.
 const MAX_CELL_LAYERS = 256;
-// Sight (Lisvus GeoData MAX_SEE_OVER_HEIGHT, ELEVATED_SEE_OVER_DISTANCE): a
-// floor up to this far over the line of sight does not hide, and over the
-// first cells of the line the margin is taken over the start floor.
-const SEE_OVER_HEIGHT = 64;
-const SEE_OVER_NEAR_POINTS = 2;
-// The sides a body may leave a geodata cell by (its NSWE flags).
-const EAST = 1, WEST = 2, SOUTH = 4, NORTH = 8;
-const NEIGHBOURS = Object.freeze([{ dx: 0, dy: -1, exit: NORTH }, { dx: 0, dy: 1, exit: SOUTH },
-    { dx: 1, dy: 0, exit: EAST }, { dx: -1, dy: 0, exit: WEST }]);
 // Where the latest straightMoveEnd walk stopped: scratch of that one call,
 // read before it returns and never kept (no allocation on the sight path).
 const walkStop = { cx: 0, cy: 0, cz: 0 };
 // Scratch of one getHeight or getCellData read, overwritten by the next.
 const heightCell = newCellSlot();
-// The region lookup of a readCell call without a caller's memo: reset on
-// every such read, so nothing is kept between calls.
-const readCellRegion = { key: -1, str: '', buffer: null, index: null };
-// Scratch of one hasLineOfSight call: the two ends, the cell left and the
-// cell entered, the two corners of a diagonal step, and the call's region
-// lookup (reset at the start of each call).
-const sightEndA = newCellSlot(), sightEndB = newCellSlot();
-const sightPrev = newCellSlot(), sightCur = newCellSlot();
-const sightCornerNs = newCellSlot(), sightCornerEw = newCellSlot();
-const sightRegion = { key: -1, str: '', buffer: null, index: null };
 let sharedGeodata = null;
 
 function getSharedGeodata(directory) {
@@ -42,50 +23,6 @@ function getSharedGeodata(directory) {
         sharedGeodata = SharedGeodata.create(directory);
     }
     return sharedGeodata;
-}
-
-class BinaryMinHeap {
-    constructor(compare) {
-        this.items = [];
-        this.compare = compare;
-    }
-
-    get length() {
-        return this.items.length;
-    }
-
-    push(value) {
-        const items = this.items;
-        let index = items.length;
-        items.push(value);
-        while (index > 0) {
-            const parent = (index - 1) >> 1;
-            if (this.compare(items[parent], value) <= 0) break;
-            items[index] = items[parent];
-            index = parent;
-        }
-        items[index] = value;
-    }
-
-    shift() {
-        const items = this.items;
-        if (!items.length) return null;
-        const first = items[0];
-        const last = items.pop();
-        if (!items.length) return first;
-
-        let index = 0;
-        while (index * 2 + 1 < items.length) {
-            const left = index * 2 + 1;
-            const right = left + 1;
-            const child = right < items.length && this.compare(items[right], items[left]) < 0 ? right : left;
-            if (this.compare(items[child], last) >= 0) break;
-            items[index] = items[child];
-            index = child;
-        }
-        items[index] = last;
-        return first;
-    }
 }
 
 function getRegionX(x) {
@@ -158,49 +95,6 @@ function nearestLayer(slot, z) {
         }
     }
     return best;
-}
-
-// The floor of a decoded cell nearest z, or z for a cell with no layer
-// (Lisvus getNearestZ).
-function nearestZ(slot, z) {
-    const layer = nearestLayer(slot, z);
-    return layer < 0 ? z : slot.z[layer];
-}
-
-// A cell the map knows: a layer, or a town obstacle over it (Lisvus hasGeoPos).
-function hasCellData(slot) {
-    return slot.n > 0 || slot.closed;
-}
-
-// Is the cell's layer nearest z open on every side in `sides` (Lisvus
-// checkNearestNswe): a town obstacle is closed, a cell with no layer open.
-function opensToward(slot, z, sides) {
-    if (slot.closed) return false;
-    if (slot.n === 0) return true;
-    return (slot.nswe[nearestLayer(slot, z)] & sides) === sides;
-}
-
-// The cell's layer at z or the lowest one above it, else z (Lisvus
-// MultilayerBlock.getNextHigherZ; a one-layer cell answers the higher of its
-// floor and z, ComplexBlock.getNextHigherZ).
-function nextHigherZ(slot, z) {
-    if (slot.closed || slot.n === 0) return z;
-    let higher = Infinity;
-    for (let l = 0; l < slot.n; l++) {
-        const layerZ = slot.z[l];
-        if (layerZ === z) return z;
-        if (layerZ > z && layerZ < higher) higher = layerZ;
-    }
-    return higher === Infinity ? z : higher;
-}
-
-function copyCell(from, to) {
-    to.n = from.n;
-    to.closed = from.closed;
-    for (let l = 0; l < from.n; l++) {
-        to.z[l] = from.z[l];
-        to.nswe[l] = from.nswe[l];
-    }
 }
 
 // The floor nearest z of a cell, or z for a cell with no layer.
@@ -424,144 +318,10 @@ const GeodataEngine = {
         return layer < 0 ? { z: z, nswe: 15 } : { z: heightCell.z[layer], nswe: heightCell.nswe[layer] };
     },
 
-    // Every layer of the cell (cellX, cellY) into `slot` (decodeCell's shape),
-    // and slot.closed when a town virtual obstacle covers the cell's centre. A
-    // cell of a missing region or block has no layer. `memo` (optional) is the
-    // caller's region lookup { key, str, buffer, index }: the caller sets key
-    // to -1 at the start of its call and passes it to each read of that call,
-    // so the region is looked up once per region per call and nothing outlives
-    // the call.
-    readCell(cellX, cellY, slot, memo) {
-        const x = (cellX << 4) + 8;
-        const y = (cellY << 4) + 8;
-        const regionX = getRegionX(x);
-        const regionY = getRegionY(y);
-        const key = (regionX * 1000) + regionY;
-        const region = memo || readCellRegion;
-        if (!memo || region.key !== key) {
-            region.key = key;
-            region.str = `${regionX}_${regionY}`;
-            region.buffer = this.getRegionBuffer(regionX, regionY);
-            region.index = region.buffer ? this[`index_${region.str}`] : null;
-        }
-        slot.closed = !!this.checkVirtualObstacles(x, y, region.str);
-        slot.n = 0;
-        if (!region.index) return slot;
-        const localX = getLocalX(x, regionX);
-        const localY = getLocalY(y, regionY);
-        const blockOffset = region.index[((localX >> 7) * 256) + (localY >> 7)];
-        if (blockOffset === undefined) return slot;
-        return decodeCell(region.buffer, blockOffset, (localX >> 4) & 7, (localY >> 4) & 7, slot);
-    },
-
-    // Does a body at one point see a body at another (C4: Lisvus
-    // GeoData.canSeeTarget and getLosGeoZ). A pure read of the map, the same
-    // answer whichever end asks. Each end stands on its cell's layer nearest
-    // its z (getNearestZ). The ray runs from the higher floor to the lower one
-    // over the cells under the line (LinePointIterator3D: Bresenham over cell
-    // x, cell y and world z); on each new cell its floor is the layer the
-    // cell left opens onto (anti-corner-cut on a diagonal,
-    // checkNearestNsweAntiCornerCut), else the next layer above
-    // (getNextHigherZ). A floor more than SEE_OVER_HEIGHT over the line hides
-    // the target; over the first SEE_OVER_NEAR_POINTS cells the margin is
-    // taken over the start floor, so a body sees over a lip at its feet. On a
-    // diagonal both corner cells must pass too, asked as Lisvus writes them:
-    // the north/south corner with the left cell's east/west side and the
-    // east/west corner with its north/south side (Mobius asks each corner its
-    // own side). Two floors of one cell never see each other; ends closer
-    // than 64 on cells with geodata see each other when their floors lie
-    // within SEE_OVER_HEIGHT. A cell with no geodata keeps the floor before
-    // it. Our choices: equal floors are traced from the end on the lower cell
-    // (Lisvus traces from the caller, so its answer can depend on who looks);
-    // a town virtual obstacle hides, and a body in one, at either end, is
-    // neither seen nor seeing (as the straight walk); no iteration cap
-    // (Lisvus answers not seen past 2000 line points; we trace the whole
-    // line, so we differ only for pairs whose line exceeds 2000 points, e.g.
-    // a height difference over 2000). The Garden of Eva barriers hide as walls. Callers: NPC
-    // aggro, assist, town guards, the NPC chase and its hits and casts, area
-    // skills, party support's aggro forecast; all on main.
+    // Line-of-sight, straight walk, and A* pathfinding are evaluated directly
+    // by the Rust `l2-geodata-core` engine (`GeodataEngineNative`).
     hasLineOfSight(fromX, fromY, fromZ, toX, toY, toZ) {
-        if (SiegeBarriers.blocks(fromX, fromY, fromZ, toX, toY, toZ, true)) return false;
-        sightRegion.key = -1;
-        let x = fromX, y = fromY, tx = toX, ty = toY;
-        let gx = x >> 4, gy = y >> 4, tgx = tx >> 4, tgy = ty >> 4;
-        this.readCell(gx, gy, sightEndA, sightRegion);
-        this.readCell(tgx, tgy, sightEndB, sightRegion);
-        if (sightEndA.closed || sightEndB.closed) return false;
-        let z = nearestZ(sightEndA, fromZ);
-        let tz = nearestZ(sightEndB, toZ);
-        let start = sightEndA;
-        let end = sightEndB;
-        if (tz > z || (tz === z && (tgx < gx || (tgx === gx && tgy < gy)))) {
-            let t = gx; gx = tgx; tgx = t;
-            t = gy; gy = tgy; tgy = t;
-            t = z; z = tz; tz = t;
-            t = x; x = tx; tx = t;
-            t = y; y = ty; ty = t;
-            start = sightEndB; end = sightEndA;
-        }
-        if (GardenOfEvaBarriers.blocks(x, y, z, tx, ty, tz)) return false;
-        if (gx === tgx && gy === tgy) return !hasCellData(end) || z === tz;
-        const dx = x - tx, dy = y - ty;
-        if ((dx * dx) + (dy * dy) < 4096 && hasCellData(start) && hasCellData(end)) {
-            return Math.abs(z - tz) <= SEE_OVER_HEIGHT;
-        }
-
-        const cellsX = Math.abs(tgx - gx), cellsY = Math.abs(tgy - gy), heightZ = Math.abs(tz - z);
-        const stepX = gx < tgx ? 1 : -1, stepY = gy < tgy ? 1 : -1, stepZ = z < tz ? 1 : -1;
-        const major = cellsX >= cellsY && cellsX >= heightZ ? 0 : (cellsY >= heightZ ? 1 : 2);
-        let error1 = (major === 0 ? cellsX : major === 1 ? cellsY : heightZ) >> 1;
-        let error2 = error1;
-        let prev = sightPrev, cur = sightCur;
-        copyCell(start, prev);
-        let sx = gx, sy = gy, sz = z;
-        let px = gx, py = gy, prevGeoZ = z, point = 0;
-        for (;;) {
-            if (major === 0) {
-                if (sx === tgx) break;
-                sx += stepX;
-                error1 += cellsY; if (error1 >= cellsX) { sy += stepY; error1 -= cellsX; }
-                error2 += heightZ; if (error2 >= cellsX) { sz += stepZ; error2 -= cellsX; }
-            } else if (major === 1) {
-                if (sy === tgy) break;
-                sy += stepY;
-                error1 += cellsX; if (error1 >= cellsY) { sx += stepX; error1 -= cellsY; }
-                error2 += heightZ; if (error2 >= cellsY) { sz += stepZ; error2 -= cellsY; }
-            } else {
-                if (sz === tz) break;
-                sz += stepZ;
-                error1 += cellsX; if (error1 >= heightZ) { sx += stepX; error1 -= heightZ; }
-                error2 += cellsY; if (error2 >= heightZ) { sy += stepY; error2 -= heightZ; }
-            }
-            if (sx === px && sy === py) continue;
-            this.readCell(sx, sy, cur, sightRegion);
-            let curGeoZ = prevGeoZ;
-            if (hasCellData(cur)) {
-                if (cur.closed) return false;
-                const ew = sx > px ? EAST : sx < px ? WEST : 0;
-                const ns = sy > py ? SOUTH : sy < py ? NORTH : 0;
-                const maxHeight = (point < SEE_OVER_NEAR_POINTS ? z : sz) + SEE_OVER_HEIGHT;
-                if (ns && ew) {
-                    const cornerNs = sightCornerNs, cornerEw = sightCornerEw;
-                    this.readCell(px, ns === NORTH ? py - 1 : py + 1, cornerNs, sightRegion);
-                    this.readCell(ew === EAST ? px + 1 : px - 1, py, cornerEw, sightRegion);
-                    const open = opensToward(cornerNs, prevGeoZ, ew) && opensToward(cornerEw, prevGeoZ, ns)
-                        && opensToward(prev, prevGeoZ, ns | ew);
-                    curGeoZ = open ? nearestZ(cur, prevGeoZ) : nextHigherZ(cur, prevGeoZ);
-                    if (curGeoZ > maxHeight) return false;
-                    const nsGeoZ = opensToward(prev, prevGeoZ, ew) ? nearestZ(cornerNs, prevGeoZ) : nextHigherZ(cornerNs, prevGeoZ);
-                    const ewGeoZ = opensToward(prev, prevGeoZ, ns) ? nearestZ(cornerEw, prevGeoZ) : nextHigherZ(cornerEw, prevGeoZ);
-                    if (nsGeoZ > maxHeight || ewGeoZ > maxHeight
-                        || nsGeoZ > nearestZ(cornerNs, sz) || ewGeoZ > nearestZ(cornerEw, sz)) return false;
-                } else {
-                    curGeoZ = opensToward(prev, prevGeoZ, ns | ew) ? nearestZ(cur, prevGeoZ) : nextHigherZ(cur, prevGeoZ);
-                    if (curGeoZ > maxHeight) return false;
-                }
-            }
-            const left = prev; prev = cur; cur = left;
-            px = sx; py = sy; prevGeoZ = curGeoZ; point++;
-        }
-        return true;
+        return GeodataEngineNative.hasLineOfSight(this, fromX, fromY, fromZ, toX, toY, toZ);
     },
 
     // May a body walk straight from one point to another: the straight walk
@@ -571,14 +331,9 @@ const GeodataEngine = {
         return this.walkStraight(fromX, fromY, fromZ, toX, toY, toZ, null);
     },
 
-    // How far a straight move from a point toward another goes (C4: Lisvus
-    // GeoData.moveCheck, Mobius GeoEngine.getValidLocation): the target when
+    // How far a straight move from a point toward another goes: the target when
     // the walk reaches it, otherwise the centre of the last cell the walk
-    // stood on, or the start point when it could not take one step. locZ is
-    // the floor the walk ended on. Our choice: a walk that comes to the
-    // target's cell on another floor ends in that cell on its own floor (C4
-    // sends it back to the start). Callers: a ground drop's landing point
-    // (NpcRewards), a pickup run's end (Automation), on main.
+    // stood on, or the start point when it could not take one step.
     straightMoveEnd(fromX, fromY, fromZ, toX, toY, toZ) {
         const reached = this.walkStraight(fromX, fromY, fromZ, toX, toY, toZ, walkStop);
         if (reached) return { locX: toX, locY: toY, locZ: walkStop.cz, reached };
@@ -588,339 +343,19 @@ const GeodataEngine = {
         return { locX: (walkStop.cx << 4) + 8, locY: (walkStop.cy << 4) + 8, locZ: walkStop.cz, reached };
     },
 
-    // The step rule, one for the straight walk and for
-    // the route search, on main and in the pathfinding workers: a body on the
-    // cell `from` steps to the neighbouring cell on its `exit` side when
-    // `from` is open on that side. The entered cell's flag toward the body is
-    // not asked (C4: Lisvus GeoData.moveCheck and CellNodeBuffer.getNeighbors,
-    // Mobius GeoEngine.getValidLocation and NodeBuffer.expandNeighbors read
-    // the cell being left), so a one-way edge (a steep slope, a ledge) is
-    // walked down and never up, and a body inside a tree's or a rock's skirt
-    // walks out of it. Two clauses on the entered cell: it is not closed on
-    // all four sides (Mobius GeoEngine.isCompletelyBlocked; a town building
-    // is such a cell here), and its floor is at most MAX_LAYER_STEP above the
-    // one left: a step down any height is taken, a body falls (C4: Mobius
-    // GeoEngine HEIGHT_INCREASE_LIMIT refuses only a step up, and
-    // Creature.moveToLocation keeps a destination a character falls to;
-    // Lisvus moveCheck has no height limit). The 64 climb is our choice
-    // (Mobius 40). Returns the entered cell, its layer nearest the floor left,
-    // or null.
-    stepTo(from, cellX, cellY, exit) {
-        if ((from.nswe & exit) === 0) return null;
-        const to = this.getCellData((cellX << 4) + 8, (cellY << 4) + 8, from.z);
-        return to.nswe !== 0 && to.z - from.z <= MAX_LAYER_STEP ? to : null;
-    },
-
-    // The one straight walk (canWalkStraight, straightMoveEnd): the cells
-    // under the line, one stepTo at a time. A
-    // diagonal step is two steps round either corner (our choice: C4 needs
-    // both corners open). True when the walk ends on the target's cell and
-    // floor. With `stop` it also reports the last cell it stood on and that
-    // cell's floor.
     walkStraight(fromX, fromY, fromZ, toX, toY, toZ, stop) {
-        if (GardenOfEvaBarriers.blocks(fromX, fromY, fromZ, toX, toY, toZ) ||
-            SiegeBarriers.blocks(fromX, fromY, fromZ, toX, toY, toZ)) {
-            if (stop) {
-                stop.cx = fromX >> 4; stop.cy = fromY >> 4;
-                stop.cz = this.getCellData((stop.cx << 4) + 8, (stop.cy << 4) + 8, fromZ).z;
-            }
-            return false;
-        }
-        let cx = fromX >> 4;
-        let cy = fromY >> 4;
-
-        const targetCx = toX >> 4;
-        const targetCy = toY >> 4;
-        const startCell = this.getCellData((cx << 4) + 8, (cy << 4) + 8, fromZ);
-        const targetCell = this.getCellData((targetCx << 4) + 8, (targetCy << 4) + 8, toZ);
-        const hasLayerData = this.hasGeo(fromX, fromY) && this.hasGeo(toX, toY);
-        let cell = startCell;
-        let cz = startCell.z;
-
-        if (cx === targetCx && cy === targetCy) {
-            if (stop) { stop.cx = cx; stop.cy = cy; stop.cz = cz; }
-            // A multilevel block can contain several floors in the same XY
-            // cell.  Treating that as unconditional visibility is exactly
-            // what lets Cruma mobs see through a ceiling.
-            return !hasLayerData || startCell.z === targetCell.z;
-        }
-
-        const dx = targetCx - cx;
-        const dy = targetCy - cy;
-        const steps = Math.max(Math.abs(dx), Math.abs(dy));
-
-        const xInc = dx / steps;
-        const yInc = dy / steps;
-
-        let floatCx = cx;
-        let floatCy = cy;
-        let blocked = false;
-
-        for (let i = 0; i < steps; i++) {
-            const nextCx = Math.round(floatCx + xInc);
-            const nextCy = Math.round(floatCy + yInc);
-
-            const xExit = nextCx > cx ? EAST : WEST;
-            const yExit = nextCy > cy ? SOUTH : NORTH;
-            let next;
-            if (nextCx !== cx && nextCy !== cy) {
-                const side = this.stepTo(cell, nextCx, cy, xExit);
-                next = side && this.stepTo(side, nextCx, nextCy, yExit);
-                if (!next) {
-                    const other = this.stepTo(cell, cx, nextCy, yExit);
-                    next = other && this.stepTo(other, nextCx, nextCy, xExit);
-                }
-            } else {
-                next = this.stepTo(cell, nextCx, nextCy, nextCx !== cx ? xExit : yExit);
-            }
-            if (!next) {
-                blocked = true;
-                break;
-            }
-
-            cell = next;
-            cz = next.z;
-            cx = nextCx;
-            cy = nextCy;
-            floatCx += xInc;
-            floatCy += yInc;
-        }
-
-        // Walking the source layer is intentional: getCellData selects the
-        // layer nearest to cz at every step.  The ray is only valid if it
-        // finishes on the target's resolved layer instead of a floor above
-        // or below it. Missing geodata keeps the historical permissive
-        // fallback so uncovered outdoor regions do not become opaque.
-        if (stop) { stop.cx = cx; stop.cy = cy; stop.cz = cz; }
-        return !blocked && (!hasLayerData || Math.abs(cz - targetCell.z) <= MAX_LAYER_STEP);
+        return GeodataEngineNative.walkStraight(this, fromX, fromY, fromZ, toX, toY, toZ, stop);
     },
 
-    // Runs the whole search in one go (findPathSteps without pauses).
+    // Runs the whole search in one go via Rust `l2-geodata-core`.
     findPath(startX, startY, startZ, endX, endY, endZ, maxNodes = 2000, options = {}) {
-        const search = this.findPathSteps(startX, startY, startZ, endX, endY, endZ, maxNodes, options);
-        let step = search.next();
-        while (!step.done) step = search.next();
-        return step.value;
+        return GeodataEngineNative.findPath(this, startX, startY, startZ, endX, endY, endZ, maxNodes, options);
     },
 
-    // The A* search, pausing (yield) at its start, every 128 expanded nodes
-    // and during smoothing, so a caller can stop it there or continue it on a
-    // later turn. It returns the smoothed path or null.
-    *findPathSteps(startX, startY, startZ, endX, endY, endZ, maxNodes = 2000, options = {}) {
-        yield;
-        const startCx = startX >> 4;
-        const startCy = startY >> 4;
-        const endCx = endX >> 4;
-        const endCy = endY >> 4;
-        const endCenterX = (endCx << 4) + 8;
-        const endCenterY = (endCy << 4) + 8;
-        const startCell = this.getCellData((startCx << 4) + 8, (startCy << 4) + 8, startZ);
-        const endCell = this.getCellData(endCenterX, endCenterY, endZ);
-        const hasLayerData = this.hasGeo(startX, startY) && this.hasGeo(endX, endY);
-        const preserveTurns = options.preserveTurns === true;
-        const goalRadius = Math.max(0, Number(options.goalRadius || 0));
-        const goalZTolerance = goalRadius > 0
-            ? Math.max(MAX_LAYER_STEP, Number(options.goalZTolerance || MAX_LAYER_STEP))
-            : 0;
-        const heuristicWeight = Math.max(1, Number(options.heuristicWeight || 1));
-        const heuristic = (cx, cy, cz) => {
-            const horizontalSteps = Math.abs(endCx - cx) + Math.abs(endCy - cy);
-            const horizontalDistance = goalRadius > 0
-                ? Math.max(0, horizontalSteps * 16 - goalRadius * Math.SQRT2)
-                : horizontalSteps * 16;
-            const verticalSteps = hasLayerData
-                ? Math.ceil(Math.abs(endCell.z - cz) / MAX_LAYER_STEP)
-                : 0;
-            return Math.max(horizontalDistance, verticalSteps * 16);
-        };
-        const atGoalCell = node => node.cx === endCx && node.cy === endCy && (!hasLayerData || node.cz === endCell.z);
-        // A small arrival radius can miss every cell centre even when the
-        // requested point itself is walkable on the destination floor.
-        const useExactArrival = preserveTurns && goalRadius > 0 && Math.abs(endCell.z - endZ) <= goalRadius &&
-            Math.hypot(endCenterX - endX, endCenterY - endY, endCell.z - endZ) > goalRadius &&
-            this.canWalkStraight(endCenterX, endCenterY, endCell.z, endX, endY, endCell.z);
-        const reachedGoal = (node) => {
-            if (goalRadius <= 0) return atGoalCell(node);
-            if (useExactArrival && atGoalCell(node)) return true;
-            const dx = ((node.cx << 4) + 8) - endX;
-            const dy = ((node.cy << 4) + 8) - endY;
-            const dz = preserveTurns ? node.cz - endZ : 0;
-            return Math.hypot(dx, dy, dz) <= goalRadius
-                && (!hasLayerData || Math.abs(node.cz - endCell.z) <= goalZTolerance);
-        };
-
-        const startPosition = { locX: startX, locY: startY, locZ: startZ };
-        const immediate = { cx: startCx, cy: startCy, cz: startCell.z };
-        const alreadyAtGoal = preserveTurns && goalRadius > 0
-            ? Math.hypot(startX - endX, startY - endY, startZ - endZ) <= goalRadius &&
-                (!hasLayerData || Math.abs(startCell.z - endCell.z) <= goalZTolerance)
-            : reachedGoal(immediate);
-        if (alreadyAtGoal) {
-            if (GardenOfEvaBarriers.blocks(startX, startY, startZ, endX, endY, endZ) ||
-                SiegeBarriers.blocks(startX, startY, startZ, endX, endY, endZ)) return null;
-            if (goalRadius > 0) {
-                return [startPosition];
-            }
-            return [{ locX: endX, locY: endY, locZ: endZ }];
-        }
-
-        const startNode = {
-            cx: startCx,
-            cy: startCy,
-            cz: startCell.z,
-            g: 0,
-            h: heuristic(startCx, startCy, startCell.z),
-            f: 0,
-            parent: null
-        };
-        startNode.f = startNode.g + heuristicWeight * startNode.h;
-
-        let insertOrder = 0;
-        startNode.order = insertOrder++;
-        const openList = new BinaryMinHeap((left, right) => (
-            left.f - right.f || left.h - right.h || left.order - right.order
-        ));
-        openList.push(startNode);
-        const bestCosts = new Map();
-        bestCosts.set(`${startCx},${startCy},${startCell.z}`, 0);
-
-        let targetNode = null;
-        let nodesExpanded = 0;
-
-        while (openList.length > 0) {
-            const current = openList.shift();
-            const currentKey = `${current.cx},${current.cy},${current.cz}`;
-            if (current.g !== bestCosts.get(currentKey)) {
-                continue;
-            }
-
-            nodesExpanded++;
-            if ((nodesExpanded & 127) === 0) yield;
-            if (nodesExpanded > maxNodes) {
-                break;
-            }
-
-            if (reachedGoal(current)) {
-                targetNode = current;
-                break;
-            }
-
-            const currentCell = this.getCellData((current.cx << 4) + 8, (current.cy << 4) + 8, current.cz);
-            for (const dir of NEIGHBOURS) {
-                const nCx = current.cx + dir.dx;
-                const nCy = current.cy + dir.dy;
-                const nCell = this.stepTo(currentCell, nCx, nCy, dir.exit);
-                if (!nCell) continue;
-                const key = `${nCx},${nCy},${nCell.z}`;
-
-                if (GardenOfEvaBarriers.blocks((current.cx << 4) + 8, (current.cy << 4) + 8, current.cz,
-                    (nCx << 4) + 8, (nCy << 4) + 8, nCell.z)) continue;
-                if (SiegeBarriers.blocks((current.cx << 4) + 8, (current.cy << 4) + 8, current.cz,
-                    (nCx << 4) + 8, (nCy << 4) + 8, nCell.z)) continue;
-
-                const g = current.g + 16;
-                const previousCost = bestCosts.get(key);
-                if (previousCost !== undefined && previousCost <= g) {
-                    continue;
-                }
-
-                const h = heuristic(nCx, nCy, nCell.z);
-                const f = g + heuristicWeight * h;
-
-                const neighbor = {
-                    cx: nCx,
-                    cy: nCy,
-                    cz: nCell.z,
-                    g: g,
-                    h: h,
-                    f: f,
-                    parent: current,
-                    order: insertOrder++
-                };
-
-                bestCosts.set(key, g);
-                openList.push(neighbor);
-            }
-        }
-        
-        if ((invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) && options.debug !== false) {
-            console.log(`findPath :: nodesExpanded = ${nodesExpanded}, targetNodeFound = ${!!targetNode}`);
-        }
-
-        if (options.searchStats) options.searchStats.exhausted = !targetNode && !openList.length && nodesExpanded <= maxNodes;
-        let node = targetNode;
-        if (!node) {
-            return null;
-        }
-
-        const pathPoints = [];
-        while (node) {
-            pathPoints.push({
-                locX: (node.cx << 4) + 8,
-                locY: (node.cy << 4) + 8,
-                locZ: node.cz
-            });
-            node = node.parent;
-        }
-        pathPoints.reverse();
-
-        const path = [pathPoints[0]];
-        if (preserveTurns) {
-            // A rounded world-coordinate movement sample can cross a different
-            // cell from a diagonal geodata shortcut. Keep the A* turns and
-            // floor changes, combining only level runs along one axis.
-            for (let index = 1; index < pathPoints.length - 1; index++) {
-                if ((index & 127) === 0) yield;
-                const [before, point, after] = [pathPoints[index - 1], pathPoints[index], pathPoints[index + 1]];
-                if (before.locZ !== point.locZ || point.locZ !== after.locZ ||
-                    before.locX + after.locX !== 2 * point.locX || before.locY + after.locY !== 2 * point.locY) {
-                    path.push(point);
-                }
-            }
-            // If the start cell's centre is the goal, walk there from the
-            // actor's position instead of reporting a completed route.
-            if (pathPoints.length === 1) path.unshift(startPosition);
-            else path.push(pathPoints.at(-1));
-        } else {
-            let currentIdx = 0;
-
-            while (currentIdx < pathPoints.length - 1) {
-                yield;
-                let checkIdx = pathPoints.length - 1;
-                while (checkIdx > currentIdx + 1) {
-                    if ((checkIdx & 31) === 0) yield;
-                    const startPt = pathPoints[currentIdx];
-                    const endPt = pathPoints[checkIdx];
-                    if (this.canWalkStraight(startPt.locX, startPt.locY, startPt.locZ, endPt.locX, endPt.locY, endPt.locZ)) {
-                        break;
-                    }
-                    checkIdx--;
-                }
-                path.push(pathPoints[checkIdx]);
-                currentIdx = checkIdx;
-            }
-        }
-
-        if (goalRadius <= 0 || (useExactArrival && atGoalCell(targetNode))) {
-            const destination = { locX: endX, locY: endY, locZ: endZ };
-            if (!preserveTurns) path[path.length - 1] = destination;
-            else if (endX !== path.at(-1).locX || endY !== path.at(-1).locY) {
-                path.push({ ...destination, locZ: endCell.z });
-            }
-        }
-
-        // Replacing cell centres with exact endpoints must not bridge a wall
-        // inside a single geodata cell, including the first approach segment.
-        let previous = startPosition;
-        for (const point of path) {
-            if (GardenOfEvaBarriers.blocks(previous.locX, previous.locY, previous.locZ,
-                point.locX, point.locY, point.locZ)) return null;
-            if (SiegeBarriers.blocks(previous.locX, previous.locY, previous.locZ,
-                point.locX, point.locY, point.locZ)) return null;
-            previous = point;
-        }
-
-        return path;
+    // Chunked resumable A* search yielding between Rust expansion chunks so
+    // PathfindingWorker can check cancellation flags and turn budgets promptly.
+    findPathSteps(startX, startY, startZ, endX, endY, endZ, maxNodes = 2000, options = {}) {
+        return GeodataEngineNative.findPathSteps(this, startX, startY, startZ, endX, endY, endZ, maxNodes, options);
     },
 
     buildOffsetIndex(buffer, index = new Int32Array(256 * 256)) {

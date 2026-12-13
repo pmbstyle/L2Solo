@@ -84,7 +84,7 @@ function resolveCandidate(expectedAbi = EXPECTED_ABI, requiredExports = [], opti
                 break;
             }
         } catch {
-            // Try the next candidate or fall back cleanly to pure JS.
+            // Try the next candidate.
         }
     }
 

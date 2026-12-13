@@ -86,13 +86,6 @@ jobs:
         if: matrix.shard == 1
         run: npm run check
 
-      - name: Verify pure-JS fallback
-        if: matrix.shard == 1
-        env:
-          L2NODE_DISABLE_NATIVE: '1'
-          L2NODE_TEST_TIMEOUT_MS: 180000
-        run: npm test -- --only=rust_native_pipeline
-
       - name: Run tests
         env:
           L2NODE_TEST_TIMEOUT_MS: 180000

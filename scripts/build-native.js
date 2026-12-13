@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-// Optional cross-platform builder for the Rust napi-rs worker acceleration addon.
-// The server runs identically in pure JS when the native addon is absent or when
-// `L2NODE_DISABLE_NATIVE=1` is set; this script compiles `crates/l2-napi` in
-// release mode and installs `src/native/l2_napi.<platform>-<arch>.node`.
+// Cross-platform builder for the required Rust napi-rs native engine addon.
+// Compiles `crates/l2-napi` in release mode and installs
+// `src/native/l2_napi.<platform>-<arch>.node`.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');

@@ -8,36 +8,26 @@ require('../src/Global');
 
 const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
 const Npc = invoke('GameServer/Npc/Npc');
+const { installSyntheticMap } = require('./helpers/synthetic_geodata');
 
-const originalGetCellData = GeodataEngine.getCellData;
-const originalReadCell = GeodataEngine.readCell;
-const originalHasGeo = GeodataEngine.hasGeo;
 const originalHasLineOfSight = GeodataEngine.hasLineOfSight;
 const originalCanWalkStraight = GeodataEngine.canWalkStraight;
 const originalFindPath = GeodataEngine.findPath;
 
-// A synthetic map for both readers of a cell: getCellData (the walk and the
-// route search) and readCell (sight). cellAt(cx, cy) gives the cell's layers
-// as [{ z, nswe }] and whether a town obstacle covers it.
-function useMap(cellAt) {
-    GeodataEngine.getCellData = (x, y, z) => {
-        const cell = cellAt(x >> 4, y >> 4);
-        if (cell.closed) return { z, nswe: 0 };
-        let best = cell.layers[0];
-        for (const layer of cell.layers) if (Math.abs(layer.z - z) < Math.abs(best.z - z)) best = layer;
-        return { z: best.z, nswe: best.nswe };
-    };
-    GeodataEngine.readCell = (cx, cy, slot) => {
-        const cell = cellAt(cx, cy);
-        slot.closed = !!cell.closed;
-        slot.n = cell.layers.length;
-        cell.layers.forEach((layer, l) => { slot.z[l] = layer.z; slot.nswe[l] = layer.nswe; });
-        return slot;
-    };
+// Compile synthetic maps into real L2J region buffers backed by Rust NativeGeodataWorld.
+let restoreSyntheticMap = null;
+function clearMap() {
+    if (restoreSyntheticMap) {
+        restoreSyntheticMap();
+        restoreSyntheticMap = null;
+    }
+}
+function useMap(cellAt, bounds) {
+    clearMap();
+    restoreSyntheticMap = installSyntheticMap(GeodataEngine, cellAt, bounds);
 }
 const flat = (z, nswe = 15) => ({ layers: [{ z, nswe }] });
 
-GeodataEngine.hasGeo = () => true;
 useMap(() => ({ layers: [{ z: -12096, nswe: 15 }, { z: -9056, nswe: 15 }] }));
 
 assert.strictEqual(
@@ -183,33 +173,23 @@ const openMap = [
     [true, true, true, true, true],
     [true, true, true, true, true]
 ];
-GeodataEngine.getCellData = (x, y) => {
-    const cx = x >> 4;
-    const cy = y >> 4;
-    if (!openMap[cy]?.[cx]) return { z: 0, nswe: 0 };
-
+useMap((cx, cy) => {
+    if (!openMap[cy]?.[cx]) return flat(0, 0);
     let nswe = 0;
     if (openMap[cy]?.[cx + 1]) nswe |= 1;
     if (openMap[cy]?.[cx - 1]) nswe |= 2;
     if (openMap[cy + 1]?.[cx]) nswe |= 4;
     if (openMap[cy - 1]?.[cx]) nswe |= 8;
-    return { z: heightMap[cy][cx], nswe };
-};
-GeodataEngine.canWalkStraight = (fromX, fromY, fromZ, toX, toY, toZ) => (
-    Math.abs((fromX >> 4) - (toX >> 4)) + Math.abs((fromY >> 4) - (toY >> 4)) <= 1
-    && Math.abs(fromZ - toZ) <= 64
-);
-const shortestLayeredPath = GeodataEngine.findPath(8, 8, 160, 72, 72, 32, 1000);
+    return flat(heightMap[cy][cx], nswe);
+}, { minCx: 0, maxCx: 7, minCy: 0, maxCy: 7, defaultNswe: 0 });
+const shortestLayeredPath = GeodataEngine.findPath(8, 8, 160, 72, 72, 32, 1000, { preserveTurns: true });
 assert.strictEqual(
     shortestLayeredPath?.length,
     9,
     'the layered A* heuristic must preserve the shortest eight-step route'
 );
 
-GeodataEngine.getCellData = originalGetCellData;
-GeodataEngine.readCell = originalReadCell;
-GeodataEngine.hasGeo = originalHasGeo;
-GeodataEngine.canWalkStraight = originalCanWalkStraight;
+clearMap();
 
 const crumaRegion = path.join(GeodataEngine.getGeodataDir(), '20_21.l2j');
 if (process.env.L2NODE_SKIP_RAW_GEODATA_TESTS === '1') {
@@ -435,7 +415,6 @@ try {
     GeodataEngine.canWalkStraight = originalCanWalkStraight;
     const chaseOn = async (id, mob, body, map) => {
         useMap(map);
-        GeodataEngine.hasGeo = () => true;
         const fighter = new Npc(id, npcTemplate(mob.locX, mob.locZ));
         const prey = { fetchId: () => id + 1, fetchLocX: () => body.locX, fetchLocY: () => 0, fetchLocZ: () => body.locZ,
             state: { fetchDead: () => false } };
@@ -481,9 +460,7 @@ try {
         assert.strictEqual(over.fighter.state.inMotion(), false, 'instead of walking straight at the skirt it cannot cross');
         over.fighter.destructor(session);
     } finally {
-        GeodataEngine.getCellData = originalGetCellData;
-        GeodataEngine.readCell = originalReadCell;
-        GeodataEngine.hasGeo = originalHasGeo;
+        clearMap();
     }
 } finally {
     global.setTimeout = originalSetTimeout;

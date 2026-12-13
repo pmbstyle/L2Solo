@@ -17,7 +17,7 @@ const blocked = () => Barriers.blocks(from.locX, from.locY, from.locZ, to.locX, 
 function player(location = from, accountId = 'eva_player') {
     const session = { accountId, sent: [], dataSendToMe(packet) { this.sent.push(packet); },
         dataSendToMeAndOthers(packet) { this.sent.push(packet); } };
-    const actor = session.actor = {
+    session.actor = {
         ...location, effects: {}, fetchId: () => 2002014, fetchHead: () => 0,
         fetchLocX() { return this.locX; }, fetchLocY() { return this.locY; }, fetchLocZ() { return this.locZ; },
         isDead: () => false, isBlocked: () => false,
@@ -82,15 +82,16 @@ async function main() {
         assert.strictEqual(Barriers.clip(standing, { ...standing, locY: standing.locY + 100 }).locY, standing.locY + 100,
             'a wall closing on a stationary player still permits stepping away from its plane');
 
-        // Exercise the real geodata entry points against an unobstructed floor.
-        const original = { hasGeo: Geo.hasGeo, getCellData: Geo.getCellData, readCell: Geo.readCell };
+        // Exercise the real Rust geodata entry points against an unobstructed flat floor.
+        const { installSyntheticMap } = require('./helpers/synthetic_geodata');
+        const restoreGeo = installSyntheticMap(Geo, null, {
+            minCx: Math.min(from.locX >> 4, to.locX >> 4) - 64,
+            maxCx: Math.max(from.locX >> 4, to.locX >> 4) + 64,
+            minCy: Math.min(from.locY >> 4, to.locY >> 4) - 64,
+            maxCy: Math.max(from.locY >> 4, to.locY >> 4) + 64,
+            defaultZ: from.locZ
+        });
         try {
-            Geo.hasGeo = () => true;
-            Geo.getCellData = (x, y, z) => ({ z, nswe: 15 });
-            Geo.readCell = (_cx, _cy, slot) => {
-                slot.closed = false; slot.n = 1; slot.z[0] = from.locZ; slot.nswe[0] = 15;
-                return slot;
-            };
             assert(!Geo.hasLineOfSight(from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ));
             const path = Geo.findPath(from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ, 1000, { debug: false });
             assert(path?.length, 'A* can route around the end of a wall on the synthetic open floor');
@@ -104,7 +105,7 @@ async function main() {
             assert(!blocked());
             assert(walls.every(wall => wall.open));
             assert(Geo.hasLineOfSight(from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ));
-        } finally { Object.assign(Geo, original); }
+        } finally { restoreGeo(); }
 
         assert.equal(ownStatus(nearby).at(-1).readInt32LE(5), 0, 'nearby clients see the timed opening');
         assert.equal(distant.sent.length, 0);

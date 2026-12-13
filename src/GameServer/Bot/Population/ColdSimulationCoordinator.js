@@ -58,7 +58,6 @@ const RecomputeGeneration = require('./RecomputeGeneration');
 
 const ClanRaidRoster = require('../../Clan/ClanRaidRoster');
 const GeodataEngine = require('../../Geodata/GeodataEngine');
-require('../../Geodata/GeodataEngineNative').install(GeodataEngine);
 const SpotValueTable = require('../AI/SpotValueTable');
 // Private main-thread provenance survives the queue's shallow clone but is
 // excluded from JSON/wire sizing and cannot be supplied by a Worker message.
@@ -406,9 +405,6 @@ class ColdSimulationCoordinator {
             await ClanSocial.refresh(true);
             await invoke('GameServer/Clan/ClanWarRuntime').refresh(true);
             invoke('GameServer/Bot/Population/ColdOccupationSources').initialise();
-            try {
-                require('../AI/GearAcquisitionPlannerNative').install(invoke('GameServer/Bot/AI/GearAcquisitionPlanner'));
-            } catch { /* optional native accelerator fallback */ }
             this.queue.start();
             this.startWorker();
             this.watchdogTimer = RealClock.setInterval(() => this.watchdog(), 1000);

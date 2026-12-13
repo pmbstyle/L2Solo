@@ -1,6 +1,7 @@
 const assert = require('assert');
 require('../src/Global');
 const GroundItems = require('../src/GameServer/World/GroundItems');
+const { installSyntheticMap } = require('./helpers/synthetic_geodata');
 
 const World = invoke('GameServer/World/World');
 const Data = invoke('GameServer/DataCache');
@@ -50,7 +51,7 @@ function bot(id, x) {
         replace(Rates, 'rollDropAmount', () => 11);
         replace(Math, 'random', () => 0);
         // Open flat ground, whatever map files the machine has.
-        replace(Geo, 'getCellData', (_x, _y, z) => ({ z, nswe: 15 }));
+        saved.push(installSyntheticMap(Geo, null, { minCx: -32, maxCx: 48, minCy: -4, maxCy: 4, defaultZ: 0, defaultNswe: 15 }));
         replace(World, 'items', { spawns: [], byLeader: new Map() });
         replace(World, 'npc', { spawns: [] });
         replace(World, 'fetchNpcsInRadius', () => []);
@@ -139,7 +140,12 @@ function bot(id, x) {
         {
             const tree = (x, y) => (x >> 4) === 22 && (y >> 4) === 0;
             const inTree = actor => tree(actor.fetchLocX(), actor.fetchLocY());
-            replace(Geo, 'getCellData', (x, y, z) => ({ z, nswe: tree(x, y) ? 0 : 15 }));
+            const restoreTree = installSyntheticMap(
+                Geo,
+                (cx, cy) => ({ z: 0, nswe: cx === 22 && cy === 0 ? 0 : 15 }),
+                { minCx: 0, maxCx: 48, minCy: -4, maxCy: 4 }
+            );
+            try {
             const hunter = bot(5, 250);
             replace(Bots, 'sessions', [hunter]);
             replace(World, 'user', { sessions: [], revision: 0 });
@@ -235,7 +241,9 @@ function bot(id, x) {
             await wait(600);
             assert.deepStrictEqual(purchases, [[6, 57, 11]], 'the same click from a clear line takes the item');
             assert.strictEqual(World.items.spawns.length, 0);
-            replace(Geo, 'getCellData', (_x, _y, z) => ({ z, nswe: 15 }));
+            } finally {
+                restoreTree();
+            }
         }
         // A melee hunter's own swing kills. C4: a body neither moves nor picks
         // up inside its swing (Lisvus L2CharacterAI.onIntentionPickUp); the drop
