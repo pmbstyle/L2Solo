@@ -38,11 +38,15 @@ module.exports = function status(state, id, page) {
             packet.writeC(i).writeC(state.owners[i]).writeC(dusk.percent[i]).writeC(dawn.percent[i]);
         }
     } else {
-        packet.writeC(winner).writeC(3);
+        const decided = state.period >= R.RESULTS;
+        const outcomeWinner = decided ? state.winner : winner;
+        const outcomeOwners = decided ? state.owners : owners;
+        const priorOwners = decided && Array.isArray(state.previousOwners) ? state.previousOwners : state.owners;
+        packet.writeC(outcomeWinner).writeC(3);
         for (let i = 1; i <= 3; i++) {
-            const kept = state.owners[i] === winner;
-            const message = !winner ? 1294 : owners[i] === winner ? kept ? 1289 : 1290 : kept ? 1291 : 1292;
-            packet.writeC(i).writeC(owners[i]).writeH(message).writeH(0);
+            const kept = priorOwners[i] === outcomeWinner;
+            const message = !outcomeWinner ? 1294 : outcomeOwners[i] === outcomeWinner ? kept ? 1289 : 1290 : kept ? 1291 : 1292;
+            packet.writeC(i).writeC(outcomeOwners[i]).writeH(message).writeH(0);
         }
     }
     return packet.fetchBuffer();

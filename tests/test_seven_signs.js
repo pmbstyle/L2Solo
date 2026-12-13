@@ -100,6 +100,37 @@ function rules() {
     const drawResult = R.standings(drawState);
     assert.equal(drawResult.winner, R.NONE);
     assert.equal(drawResult.owners[R.STRIFE], R.NONE, 'draw must not retain previous Seal of Strife owner');
+
+    // Status Page 4 seal acquisition/retention/loss messages across COMPETE, RESULTS, and VALIDATE.
+    const Status = require('../src/GameServer/Events/SevenSigns/Status');
+    const page4Msgs = buf => [buf.readUInt16LE(7), buf.readUInt16LE(13), buf.readUInt16LE(19)];
+
+    const acqState = R.initial(start, cfg);
+    R.advance(acqState, start + 15 * R.MIN, cfg);
+    R.join(acqState, cfg, 1, R.DAWN, R.AVARICE, { rank: 1 });
+    R.exchange(acqState, cfg, 1, R.DAWN, 'contribute', 6362, 100);
+    // Positive control: during COMPETE, newly projected Avarice emits 1290 (acquired) and unacquired seals emit 1292.
+    assert.deepEqual(page4Msgs(Status(acqState, 1, 4)), [1290, 1292, 1292], 'COMPETE newly acquired seal emits 1290');
+    R.advance(acqState, acqState.next, cfg);
+    assert.equal(acqState.period, R.RESULTS);
+    assert.deepEqual(page4Msgs(Status(acqState, 1, 4)), [1290, 1292, 1292], 'RESULTS newly acquired seal still emits 1290');
+    R.advance(acqState, acqState.next, cfg);
+    assert.equal(acqState.period, R.VALIDATE);
+    assert.deepEqual(page4Msgs(Status(acqState, 1, 4)), [1290, 1292, 1292], 'VALIDATE newly acquired seal still emits 1290');
+
+    // Cycle 2: Dawn entered owning Avarice & Gnosis; retains Avarice (10% -> 1289), loses Gnosis (0% -> 1291), acquires Strife (90% -> 1290).
+    const mixedState = R.initial(start, cfg);
+    R.advance(mixedState, start + 15 * R.MIN, cfg);
+    mixedState.owners = [0, R.DAWN, R.DAWN, R.NONE];
+    for (let id = 1; id <= 10; id++) {
+        R.join(mixedState, cfg, id, R.DAWN, id === 1 ? R.AVARICE : R.STRIFE, { rank: 1 });
+    }
+    R.exchange(mixedState, cfg, 1, R.DAWN, 'contribute', 6362, 100);
+    assert.deepEqual(page4Msgs(Status(mixedState, 1, 4)), [1289, 1291, 1290], 'COMPETE mixed retain/lose/acquire messages');
+    R.advance(mixedState, mixedState.next, cfg);
+    assert.deepEqual(page4Msgs(Status(mixedState, 1, 4)), [1289, 1291, 1290], 'RESULTS mixed retain/lose/acquire messages');
+    R.advance(mixedState, mixedState.next, cfg);
+    assert.deepEqual(page4Msgs(Status(mixedState, 1, 4)), [1289, 1291, 1290], 'VALIDATE mixed retain/lose/acquire messages');
 }
 
 function giranSpawns() {
@@ -360,7 +391,20 @@ async function integration() {
         assert.deepEqual(Mammon.snapshot(World).npcs.map(n => n.id), [8113]);
         assert(!Event.mayEnter(actor, 2));
         assert(Event.mayEnter(actor, 1));
+        const waveMob = invoke('GameServer/World/Generics/SpawnNpcs').spawnChildNpc(
+            World, C.template(8092), C.coords(Festival.room(2, 1)), { festivalRun: { key: '2-1', start: Date.now() } }
+        );
+        run.waves.set('2-1', { start: Date.now(), entered: new Set(), monsters: new Map([['Primary0', waveMob]]) });
+        assert(World.npc.spawns.filter(n => n.sevenSigns).length > 0, 'Seven Signs NPCs spawned before stop');
+        assert.equal(World.npc.spawns.filter(n => n.festivalRun).length, 1, 'festival wave monster spawned before stop');
         Event.stop(World);
+        assert.equal(World.npc.spawns.filter(n => n.sevenSigns).length, 0, 'Event.stop despawns all Seven Signs NPCs');
+        assert.equal(World.npc.spawns.filter(n => n.festivalRun).length, 0, 'Event.stop despawns all festival wave monsters');
+        await Event.start(World);
+        clearInterval(Event.current().timer);
+        assert.equal(World.npc.spawns.filter(n => n.fetchSelfId() === 8113).length, 1, 'restarting on the same World does not duplicate Mammon');
+        Event.stop(World);
+        assert.equal(World.npc.spawns.filter(n => n.sevenSigns).length, 0, 'second Event.stop leaves no Seven Signs NPCs');
         await Database.close();
         Database.init();
         await reset();

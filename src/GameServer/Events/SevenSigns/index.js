@@ -21,6 +21,15 @@ let current;
 function stop(world) {
     if (current?.world !== world) return;
     clearInterval(current.timer);
+    if (current.objects.size || current.waves.size) {
+        const Spawn = invoke('GameServer/World/Generics/SpawnNpcs');
+        for (const npc of current.objects.keys()) Spawn.despawnQuestNpc(world, npc);
+        current.objects.clear();
+        for (const wave of current.waves.values()) {
+            for (const npc of wave.monsters.values()) Spawn.despawnQuestNpc(world, npc);
+        }
+        current.waves.clear();
+    }
     require('./Ground').set(null);
     current = null;
 }
@@ -154,7 +163,9 @@ async function start(world) {
     if (!cfg.enabled) return;
     const run = current = { world, cfg, objects: new Map(), waves: new Map() };
     await tick(run);
-    run.timer = setInterval(() => tick(run).catch(error => FailureLog.note('seven_signs.tick', error)), 1000).unref();
+    if (current === run) {
+        run.timer = setInterval(() => tick(run).catch(error => FailureLog.note('seven_signs.tick', error)), 1000).unref();
+    }
 }
 
 function welcome(session) {
