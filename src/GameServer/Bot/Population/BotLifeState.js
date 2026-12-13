@@ -144,9 +144,38 @@ function recordNearFight(session, state, { won = false, died = false, pvp = fals
         fightsResolved: Number(stats.fightsResolved || 0) + fights, deaths: Number(stats.deaths || 0) + (died ? 1 : 0) };
     const actor = session.actor;
     const loc = actor && { locX: actor.fetchLocX?.(), locY: actor.fetchLocY?.(), locZ: actor.fetchLocZ?.() };
-    const spotId = fights && !isLocationInTownZone(loc) && SpotService.arrivedAt(session.currentSpot, loc)
-        ? session.currentSpot.id : null;
-    if (spotId == null) return { ...state, stats: { ...stats, ...counted } };
+    const inTown = isLocationInTownZone(loc);
+    const arrived = fights && !inTown && !!session.currentSpot && SpotService.arrivedAt(session.currentSpot, loc);
+    // Attribute off-spot PvE transit deaths outside town to an active hunting relocation
+    // (or one just interrupted by incoming monsters) so lethal approach routes accumulate
+    // spot risk while ordinary off-spot deaths without relocation keep spotRisk untouched.
+    const skipTransitRisk = session.partyCompanion === true
+        || !!session.followPlayerSession
+        || !!session.botSiegeParty
+        || !!session.siegeRecall
+        || !!session.clanAllianceQuest
+        || !!session.clanAmbitionActive
+        || ['shopping', 'pk_hunting', 'merchant'].includes(session.plan);
+    const activeRelocation = session.spotRelocation;
+    const interruptedRelocation = !activeRelocation && session.lastSpotRelocation
+        && ['incoming_threat', 'low_resources_in_combat'].includes(session.lastSpotRelocation.reason)
+        && Number(timestamp) - Number(session.lastSpotRelocation.at || 0) <= 120000
+        ? session.lastSpotRelocation : null;
+    const relocation = activeRelocation || interruptedRelocation;
+    const transitSpotId = fights && died && !inTown && !skipTransitRisk && relocation && relocation.preserveSpot !== true
+        ? (relocation.spotId || null)
+        : null;
+    const spotId = arrived ? session.currentSpot.id : transitSpotId;
+    const partyId = session.hotBackgroundPartyId || state.party?.partyId || state.partyId || null;
+    if (partyId && fights && died && !inTown) {
+        const Parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
+        const party = Parties.find?.(partyId);
+        const partySpotId = party?.spotId || spotId;
+        if (party && partySpotId) {
+            Parties.recordHotFight?.(partyId, { spotId: partySpotId, fights: 1, wins: 0, deaths: 1, timestamp });
+        }
+    }
+    if (spotId == null || partyId) return { ...state, stats: { ...stats, ...counted } };
     const exp = Number(actor?.fetchExp?.() ?? state.exp ?? 0);
     // The held step's leaf, as the body's target scan reads it.
     const leaf = session.heldEconomy?.network.activity || session.activationEconomyDecision?.activity;

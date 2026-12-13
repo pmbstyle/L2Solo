@@ -202,6 +202,112 @@ async function run() {
     assert(SpotRiskPolicy.excludedSpotIdsForStates([reloaded]).has('row_spot'), 'a saved row is converted where it becomes a state');
     assert(!SpotRiskPolicy.excludedSpotIdsForStates([atStep(reloaded, 7 + 2)]).has('row_spot'),
         'the converted mark counts the bot\'s own steps');
+
+    // Hot solo transit deaths outside town must attribute risk to the target hunting spot
+    // instead of silently dropping spotId=null while walking through lethal corridors.
+    const SpotService = invoke('GameServer/Bot/AI/SpotService');
+    const savedArrivedAt = SpotService.arrivedAt;
+    try {
+        const lethalSpotId = 'toi_floor6_spot';
+        const soloBase = {
+            characterId: 2000072,
+            level: 60,
+            exp: 100000,
+            spotId: lethalSpotId,
+            party: null,
+            stats: { spotRisk: {} }
+        };
+        const makeActor = (locX, locY, locZ) => ({
+            fetchLocX: () => locX,
+            fetchLocY: () => locY,
+            fetchLocZ: () => locZ,
+            fetchExp: () => 90000,
+            deathExperience: { expBeforeDeath: 100000 }
+        });
+        const fieldActor = makeActor(114000, 16000, 500);
+        const soloSession = { actor: fieldActor, currentSpot: { id: lethalSpotId } };
+
+        // Positive control: hot solo death ON spot records spotRisk death and recovery penalty.
+        SpotService.arrivedAt = () => true;
+        const onSpotDeath = LifeState.recordNearFight(soloSession, soloBase, { died: true, timestamp: 100000 });
+        assert.strictEqual(onSpotDeath.stats.spotRisk?.spotId, lethalSpotId,
+            'positive control: hot solo death on spot records spotRisk for that spot');
+        assert.strictEqual(onSpotDeath.stats.spotRisk?.windowDeaths, 1,
+            'positive control: hot solo death on spot increments windowDeaths');
+        assert.ok(onSpotDeath.stats.huntingRecovery?.levelPenalty >= 2,
+            'positive control: hot solo death on spot records huntingRecovery');
+
+        // Negative controls: off-spot wins do not dilute destination spot risk, and PvP deaths do not count as PvE risk.
+        SpotService.arrivedAt = () => false;
+        const roadWin = LifeState.recordNearFight(soloSession, soloBase, { won: true, timestamp: 100100 });
+        assert.strictEqual(roadWin.stats.spotRisk?.spotId, undefined,
+            'off-spot road kill must not record a win against the unreached hunting spot');
+        const pvpTransitDeath = LifeState.recordNearFight(soloSession, soloBase, { died: true, pvp: true, timestamp: 100200 });
+        assert.strictEqual(pvpTransitDeath.stats.spotRisk?.spotId, undefined,
+            'PvP death in transit must not record PvE spot risk');
+
+        // Negative control: off-spot PvE death with NO active relocation does not blame currentSpot.
+        const strayOffSpotDeath = LifeState.recordNearFight(soloSession, soloBase, { died: true, timestamp: 100250 });
+        assert.strictEqual(strayOffSpotDeath.stats.spotRisk?.spotId, undefined,
+            'off-spot death without active relocation must not blame currentSpot');
+
+        // Hot solo PvE death while spotRelocation targets a hunting spot must accumulate spotRisk and backoff.
+        const relocatingSession = {
+            actor: fieldActor,
+            currentSpot: { id: lethalSpotId },
+            spotRelocation: { spotId: lethalSpotId, method: 'walk', preserveSpot: false }
+        };
+        const transitDeath1 = LifeState.recordNearFight(relocatingSession, soloBase, { died: true, timestamp: 100300 });
+        assert.strictEqual(transitDeath1.stats.spotRisk?.spotId, lethalSpotId,
+            'hot solo PvE death during spotRelocation must record spotRisk against destination spot');
+        assert.strictEqual(transitDeath1.stats.spotRisk?.windowDeaths, 1,
+            'first transit death must increment windowDeaths');
+        const transitDeath2 = LifeState.recordNearFight(relocatingSession, transitDeath1, { died: true, timestamp: 100400 });
+        assert.strictEqual(transitDeath2.stats.spotRisk?.windowDeaths, 2,
+            'second transit death must reach death pressure threshold');
+        assert.ok(SpotRiskPolicy.excludedSpotIdsForStates([transitDeath2]).has(lethalSpotId),
+            'repeated transit deaths must exclude the lethal destination spot via backoff');
+
+        // Hot solo PvE death right after spotRelocation was interrupted by incoming_threat (with currentSpot cleared) must also record risk.
+        const interruptedSession = {
+            actor: fieldActor,
+            currentSpot: null,
+            lastSpotRelocation: { spotId: lethalSpotId, method: 'walk', preserveSpot: false, reason: 'incoming_threat', at: 100450 }
+        };
+        const relocationDeath = LifeState.recordNearFight(interruptedSession, soloBase, { died: true, timestamp: 100500 });
+        assert.strictEqual(relocationDeath.stats.spotRisk?.spotId, lethalSpotId,
+            'hot solo PvE death after incoming_threat interrupted relocation must record spotRisk against destination spot');
+        assert.strictEqual(relocationDeath.stats.spotRisk?.windowDeaths, 1);
+
+        // Negative control: quest/NPC waypoint relocation (preserveSpot: true) must not fall through
+        // to currentSpot and poison hunting spot risk.
+        const waypointSession = {
+            actor: fieldActor,
+            currentSpot: { id: lethalSpotId },
+            spotRelocation: { spotId: 'quest_waypoint', method: 'town_gatekeeper', preserveSpot: true }
+        };
+        const waypointDeath = LifeState.recordNearFight(waypointSession, soloBase, { died: true, timestamp: 100600 });
+        assert.strictEqual(waypointDeath.stats.spotRisk?.spotId, undefined,
+            'waypoint relocation with preserveSpot=true must not record hunting spot risk even when currentSpot is set');
+
+        // Negative controls: non-hunting activities (player companion, siege, shopping) skip transit spot-risk attribution.
+        for (const [label, extra] of [
+            ['player companion', { partyCompanion: true, followPlayerSession: {} }],
+            ['siege recall', { siegeRecall: { id: 's1' } }],
+            ['shopping errand', { plan: 'shopping' }]
+        ]) {
+            const nonHuntDeath = LifeState.recordNearFight(
+                { actor: fieldActor, currentSpot: { id: lethalSpotId }, spotRelocation: { spotId: lethalSpotId, method: 'walk', preserveSpot: false }, ...extra },
+                soloBase,
+                { died: true, timestamp: 100700 }
+            );
+            assert.strictEqual(nonHuntDeath.stats.spotRisk?.spotId, undefined,
+                `${label} transit death must not poison solo hunting spotRisk`);
+        }
+    } finally {
+        SpotService.arrivedAt = savedArrivedAt;
+    }
+
     console.log('Bot spot risk baseline checks passed');
 }
 

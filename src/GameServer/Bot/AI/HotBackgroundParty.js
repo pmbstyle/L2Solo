@@ -309,6 +309,10 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
     const raidObjective = party.stats?.objective?.sourceKind === 'raid'
         || party.stats?.objective?.raidBoss === true;
     const spot = party.spotId && (!raidObjective || party.stats?.objective?.fullRoster?.coreMemberIds) ? partySpot(party) : null;
+    const PartyRisk = require('../Population/PartySpotRiskPolicy');
+    const spotDeathPressure = !raidObjective && party.stats?.objective?.opportunisticRaid !== true
+        && !party.stats?.raidEncounter && !party.stats?.warOperation && !!spot
+        && !!PartyRisk.backoff(party, spot.id, now);
     const present = s => !spot || Spots.containsLocation(spot, loc(s.actor));
     for (const member of members) {
         const destination = member.backgroundPartyReturn;
@@ -393,6 +397,23 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
     // A member restarted in town goes back on its own threat only: the party's
     // fight at the spot is no target for a bot in town.
     const own = Awareness.npcThreateningActor(session);
+    if (!own && spotDeathPressure && (away(session) || session.spotRelocation?.spotId === spot.id)) {
+        if (session.spotRelocation?.spotId === spot.id && !session.spotRelocation.arrivalPending) {
+            SpotTravel.cancel(session, bot, 'party_unsafe_spot');
+        }
+        delete session.backgroundPartyReturn;
+        Support.cancelSupportCast(session, bot);
+        if (session.plan === 'fleeing') session.plan = 'hunting';
+        Tactics.stop(session, bot);
+        session.currentTargetId = undefined;
+        bot.unselect?.();
+        if (session === owner && now >= Number(session.nextUnsafeHuntReviewAt || 0)) {
+            session.nextUnsafeHuntReviewAt = now + 5000;
+            invoke('GameServer/Bot/Population/HotPartyLifecycle').releaseUnsafeHunt(party.partyId);
+        }
+        session.lastDecision = { action: 'party_unsafe_ground', reason: 'death_pressure', partyId: party.partyId, at: now };
+        return true;
+    }
     if (!own && away(session) && inTown(session) && !returning(session)) {
         Diagnostics.count('hot_party_town_return', 'start', 'all');
         returnToSpot(session, bot, spot, party, now, owner !== session && !away(owner) ? loc(owner.actor) : null);
@@ -459,6 +480,25 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
         session.currentTargetId = undefined;
         bot.unselect?.();
         session.lastDecision = { action: 'party_siege_recall', partyId: party.partyId, at: now };
+        return true;
+    }
+    if (!incoming && spotDeathPressure) {
+        if (session.spotRelocation?.spotId === spot.id && !session.spotRelocation.arrivalPending) {
+            SpotTravel.cancel(session, bot, 'party_unsafe_spot');
+        }
+        delete session.backgroundPartyReturn;
+        Support.cancelSupportCast(session, bot);
+        if (session.plan === 'fleeing') session.plan = 'hunting';
+        owner.backgroundHuntTarget = null;
+        owner.backgroundSearchDestination = null;
+        Tactics.stop(session, bot);
+        session.currentTargetId = undefined;
+        bot.unselect?.();
+        if (session === owner && now >= Number(session.nextUnsafeHuntReviewAt || 0)) {
+            session.nextUnsafeHuntReviewAt = now + 5000;
+            invoke('GameServer/Bot/Population/HotPartyLifecycle').releaseUnsafeHunt(party.partyId);
+        }
+        session.lastDecision = { action: 'party_unsafe_ground', reason: 'death_pressure', partyId: party.partyId, at: now };
         return true;
     }
     if (!incoming && returnPending) {

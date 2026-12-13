@@ -61,6 +61,7 @@ function cancel(session, bot, reason = 'cancelled') {
     session.lastSpotRelocation = {
         spotId: relocation.spotId,
         method: relocation.method,
+        preserveSpot: relocation.preserveSpot === true,
         reason,
         at: Date.now()
     };

@@ -481,6 +481,62 @@ async function run() {
     const releasedRows = await Database.execute(['SELECT phase,partyId,hp,mp FROM bot_life_state WHERE characterId IN (26,27) ORDER BY characterId']);
     assert(releasedRows.every(row => row.phase === 'hot' && !row.partyId));
 
+    // General (non-material) hot hunting party under repeated lethal deaths must also be releasable
+    // via releaseUnsafeHunt even when members are split between town and the lethal spot.
+    replace(Life, 'notifyNearFacts', () => {});
+    World.user.sessions = [];
+    Manager.sessions = [];
+    for (const botId of [28, 29]) {
+        await Database.execute(['INSERT INTO accounts(username,password) VALUES (?,?)', [`bot_hot_${botId}`, 'test']]);
+        await Database.execute([`INSERT INTO characters(id,username,name,classId,race,maxHp,maxMp,sex,face,hair,hairColor,locX,locY,locZ)
+            VALUES (?,?,?,0,0,100,100,0,0,0,0,0,0,0)`, [botId, `bot_hot_${botId}`, `Hot${botId}`]]);
+        await Life.upsertState({
+            characterId: botId,
+            accountName: `bot_hot_${botId}`,
+            name: `Hot${botId}`,
+            level: 60,
+            phase: 'cold',
+            activity: 'hunting',
+            spotId: 'test',
+            adena: 0,
+            exp: 100000,
+            sp: 0,
+            loc: { locX: 0, locY: 0, locZ: 0 },
+            vitals: { hp: 100, maxHp: 100, mp: 100, maxMp: 100 },
+            timing: { nextResolveAt: at + 1000, lastResolvedAt: at - 60000 },
+            inventory: {},
+            stats: { role: 'mage' }
+        }, 'test_lethal_party');
+    }
+    const generalParty = await createParty([28, 29], {
+        objective: { kind: 'deepParty', spotId: 'test' }
+    });
+    assert((await Lifecycle.activate(generalParty.partyId)).ok, 'general hot hunting party activates');
+    const splitGroup = Manager.sessions.slice();
+    splitGroup.forEach(s => { s.currentSpot = { id: 'test' }; });
+    // Positive control: a healthy general party without death pressure is not dissolved by releaseUnsafeHunt.
+    assert.equal((await Lifecycle.releaseUnsafeHunt(generalParty.partyId)).reason, 'not_material_hunt',
+        'positive control: healthy general hot party must not dissolve via releaseUnsafeHunt');
+    // Record two lethal deaths on the hot party to trigger partySpotRisk death_pressure.
+    Parties.recordHotFight(generalParty.partyId, { spotId: 'test', fights: 1, wins: 0, deaths: 1, timestamp: at + 100 });
+    Parties.recordHotFight(generalParty.partyId, { spotId: 'test', fights: 1, wins: 0, deaths: 1, timestamp: at + 200 });
+    // Split members far apart (e.g., member 28 respawned in town while member 29 is fleeing near the spot).
+    splitGroup[0].spawnData.locX = 20000;
+    splitGroup[1].plan = 'fleeing';
+    const generalReleased = await Lifecycle.releaseUnsafeHunt(generalParty.partyId);
+    assert(generalReleased.ok, `general hot party under death pressure must dissolve cleanly even with a fleeing member: ${JSON.stringify(generalReleased)}`);
+    assert.equal(generalReleased.released, 2);
+    assert.equal(Parties.find(generalParty.partyId), null);
+    const generalPartyRow = (await Database.execute(['SELECT status, statsJson FROM bot_background_parties WHERE partyId=?', [generalParty.partyId]]))[0];
+    assert.equal(generalPartyRow.status, 'dissolved');
+    assert.equal(JSON.parse(generalPartyRow.statsJson).partyBreakReason, 'party_spot_death_pressure');
+    assert(splitGroup.every(s => !s.hotBackgroundPartyId && !s.currentSpot && s.plan === 'hunting'),
+        'released members must clear party id, leave the lethal spot, and normalize fleeing plan to hunting');
+    assert(splitGroup.every(s => Life.cachedState(s.actor.fetchId()).phase === 'hot'
+        && !Life.cachedState(s.actor.fetchId()).party.partyId
+        && Life.cachedState(s.actor.fetchId()).spotId === null),
+        'released life states must drop party assignment and lethal spotId');
+
     await Database.close(); Database.init();
     assert.strictEqual((await Database.execute(['SELECT status FROM bot_background_parties WHERE partyId=?', [recoveryPartyId]]))[0].status, 'active');
     assert.strictEqual((await Database.execute(['SELECT COUNT(*) AS n FROM bot_life_state WHERE partyId=? AND phase=?', [recoveryPartyId, 'cold']]))[0].n, 9);

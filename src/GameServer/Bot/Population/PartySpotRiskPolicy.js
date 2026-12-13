@@ -82,4 +82,34 @@ function record(party, result, timestamp) {
     return { ...result, partyPatch: { ...result.partyPatch, stats: { ...result.partyPatch?.stats,
         partySpotRisk: memory(party, { ...previous, spotRisk, stepCount }) } } };
 }
-module.exports = { rosterKey, spotRisk, rounds, marksInSteps, excludedSpotIds, backoff, withBackoff, record, marks, withMark };
+// Record a live hot-party PvE outcome (mob kill or member death) into the party's
+// own spot risk window and escalate to a spot backoff on death pressure.
+function recordHotFight(party, sample = {}) {
+    if (!party?.partyId) return party;
+    const spotId = sample.spotId || party.spotId;
+    if (!spotId) return party;
+    const timestamp = Number(sample.timestamp || Date.now());
+    const fights = Math.max(0, Number(sample.fights ?? 1));
+    const wins = Math.max(0, Number(sample.wins || 0));
+    const deaths = Math.max(0, Number(sample.deaths || 0));
+    if (!fights && !deaths) return party;
+    const previous = state(party).stats;
+    const spotRisk = Risk.recordResolve(previous.spotRisk || {}, {
+        spotId, timestamp, fights, wins, deaths
+    });
+    const after = { spotId, stats: { ...previous, spotRisk } };
+    const pressure = Risk.deathPressure(after, spotId);
+    const spotBackoffs = pressure && !Risk.activeBackoffs(state(party)).some(entry => entry.spotId === spotId)
+        ? Risk.withBackoff(after, Risk.backoffForStates([after], spotId, timestamp), timestamp).stats.spotBackoffs
+        : previous.spotBackoffs;
+    return {
+        ...party,
+        stats: {
+            ...(party.stats || {}),
+            deaths: Number(party.stats?.deaths || 0) + deaths,
+            fightsResolved: Number(party.stats?.fightsResolved || 0) + fights,
+            partySpotRisk: memory(party, { ...previous, spotRisk, spotBackoffs })
+        }
+    };
+}
+module.exports = { rosterKey, spotRisk, rounds, marksInSteps, excludedSpotIds, backoff, withBackoff, record, recordHotFight, marks, withMark };

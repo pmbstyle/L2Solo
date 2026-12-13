@@ -434,6 +434,20 @@ const BackgroundPartyState = {
         return cache.get(String(partyId || '')) || null;
     },
 
+    recordHotFight(partyId, sample = {}) {
+        const key = String(partyId || '');
+        const party = cache.get(key);
+        if (!party || party.status !== 'hot') return null;
+        if (raidBossKey(party) || party.stats?.objective?.raidBoss === true
+            || party.stats?.objective?.opportunisticRaid === true || party.stats?.raidEncounter
+            || party.stats?.warOperation) return null;
+        const updated = PartyRisk.recordHotFight(party, sample);
+        if (updated === party) return party;
+        cache.set(key, updated);
+        acceptedStamps.set(key, fnv1a32(JSON.stringify(updated)));
+        return updated;
+    },
+
     active() {
         return Array.from(byStatus.get('active'), id => cache.get(id));
     },
