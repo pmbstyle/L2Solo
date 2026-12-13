@@ -1074,7 +1074,7 @@ function coverSeal(siege, attack, op, profile, session, bot, ai, members, at) {
     const command = attack.parties.findIndex(ids => ids.includes(attack.leaderId));
     if (group < 0 || command < 0) return false;
     const leader = World.registeredActorById(attack.leaderId)?.actor;
-    const escort = group === command && alive(leader);
+    const escort = group === command && alive(leader) && contains(position(leader), siege.definition.battlefield);
     const escorts = escort ? members.filter(m => m.actor !== leader && alive(m.actor)) : [];
     const healer = coverHealer(escorts.map(member => member.actor));
     const caster = bot === leader;
@@ -1109,13 +1109,15 @@ function coverSeal(siege, attack, op, profile, session, bot, ai, members, at) {
         session.siegeSealRole = action;
     }
     session.lastDecision = { action, at };
-    if (crystal) session.siegeCrystalReturn = op.hall.anchor;
-    else if (session.siegeCrystalReturn) {
+    // Use the normal gate route for reinforcements returning from the flag.
+    const inside = contains(position(bot), siege.definition.castleGrounds);
+    if (!inside) delete session.siegeCrystalReturn;
+    if (crystal) {
+        if (inside) session.siegeCrystalReturn = op.hall.anchor;
+    } else if (session.siegeCrystalReturn) {
         if (go(session, bot, session.siegeCrystalReturn, 160, true, undefined, 120000)) return true;
         delete session.siegeCrystalReturn;
     }
-    // Use the normal gate route for reinforcements returning from the flag.
-    const inside = contains(position(bot), siege.definition.castleGrounds);
     if (!inside && (followGateApproach(session, bot, op.route, profile.heading)
         || passGate(session, bot, op.route, profile.heading, 75))) return true;
     if (op.passage && advanceBetween(position(bot), op.passage.inside, profile.heading) > 80
@@ -1222,15 +1224,24 @@ function tick(session, bot, ai, at) {
             const flag = Siege.restartOptions(bot)?.headquarters;
             session.hotRaidNeedsRebuff = true;
             if (context) session.siegeReturning = true;
+            delete session.siegeCrystalReturn;
             require('../Network/Request/RestartPoint').consume(session, { location: flag ? 3 : 0 });
         }
         return true;
     }
     session.siegeDeadAt = null;
+    if (!contains(position(bot), siege.definition.castleGrounds)) delete session.siegeCrystalReturn;
     if (siege.active() && Movement.recover(siege, session, bot, members, profile.pathMaxNodes || 18000, at)) return true;
     const op = !context && siege.active() && operation(siege, attack, profile);
+    const leaderActor = op && World.registeredActorById(attack.leaderId)?.actor;
+    const readyForCoverSeal = Boolean(siege.state.battle?.flags?.[clanId])
+        || (Boolean(leaderActor) && contains(position(leaderActor), siege.definition.battlefield)
+            && !headquartersSkill(attack)
+            && contains(position(bot), siege.definition.battlefield)
+            && !session.siegeMarch
+            && !(session.siegeRally && !session.siegeRally.arrived));
     if (op && ['inner_yard', 'inner_tower', 'clear_crystal', 'seal_hall', 'clear_seal_room', 'seal'].includes(op.phase)
-        && (op.engraving || siege.state.battle.flags[clanId] && !rivalHeadquarters(siege.state, clanId).length)
+        && (op.engraving || readyForCoverSeal && !rivalHeadquarters(siege.state, clanId).length)
         && coverSeal(siege, attack, op, profile, session, bot, ai, members, at)) return true;
     delete session.siegeSealRole;
     delete session.siegeSealWaitSince;
@@ -1436,6 +1447,11 @@ function tick(session, bot, ai, at) {
     const guard = gateUnderSiege ? counter?.guard : sweeping ? null : threat(combat, anchor).guard;
     if (guard) Potions.tryUseInCombat(session, bot, guard);
     if (support(session, bot, members, at, Boolean(guard || clearing || followLeader))) return true;
+    if (!inside) delete session.siegeCrystalReturn;
+    if (!reserve && op.phase !== 'clear_crystal' && session.siegeCrystalReturn) {
+        if (go(session, bot, session.siegeCrystalReturn, 160, true, undefined, 120000)) return true;
+        delete session.siegeCrystalReturn;
+    }
     if (!reserve && op.phase === 'seal' && leader && !guard && !clearing) {
         if (!go(session, bot, op.seal, 10)) {
             const skill = Skills.find(bot, SEAL);
@@ -1459,6 +1475,9 @@ function tick(session, bot, ai, at) {
         if (counter.move && go(session, bot, counter.move, 10)) return true;
     } else if (target && target === structure && op.strike) {
         if (approachStrike(session, bot, target, op.strike)) return true;
+    } else if (target && target === structure && target.siegeType === 'tower') {
+        if (inside && op.phase === 'clear_crystal' && op.hall?.anchor) session.siegeCrystalReturn = op.hall.anchor;
+        if (approachTower(session, bot, target, anchor)) return true;
     } else if (guard ? go(session, bot, rally, 530) : goInFormation(session, bot, members, anchor,
         op.phase === 'outer' && Boolean(op.route.bridgeEntry) && !reserve && !escort)) return true;
     fight(session, bot, ai, target, Boolean(counter && Roles.isRanged(bot)));
