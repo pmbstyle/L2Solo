@@ -3178,9 +3178,11 @@ const PopulationService = {
         // marketResult.improved: the step carried out its held improvement (applyColdResolve).
         if (marketResult.purchased || marketResult.improved) {
             exchangeWaits.delete(Number(purchasedState.characterId));
+            if (purchasedState.activity === 'traveling' || purchasedState.stats?.travel) {
+                return purchasedState;
+            }
             const batchState = {
                 ...purchasedState,
-                activity: 'shopping',
                 timing: {
                     ...(purchasedState.timing || {}),
                     activityStartedAt: Number(purchasedState.timing?.activityStartedAt || Date.now()),
@@ -3259,7 +3261,7 @@ const PopulationService = {
                 }
                 if (LifeState.hotRow(id)) return LifeState.hotRow(id);
                 if (TradeMeetingService.hasPreparation(id) || restockedState.stats?.tradeMeeting) return restockedState;
-                const returnState = GoalExecutor.finishMarketVisit(restockedState);
+                const returnState = GoalExecutor.finishMarketVisit(restockedState, Date.now(), { recoverMissingReturn: true });
                 if (returnState) exchangeWaits.delete(id);
                 return returnState
                     ? LifeState.upsertState(returnState, 'market_visit_complete').then((saved) => saved || returnState)
