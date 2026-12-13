@@ -27,7 +27,7 @@ const originalHasSource = Sources.hasSource;
 Sources.hasSource = id => Number(id) === 999001 || originalHasSource(id);
 process.on('exit', () => { Sources.hasSource = originalHasSource; });
 
-const spellbook = DataCache.items.find((item) => Number(item.selfId) === 3942); // reachable unmapped C4 book: Party Return
+const spellbook = DataCache.items.find((item) => Number(item.selfId) === 3942); // reachable mapped C4 book: Party Recall
 assert(spellbook, 'the datapack must contain a spellbook fixture');
 const dEnchantScroll = DataCache.items.find((item) => Number(item?.selfId) === 956);
 assert(dEnchantScroll?.template?.kind === 'Other.Scroll', 'the datapack must contain the D-grade armor enchant scroll fixture');
@@ -409,9 +409,9 @@ const soldInventoryState = {
 assert.strictEqual(ItemDisposition.npcOnlySlotCount(soldInventoryState), 0, 'zero-amount non-stackable instances must not count as NPC inventory');
 assert.strictEqual(ItemDisposition.inventoryCleanupNeed(soldInventoryState, { now }), null, 'sold NPC-only instances must not create a cleanup goal');
 
-const npcFixtures = [DataCache.items.find(item => Number(item.selfId) === 3942), ...DataCache.items
+const npcFixtures = [DataCache.items.find(item => Number(item.selfId) === 1047), ...DataCache.items
     .filter((item) => /^(recipe:|spellbook)/i.test(item?.template?.name || '')
-        && item.template.kind !== 'Other.Quest' && Sources.hasSource(item.selfId) && Number(item.selfId) !== 3942)
+        && item.template.kind !== 'Other.Quest' && Sources.hasSource(item.selfId) && Number(item.selfId) !== 1047)
     .slice(0, 20)];
 assert(npcFixtures.length >= 21, 'the datapack must contain enough recipe/spellbook fixtures');
 const skillBooks = DataCache.items.filter((item) => {
