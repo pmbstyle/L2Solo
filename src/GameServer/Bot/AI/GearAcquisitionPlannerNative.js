@@ -1,16 +1,14 @@
 'use strict';
-// Worker-safe optional native Rust adapter for `GearAcquisitionPlanner` (Wave 4).
-// Composes `NativePlannerCatalog` (`crates/l2-planner-core` + `l2-planner-verified`)
-// directly with `BotTargetMatchupNative`'s `NativeNpcCatalog`, `NativeSpotCatalog`,
-// and `NativeMatchupProfileSet` inside Rust with zero per-spot FFI hops.
-//
-// Zero edits to `GearAcquisitionPlanner.js` (preserves `TableFingerprint.js`).
-// Pure-JS fallback is always intact and selectable via `L2NODE_DISABLE_NATIVE=1`.
+// Required native Rust (`l2-napi` -> `l2-planner-core` + Lean-verified
+// `l2-planner-verified`) engine for `GearAcquisitionPlanner` (Wave 4).
+// Composes `NativePlannerCatalog` directly with `BotTargetMatchupNative`'s
+// `NativeNpcCatalog`, `NativeSpotCatalog`, and `NativeMatchupProfileSet`
+// inside Rust with zero per-spot FFI hops.
+// Pure worker-safe module: zero Database / World / BotManager / Network imports.
 
 const NativeAddon = require('../../../NativeAddon');
 const BotTargetMatchupNative = require('./BotTargetMatchupNative');
 
-const EXPECTED_ABI = NativeAddon.EXPECTED_ABI;
 const ROUTE_META = Symbol('gear_planner_route_meta');
 const SOURCE_FACT_STEP = 64;
 const RAID_MIN_ROSTER_LABOR = 6;
@@ -24,14 +22,10 @@ const CRUMA_RE = /\bcruma(?: tower)?\b/i;
 const TOI_RE = /\btower of insolence\b/i;
 const LOA_RE = /\b(?:antharas(?:'s|')? lair|lair of antharas)\b/i;
 
-let envLocked = false;
-let envDisabled = false;
+const requirePlannerAddon = NativeAddon.createRequiredLoader(['NativePlannerCatalog']);
 
-const loadAddon = NativeAddon.createLoader(EXPECTED_ABI, ['NativePlannerCatalog']);
-
-function isEnabled() {
-    if (envLocked ? envDisabled : process.env.L2NODE_DISABLE_NATIVE === '1') return false;
-    return loadAddon() !== null;
+function loadNativeAddon() {
+    return requirePlannerAddon();
 }
 
 let modCache = null;
@@ -187,8 +181,8 @@ function registerRewardIfNeeded(state, npcId, reward) {
 }
 
 function ensureCatalog(Planner, spots, m, requireMatchupHandles) {
-    const mod = loadAddon();
-    if (!mod || !Array.isArray(spots) || !spots.length || spots.length > 65536) return null;
+    const mod = requirePlannerAddon();
+    if (!Array.isArray(spots) || !spots.length || spots.length > 65536) return null;
     const sourceIndex = Planner.sourceIndexFor(spots);
     if (!sourceIndex) return null;
 
@@ -517,7 +511,7 @@ function materializeFromEntry(entry, chance, expectedYield, m) {
 }
 
 function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {}) {
-    if (!isEnabled() || options.sourceCache || !Array.isArray(spots) || !spots.length) return undefined;
+    if (options.sourceCache || !Array.isArray(spots) || !spots.length) return undefined;
     const m = mods();
     const item = m.ItemTemplateIndex.find(m.DataCache.items, Number(itemId));
     if (m.PersonalGearProgression.marketOnly(state, item)) return null;
@@ -645,192 +639,153 @@ function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {
     }
 }
 
-function install(Planner, installOptions = {}) {
-    if (!Planner || typeof Planner !== 'object') return false;
-    if (installOptions?.lockEnv) {
-        envLocked = true;
-        envDisabled = process.env.L2NODE_DISABLE_NATIVE === '1';
-    }
-    if (Planner.__nativeInstalled) return true;
-    if (!isEnabled()) return false;
+function attachRouteMeta(reader, state, resolved) {
+    if (typeof reader !== 'function') return reader;
+    const m = mods();
+    const { ground, hasGroundOption, spots, economicHunt, targetLevel, grouped, excluded, getProfiles } = resolved;
+    const boundGround = hasGroundOption ? ground : null;
+    const boundGroundCells = boundGround ? boundGround.cells : null;
+    const boundCells = boundGround ? (economicHunt ? boundGround.economicCells : boundGround.cells) : null;
+    let groundBot = null;
+    let localCells = null;
 
-    const origSourceRouteReader = Planner.sourceRouteReader;
-    const origSourceFacts = Planner.sourceFacts;
-    const origBestSourceForPlan = Planner.bestSourceForPlan;
-
-    function nativeSourceRouteReader(state, options = {}) {
-        const timestamp = options.timestamp ?? Date.now();
-        const forwardedOptions = options.timestamp === undefined ? { ...options, timestamp } : options;
-        const reader = origSourceRouteReader(state, forwardedOptions);
-        if (!isEnabled() || typeof reader !== 'function') return reader;
-        const m = mods();
-        const ground = options.ground || null;
-        const spots = ground ? ground.spots : (options.spots || []);
-        const economicHunt = m.EquipmentIncomeRoute.economicHunt(state);
-        const soloOptions = { timestamp, mode: 'solo' };
-        const targetLevel = m.LevelingRoutes.safetyOptions(state, soloOptions).maxTargetLevel ?? 0;
-        const grouped = m.BotHuntingGroundPolicy.isParty(state, { mode: 'solo' });
-        const excluded = m.SpotRiskPolicy.excludedSpotIdsForStates([state], timestamp);
-        const boundGroundCells = ground ? ground.cells : null;
-        const boundCells = ground ? (economicHunt ? ground.economicCells : ground.cells) : null;
-        const readProfiles = () => m.BotTargetMatchup.readyProfiles(
-            options.matchupProfiles || m.BotTargetMatchup.stateProfiles(state, soloOptions),
+    Object.defineProperty(reader, ROUTE_META, {
+        enumerable: false,
+        configurable: true,
+        value: {
             state,
-            timestamp
-        );
-        let cachedProfiles = null;
-        let groundBot = null;
-        let localCells = null;
+            spots,
+            ground: boundGround,
+            hasGroundOption: !!hasGroundOption,
+            boundGroundCells,
+            boundCells,
+            economicHunt,
+            targetLevel,
+            grouped,
+            excluded,
+            getProfiles,
+            getGroundBot: () => (groundBot ||= computeGroundBotSummary(state, grouped, m)),
+            getLocalCells: () => (localCells ||= new Uint8Array((spots.length + 3) >> 2))
+        }
+    });
+    return reader;
+}
 
-        Object.defineProperty(reader, ROUTE_META, {
-            enumerable: false,
-            configurable: true,
-            value: {
-                state,
-                spots,
-                ground,
-                hasGroundOption: !!ground,
-                boundGroundCells,
-                boundCells,
-                economicHunt,
-                targetLevel,
-                grouped,
-                excluded,
-                getProfiles: () => (cachedProfiles ||= readProfiles()),
-                getGroundBot: () => (groundBot ||= computeGroundBotSummary(state, grouped, m)),
-                getLocalCells: () => (localCells ||= new Uint8Array((spots.length + 3) >> 2))
-            }
-        });
-        return reader;
+function* bestWishSourceFact(Planner, state, itemId, units, options, routeAllowed) {
+    const bestForWish = options.bestForWish;
+    const spots = options.spots || [];
+    if (!Array.isArray(spots) || !spots.length) return undefined;
+    const routeMeta = routeAllowed?.[ROUTE_META];
+    if (!routeMeta || routeMeta.spots !== spots) return undefined;
+
+    const m = mods();
+    const profiles = routeMeta.getProfiles();
+    if (!profiles?.length) return undefined;
+    const ctx = ensureCatalog(Planner, spots, m, true);
+    if (!ctx) return undefined;
+    const { state: catState, sourceIndex, matchupBridge } = ctx;
+
+    const nativeProfiles = matchupBridge.compileProfiles(profiles);
+    if (!nativeProfiles) return undefined;
+
+    const entries = sourceIndex.get(Number(itemId)) || [];
+    if (!entries.length) return [];
+    if (!ensureItemSourcesRegistered(Planner, catState, itemId, entries)) return undefined;
+
+    const maxTargetLv = matchupBridge.normalizeMaxTargetLevel(routeMeta.targetLevel || null);
+    const ground = routeMeta.ground;
+    if (ground && ground.cells !== routeMeta.boundGroundCells) return undefined;
+    let groundCells;
+    let speciesCells = EMPTY_U8;
+    let hasSpeciesCells = false;
+    if (ground) {
+        groundCells = routeMeta.boundCells || (routeMeta.economicHunt
+            ? (ground.economicCells ||= new Uint8Array(ground.cells.length))
+            : ground.cells);
+        if (routeMeta.hasGroundOption && catState.speciesPairsSize > 0) {
+            ground.species ||= new Uint8Array((catState.speciesPairsSize + 3) >> 2);
+            speciesCells = ground.species;
+            hasSpeciesCells = true;
+        }
+    } else {
+        groundCells = routeMeta.getLocalCells();
     }
 
-    function* nativeSourceFacts(state = {}, itemId, units = 1, options = {}) {
-        const bestForWish = options.bestForWish;
-        if (!isEnabled() || !bestForWish || options.counts) {
-            return yield* origSourceFacts(state, itemId, units, options);
-        }
-        const m = mods();
-        if (m.Diagnostics.active()) {
-            return yield* origSourceFacts(state, itemId, units, options);
-        }
-        const spots = options.spots || [];
-        if (!Array.isArray(spots) || !spots.length) {
-            return yield* origSourceFacts(state, itemId, units, options);
-        }
+    const spoiler = options.spoiler !== undefined
+        ? !!options.spoiler
+        : Boolean(m.ColdKillRewards.spoilerFor(state, { skills: m.ColdCombatProfile.skillsFor(state) }));
+    const readiness = Planner.combatReadiness(state);
+    const { hardParty, soloBound } = readinessSoloParams(readiness);
+    const groundBot = routeMeta.getGroundBot();
+    const sevenSignsDeniedMask = (m.SevenSignsGround.verdict(1, routeMeta.state) === false ? 1 : 0)
+        | (m.SevenSignsGround.verdict(2, routeMeta.state) === false ? 2 : 0);
+    const rates = m.ProgressionRates.profile();
 
-        // Resolve or build route reader metadata.
-        let routeMeta;
-        if (options.routeAllowed) {
-            routeMeta = options.routeAllowed[ROUTE_META];
-            if (!routeMeta || routeMeta.spots !== spots) {
-                return yield* origSourceFacts(state, itemId, units, options);
-            }
-        } else {
-            const reader = nativeSourceRouteReader(state, { ...options, timestamp: options.timestamp ?? Date.now() });
-            routeMeta = reader[ROUTE_META];
-            if (!routeMeta) return yield* origSourceFacts(state, itemId, units, options);
-        }
+    let survivorsCount = 0;
+    let eligibleCount = 0;
+    let outOrds;
+    let outYlds;
 
-        const profiles = routeMeta.getProfiles();
-        const ctx = ensureCatalog(Planner, spots, m, true);
-        if (!ctx) return yield* origSourceFacts(state, itemId, units, options);
-        const { state: catState, sourceIndex, matchupBridge } = ctx;
+    const useLocal = evalBusy;
+    if (!useLocal) evalBusy = true;
+    try {
+        const exclBits = packExcludedSpotBits(catState, routeMeta.excluded, useLocal);
+        const pF = useLocal ? new Float64Array(7) : wishParamsF64;
+        const pI = useLocal ? new Int32Array(4) : wishParamsI32;
+        const arm = useLocal ? new Uint8Array(6) : wishArmorU8;
+        const st = useLocal ? new Int32Array(4) : wishOutStats;
 
-        const nativeProfiles = profiles && profiles.length
-            ? matchupBridge.compileProfiles(profiles)
-            : null;
-        if (profiles && profiles.length && !nativeProfiles) {
-            return yield* origSourceFacts(state, itemId, units, options);
-        }
-        // Empty profiles list: fall back to JS (rare fixture edge case).
-        if (!nativeProfiles) {
-            return yield* origSourceFacts(state, itemId, units, options);
-        }
+        pF[0] = Number(state.level || 0);
+        pF[1] = soloBound;
+        pF[2] = groundBot.level;
+        pF[3] = rates.drop;
+        pF[4] = rates.spoil;
+        pF[5] = rates.adena;
+        pF[6] = rates.epicDrop;
 
-        const entries = sourceIndex.get(Number(itemId)) || [];
-        if (!entries.length) return [];
-        if (!ensureItemSourcesRegistered(Planner, catState, itemId, entries)) {
-            return yield* origSourceFacts(state, itemId, units, options);
-        }
+        pI[0] = (options.economicLower ? 1 : 0)
+            | (hardParty ? 2 : 0)
+            | (spoiler ? 4 : 0)
+            | (bestForWish.spoilOnly ? 8 : 0)
+            | (routeMeta.economicHunt ? 16 : 0)
+            | (groundBot.grouped ? 32 : 0)
+            | (hasSpeciesCells ? 64 : 0)
+            | (sevenSignsDeniedMask << 7);
+        pI[1] = maxTargetLv;
+        pI[2] = groundBot.weaponRank;
+        pI[3] = 0;
+        arm.set(groundBot.armorAtLeast);
 
-        const maxTargetLv = matchupBridge.normalizeMaxTargetLevel(routeMeta.targetLevel || null);
-
-        const ground = routeMeta.ground;
-        if (ground && ground.cells !== routeMeta.boundGroundCells) {
-            return yield* origSourceFacts(state, itemId, units, options);
-        }
-        let groundCells;
-        let speciesCells = EMPTY_U8;
-        let hasSpeciesCells = false;
-        if (ground) {
-            groundCells = routeMeta.boundCells || (routeMeta.economicHunt
-                ? (ground.economicCells ||= new Uint8Array(ground.cells.length))
-                : ground.cells);
-            if (routeMeta.hasGroundOption && catState.speciesPairsSize > 0) {
-                ground.species ||= new Uint8Array((catState.speciesPairsSize + 3) >> 2);
-                speciesCells = ground.species;
-                hasSpeciesCells = true;
-            }
-        } else {
-            groundCells = routeMeta.getLocalCells();
+        outOrds = useLocal ? new Int32Array(Math.max(64, entries.length)) : wishOutOrdinals;
+        outYlds = useLocal ? new Float64Array(Math.max(64, entries.length)) : wishOutYields;
+        if (!useLocal && outOrds.length < entries.length) {
+            const cap = Math.max(entries.length, 1024);
+            wishOutOrdinals = new Int32Array(cap);
+            wishOutYields = new Float64Array(cap);
+            outOrds = wishOutOrdinals;
+            outYlds = wishOutYields;
         }
 
-        const spoiler = options.spoiler !== undefined
-            ? !!options.spoiler
-            : Boolean(m.ColdKillRewards.spoilerFor(state, { skills: m.ColdCombatProfile.skillsFor(state) }));
-        const readiness = Planner.combatReadiness(state);
-        const { hardParty, soloBound } = readinessSoloParams(readiness);
-        const groundBot = routeMeta.getGroundBot();
-        const sevenSignsDeniedMask = (m.SevenSignsGround.verdict(1, routeMeta.state) === false ? 1 : 0)
-            | (m.SevenSignsGround.verdict(2, routeMeta.state) === false ? 2 : 0);
-        const rates = m.ProgressionRates.profile();
-
-        let survivorsCount = 0;
-        let eligibleCount = 0;
-        let outOrds;
-        let outYlds;
-
-        const useLocal = evalBusy;
-        if (!useLocal) evalBusy = true;
-        try {
-            const exclBits = packExcludedSpotBits(catState, routeMeta.excluded, useLocal);
-            const pF = useLocal ? new Float64Array(7) : wishParamsF64;
-            const pI = useLocal ? new Int32Array(4) : wishParamsI32;
-            const arm = useLocal ? new Uint8Array(6) : wishArmorU8;
-            const st = useLocal ? new Int32Array(4) : wishOutStats;
-
-            pF[0] = Number(state.level || 0);
-            pF[1] = soloBound;
-            pF[2] = groundBot.level;
-            pF[3] = rates.drop;
-            pF[4] = rates.spoil;
-            pF[5] = rates.adena;
-            pF[6] = rates.epicDrop;
-
-            pI[0] = (options.economicLower ? 1 : 0)
-                | (hardParty ? 2 : 0)
-                | (spoiler ? 4 : 0)
-                | (bestForWish.spoilOnly ? 8 : 0)
-                | (routeMeta.economicHunt ? 16 : 0)
-                | (groundBot.grouped ? 32 : 0)
-                | (hasSpeciesCells ? 64 : 0)
-                | (sevenSignsDeniedMask << 7);
-            pI[1] = maxTargetLv;
-            pI[2] = groundBot.weaponRank;
-            pI[3] = 0;
-            arm.set(groundBot.armorAtLeast);
-
-            outOrds = useLocal ? new Int32Array(Math.max(64, entries.length)) : wishOutOrdinals;
-            outYlds = useLocal ? new Float64Array(Math.max(64, entries.length)) : wishOutYields;
-            if (!useLocal && outOrds.length < entries.length) {
-                const cap = Math.max(entries.length, 1024);
-                wishOutOrdinals = new Int32Array(cap);
-                wishOutYields = new Float64Array(cap);
-                outOrds = wishOutOrdinals;
-                outYlds = wishOutYields;
-            }
-
-            let rc = catState.cat.filterWishSourceCandidates(
+        let rc = catState.cat.filterWishSourceCandidates(
+            Number(itemId),
+            pF,
+            pI,
+            arm,
+            exclBits,
+            groundCells,
+            speciesCells,
+            nativeProfiles,
+            matchupBridge.spotCat,
+            matchupBridge.cat,
+            outOrds,
+            outYlds,
+            st
+        );
+        if (rc < 0) {
+            const needed = st[0];
+            outOrds = new Int32Array(needed);
+            outYlds = new Float64Array(needed);
+            rc = catState.cat.filterWishSourceCandidates(
                 Number(itemId),
                 pF,
                 pI,
@@ -845,168 +800,94 @@ function install(Planner, installOptions = {}) {
                 outYlds,
                 st
             );
-            if (rc < 0) {
-                // Retry with exact required capacity if scratch overflowed.
-                const needed = st[0];
-                outOrds = new Int32Array(needed);
-                outYlds = new Float64Array(needed);
-                rc = catState.cat.filterWishSourceCandidates(
-                    Number(itemId),
-                    pF,
-                    pI,
-                    arm,
-                    exclBits,
-                    groundCells,
-                    speciesCells,
-                    nativeProfiles,
-                    matchupBridge.spotCat,
-                    matchupBridge.cat,
-                    outOrds,
-                    outYlds,
-                    st
-                );
-                if (rc < 0) return yield* origSourceFacts(state, itemId, units, options);
-            }
-            survivorsCount = rc;
-            eligibleCount = st[2];
-
-            // Copy out survivors before releasing `evalBusy` so generator yields stay re-entrancy safe.
-            if (!useLocal && survivorsCount > 0) {
-                outOrds = outOrds.slice(0, survivorsCount);
-                outYlds = outYlds.slice(0, survivorsCount);
-            }
-        } finally {
-            if (!useLocal) evalBusy = false;
+            if (rc < 0) return undefined;
         }
+        survivorsCount = rc;
+        eligibleCount = st[2];
 
-        // Evaluate `spotValue(spot)` + `trip(town)` ONLY on the tiny survivor set in exact ordinal order.
-        const timestamp = options.timestamp ?? Date.now();
-        const spotValue = options.spotValue || m.SpotEconomics.create(state, { timestamp });
-        const trips = options.trips || new Map();
-        const current = String(state.stats?.travel?.spotId || state.spotId || null);
-        const progressionRequired = bestForWish.progressionRequired;
-        const spoilOnly = bestForWish.spoilOnly;
-        const hourAdena = bestForWish.hourAdena;
-        const factItemId = Number(itemId);
-
-        let best = null;
-        let bestCost = Infinity;
-        let yieldedTurns = 0;
-
-        for (let i = 0; i < survivorsCount; i++) {
-            if (i % SOURCE_FACT_STEP === 0) {
-                yieldedTurns++;
-                yield 'source';
-            }
-            const ordinal = outOrds[i];
-            const expectedYield = outYlds[i];
-            const entry = entries[ordinal];
-            const spot = entry.spot;
-            const row = spotValue(spot);
-            const perHour = Number(row?.kills) * expectedYield
-                * Number(entry.sourceCount || 0) / Math.max(1, Number(entry.totalCount || 0));
-            if (!(perHour > 0) || !Number.isFinite(row.valueHours)) continue;
-
-            let trip = { known: true, hours: 0, fees: 0 };
-            let town = null;
-            if (String(spot.id) !== current) {
-                if (spotTowns.has(spot)) {
-                    town = spotTowns.get(spot);
-                } else {
-                    town = spot.center ? (yield* m.EconomicTrip.regionalTown(spot.center))?.name || null : null;
-                    spotTowns.set(spot, town);
-                }
-                if (town && !trips.has(town)) {
-                    trips.set(town, options.trip
-                        ? options.trip.details(town)
-                        : yield* m.EconomicTrip.details(state, town));
-                }
-                trip = town ? trips.get(town) : { known: false };
-            }
-            if (!trip?.known) continue;
-            if (spoilOnly && entry.kind !== 'spoil') continue;
-
-            const hours = units / perHour;
-            const valueHours = row.valueHours;
-            const netHourCost = Math.max(0, 1 - valueHours);
-            const tripHours = trip.hours;
-            const tripFees = trip.fees;
-            const costHours = hours * netHourCost + tripHours;
-            const cost = progressionRequired ? hours + tripHours + tripFees / Math.max(1, hourAdena) : costHours;
-            if (best && !(cost < bestCost)) continue;
-            bestCost = cost;
-            best = writeReadyFact(best || {}, entry.kind, spot.id, Number(entry.reward.selfId),
-                factItemId, units, expectedYield, perHour, hours, valueHours, netHourCost,
-                town, tripHours, tripFees, costHours);
+        // Copy out survivors before releasing `evalBusy` so generator yields stay re-entrancy safe.
+        if (!useLocal && survivorsCount > 0) {
+            outOrds = outOrds.slice(0, survivorsCount);
+            outYlds = outYlds.slice(0, survivorsCount);
         }
-
-        const plannedSteps = Math.ceil(eligibleCount / SOURCE_FACT_STEP);
-        for (let step = yieldedTurns; step < plannedSteps; step++) yield 'source';
-        return best ? [best] : [];
+    } finally {
+        if (!useLocal) evalBusy = false;
     }
 
-    function nativeBestSourceForPlan(state = {}, plan = {}, spots = [], options = {}) {
-        // Fast path for clan crafting / non-unlisted plans where Rust evaluates
-        // sourceForItem + bestSourceForState in 1 call (zero array materialization).
-        if (!isEnabled() || options.unlisted === true || options.sourceCache || !Array.isArray(spots) || !spots.length) {
-            return origBestSourceForPlan(state, plan, spots, options);
+    // Evaluate `spotValue(spot)` + `trip(town)` ONLY on the tiny survivor set in exact ordinal order.
+    const timestamp = options.timestamp ?? Date.now();
+    const spotValue = options.spotValue || m.SpotEconomics.create(state, { timestamp });
+    const trips = options.trips || new Map();
+    const current = String(state.stats?.travel?.spotId || state.spotId || null);
+    const progressionRequired = bestForWish.progressionRequired;
+    const spoilOnly = bestForWish.spoilOnly;
+    const hourAdena = bestForWish.hourAdena;
+    const factItemId = Number(itemId);
+
+    let best = null;
+    let bestCost = Infinity;
+    let yieldedTurns = 0;
+
+    for (let i = 0; i < survivorsCount; i++) {
+        if (i % SOURCE_FACT_STEP === 0) {
+            yieldedTurns++;
+            yield 'source';
         }
-        const m = mods();
-        // Skip solo plans that need `soloPlanSourceReader` (route matchup reader).
-        const needsSoloReader = !options.sourceAllowed
-            && plan?.status === 'active'
-            && (plan.strategy === 'direct_drop' || plan.strategy === 'craft')
-            && Boolean(plan.next?.spotId) && Boolean(plan.next?.npcId)
-            && !state.party?.partyId && !state.partyId
-            && !['party', 'duo'].includes(m.LevelingRoutes.modeForState(state, options))
-            && !plan.requiresParty
-            && !(plan.partyNeed && plan.partyNeed !== 'solo_ok')
-            && !options.clanCrafting
-            && plan.next.sourceKind !== 'raid'
-            && !plan.next.raidBoss;
-        if (needsSoloReader) {
-            return origBestSourceForPlan(state, plan, spots, options);
+        const ordinal = outOrds[i];
+        const expectedYield = outYlds[i];
+        const entry = entries[ordinal];
+        const spot = entry.spot;
+        const row = spotValue(spot);
+        const perHour = Number(row?.kills) * expectedYield
+            * Number(entry.sourceCount || 0) / Math.max(1, Number(entry.totalCount || 0));
+        if (!(perHour > 0) || !Number.isFinite(row.valueHours)) continue;
+
+        let trip = { known: true, hours: 0, fees: 0 };
+        let town = null;
+        if (String(spot.id) !== current) {
+            if (spotTowns.has(spot)) {
+                town = spotTowns.get(spot);
+            } else {
+                town = spot.center ? (yield* m.EconomicTrip.regionalTown(spot.center))?.name || null : null;
+                spotTowns.set(spot, town);
+            }
+            if (town && !trips.has(town)) {
+                trips.set(town, options.trip
+                    ? options.trip.details(town)
+                    : yield* m.EconomicTrip.details(state, town));
+            }
+            trip = town ? trips.get(town) : { known: false };
         }
-        if (!Planner.acquisitionTargetAllowed(state, plan)) return null;
-        if (Planner.levelingRecoveryFor(state, plan, options.timestamp)) return null;
-        if (plan?.status !== 'active') return null;
-        if (plan.strategy === 'craft' && Number(plan.next?.requiredTotal || 0) > 0
-            && Number(state.inventory?.[plan.next.itemId]?.amount || 0) >= Number(plan.next.requiredTotal)) {
-            return null;
-        }
-        const itemId = plan.strategy === 'direct_drop'
-            ? Number(plan.target?.selfId || 0)
-            : Number(plan.next?.itemId || 0);
-        if (!itemId) return null;
-        const result = bestDirectSourceForItem(Planner, itemId, spots, state, options);
-        if (result === undefined) return origBestSourceForPlan(state, plan, spots, options);
-        return result;
+        if (!trip?.known) continue;
+        if (spoilOnly && entry.kind !== 'spoil') continue;
+
+        const hours = units / perHour;
+        const valueHours = row.valueHours;
+        const netHourCost = Math.max(0, 1 - valueHours);
+        const tripHours = trip.hours;
+        const tripFees = trip.fees;
+        const costHours = hours * netHourCost + tripHours;
+        const cost = progressionRequired ? hours + tripHours + tripFees / Math.max(1, hourAdena) : costHours;
+        if (best && !(cost < bestCost)) continue;
+        bestCost = cost;
+        best = writeReadyFact(best || {}, entry.kind, spot.id, Number(entry.reward.selfId),
+            factItemId, units, expectedYield, perHour, hours, valueHours, netHourCost,
+            town, tripHours, tripFees, costHours);
     }
 
-    Planner.sourceRouteReader = nativeSourceRouteReader;
-    Planner.sourceFacts = nativeSourceFacts;
-    Planner.bestSourceForPlan = nativeBestSourceForPlan;
-    Planner.__nativeInstalled = true;
-    Planner.__uninstallNative = () => {
-        Planner.sourceRouteReader = origSourceRouteReader;
-        Planner.sourceFacts = origSourceFacts;
-        Planner.bestSourceForPlan = origBestSourceForPlan;
-        delete Planner.__nativeInstalled;
-        delete Planner.__uninstallNative;
-        envLocked = false;
-        envDisabled = false;
-    };
-    return true;
+    const plannedSteps = Math.ceil(eligibleCount / SOURCE_FACT_STEP);
+    for (let step = yieldedTurns; step < plannedSteps; step++) yield 'source';
+    return best ? [best] : [];
 }
 
 module.exports = {
-    install,
-    isEnabled,
+    loadNativeAddon,
+    attachRouteMeta,
+    bestWishSourceFact,
     resetCatalogState,
     bestDirectSourceForItem,
     spotHabitRoll: (charId, spotId) => {
-        const mod = loadAddon();
-        if (!mod) return null;
+        const mod = requirePlannerAddon();
         return mod.spotHabitRollNative(charId === undefined || charId === null ? '' : String(charId), String(spotId ?? ''));
     }
 };

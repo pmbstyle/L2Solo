@@ -104,9 +104,6 @@ global.invoke = (module) => {
 
 const BotMarketPricing = invoke('GameServer/Bot/Economy/BotMarketPricing');
 BotMarketPricing.useNpcOfferSnapshot([]);
-try {
-    require('../AI/GearAcquisitionPlannerNative').install(invoke('GameServer/Bot/AI/GearAcquisitionPlanner'), { lockEnv: true });
-} catch { /* optional native accelerator fallback */ }
 const ChristmasBots = require('../../Events/ChristmasBots');
 const Config = invoke('GameServer/Bot/Population/PopulationConfig');
 const GearAcquisitionPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');

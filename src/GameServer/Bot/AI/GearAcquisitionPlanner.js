@@ -22,14 +22,9 @@ const CraftShopService = invoke('GameServer/Bot/Economy/CraftShopService');
 // sourceCache still shares the plain result until that decision returns.
 const MAX_RESOLVED_SOURCE_CACHE = 128;
 const MAX_SOURCE_YIELDS = 16384;
-// Rows are as long as an item's index records (up to ~3,300 for a material
-// every monster drops): the bound counts cells, one per record (9 bytes for
-// rules plus 4 for its eligible ordinal) and one per eligible record (4 for
-// its level-ordered ordinal): 1 MiB of ordinals in total, plus ~32 bytes per
-// distinct target level of a row. One row per item serves every killer level.
-const MAX_SOURCE_FACT_RULE_CELLS = 262144;
 let sourceIndexCache = { byItemId: null, resolved: new Map(), yields: new Map(),
-    plainYields: new Map(), deepYields: new Map(), plainRatesKey: null, huntable: new Map(), factRules: new Map(), factRulesKey: null, factRuleCells: 0 };
+    plainYields: new Map(), deepYields: new Map(), plainRatesKey: null, huntable: new Map() };
+const GearAcquisitionPlannerNative = require('./GearAcquisitionPlannerNative');
 const BotGear = invoke('GameServer/Bot/AI/BotGear');
 const PurchaseFunding = invoke('GameServer/Bot/Economy/PurchaseFunding');
 const GearLifecycle = invoke('GameServer/Bot/AI/GearLifecycle');
@@ -2030,6 +2025,10 @@ function bestSourceForPlan(state = {}, plan = {}, spots = [], options = {}) {
     // A caller's own verdict (a solo bot's route, BotRoute.huntSpot: the same source route reader; a party's
     // ground) stands in for the solo plan's.
     const reader = options.sourceAllowed ? null : soloPlanSourceReader(state, plan, spots, options);
+    if (!reader && options.unlisted !== true && !options.sourceCache && Array.isArray(spots) && spots.length) {
+        const nativeResult = GearAcquisitionPlannerNative.bestDirectSourceForItem(module.exports, itemId, spots, state, options);
+        if (nativeResult !== undefined) return nativeResult;
+    }
     const allowed = reader ? source => reader(SpotIndex.spotById(spots, source.spotId), source.npcId) : options.sourceAllowed;
     const sources = sourceForItem(itemId, spots, state, options);
     const best = bestSourceForState(sources, state, reader ? { ...options, sourceAllowed: allowed } : options);
@@ -2165,7 +2164,7 @@ function sourceIndexFor(spots = []) {
     const byItemId = GameCatalogue.sourceIndexFor(spots);
     if (byItemId !== NO_SOURCES && byItemId !== sourceIndexCache.byItemId) {
         sourceIndexCache = { byItemId, resolved: new Map(), yields: new Map(),
-            plainYields: new Map(), deepYields: new Map(), plainRatesKey: null, huntable: new Map(), factRules: new Map(), factRulesKey: null, factRuleCells: 0 };
+            plainYields: new Map(), deepYields: new Map(), plainRatesKey: null, huntable: new Map() };
     }
     return byItemId;
 }
@@ -2467,6 +2466,10 @@ function sourceRouteReader(state, options = {}) {
     // this reader: their identity is the rest): named, for a holder of facts
     // made with this reader (KeptSourceFacts).
     reader.inputs = () => [['economicHunt', economicHunt], ['excluded', [...excluded].map(String).sort().join(',')]];
+    GearAcquisitionPlannerNative.attachRouteMeta(reader, state, {
+        ground, hasGroundOption: !!options.ground, spots, economicHunt, targetLevel, grouped, excluded,
+        getProfiles: () => (profiles ||= readProfiles())
+    });
     return reader;
 }
 
@@ -2479,22 +2482,27 @@ function sourceFactInputs(state = {}) {
         ['current', String(state.stats?.travel?.spotId || state.spotId || null)]];
 }
 function* sourceFacts(state = {}, itemId, units = 1, options = {}) {
+    const timestamp = options.timestamp ?? Date.now();
+    const bestForWish = options.bestForWish;
+    const counts = options.counts || null;
+    const routeAllowed = options.routeAllowed || sourceRouteReader(state, { ...options, timestamp });
+    if (bestForWish && !counts && !Diagnostics.active()) {
+        const nativeFacts = yield* GearAcquisitionPlannerNative.bestWishSourceFact(
+            module.exports, state, itemId, units, { ...options, timestamp }, routeAllowed
+        );
+        if (nativeFacts !== undefined) return nativeFacts;
+    }
     const ratesKey = sourceYieldRatesKey(), killerLevel = Number(state.level || 0);
     const entries = sourceIndexFor(options.spots || []).get(Number(itemId)) || [];
-    const timestamp = options.timestamp ?? Date.now();
-    const routeAllowed = options.routeAllowed || sourceRouteReader(state, { ...options, timestamp });
     const spotValue = options.spotValue
         || SpotEconomics.create(state, { timestamp });
     const trips = options.trips || new Map();
     const current = String(state.stats?.travel?.spotId || state.spotId || null);
-    const bestForWish = options.bestForWish;
     const spoilOnly = bestForWish?.spoilOnly, progressionRequired = bestForWish?.progressionRequired;
     const hourAdena = bestForWish?.hourAdena;
-    const counts = options.counts || null, readyOnly = !!(counts || options.readyOnly || bestForWish);
+    const readyOnly = !!(counts || options.readyOnly || bestForWish);
+    const minGap = sourceMinLevelGap(!!options.economicLower);
     let spoiler = options.spoiler;
-    // Most records the bot reaches are refused as party_needed. The verdict
-    // reads one readiness per call and the record's level; the counts take
-    // their tally once at the end (the key keeps its first-seen place).
     let readiness = null;
     const readReadiness = () => {
         if (readiness === null) {
@@ -2503,356 +2511,77 @@ function* sourceFacts(state = {}, itemId, units = 1, options = {}) {
         }
         return readiness;
     };
-    const rules = sourceFactRulesFor(entries, itemId, ratesKey);
-    // The bot's voluntary level band: a record below it is refused as level_band.
-    const minGap = sourceMinLevelGap(!!options.economicLower);
-    // The full view still reads all rows. Ready readers walk only eligible
-    // ordinals; diagnostics merge the few static buckets at their first row.
-    // Oversized uncached rows use the full walk without an extra ordinal array.
-    const prepared = readyOnly && rules.eligible !== null;
-    // Only the wish's synchronous drain walks the bot's solo-safe records
-    // alone. Other generators retain their incremental counts and work order.
-    if (!bestForWish || !prepared) {
-        return yield* walk(prepared ? rules.eligible : null, prepared && counts ? rules.staticBuckets : [], counts, false, 0);
-    }
-    // The row orders each kind's eligible records by target level (the
-    // record's npc level, else its spot level, else Infinity, which the band
-    // never takes): the
-    // level_band ones (below killerLevel + minGap) are a prefix, the safe ones
-    // (up to soloLevelBound) follow, the party_needed ones are the tail. A bot
-    // without Spoil refuses every spoil record as spoil_skill. Only the safe
-    // window is visited: the rest is counted as buckets at their first
-    // ordinal, so the reason keys keep the full walk's first-seen order.
-    const { levels, drops, spoils } = rules;
-    if (spoils.count && spoiler === undefined) spoiler = sourceSpoilerFor(state);
-    const walkSpoils = spoils.count > 0 && !!spoiler;
-    const bandRanks = killerLevel ? levelRanksBelowGap(levels, killerLevel, minGap) : 0;
-    const bandDrops = drops.rankStart[bandRanks], bandSpoils = walkSpoils ? spoils.rankStart[bandRanks] : 0;
-    let safeRanks = levels.length;
-    if (drops.count > bandDrops || walkSpoils && spoils.count > bandSpoils) {
-        safeRanks = Math.max(bandRanks, levelRanksAtMost(levels, soloLevelBound(readReadiness())));
-    }
-    const safeDrops = drops.rankStart[safeRanks] - bandDrops;
-    const safeSpoils = walkSpoils ? spoils.rankStart[safeRanks] - bandSpoils : 0;
-    let safeOrdinals = rules.eligible;
-    if (safeDrops + safeSpoils < safeOrdinals.length) {
-        // Back to ordinal order: the walk reads values, trips and ties in it.
-        safeOrdinals = new Uint32Array(safeDrops + safeSpoils);
-        safeOrdinals.set(rules.ranked.subarray(drops.base + bandDrops, drops.base + bandDrops + safeDrops));
-        safeOrdinals.set(rules.ranked.subarray(spoils.base + bandSpoils, spoils.base + bandSpoils + safeSpoils), safeDrops);
-        safeOrdinals.sort();
-    }
-    let safeBuckets = counts ? rules.staticBuckets : [];
-    if (counts && safeOrdinals !== rules.eligible) {
-        safeBuckets = [...safeBuckets];
-        if (bandDrops) safeBuckets.push(sourceHeadBucket(drops, bandRanks));
-        if (bandDrops + safeDrops < drops.count) safeBuckets.push(sourceTailBucket('party_needed', drops, safeRanks));
-        // spoil_skill precedes level_band: the whole kind is one bucket.
-        if (!walkSpoils && spoils.count) safeBuckets.push(sourceTailBucket('spoil_skill', spoils, 0));
-        else {
-            if (bandSpoils) safeBuckets.push(sourceHeadBucket(spoils, bandRanks));
-            if (bandSpoils + safeSpoils < spoils.count) safeBuckets.push(sourceTailBucket('party_needed', spoils, safeRanks));
-        }
-        safeBuckets.sort((a, b) => a.firstOrdinal - b.firstOrdinal);
-    }
-    // The 'source' steps stay as many as the full walk takes.
-    const ready = yield* walk(safeOrdinals, safeBuckets, counts, true, rules.eligible.length + (counts ? rules.staticBuckets.length : 0));
-    if (Diagnostics.active()) {
-        Diagnostics.count('source_bound', 'skip', 'records', rules.eligible.length - safeOrdinals.length);
-        Diagnostics.count('source_bound', 'walk', 'records', safeOrdinals.length);
-    }
-    return ready;
 
-    // One walk over ordinals (null: every record) merged with refusal buckets.
-    // bounded: the ordinals are the bot's solo-safe records already.
-    function* walk(ordinals, buckets, tally, bounded, plannedTurns) {
-        const facts = [], length = ordinals ? ordinals.length : entries.length;
-        let bestCost, partyNeeded = 0;
-        let cursor = 0, bucketCursor = 0, processed = 0;
-        while (cursor < length || bucketCursor < buckets.length) {
-            if (processed++ % SOURCE_FACT_STEP === 0) yield 'source';
-            const ordinal = cursor < length ? (ordinals ? ordinals[cursor] : cursor) : entries.length;
-            const bucket = buckets[bucketCursor];
-            if (bucket && bucket.firstOrdinal < ordinal) {
-                let reason = bucket.reason;
-                if (!reason) {
-                    reason = FACT_RULE_REASONS[bucket.rule];
-                    // Raid protection precedes Spoil; other static refusals follow it.
-                    if (bucket.rule !== FACT_RULE_RAID && bucket.kind === 'spoil') {
-                        if (spoiler === undefined) spoiler = sourceSpoilerFor(state);
-                        if (!spoiler) reason = 'spoil_skill';
-                    }
-                }
-                tally.set(reason, (tally.get(reason) || 0) + bucket.count);
-                bucketCursor++;
-                continue;
-            }
-            cursor++;
-            // The fact reads the shared rule row of the record (yield and the
-            // static refusals), not a materialized source per entry; the
-            // level band and the deep-blue yield follow the killer level.
-            const rule = rules.reasons[ordinal];
-            if (rule === FACT_RULE_NO_CHANCE) continue;
-            const entry = entries[ordinal], { spot, kind } = entry, npcLevel = sourceRecordNpcLevel(entry);
-            // The row holds the penalty-free yield; a deep-blue record (only an
-            // equipment earning route walks one) reads its penalised yield.
-            const expectedYield = ProgressionRates.deepBluePenaltyPercent(npcLevel, killerLevel)
-                ? dropYieldFor(entry.reward, itemId, kind, npcLevel, killerLevel, ratesKey).expectedYield
-                : rules.expected[ordinal];
-            let status = 'ineligible', reason = rule === FACT_RULE_RAID ? 'raid' : null;
-            if (!reason && kind === 'spoil') {
-                // The executor's rule: a learned Spoil, not the class.
-                if (spoiler === undefined) spoiler = sourceSpoilerFor(state);
-                if (!spoiler) reason = 'spoil_skill';
-            }
-            if (!reason && rule) reason = FACT_RULE_REASONS[rule];
-            if (!reason && !bounded && killerLevel && npcLevel && npcLevel - killerLevel < minGap) reason = 'level_band';
-            if (!reason) {
-                // A raid record never reaches here (FACT_RULE_RAID); a 'raid' kind
-                // still needs its roster, as soloSafeForSource says.
-                // Same raid check as partyNeedAssessmentForSource (kept there too).
-                if (kind === 'raid' || !bounded && !soloSafeAtLevel(readReadiness(), sourceRecordTargetLevel(entry))) {
-                    if (tally && !partyNeeded++ && !tally.has('party_needed')) tally.set('party_needed', 0);
-                    if (readyOnly) continue;
-                    reason = 'party_needed';
-                }
-                if (!reason && !routeAllowed(spot, Number(entry.reward.selfId))) reason = 'route_ineligible';
-            }
-            let row = null, perHour = 0, trip = null, town = null;
-            if (!reason) {
-                status = 'unknown';
-                row = spotValue(entry.spot);
-                perHour = Number(row?.kills) * expectedYield
-                    * Number(entry.sourceCount || 0) / Math.max(1, Number(entry.totalCount || 0));
-                if (!(perHour > 0)) reason = 'yield';
-                else if (!Number.isFinite(row.valueHours)) reason = 'income';
-            }
-            if (!reason) {
-                trip = { known: true, hours: 0, fees: 0 };
-                if (String(entry.spot.id) !== current) {
-                    // A known town is read without a delegated generator per record.
-                    town = spotTowns.has(entry.spot) ? spotTowns.get(entry.spot) : yield* spotTown(entry.spot);
-                    // A caller with prepared routes (the wish) passes its own reader.
-                    if (town && !trips.has(town)) trips.set(town, options.trip ? options.trip.details(town)
-                        : yield* invoke('GameServer/Bot/Economy/EconomicTrip').details(state, town));
-                    trip = town ? trips.get(town) : { known: false };
-                }
-                if (!trip?.known) reason = 'route';
-            }
-            if (tally) tally.set(reason || 'ready', (tally.get(reason || 'ready') || 0) + 1);
-            const npcId = Number(entry.reward.selfId);
-            if (reason) {
-                if (!readyOnly) facts.push({ kind, spotId: spot.id, npcId, itemId: Number(itemId), units, expectedYield, status, reason });
-                continue;
-            }
-            const hours = units / perHour, netHourCost = Math.max(0, 1 - row.valueHours);
-            const spotId = spot.id, factItemId = Number(itemId), valueHours = row.valueHours;
-            const tripHours = trip.hours, tripFees = trip.fees, costHours = hours * netHourCost + trip.hours;
-            if (bestForWish) {
-                if (spoilOnly && kind !== 'spoil') continue;
-                const cost = progressionRequired ? hours + tripHours + tripFees / Math.max(1, hourAdena) : costHours;
-                if (facts.length && !(cost < bestCost)) continue;
-                bestCost = cost;
-            }
-            const fact = writeReadySourceFact(bestForWish ? facts[0] || {} : {}, kind, spotId, npcId,
-                factItemId, units, expectedYield, perHour, hours, valueHours, netHourCost, town, tripHours, tripFees, costHours);
-            if (bestForWish) facts[0] = fact;
-            else facts.push(fact);
-        }
-        if (partyNeeded) tally.set('party_needed', tally.get('party_needed') + partyNeeded);
-        for (let step = Math.ceil(processed / SOURCE_FACT_STEP); step < Math.ceil(plannedTurns / SOURCE_FACT_STEP); step++) yield 'source';
-        return facts;
-    }
-}
-
-// A party_needed or spoil_skill tail of one kind of a fact row, from rank
-// on: one counts bucket at the tail's first ordinal.
-function sourceTailBucket(reason, kind, rank) {
-    return { rule: 0, kind: null, firstOrdinal: kind.tailFirst[rank], count: kind.count - kind.rankStart[rank], reason };
-}
-
-// The level_band head of one kind of a fact row, below rank: one counts
-// bucket at the head's first ordinal.
-function sourceHeadBucket(kind, rank) {
-    return { rule: 0, kind: null, firstOrdinal: kind.headFirst[rank], count: kind.rankStart[rank], reason: 'level_band' };
-}
-
-// How many of the ascending levels are <= bound (a binary search).
-function levelRanksAtMost(levels, bound) {
-    let low = 0, high = levels.length;
-    while (low < high) {
-        const middle = (low + high) >>> 1;
-        if (levels[middle] <= bound) low = middle + 1;
-        else high = middle;
-    }
-    return low;
-}
-
-// How many of the ascending levels are below the band: level - killerLevel
-// < minGap, strictly, as the walk refuses a record (a binary search; a NaN
-// level sorts last and is never below).
-function levelRanksBelowGap(levels, killerLevel, minGap) {
-    let low = 0, high = levels.length;
-    while (low < high) {
-        const middle = (low + high) >>> 1;
-        if (levels[middle] - killerLevel < minGap) low = middle + 1;
-        else high = middle;
-    }
-    return low;
-}
-
-// The per-bot loop of sourceFacts re-derived, for every record, answers that
-// depend only on the record, the item and the rates: the penalty-free yield
-// pair, raid and a huntable NPC. One row per item holds them, aligned with
-// the index records; it lives with the index (rebuilt with it) and follows
-// the rate profile. The voluntary level band and the deep-blue yield depend
-// on the killer level: sourceFacts applies them per bot (the band is a prefix
-// of the level ranks). Numbers only, no bot references: 9 bytes per record,
-// two 4-byte ordinals per eligible record (in record order and by target
-// level) and ~32 bytes per distinct level. Static refusals use at most four
-// buckets, each retaining its first ordinal, so diagnostic reason keys keep
-// their full-view insertion order. A record with FACT_RULE_NO_CHANCE is never
-// seen or counted by the bot: its chance is 0 at killer level 0, which holds
-// at every killer level only while every reward group has overall * rate > 0
-// (a deep-blue penalty lifts a 0-chance group to its floor; the game data has
-// no such group).
-const FACT_RULE_RAID = 1, FACT_RULE_CANNOT_HUNT = 2, FACT_RULE_NO_CHANCE = 255;
-const FACT_RULE_REASONS = [null, 'raid', 'cannot_hunt'];
-const NO_FACT_ORDINAL = 0xFFFFFFFF;
-const NO_RANKED_KIND = { base: 0, count: 0, rankStart: new Uint32Array(1),
-    headFirst: new Uint32Array([NO_FACT_ORDINAL]), tailFirst: new Uint32Array([NO_FACT_ORDINAL]) };
-const NO_FACT_RULES = { entries: [], expected: new Float64Array(0), reasons: new Uint8Array(0),
-    eligible: new Uint32Array(0), staticBuckets: [], cells: 0,
-    levels: new Float64Array(0), ranked: new Uint32Array(0), drops: NO_RANKED_KIND, spoils: NO_RANKED_KIND };
-function sourceFactRulesFor(entries, itemId, ratesKey) {
-    if (!entries.length) return NO_FACT_RULES;
-    if (sourceIndexCache.factRulesKey !== ratesKey) {
-        sourceIndexCache.factRules = new Map();
-        sourceIndexCache.factRulesKey = ratesKey;
-        sourceIndexCache.factRuleCells = 0;
-    }
-    const cache = sourceIndexCache.factRules, key = Number(itemId);
-    let rules = cache.get(key);
-    if (rules && rules.entries === entries) return rules;
-    if (rules) { cache.delete(key); sourceIndexCache.factRuleCells -= rules.cells; }
-    // A retained row counts one cell per record and one per eligible record
-    // (its level-ordered ordinal), so at most two per record.
-    const retain = 2 * entries.length <= MAX_SOURCE_FACT_RULE_CELLS;
-    // The cache retains <= 1 MiB of ordinal backing; room for a retained row
-    // is made once it is built, for all its cells at once. Uncollected
-    // evictions or rows held by an active reader can outlive the cache.
-    // Oversized rows get no ordinal backing and are not retained; this
-    // caller uses their full rule arrays and original walk.
-    const expected = new Float64Array(entries.length), reasons = new Uint8Array(entries.length);
-    const eligible = retain ? new Uint32Array(entries.length) : null;
-    const staticBuckets = [], bucketsByRuleKind = new Map();
-    let eligibleCount = 0;
-    if (Diagnostics.active()) Diagnostics.count('source_bound', 'row', 'built');
+    const facts = [];
+    let bestCost, processed = 0, boundSkipped = 0, boundWalked = 0;
+    const recordBound = Boolean(bestForWish && Diagnostics.active());
     for (let ordinal = 0; ordinal < entries.length; ordinal++) {
-        // The rule reads only the level, the raid flag and the NPC id of a
-        // record: no source target object per record.
-        const entry = entries[ordinal], npcLevel = sourceRecordNpcLevel(entry);
-        // Killer level 0 has no deep-blue penalty; nothing else of a reward
-        // roll reads the killer level, so this is every bot's penalty-free yield.
-        const value = dropYieldFor(entry.reward, itemId, entry.kind, npcLevel, 0, ratesKey);
-        if (!value.chance) { reasons[ordinal] = FACT_RULE_NO_CHANCE; continue; }
-        expected[ordinal] = value.expectedYield;
-        reasons[ordinal] = entry.spot?.raidBoss === true ? FACT_RULE_RAID
-            : !sourceNpcHuntable(Number(entry.reward.selfId)) ? FACT_RULE_CANNOT_HUNT : 0;
-        if (!retain) continue;
-        const rule = reasons[ordinal];
-        if (!rule) eligible[eligibleCount++] = ordinal;
-        else {
-            const bucketKey = rule * 2 + Number(entry.kind === 'spoil');
-            let bucket = bucketsByRuleKind.get(bucketKey);
-            if (!bucket) {
-                bucket = { rule, kind: entry.kind, firstOrdinal: ordinal, count: 0, reason: null };
-                bucketsByRuleKind.set(bucketKey, bucket);
-                staticBuckets.push(bucket);
+        const entry = entries[ordinal], { spot, kind } = entry, npcLevel = sourceRecordNpcLevel(entry);
+        const value = dropYieldFor(entry.reward, itemId, kind, npcLevel, killerLevel, ratesKey);
+        if (!value.chance) continue;
+        if (processed++ % SOURCE_FACT_STEP === 0) yield 'source';
+        const expectedYield = value.expectedYield;
+        const npcId = Number(entry.reward.selfId);
+        let status = 'ineligible', reason = spot?.raidBoss === true ? 'raid' : null;
+        if (!reason && kind === 'spoil') {
+            if (spoiler === undefined) spoiler = sourceSpoilerFor(state);
+            if (!spoiler) reason = 'spoil_skill';
+        }
+        const staticHuntable = reason ? true : sourceNpcHuntable(npcId);
+        if (!reason && !staticHuntable) reason = 'cannot_hunt';
+        if (!reason && killerLevel && npcLevel && npcLevel - killerLevel < minGap) reason = 'level_band';
+        if (!reason && (kind === 'raid' || !soloSafeAtLevel(readReadiness(), sourceRecordTargetLevel(entry)))) {
+            reason = 'party_needed';
+        }
+        if (recordBound && spot?.raidBoss !== true && (reason === 'spoil_skill' ? sourceNpcHuntable(npcId) : staticHuntable)) {
+            if (reason === 'spoil_skill' || reason === 'level_band' || reason === 'party_needed') boundSkipped++;
+            else boundWalked++;
+        }
+        if (!reason && !routeAllowed(spot, npcId)) reason = 'route_ineligible';
+
+        let row = null, perHour = 0, trip = null, town = null;
+        if (!reason) {
+            status = 'unknown';
+            row = spotValue(spot);
+            perHour = Number(row?.kills) * expectedYield
+                * Number(entry.sourceCount || 0) / Math.max(1, Number(entry.totalCount || 0));
+            if (!(perHour > 0)) reason = 'yield';
+            else if (!Number.isFinite(row.valueHours)) reason = 'income';
+        }
+        if (!reason) {
+            trip = { known: true, hours: 0, fees: 0 };
+            if (String(spot.id) !== current) {
+                town = spotTowns.has(spot) ? spotTowns.get(spot) : yield* spotTown(spot);
+                if (town && !trips.has(town)) trips.set(town, options.trip ? options.trip.details(town)
+                    : yield* invoke('GameServer/Bot/Economy/EconomicTrip').details(state, town));
+                trip = town ? trips.get(town) : { known: false };
             }
-            bucket.count++;
+            if (!trip?.known) reason = 'route';
         }
-    }
-    rules = { entries, expected, reasons, eligible: eligible ? eligible.subarray(0, eligibleCount) : null, staticBuckets,
-        cells: entries.length, levels: null, ranked: null, drops: null, spoils: null };
-    if (retain) {
-        rankSourceFactRules(rules);
-        rules.cells += eligibleCount;
-        // Room for the whole row at once: the entries were not counted yet.
-        makeFactRuleRoom(rules.cells);
-        sourceIndexCache.factRuleCells += rules.cells;
-        cache.set(key, rules);
-        if (Diagnostics.active()) Diagnostics.count('source_bound', 'row', 'levels', rules.levels.length);
-    }
-    return rules;
-}
-
-function makeFactRuleRoom(cells) {
-    const cache = sourceIndexCache.factRules;
-    while (sourceIndexCache.factRuleCells + cells > MAX_SOURCE_FACT_RULE_CELLS && cache.size) {
-        const [oldest, row] = cache.entries().next().value;
-        cache.delete(oldest);
-        sourceIndexCache.factRuleCells -= row.cells;
-    }
-}
-
-// Orders a row's eligible records per kind (drops, then spoils, in ranked)
-// by the rank of their target level among the row's distinct levels, ties
-// in record order (a counting sort). For a bot whose solo bound admits the
-// first r levels, rankStart[r] of a kind is its count of safe records and
-// tailFirst[r] the first ordinal of its unsafe rest; for a bot whose level
-// band starts at rank r, rankStart[r] is its count of banded records and
-// headFirst[r] their first ordinal.
-function rankSourceFactRules(rules) {
-    const { entries, eligible } = rules, count = eligible.length;
-    const targetLevels = new Float64Array(count);
-    for (let index = 0; index < count; index++) targetLevels[index] = sourceRecordTargetLevel(entries[eligible[index]]);
-    const sorted = targetLevels.slice().sort();
-    let distinct = 0;
-    for (let index = 0; index < count; index++) {
-        if (!distinct || sorted[index] !== sorted[distinct - 1]) sorted[distinct++] = sorted[index];
-    }
-    const levels = sorted.slice(0, distinct);
-    const kinds = [rankedKind(distinct), rankedKind(distinct)];
-    const ranks = new Uint32Array(count);
-    for (let index = 0; index < count; index++) {
-        ranks[index] = levelRanksAtMost(levels, targetLevels[index]) - 1;
-        kinds[Number(entries[eligible[index]].kind === 'spoil')].rankStart[ranks[index] + 1]++;
-    }
-    let base = 0;
-    for (const kind of kinds) {
-        for (let rank = 0; rank < distinct; rank++) kind.rankStart[rank + 1] += kind.rankStart[rank];
-        kind.base = base;
-        kind.count = kind.rankStart[distinct];
-        base += kind.count;
-    }
-    const ranked = new Uint32Array(count);
-    const next = kinds.map(kind => kind.rankStart.slice(0, distinct));
-    for (let index = 0; index < count; index++) {
-        const spoil = Number(entries[eligible[index]].kind === 'spoil');
-        ranked[kinds[spoil].base + next[spoil][ranks[index]]++] = eligible[index];
-    }
-    for (const kind of kinds) {
-        kind.headFirst[0] = NO_FACT_ORDINAL;
-        for (let rank = 0; rank < distinct; rank++) {
-            const first = kind.rankStart[rank] < kind.rankStart[rank + 1] ? ranked[kind.base + kind.rankStart[rank]] : NO_FACT_ORDINAL;
-            kind.headFirst[rank + 1] = Math.min(first, kind.headFirst[rank]);
+        if (counts) counts.set(reason || 'ready', (counts.get(reason || 'ready') || 0) + 1);
+        if (reason) {
+            if (!readyOnly) facts.push({ kind, spotId: spot.id, npcId, itemId: Number(itemId), units, expectedYield, status, reason });
+            continue;
         }
-        kind.tailFirst[distinct] = NO_FACT_ORDINAL;
-        for (let rank = distinct - 1; rank >= 0; rank--) {
-            const first = kind.rankStart[rank] < kind.rankStart[rank + 1] ? ranked[kind.base + kind.rankStart[rank]] : NO_FACT_ORDINAL;
-            kind.tailFirst[rank] = Math.min(first, kind.tailFirst[rank + 1]);
+        const hours = units / perHour, netHourCost = Math.max(0, 1 - row.valueHours);
+        const spotId = spot.id, factItemId = Number(itemId), valueHours = row.valueHours;
+        const tripHours = trip.hours, tripFees = trip.fees, costHours = hours * netHourCost + trip.hours;
+        if (bestForWish) {
+            if (spoilOnly && kind !== 'spoil') continue;
+            const cost = progressionRequired ? hours + tripHours + tripFees / Math.max(1, hourAdena) : costHours;
+            if (facts.length && !(cost < bestCost)) continue;
+            bestCost = cost;
         }
+        const fact = writeReadySourceFact(bestForWish ? facts[0] || {} : {}, kind, spotId, npcId,
+            factItemId, units, expectedYield, perHour, hours, valueHours, netHourCost, town, tripHours, tripFees, costHours);
+        if (bestForWish) facts[0] = fact;
+        else facts.push(fact);
     }
-    rules.levels = levels;
-    rules.ranked = ranked;
-    rules.drops = kinds[0];
-    rules.spoils = kinds[1];
-}
-
-function rankedKind(levels) {
-    return { base: 0, count: 0, rankStart: new Uint32Array(levels + 1),
-        headFirst: new Uint32Array(levels + 1), tailFirst: new Uint32Array(levels + 1) };
+    if (recordBound) {
+        Diagnostics.count('source_bound', 'skip', 'records', boundSkipped);
+        Diagnostics.count('source_bound', 'walk', 'records', boundWalked);
+    }
+    return facts;
 }
 
 // A drop yield depends only on the reward, the item and the deep-blue level
