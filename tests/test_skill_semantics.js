@@ -2491,11 +2491,11 @@ assert.strictEqual(stingData.time.hitTime, 1080, 'Sting should preserve sourced 
 assert.strictEqual(stingData.time.reuse, 11000, 'Sting should preserve sourced reuseDelay 11000');
 assert.strictEqual(stingData.time.buff, 21000, 'Sting should preserve sourced 7x3s bleed duration');
 assert.strictEqual(stingData.levels.length, 49, 'Sting should preserve sourced 49 base levels');
-assert.strictEqual(stingData.levels[0].power, 41, 'Sting level 1 should preserve sourced PDAM power 41');
-assert.strictEqual(stingData.levels[48].power, 609, 'Sting level 49 should preserve sourced PDAM power 609');
+assert.strictEqual(stingData.levels[0].power, 82, 'Sting level 1 should use C4 PDAM power 82');
+assert.strictEqual(stingData.levels[48].power, 1218, 'Sting level 49 should use C4 PDAM power 1218');
 assert.strictEqual(stingData.levels[48].mp, 83, 'Sting level 49 MP should use sourced mpConsume 83');
 const stingTarget = creature({ id: 1000223, hp: 100, maxHp: 100, level: 20 });
-const sting = skill({ selfId: 223, name: 'Sting', spell: false, power: 609, level: 49, distance: 40, buff: 21000 });
+const sting = skill({ selfId: 223, name: 'Sting', spell: false, power: 1218, level: 49, distance: 40, buff: 21000 });
 const stingOutcome = SkillEffects.execute(session(), caster, stingTarget, sting, {
     magicSkill: false,
     rng: () => 0,
@@ -3137,7 +3137,7 @@ assert.strictEqual(howlData.time.reuse, 8000, 'Howl should preserve sourced reus
 assert.strictEqual(howlData.time.buff, 15000, 'Howl should preserve sourced debuff duration');
 assert.strictEqual(howlData.levels.length, 14, 'Howl should preserve sourced 14 base levels');
 assert.strictEqual(howlData.levels[0].power, 40, 'Howl should use sourced power 40 as land rate');
-assert.strictEqual(howlData.levels[13].mp, 53, 'Howl level 14 MP should use sourced mpConsume 53');
+assert.strictEqual(howlData.levels[13].mp, 51, 'Howl level 14 MP should use C4 mpConsume 51');
 const howled = statActor();
 const howl = skill({ selfId: 116, name: 'Howl', spell: false, power: 40, level: 14, buff: 15000, distance: -1 });
 const howlOutcome = SkillEffects.execute(session(), caster, howled, howl, {
@@ -4177,7 +4177,7 @@ assert.strictEqual(massSummonStormCubicData.levels[0].mp, 139, 'Mass Summon Stor
 assert.strictEqual(massSummonStormCubicData.levels[0].itemCount, 20, 'Mass Summon Storm Cubic level 1 should preserve sourced crystal count');
 assert.strictEqual(massSummonStormCubicData.levels[7].power, 1975, 'Mass Summon Storm Cubic level 8 should preserve sourced cubic power');
 assert.strictEqual(massSummonStormCubicData.levels[7].mp, 272, 'Mass Summon Storm Cubic level 8 MP should use sourced initial + consume total');
-assert.strictEqual(massSummonStormCubicData.levels[7].itemCount, 52, 'Mass Summon Storm Cubic level 8 should preserve sourced crystal count');
+assert.strictEqual(massSummonStormCubicData.levels[7].itemCount, 56, 'Mass Summon Storm Cubic level 8 should use C4 crystal count 56');
 const massSummonStormCubic = skill({ selfId: 1328, name: 'Mass Summon Storm Cubic', spell: true, power: 1975, level: 8, distance: -1 });
 assert.strictEqual(massSummonStormCubic.fetchSkillType(), C4SkillRules.SUMMON, 'Mass Summon Storm Cubic should resolve to SUMMON instead of magic damage');
 assert.strictEqual(massSummonStormCubic.fetchTargetKind(), 'party', 'Mass Summon Storm Cubic should preserve sourced TARGET_PARTY semantics');

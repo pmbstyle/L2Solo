@@ -10707,7 +10707,7 @@
             {
                 "level": 2,
                 "power": 2,
-                "mp": 23,
+                "mp": 18,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -10715,7 +10715,7 @@
             {
                 "level": 3,
                 "power": 3,
-                "mp": 28,
+                "mp": 19,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -11299,7 +11299,7 @@
             "distance": 600
         },
         "time": {
-            "hitTime": 3000,
+            "hitTime": 1200,
             "reuse": 8000,
             "buff": 120000
         },
@@ -11315,7 +11315,7 @@
             {
                 "level": 2,
                 "power": 2,
-                "mp": 13,
+                "mp": 9,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -11427,7 +11427,7 @@
             {
                 "level": 12,
                 "power": 40,
-                "mp": 50,
+                "mp": 53,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -11435,7 +11435,7 @@
             {
                 "level": 13,
                 "power": 40,
-                "mp": 51,
+                "mp": 50,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -11443,7 +11443,7 @@
             {
                 "level": 14,
                 "power": 40,
-                "mp": 53,
+                "mp": 51,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -11659,7 +11659,7 @@
             "distance": 600
         },
         "time": {
-            "hitTime": 3000,
+            "hitTime": 1200,
             "reuse": 6000,
             "buff": 120000
         },
@@ -11667,7 +11667,7 @@
             {
                 "level": 1,
                 "power": 1,
-                "mp": 9,
+                "mp": 18,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -11675,7 +11675,7 @@
             {
                 "level": 2,
                 "power": 1,
-                "mp": 13,
+                "mp": 19,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -12394,7 +12394,7 @@
         "levels": [
             {
                 "level": 1,
-                "power": 41,
+                "power": 82,
                 "mp": 23,
                 "hp": 0,
                 "itemId": 0,
@@ -12402,7 +12402,7 @@
             },
             {
                 "level": 2,
-                "power": 44,
+                "power": 88,
                 "mp": 24,
                 "hp": 0,
                 "itemId": 0,
@@ -12410,7 +12410,7 @@
             },
             {
                 "level": 3,
-                "power": 48,
+                "power": 95,
                 "mp": 25,
                 "hp": 0,
                 "itemId": 0,
@@ -12418,7 +12418,7 @@
             },
             {
                 "level": 4,
-                "power": 55,
+                "power": 110,
                 "mp": 27,
                 "hp": 0,
                 "itemId": 0,
@@ -12426,7 +12426,7 @@
             },
             {
                 "level": 5,
-                "power": 59,
+                "power": 118,
                 "mp": 29,
                 "hp": 0,
                 "itemId": 0,
@@ -12434,7 +12434,7 @@
             },
             {
                 "level": 6,
-                "power": 64,
+                "power": 127,
                 "mp": 30,
                 "hp": 0,
                 "itemId": 0,
@@ -12442,7 +12442,7 @@
             },
             {
                 "level": 7,
-                "power": 73,
+                "power": 146,
                 "mp": 31,
                 "hp": 0,
                 "itemId": 0,
@@ -12450,7 +12450,7 @@
             },
             {
                 "level": 8,
-                "power": 79,
+                "power": 157,
                 "mp": 31,
                 "hp": 0,
                 "itemId": 0,
@@ -12458,7 +12458,7 @@
             },
             {
                 "level": 9,
-                "power": 84,
+                "power": 168,
                 "mp": 33,
                 "hp": 0,
                 "itemId": 0,
@@ -12466,7 +12466,7 @@
             },
             {
                 "level": 10,
-                "power": 96,
+                "power": 191,
                 "mp": 35,
                 "hp": 0,
                 "itemId": 0,
@@ -12474,7 +12474,7 @@
             },
             {
                 "level": 11,
-                "power": 102,
+                "power": 204,
                 "mp": 36,
                 "hp": 0,
                 "itemId": 0,
@@ -12482,7 +12482,7 @@
             },
             {
                 "level": 12,
-                "power": 109,
+                "power": 217,
                 "mp": 37,
                 "hp": 0,
                 "itemId": 0,
@@ -12490,7 +12490,7 @@
             },
             {
                 "level": 13,
-                "power": 123,
+                "power": 246,
                 "mp": 40,
                 "hp": 0,
                 "itemId": 0,
@@ -12498,7 +12498,7 @@
             },
             {
                 "level": 14,
-                "power": 131,
+                "power": 262,
                 "mp": 41,
                 "hp": 0,
                 "itemId": 0,
@@ -12506,7 +12506,7 @@
             },
             {
                 "level": 15,
-                "power": 139,
+                "power": 278,
                 "mp": 43,
                 "hp": 0,
                 "itemId": 0,
@@ -12514,7 +12514,7 @@
             },
             {
                 "level": 16,
-                "power": 148,
+                "power": 295,
                 "mp": 43,
                 "hp": 0,
                 "itemId": 0,
@@ -12522,7 +12522,7 @@
             },
             {
                 "level": 17,
-                "power": 157,
+                "power": 313,
                 "mp": 44,
                 "hp": 0,
                 "itemId": 0,
@@ -12530,7 +12530,7 @@
             },
             {
                 "level": 18,
-                "power": 166,
+                "power": 331,
                 "mp": 45,
                 "hp": 0,
                 "itemId": 0,
@@ -12538,7 +12538,7 @@
             },
             {
                 "level": 19,
-                "power": 175,
+                "power": 350,
                 "mp": 47,
                 "hp": 0,
                 "itemId": 0,
@@ -12546,7 +12546,7 @@
             },
             {
                 "level": 20,
-                "power": 185,
+                "power": 370,
                 "mp": 48,
                 "hp": 0,
                 "itemId": 0,
@@ -12554,7 +12554,7 @@
             },
             {
                 "level": 21,
-                "power": 196,
+                "power": 391,
                 "mp": 49,
                 "hp": 0,
                 "itemId": 0,
@@ -12562,7 +12562,7 @@
             },
             {
                 "level": 22,
-                "power": 206,
+                "power": 412,
                 "mp": 51,
                 "hp": 0,
                 "itemId": 0,
@@ -12570,7 +12570,7 @@
             },
             {
                 "level": 23,
-                "power": 217,
+                "power": 434,
                 "mp": 52,
                 "hp": 0,
                 "itemId": 0,
@@ -12578,7 +12578,7 @@
             },
             {
                 "level": 24,
-                "power": 229,
+                "power": 457,
                 "mp": 54,
                 "hp": 0,
                 "itemId": 0,
@@ -12586,7 +12586,7 @@
             },
             {
                 "level": 25,
-                "power": 241,
+                "power": 481,
                 "mp": 55,
                 "hp": 0,
                 "itemId": 0,
@@ -12594,7 +12594,7 @@
             },
             {
                 "level": 26,
-                "power": 253,
+                "power": 506,
                 "mp": 55,
                 "hp": 0,
                 "itemId": 0,
@@ -12602,7 +12602,7 @@
             },
             {
                 "level": 27,
-                "power": 266,
+                "power": 531,
                 "mp": 56,
                 "hp": 0,
                 "itemId": 0,
@@ -12610,7 +12610,7 @@
             },
             {
                 "level": 28,
-                "power": 279,
+                "power": 557,
                 "mp": 58,
                 "hp": 0,
                 "itemId": 0,
@@ -12618,7 +12618,7 @@
             },
             {
                 "level": 29,
-                "power": 292,
+                "power": 584,
                 "mp": 59,
                 "hp": 0,
                 "itemId": 0,
@@ -12626,7 +12626,7 @@
             },
             {
                 "level": 30,
-                "power": 306,
+                "power": 611,
                 "mp": 61,
                 "hp": 0,
                 "itemId": 0,
@@ -12634,7 +12634,7 @@
             },
             {
                 "level": 31,
-                "power": 320,
+                "power": 639,
                 "mp": 62,
                 "hp": 0,
                 "itemId": 0,
@@ -12642,7 +12642,7 @@
             },
             {
                 "level": 32,
-                "power": 334,
+                "power": 668,
                 "mp": 63,
                 "hp": 0,
                 "itemId": 0,
@@ -12650,7 +12650,7 @@
             },
             {
                 "level": 33,
-                "power": 349,
+                "power": 697,
                 "mp": 65,
                 "hp": 0,
                 "itemId": 0,
@@ -12658,7 +12658,7 @@
             },
             {
                 "level": 34,
-                "power": 364,
+                "power": 727,
                 "mp": 66,
                 "hp": 0,
                 "itemId": 0,
@@ -12666,7 +12666,7 @@
             },
             {
                 "level": 35,
-                "power": 379,
+                "power": 758,
                 "mp": 68,
                 "hp": 0,
                 "itemId": 0,
@@ -12674,7 +12674,7 @@
             },
             {
                 "level": 36,
-                "power": 395,
+                "power": 789,
                 "mp": 68,
                 "hp": 0,
                 "itemId": 0,
@@ -12682,7 +12682,7 @@
             },
             {
                 "level": 37,
-                "power": 410,
+                "power": 820,
                 "mp": 69,
                 "hp": 0,
                 "itemId": 0,
@@ -12690,7 +12690,7 @@
             },
             {
                 "level": 38,
-                "power": 426,
+                "power": 852,
                 "mp": 70,
                 "hp": 0,
                 "itemId": 0,
@@ -12698,7 +12698,7 @@
             },
             {
                 "level": 39,
-                "power": 443,
+                "power": 885,
                 "mp": 72,
                 "hp": 0,
                 "itemId": 0,
@@ -12706,7 +12706,7 @@
             },
             {
                 "level": 40,
-                "power": 459,
+                "power": 917,
                 "mp": 73,
                 "hp": 0,
                 "itemId": 0,
@@ -12714,7 +12714,7 @@
             },
             {
                 "level": 41,
-                "power": 475,
+                "power": 950,
                 "mp": 74,
                 "hp": 0,
                 "itemId": 0,
@@ -12722,7 +12722,7 @@
             },
             {
                 "level": 42,
-                "power": 492,
+                "power": 984,
                 "mp": 75,
                 "hp": 0,
                 "itemId": 0,
@@ -12730,7 +12730,7 @@
             },
             {
                 "level": 43,
-                "power": 509,
+                "power": 1017,
                 "mp": 77,
                 "hp": 0,
                 "itemId": 0,
@@ -12738,7 +12738,7 @@
             },
             {
                 "level": 44,
-                "power": 526,
+                "power": 1051,
                 "mp": 78,
                 "hp": 0,
                 "itemId": 0,
@@ -12746,7 +12746,7 @@
             },
             {
                 "level": 45,
-                "power": 542,
+                "power": 1084,
                 "mp": 79,
                 "hp": 0,
                 "itemId": 0,
@@ -12754,7 +12754,7 @@
             },
             {
                 "level": 46,
-                "power": 559,
+                "power": 1118,
                 "mp": 80,
                 "hp": 0,
                 "itemId": 0,
@@ -12762,7 +12762,7 @@
             },
             {
                 "level": 47,
-                "power": 576,
+                "power": 1151,
                 "mp": 81,
                 "hp": 0,
                 "itemId": 0,
@@ -12770,7 +12770,7 @@
             },
             {
                 "level": 48,
-                "power": 593,
+                "power": 1185,
                 "mp": 82,
                 "hp": 0,
                 "itemId": 0,
@@ -12778,7 +12778,7 @@
             },
             {
                 "level": 49,
-                "power": 609,
+                "power": 1218,
                 "mp": 83,
                 "hp": 0,
                 "itemId": 0,
@@ -14075,7 +14075,7 @@
             {
                 "level": 1,
                 "power": 1107,
-                "mp": 40,
+                "mp": 36,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14083,7 +14083,7 @@
             {
                 "level": 2,
                 "power": 1176,
-                "mp": 41,
+                "mp": 37,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14091,7 +14091,7 @@
             {
                 "level": 3,
                 "power": 1249,
-                "mp": 43,
+                "mp": 38,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14099,7 +14099,7 @@
             {
                 "level": 4,
                 "power": 1325,
-                "mp": 43,
+                "mp": 38,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14107,7 +14107,7 @@
             {
                 "level": 5,
                 "power": 1405,
-                "mp": 44,
+                "mp": 40,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14115,7 +14115,7 @@
             {
                 "level": 6,
                 "power": 1488,
-                "mp": 45,
+                "mp": 41,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14123,7 +14123,7 @@
             {
                 "level": 7,
                 "power": 1574,
-                "mp": 47,
+                "mp": 42,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14131,7 +14131,7 @@
             {
                 "level": 8,
                 "power": 1664,
-                "mp": 48,
+                "mp": 43,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14139,7 +14139,7 @@
             {
                 "level": 9,
                 "power": 1757,
-                "mp": 49,
+                "mp": 44,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14147,7 +14147,7 @@
             {
                 "level": 10,
                 "power": 1853,
-                "mp": 51,
+                "mp": 46,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14155,7 +14155,7 @@
             {
                 "level": 11,
                 "power": 1953,
-                "mp": 52,
+                "mp": 47,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14163,7 +14163,7 @@
             {
                 "level": 12,
                 "power": 2057,
-                "mp": 54,
+                "mp": 48,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14171,7 +14171,7 @@
             {
                 "level": 13,
                 "power": 2164,
-                "mp": 55,
+                "mp": 50,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14179,7 +14179,7 @@
             {
                 "level": 14,
                 "power": 2274,
-                "mp": 55,
+                "mp": 50,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14187,7 +14187,7 @@
             {
                 "level": 15,
                 "power": 2388,
-                "mp": 56,
+                "mp": 51,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14195,7 +14195,7 @@
             {
                 "level": 16,
                 "power": 2505,
-                "mp": 58,
+                "mp": 52,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14203,7 +14203,7 @@
             {
                 "level": 17,
                 "power": 2625,
-                "mp": 59,
+                "mp": 53,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14211,7 +14211,7 @@
             {
                 "level": 18,
                 "power": 2748,
-                "mp": 61,
+                "mp": 55,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14219,7 +14219,7 @@
             {
                 "level": 19,
                 "power": 2875,
-                "mp": 62,
+                "mp": 56,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14227,7 +14227,7 @@
             {
                 "level": 20,
                 "power": 3004,
-                "mp": 63,
+                "mp": 57,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -14235,7 +14235,7 @@
             {
                 "level": 21,
                 "power": 3136,
-                "mp": 65,
+                "mp": 58,
                 "hp": 0,
                 "itemId": 0,
                 "itemCount": 0
@@ -32540,7 +32540,7 @@
                 "mp": 259,
                 "hp": 0,
                 "itemId": 1458,
-                "itemCount": 56,
+                "itemCount": 52,
                 "npcId": 1,
                 "reuse": 20000
             },
@@ -32550,7 +32550,7 @@
                 "mp": 272,
                 "hp": 0,
                 "itemId": 1458,
-                "itemCount": 52,
+                "itemCount": 56,
                 "npcId": 1,
                 "reuse": 20000
             }
@@ -44835,7 +44835,7 @@
             }
         ],
         "time": {
-            "hitTime": 1500,
+            "hitTime": 1000,
             "reuse": 1000,
             "buff": 0
         }
@@ -44859,7 +44859,7 @@
             }
         ],
         "time": {
-            "hitTime": 1500,
+            "hitTime": 1000,
             "reuse": 1000,
             "buff": 0
         }
