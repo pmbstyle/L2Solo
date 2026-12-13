@@ -95,7 +95,6 @@ function snapshot(clan, inputs = {}) {
         benefit, cost: Math.ceil(n(cost)), label: LABELS[objective] });
     // The live level-five quest has its own bot duties and advances independently of economic objectives.
     if (state.level < 3 || state.level === 3 && trialReady(clan)) {
-        const requirement = Rules.LEVEL_REQUIREMENTS[state.level];
         add('advance_clan', { level: state.level + 1 }, 'More member capacity and clan progression',
             state.level < 2 ? (ContributionPolicy ||= require('./ClanContributionPolicy')).scaledAdenaRequirement(state.level) : 0);
     }
@@ -112,11 +111,34 @@ function snapshot(clan, inputs = {}) {
         state.income * (2 + state.leader.traits.caution / 5)) / 10000) * 10000;
     if (state.wallet < reserve) add('treasury', { adena: reserve }, 'Fund a reserve before discretionary spending', reserve - state.wallet);
     const HallPolicy = (ClanHallPolicy ||= require('../ClanHall/Policy'));
-    const lots = hallRows(inputs).filter(hall => !Number(hall.ownerId) && state.level >= 2)
-        .map(hall => ({ hallId: Number(hall.id), price: n(hall.minimumBid) + HallPolicy.reserve(hall,
-            HallPolicy.desired(hall, clan.members || [])) }))
-        .sort((a, b) => a.price - b.price || a.hallId - b.hallId);
-    if (!state.hallId && lots.length) add('clan_hall', { hallId: lots[0].hallId, adena: lots[0].price },
+    const members = clan.members || [];
+    const openHalls = !state.hallId && state.level >= 2 ? hallRows(inputs).filter(hall => !Number(hall.ownerId)) : [];
+    const memberTowns = openHalls.length ? members.map(HallPolicy.memberTown) : [];
+    const localShare = town => {
+        const name = String(town || '').toLowerCase();
+        if (!name || !memberTowns.length) return 0;
+        return memberTowns.filter(t => t === name).length / memberTowns.length;
+    };
+    const ambition = state.leader.traits.ambition / 10;
+    const preferredHallId = Number(inputs.preferredHallId) || 0;
+    const lots = openHalls
+        .map(hall => ({ hallId: Number(hall.id), grade: n(hall.grade), local: localShare(hall.town),
+            price: n(hall.minimumBid) + HallPolicy.reserve(hall, HallPolicy.desired(hall, members)) }))
+        .sort((a, b) => {
+            if (preferredHallId) {
+                const aPref = a.hallId === preferredHallId ? 1 : 0;
+                const bPref = b.hallId === preferredHallId ? 1 : 0;
+                if (aPref !== bPref) return bPref - aPref;
+            }
+            const aScore = (ambition * a.grade / 3 + a.local * 0.25) / Math.max(1, a.price);
+            const bScore = (ambition * b.grade / 3 + b.local * 0.25) / Math.max(1, b.price);
+            const diff = bScore - aScore;
+            if (Math.abs(diff) > 1e-12 * Math.max(aScore, bScore)) return diff;
+            return a.price - b.price
+                || HallPolicy.lotTieBreak(clan.id, a.hallId) - HallPolicy.lotTieBreak(clan.id, b.hallId)
+                || a.hallId - b.hallId;
+        });
+    if (lots.length) add('clan_hall', { hallId: lots[0].hallId, adena: lots[0].price },
         'Acquire a residence with its maintenance reserve', lots[0].price);
     if (!candidates.length) add('maintain', {}, 'Continue personal progress while preserving clan resources');
     const { roster, wallet, ...compact } = state;
@@ -127,7 +149,8 @@ function snapshot(clan, inputs = {}) {
     const key = hash({ leader: state.leader, level: state.level, roster, roles: state.roles,
         ready: Object.fromEntries(Object.entries(state.ready).map(([key, value]) => [key, Math.min(2, value)])),
         funds: Math.min(4, Math.floor(wallet / Math.max(1, moneyTarget) * 4)), hall: state.hallId,
-        lots: lots.map(row => row.hallId), failures: state.failures });
+        lots: openHalls.map(hall => Number(hall.id)).sort((a, b) => a - b),
+        hallTarget: lots[0]?.hallId || null, failures: state.failures });
     return { state, candidates, key, leaderKey: hash(state.leader), context: { ...compact, wallet: Math.round(wallet),
         current: current ? { objective: current.objective, progress: current.progress, required: current.required } : null,
         recent: (current?.history || []).slice(-3), options: candidates.map(({ id, target, benefit, cost }) => ({ id, target, benefit, cost })) } };

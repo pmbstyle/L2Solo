@@ -72,6 +72,83 @@ async function main() {
         assert.equal(Policy.progress(trialStrategy, trial, input).percent, 47);
         assert.equal(Policy.progress(trialStrategy, { ...trial, members: trial.members.slice(0, 3) }, input).status, 'blocked');
 
+        // Clan hall strategy candidates weight town locality, spread ties per clan, and align with preferredHallId.
+        const HallPolicy = require('../src/GameServer/ClanHall/Policy');
+        const allHalls = HallPolicy.catalog.halls.map(h => ({ ...h, ownerId: 0, round: 1 }));
+        const hallChoice = (c, extra = {}) => Policy.snapshot(c, { ...input, halls: allHalls, ...extra })
+            .candidates.find(row => row.objective === 'clan_hall');
+        const strategyDion = new Set();
+        for (let cid = 1; cid <= 15; cid++) {
+            const remoteClan = { ...clan, id: cid, members: clan.members.map(m => ({ ...m, currentRegion: 'Oren' })) };
+            const firstPick = hallChoice(remoteClan);
+            const repeatPick = hallChoice(remoteClan);
+            assert.equal(firstPick.target.hallId, repeatPick.target.hallId, 'strategy hall target is deterministic per clan');
+            assert.equal(HallPolicy.definition(firstPick.target.hallId).town, 'Dion');
+            strategyDion.add(firstPick.target.hallId);
+        }
+        assert.deepEqual([...strategyDion].sort((a, b) => a - b), [31, 32, 33],
+            'strategy clan_hall candidates spread across all open Dion halls');
+        const gludioClan = { ...clan, id: 77, members: clan.members.map(m => ({ ...m, currentRegion: 'Ant Nest',
+            loc: { locX: -12736, locY: 122816, locZ: -3112 } })) };
+        assert.equal(HallPolicy.definition(hallChoice(gludioClan).target.hallId).town, 'Gludio',
+            'strategy clan_hall prefers local Gludio halls for a clan hunting near Gludio');
+        const orenClan = { ...clan, id: 77, members: clan.members.map(m => ({ ...m, currentRegion: 'Oren' })) };
+        assert.equal(HallPolicy.definition(hallChoice(orenClan).target.hallId).town, 'Dion',
+            'positive control: non-local clan still proposes Grade-1 Dion');
+        assert.equal(hallChoice(orenClan, { preferredHallId: 33 }).target.hallId, 33,
+            'strategy adopts supplied open preferredHallId from ClanEconomyContext');
+        const owned33 = allHalls.map(h => h.id === 33 ? { ...h, ownerId: 999 } : h);
+        assert.notEqual(hallChoice(orenClan, { halls: owned33, preferredHallId: 33 }).target.hallId, 33,
+            'positive control: already-owned preferredHallId is ignored');
+        assert.equal(HallPolicy.memberTown({ locX: null, locY: 148000 }), '',
+            'missing coordinate components are not coerced to zero');
+        assert.equal(HallPolicy.memberTown({ locX: '', locY: 148000 }), '',
+            'empty coordinate strings are not coerced to zero');
+
+        // snap.key stays coordinate-invariant when hall ownership or proposed hallTarget does not change.
+        const ownedBySelf = allHalls.map(h => h.id === 31 ? { ...h, ownerId: 77 } : h);
+        assert.equal(
+            Policy.snapshot(orenClan, { ...input, halls: ownedBySelf }).key,
+            Policy.snapshot(gludioClan, { ...input, halls: ownedBySelf }).key,
+            'member movement never changes snap.key once the clan owns a hall'
+        );
+        const giranClan = { ...clan, id: 77, members: clan.members.map(m => ({ ...m, currentRegion: 'Dragon Valley',
+            loc: { locX: 83396, locY: 147904, locZ: -3400 } })) };
+        const adenClan = { ...clan, id: 77, members: clan.members.map(m => ({ ...m, currentRegion: 'Blazing Swamp',
+            loc: { locX: 146737, locY: 25807, locZ: -2008 } })) };
+        const giranSnap = Policy.snapshot(giranClan, { ...input, halls: allHalls });
+        const adenSnap = Policy.snapshot(adenClan, { ...input, halls: allHalls });
+        assert.equal(giranSnap.candidates.find(row => row.objective === 'clan_hall').target.hallId,
+            adenSnap.candidates.find(row => row.objective === 'clan_hall').target.hallId);
+        assert.equal(giranSnap.key, adenSnap.key,
+            'moving between non-winning towns without changing hallTarget keeps snap.key stable');
+        assert.notEqual(Policy.snapshot(gludioClan, { ...input, halls: allHalls }).key, giranSnap.key,
+            'positive control: moving to a town that changes hallTarget updates snap.key');
+        assert.notEqual(Policy.snapshot(giranClan, { ...input, halls: owned33 }).key, giranSnap.key,
+            'positive control: changing open hall availability updates snap.key');
+
+        // ClanStrategyService.inputsFor forwards ClanEconomyContext.preferredHall even when treasury restricts spending.
+        invoke('GameServer/DataCache').init();
+        const savedWarehouse = Database.fetchClanWarehouseItems;
+        const savedHalls = Database.fetchClanHallAuctions;
+        Database.fetchClanWarehouseItems = async () => input.warehouse;
+        Database.fetchClanHallAuctions = async () => allHalls;
+        try {
+            const treasuryGludio = { ...gludioClan, state: { ...gludioClan.state,
+                strategy: { version: 1, objective: 'treasury', status: 'active', target: { adena: 999999999 } } } };
+            const forwarded = await Service.inputsFor(treasuryGludio);
+            const expectedPreferred = require('../src/GameServer/Clan/ClanEconomyContext')
+                .forClan(treasuryGludio, { warehouse: input.warehouse, halls: allHalls }).preferredHall;
+            assert.equal(forwarded.preferredHallId, expectedPreferred.id,
+                'inputsFor forwards preferredHallId from ClanEconomyContext');
+            assert.equal(HallPolicy.definition(forwarded.preferredHallId).town, 'Gludio');
+            assert.equal(Policy.snapshot(treasuryGludio, forwarded).candidates.find(row => row.objective === 'clan_hall').target.hallId,
+                forwarded.preferredHallId, 'snapshot proposes the forwarded preferredHallId');
+        } finally {
+            Database.fetchClanWarehouseItems = savedWarehouse;
+            Database.fetchClanHallAuctions = savedHalls;
+        }
+
         assert((await Service.review(clan, { inputs: input, now })).pending);
         await Service.waitFor(clan.id);
         assert((await Service.review(clan, { inputs: input, now: now + 1 })).ok);
