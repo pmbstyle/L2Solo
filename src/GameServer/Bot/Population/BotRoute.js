@@ -462,11 +462,14 @@ function trip(owner, state, leaf, { spots, currentSpot = null, timestamp, out = 
     } else {
         EconomyDiagnostics.count('route', 'trip', 'held_choice');
         if (chosen?.spotId) { if (owner?.spotAsk) owner.spotAsk = null; }
-        // Ground that holds no hunt (excluded by its marks: a contest lost, danger, deaths there; or raised empty this stay) is no ground to stay on: it asks as a bot on none.
-        else if (noHuntHere(ground, frame.excludedSpotIds, state.stats?.emptyGround)
+        // Ground that holds no hunt (excluded by its marks: a contest lost, danger, deaths there; raised empty this stay;
+        // or outleveled past the deep-blue gap below the bot) is no ground to stay on with no held spot: it asks again
+        // unless earning_spot is already actively woken (ignoring STOP/TOWN-plane waiting bits such as field gear_changed).
+        else if ((noHuntHere(ground, frame.excludedSpotIds, state.stats?.emptyGround)
+                || isOutleveledGround(ground, state.level))
             && Situations.spotAsk(owner || {}, state.stats?.earning, state.characterId, {
                 now: timestamp,
-                pending: Situations.raised(state.stats, 'earning_spot')
+                pending: Situations.woken(state.stats, 'earning_spot')
             }) === 'ask') {
             return { needed: false, ask: 'spot_empty' };
         }

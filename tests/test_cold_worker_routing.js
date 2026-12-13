@@ -864,7 +864,7 @@ try {
         const savedNotify = LifeState.notifyNearFacts;
         const notifications = [];
         try {
-            LifeState.cachedState = id => Number(id) === 6404 ? { phase: 'hot' } : null;
+            LifeState.cachedState = id => (Number(id) === 6404 || Number(id) === 6405) ? { phase: 'hot' } : null;
             LifeState.notifyNearFacts = (_session, reason) => notifications.push(reason);
             const hotSession = {
                 actor: { fetchId: () => 6404 },
@@ -889,9 +889,219 @@ try {
                 'cleared nearRaise without advancing earning.at must recover to ask and raise spot_empty');
             assert.strictEqual(DecisionEvents.inBag(hotSession, 'spot_empty'), true);
             assert.deepStrictEqual(notifications, ['spot_empty', 'spot_empty']);
+
+            // 7. TOWN-plane waiting (e.g. field gear_changed -> 0x0706) must not mask DecisionEvents.needSpot.
+            const townWaitBits = ((Situations.BITS.earning_spot | Situations.BITS.build | Situations.BITS.gear_plan) << 8)
+                | Situations.BITS.build | Situations.BITS.gear_plan;
+            const waitingSession = {
+                actor: { fetchId: () => 6405 },
+                accountId: 'bot_headless_town_wait_spot',
+                coldLifeState: {
+                    characterId: 6405,
+                    stats: { woken: 0, waiting: townWaitBits, earning: { spotId: null, at: 21 } }
+                }
+            };
+            assert.strictEqual(Situations.raised(waitingSession.coldLifeState.stats, 'earning_spot'), true,
+                'fixture: TOWN-plane waiting makes Situations.raised true');
+            assert.strictEqual(Situations.woken(waitingSession.coldLifeState.stats, 'earning_spot'), false,
+                'fixture: TOWN-plane waiting keeps Situations.woken false');
+            assert.strictEqual(DecisionEvents.needSpot(waitingSession), 'ask', 'first needSpot asks');
+            waitingSession.nearRaise = null;
+            assert.strictEqual(DecisionEvents.needSpot(waitingSession), 'ask',
+                'cleared nearRaise with only TOWN-plane waiting must re-ask instead of latching wait');
+            waitingSession.nearRaise = null;
+            waitingSession.coldLifeState.stats.woken = Situations.BITS.earning_spot;
+            assert.strictEqual(DecisionEvents.needSpot(waitingSession), 'wait',
+                'control: actively woken earning_spot still waits');
         } finally {
             LifeState.cachedState = savedCached;
             LifeState.notifyNearFacts = savedNotify;
+        }
+    }
+
+    // Outleveled-ground deadlock recovery when earning.spotId === null and gear_changed waits on TOWN plane:
+    // Wall 1 (DecisionSections.outleveledOn), Wall 2 (woken vs TOWN-plane waiting), Wall 3 (BotRoute.trip).
+    {
+        const DecisionSections = invoke('GameServer/Bot/Economy/DecisionSections');
+        const SpotValueTable = invoke('GameServer/Bot/AI/SpotValueTable');
+        const keltirId = '-9_-19';
+        const viableId = '-1_-20';
+        assert.strictEqual(SpotValueTable.outleveled(keltirId, 26), 1, 'fixture: Lv 26 outlevels -9_-19 in SpotValueTable');
+        assert.strictEqual(SpotValueTable.outleveled(viableId, 26), 0, 'fixture: Lv 26 does not outlevel -1_-20 in SpotValueTable');
+
+        const fieldLoc = { locX: -47974, locY: -110822, locZ: -240 };
+        const dionPlaza = { locX: 15670, locY: 142983, locZ: -2705 };
+        const townWaitBits = ((Situations.BITS.earning_spot | Situations.BITS.build | Situations.BITS.gear_plan) << 8)
+            | Situations.BITS.build | Situations.BITS.gear_plan;
+
+        // Wall 1: DecisionSections outleveled fact falls back to state.spotId for solo field hunters with null earning.spotId.
+        const nullEarningBase = {
+            characterId: 6410,
+            phase: 'cold',
+            activity: 'hunting',
+            level: 26,
+            spotId: keltirId,
+            loc: fieldLoc,
+            vitals: { hp: 700, maxHp: 700, mp: 450, maxMp: 450 },
+            inventory: {},
+            stats: {
+                classId: 50,
+                role: 'buffer',
+                woken: 0,
+                waiting: townWaitBits,
+                earning: {
+                    spotId: null, shots: true, income: 0, expected: 0, earning: 0, error: 0, at: 100, drinks: false,
+                    facts: { dead: 0, outleveled: 0, occupation: 0, riskDeaths: 0, recovery: 0, karma: 0, lines: 0 }
+                },
+                wishSections: { at: 50, outleveled: 0 }
+            }
+        };
+        assert.strictEqual(DecisionSections.semanticFacts(nullEarningBase).outleveled, 1,
+            'solo hunter on outleveled field spot with earning.spotId === null must report outleveled === 1');
+        assert(Situations.detect(nullEarningBase, nullEarningBase).includes('spot_outleveled'),
+            'Situations.detect must emit spot_outleveled on 0 -> 1 flip when earning.spotId is null');
+
+        const restingNull = { ...nullEarningBase, activity: 'resting' };
+        assert.strictEqual(DecisionSections.semanticFacts(restingNull).outleveled, 1,
+            'solo resting bot on outleveled field spot with earning.spotId === null must report outleveled === 1');
+
+        // Wall 1 controls: no spam when already recorded, no false trigger on viable spot, valid earning.spotId, party, town activity, or town plaza.
+        const alreadyRecorded = {
+            ...nullEarningBase,
+            stats: {
+                ...nullEarningBase.stats,
+                earning: { ...nullEarningBase.stats.earning, facts: { ...nullEarningBase.stats.earning.facts, outleveled: 1 } }
+            }
+        };
+        assert.strictEqual(Situations.detect(alreadyRecorded, alreadyRecorded).includes('spot_outleveled'), false,
+            'control: recorded earning.facts.outleveled === 1 must not spam spot_outleveled');
+        assert.strictEqual(DecisionSections.semanticFacts({ ...nullEarningBase, spotId: viableId }).outleveled, 0,
+            'control: non-outleveled state.spotId with null earning.spotId stays outleveled === 0');
+        assert.strictEqual(DecisionSections.semanticFacts({
+            ...nullEarningBase,
+            stats: { ...nullEarningBase.stats, earning: { ...nullEarningBase.stats.earning, spotId: viableId } }
+        }).outleveled, 0, 'control: non-null earning.spotId takes precedence over outleveled state.spotId');
+        assert.strictEqual(DecisionSections.semanticFacts({
+            ...nullEarningBase,
+            party: { partyId: 'headless-party-1', role: 'buffer' }
+        }).outleveled, 0, 'control: party member with null earning.spotId must not trigger solo outleveled');
+        assert.strictEqual(DecisionSections.semanticFacts({ ...nullEarningBase, activity: 'shopping' }).outleveled, 0,
+            'control: shopping activity in town must not trigger field outleveled');
+        assert.strictEqual(DecisionSections.semanticFacts({ ...nullEarningBase, activity: 'traveling' }).outleveled, 0,
+            'control: traveling activity must not trigger field outleveled');
+        assert.strictEqual(DecisionSections.semanticFacts({ ...nullEarningBase, activity: undefined }).outleveled, 0,
+            'control: missing activity must not trigger field outleveled');
+        assert.strictEqual(DecisionSections.semanticFacts({ ...nullEarningBase, loc: dionPlaza }).outleveled, 0,
+            'control: town-plaza coordinates must not trigger field outleveled');
+
+        // Wall 2 + Wall 3: BotRoute.trip consults spotAsk on outleveled ground when earning.spotId === null
+        // and does not let TOWN-plane waiting mask earning_spot as pending.
+        const keltirsSpot = {
+            id: keltirId,
+            name: 'Prairie Keltir fields',
+            minLevel: 1,
+            maxLevel: 4,
+            avgLevel: 2,
+            density: 10,
+            tagsAuthoritative: true,
+            tags: ['starter'],
+            center: fieldLoc
+        };
+        const viableSpot = {
+            id: viableId,
+            name: 'Orc Barracks outskirts',
+            minLevel: 17,
+            maxLevel: 20,
+            avgLevel: 18,
+            density: 12,
+            tagsAuthoritative: true,
+            tags: [],
+            center: { locX: -6000, locY: -115000, locZ: -3000 }
+        };
+        const levelMatchedSpot = {
+            id: '2_26',
+            name: 'Matched Lv 26 camp',
+            minLevel: 24,
+            maxLevel: 28,
+            avgLevel: 26,
+            density: 12,
+            tagsAuthoritative: true,
+            tags: [],
+            center: { locX: 16000, locY: 162000, locZ: -3000 }
+        };
+        const catalog = [keltirsSpot, viableSpot, levelMatchedSpot];
+        const savedFindCurrent = SpotService.findCurrentSpot;
+        try {
+            SpotService.findCurrentSpot = loc => {
+                if (loc?.locX === fieldLoc.locX) return keltirsSpot;
+                if (loc?.locX === levelMatchedSpot.center.locX) return levelMatchedSpot;
+                return viableSpot;
+            };
+            const owner = {};
+            const baseNow = 20_000_000;
+            const MIN = 60 * 1000;
+
+            assert.strictEqual(
+                BotRoute.trip(owner, nullEarningBase, null, { spots: catalog, currentSpot: keltirsSpot, timestamp: baseNow })?.ask,
+                'spot_empty',
+                'outleveled ground with null earning.spotId must ask spot_empty via BotRoute.trip'
+            );
+            assert.strictEqual(
+                BotRoute.trip(owner, nullEarningBase, null, { spots: catalog, currentSpot: keltirsSpot, timestamp: baseNow + 1000 })?.ask,
+                'spot_empty',
+                'dropped ask with TOWN-plane waiting (0x0706) must re-ask instead of latching wait'
+            );
+            const activelyWoken = {
+                ...nullEarningBase,
+                stats: Situations.raise({ ...nullEarningBase.stats }, 'spot_empty', null, Situations.place(nullEarningBase), 6410)
+            };
+            assert.strictEqual(
+                BotRoute.trip(owner, activelyWoken, null, { spots: catalog, currentSpot: keltirsSpot, timestamp: baseNow + 2000 }),
+                null,
+                'actively woken earning_spot waits without re-asking'
+            );
+            const stillNullAfterAsk = {
+                ...nullEarningBase,
+                stats: { ...nullEarningBase.stats, earning: { ...nullEarningBase.stats.earning, at: 101 } }
+            };
+            assert.strictEqual(
+                BotRoute.trip(owner, stillNullAfterAsk, null, { spots: catalog, currentSpot: keltirsSpot, timestamp: baseNow + 3000 }),
+                null,
+                'if decideEarning still returns null, bot hunts locally during backoff instead of looping'
+            );
+            assert.strictEqual(
+                BotRoute.trip(owner, stillNullAfterAsk, null, { spots: catalog, currentSpot: keltirsSpot, timestamp: baseNow + 3000 + 5 * MIN })?.ask,
+                'spot_empty',
+                'bounded 5m retry re-asks from outleveled ground'
+            );
+
+            // Controls: non-outleveled ground with null earning.spotId does NOT ask; valid earning.spotId routes or stays without asking.
+            const onMatched = { ...nullEarningBase, spotId: levelMatchedSpot.id, loc: levelMatchedSpot.center };
+            assert.strictEqual(
+                BotRoute.trip({}, onMatched, null, { spots: catalog, currentSpot: levelMatchedSpot, timestamp: baseNow }),
+                null,
+                'control: non-outleveled ground with null earning.spotId holds without asking spot_empty'
+            );
+            const withValidEarning = {
+                ...nullEarningBase,
+                stats: { ...nullEarningBase.stats, earning: { ...nullEarningBase.stats.earning, spotId: viableSpot.id } }
+            };
+            assert.strictEqual(
+                BotRoute.trip({}, withValidEarning, null, { spots: catalog, currentSpot: keltirsSpot, timestamp: baseNow })?.spotId,
+                viableSpot.id,
+                'positive control: valid earning.spotId routes cleanly from outleveled ground to viableSpot'
+            );
+            const withGreyRecoveryEarning = {
+                ...nullEarningBase,
+                stats: { ...nullEarningBase.stats, earning: { ...nullEarningBase.stats.earning, spotId: keltirsSpot.id } }
+            };
+            assert.strictEqual(
+                BotRoute.trip({}, withGreyRecoveryEarning, null, { spots: catalog, currentSpot: keltirsSpot, timestamp: baseNow }),
+                null,
+                'control: intentional grey-ground recovery holding keltirsSpot as earning.spotId stays without asking'
+            );
+        } finally {
+            SpotService.findCurrentSpot = savedFindCurrent;
         }
     }
 

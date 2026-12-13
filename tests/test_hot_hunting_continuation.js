@@ -899,6 +899,63 @@ test('a town plaza overlapping a target spot does not falsely satisfy arrival, w
     } finally { while (restores.length > restoreAt) restores.pop()(); }
 });
 
+test('a hot body on outleveled ground with null earning.spotId asks spot_empty even when TOWN-plane waiting is set', () => {
+    const outleveled = { ...primary, id: '-9_-19', name: 'Starter Keltirs', minLevel: 1, maxLevel: 4, avgLevel: 2,
+        center: { locX: -51000, locY: -111000, locZ: -240 } };
+    const restoreAt = restores.length;
+    try {
+        stub(Spots, 'ensureIndexed', () => [primary, alternative, outleveled]);
+        assert.equal(Spots.findCurrentSpot(outleveled.center)?.id, outleveled.id,
+            'fixture: physical spot resolves to outleveled -9_-19');
+        const townWaitBits = ((Situations.BITS.earning_spot | Situations.BITS.build | Situations.BITS.gear_plan) << 8)
+            | Situations.BITS.build | Situations.BITS.gear_plan;
+        const none = {
+            woken: 0,
+            waiting: townWaitBits,
+            earning: { spotId: null, shots: true, income: 0, expected: 0, earning: 0, error: 0, at: 1 },
+            huntSpot: { spotId: null }
+        };
+        const f = fixture(outleveled.center, null, none);
+        f.session.currentSpot = outleveled;
+        f.session.coldLifeState.spotId = outleveled.id;
+        const stats = () => f.session.coldLifeState.stats;
+        const raisedSeq = () => Number(stats().situationSeq || 0);
+        assert.equal(Decision.suggest(f.session.botStatus, f.session).reason, 'no_hunting_route',
+            'first suggest on outleveled ground with null earning.spotId triggers displaced ask');
+        assert(Situations.woken(stats(), 'earning_spot'), 'first ask wakes earning_spot');
+        assert.equal(raisedSeq(), 1, 'first ask increments situationSeq');
+        assert.equal(f.session.spotAsk?.at, 1, 'fixture: spotAsk is now initialized for earning.at = 1');
+
+        // Second suggest with initialized spotAsk, cleared woken/nearRaise, and TOWN-plane waiting intact:
+        // exercises pending = Situations.woken(...) (would latch 'wait' under Situations.raised).
+        f.session.coldLifeState = { ...f.session.coldLifeState, stats: { ...stats(), woken: 0, waiting: townWaitBits } };
+        f.session.nearRaise = null;
+        assert.equal(Situations.raised(stats(), 'earning_spot'), true,
+            'fixture: TOWN-plane waiting makes Situations.raised true');
+        assert.equal(Situations.woken(stats(), 'earning_spot'), false,
+            'fixture: woken cleared while TOWN-plane waiting stays set');
+        assert.equal(Decision.suggest(f.session.botStatus, f.session).reason, 'no_hunting_route',
+            'second suggest with initialized spotAsk still triggers displaced ask');
+        assert(Situations.woken(stats(), 'earning_spot'),
+            'spot_empty re-wakes earning_spot despite TOWN-plane waiting on initialized spotAsk');
+        assert.equal(raisedSeq(), 2, 'second ask increments situationSeq');
+
+        // Positive control on same initialized session: actively woken earning_spot waits without re-raising.
+        f.session.nearRaise = null;
+        assert.equal(Decision.suggest(f.session.botStatus, f.session).reason, 'no_hunting_route');
+        assert.equal(raisedSeq(), 2, 'control: actively woken earning_spot waits without re-raising spot_empty');
+
+        // Positive control: same null earning.spotId on appropriate-level primary (Lv 55-59 for Lv 57) does not ask.
+        const matched = fixture(primary.center, { activity: 'hunting', spotId: null }, none);
+        matched.session.currentSpot = primary;
+        matched.session.coldLifeState.spotId = primary.id;
+        assert.equal(Decision.suggest(matched.session.botStatus, matched.session).reason, 'selected_hunting_ground',
+            'control: non-outleveled ground with null earning.spotId keeps hunting without asking');
+        assert.equal(Situations.woken(matched.session.coldLifeState.stats, 'earning_spot'), false,
+            'control: earning_spot stays unwoken on appropriate-level ground');
+    } finally { while (restores.length > restoreAt) restores.pop()(); }
+});
+
 (async () => {
     let failed = 0;
     try {

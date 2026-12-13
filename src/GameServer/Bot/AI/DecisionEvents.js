@@ -408,7 +408,7 @@ const excludedSpotIds = session => Risk.excludedSpotIdsForStates([bodyView(sessi
 // either: the caller's defined fallback. spotHeld: it holds a spot, the ask is over.
 function needSpot(session) {
     const stats = statsFor(session);
-    const pending = Situations.raised(stats, 'earning_spot') || inBag(session, 'spot_empty');
+    const pending = Situations.woken(stats, 'earning_spot') || inBag(session, 'spot_empty');
     const verdict = Situations.spotAsk(session, stats.earning, session.actor?.fetchId?.(), { now: Date.now(), pending });
     if (verdict === 'ask') raiseDecision(session, 'spot_empty');
     return verdict;
