@@ -409,9 +409,11 @@ function clearPendingSupportApproach(session, bot, { abortMove = false } = {}) {
 }
 
 function supportCastRange(skill) {
-    const skillDistance = Number(skill.fetchDistance?.()) || 0;
-    const partyAura = ['party', 'ally'].includes(skill.fetchTargetKind?.()) && skillDistance < 0;
-    return partyAura ? (Number(skill.fetchSemantic?.()?.radius) || Infinity) : Math.max(0, skillDistance);
+    const semantic = skill.fetchSemantic?.() || {};
+    const targetKind = skill.fetchTargetKind?.();
+    const partyAura = ['party', 'ally'].includes(targetKind) || ['party', 'ally'].includes(semantic.target);
+    if (partyAura) return Number(semantic.radius) || Infinity;
+    return Math.max(0, Number(skill.fetchDistance?.()) || 0);
 }
 
 function queueSupportSkillOn(session, bot, Generics, target, skill, ctrl, kind, announcement = null, { allowApproach = true } = {}) {

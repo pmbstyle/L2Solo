@@ -767,4 +767,153 @@ assert.strictEqual(
     'positive control: Hierophant with 5 Spirit Ore keeps pending support action active until cast'
 );
 
+// 3rd-class party and ally auras carry distance: 40 in active.json (not -1),
+// yet SkillExec always casts party/ally skills caster-centred within radius.
+const DataCache = invoke('GameServer/DataCache');
+DataCache.init({ validate: false });
+const SkillModel = invoke('GameServer/Model/Skill');
+const loadNativeSkill = (selfId, level = 1) => {
+    const def = DataCache.skills.find((entry) => Number(entry.selfId) === selfId);
+    const row = def.levels.find((entry) => Number(entry.level) === level);
+    return new SkillModel({ ...utils.crushOb(def), ...row });
+};
+const songOfEarthReal = loadNativeSkill(264, 1);
+const songOfRenewalReal = loadNativeSkill(349, 1);
+const eyeOfPaagrioReal = loadNativeSkill(1364, 1);
+assert.strictEqual(songOfEarthReal.fetchDistance(), -1, 'positive control: 2nd-class Song of Earth has distance -1');
+assert.strictEqual(songOfRenewalReal.fetchDistance(), 40, 'fixture verifies 3rd-class Song of Renewal has distance 40');
+assert.strictEqual(eyeOfPaagrioReal.fetchDistance(), 40, 'fixture verifies 3rd-class Eye of Paagrio has distance 40');
+
+const aura3Provider = actor('SwordMuse', 100, [songOfRenewalReal]);
+aura3Provider.fetchLocX = () => 0;
+aura3Provider.fetchLocY = () => 0;
+aura3Provider.fetchLocZ = () => 0;
+const aura3Near = actor('NearAlly', 90);
+aura3Near.fetchLocX = () => 500;
+aura3Near.fetchLocY = () => 0;
+aura3Near.fetchLocZ = () => 0;
+const aura3Far = actor('FarAlly', 90);
+aura3Far.fetchLocX = () => 1200;
+aura3Far.fetchLocY = () => 0;
+aura3Far.fetchLocZ = () => 0;
+
+for (const skillId of [264, 349, 363, 364, 365, 366, 1362, 1363]) {
+    const nativeAura = loadNativeSkill(skillId, 1);
+    assert.strictEqual(
+        BotSupportPlanner.partyAuraCanReach(aura3Provider, aura3Near, nativeAura),
+        true,
+        `party aura ${skillId} must reach a member at 500 units inside radius 1000`
+    );
+    assert.strictEqual(
+        BotSupportPlanner.partyAuraCanReach(aura3Provider, aura3Far, nativeAura),
+        false,
+        `party aura ${skillId} must reject a member at 1200 units outside radius 1000`
+    );
+}
+
+// Recipient buff-slot overflow protection applies to distance: 40 party auras.
+const aura3Full = actor('Full3rdAuraMember', 90);
+aura3Full.fetchLocX = () => 200;
+aura3Full.fetchLocY = () => 0;
+aura3Full.fetchLocZ = () => 0;
+for (let index = 0; index < 20; index += 1) {
+    EffectStore.apply(aura3Full, {
+        key: `aura3_filler_${index}`,
+        id: 7200 + index,
+        level: 1,
+        type: 'buff',
+        durationMs: 10 * 60 * 1000
+    });
+}
+assert.strictEqual(
+    BotSupportPlanner.nextAction(
+        aura3Provider,
+        [{ actor: aura3Full, leader: true }, { actor: aura3Near, leader: false }],
+        [aura3Provider]
+    ),
+    null,
+    'distance-40 party aura Song of Renewal must wait when an in-range party member is at 20/20 buffs'
+);
+EffectStore.remove(aura3Full, 'aura3_filler_19');
+assert.strictEqual(
+    BotSupportPlanner.nextAction(
+        aura3Provider,
+        [{ actor: aura3Full, leader: true }, { actor: aura3Near, leader: false }],
+        [aura3Provider]
+    )?.skill.fetchSelfId(),
+    349,
+    'positive control: Song of Renewal resumes once every in-range recipient has buff capacity'
+);
+
+// beginSupportCast and cancelPendingSupportCast clear pendingSupportCast immediately
+// when SkillExec executes a distance-40 party or ally aura centred on provider.
+const PartyAwareness = invoke('GameServer/Bot/AI/PartyAwareness');
+const originalPartyActors = PartyAwareness.partyActors;
+const originalLos = invoke('GameServer/Geodata/GeodataEngine').hasLineOfSight;
+try {
+    PartyAwareness.partyActors = () => [aura3Provider, aura3Near];
+    const aura3Session = {};
+    aura3Provider.session = aura3Session;
+    BotSupportPlanner.queueSupportCast(aura3Session, { provider: aura3Provider, target: aura3Near, skill: songOfRenewalReal });
+    assert.strictEqual(
+        BotSupportPlanner.beginSupportCast(aura3Session, aura3Provider, aura3Provider, songOfRenewalReal),
+        true,
+        'distance-40 Song of Renewal cast on provider must match queued party member target'
+    );
+    assert.strictEqual(aura3Session.pendingSupportCast, undefined, 'beginSupportCast must clear pendingSupportCast immediately');
+    assert.strictEqual(aura3Session.activeSupportCast?.targetId, aura3Near.fetchId());
+    BotSupportPlanner.queueSupportCast(aura3Session, { provider: aura3Provider, target: aura3Near, skill: songOfRenewalReal });
+    assert.strictEqual(
+        BotSupportPlanner.cancelPendingSupportCast(aura3Session, aura3Provider, aura3Provider, songOfRenewalReal, 'reuse'),
+        true,
+        'rejected distance-40 Song of Renewal cast on provider must clear pendingSupportCast'
+    );
+    assert.strictEqual(aura3Session.pendingSupportCast, undefined);
+
+    BotSupportPlanner.queueSupportCast(aura3Session, { provider: aura3Provider, target: aura3Near, skill: eyeOfPaagrioReal });
+    assert.strictEqual(
+        BotSupportPlanner.beginSupportCast(aura3Session, aura3Provider, aura3Provider, eyeOfPaagrioReal),
+        true,
+        'distance-40 Eye of Paagrio ally aura cast on provider must match queued member target'
+    );
+    assert.strictEqual(aura3Session.pendingSupportCast, undefined);
+
+    // Negative control: targeted single-target buff queued for another member does NOT match provider.
+    BotSupportPlanner.queueSupportCast(aura3Session, { provider: aura3Provider, target: aura3Near, skill: shieldOne });
+    assert.strictEqual(
+        BotSupportPlanner.beginSupportCast(aura3Session, aura3Provider, aura3Provider, shieldOne),
+        false,
+        'negative control: single-target Shield queued for another member must not match a self cast'
+    );
+    assert(aura3Session.pendingSupportCast, 'single-target pendingSupportCast remains intact on target mismatch');
+    BotSupportPlanner.cancelSupportCast(aura3Session, aura3Provider);
+
+    // castInPlace uses aura radius (1000) rather than distance (40) for 3rd-class party auras.
+    invoke('GameServer/Geodata/GeodataEngine').hasLineOfSight = () => true;
+    aura3Near.supportReservations = {};
+    assert.strictEqual(
+        BotSupportPlanner.nextAction(
+            aura3Provider,
+            [{ actor: aura3Near, leader: true }],
+            [aura3Provider],
+            { castInPlace: true }
+        )?.skill.fetchSelfId(),
+        349,
+        'castInPlace allows distance-40 Song of Renewal for an ally at 500 units inside radius 1000'
+    );
+    assert.strictEqual(
+        BotSupportPlanner.nextAction(
+            aura3Provider,
+            [{ actor: aura3Far, leader: true }],
+            [aura3Provider],
+            { castInPlace: true }
+        ),
+        null,
+        'castInPlace rejects distance-40 Song of Renewal for an ally at 1200 units outside radius 1000'
+    );
+} finally {
+    PartyAwareness.partyActors = originalPartyActors;
+    invoke('GameServer/Geodata/GeodataEngine').hasLineOfSight = originalLos;
+}
+
 console.log('Bot support planner checks passed');
