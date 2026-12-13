@@ -5679,6 +5679,56 @@ async function verifyCastleExchangeSafety(store) {
     }
 }
 
+function verifyStrifeMercenarySkills() {
+    const Npc = invoke('GameServer/Npc/Npc');
+    const NpcSkills = invoke('GameServer/Npc/NpcSkills');
+    const Catalog = require('../src/GameServer/Events/SevenSigns/Catalog');
+    const makeMerc = (baseId, targetId) => {
+        const tpl = structuredClone(Data.npcRow(baseId));
+        if (targetId !== baseId) {
+            const [name, level, maxHp, maxMp, pAtk, pDef, mAtk, mDef, atkSpd, castSpd] = Catalog.mercenaries[targetId];
+            tpl.selfId = targetId;
+            Object.assign(tpl.template, { name, level });
+            Object.assign(tpl.vitals, { maxHp, maxMp });
+            Object.assign(tpl.stats, { pAtk, pDef, mAtk, mDef, atkSpd, castSpd });
+        }
+        return new Npc(990000 + targetId, { ...utils.crushOb(tpl), locX: 0, locY: 0, locZ: 0 });
+    };
+
+    // Positive control: base Cleric (12304, 12309) and Wizard (12305, 12310) carry siege Heal 4027 and Magic Attack 4026.
+    for (const id of [12304, 12309]) {
+        assert.ok(NpcSkills.forNpc(makeMerc(id, id)).some(s => s.fetchSelfId() === 4027), `base Cleric ${id} has Heal 4027`);
+    }
+    for (const id of [12305, 12310]) {
+        assert.ok(NpcSkills.forNpc(makeMerc(id, id)).some(s => s.fetchSelfId() === 4026), `base Wizard ${id} has Magic Attack 4026`);
+    }
+
+    // Dawn (12722..12731) and Dusk (12752..12761) Seal of Strife variants must preserve Cleric (4027) and Wizard (4026) skills.
+    for (const [baseId, strifeId, expectedSkill] of [
+        [12304, 12725, 4027],
+        [12309, 12730, 4027],
+        [12304, 12755, 4027],
+        [12309, 12760, 4027],
+        [12305, 12726, 4026],
+        [12310, 12731, 4026],
+        [12305, 12756, 4026],
+        [12310, 12761, 4026]
+    ]) {
+        const merc = makeMerc(baseId, strifeId);
+        const ids = NpcSkills.forNpc(merc).map(s => s.fetchSelfId());
+        assert.ok(ids.includes(expectedSkill), `Strife mercenary ${strifeId} must retain skill ${expectedSkill} (got ${ids})`);
+        if (expectedSkill === 4026) {
+            assert.ok(merc.fetchSiegeGuardSpells().some(s => s.fetchSelfId() === 4026),
+                `Strife wizard ${strifeId} must expose spell 4026 to siege guard combat`);
+        }
+    }
+
+    // Non-caster Strife mercenaries (Sword/Pole/Bow) remain skill-less like their base templates.
+    for (const [baseId, strifeId] of [[12301, 12722], [12303, 12724], [12301, 12752], [12308, 12759]]) {
+        assert.deepEqual(NpcSkills.forNpc(makeMerc(baseId, strifeId)), []);
+    }
+}
+
 async function main() {
     Data.init();
     verifyCastleServiceData();
@@ -5724,6 +5774,7 @@ async function main() {
             return;
         }
         await verifyCastleExchangeSafety(store);
+        verifyStrifeMercenarySkills();
         Siege.start(World, store, config, () => now);
         assert.equal(Siege.status().startsAt, START);
         assert.equal(Siege.active(), false);
