@@ -104,8 +104,21 @@ async function verifyPlayerOrders(store, clans) {
         assert.equal(waiting.defending, false);
         assert.deepEqual(waiting.targets.map(target => target.key), [
             ...GLUDIO.doors.filter(door => door.group !== 'service').map(door => `door-${door.id}`),
-            'tower-1', 'tower-2', 'tower-3', 'artifact-7250'
+            'tower-101', 'tower-102', 'tower-1', 'tower-2', 'tower-3', 'artifact-7250'
         ]);
+        assert.deepEqual(GLUDIO.lifeTowers.map(tower => tower.id), [1, 2, 3],
+            'Gludio lifeTowers must include only the 3 Life Control Towers and exclude Flame Control Towers');
+        assert.deepEqual(
+            GLUDIO.towers.filter(tower => tower.npcId === 12342).map(tower => tower.id),
+            [101, 102],
+            'Gludio must include both C4 Flame Control Towers (12342)'
+        );
+        for (const castle of CASTLES) {
+            assert.equal(castle.towers.length, 5, `${castle.name} must define all 5 C4 control towers`);
+            assert.equal(castle.lifeTowers.length, 3, `${castle.name} must define 3 Life Control Towers`);
+            assert.equal(castle.towers.filter(tower => tower.npcId === 12342).length, 2,
+                `${castle.name} must define 2 Flame Control Towers`);
+        }
         const gateMarkers = new Set(waiting.targets.filter(target => target.key.startsWith('door-') && !target.wall)
             .map(target => target.passageId || target.key));
         assert.equal(gateMarkers.size, 2, 'only the outer and inner gates have assault gate markers');
