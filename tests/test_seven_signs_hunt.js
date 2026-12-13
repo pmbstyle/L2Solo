@@ -138,4 +138,226 @@ assert(Ground.price(members).exchange > 0.5);
 Ground.accept(packets[2]);
 assert.equal(Ground.price(members), null);
 assert.equal(Ground.verdict(Ground.sealFor(dungeon), members[0], members), false);
-console.log('PASS Seven Signs party forecast, recruitment, registration grace, held routes and worker prices');
+
+// Regression: COMPETE -> RESULTS -> VALIDATE (losing cabal) and draw VALIDATE -> PREPARE
+// must wake ColdSimulationKernel.partySpot so a dungeon party re-routes instead of dissolving.
+{
+    const cataMembers = [1, 2, 3, 4, 5].map((id) => ({ characterId: id, level: 45, stats: {} }));
+    const catacombSpot = { id: '13_13:catacomb_of_the_apostate', name: 'Catacomb of the Apostate', area: { tags: ['catacomb', 'dungeon'] } };
+    const openSpot = { id: '16_20:plains', name: 'Plains', area: { tags: [] } };
+    const makeRun = (period, winner, owners, cycle = 1, players = null) => ({
+        cfg: R.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+        state: {
+            cycle,
+            period,
+            winner,
+            owners,
+            players: players || Object.fromEntries(cataMembers.map((m) => [m.characterId, { side: R.DUSK, seal: R.GNOSIS, contribution: 100, credit: 0 }]))
+        }
+    });
+
+    const routeKernel = Object.create(ColdSimulationKernel.prototype);
+    let routeSearches = 0;
+    routeKernel.partyRoute = ({ spot, held }) => {
+        if (held) return null;
+        routeSearches += 1;
+        const allowed = Ground.verdict(Ground.sealFor(spot), cataMembers[0], cataMembers) !== false;
+        const chosen = allowed ? spot : openSpot;
+        return {
+            answer: { spotId: chosen.id, levelBand: '40-49' },
+            route: { spot: chosen }
+        };
+    };
+
+    try {
+        let cataParty = { partyId: 'party-ssq-transition', leaderId: 1, spotId: catacombSpot.id, stats: {} };
+
+        // Positive control: COMPETE stamps partySpot.sevenSigns = '1/1'
+        Ground.set(makeRun(R.COMPETE, R.NONE, [0, 0, 0, 0]));
+        let res = routeKernel.partySpot({ party: cataParty, spot: catacombSpot, members: cataMembers }, 1000);
+        cataParty = res.party;
+        assert.equal(routeSearches, 1, 'COMPETE initial search runs once');
+        assert.equal(cataParty.stats.partySpot?.sevenSigns, '1/1');
+        assert.equal(res.evacuate, false);
+
+        // COMPETE -> RESULTS keeps dungeon accessible while routeKey becomes null
+        Ground.set(makeRun(R.RESULTS, R.DAWN, [0, R.DAWN, R.DAWN, R.DAWN]));
+        res = routeKernel.partySpot({ party: cataParty, spot: catacombSpot, members: cataMembers }, 2000);
+        cataParty = res.party;
+        assert.equal(routeSearches, 2, 'COMPETE -> RESULTS wakes partySpot and keeps dungeon');
+        assert.equal(cataParty.stats.partySpot?.spotId, catacombSpot.id);
+        assert.equal(res.evacuate, false);
+
+        // RESULTS -> VALIDATE revokes losing Dusk access even though routeKey stays null
+        Ground.set(makeRun(R.VALIDATE, R.DAWN, [0, R.DAWN, R.DAWN, R.DAWN]));
+        assert.equal(Ground.verdict(Ground.sealFor(catacombSpot), cataMembers[0], cataMembers), false);
+        res = routeKernel.partySpot({ party: cataParty, spot: catacombSpot, members: cataMembers }, 3000);
+        assert.equal(routeSearches, 3, 'RESULTS -> VALIDATE loss must wake partySpot and re-route');
+        assert.equal(res.party.stats.partySpot?.spotId, openSpot.id);
+        assert.equal(res.evacuate, true);
+
+        // Draw VALIDATE -> PREPARE clears registrations while routeKey stays null
+        let drawParty = { partyId: 'party-ssq-draw', leaderId: 1, spotId: catacombSpot.id, stats: {} };
+        routeSearches = 0;
+        Ground.set(makeRun(R.VALIDATE, R.NONE, [0, 0, 0, 0]));
+        res = routeKernel.partySpot({ party: drawParty, spot: catacombSpot, members: cataMembers }, 4000);
+        drawParty = res.party;
+        assert.equal(routeSearches, 1, 'Draw VALIDATE initial search keeps dungeon');
+        assert.equal(drawParty.stats.partySpot?.spotId, catacombSpot.id);
+
+        Ground.set(makeRun(R.PREPARE, R.NONE, [0, 0, 0, 0], 2, {}));
+        assert.equal(Ground.verdict(Ground.sealFor(catacombSpot), cataMembers[0], cataMembers), false);
+        res = routeKernel.partySpot({ party: drawParty, spot: catacombSpot, members: cataMembers }, 5000);
+        assert.equal(routeSearches, 2, 'Draw VALIDATE -> PREPARE must wake partySpot and re-route');
+        assert.equal(res.party.stats.partySpot?.spotId, openSpot.id);
+    } finally {
+        Ground.set(null);
+    }
+}
+
+// Regression: resting, fighting (active pveEncounter), and dead/rescuing cold dungeon parties
+// must evacuate or finish recovery cleanly instead of dissolving with seven_signs_access.
+(async () => {
+    const BotRoute = bot('Population/BotRoute');
+    const PveEncounter = bot('Population/ColdPveEncounter');
+    const stepNow = now + 50000;
+    const stepMembers = members.map((m, i) => ({
+        ...m,
+        phase: 'cold',
+        activity: 'resting',
+        spotId: dungeon.id,
+        loc: { ...dungeon.center },
+        vitals: { hp: 500, maxHp: 1000, mp: 200, maxMp: 800 },
+        timing: { lastResolvedAt: stepNow - 5000, nextResolveAt: stepNow },
+        simulation: { revision: 1 },
+        party: { partyId: 'party-ssq-evac', leaderId: members[0].characterId, role: i === 0 ? 'dps' : 'support' },
+        stats: { ...m.stats, restUntil: stepNow + 30000 }
+    }));
+    const baseParty = {
+        partyId: 'party-ssq-evac',
+        leaderId: members[0].characterId,
+        memberIds: members.map((m) => m.characterId),
+        spotId: dungeon.id,
+        status: 'cold',
+        revision: 1,
+        nextResolveAt: stepNow,
+        stats: { restUntil: stepNow + 30000 }
+    };
+
+    try {
+        Ground.set({
+            cfg: R.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+            state: {
+                ...state,
+                period: R.VALIDATE,
+                winner: R.DAWN,
+                owners: [0, R.DAWN, R.DAWN, R.DAWN]
+            }
+        });
+        assert.equal(Ground.verdict(Ground.sealFor(dungeon), stepMembers[0], stepMembers), false);
+
+        // Positive control: BotRoute.route refuses resting party when evacuate=false, allows when evacuate=true
+        const blockedRestRoute = BotRoute.route(stepMembers[0], dungeon, baseParty, stepMembers,
+            { spots, timestamp: stepNow, evacuate: false });
+        assert.equal(blockedRestRoute, null, 'ordinary party route still skips resting parties');
+        const evacOut = {};
+        const evacRestRoute = BotRoute.route(stepMembers[0], dungeon, baseParty, stepMembers,
+            { spots, timestamp: stepNow, out: evacOut, evacuate: true });
+        assert.equal(evacRestRoute?.needed, true, 'evacuation route wakes resting dungeon party');
+        assert.notEqual(evacRestRoute?.spotId, dungeon.id);
+        const openField = spots.find((s) => s.id === evacRestRoute.spotId);
+        assert.ok(openField && !Ground.sealFor(openField), 'evacuation chooses an open non-dungeon spot');
+
+        // Full resolvePartyStep: resting dungeon party transitions to party_spot_replan travel (not dissolved!)
+        const runStep = async (partyRow, memberRows, { allowAccess = false } = {}) => {
+            if (allowAccess) {
+                Ground.set({
+                    cfg: R.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+                    state: { ...state, period: R.COMPETE, winner: R.NONE, owners: [0, 0, 0, 0] }
+                });
+            } else {
+                Ground.set({
+                    cfg: R.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+                    state: { ...state, period: R.VALIDATE, winner: R.DAWN, owners: [0, R.DAWN, R.DAWN, R.DAWN] }
+                });
+            }
+            const published = [];
+            let resolveCalls = 0;
+            const k = new ColdSimulationKernel({
+                now: () => stepNow,
+                resolveSolo: assert.fail,
+                resolveParty: () => {
+                    resolveCalls += 1;
+                    return {
+                        atomic: true,
+                        events: [],
+                        nextResolveAt: stepNow + 5000,
+                        partyPatch: { stats: { lastResolveAt: stepNow } },
+                        memberResults: memberRows.map((s) => ({
+                            state: s,
+                            result: { patch: {}, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt: stepNow + 5000 }
+                        })),
+                        debug: { reason: 'fight_held_trip', fights: 1, wins: 0 }
+                    };
+                },
+                partyRoute: ({ leader, party: p, members: ms, spot, timestamp, held, evacuate }) => {
+                    const out = {};
+                    const route = BotRoute.route(leader, spot, p, ms, { spots, timestamp, held, out, evacuate });
+                    return { route, answer: out.answer };
+                },
+                spotOf: () => dungeon
+            });
+            k.flush = () => {
+                for (const prop of k.dirty.values()) published.push(prop);
+                k.dirty.clear();
+            };
+            const sources = memberRows.map((s) => {
+                const id = Number(s.characterId);
+                const entry = { state: s, version: 1 };
+                const active = { state: s, version: 1, startedAt: stepNow, dueAt: stepNow };
+                k.states.set(id, entry);
+                k.inFlight.set(id, active);
+                return { id, active };
+            });
+            const run = { party: partyRow, members: memberRows, spot: dungeon, dueAt: stepNow, startedAt: stepNow };
+            k.partyRuns.set(String(partyRow.partyId), run);
+            await k.resolvePartyStep(partyRow.partyId, { run, sources });
+            const leaderProp = published.find((p) => p.partyResolution);
+            return { leaderProp, published, resolveCalls };
+        };
+
+        const restingRes = await runStep(baseParty, stepMembers);
+        assert.equal(restingRes.resolveCalls, 0, 'resting dungeon party evacuates before BackgroundPartyResolver');
+        assert.equal(restingRes.leaderProp?.partyResolution?.party?.status, 'cold');
+        assert.equal(restingRes.leaderProp?.partyResolution?.party?.spotId, openField.id);
+        assert.equal(restingRes.leaderProp?.partyResolution?.party?.stats?.travel?.reason, 'party_spot_replan');
+        assert.equal(restingRes.leaderProp?.partyResolution?.party?.stats?.restUntil, null);
+
+        // Active pveEncounter: evacuation bypasses PveEncounter.holdsTrip, while positive control (allowed access) holds the trip
+        const fightingMembers = stepMembers.map((m) => ({ ...m, activity: 'grouped', stats: { ...m.stats, restUntil: null } }));
+        const enc = PveEncounter.save(null, `party:${baseParty.partyId}`, { npcId: 1173, level: 70 }, 500, stepNow - 1000, {});
+        const fightingParty = { ...baseParty, stats: { pveEncounter: enc } };
+        const evacFight = await runStep(fightingParty, fightingMembers, { allowAccess: false });
+        assert.equal(evacFight.resolveCalls, 0, 'evacuating active pveEncounter bypasses holdsTrip instead of dissolving');
+        assert.equal(evacFight.leaderProp?.partyResolution?.party?.spotId, openField.id);
+        assert.equal(evacFight.leaderProp?.partyResolution?.party?.stats?.travel?.reason, 'party_spot_replan');
+
+        // Positive control: non-evacuation route change with active pveEncounter still holds the trip for lastFight
+        const heldFightParty = { ...fightingParty, stats: { pveEncounter: enc, partySpot: { spotId: openField.id, at: stepNow - 5000, sevenSigns: '1/1' } } };
+        const heldFight = await runStep(heldFightParty, fightingMembers, { allowAccess: true });
+        assert.equal(heldFight.resolveCalls, 1, 'positive control: non-evacuation pveEncounter still holds trip');
+
+        // Dead/rescuing dungeon party: BackgroundPartyResolver defers seven_signs_access during death recovery (no dissolution, 0 fights)
+        Ground.set({
+            cfg: R.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+            state: { ...state, period: R.VALIDATE, winner: R.DAWN, owners: [0, R.DAWN, R.DAWN, R.DAWN] }
+        });
+        const rescuingMembers = fightingMembers.map((m, idx) => (idx === 0 ? { ...m, vitals: { ...m.vitals, hp: 0 } } : m));
+        const rescueRes = Resolver.resolve({ party: baseParty, members: rescuingMembers, spot: dungeon, timestamp: stepNow });
+        assert.notEqual(rescueRes.partyPatch?.status, 'dissolved', 'dead/rescuing dungeon party must not dissolve before revival/recovery');
+        assert.equal(rescueRes.debug?.fights || 0, 0, 'deferred seven_signs_access must never start dungeon fights');
+    } finally {
+        Ground.set(null);
+    }
+    console.log('PASS Seven Signs party forecast, recruitment, registration grace, held routes and worker prices');
+})().catch((err) => { console.error(err); process.exitCode = 1; });

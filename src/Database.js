@@ -6937,7 +6937,8 @@ const Database = {
                     || existingStats.objective?.opportunisticRaid === true
                     || !!existingStats.raidEncounter;
                 const allowedHotDissolve = existingStats.objective?.materialParty
-                    || nextStats.partyBreakReason === 'party_spot_death_pressure';
+                    || nextStats.partyBreakReason === 'party_spot_death_pressure'
+                    || nextStats.partyBreakReason === 'seven_signs_access';
                 if (expectedPhase === 'hot' && (typeof canCommitHot !== 'function' || !canCommitHot()
                     || party.status !== 'dissolved' || JSON.parse(party.memberIdsJson || '[]').length
                     || !allowedHotDissolve || isRaidParty

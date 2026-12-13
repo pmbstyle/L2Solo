@@ -6,6 +6,18 @@ const RestPolicy = invoke('GameServer/Bot/AI/RestPolicy');
 // lazy: BotRoute loads the route's population modules, which load this one.
 let route = null;
 const Route = () => (route ||= invoke('GameServer/Bot/Population/BotRoute'));
+let levelingRoutes = null;
+const LevelingRoutes = () => (levelingRoutes ||= invoke('GameServer/Bot/AI/LevelingRoutes'));
+
+function groundAllowed(session, status, spot) {
+    if (!spot) return false;
+    const actor = session?.actor;
+    const characterId = Number(actor?.fetchId?.() || session?.coldLifeState?.characterId || 0);
+    const level = Number(status?.level ?? actor?.fetchLevel?.() ?? session?.coldLifeState?.level ?? 1);
+    const equipment = actor?.backpack?.fetchItems?.();
+    const state = Array.isArray(equipment) ? { characterId, level } : { ...(session?.coldLifeState || {}), characterId, level };
+    return LevelingRoutes().groundVerdict(spot, state, { mode: 'solo', ...(Array.isArray(equipment) ? { equipment } : {}) }).allowed;
+}
 
 const EMPTY_HUNT_SCANS = 3;
 
@@ -120,7 +132,8 @@ const BotDecisionService = {
         if (leaf?.activity && leaf.activity !== 'hunting'
             && (occupationKey(leaf) !== wait.activityKey || decisionSeq !== wait.decisionSeq)) return false;
         const heldId = DecisionEvents.heldSpotId(session);
-        if (heldId && heldId !== 'pending' && SpotService.findById(heldId)) return false;
+        const heldSpot = heldId && heldId !== 'pending' ? SpotService.findById(heldId) : null;
+        if (heldSpot && groundAllowed(session, null, heldSpot)) return false;
         return true;
     },
     // Where a body whose ground holds no hunt goes (suggest: its marks exclude it or it raised it
@@ -252,7 +265,9 @@ const BotDecisionService = {
             // choose another spot: it waits for the answer rather than walk and turn.
             const heldId = hunt || completedVisit ? DecisionEvents.heldSpotId(session) : null;
             if (heldId === 'pending') return { action: 'search_locally', reason: 'awaiting_hunt_answer' };
-            const spot = heldId ? SpotService.findById(heldId) : null;
+            const rawSpot = heldId ? SpotService.findById(heldId) : null;
+            const forbiddenSpot = !!rawSpot && !groundAllowed(session, status, rawSpot);
+            const spot = forbiddenSpot ? null : rawSpot;
             if (spot) DecisionEvents.spotHeld(session);
             // Its ground holds no hunt (BotRoute.noHuntHere: its marks exclude it, or it raised it
             // empty this stay; or BotRoute.isOutleveledGround: deeply outleveled below the bot)
@@ -264,7 +279,7 @@ const BotDecisionService = {
             // radius, never inside a town plaza), not an exact cell: a body that arrived on
             // a neighbouring cell stays. With none published, the ground its leaf plans holds it.
             const arrived = spot && Route().arrivedAt(spot, loc) ? spot : null;
-            if (hunt && (arrived || (spot ? String(physical?.id ?? '') === String(spot.id) : !displaced && plannedOn(physical?.id ?? null)))) {
+            if (hunt && !forbiddenSpot && (arrived || (spot ? String(physical?.id ?? '') === String(spot.id) : !displaced && plannedOn(physical?.id ?? null)))) {
                 const look = groundLook(session, arrived || physical);
                 if (look === 'rest') return { action: 'rest', reason: 'ground_needs_rest' };
                 if (look === 'summon') return { action: 'summon', reason: 'ground_needs_pet' };
@@ -275,7 +290,7 @@ const BotDecisionService = {
                 // held choice (offGroundSpot): other ground, it walks there; this ground, it hunts where
                 // it stands; none, it asks once per answer, and hunts where it stands meanwhile, getting
                 // ready first through the same look as on any ground.
-                const off = BotDecisionService.offGroundSpot(session, physical);
+                const off = BotDecisionService.offGroundSpot(session, physical, held => groundAllowed(session, status, held));
                 if (off.pending) return { action: 'search_locally', reason: 'awaiting_hunt_answer' };
                 if (off.spot) return { action: 'move_to_spot', reason: 'selected_hunting_ground', spot: off.spot,
                     ...(occupied ? { deferredOccupation: occupationKey(leaf) } : {}) };
@@ -290,11 +305,11 @@ const BotDecisionService = {
                 if (look === 'summon') return { action: 'summon', reason: 'ground_needs_pet' };
                 return { action: 'search_locally', reason: off.here ? 'selected_hunting_ground' : 'no_hunting_route' };
             }
-            if (completedVisit && !spot) {
+            if ((completedVisit || forbiddenSpot) && !spot) {
                 // Its answer names no spot it may take: it asks once more (spot_empty), and
                 // if that answer names none either it rests in town until a situation brings one.
                 const none = DecisionEvents.needSpot(session) === 'none';
-                return none
+                return none && (completedVisit || !session.currentSpot)
                     ? { action: 'rest', reason: 'no_hunting_spot', wait: { activityKey: leaf ? occupationKey(leaf) : null, decisionSeq: economy?.network?.decisionSeq ?? null } }
                     : { action: 'search_locally', reason: 'no_hunting_route' };
             }

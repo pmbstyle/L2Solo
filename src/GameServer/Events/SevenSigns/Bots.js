@@ -4,6 +4,7 @@ const Event = require('./index');
 const R = require('./Rules');
 const Policy = require('./BotPolicy');
 const Errands = require('../../Bot/Population/BotErrands');
+const InventoryLimits = require('../../Inventory/InventoryLimits');
 const { isBotAccount } = require('../../AfkTrade/BoardRules');
 const FailureLog = require('../../../FailureLog');
 
@@ -17,9 +18,14 @@ function available(bot) {
         && !bot.incomingPending && !bot.stats?.karma && !Errands.busyWith(bot, busy);
 }
 
+function bagSlots(bag) {
+    return Object.values(bag || {}).reduce((sum, i) => sum + (i.stackable ? Number(i.amount > 0) : Number(i.amount || 0)), 0);
+}
+
 function order(state, cfg, bot, bag, now) {
     return Policy.order(state, cfg, {
         id: bot.characterId, account: bot.accountName, classId: bot.stats.classId, clanId: bot.stats.clanId,
+        slots: bagSlots(bag), capacity: InventoryLimits.forState(bot),
         count: id => Number(bag[id]?.amount || 0)
     }, now);
 }
@@ -39,8 +45,7 @@ function visit(state, cfg, now, row, bag) {
     for (const [id, n] of offer.give) {
         if (id === 57 && row.adena !== (bag[id]?.amount || 0)) return;
         if (!bag[id]) {
-            const slots = Object.values(bag).reduce((sum, i) => sum + (i.stackable ? Number(i.amount > 0) : i.amount), 0);
-            if (slots >= 80) return;
+            if (bagSlots(bag) >= InventoryLimits.forState(bot)) return;
             bag[id] = life().inventorySummaryFromItems([{ selfId: id, amount: n }])[id];
         } else bag[id].amount += n;
         touched.add(id);

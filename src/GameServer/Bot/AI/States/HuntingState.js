@@ -631,6 +631,14 @@ function tickSpotRelocation(session, bot) {
     const relocation = session.spotRelocation;
     if (!relocation) return false;
     if (relocation.arrivalPending) return true;
+    const targetSpot = SpotService.findById(relocation.spotId);
+    if (isSoloHunter(session) && targetSpot && !LevelingRoutes.groundVerdict(targetSpot,
+        { level: bot.fetchLevel(), characterId: bot.fetchId() }, { mode: 'solo', equipment: equippedItems(bot) }).allowed) {
+        if (BotSpotTravel.cancel(session, bot, 'ground_forbidden')) {
+            bot.automation?.abortAll?.(bot);
+        }
+        return false;
+    }
     if (expireTimedOutSpotRelocation(session, bot)) return !!session.spotRelocation;
     if (relocation.method === 'town_gatekeeper') return BotSpotTravel.tick(session, bot);
     if (relocation.method === 'soe_gatekeeper') return true;
@@ -783,6 +791,7 @@ module.exports = {
     readinessProfiles,
     limitTargetCandidates,
     claimedTargetIds,
+    tickSpotRelocation,
     tick(session, bot, Generics, BotAI) {
         session.deferredOccupation = null;
         // A rest's full bar lives while the bot rests (beginVoluntaryRecovery).

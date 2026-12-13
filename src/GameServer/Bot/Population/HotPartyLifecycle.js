@@ -385,13 +385,15 @@ function discard(sessions) {
     }
 }
 
-// Release an incapable material roster or a hunting party under lethal spot death
-// pressure in place. Native actors, wallet, HP and XP remain authoritative; only the
-// fenced party membership changes.
+// Release an incapable material roster, a hunting party under lethal spot death
+// pressure, or a party blocked from its Seven Signs dungeon in place. Native
+// actors, wallet, HP and XP remain authoritative; only the fenced party membership changes.
 async function releaseUnsafeHunt(partyId) {
     if (pending.has(partyId)) return { ok: false, reason: 'party_transition_pending' };
     const Material = require('./CraftMaterialParty');
     const PartyRisk = require('./PartySpotRiskPolicy');
+    const Signs = require('../../Events/SevenSigns/Ground');
+    const SignsWorld = require('../../Events/SevenSigns/World');
     const party = Parties.find(partyId);
     const isRaid = !!raidObjective(party) || party?.stats?.objective?.raidBoss === true
         || party?.stats?.objective?.opportunisticRaid === true || !!party?.stats?.raidEncounter
@@ -399,22 +401,36 @@ async function releaseUnsafeHunt(partyId) {
     const isMaterial = Material.isObjective(party?.stats?.objective);
     const deathPressure = !!party && !isRaid && !party.stats?.warOperation
         && !!PartyRisk.backoff(party, party.spotId);
-    if (party?.status !== 'hot' || (!isMaterial && !deathPressure)
+    const sessions = party ? party.memberIds.map(memberId => World.registeredActorById(memberId)?.session) : [];
+    const signsBlocked = (targetParty) => {
+        if (!targetParty || targetParty.stats?.warOperation) return false;
+        const targetSpot = targetParty.spotId
+            ? (invoke('GameServer/Bot/AI/SpotService').findById(targetParty.spotId)
+                || invoke('GameServer/Bot/Population/SpotProfiles').findById(targetParty.spotId))
+            : null;
+        const seal = targetSpot ? Signs.sealFor(targetSpot) : 0;
+        if (seal && targetParty.memberIds.some(memberId => Signs.verdict(seal, { characterId: memberId }) === false)) return true;
+        return sessions.some(s => s?.actor && !!SignsWorld.blockedDungeon(s.actor, {
+            locX: s.actor.fetchLocX(), locY: s.actor.fetchLocY(), locZ: s.actor.fetchLocZ()
+        }));
+    };
+    const signsDenied = !!party && !isRaid && signsBlocked(party);
+    if (party?.status !== 'hot' || (!isMaterial && !deathPressure && !signsDenied)
         || party.stats?.warOperation || isRaid) {
         return { ok: false, reason: 'not_material_hunt' };
     }
-    const sessions = party.memberIds.map(memberId => World.registeredActorById(memberId)?.session);
     const Awareness = invoke('GameServer/Bot/AI/PartyAwareness');
+    const looseRelease = deathPressure || signsDenied;
     const ready = () => {
         const latest = Parties.find(partyId);
         return latest?.status === 'hot'
             && latest?.revision === party.revision && sessions.every(s => s?.actor
             && s.hotBackgroundPartyId === partyId && !s.partyCompanion
-            && (deathPressure ? ['hunting', 'resting', 'fleeing'].includes(s.plan) : s.plan === 'hunting')
-            && (deathPressure || Math.hypot(s.actor.fetchLocX() - sessions[0].actor.fetchLocX(), s.actor.fetchLocY() - sessions[0].actor.fetchLocY()) <= 700)
+            && (looseRelease ? ['hunting', 'resting', 'fleeing'].includes(s.plan) : s.plan === 'hunting')
+            && (looseRelease || Math.hypot(s.actor.fetchLocX() - sessions[0].actor.fetchLocX(), s.actor.fetchLocY() - sessions[0].actor.fetchLocY()) <= 700)
             && !s.actor.state.fetchDead?.() && !s.actor.state.fetchHits?.() && !s.actor.state.fetchCasts?.()
             && !s.pendingSupportCast
-            && (!s.spotRelocation || (deathPressure && s.spotRelocation.spotId === party.spotId && !s.spotRelocation.arrivalPending))
+            && (!s.spotRelocation || (looseRelease && s.spotRelocation.spotId === party.spotId && !s.spotRelocation.arrivalPending))
             && !s.pvpDefense && !s.pvpEncounter
             && !s.trade && !s.activeTrade && !s.activeNegotiation && !Awareness.npcThreateningActor(s));
     };
@@ -428,7 +444,8 @@ async function releaseUnsafeHunt(partyId) {
         const states = members(latestParty);
         if (!states) return { ok: false, reason: 'party_membership_changed' };
         const hasDeathPressure = !!PartyRisk.backoff(latestParty, latestParty.spotId);
-        if (!hasDeathPressure) {
+        const hasSignsDenied = signsBlocked(latestParty);
+        if (!hasDeathPressure && !hasSignsDenied) {
             const spot = invoke('GameServer/Bot/Population/SpotProfiles').findById(latestParty.spotId);
             const profiles = invoke('GameServer/Bot/AI/BotTargetMatchup').actorProfiles(sessions.map(s => s.actor));
             const npcIds = [...new Set([latestParty.stats.objective.npcId,
@@ -436,15 +453,17 @@ async function releaseUnsafeHunt(partyId) {
             if (!spot || Material.canHunt(states, spot, profiles, npcIds)) return { ok: false, reason: 'party_hunt_capable' };
         }
         const timestamp = Date.now();
-        const reason = hasDeathPressure ? 'party_spot_death_pressure' : 'party_material_route_unavailable';
+        const reason = hasDeathPressure ? 'party_spot_death_pressure'
+            : hasSignsDenied ? 'seven_signs_access' : 'party_material_route_unavailable';
+        const loose = hasDeathPressure || hasSignsDenied;
         const Rule = require('./BackgroundPartyLifecycle');
         const releases = sessions.map(s => {
             const state = states.find(row => row.characterId === id(s));
             const live = Life.partySessionSnapshot(s, state, 'hot', reason);
             const next = Rule.releaseMember(live, timestamp, reason,
-                isMaterial && !hasDeathPressure ? Material.departureRequest(latestParty, live) : null);
+                isMaterial && !loose ? Material.departureRequest(latestParty, live) : null);
             const candidateSpotId = s.currentSpot?.id || next.spotId;
-            const clearSpot = hasDeathPressure && String(candidateSpotId || '') === String(latestParty.spotId || '');
+            const clearSpot = loose && String(candidateSpotId || '') === String(latestParty.spotId || '');
             next.spotId = clearSpot ? null : candidateSpotId;
             const prepared = Life.preparePartyReview(state, next);
             return prepared ? { ...prepared, clearSpot } : null;
@@ -457,7 +476,9 @@ async function releaseUnsafeHunt(partyId) {
             event: { characterId: latestParty.leaderId, eventType: 'party', createdAt: timestamp,
                 summary: hasDeathPressure
                     ? 'Hunting party dissolved after lethal spot losses'
-                    : 'Material party released an unsafe hunting contract',
+                    : hasSignsDenied
+                        ? 'Hunting party dissolved after Seven Signs access change'
+                        : 'Material party released an unsafe hunting contract',
                 meta: { partyId, reason } } });
         if (!result.ok) return result;
         Parties.acceptRow(result.partyRow);
@@ -465,16 +486,16 @@ async function releaseUnsafeHunt(partyId) {
         const SpotTravel = invoke('GameServer/Bot/AI/BotSpotTravel');
         const SpotService = invoke('GameServer/Bot/AI/SpotService');
         for (const s of sessions) {
-            if (hasDeathPressure && s.spotRelocation?.spotId === latestParty.spotId && !s.spotRelocation.arrivalPending) {
-                SpotTravel.cancel(s, s.actor, 'party_unsafe_spot');
+            if (loose && s.spotRelocation?.spotId === latestParty.spotId && !s.spotRelocation.arrivalPending) {
+                SpotTravel.cancel(s, s.actor, hasDeathPressure ? 'party_unsafe_spot' : 'seven_signs_access');
             }
             s.coldLifeState = saved.find(state => state.characterId === id(s));
             s.hotBackgroundPartyId = null;
             s.backgroundHuntTarget = null;
             s.backgroundSearchDestination = null;
             delete s.backgroundPartyReturn;
-            if (hasDeathPressure && s.plan === 'fleeing') s.plan = 'hunting';
-            if (hasDeathPressure && String(s.currentSpot?.id || '') === String(latestParty.spotId || '')) {
+            if (loose && s.plan === 'fleeing') s.plan = 'hunting';
+            if (loose && String(s.currentSpot?.id || '') === String(latestParty.spotId || '')) {
                 SpotService.leaveSpot(s);
             }
             s.currentTargetId = undefined;

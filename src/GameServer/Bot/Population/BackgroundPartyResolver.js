@@ -237,7 +237,8 @@ const BackgroundPartyResolver = {
             };
         }
         const signs = require('../../Events/SevenSigns/Ground');
-        if (signs.verdict(signs.sealFor(spot), members[0], members) === false) {
+        const signsDenied = signs.verdict(signs.sealFor(spot), members[0], members) === false;
+        const signsAccessResult = () => {
             if (signs.registering(party, spot, members, timestamp)) {
                 const nextResolveAt = timestamp + 5000;
                 return { atomic: true, events: [], nextResolveAt,
@@ -248,9 +249,12 @@ const BackgroundPartyResolver = {
             }
             return { memberResults: members.map(state => ({ state, result: { patch: {}, events: [],
                 materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt: timestamp + 1000 } })),
-                atomic: true, events: [], nextResolveAt: null, partyPatch: { status: 'dissolved', nextResolveAt: null,
-                    stats: { partyBreakReason: 'seven_signs_access', lastResolveAt: timestamp } },
-                debug: { reason: 'seven_signs_access', fights: 0, wins: 0 } };
+            atomic: true, events: [], nextResolveAt: null, partyPatch: { status: 'dissolved', nextResolveAt: null,
+                stats: { partyBreakReason: 'seven_signs_access', lastResolveAt: timestamp } },
+            debug: { reason: 'seven_signs_access', fights: 0, wins: 0 } };
+        };
+        if (signsDenied && !members.some(s => s.vitals?.hp <= 0 || s.activity === 'resting')) {
+            return signsAccessResult();
         }
         const materialHunt = Material.isObjective(party.stats?.objective);
         if (materialHunt && !party.stats.pveEncounter && !Material.needs(members, party.stats.objective, party.stats.agreement).length) {
@@ -390,7 +394,7 @@ const BackgroundPartyResolver = {
                     result: {
                         ...result,
                         patch: { ...result.patch, activity: 'grouped' },
-                        nextResolveAt: timestamp + (raidObjective ? RAID_RESOLVE_INTERVAL_MS : 45000)
+                        nextResolveAt: timestamp + (signsDenied ? 1000 : raidObjective ? RAID_RESOLVE_INTERVAL_MS : 45000)
                     }
                 }));
 
@@ -407,7 +411,7 @@ const BackgroundPartyResolver = {
                         lastResolveAt: timestamp
                     }
                 },
-                nextResolveAt: resting ? nextRestUntil : timestamp + (raidObjective ? RAID_RESOLVE_INTERVAL_MS : 45000),
+                nextResolveAt: resting ? nextRestUntil : timestamp + (signsDenied ? 1000 : raidObjective ? RAID_RESOLVE_INTERVAL_MS : 45000),
                 debug: {
                     activity: resting > 0 ? 'resting' : 'recovered',
                     fights: 0,
@@ -422,6 +426,7 @@ const BackgroundPartyResolver = {
                 }
             };
         }
+        if (signsDenied) return signsAccessResult();
 
         const raid = raidObjective;
         const previousRaid = party.stats?.raidEncounter;
