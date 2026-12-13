@@ -186,7 +186,7 @@ function personalShotExcess(state, room) {
     if (!(room < 0)) return [];
     const plan = ShotStock.planForState(state);
     const item = state.inventory?.[plan.selfId];
-    if (!item || !ShotStock.isPersonalShot(state, plan.selfId)) return [];
+    if (!item || !(plan.perAction > 0) || !ShotStock.SHOT_IDS.includes(Number(plan.selfId))) return [];
     const template = templateFor(plan.selfId);
     const mass = Number(template?.template?.mass || 0);
     if (!(mass > 0)) return [];
@@ -199,6 +199,41 @@ function personalShotExcess(state, room) {
     const free = ItemDisposition.saleFreeAmount(state, item, ItemDisposition.saleReservations(state));
     const amount = Math.min(free, Math.floor(Number(item.amount) - keep));
     return amount > 0 ? [{ ...item, amount, stackable: true }] : [];
+}
+
+function shotExcess(state, room) {
+    if (!(room < 0)) return [];
+    if (!CrafterStock.isCrafter(state)) return personalShotExcess(state, room);
+    const deposits = crafterShotExcess(state, room);
+    let remainingRoom = room;
+    let remainingInventory = state.inventory;
+    if (deposits.length) {
+        remainingInventory = { ...(state.inventory || {}) };
+        for (const item of deposits) {
+            const id = Number(item.selfId);
+            const deposited = Number(item.amount || 0);
+            remainingRoom += deposited * Number(templateFor(id)?.template?.mass || 0);
+            const current = remainingInventory[id];
+            if (current) {
+                const left = Math.max(0, Number(current.amount || 0) - deposited);
+                if (left > 0) remainingInventory[id] = { ...current, amount: left };
+                else delete remainingInventory[id];
+            }
+        }
+    }
+    if (!(remainingRoom < 0)) return deposits;
+    const personal = personalShotExcess(
+        remainingInventory === state.inventory ? state : { ...state, inventory: remainingInventory },
+        remainingRoom
+    );
+    if (!personal.length) return deposits;
+    const merged = deposits.map(item => ({ ...item }));
+    for (const extra of personal) {
+        const existing = merged.find(item => Number(item.selfId) === Number(extra.selfId));
+        if (existing) existing.amount = Number(existing.amount || 0) + Number(extra.amount || 0);
+        else merged.push(extra);
+    }
+    return merged;
 }
 
 function personalShotRequest(state, { plan = ShotStock.planForState(state), room, targetAmount } = {}) {
@@ -314,7 +349,7 @@ function candidateActorItems(actor, state = null, npcSale = null) {
         const actual = { ...state, inventory };
         const wanted = new Map(ItemDisposition.warehouseCandidates(actual).map(item => [Number(item.selfId), Number(item.amount)]));
         const room = actorCarryRoom(actor);
-        const shots = CrafterStock.isCrafter(actual) ? crafterShotExcess(actual, room) : personalShotExcess(actual, room);
+        const shots = shotExcess(actual, room);
         for (const item of shots) wanted.set(item.selfId, item.amount);
         const result = [];
         for (const source of sources) {
@@ -533,7 +568,7 @@ function unloadShots(state) {
         const current = LifeState.cachedState(state.characterId) || state;
         if (!ready(current)) return { state: current, count: 0, items: [] };
         const room = carryRoom(current);
-        const candidates = CrafterStock.isCrafter(current) ? crafterShotExcess(current, room) : personalShotExcess(current, room);
+        const candidates = shotExcess(current, room);
         if (!candidates.length) return { state, count: 0, items: [] };
         const validate = () => {
             if (!ready(LifeState.cachedState(state.characterId) || current)) throw Error('economy_state_changed');
