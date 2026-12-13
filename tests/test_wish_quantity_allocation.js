@@ -104,4 +104,8 @@ assertNoProofMetadata(ready);
 assertNoProofMetadata(shared);
 assert.equal(craftMaterialLoss(readyProof, physical(30)), 'unchanged', 'later captures do not mutate a retained proof');
 
+let stocklessProof = 'unset';
+build([root, product, material], [root.key], null, value => { stocklessProof = value; });
+assert.equal(stocklessProof, null, 'onReadyCraftProof with stockFor: null must emit null without throwing');
+
 console.log('Canonical wish quantities: whole batches, own/incoming stock, native readiness, basket cost and shared root allocation passed');

@@ -107,7 +107,16 @@ function testCandidateOrderAndFallback(tmpRoot) {
     });
     assert.equal(throwFirst, stubB);
 
-    // Negative control 4: no matching candidate returns null.
+    // Positive control for requireAddon + negative controls for missing/invalid ABI.
+    const requiredOk = NativeAddon.requireAddon(['NativeWishGraph'], {
+        rootDir: tmpRoot,
+        platform,
+        arch,
+        expectedAbi: abi,
+        loader: (p) => (p === expected[0] ? stubA : stubB)
+    });
+    assert.equal(requiredOk, stubA);
+
     const none = NativeAddon.loadAddon(99, ['NativeWishGraph'], {
         rootDir: tmpRoot,
         platform,
@@ -115,6 +124,46 @@ function testCandidateOrderAndFallback(tmpRoot) {
         loader: () => stubA
     });
     assert.equal(none, null);
+    assert.throws(
+        () => NativeAddon.requireAddon(['NativeWishGraph'], {
+            rootDir: tmpRoot,
+            platform,
+            arch,
+            expectedAbi: 99,
+            loader: () => stubA
+        }),
+        /npm run build:native/
+    );
+    assert.throws(
+        () => NativeAddon.requireAddon(['NativeWishGraph'], {
+            rootDir: tmpRoot,
+            platform,
+            arch,
+            expectedAbi: Number.NaN,
+            loader: () => stubA
+        }),
+        /npm run build:native/
+    );
+    assert.throws(
+        () => NativeAddon.requireAddon(['NativeWishGraph'], {
+            rootDir: tmpRoot,
+            platform,
+            arch,
+            expectedAbi: 1.5,
+            loader: () => stubA
+        }),
+        /npm run build:native/
+    );
+    assert.throws(
+        () => NativeAddon.requireAddon(['NativeWishGraph'], {
+            candidates: ['/nonexistent/custom_addon.node'],
+            expectedAbi: abi,
+            loader: () => stubA
+        }),
+        /\/nonexistent\/custom_addon\.node/
+    );
+    const missingRequiredLoader = NativeAddon.createRequiredLoader(['NativeNonExistent'], 9999);
+    assert.throws(() => missingRequiredLoader(), /npm run build:native/);
 
     // Default cache + createLoader + resetCache() behavior.
     const missLoader = NativeAddon.createLoader(9999, ['NativeNonExistent']);
@@ -400,7 +449,7 @@ function testLiveAdapters() {
     assert.equal(probeRel.ok, true, `Relative path probe failed for ${relToCwd}: ${probeRel.reason}`);
     assert.equal(probeRel.abi, expectedAbi);
 
-    // Positive control: createLoader() returns identical addon and survives resetCache().
+    // Positive control: createLoader() and createRequiredLoader() return identical addon and survive resetCache().
     const loader = NativeAddon.createLoader(expectedAbi, ['NativeWishGraph', 'NativeGeodataWorld']);
     const loaded1 = loader();
     const loaded2 = loader();
@@ -408,6 +457,14 @@ function testLiveAdapters() {
     assert.equal(loaded1, loaded2);
     NativeAddon.resetCache();
     assert.equal(loader(), loaded1);
+
+    const requiredLoader = NativeAddon.createRequiredLoader(['NativeWishGraph'], expectedAbi);
+    const req1 = requiredLoader();
+    const req2 = requiredLoader();
+    assert.equal(req1, loaded1);
+    assert.equal(req2, loaded1);
+    NativeAddon.resetCache();
+    assert.equal(requiredLoader(), loaded1);
 
     const WishNetworkNative = require('../src/GameServer/Bot/Economy/WishNetworkNative');
     const BotTargetMatchupNative = require('../src/GameServer/Bot/AI/BotTargetMatchupNative');
@@ -425,7 +482,7 @@ function testLiveAdapters() {
         assert.equal(GeodataEngineNative.isEnabled(), true, 'GeodataEngineNative should be enabled');
 
         process.env.L2NODE_DISABLE_NATIVE = '1';
-        assert.equal(WishNetworkNative.loadNativeAddon(), null, 'WishNetworkNative must honor L2NODE_DISABLE_NATIVE=1');
+        assert.ok(WishNetworkNative.loadNativeAddon(), 'WishNetworkNative is Rust-only and ignores L2NODE_DISABLE_NATIVE=1');
         assert.equal(BotTargetMatchupNative.isEnabled(), false, 'BotTargetMatchupNative must honor L2NODE_DISABLE_NATIVE=1');
         assert.equal(ColdCombatProfileNative.isEnabled(), false, 'ColdCombatProfileNative must honor L2NODE_DISABLE_NATIVE=1');
         assert.equal(GearAcquisitionPlannerNative.isEnabled(), false, 'GearAcquisitionPlannerNative must honor L2NODE_DISABLE_NATIVE=1');

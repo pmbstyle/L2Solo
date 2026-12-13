@@ -1,6 +1,6 @@
 'use strict';
 
-// Worker-safe canonical loader for the optional Rust (`l2-napi`) native addon.
+// Worker-safe canonical loader for the Rust (`l2-napi`) native addon.
 // Zero Database / World / BotManager / Network / Global dependencies so it can
 // be imported safely from worker threads and standalone scripts.
 //
@@ -100,6 +100,29 @@ function resolvedPath(expectedAbi = EXPECTED_ABI, requiredExports = [], options 
     return resolveCandidate(expectedAbi, requiredExports, options)?.path || null;
 }
 
+function missingAddonError(expectedAbi = EXPECTED_ABI, requiredExports = [], options = null) {
+    const platform = options?.platform || process.platform;
+    const arch = options?.arch || process.arch;
+    const file = binaryFilename(platform, arch);
+    const targetLabel = Array.isArray(options?.candidates) && options.candidates.length
+        ? options.candidates.join(', ')
+        : `src/native/${file}`;
+    const exportsLabel = Array.isArray(requiredExports) && requiredExports.length
+        ? ` (exports: ${requiredExports.join(', ')})`
+        : '';
+    return new Error(
+        `Rust native addon (${targetLabel}, ABI=${expectedAbi}${exportsLabel}) is required `
+        + 'but could not be loaded. Run `npm run build:native` (or `npm run ensure:native`) to build it.'
+    );
+}
+
+function requireAddon(requiredExports = [], options = null) {
+    const expectedAbi = options?.expectedAbi !== undefined ? options.expectedAbi : EXPECTED_ABI;
+    const loaded = loadAddon(expectedAbi, requiredExports, options);
+    if (!loaded) throw missingAddonError(expectedAbi, requiredExports, options);
+    return loaded;
+}
+
 // Creates a zero-allocation cached loader bound to one adapter's ABI and exports.
 function createLoader(expectedAbi = EXPECTED_ABI, requiredExports = []) {
     const exportsList = Object.freeze(Array.isArray(requiredExports) ? requiredExports.slice() : []);
@@ -113,6 +136,18 @@ function createLoader(expectedAbi = EXPECTED_ABI, requiredExports = []) {
     };
 }
 
+// Creates a zero-allocation cached loader that throws an actionable build error
+// if the required native addon is missing or ABI-mismatched.
+function createRequiredLoader(requiredExports = [], expectedAbi = EXPECTED_ABI) {
+    const exportsList = Object.freeze(Array.isArray(requiredExports) ? requiredExports.slice() : []);
+    const optionalLoader = createLoader(expectedAbi, exportsList);
+    return function requireBoundAddon() {
+        const loaded = optionalLoader();
+        if (!loaded) throw missingAddonError(expectedAbi, exportsList, null);
+        return loaded;
+    };
+}
+
 module.exports = {
     EXPECTED_ABI,
     ROOT_DIR,
@@ -123,6 +158,8 @@ module.exports = {
     candidatePaths,
     loadAddon,
     resolvedPath,
+    requireAddon,
     createLoader,
+    createRequiredLoader,
     resetCache
 };

@@ -1,7 +1,7 @@
 'use strict';
 
-// Optional native Rust (`l2-napi` -> `l2-wish-core` -> `l2-wish-verified`) accelerator
-// for WishNetwork.createSolver with 100% transparent pure-JS fallback.
+// Required native Rust (`l2-napi` -> `l2-wish-core` -> `l2-wish-verified`) solver
+// backend for WishNetwork.createSolver.
 // Uses per-thread reusable flat TypedArray scratch buffers guarded against synchronous
 // re-entrancy (zero JS object/array FFI churn on hot paths, safe on nested builds).
 // Pure module: zero Database / World / BotManager / Network imports (worker_threads safe).
@@ -9,13 +9,11 @@
 const NativeAddon = require('../../../NativeAddon');
 
 const MAX_NATIVE_NODES = 64;
-const MAX_NATIVE_TRIPS = 64;
+const MAX_NATIVE_TRIPS = 256;
 const MAX_SAFE_INT = Number.MAX_SAFE_INTEGER;
 const BASE_OUT_CAP = 8192;
 const MAX_RETAINED_OUT_CAP = 65536;
-const EXPECTED_ABI = NativeAddon.EXPECTED_ABI;
-const loadBoundAddon = NativeAddon.createLoader(EXPECTED_ABI, ['NativeWishGraph']);
-const FALLBACK = Symbol('wish_native_fallback');
+const requireWishAddon = NativeAddon.createRequiredLoader(['NativeWishGraph']);
 
 const KIND_CODE = Object.freeze({
     owned: 1,
@@ -71,31 +69,21 @@ function maybeShrinkOutBufs() {
     if (outF64.length > MAX_RETAINED_OUT_CAP) outF64 = new Float64Array(BASE_OUT_CAP);
 }
 
-let envLocked = false;
-let envDisabled = false;
-
-function lockEnvironment() {
-    envLocked = true;
-    envDisabled = process.env.L2NODE_DISABLE_NATIVE === '1';
-}
-
 function loadNativeAddon() {
-    if (envLocked ? envDisabled : process.env.L2NODE_DISABLE_NATIVE === '1') return null;
-    return loadBoundAddon();
+    return requireWishAddon();
 }
 
-function isSafeNonNegStock(value) {
+function toSafeNonNegStock(value) {
     const n = Math.max(0, Number(value) || 0);
-    return Number.isSafeInteger(n) && n >= 0;
+    if (!Number.isFinite(n)) return MAX_SAFE_INT;
+    return Math.min(MAX_SAFE_INT, Math.trunc(n));
 }
 
-function safeNonNegStock(value) {
-    return Math.max(0, Number(value) || 0);
-}
-
-function isSafeNonNegPrior(value) {
-    if (value === undefined || value === null) return true;
-    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+function toSafeNonNegPrior(value) {
+    if (value === undefined || value === null) return 0;
+    const n = Math.max(0, Number(value) || 0);
+    if (!Number.isFinite(n)) return MAX_SAFE_INT;
+    return Math.min(MAX_SAFE_INT, Math.trunc(n));
 }
 
 function rethrowNativeError(err) {
@@ -121,11 +109,15 @@ function createNativeBackend({
     wallet,
     refillReserve
 }) {
-    const addon = loadNativeAddon();
-    if (!addon) return null;
+    const addon = requireWishAddon();
     const n = nodes.length;
     const nTrips = tripRows.length;
-    if (n > MAX_NATIVE_NODES || nTrips > MAX_NATIVE_TRIPS) return null;
+    if (n > MAX_NATIVE_NODES) {
+        throw new RangeError(`WishNetwork node count (${n}) exceeds native bound (${MAX_NATIVE_NODES})`);
+    }
+    if (nTrips > MAX_NATIVE_TRIPS) {
+        throw new RangeError(`WishNetwork trip count (${nTrips}) exceeds native bound (${MAX_NATIVE_TRIPS})`);
+    }
 
     const idxByKey = new Map();
     const itemIdByNode = new Float64Array(n);
@@ -261,9 +253,11 @@ function createNativeBackend({
                     totalReqs += 1;
                 }
 
+                // Lean-4-verified `l2_wish_verified::command_draws` operates on positive integer `perCommand`.
                 const perCmdRaw = Number(p.perCommand);
-                const perCmd = perCmdRaw >= 1 ? perCmdRaw : 1;
-                if (!Number.isSafeInteger(perCmd)) return null;
+                const perCmd = !Number.isFinite(perCmdRaw)
+                    ? (perCmdRaw === Infinity ? MAX_SAFE_INT : 1)
+                    : (perCmdRaw >= 1 ? Math.min(MAX_SAFE_INT, Math.trunc(perCmdRaw)) : 1);
 
                 const pi = totalPaths * 8;
                 const pf = totalPaths * 13;
@@ -350,6 +344,10 @@ function createNativeBackend({
         reachableItemsCache[rootIdx] = items;
         return items;
     }
+
+    // Track original path input descriptors for ready-craft proof extraction without
+    // attaching any properties onto returned plan objects.
+    const rawInputsByPlan = new WeakMap();
 
     function unpackBuffer(isAllocation, plansMap, usedOutMap, itemIndicesForUsed) {
         const rootPlanId = outI32[0];
@@ -478,6 +476,7 @@ function createNativeBackend({
             if (execPlanId >= 0) plan.execution = plans[execPlanId];
             else if (hasNullExecution) plan.execution = null;
             if (intentPlanId >= 0) plan.intentionPath = plans[intentPlanId];
+            rawInputsByPlan.set(plan, origInputs);
             plans[i] = plan;
         }
 
@@ -515,6 +514,9 @@ function createNativeBackend({
     }
 
     return {
+        rawInputsOf(plan) {
+            return plan ? rawInputsByPlan.get(plan) || null : null;
+        },
         solveStockless(key, planning, completionFirst, plansMap) {
             const rootIdx = idxByKey.get(key);
             if (rootIdx === undefined) throw new TypeError('missing_wish_requirement');
@@ -538,11 +540,11 @@ function createNativeBackend({
             const rootIdx = idxByKey.get(key);
             if (rootIdx === undefined) throw new TypeError('missing_wish_requirement');
             if (!Number.isSafeInteger(requested) || requested <= 0 || requested > MAX_SAFE_INT) {
-                return FALLBACK;
+                return { plan: null, used: new Map(usedMap) };
             }
             const reachItems = reachableItemNodes(rootIdx);
             if (reachItems.length > 0 && typeof stockFor !== 'function') {
-                return FALLBACK;
+                throw new TypeError('stockFor is not a function');
             }
 
             const useSharedStock = !stockScratchBusy;
@@ -560,14 +562,9 @@ function createNativeBackend({
                     const idx = reachItems[k];
                     const itemId = itemIdByNode[idx];
                     const st = stockFor(itemId, key) || {};
-                    const priorRaw = usedMap.get(itemId);
-                    if (!isSafeNonNegStock(st.owned) || !isSafeNonNegStock(st.incoming)
-                        || !isSafeNonNegPrior(priorRaw)) {
-                        return FALLBACK;
-                    }
-                    stockOwned[idx] = safeNonNegStock(st.owned);
-                    stockIncoming[idx] = safeNonNegStock(st.incoming);
-                    usedBuf[idx] = priorRaw || 0;
+                    stockOwned[idx] = toSafeNonNegStock(st.owned);
+                    stockIncoming[idx] = toSafeNonNegStock(st.incoming);
+                    usedBuf[idx] = toSafeNonNegPrior(usedMap.get(itemId));
                 }
                 try {
                     status = graph.solveAllocatedBuf(
@@ -598,4 +595,4 @@ function createNativeBackend({
     };
 }
 
-module.exports = { loadNativeAddon, lockEnvironment, createNativeBackend, FALLBACK };
+module.exports = { loadNativeAddon, createNativeBackend };

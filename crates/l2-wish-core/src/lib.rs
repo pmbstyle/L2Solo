@@ -15,9 +15,27 @@ use l2_wish_verified::{
 use std::cmp::Ordering;
 
 pub const MAX_NODES: usize = 64;
-pub const MAX_TRIPS: usize = 64;
+pub const MAX_TRIPS: usize = 256;
+pub const TRIP_MASK_WORDS: usize = 4;
 pub const MAX_SAFE_INT: u64 = 9_007_199_254_740_991;
 pub const MISSING_NODE: usize = usize::MAX;
+
+#[inline]
+fn trip_mask_is_empty(mask: &[u64; TRIP_MASK_WORDS]) -> bool {
+    (mask[0] | mask[1] | mask[2] | mask[3]) == 0
+}
+
+#[inline]
+fn trip_mask_insert(mask: &mut [u64; TRIP_MASK_WORDS], ti: u16) -> bool {
+    let idx = ti as usize;
+    let word = idx >> 6;
+    let bit = 1u64 << (idx & 63);
+    if (mask[word] & bit) != 0 {
+        return false;
+    }
+    mask[word] |= bit;
+    true
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -80,7 +98,7 @@ pub struct WishPath {
     pub batch_limit: f64,
     pub acquisition_order: f64,
     pub success_probability: f64,
-    pub trip_index: i32, // -1 if none, else 0..63
+    pub trip_index: i32, // -1 if none, else 0..255
     pub stockless_req_start: usize,
     pub stockless_req_len: usize,
     pub alloc_req_start: usize,
@@ -137,7 +155,7 @@ pub struct PlanRecord {
     pub awaiting_incoming: bool,
     pub branches: u64,
     pub height: u32,
-    pub trip_mask: u64,
+    pub trip_mask: [u64; TRIP_MASK_WORDS],
     pub trip_entries: Vec<u16>,
     pub success_probability: f64,
     pub attempt_probability: f64,
@@ -655,11 +673,11 @@ impl CompiledWishGraph {
             let mut once_effort = 0.0_f64;
             let mut once_hours = 0.0_f64;
             let mut height: u32 = 0;
-            let mut trip_mask: u64 = 0;
+            let mut trip_mask = [0u64; TRIP_MASK_WORDS];
             let mut trip_entries: Vec<u16> = Vec::new();
             if p.trip_index >= 0 {
                 let ti = p.trip_index as u16;
-                trip_mask = 1u64 << (ti as u32);
+                trip_mask_insert(&mut trip_mask, ti);
                 trip_entries.push(ti);
             }
             let mut quoted: u8 = if p.quoted { QUOTED_TRUE } else { QUOTED_FALSE };
@@ -716,11 +734,9 @@ impl CompiledWishGraph {
                     effort += c_effort;
                     hours += c_hours;
                 }
-                if child.trip_mask != 0 {
+                if !trip_mask_is_empty(&child.trip_mask) {
                     for &ti in &child.trip_entries {
-                        let tbit = 1u64 << (ti as u32);
-                        if (trip_mask & tbit) == 0 {
-                            trip_mask |= tbit;
+                        if trip_mask_insert(&mut trip_mask, ti) {
                             trip_entries.push(ti);
                         }
                     }
@@ -956,7 +972,7 @@ impl CompiledWishGraph {
                     awaiting_incoming: incoming_held > 0,
                     branches: 1,
                     height: 0,
-                    trip_mask: 0,
+                    trip_mask: [0u64; TRIP_MASK_WORDS],
                     trip_entries: Vec::new(),
                     success_probability: 1.0,
                     attempt_probability: 1.0,
@@ -1183,11 +1199,11 @@ impl CompiledWishGraph {
         let mut once_effort = 0.0_f64;
         let mut once_hours = 0.0_f64;
         let mut height: u32 = 0;
-        let mut trip_mask: u64 = 0;
+        let mut trip_mask = [0u64; TRIP_MASK_WORDS];
         let mut trip_entries: Vec<u16> = Vec::new();
         if p.trip_index >= 0 {
             let ti = p.trip_index as u16;
-            trip_mask = 1u64 << (ti as u32);
+            trip_mask_insert(&mut trip_mask, ti);
             trip_entries.push(ti);
         }
         let mut quoted: u8 = if p.quoted { QUOTED_TRUE } else { QUOTED_FALSE };
@@ -1243,11 +1259,9 @@ impl CompiledWishGraph {
                 hours += c_hours;
             }
             awaiting_incoming = awaiting_incoming || child.awaiting_incoming;
-            if child.trip_mask != 0 {
+            if !trip_mask_is_empty(&child.trip_mask) {
                 for &ti in &child.trip_entries {
-                    let tbit = 1u64 << (ti as u32);
-                    if (trip_mask & tbit) == 0 {
-                        trip_mask |= tbit;
+                    if trip_mask_insert(&mut trip_mask, ti) {
                         trip_entries.push(ti);
                     }
                 }
@@ -1545,5 +1559,56 @@ mod tests {
             .expect("claimed stock preserved");
         assert!(tree.root_plan_id.is_none());
         assert_eq!(tree.used_out, vec![3]);
+    }
+
+    #[test]
+    fn supports_over_64_distinct_trips_with_dedup() {
+        // 40 nodes: root + 39 leaves, 200 trips registered; leaf i uses trip index 100 + i
+        // (spanning words 1 and 2 of the 256-bit trip mask), plus root shares trip 100.
+        let mut nodes = Vec::with_capacity(40);
+        let mut paths = Vec::with_capacity(40);
+        let mut reqs = Vec::with_capacity(39);
+        let mut root_path = simple_path(PathKind::Other, 0.0);
+        root_path.trip_index = 100;
+        root_path.stockless_req_start = 0;
+        root_path.stockless_req_len = 39;
+        root_path.alloc_req_start = 0;
+        root_path.alloc_req_len = 39;
+        paths.push(root_path);
+        nodes.push(WishNode {
+            is_item: false,
+            exit_or_price: 0.0,
+            path_start: 0,
+            path_len: 1,
+        });
+        for i in 0..39usize {
+            let mut leaf = simple_path(PathKind::Buy, 10.0);
+            leaf.trip_index = (100 + i) as i32;
+            paths.push(leaf);
+            nodes.push(WishNode {
+                is_item: true,
+                exit_or_price: 10.0,
+                path_start: 1 + i,
+                path_len: 1,
+            });
+            reqs.push(WishReq {
+                child_node: 1 + i,
+                amount: 1.0,
+                once: false,
+                free_units: f64::INFINITY,
+                orig_index: i as u32,
+            });
+        }
+        let trips = vec![TripRow { fees: 100.0, hours: 1.0 }; 200];
+        let mut g = CompiledWishGraph::new(nodes, paths, reqs, trips, 100.0, 100_000.0, 0.0)
+            .expect("200 trips within MAX_TRIPS=256");
+        let tree = g
+            .solve_stockless(0, false, false)
+            .expect("ok")
+            .expect("tree");
+        let root = &tree.records[tree.root_plan_id.expect("root")];
+        // Trip 100 is shared between root and leaf 0 -> 39 unique trips total, not 40.
+        assert_eq!(root.trip_entries.len(), 39);
+        assert_eq!(root.price, 39.0 * 10.0 + 39.0 * 100.0);
     }
 }

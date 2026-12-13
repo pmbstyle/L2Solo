@@ -60,7 +60,7 @@ Object.assign(adapters, { 'GameServer/Bot/Economy/PersonalWarehouseIndex': { sal
 Object.assign(adapters, {
     'GameServer/Bot/Population/ColdOccupationSources': {
         craftLabour: state => ({ executor: state.phase === 'hot' ? 'hot' : 'cold', mpCapacity: 1000, mpPerHour: 120000 }),
-        exitValue: function* () { return 0; } },
+        exitValue: function* () { yield* []; return 0; } },
     'GameServer/Bot/Population/ColdKillRewards': { spoilerFor: () => false } });
 adapters['GameServer/Bot/Population/ColdCombatProfile'].profileFor = () => ({ maxMp: 1000 });
 // The farm path reads Planner.sourceFacts (its hunt rules are pinned in
@@ -68,6 +68,7 @@ adapters['GameServer/Bot/Population/ColdCombatProfile'].profileFor = () => ({ ma
 // the same reasons: raid, spoil skill, solo safety. As the planner does
 // with options.readyOnly, a refusal is only counted (options.counts), not returned.
 adapters['GameServer/Bot/AI/GearAcquisitionPlanner'].sourceFacts = function* (state, itemId, units, options) {
+    yield* [];
     const planner = adapters['GameServer/Bot/AI/GearAcquisitionPlanner'];
     const rows = planner.sourceIndexFor?.(options.spots)?.get(Number(itemId)) || [];
     const counted = fact => { options.counts?.set(fact.reason || 'ready', (options.counts.get(fact.reason || 'ready') || 0) + 1); return fact; };
@@ -88,6 +89,7 @@ const network = load('WishNetwork.js', name => {
     if (name === './EconomyDiagnostics') return { active: () => false };
     if (name === '../DecisionTrace') return require('../src/GameServer/Bot/DecisionTrace');
     if (name === './PurchaseFunding') return require('../src/GameServer/Bot/Economy/PurchaseFunding');
+    if (name === './WishNetworkNative') return require('../src/GameServer/Bot/Economy/WishNetworkNative');
     if (name === './CompactBytes') return require('../src/GameServer/Bot/Economy/CompactBytes');
     if (name === '../../../FailureLog') return require('../src/FailureLog');
     if (name === './EconomicValuation') return valuation;
@@ -250,6 +252,27 @@ const crowdBasket = new network.WishNetwork().build({ actorKey: 'crowd', inputKe
     roots: ['crowd'], wallet: 39000, hourAdena: 100, persona, remembered: false });
 assert.equal(crowdBasket.queue[0].price, 39000, 'all bounded graph scopes survive beyond seventeen towns and thirty-two mask bits');
 assert.equal(crowdBasket.plans.get('crowd').tripEntries.length, 39);
+// Valid 40-node graph with 78 distinct (tripScope, town) routes (> 64 legacy u64 bitmask):
+// 39 members each with two alternative town paths (Giran cheaper, Dion pricier) -> 78 trips registered.
+const denseTripNodes = [{ key: 'crowd78', need: 'power', valueHours: 1000, paths: [{
+    requirements: Array.from({ length: 39 }, (_, index) => ({ key: `member78:${index}`, amount: 1 })) }] },
+...Array.from({ length: 39 }, (_, index) => ({ key: `member78:${index}`, paths: [
+    { kind: 'buy', activity: 'shopping', quoted: true, price: 100, town: 'Giran', tripScope: `member78:${index}`, tripFees: 900, tripHours: 1 },
+    { kind: 'buy', activity: 'shopping', quoted: true, price: 200, town: 'Dion', tripScope: `member78:${index}`, tripFees: 900, tripHours: 1 }
+] }))];
+const denseTripBasket = new network.WishNetwork().build({ actorKey: 'crowd78', inputKey: 'crowd78', nodes: denseTripNodes,
+    roots: ['crowd78'], wallet: 39000, hourAdena: 100, persona, remembered: false });
+assert.equal(denseTripBasket.queue[0].price, 39000, 'graphs with > 64 distinct (tripScope, town) trips stay inside native 256-trip bound');
+assert.equal(denseTripBasket.plans.get('crowd78').tripEntries.length, 39);
+// Reusing one buildScratch() across > 64 unrelated candidate towns must not accumulate trips across solvers.
+const sharedScratch = network.buildScratch();
+for (let c = 0; c < 80; c += 1) {
+    const single = [{ key: `cand:${c}`, need: 'power', valueHours: 10, paths: [
+        { kind: 'buy', activity: 'shopping', quoted: true, price: 10, town: `Town${c}`, tripScope: `scope:${c}`, tripFees: 5, tripHours: 1 }
+    ] }];
+    const solver = network.createSolver({ nodes: single, hourAdena: 100, wallet: 100, scratch: sharedScratch });
+    assert.equal(solver.rootWish(`cand:${c}`).price, 15);
+}
 const zeroIncome = new network.WishNetwork().build({ actorKey: 'zero', inputKey: 'zero', nodes: basketNodes,
     roots: ['gear'], wallet: 128, hourAdena: 0, persona, remembered: false });
 assert.equal(zeroIncome.queue[0].effort, Infinity, 'unknown hour conversion is infinite, never NaN');
