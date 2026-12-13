@@ -56,7 +56,7 @@ function inventoryPlan(actor, plan) {
 function publishInventory(session, actor, { changed, inserted, transformed }) {
     if (transformed) {
         const held = actor.backpack.fetchItemRaw(transformed.id);
-        held.model = { ...held.model, ...utils.crushOb(item(transformed.selfId)), ...transformed, equipped: false };
+        if (held) held.model = { ...utils.crushOb(item(transformed.selfId)), ...transformed, equipped: false };
     }
     if (!transformed && !changed.length && !inserted.length) return;
     const bag = actor.backpack;

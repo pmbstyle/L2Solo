@@ -477,6 +477,35 @@ async function integration() {
         await Dialog.bypass(session, ['seven-signs', 'smith', '0', String(equipment.fetchId())]);
         assert.equal(await count(product), 1);
         assert.equal(equipment.fetchSelfId(), product);
+
+        // Exchanging Knuckle Duster (4233, explicit attackRange: 40) to Bow (282) or Polearm (94) must not retain stale attackRange: 40.
+        const AttackRange = invoke('GameServer/Actor/AttackRange');
+        const weaponRange = item => AttackRange.fetchNormalAttackRange({
+            effects: {},
+            backpack: {
+                fetchEquippedWeapon: () => item,
+                fetchTotalWeaponKind: () => item.fetchKind?.() || item.model?.kind || ''
+            }
+        });
+        await add(282, 1);
+        const freshBow = actor.backpack.fetchItems().find(i => i.fetchSelfId() === 282);
+        assert.ok(weaponRange(freshBow) >= 500, 'positive control: fresh Elemental Bow has bow range >= 500');
+        const smithRows = [...C.unseal, ...C.upgrade];
+        for (const [targetId, minRange, label] of [[282, 500, 'Elemental Bow'], [94, 66, 'Bec de Corbin']]) {
+            const rowIdx = smithRows.findIndex(([to, from]) => from === 4233 && to === targetId);
+            assert.ok(rowIdx >= C.unseal.length, `found 4233 -> ${targetId} Mammon upgrade row`);
+            const exchangePrice = smithRows[rowIdx][4] || 0;
+            if (exchangePrice > 0) await add(5575, exchangePrice);
+            await add(4233, 1);
+            const kd = actor.backpack.fetchItems().findLast(i => i.fetchSelfId() === 4233);
+            talk(session, smith);
+            await Dialog.bypass(session, ['seven-signs', 'smith', String(rowIdx), String(kd.fetchId())]);
+            assert.equal(kd.fetchSelfId(), targetId, `Knuckle Duster transformed into ${label}`);
+            assert.ok(
+                weaponRange(kd) >= minRange,
+                `exchanged ${label} (${targetId}) must have attack range >= ${minRange} (got ${weaponRange(kd)})`
+            );
+        }
         assert.equal(Event.taxLimit(), 25);
 
         // All twelve C4 trainers offer B-grade conversion without exposing Mammon recipes.
