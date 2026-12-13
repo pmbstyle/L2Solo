@@ -319,6 +319,21 @@ function headquartersSkill(attack) {
         && item.fetchAmount() >= skill.fetchItemConsumeCount() ? skill : null;
 }
 
+function memberOutside(siege, at, assemblyStartedAt, id) {
+    const entry = World.registeredActorById(id);
+    const bot = entry?.actor;
+    if (!bot) return at - assemblyStartedAt >= Travel.rallyTravelLimitMs;
+    if (contains(position(bot), siege.definition.battlefield)) return false;
+    if (entry.session?.hotBackgroundPartyId || entry.session?.siegeRecall) {
+        return at - assemblyStartedAt >= Travel.rallyTravelLimitMs;
+    }
+    const rally = entry.session?.siegeRally;
+    if (rally && !rally.arrived) {
+        return at - (rally.startedAt ?? assemblyStartedAt) >= Travel.rallyTravelLimitMs;
+    }
+    return true;
+}
+
 function stage(siege, at, progress, clanId) {
     const { botAttacks, battle } = siege.state;
     const attack = botAttacks?.[clanId];
@@ -327,10 +342,10 @@ function stage(siege, at, progress, clanId) {
     if (!profile) return;
     const flag = battle.flags[attack.clanId];
     if (!flag && (!siege.active() || headquartersSkill(attack))) return;
-    const outside = attack.memberIds.filter(id => {
-        const bot = World.registeredActorById(id)?.actor;
-        return !bot || !contains(position(bot), siege.definition.battlefield);
-    }).length;
+    const assemblyStartedAt = progress.assemblyStartedAt ??= at;
+    const outside = flag?.hp === 0
+        ? attack.memberIds.filter(id => memberOutside(siege, at, assemblyStartedAt, id)).length
+        : 0;
     if (!overwhelmed(attack.memberIds.length, outside, flag)) progress.overwhelmedAt = null;
     else if (progress.overwhelmedAt == null) progress.overwhelmedAt = at;
     else if (at - progress.overwhelmedAt >= 60000) {
