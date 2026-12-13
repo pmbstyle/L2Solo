@@ -20,7 +20,6 @@ const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
 const common = require('../hunt-tables/common');
-const TableFingerprint = require('../../src/GameServer/Bot/AI/TableFingerprint');
 
 const PRESETS = Object.freeze(['x1', 'x10', 'x50']);
 
@@ -78,15 +77,15 @@ function sourcesHash(files, { normalizeLineEndings = false } = {}) {
     return hash.digest('hex').slice(0, 16);
 }
 
-// The live game data a snapshot is made from: the hunt tables' fingerprint
-// (TableFingerprint 'hunt', over the code and data the hunt tables and the
-// hunt cycle are simulated by, data/Npcs, Items, Skills, Templates and
-// Recipes among them), the spot table's own (its header) and the contents of
-// the extract's loaded files (loadedFiles).
+// The live game data a snapshot is made from: the contents of every tree file
+// the extract loaded or read (sourceFiles), its normalized short hash, and the
+// spot table's content hash.
 function dataStamp(files) {
-    return { fingerprint: TableFingerprint.fingerprint('hunt').hash,
-        spotTable: JSON.parse(fs.readFileSync(path.join(common.root, 'data', 'Bots', 'spot-table.json'), 'utf8')).header?.fingerprint?.hash || null,
-        sources: sourcesHash(files) };
+    return {
+        fingerprint: sourcesHash(files, { normalizeLineEndings: true }).slice(0, 12),
+        spotTable: sourcesHash(['data/Bots/spot-table.json']),
+        sources: sourcesHash(files)
+    };
 }
 
 // A snapshot header's stamp equals the live game data's.

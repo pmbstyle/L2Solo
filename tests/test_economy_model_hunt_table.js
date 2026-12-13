@@ -83,11 +83,11 @@ const options = { from: 1, to: 1, hours: 1, children: 1, spots: [GREMLIN_SPOT], 
             Object.defineProperty(ER, 'evaluate', { value: evaluate, writable: true, configurable: true, enumerable: true });
         }
         // A build stopped after its hunts (the combat inputs change under it) leaves its parts.
-        const TF = invoke('GameServer/Bot/AI/TableFingerprint'), computeReal = TF.compute;
+        const Boot = require('../scripts/economy-model/boot'), hashReal = Boot.sourcesHash;
         const stopped = async more => {
             let calls = 0;
-            TF.compute = (...args) => { calls += 1; const got = computeReal(...args); return calls === 1 ? got : { ...got, hash: `${got.hash}x` }; };
-            try { await assert.rejects(HuntTable.build(more), /combat inputs changed/); } finally { TF.compute = computeReal; }
+            Boot.sourcesHash = (...args) => { calls += 1; const got = hashReal(...args); return calls === 1 ? got : `${got}x`; };
+            try { await assert.rejects(HuntTable.build(more), /combat inputs changed/); } finally { Boot.sourcesHash = hashReal; }
         };
         const seeded = { ...options, out: path.join(dir, 'seeded.json') }, lines = [];
         const run = more => HuntTable.build({ ...more, log: line => lines.push(line) });
