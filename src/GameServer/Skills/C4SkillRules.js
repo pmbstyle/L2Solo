@@ -559,13 +559,13 @@ const RULES = {
     1349: { skillType: EFFECT, trait: 'buff', effect: 'final_servitor', effectType: 'buff', target: 'pet', baseLandRate: 100, stats: { pCritRateMul: 1.2, pCritDamageMul: 1.2, pAtkMul: 1.1, pAtkSpdMul: 1.2, maxHpMul: 1.2, runSpdMul: 0.8, pAccuracyCombatAdd: 4, pDefMul: 1.2, mDefMul: 1.2, mAtkMul: 1.2, castSpdMul: 1.2, debuffVuln: 0.8 } },
     1350: { skillType: BANE, trait: 'warrior_bane', target: 'enemy', baseLandRate: 80, magicLevel: 76, castRange: 600, effectRange: 1100, baneStackFamilies: ['SpeedUp', 'pAtkSpeedUp'] },
     1351: { skillType: BANE, trait: 'mage_bane', target: 'enemy', baseLandRate: 80, magicLevel: 77, castRange: 600, effectRange: 1100, baneStackFamilies: ['mAtk', 'mAtkSpeedUp'] },
-    1363: { skillType: HEAL_PERCENT, trait: 'buff', effect: 'chant_of_victory', effectType: 'buff', target: 'party', radius: 1000, ssBoost: 0, stats: { pAtkMul: 1.1, pDefMul: 1.2, pAccuracyCombatAdd: 4, pAtkSpdMul: 1.2, castSpdMul: 1.2, mAtkMul: 1.2, mDefMul: 1.2, runSpdMul: 0.8, maxHpMul: 1.2, debuffVuln: 0.8 } },
+    1363: { skillType: HEAL_PERCENT, trait: 'buff', effect: 'chant_of_victory', effectType: 'buff', target: 'party', radius: 1000, ssBoost: 0, stats: { pAtkMul: 1.1, pDefMul: 1.2, pAccuracyCombatAdd: 4, pAtkSpdMul: 1.2, pCritRateMul: 1.2, pCritDamageMul: 1.2, castSpdMul: 1.2, mAtkMul: 1.2, mDefMul: 1.2, runSpdMul: 0.8, maxHpMul: 1.2, debuffVuln: 0.8 } },
     1352: { skillType: EFFECT, trait: 'buff', effect: 'elemental_protection', effectType: 'buff', target: 'friendly', baseLandRate: 100, stats: { waterVuln: 0.8, fireVuln: 0.7, windVuln: 0.8, earthVuln: 0.8 } },
     1353: { skillType: EFFECT, trait: 'buff', effect: 'divine_protection', effectType: 'buff', target: 'friendly', baseLandRate: 100, stats: { darkVuln: 0.7 } },
     1354: { skillType: EFFECT, trait: 'buff', effect: 'arcane_protection', effectType: 'buff', target: 'friendly', baseLandRate: 100, stats: { cancelVuln: 0.7, debuffVuln: 0.8 } },
     1355: { skillType: EFFECT, trait: 'buff', effect: 'prophecy_of_water', effectType: 'buff', target: 'friendly', baseLandRate: 100, stats: { mAtkMul: 1.2, mDefMul: 1.2, castSpdMul: 1.2, mCritRateMul: 2, regMpMul: 1.2, runSpdMul: 0.8, debuffVuln: 0.9 } },
     1356: { skillType: EFFECT, trait: 'buff', effect: 'prophecy_of_fire', effectType: 'buff', target: 'friendly', baseLandRate: 100, stats: { pAtkMul: 1.1, pDefMul: 1.2, pAccuracyCombatAdd: 4, pAtkSpdMul: 1.2, runSpdMul: 0.9, maxHpMul: 1.2, regHpMul: 1.2, debuffVuln: 0.9 } },
-    1357: { skillType: EFFECT, trait: 'buff', effect: 'prophecy_of_wind', effectType: 'buff', target: 'friendly', baseLandRate: 100, stats: { absorbDam: 5, pAccuracyCombatAdd: 4, pEvasionRateAdd: 4, pAtkSpdMul: 1.2, debuffVuln: 0.9 } },
+    1357: { skillType: EFFECT, trait: 'buff', effect: 'prophecy_of_wind', effectType: 'buff', target: 'friendly', baseLandRate: 100, stats: { absorbDam: 5, pAccuracyCombatAdd: 4, pEvasionRateAdd: 4, pAtkSpdMul: 1.2, debuffVuln: 0.9 }, situationalStats: [{ position: 'behind', stats: { pCritDamageMul: 1.2, pCritRateMul: 1.2 } }] },
     1358: { skillType: EFFECT, trait: 'debuff', effect: 'block_shield', effectType: 'debuff', target: 'enemy', baseLandRate: 80, magicLevel: 77, castRange: 600, effectRange: 1100, stats: { pDefMul: 0.9 } },
     1359: { skillType: EFFECT, trait: 'debuff', effect: 'block_wind_walk', effectType: 'debuff', target: 'enemy', baseLandRate: 80, magicLevel: 77, castRange: 600, effectRange: 1100, stats: { runSpdMul: 0.9 } },
     1360: { skillType: EFFECT, trait: 'debuff', effect: 'mass_block_shield', effectType: 'debuff', target: 'enemy', sourceTarget: 'aura', radius: 200, baseLandRate: 80, magicLevel: 77, stats: { pDefMul: 0.9 } },
@@ -614,9 +614,9 @@ const RULES = {
     1033: { skillType: EFFECT, trait: 'buff', effect: 'resist_poison', effectType: 'buff', target: 'friendly', baseLandRate: 100, statsByLevel: { poisonResist: [30, 40, 50] } },
     1034: { skillType: AGGRO_REMOVE, trait: 'derangement', target: 'enemy', ssBoost: 1, undeadOnly: true, baseLandRateByLevel: [30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150] },
     1035: { skillType: EFFECT, trait: 'buff', effect: 'mental_shield', effectType: 'buff', target: 'friendly', baseLandRate: 100, statsByLevel: {
-        rootResist: [20, 30, 40, 50],
-        sleepResist: [20, 30, 40, 50],
-        mentalResist: [20, 30, 40, 50]
+        rootResist: [50, 60, 70, 80],
+        sleepResist: [50, 60, 70, 80],
+        mentalResist: [50, 60, 70, 80]
     } },
     1036: { skillType: EFFECT, trait: 'buff', effect: 'magic_barrier', effectType: 'buff', target: 'friendly', baseLandRate: 100, statsByLevel: { mDefMul: [1.23, 1.3] } },
     1042: { skillType: EFFECT, trait: 'paralyze', effect: 'paralyze', effectType: 'debuff', target: 'enemy', baseLandRate: 20, undeadOnly: true },
@@ -636,8 +636,7 @@ const RULES = {
         mDefMul: [0.90, 0.84],
         castSpdMul: [1.05, 1.08],
         pAtkSpdMul: [1.05, 1.08],
-        runSpdAdd: [5, 8],
-        pEvasionRateAdd: [-2, -4]
+        runSpdAdd: [5, 8]
     } },
     1064: { skillType: EFFECT, trait: 'derangement', effect: 'silence', effectType: 'debuff', target: 'enemy', baseLandRate: 80 },
     1069: { skillType: EFFECT, trait: 'sleep', effect: 'sleep', effectType: 'debuff', target: 'enemy', baseLandRate: 80, levelDepend: 2, magicLevelByLevel: [23, 24, 25, 28, 29, 30, 33, 34, 35, 38, 39, 40, 42, 43, 44, 46, 47, 48, 50, 51, 52, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74], maxLevel: 42, power: 80, mpConsumeByLevel: [22, 22, 23, 25, 27, 27, 29, 30, 30, 34, 34, 35, 38, 38, 39, 42, 43, 44, 45, 47, 48, 49, 50, 52, 53, 54, 55, 55, 57, 58, 59, 60, 60, 62, 63, 64, 64, 65, 67, 67, 68, 69], hitTime: 2500, reuseTime: 6000, durationMs: 30000, castRange: 600, effectRange: 1100 },
@@ -646,7 +645,7 @@ const RULES = {
     1073: { skillType: EFFECT, trait: 'buff', effect: 'kiss_of_eva', effectType: 'buff', target: 'friendly', baseLandRate: 100, statsByLevel: { breath: [5, 7] } },
     1074: { skillType: EFFECT, trait: 'wind', effect: 'surrender_to_wind', effectType: 'debuff', target: 'enemy', baseLandRate: 80, stats: { windVuln: 1.3 } },
     1075: { skillType: AGGRO_REMOVE, trait: 'derangement', target: 'enemy', ssBoost: 1, baseLandRateByLevel: [30, 33, 37, 40, 43, 47, 50, 53, 57, 60, 63, 67, 70, 75, 80], castRange: 600, effectRange: 1100 },
-    1077: { skillType: EFFECT, trait: 'buff', effect: 'focus', effectType: 'buff', target: 'friendly', baseLandRate: 100, statsByLevel: { pCritRateAdd: [20, 25, 30] } },
+    1077: { skillType: EFFECT, trait: 'buff', effect: 'focus', effectType: 'buff', target: 'friendly', baseLandRate: 100, statsByLevel: { pCritRateMul: [1.2, 1.25, 1.3] } },
     1078: { skillType: EFFECT, trait: 'buff', effect: 'concentration', effectType: 'buff', target: 'friendly', baseLandRate: 100, statsByLevel: { cancelAdd: [-18, -25, -36, -42, -48, -53] } },
     1083: { skillType: EFFECT, trait: 'fire', effect: 'surrender_to_fire', effectType: 'debuff', target: 'enemy', baseLandRate: 80, statsByLevel: { fireVuln: [1.25, 1.25, 1.25, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3] } },
     1085: { skillType: EFFECT, trait: 'buff', effect: 'acumen', effectType: 'buff', target: 'friendly', baseLandRate: 100, statsByLevel: { castSpdMul: [1.15, 1.23, 1.3] } },

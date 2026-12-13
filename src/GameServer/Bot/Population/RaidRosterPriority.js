@@ -87,6 +87,7 @@ function facts(state, role, timestamp = Date.now()) {
         const benefit = ['pAtkMul', 'pDefMul', 'maxHpMul', 'pAtkSpdMul'].reduce((sum, key) =>
             sum + Math.max(0, Number(stats[key] || 1) - 1) * 4, 0)
             + Math.max(0, Number(stats.pCritDamageMul || 1) - 1)
+            + Math.max(0, Number(stats.pCritRateMul || 1) - 1)
             + Math.max(0, Number(stats.pCritRateAdd || 0)) / 100;
         if (!benefit) continue;
         const family = Buffs.family(semantic.effect, semantic.stackFamily);

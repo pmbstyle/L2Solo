@@ -6785,9 +6785,9 @@ const mentalShieldOutcome = SkillEffects.execute(session(), caster, mentallyProt
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(mentalShieldOutcome.effect.key, 'mental_shield', 'Mental Shield should apply a structured buff effect');
-assert.strictEqual(EffectStats.add(mentallyProtected, 'rootResist'), 50, 'Mental Shield level 4 should add sourced rootResist 50');
-assert.strictEqual(EffectStats.add(mentallyProtected, 'sleepResist'), 50, 'Mental Shield level 4 should add sourced sleepResist 50');
-assert.strictEqual(EffectStats.add(mentallyProtected, 'mentalResist'), 50, 'Mental Shield level 4 should add sourced mentalResist 50');
+assert.strictEqual(EffectStats.add(mentallyProtected, 'rootResist'), 80, 'Mental Shield level 4 should add C4 rootResist 80');
+assert.strictEqual(EffectStats.add(mentallyProtected, 'sleepResist'), 80, 'Mental Shield level 4 should add C4 sleepResist 80');
+assert.strictEqual(EffectStats.add(mentallyProtected, 'mentalResist'), 80, 'Mental Shield level 4 should add C4 mentalResist 80');
 
 const sleepAgainstShield = SkillEffects.execute(session(), caster, mentallyProtected, sleep, {
     magicSkill: true,
@@ -7182,12 +7182,13 @@ const focusOutcome = SkillEffects.execute(session(), caster, focusTarget, focus,
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(focusOutcome.effect.key, 'focus', 'Focus should apply a structured buff effect');
-assert.strictEqual(EffectStats.add(focusTarget, 'pCritRateAdd'), 30, 'Focus level 3 should use sourced pCritRate +30');
+assert.strictEqual(EffectStats.multiplier(focusTarget, 'pCritRateMul'), 1.3, 'Focus level 3 should use C4 pCritRateMul 1.3');
+assert.strictEqual(EffectStats.add(focusTarget, 'pCritRateAdd'), 0, 'Focus level 3 should not use flat pCritRateAdd');
 calculateStats({}, focusTarget);
 assert.strictEqual(
     focusTarget.collectiveCritical,
-    Formulas.calcCritical(30, 40) + 30,
-    'Focus level 3 should apply the sourced L2J pCritRate addition'
+    Formulas.calcCritical(30, 40) * 1.3,
+    'Focus level 3 should apply the C4 relative pCritRate multiplier'
 );
 
 const deathWhisperTarget = statActor();
@@ -7307,7 +7308,7 @@ assert.strictEqual(EffectStats.multiplier(berserkerTarget, 'mDefMul'), 0.84, 'Be
 assert.strictEqual(EffectStats.multiplier(berserkerTarget, 'castSpdMul'), 1.08, 'Berserker Spirit level 2 should use sourced mAtkSpd 1.08');
 assert.strictEqual(EffectStats.multiplier(berserkerTarget, 'pAtkSpdMul'), 1.08, 'Berserker Spirit level 2 should use sourced pAtkSpd 1.08');
 assert.strictEqual(EffectStats.add(berserkerTarget, 'runSpdAdd'), 8, 'Berserker Spirit level 2 should use sourced runSpd +8');
-assert.strictEqual(EffectStats.add(berserkerTarget, 'pEvasionRateAdd'), -4, 'Berserker Spirit level 2 should use sourced pEvasionRate -4');
+assert.strictEqual(EffectStats.add(berserkerTarget, 'pEvasionRateAdd'), 0, 'Berserker Spirit level 2 should not apply an evasion penalty in C4');
 calculateStats({}, berserkerTarget);
 assert.strictEqual(berserkerTarget.collectivePAtk, Math.round(Formulas.calcPAtk(20, 30, 100) * 1.08), 'Berserker Spirit should boost PAtk');
 assert.strictEqual(berserkerTarget.collectiveMAtk, Math.round(Formulas.calcMAtk(20, 30, 50) * 1.16), 'Berserker Spirit should boost MAtk');
@@ -7316,7 +7317,7 @@ assert.strictEqual(berserkerTarget.collectiveMDef, Math.round(Formulas.calcMDef(
 assert.strictEqual(berserkerTarget.collectiveAtkSpd, Math.round(Formulas.calcAtkSpd(30, 300) * 1.08), 'Berserker Spirit should boost PAtkSpd');
 assert.strictEqual(berserkerTarget.collectiveCastSpd, Math.round(Formulas.calcCastSpd(30) * 1.08), 'Berserker Spirit should boost MAtkSpd');
 assert.strictEqual(berserkerTarget.collectiveRunSpd, Formulas.calcSpeed(30, 120) + 8, 'Berserker Spirit should add run speed');
-assert.strictEqual(berserkerTarget.collectiveEvasion, Math.round(Formulas.calcEvasion(20, 30, 2) - 4), 'Berserker Spirit should reduce evasion');
+assert.strictEqual(berserkerTarget.collectiveEvasion, Math.round(Formulas.calcEvasion(20, 30, 2)), 'Berserker Spirit should keep evasion unchanged in C4');
 
 const agilityTarget = statActor();
 const agility = skill({ selfId: 1087, name: 'Agility', spell: true, power: 1, level: 3, buff: 1200000 });
