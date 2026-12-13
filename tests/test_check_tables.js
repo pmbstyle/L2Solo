@@ -261,8 +261,9 @@ async function main() {
         // Wooden's 210k helm would leak into Theca's remainder (5,510,000 instead of 6,300,000).
         assert.strictEqual(workerResult.syntheticResults.cKit, 6300000, `Expected Dagger + Theca + Best Helm (6300000), got ${workerResult.syntheticResults.cKit}`);
         assert.strictEqual(workerResult.syntheticResults.emptyKit, 0, 'empty DataCache.items returns kitPrice 0');
-        // Exact numerical parity against gear-ladder reference kit prices.
-        const expectedKits = { c: 11100000, b: 24148000, a: 46090000, s: 83670000 };
+        // Exact numerical parity against gear-ladder reference kit prices
+        // (includes unsealed Majestic/Tateossian necklaces after C4 mDef fix).
+        const expectedKits = { c: 11100000, b: 24148000, a: 46940000, s: 84650000 };
         for (const [grade, expected] of Object.entries(expectedKits)) {
             assert.strictEqual(workerResult.kits[grade], expected, `PriceAnchor.kitPrice('${grade}') must match reference kit price ${expected}`);
         }
