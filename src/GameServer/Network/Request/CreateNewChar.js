@@ -7,6 +7,37 @@ const ReceivePacket  = invoke('Packet/Receive');
 const Database       = invoke('Database');
 const ShotStock      = invoke('GameServer/Inventory/ShotStock');
 
+const MAX_CHARACTER_NAME_LENGTH = 16;
+const MAX_CHARACTERS_PER_ACCOUNT = 7;
+const VALID_CHARACTER_NAME = /^[A-Za-z0-9]{1,16}$/;
+const STARTER_CLASS_RACE = Object.freeze({
+    0: 0,  // Human Fighter
+    10: 0, // Human Mystic
+    18: 1, // Elven Fighter
+    25: 1, // Elven Mystic
+    31: 2, // Dark Elven Fighter
+    38: 2, // Dark Elven Mystic
+    44: 3, // Orc Fighter
+    49: 3, // Orc Mystic
+    53: 4  // Dwarven Fighter
+});
+
+function validateCreateRequest(data) {
+    const name = typeof data.name === 'string' ? data.name : '';
+    if (name.length > MAX_CHARACTER_NAME_LENGTH) return 0x03; // 16_ENG_CHARS
+    if (!VALID_CHARACTER_NAME.test(name)) return 0x04;        // INCORRECT_NAME
+
+    if (!Number.isInteger(data.sex) || (data.sex !== 0 && data.sex !== 1)) return 0x00;
+    const maxHair = data.sex === 0 ? 4 : 6;
+    if (!Number.isInteger(data.hair) || data.hair < 0 || data.hair > maxHair) return 0x00;
+    if (!Number.isInteger(data.hairColor) || data.hairColor < 0 || data.hairColor > 3) return 0x00;
+    if (!Number.isInteger(data.face) || data.face < 0 || data.face > 2) return 0x00;
+
+    if (!Number.isInteger(data.classId) || !Object.prototype.hasOwnProperty.call(STARTER_CLASS_RACE, data.classId)) return 0x00;
+    if (!Number.isInteger(data.race) || data.race !== STARTER_CLASS_RACE[data.classId]) return 0x00;
+    return null;
+}
+
 function createNewChar(session, buffer) {
     const packet = new ReceivePacket(buffer);
 
@@ -39,6 +70,11 @@ function createNewChar(session, buffer) {
 function consume(session, data) {
     // C4 creates characters only from the character hall, one mutation at a time.
     if (!session?.accountId || session.actor || session.characterLeaving || session.characterMutating || session.socket?.destroyed) return;
+    const validationError = validateCreateRequest(data);
+    if (validationError !== null) {
+        session.dataSendToMe(ServerResponse.charCreateFail(validationError));
+        return;
+    }
     const selection = session.characterSelection = (session.characterSelection || 0) + 1;
     session.characterMutating = true;
     const stillInLobby = () => session.characterSelection === selection
@@ -54,34 +90,59 @@ function consume(session, data) {
                 );
             }
 
-            return Shared.fetchClassInformation(data.classId).then((classInfo) => {
+            return Database.fetchCharacters(session.accountId).then((existingCharacters) => {
                 if (!stillInLobby()) return;
-                const spawns = fetchSpawnPoints(data.classId);
-                const coords = spawns[utils.randomNumber(utils.size(spawns))];
-
-                data = {
-                    ...data, ...classInfo.vitals, ...coords
-                };
-
-                return Database.createCharacter(session.accountId, data).then((packet) => {
-                    // Success is reported once the starter kit is written; a
-                    // failed write reaches the catch below instead.
-                    const charId = Number(packet.insertId);
-                    return Promise.all([
-                        awardBaseSkills   (charId, data.classId),
-                        awardBaseGear     (charId, data.classId),
-                        awardBaseShots    (charId, data.classId),
-                        awardBaseShortcuts(charId, data.classId)
-                    ]);
-                }).then(() => {
-                    if (!stillInLobby()) return;
-                    session.dataSendToMe(
-                        ServerResponse.charCreateSuccess()
+                if (!Array.isArray(existingCharacters)) {
+                    return session.dataSendToMe(
+                        ServerResponse.charCreateFail(0x00)
                     );
+                }
+                if (existingCharacters.length >= MAX_CHARACTERS_PER_ACCOUNT) {
+                    return session.dataSendToMe(
+                        ServerResponse.charCreateFail(0x01)
+                    );
+                }
 
-                    return Shared.fetchCharacters(session.accountId).then((characters) => {
+                return Shared.fetchClassInformation(data.classId).then((classInfo) => {
+                    if (!stillInLobby()) return;
+                    const templateRace = classInfo?.template?.race;
+                    if (templateRace !== undefined && Number(templateRace) !== data.race) {
+                        return session.dataSendToMe(
+                            ServerResponse.charCreateFail(0x00)
+                        );
+                    }
+                    const spawns = fetchSpawnPoints(data.classId);
+                    if (!Array.isArray(spawns) || spawns.length === 0) {
+                        return session.dataSendToMe(
+                            ServerResponse.charCreateFail(0x00)
+                        );
+                    }
+                    const coords = spawns[utils.randomNumber(utils.size(spawns))];
+
+                    data = {
+                        ...data, ...classInfo.vitals, ...coords
+                    };
+
+                    return Database.createCharacter(session.accountId, data).then((packet) => {
+                        // Success is reported once the starter kit is written; a
+                        // failed write reaches the catch below instead.
+                        const charId = Number(packet.insertId);
+                        return Promise.all([
+                            awardBaseSkills   (charId, data.classId),
+                            awardBaseGear     (charId, data.classId),
+                            awardBaseShots    (charId, data.classId),
+                            awardBaseShortcuts(charId, data.classId)
+                        ]);
+                    }).then(() => {
                         if (!stillInLobby()) return;
-                        Shared.enterCharacterHall(session, characters);
+                        session.dataSendToMe(
+                            ServerResponse.charCreateSuccess()
+                        );
+
+                        return Shared.fetchCharacters(session.accountId).then((characters) => {
+                            if (!stillInLobby()) return;
+                            Shared.enterCharacterHall(session, characters);
+                        });
                     });
                 });
             });

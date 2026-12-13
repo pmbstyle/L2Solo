@@ -38,6 +38,7 @@ const original = {
     },
     Database: {
         deleteCharacter: Database.deleteCharacter,
+        fetchCharacters: Database.fetchCharacters,
         fetchCharacterName: Database.fetchCharacterName,
         createCharacter: Database.createCharacter,
         setSkill: Database.setSkill,
@@ -409,6 +410,7 @@ function configureStarterCatalog() {
                 createCalls = 0;
                 classInfoCalls = 0;
                 Shared.fetchCharacters = () => new Promise((resolve) => reads.push(() => resolve(roster.map((row) => ({ ...row })))));
+                Database.fetchCharacters = () => Promise.resolve([]);
                 Database.fetchCharacterName = () => { nameCheckCalls++; return Promise.resolve([]); };
                 Shared.fetchClassInformation = () => { classInfoCalls++; return Promise.resolve({ vitals: { maxHp: 100, maxMp: 50 } }); };
                 Database.createCharacter = () => { createCalls++; events.push('create'); return Promise.resolve({ insertId: 99 }); };
