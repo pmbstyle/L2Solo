@@ -1234,13 +1234,14 @@ function tick(session, bot, ai, at) {
     if (siege.active() && Movement.recover(siege, session, bot, members, profile.pathMaxNodes || 18000, at)) return true;
     const op = !context && siege.active() && operation(siege, attack, profile);
     const leaderActor = op && World.registeredActorById(attack.leaderId)?.actor;
+    const onFieldForCoverSeal = contains(position(bot), siege.definition.battlefield)
+        && !session.siegeMarch
+        && !(session.siegeRally && !session.siegeRally.arrived);
     const readyForCoverSeal = Boolean(siege.state.battle?.flags?.[clanId])
         || (Boolean(leaderActor) && contains(position(leaderActor), siege.definition.battlefield)
-            && !headquartersSkill(attack)
-            && contains(position(bot), siege.definition.battlefield)
-            && !session.siegeMarch
-            && !(session.siegeRally && !session.siegeRally.arrived));
-    if (op && ['inner_yard', 'inner_tower', 'clear_crystal', 'seal_hall', 'clear_seal_room', 'seal'].includes(op.phase)
+            && !headquartersSkill(attack));
+    if (op && onFieldForCoverSeal
+        && ['inner_yard', 'inner_tower', 'clear_crystal', 'seal_hall', 'clear_seal_room', 'seal'].includes(op.phase)
         && (op.engraving || readyForCoverSeal && !rivalHeadquarters(siege.state, clanId).length)
         && coverSeal(siege, attack, op, profile, session, bot, ai, members, at)) return true;
     delete session.siegeSealRole;

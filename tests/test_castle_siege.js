@@ -2873,6 +2873,78 @@ async function verifyBotAttack(store, clans) {
                         'unflagged bot outside battlefield skips coverSeal');
                     assert.equal(captain.siegeCrystalReturn, undefined);
 
+                    // Flagged (hp > 0 and hp === 0), traveling/rallying, and engraving off-field attackers must all skip coverSeal.
+                    for (const [label, hp] of [['flagged hp > 0', savedFlags[clan.id].hp], ['destroyed flag hp === 0', 0]]) {
+                        siege.revise(next => { next.battle.flags = { [clan.id]: { ...savedFlags[clan.id], hp } }; });
+                        leader.setLocXYZH(gludin);
+                        clearMoveState(captain);
+                        delete captain.siegeSealRole;
+                        delete captain.siegeTravel;
+                        moves.length = 0;
+                        Assault.tick(captain, leader, tactics, now);
+                        assert.equal(captain.siegeSealRole, undefined, `${label} off-field bot skips coverSeal`);
+                        assert.notEqual(captain.lastDecision?.action, 'siege_clear_crystal');
+                        assert(captain.siegeMarch, `${label} off-field bot routes via Travel.returnToCamp instead of coverSeal`);
+
+                        // Positive control: same bot on battlefield enters coverSeal.
+                        leader.setLocXYZH(gludio.seal);
+                        clearMoveState(captain);
+                        delete captain.siegeSealRole;
+                        delete captain.siegeTravel;
+                        Assault.tick(captain, leader, tactics, now);
+                        assert.equal(captain.lastDecision?.action, 'siege_clear_crystal',
+                            `${label} on-field bot enters coverSeal`);
+                    }
+                    // On-field flagged bot still skips coverSeal while siegeMarch or unarrived siegeRally is active.
+                    siege.revise(next => { next.battle.flags = savedFlags; });
+                    leader.setLocXYZH(gludio.seal);
+                    clearMoveState(captain);
+                    delete captain.siegeSealRole;
+                    captain.siegeMarch = { road: { waypoints: [gludio.camp] }, index: 0, retryAt: 0 };
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(captain.siegeSealRole, undefined, 'flagged bot with active siegeMarch skips coverSeal');
+                    clearMoveState(captain);
+                    captain.siegeRally = { arrived: false };
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(captain.siegeSealRole, undefined, 'flagged bot with unarrived siegeRally skips coverSeal');
+                    captain.siegeRally.arrived = true;
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(captain.lastDecision?.action, 'siege_clear_crystal',
+                        'positive control: flagged bot enters coverSeal once march and rally are complete');
+                    delete captain.siegeRally;
+
+                    // Engraving phase: off-field attacker skips coverSeal and uses Travel.returnToCamp; on-field positive control enters coverSeal.
+                    const savedCast = leader.attack.activeCast;
+                    const savedEngMove = engineer.actor.moveTo;
+                    try {
+                        leader.setLocXYZH(gludio.seal);
+                        leader.attack.activeCast = { skill: seal, target: artifact };
+                        engineer.actor.moveTo = () => {};
+                        engineer.actor.setLocXYZH(gludin);
+                        clearMoveState(engineer);
+                        delete engineer.siegeSealRole;
+                        delete engineer.siegeTravel;
+                        Assault.tick(engineer, engineer.actor, tactics, now);
+                        assert.equal(engineer.siegeSealRole, undefined,
+                            'off-field attacker skips coverSeal even while leader is engraving');
+                        assert(engineer.siegeMarch, 'off-field attacker routes via Travel.returnToCamp during engraving');
+
+                        engineer.actor.setLocXYZH(gludio.seal);
+                        clearMoveState(engineer);
+                        delete engineer.siegeSealRole;
+                        delete engineer.siegeTravel;
+                        Assault.tick(engineer, engineer.actor, tactics, now);
+                        assert(engineer.siegeSealRole,
+                            'positive control: on-field attacker enters coverSeal while leader is engraving');
+                    } finally {
+                        leader.attack.activeCast = savedCast;
+                        engineer.actor.moveTo = savedEngMove;
+                        clearMoveState(engineer);
+                        delete engineer.siegeSealRole;
+                        delete engineer.siegeTravel;
+                        siege.revise(next => { next.battle.flags = {}; });
+                    }
+
                     // Command-party healer inside castle while leader is alive off-field (Gludin) must NOT enter coverSeal
                     // or chase leader to Gludin; positive control enters siege_cover_healer once leader is on battlefield.
                     const savedParties = siege.state.botAttacks[clan.id].parties;
