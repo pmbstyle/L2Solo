@@ -213,10 +213,11 @@ async function step(states, { project = state => state } = {}) {
     const board = new (invoke('GameServer/AfkTrade/BoardIndex').BoardIndex)();
     Economy.configure({ board: () => board, spots: () => spots });
     invoke('GameServer/Bot/Population/PopulationConfig').knowledgeErrorsEnabled = false;
-    // Tattoos at a worth of 1 each are the cheap slots; the materials are worth far more than a slot's share.
-    const tattoos = Data.items.filter(item => item.template.kind === 'Other.Tattoo').slice(0, 60)
+    // Cheap non-stackable Other items (<= 200 Adena) are the cheap slots; the materials are worth far more than a slot's share.
+    const cheapKinds = new Set(['Other.None', 'Other.Spellbook', 'Other.Lotto', 'Other.Ticket']);
+    const cheapItems = Data.items.filter(item => !item.etc?.stackable && cheapKinds.has(item.template.kind) && Number(item.template.price) > 0 && Number(item.template.price) <= 200).slice(0, 60)
         .map(item => [item.selfId, { selfId: item.selfId, name: item.template.name, kind: item.template.kind, stackable: false, amount: 1 }]);
-    const cheapBag = { ...Object.fromEntries(Object.entries(loot).slice(0, 15)), ...Object.fromEntries(tattoos.slice(0, 30)) };
+    const cheapBag = { ...Object.fromEntries(Object.entries(loot).slice(0, 15)), ...Object.fromEntries(cheapItems.slice(0, 30)) };
     const now = Date.now();
     // Hunting on the spot of its level farthest from town (a trip worth saving).
     const WalkBack = invoke('GameServer/Bot/Economy/WalkBack');
@@ -228,7 +229,7 @@ async function step(states, { project = state => state } = {}) {
     assert(built.bagClear && !built.cleanupDue, 'the build clears the cheap slots instead of a trip');
     const huntsOn = Break.applyClear({ ...hunter, stats: { ...hunter.stats, ...built } });
     assert.strictEqual(Break.bagFact(huntsOn), 0, 'the cleared bag is below its count');
-    const refilled = { ...huntsOn, inventory: { ...huntsOn.inventory, ...Object.fromEntries(tattoos) }, updatedAt: now + 1 };
+    const refilled = { ...huntsOn, inventory: { ...huntsOn.inventory, ...Object.fromEntries(cheapItems) }, updatedAt: now + 1 };
     assert.strictEqual(Break.bagFact(refilled), 1, 'fixture: the loot brings the bag back to its count');
     assert(Situations.detect(huntsOn, refilled).includes('bag_full'), 'the refill to the count after a clear raises bag_full');
 

@@ -42,7 +42,7 @@ const botLines = store => store.items.map(line => ({ selfId: line.selfId, count:
 // any sell price a bot or a player pays on an empty board. A store sells at
 // priceRate x the datapack price, rounded, x the server's Adena rate: the x1
 // baseline, each price x the rate at x10 and x50.
-const sellBaseline = '3d81dcf7bec480cb4011b45369ce33f5ef411fc3cd8e442ec7e122914e3d16c0';
+const sellBaseline = 'e87a9061b2ed6483e9ebb99b7e32123c2658ec50e80edea0c340cdd1e3d13074';
 const sha = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 function inventoryItem(selfId, amount) {

@@ -432,10 +432,14 @@ assert.strictEqual(Matchup.coldProfiles(summoner, { vitals: { mp: 0 } }).length,
     const addon = MatchupNative.loadNativeAddon();
     const plannerCat = new addon.NativePlannerCatalog();
     const testItemId = 999901;
-    const spotRec = bridge.ensureSpot(sampleSpot);
-    bridge.ensureNpc(casterTemplate.selfId);
+    const filterNpc = Data.npcs.find(n => n.template?.level >= 30 && n.template.level <= 35
+        && Number(n.vitals?.maxHp) > 0 && Number(n.vitals?.maxHp) <= 1500);
+    const filterLv = Number(filterNpc.template.level);
+    const filterSpot = { id: 'matchup-filter-spot', avgLevel: filterLv, minLevel: filterLv, maxLevel: filterLv, npcEntries: [{ selfId: filterNpc.selfId, count: 1 }] };
+    const spotRec = bridge.ensureSpot(filterSpot);
+    bridge.ensureNpc(filterNpc.selfId);
     plannerCat.registerNpcReward(
-        casterTemplate.selfId,
+        filterNpc.selfId,
         1, 0,
         new Float64Array([100]),
         new Uint32Array([0, 0, 1]),
@@ -443,18 +447,18 @@ assert.strictEqual(Matchup.coldProfiles(summoner, { vitals: { mp: 0 } }).length,
         new Float64Array([100, 1, 1])
     );
     plannerCat.pushSpot(
-        sampleSpot.id,
-        new Float64Array([targetLv, targetLv, targetLv, 10, 0, 0]),
+        filterSpot.id,
+        new Float64Array([filterLv, filterLv, filterLv, 10, 0, 0]),
         new Int32Array([0, 0, spotRec.handle]),
-        new Int32Array([targetLv]),
+        new Int32Array([filterLv]),
         new Float64Array([1]),
-        new Uint32Array([casterTemplate.selfId, 0, 0])
+        new Uint32Array([filterNpc.selfId, 0, 0])
     );
     plannerCat.setItemSources(
         testItemId,
         1,
-        new Uint32Array([0, 0, casterTemplate.selfId, 8]),
-        new Float64Array([targetLv, targetLv, 0, 0, 0, 0, 0, targetLv])
+        new Uint32Array([0, 0, filterNpc.selfId, 8]),
+        new Float64Array([filterLv, filterLv, 0, 0, 0, 0, 0, filterLv])
     );
     const nativeProfs = bridge.compileProfiles([gladiator]);
     const runWishFilter = (rawMaxLv) => {
