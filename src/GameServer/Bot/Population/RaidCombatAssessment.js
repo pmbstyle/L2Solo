@@ -224,8 +224,22 @@ function assessment(members, spot, { timestamp = Date.now(), maxFightSeconds = 7
     }
     if (grossDps <= regen * 1.5) fail('raid_damage_below_regeneration');
     const tank = coreFighters.find(f => f.role === 'tank');
-    const incoming = target => F.calcPhysicalDamage(target.pAtk, 0, tank.profile.pDef, 0, { rng: () => .5 })
-        * 1000 / F.calcMeleeAtkTime(target.atkSpd);
+    const tankDefender = Combat.defenderView(tank.profile, prep.at);
+    const tankSources = Combat.statSources(tank.profile, prep.at);
+    const incoming = target => {
+        const bow = target.weaponKind === 'Weapon.Bow';
+        const modifier = HitRules.targetModifier(
+            { weaponKind: String(target.weaponKind || '') },
+            stat => Combat.statMultiplier(tank.profile, stat, prep.at, tankSources),
+            () => 1
+        );
+        const damage = HitRules.expectedMelee(Combat.attackerView(target), tankDefender, {
+            bow,
+            modifier,
+            hitChance: Combat.expectedHitChance(target.accur, tank.profile.evasion)
+        });
+        return damage * 1000 / Math.max(250, F.normalAttackMs(target.atkSpd, { bow }));
+    };
     const bossIncoming = incoming(boss);
     const addIncoming = adds.reduce((sum, a) => sum + (a.profile ? incoming(a.profile) * a.count : 0), 0);
     const tankRequiredHp = (bossIncoming + addIncoming) * 12;

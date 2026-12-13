@@ -13,9 +13,10 @@ const { OpportunisticRaidDirector } = require('../src/GameServer/Bot/Population/
 const { LIMITS } = require('../src/GameServer/Bot/Population/RaidSearchCounters');
 const fixture = require('./fixtures/raid_adjacent_cohort.json');
 const at = fixture.at, ids = roster => roster.map(s => s.characterId);
-// Max HP comes from the class template (T109), far over this boss's bar at CON 43; CON 23 puts the
-// tank just under it, so only the adjacent support's HP buff carries it over.
-fixture.members.find(row => row.characterId === fixture.original[0]).captured.base.con = 23;
+// Max HP comes from the class template (T109), far over this boss's bar at CON 43;
+// CON 18 puts the tank just under realistic shield-blocked/evaded requiredHp so only
+// the adjacent support's HP buff carries it over.
+fixture.members.find(row => row.characterId === fixture.original[0]).captured.base.con = 18;
 const pool = fixture.members.map(row => ({ ...row, accountName: `bot_${row.characterId}`, phase: 'cold', party: {}, updatedAt: at,
     stats: { ...row.stats, coldCombat: { ...row.captured,
         skills: Combat.skillSnapshotsFromRecords(row.skills.map(([selfId, level]) => ({ selfId, level }))) } },
