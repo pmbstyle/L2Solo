@@ -462,7 +462,7 @@
         "stats": { "pAtk": 860, "pAtkRnd": 7, "pDef": 368, "mAtk": 478, "mDef": 345, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 4887, "maxMp": 1327, "revHp": 10.27, "revMp": 2.45, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }
@@ -474,7 +474,7 @@
         "stats": { "pAtk": 944, "pAtkRnd": 7, "pDef": 388, "mAtk": 532, "mDef": 363, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 5151, "maxMp": 1404, "revHp": 11.85, "revMp": 2.78, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }
@@ -486,7 +486,7 @@
         "stats": { "pAtk": 1031, "pAtkRnd": 7, "pDef": 408, "mAtk": 589, "mDef": 382, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 5414, "maxMp": 1482, "revHp": 11.85, "revMp": 2.78, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }
@@ -498,7 +498,7 @@
         "stats": { "pAtk": 1123, "pAtkRnd": 7, "pDef": 428, "mAtk": 649, "mDef": 401, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 5674, "maxMp": 1561, "revHp": 11.85, "revMp": 2.78, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }
@@ -510,7 +510,7 @@
         "stats": { "pAtk": 1217, "pAtkRnd": 7, "pDef": 449, "mAtk": 713, "mDef": 421, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 5930, "maxMp": 1641, "revHp": 11.85, "revMp": 2.78, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }
@@ -522,7 +522,7 @@
         "stats": { "pAtk": 1314, "pAtkRnd": 7, "pDef": 470, "mAtk": 780, "mDef": 440, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 6179, "maxMp": 1722, "revHp": 11.85, "revMp": 2.78, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }
@@ -534,7 +534,7 @@
         "stats": { "pAtk": 1413, "pAtkRnd": 7, "pDef": 491, "mAtk": 849, "mDef": 460, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 6421, "maxMp": 1804, "revHp": 13.43, "revMp": 3.09, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }
@@ -546,7 +546,7 @@
         "stats": { "pAtk": 1513, "pAtkRnd": 7, "pDef": 512, "mAtk": 921, "mDef": 480, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 6654, "maxMp": 1888, "revHp": 13.43, "revMp": 3.09, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }
@@ -558,7 +558,7 @@
         "stats": { "pAtk": 1614, "pAtkRnd": 7, "pDef": 534, "mAtk": 994, "mDef": 500, "accur": 3.75, "atkSpd": 278, "castSpd": 253, "atkRadius": 40 },
         "speed": { "walk": 88, "run": 154 },
         "vitals": { "maxHp": 6876, "maxMp": 1972, "revHp": 13.43, "revMp": 3.09, "corpseTime": 7000 },
-        "collision": { "radius": 8, "size": 30 },
+        "collision": { "radius": 8, "size": 23 },
         "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
         "clan": { "clanName": "", "helpRadius": 0 },
         "rewards": { "exp": 0, "sp": 0 }

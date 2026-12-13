@@ -4794,7 +4794,7 @@
       "maxMp": 1285,
       "revHp": 11.85,
       "revMp": 2.78,
-      "corpseTime": 7000
+      "corpseTime": 30000
     },
     "collision": {
       "radius": 11,

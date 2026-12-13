@@ -55,7 +55,7 @@
         "maxMp": 667.0,
         "revHp": 495.04,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 300000
       },
       "collision": {
         "radius": 45.0,
@@ -117,7 +117,7 @@
         "maxMp": 349.0,
         "revHp": 5.53,
         "revMp": 1.53,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 12.0,
@@ -179,7 +179,7 @@
         "maxMp": 446.0,
         "revHp": 170.64,
         "revMp": 1.84,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 26.0,
@@ -241,7 +241,7 @@
         "maxMp": 480.0,
         "revHp": 181.7,
         "revMp": 1.84,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 26.0,
@@ -303,7 +303,7 @@
         "maxMp": 514.0,
         "revHp": 192.76,
         "revMp": 1.84,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 26.0,
@@ -367,7 +367,7 @@
         "maxMp": 575.0,
         "revHp": 649.74,
         "revMp": 1.53,
-        "corpseTime": 20000
+        "corpseTime": 10000
       },
       "collision": {
         "radius": 140.0,
@@ -429,7 +429,7 @@
         "maxMp": 830.0,
         "revHp": 262.28,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 12.0,
@@ -491,7 +491,7 @@
         "maxMp": 987.0,
         "revHp": 292.3,
         "revMp": 2.45,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 15.0,
@@ -553,7 +553,7 @@
         "maxMp": 799.0,
         "revHp": 255.96,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 20.0,
@@ -617,7 +617,7 @@
         "maxMp": 1660.0,
         "revHp": 649.74,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 300000
       },
       "collision": {
         "radius": 35.0,
@@ -679,7 +679,7 @@
         "maxMp": 799.0,
         "revHp": 255.96,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 37.0,
@@ -741,7 +741,7 @@
         "maxMp": 799.0,
         "revHp": 255.96,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 25.0,
