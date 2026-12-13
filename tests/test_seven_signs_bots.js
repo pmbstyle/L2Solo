@@ -247,6 +247,222 @@ function soloDungeonRouting() {
     }
 }
 
+async function hotPartyDungeonAccess() {
+    const HotBackgroundParty = require('../src/GameServer/Bot/AI/HotBackgroundParty');
+    const BotSpotTravel = invoke('GameServer/Bot/AI/BotSpotTravel');
+    const BackgroundPartyState = invoke('GameServer/Bot/Population/BackgroundPartyState');
+    const HotPartyLifecycle = invoke('GameServer/Bot/Population/HotPartyLifecycle');
+    const PartyRisk = invoke('GameServer/Bot/Population/PartySpotRiskPolicy');
+    const SpotService = invoke('GameServer/Bot/AI/SpotService');
+    const TownTransitPolicy = invoke('GameServer/Bot/AI/TownTransitPolicy');
+    const Awareness = invoke('GameServer/Bot/AI/PartyAwareness');
+
+    const origStart = BotSpotTravel.start;
+    const origFindParty = BackgroundPartyState.find;
+    const origFindById = SpotService.findById;
+    const origContainsLoc = SpotService.containsLocation;
+    const origTownAt = TownTransitPolicy.townAt;
+    const origThreat = Awareness.npcThreateningActor;
+    const origCooldown = HotPartyLifecycle.cooldown;
+    const origRelease = HotPartyLifecycle.releaseUnsafeHunt;
+    const origBackoff = PartyRisk.backoff;
+    const origSessions = World.user?.sessions;
+    const origActiveByChar = World.user?.activeByChar;
+    const origRegisteredById = World.registeredActorById;
+
+    try {
+        const catacombSpot = {
+            id: '13_13:catacomb_of_the_apostate',
+            name: 'Catacomb of the Apostate',
+            area: { id: 'catacomb_of_the_apostate', name: 'Catacomb of the Apostate', tags: ['catacomb', 'dungeon'] },
+            center: { locX: -20000, locY: 77000, locZ: -5170 },
+            radius: 1500
+        };
+        const makeBotSession = (id, partyId, loc, moves, extra = {}) => ({
+            accountId: `bot_${id}`,
+            botSession: true,
+            hotBackgroundPartyId: partyId,
+            plan: 'hunting',
+            actor: {
+                fetchId: () => id,
+                fetchName: () => `headless-char-${id}`,
+                fetchClassId: () => 2,
+                fetchLevel: () => 48,
+                fetchHp: () => 2000,
+                fetchMaxHp: () => 2000,
+                fetchMp: () => 1000,
+                fetchMaxMp: () => 1000,
+                fetchLocX: () => loc.x,
+                fetchLocY: () => loc.y,
+                fetchLocZ: () => loc.z,
+                fetchIsOnline: () => true,
+                isDead: () => false,
+                effects: {},
+                moveTo: (req) => moves.push(req),
+                state: { fetchDead: () => false, fetchCasts: () => false, fetchTowards: () => false, fetchHits: () => false, fetchSeated: () => false },
+                ...(extra.actor || {})
+            },
+            dataSendToMe: () => {},
+            dataSendToOthers: () => {},
+            dataSendToMeAndOthers: () => {},
+            ...extra.session
+        });
+
+        const cooldownCalls = [];
+        const releaseCalls = [];
+        let cooldownResult = { ok: true };
+        HotPartyLifecycle.cooldown = async (partyId, reason, opts) => {
+            cooldownCalls.push({ partyId, reason, opts });
+            return cooldownResult;
+        };
+        HotPartyLifecycle.releaseUnsafeHunt = async (partyId) => {
+            releaseCalls.push(partyId);
+            return { ok: true };
+        };
+        PartyRisk.backoff = () => null;
+
+        const party = { partyId: 'hot-ssq-party', leaderId: 101, memberIds: [101], spotId: catacombSpot.id, status: 'hot', stats: {} };
+        const duskMoves = [];
+        const duskBot = makeBotSession(101, party.partyId, { x: 83400, y: 148000, z: -3400 }, duskMoves, { session: { plan: 'fleeing' } });
+        World.user = { ...(World.user || {}), sessions: [duskBot], activeByChar: new Map([[101, duskBot]]) };
+        World.registeredActorById = (id) => (id === 101 ? { session: duskBot, actor: duskBot.actor } : null);
+        BackgroundPartyState.find = (id) => (id === party.partyId ? party : null);
+        SpotService.findById = (id) => (id === catacombSpot.id ? catacombSpot : null);
+        SpotService.containsLocation = () => false;
+        TownTransitPolicy.townAt = () => 'giran';
+        Awareness.npcThreateningActor = () => null;
+
+        const travelCalls = [];
+        BotSpotTravel.start = (_s, _b, spot) => {
+            travelCalls.push(spot.id);
+            return true;
+        };
+
+        const makeRun = (period, winner, owners, players) => ({
+            cfg: R.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+            state: {
+                cycle: 1,
+                period,
+                winner,
+                owners,
+                players: players || { 101: { side: R.DUSK, seal: R.GNOSIS, contribution: 100, credit: 0 } }
+            }
+        });
+
+        // Positive control: during COMPETE, allowed hot party member returns from town to Catacomb
+        duskBot.plan = 'hunting';
+        Ground.set(makeRun(R.COMPETE, R.NONE, [0, 0, 0, 0]));
+        HotBackgroundParty.tick(duskBot, duskBot.actor, {}, {}, 1000);
+        assert.deepEqual(travelCalls, [catacombSpot.id], 'COMPETE allows hot party return to Catacomb');
+
+        // Losing VALIDATE (off-screen party): blocked member must NOT teleport back, clears fleeing, and cools via cooldown()
+        travelCalls.length = 0;
+        duskBot.plan = 'fleeing';
+        Ground.set(makeRun(R.VALIDATE, R.DAWN, [0, R.DAWN, R.DAWN, R.DAWN]));
+        assert.equal(Ground.verdict(Ground.sealFor(catacombSpot), { characterId: 101 }), false);
+        HotBackgroundParty.tick(duskBot, duskBot.actor, {}, {}, 2000);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(travelCalls.length, 0, 'HotBackgroundParty must not call BotSpotTravel.start into forbidden Catacomb');
+        assert.equal(duskBot.lastDecision?.action, 'party_seven_signs_blocked');
+        assert.equal(duskBot.plan, 'hunting', 'haltForSevenSigns normalizes fleeing plan to hunting');
+        assert.equal(cooldownCalls.length, 1);
+        assert.equal(cooldownCalls[0].partyId, party.partyId);
+        assert.equal(cooldownCalls[0].reason, 'seven_signs_access');
+        assert.equal(cooldownCalls[0].opts?.ignoreCooldownGrace, true);
+        assert.equal(releaseCalls.length, 0, 'off-screen cooldown success must not fall back to releaseUnsafeHunt');
+
+        // Player-visible party: cooldown refusal (party_member_busy_or_visible) falls back to releaseUnsafeHunt
+        cooldownCalls.length = 0;
+        cooldownResult = { ok: false, reason: 'party_member_busy_or_visible' };
+        HotBackgroundParty.tick(duskBot, duskBot.actor, {}, {}, 8000);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(cooldownCalls.length, 1);
+        assert.deepEqual(releaseCalls, [party.partyId], 'visible cooldown refusal falls back to releaseUnsafeHunt');
+
+        // spotDeathPressure takes priority and is not shadowed by selfSignsBlocked
+        releaseCalls.length = 0;
+        PartyRisk.backoff = () => ({ spotId: catacombSpot.id, until: 999999 });
+        HotBackgroundParty.tick(duskBot, duskBot.actor, {}, {}, 9000);
+        assert.equal(duskBot.lastDecision?.action, 'party_unsafe_ground', 'spotDeathPressure must not be shadowed by selfSignsBlocked');
+        assert.equal(duskBot.lastDecision?.reason, 'death_pressure');
+        assert.deepEqual(releaseCalls, [party.partyId]);
+        PartyRisk.backoff = () => null;
+        releaseCalls.length = 0;
+        cooldownCalls.length = 0;
+        cooldownResult = { ok: true };
+
+        // Mixed-cabal party: Dawn leader inside Catacomb, evicted Dusk member outside Ziggurat (> 700 units)
+        // Evicted Dusk member must NOT wall-walk via party_regroup toward leader inside the forbidden dungeon.
+        const mixedParty = { partyId: 'hot-ssq-mixed', leaderId: 102, memberIds: [102, 101], spotId: catacombSpot.id, status: 'hot', stats: {} };
+        const leaderMoves = [];
+        const evictedMoves = [];
+        const dawnLeader = makeBotSession(102, mixedParty.partyId, { x: -20000, y: 77000, z: -5170 }, leaderMoves);
+        const evictedDusk = makeBotSession(101, mixedParty.partyId, { x: -19000, y: 76000, z: -3000 }, evictedMoves);
+        World.user = { ...(World.user || {}), sessions: [dawnLeader, evictedDusk], activeByChar: new Map([[102, dawnLeader], [101, evictedDusk]]) };
+        World.registeredActorById = (id) => (id === 102 ? { session: dawnLeader, actor: dawnLeader.actor }
+            : id === 101 ? { session: evictedDusk, actor: evictedDusk.actor } : null);
+        BackgroundPartyState.find = (id) => (id === mixedParty.partyId ? mixedParty : null);
+        SpotService.containsLocation = (_spot, point) => point.locZ < -4000;
+        TownTransitPolicy.townAt = () => null;
+        Ground.set(makeRun(R.VALIDATE, R.DAWN, [0, R.DAWN, R.DAWN, R.DAWN], {
+            102: { side: R.DAWN, seal: R.GNOSIS, contribution: 100, credit: 0 },
+            101: { side: R.DUSK, seal: R.GNOSIS, contribution: 100, credit: 0 }
+        }));
+        HotBackgroundParty.tick(evictedDusk, evictedDusk.actor, {}, {}, 3000);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(evictedMoves.length, 0, 'evicted Dusk member must not wall-walk toward Dawn leader inside Catacomb');
+        assert.equal(evictedDusk.lastDecision?.action, 'party_seven_signs_blocked');
+        HotBackgroundParty.tick(dawnLeader, dawnLeader.actor, {}, {}, 3000);
+        assert.equal(dawnLeader.lastDecision?.action, 'party_seven_signs_blocked', 'mixed-cabal Dawn leader halts pulls when party member is blocked');
+
+        // Present healer inside Catacomb while tank is threatened by a mob must NOT abort cast/halt early;
+        // once threat clears, halts cleanly with party_seven_signs_blocked.
+        const fightParty = { partyId: 'hot-ssq-fight', leaderId: 103, memberIds: [103, 104], spotId: catacombSpot.id, status: 'hot', stats: {} };
+        const tank = makeBotSession(103, fightParty.partyId, { x: -20000, y: 77000, z: -5170 }, []);
+        const healer = makeBotSession(104, fightParty.partyId, { x: -20100, y: 77000, z: -5170 }, [], {
+            session: { pendingSupportCast: { targetId: 103, expiresAt: 50000 } },
+            actor: { state: { fetchDead: () => false, fetchCasts: () => true, fetchTowards: () => false, fetchHits: () => false, fetchSeated: () => false } }
+        });
+        World.user = { ...(World.user || {}), sessions: [tank, healer], activeByChar: new Map([[103, tank], [104, healer]]) };
+        World.registeredActorById = (id) => (id === 103 ? { session: tank, actor: tank.actor }
+            : id === 104 ? { session: healer, actor: healer.actor } : null);
+        BackgroundPartyState.find = (id) => (id === fightParty.partyId ? fightParty : null);
+        Ground.set(makeRun(R.VALIDATE, R.DAWN, [0, R.DAWN, R.DAWN, R.DAWN], {
+            103: { side: R.DUSK, seal: R.GNOSIS, contribution: 100, credit: 0 },
+            104: { side: R.DUSK, seal: R.GNOSIS, contribution: 100, credit: 0 }
+        }));
+        const mockMob = { fetchId: () => 5555, fetchKind: () => 'Monster', isDead: () => false, fetchHp: () => 500 };
+        Awareness.npcThreateningActor = (s) => (s === tank ? mockMob : null);
+        HotBackgroundParty.tick(healer, healer.actor, {}, {}, 4000);
+        assert.ok(healer.pendingSupportCast, 'present healer casting while tank is threatened must not abort support cast');
+        assert.notEqual(healer.lastDecision?.action, 'party_seven_signs_blocked');
+
+        // Threat clears and cast finishes -> healer halts cleanly
+        Awareness.npcThreateningActor = () => null;
+        healer.pendingSupportCast = undefined;
+        healer.actor.state.fetchCasts = () => false;
+        HotBackgroundParty.tick(healer, healer.actor, {}, {}, 5000);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(healer.lastDecision?.action, 'party_seven_signs_blocked', 'once threat clears, present member halts cleanly');
+    } finally {
+        Ground.set(null);
+        BotSpotTravel.start = origStart;
+        BackgroundPartyState.find = origFindParty;
+        SpotService.findById = origFindById;
+        SpotService.containsLocation = origContainsLoc;
+        TownTransitPolicy.townAt = origTownAt;
+        Awareness.npcThreateningActor = origThreat;
+        HotPartyLifecycle.cooldown = origCooldown;
+        HotPartyLifecycle.releaseUnsafeHunt = origRelease;
+        PartyRisk.backoff = origBackoff;
+        if (World.user) {
+            World.user.sessions = origSessions;
+            World.user.activeByChar = origActiveByChar;
+        }
+        World.registeredActorById = origRegisteredById;
+    }
+}
+
 async function main() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-bots-'));
     options.default.Database.path = path.join(directory, 'world.sqlite');
@@ -254,6 +470,7 @@ async function main() {
     Data.init({ validate: false });
     policy();
     soloDungeonRouting();
+    await hotPartyDungeonAccess();
     World.user = { sessions: [] };
     World.npc = { spawns: [], grid: {}, nextId: 1000000, raidBossRespawnTimers: new Map() };
     Database.init();

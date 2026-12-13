@@ -43,7 +43,7 @@ const notifications = [];
 
 async function createParty(ids, extraStats = {}) {
     const prepared = Parties.prepareCommit({ partyId: `hot-test-${ids[0]}`, leaderId: ids[0], memberIds: ids,
-        spotId: 'test', status: 'active', startedAt: at, nextResolveAt: at + 1000,
+        spotId: extraStats.spotId || 'test', status: 'active', startedAt: at, nextResolveAt: at + 1000,
         stats: { objective: { npcId: 10, ...(extraStats.objective || {}) },
             coldCompetition: { conflictUntil: at + 600000 }, ...extraStats } });
     const assigned = ids.map((id, index) => Life.preparePartyAssignment(Life.cachedState(id), prepared.row.partyId,
@@ -536,6 +536,94 @@ async function run() {
         && !Life.cachedState(s.actor.fetchId()).party.partyId
         && Life.cachedState(s.actor.fetchId()).spotId === null),
         'released life states must drop party assignment and lethal spotId');
+
+    // Seven Signs blocked dungeon hot party dissolves cleanly via releaseUnsafeHunt when player-visible
+    // cooldown is refused, even with split or fleeing members; allowed COMPETE party is untouched.
+    const SignsGround = require('../src/GameServer/Events/SevenSigns/Ground');
+    const SignsRules = require('../src/GameServer/Events/SevenSigns/Rules');
+    const catacombId = '13_13:catacomb_of_the_apostate';
+    const SpotService = invoke('GameServer/Bot/AI/SpotService');
+    const SpotProfiles = invoke('GameServer/Bot/Population/SpotProfiles');
+    const catacombMock = { id: catacombId, name: 'Catacomb of the Apostate', center: { locX: 0, locY: 0, locZ: 0 }, radius: 1500, area: { tags: ['catacomb', 'dungeon'] } };
+    const origSpotFind = SpotService.findById;
+    const origProfileFind = SpotProfiles.findById;
+    const origContains = SpotService.containsLocation;
+    replace(SpotService, 'findById', (spotId) => (spotId === catacombId ? catacombMock : origSpotFind.call(SpotService, spotId)));
+    replace(SpotProfiles, 'findById', (spotId) => (spotId === catacombId ? catacombMock : origProfileFind.call(SpotProfiles, spotId)));
+    replace(SpotService, 'containsLocation', (spotObj, point) => (spotObj?.id === catacombId ? true : origContains.call(SpotService, spotObj, point)));
+    World.user.sessions = [];
+    Manager.sessions = [];
+    for (const botId of [30, 31]) {
+        await Database.execute(['INSERT INTO accounts(username,password) VALUES (?,?)', [`bot_hot_${botId}`, 'test']]);
+        await Database.execute([`INSERT INTO characters(id,username,name,classId,race,maxHp,maxMp,sex,face,hair,hairColor,locX,locY,locZ)
+            VALUES (?,?,?,0,0,100,100,0,0,0,0,0,0,0)`, [botId, `bot_hot_${botId}`, `Hot${botId}`]]);
+        await Life.upsertState({
+            characterId: botId,
+            accountName: `bot_hot_${botId}`,
+            name: `Hot${botId}`,
+            level: 60,
+            phase: 'cold',
+            activity: 'hunting',
+            spotId: catacombId,
+            adena: 0,
+            exp: 100000,
+            sp: 0,
+            loc: { locX: 0, locY: 0, locZ: 0 },
+            vitals: { hp: 100, maxHp: 100, mp: 100, maxMp: 100 },
+            timing: { nextResolveAt: at + 1000, lastResolvedAt: at - 60000 },
+            inventory: {},
+            stats: { role: 'mage' }
+        }, 'test_signs_party');
+    }
+    const signsParty = await createParty([30, 31], { spotId: catacombId, objective: { kind: 'deepParty', spotId: catacombId } });
+    const signsAct = await Lifecycle.activate(signsParty.partyId);
+    assert(signsAct.ok, `Seven Signs dungeon hot party activates: ${JSON.stringify(signsAct)}`);
+    const signsGroup = Manager.sessions.slice();
+    signsGroup.forEach(s => { s.currentSpot = { id: catacombId }; });
+    try {
+        // Positive control: allowed during COMPETE -> releaseUnsafeHunt declines
+        SignsGround.set({
+            cfg: SignsRules.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+            state: {
+                cycle: 1,
+                period: SignsRules.COMPETE,
+                winner: SignsRules.NONE,
+                owners: [0, 0, 0, 0],
+                players: {
+                    30: { side: SignsRules.DUSK, seal: SignsRules.GNOSIS, contribution: 100, credit: 0 },
+                    31: { side: SignsRules.DUSK, seal: SignsRules.GNOSIS, contribution: 100, credit: 0 }
+                }
+            }
+        });
+        assert.equal((await Lifecycle.releaseUnsafeHunt(signsParty.partyId)).reason, 'not_material_hunt',
+            'positive control: allowed Seven Signs dungeon party must not dissolve via releaseUnsafeHunt');
+
+        // Revoked in VALIDATE (Dawn wins) with split + fleeing member -> dissolves cleanly
+        SignsGround.set({
+            cfg: SignsRules.settings({ enabled: true, botParticipation: true, restrictDungeons: true }),
+            state: {
+                cycle: 1,
+                period: SignsRules.VALIDATE,
+                winner: SignsRules.DAWN,
+                owners: [0, SignsRules.DAWN, SignsRules.DAWN, SignsRules.DAWN],
+                players: {
+                    30: { side: SignsRules.DAWN, seal: SignsRules.GNOSIS, contribution: 100, credit: 0 },
+                    31: { side: SignsRules.DUSK, seal: SignsRules.GNOSIS, contribution: 100, credit: 0 }
+                }
+            }
+        });
+        signsGroup[0].spawnData.locX = 20000;
+        signsGroup[1].plan = 'fleeing';
+        const signsReleased = await Lifecycle.releaseUnsafeHunt(signsParty.partyId);
+        assert(signsReleased.ok, `Seven Signs blocked hot party must dissolve via releaseUnsafeHunt: ${JSON.stringify(signsReleased)}`);
+        assert.equal(signsReleased.released, 2);
+        const signsPartyRow = (await Database.execute(['SELECT status, statsJson FROM bot_background_parties WHERE partyId=?', [signsParty.partyId]]))[0];
+        assert.equal(signsPartyRow.status, 'dissolved');
+        assert.equal(JSON.parse(signsPartyRow.statsJson).partyBreakReason, 'seven_signs_access');
+        assert(signsGroup.every(s => !s.hotBackgroundPartyId && !s.currentSpot && s.plan === 'hunting'));
+    } finally {
+        SignsGround.set(null);
+    }
 
     await Database.close(); Database.init();
     assert.strictEqual((await Database.execute(['SELECT status FROM bot_background_parties WHERE partyId=?', [recoveryPartyId]]))[0].status, 'active');

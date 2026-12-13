@@ -20,6 +20,8 @@ const NpcObjectIndex = require('../../World/NpcObjectIndex');
 // The cold party resolver's target rule: one answer for hot and cold parties.
 const PartyTarget = invoke('GameServer/Bot/Population/PartyHuntingTarget');
 const Guests = require('../Population/HotPartyGuests');
+const Signs = require('../../Events/SevenSigns/Ground');
+const SignsWorld = require('../../Events/SevenSigns/World');
 
 const RaidCombat = invoke('GameServer/Bot/AI/PartyRaidCombat');
 const RAID_PREPARATION_SETTLE_MS = 1500;
@@ -159,12 +161,57 @@ function partySpot(party) {
     return Spots.findById(party.spotId) || SpotProfiles.findById(party.spotId);
 }
 
+function spotDeniedFor(bot, spot, seal = spot ? Signs.sealFor(spot) : 0) {
+    return !!seal && Signs.verdict(seal, { characterId: bot.fetchId() }) === false;
+}
+
+function haltForSevenSigns(session, bot, owner, members, party, spot, now) {
+    if (session.spotRelocation && !session.spotRelocation.arrivalPending) {
+        SpotTravel.cancel(session, bot, 'seven_signs_access');
+    }
+    delete session.backgroundPartyReturn;
+    Support.cancelSupportCast(session, bot);
+    if (session.plan === 'fleeing') session.plan = 'hunting';
+    if (session === owner) {
+        owner.backgroundHuntTarget = null;
+        owner.backgroundSearchDestination = null;
+    }
+    Tactics.stop(session, bot);
+    session.currentTargetId = undefined;
+    bot.unselect?.();
+    session.lastDecision = { action: 'party_seven_signs_blocked', partyId: party.partyId, spotId: spot?.id || null, at: now };
+    if (!members.some(s => Awareness.npcThreateningActor(s)) && now >= Number(owner.nextSignsCooldownAt || 0)) {
+        owner.nextSignsCooldownAt = now + 5000;
+        const Lifecycle = invoke('GameServer/Bot/Population/HotPartyLifecycle');
+        Promise.resolve(Lifecycle.cooldown(party.partyId, 'seven_signs_access', { ignoreCooldownGrace: true }))
+            .then(res => {
+                if (res?.ok === false && res.reason === 'party_member_busy_or_visible') {
+                    return Lifecycle.releaseUnsafeHunt(party.partyId);
+                }
+                return res;
+            })
+            .catch(error => FailureLog.note('party.seven_signs_cooldown', error));
+    }
+}
+
 // A member returning from town or a player party uses the normal spot travel,
 // beside the member who leads there when one does (a lone landing among the
 // spot's mobs is a fight without the party); a refused travel (retry cooldown)
 // idles, it never walks to the leader. A target held from before
 // would read as a fight and cancel the travel (BotTownTravel.hasCombatThreat).
-function returnToSpot(session, bot, spot, party, now, destination = null) {
+function returnToSpot(session, bot, spot, party, now, destination = null, seal = spot ? Signs.sealFor(spot) : 0) {
+    if (spotDeniedFor(bot, spot, seal)) {
+        if (session.spotRelocation && !session.spotRelocation.arrivalPending) {
+            SpotTravel.cancel(session, bot, 'seven_signs_access');
+        }
+        delete session.backgroundPartyReturn;
+        if (session.plan === 'fleeing') session.plan = 'hunting';
+        Tactics.stop(session, bot);
+        session.currentTargetId = undefined;
+        bot.unselect?.();
+        session.lastDecision = { action: 'party_seven_signs_blocked', partyId: party.partyId, spotId: spot.id, at: now };
+        return;
+    }
     if (session.currentTargetId) {
         Tactics.stop(session, bot);
         session.currentTargetId = undefined;
@@ -309,6 +356,7 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
     const raidObjective = party.stats?.objective?.sourceKind === 'raid'
         || party.stats?.objective?.raidBoss === true;
     const spot = party.spotId && (!raidObjective || party.stats?.objective?.fullRoster?.coreMemberIds) ? partySpot(party) : null;
+    const spotSeal = spot ? Signs.sealFor(spot) : 0;
     const PartyRisk = require('../Population/PartySpotRiskPolicy');
     const spotDeathPressure = !raidObjective && party.stats?.objective?.opportunisticRaid !== true
         && !party.stats?.raidEncounter && !party.stats?.warOperation && !!spot
@@ -342,8 +390,17 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
     const Expedition = require('../../Clan/ClanRaidExpedition');
     const group = Expedition.partyMembers(members, party, session);
     const groupOwner = group.find(member => member === owner) || group[0];
-    if (Expedition.helper(party, session) && away(session) && !Awareness.npcThreateningActor(session)) {
-        returnToSpot(session, bot, spot, party, now, present(owner) ? loc(owner.actor) : null);
+    if (session.spotRelocation && !session.spotRelocation.arrivalPending) {
+        const relocSpot = Spots.findById(session.spotRelocation.spotId) || spot;
+        const relocSeal = relocSpot === spot ? spotSeal : (relocSpot ? Signs.sealFor(relocSpot) : 0);
+        if (spotDeniedFor(bot, relocSpot, relocSeal)) {
+            Tactics.stop(session, bot);
+            SpotTravel.cancel(session, bot, 'seven_signs_access');
+        }
+    }
+    const selfSignsBlocked = spotDeniedFor(bot, spot, spotSeal) || !!SignsWorld.blockedDungeon(bot, loc(bot));
+    if (Expedition.helper(party, session) && away(session) && !selfSignsBlocked && !Awareness.npcThreateningActor(session)) {
+        returnToSpot(session, bot, spot, party, now, present(owner) ? loc(owner.actor) : null, spotSeal);
         return true;
     }
     const Roster = require('../../Clan/ClanRaidRoster');
@@ -414,9 +471,13 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
         session.lastDecision = { action: 'party_unsafe_ground', reason: 'death_pressure', partyId: party.partyId, at: now };
         return true;
     }
+    if (!own && selfSignsBlocked && !present(session)) {
+        haltForSevenSigns(session, bot, owner, members, party, spot, now);
+        return true;
+    }
     if (!own && away(session) && inTown(session) && !returning(session)) {
         Diagnostics.count('hot_party_town_return', 'start', 'all');
-        returnToSpot(session, bot, spot, party, now, owner !== session && !away(owner) ? loc(owner.actor) : null);
+        returnToSpot(session, bot, spot, party, now, owner !== session && !away(owner) ? loc(owner.actor) : null, spotSeal);
         return true;
     }
     const incoming = own || (returnPending ? returnIncoming : near.map(s => Awareness.npcThreateningActor(s)).find(Boolean));
@@ -501,10 +562,17 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
         session.lastDecision = { action: 'party_unsafe_ground', reason: 'death_pressure', partyId: party.partyId, at: now };
         return true;
     }
+    const partySignsBlocked = selfSignsBlocked
+        || (!!spotSeal && members.some(s => spotDeniedFor(s.actor, spot, spotSeal)))
+        || members.some(s => !!SignsWorld.blockedDungeon(s.actor, loc(s.actor)));
+    if (partySignsBlocked && !incoming && !members.some(s => Awareness.npcThreateningActor(s))) {
+        haltForSevenSigns(session, bot, owner, members, party, spot, now);
+        return true;
+    }
     if (!incoming && returnPending) {
         if (returning(session) && !Revival.partyCombatInProgress(revivalAnchor)) {
             Support.cancelSupportCast(session, bot);
-            returnToSpot(session, bot, spot, party, now, owner !== session && present(owner) ? loc(owner.actor) : null);
+            returnToSpot(session, bot, spot, party, now, owner !== session && present(owner) ? loc(owner.actor) : null, spotSeal);
         } else {
             // Let the whole restored roster arrive before the next pull.
             Tactics.stop(session, bot);
