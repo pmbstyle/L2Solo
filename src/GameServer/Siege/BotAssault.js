@@ -241,11 +241,12 @@ function coverHealer(escorts) {
     return escorts.find(actor => Roles.isHealer(actor)) || escorts.find(actor => Capabilities.healSkills(actor).length);
 }
 
-function sealAssignments(attack, leader, remaining) {
-    if (remaining > 2 || !alive(leader)) return {};
+function sealAssignments(siege, attack, leader, remaining) {
+    if (remaining > 2 || !alive(leader) || !contains(position(leader), siege.definition.battlefield)) return {};
     const command = attack.parties.findIndex(ids => ids.includes(attack.leaderId));
     if (command < 0) return {};
-    const parties = attack.parties.map(ids => ids.map(id => World.registeredActorById(id)?.actor).filter(alive));
+    const parties = attack.parties.map(ids => ids.map(id => World.registeredActorById(id)?.actor)
+        .filter(actor => alive(actor) && contains(position(actor), siege.definition.battlefield)));
     const escorts = parties[command].filter(actor => actor !== leader);
     const healer = coverHealer(escorts);
     const wing = parties.findIndex((actors, i) => i !== command && actors.length);
@@ -266,7 +267,7 @@ function operation(siege, attack, profile) {
     const engraving = leader?.attack?.activeCast;
     if (engraving?.skill.fetchSelfId() === SEAL && siege.artifacts.has(engraving.target)) {
         const step = steps.find(s => s.seal && (s.artifact || siege.definition.artifacts[0].npcId) === engraving.target.siegeKey);
-        if (step) return { ...step, route, target: engraving.target, engraving: true, ...sealAssignments(attack, leader, 0) };
+        if (step) return { ...step, route, target: engraving.target, engraving: true, ...sealAssignments(siege, attack, leader, 0) };
     }
     for (const step of steps) {
         if (step.artifact && siege.state.battle.seals?.[step.artifact] === attack.clanId) continue;
@@ -299,8 +300,8 @@ function operation(siege, attack, profile) {
             const target = [...siege.artifacts].find(npc => npc.siegeKey === artifactId);
             if (target) {
                 const hall = steps.find(s => s.phase === 'seal_hall' && s.artifact === step.artifact);
-                const threats = sealRoomThreats(siege, leader, step.seal, hall?.zone);
-                const assignments = sealAssignments(attack, leader, threats.length);
+                const threats = sealRoomThreats(siege, leader, step.seal, hall?.zone, attack.clanId);
+                const assignments = sealAssignments(siege, attack, leader, threats.length);
                 return threats.length ? { ...op, ...assignments, phase: 'clear_seal_room', target: threats[0] }
                     : { ...op, ...assignments, target };
             }
@@ -1082,7 +1083,7 @@ function coverSeal(siege, attack, op, profile, session, bot, ai, members, at) {
     // parties can already fight the garrison around the next artifact.
     const crystal = op.phase === 'clear_crystal' && group === command;
     if (op.phase === 'clear_crystal' && !crystal) {
-        const [target] = sealRoomThreats(siege, leader, op.hall.seal, op.hallZone);
+        const [target] = sealRoomThreats(siege, leader, op.hall.seal, op.hallZone, attack.clanId);
         op = { ...op.hall, route: op.route, phase: target ? 'clear_seal_room' : 'seal', target };
     }
     const guardTeleport = group === op.teleportParty;
@@ -1234,13 +1235,14 @@ function tick(session, bot, ai, at) {
     if (siege.active() && Movement.recover(siege, session, bot, members, profile.pathMaxNodes || 18000, at)) return true;
     const op = !context && siege.active() && operation(siege, attack, profile);
     const leaderActor = op && World.registeredActorById(attack.leaderId)?.actor;
+    const onFieldForCoverSeal = contains(position(bot), siege.definition.battlefield)
+        && !session.siegeMarch
+        && !(session.siegeRally && !session.siegeRally.arrived);
     const readyForCoverSeal = Boolean(siege.state.battle?.flags?.[clanId])
         || (Boolean(leaderActor) && contains(position(leaderActor), siege.definition.battlefield)
-            && !headquartersSkill(attack)
-            && contains(position(bot), siege.definition.battlefield)
-            && !session.siegeMarch
-            && !(session.siegeRally && !session.siegeRally.arrived));
-    if (op && ['inner_yard', 'inner_tower', 'clear_crystal', 'seal_hall', 'clear_seal_room', 'seal'].includes(op.phase)
+            && !headquartersSkill(attack));
+    if (op && onFieldForCoverSeal
+        && ['inner_yard', 'inner_tower', 'clear_crystal', 'seal_hall', 'clear_seal_room', 'seal'].includes(op.phase)
         && (op.engraving || readyForCoverSeal && !rivalHeadquarters(siege.state, clanId).length)
         && coverSeal(siege, attack, op, profile, session, bot, ai, members, at)) return true;
     delete session.siegeSealRole;
@@ -1610,6 +1612,8 @@ function defendCastle(siege, profile, session, bot, ai, at, order, context) {
     if (group < 0) return false;
     if (!alive(bot)) {
         delete session.siegeSortieRoute;
+        session.siegeMarch = null;
+        session.siegeTravel = null;
         if (!Siege.restartOptions(bot)?.castle) return false;
         delete session.siegeDefensePost;
         session.lastDecision = { action: 'siege_defense_fallen', at };
@@ -1624,11 +1628,17 @@ function defendCastle(siege, profile, session, bot, ai, at, order, context) {
     if (siege.active() && contains(position(bot), siege.definition.residence.mass.bounds)) {
         delete session.siegeSortieRoute;
         delete session.siegeDefensePost;
+        session.siegeMarch = null;
+        session.siegeTravel = null;
         const npc = [...siege.objects].find(unit => unit.siegeKey === 'mass' && !unit.siegeRemoved && !unit.isDead());
         if (!npc || !Restrictions.canMove(bot) || go(session, bot, position(npc), 48, true)) return true;
         require('./CastleServices').requestMass(siege, bot);
         session.lastDecision = { action: 'siege_defense_regroup', at };
         return true;
+    }
+    if (contains(position(bot), siege.definition.castleGrounds)) {
+        session.siegeMarch = null;
+        session.siegeTravel = null;
     }
     const members = Party.partySessions(session, { includeDead: true });
     if (healParty(session, bot, members)) return true;
@@ -1656,6 +1666,18 @@ function defendCastle(siege, profile, session, bot, ai, at, order, context) {
             flagOrder = { clanId: objective.target.siegeKey, target: objective.target, destination: objective.point };
         }
     } else {
+        if (!contains(position(bot), siege.definition.battlefield) || session.siegeMarch) {
+            delete session.siegeSortieRoute;
+            delete session.siegeDefensePost;
+            if (defendFromMonster(session, bot, ai, members, at)) return true;
+            const moving = Travel.returnToCamp(session, bot, profile.camp, ai, profile);
+            if (moving || !contains(position(bot), siege.definition.battlefield)) {
+                session.lastDecision = { action: moving ? 'siege_returning' : 'siege_waiting_for_route', at };
+                return true;
+            }
+            session.siegeMarch = null;
+            session.siegeTravel = null;
+        }
         assigned = Defense.defensePost(siege, profile, order, group, bot);
         const raid = Defense.fieldPursuit(siege, profile, order, bot, at)
             || Defense.sortie(siege, profile, order, group, members, at);

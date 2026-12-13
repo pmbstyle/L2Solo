@@ -3,7 +3,7 @@
 const World = invoke('GameServer/World/World');
 const Siege = require('./Runtime');
 const Barriers = require('./Barriers');
-const { position, distance, contains, rivalHeadquarters, SIEGE_SUMMONS, SEAL } = require('./Rules');
+const { position, distance, contains, side, rivalHeadquarters, SIEGE_SUMMONS, SEAL } = require('./Rules');
 const Threats = invoke('GameServer/Bot/AI/BotPvpThreats');
 const Risk = invoke('GameServer/Bot/AI/BotPvpRisk');
 const Arena = invoke('GameServer/World/ArenaCombatRules');
@@ -363,8 +363,27 @@ function sealThreat(siege, leader, at) {
 
 // A defender already in the room can interrupt from the altar steps or from
 // casting range. The castle teleport room and floors without sight are safe.
-function sealRoomThreats(siege, leader, seal, hall) {
-    if (!leader) return [];
+function sealRoomThreats(siege, leader, seal, hall, clanId = leader?.fetchClanId?.()) {
+    if (!siege?.active?.()) return [];
+    const onFieldLeader = leader && siege.participant(leader) ? leader : null;
+    const actingClanId = Number(onFieldLeader ? onFieldLeader.fetchClanId?.() : clanId) || 0;
+    let ownSide = onFieldLeader ? siege.participant(onFieldLeader) : null;
+    if (!ownSide) {
+        if (!actingClanId) return [];
+        if (leader && siege.admitsCharacter && !siege.admitsCharacter(leader)) return [];
+        const role = side(siege.state, actingClanId);
+        ownSide = role === 'attacker' && siege.ownsAnotherCastle?.(actingClanId) ? null : role;
+        if (!ownSide) return [];
+    }
+    const hostileActor = target => {
+        if (onFieldLeader) return Siege.enemies(onFieldLeader, target);
+        const ownerId = Number(target?.fetchOwnerId?.() || 0);
+        const actor = ownerId ? (target.ownerSession?.actor || Threats.character(target)) : target;
+        if (!actor || (ownerId && actor.fetchId?.() !== ownerId)) return false;
+        if (Number(actor.fetchClanId?.() || 0) === actingClanId) return false;
+        const otherSide = siege.participant(actor);
+        return Boolean(otherSide && (ownSide === 'attacker' || otherSide === 'attacker'));
+    };
     const candidates = [];
     function consider(actor) {
         if (actor.isDead()) return;
@@ -376,10 +395,18 @@ function sealRoomThreats(siege, leader, seal, hall) {
         candidates.push({ actor, range, hp: actor.fetchHp() + (actor.fetchCp?.() || 0) });
     }
     for (const { actor } of siege.world.actorSessionsNear(seal, 950)) {
-        if (Siege.enemies(leader, actor) && !Threats.inPeace(actor) && Arena.canInteract(leader, actor)) consider(actor);
+        const canInteract = onFieldLeader ? Arena.canInteract(onFieldLeader, actor) : !Arena.isArenaParticipant(actor);
+        if (hostileActor(actor) && !Threats.inPeace(actor) && canInteract) consider(actor);
     }
-    for (const guard of siege.guards.values()) if (Siege.canHarm(leader, guard)) consider(guard);
-    for (const summon of siege.summons) if (Siege.enemies(leader, summon)) consider(summon);
+    for (const guard of siege.guards.values()) {
+        const hostileGuard = onFieldLeader
+            ? Siege.canHarm(onFieldLeader, guard)
+            : ownSide === 'attacker' && guard.siegeType === 'guard'
+                && (guard.siegeCastleId == null || guard.siegeCastleId === siege.definition.id)
+                && !guard.isDead?.();
+        if (hostileGuard) consider(guard);
+    }
+    for (const summon of siege.summons) if (hostileActor(summon)) consider(summon);
     return candidates.sort((a, b) => a.hp - b.hp || a.range - b.range || a.actor.fetchId() - b.actor.fetchId()).map(c => c.actor);
 }
 

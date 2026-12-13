@@ -311,7 +311,7 @@ async function verifyPlayerOrders(store, clans) {
         const leftLeaf = html().split('\n').find(line => line.startsWith('target\tdoor-19210001\t')).split('\t');
         assert(Number(leftLeaf[6]) & 32, 'native target advertises that a sibling leaf opened the passage');
         assert.equal(Number(leftLeaf[6]) >> 6, leftObjective.passageId, 'native targets share the same gate identifier');
-        assert.doesNotMatch(html(), /^draft	/m);
+        assert.doesNotMatch(html(), /^draft\t/m);
         const guard = [...siege.guards.values()].find(npc => distance(position(npc), atBridge) < 900);
         assert(guard, 'the approach has a living guard');
         let guardCombat;
@@ -1433,6 +1433,32 @@ function verifySiegeTravel(Travel, gludio, actor) {
     assert(walkerSession.siegeMarch.transit && step);
     assert.deepEqual(xyz(walkerSession.siegeMarch.road.waypoints.at(-1)), xyz(towns.oren_town));
 
+    // Goddard exitRestart lands in Rune upper plaza (6011.89u 3D from rune_town); walkers must reach Rune GK without SoE.
+    const goddard = CASTLES.find(castle => castle.id === 7);
+    const goddardProfile = require('../src/GameServer/Siege/BotSiegeProfiles').profileFor(goddard.id);
+    const goddardExit = exitRestart(goddard);
+    assert(distance(goddardExit, towns.rune_town) > 6000 && distance(goddardExit, towns.rune_town) <= 6500);
+    const goddardExitTransit = Travel.transportNeeds(goddard, { loc: goddardExit });
+    assert(goddardExitTransit?.fee > 0, 'Goddard exitRestart has a Rune gatekeeper route');
+    assert.equal(goddardExitTransit.scroll, false, 'Goddard exitRestart walks to Rune gatekeeper without a scroll');
+    const goddardExitSession = {};
+    let goddardStep;
+    const goddardExitWalker = { ...walker, fetchLocX: () => goddardExit.locX, fetchLocY: () => goddardExit.locY,
+        fetchLocZ: () => goddardExit.locZ, moveTo({ to }) { goddardStep = to; } };
+    assert(Travel.returnToCamp(goddardExitSession, goddardExitWalker, goddardProfile.camp, {}, goddardProfile));
+    assert(goddardExitSession.siegeMarch?.transit && goddardStep, 'Goddard exitRestart starts transit march without a scroll');
+    const goddardWaypoints = goddardExitSession.siegeMarch.road.waypoints;
+    assert.deepEqual(xyz(goddardWaypoints.at(-1)), xyz(towns.rune_town));
+    for (let i = 1; i < goddardWaypoints.length; i++) {
+        assert(Geo.canWalkStraight(...xyz(goddardWaypoints[i - 1]), ...xyz(goddardWaypoints[i])),
+            `Goddard exitRestart -> Rune leg ${i} is directly walkable`);
+    }
+    // Control beyond townApproachRange still requires a Scroll of Escape when no spot townWay applies.
+    const farBeyondRune = { ...goddardExit, locX: goddardExit.locX - 600 };
+    assert(distance(farBeyondRune, towns.rune_town) > 6500);
+    const farBeyondTransit = Travel.transportNeeds(goddard, { loc: farBeyondRune });
+    assert.equal(farBeyondTransit?.scroll, true, 'origin beyond townApproachRange still requires a Scroll of Escape');
+
     const goddardField = { locX: 156179, locY: -57434, locZ: -3144 };
     const spotId = '26_-10';
     const fieldTransit = Travel.transportNeeds(GLUDIO, { loc: goddardField, spotId });
@@ -1708,13 +1734,13 @@ function verifyBotProfiles() {
                 const closed = new Set(castle.doors.map(door => door.id));
                 Barriers.setClosed(castle.id, closed);
                 let from = profile.camp;
-                function leg(to) {
+                const leg = to => {
                     if (!to) return;
                     assert(Geo.canWalkStraight(...xyz(from), ...xyz(to)) ||
                         Geo.findPath(...xyz(from), ...xyz(to), profile.pathMaxNodes || 18000),
                     `${castle.name} route from ${xyz(from)} to ${xyz(to)}`);
                     from = to;
-                }
+                };
                 for (const waypoint of approach.via || []) {
                     assert(!contains(waypoint, castle.castleGrounds), `${castle.name} approach stays outside the castle`);
                     leg(waypoint);
@@ -2438,10 +2464,10 @@ async function verifyBotAttack(store, clans) {
                 assert.equal(golem.followOwner, false);
                 assert(golem.state.inMotion());
                 await new Promise(resolve => setTimeout(resolve, 150));
-                const { head, ...loc } = position(golem);
-                const { head: leaderHead, ...dwarfLoc } = position(leader);
-                assert.deepEqual(loc, point, 'the golem marches to the gate via the bridge entrance');
-                assert.deepEqual(dwarfLoc, front.golemDeploy);
+                const { locX, locY, locZ } = position(golem);
+                const { locX: dx, locY: dy, locZ: dz } = position(leader);
+                assert.deepEqual({ locX, locY, locZ }, point, 'the golem marches to the gate via the bridge entrance');
+                assert.deepEqual({ locX: dx, locY: dy, locZ: dz }, front.golemDeploy);
             }
         } finally {
             golem.fetchCollectiveRunSpd = golemSpeed;
@@ -2873,6 +2899,78 @@ async function verifyBotAttack(store, clans) {
                         'unflagged bot outside battlefield skips coverSeal');
                     assert.equal(captain.siegeCrystalReturn, undefined);
 
+                    // Flagged (hp > 0 and hp === 0), traveling/rallying, and engraving off-field attackers must all skip coverSeal.
+                    for (const [label, hp] of [['flagged hp > 0', savedFlags[clan.id].hp], ['destroyed flag hp === 0', 0]]) {
+                        siege.revise(next => { next.battle.flags = { [clan.id]: { ...savedFlags[clan.id], hp } }; });
+                        leader.setLocXYZH(gludin);
+                        clearMoveState(captain);
+                        delete captain.siegeSealRole;
+                        delete captain.siegeTravel;
+                        moves.length = 0;
+                        Assault.tick(captain, leader, tactics, now);
+                        assert.equal(captain.siegeSealRole, undefined, `${label} off-field bot skips coverSeal`);
+                        assert.notEqual(captain.lastDecision?.action, 'siege_clear_crystal');
+                        assert(captain.siegeMarch, `${label} off-field bot routes via Travel.returnToCamp instead of coverSeal`);
+
+                        // Positive control: same bot on battlefield enters coverSeal.
+                        leader.setLocXYZH(gludio.seal);
+                        clearMoveState(captain);
+                        delete captain.siegeSealRole;
+                        delete captain.siegeTravel;
+                        Assault.tick(captain, leader, tactics, now);
+                        assert.equal(captain.lastDecision?.action, 'siege_clear_crystal',
+                            `${label} on-field bot enters coverSeal`);
+                    }
+                    // On-field flagged bot still skips coverSeal while siegeMarch or unarrived siegeRally is active.
+                    siege.revise(next => { next.battle.flags = savedFlags; });
+                    leader.setLocXYZH(gludio.seal);
+                    clearMoveState(captain);
+                    delete captain.siegeSealRole;
+                    captain.siegeMarch = { road: { waypoints: [gludio.camp] }, index: 0, retryAt: 0 };
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(captain.siegeSealRole, undefined, 'flagged bot with active siegeMarch skips coverSeal');
+                    clearMoveState(captain);
+                    captain.siegeRally = { arrived: false };
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(captain.siegeSealRole, undefined, 'flagged bot with unarrived siegeRally skips coverSeal');
+                    captain.siegeRally.arrived = true;
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(captain.lastDecision?.action, 'siege_clear_crystal',
+                        'positive control: flagged bot enters coverSeal once march and rally are complete');
+                    delete captain.siegeRally;
+
+                    // Engraving phase: off-field attacker skips coverSeal and uses Travel.returnToCamp; on-field positive control enters coverSeal.
+                    const savedCast = leader.attack.activeCast;
+                    const savedEngMove = engineer.actor.moveTo;
+                    try {
+                        leader.setLocXYZH(gludio.seal);
+                        leader.attack.activeCast = { skill: seal, target: artifact };
+                        engineer.actor.moveTo = () => {};
+                        engineer.actor.setLocXYZH(gludin);
+                        clearMoveState(engineer);
+                        delete engineer.siegeSealRole;
+                        delete engineer.siegeTravel;
+                        Assault.tick(engineer, engineer.actor, tactics, now);
+                        assert.equal(engineer.siegeSealRole, undefined,
+                            'off-field attacker skips coverSeal even while leader is engraving');
+                        assert(engineer.siegeMarch, 'off-field attacker routes via Travel.returnToCamp during engraving');
+
+                        engineer.actor.setLocXYZH(gludio.seal);
+                        clearMoveState(engineer);
+                        delete engineer.siegeSealRole;
+                        delete engineer.siegeTravel;
+                        Assault.tick(engineer, engineer.actor, tactics, now);
+                        assert(engineer.siegeSealRole,
+                            'positive control: on-field attacker enters coverSeal while leader is engraving');
+                    } finally {
+                        leader.attack.activeCast = savedCast;
+                        engineer.actor.moveTo = savedEngMove;
+                        clearMoveState(engineer);
+                        delete engineer.siegeSealRole;
+                        delete engineer.siegeTravel;
+                        siege.revise(next => { next.battle.flags = {}; });
+                    }
+
                     // Command-party healer inside castle while leader is alive off-field (Gludin) must NOT enter coverSeal
                     // or chase leader to Gludin; positive control enters siege_cover_healer once leader is on battlefield.
                     const savedParties = siege.state.botAttacks[clan.id].parties;
@@ -2993,6 +3091,40 @@ async function verifyBotAttack(store, clans) {
         try {
             siege.revise(next => { next.battle.flags[clan.id].hp = 0; });
             const { sealRoomThreats } = require('../src/GameServer/Siege/BotSiegeTargets');
+            // Surviving seal-hall attackers must still see seal-room threats and clear them when the leader is off-field or offline.
+            const baselineThreats = sealRoomThreats(siege, leader, gludio.seal, gludio.sealHall);
+            assert(baselineThreats.length > 0, 'positive control: on-field leader detects seal-room guards');
+            const gludinTown = require('../src/GameServer/World/TownRespawn').towns.gludin_village;
+            const savedReg = World.registeredActorById;
+            try {
+                leader.setLocXYZH(gludinTown);
+                const offFieldThreats = sealRoomThreats(siege, leader, gludio.seal, gludio.sealHall);
+                assert.deepEqual(offFieldThreats.map(t => t.fetchId()), baselineThreats.map(t => t.fetchId()),
+                    'off-field leader still detects seal-room threats');
+                engineer.actor.setLocXYZH(gludio.seal);
+                let wingFocus;
+                Assault.tick(engineer, engineer.actor, { executeCombat(_session, _bot, target) { wingFocus = target; } }, now);
+                assert.equal(engineer.lastDecision.action, 'siege_clear_seal_room',
+                    'surviving wing attacker clears seal room while leader is respawned in town');
+                assert.equal(wingFocus, baselineThreats[0]);
+
+                const offlineThreats = sealRoomThreats(siege, null, gludio.seal, gludio.sealHall, clan.id);
+                assert.deepEqual(offlineThreats.map(t => t.fetchId()), baselineThreats.map(t => t.fetchId()),
+                    'offline/null leader still detects seal-room threats via attacking clanId');
+                World.registeredActorById = id => id === captainId ? null : savedReg.call(World, id);
+                wingFocus = null;
+                Assault.tick(engineer, engineer.actor, { executeCombat(_session, _bot, target) { wingFocus = target; } }, now);
+                assert.equal(engineer.lastDecision.action, 'siege_clear_seal_room',
+                    'surviving wing attacker clears seal room while leader is offline');
+                assert.equal(wingFocus, baselineThreats[0]);
+
+                // Negative controls: no leader/clanId or unregistered clan returns [].
+                assert.deepEqual(sealRoomThreats(siege, null, gludio.seal, gludio.sealHall), []);
+                assert.deepEqual(sealRoomThreats(siege, null, gludio.seal, gludio.sealHall, 999999), []);
+            } finally {
+                World.registeredActorById = savedReg;
+                leader.setLocXYZH(gludio.seal);
+            }
             let threats;
             let cleared = 0;
             while ((threats = sealRoomThreats(siege, leader, gludio.seal, gludio.sealHall)).length) {
@@ -3000,6 +3132,55 @@ async function verifyBotAttack(store, clans) {
                 let focus;
                 Assault.tick(captain, leader, { executeCombat(_session, _bot, target) { focus = target; } }, now);
                 if (threats.length <= 2) {
+                    if (threats.length === 1) {
+                        // With <= 2 threats, an alive off-field leader and off-field command escort must NOT assign
+                        // teleportParty and pull the surviving seal-hall wing off siege_clear_seal_room.
+                        const savedSealParties = siege.state.botAttacks[clan.id].parties;
+                        const savedEngParty = engineer.botSiegeParty;
+                        const savedRegFn = World.registeredActorById;
+                        const savedEngMoveFn = engineer.actor.moveTo;
+                        const escortId = 2000998;
+                        let escortPos = gludinTown;
+                        const escortActor = {
+                            fetchId: () => escortId,
+                            fetchClassId: () => 2,
+                            fetchIsOnline: () => true,
+                            isDead: () => false,
+                            fetchLocX: () => escortPos.locX,
+                            fetchLocY: () => escortPos.locY,
+                            fetchLocZ: () => escortPos.locZ,
+                            state: { fetchDead: () => false },
+                            skillset: { fetchSkills: () => [], skills: [] }
+                        };
+                        try {
+                            const wingParty = [engineer.actor.fetchId()];
+                            siege.revise(next => { next.botAttacks[clan.id].parties = [[captainId, escortId], wingParty]; });
+                            engineer.botSiegeParty = wingParty;
+                            engineer.actor.moveTo = () => {};
+                            World.registeredActorById = id => id === escortId ? { session: {}, actor: escortActor } : savedRegFn.call(World, id);
+                            leader.setLocXYZH(gludinTown);
+                            engineer.actor.setLocXYZH(gludio.seal);
+                            let offFieldFocus = null;
+                            Assault.tick(engineer, engineer.actor, { executeCombat(_session, _bot, target) { offFieldFocus = target; } }, now);
+                            assert.equal(engineer.lastDecision.action, 'siege_clear_seal_room',
+                                'off-field leader and command escort do not assign teleportParty while threats remain');
+                            assert.equal(offFieldFocus, guard);
+
+                            // Positive control: once leader and command escort are on-field, wing party takes siege_hold_teleport.
+                            leader.setLocXYZH(gludio.seal);
+                            escortPos = gludio.seal;
+                            Assault.tick(engineer, engineer.actor, tactics, now);
+                            assert.equal(engineer.lastDecision.action, 'siege_hold_teleport',
+                                'positive control: on-field leader and command escort assign wing to siege_hold_teleport');
+                        } finally {
+                            World.registeredActorById = savedRegFn;
+                            leader.setLocXYZH(gludio.seal);
+                            siege.revise(next => { next.botAttacks[clan.id].parties = savedSealParties; });
+                            engineer.botSiegeParty = savedEngParty;
+                            engineer.actor.moveTo = savedEngMoveFn;
+                            delete engineer.siegeSealRole;
+                        }
+                    }
                     assert.equal(captain.lastDecision.action, 'siege_prepare_seal');
                     assert.equal(invoke('GameServer/Bot/BotAI').calculateNextTickDelay(captain), 1000,
                         'a staged leader checks the hall again before an ambient tick would fire');
@@ -3599,6 +3780,57 @@ async function verifyRivalClan(store, clans, castle, mode) {
                 for (const actor of participants) actor.setLocXYZH(profile.hall);
                 const { sortieFocus, sealThreat, sealRoomThreats } = require('../src/GameServer/Siege/BotSiegeTargets');
                 assert(sealRoomThreats(siege, bot.actor, profile.seal, profile.sealHall).length, 'a living hostile inside the hall blocks engraving');
+                const offFieldTown = require('../src/GameServer/World/TownRespawn').towns.gludin_village;
+                rival.actor.setLocXYZH(offFieldTown);
+                const offFieldAttackerThreats = sealRoomThreats(siege, rival.actor, profile.seal, profile.sealHall);
+                assert(offFieldAttackerThreats.includes(bot.actor),
+                    'off-field attacking leader still detects hostile defenders inside the seal hall');
+                rival.actor.setLocXYZH(profile.hall);
+                bot.actor.setLocXYZH(offFieldTown);
+                const offFieldDefenderThreats = sealRoomThreats(siege, bot.actor, profile.seal, profile.sealHall);
+                assert(offFieldDefenderThreats.includes(rival.actor),
+                    'off-field defender still detects hostile attackers in the seal hall');
+                assert.equal(offFieldDefenderThreats.some(entry => entry.siegeType === 'guard'), false,
+                    'off-field defender never treats castle guards as seal-room threats');
+                // Allied defending clan is never hostile to an off-field owner defender, while hostile to an off-field attacker;
+                // an attacking clan owning another castle is excluded from sealRoomThreats.
+                const allyClanId = 999001;
+                const allyDefender = player(2000999, allyClanId, profile.hall);
+                const savedOrigOwner = siege.state.battle.originalOwner;
+                const savedOwnsOther = siege.ownsAnotherCastle;
+                try {
+                    allyDefender.actor.setIsOnline(true);
+                    require('./helpers/worldSessions').insertSession(allyDefender);
+                    siege.revise(next => {
+                        next.battle.originalOwner = clan.id;
+                        next.registrations[allyClanId] = 'defender';
+                    });
+                    assert.equal(siege.participant(allyDefender.actor), 'defender',
+                        'positive control: allied defending clan member is an active defender participant');
+                    const defenderWithAllyThreats = sealRoomThreats(siege, bot.actor, profile.seal, profile.sealHall);
+                    assert(defenderWithAllyThreats.includes(rival.actor));
+                    assert.equal(defenderWithAllyThreats.includes(allyDefender.actor), false,
+                        'off-field defender does not treat allied defending clan as a seal-room threat');
+                    rival.actor.setLocXYZH(offFieldTown);
+                    assert(sealRoomThreats(siege, rival.actor, profile.seal, profile.sealHall).includes(allyDefender.actor),
+                        'positive control: off-field attacker treats allied defender as a seal-room threat');
+
+                    siege.ownsAnotherCastle = id => id === challenger.id;
+                    assert.deepEqual(sealRoomThreats(siege, rival.actor, profile.seal, profile.sealHall), [],
+                        'attacking clan that owns another castle receives no seal-room threats');
+                    assert.deepEqual(sealRoomThreats(siege, null, profile.seal, profile.sealHall, challenger.id), [],
+                        'clanId fallback respects ownsAnotherCastle disqualification');
+                } finally {
+                    siege.ownsAnotherCastle = savedOwnsOther;
+                    siege.revise(next => {
+                        next.battle.originalOwner = savedOrigOwner;
+                        delete next.registrations[allyClanId];
+                    });
+                    World.removeUser(allyDefender);
+                    allyDefender.actor.destructor();
+                    rival.actor.setLocXYZH(profile.hall);
+                }
+                bot.actor.setLocXYZH(profile.hall);
                 rival.actor.attack.activeCast = { target: bot.actor };
                 assert.equal(sealThreat(siege, bot.actor, now), rival.actor, 'the escort focuses an enemy casting on the leader');
                 rival.actor.attack.activeCast = null;
@@ -3622,11 +3854,26 @@ async function verifyRivalClan(store, clans, castle, mode) {
             const displaced = siege.state.botGarrison.parties.flat();
             siege.revise(next => { delete next.botAttacks[clan.id]; delete next.registrations[clan.id]; });
             assert(siege.admitsCharacter(bot.actor), 'the original owner is admitted from its garrison alone');
-            if (castle.id === GLUDIO.id) bot.actor.setLocXYZH({ locX: -16504, locY: 109376, locZ: -1792 });
+            const castleServices = require('../src/GameServer/Siege/CastleServices');
+            if (castle.id === GLUDIO.id) {
+                bot.actor.setLocXYZH({ locX: -16504, locY: 109376, locZ: -1792 });
+                // Positive control: with all life towers down, old owner's mass request schedules 8-minute delay.
+                siege.revise(next => { for (const tower of castle.lifeTowers) next.battle.towers[tower.id] = 0; });
+                siege.massAt = 0;
+                castleServices.requestMass(siege, bot.actor);
+                assert.equal(siege.massAt, now + 480000, 'destroyed life towers schedule an 8-minute mass teleport');
+            }
             assert(siege.capture(rival.actor, [...siege.artifacts][0]));
             if (castle.id === GLUDIO.id) {
+                assert.equal(siege.massAt, 0, 'mid-siege capture resets stale mass teleport deadline');
                 assert(!contains(position(bot.actor), castle.residence.mass.bounds),
                     'the displaced garrison leaves the raised defender teleport platform on capture');
+                const rivalBeforeMass = position(rival.actor);
+                rival.actor.setLocXYZH({ locX: -16504, locY: 109376, locZ: -1792 });
+                castleServices.requestMass(siege, rival.actor);
+                assert.equal(siege.massAt, now + 30000, 'new owner receives 30-second mass teleport with restored life towers');
+                siege.massAt = 0;
+                rival.actor.setLocXYZH(rivalBeforeMass);
                 bot.actor.setLocXYZH(camp);
             }
             assert.equal(siege.state.owner, challenger.id);
@@ -3713,11 +3960,149 @@ function verifyGarrisonPassage(siege, defender, attacker, profile) {
             assert.equal(Barriers.closedMask(siege.definition.id), mask);
             assert(!gate.siegeOpen && !gate.isDead());
         }
+
+        // Autonomous off-field defender during active siege must route via Travel.returnToCamp instead of cross-continent go().
+        const towns = require('../src/GameServer/World/TownRespawn').towns;
+        const ai = invoke('GameServer/Bot/BotAI');
+        const oldCombats = bot.state.fetchCombats();
+        try {
+            order.parties = [[bot.fetchId()]];
+            bot.state.setCombats(false);
+            bot.setLocXYZH(towns.gludin_village);
+            delete defender.siegeDefensePost;
+            delete defender.siegeDestination;
+            defender.siegeMarch = null;
+            defender.siegeTravel = null;
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.lastDecision?.action, 'siege_returning',
+                'off-field autonomous defender routes back via Travel.returnToCamp');
+            assert(defender.siegeMarch, 'off-field autonomous defender begins siege road march');
+            assert.equal(defender.siegeDefensePost, undefined);
+
+            // Unroutable off-field autonomous defender waits for route without cross-continent moveTo calls.
+            const savedFetchItem = bot.backpack.fetchItemFromSelfId;
+            try {
+                bot.backpack.fetchItemFromSelfId = () => null;
+                bot.setLocXYZH(towns.ti_village);
+                defender.siegeMarch = null;
+                defender.siegeTravel = null;
+                delete defender.siegeDefensePost;
+                delete defender.siegeDestination;
+                walk.mock.resetCalls();
+                assault.tick(defender, bot, ai, now);
+                assert.equal(defender.lastDecision?.action, 'siege_waiting_for_route',
+                    'unroutable off-field autonomous defender waits instead of cross-continent pathfinding');
+                assert.equal(walk.mock.callCount(), 0, 'no doomed cross-continent moveTo fired');
+            } finally {
+                bot.backpack.fetchItemFromSelfId = savedFetchItem;
+            }
+
+            // Positive control: once the defender finishes its march on the battlefield, it immediately resumes defense.
+            bot.setLocXYZH(profile.camp);
+            defender.siegeMarch = { road: { waypoints: [profile.camp] }, index: 0, retryAt: 0 };
+            defender.siegeTravel = null;
+            delete defender.siegeDefensePost;
+            delete defender.siegeDestination;
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.siegeMarch, null, 'arrival at battlefield clears siegeMarch');
+            assert(defender.siegeDefensePost, 'positive control: on-field defender immediately resumes castle defense');
+            assert.notEqual(defender.lastDecision?.action, 'siege_waiting_for_route');
+
+            // Death, mass-room entry, and respawn/teleport inside castleGrounds must clear stale siegeMarch and siegeTravel.
+            const staleMarch = () => ({ road: { waypoints: [towns.gludin_village, profile.camp] }, index: 0, retryAt: 0 });
+            const staleTravel = () => ({ until: Date.now() + 20000 });
+            const savedMassAt = siege.massAt;
+            try {
+                bot.setLocXYZH(profile.camp);
+                defender.siegeMarch = staleMarch();
+                defender.siegeTravel = staleTravel();
+                bot.state.setDead(true);
+                assert.equal(assault.tick(defender, bot, ai, now), true);
+                assert.equal(defender.lastDecision?.action, 'siege_defense_fallen');
+                assert.equal(defender.siegeMarch, null, 'on-field death mid-march clears stale siegeMarch');
+                assert.equal(defender.siegeTravel, null, 'on-field death mid-march clears stale siegeTravel');
+
+                bot.setLocXYZH(towns.gludin_village);
+                defender.siegeMarch = staleMarch();
+                defender.siegeTravel = staleTravel();
+                assert.equal(assault.tick(defender, bot, ai, now), false, 'off-field death hands off to ordinary respawn');
+                assert.equal(defender.siegeMarch, null, 'off-field death mid-march still clears stale siegeMarch');
+                assert.equal(defender.siegeTravel, null, 'off-field death mid-march still clears stale siegeTravel');
+                bot.state.setDead(false);
+                delete defender.siegeDeadAt;
+
+                const massNpc = [...siege.objects].find(unit => unit.siegeKey === 'mass' && !unit.siegeRemoved);
+                bot.setLocXYZH(position(massNpc));
+                defender.siegeMarch = staleMarch();
+                defender.siegeTravel = staleTravel();
+                assault.tick(defender, bot, ai, now);
+                assert.equal(defender.lastDecision?.action, 'siege_defense_regroup');
+                assert.equal(defender.siegeMarch, null, 'mass platform clears stale siegeMarch');
+                assert.equal(defender.siegeTravel, null, 'mass platform clears stale siegeTravel');
+
+                const [mx1, my1, mx2, my2, mz] = siege.definition.residence.mass.arrival;
+                const massArrival = { locX: Math.floor((mx1 + mx2) / 2), locY: Math.floor((my1 + my2) / 2), locZ: mz };
+                assert(contains(massArrival, siege.definition.castleGrounds));
+                bot.setLocXYZH(massArrival);
+                defender.siegeMarch = staleMarch();
+                defender.siegeTravel = staleTravel();
+                delete defender.siegeDefensePost;
+                delete defender.siegeDestination;
+                assault.tick(defender, bot, ai, now);
+                assert.equal(defender.siegeMarch, null, 'respawn at mass arrival inside castleGrounds clears stale siegeMarch');
+                assert.equal(defender.siegeTravel, null, 'respawn at mass arrival inside castleGrounds clears stale siegeTravel');
+                assert.notEqual(defender.lastDecision?.action, 'siege_returning');
+                assert.notEqual(defender.lastDecision?.action, 'siege_waiting_for_route');
+                assert(defender.siegeDefensePost, 'defender inside closed castleGrounds resumes defense instead of outside march');
+            } finally {
+                bot.state.setDead(false);
+                delete defender.siegeDeadAt;
+                siege.massAt = savedMassAt;
+            }
+
+            // Combat fallthrough while marching inside battlefield clears stale siegeMarch/siegeTravel and preserves defense post.
+            bot.setLocXYZH(profile.camp);
+            bot.state.setCombats(true);
+            defender.siegeMarch = staleMarch();
+            defender.siegeTravel = staleTravel();
+            delete defender.siegeDefensePost;
+            delete defender.siegeDestination;
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.siegeMarch, null, 'combat fallthrough on battlefield clears stale siegeMarch');
+            assert.equal(defender.siegeTravel, null, 'combat fallthrough on battlefield clears stale siegeTravel');
+            assert.equal(defender.siegeDefensePost?.kind, 'gate', 'combat fallthrough on battlefield assigns reachable defense post');
+            const preservedPost = defender.siegeDefensePost;
+            const sentinelRoute = { until: 0 };
+            defender.siegeSortieRoute = sentinelRoute;
+            bot.state.setCombats(false);
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.siegeMarch, null, 'cleared march does not return after combat ends');
+            assert.notEqual(defender.lastDecision?.action, 'siege_returning');
+            assert.equal(defender.siegeSortieRoute, sentinelRoute, 'subsequent tick does not wipe defense sortie state');
+            assert.equal(defender.siegeDefensePost?.kind, preservedPost.kind);
+            delete defender.siegeSortieRoute;
+
+            // Positive control: combat pause OFF-FIELD still waits for route and preserves siegeMarch until combat ends.
+            bot.setLocXYZH(towns.gludin_village);
+            bot.state.setCombats(true);
+            const offFieldMarch = staleMarch();
+            defender.siegeMarch = offFieldMarch;
+            defender.siegeTravel = null;
+            assault.tick(defender, bot, ai, now);
+            assert.equal(defender.lastDecision?.action, 'siege_waiting_for_route',
+                'positive control: off-field defender in combat waits for route');
+            assert.equal(defender.siegeMarch, offFieldMarch,
+                'positive control: off-field combat pause preserves siegeMarch for resumption');
+        } finally {
+            bot.state.setCombats(oldCombats);
+        }
     } finally {
         walk.mock.restore();
         order.parties = originalParties;
         bot.setClassId(oldClass);
         bot.setLocXYZH(home);
+        defender.siegeMarch = null;
+        defender.siegeTravel = null;
         delete defender.siegeDefensePost;
         delete defender.siegeDestination;
     }
@@ -5337,6 +5722,17 @@ async function main() {
         assert.equal(Siege.entryDestination(member.actor), null, 'the new owner can reconnect inside');
         assert.equal(Siege.entryDestination(rival.actor)?.locX, exitRestart().locX, 'takeover revokes the former assault entry');
         await verifyCastleResidence(leader, member, rival, 'capture');
+        // Siege end must clear a pending 8-minute massAt deadline that still extends past endsAt.
+        const gludioSiege = Siege.battlefield(GLUDIO.id);
+        const massService = object('service', 'mass');
+        const leaderBeforeEnd = position(leader.actor);
+        now = gludioSiege.state.endsAt - 60000;
+        gludioSiege.revise(next => { for (const tower of GLUDIO.lifeTowers) next.battle.towers[tower.id] = 0; });
+        leader.actor.setLocXYZH(position(massService));
+        require('../src/GameServer/Siege/CastleServices').requestMass(gludioSiege, leader.actor);
+        assert.equal(gludioSiege.massAt, gludioSiege.state.endsAt + 420000,
+            'positive control: pre-end mass teleport with dead towers schedules past endsAt');
+        leader.actor.setLocXYZH(leaderBeforeEnd);
         rival.actor.setLocXYZH(GLUDIO.artifact.position);
         const oldUsers = World.user;
         const rivalOnline = rival.actor.fetchIsOnline();
@@ -5351,6 +5747,7 @@ async function main() {
             World.user = oldUsers;
             rival.actor.setIsOnline(rivalOnline);
         }
+        assert.equal(gludioSiege.massAt, 0, 'siege end clears pending massAt deadline');
         assert.equal(Siege.active(), false);
         assert.equal(object('artifact'), undefined);
         assert(Siege.castleDestination(leader.actor));
