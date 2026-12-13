@@ -12,6 +12,8 @@ const Store = invoke('GameServer/Effects/EffectStore');
 const World = invoke('GameServer/World/World');
 const Skill = invoke('GameServer/Model/Skill');
 const PvpFlag = invoke('GameServer/Actor/PvpFlag');
+const RaidHealQueue = invoke('GameServer/Bot/AI/RaidHealQueue');
+const NpcDied = invoke('GameServer/Actor/Generics/NpcDied');
 const Generics = invoke(path.actor);
 const { registerSessions } = require('./helpers/worldSessions');
 const activeSkills = require('../data/Skills/Active/active.json');
@@ -306,6 +308,204 @@ const activeSkills = require('../data/Skills/Active/active.json');
             assert.equal(actor.canUseSkill(spell), true, 'an invalid undead-only cast must preserve reuse');
             assert.equal(target.hp, 1000, 'an invalid undead-only cast must preserve target HP');
             assert.equal(aggro, 0, 'an invalid undead-only cast must not provoke the target');
+        }
+
+        // Missing-target SkillExec regression (TON14/L2Solo#95):
+        // 1) Missing target cancels RaidHealQueue reservation, sends actionFailed (0x25),
+        //    and does not log user_not_found. Positive control on same fixture still heals.
+        // 2) Sync error inside NPC branch logs real error instead of falling through to fetchUser.
+        // 3) Removing a swept/dead NPC clears stale destId & queued targeted skill, while
+        //    an explicit-target skill queued via SkillExec preserves its target on dequeue.
+        const savedWarn = utils.infoWarn;
+        const warnings = [];
+        utils.infoWarn = (scope, msg) => warnings.push(`${scope}: ${msg}`);
+        try {
+            const packets = [];
+            const healedTargets = [];
+            const healSkill = {
+                fetchSelfId: () => 1011,
+                fetchName: () => 'Heal',
+                fetchTargetKind: () => 'friendly',
+                fetchDistance: () => 600,
+                fetchCalculatedHitTime: () => 500,
+                fetchHitTime: () => 500,
+                fetchSpell: () => true
+            };
+            const attackSkill = {
+                fetchSelfId: () => 1230,
+                fetchName: () => 'Prominence',
+                fetchTargetKind: () => 'enemy',
+                fetchDistance: () => 600,
+                fetchCalculatedHitTime: () => 500,
+                fetchHitTime: () => 500,
+                fetchSpell: () => true
+            };
+            const healer = {
+                effects: {},
+                state: new State(),
+                automation: new Automation(),
+                attack: new Attack(),
+                destId: 999001,
+                fetchId: () => 2100001,
+                fetchName: () => 'headless-char-healer',
+                fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0, fetchHead: () => 0,
+                fetchRadius: () => 8,
+                fetchHp: () => 100, fetchMaxHp: () => 100,
+                fetchMp: () => 100,
+                fetchCollectiveCastSpd: () => 333,
+                fetchDestId() { return this.destId; },
+                setDestId(id) { this.destId = id; },
+                isDead: () => false,
+                isBlocked() { return this.state.isBlocked(); },
+                canUseSkill: () => true,
+                skillset: { fetchSkill: (id) => (id === 1011 ? healSkill : id === 1230 ? attackSkill : null) },
+                backpack: { fetchEquippedWeapon: () => null, fetchTotalWeaponKind: () => 'Weapon.Staff' }
+            };
+            const healerSession = {
+                accountId: 'headless-account-healer',
+                actor: healer,
+                persistenceMode: 'ephemeral',
+                dataSendToMe(packet) { packets.push(packet); },
+                dataSendToMeAndOthers(packet) { packets.push(packet); }
+            };
+            healer.session = healerSession;
+            sessions.push(healerSession);
+            healer.attack.remoteHit = (_session, target, skill) => {
+                healedTargets.push({ targetId: target.fetchId(), skillId: skill.fetchSelfId() });
+            };
+
+            const ally = {
+                state: new State(),
+                fetchId: () => 2100002,
+                fetchLocX: () => 40, fetchLocY: () => 0, fetchLocZ: () => 0,
+                fetchRadius: () => 8,
+                fetchHp: () => 20, fetchMaxHp: () => 100,
+                isDead: () => false
+            };
+            const now = Date.now();
+            const missingReservationId = RaidHealQueue.reserveRequest(healerSession, ally, {
+                castMs: 500,
+                members: [healerSession, { actor: ally }],
+                raidTank: ally,
+                recipients: [ally],
+                skill: healSkill
+            }, now);
+            assert.equal(RaidHealQueue.pending(healerSession, now)?.id, missingReservationId);
+
+            World.fetchNpc = async () => { throw undefined; };
+            World.fetchUser = async () => { throw new Error('user_not_found'); };
+            Generics.skillExec(healerSession, healer, {
+                id: 999001,
+                selfId: 1011,
+                ctrl: false,
+                raidHealRequestId: missingReservationId
+            });
+            await drain();
+            assert.equal(RaidHealQueue.pending(healerSession, now), null,
+                'missing target in SkillExec must release the RaidHealQueue reservation');
+            assert(packets.some((packet) => packet?.[0] === 0x25),
+                'missing target in SkillExec must send actionFailed (0x25) to the player');
+            assert.equal(warnings.some((line) => line.includes('user_not_found')), false,
+                'missing target in SkillExec must not log user_not_found warnings');
+
+            // Positive control on the same fixture: live ally target consumes reservation and casts.
+            const liveReservationId = RaidHealQueue.reserveRequest(healerSession, ally, {
+                castMs: 500,
+                members: [healerSession, { actor: ally }],
+                raidTank: ally,
+                recipients: [ally],
+                skill: healSkill
+            }, now);
+            World.fetchUser = async (id) => {
+                if (id === ally.fetchId()) return ally;
+                throw new Error('user_not_found');
+            };
+            Generics.skillExec(healerSession, healer, {
+                id: ally.fetchId(),
+                selfId: 1011,
+                ctrl: false,
+                raidHealRequestId: liveReservationId
+            });
+            await drain();
+            assert.deepEqual(healedTargets, [{ targetId: ally.fetchId(), skillId: 1011 }],
+                'positive control: valid target must still consume RaidHealQueue and cast');
+
+            // Sync throw inside NPC branch must log actual error, not fall through to fetchUser.
+            let fetchUserCallsOnNpcError = 0;
+            World.fetchNpc = async () => ({
+                fetchId: () => { throw new Error('synthetic_npc_branch_bug'); }
+            });
+            World.fetchUser = async () => {
+                fetchUserCallsOnNpcError += 1;
+                throw new Error('user_not_found');
+            };
+            const prevValidate = healer.attack.validateSkillTarget;
+            healer.attack.validateSkillTarget = (_s, _a, target) => {
+                target.fetchId();
+                return true;
+            };
+            Generics.skillExec(healerSession, healer, { id: 999002, selfId: 1230, ctrl: true });
+            await drain();
+            healer.attack.validateSkillTarget = prevValidate;
+            assert.equal(fetchUserCallsOnNpcError, 0,
+                'sync error inside NPC branch must not fall back to World.fetchUser');
+            assert(warnings.some((line) => line.includes('synthetic_npc_branch_bug')),
+                'sync error inside NPC branch must be logged with its real error');
+
+            // Removing an NPC clears stale destId and queued targeted skill on that NPC,
+            // while a retargeted selection-driven skill survives removal of the previous target
+            // and an explicit-target skill queued via SkillExec preserves its target on dequeue.
+            healer.setDestId(888001);
+            healer.state.setCasts(true);
+            Request(healerSession, healer, { selfId: 1230, ctrl: true });
+            assert.equal(healer.attack.queue.name, 'skill');
+            NpcDied.clearRemovedNpcTarget({ user: { sessions: [healerSession] } }, 888001);
+            assert.equal(healer.fetchDestId(), undefined, 'removing an NPC must clear stale destId');
+            assert.equal(healer.attack.queue.name, undefined, 'removing an NPC must clear queued skill targeting it');
+
+            const mobB = {
+                state: new State(),
+                fetchId: () => 888002,
+                fetchLocX: () => 20, fetchLocY: () => 0, fetchLocZ: () => 0,
+                fetchRadius: () => 8, fetchAttackable: () => true, isDead: () => false
+            };
+            healer.setDestId(888001);
+            healer.state.setCasts(true);
+            Request(healerSession, healer, { selfId: 1230, ctrl: true });
+            assert.equal(healer.attack.queue.name, 'skill');
+            assert.equal(healer.attack.queue.data.fromSelection, true);
+            healer.setDestId(mobB.fetchId());
+            NpcDied.clearRemovedNpcTarget({ user: { sessions: [healerSession] } }, new Set([888001, 888998]));
+            assert.equal(healer.fetchDestId(), mobB.fetchId(), 'retargeted destId must survive removal of old mob A');
+            assert.equal(healer.attack.queue.name, 'skill',
+                'retargeted fromSelection queued skill must survive removal of previous target mob A');
+            World.fetchNpc = async (id) => {
+                if (id === mobB.fetchId()) return mobB;
+                throw new Error('npc_not_found');
+            };
+            World.fetchUser = async () => { throw new Error('user_not_found'); };
+            healer.state.setCasts(false);
+            healer.attack.dequeueEvent(healerSession);
+            await drain();
+            assert.deepEqual(healedTargets[healedTargets.length - 1], { targetId: mobB.fetchId(), skillId: 1230 },
+                'positive control: retargeted fromSelection queued skill casts on mob B after mob A disappears');
+
+            healer.setDestId(888999);
+            healer.state.setCasts(true);
+            Generics.skillExec(healerSession, healer, { id: ally.fetchId(), selfId: 1011, ctrl: false });
+            assert.equal(healer.attack.queue.name, 'skill');
+            World.fetchNpc = async () => { throw undefined; };
+            World.fetchUser = async (id) => {
+                if (id === ally.fetchId()) return ally;
+                throw new Error('user_not_found');
+            };
+            healer.state.setCasts(false);
+            healer.attack.dequeueEvent(healerSession);
+            await drain();
+            assert.deepEqual(healedTargets[healedTargets.length - 1], { targetId: ally.fetchId(), skillId: 1011 },
+                'queued SkillExec with explicit target must not be overwritten by stale actor.fetchDestId()');
+        } finally {
+            utils.infoWarn = savedWarn;
         }
     } finally {
         sessions.forEach(session => session.actor.automation.abortAll(session.actor, { notifyClient: false }));

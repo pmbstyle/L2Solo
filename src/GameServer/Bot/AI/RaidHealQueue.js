@@ -34,7 +34,8 @@ function direct(skill) {
     return skill.fetchSkillType?.() !== SkillRules.HOT;
 }
 
-function cancelRequest(session) {
+function cancelRequest(session, id = null) {
+    if (id != null && pendingRequests.get(session)?.id !== id) return;
     pendingRequests.delete(session);
 }
 
