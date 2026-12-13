@@ -10,7 +10,8 @@
 // its exact boundary rather than sampled. Q634's amount formula is checked
 // against real monster levels, including where its truncation changes the payout.
 const assert = require('node:assert/strict');
-const { createWorld, Service, DataCache } = require('./helpers/c4QuestHarness');
+const { createWorld, enableQuestSpawns, Service, DataCache } = require('./helpers/c4QuestHarness');
+const QuestAbort = invoke('GameServer/Network/Request/QuestAbort');
 
 const ANCIENT_SCROLL = 5902;
 const BLANK_SCROLL = 5965;
@@ -98,15 +99,38 @@ function restoredKeepers() {
 }
 
 async function yokeOfThePast(world) {
+    const game = enableQuestSpawns();
+    for (const id of questFor(385).npcs) {
+        game.npc.spawns.push({
+            fetchId: () => 400000 + id,
+            fetchSelfId: () => id,
+            fetchLocX: () => 0,
+            fetchLocY: () => 0,
+            fetchLocZ: () => 0,
+            isDead: () => false
+        });
+    }
+    const atGatekeeper = (sess, npcId, { locX = 0, locY = 0, locZ = 0, dead = false } = {}) => {
+        sess.actor.fetchLocX = () => locX;
+        sess.actor.fetchLocY = () => locY;
+        sess.actor.fetchLocZ = () => locZ;
+        sess.actor.isDead = () => dead;
+        sess.activeNpcTalk = { selfId: npcId, objectId: 400000 + npcId };
+    };
+    const eventAt = (sess, name, npcId, opts) => {
+        atGatekeeper(sess, npcId, opts);
+        return world.event(sess, 385, name);
+    };
+
     const young = await world.session(3851);
-    assert.equal(await world.event(young, 385, 'start', FIRST_GATEKEEPER), false,
+    assert.equal(await eventAt(young, 'start', FIRST_GATEKEEPER), false,
         'Q385 refuses level 19');
 
     let session = await world.session(3850);
     for (const id of questFor(385).npcs) {
         assert.deepEqual(await world.links(session, id, 385), ['start'], 'gatekeeper ' + id + ' offers the errand');
     }
-    assert.ok(await world.event(session, 385, 'start', FIRST_GATEKEEPER), 'a level 20 adventurer may start');
+    assert.ok(await eventAt(session, 'start', FIRST_GATEKEEPER), 'a level 20 adventurer may start');
 
     // Every one of the forty-one targets drops at its own authored chance. The
     // table is restated here on purpose: it is the contract, and each entry is
@@ -145,25 +169,59 @@ async function yokeOfThePast(world) {
     session = await world.reopen(3850);
     const carried = await world.amount(3850, ANCIENT_SCROLL);
     assert.equal(carried, expected, 'the scrolls survived a restart');
-    await world.event(session, 385, 'exchange', LAST_GATEKEEPER);
+    assert.ok(await eventAt(session, 'exchange', LAST_GATEKEEPER), 'nearby alive Ziggurat honors exchange');
     assert.equal(await world.amount(3850, BLANK_SCROLL), carried, 'one blank scroll per scroll');
     assert.equal(await world.amount(3850, ANCIENT_SCROLL), 0, 'every scroll is surrendered');
     assert.equal(world.state(session, 385).state, 'started', 'the errand continues');
 
-    // An empty exchange pays nothing, and any gatekeeper serves.
-    assert.equal(await world.event(session, 385, 'exchange', 8114), false, 'no scrolls, no exchange');
+    // Remote and dead exchanges/quits must be rejected even with a stale activeNpcTalk.
     await withRoll(0, () => Service.onKill(session, corpse(1208)));
-    await world.event(session, 385, 'exchange', 8114);
+    assert.equal(await world.amount(3850, ANCIENT_SCROLL), 1);
+    assert.equal(await eventAt(session, 'exchange', FIRST_GATEKEEPER, { locX: 50000, locY: 50000, locZ: -5000 }), false,
+        'remote exchange far from Ziggurat must be rejected');
+    assert.equal(await eventAt(session, 'quit', FIRST_GATEKEEPER, { locX: 50000, locY: 50000, locZ: -5000 }), false,
+        'remote quit far from Ziggurat must be rejected');
+    assert.equal(await eventAt(session, 'exchange', FIRST_GATEKEEPER, { dead: true }), false,
+        'dead character exchange at Ziggurat must be rejected');
+    assert.equal(await world.amount(3850, ANCIENT_SCROLL), 1, 'rejected exchanges must preserve scrolls');
+    assert.equal(await world.amount(3850, BLANK_SCROLL), carried, 'rejected exchanges must not award blanks');
+
+    // Positive control: once back near a Ziggurat while alive, the same scroll exchanges cleanly.
+    assert.ok(await eventAt(session, 'exchange', 8114),
+        'a different nearby alive gatekeeper honours the same errand');
     assert.equal(await world.amount(3850, BLANK_SCROLL), carried + 1,
         'a different gatekeeper honours the same errand');
+    assert.equal(await eventAt(session, 'exchange', 8114), false, 'no scrolls, no exchange');
 
-    // Ending the errand surrenders uncashed scrolls and releases the quest.
+    // Aborting Q385 from the Quest Journal (0x64) works remotely without a nearby Ziggurat,
+    // cleaning up non-droppable 5902 scrolls while leaving previously earned Blank Scrolls intact.
     await withRoll(0, () => Service.onKill(session, corpse(1208)));
-    await world.event(session, 385, 'quit', FIRST_GATEKEEPER);
+    await withRoll(0, () => Service.onKill(session, corpse(1209)));
+    assert.equal(await world.amount(3850, ANCIENT_SCROLL), 2);
+    session.actor.fetchLocX = () => 50000;
+    session.actor.fetchLocY = () => 50000;
+    session.actor.fetchLocZ = () => -5000;
+    session.activeNpcTalk = null;
+    const abortPacket = Buffer.alloc(5);
+    abortPacket[0] = 0x64;
+    abortPacket.writeInt32LE(385, 1);
+    await QuestAbort(session, abortPacket);
+    assert.equal(world.state(session, 385).state, 'created', 'remote journal abort releases Q385 without a nearby Ziggurat');
+    assert.equal(session.actor.backpack.fetchItemFromSelfId(ANCIENT_SCROLL), undefined,
+        'journal abort must remove non-droppable Scrolls of Ancient Magic (5902) from live backpack');
+    assert.equal(await world.amount(3850, ANCIENT_SCROLL), 0,
+        'journal abort must remove non-droppable Scrolls of Ancient Magic (5902)');
+    assert.equal(await world.amount(3850, BLANK_SCROLL), carried + 1,
+        'journal abort must keep previously exchanged Blank Scrolls');
+
+    // Re-accept and verify NPC quit cleanup still works too.
+    assert.ok(await eventAt(session, 'start', FIRST_GATEKEEPER), 'Q385 can be restarted after journal abort');
+    await withRoll(0, () => Service.onKill(session, corpse(1208)));
+    assert.ok(await eventAt(session, 'quit', FIRST_GATEKEEPER));
     assert.equal(await world.amount(3850, ANCIENT_SCROLL), 0, 'quitting surrenders uncashed scrolls');
     assert.equal(await world.amount(3850, BLANK_SCROLL), carried + 1, 'quitting pays nothing');
     assert.equal(world.state(session, 385).state, 'created', 'the errand is released, not completed');
-    assert.ok(await world.event(session, 385, 'start', LAST_GATEKEEPER), 'and it can be taken again anywhere');
+    assert.ok(await eventAt(session, 'start', LAST_GATEKEEPER), 'and it can be taken again anywhere');
 
     // Somebody else's kills are not credited.
     const stranger = await world.session(3852);

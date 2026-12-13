@@ -83,7 +83,7 @@ const chapters = [
                 text: 'Clear the undead ahead of the convoy in the deeper Forest of the Dead. Give the all-clear to Captain Mathias in Rune.',
                 label: 'Give the convoy the all-clear',
                 hunts: [
-                    { name: 'Deep road', targets: [1574, 1578], count: 4 },
+                    { name: 'Deep road', targets: [1574, 1576, 1577, 1578, 1579], count: 4 },
                     { name: 'Vampire patrol', targets: [1582, 1585, 1587, 1588, 1589], count: 6 }
                 ]
             }
@@ -125,14 +125,22 @@ function create(id) {
         return { objectives, ready: objectives.every(({ have, need }) => have >= need) };
     }
 
-    function completedPage(npc) {
-        return page(chapter.closing, next?.startNpc === npc
+    function completedPage(state, npcId) {
+        const nextState = next ? state.session.questStates?.get(next.id) : null;
+        const canContinue = Boolean(
+            next
+            && next.startNpc === npcId
+            && state.session.actor.fetchLevel() >= MIN_LEVEL
+            && !nextState?.isStarted()
+            && !nextState?.isCompleted()
+        );
+        return page(chapter.closing, canContinue
             ? [link(next.id, 'show_quest', `Continue with ${next.name}`)] : []);
     }
 
     function onTalk(state, npc) {
         const npcId = Number(npc.fetchSelfId());
-        if (state.isCompleted()) return completedPage(npcId);
+        if (state.isCompleted()) return completedPage(state, npcId);
         if (!state.isStarted()) return page(chapter.brief, [link(id, 'start', 'Accept the assignment')]);
         const stage = currentStage(state);
         if (!stage) return page('This assignment cannot continue. You can abandon it and start again.',
@@ -152,7 +160,12 @@ function create(id) {
         killNpcs,
         clientJournal: false,
         canTalk(state, npc) {
-            if (state.isCompleted()) return Number(npc.fetchSelfId()) === lastStage.npc;
+            if (state.isCompleted()) {
+                if (Number(npc.fetchSelfId()) !== lastStage.npc) return false;
+                if (!next) return true;
+                const nextState = state.session.questStates?.get(next.id);
+                return !nextState?.isStarted() && !nextState?.isCompleted();
+            }
             return state.isStarted() || allowed(state);
         },
         eventNpc(event) {
@@ -192,7 +205,7 @@ function create(id) {
                 variables: complete ? {} : { cond: String(state.getInt('cond') + 1) }
             });
             state.playSound(complete ? 'ItemSound.quest_finish' : 'ItemSound.quest_middle');
-            return complete ? completedPage(npc.fetchSelfId()) : onTalk(state, npc);
+            return complete ? completedPage(state, Number(npc.fetchSelfId())) : onTalk(state, npc);
         },
         async onKill(state, npc) {
             const hunts = currentStage(state)?.hunts;

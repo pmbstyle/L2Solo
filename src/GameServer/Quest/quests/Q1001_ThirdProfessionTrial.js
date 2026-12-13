@@ -41,15 +41,19 @@ function onTalk(state) {
     if (!stage) return page('This assignment cannot continue. You can abandon it and start again.', [abandon]);
     const kills = state.getInt('kills');
     const actions = [];
-    if (kills >= stage.count) {
+    const underLevel = actor.fetchLevel() < Trial.minLevel;
+    if (kills >= stage.count && !underLevel) {
         actions.push(phase === route.assignment.stages.length
             ? link('finish', `Advance to ${route.className}`)
             : link('report', 'Report in and start the next patrol'));
     }
     actions.push(abandon);
+    const levelNote = kills >= stage.count && underLevel
+        ? `<br>Return at level ${Trial.minLevel} to ${phase === route.assignment.stages.length ? `advance to ${route.className}` : 'continue to the next patrol'}.`
+        : '';
     return page(`${route.assignment.name}<br>Patrol ${phase} of ${route.assignment.stages.length} in <font color="LEVEL">${stage.area}</font>.<br>`
         + `Defeat any of these targets: ${[...new Set(stage.targets.map(npcName))].join(', ')}.<br>`
-        + `Defeated: ${kills}/${stage.count}.`, actions);
+        + `Defeated: ${kills}/${stage.count}.${levelNote}`, actions);
 }
 
 async function finish(state) {
