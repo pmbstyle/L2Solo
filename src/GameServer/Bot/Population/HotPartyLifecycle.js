@@ -8,6 +8,7 @@ const World = invoke('GameServer/World/World');
 const RaidEntityIndex = invoke('GameServer/World/RaidEntityIndex');
 const Database = invoke('Database');
 const ColdClock = require('./ColdClock');
+const RealClock = require('../../../RealClock');
 const Guests = require('./HotPartyGuests');
 const pending = new Set();
 const raidFailures = new Set();
@@ -736,7 +737,7 @@ async function openMarkedRaid(party, sessions, timestamp = Date.now()) {
         if (!early.ok) { cancellation = early.reason; return early; }
         const Planning = require('../../Clan/ClanPlanningCoordinator');
         if (!Planning.enabled()) return { ok: false, reason: 'worker_not_ready' };
-        const deadlineAt = Date.now() + 5000;
+        const deadlineAt = RealClock.now() + 5000;
         const prepared = await Planning.withJob(deadlineAt, async jobKey => Planning.prepareRaids({ jobKey, deadlineAt,
             clan: { id: marker.clanId, level: owner.level, physicalMemberCount: 40, state: { mode: 'autonomous' },
                 members: Roster.assessmentMembers(states).map(state => ({ ...state, clanId: marker.clanId })) },

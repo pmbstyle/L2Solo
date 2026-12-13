@@ -1,4 +1,5 @@
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
+const RealClock = require('../../RealClock');
 const FailureLog = invoke('FailureLog');
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
@@ -78,7 +79,7 @@ class ClanPlanningCoordinator {
         this.publications.clear();
         this.tableChannel.detach(this);
         for (const entry of this.pending.values()) {
-            clearTimeout(entry.timer);
+            RealClock.clearTimeout(entry.timer);
             entry.reject(error);
         }
         this.pending.clear();
@@ -91,7 +92,7 @@ class ClanPlanningCoordinator {
     fail(worker, error, site) {
         if (this.worker !== worker) return;
         this.release(error);
-        this.retryAt = Date.now() + this.restartDelayMs;
+        this.retryAt = RealClock.now() + this.restartDelayMs;
         FailureLog.note(`clan.worker.${site}`, error);
         DiagnosticConfig.developerDiagnostics && (this.stats.failures++);
         void worker.terminate();
@@ -106,7 +107,7 @@ class ClanPlanningCoordinator {
         }
         return new Promise((resolve, reject) => {
             const id = ++this.sequence;
-            const timer = setTimeout(() => {
+            const timer = RealClock.setTimeout(() => {
                 DiagnosticConfig.developerDiagnostics && (this.stats.timeouts++);
                 this.fail(worker, new Error('clan planning worker timed out'), 'timeout');
             }, this.timeoutMs);
@@ -128,7 +129,7 @@ class ClanPlanningCoordinator {
         if (this.closed) throw new Error('clan planning worker stopped');
         if (this.initializing) return this.initializing;
         if (this.worker) return;
-        if (Date.now() < this.retryAt) throw new Error('clan planning worker recovering');
+        if (RealClock.now() < this.retryAt) throw new Error('clan planning worker recovering');
         // An OOM ends the worker with ERR_WORKER_OUT_OF_MEMORY (fail).
         const resourceLimits = DiagnosticConfig.workerResourceLimits('clanWorkerHeapMb', 'clanWorkerYoungMb');
         const worker = new Worker(this.workerFile, { resourceLimits, workerData: { developerDiagnostics: DiagnosticConfig.developerDiagnostics === true,
@@ -153,7 +154,7 @@ class ClanPlanningCoordinator {
             const entry = this.pending.get(message.id);
             if (!entry) return;
             this.pending.delete(message.id);
-            clearTimeout(entry.timer);
+            RealClock.clearTimeout(entry.timer);
             if (message.error) {
                 DiagnosticConfig.developerDiagnostics && (this.stats.failures++);
                 entry.reject(new Error(message.error));
@@ -242,7 +243,7 @@ class ClanPlanningCoordinator {
         await this.ready(catalogs);
         const writer = await this.ensureSpotCatalog(spotCatalog);
         const contextRevision = await this.ensureContext();
-        if (payload.deadlineAt && Date.now() >= payload.deadlineAt) throw new Error('clan planning deadline');
+        if (payload.deadlineAt && RealClock.now() >= payload.deadlineAt) throw new Error('clan planning deadline');
         this.tableChannel.flush();
         // In an admitted job the craft options and warehouse rows cross with
         // its first plan and are then named as held: `jobOptions` (moved out
@@ -287,7 +288,7 @@ class ClanPlanningCoordinator {
         this.activeJob = jobKey;
         try {
             await this.ready(catalogs);
-            if (Date.now() >= deadlineAt) throw new Error('clan planning deadline');
+            if (RealClock.now() >= deadlineAt) throw new Error('clan planning deadline');
             return await work(jobKey);
         } finally {
             if (this.worker && !this.closed) await this.send('end_planning_job', { jobKey }).catch(() => {});
@@ -312,7 +313,7 @@ class ClanPlanningCoordinator {
         if (!this.activeJob || payload.jobKey !== this.activeJob) throw new Error('clan planning job not admitted');
         const writer = await this.ensureSpotCatalog(spotCatalog);
         const contextRevision = await this.ensureContext();
-        if (Date.now() >= payload.deadlineAt) throw new Error('clan planning deadline');
+        if (RealClock.now() >= payload.deadlineAt) throw new Error('clan planning deadline');
         this.tableChannel.flush();
         const inputs = this.inputsFor(payload.jobKey);
         let message = { jobKey: payload.jobKey, deadlineAt: payload.deadlineAt, contextRevision, held: [],

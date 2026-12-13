@@ -6,6 +6,7 @@ const CharacterLocationRuntime = require('../../World/CharacterLocationRuntime')
 const workerProjectorRole = CharacterLocationRuntime.beginWorkerProjectorRole(epoch);
 const path = require('path');
 const { performance, monitorEventLoopDelay } = require('perf_hooks');
+const RealClock = require('../../../RealClock');
 let heapTelemetry = null;
 
 const srcRoot = path.resolve(__dirname, '../../..');
@@ -1673,31 +1674,31 @@ function partyMembersAvailable(members) {
 }
 
 function admitPartyGoalPages(payload, msgId) {
-    for (const [id, until] of partyGoalSeen) if (until <= Date.now()) partyGoalSeen.delete(id);
+    for (const [id, until] of partyGoalSeen) if (until <= RealClock.now()) partyGoalSeen.delete(id);
     let entry = partyGoalPages.get(msgId);
     const fail = reason => {
-        if (entry) { clearTimeout(entry.timer); partyGoalPages.delete(msgId); partyGoalJobs--; }
+        if (entry) { RealClock.clearTimeout(entry.timer); partyGoalPages.delete(msgId); partyGoalJobs--; }
         send('party_goal_result', { ok: false, reason }, msgId);
     };
     if (!entry) {
         if (partyGoalSeen.has(msgId)) return fail('party_goal_duplicate');
         if (payload.pageIndex !== 0) return fail('party_goal_page_order');
         if (partyGoalJobs >= 2) return fail('party_goal_busy');
-        if (Date.now() >= payload.replyBy || shuttingDown) return fail('party_goal_expired');
+        if (RealClock.now() >= payload.replyBy || shuttingDown) return fail('party_goal_expired');
         partyGoalJobs++;
         while (partyGoalSeen.size >= 16) partyGoalSeen.delete(partyGoalSeen.keys().next().value);
         partyGoalSeen.set(msgId, payload.replyBy);
         entry = { party: payload.party, members: [], escrows: [],
             timestamp: payload.timestamp, replyBy: payload.replyBy, pageCount: payload.pageCount, nextPage: 0 };
         partyGoalPages.set(msgId, entry);
-        entry.timer = setTimeout(() => fail('party_goal_expired'), Math.max(1, entry.replyBy - Date.now()));
+        entry.timer = RealClock.setTimeout(() => fail('party_goal_expired'), Math.max(1, entry.replyBy - RealClock.now()));
     }
     if (entry.nextPage !== payload.pageIndex || entry.pageCount !== payload.pageCount
         || entry.timestamp !== payload.timestamp || entry.replyBy !== payload.replyBy
         || payload.pageIndex > 0 && entry.party.partyId !== payload.partyId) return fail('party_goal_page_changed');
     entry.members.push(payload.members[0]); entry.escrows.push(payload.escrows[0]); entry.nextPage++;
     if (entry.nextPage !== entry.pageCount) return;
-    clearTimeout(entry.timer); partyGoalPages.delete(msgId);
+    RealClock.clearTimeout(entry.timer); partyGoalPages.delete(msgId);
     if (!invoke('GameServer/Bot/Population/PartyGoalCalculation').validMembers(entry.party, entry.members)) {
         partyGoalJobs--; send('party_goal_result', { ok: false, reason: 'party_goal_roster_changed' }, msgId); return;
     }
@@ -1705,7 +1706,7 @@ function admitPartyGoalPages(payload, msgId) {
 }
 
 function requestPartyGoals(payload, msgId, admitted = false) {
-    if (!kernel || shuttingDown || kernel.stopping || !safetyStateReady || Date.now() >= payload.replyBy) {
+    if (!kernel || shuttingDown || kernel.stopping || !safetyStateReady || RealClock.now() >= payload.replyBy) {
         if (admitted) partyGoalJobs--;
         send('party_goal_result', { ok: false, reason: 'worker_not_ready' }, msgId);
         return;
@@ -1718,7 +1719,7 @@ function requestPartyGoals(payload, msgId, admitted = false) {
         return;
     }
     if (!admitted) {
-        for (const [id, until] of partyGoalSeen) if (until <= Date.now()) partyGoalSeen.delete(id);
+        for (const [id, until] of partyGoalSeen) if (until <= RealClock.now()) partyGoalSeen.delete(id);
         if (partyGoalSeen.has(msgId)) {
             send('party_goal_result', { ok: false, reason: 'party_goal_duplicate' }, msgId); return;
         }
@@ -1728,7 +1729,7 @@ function requestPartyGoals(payload, msgId, admitted = false) {
     }
     let preparedMembers = [];
     partyGoalTail = partyGoalTail.then(async () => {
-        if (shuttingDown || kernel.stopping || Date.now() >= payload.replyBy) return;
+        if (shuttingDown || kernel.stopping || RealClock.now() >= payload.replyBy) return;
         const Calculation = invoke('GameServer/Bot/Population/PartyGoalCalculation');
         // Equal native snapshots keep their worker-owned identity and caches.
         // A freshly committed main snapshot is complete input, never merged
@@ -1750,9 +1751,9 @@ function requestPartyGoals(payload, msgId, admitted = false) {
             // remembered: a query's own snapshot must not displace the bot's held build.
             return EconomyContext.forState(member, { timestamp, spots: planningSpots, board: boardReady(), routeRows,
                 buyOrderEscrow: payload.escrows[at], caller: 'workerPartyGoal', withNodes: true });
-        }, payload.timestamp, () => !shuttingDown && !kernel.stopping && Date.now() < payload.replyBy
+        }, payload.timestamp, () => !shuttingDown && !kernel.stopping && RealClock.now() < payload.replyBy
             && partyMembersAvailable(members), { spots: planningSpots, bridgeReason });
-        if (!shuttingDown && !kernel.stopping && Date.now() < payload.replyBy)
+        if (!shuttingDown && !kernel.stopping && RealClock.now() < payload.replyBy)
             send('party_goal_result', { ok: true, joint, sources: Calculation.sources(members) }, msgId);
     }).catch(error => {
         send('party_goal_result', { ok: false, reason: error.message || 'party_goal_failed' }, msgId);
@@ -1805,7 +1806,7 @@ function send(type, payload = {}, msgId = null, payloadBytes = null, meetingFall
 function stopTimers() {
     if (loopTimer) clearTimeout(loopTimer);
     if (flushTimer) clearInterval(flushTimer);
-    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (heartbeatTimer) RealClock.clearInterval(heartbeatTimer);
     loopTimer = null;
     flushTimer = null;
     heartbeatTimer = null;
@@ -1862,7 +1863,7 @@ function startKernel(config = {}) {
     if (Config.developerDiagnostics) {
         turnDelay = monitorEventLoopDelay({ resolution: TURN_RESOLUTION_MS });
         turnDelay.enable();
-        turnWindowStartedAt = Date.now();
+        turnWindowStartedAt = RealClock.now();
     }
     // The decision trace's records go to main (ColdSimulationCoordinator), which owns the history writer.
     Trace.connect(batch => {
@@ -2423,8 +2424,9 @@ function startKernel(config = {}) {
             return new (invoke('GameServer/Bot/Population/ColdCompetitionFrameSizer').ColdCompetitionFrameSizer)(message, []);
         } });
     // Half the shortest batching age: a finished step waits at most 1.5 times its age.
-    flushTimer = setInterval(() => kernel.flushDue(), Math.max(50, Math.min(PLAYER_FLUSH_TARGET_MS, Number(config.flushTargetMs) || 2000) / 2));
-    heartbeatTimer = setInterval(() => {
+    let lastHeartbeatVirtualAt = 0;
+    const emitHeartbeat = () => {
+        lastHeartbeatVirtualAt = Date.now();
         // Read and reset first: the beat's own work (the review, the send) counts in the next beat; a
         // sample counts the whole timer interval, so the resolution comes off (0 = no delay).
         const lagMaxMs = Math.max(0, eventLoopDelay.max / 1e6 - LAG_RESOLUTION_MS) || 0;
@@ -2453,7 +2455,7 @@ function startKernel(config = {}) {
             heapUsed: process.memoryUsage().heapUsed,
             rss: process.memoryUsage().rss,
             eventLoopLagP95Ms: lagP95Ms,
-            turn: takeTurnWindow(Date.now())
+            turn: takeTurnWindow(RealClock.now())
             } : {})
         };
         // A beat main did not take: its frame stays the outbox's for the next beat;
@@ -2465,7 +2467,18 @@ function startKernel(config = {}) {
             Situations.note('heartbeat:send_failed');
             FailureLog.note('worker.heartbeat_send', error);
         }
-    }, Math.max(250, Number(config.heartbeatMs) || 1000));
+    };
+    flushTimer = setInterval(() => {
+        kernel.flushDue();
+        // Keep virtual-TTL SpotContestOutbox events fresh at high time-scale without
+        // spamming full heartbeats when no spot contests are pending.
+        if (RealClock.isAccelerated() && !shuttingDown && outbox
+            && (outbox.queue.length > 0 || outbox.frame)
+            && Date.now() - lastHeartbeatVirtualAt >= 2000) {
+            emitHeartbeat();
+        }
+    }, Math.max(50, Math.min(PLAYER_FLUSH_TARGET_MS, Number(config.flushTargetMs) || 2000) / 2));
+    heartbeatTimer = RealClock.setInterval(emitHeartbeat, Math.max(250, Number(config.heartbeatMs) || 1000));
     loopTimer.unref?.();
     flushTimer.unref?.();
     heartbeatTimer.unref?.();
@@ -2614,7 +2627,7 @@ async function handle(message) {
         buyerWaiters.clear();
         if (shuttingDown) break;
         shuttingDown = true;
-        for (const entry of partyGoalPages.values()) { clearTimeout(entry.timer); partyGoalJobs--; }
+        for (const entry of partyGoalPages.values()) { RealClock.clearTimeout(entry.timer); partyGoalJobs--; }
         partyGoalPages.clear(); partyGoalSeen.clear();
         routeRequests.clear();
         Trace.stop();

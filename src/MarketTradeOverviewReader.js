@@ -4,6 +4,7 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 const { createAgeCache } = require('./WorldObserver/AgeCache');
 const PopulationConfig = require('./GameServer/Bot/Population/PopulationConfig');
+const RealClock = require('./RealClock');
 
 const CACHE_MS = 5000;
 // The default overview is shared within CACHE_MS; a timestamp or limit is read fresh.
@@ -18,7 +19,7 @@ const pending = new Map();
 
 function rejectPending(error) {
     for (const entry of pending.values()) {
-        clearTimeout(entry.timer);
+        RealClock.clearTimeout(entry.timer);
         entry.reject(error);
     }
     pending.clear();
@@ -41,7 +42,7 @@ function start(nextPath) {
         const entry = pending.get(Number(message.id));
         if (!entry) return;
         pending.delete(Number(message.id));
-        clearTimeout(entry.timer);
+        RealClock.clearTimeout(entry.timer);
         if (message.error) entry.reject(new Error(message.error));
         else {
             workerStats = message.stats || workerStats;
@@ -64,7 +65,7 @@ function start(nextPath) {
 function request(options) {
     const id = ++nextId;
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const timer = RealClock.setTimeout(() => {
             pending.delete(id);
             reject(new Error('market_overview_worker_timeout'));
             if (!pending.size) worker?.unref();

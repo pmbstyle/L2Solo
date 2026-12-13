@@ -1,5 +1,6 @@
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
+const RealClock = require('../../RealClock');
 const Database = invoke('Database');
 const Config = invoke('GameServer/Clan/ClanSimulationConfig');
 const Contracts = invoke('GameServer/Clan/ClanSimulationContracts');
@@ -108,13 +109,13 @@ function recordQueueStats(stats = {}) {
 }
 
 async function refreshQueueStats() {
-    const startedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+    const startedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
     try {
         const stats = await Database.fetchClanActionQueueStats();
         recordQueueStats(stats);
         return stats;
     } finally {
-        DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'queue_stats', Date.now() - startedAt);
+        DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'queue_stats', RealClock.now() - startedAt);
     }
 }
 
@@ -486,20 +487,24 @@ async function loadClan(clanId) {
 }
 
 async function execute(action, options = {}) {
-    const projectionStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+    const projectionStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
     const clan = await loadClan(action.clanId).finally(() => {
-        DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'projection', Date.now() - projectionStartedAt);
+        DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'projection', RealClock.now() - projectionStartedAt);
     });
     if (!clan) return { ok: false, code: 'target_not_autonomous' };
     const payload = actionPayload(action);
     const reasons = new Set([payload.reason, ...(payload.reasons || [])]);
     const requestedDeadline = Number(options.deadlineAt);
-    const leaseDeadline = Date.now() + Math.max(1, Config.actionLeaseMs - 1000);
+    const scale = Math.max(1, RealClock.scale());
+    const effectiveLeaseMs = RealClock.isAccelerated()
+        ? Math.max(Config.actionLeaseMs, Math.round(20000 * scale))
+        : Config.actionLeaseMs;
+    const leaseDeadline = RealClock.now() + Math.max(1, Math.floor((effectiveLeaseMs - 1000) / scale));
     const deadlineAt = Number.isFinite(requestedDeadline)
         ? Math.min(requestedDeadline, leaseDeadline)
         : leaseDeadline;
     const actionType = String(action.actionType);
-    const executeStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+    const executeStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
     let result;
     try {
         switch (actionType) {
@@ -580,7 +585,7 @@ async function execute(action, options = {}) {
                 return { ok: false, code: 'unknown_clan_action_type' };
         }
     } finally {
-        const durationMs = DiagnosticConfig.developerDiagnostics ? Date.now() - executeStartedAt : 0;
+        const durationMs = DiagnosticConfig.developerDiagnostics ? RealClock.now() - executeStartedAt : 0;
         DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'execute', durationMs);
         DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, `execute:${actionType}`, durationMs);
     }
@@ -596,11 +601,11 @@ function settledOutcome(action, { resolved, result, ok, reasonCode }, startedAt)
         recordAction(action, 'failed');
         record(metrics.reasonCounts, reasonCode);
     }
-    return { ...resolved, result, durationMs: Date.now() - startedAt };
+    return { ...resolved, result, durationMs: RealClock.now() - startedAt };
 }
 
 async function resolveAction(action, options = {}) {
-    const startedAt = Date.now();
+    const startedAt = RealClock.now();
     let resolutionRecorded = false;
     let settled = null;
     DiagnosticConfig.developerDiagnostics && (metrics.running += 1);
@@ -614,7 +619,7 @@ async function resolveAction(action, options = {}) {
         const reasonCode = result?.code || result?.reason || (ok ? '' : 'clan_action_failed');
         const retryDelay = eventWait ? null : deferredRetryDelay(String(action.actionType), result);
         if (retryDelay !== null) {
-            const deferStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+            const deferStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
             const released = await Database.releaseClanAction({
                 actionId: action.id,
                 availableAt: Date.now() + retryDelay,
@@ -623,7 +628,7 @@ async function resolveAction(action, options = {}) {
                 continuation: true,
                 reasonCode: action.actionType === ACTION_TYPES.TITLES && result.retryable ? reasonCode : null
             }).finally(() => {
-                DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'defer', Date.now() - deferStartedAt);
+                DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'defer', RealClock.now() - deferStartedAt);
             });
             if (!released.ok) {
                 DiagnosticConfig.developerDiagnostics && (metrics.releaseConflicts += 1);
@@ -637,17 +642,17 @@ async function resolveAction(action, options = {}) {
                 ...released,
                 deferred: true,
                 result,
-                durationMs: Date.now() - startedAt
+                durationMs: RealClock.now() - startedAt
             };
         }
-        const settleStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+        const settleStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
         const resolved = await Database.resolveClanAction({
             actionId: action.id,
             status: ok ? 'succeeded' : 'failed',
             result,
             reasonCode
         }).finally(() => {
-            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'settle', Date.now() - settleStartedAt);
+            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'settle', RealClock.now() - settleStartedAt);
         });
         if (!resolved.ok) {
             DiagnosticConfig.developerDiagnostics && (metrics.releaseConflicts += 1);
@@ -658,7 +663,7 @@ async function resolveAction(action, options = {}) {
         if (resolved.idempotent) return resolved;
         settled = { resolved, result, ok, reasonCode };
 
-        const followUpStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+        const followUpStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
         try {
             const clan = await loadClan(action.clanId);
             const goal = clan?.state?.goal || null;
@@ -705,7 +710,7 @@ async function resolveAction(action, options = {}) {
                 }
             }
         } finally {
-            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'follow_up', Date.now() - followUpStartedAt);
+            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'follow_up', RealClock.now() - followUpStartedAt);
         }
         return settledOutcome(action, settled, startedAt);
     } catch (error) {
@@ -717,14 +722,14 @@ async function resolveAction(action, options = {}) {
             utils.infoWarn('ClanAction', 'follow-up of %s action %d failed: %s', String(action.actionType), Number(action.id), reasonCode);
             return { ...settledOutcome(action, settled, startedAt), followUpError: reasonCode };
         }
-        const settleStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+        const settleStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
         const resolved = await Database.resolveClanAction({
             actionId: action.id,
             status: 'failed',
             result: { error: reasonCode },
             reasonCode: 'clan_action_exception'
         }).finally(() => {
-            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'settle', Date.now() - settleStartedAt);
+            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'settle', RealClock.now() - settleStartedAt);
         });
         if (resolved?.ok) {
             if (!resolved.idempotent && !resolutionRecorded) metrics.resolved += 1;
@@ -736,12 +741,12 @@ async function resolveAction(action, options = {}) {
         record(metrics.reasonCounts, 'clan_action_exception');
         return { ok: false, code: 'clan_action_exception', error: reasonCode };
     } finally {
-        const durationMs = DiagnosticConfig.developerDiagnostics ? Math.max(0, Date.now() - startedAt) : 0;
+        const durationMs = DiagnosticConfig.developerDiagnostics ? Math.max(0, RealClock.now() - startedAt) : 0;
         DiagnosticConfig.developerDiagnostics && (metrics.durationMs += durationMs);
         DiagnosticConfig.developerDiagnostics && (metrics.durationSamples += 1);
         DiagnosticConfig.developerDiagnostics && (metrics.durationMaxMs = Math.max(metrics.durationMaxMs, durationMs));
         DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'total', durationMs);
-        if (Number.isFinite(Number(options.deadlineAt)) && Date.now() > Number(options.deadlineAt)) {
+        if (Number.isFinite(Number(options.deadlineAt)) && RealClock.now() > Number(options.deadlineAt)) {
             DiagnosticConfig.developerDiagnostics && (metrics.budgetOverruns += 1);
         }
         DiagnosticConfig.developerDiagnostics && (metrics.running = Math.max(0, metrics.running - 1));
@@ -764,14 +769,14 @@ const ClanActionService = {
         if (!Config.enabled) return Promise.resolve({ attempted: 0, claimed: 0, resolved: 0, released: 0, succeeded: 0, failed: 0, leftRunning: 0, budgetStopped: false });
         const budgetMs = Math.max(1, number(options.budgetMs, Config.resolveBudgetMs));
         const safeLimit = Math.max(1, Math.min(100, Math.floor(number(options.limit, Config.actionBatchSize))));
-        const batchStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
-        const bootstrapStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+        const batchStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
+        const bootstrapStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
         return bootstrap().catch((error) => {
             // Recovery is retried by the next pass; the queued actions still run.
             utils.infoWarn('ClanAction', 'bootstrap failed: %s', error?.message || error);
             return { attempted: 0, created: 0, error: error?.message || String(error) };
         }).finally(() => {
-            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'bootstrap', Date.now() - bootstrapStartedAt);
+            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'bootstrap', RealClock.now() - bootstrapStartedAt);
         }).then(async (boot) => {
             const summary = {
                 bootstrap: boot,
@@ -790,19 +795,22 @@ const ClanActionService = {
             // work. Starting the execution budget before those reads caused a
             // live queue to claim and release the same oldest action forever
             // whenever SQLite needed more than the 80ms idle budget.
-            const deadlineAt = Date.now() + budgetMs;
+            const deadlineAt = RealClock.now() + budgetMs;
             let drained = false;
             while (summary.attempted < safeLimit) {
-                if (Date.now() >= deadlineAt) {
+                if (RealClock.now() >= deadlineAt) {
                     summary.budgetStopped = true;
                     DiagnosticConfig.developerDiagnostics && (metrics.budgetStops += 1);
                     break;
                 }
-                const claimStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+                const claimStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
+                const effectiveLeaseMs = RealClock.isAccelerated()
+                    ? Math.max(Config.actionLeaseMs, Math.round(20000 * Math.max(1, RealClock.scale())))
+                    : Config.actionLeaseMs;
                 const claim = await Database.claimClanAction({
-                    leaseMs: Config.actionLeaseMs
+                    leaseMs: effectiveLeaseMs
                 }).finally(() => {
-                    DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'claim', Date.now() - claimStartedAt);
+                    DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'claim', RealClock.now() - claimStartedAt);
                 });
                 DiagnosticConfig.developerDiagnostics && (metrics.leaseRecoveries += number(claim?.recovered));
                 const action = claim?.action || null;
@@ -813,15 +821,15 @@ const ClanActionService = {
                 DiagnosticConfig.developerDiagnostics && (metrics.queueAgeSamples += 1);
                 recordAction(action);
 
-                if (Date.now() >= deadlineAt) {
-                    const releaseStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+                if (RealClock.now() >= deadlineAt) {
+                    const releaseStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
                     const released = await Database.releaseClanAction({
                         actionId: action.id,
                         expectedAttempt: action.attempt,
                         expectedLeaseUntil: action.leaseUntil,
                         unstarted: true
                     }).finally(() => {
-                        DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'release', Date.now() - releaseStartedAt);
+                        DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'release', RealClock.now() - releaseStartedAt);
                     });
                     if (released.ok) {
                         DiagnosticConfig.developerDiagnostics && (metrics.releasedUnstarted += 1);
@@ -853,7 +861,7 @@ const ClanActionService = {
             summary.queue = queue;
             return summary;
         }).finally(() => {
-            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'batch_total', Date.now() - batchStartedAt);
+            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'batch_total', RealClock.now() - batchStartedAt);
         });
     },
 

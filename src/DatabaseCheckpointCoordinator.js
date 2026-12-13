@@ -3,6 +3,7 @@ const DiagnosticConfig = require('./GameServer/Bot/Population/PopulationConfig')
 
 const path = require('path');
 const FailureLog = require('./FailureLog');
+const RealClock = require('./RealClock');
 const { Worker } = require('worker_threads');
 
 const DEFAULT_INTERVAL_MS = 5000;
@@ -79,7 +80,7 @@ function clearStoppedState(expectedGeneration) {
 function scheduleRestart() {
     if (stopping || !databasePath || restartTimer) return;
     DiagnosticConfig.developerDiagnostics && (counters.restarts += 1);
-    restartTimer = setTimeout(() => {
+    restartTimer = RealClock.setTimeout(() => {
         restartTimer = null;
         spawn();
     }, 250);
@@ -90,7 +91,7 @@ function record(result = {}) {
     const normalized = {
         ...result,
         ...(DiagnosticConfig.developerDiagnostics ? { durationMs: Math.max(0, Number(result.durationMs || 0)) } : {}),
-        at: Date.now()
+        at: RealClock.now()
     };
     last = normalized;
     const reset = normalized.mode === 'restart' || normalized.mode === 'truncate';
@@ -148,7 +149,7 @@ function spawn() {
     instance.on('error', (error) => {
         if (instance !== worker) return;
         DiagnosticConfig.developerDiagnostics && (counters.errors += 1);
-        last = { ok: false, error: error?.message || String(error), at: Date.now() };
+        last = { ok: false, error: error?.message || String(error), at: RealClock.now() };
     });
     instance.on('exit', (code) => {
         if (instance !== worker) return;
@@ -233,7 +234,7 @@ function stop(options = {}) {
     if (stopPromise) return stopPromise;
     if (timer) clearInterval(timer);
     timer = null;
-    if (restartTimer) clearTimeout(restartTimer);
+    if (restartTimer) RealClock.clearTimeout(restartTimer);
     restartTimer = null;
     stopping = true;
     const stopGeneration = generation;
@@ -266,11 +267,11 @@ function stop(options = {}) {
             result = await Promise.race([
                 final,
                 new Promise((resolve) => {
-                    timeout = setTimeout(() => resolve({ ok: false, error: 'checkpoint_shutdown_timeout' }), 3000);
+                    timeout = RealClock.setTimeout(() => resolve({ ok: false, error: 'checkpoint_shutdown_timeout' }), 3000);
                 })
-            ]).finally(() => clearTimeout(timeout));
+            ]).finally(() => RealClock.clearTimeout(timeout));
         } catch (error) {
-            clearTimeout(timeout);
+            RealClock.clearTimeout(timeout);
             result = { ok: false, error: error?.message || String(error) };
         }
         pending.delete(id);
