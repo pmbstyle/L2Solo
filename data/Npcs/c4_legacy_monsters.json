@@ -51456,7 +51456,7 @@
     },
     "speed": {
       "walk": 80,
-      "run": 160
+      "run": 176
     },
     "vitals": {
       "maxHp": 3054,
@@ -51517,7 +51517,7 @@
     },
     "speed": {
       "walk": 80,
-      "run": 160
+      "run": 176
     },
     "vitals": {
       "maxHp": 3054,

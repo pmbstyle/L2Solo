@@ -13,8 +13,8 @@ assertC4MonsterLocation({
     origin: [102000, -60500, -2600],
     sample: {
         id: 1438, name: 'Heathen Warrior', level: 65, hostile: true,
-        pAtk: 1140, pDef: 346, mAtk: 619, mDef: 340, hp: 3465,
-        exp: 5966, sp: 556, clan: 'undead_clan', race: 'undead'
+        pAtk: 1140, pDef: 346, mAtk: 619, mDef: 340, hp: 866,
+        exp: 1492, sp: 139, clan: 'undead_clan', race: 'undead'
     },
     sourceDropRows: 74,
     importedItems: {},

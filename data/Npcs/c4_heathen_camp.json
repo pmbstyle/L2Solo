@@ -32,7 +32,7 @@
       "run": 192
     },
     "vitals": {
-      "maxHp": 3465,
+      "maxHp": 866,
       "maxMp": 1319,
       "revHp": 2.96,
       "revMp": 2.78,
@@ -52,8 +52,8 @@
       "helpRadius": 300
     },
     "rewards": {
-      "exp": 1.412071005917,
-      "sp": 556
+      "exp": 0.3530702,
+      "sp": 139
     },
     "traits": {
       "race": "undead",
@@ -93,7 +93,7 @@
       "run": 192
     },
     "vitals": {
-      "maxHp": 3546,
+      "maxHp": 887,
       "maxMp": 1353,
       "revHp": 2.96,
       "revMp": 2.78,
@@ -113,8 +113,8 @@
       "helpRadius": 300
     },
     "rewards": {
-      "exp": 1.412075298439,
-      "sp": 580
+      "exp": 0.3530702,
+      "sp": 145
     },
     "traits": {
       "race": "undead",
@@ -154,7 +154,7 @@
       "run": 170
     },
     "vitals": {
-      "maxHp": 3626,
+      "maxHp": 907,
       "maxMp": 1388,
       "revHp": 2.96,
       "revMp": 2.78,
@@ -174,8 +174,8 @@
       "helpRadius": 300
     },
     "rewards": {
-      "exp": 1.500334150145,
-      "sp": 640
+      "exp": 0.3751072,
+      "sp": 160
     },
     "traits": {
       "race": "undead",
@@ -215,7 +215,7 @@
       "run": 187
     },
     "vitals": {
-      "maxHp": 3706,
+      "maxHp": 927,
       "maxMp": 1423,
       "revHp": 2.96,
       "revMp": 2.78,
@@ -235,8 +235,8 @@
       "helpRadius": 300
     },
     "rewards": {
-      "exp": 1.412197231834,
-      "sp": 632
+      "exp": 0.3530702,
+      "sp": 158
     },
     "traits": {
       "race": "undead",
@@ -276,7 +276,7 @@
       "run": 181
     },
     "vitals": {
-      "maxHp": 3784,
+      "maxHp": 946,
       "maxMp": 1458,
       "revHp": 2.96,
       "revMp": 2.78,
@@ -296,8 +296,8 @@
       "helpRadius": 300
     },
     "rewards": {
-      "exp": 1.412098298677,
-      "sp": 656
+      "exp": 0.3530702,
+      "sp": 164
     },
     "traits": {
       "race": "undead",
