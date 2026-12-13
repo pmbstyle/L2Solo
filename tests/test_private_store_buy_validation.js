@@ -722,9 +722,267 @@ async function runSqliteIntegrationTest() {
     assert.strictEqual(remainingLines.find((line) => Number(line.selfId) === SUEDE).count, 2);
 }
 
+async function runPrivateStoreRangeTests() {
+    const Select = invoke('GameServer/Actor/Generics/Select');
+    const Unselect = invoke('GameServer/Actor/Generics/Unselect');
+    const Automation = invoke('GameServer/Automation');
+    const EffectStore = invoke('GameServer/Effects/EffectStore');
+    const TradeService = invoke('GameServer/Bot/TradeService');
+    const BotManager = invoke('GameServer/Bot/BotManager');
+    const BotAI = invoke('GameServer/Bot/BotAI');
+    const State = invoke('GameServer/Model/State');
+    const Item = invoke('GameServer/Item/Item');
+    DataCache.init();
+
+    const saved = {
+        botSessions: BotManager.sessions,
+        promote: BotAI.promoteForPlayerInteraction,
+        fetchNpc: World.fetchNpc,
+        fetchItem: World.fetchItem,
+        fetchUser: World.fetchUser,
+        findProjection: AfkTrade.findProjection,
+        refreshStorePrices: TradeService.refreshStorePrices
+    };
+
+    try {
+        BotAI.promoteForPlayerInteraction = () => {};
+        World.fetchNpc = () => Promise.reject(new Error('not_npc'));
+        World.fetchItem = () => Promise.reject(new Error('not_item'));
+        TradeService.refreshStorePrices = () => {};
+
+        const potionTpl = DataCache.items.find((i) => i.selfId === 1061);
+        const saleItem = new Item(9900371, { ...utils.crushOb(potionTpl), amount: 10 });
+        const store = {
+            storeType: 1,
+            nativePlayerStore: true,
+            revision: 1,
+            items: [{ item: saleItem, id: saleItem.fetchId(), selfId: 1061, amount: 10, price: 100 }]
+        };
+        const makeMerchant = (storeType = 1, x = 800) => ({
+            storeType,
+            x,
+            online: true,
+            dead: false,
+            state: new State(),
+            fetchId: () => 2000038,
+            fetchName: () => 'headless-merchant-37',
+            fetchLocX() { return this.x; }, fetchLocY: () => 0, fetchLocZ: () => 0,
+            fetchPrivateStoreType() { return this.storeType; },
+            fetchTitle: () => 'Shop',
+            fetchPrivateStoreTitle: () => 'Shop',
+            fetchPrivateStore: () => store,
+            fetchPrivateStoreSellList: () => store.items,
+            fetchPrivateStoreItems: () => store.items,
+            fetchAdena: () => 10000,
+            fetchMp: () => 500,
+            fetchMaxMp: () => 500,
+            fetchKarma: () => 0,
+            fetchPvpFlag: () => 0,
+            fetchClanId: () => 0,
+            fetchIsOnline() { return this.online; },
+            isDead() { return this.dead; },
+            backpack: { fetchItems: () => [saleItem], fetchItemRaw: () => saleItem, fetchTotalAdena: () => 10000 }
+        });
+
+        const runSecondClick = async (mode, playerX, opts = {}) => {
+            const packets = [];
+            let scheduledApproach = 0;
+            let scheduledOptions = null;
+            let approachCallback = null;
+            let cancelInteractCalls = 0;
+            const merchantActor = makeMerchant(opts.merchantStoreType ?? (mode === 'player-craft' ? 5 : 1), opts.merchantX ?? 800);
+            const botSession = { actor: merchantActor, plan: 'shopping', accountId: 'bot_headless_37' };
+            BotManager.sessions = mode === 'bot' ? [botSession] : [];
+            AfkTrade.findProjection = (id) => (mode === 'afk' && Number(id) === merchantActor.fetchId() ? { actor: merchantActor } : null);
+            World.fetchUser = async () => merchantActor;
+
+            const playerActor = {
+                x: playerX,
+                destId: opts.initialDestId !== undefined ? opts.initialDestId : merchantActor.fetchId(),
+                moveRequestGeneration: 1,
+                selectionGeneration: 1,
+                dead: false,
+                privateStoreType: opts.playerStoreType ?? 0,
+                effects: {},
+                state: new State(),
+                fetchId: () => 2000037,
+                fetchName: () => 'headless-char-37',
+                fetchLocX() { return this.x; }, fetchLocY: () => 0, fetchLocZ: () => 0,
+                setLocXYZ(coords) { this.x = coords.locX; },
+                fetchCollectiveRunSpd: () => 120,
+                fetchDestId() { return this.destId; },
+                setDestId(id) { this.destId = id; },
+                clearDestId() { this.destId = null; },
+                fetchPrivateStoreType() { return this.privateStoreType; },
+                fetchKarma: () => 0,
+                fetchPvpFlag: () => 0,
+                fetchClanId: () => 0,
+                fetchAdena: () => 50000,
+                backpack: { fetchItems: () => [], fetchTotalAdena: () => 50000 },
+                isDead() { return this.dead; },
+                automation: opts.useRealAutomation ? new Automation() : {
+                    scheduleAction: (_s, _src, _dst, _range, cb, scheduleOpts) => {
+                        scheduledApproach += 1;
+                        scheduledOptions = scheduleOpts;
+                        approachCallback = cb;
+                        return true;
+                    },
+                    cancelPlayerInteractApproach: () => { cancelInteractCalls += 1; return true; },
+                    abortAll() {}
+                }
+            };
+            if (opts.seated) playerActor.state.setSeated(true);
+            if (opts.rooted) EffectStore.apply(playerActor, { key: 'root', id: 1201, type: 'debuff', durationMs: 30000 });
+            if (opts.stunned) EffectStore.apply(playerActor, { key: 'stun', id: 100, type: 'debuff', durationMs: 30000 });
+            const playerSession = {
+                actor: playerActor,
+                accountId: 'headless_1',
+                dataSendToMe: (p) => packets.push(p),
+                dataSendToMeAndOthers: (p) => packets.push(p)
+            };
+            playerActor.session = playerSession;
+            Select(playerSession, playerActor, { id: merchantActor.fetchId() });
+            await new Promise((resolve) => setImmediate(resolve));
+            await new Promise((resolve) => setImmediate(resolve));
+            const hasStorePacket = () => packets.some((p) => p[0] === 0x9b || p[0] === 0xb8 || p[0] === 0x11 || p[0] === 0xd9);
+            const hasActionFailed = () => packets.some((p) => p[0] === 0x25);
+            return {
+                storeWindowOpened: hasStorePacket(),
+                hasStorePacket,
+                hasActionFailed,
+                scheduledApproach,
+                scheduledOptions,
+                approachCallback,
+                getCancelInteractCalls: () => cancelInteractCalls,
+                playerActor,
+                playerSession,
+                merchantActor,
+                botSession,
+                packets
+            };
+        };
+
+        // Positive control: within interaction range (50u from x=800), second click opens store window immediately.
+        const near = await runSecondClick('bot', 750);
+        assert.strictEqual(near.storeWindowOpened, true, 'nearby second click opens Private Store window immediately');
+        assert.strictEqual(near.scheduledApproach, 0, 'nearby second click does not schedule approach');
+
+        // First click on distant store only selects target; second click triggers approach.
+        const firstClick = await runSecondClick('bot', 0, { initialDestId: null });
+        assert.strictEqual(firstClick.storeWindowOpened, false, 'first click on distant store must not open window');
+        assert.strictEqual(firstClick.scheduledApproach, 0, 'first click on distant store must not schedule approach');
+        assert.strictEqual(firstClick.playerActor.fetchDestId(), firstClick.merchantActor.fetchId(), 'first click selects merchant');
+
+        // Out of range (800u away): bot, AFK projection, and player private stores schedule interact approach,
+        // reject arrival while still out of range, and open once within <= 150u.
+        for (const mode of ['bot', 'afk', 'player', 'player-craft']) {
+            const far = await runSecondClick(mode, 0);
+            assert.strictEqual(
+                far.storeWindowOpened,
+                false,
+                `${mode}: second click on Private Store 800u away must not open store window before approaching`
+            );
+            assert.strictEqual(far.scheduledApproach, 1, `${mode}: distant second click schedules approach`);
+            assert.strictEqual(far.scheduledOptions?.action, 'interact', `${mode}: approach uses action='interact'`);
+            assert.strictEqual(typeof far.approachCallback, 'function');
+
+            // Arrival invoked while still at x=0 (800u) MUST be rejected with ActionFailed.
+            far.packets.length = 0;
+            far.approachCallback();
+            assert.strictEqual(far.hasStorePacket(), false, `${mode}: out-of-range arrival must not open store window`);
+            assert.strictEqual(far.hasActionFailed(), true, `${mode}: out-of-range arrival must send ActionFailed`);
+
+            // Moving within <= 150u and invoking arrival opens the store window.
+            far.packets.length = 0;
+            far.playerActor.x = 700;
+            far.approachCallback();
+            assert.strictEqual(far.hasStorePacket(), true, `${mode}: in-range arrival callback opens store window`);
+        }
+
+        // Player state guards: seated (out of range), own private store open, disabled/stunned, and rooted (real Automation).
+        const seatedFar = await runSecondClick('bot', 0, { seated: true });
+        assert.strictEqual(seatedFar.scheduledApproach, 0, 'seated player out of range must not schedule store approach');
+        assert.strictEqual(seatedFar.hasStorePacket(), false, 'seated player out of range must not open store');
+        assert.strictEqual(seatedFar.hasActionFailed(), true, 'seated player out of range receives ActionFailed');
+
+        const ownStoreNear = await runSecondClick('bot', 750, { playerStoreType: 1 });
+        assert.strictEqual(ownStoreNear.hasStorePacket(), false, 'player in own private store must not open another store');
+        assert.strictEqual(ownStoreNear.hasActionFailed(), true, 'player in own private store receives ActionFailed');
+
+        const stunnedNear = await runSecondClick('bot', 750, { stunned: true });
+        assert.strictEqual(stunnedNear.hasStorePacket(), false, 'stunned player must not open store');
+        assert.strictEqual(stunnedNear.hasActionFailed(), true, 'stunned player receives ActionFailed');
+
+        const rootedFar = await runSecondClick('bot', 0, { rooted: true, useRealAutomation: true });
+        assert.strictEqual(rootedFar.hasStorePacket(), false, 'rooted player out of range must not open store');
+        assert.strictEqual(rootedFar.hasActionFailed(), true, 'rooted player out of range receives ActionFailed');
+        rootedFar.playerActor.automation.abortAll(rootedFar.playerActor);
+
+        // Non-open manage store types (2/4/6) reject with ActionFailed before walking.
+        for (const manageType of [2, 4, 6]) {
+            const managing = await runSecondClick('bot', 0, { merchantStoreType: manageType });
+            assert.strictEqual(managing.scheduledApproach, 0, `manage storeType ${manageType} must not schedule approach`);
+            assert.strictEqual(managing.hasStorePacket(), false, `manage storeType ${manageType} must not open window`);
+            assert.strictEqual(managing.hasActionFailed(), true, `manage storeType ${manageType} must send ActionFailed`);
+        }
+
+        // Merchant invalidated before arrival (bot removed or dead, player offline or dead) rejects cleanly.
+        const botGone = await runSecondClick('bot', 0);
+        botGone.playerActor.x = 700;
+        BotManager.sessions = [];
+        botGone.packets.length = 0;
+        botGone.approachCallback();
+        assert.strictEqual(botGone.hasStorePacket(), false, 'removed bot session must not open store on arrival');
+        assert.strictEqual(botGone.hasActionFailed(), true, 'removed bot session sends ActionFailed on arrival');
+
+        const playerDead = await runSecondClick('player', 0);
+        playerDead.playerActor.x = 700;
+        playerDead.merchantActor.dead = true;
+        playerDead.packets.length = 0;
+        playerDead.approachCallback();
+        assert.strictEqual(playerDead.hasStorePacket(), false, 'dead merchant must not open store on arrival');
+        assert.strictEqual(playerDead.hasActionFailed(), true, 'dead merchant sends ActionFailed on arrival');
+
+        // Approach cancels cleanly on move, death, Unselect (ESC), or target switch (even if re-selected via single click).
+        for (const [label, cancel] of [
+            ['move', (ctx) => { ctx.playerActor.moveRequestGeneration += 1; }],
+            ['death', (ctx) => { ctx.playerActor.dead = true; ctx.playerActor.state.setDead(true); }],
+            ['unselect', (ctx) => { Unselect(ctx.playerSession, ctx.playerActor); }],
+            ['target switch and re-select', (ctx) => {
+                Select(ctx.playerSession, ctx.playerActor, { id: ctx.playerActor.fetchId() });
+                Select(ctx.playerSession, ctx.playerActor, { id: ctx.merchantActor.fetchId() });
+            }]
+        ]) {
+            const ctx = await runSecondClick('bot', 0);
+            assert.strictEqual(ctx.scheduledApproach, 1);
+            cancel(ctx);
+            ctx.playerActor.x = 700;
+            ctx.packets.length = 0;
+            ctx.approachCallback();
+            assert.strictEqual(
+                ctx.hasStorePacket(),
+                false,
+                `distant Private Store approach must not open window after ${label}`
+            );
+            if (label === 'unselect' || label === 'target switch and re-select') {
+                assert.ok(ctx.getCancelInteractCalls() >= 1, `${label} cancels pending interact approach`);
+            }
+        }
+    } finally {
+        BotManager.sessions = saved.botSessions;
+        BotAI.promoteForPlayerInteraction = saved.promote;
+        World.fetchNpc = saved.fetchNpc;
+        World.fetchItem = saved.fetchItem;
+        World.fetchUser = saved.fetchUser;
+        AfkTrade.findProjection = saved.findProjection;
+        TradeService.refreshStorePrices = saved.refreshStorePrices;
+    }
+}
+
 async function main() {
     try {
         await runUnitValidationTests();
+        await runPrivateStoreRangeTests();
         await runSqliteIntegrationTest();
     } finally {
         AfkTrade._resetForTests();
