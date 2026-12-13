@@ -647,7 +647,7 @@ function tick(session, bot, Generics, AI, now = Date.now()) {
         owner, supportOwner: groupOwner, members, near, supportMembers: nearGroup,
         raidPlan, raidTank,
         partyId: party.partyId, party,
-        combatBuffs: (member, _owner, _near, generics, at) => combatRaidBuffs(member, groupOwner, group, generics, at)
+        combatBuffs: (member, _owner, _near, generics, at, options) => combatRaidBuffs(member, groupOwner, group, generics, at, options)
     }, now);
     const combatTarget = target;
     posture(session, bot, false);
