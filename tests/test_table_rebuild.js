@@ -1,0 +1,49 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+require('../src/Global');
+const { checkpoint, runPool } = require('../scripts/generate-spot-table');
+const { merge } = require('../scripts/hunt-tables/parallel');
+
+async function main() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'table-resume-'));
+    try {
+        const tasks = [{ point: 'A' }, { point: 'B' }, { point: 'C' }];
+        const log = (inputs = 'v1', work = tasks) => checkpoint(dir, 'curves', inputs, work);
+        const first = log();
+        first.save(2, { kph: 41 });
+        first.save(0, null);
+        fs.appendFileSync(path.join(dir, fs.readdirSync(dir)[0]), '\npartial write');
+        const second = log();
+        assert.equal(second.results[0], null, 'a rejected hunt is a completed task');
+        assert.equal(second.results[1], undefined);
+        second.save(1, { kph: 27 });
+        assert.deepEqual(await runPool('no-catalogue', tasks, 3, log()), [null, { kph: 27 }, { kph: 41 }]);
+        assert.equal(log('v2').results[0], undefined);
+        assert.equal(log('v1', [...tasks].reverse()).results[0], undefined);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    const rows = [10, 40, 30, 20, 80].map((kph, index) =>
+        [index, 20, 'ref', 1, 1, 'phys', 'solo', 0, kph, 1, 0, 0, 10, 2, 0, 0]);
+    const parts = [0, 1, 2].map(index => ({
+        body: { sample: rows.filter((_, i) => i % 3 === index), hours: 0.5 }, counts: { tasks: 5 }
+    }));
+    const result = merge('corrections', parts);
+    assert.deepEqual(result.body.sample, rows);
+    assert.deepEqual(result.body.corrections, { 'phys|solo': [3, 0.5, 5] });
+    assert.equal(result.counts.simulatedHours, 2.5);
+    const rotation = merge('rotation', [['0', '2'], ['1']].map(keys => ({
+        body: { rows: Object.fromEntries(keys.map(key => [key, { 0: [1] }])) },
+        counts: { classes: keys.length, rows: keys.length, runs: keys.length * 6 }
+    })));
+    assert.deepEqual(Object.keys(rotation.body.rows), ['0', '1', '2']);
+    assert.deepEqual(rotation.counts, { classes: 3, rows: 3, runs: 18 });
+    console.log('PASS table checkpoint recovery, input isolation and serial merge order');
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

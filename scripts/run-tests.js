@@ -179,6 +179,7 @@ const tests = [
     'tests/test_cold_startup_repair_checkpoint.js',
     'tests/test_spot_reward_expectation.js',
     'tests/test_spot_table_stacks.js',
+    'tests/test_table_rebuild.js',
     'tests/test_spot_table_generator.js',
     'tests/test_cold_sim_invariants.js',
     'tests/test_table_fingerprint.js',
