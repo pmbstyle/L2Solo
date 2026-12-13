@@ -597,12 +597,20 @@ async function buyHere(state, plan, options = {}) {
     let units = 0;
     let spent = 0;
     let priceRefused = false;
-    const result = value => priceRefused ? { ...value, priceRefused: true } : value;
+    let transientReason = null;
+    const result = value => {
+        const out = priceRefused ? { ...value, priceRefused: true } : value;
+        if (transientReason && !out.units && !out.pending && !out.hot) return { ...out, reason: transientReason };
+        return out;
+    };
     for (const entry of plan.lines || []) {
         if (current.phase !== 'cold' || LifeState.hotRow(current.characterId)) return { state: current, units, spent, hot: true };
         if (units >= plan.amount) break;
         const offer = AfkTrade.offerOf(entry.line, plan.town);
-        if (!offer || Number(offer.price) !== Number(entry.price)) continue;
+        if (!offer || Number(offer.price) !== Number(entry.price)) {
+            transientReason ||= 'offer_changed';
+            continue;
+        }
         const count = Math.max(0, Math.min(entry.count, plan.amount - units,
             Math.floor(purchaseMoney(current, plan, spent, Number(offer.price)) / Number(offer.price))));
         if (!(count > 0)) continue;
@@ -611,6 +619,10 @@ async function buyHere(state, plan, options = {}) {
         if (bought.pending) return result({ state: current, units, spent, pending: true, meetingId: bought.meetingId, preparation: bought.preparation || null });
         if (!bought.purchased) {
             if (bought.reason === 'trade_meeting_purchase_price_changed') priceRefused = true;
+            if (['offer_changed', 'trade_meeting_preparation_busy', 'trade_meeting_backpressure',
+                'trade_meeting_purchase_price_changed'].includes(bought.reason)) {
+                transientReason ||= bought.reason;
+            }
             continue;
         }
         units += Number(bought.units || 0);

@@ -1306,7 +1306,7 @@ async function verifySiegePurchase(Director, supplyList) {
     const routes = require('../src/GameServer/Siege/BotSiegeTravel');
     const routeGuard = mock.method(routes, 'transportNeeds', () => assert.fail('shopping does not need a siege route'));
     try {
-        await director.prepare(buyer, attack, life);
+        assert.equal(await director.prepare(buyer, attack, life), 'acted', 'prepare returns acted after buying Gemstone C');
     } finally {
         routeGuard.mock.restore();
     }
@@ -1323,11 +1323,67 @@ async function verifySiegePurchase(Director, supplyList) {
     assert.equal(ordinaryPurchase.reason, 'siege_supply_reserved', 'an ordinary planner holding the old row cannot start a competing purchase');
     const activation = await invoke('GameServer/Bot/Population/HotActivation').activate(buyer, 'near_player');
     assert.equal(activation.reason, 'siege_supply_reserved');
-    await director.prepare(life.cachedState(characterId), attack, life);
+    assert.equal(await director.prepare(life.cachedState(characterId), attack, life), 'acted',
+        'prepare returns acted after buying weapon');
     const equipped = await Database.fetchItems(characterId);
     assert.equal(native.amount(equipped, 123), 1, 'siege shopping buys the class-compatible Saber for the unarmed leader');
     assert(equipped.find(item => item.selfId === 123).equipped, 'the purchased weapon is ready before activation');
     assert.equal(native.amount(equipped, 57), adena - 300 * 3300 - 449900);
+    const preparedSnapshot = life.cachedState(characterId);
+    assert.equal(await director.prepare({ ...preparedSnapshot, activity: 'dead' }, attack, life, { criticalOnly: true }),
+        'deferred', 'prepare returns deferred for an ineligible activity');
+    try {
+        for (const poorAdena of [0, 100000]) {
+            await life.upsertState({
+                ...preparedSnapshot,
+                adena: poorAdena,
+                inventory: poorAdena > 0 ? { 57: { selfId: 57, amount: poorAdena } } : {},
+                stats: { ...preparedSnapshot.stats, siegeSupplyPreparation: null }
+            }, 'siege_supply_unaffordable_fixture');
+            assert.equal(await director.prepare(life.cachedState(characterId), attack, life, { criticalOnly: true }),
+                'unavailable', `prepare returns unavailable when Gemstone C is unaffordable (adena=${poorAdena})`);
+        }
+        // Transient board seller/meeting races in buyHere return 'deferred', while non-transient refusal returns 'unavailable'.
+        await life.upsertState({
+            ...preparedSnapshot,
+            adena,
+            inventory: { 57: { selfId: 57, amount: adena } },
+            stats: { ...preparedSnapshot.stats, siegeSupplyPreparation: null }
+        }, 'siege_supply_board_race_fixture');
+        const boardQuote = {
+            selfId: 2131, amount: 300, units: 300, town: 'Giran', landed: 990000, npcPrice: 0, money: adena,
+            lines: [{ line: { recordId: 9901, lineId: 1 }, price: 3300, count: 300 }]
+        };
+        const planStub = mock.method(market, 'planPurchase', () => boardQuote);
+        const afkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
+        const offerStub = mock.method(afkTrade, 'offerOf', () => null);
+        try {
+            assert.equal(await director.prepare(life.cachedState(characterId), attack, life, { criticalOnly: true }),
+                'deferred', 'real buyHere offer_changed board miss returns deferred instead of permanent unavailable');
+        } finally {
+            offerStub.mock.restore();
+            planStub.mock.restore();
+        }
+        const planStub2 = mock.method(market, 'planPurchase', () => boardQuote);
+        let buyHereStub = mock.method(market, 'buyHere', async (state) => ({
+            state, units: 0, spent: 0, hot: false, reason: 'trade_meeting_preparation_busy'
+        }));
+        try {
+            assert.equal(await director.prepare(life.cachedState(characterId), attack, life, { criticalOnly: true }),
+                'deferred', 'trade_meeting_preparation_busy returns deferred');
+            buyHereStub.mock.restore();
+            buyHereStub = mock.method(market, 'buyHere', async (state) => ({
+                state, units: 0, spent: 0, hot: false
+            }));
+            assert.equal(await director.prepare(life.cachedState(characterId), attack, life, { criticalOnly: true }),
+                'unavailable', 'non-transient zero-unit buyHere failure returns unavailable');
+        } finally {
+            buyHereStub.mock.restore();
+            planStub2.mock.restore();
+        }
+    } finally {
+        await life.upsertState(preparedSnapshot, 'siege_supply_restore_fixture');
+    }
     await Director.releaseStaleSupplies(life, (id, order) => id === characterId && order === reservation.id);
     assert.equal(life.cachedState(characterId).stats.siegeSupplyPreparation.id, reservation.id, 'a live order retains its reservation');
     director.stop();
@@ -2747,6 +2803,171 @@ async function verifyBotAttack(store, clans) {
                 const { locX, locY, locZ } = position(offRouteTower);
                 assert(Geo.findPath(...Object.values(gludio.innerTower.point), locX, locY, locZ, 54000),
                     'the larger tower route search reaches the third crystal from the second');
+                assert(Geo.findPath(gludio.seal.locX, gludio.seal.locY, gludio.seal.locZ, locX, locY, locZ, 54000),
+                    'the 54k-node tower search reaches Gludio Tower 2 from the seal landing');
+                const savedFlags = { ...siege.state.battle.flags };
+                const gemStack = leader.backpack.fetchItemFromSelfId(2131);
+                const savedGemAmount = gemStack.fetchAmount();
+                const savedLeaderMove = leader.moveTo;
+                const savedEngineerMove = engineer.actor.moveTo;
+                const savedEngineerPos = position(engineer.actor);
+                const savedRegistered = World.registeredActorById;
+                const clearMoveState = (s) => {
+                    s.actor.automation.abortMovement(s.actor);
+                    delete s.pendingPathRequest;
+                    delete s.lastDecision;
+                    delete s.siegeSealRole;
+                    delete s.siegeCrystalReturn;
+                    delete s.siegeTowerApproach;
+                    delete s.siegeDestination;
+                    delete s.siegeMoveAgainAt;
+                    delete s.lastPathfinding;
+                    delete s.siegeMarch;
+                };
+                try {
+                    siege.revise(next => { next.battle.flags = {}; });
+                    World.fetchNpcsInRadius = () => [];
+                    const moves = [];
+                    leader.moveTo = coords => { moves.push(coords); };
+
+                    // Positive control: unflagged leader WITH 300 Gemstone C prepares HQ instead of entering coverSeal.
+                    gemStack.setAmount(300);
+                    leader.setLocXYZH(gludio.seal);
+                    clearMoveState(captain);
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.notEqual(captain.lastDecision?.action, 'siege_clear_crystal',
+                        'leader who can still place HQ does not enter coverSeal before placing camp flag');
+                    assert.equal(captain.siegeCrystalReturn, undefined);
+                    assert(moves.some(entry => distance(entry.to, gludio.camp) <= 10),
+                        'leader with 300 Gemstone C heads to camp to build HQ');
+
+                    // Unflagged leader with 0 Gemstone C on battlefield enters coverSeal and escalates approachTower to 54k nodes.
+                    gemStack.setAmount(0);
+                    leader.setLocXYZH(gludio.seal);
+                    clearMoveState(captain);
+                    moves.length = 0;
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(captain.lastDecision?.action, 'siege_clear_crystal',
+                        'unflagged on-field leader unable to place HQ enters coverSeal for clear_crystal');
+                    assert.equal(captain.lastDecision.targetId, offRouteTower.fetchId());
+                    assert.deepEqual(captain.siegeCrystalReturn, gludio.hall,
+                        'unflagged coverSeal records the hall anchor for post-crystal return');
+                    assert.equal(moves.length, 1);
+                    assert.equal(moves[0].pathMaxNodes, 18000, 'initial approachTower search uses standard budget');
+                    captain.lastPathfinding = { at: Date.now(), routeUsable: false, maxNodes: 18000, requestedTo: position(offRouteTower) };
+                    captain.siegeMoveAgainAt = 0;
+                    delete captain.siegeDestination;
+                    moves.length = 0;
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(moves.length, 1);
+                    assert.equal(moves[0].pathMaxNodes, 54000,
+                        'failed 18k path to Tower 2 escalates approachTower to 54,000 nodes');
+
+                    // Positive control: unflagged bot outside battlefield skips coverSeal and returns toward camp.
+                    const gludin = require('../src/GameServer/World/TownRespawn').towns.gludin_village;
+                    leader.setLocXYZH(gludin);
+                    clearMoveState(captain);
+                    moves.length = 0;
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.notEqual(captain.lastDecision?.action, 'siege_clear_crystal',
+                        'unflagged bot outside battlefield skips coverSeal');
+                    assert.equal(captain.siegeCrystalReturn, undefined);
+
+                    // Command-party healer inside castle while leader is alive off-field (Gludin) must NOT enter coverSeal
+                    // or chase leader to Gludin; positive control enters siege_cover_healer once leader is on battlefield.
+                    const savedParties = siege.state.botAttacks[clan.id].parties;
+                    const savedCaptainParty = captain.botSiegeParty;
+                    const savedEngineerParty = engineer.botSiegeParty;
+                    const savedEngineerClass = engineer.actor.fetchClassId();
+                    try {
+                        const cmdParty = [captainId, engineer.actor.fetchId()];
+                        siege.revise(next => { next.battle.flags = {}; next.botAttacks[clan.id].parties = [cmdParty]; });
+                        captain.botSiegeParty = engineer.botSiegeParty = cmdParty;
+                        engineer.actor.setClassId(16);
+                        engineer.actor.setLocXYZH(gludio.seal);
+                        const healerMoves = [];
+                        engineer.actor.moveTo = coords => { healerMoves.push(coords); };
+
+                        leader.setLocXYZH(gludin);
+                        clearMoveState(engineer);
+                        Assault.tick(engineer, engineer.actor, tactics, now);
+                        assert.notEqual(engineer.lastDecision?.action, 'siege_cover_healer',
+                            'unflagged command-party healer does not enter coverSeal while leader is off-field in Gludin');
+                        assert.equal(healerMoves.some(entry => distance(entry.to, gludin) < 200), false,
+                            'healer never pathfinds toward off-field leader in Gludin');
+
+                        // Defense-in-depth: even with a clan flag up, coverSeal escort guard refuses off-field leader.
+                        siege.revise(next => { next.battle.flags = savedFlags; });
+                        clearMoveState(engineer);
+                        healerMoves.length = 0;
+                        Assault.tick(engineer, engineer.actor, tactics, now);
+                        assert.notEqual(engineer.lastDecision?.action, 'siege_cover_healer',
+                            'flagged command-party healer does not chase off-field leader to Gludin');
+                        assert.equal(healerMoves.some(entry => distance(entry.to, gludin) < 200), false);
+
+                        // Positive control: once unflagged leader is back on battlefield, command-party healer enters siege_cover_healer.
+                        siege.revise(next => { next.battle.flags = {}; });
+                        leader.setLocXYZH(gludio.hall);
+                        clearMoveState(engineer);
+                        healerMoves.length = 0;
+                        Assault.tick(engineer, engineer.actor, tactics, now);
+                        assert.equal(engineer.lastDecision?.action, 'siege_cover_healer',
+                            'command-party healer enters coverSeal once unflagged leader is on battlefield');
+                        assert(healerMoves.some(entry => distance(entry.to, gludio.hall) < 20),
+                            'healer closes on on-field leader');
+                    } finally {
+                        siege.revise(next => { next.battle.flags = {}; next.botAttacks[clan.id].parties = savedParties; });
+                        captain.botSiegeParty = savedCaptainParty;
+                        engineer.botSiegeParty = savedEngineerParty;
+                        engineer.actor.setClassId(savedEngineerClass);
+                        engineer.actor.moveTo = savedEngineerMove;
+                    }
+
+                    // Defense-in-depth fallback: when coverSeal is skipped (leader offline), tower target still uses approachTower + siegeCrystalReturn.
+                    const engMoves = [];
+                    engineer.actor.moveTo = coords => { engMoves.push(coords); };
+                    engineer.actor.setLocXYZH(gludio.seal);
+                    clearMoveState(engineer);
+                    World.registeredActorById = id => id === engineer.actor.fetchId() ? { session: engineer, actor: engineer.actor } : null;
+                    Assault.tick(engineer, engineer.actor, tactics, now);
+                    assert.deepEqual(engineer.siegeCrystalReturn, gludio.hall,
+                        'fallback clear_crystal records siegeCrystalReturn before approachTower');
+                    assert.equal(engMoves.length, 1);
+                    assert.equal(engMoves[0].pathMaxNodes, 18000);
+                    engineer.lastPathfinding = { at: Date.now(), routeUsable: false, maxNodes: 18000, requestedTo: position(offRouteTower) };
+                    engineer.siegeMoveAgainAt = 0;
+                    delete engineer.siegeDestination;
+                    engMoves.length = 0;
+                    Assault.tick(engineer, engineer.actor, tactics, now);
+                    assert.equal(engMoves.length, 1);
+                    assert.equal(engMoves[0].pathMaxNodes, 54000,
+                        'fallback tower path escalates approachTower to 54,000 nodes');
+
+                    // Fallback post-crystal return uses 120,000-node budget back to hall anchor.
+                    siege.revise(next => { next.battle.towers[offRouteTower.siegeKey] = 0; });
+                    engineer.actor.setLocXYZH(position(offRouteTower));
+                    engineer.siegeMoveAgainAt = 0;
+                    delete engineer.siegeDestination;
+                    engMoves.length = 0;
+                    Assault.tick(engineer, engineer.actor, tactics, now);
+                    assert.equal(engMoves.length, 1);
+                    assert.equal(engMoves[0].pathMaxNodes, 120000,
+                        'fallback siegeCrystalReturn routes back to hall anchor with 120,000 nodes');
+                    assert.equal(distance(engMoves[0].to, gludio.hall), 0);
+                } finally {
+                    siege.revise(next => {
+                        next.battle.flags = savedFlags;
+                        delete next.battle.towers[offRouteTower.siegeKey];
+                    });
+                    gemStack.setAmount(savedGemAmount);
+                    leader.moveTo = savedLeaderMove;
+                    engineer.actor.moveTo = savedEngineerMove;
+                    engineer.actor.setLocXYZH(savedEngineerPos);
+                    World.registeredActorById = savedRegistered;
+                    World.fetchNpcsInRadius = nearbyGuards;
+                    clearMoveState(captain);
+                    clearMoveState(engineer);
+                }
                 leader.setLocXYZH(position(offRouteTower));
                 leader.attack.hit(captain, leader, offRouteTower, offRouteTower.fetchHp());
                 assert.equal(require('../src/GameServer/Siege/CastleServices').massDelay(siege), 480000);
@@ -2794,6 +3015,109 @@ async function verifyBotAttack(store, clans) {
                 cleared++;
             }
             assert(cleared > 0, 'guards who can hit the altar from outside the hall zone must also be cleared');
+            // Unflagged attacker returning from dead Tower 2 uses 120k-node siegeCrystalReturn and casts SEAL.
+            const savedSealFlags = { ...siege.state.battle.flags };
+            const sealGemStack = leader.backpack.fetchItemFromSelfId(2131);
+            const savedSealGems = sealGemStack.fetchAmount();
+            const savedSealMove = leader.moveTo;
+            try {
+                const tower2Pos = position(offRouteTower);
+                assert(Geo.findPath(tower2Pos.locX, tower2Pos.locY, tower2Pos.locZ,
+                    gludio.hall.locX, gludio.hall.locY, gludio.hall.locZ, 120000),
+                    '120k-node return route from Gludio Tower 2 reaches the hall anchor');
+                siege.revise(next => { next.battle.flags = {}; });
+                sealGemStack.setAmount(0);
+                const returnMoves = [];
+                leader.moveTo = coords => { returnMoves.push(coords); };
+                leader.setLocXYZH(tower2Pos);
+                leader.automation.abortMovement(leader);
+                delete captain.pendingPathRequest;
+                captain.siegeCrystalReturn = gludio.hall;
+                delete captain.siegeSealRole;
+                delete captain.siegeDestination;
+                captain.siegeMoveAgainAt = 0;
+
+                // Dying at Tower 2 preserves siegeCrystalReturn during deathWaitMs so in-place resurrection still returns at 120k.
+                leader.setHp(0);
+                leader.state.setDead(true);
+                assert.equal(leader.isDead(), true);
+                Assault.tick(captain, leader, tactics, now);
+                assert.equal(captain.siegeDeadAt, now, 'dead tick records siegeDeadAt inside deathWaitMs');
+                assert.deepEqual(captain.siegeCrystalReturn, gludio.hall,
+                    'dead bot at Tower 2 preserves siegeCrystalReturn during resurrection wait window');
+                leader.state.setDead(false);
+                leader.fillupHp();
+                Assault.tick(captain, leader, tactics, now + 1000);
+                assert.equal(captain.lastDecision?.action, 'siege_seal',
+                    'unflagged leader enters coverSeal after in-place resurrection at dead Tower 2');
+                assert.equal(returnMoves.length, 1);
+                assert.equal(returnMoves[0].pathMaxNodes, 120000,
+                    'unflagged coverSeal returns from Tower 2 with 120,000-node budget');
+                assert.equal(distance(returnMoves[0].to, gludio.hall), 0);
+
+                // RestartPoint after deathWaitMs clears siegeCrystalReturn.
+                const restartPoint = require('../src/GameServer/Network/Request/RestartPoint');
+                const restartStub = mock.method(restartPoint, 'consume', () => {});
+                try {
+                    captain.siegeCrystalReturn = gludio.hall;
+                    captain.siegeDeadAt = now - 15000;
+                    leader.setHp(0);
+                    leader.state.setDead(true);
+                    Assault.tick(captain, leader, tactics, now);
+                    assert.equal(restartStub.mock.calls.length, 1, 'RestartPoint fires after deathWaitMs');
+                    assert.equal(captain.siegeCrystalReturn, undefined,
+                        'RestartPoint clears stale siegeCrystalReturn');
+                } finally {
+                    restartStub.mock.restore();
+                    leader.state.setDead(false);
+                    leader.fillupHp();
+                    captain.siegeDeadAt = null;
+                }
+
+                // Exiting castleGrounds without dying clears stale siegeCrystalReturn so gate approach runs instead.
+                leader.setLocXYZH(gludio.camp);
+                captain.siegeCrystalReturn = gludio.hall;
+                delete captain.siegeDestination;
+                captain.siegeMoveAgainAt = 0;
+                returnMoves.length = 0;
+                Assault.tick(captain, leader, tactics, now);
+                assert.equal(captain.siegeCrystalReturn, undefined,
+                    'leaving castleGrounds clears stale siegeCrystalReturn');
+                assert.equal(returnMoves.length, 1);
+                assert.notEqual(returnMoves[0].pathMaxNodes, 120000,
+                    'outside castleGrounds uses normal gate approach instead of 120k crystal return');
+
+                leader.setLocXYZH(gludio.hall);
+                captain.siegeCrystalReturn = gludio.hall;
+                delete captain.siegeDestination;
+                captain.siegeMoveAgainAt = 0;
+                returnMoves.length = 0;
+                Assault.tick(captain, leader, tactics, now);
+                assert.equal(captain.siegeCrystalReturn, undefined,
+                    'reaching hall anchor clears siegeCrystalReturn');
+                assert.equal(returnMoves.length, 1);
+                assert.equal(distance(returnMoves[0].to, gludio.seal), 0,
+                    'unflagged leader advances from hall anchor to the seal landing');
+
+                leader.setLocXYZH(gludio.seal);
+                delete captain.siegeDestination;
+                captain.siegeMoveAgainAt = 0;
+                Assault.tick(captain, leader, tactics, now);
+                assert.equal(leader.attack.activeCast?.skill.fetchSelfId(), 246,
+                    'unflagged leader casts SEAL after returning from Tower 2');
+            } finally {
+                leader.attack.abortCast(captain, leader);
+                leader.skillReuseUntil.clear();
+                pending.length = 0;
+                siege.revise(next => { next.battle.flags = savedSealFlags; });
+                sealGemStack.setAmount(savedSealGems);
+                leader.moveTo = savedSealMove;
+                leader.setLocXYZH(gludio.seal);
+                delete captain.siegeSealRole;
+                delete captain.siegeCrystalReturn;
+                delete captain.siegeDestination;
+                captain.siegeMoveAgainAt = 0;
+            }
             Assault.tick(captain, leader, tactics, now);
         } finally {
             siege.revise(next => { next.battle.flags[clan.id].hp = campHp; });

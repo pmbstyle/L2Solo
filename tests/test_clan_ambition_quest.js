@@ -792,6 +792,312 @@ async function botSiegeHotRecall() {
             delete leaderSession.pvpDefense;
         }
 
+        // 8. Staging critical Gemstone C supply for solo hot attached clan leader + positive controls.
+        const critClanId = 9055;
+        const critLeaderId = 2054008;
+        const critMateId = 2054009;
+        const makeBackpack = (adena, gemCount) => ({
+            fetchItems: () => [],
+            fetchTotalAdena: () => adena,
+            fetchItemFromSelfId: (selfId) => {
+                if (selfId === 57) return adena > 0 ? { fetchAmount: () => adena } : null;
+                if (selfId === 2131) return gemCount > 0 ? { fetchAmount: () => gemCount } : null;
+                return null;
+            }
+        });
+        const critLeaderActor = makeActor(critLeaderId, { actorClanId: critClanId });
+        const critLeaderSession = {
+            accountId: 'bot_headless_55a',
+            actor: critLeaderActor
+        };
+        allSessions.push(critLeaderSession);
+        const critClan = {
+            id: critClanId,
+            name: 'headless-clan-55',
+            level: 4,
+            leaderId: critLeaderId,
+            members: [critMateId, critLeaderId].map(id => ({ id, characterId: id, level: 65, accountName: `bot_headless_${id}`, inventory: {} }))
+        };
+        const prevFindClan = Clan.findById;
+        Clan.findById = (id) => (Number(id) === critClanId ? critClan : prevFindClan(id));
+        const critAttack = {
+            clanId: critClanId,
+            leaderId: critLeaderId,
+            fixedRoster: true,
+            memberIds: [critMateId, critLeaderId],
+            parties: [[critMateId, critLeaderId]],
+            engineers: []
+        };
+        const critBaseState = {
+            characterId: critLeaderId,
+            phase: 'hot',
+            accountName: 'bot_headless_55a',
+            sp: 1000000,
+            adena: 15600000,
+            inventory: { 57: { selfId: 57, amount: 15600000 } },
+            stats: { clanId: critClanId },
+            loc: { locX: 50000, locY: 50000, locZ: -3000 }
+        };
+        lifeStates.set(critLeaderId, { ...critBaseState });
+        lifeStates.set(critMateId, {
+            characterId: critMateId,
+            phase: 'cold',
+            accountName: 'bot_headless_55b',
+            sp: 1000000,
+            adena: 1000000,
+            inventory: { 57: { selfId: 57, amount: 1000000 } },
+            stats: { clanId: critClanId },
+            loc: { locX: 50000, locY: 50000, locZ: -3000 }
+        });
+        const makeCritSiege = () => ({
+            definition: gludioSiege.definition,
+            world: World,
+            config: { botAssemblyLead: 20 * 60000 },
+            state: { startsAt, endsAt, owner: 0, botAttacks: { [critClanId]: critAttack }, registrations: { [critClanId]: 'attacker' } },
+            active: () => false,
+            clock: () => siegeClock,
+            withdrawBots(id) { delete this.state.botAttacks[id]; }
+        });
+
+        const critActivations = [];
+        Population.requestActivation = async (member, reason, options) => {
+            critActivations.push({ id: member.characterId, reason, options });
+            return { ok: true };
+        };
+        const critDirector = new Director(makeCritSiege(), critClanId);
+        const critPrepareCalls = [];
+        let critPrepareOutcome = 'acted';
+        critDirector.prepare = async (state, _atk, _lifeArg, opts) => {
+            critPrepareCalls.push({ id: state.characterId, opts });
+            return critPrepareOutcome;
+        };
+
+        // 8a. Positive control: solo hot leader WITH 300 Gemstone C stays attached.
+        critLeaderActor.backpack = makeBackpack(15600000, 300);
+        critDirector.syncParties(critAttack, true);
+        assert.equal(critDirector.sessions.has(critLeaderSession), true);
+        cooldownCalls.length = 0;
+        critPrepareCalls.length = 0;
+        await critDirector.advance(siegeClock);
+        assert.equal(critDirector.sessions.has(critLeaderSession), true,
+            'leader with 300 Gemstone C stays attached during staging');
+        assert.equal(cooldownCalls.length, 0);
+        assert.equal(critPrepareCalls.length, 0);
+
+        // 8b. Positive control: solo hot leader with 0 Gemstone C and 0 Adena stays attached.
+        critLeaderActor.backpack = makeBackpack(0, 0);
+        critDirector.retryAt.clear();
+        await critDirector.advance(siegeClock);
+        assert.equal(critDirector.sessions.has(critLeaderSession), true,
+            'leader with 0 Adena stays attached instead of recalling futilely');
+        assert.equal(cooldownCalls.length, 0);
+        assert.equal(critPrepareCalls.length, 0);
+
+        // 8c. Regression: solo hot attached leader with 0 Gemstone C and 15.6M Adena (timeLeft > 3 min)
+        //     is detached, recalled via recallHotMember, clears stale rally arrival, and calls prepare(criticalOnly).
+        critLeaderActor.backpack = makeBackpack(15600000, 0);
+        critDirector.rallies.set(critLeaderId, { arrived: true });
+        critDirector.retryAt.clear();
+        critDirector.cursor = 0; // cold mate is at index 0; leader must still be recalled on this tick
+        critActivations.length = 0;
+        await critDirector.advance(siegeClock);
+        assert.equal(critDirector.sessions.has(critLeaderSession), false,
+            'syncParties detaches hot leader needing critical Gemstone C');
+        assert.equal(cooldownCalls.length, 1, 'critical hot leader is recalled immediately');
+        assert.equal(cooldownCalls[0].id, critLeaderId);
+        assert.equal(cooldownCalls[0].reason, 'castle_siege');
+        assert.equal(critPrepareCalls.length, 1, 'recalled hot leader runs cold prepare immediately');
+        assert.equal(critPrepareCalls[0].id, critLeaderId);
+        assert.equal(critPrepareCalls[0].opts?.criticalOnly, true);
+        assert.equal(critDirector.rallies.has(critLeaderId), false,
+            'stale arrived rally is cleared so leader can re-rally after town purchase');
+        assert.equal(critDirector.retryAt.get(critLeaderId), siegeClock + 10000);
+        assert.equal(Boolean(critDirector.progress.criticalSupplyFailed?.has(critLeaderId)), false);
+
+        // 8d. Positive control: when Cooldown.canCooldown refuses (e.g. player visible nearby),
+        //     attached leader is NOT detached into ordinary BotAI.
+        lifeStates.set(critLeaderId, { ...critBaseState, phase: 'hot' });
+        critDirector.retryAt.clear();
+        critDirector.syncParties(critAttack, true);
+        assert.equal(critDirector.sessions.has(critLeaderSession), true);
+        const origCanCooldown = Cooldown.canCooldown;
+        try {
+            Cooldown.canCooldown = () => ({ ok: false, reason: 'visible_to_player' });
+            cooldownCalls.length = 0;
+            await critDirector.advance(siegeClock);
+            assert.equal(critDirector.sessions.has(critLeaderSession), true,
+                'attached leader stays attached when cooldown is blocked by visible player');
+            assert.equal(cooldownCalls.length, 0);
+        } finally {
+            Cooldown.canCooldown = origCanCooldown;
+        }
+
+        // 8e. prepare() returning 'unavailable' marks criticalSupplyFailed: cold leader activates next tick
+        //     and once back hot stays attached without recall thrash.
+        critPrepareOutcome = 'unavailable';
+        critPrepareCalls.length = 0;
+        cooldownCalls.length = 0;
+        critActivations.length = 0;
+        critDirector.retryAt.clear();
+        await critDirector.advance(siegeClock);
+        assert.equal(cooldownCalls.length, 1);
+        assert.equal(critPrepareCalls.length, 1);
+        assert.equal(critDirector.progress.criticalSupplyFailed?.has(critLeaderId), true,
+            'unavailable prepare outcome marks criticalSupplyFailed');
+        critDirector.cursor = 1;
+        await critDirector.advance(siegeClock + 10000);
+        assert.equal(critPrepareCalls.length, 1, 'criticalSupplyFailed prevents cold prepare spin');
+        assert(critActivations.some(entry => entry.id === critLeaderId && entry.reason === 'castle_siege'),
+            'leader with criticalSupplyFailed activates to camp');
+        lifeStates.set(critLeaderId, { ...critBaseState, phase: 'hot' });
+        cooldownCalls.length = 0;
+        await critDirector.advance(siegeClock + 20000);
+        assert.equal(critDirector.sessions.has(critLeaderSession), true,
+            'hot leader with criticalSupplyFailed re-attaches without recall thrash');
+        assert.equal(cooldownCalls.length, 0);
+
+        // 8f. Cold unaffordable leader directly hitting criticalOnly sets criticalSupplyFailed and activates next tick.
+        const coldDirector = new Director(makeCritSiege(), critClanId);
+        let coldPrepareCount = 0;
+        coldDirector.prepare = async (_state, _atk, _lifeArg, opts) => {
+            assert.equal(opts?.criticalOnly, true);
+            coldPrepareCount += 1;
+            return 'unavailable';
+        };
+        lifeStates.set(critLeaderId, {
+            ...critBaseState,
+            phase: 'cold',
+            adena: 100000,
+            inventory: { 57: { selfId: 57, amount: 100000 } }
+        });
+        critActivations.length = 0;
+        coldDirector.cursor = 1;
+        await coldDirector.advance(siegeClock);
+        assert.equal(coldPrepareCount, 1);
+        assert.equal(coldDirector.progress.criticalSupplyFailed?.has(critLeaderId), true);
+        assert.equal(critActivations.filter(entry => entry.id === critLeaderId).length, 0);
+        coldDirector.cursor = 1;
+        await coldDirector.advance(siegeClock + 10000);
+        assert.equal(coldPrepareCount, 1, 'unaffordable cold leader does not re-enter prepare');
+        assert(critActivations.some(entry => entry.id === critLeaderId && entry.reason === 'castle_siege'),
+            'unaffordable cold leader activates to camp on next tick');
+
+        // 8g. Inside final 3 minutes (timeLeft <= 3 min), hot leader with 0 Gemstone C stays attached.
+        const lateDirector = new Director(makeCritSiege(), critClanId);
+        lifeStates.set(critLeaderId, { ...critBaseState, phase: 'hot' });
+        critLeaderActor.backpack = makeBackpack(15600000, 0);
+        lateDirector.syncParties(critAttack, true);
+        cooldownCalls.length = 0;
+        await lateDirector.advance(startsAt - 2 * 60000);
+        assert.equal(lateDirector.sessions.has(critLeaderSession), true,
+            'leader stays attached inside the final 3 minutes before battle');
+        assert.equal(cooldownCalls.length, 0);
+
+        // 8h. Multi-key-member staging: when leader AND engineer are both hot & missing critical materials,
+        //     only 1 non-held key member is detached/recalled per tick while the second stays attached.
+        const critEngId = 2054010;
+        const critEngActor = makeActor(critEngId, { actorClanId: critClanId });
+        critEngActor.backpack = makeBackpack(15600000, 0);
+        const critEngSession = { accountId: 'bot_headless_55c', actor: critEngActor };
+        allSessions.push(critEngSession);
+        critClan.members.push({ id: critEngId, characterId: critEngId, level: 65, accountName: `bot_headless_${critEngId}`, inventory: {} });
+        const multiAttack = {
+            clanId: critClanId,
+            leaderId: critLeaderId,
+            fixedRoster: true,
+            memberIds: [critLeaderId, critEngId],
+            parties: [[critLeaderId, critEngId]],
+            engineers: [critEngId]
+        };
+        const critEngBaseState = {
+            characterId: critEngId,
+            phase: 'hot',
+            accountName: 'bot_headless_55c',
+            classId: 57,
+            level: 65,
+            sp: 1000000,
+            adena: 15600000,
+            inventory: { 57: { selfId: 57, amount: 15600000 } },
+            stats: { clanId: critClanId, classId: 57, coldCombat: { skills: [{ selfId: 13, level: 1 }] } },
+            loc: { locX: 50000, locY: 50000, locZ: -3000 }
+        };
+        lifeStates.set(critLeaderId, { ...critBaseState, phase: 'hot' });
+        lifeStates.set(critEngId, { ...critEngBaseState });
+        const multiSiege = {
+            ...makeCritSiege(),
+            state: { startsAt, endsAt, owner: 0, botAttacks: { [critClanId]: multiAttack }, registrations: { [critClanId]: 'attacker' } }
+        };
+        const multiDirector = new Director(multiSiege, critClanId);
+        const multiPrepared = [];
+        multiDirector.prepare = async (state, _atk, _lifeArg, opts) => {
+            multiPrepared.push({ id: state.characterId, opts });
+            return 'acted';
+        };
+        multiDirector.syncParties(multiAttack, true);
+        assert.equal(multiDirector.sessions.has(critLeaderSession), true);
+        assert.equal(multiDirector.sessions.has(critEngSession), true);
+        cooldownCalls.length = 0;
+        await multiDirector.advance(siegeClock);
+        assert.equal(multiDirector.sessions.has(critLeaderSession), false, 'first key member is detached on tick 1');
+        assert.equal(multiDirector.sessions.has(critEngSession), true,
+            'second hot key member stays attached in botSiegeParty instead of leaking detached');
+        assert.equal(Boolean(critEngSession.botSiegeParty), true);
+        assert.equal(cooldownCalls.length, 1);
+        assert.equal(cooldownCalls[0].id, critLeaderId);
+        assert.equal(multiPrepared.length, 1);
+        assert.equal(multiPrepared[0].id, critLeaderId);
+
+        // Next tick recalls the second key member cleanly.
+        await multiDirector.advance(siegeClock);
+        assert.equal(multiDirector.sessions.has(critEngSession), false, 'second key member is detached on its own tick');
+        assert.equal(cooldownCalls.length, 2);
+        assert.equal(cooldownCalls[1].id, critEngId);
+        assert.equal(multiPrepared.length, 2);
+        assert.equal(multiPrepared[1].id, critEngId);
+
+        // 8i. Cold criticalOnly with stale rallies.arrived === true and off-field town loc clears stale rally
+        //     and sets siegeRallyPlacement on re-activation; transient 'deferred' outcome does NOT set criticalSupplyFailed.
+        const rallyDirector = new Director(makeCritSiege(), critClanId);
+        let rallyOutcome = 'deferred';
+        rallyDirector.prepare = async (state, _atk, _lifeArg, opts) => {
+            assert.equal(opts?.criticalOnly, true);
+            if (rallyOutcome === 'acted') {
+                lifeStates.set(state.characterId, {
+                    ...state,
+                    inventory: { 57: { selfId: 57, amount: 14600000 }, 2131: { selfId: 2131, amount: 300 } }
+                });
+            }
+            return rallyOutcome;
+        };
+        const giranTownLoc = { locX: 83400, locY: 148600, locZ: -3400 };
+        lifeStates.set(critLeaderId, { ...critBaseState, phase: 'cold', loc: giranTownLoc });
+        rallyDirector.rallies.set(critLeaderId, { arrived: true });
+        rallyDirector.cursor = 1;
+        await rallyDirector.advance(siegeClock);
+        assert.equal(rallyDirector.rallies.has(critLeaderId), false,
+            'cold criticalOnly clears stale arrived rally entry');
+        assert.equal(Boolean(rallyDirector.progress.criticalSupplyFailed?.has(critLeaderId)), false,
+            'transient deferred prepare outcome does not permanently set criticalSupplyFailed');
+
+        // Stock leader in Giran and re-seed a stale arrived rally to verify off-field activation invalidation too.
+        rallyOutcome = 'acted';
+        rallyDirector.cursor = 1;
+        await rallyDirector.advance(siegeClock + 10000);
+        rallyDirector.rallies.set(critLeaderId, { arrived: true });
+        critActivations.length = 0;
+        rallyDirector.cursor = 1;
+        await rallyDirector.advance(siegeClock + 20000);
+        assert.equal(rallyDirector.rallies.has(critLeaderId), false,
+            'off-field cold activation invalidates stale arrived rally entry');
+        const activated = critActivations.find(entry => entry.id === critLeaderId);
+        assert(activated && typeof activated.options?.siegeRallyPlacement === 'function',
+            're-activating from town restores siegeRallyPlacement instead of stranding leader');
+
+        multiDirector.stop();
+        rallyDirector.stop();
+        critDirector.stop();
+        coldDirector.stop();
+        lateDirector.stop();
         director.stop();
         supplyDirector.stop();
         defDirector.stop();
