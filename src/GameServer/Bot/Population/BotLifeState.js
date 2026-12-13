@@ -492,6 +492,28 @@ function preserveClanOwnedEquipmentState(incoming = {}, reason = '', current = n
     return { ...incoming, stats };
 }
 
+function preserveTransactionOwnedMeetingState(incoming = {}, current = null) {
+    const authoritative = current || cache.get(Number(incoming.characterId)) || null;
+    if (!authoritative) return incoming;
+    const currentRevision = Number(authoritative.simulation?.revision || 0);
+    const incomingRevision = Number(incoming.simulation?.revision || 0);
+    if (currentRevision <= incomingRevision) return incoming;
+    const incomingStats = incoming.stats || {};
+    const authStats = authoritative.stats || {};
+    let stats = null;
+    for (const key of ['tradeMeeting', 'partyMeeting']) {
+        const authHas = authStats[key] !== undefined && authStats[key] !== null;
+        const authVal = authHas ? authStats[key] : null;
+        const inHas = incomingStats[key] !== undefined && incomingStats[key] !== null;
+        const inVal = inHas ? incomingStats[key] : null;
+        if (inVal === authVal) continue;
+        if (!stats) stats = { ...incomingStats };
+        if (authHas) stats[key] = authVal;
+        else delete stats[key];
+    }
+    return stats ? { ...incoming, stats } : incoming;
+}
+
 function equipmentCompletionSignal(state = {}) {
     const clanGoal = state.stats?.equipmentPlan?.clanGoal;
     if (!clanGoal?.clanId || !clanGoal?.goalKey) return null;
@@ -1084,15 +1106,32 @@ function save(row, options = {}) {
             -- both are dropped from the proposal and patched back from the
             -- row (a NULL member removes the key), with the hennas from
             -- their rows, in one patch (one pass over the stats text).
-            statsJson = ${EconomyCommit.preserveLeafSql(
-                "json_remove(excluded.statsJson, '$.marketTrades', '$.priceBeliefs', '$.playerPartyTakeover', '$.constPartySession', '$.clanShotRefill')",
-                `'playerPartyTakeover', json_extract(bot_life_state.statsJson, '$.playerPartyTakeover'),
-                'constPartySession', json_extract(bot_life_state.statsJson, '$.constPartySession'),
-                'clanShotRefill', json_extract(bot_life_state.statsJson, '$.clanShotRefill'),
-                'hennas', json_array(
-                    (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 1),
-                    (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 2),
-                    (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 3))`)},
+            -- TradeMeeting also owns tradeMeeting/partyMeeting inside SQLite
+            -- transactions that move simulationRevision: when the row already
+            -- moved past the snapshot's revision (?33), keep the row's markers
+            -- so a stale save can neither resurrect a settled meeting nor
+            -- clobber a newly accepted one.
+            statsJson = CASE WHEN ${TABLE}.simulationRevision > ?33
+                THEN ${EconomyCommit.preserveLeafSql(
+                    "json_remove(excluded.statsJson, '$.marketTrades', '$.priceBeliefs', '$.playerPartyTakeover', '$.constPartySession', '$.clanShotRefill', '$.tradeMeeting', '$.partyMeeting')",
+                    `'playerPartyTakeover', json_extract(bot_life_state.statsJson, '$.playerPartyTakeover'),
+                    'constPartySession', json_extract(bot_life_state.statsJson, '$.constPartySession'),
+                    'clanShotRefill', json_extract(bot_life_state.statsJson, '$.clanShotRefill'),
+                    'tradeMeeting', json_extract(bot_life_state.statsJson, '$.tradeMeeting'),
+                    'partyMeeting', json_extract(bot_life_state.statsJson, '$.partyMeeting'),
+                    'hennas', json_array(
+                        (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 1),
+                        (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 2),
+                        (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 3))`)}
+                ELSE ${EconomyCommit.preserveLeafSql(
+                    "json_remove(excluded.statsJson, '$.marketTrades', '$.priceBeliefs', '$.playerPartyTakeover', '$.constPartySession', '$.clanShotRefill')",
+                    `'playerPartyTakeover', json_extract(bot_life_state.statsJson, '$.playerPartyTakeover'),
+                    'constPartySession', json_extract(bot_life_state.statsJson, '$.constPartySession'),
+                    'clanShotRefill', json_extract(bot_life_state.statsJson, '$.clanShotRefill'),
+                    'hennas', json_array(
+                        (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 1),
+                        (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 2),
+                        (SELECT symbolId FROM character_hennas WHERE characterId = excluded.characterId AND slot = 3))`)} END,
             -- The mind rides under the same guard as the body: a near bot's
             -- mind on main is the worker's copy, the next save carries the
             -- same copy, and a refused save is a stale actor snapshot, so a
@@ -1104,7 +1143,7 @@ function save(row, options = {}) {
             -- hot->cold hand-off (old phase hot) carries main's. RETURNING
             -- hands the written mind back, so the cache and the snapshot the
             -- worker receives carry the row's.
-            mindJson = CASE WHEN ${TABLE}.phase = 'cold' AND ${TABLE}.simulationRevision > ?
+            mindJson = CASE WHEN ${TABLE}.phase = 'cold' AND ${TABLE}.simulationRevision > ?33
                 THEN ${TABLE}.mindJson ELSE excluded.mindJson END,
             updatedAt = excluded.updatedAt,
             -- A main write to a far row moves its revision: a worker step
@@ -4130,7 +4169,10 @@ const BotLifeState = {
                 throw new Error('state table unavailable');
             }
             const cached = cache.get(characterId);
-            const protectedState = preserveClanOwnedEquipmentState(nextState, reason, cached);
+            const protectedState = preserveTransactionOwnedMeetingState(
+                preserveClanOwnedEquipmentState(nextState, reason, cached),
+                cached
+            );
             paidTrip = () => syncNewTripPayment(protectedState, cached);
             const row = rowFromState(protectedState);
             return save(row, { releaseHot: options.releaseHot === true }).then(() => row);
@@ -4143,6 +4185,9 @@ const BotLifeState = {
             .then((row) => {
                 const snapshot = normalize(row);
                 const current = cache.get(characterId);
+                if (Number(current?.simulation?.revision || 0) > Number(snapshot.simulation?.revision || 0)) {
+                    return current;
+                }
                 cache.set(characterId, snapshot);
                 notifyMarketReviewState(snapshot, current);
                 notifyColdSnapshot(snapshot, reason);

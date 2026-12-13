@@ -482,11 +482,13 @@ const BotAI = {
             invoke('GameServer/Bot/AI/TownNpcApproach').reset(session);
             invoke('GameServer/Bot/AI/TownTraffic').remove(Number(bot.fetchId()));
             try { invoke('GameServer/Bot/AI/BotAmbientDirector').cleanup(session, 'death'); } catch (error) { FailureLog.note('ai.cleanup.ambient', error); }
+            if (session.clanAmbitionActive) invoke('GameServer/Bot/AI/ClanAmbitionQuestAI').onDeath(session, bot);
             if (session.clanAllianceQuest && invoke('GameServer/Clan/ClanAllianceService').recoverDeadCourier(session)) return;
         } else {
             // TTL expiry is intentionally lazy and bounded to hot ticks; no
             // background timer is needed for a session-local preference.
             HotBotPolicyOverlay.get(session);
+            if (session.clanAmbitionDeathRecorded) session.clanAmbitionDeathRecorded = false;
         }
         // Actual player aggression owns the action window before travel,
         // conversation, recovery or ordinary party/PvE state routing.

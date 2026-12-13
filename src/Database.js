@@ -5507,12 +5507,18 @@ const Database = {
                     // A fresh INSERT writes params[27] verbatim without running ON CONFLICT's
                     // json_remove/preserveLeafSql/character_hennas subqueries. Leave statsJson
                     // uncached on INSERT so the first UPDATE sanitizes and syncs hennas once.
+                    // Also omit saveStatsInput when meeting markers appear, since SQL's
+                    // simulationRevision > ?33 guard makes the rewrite revision-dependent.
+                    const hasMeetingMarker = (typeof params[27] === 'string'
+                        && (params[27].includes('"tradeMeeting"') || params[27].includes('"partyMeeting"')))
+                        || (typeof row.statsJson === 'string'
+                        && (row.statsJson.includes('"tradeMeeting"') || row.statsJson.includes('"partyMeeting"')));
                     BotLifeJsonCache.recordSave(connection, characterId, {
                         inventorySummary: usedFastUpdate && skipInv ? undefined
                             : (typeof params[26] === 'string' ? params[26] : undefined),
                         statsJson: usedFastUpdate || wasInsert ? undefined
                             : (typeof row.statsJson === 'string' ? row.statsJson : undefined),
-                        saveStatsInput: usedFastUpdate || wasInsert ? undefined
+                        saveStatsInput: usedFastUpdate || wasInsert || hasMeetingMarker ? undefined
                             : (typeof params[27] === 'string' ? params[27] : undefined),
                         mindJson: usedFastUpdate && skipMind ? undefined
                             : (typeof row.mindJson === 'string' ? row.mindJson : undefined),

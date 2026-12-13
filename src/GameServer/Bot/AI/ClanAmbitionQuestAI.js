@@ -11,6 +11,11 @@ const world = () => invoke('GameServer/World/World');
 const moves = () => invoke('GameServer/Bot/AI/ClanAllianceQuestAI');
 const activationRetry = new Map();
 const pendingActivations = new Map();
+const deathState = new Map();
+const DEATH_BACKOFF_THRESHOLD = 3;
+const DEATH_BACKOFF_BASE_MS = 10 * 60 * 1000;
+const DEATH_BACKOFF_MAX_MS = 60 * 60 * 1000;
+const DEATH_STATE_LIMIT = 512;
 const transientActivationRefusals = new Set([
     'in_transit', 'activation_pending', 'player_invite_pending', 'cold_pvp_settling',
     'already_grouped', 'siege_supply_reserved', 'party_meeting_trip',
@@ -85,21 +90,122 @@ function request(session, work) {
     }).finally(() => { session.clanAmbitionPending = false; });
 }
 
+function progressKey(state, items) {
+    const attempt = state?.attempt ?? '';
+    const cond = Number(state?.cond || 0);
+    let itemTotal = 0;
+    for (const amount of Object.values(items || {})) itemTotal += Number(amount || 0);
+    let corpseKills = 0;
+    for (const event of Object.keys(Rules.CORPSES)) corpseKills += Number(state?.[event]?.kills || 0);
+    return `${attempt}:${cond}:${itemTotal}:${corpseKills}`;
+}
+
+function setDeathState(id, entry) {
+    if (!deathState.has(id) && deathState.size >= DEATH_STATE_LIMIT) {
+        const now = Date.now();
+        for (const [key, value] of deathState) {
+            if (value.backoffUntil > 0 && value.backoffUntil <= now) deathState.delete(key);
+        }
+        if (deathState.size >= DEATH_STATE_LIMIT) {
+            deathState.delete(deathState.keys().next().value);
+        }
+    }
+    deathState.set(id, entry);
+}
+
+function lacksCombatShots(bot) {
+    const weapon = bot?.backpack?.fetchEquippedWeapon?.();
+    if (!weapon) return false;
+    const ShotStock = invoke('GameServer/Inventory/ShotStock');
+    const plan = ShotStock.planForActor(bot);
+    if (!plan) return false;
+    const rawPerAction = plan.kind === 'soulshot' ? weapon.fetchSoulshot?.() : weapon.fetchSpiritshot?.();
+    if (rawPerAction !== undefined && Number(rawPerAction) <= 0) return false;
+    const perAction = Math.max(1, Number(rawPerAction) || 1);
+    const shotIds = ShotStock.combatShotIds(plan);
+    const amountOf = selfId => {
+        const direct = bot.backpack.fetchItemFromSelfId?.(selfId);
+        if (direct) return Math.max(0, Number(direct.fetchAmount?.() || 0));
+        if (typeof bot.backpack.fetchItems === 'function') {
+            let sum = 0;
+            for (const item of bot.backpack.fetchItems() || []) {
+                if (Number(item?.fetchSelfId?.()) === Number(selfId)) sum += Math.max(0, Number(item.fetchAmount?.() || 0));
+            }
+            return sum;
+        }
+        return 0;
+    };
+    return !shotIds.some(selfId => amountOf(selfId) >= perAction);
+}
+
+function cancelAmbitionTravel(session, reason) {
+    if (String(session.spotRelocation?.spotId).startsWith('ambition-'))
+        invoke('GameServer/Bot/AI/BotSpotTravel').cancel(session, session.actor, reason);
+}
+
 function release(session) {
     if (!session.clanAmbitionActive) return;
     session.clanAmbitionActive = false;
     session.clanAmbitionRecovering = false;
     session.currentTargetId = null;
-    if (String(session.spotRelocation?.spotId).startsWith('ambition-'))
-        invoke('GameServer/Bot/AI/BotSpotTravel').cancel(session, session.actor, 'clan_ambition_ended');
+    cancelAmbitionTravel(session, 'clan_ambition_ended');
+}
+
+function onDeath(session, bot = session?.actor) {
+    if (!session || !bot || !session.clanAmbitionActive || session.clanAmbitionDeathRecorded) return false;
+    session.clanAmbitionDeathRecorded = true;
+    session.clanAmbitionRecovering = false;
+    cancelAmbitionTravel(session, 'clan_ambition_death');
+    const id = Number(bot.fetchId?.());
+    if (!Number.isSafeInteger(id) || id <= 0) return false;
+    const key = progressKey(Service.state(session), Service.inventoryCounts(session));
+    const current = deathState.get(id);
+    const entry = current && current.progressKey === key
+        ? current
+        : { progressKey: key, deaths: 0, backoffCount: 0, backoffUntil: 0 };
+    entry.deaths += 1;
+    const shouldBackoff = entry.deaths >= DEATH_BACKOFF_THRESHOLD || lacksCombatShots(bot);
+    if (shouldBackoff) {
+        entry.backoffCount += 1;
+        const delay = Math.min(DEATH_BACKOFF_MAX_MS, DEATH_BACKOFF_BASE_MS * (2 ** Math.min(3, entry.backoffCount - 1)));
+        entry.backoffUntil = Date.now() + delay;
+    }
+    setDeathState(id, entry);
+    if (shouldBackoff) {
+        release(session);
+        const clanId = Number(bot.fetchClanId?.());
+        if (Number.isSafeInteger(clanId) && clanId > 0) {
+            const Database = invoke('Database');
+            if (Database?.isReady?.() && typeof Database.enqueueClanAction === 'function') {
+                try {
+                    Promise.resolve(Database.enqueueClanAction({
+                        clanId,
+                        actionKey: `clan:${clanId}:ambition-backoff:${id}:${entry.backoffCount}:${entry.backoffUntil}`,
+                        actionType: 'goal_plan',
+                        priority: 75,
+                        availableAt: entry.backoffUntil,
+                        coalescePending: true,
+                        payload: { reason: 'clan_ambition_death_backoff' }
+                    })).catch(error => utils.infoWarn('ClanQuest', 'ambition backoff wakeup failed: %s', error.message));
+                } catch (error) {
+                    utils.infoWarn('ClanQuest', 'ambition backoff wakeup failed: %s', error.message);
+                }
+            }
+        }
+    }
+    return true;
 }
 
 function tick(session, bot, Generics, ai) {
+    if (!bot?.isDead?.()) session.clanAmbitionDeathRecorded = false;
+    const id = Number(bot?.fetchId?.());
+    const eligible = Service.eligible(session);
     const siegeRecallActive = Boolean(session.botSiegeCastleId
         || require('../../Siege/Runtime').hasActiveSiegeRecall(session));
-    if (!Service.eligible(session) || bot.fetchLevel() < Rules.BOT_MIN_LEVEL || session.partyCompanion
+    if (!eligible || bot.fetchLevel() < Rules.BOT_MIN_LEVEL || session.partyCompanion
         || session.followPlayerSession || session.clanCommandParty?.active || session.supplyErrandPhase || session.clanHallVisit
         || session.activeTrade || session.activeNegotiation || session.plan === 'merchant' || siegeRecallActive) {
+        if (!eligible && Number.isSafeInteger(id) && id > 0) deathState.delete(id);
         release(session);
         return false;
     }
@@ -109,8 +215,20 @@ function tick(session, bot, Generics, ai) {
         return false;
     }
     const state = Service.state(session);
-    const step = nextAction(session, bot, state, Service.inventoryCounts(session));
+    const items = Service.inventoryCounts(session);
+    const key = progressKey(state, items);
+    const deathEntry = Number.isSafeInteger(id) && id > 0 ? deathState.get(id) : null;
+    if (deathEntry) {
+        if (deathEntry.progressKey !== key) {
+            deathState.delete(id);
+        } else if (deathEntry.backoffUntil > Date.now()) {
+            release(session);
+            return false;
+        }
+    }
+    const step = nextAction(session, bot, state, items);
     if (!step) {
+        if (Number.isSafeInteger(id) && id > 0) deathState.delete(id);
         release(session);
         return false;
     }
@@ -151,14 +269,17 @@ async function requestLeader(clan) {
     const leader = clan.members.find(member => Number(member.characterId) === id);
     if (!leader || leader.level < Rules.BOT_MIN_LEVEL || !String(leader.accountName).startsWith('bot_')) return;
     const life = invoke('GameServer/Bot/Population/BotLifeState').cachedState(id);
+    const now = Date.now();
+    const deathUntil = deathState.get(id)?.backoffUntil || 0;
     if (life?.phase !== 'cold') {
         activationRetry.delete(id);
-        return;
+        return deathUntil > now ? deathUntil : undefined;
     }
     const sealHeld = Object.values(leader.inventory || {}).some(item => Number(item.selfId) === ITEM.seal);
     if (sealHeld && life.sp < COST) return;
+    if (deathUntil > now) return deathUntil;
     const dueAt = activationRetry.get(id);
-    if (dueAt > Date.now()) return dueAt;
+    if (dueAt > now) return dueAt;
     activationRetry.delete(id);
     const retryLater = () => {
         const next = Date.now() + invoke('GameServer/Clan/ClanSimulationConfig').actionRetryMs;
@@ -195,4 +316,4 @@ async function requestLeader(clan) {
     return pending;
 }
 
-module.exports = { tick, requestLeader, release };
+module.exports = { tick, requestLeader, release, onDeath };

@@ -1564,12 +1564,301 @@ async function botClanAmbitionSoloActivation() {
     }
 }
 
+async function botClanAmbitionDeathBackoff() {
+    const ClanAllianceQuestAI = invoke('GameServer/Bot/AI/ClanAllianceQuestAI');
+    const NpcObjectIndex = require('../src/GameServer/World/NpcObjectIndex');
+    const BotAI = invoke('GameServer/Bot/BotAI');
+    const Life = invoke('GameServer/Bot/Population/BotLifeState');
+    const Population = invoke('GameServer/Bot/Population/PopulationService');
+    const originals = {
+        eligible: Ambition.eligible,
+        state: Ambition.state,
+        inventoryCounts: Ambition.inventoryCounts,
+        distance: Ambition.distance,
+        npcThreat: PartyAwareness.npcThreateningActor,
+        move: ClanAllianceQuestAI.move,
+        ofTemplate: NpcObjectIndex.ofTemplate,
+        cachedState: Life.cachedState,
+        requestActivation: Population.requestActivation,
+        fetchNpcsInRadius: World.fetchNpcsInRadius,
+        enqueueClanAction: Database.enqueueClanAction,
+        dateNow: Date.now
+    };
+
+    try {
+        const soldierMob = {
+            fetchId: () => 990654,
+            fetchSelfId: () => 654,
+            fetchHp: () => 5000,
+            isDead: () => false,
+            fetchLocX: () => 185000,
+            fetchLocY: () => 45000,
+            fetchLocZ: () => -4200
+        };
+        const gustavNpc = {
+            fetchId: () => 997760,
+            fetchSelfId: () => 7760,
+            fetchHp: () => 5000,
+            isDead: () => false,
+            fetchLocX: () => 82000,
+            fetchLocY: () => 53000,
+            fetchLocZ: () => -1500
+        };
+        let nowMs = originals.dateNow.call(Date);
+        Date.now = () => nowMs;
+
+        const moves = [];
+        let questState = { cond: 5, attempt: 'attempt-1' };
+        let questItems = {};
+        Ambition.eligible = () => true;
+        Ambition.state = () => questState;
+        Ambition.inventoryCounts = () => questItems;
+        Ambition.distance = () => 5000;
+        PartyAwareness.npcThreateningActor = () => null;
+        World.fetchNpcsInRadius = () => [];
+        ClanAllianceQuestAI.move = (_session, target, key, prefix) => {
+            moves.push(`${prefix}-${key}:${target.fetchId()}`);
+            return false; // travelling
+        };
+        NpcObjectIndex.ofTemplate = (_w, id) => {
+            if (id === 654) return [soldierMob];
+            if (id === 7760) return [gustavNpc];
+            return [];
+        };
+
+        const makeLeader = (id, { weapon = null, items = [] } = {}) => {
+            const actor = {
+                hp: 4000,
+                maxHp: 5000,
+                mp: 1000,
+                maxMp: 1000,
+                dead: false,
+                fetchId: () => id,
+                fetchName: () => `headless-char-${id}`,
+                fetchLevel: () => 65,
+                fetchClassId: () => 46,
+                fetchClanId: () => 6000005,
+                fetchSp: () => 1000000,
+                fetchLocX: () => 147000,
+                fetchLocY: () => 25000,
+                fetchLocZ: () => -2000,
+                fetchKarma: () => 0,
+                fetchHp() { return this.hp; },
+                fetchMaxHp() { return this.maxHp; },
+                fetchMp() { return this.mp; },
+                fetchMaxMp() { return this.maxMp; },
+                isDead() { return this.dead; },
+                state: {
+                    fetchSeated: () => false,
+                    setSeated() {},
+                    fetchAnimated: () => false,
+                    setAnimated() {},
+                    fetchDead() { return actor.dead; },
+                    fetchCombats: () => false,
+                    fetchHits: () => false,
+                    fetchCasts: () => false,
+                    fetchTowards: () => false,
+                    setCasts() {}
+                },
+                automation: { replenishVitals() {}, abortAll() {} },
+                attack: { clearTimers() {}, abortCast() {} },
+                backpack: {
+                    fetchItems: () => items,
+                    fetchEquippedWeapon: () => weapon,
+                    fetchItemFromSelfId: (selfId) => items.find(entry => Number(entry.fetchSelfId()) === Number(selfId)) || null
+                },
+                effects: {},
+                unselect() {}
+            };
+            const session = {
+                actor,
+                accountId: `bot_headless_${id}`,
+                botSession: true,
+                questStatesLoaded: true,
+                plan: 'hunting',
+                dataSendToMe() {},
+                dataSendToOthers() {},
+                dataSendToMeAndOthers() {}
+            };
+            actor.session = session;
+            return { actor, session };
+        };
+
+        const enqueuedWakeups = [];
+        Database.enqueueClanAction = async (entry) => {
+            enqueuedWakeups.push(entry);
+            return { ok: true, created: true };
+        };
+
+        // 1. Fresh healthy leader starts on tick 1; repeated Quest 503 deaths trigger backoff.
+        const { actor: bot522, session: session522 } = makeLeader(990522);
+        const firstTick = Bot.tick(session522, bot522, {}, BotAI);
+        assert.strictEqual(firstTick, true, 'positive control: first tick activates Quest 503 travel');
+        assert.strictEqual(moves.length, 1, 'positive control: first tick schedules move to ambition-654');
+
+        let consecutiveReentries = 0;
+        for (let death = 1; death <= 5; death += 1) {
+            bot522.dead = true;
+            bot522.hp = 0;
+            if (typeof Bot.onDeath === 'function') {
+                Bot.onDeath(session522, bot522);
+            }
+            bot522.dead = false;
+            bot522.hp = 3500;
+            const beforeMoves = moves.length;
+            const active = Bot.tick(session522, bot522, {}, BotAI);
+            if (active && moves.length > beforeMoves) consecutiveReentries += 1;
+        }
+        assert.ok(
+            consecutiveReentries < 5,
+            `ClanAmbitionQuestAI must back off / release after repeated Quest 503 deaths instead of re-entering ambition-654 on every single revive (re-entered ${consecutiveReentries}/5 times)`
+        );
+        assert.strictEqual(session522.clanAmbitionActive, false, 'backed-off leader releases clanAmbitionActive');
+
+        // 2. Advancing cond immediately resets death counter and clears backoff so the leader continues.
+        questState = { cond: 6, attempt: 'attempt-1' };
+        const beforeAdvanceMoves = moves.length;
+        assert.strictEqual(Bot.tick(session522, bot522, {}, BotAI), true,
+            'advancing cond immediately clears death backoff and resumes Quest 503');
+        assert.strictEqual(moves.length, beforeAdvanceMoves + 1, 'resumed leader schedules move for next cond');
+
+        // 3. Repeated dead-tick calls during a SINGLE death must be idempotent (count as 1 death, not 3+).
+        questState = { cond: 5, attempt: 'attempt-2' };
+        questItems = {};
+        const { actor: bot523, session: session523 } = makeLeader(990523);
+        assert.strictEqual(Bot.tick(session523, bot523, {}, BotAI), true);
+        bot523.dead = true;
+        bot523.hp = 0;
+        assert.strictEqual(Bot.onDeath(session523, bot523), true, 'first dead tick records death');
+        assert.strictEqual(Bot.onDeath(session523, bot523), false, 'second dead tick of same death is idempotent');
+        assert.strictEqual(Bot.onDeath(session523, bot523), false, 'third dead tick of same death is idempotent');
+        bot523.dead = false;
+        bot523.hp = 3500;
+        assert.strictEqual(Bot.tick(session523, bot523, {}, BotAI), true,
+            'single death spanning multiple dead ticks must not prematurely trigger 3-death backoff');
+
+        // Quest item progress resets the prior death count cleanly.
+        questItems = { [ITEM.stone]: 1 };
+        assert.strictEqual(Bot.tick(session523, bot523, {}, BotAI), true);
+        for (let d = 1; d <= 2; d += 1) {
+            bot523.dead = true;
+            bot523.hp = 0;
+            Bot.onDeath(session523, bot523);
+            bot523.dead = false;
+            bot523.hp = 3500;
+            assert.strictEqual(Bot.tick(session523, bot523, {}, BotAI), true,
+                `death ${d}/2 after quest item progress still retries`);
+        }
+
+        // 4. BotAI.tick death cleanup calls ClanAmbitionQuestAI.onDeath on dead hot leader;
+        //    equipped weapon with 0 compatible shots triggers immediate backoff on Death 1,
+        //    while equipped weapon WITH shots tolerates Death 1 and Death 2.
+        const bWeapon = { fetchRank: () => 'b', fetchSoulshot: () => 2, fetchSpiritshot: () => 1 };
+        const bShots = { fetchSelfId: () => 1465, fetchAmount: () => 500 };
+
+        questState = { cond: 5, attempt: 'attempt-3' };
+        questItems = {};
+        enqueuedWakeups.length = 0;
+        const { actor: botShotless, session: sessionShotless } = makeLeader(990524, { weapon: bWeapon, items: [] });
+        assert.strictEqual(Bot.tick(sessionShotless, botShotless, {}, BotAI), true,
+            'positive control: equipped leader with 0 deaths starts Quest 503');
+        botShotless.dead = true;
+        botShotless.hp = 0;
+        BotAI.tick(sessionShotless);
+        assert.strictEqual(sessionShotless.clanAmbitionActive, false,
+            'BotAI.tick death cleanup releases shotless leader immediately on Death 1');
+        assert.strictEqual(enqueuedWakeups.length, 1,
+            'immediate shotless backoff enqueues a coalesced goal_plan wakeup action');
+        assert.strictEqual(enqueuedWakeups[0].clanId, 6000005);
+        assert.strictEqual(enqueuedWakeups[0].actionType, 'goal_plan');
+        assert.strictEqual(enqueuedWakeups[0].coalescePending, true);
+        assert.strictEqual(enqueuedWakeups[0].availableAt, nowMs + 10 * 60 * 1000);
+        assert.strictEqual(enqueuedWakeups[0].payload?.reason, 'clan_ambition_death_backoff');
+        botShotless.dead = false;
+        botShotless.hp = 3500;
+        assert.strictEqual(Bot.tick(sessionShotless, botShotless, {}, BotAI), false,
+            'shotless leader stays in backoff after Death 1 instead of re-entering Giant Cave');
+
+        // Positive control: equipped leader WITH compatible B-grade soulshots survives Death 1 & 2 (no wakeup enqueued), backs off on Death 3.
+        enqueuedWakeups.length = 0;
+        const { actor: botStocked, session: sessionStocked } = makeLeader(990525, { weapon: bWeapon, items: [bShots] });
+        assert.strictEqual(Bot.tick(sessionStocked, botStocked, {}, BotAI), true);
+        for (let d = 1; d <= 2; d += 1) {
+            botStocked.dead = true;
+            botStocked.hp = 0;
+            BotAI.tick(sessionStocked);
+            assert.strictEqual(enqueuedWakeups.length, 0,
+                `stocked leader death ${d}/2 must NOT enqueue a backoff wakeup action`);
+            botStocked.dead = false;
+            botStocked.hp = 3500;
+            assert.strictEqual(Bot.tick(sessionStocked, botStocked, {}, BotAI), true,
+                `stocked leader tolerates death ${d}/2`);
+        }
+        botStocked.dead = true;
+        botStocked.hp = 0;
+        BotAI.tick(sessionStocked);
+        assert.strictEqual(enqueuedWakeups.length, 1,
+            'stocked leader death 3/3 enqueues a coalesced goal_plan wakeup action at backoffUntil');
+        assert.strictEqual(enqueuedWakeups[0].clanId, 6000005);
+        assert.strictEqual(enqueuedWakeups[0].actionType, 'goal_plan');
+        assert.strictEqual(enqueuedWakeups[0].coalescePending, true);
+        assert.strictEqual(enqueuedWakeups[0].availableAt, nowMs + 10 * 60 * 1000);
+        botStocked.dead = false;
+        botStocked.hp = 3500;
+        assert.strictEqual(Bot.tick(sessionStocked, botStocked, {}, BotAI), false,
+            'stocked leader backs off after 3 consecutive deaths without progress');
+
+        // 5. requestLeader preserves death backoff across hot -> cold transition and defers activation until expiry.
+        const backedOffId = 990524;
+        const clanMock = {
+            id: 6000005,
+            leaderId: backedOffId,
+            level: 4,
+            members: [{ characterId: backedOffId, level: 65, accountName: `bot_headless_${backedOffId}`, inventory: {} }]
+        };
+        let activationCalls = 0;
+        Population.requestActivation = async () => { activationCalls += 1; return { ok: true }; };
+        let phase = 'hot';
+        Life.cachedState = (charId) => (Number(charId) === backedOffId
+            ? { characterId: backedOffId, phase, activity: 'hunting', sp: 1000000, stats: {} }
+            : originals.cachedState.call(Life, charId));
+        const hotRetryAt = await Bot.requestLeader(clanMock);
+        assert.ok(typeof hotRetryAt === 'number' && hotRetryAt > nowMs,
+            'requestLeader while hot preserves death backoff and returns retryAt');
+        phase = 'cold';
+        const coldRetryAt = await Bot.requestLeader(clanMock);
+        assert.strictEqual(coldRetryAt, hotRetryAt,
+            'requestLeader after cooling to cold respects preserved death backoff instead of re-activating');
+        assert.strictEqual(activationCalls, 0, 'no activation during death backoff window');
+
+        // Once backoff expires, requestLeader activates again.
+        nowMs = coldRetryAt + 1;
+        await Bot.requestLeader(clanMock);
+        assert.strictEqual(activationCalls, 1, 'requestLeader activates normally once death backoff expires');
+        console.log('PASS: ClanAmbitionQuestAI death backoff, shot readiness, cond reset, and requestLeader deferral');
+    } finally {
+        Ambition.eligible = originals.eligible;
+        Ambition.state = originals.state;
+        Ambition.inventoryCounts = originals.inventoryCounts;
+        Ambition.distance = originals.distance;
+        PartyAwareness.npcThreateningActor = originals.npcThreat;
+        ClanAllianceQuestAI.move = originals.move;
+        NpcObjectIndex.ofTemplate = originals.ofTemplate;
+        Life.cachedState = originals.cachedState;
+        Population.requestActivation = originals.requestActivation;
+        World.fetchNpcsInRadius = originals.fetchNpcsInRadius;
+        Database.enqueueClanAction = originals.enqueueClanAction;
+        Date.now = originals.dateNow;
+    }
+}
+
 (async () => {
     await seed();
     await play();
     await botPlays();
     await botSiegeHotRecall();
     await botClanAmbitionSoloActivation();
+    await botClanAmbitionDeathBackoff();
     const rows = await Database.execute(['SELECT id, level FROM clans ORDER BY id'], 'test:ambition:levels');
     assert.deepEqual(rows.map(({ level }) => level), [5, 5]);
     console.log('Clan Ambition player and bot quest paths passed');
