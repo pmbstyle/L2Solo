@@ -73,6 +73,7 @@ function skillExec(session, actor, data) {
         const scheduleOptions = {
             ...options,
             action: 'skill',
+            skillId: Number(data.selfId),
             ...(corpseTarget ? { corpseTarget: true } : {}),
             ...(rangedSiegeSkill || wallSkill ? { rangedSiegeSkill, wallSkill } : {})
         };

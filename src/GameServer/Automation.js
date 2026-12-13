@@ -57,6 +57,7 @@ class Automation extends SelectedModel {
         };
 
         this.ticksPerSecond = 10;
+        this.pendingSkillId = null;
     }
 
     destructor(creature) {
@@ -65,6 +66,15 @@ class Automation extends SelectedModel {
     }
 
     // Set
+
+    setPendingSkillId(skillId) {
+        const numeric = Number(skillId);
+        this.pendingSkillId = Number.isFinite(numeric) && numeric > 0 ? numeric : null;
+    }
+
+    clearPendingSkillId() {
+        this.pendingSkillId = null;
+    }
 
     setRevHp(data) {
         this.revHp = data;
@@ -75,6 +85,10 @@ class Automation extends SelectedModel {
     }
 
     // Get
+
+    fetchPendingSkillId() {
+        return this.pendingSkillId;
+    }
 
     fetchRevHp() {
         return this.revHp;
@@ -363,6 +377,7 @@ class Automation extends SelectedModel {
             return false;
         }
         this.clearPlayerAttackApproach();
+        this.clearPendingSkillId();
         this.stopMoveInterpolation();
         const actionRange = options.collisionAware
             ? AttackRange.effectiveRange(src, dst, radius)
@@ -406,6 +421,7 @@ class Automation extends SelectedModel {
         if (movingSelf) session.activeMoveGoal = null;
         // Execute each time, or else creature is stuck
         this.setDestId(dst.fetchId());
+        this.setPendingSkillId(skillCast ? options.skillId : null);
         session.dataSendToMeAndOthers(ServerResponse.moveToPawn(src, dst, movementRadius), src);
         const stopCoords = this.actionStopCoords(src, dst, movementRadius, movementOptions);
 
@@ -441,6 +457,7 @@ class Automation extends SelectedModel {
             this.stopMoveInterpolation({ updatePosition: !approach });
             src.state.setTowards(false);
             this.clearDestId();
+            this.clearPendingSkillId();
             // C4 need not acknowledge the final MoveToPawn point, so complete
             // the horizontal approach. A target's Z may belong to another
             // floor: borrowing it makes the next player report look like a
@@ -638,6 +655,7 @@ class Automation extends SelectedModel {
         }
 
         this.clearDestId();
+        this.clearPendingSkillId();
         session.dataSendToMeAndOthers(
             ServerResponse.moveToLocation(src.fetchId(), { from, to: destination }),
             src
@@ -698,6 +716,7 @@ class Automation extends SelectedModel {
     schedulePickup(session, src, dst, callback) {
         const restrictions = invoke('GameServer/Effects/EffectRestrictions');
         if (!restrictions.canUseBasicAction(src)) return false;
+        this.clearPendingSkillId();
         this.stopMoveInterpolation();
         if (session) session.activeMoveGoal = null;
         const { from, to, inReach } = Automation.pickupRun(src, dst);
@@ -730,6 +749,7 @@ class Automation extends SelectedModel {
 
     abortMovement(creature, { notifyClient = true } = {}) {
         this.clearPlayerAttackApproach();
+        this.clearPendingSkillId();
         this.stopMoveInterpolation();
         const wasMoving = !!creature?.state?.inMotion?.() && !creature?.session?.pendingPathRequest;
         this.clearDestId();
