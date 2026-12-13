@@ -39,17 +39,17 @@
     ]
   },
   "counts": {
-    "dropEntries": 16754,
-    "items": 6076,
+    "dropEntries": 16188,
+    "items": 6085,
     "knownReachableMobs": 1776,
-    "knownReachableSourcedItems": 1709,
+    "knownReachableSourcedItems": 1718,
     "mobs": 2321,
     "mobsWithDirectSpawns": 1387,
     "skills": 1071,
-    "sourcedItems": 1724,
+    "sourcedItems": 1720,
     "spawnDefinitions": 9146,
     "spawnLocations": 8496,
-    "spoilEntries": 3709,
+    "spoilEntries": 3601,
     "unresolvedMobAvailability": 545
   },
   "deterministic": true,
@@ -116,9 +116,9 @@
   },
   "schemaVersion": 1,
   "sha256": {
-    "items.json": "baf13fa3bd90e4542614473538cb768842747129fb977654dd612709367f6a2f",
-    "mobs.json": "72aca12862f8656501b39c3c47e164ab68af3998eec98337b11e60ac7ecb7898",
+    "items.json": "51cb17701f8da8a709e454a9e06bd4deb1baad6e3def8747ac10e5fd61b0cee7",
+    "mobs.json": "926bec2938d2cbd8c2229657623af1978262d4bd0bd2b956479e3f5225c25644",
     "skills.json": "a02a7897bad3d2fe341f08b9164132f8cc79938aa18e939950cecd17ace7075b",
-    "spawns.json": "d9d9c37dbdb66d0bb02d66bde910e17d5f397e89cae57f1d51ea6f5528fe110f"
+    "spawns.json": "f6cbddd9122f0683550c153d3ef999a9499ffda2b74174e5f2bc9aed6ab89a96"
   }
 }

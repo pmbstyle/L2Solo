@@ -434554,7 +434554,7 @@
     }
   },
   {
-    "id": "spawn-10001-a2b952922fe7",
+    "id": "spawn-10001-79c223a3824b",
     "mobId": 10001,
     "period": "always",
     "possibleLocations": [
@@ -434566,7 +434566,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 0,
     "total": 1,
     "zone": {
@@ -434576,7 +434576,7 @@
     }
   },
   {
-    "id": "spawn-10004-21f452e26f45",
+    "id": "spawn-10004-17d01ebece86",
     "mobId": 10004,
     "period": "always",
     "possibleLocations": [
@@ -434588,7 +434588,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 1,
     "total": 1,
     "zone": {
@@ -434598,7 +434598,7 @@
     }
   },
   {
-    "id": "spawn-10007-1ddb633917b6",
+    "id": "spawn-10007-0394aadec825",
     "mobId": 10007,
     "period": "always",
     "possibleLocations": [
@@ -434610,7 +434610,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 2,
     "total": 1,
     "zone": {
@@ -434620,7 +434620,7 @@
     }
   },
   {
-    "id": "spawn-10010-06ae35ebe7a5",
+    "id": "spawn-10010-b32e5aa1e1f3",
     "mobId": 10010,
     "period": "always",
     "possibleLocations": [
@@ -434632,7 +434632,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 3,
     "total": 1,
     "zone": {
@@ -434642,7 +434642,7 @@
     }
   },
   {
-    "id": "spawn-10013-34778d5cdd01",
+    "id": "spawn-10013-7ee4a500d248",
     "mobId": 10013,
     "period": "always",
     "possibleLocations": [
@@ -434654,7 +434654,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 4,
     "total": 1,
     "zone": {
@@ -434664,7 +434664,7 @@
     }
   },
   {
-    "id": "spawn-10016-4a834a910f2c",
+    "id": "spawn-10016-41c0de423d4e",
     "mobId": 10016,
     "period": "always",
     "possibleLocations": [
@@ -434676,7 +434676,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 5,
     "total": 1,
     "zone": {
@@ -434686,7 +434686,7 @@
     }
   },
   {
-    "id": "spawn-10019-e61aa565ac28",
+    "id": "spawn-10019-64b0145064c7",
     "mobId": 10019,
     "period": "always",
     "possibleLocations": [
@@ -434698,7 +434698,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 0,
     "total": 1,
     "zone": {
@@ -434708,7 +434708,7 @@
     }
   },
   {
-    "id": "spawn-10020-6aa19cf02ea5",
+    "id": "spawn-10020-c4e3b945fe2c",
     "mobId": 10020,
     "period": "always",
     "possibleLocations": [
@@ -434720,7 +434720,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 6,
     "total": 1,
     "zone": {
@@ -434730,7 +434730,7 @@
     }
   },
   {
-    "id": "spawn-10023-701ffbbf178a",
+    "id": "spawn-10023-9a9d176fa53b",
     "mobId": 10023,
     "period": "always",
     "possibleLocations": [
@@ -434742,7 +434742,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 7,
     "total": 1,
     "zone": {
@@ -434752,7 +434752,7 @@
     }
   },
   {
-    "id": "spawn-10026-892e85250592",
+    "id": "spawn-10026-afaddbe97a5c",
     "mobId": 10026,
     "period": "always",
     "possibleLocations": [
@@ -434764,7 +434764,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 8,
     "total": 1,
     "zone": {
@@ -434774,7 +434774,7 @@
     }
   },
   {
-    "id": "spawn-10029-811c5074fa48",
+    "id": "spawn-10029-a83faecc1bf1",
     "mobId": 10029,
     "period": "always",
     "possibleLocations": [
@@ -434786,7 +434786,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 9,
     "total": 1,
     "zone": {
@@ -434796,7 +434796,7 @@
     }
   },
   {
-    "id": "spawn-10032-ef48a1a4e5aa",
+    "id": "spawn-10032-7caafa257045",
     "mobId": 10032,
     "period": "always",
     "possibleLocations": [
@@ -434808,7 +434808,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 10,
     "total": 1,
     "zone": {
@@ -434818,7 +434818,7 @@
     }
   },
   {
-    "id": "spawn-10035-ddb2c953a13e",
+    "id": "spawn-10035-db76d0f0788b",
     "mobId": 10035,
     "period": "always",
     "possibleLocations": [
@@ -434830,7 +434830,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 11,
     "total": 1,
     "zone": {
@@ -434840,7 +434840,7 @@
     }
   },
   {
-    "id": "spawn-10038-64e071bac4de",
+    "id": "spawn-10038-3f5969c3bb57",
     "mobId": 10038,
     "period": "always",
     "possibleLocations": [
@@ -434852,7 +434852,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 12,
     "total": 1,
     "zone": {
@@ -434862,7 +434862,7 @@
     }
   },
   {
-    "id": "spawn-10041-18930920bcfe",
+    "id": "spawn-10041-689f746843d6",
     "mobId": 10041,
     "period": "always",
     "possibleLocations": [
@@ -434874,7 +434874,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 13,
     "total": 1,
     "zone": {
@@ -434884,7 +434884,7 @@
     }
   },
   {
-    "id": "spawn-10044-e8cccaffdb35",
+    "id": "spawn-10044-0fbd3c71317a",
     "mobId": 10044,
     "period": "always",
     "possibleLocations": [
@@ -434896,7 +434896,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 14,
     "total": 1,
     "zone": {
@@ -434906,7 +434906,7 @@
     }
   },
   {
-    "id": "spawn-10047-f979e2f08485",
+    "id": "spawn-10047-99fc83f60e7d",
     "mobId": 10047,
     "period": "always",
     "possibleLocations": [
@@ -434918,7 +434918,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 15,
     "total": 1,
     "zone": {
@@ -434928,7 +434928,7 @@
     }
   },
   {
-    "id": "spawn-10050-82f61cff1014",
+    "id": "spawn-10050-b6bd71b7e727",
     "mobId": 10050,
     "period": "always",
     "possibleLocations": [
@@ -434940,7 +434940,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 16,
     "total": 1,
     "zone": {
@@ -434950,7 +434950,7 @@
     }
   },
   {
-    "id": "spawn-10051-521d5a91087e",
+    "id": "spawn-10051-1c07e81cf826",
     "mobId": 10051,
     "period": "always",
     "possibleLocations": [
@@ -434962,7 +434962,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 17,
     "total": 1,
     "zone": {
@@ -434972,7 +434972,7 @@
     }
   },
   {
-    "id": "spawn-10054-018eb3a14e38",
+    "id": "spawn-10054-6b5546e6654d",
     "mobId": 10054,
     "period": "always",
     "possibleLocations": [
@@ -434984,7 +434984,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 18,
     "total": 1,
     "zone": {
@@ -434994,7 +434994,7 @@
     }
   },
   {
-    "id": "spawn-10057-1b819d55ae28",
+    "id": "spawn-10057-f54620eba998",
     "mobId": 10057,
     "period": "always",
     "possibleLocations": [
@@ -435006,7 +435006,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 19,
     "total": 1,
     "zone": {
@@ -435016,7 +435016,7 @@
     }
   },
   {
-    "id": "spawn-10060-24f741f2d8c4",
+    "id": "spawn-10060-755c705deb4c",
     "mobId": 10060,
     "period": "always",
     "possibleLocations": [
@@ -435028,7 +435028,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 20,
     "total": 1,
     "zone": {
@@ -435038,7 +435038,7 @@
     }
   },
   {
-    "id": "spawn-10063-444a9127b364",
+    "id": "spawn-10063-a9b4d85edf38",
     "mobId": 10063,
     "period": "always",
     "possibleLocations": [
@@ -435050,7 +435050,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 21,
     "total": 1,
     "zone": {
@@ -435060,7 +435060,7 @@
     }
   },
   {
-    "id": "spawn-10064-782f4253906f",
+    "id": "spawn-10064-b5504ae857f5",
     "mobId": 10064,
     "period": "always",
     "possibleLocations": [
@@ -435072,7 +435072,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 22,
     "total": 1,
     "zone": {
@@ -435082,7 +435082,7 @@
     }
   },
   {
-    "id": "spawn-10067-b5ba66ad8729",
+    "id": "spawn-10067-52e9819f699e",
     "mobId": 10067,
     "period": "always",
     "possibleLocations": [
@@ -435094,7 +435094,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 23,
     "total": 1,
     "zone": {
@@ -435104,7 +435104,7 @@
     }
   },
   {
-    "id": "spawn-10070-5c3d0301a85b",
+    "id": "spawn-10070-38baae0bc1ba",
     "mobId": 10070,
     "period": "always",
     "possibleLocations": [
@@ -435116,7 +435116,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 24,
     "total": 1,
     "zone": {
@@ -435126,7 +435126,7 @@
     }
   },
   {
-    "id": "spawn-10073-46a26edfdf87",
+    "id": "spawn-10073-404166adfd4f",
     "mobId": 10073,
     "period": "always",
     "possibleLocations": [
@@ -435138,7 +435138,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 25,
     "total": 1,
     "zone": {
@@ -435148,7 +435148,7 @@
     }
   },
   {
-    "id": "spawn-10076-728913c344ce",
+    "id": "spawn-10076-89c2a38a868c",
     "mobId": 10076,
     "period": "always",
     "possibleLocations": [
@@ -435160,7 +435160,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 26,
     "total": 1,
     "zone": {
@@ -435170,7 +435170,7 @@
     }
   },
   {
-    "id": "spawn-10079-f0b0923c01c4",
+    "id": "spawn-10079-8531c4da7d05",
     "mobId": 10079,
     "period": "always",
     "possibleLocations": [
@@ -435182,7 +435182,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 27,
     "total": 1,
     "zone": {
@@ -435192,7 +435192,7 @@
     }
   },
   {
-    "id": "spawn-10082-2d3fecb2521f",
+    "id": "spawn-10082-a6ea8ba4339e",
     "mobId": 10082,
     "period": "always",
     "possibleLocations": [
@@ -435204,7 +435204,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 28,
     "total": 1,
     "zone": {
@@ -435214,7 +435214,7 @@
     }
   },
   {
-    "id": "spawn-10085-57439b2904e6",
+    "id": "spawn-10085-e39d498fe954",
     "mobId": 10085,
     "period": "always",
     "possibleLocations": [
@@ -435226,7 +435226,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 29,
     "total": 1,
     "zone": {
@@ -435236,7 +435236,7 @@
     }
   },
   {
-    "id": "spawn-10088-9c36569083f1",
+    "id": "spawn-10088-c7995e2e0f4b",
     "mobId": 10088,
     "period": "always",
     "possibleLocations": [
@@ -435248,7 +435248,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 30,
     "total": 1,
     "zone": {
@@ -435258,7 +435258,7 @@
     }
   },
   {
-    "id": "spawn-10089-a417ae85a9fe",
+    "id": "spawn-10089-85272fcd4677",
     "mobId": 10089,
     "period": "always",
     "possibleLocations": [
@@ -435270,7 +435270,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 31,
     "total": 1,
     "zone": {
@@ -435280,7 +435280,7 @@
     }
   },
   {
-    "id": "spawn-10092-87fd1b234907",
+    "id": "spawn-10092-4d210d631d45",
     "mobId": 10092,
     "period": "always",
     "possibleLocations": [
@@ -435292,7 +435292,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 32,
     "total": 1,
     "zone": {
@@ -435302,7 +435302,7 @@
     }
   },
   {
-    "id": "spawn-10095-af5a15db03ae",
+    "id": "spawn-10095-d907e8d56368",
     "mobId": 10095,
     "period": "always",
     "possibleLocations": [
@@ -435314,7 +435314,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 33,
     "total": 1,
     "zone": {
@@ -435324,7 +435324,7 @@
     }
   },
   {
-    "id": "spawn-10098-50a79aca6212",
+    "id": "spawn-10098-419da85ec50d",
     "mobId": 10098,
     "period": "always",
     "possibleLocations": [
@@ -435336,7 +435336,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 34,
     "total": 1,
     "zone": {
@@ -435346,7 +435346,7 @@
     }
   },
   {
-    "id": "spawn-10099-90d0da102f9d",
+    "id": "spawn-10099-7ae96df7d8f4",
     "mobId": 10099,
     "period": "always",
     "possibleLocations": [
@@ -435358,7 +435358,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 35,
     "total": 1,
     "zone": {
@@ -435368,7 +435368,7 @@
     }
   },
   {
-    "id": "spawn-10102-94119d566623",
+    "id": "spawn-10102-e13076e9bba6",
     "mobId": 10102,
     "period": "always",
     "possibleLocations": [
@@ -435380,7 +435380,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 36,
     "total": 1,
     "zone": {
@@ -435390,7 +435390,7 @@
     }
   },
   {
-    "id": "spawn-10103-67e81ae4c226",
+    "id": "spawn-10103-5e568171702d",
     "mobId": 10103,
     "period": "always",
     "possibleLocations": [
@@ -435402,7 +435402,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 37,
     "total": 1,
     "zone": {
@@ -435412,7 +435412,7 @@
     }
   },
   {
-    "id": "spawn-10106-cc4b9d7324a6",
+    "id": "spawn-10106-85d274b088d9",
     "mobId": 10106,
     "period": "always",
     "possibleLocations": [
@@ -435424,7 +435424,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 38,
     "total": 1,
     "zone": {
@@ -435434,7 +435434,7 @@
     }
   },
   {
-    "id": "spawn-10109-98638dd290d8",
+    "id": "spawn-10109-dab9b241004a",
     "mobId": 10109,
     "period": "always",
     "possibleLocations": [
@@ -435446,7 +435446,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 39,
     "total": 1,
     "zone": {
@@ -435456,7 +435456,7 @@
     }
   },
   {
-    "id": "spawn-10112-cc369bf25044",
+    "id": "spawn-10112-8b82a173b061",
     "mobId": 10112,
     "period": "always",
     "possibleLocations": [
@@ -435468,7 +435468,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 40,
     "total": 1,
     "zone": {
@@ -435478,7 +435478,7 @@
     }
   },
   {
-    "id": "spawn-10115-8fdbf37e68ad",
+    "id": "spawn-10115-f269c860d4ad",
     "mobId": 10115,
     "period": "always",
     "possibleLocations": [
@@ -435490,7 +435490,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 41,
     "total": 1,
     "zone": {
@@ -435500,7 +435500,7 @@
     }
   },
   {
-    "id": "spawn-10118-316dd7059561",
+    "id": "spawn-10118-365ade55f726",
     "mobId": 10118,
     "period": "always",
     "possibleLocations": [
@@ -435512,7 +435512,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 42,
     "total": 1,
     "zone": {
@@ -435522,7 +435522,7 @@
     }
   },
   {
-    "id": "spawn-10119-f6a3f6abcd37",
+    "id": "spawn-10119-5e319b9e796e",
     "mobId": 10119,
     "period": "always",
     "possibleLocations": [
@@ -435534,7 +435534,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 43,
     "total": 1,
     "zone": {
@@ -435544,7 +435544,7 @@
     }
   },
   {
-    "id": "spawn-10122-abf114d53854",
+    "id": "spawn-10122-d1d81c85f2fe",
     "mobId": 10122,
     "period": "always",
     "possibleLocations": [
@@ -435556,7 +435556,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 44,
     "total": 1,
     "zone": {
@@ -435566,7 +435566,7 @@
     }
   },
   {
-    "id": "spawn-10125-970abde47c4a",
+    "id": "spawn-10125-fc6526b2ad31",
     "mobId": 10125,
     "period": "always",
     "possibleLocations": [
@@ -435578,7 +435578,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 45,
     "total": 1,
     "zone": {
@@ -435588,7 +435588,7 @@
     }
   },
   {
-    "id": "spawn-10126-24cb75f7da72",
+    "id": "spawn-10126-ed1240cac574",
     "mobId": 10126,
     "period": "always",
     "possibleLocations": [
@@ -435600,7 +435600,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 46,
     "total": 1,
     "zone": {
@@ -435610,7 +435610,7 @@
     }
   },
   {
-    "id": "spawn-10127-a8bae8f6ed64",
+    "id": "spawn-10127-54c6fa562547",
     "mobId": 10127,
     "period": "always",
     "possibleLocations": [
@@ -435622,7 +435622,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 1,
     "total": 1,
     "zone": {
@@ -435632,7 +435632,7 @@
     }
   },
   {
-    "id": "spawn-10128-6b699b74fc2e",
+    "id": "spawn-10128-9ca3f89e9a12",
     "mobId": 10128,
     "period": "always",
     "possibleLocations": [
@@ -435644,7 +435644,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 47,
     "total": 1,
     "zone": {
@@ -435654,7 +435654,7 @@
     }
   },
   {
-    "id": "spawn-10131-8c166212e920",
+    "id": "spawn-10131-49989a4c7b3e",
     "mobId": 10131,
     "period": "always",
     "possibleLocations": [
@@ -435666,7 +435666,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 48,
     "total": 1,
     "zone": {
@@ -435676,7 +435676,7 @@
     }
   },
   {
-    "id": "spawn-10134-793401239842",
+    "id": "spawn-10134-b022e76a4e3a",
     "mobId": 10134,
     "period": "always",
     "possibleLocations": [
@@ -435688,7 +435688,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 49,
     "total": 1,
     "zone": {
@@ -435698,7 +435698,7 @@
     }
   },
   {
-    "id": "spawn-10137-0de2b07b06b6",
+    "id": "spawn-10137-bb24387a79fd",
     "mobId": 10137,
     "period": "always",
     "possibleLocations": [
@@ -435710,7 +435710,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 50,
     "total": 1,
     "zone": {
@@ -435720,7 +435720,7 @@
     }
   },
   {
-    "id": "spawn-10140-46ecfeea892e",
+    "id": "spawn-10140-2e6932e57a43",
     "mobId": 10140,
     "period": "always",
     "possibleLocations": [
@@ -435732,7 +435732,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 51,
     "total": 1,
     "zone": {
@@ -435742,7 +435742,7 @@
     }
   },
   {
-    "id": "spawn-10143-61c8e5eddf07",
+    "id": "spawn-10143-0c2cdef681d9",
     "mobId": 10143,
     "period": "always",
     "possibleLocations": [
@@ -435754,7 +435754,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 52,
     "total": 1,
     "zone": {
@@ -435764,7 +435764,7 @@
     }
   },
   {
-    "id": "spawn-10146-5d6df79a7e2f",
+    "id": "spawn-10146-ac14310c907f",
     "mobId": 10146,
     "period": "always",
     "possibleLocations": [
@@ -435776,7 +435776,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 53,
     "total": 1,
     "zone": {
@@ -435786,7 +435786,7 @@
     }
   },
   {
-    "id": "spawn-10149-66e0cddc5288",
+    "id": "spawn-10149-5f42e6fe3b52",
     "mobId": 10149,
     "period": "always",
     "possibleLocations": [
@@ -435798,7 +435798,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 54,
     "total": 1,
     "zone": {
@@ -435808,7 +435808,7 @@
     }
   },
   {
-    "id": "spawn-10152-a8ba4a96201d",
+    "id": "spawn-10152-856f8d03911c",
     "mobId": 10152,
     "period": "always",
     "possibleLocations": [
@@ -435820,7 +435820,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 55,
     "total": 1,
     "zone": {
@@ -435830,7 +435830,7 @@
     }
   },
   {
-    "id": "spawn-10155-ca4961fc4530",
+    "id": "spawn-10155-32ac13def1cb",
     "mobId": 10155,
     "period": "always",
     "possibleLocations": [
@@ -435842,7 +435842,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 56,
     "total": 1,
     "zone": {
@@ -435852,7 +435852,7 @@
     }
   },
   {
-    "id": "spawn-10158-63f536319165",
+    "id": "spawn-10158-5ea5fb00e23e",
     "mobId": 10158,
     "period": "always",
     "possibleLocations": [
@@ -435864,7 +435864,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 57,
     "total": 1,
     "zone": {
@@ -435874,7 +435874,7 @@
     }
   },
   {
-    "id": "spawn-10159-3ca1093b3bb7",
+    "id": "spawn-10159-2f67e4f25a86",
     "mobId": 10159,
     "period": "always",
     "possibleLocations": [
@@ -435886,7 +435886,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 58,
     "total": 1,
     "zone": {
@@ -435896,7 +435896,7 @@
     }
   },
   {
-    "id": "spawn-10162-5f1f3b2bd337",
+    "id": "spawn-10162-f8e0aa63a969",
     "mobId": 10162,
     "period": "always",
     "possibleLocations": [
@@ -435908,7 +435908,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 59,
     "total": 1,
     "zone": {
@@ -435918,7 +435918,7 @@
     }
   },
   {
-    "id": "spawn-10163-fd32b25abb0b",
+    "id": "spawn-10163-d164403bc8e8",
     "mobId": 10163,
     "period": "always",
     "possibleLocations": [
@@ -435930,7 +435930,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 60,
     "total": 1,
     "zone": {
@@ -435940,7 +435940,7 @@
     }
   },
   {
-    "id": "spawn-10166-cad7a0eb9fef",
+    "id": "spawn-10166-89f0122995d1",
     "mobId": 10166,
     "period": "always",
     "possibleLocations": [
@@ -435952,7 +435952,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 61,
     "total": 1,
     "zone": {
@@ -435962,7 +435962,7 @@
     }
   },
   {
-    "id": "spawn-10169-3bc5bb2f49dd",
+    "id": "spawn-10169-9c8d0c560452",
     "mobId": 10169,
     "period": "always",
     "possibleLocations": [
@@ -435974,7 +435974,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 62,
     "total": 1,
     "zone": {
@@ -435984,7 +435984,7 @@
     }
   },
   {
-    "id": "spawn-10170-dbead44498d2",
+    "id": "spawn-10170-6fefac475eda",
     "mobId": 10170,
     "period": "always",
     "possibleLocations": [
@@ -435996,7 +435996,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 63,
     "total": 1,
     "zone": {
@@ -436006,7 +436006,7 @@
     }
   },
   {
-    "id": "spawn-10173-9287cf8ce9c6",
+    "id": "spawn-10173-11243b41ea27",
     "mobId": 10173,
     "period": "always",
     "possibleLocations": [
@@ -436018,7 +436018,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 64,
     "total": 1,
     "zone": {
@@ -436028,7 +436028,7 @@
     }
   },
   {
-    "id": "spawn-10176-4b15b8defb4b",
+    "id": "spawn-10176-975474fa357d",
     "mobId": 10176,
     "period": "always",
     "possibleLocations": [
@@ -436040,7 +436040,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 65,
     "total": 1,
     "zone": {
@@ -436050,7 +436050,7 @@
     }
   },
   {
-    "id": "spawn-10179-76367e51b8f5",
+    "id": "spawn-10179-d052be0681f0",
     "mobId": 10179,
     "period": "always",
     "possibleLocations": [
@@ -436062,7 +436062,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 66,
     "total": 1,
     "zone": {
@@ -436072,7 +436072,7 @@
     }
   },
   {
-    "id": "spawn-10182-88a36cf0ec44",
+    "id": "spawn-10182-b1de23891c99",
     "mobId": 10182,
     "period": "always",
     "possibleLocations": [
@@ -436084,7 +436084,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 67,
     "total": 1,
     "zone": {
@@ -436094,7 +436094,7 @@
     }
   },
   {
-    "id": "spawn-10185-2fa373c92db1",
+    "id": "spawn-10185-e69d12ad3600",
     "mobId": 10185,
     "period": "always",
     "possibleLocations": [
@@ -436106,7 +436106,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 68,
     "total": 1,
     "zone": {
@@ -436116,7 +436116,7 @@
     }
   },
   {
-    "id": "spawn-10188-1aaa9e4b2431",
+    "id": "spawn-10188-a5233f1cfcc2",
     "mobId": 10188,
     "period": "always",
     "possibleLocations": [
@@ -436128,7 +436128,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 69,
     "total": 1,
     "zone": {
@@ -436138,7 +436138,7 @@
     }
   },
   {
-    "id": "spawn-10189-1375dccaeee7",
+    "id": "spawn-10189-001fd1e4e399",
     "mobId": 10189,
     "period": "always",
     "possibleLocations": [
@@ -436150,7 +436150,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 70,
     "total": 1,
     "zone": {
@@ -436160,7 +436160,7 @@
     }
   },
   {
-    "id": "spawn-10192-2556ae4320d4",
+    "id": "spawn-10192-42d422f8ab10",
     "mobId": 10192,
     "period": "always",
     "possibleLocations": [
@@ -436172,7 +436172,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 71,
     "total": 1,
     "zone": {
@@ -436182,7 +436182,7 @@
     }
   },
   {
-    "id": "spawn-10198-ee3bb4a49634",
+    "id": "spawn-10198-463b72d946f0",
     "mobId": 10198,
     "period": "always",
     "possibleLocations": [
@@ -436194,7 +436194,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 72,
     "total": 1,
     "zone": {
@@ -436204,7 +436204,7 @@
     }
   },
   {
-    "id": "spawn-10199-d4d240a48a67",
+    "id": "spawn-10199-07282a7c9312",
     "mobId": 10199,
     "period": "always",
     "possibleLocations": [
@@ -436216,7 +436216,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 73,
     "total": 1,
     "zone": {
@@ -436226,7 +436226,7 @@
     }
   },
   {
-    "id": "spawn-10202-7a612971f7f2",
+    "id": "spawn-10202-73e2abef1467",
     "mobId": 10202,
     "period": "always",
     "possibleLocations": [
@@ -436238,7 +436238,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 74,
     "total": 1,
     "zone": {
@@ -436248,7 +436248,7 @@
     }
   },
   {
-    "id": "spawn-10205-88d524c14bd8",
+    "id": "spawn-10205-58a1ea2ad513",
     "mobId": 10205,
     "period": "always",
     "possibleLocations": [
@@ -436260,7 +436260,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 75,
     "total": 1,
     "zone": {
@@ -436270,7 +436270,7 @@
     }
   },
   {
-    "id": "spawn-10208-a12828b4ace3",
+    "id": "spawn-10208-4cf3ab1171de",
     "mobId": 10208,
     "period": "always",
     "possibleLocations": [
@@ -436282,7 +436282,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 76,
     "total": 1,
     "zone": {
@@ -436292,7 +436292,7 @@
     }
   },
   {
-    "id": "spawn-10211-2218a69fb196",
+    "id": "spawn-10211-0c1e7fe0134e",
     "mobId": 10211,
     "period": "always",
     "possibleLocations": [
@@ -436304,7 +436304,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 77,
     "total": 1,
     "zone": {
@@ -436314,7 +436314,7 @@
     }
   },
   {
-    "id": "spawn-10214-c52742bfa69b",
+    "id": "spawn-10214-f77fe175086f",
     "mobId": 10214,
     "period": "always",
     "possibleLocations": [
@@ -436326,7 +436326,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 78,
     "total": 1,
     "zone": {
@@ -436336,7 +436336,7 @@
     }
   },
   {
-    "id": "spawn-10217-579064b024e9",
+    "id": "spawn-10217-782caf226f0f",
     "mobId": 10217,
     "period": "always",
     "possibleLocations": [
@@ -436348,7 +436348,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 79,
     "total": 1,
     "zone": {
@@ -436358,7 +436358,7 @@
     }
   },
   {
-    "id": "spawn-10220-23b19169255c",
+    "id": "spawn-10220-2e29cd4c443f",
     "mobId": 10220,
     "period": "always",
     "possibleLocations": [
@@ -436370,7 +436370,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 80,
     "total": 1,
     "zone": {
@@ -436380,7 +436380,7 @@
     }
   },
   {
-    "id": "spawn-10223-d23321d3e949",
+    "id": "spawn-10223-c66c1d9aa5c7",
     "mobId": 10223,
     "period": "always",
     "possibleLocations": [
@@ -436392,7 +436392,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 81,
     "total": 1,
     "zone": {
@@ -436402,7 +436402,7 @@
     }
   },
   {
-    "id": "spawn-10226-fd42a6b6dceb",
+    "id": "spawn-10226-8049a9c6e640",
     "mobId": 10226,
     "period": "always",
     "possibleLocations": [
@@ -436414,7 +436414,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 82,
     "total": 1,
     "zone": {
@@ -436424,7 +436424,7 @@
     }
   },
   {
-    "id": "spawn-10229-890970509de7",
+    "id": "spawn-10229-d368f6b9ff58",
     "mobId": 10229,
     "period": "always",
     "possibleLocations": [
@@ -436436,7 +436436,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 83,
     "total": 1,
     "zone": {
@@ -436446,7 +436446,7 @@
     }
   },
   {
-    "id": "spawn-10230-d72665958877",
+    "id": "spawn-10230-11590e232db3",
     "mobId": 10230,
     "period": "always",
     "possibleLocations": [
@@ -436458,7 +436458,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 84,
     "total": 1,
     "zone": {
@@ -436468,7 +436468,7 @@
     }
   },
   {
-    "id": "spawn-10233-e22d822e4eb7",
+    "id": "spawn-10233-de3ea650fa22",
     "mobId": 10233,
     "period": "always",
     "possibleLocations": [
@@ -436480,7 +436480,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 85,
     "total": 1,
     "zone": {
@@ -436490,7 +436490,7 @@
     }
   },
   {
-    "id": "spawn-10234-2212532ca940",
+    "id": "spawn-10234-9b162ac282a9",
     "mobId": 10234,
     "period": "always",
     "possibleLocations": [
@@ -436502,7 +436502,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 86,
     "total": 1,
     "zone": {
@@ -436512,7 +436512,7 @@
     }
   },
   {
-    "id": "spawn-10235-61f23cc35685",
+    "id": "spawn-10235-184877220806",
     "mobId": 10235,
     "period": "always",
     "possibleLocations": [
@@ -436524,7 +436524,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 87,
     "total": 1,
     "zone": {
@@ -436534,7 +436534,7 @@
     }
   },
   {
-    "id": "spawn-10238-b2ba7f2839e2",
+    "id": "spawn-10238-54b6270254ee",
     "mobId": 10238,
     "period": "always",
     "possibleLocations": [
@@ -436546,7 +436546,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 88,
     "total": 1,
     "zone": {
@@ -436556,7 +436556,7 @@
     }
   },
   {
-    "id": "spawn-10241-904f63376d3a",
+    "id": "spawn-10241-5d44e43d9351",
     "mobId": 10241,
     "period": "always",
     "possibleLocations": [
@@ -436568,7 +436568,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 89,
     "total": 1,
     "zone": {
@@ -436578,7 +436578,7 @@
     }
   },
   {
-    "id": "spawn-10244-16f8725fd8c9",
+    "id": "spawn-10244-1496be48e53b",
     "mobId": 10244,
     "period": "always",
     "possibleLocations": [
@@ -436590,7 +436590,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 90,
     "total": 1,
     "zone": {
@@ -436600,7 +436600,7 @@
     }
   },
   {
-    "id": "spawn-10245-7b0a6b29714f",
+    "id": "spawn-10245-998ebe6fcc9d",
     "mobId": 10245,
     "period": "always",
     "possibleLocations": [
@@ -436612,7 +436612,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 91,
     "total": 1,
     "zone": {
@@ -436622,7 +436622,7 @@
     }
   },
   {
-    "id": "spawn-10248-395b161472f3",
+    "id": "spawn-10248-68a794316f35",
     "mobId": 10248,
     "period": "always",
     "possibleLocations": [
@@ -436634,7 +436634,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 92,
     "total": 1,
     "zone": {
@@ -436644,7 +436644,7 @@
     }
   },
   {
-    "id": "spawn-10249-3385f47f00da",
+    "id": "spawn-10249-e5cf05e9fb46",
     "mobId": 10249,
     "period": "always",
     "possibleLocations": [
@@ -436656,7 +436656,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 93,
     "total": 1,
     "zone": {
@@ -436666,7 +436666,7 @@
     }
   },
   {
-    "id": "spawn-10252-78be6e9a284d",
+    "id": "spawn-10252-6e9d4b830ff5",
     "mobId": 10252,
     "period": "always",
     "possibleLocations": [
@@ -436678,7 +436678,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 94,
     "total": 1,
     "zone": {
@@ -436688,7 +436688,7 @@
     }
   },
   {
-    "id": "spawn-10255-1cbd7890b023",
+    "id": "spawn-10255-822af08726cb",
     "mobId": 10255,
     "period": "always",
     "possibleLocations": [
@@ -436700,7 +436700,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 95,
     "total": 1,
     "zone": {
@@ -436710,7 +436710,7 @@
     }
   },
   {
-    "id": "spawn-10256-b161cb63fddf",
+    "id": "spawn-10256-3ef0f5f58b86",
     "mobId": 10256,
     "period": "always",
     "possibleLocations": [
@@ -436722,7 +436722,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 96,
     "total": 1,
     "zone": {
@@ -436732,7 +436732,7 @@
     }
   },
   {
-    "id": "spawn-10259-a39e59b4253e",
+    "id": "spawn-10259-8239e00f4ae7",
     "mobId": 10259,
     "period": "always",
     "possibleLocations": [
@@ -436744,7 +436744,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 97,
     "total": 1,
     "zone": {
@@ -436754,7 +436754,7 @@
     }
   },
   {
-    "id": "spawn-10260-ecb3041af6f5",
+    "id": "spawn-10260-1721d33d88c9",
     "mobId": 10260,
     "period": "always",
     "possibleLocations": [
@@ -436766,7 +436766,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 98,
     "total": 1,
     "zone": {
@@ -436776,7 +436776,7 @@
     }
   },
   {
-    "id": "spawn-10263-fd2879188961",
+    "id": "spawn-10263-4635c962d832",
     "mobId": 10263,
     "period": "always",
     "possibleLocations": [
@@ -436788,7 +436788,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 99,
     "total": 1,
     "zone": {
@@ -436798,7 +436798,7 @@
     }
   },
   {
-    "id": "spawn-10266-7f6bdae0f3d1",
+    "id": "spawn-10266-2f86cee552e0",
     "mobId": 10266,
     "period": "always",
     "possibleLocations": [
@@ -436810,7 +436810,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 100,
     "total": 1,
     "zone": {
@@ -436820,7 +436820,7 @@
     }
   },
   {
-    "id": "spawn-10269-1b3c86e045d5",
+    "id": "spawn-10269-45567778cb32",
     "mobId": 10269,
     "period": "always",
     "possibleLocations": [
@@ -436832,7 +436832,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 101,
     "total": 1,
     "zone": {
@@ -436842,7 +436842,7 @@
     }
   },
   {
-    "id": "spawn-10272-b214ac655b73",
+    "id": "spawn-10272-dafd3fff6e16",
     "mobId": 10272,
     "period": "always",
     "possibleLocations": [
@@ -436854,7 +436854,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 2,
     "total": 1,
     "zone": {
@@ -436864,7 +436864,7 @@
     }
   },
   {
-    "id": "spawn-10276-49ae4151f70c",
+    "id": "spawn-10276-dda34522c805",
     "mobId": 10276,
     "period": "always",
     "possibleLocations": [
@@ -436876,7 +436876,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 102,
     "total": 1,
     "zone": {
@@ -436886,7 +436886,7 @@
     }
   },
   {
-    "id": "spawn-10277-0449b77937ee",
+    "id": "spawn-10277-3ed73711d210",
     "mobId": 10277,
     "period": "always",
     "possibleLocations": [
@@ -436898,7 +436898,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 103,
     "total": 1,
     "zone": {
@@ -436908,7 +436908,7 @@
     }
   },
   {
-    "id": "spawn-10280-c1364eb523a8",
+    "id": "spawn-10280-8d310740460e",
     "mobId": 10280,
     "period": "always",
     "possibleLocations": [
@@ -436920,7 +436920,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 104,
     "total": 1,
     "zone": {
@@ -436930,7 +436930,7 @@
     }
   },
   {
-    "id": "spawn-10281-7c79cb42e54f",
+    "id": "spawn-10281-14b293a2e411",
     "mobId": 10281,
     "period": "always",
     "possibleLocations": [
@@ -436942,7 +436942,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 105,
     "total": 1,
     "zone": {
@@ -436952,7 +436952,7 @@
     }
   },
   {
-    "id": "spawn-10282-3740d1ca7473",
+    "id": "spawn-10282-027f1d8dc7bc",
     "mobId": 10282,
     "period": "always",
     "possibleLocations": [
@@ -436964,7 +436964,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 106,
     "total": 1,
     "zone": {
@@ -436974,7 +436974,7 @@
     }
   },
   {
-    "id": "spawn-10283-3faf86596fc7",
+    "id": "spawn-10283-eb442b0469c0",
     "mobId": 10283,
     "period": "always",
     "possibleLocations": [
@@ -436986,7 +436986,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 107,
     "total": 1,
     "zone": {
@@ -436996,7 +436996,7 @@
     }
   },
   {
-    "id": "spawn-10286-8645d1d274d9",
+    "id": "spawn-10286-cedbce6eb950",
     "mobId": 10286,
     "period": "always",
     "possibleLocations": [
@@ -437008,7 +437008,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 108,
     "total": 1,
     "zone": {
@@ -437018,7 +437018,7 @@
     }
   },
   {
-    "id": "spawn-10293-ce647da25b3c",
+    "id": "spawn-10293-57c227e3ba4a",
     "mobId": 10293,
     "period": "always",
     "possibleLocations": [
@@ -437030,7 +437030,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 109,
     "total": 1,
     "zone": {
@@ -437040,7 +437040,7 @@
     }
   },
   {
-    "id": "spawn-10299-d789b1387e0f",
+    "id": "spawn-10299-1a0ce7a0f4fa",
     "mobId": 10299,
     "period": "always",
     "possibleLocations": [
@@ -437052,7 +437052,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 110,
     "total": 1,
     "zone": {
@@ -437062,7 +437062,7 @@
     }
   },
   {
-    "id": "spawn-10302-f795fedc0600",
+    "id": "spawn-10302-a5a4c807c63c",
     "mobId": 10302,
     "period": "always",
     "possibleLocations": [
@@ -437074,7 +437074,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 111,
     "total": 1,
     "zone": {
@@ -437084,7 +437084,7 @@
     }
   },
   {
-    "id": "spawn-10305-a4a8eb289a92",
+    "id": "spawn-10305-437a8bca8db4",
     "mobId": 10305,
     "period": "always",
     "possibleLocations": [
@@ -437096,7 +437096,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 112,
     "total": 1,
     "zone": {
@@ -437106,7 +437106,7 @@
     }
   },
   {
-    "id": "spawn-10309-d55f644e9bac",
+    "id": "spawn-10309-9541ffc2ac61",
     "mobId": 10309,
     "period": "always",
     "possibleLocations": [
@@ -437118,7 +437118,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 113,
     "total": 1,
     "zone": {
@@ -437128,7 +437128,7 @@
     }
   },
   {
-    "id": "spawn-10312-0a3f87f0abd3",
+    "id": "spawn-10312-f09f4c5ca95a",
     "mobId": 10312,
     "period": "always",
     "possibleLocations": [
@@ -437140,7 +437140,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 114,
     "total": 1,
     "zone": {
@@ -437150,7 +437150,7 @@
     }
   },
   {
-    "id": "spawn-10315-8f84d735b991",
+    "id": "spawn-10315-552568946c1f",
     "mobId": 10315,
     "period": "always",
     "possibleLocations": [
@@ -437162,7 +437162,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 115,
     "total": 1,
     "zone": {
@@ -437172,7 +437172,7 @@
     }
   },
   {
-    "id": "spawn-10319-a7615d51785c",
+    "id": "spawn-10319-19c8e9582997",
     "mobId": 10319,
     "period": "always",
     "possibleLocations": [
@@ -437184,7 +437184,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 116,
     "total": 1,
     "zone": {
@@ -437194,7 +437194,7 @@
     }
   },
   {
-    "id": "spawn-10322-43f2e9dfc2c6",
+    "id": "spawn-10322-4ce79bd8415a",
     "mobId": 10322,
     "period": "always",
     "possibleLocations": [
@@ -437206,7 +437206,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 117,
     "total": 1,
     "zone": {
@@ -437216,7 +437216,7 @@
     }
   },
   {
-    "id": "spawn-10325-183d4b59c288",
+    "id": "spawn-10325-40547c0aabad",
     "mobId": 10325,
     "period": "always",
     "possibleLocations": [
@@ -437228,7 +437228,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 118,
     "total": 1,
     "zone": {
@@ -437260,7 +437260,7 @@
     }
   },
   {
-    "id": "spawn-10352-3fa43efb9d54",
+    "id": "spawn-10352-9aad4363f552",
     "mobId": 10352,
     "period": "always",
     "possibleLocations": [
@@ -437272,7 +437272,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 120,
     "total": 1,
     "zone": {
@@ -437282,7 +437282,7 @@
     }
   },
   {
-    "id": "spawn-10354-b8da46593d5c",
+    "id": "spawn-10354-39dfe0cca360",
     "mobId": 10354,
     "period": "always",
     "possibleLocations": [
@@ -437294,7 +437294,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 121,
     "total": 1,
     "zone": {
@@ -437304,7 +437304,7 @@
     }
   },
   {
-    "id": "spawn-10357-e97e438dbeb4",
+    "id": "spawn-10357-72b5f283e99e",
     "mobId": 10357,
     "period": "always",
     "possibleLocations": [
@@ -437316,7 +437316,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 122,
     "total": 1,
     "zone": {
@@ -437326,7 +437326,7 @@
     }
   },
   {
-    "id": "spawn-10360-1b0ab5913c31",
+    "id": "spawn-10360-339770414f7c",
     "mobId": 10360,
     "period": "always",
     "possibleLocations": [
@@ -437338,7 +437338,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 123,
     "total": 1,
     "zone": {
@@ -437348,7 +437348,7 @@
     }
   },
   {
-    "id": "spawn-10362-2f2447320957",
+    "id": "spawn-10362-83ebcd03dbab",
     "mobId": 10362,
     "period": "always",
     "possibleLocations": [
@@ -437360,7 +437360,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 124,
     "total": 1,
     "zone": {
@@ -437370,7 +437370,7 @@
     }
   },
   {
-    "id": "spawn-10365-28dcdfc34b4b",
+    "id": "spawn-10365-537c96054ab1",
     "mobId": 10365,
     "period": "always",
     "possibleLocations": [
@@ -437382,7 +437382,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 3,
     "total": 1,
     "zone": {
@@ -437392,7 +437392,7 @@
     }
   },
   {
-    "id": "spawn-10366-7053937e896b",
+    "id": "spawn-10366-555f1fbba380",
     "mobId": 10366,
     "period": "always",
     "possibleLocations": [
@@ -437404,7 +437404,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 125,
     "total": 1,
     "zone": {
@@ -437414,7 +437414,7 @@
     }
   },
   {
-    "id": "spawn-10369-34f7be6899cf",
+    "id": "spawn-10369-6e40f2cd79ce",
     "mobId": 10369,
     "period": "always",
     "possibleLocations": [
@@ -437426,7 +437426,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 126,
     "total": 1,
     "zone": {
@@ -437436,7 +437436,7 @@
     }
   },
   {
-    "id": "spawn-10372-0cbee6689bc7",
+    "id": "spawn-10372-2aecb609fd29",
     "mobId": 10372,
     "period": "always",
     "possibleLocations": [
@@ -437448,7 +437448,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 4,
     "total": 1,
     "zone": {
@@ -437458,7 +437458,7 @@
     }
   },
   {
-    "id": "spawn-10373-5185e2302b68",
+    "id": "spawn-10373-c5d1461f37cd",
     "mobId": 10373,
     "period": "always",
     "possibleLocations": [
@@ -437470,7 +437470,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 127,
     "total": 1,
     "zone": {
@@ -437480,7 +437480,7 @@
     }
   },
   {
-    "id": "spawn-10375-9076b0d0722a",
+    "id": "spawn-10375-f49306df9c63",
     "mobId": 10375,
     "period": "always",
     "possibleLocations": [
@@ -437492,7 +437492,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 128,
     "total": 1,
     "zone": {
@@ -437502,7 +437502,7 @@
     }
   },
   {
-    "id": "spawn-10378-1d30d4485a0c",
+    "id": "spawn-10378-d86047b12423",
     "mobId": 10378,
     "period": "always",
     "possibleLocations": [
@@ -437514,7 +437514,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 129,
     "total": 1,
     "zone": {
@@ -437524,7 +437524,7 @@
     }
   },
   {
-    "id": "spawn-10380-4ad5ae778c36",
+    "id": "spawn-10380-cbf517675b4e",
     "mobId": 10380,
     "period": "always",
     "possibleLocations": [
@@ -437536,7 +437536,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 130,
     "total": 1,
     "zone": {
@@ -437546,7 +437546,7 @@
     }
   },
   {
-    "id": "spawn-10383-9dbedfd9f582",
+    "id": "spawn-10383-e80b008ffc86",
     "mobId": 10383,
     "period": "always",
     "possibleLocations": [
@@ -437558,7 +437558,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 131,
     "total": 1,
     "zone": {
@@ -437568,7 +437568,7 @@
     }
   },
   {
-    "id": "spawn-10385-8740c542d203",
+    "id": "spawn-10385-f38e5dce9bd7",
     "mobId": 10385,
     "period": "always",
     "possibleLocations": [
@@ -437580,7 +437580,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 132,
     "total": 1,
     "zone": {
@@ -437590,7 +437590,7 @@
     }
   },
   {
-    "id": "spawn-10388-06748f40c1bd",
+    "id": "spawn-10388-447c20b96b7c",
     "mobId": 10388,
     "period": "always",
     "possibleLocations": [
@@ -437602,7 +437602,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 133,
     "total": 1,
     "zone": {
@@ -437612,7 +437612,7 @@
     }
   },
   {
-    "id": "spawn-10391-6a0724b158d1",
+    "id": "spawn-10391-704b701a6a11",
     "mobId": 10391,
     "period": "always",
     "possibleLocations": [
@@ -437624,7 +437624,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 134,
     "total": 1,
     "zone": {
@@ -437634,7 +437634,7 @@
     }
   },
   {
-    "id": "spawn-10392-94de5a84d44a",
+    "id": "spawn-10392-b03743a26d8d",
     "mobId": 10392,
     "period": "always",
     "possibleLocations": [
@@ -437646,7 +437646,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 135,
     "total": 1,
     "zone": {
@@ -437656,7 +437656,7 @@
     }
   },
   {
-    "id": "spawn-10394-7ff26cf036e8",
+    "id": "spawn-10394-881ded1f5c51",
     "mobId": 10394,
     "period": "always",
     "possibleLocations": [
@@ -437668,7 +437668,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 136,
     "total": 1,
     "zone": {
@@ -437678,7 +437678,7 @@
     }
   },
   {
-    "id": "spawn-10395-8393f80c4d49",
+    "id": "spawn-10395-62544544c1cd",
     "mobId": 10395,
     "period": "always",
     "possibleLocations": [
@@ -437690,7 +437690,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 137,
     "total": 1,
     "zone": {
@@ -437700,7 +437700,7 @@
     }
   },
   {
-    "id": "spawn-10398-487d894db243",
+    "id": "spawn-10398-523f95254a3c",
     "mobId": 10398,
     "period": "always",
     "possibleLocations": [
@@ -437712,7 +437712,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 138,
     "total": 1,
     "zone": {
@@ -437722,7 +437722,7 @@
     }
   },
   {
-    "id": "spawn-10401-2be9b6af31f9",
+    "id": "spawn-10401-5d6befa6843f",
     "mobId": 10401,
     "period": "always",
     "possibleLocations": [
@@ -437734,7 +437734,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 139,
     "total": 1,
     "zone": {
@@ -437744,7 +437744,7 @@
     }
   },
   {
-    "id": "spawn-10404-76a86126c0e3",
+    "id": "spawn-10404-c75ec07aef8d",
     "mobId": 10404,
     "period": "always",
     "possibleLocations": [
@@ -437756,7 +437756,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 140,
     "total": 1,
     "zone": {
@@ -437766,7 +437766,7 @@
     }
   },
   {
-    "id": "spawn-10407-9a92d18d23bd",
+    "id": "spawn-10407-c8126f99ce5a",
     "mobId": 10407,
     "period": "always",
     "possibleLocations": [
@@ -437778,7 +437778,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 141,
     "total": 1,
     "zone": {
@@ -437788,7 +437788,7 @@
     }
   },
   {
-    "id": "spawn-10410-7ec083774a6e",
+    "id": "spawn-10410-3a91baa02f43",
     "mobId": 10410,
     "period": "always",
     "possibleLocations": [
@@ -437800,7 +437800,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 142,
     "total": 1,
     "zone": {
@@ -437810,7 +437810,7 @@
     }
   },
   {
-    "id": "spawn-10412-b6bb560cb078",
+    "id": "spawn-10412-27b76b537ec6",
     "mobId": 10412,
     "period": "always",
     "possibleLocations": [
@@ -437822,7 +437822,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 143,
     "total": 1,
     "zone": {
@@ -437832,7 +437832,7 @@
     }
   },
   {
-    "id": "spawn-10415-35a7d9213226",
+    "id": "spawn-10415-2b98eccb77ee",
     "mobId": 10415,
     "period": "always",
     "possibleLocations": [
@@ -437844,7 +437844,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 144,
     "total": 1,
     "zone": {
@@ -437854,7 +437854,7 @@
     }
   },
   {
-    "id": "spawn-10418-38e4bbb9e3fc",
+    "id": "spawn-10418-8d702ae40e92",
     "mobId": 10418,
     "period": "always",
     "possibleLocations": [
@@ -437866,7 +437866,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 145,
     "total": 1,
     "zone": {
@@ -437876,7 +437876,7 @@
     }
   },
   {
-    "id": "spawn-10420-19214a9fded5",
+    "id": "spawn-10420-e497ce4734f4",
     "mobId": 10420,
     "period": "always",
     "possibleLocations": [
@@ -437888,7 +437888,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 146,
     "total": 1,
     "zone": {
@@ -437898,7 +437898,7 @@
     }
   },
   {
-    "id": "spawn-10423-a757d6f9cad9",
+    "id": "spawn-10423-7950c191a4c2",
     "mobId": 10423,
     "period": "always",
     "possibleLocations": [
@@ -437910,7 +437910,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 147,
     "total": 1,
     "zone": {
@@ -437920,7 +437920,7 @@
     }
   },
   {
-    "id": "spawn-10426-d3eb92115c90",
+    "id": "spawn-10426-b439348039b1",
     "mobId": 10426,
     "period": "always",
     "possibleLocations": [
@@ -437932,7 +437932,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 148,
     "total": 1,
     "zone": {
@@ -437942,7 +437942,7 @@
     }
   },
   {
-    "id": "spawn-10429-1dac4bc30c8d",
+    "id": "spawn-10429-e9b96075e1e2",
     "mobId": 10429,
     "period": "always",
     "possibleLocations": [
@@ -437954,7 +437954,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 149,
     "total": 1,
     "zone": {
@@ -437964,7 +437964,7 @@
     }
   },
   {
-    "id": "spawn-10431-e1532f7c3e08",
+    "id": "spawn-10431-4e337920fdcb",
     "mobId": 10431,
     "period": "always",
     "possibleLocations": [
@@ -437976,7 +437976,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 150,
     "total": 1,
     "zone": {
@@ -437986,7 +437986,7 @@
     }
   },
   {
-    "id": "spawn-10434-50175df6ba45",
+    "id": "spawn-10434-b630c3b46feb",
     "mobId": 10434,
     "period": "always",
     "possibleLocations": [
@@ -437998,7 +437998,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 151,
     "total": 1,
     "zone": {
@@ -438008,7 +438008,7 @@
     }
   },
   {
-    "id": "spawn-10437-f9e0bc879842",
+    "id": "spawn-10437-23900e536094",
     "mobId": 10437,
     "period": "always",
     "possibleLocations": [
@@ -438020,7 +438020,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 152,
     "total": 1,
     "zone": {
@@ -438030,7 +438030,7 @@
     }
   },
   {
-    "id": "spawn-10438-26d46e2e066a",
+    "id": "spawn-10438-0c89161a9c68",
     "mobId": 10438,
     "period": "always",
     "possibleLocations": [
@@ -438042,7 +438042,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 153,
     "total": 1,
     "zone": {
@@ -438052,7 +438052,7 @@
     }
   },
   {
-    "id": "spawn-10441-98e305f691d3",
+    "id": "spawn-10441-76a9efdb800b",
     "mobId": 10441,
     "period": "always",
     "possibleLocations": [
@@ -438064,7 +438064,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 154,
     "total": 1,
     "zone": {
@@ -438074,7 +438074,7 @@
     }
   },
   {
-    "id": "spawn-10444-b32a3c39167a",
+    "id": "spawn-10444-42b06c6273f7",
     "mobId": 10444,
     "period": "always",
     "possibleLocations": [
@@ -438086,7 +438086,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 155,
     "total": 1,
     "zone": {
@@ -438096,7 +438096,7 @@
     }
   },
   {
-    "id": "spawn-10447-0ad326fb217b",
+    "id": "spawn-10447-04ad51a1ef5d",
     "mobId": 10447,
     "period": "always",
     "possibleLocations": [
@@ -438108,7 +438108,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 156,
     "total": 1,
     "zone": {
@@ -438118,7 +438118,7 @@
     }
   },
   {
-    "id": "spawn-10450-4d5319a712d0",
+    "id": "spawn-10450-65d2d48f4d76",
     "mobId": 10450,
     "period": "always",
     "possibleLocations": [
@@ -438130,7 +438130,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 157,
     "total": 1,
     "zone": {
@@ -438140,7 +438140,7 @@
     }
   },
   {
-    "id": "spawn-10453-cf61bc3db618",
+    "id": "spawn-10453-f7339a3c5292",
     "mobId": 10453,
     "period": "always",
     "possibleLocations": [
@@ -438152,7 +438152,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 158,
     "total": 1,
     "zone": {
@@ -438162,7 +438162,7 @@
     }
   },
   {
-    "id": "spawn-10456-becf073fe86d",
+    "id": "spawn-10456-e3b4280791ba",
     "mobId": 10456,
     "period": "always",
     "possibleLocations": [
@@ -438174,7 +438174,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 159,
     "total": 1,
     "zone": {
@@ -438184,7 +438184,7 @@
     }
   },
   {
-    "id": "spawn-10460-d86e774b7413",
+    "id": "spawn-10460-275b84660a07",
     "mobId": 10460,
     "period": "always",
     "possibleLocations": [
@@ -438196,7 +438196,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 160,
     "total": 1,
     "zone": {
@@ -438206,7 +438206,7 @@
     }
   },
   {
-    "id": "spawn-10463-9cab4efb2ca4",
+    "id": "spawn-10463-482baa6e8b42",
     "mobId": 10463,
     "period": "always",
     "possibleLocations": [
@@ -438218,7 +438218,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 161,
     "total": 1,
     "zone": {
@@ -438228,7 +438228,7 @@
     }
   },
   {
-    "id": "spawn-10467-c75956e045d2",
+    "id": "spawn-10467-fc80f8ee3e9e",
     "mobId": 10467,
     "period": "always",
     "possibleLocations": [
@@ -438240,7 +438240,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 162,
     "total": 1,
     "zone": {
@@ -438250,7 +438250,7 @@
     }
   },
   {
-    "id": "spawn-10470-4829f6c4c0b2",
+    "id": "spawn-10470-b074479102c0",
     "mobId": 10470,
     "period": "always",
     "possibleLocations": [
@@ -438262,7 +438262,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 163,
     "total": 1,
     "zone": {
@@ -438272,7 +438272,7 @@
     }
   },
   {
-    "id": "spawn-10473-dbcd01e469bc",
+    "id": "spawn-10473-958948fb3f10",
     "mobId": 10473,
     "period": "always",
     "possibleLocations": [
@@ -438284,7 +438284,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 164,
     "total": 1,
     "zone": {
@@ -438294,7 +438294,7 @@
     }
   },
   {
-    "id": "spawn-10475-3a15ed4af376",
+    "id": "spawn-10475-f0da8b11f0b9",
     "mobId": 10475,
     "period": "always",
     "possibleLocations": [
@@ -438306,7 +438306,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 165,
     "total": 1,
     "zone": {
@@ -438316,7 +438316,7 @@
     }
   },
   {
-    "id": "spawn-10478-80e4134f0f5c",
+    "id": "spawn-10478-c4917320eedd",
     "mobId": 10478,
     "period": "always",
     "possibleLocations": [
@@ -438328,7 +438328,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 166,
     "total": 1,
     "zone": {
@@ -438338,7 +438338,7 @@
     }
   },
   {
-    "id": "spawn-10481-4183efc31e21",
+    "id": "spawn-10481-b1e6c097ffcc",
     "mobId": 10481,
     "period": "always",
     "possibleLocations": [
@@ -438350,7 +438350,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 167,
     "total": 1,
     "zone": {
@@ -438360,7 +438360,7 @@
     }
   },
   {
-    "id": "spawn-10484-ec62acf405be",
+    "id": "spawn-10484-98dd6b70cb07",
     "mobId": 10484,
     "period": "always",
     "possibleLocations": [
@@ -438372,7 +438372,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 168,
     "total": 1,
     "zone": {
@@ -438382,7 +438382,7 @@
     }
   },
   {
-    "id": "spawn-10487-182122b71ae1",
+    "id": "spawn-10487-e9e300abffab",
     "mobId": 10487,
     "period": "always",
     "possibleLocations": [
@@ -438394,7 +438394,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 169,
     "total": 1,
     "zone": {
@@ -438404,7 +438404,7 @@
     }
   },
   {
-    "id": "spawn-10490-8ece9f38347a",
+    "id": "spawn-10490-21bfef60e92e",
     "mobId": 10490,
     "period": "always",
     "possibleLocations": [
@@ -438416,7 +438416,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 170,
     "total": 1,
     "zone": {
@@ -438426,7 +438426,7 @@
     }
   },
   {
-    "id": "spawn-10493-0e32b130ece2",
+    "id": "spawn-10493-95c37fe933fb",
     "mobId": 10493,
     "period": "always",
     "possibleLocations": [
@@ -438438,7 +438438,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 171,
     "total": 1,
     "zone": {
@@ -438448,7 +438448,7 @@
     }
   },
   {
-    "id": "spawn-10496-4c9855964f60",
+    "id": "spawn-10496-7118c9f31581",
     "mobId": 10496,
     "period": "always",
     "possibleLocations": [
@@ -438460,7 +438460,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 172,
     "total": 1,
     "zone": {
@@ -438470,7 +438470,7 @@
     }
   },
   {
-    "id": "spawn-10498-6d24f1258fb5",
+    "id": "spawn-10498-8c9cd2c17d17",
     "mobId": 10498,
     "period": "always",
     "possibleLocations": [
@@ -438482,7 +438482,7 @@
       }
     ],
     "randomBiasSeconds": 43200,
-    "respawnSeconds": 86400,
+    "respawnSeconds": 129600,
     "sourceIndex": 173,
     "total": 1,
     "zone": {
