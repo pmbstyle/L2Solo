@@ -26,11 +26,19 @@ function enlistmentOpen(siege, at) {
     return !siege.state.battle && remaining > 0 && remaining <= 24 * 60 * minute;
 }
 
+function attackerCount(registrations) {
+    let count = 0;
+    for (const side of Object.values(registrations || {})) {
+        if (side === 'attacker') count++;
+    }
+    return count;
+}
+
 function rankedTargets(sieges, clan, clans, at) {
     const choices = [];
     let diplomacy;
     for (const siege of sieges) {
-        const { owner, registrations } = siege.state;
+        const { owner, registrations = {} } = siege.state;
         if (owner === clan.id || registrations[clan.id] || !enlistmentOpen(siege, at)) continue;
         let priority = 4; // An unclaimed castle is always the first choice.
         if (owner) {
@@ -43,9 +51,11 @@ function rankedTargets(sieges, clan, clans, at) {
             if (!war && stance === 'friendly') continue;
             priority = war ? 3 : stance === 'hostile' ? 2 : stance === 'wary' ? 1 : 0;
         }
-        choices.push({ siege, priority });
+        choices.push({ siege, priority, attackers: attackerCount(registrations) });
     }
-    return choices.sort((a, b) => b.priority - a.priority).map(choice => choice.siege);
+    return choices
+        .sort((a, b) => b.priority - a.priority || a.attackers - b.attackers)
+        .map(choice => choice.siege);
 }
 
 function supplyTerms(request, money) {

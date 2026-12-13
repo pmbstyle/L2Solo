@@ -1952,6 +1952,110 @@ async function verifySiegeDiplomacy(store, clans) {
     console.log('Bot siege diplomacy, castle selection and persisted assault hostility passed');
 }
 
+async function verifySiegeTargetSpreading(store, clans) {
+    const { CastleSiege } = require('../src/GameServer/Siege/CastleSiege');
+    const Director = require('../src/GameServer/Siege/BotSiege');
+    const rules = require('../src/GameServer/Siege/Rules');
+    const makeMembers = (baseId, grades, level = 68) => siegeRoster(baseId, `bot_headless_${baseId}`, grades, level)
+        .map((member, index) => ({ ...member, characterId: baseId + index }));
+    const strongGrades = Array(36).fill('b');
+    const gludioOnlyGrades = [...Array(12).fill('b'), ...Array(15).fill('c')];
+    const clanSpecs = [
+        { id: 9101, name: 'headless-clan-1', baseId: 2101000, grades: strongGrades, level: 68 },
+        { id: 9102, name: 'headless-clan-2', baseId: 2102000, grades: strongGrades, level: 68 },
+        { id: 9103, name: 'headless-clan-3', baseId: 2103000, grades: strongGrades, level: 68 },
+        { id: 9104, name: 'headless-clan-4', baseId: 2104000, grades: strongGrades, level: 68 },
+        { id: 9105, name: 'headless-clan-weak', baseId: 2105000, grades: gludioOnlyGrades, level: 65 }
+    ];
+    const enemyA = 9111;
+    const enemyB = 9112;
+    const allIds = [...clanSpecs.map(spec => spec.id), enemyA, enemyB];
+    const states = new Map();
+    const createdClans = new Map();
+    for (const spec of clanSpecs) {
+        const members = makeMembers(spec.baseId, spec.grades, spec.level);
+        for (const member of members) states.set(member.characterId, member);
+        const clan = { id: spec.id, name: spec.name, leaderId: spec.baseId, level: 4, allyId: 0,
+            dissolvingExpiryTime: 0, members: members.map(member => ({ id: member.characterId })) };
+        createdClans.set(spec.id, clan);
+    }
+    const castles = [];
+    const services = { castleFor: () => 0, botSiegeTargets: () => castles,
+        botAttackFor: id => castles.find(s => s.state.botAttacks?.[id]) };
+    const startsAt = now + 120000;
+    for (const definition of CASTLES.slice(0, 2)) {
+        store.saveCastleSiege(definition.id, { startsAt, endsAt: startsAt + 7200000, owner: 0, battle: null, registrations: {} });
+        castles.push(new CastleSiege(definition, World, store, rules.settings(config, definition), () => now, services));
+    }
+    const [gludio, dion] = castles;
+    const director = new Director(gludio);
+    const life = { cachedState: id => states.get(id) };
+    const setActiveClans = (ids) => {
+        for (const spec of clanSpecs) clans.delete(spec.id);
+        for (const id of ids) clans.set(id, createdClans.get(id));
+    };
+    try {
+        for (const id of allIds) {
+            const entry = createdClans.get(id) || { id, name: `headless-lord-${id}`, leaderId: id, level: 4, allyId: 0, members: [] };
+            if (!createdClans.has(id)) clans.set(id, entry);
+            await Database.execute(['INSERT INTO clans(id, name, leaderId, level) VALUES (?, ?, ?, 4)', [id, entry.name, entry.leaderId]]);
+        }
+        for (const spec of clanSpecs) {
+            await Database.execute(["INSERT INTO clan_simulation_clans(clanId,mode,createdAt,updatedAt) VALUES (?,'autonomous',0,0)", [spec.id]]);
+        }
+
+        // Positive control + spread across unclaimed castles: 4 equally strong clans distribute 2/2 across Gludio and Dion.
+        setActiveClans([9101, 9102, 9103, 9104]);
+        await director.select(now, life);
+        assert.equal(gludio.state.registrations[9101], 'attacker', 'first ready clan enlists on unclaimed Gludio');
+        assert.equal(dion.state.registrations[9101], undefined);
+
+        await director.select(now, life);
+        assert.equal(dion.state.registrations[9102], 'attacker', 'second ready clan spreads to uncontested unclaimed Dion');
+        assert.equal(gludio.state.registrations[9102], undefined);
+
+        await director.select(now, life);
+        await director.select(now, life);
+        assert.equal(gludio.state.registrations[9103], 'attacker', 'third ready clan takes Gludio once both castles have 1 attacker');
+        assert.equal(dion.state.registrations[9104], 'attacker', 'fourth ready clan balances Dion to 2 attackers');
+
+        // Strength fallback: a clan eligible only for Gludio still enlists on contested Gludio when uncontested Dion is too strong.
+        gludio.revise(next => { next.owner = 0; next.registrations = { 9101: 'attacker' }; next.botAttacks = {}; });
+        dion.revise(next => { next.owner = 0; next.registrations = {}; next.botAttacks = {}; });
+        setActiveClans([9105]);
+        await director.select(now, life);
+        assert.equal(gludio.state.registrations[9105], 'attacker', 'weaker clan falls back to already-contested Gludio when Dion is out of reach');
+        assert.equal(dion.state.registrations[9105], undefined);
+
+        // Diplomacy priority dominates attacker count: unclaimed Gludio with 2 attackers still outranks 0-attacker war castle Dion.
+        await Database.execute(['INSERT INTO clan_war_declarations VALUES (?, ?, 1, 1, ?, ?)', [enemyA, 9101, now, now]]);
+        await Database.execute(['INSERT INTO clan_war_declarations VALUES (?, ?, 1, 1, ?, ?)', [enemyB, 9101, now, now]]);
+        gludio.revise(next => { next.owner = 0; next.registrations = { 9102: 'attacker', 9103: 'attacker' }; next.botAttacks = {}; });
+        dion.revise(next => { next.owner = enemyA; next.registrations = {}; next.botAttacks = {}; });
+        setActiveClans([9101]);
+        await director.select(now, life);
+        assert.equal(gludio.state.registrations[9101], 'attacker', 'unclaimed castle outranks an owned war target even with more existing attackers');
+        assert.equal(dion.state.registrations[9101], undefined);
+
+        // Same diplomacy tier tie-breaker ignores defender and pending entries when counting attackers.
+        gludio.revise(next => { next.owner = enemyA; next.registrations = { 9102: 'attacker' }; next.botAttacks = {}; });
+        dion.revise(next => {
+            next.owner = enemyB;
+            next.registrations = { 9103: 'defender', 9104: 'defender', 9105: 'pending' };
+            next.botAttacks = {};
+        });
+        await director.select(now, life);
+        assert.equal(dion.state.registrations[9101], 'attacker', 'within the same diplomacy tier, fewest attackers wins and defenders/pending are excluded');
+        assert.equal(gludio.state.registrations[9101], undefined);
+        console.log('Bot siege target spreading across castles and diplomacy tie-breaker passed');
+    } finally {
+        for (const id of allIds) clans.delete(id);
+        await Database.execute(['DELETE FROM clan_war_declarations WHERE fromClanId IN (?, ?)', [enemyA, enemyB]]);
+        await Database.execute(['DELETE FROM clan_simulation_clans WHERE clanId IN (?, ?, ?, ?, ?)', clanSpecs.map(s => s.id)]);
+        await Database.execute(['DELETE FROM clans WHERE id IN (?, ?, ?, ?, ?, ?, ?)', allIds]);
+    }
+}
+
 async function verifyBotAttack(store, clans) {
     const { overwhelmed, supplyList, selectApproach, formPartyPlan } = require('../src/GameServer/Siege/BotAttackPlan');
     const gludio = require('../src/GameServer/Siege/BotSiegeProfiles').profileFor(GLUDIO.id);
@@ -6095,6 +6199,7 @@ async function main() {
             { locX: 117859, locY: 145102, locZ: -2517 }, { locX: 117816, locY: 145080, locZ: -2512 });
         await verifyPlayerOrders(store, clans);
         await verifySiegeDiplomacy(store, clans);
+        await verifySiegeTargetSpreading(store, clans);
         verifyActiveBattlefieldPkImmunity();
         console.log('Gludio siege lifecycle, native casts, geometry and persistence checks passed');
         console.log('All other C4 castles: independent registration, geometry, guards, capture and restart checks passed');
