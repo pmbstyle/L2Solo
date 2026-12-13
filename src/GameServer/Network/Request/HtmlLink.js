@@ -2,6 +2,7 @@ const World         = invoke('GameServer/World/World');
 const ReceivePacket = invoke('Packet/Receive');
 
 function htmlLink(session, buffer) {
+    if (!session?.actor || session.characterLeaving || !buffer || buffer.length < 3) return;
     const packet = new ReceivePacket(buffer);
 
     packet
