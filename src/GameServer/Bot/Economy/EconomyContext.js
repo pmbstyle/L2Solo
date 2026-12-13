@@ -1443,7 +1443,7 @@ function buildForState(state, deps) {
 // npcOwnsPurchase, WishProviders.personalCraftPlan. Shared nodes stay shared.
 // A requirement row without its plan is looked up by key in network.plans
 // (personalCraftPlan); `unresolved` collects those keys for the kept map.
-const NODE_FIELDS = ['kind', 'sourceType', 'quoted', 'executable', 'recipeId', 'missingAmount', 'improvement', 'unseal', 'batches', 'keyInputs',
+const NODE_FIELDS = ['kind', 'sourceType', 'quoted', 'executable', 'awaitingIncoming', 'recipeId', 'missingAmount', 'improvement', 'unseal', 'batches', 'keyInputs',
     'unitPrice', 'town', 'availableUnits'];
 function planTrimmer(unresolved = new Set()) {
     const seen = new Map();
@@ -1493,6 +1493,11 @@ function compactNetwork(network) {
     for (const [key, plan] of all) if (key.startsWith('item:')) plans.set(key, trim(plan));
     if (leaf?.rootKey?.startsWith('power:') && ['crystallize', 'luxury_exchange', 'mammon_unseal'].includes(leaf.kind)
         && all.has(leaf.rootKey)) plans.set(leaf.rootKey, trim(all.get(leaf.rootKey)));
+    const focusKey = network.focus?.[0];
+    if (focusKey && !plans.has(focusKey) && all.has(focusKey)) {
+        const focusPlan = all.get(focusKey);
+        if (focusPlan?.awaitingIncoming && !focusPlan.executable) plans.set(focusKey, trim(focusPlan));
+    }
     for (const key of unresolved) if (!plans.has(key) && all.has(key)) plans.set(key, trim(all.get(key)));
     // The network's input key is the plan's key with its market (~2 KB of
     // text per bot): view() gives it back from them, in its place.
