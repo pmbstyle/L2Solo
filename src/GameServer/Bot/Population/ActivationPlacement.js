@@ -48,6 +48,14 @@ const ROAD_ABOVE = 500;
 const CELL_STEP = 64;
 const SPOT_RALLIES = 8;
 
+function physicalSpot(loc) {
+    if (loc && loc.locX != null && loc.locY != null
+        && Number.isFinite(Number(loc.locX)) && Number.isFinite(Number(loc.locY))
+        && typeof globalThis.utils?.isInTownZone === 'function'
+        && globalThis.utils.isInTownZone(loc.locX, loc.locY)) return null;
+    return SpotService.findCurrentSpot(loc) || null;
+}
+
 function finiteLocation(loc) {
     return !!loc && ['locX', 'locY', 'locZ'].every((key) =>
         loc[key] !== null && loc[key] !== undefined && String(loc[key]).trim() !== ''
@@ -177,7 +185,7 @@ function recoverSiegeLocation(source, {
             // direction. Avoid relocating to the far side of the obstacle.
             if (anchor && !Geo.canWalkStraight(anchor.locX, anchor.locY, anchor.locZ, loc.locX, loc.locY, loc.locZ)) continue;
             if (!accept(loc)) continue;
-            return { loc, spot: SpotService.findCurrentSpot(loc) || null };
+            return { loc, spot: physicalSpot(loc) };
         }
     }
     return null;
@@ -198,7 +206,7 @@ function resolve(state, options = {}) {
     if (player && !finiteLocation(player)) return null;
     if (fixed) {
         const loc = ground(source, PLACE_ABOVE);
-        return loc ? { loc, spot: SpotService.findCurrentSpot(loc) || null } : null;
+        return loc ? { loc, spot: physicalSpot(loc) } : null;
     }
     // A raid body stands inside the raid's area on ground connected to the boss's floor:
     // a height-valid place can still be against a cliff or behind a wall from the boss.
@@ -226,7 +234,7 @@ function resolve(state, options = {}) {
         }
         const loc = ground(point, FLOOR_BELOW);
         if (!loc || (raid && !SpotService.containsLocation(savedSpot, loc)) || !connected(from, loc)) return null;
-        return { loc, spot: SpotService.findCurrentSpot(loc) || null };
+        return { loc, spot: physicalSpot(loc) };
     };
     // A hunter on its held spot, shown alone: by a mob it hunts; else around its cold place
     // below. A body of a group, a raid, a walker and a summoned bot are placed around

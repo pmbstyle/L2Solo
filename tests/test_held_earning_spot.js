@@ -465,7 +465,7 @@ function onWorker() {
                 stats: { ...leveling.stats, earning: { ...leveling.stats.earning, spotId: null, at: 7 } } };
             const record = {}, tripOf = state => BotRoute.trip(record, state, null, { spots, currentSpot: null, timestamp: time(13) });
             assert.equal(tripOf(stranded)?.ask, 'spot_empty', 'it asks once (the step raises spot_empty)');
-            assert.equal(tripOf(stranded), null, 'and waits for the answer');
+            assert.equal(tripOf(raised(stranded, 'spot_empty')), null, 'and waits for the answer');
             const before = Situations.counts().raised['earning:no_spot'] || 0;
             const still = { ...stranded, stats: { ...stranded.stats, earning: { ...stranded.stats.earning, at: 8 } } };
             assert.equal(tripOf(still), null, 'an answer to its ask with none either: it stays');
@@ -477,7 +477,7 @@ function onWorker() {
                     earning: { ...leveling.stats.earning, spotId: null, at: 11 } } };
                 const record = {}, tripHere = state => BotRoute.trip(record, state, null, { spots, currentSpot: spots[0], timestamp: time(13) });
                 assert.equal(tripHere(emptied)?.ask, 'spot_empty', 'ground raised empty, no answer: it asks the decision again');
-                assert.equal(tripHere(emptied), null, 'and waits for the answer');
+                assert.equal(tripHere(raised(emptied, 'spot_empty')), null, 'and waits for the answer');
                 const noSpot = Situations.counts().raised['earning:no_spot'] || 0;
                 assert.equal(tripHere({ ...emptied, stats: { ...emptied.stats, earning: { ...emptied.stats.earning, at: 12 } } }), null,
                     'none again: it stays');

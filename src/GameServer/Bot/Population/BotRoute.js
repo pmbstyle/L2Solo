@@ -21,6 +21,7 @@
 // lookup reads the catalog the caller passes (`spots`, the spot profile array: the
 // worker's planning catalog, SpotProfiles.ensure() on main).
 const FailureLog = invoke('FailureLog');
+const ProgressionRates = invoke('GameServer/ProgressionRates');
 const SpotIndex = invoke('GameServer/Bot/AI/SpotIndex');
 const SpotService = invoke('GameServer/Bot/AI/SpotService');
 const LevelingRoutes = invoke('GameServer/Bot/AI/LevelingRoutes');
@@ -57,13 +58,49 @@ function routable(state, party, partyMembers) {
     return !(party && partyMembers.some((member) => ['resting', 'traveling', 'dead'].includes(member.activity)));
 }
 
-// The spot the bot stands on now (SpotService.standingSpot, the one rule), its party's
+// A map point inside a C4 town outline never counts as standing on a hunting ground,
+// even when a nearby field sector's 6000x6000 cell overlaps the town plaza.
+function inTownZone(loc) {
+    return !!loc && loc.locX != null && loc.locY != null
+        && Number.isFinite(Number(loc.locX)) && Number.isFinite(Number(loc.locY))
+        && typeof globalThis.utils?.isInTownZone === 'function'
+        && globalThis.utils.isInTownZone(loc.locX, loc.locY);
+}
+
+function physicalSpot(loc, spots = null) {
+    return inTownZone(loc) ? null : SpotService.findCurrentSpot(loc, spots);
+}
+
+function standingSpot(state, spots = null) {
+    return inTownZone(state?.loc) ? null : SpotService.standingSpot(state, spots);
+}
+
+function arrivedAt(spot, loc) {
+    return inTownZone(loc) ? false : SpotService.arrivedAt(spot, loc);
+}
+
+function positiveLevel(value) {
+    if (value == null || value === '') return NaN;
+    const numeric = Number(value);
+    return Number.isFinite(numeric) && numeric > 0 ? numeric : NaN;
+}
+
+// A ground whose monsters are past the deep-blue level gap below the bot no longer
+// holds a non-hunting errand when the bot's route already points to another hunting camp.
+function isOutleveledGround(ground, level) {
+    const spotLevel = positiveLevel(ground?.maxLevel) || positiveLevel(ground?.avgLevel);
+    const botLevel = positiveLevel(level);
+    return Number.isFinite(spotLevel) && Number.isFinite(botLevel)
+        && (botLevel - spotLevel) > ProgressionRates.DEEP_BLUE_LEVEL_GAP;
+}
+
+// The spot the bot stands on now (standingSpot, the one rule), its party's
 // spot declared over its own: an arrived party's raid profile, else the spot under it,
-// else the declared spot once the body has arrived there. A body far from its declared
-// spot (in town after a rest) stands on none, so a trip to that spot starts.
+// else the declared spot once the body has arrived there. A body in town or far from
+// its declared spot stands on none, so a trip to that spot starts.
 function currentSpotId(state, party, spots) {
     try {
-        return SpotService.standingSpot({ spotId: party?.spotId || state.spotId || null, loc: state.loc }, spots)?.id || null;
+        return standingSpot({ spotId: party?.spotId || state.spotId || null, loc: state.loc }, spots)?.id || null;
     } catch (error) { FailureLog.note('route.current_spot', error); return null; }
 }
 
@@ -363,10 +400,11 @@ function route(state, currentSpot, party, partyMembers = [], { spots, timestamp,
 // hunting at its held choice and the errand starts from the field, as a C4 player
 // pushed off his camp, finding nothing to fight there, or done in town, walks to his
 // camp. One rule for the cold trip (trip) and the hot body (BotDecisionService).
-function occupationHolds(leaf, ground, excludedSpotIds, { emptyGround = null, heldSpotId = null } = {}) {
+function occupationHolds(leaf, ground, excludedSpotIds, { emptyGround = null, heldSpotId = null, outleveled = false } = {}) {
     if (!leaf?.activity || leaf.activity === 'hunting' || !ground) return false;
     const id = String(ground.id);
-    return !excludedSpotIds.has(id) && !(String(emptyGround ?? '') === id && heldSpotId != null && String(heldSpotId) !== id);
+    if (excludedSpotIds.has(id)) return false;
+    return !(heldSpotId != null && String(heldSpotId) !== id && (String(emptyGround ?? '') === id || outleveled));
 }
 
 // Whether the ground under a bot holds no hunt for it: it has no ground, it stands on
@@ -393,35 +431,47 @@ function noHuntHere(ground, excludedSpotIds, emptyGround = null) {
 // ground its marks exclude is sent by huntSpot to the leveling goal first. Counted as
 // route:trip:held_choice|evacuate|occupation. The held choice is read first, whatever
 // the trip does, and given to out.held (the step publishes it: huntSpotKeyOf).
-function trip(owner, state, leaf, { spots, currentSpot = null, timestamp, out = null }) {
+function trip(owner, state, leaf, { spots, currentSpot = null, timestamp, out = null, activityLeaf = undefined }) {
     const held = heldHuntSpot(owner, state, leaf, { spots, timestamp });
     if (out) out.held = held;
     if (!routable(state, null, [])) return null;
+    const ground = inTownZone(state.loc) ? null : currentSpot;
     const frame = frameFor(state, null, [], timestamp);
     frame.owner = owner || null;
+    const leafId = activityLeaf ?? state.stats?.activityLeaf;
+    const occupationConsumed = Boolean(owner?.heldOccupation && leaf?.activity && leafId != null
+        && owner.heldOccupation === `${leaf.activity}:${leafId}`);
     // The accepted occupation owns this round on the bot's camp. A routine hunting
     // replan must not turn a pending purchase/craft/sale into another field trip
     // before the native economy executor gets to carry it out (occupationHolds).
-    if (occupationHolds(leaf, currentSpot, frame.excludedSpotIds, { emptyGround: state.stats?.emptyGround, heldSpotId: held?.spotId })
-        && !unsafeSoloGround(state, currentSpot, frame)) {
+    if (!occupationConsumed
+        && occupationHolds(leaf, ground, frame.excludedSpotIds, {
+            emptyGround: state.stats?.emptyGround,
+            heldSpotId: held?.spotId,
+            outleveled: isOutleveledGround(ground, state.level)
+        })
+        && !unsafeSoloGround(state, ground, frame)) {
         EconomyDiagnostics.count('route', 'trip', 'occupation');
         return null;
     }
     let chosen = held;
-    if (unsafeSoloGround(state, currentSpot, frame)
+    if (unsafeSoloGround(state, ground, frame)
         && (!chosen?.spotId || String(chosen.spotId) === String(currentSpotId(state, null, spots) || ''))) {
         EconomyDiagnostics.count('route', 'trip', 'evacuate');
-        chosen = choose(state, currentSpot, null, [], { spots, timestamp, frame });
+        chosen = choose(state, ground, null, [], { spots, timestamp, frame });
     } else {
         EconomyDiagnostics.count('route', 'trip', 'held_choice');
         if (chosen?.spotId) { if (owner?.spotAsk) owner.spotAsk = null; }
         // Ground that holds no hunt (excluded by its marks: a contest lost, danger, deaths there; or raised empty this stay) is no ground to stay on: it asks as a bot on none.
-        else if (noHuntHere(currentSpot, frame.excludedSpotIds, state.stats?.emptyGround)
-            && Situations.spotAsk(owner || {}, state.stats.earning, state.characterId) === 'ask') {
+        else if (noHuntHere(ground, frame.excludedSpotIds, state.stats?.emptyGround)
+            && Situations.spotAsk(owner || {}, state.stats?.earning, state.characterId, {
+                now: timestamp,
+                pending: Situations.raised(state.stats, 'earning_spot')
+            }) === 'ask') {
             return { needed: false, ask: 'spot_empty' };
         }
     }
-    return record(state, chosen, null, [], { spots, currentSpot, timestamp, frame });
+    return record(state, chosen, null, [], { spots, currentSpot: ground, timestamp, frame });
 }
 
 // A solo bot's held earning answer as a choice: the answer's spot, read, never
@@ -593,4 +643,4 @@ function planKey(plan, request) {
         + `${plan?.requiresParty}|${request?.status}|${request?.priority}|${!!request?.materialParty}|${!!request?.suspendedFor}`;
 }
 
-module.exports = { noHuntHere, choose, record, leafChoice, leafFitReader, soloLevelFits, route, trip, occupationHolds, huntSpot, heldHuntSpot, huntSpotHeld, huntSpotKeyOf, drop };
+module.exports = { standingSpot, physicalSpot, arrivedAt, isOutleveledGround, noHuntHere, choose, record, leafChoice, leafFitReader, soloLevelFits, route, trip, occupationHolds, huntSpot, heldHuntSpot, huntSpotHeld, huntSpotKeyOf, drop };

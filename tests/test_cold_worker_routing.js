@@ -616,6 +616,285 @@ try {
         delete rewards.forEach;
     }
 
+    // Town plazas never count as standing on a hunting ground, even when an adjacent
+    // field sector's 6000x6000 cell overlaps the town.
+    {
+        const dionOutskirts = {
+            id: '2_22',
+            name: 'Dion outskirts',
+            minLevel: 15,
+            maxLevel: 25,
+            avgLevel: 21,
+            center: { locX: 15631, locY: 136000, locZ: -2704 }
+        };
+        const highCamp = {
+            id: '24_18',
+            name: 'Fields of Massacre',
+            minLevel: 55,
+            maxLevel: 65,
+            avgLevel: 61,
+            center: { locX: 147000, locY: 20000, locZ: -3500 }
+        };
+        const midCamp = {
+            id: '23_18',
+            name: 'Appropriate camp',
+            minLevel: 52,
+            maxLevel: 60,
+            avgLevel: 56,
+            center: { locX: 141000, locY: 20000, locZ: -3500 }
+        };
+        const plazas = [
+            ['Dion', { locX: 15631, locY: 142885, locZ: -2704 }],
+            ['Orc Village', { locX: -45264, locY: -112512, locZ: -256 }],
+            ['Dwarven Village', { locX: 115072, locY: -178176, locZ: -880 }],
+            ['Talking Island', { locX: -84108, locY: 244604, locZ: -3728 }],
+            ['Floran Village', { locX: 17144, locY: 170156, locZ: -3504 }],
+            ['Rune', { locX: 43824, locY: -47664, locZ: -792 }]
+        ];
+        const savedFindCurrent = SpotService.findCurrentSpot;
+        try {
+            SpotService.findCurrentSpot = () => dionOutskirts;
+            for (const [townName, loc] of plazas) {
+                assert.strictEqual(SpotService.standingSpot({ spotId: dionOutskirts.id, loc }, [dionOutskirts])?.id, dionOutskirts.id,
+                    `fixture: raw SpotService overlaps ${townName} plaza`);
+                assert.strictEqual(BotRoute.standingSpot({ spotId: dionOutskirts.id, loc }, [dionOutskirts]), null,
+                    `BotRoute.standingSpot must return null at ${townName} plaza`);
+                assert.strictEqual(BotRoute.physicalSpot(loc, [dionOutskirts]), null,
+                    `BotRoute.physicalSpot must return null at ${townName} plaza`);
+            }
+            assert.strictEqual(BotRoute.standingSpot({ spotId: null, loc: dionOutskirts.center }, [dionOutskirts])?.id, dionOutskirts.id,
+                'positive control: non-town field spot still resolves as standingSpot');
+            assert.strictEqual(BotRoute.physicalSpot(dionOutskirts.center, [dionOutskirts])?.id, dionOutskirts.id,
+                'positive control: non-town field spot still resolves as physicalSpot');
+
+            assert.strictEqual(BotRoute.isOutleveledGround(dionOutskirts, 61), true, 'Lv 61 outlevels Lv 25 camp');
+            assert.strictEqual(BotRoute.isOutleveledGround(midCamp, 61), false, 'Lv 61 does not outlevel Lv 60 camp');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'untyped' }, 61), false, 'camp without level metadata is not flagged outleveled');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'zero-max', maxLevel: 0, avgLevel: 21 }, 61), true,
+                'non-positive maxLevel falls back to positive avgLevel');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'zero-max-near', maxLevel: 0, avgLevel: 58 }, 61), false,
+                'non-positive maxLevel falling back to near avgLevel is not outleveled');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'zero-all', maxLevel: 0, avgLevel: 0 }, 61), false,
+                'all non-positive spot levels are not flagged outleveled');
+            assert.strictEqual(BotRoute.isOutleveledGround({ id: 'neg-max', maxLevel: -5, avgLevel: 0 }, 61), false,
+                'negative spot level is not flagged outleveled');
+            assert.strictEqual(BotRoute.isOutleveledGround(dionOutskirts, 0), false,
+                'non-positive bot level is not flagged outleveled');
+
+            const tiPlaza = plazas[3][1];
+            const tiField = { locX: -88500, locY: 241000, locZ: -3728 };
+            const tiSpot = { id: '-15_40', name: 'Talking Island outskirts', minLevel: 1, maxLevel: 10, avgLevel: 5, center: tiField };
+            assert.strictEqual(SpotService.arrivedAt(tiSpot, tiPlaza), true,
+                'fixture: raw SpotService.arrivedAt matches overlapping Talking Island plaza');
+            assert.strictEqual(BotRoute.arrivedAt(tiSpot, tiPlaza), false,
+                'BotRoute.arrivedAt must return false inside Talking Island plaza');
+            assert.strictEqual(BotRoute.arrivedAt(tiSpot, tiField), true,
+                'positive control: BotRoute.arrivedAt returns true on non-town cell -15_40');
+
+            const catalog = [dionOutskirts, midCamp, highCamp];
+            const shoppingLeaf = { activity: 'shopping', itemId: 736, town: 'Dion' };
+            const makeHunter = (loc, spotId) => ({
+                characterId: 6301,
+                phase: 'cold',
+                activity: 'hunting',
+                level: 61,
+                spotId,
+                loc,
+                stats: {
+                    activityLeaf: 42,
+                    earning: { spotId: highCamp.id, shots: true, income: 1000, expected: 1000, earning: 1000, error: 0, at: 1 }
+                }
+            });
+            const nowAt = Date.now();
+            const dionPlaza = plazas[0][1];
+            const inDion = makeHunter(dionPlaza, dionOutskirts.id);
+            assert.strictEqual(
+                BotRoute.trip({}, inDion, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: BotRoute.standingSpot(inDion, catalog),
+                    timestamp: nowAt
+                })?.spotId,
+                highCamp.id,
+                'Lv 61 hunter in Dion plaza with non-hunting leaf must route to held spot'
+            );
+            assert.strictEqual(
+                BotRoute.trip({}, inDion, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: dionOutskirts,
+                    timestamp: nowAt
+                })?.spotId,
+                highCamp.id,
+                'BotRoute.trip itself must ignore town-overlapping currentSpot in Dion plaza'
+            );
+
+            const onOutleveled = makeHunter(dionOutskirts.center, dionOutskirts.id);
+            assert.strictEqual(
+                BotRoute.trip({}, onOutleveled, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: dionOutskirts,
+                    timestamp: nowAt
+                })?.spotId,
+                highCamp.id,
+                'Lv 61 hunter standing on outleveled 2_22 with non-hunting leaf must route to held spot'
+            );
+
+            SpotService.findCurrentSpot = () => midCamp;
+            const onMidCamp = makeHunter(midCamp.center, midCamp.id);
+            assert.strictEqual(
+                BotRoute.trip({ heldOccupation: 'shopping:42' }, onMidCamp, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: midCamp,
+                    timestamp: nowAt
+                })?.spotId,
+                highCamp.id,
+                'consumed owner.heldOccupation must release occupation hold and route to held spot'
+            );
+            const staleLeafHunter = { ...onMidCamp, stats: { ...onMidCamp.stats, activityLeaf: 41 } };
+            assert.strictEqual(
+                BotRoute.trip({ heldOccupation: 'shopping:42' }, staleLeafHunter, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: midCamp,
+                    timestamp: nowAt,
+                    activityLeaf: 42
+                })?.spotId,
+                highCamp.id,
+                'explicit activityLeaf from a served card must match consumed owner.heldOccupation even when state.stats.activityLeaf lags'
+            );
+            assert.strictEqual(
+                BotRoute.trip({ heldOccupation: 'shopping:42' }, staleLeafHunter, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: midCamp,
+                    timestamp: nowAt,
+                    activityLeaf: 43
+                }),
+                null,
+                'control: newer explicit activityLeaf keeps occupation hold when heldOccupation belongs to an older leaf'
+            );
+            assert.strictEqual(
+                BotRoute.trip({}, onMidCamp, shoppingLeaf, {
+                    spots: catalog,
+                    currentSpot: midCamp,
+                    timestamp: nowAt
+                }),
+                null,
+                'positive control: non-outleveled unconsumed occupation still holds on current camp'
+            );
+        } finally {
+            SpotService.findCurrentSpot = savedFindCurrent;
+        }
+    }
+
+    // Situations.spotAsk dropped-ask recovery, bounded backoff on repeated 'none',
+    // and conditional earning_spot wake in Situations.delta on town transitions.
+    {
+        const MIN = 60 * 1000;
+        const baseNow = 10_000_000;
+
+        // 1. Dropped-ask recovery: pending=true waits, pending=false re-asks immediately.
+        const droppedMem = {};
+        assert.strictEqual(Situations.spotAsk(droppedMem, { spotId: null, at: 1 }, 6401, { now: baseNow, pending: false }), 'ask',
+            'first ask returns ask');
+        assert.strictEqual(Situations.spotAsk(droppedMem, { spotId: null, at: 1 }, 6401, { now: baseNow + 1000, pending: true }), 'wait',
+            'pending earning_spot stays in wait');
+        assert.strictEqual(Situations.spotAsk(droppedMem, { spotId: null, at: 1 }, 6401, { now: baseNow + 2000, pending: false }), 'ask',
+            'dropped ask with pending=false must recover instead of latching wait forever');
+
+        // 2. Bounded retry backoff after 'none': 5m -> 10m -> 15m (capped at 15m).
+        const retryMem = {};
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 1 }, 6402, { now: baseNow, pending: false }), 'ask');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 2 }, 6402, { now: baseNow, pending: false }), 'none',
+            'new null answer transitions to none with 5m retry backoff');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 2 }, 6402, { now: baseNow + 4 * MIN, pending: false }), 'none',
+            'still none at +4m before first retry window');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 2 }, 6402, { now: baseNow + 5 * MIN, pending: false }), 'ask',
+            'retries at +5m');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 2 }, 6402, { now: baseNow + 5 * MIN + 1000, pending: true }), 'wait',
+            'waits while retry ask is pending');
+
+        const t1 = baseNow + 5 * MIN + 2000;
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 3 }, 6402, { now: t1, pending: false }), 'none',
+            '2nd null answer backs off to 10m');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 3 }, 6402, { now: t1 + 9 * MIN, pending: false }), 'none');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 3 }, 6402, { now: t1 + 10 * MIN, pending: false }), 'ask',
+            '2nd retry fires at +10m');
+
+        const t2 = t1 + 10 * MIN + 2000;
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 4 }, 6402, { now: t2, pending: false }), 'none',
+            '3rd null answer backs off to 15m');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 4 }, 6402, { now: t2 + 14 * MIN, pending: false }), 'none');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 4 }, 6402, { now: t2 + 15 * MIN, pending: false }), 'ask',
+            '3rd retry fires at +15m');
+
+        const t3 = t2 + 15 * MIN + 2000;
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 5 }, 6402, { now: t3, pending: false }), 'none',
+            '4th null answer stays capped at 15m');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 5 }, 6402, { now: t3 + 14 * MIN, pending: false }), 'none');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 5 }, 6402, { now: t3 + 15 * MIN, pending: false }), 'ask',
+            'retry backoff remains capped at 15m');
+
+        // 3. Another situation updating earning.at during none updates ask.at without bypassing retryAt.
+        const t4 = t3 + 15 * MIN + 2000;
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 6 }, 6402, { now: t4, pending: false }), 'none');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 7 }, 6402, { now: t4 + 5 * MIN, pending: false }), 'none',
+            'updated at during backoff stays none before retryAt');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 7 }, 6402, { now: t4 + 15 * MIN, pending: false }), 'ask',
+            'retries at retryAt with updated at');
+        assert.strictEqual(Situations.spotAsk(retryMem, { spotId: null, at: 7 }, 6402, { now: t4 + 15 * MIN + 1000, pending: true }), 'wait',
+            'wait check matches updated at');
+
+        // 4. Synthetic { at: -1, none: true } fixture without retryAt never retries.
+        const syntheticMem = { spotAsk: { at: -1, none: true } };
+        assert.strictEqual(Situations.spotAsk(syntheticMem, { spotId: null, at: 99 }, 6403, { now: Date.now(), pending: false }), 'none',
+            'synthetic { at: -1, none: true } fixture stays none');
+
+        // 5. Situations.delta conditionally wakes earning_spot on town transitions iff earning.spotId == null.
+        for (const name of ['arrived_town', 'arrived_town:own', 'goal_done:visit', 'goal_done:goal']) {
+            const nullEarning = Situations.delta(name, null, Situations.OPEN, { woken: 0, earning: { spotId: null, at: 1 } });
+            assert(Boolean(nullEarning.woken & Situations.BITS.earning_spot),
+                `${name} must wake earning_spot when earning.spotId is null`);
+            const validEarning = Situations.delta(name, null, Situations.OPEN, { woken: 0, earning: { spotId: '9_2', at: 1 } });
+            assert.strictEqual(validEarning.woken & Situations.BITS.earning_spot, 0,
+                `control: ${name} must not wake earning_spot when earning.spotId is valid`);
+        }
+
+        // 6. DecisionEvents.needSpot waits while spot_empty is queued in session.nearRaise,
+        // and recovers to 'ask' + raises spot_empty again if nearRaise clears without advancing earning.at.
+        const DecisionEvents = invoke('GameServer/Bot/AI/DecisionEvents');
+        const savedCached = LifeState.cachedState;
+        const savedNotify = LifeState.notifyNearFacts;
+        const notifications = [];
+        try {
+            LifeState.cachedState = id => Number(id) === 6404 ? { phase: 'hot' } : null;
+            LifeState.notifyNearFacts = (_session, reason) => notifications.push(reason);
+            const hotSession = {
+                actor: { fetchId: () => 6404 },
+                accountId: 'bot_headless_need_spot',
+                coldLifeState: {
+                    characterId: 6404,
+                    stats: { woken: 0, waiting: 0, earning: { spotId: null, at: 11 } }
+                }
+            };
+            assert.strictEqual(DecisionEvents.needSpot(hotSession), 'ask', 'first needSpot asks and queues spot_empty');
+            assert.strictEqual(DecisionEvents.inBag(hotSession, 'spot_empty'), true);
+            assert.deepStrictEqual(notifications, ['spot_empty']);
+            const seqAfterFirst = hotSession.nearRaise.seq;
+
+            assert.strictEqual(DecisionEvents.needSpot(hotSession), 'wait',
+                'pending spot_empty in session.nearRaise must keep needSpot in wait without re-raising');
+            assert.strictEqual(hotSession.nearRaise.seq, seqAfterFirst);
+            assert.strictEqual(notifications.length, 1);
+
+            hotSession.nearRaise = null;
+            assert.strictEqual(DecisionEvents.needSpot(hotSession), 'ask',
+                'cleared nearRaise without advancing earning.at must recover to ask and raise spot_empty');
+            assert.strictEqual(DecisionEvents.inBag(hotSession, 'spot_empty'), true);
+            assert.deepStrictEqual(notifications, ['spot_empty', 'spot_empty']);
+        } finally {
+            LifeState.cachedState = savedCached;
+            LifeState.notifyNearFacts = savedNotify;
+        }
+    }
+
     console.log('Cold worker leveling route planning checks passed');
 } finally {
     SpotProfiles.findForState = originalFindForState;
