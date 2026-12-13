@@ -9,8 +9,9 @@ const Shots = invoke('GameServer/Inventory/ShotStock');
 const F = invoke('GameServer/Formulas');
 const HitRules = invoke('GameServer/Combat/HitRules');
 const Rules = invoke('GameServer/Skills/C4SkillRules');
+const GrandBossRules = require('../../RaidBoss/GrandBossRules');
 const Minions = [...require('../../../../data/Npcs/Minions/c4_raid_bosses.json'),
-    ...require('../../RaidBoss/GrandBossRules').data.minions.filter(row => !row.passive)];
+    ...GrandBossRules.data.minions.filter(row => !row.passive)];
 const Supply = require('./RaidSupplyPolicy');
 const Healing = require('./RaidHealingEstimate');
 const id = s => Number(s?.characterId ?? s?.id);
@@ -122,11 +123,14 @@ function damageEstimate(damage, npc, { offenseFor = null, maxFightSeconds = 720,
                 return a.profile.maxHp * a.count / Math.max(1, dps);
             });
             addSeconds = durations.reduce((sum, value) => sum + value, 0);
-            seconds = boss.maxHp / (grossDps - regen) + addSeconds;
-            for (let i = 0; i < 4; i++) seconds = boss.maxHp / (grossDps - regen)
-                + (require('../../RaidBoss/GrandBossRules').isGrandBoss(npc)
-                    ? durations.reduce((sum, value, index) => sum + value * Math.max(1, Math.ceil(seconds / adds[index].respawnSeconds)), 0)
-                    : addSeconds * Math.max(1, Math.ceil(seconds / 300)));
+            const bossSeconds = boss.maxHp / (grossDps - regen);
+            if (GrandBossRules.isGrandBoss(npc)) {
+                seconds = bossSeconds + durations.reduce((sum, value, index) =>
+                    sum + (value > 0 ? value * (1 + bossSeconds / (value + adds[index].respawnSeconds)) : 0), 0);
+            } else {
+                seconds = bossSeconds + addSeconds;
+                for (let i = 0; i < 4; i++) seconds = bossSeconds + addSeconds * Math.max(1, Math.ceil(seconds / 300));
+            }
         }
         return { attacks, grossDps, regen, adds, addSeconds, seconds, complete: adds.every(a => !!a.profile) };
     };

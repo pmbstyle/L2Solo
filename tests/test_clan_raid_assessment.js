@@ -106,7 +106,8 @@ async function main() {
     } finally {await worker.shutdown();}
     await physicalSupply();
     critDamageAndTimestampChecks();
-    console.log('PASS shared raid math, DD grade, duration/regen, native funding, cached preparation, crit multipliers and physical clan supply');
+    grandBossWaveMathChecks();
+    console.log('PASS shared raid math, DD grade, duration/regen, native funding, cached preparation, crit multipliers, grand boss waves and physical clan supply');
 }
 
 function critDamageAndTimestampChecks() {
@@ -196,6 +197,69 @@ function critDamageAndTimestampChecks() {
     const unbuffedRandom = Random.assessment(withoutDw, spot, { timestamp: pastAt, fundSupplies: true });
     assert(unbuffedRandom.ready && pastRandom.grossDps > unbuffedRandom.grossDps && pastRandom.seconds < unbuffedRandom.seconds,
         'positive control: Prophet Death Whisper (1242) measurably increases raid DPS and shortens fight duration');
+}
+
+function grandBossWaveMathChecks() {
+    const prep = Forecast.prepared(members, timestamp);
+    const baseFighters = Forecast.fightersFor(prep, Raid.raidRole).filter(f => f.role !== 'healer');
+    const scaleRoster = (mult, copies = 1) => Array.from({ length: copies }, () =>
+        baseFighters.map(f => ({ ...f, profile: { ...f.profile, pAtk: f.profile.pAtk * mult } }))).flat();
+
+    // Queen Ant (12001), Core (12052), and Orfen (12169):
+    // capable clan rosters produce finite bounded duration <= 720s strictly decreasing
+    // as roster DPS rises (even when guard clear duration > guard respawnSeconds),
+    // while underpowered rosters are cleanly rejected (seconds > 720 or grossDps <= regen).
+    const capableMult = { 12001: 1.5, 12052: 2.5, 12169: 2.5 };
+    for (const bossId of [12001, 12052, 12169]) {
+        const bossNpc = Data.npcs.find(row => row.selfId === bossId);
+        assert(bossNpc, `Grand Boss ${bossId} exists in DataCache`);
+        const underRegen = Forecast.damageEstimate(scaleRoster(0.5, 1), bossNpc, { at: prep.at });
+        assert(underRegen.grossDps <= underRegen.regen && underRegen.seconds === Infinity,
+            `Grand Boss ${bossId}: under-regen roster cleanly rejected with Infinity`);
+
+        const slowRoster = Forecast.damageEstimate(scaleRoster(1.2, 2), bossNpc, { at: prep.at });
+        assert(slowRoster.grossDps > slowRoster.regen && Number.isFinite(slowRoster.seconds) && slowRoster.seconds > 720,
+            `Grand Boss ${bossId}: finite underpowered roster cleanly exceeds 720s cap`);
+
+        const capableRoster = scaleRoster(capableMult[bossId], 3);
+        const strongerRoster = scaleRoster(capableMult[bossId] + 1, 3);
+        const strongestRoster = scaleRoster(capableMult[bossId] + 2, 3);
+        const capEst = Forecast.damageEstimate(capableRoster, bossNpc, { at: prep.at });
+        const strongerEst = Forecast.damageEstimate(strongerRoster, bossNpc, { at: prep.at });
+        const strongestEst = Forecast.damageEstimate(strongestRoster, bossNpc, { at: prep.at });
+
+        assert(Number.isFinite(capEst.seconds) && capEst.seconds > 0 && capEst.seconds <= 720,
+            `Grand Boss ${bossId}: capable roster gives bounded duration <= 720s (got ${capEst.seconds})`);
+        assert(strongerEst.grossDps > capEst.grossDps && strongestEst.grossDps > strongerEst.grossDps);
+        assert(strongestEst.seconds < strongerEst.seconds && strongerEst.seconds < capEst.seconds,
+            `Grand Boss ${bossId}: fight duration strictly decreases as roster DPS rises`);
+
+        // Verify exact closed-form wave equation (value * (1 + bossSeconds / (value + respawnSeconds))).
+        const bossStats = Combat.npcCombatStats(bossNpc);
+        const bossSeconds = bossStats.maxHp / (capEst.grossDps - capEst.regen);
+        const expectedSeconds = bossSeconds + capEst.adds.reduce((sum, guard) => {
+            if (!guard.profile) return sum;
+            const guardDps = capableRoster.reduce((acc, f) =>
+                acc + Forecast.attack(f.profile, guard.profile, f.charged !== false, prep.at).dps * (f.contribution ?? 1), 0) * .65;
+            const value = guard.profile.maxHp * guard.count / Math.max(1, guardDps);
+            return sum + (value > 0 ? value * (1 + bossSeconds / (value + guard.respawnSeconds)) : 0);
+        }, 0);
+        assert(Math.abs(capEst.seconds - expectedSeconds) < 1e-9,
+            `Grand Boss ${bossId}: matches closed-form guard-respawn duration`);
+    }
+
+    // Positive control: ordinary guarded raid boss retains the unchanged 300s 4-pass wave formula.
+    const ordinaryNpc = Data.npcs.find(row => row.selfId === 10431);
+    assert(ordinaryNpc && Forecast.guardProfiles(ordinaryNpc).length > 0, 'ordinary raid boss 10431 has guards');
+    const ordinaryEst = Forecast.damageEstimate(baseFighters, ordinaryNpc, { at: prep.at });
+    const ordinaryBoss = Combat.npcCombatStats(ordinaryNpc);
+    const ordinaryBossSeconds = ordinaryBoss.maxHp / (ordinaryEst.grossDps - ordinaryEst.regen);
+    let expectedOrdinary = ordinaryBossSeconds + ordinaryEst.addSeconds;
+    for (let i = 0; i < 4; i++) {
+        expectedOrdinary = ordinaryBossSeconds + ordinaryEst.addSeconds * Math.max(1, Math.ceil(expectedOrdinary / 300));
+    }
+    assert(Math.abs(ordinaryEst.seconds - expectedOrdinary) < 1e-9,
+        'positive control: ordinary guarded raid boss preserves unchanged 300s wave math');
 }
 
 async function physicalSupply() {
