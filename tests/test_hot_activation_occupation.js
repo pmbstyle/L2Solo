@@ -1,7 +1,11 @@
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 require('./helpers/databaseIsolation');
+const fixture = require('./helpers/isolatedSocialDatabase')('hot-activation-occupation');
 require('../src/Global');
+fixture.assertConfigured(options.default);
+process.on('exit', () => fs.rmSync(fixture.directory, { recursive: true, force: true }));
 invoke('GameServer/DataCache').init();
 const Life = invoke('GameServer/Bot/Population/BotLifeState');
 const Activation = invoke('GameServer/Bot/Population/HotActivation');
@@ -45,6 +49,7 @@ const status = { available: true, mode: 'hunting', blockers: ['no_targets_nearby
 const originalFence = Coordinator.fenceBot;
 invoke('GameServer/Bot/Population/ActivationPlacement').resolve = state => ({ loc: state.loc, spot });
 invoke('GameServer/Bot/Population/ColdSimulationOwner').handoffToMain = async () => ({ ok: true, revision: 2 });
+const originalLoadAndSpawnBot = Manager.loadAndSpawnBot;
 Manager.loadAndSpawnBot = async (_account, data) => { spawned = data; return body(data.coldLifeState, data.economyDecision); };
 Spots.findById = id => id === spot.id ? spot : id === 'other' ? { ...spot, id, center: { ...spot.center, locX: 180000 } } : null;
 Spots.findCurrentSpot = () => spot;
@@ -162,5 +167,90 @@ invoke('GameServer/Bot/Economy/EquipmentIncomeRoute').search = () => { throw Err
     coordinator.economyDecisions.accept(staleId, card(stale, { activity: 'hunting', spotId: 'other' }));
     accept({ ...stale, updatedAt: stale.updatedAt + 1 });
     assert.equal((await coordinator.fenceBot(staleId)).economyDecision, null, 'a stale card never crosses the handoff');
+    // BotPopulation.enabled = false must allow static merchant spawn without throwing
+    // hot_state_persist_failed, while enabled population still rejects null markHot,
+    // and provisionCharacter / provisionAndSpawn must never leak unhandled rejections.
+    {
+        const Database = invoke('Database');
+        const PopulationConfig = invoke('GameServer/Bot/Population/PopulationConfig');
+        const PopulationService = invoke('GameServer/Bot/Population/PopulationService');
+        const BotManager = invoke('GameServer/Bot/BotManager');
+        const BotAI = invoke('GameServer/Bot/BotAI');
+        const World = invoke('GameServer/World/World');
+        const origEnabled = PopulationConfig.enabled;
+        const origMarkHot = PopulationService.markHot;
+        const origWorldUser = World.user;
+        const origWorldNpc = World.npc;
+        const origWorldItems = World.items;
+        World.user ||= { sessions: [], revision: 0 };
+        World.npc ||= { spawns: [], grid: {} };
+        World.items ||= { nextId: 1, spawns: [], byLeader: new Map() };
+        const unhandled = [];
+        const onUnhandled = (error) => unhandled.push(error);
+        process.on('unhandledRejection', onUnhandled);
+        const spawnedSessions = [];
+        const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve)); };
+        BotManager.loadAndSpawnBot = originalLoadAndSpawnBot;
+        await Database.init();
+        try {
+            PopulationConfig.enabled = false;
+            // Positive control: disabled PopulationService.markHot resolves null.
+            const disabledResult = await PopulationService.markHot({ accountId: 'bot_merchant_1' }, 'spawn');
+            assert.strictEqual(disabledResult, null, 'positive control: PopulationService.markHot returns null when disabled');
+
+            // Bug assertion: spawning a static merchant with BotPopulation.enabled = false must not throw hot_state_persist_failed.
+            await Database.createAccount('bot_merch123', 'botpass');
+            await Database.createCharacter('bot_merch123', {
+                name: 'MerchTest123', race: 4, sex: 0, classId: 53,
+                maxHp: 100, maxMp: 50, face: 0, hair: 0, hairColor: 0,
+                locX: 83400, locY: 148600, locZ: -3400
+            });
+            let disabledSpawned = null;
+            await assert.doesNotReject(
+                async () => {
+                    disabledSpawned = await BotManager.loadAndSpawnBot('bot_merch123', { name: 'MerchTest123', classId: 53, race: 4, sex: 0 });
+                },
+                'loadAndSpawnBot must not throw hot_state_persist_failed when BotPopulation.enabled === false'
+            );
+            assert(disabledSpawned?.actor, 'static merchant spawned with BotPopulation.enabled = false must have an active actor');
+            spawnedSessions.push(disabledSpawned);
+
+            // Positive control: when BotPopulation.enabled === true, a null markHot result MUST still abort spawn.
+            PopulationConfig.enabled = true;
+            PopulationService.markHot = async () => null;
+            await assert.rejects(
+                () => BotManager.loadAndSpawnBot('bot_merch123', { name: 'MerchTest123', classId: 53, race: 4, sex: 0 }),
+                /hot_state_persist_failed/,
+                'positive control: enabled population must still reject null markHot'
+            );
+
+            // provisionCharacter (existing & new character paths) and provisionAndSpawn must catch spawn failures cleanly.
+            BotManager.loadAndSpawnBot = () => Promise.reject(new Error('injected_spawn_failure'));
+            await BotManager.provisionCharacter('bot_merch123', { name: 'MerchTest123', classId: 53, race: 4, sex: 0 }, 0);
+            await BotManager.provisionAndSpawn({
+                name: 'MerchFail123', username: 'bot_fail123', classId: 53, race: 4, sex: 0,
+                locX: 83400, locY: 148600, locZ: -3400
+            }, 1);
+            await settle();
+            assert.deepStrictEqual(unhandled, [], 'provisionCharacter and provisionAndSpawn must not leak unhandled rejections');
+        } finally {
+            process.off('unhandledRejection', onUnhandled);
+            PopulationConfig.enabled = origEnabled;
+            PopulationService.markHot = origMarkHot;
+            BotManager.loadAndSpawnBot = originalLoadAndSpawnBot;
+            for (const session of spawnedSessions) {
+                BotAI.stop(session);
+                session.actor?.destructor?.();
+                World.removeUser(session);
+                BotManager.sessions = BotManager.sessions.filter((candidate) => candidate !== session);
+                session.actor = null;
+            }
+            World.user = origWorldUser;
+            World.npc = origWorldNpc;
+            World.items = origWorldItems;
+            await Database.close();
+        }
+    }
+
     console.log('PASS hot activation occupation: fenced choice, purchase, craft, hunt, missing/stale card and newer worker answer');
 })().catch(error => { console.error(error); process.exitCode = 1; });

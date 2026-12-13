@@ -49,6 +49,7 @@ function fixture(failing) {
         events.push(kind);
         return failing === kind ? Promise.reject(new Error(`injected ${kind} failure`)) : Promise.resolve();
     };
+    Database.fetchCharacters = () => Promise.resolve([]);
     Database.fetchCharacterName = () => Promise.resolve([]);
     Database.createCharacter = () => Promise.resolve({ insertId: 5 });
     Database.setSkill = write('skill');

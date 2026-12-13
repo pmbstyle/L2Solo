@@ -4,6 +4,7 @@ const ReceivePacket  = invoke('Packet/Receive');
 const Siege = require('../../Siege/Runtime');
 
 function charSelected(session, buffer) {
+    if (!Buffer.isBuffer(buffer) || buffer.length < 5) return;
     const packet = new ReceivePacket(buffer);
 
     packet
@@ -26,7 +27,10 @@ function consume(session, data) {
 
     return Shared.fetchCharacters(session.accountId).then((characters) => {
         if (!stillSelectable()) return;
-        const character = characters[data.characterSlot];
+        const slot = data.characterSlot;
+        if (!Number.isInteger(slot) || slot < 0 || slot >= characters.length) return;
+        const character = characters[slot];
+        if (!character) return;
 
         return Shared.fetchClassInformation(character.classId).then((classInfo) => {
             if (!stillSelectable()) return;

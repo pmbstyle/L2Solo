@@ -38,6 +38,7 @@ const original = {
     },
     Database: {
         deleteCharacter: Database.deleteCharacter,
+        fetchCharacters: Database.fetchCharacters,
         fetchCharacterName: Database.fetchCharacterName,
         createCharacter: Database.createCharacter,
         setSkill: Database.setSkill,
@@ -198,11 +199,21 @@ function configureStarterCatalog() {
             assert.strictEqual(shrunkViaCreation.actor, null, 'superseded CharSelected(1) on shrunk roster attaches no actor');
             assert.deepStrictEqual(shrunkViaCreation.sent, [{ packet: 'CharTemplates' }]);
 
-            // Positive control: a non-superseded CharSelected(1) on the exact same 1-row roster rejects cleanly.
+            // Live out-of-bounds CharSelected(1) on the exact same 1-row roster resolves cleanly without actor.
             const liveBadSlot = newSession();
             const livePending = charSelected(liveBadSlot, slot(1));
             shrunkReads.splice(0)[0]([{ id: 2, name: 'Second', classId: 0 }]);
-            await assert.rejects(livePending, TypeError, 'live CharSelected with out-of-bounds slot still rejects');
+            await livePending;
+            assert.strictEqual(liveBadSlot.actor, null, 'live CharSelected with out-of-bounds slot attaches no actor');
+            assert.deepStrictEqual(liveBadSlot.sent, [], 'live CharSelected with out-of-bounds slot sends no packet');
+
+            // Positive control: a valid live CharSelected(0) on the exact same 1-row roster attaches the actor.
+            const liveGoodSlot = newSession();
+            const liveGoodPending = charSelected(liveGoodSlot, slot(0));
+            shrunkReads.splice(0)[0]([{ id: 2, name: 'Second', classId: 0 }]);
+            await liveGoodPending;
+            assert.strictEqual(liveGoodSlot.actor.id, 2, 'positive control: live CharSelected(0) on 1-row roster attaches actor');
+            assert.deepStrictEqual(liveGoodSlot.sent, [{ packet: 'CharSelected', id: 2 }]);
 
             Shared.fetchCharacters = () => new Promise((resolve) => reads.push(() => resolve(roster.map((row) => ({ ...row })))));
         }
@@ -399,6 +410,7 @@ function configureStarterCatalog() {
                 createCalls = 0;
                 classInfoCalls = 0;
                 Shared.fetchCharacters = () => new Promise((resolve) => reads.push(() => resolve(roster.map((row) => ({ ...row })))));
+                Database.fetchCharacters = () => Promise.resolve([]);
                 Database.fetchCharacterName = () => { nameCheckCalls++; return Promise.resolve([]); };
                 Shared.fetchClassInformation = () => { classInfoCalls++; return Promise.resolve({ vitals: { maxHp: 100, maxMp: 50 } }); };
                 Database.createCharacter = () => { createCalls++; events.push('create'); return Promise.resolve({ insertId: 99 }); };
@@ -627,6 +639,121 @@ function configureStarterCatalog() {
             assert.strictEqual(lobby.characterSelection, 6, 'positive control: lobby EnterCharCreation bumps characterSelection');
             assert.deepStrictEqual(lobby.sent, [{ packet: 'CharTemplates' }],
                 'positive control: lobby EnterCharCreation sends CharTemplates');
+        }
+
+        // --- Pre-AuthLogin / lobby opcode gate (Session.dataReceive) and CharSelected out-of-range guard ---
+        {
+            const Frame = invoke('Packet/Frame');
+            const Session = invoke('GameServer/Session');
+            const Opcodes = invoke('GameServer/Network/Opcodes');
+            const preAuth = new Session({ destroyed: false, destroy() { this.destroyed = true; } });
+            const postAuthPendingHall = new Session({ destroyed: false, destroy() { this.destroyed = true; } });
+            postAuthPendingHall.accountId = 'headless-account-121';
+            const hallSession = new Session({ destroyed: false, destroy() { this.destroyed = true; } });
+            hallSession.accountId = 'headless-account-121';
+            hallSession.characterHall = true;
+            const inWorldSession = new Session({ destroyed: false, destroy() { this.destroyed = true; } });
+            inWorldSession.accountId = 'headless-account-121';
+            inWorldSession.characterHall = false;
+            inWorldSession.actor = { fetchId: () => 121 };
+
+            const observed = [];
+            const trackedOpcodes = [0x00, 0x03, 0x08, 0x09, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x2f, 0x46];
+            const savedHandlers = new Map(trackedOpcodes.map((op) => [op, Opcodes.table[op]]));
+            let calls = 0;
+            for (const op of trackedOpcodes) {
+                Opcodes.table[op] = () => {
+                    observed.push(op);
+                    if (op === 0x0f) calls++;
+                };
+            }
+            try {
+                // Positive control: authenticated characterHall ignores 0x0f ItemsList.
+                hallSession.dataReceive(Frame.frame(Buffer.from([0x0f])));
+                assert.strictEqual(calls, 0, 'positive control: characterHall must ignore 0x0f');
+
+                // Bug assertion: pre-AuthLogin session (no accountId, no actor) must also ignore 0x0f.
+                preAuth.dataReceive(Frame.frame(Buffer.from([0x0f])));
+                assert.strictEqual(calls, 0, 'pre-AuthLogin session must block 0x0f ItemsList');
+
+                // Pre-AuthLogin allows only 0x00, 0x08, 0x09 and drops lobby/in-world opcodes and empty frames.
+                observed.length = 0;
+                for (const op of [0x03, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x2f, 0x46]) {
+                    preAuth.dataReceive(Frame.frame(Buffer.from([op])));
+                }
+                preAuth.dataReceive(Buffer.from([2, 0]));
+                assert.deepStrictEqual(observed, [], 'pre-AuthLogin must drop lobby, in-world, and empty frames');
+                for (const op of [0x00, 0x08, 0x09]) {
+                    preAuth.dataReceive(Frame.frame(Buffer.from([op])));
+                }
+                assert.deepStrictEqual(observed, [0x00, 0x08, 0x09], 'positive control: pre-AuthLogin allows 0x00, 0x08, 0x09');
+
+                // Authenticated session without an attached actor (characterHall or pre-hall window) allows only lobby opcodes.
+                for (const lobbySession of [postAuthPendingHall, hallSession]) {
+                    observed.length = 0;
+                    for (const op of [0x03, 0x0f, 0x2f, 0x46]) {
+                        lobbySession.dataReceive(Frame.frame(Buffer.from([op])));
+                    }
+                    assert.deepStrictEqual(observed, [], 'actorless authenticated session must block EnterWorld and in-world opcodes');
+                    for (const op of [0x00, 0x08, 0x09, 0x0b, 0x0c, 0x0d, 0x0e]) {
+                        lobbySession.dataReceive(Frame.frame(Buffer.from([op])));
+                    }
+                    assert.deepStrictEqual(observed, [0x00, 0x08, 0x09, 0x0b, 0x0c, 0x0d, 0x0e],
+                        'positive control: lobby session allows all lobby opcodes');
+                }
+
+                // Transition after CharSelected attaches an actor: EnterWorld (0x03) and in-world opcodes dispatch cleanly.
+                observed.length = 0;
+                inWorldSession.dataReceive(Frame.frame(Buffer.from([0x03])));
+                inWorldSession.dataReceive(Frame.frame(Buffer.from([0x0f])));
+                inWorldSession.dataReceive(Frame.frame(Buffer.from([0x2f])));
+                inWorldSession.dataReceive(Frame.frame(Buffer.from([0x46])));
+                assert.deepStrictEqual(observed, [0x03, 0x0f, 0x2f, 0x46],
+                    'positive control: authenticated session with actor allows EnterWorld and in-world opcodes');
+            } finally {
+                for (const [op, handler] of savedHandlers.entries()) Opcodes.table[op] = handler;
+            }
+        }
+
+        {
+            const SendPacket = invoke('Packet/Send');
+            const origFetch = Shared.fetchCharacters;
+            const origClass = Shared.fetchClassInformation;
+            const origResp = ServerResponse.charSelected;
+            Shared.fetchCharacters = () => Promise.resolve([{ id: 1, name: 'headless-char-121', classId: 0 }]);
+            Shared.fetchClassInformation = () => Promise.resolve({ vitals: { maxHp: 100, maxMp: 50 } });
+            ServerResponse.charSelected = () => Buffer.from([0x15]);
+            try {
+                const session = {
+                    accountId: 'headless-account-121',
+                    socket: { destroyed: false },
+                    sent: [],
+                    setActor(props) { this.actor = { ...props, fetchId: () => props.id, fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0, setLocXYZH() {} }; },
+                    dataSendToMe(p) { this.sent.push(p); }
+                };
+                // Positive control: slot 0 succeeds and sends CharSelected.
+                await charSelected(session, new SendPacket(0x0d).writeD(0).buffer);
+                assert.strictEqual(session.sent.length, 1, 'positive control: slot 0 must send CharSelected');
+
+                // Bug assertions: out-of-range (99, -1) and truncated buffers must not reject with TypeError.
+                session.actor = null;
+                for (const badPacket of [
+                    new SendPacket(0x0d).writeD(99).buffer,
+                    new SendPacket(0x0d).writeD(-1).buffer,
+                    Buffer.from([0x0d, 0x00])
+                ]) {
+                    await assert.doesNotReject(
+                        () => Promise.resolve(charSelected(session, badPacket)),
+                        'out-of-range or truncated characterSlot must not throw'
+                    );
+                    assert.strictEqual(session.actor, null, 'invalid characterSlot must not attach an actor');
+                    assert.strictEqual(session.sent.length, 1, 'invalid characterSlot must not send CharSelected');
+                }
+            } finally {
+                Shared.fetchCharacters = origFetch;
+                Shared.fetchClassInformation = origClass;
+                ServerResponse.charSelected = origResp;
+            }
         }
 
         assert.deepStrictEqual(unhandled, []);
