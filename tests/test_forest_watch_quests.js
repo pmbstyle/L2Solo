@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const { createWorld, enableQuestSpawns, Service, Database, DataCache } = require('./helpers/c4QuestHarness');
 const Dialogue = require('./helpers/npcDialogueHarness');
 const { reloadActor } = require('./helpers/fighterProfessionHarness');
+const ForestWatchQuests = require('../src/GameServer/Quest/ForestWatchQuests');
+const Q1001 = require('../src/GameServer/Quest/quests/Q1001_ThirdProfessionTrial');
 const experience = require('../data/Templates/Experience/experience.json');
 
 const MATHIAS = 8340;
@@ -154,6 +156,80 @@ async function run() {
         assert.equal(result.sp, 52000);
         session = await player(CHARACTER, true);
         for (const id of [1002, 1003, 1004, 1005, 1006]) assert(state(id).isCompleted());
+
+        // After completing the entire chain, Mathias must show Q1006's closing rather than
+        // being shadowed by completed Q1003 or offering a dead Continue link to Q1004.
+        await visit(MATHIAS);
+        assert.match(world.page(session), /first wagons are through/,
+            'Mathias must display Q1006 closing dialog once all five chapters are complete');
+        assert.doesNotMatch(world.page(session), /quest 1004 show_quest/,
+            'Mathias must not emit a dead Q1004 link after Q1004 is completed');
+
+        // Sirius must not emit dead Continue links to already-completed Q1003 or Q1006.
+        await visit(SIRIUS);
+        assert.doesNotMatch(world.page(session), /quest 1003 show_quest/,
+            'Sirius must not emit a dead Q1003 link after Q1003 is completed');
+        assert.doesNotMatch(world.page(session), /quest 1006 show_quest/,
+            'Sirius must not emit a dead Q1006 link after Q1006 is completed');
+
+        // Unit-level verification of completed-page gating (positive control, completed next, de-leveled)
+        const q1002 = ForestWatchQuests.create(1002);
+        const q1003 = ForestWatchQuests.create(1003);
+        const siriusNpc = { fetchSelfId: () => SIRIUS };
+        const makeState = (completed, sess) => ({
+            session: sess,
+            isCompleted: () => completed,
+            isStarted: () => false,
+            getInt: () => 0,
+            get: (_k, fb) => fb
+        });
+        const beforeQ1003 = {
+            actor: { fetchLevel: () => 65, fetchClassId: () => 2 },
+            questStates: new Map([[1002, { isCompleted: () => true, isStarted: () => false }], [1003, { isCompleted: () => false, isStarted: () => false }]])
+        };
+        assert.match(q1002.onTalk(makeState(true, beforeQ1003), siriusNpc), /quest 1003 show_quest/,
+            'positive control: completed Q1002 offers Q1003 link at Lv 65 while Q1003 is uncompleted');
+        assert.equal(q1003.canTalk(makeState(false, beforeQ1003), siriusNpc), true,
+            'positive control: Q1003 accepts talk at Sirius when eligible');
+
+        const afterQ1003 = {
+            actor: { fetchLevel: () => 65, fetchClassId: () => 2 },
+            questStates: new Map([[1002, { isCompleted: () => true, isStarted: () => false }], [1003, { isCompleted: () => true, isStarted: () => false }]])
+        };
+        assert.doesNotMatch(q1002.onTalk(makeState(true, afterQ1003), siriusNpc), /quest 1003 show_quest/,
+            'completed Q1002 must not emit dead quest 1003 show_quest link once Q1003 is completed');
+        assert.equal(q1002.canTalk(makeState(true, afterQ1003), siriusNpc), false,
+            'completed Q1002 yields Sirius once Q1003 is completed');
+
+        const deleveledQ1002 = {
+            actor: { fetchLevel: () => 64, fetchClassId: () => 2 },
+            questStates: new Map([[1002, { isCompleted: () => true, isStarted: () => false }], [1003, { isCompleted: () => false, isStarted: () => false }]])
+        };
+        assert.doesNotMatch(q1002.onTalk(makeState(true, deleveledQ1002), siriusNpc), /quest 1003 show_quest/,
+            'completed Q1002 must not emit dead quest 1003 show_quest link when de-leveled below 65');
+
+        // Q1001 onTalk level-76 gating for report/finish links (positive control vs de-leveled < 76)
+        const trialState = (level, cond) => ({
+            session: { actor: { fetchLevel: () => level, fetchClassId: () => 2 } },
+            isCompleted: () => false,
+            isStarted: () => true,
+            getInt: (k) => (k === 'targetClassId' ? 88 : k === 'cond' ? cond : 6),
+            get: () => 6
+        });
+        assert.match(Q1001.onTalk(trialState(76, 1), { fetchSelfId: () => 7070 }), /quest 1001 report/,
+            'positive control: Q1001.onTalk offers report link at level 76 when patrol 1 is complete');
+        assert.match(Q1001.onTalk(trialState(76, 2), { fetchSelfId: () => 7070 }), /quest 1001 finish/,
+            'positive control: Q1001.onTalk offers finish link at level 76 when patrol 2 is complete');
+        const delevelStage1Html = Q1001.onTalk(trialState(75, 1), { fetchSelfId: () => 7070 });
+        assert.doesNotMatch(delevelStage1Html, /quest 1001 report/,
+            'Q1001.onTalk must not render dead report link when character de-leveled below 76');
+        assert.match(delevelStage1Html, /level 76/i,
+            'Q1001.onTalk should explain the level 76 requirement when de-leveled on patrol 1');
+        const delevelStage2Html = Q1001.onTalk(trialState(75, 2), { fetchSelfId: () => 7070 });
+        assert.doesNotMatch(delevelStage2Html, /quest 1001 finish/,
+            'Q1001.onTalk must not render dead finish link when character de-leveled below 76');
+        assert.match(delevelStage2Html, /level 76/i,
+            'Q1001.onTalk should explain the level 76 requirement when de-leveled on patrol 2');
     } finally {
         await world.close();
     }
