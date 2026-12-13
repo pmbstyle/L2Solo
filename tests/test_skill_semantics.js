@@ -7453,7 +7453,7 @@ const gloomOutcome = SkillEffects.execute(session(), caster, gloomTarget, curseG
 });
 assert.strictEqual(curseGloom.fetchSkillType(), C4SkillRules.EFFECT, 'Curse Gloom should preserve sourced DEBUFF semantics');
 assert.strictEqual(gloomOutcome.damage, 0, 'Curse Gloom must not inflict direct damage');
-assert.strictEqual(curseGloom.fetchSemantic().durationMs, 120000, 'Curse Gloom should preserve the two-minute C4 debuff');
+assert.strictEqual(curseGloom.fetchSemantic().durationMs, 15000, 'Curse Gloom should use the 15s C4 debuff duration');
 assert.strictEqual(curseGloom.fetchSemantic().magicLevel, 74, 'Curse Gloom should use sourced level13 magic level');
 assert.strictEqual(curseGloom.fetchSemantic().levelDepend, 2, 'Curse Gloom should preserve sourced level dependence');
 assert.strictEqual(gloomOutcome.effect.key, 'curse_gloom', 'Curse Gloom should apply a structured debuff effect');
