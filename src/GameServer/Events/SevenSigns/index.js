@@ -126,10 +126,11 @@ async function tick(run) {
     if (run.busy || current !== run) return;
     run.busy = true;
     try {
-        const now = Date.now();
+        let now = Date.now();
         if (!run.state || now >= run.state.next || Object.values(run.state.runs).some(r =>
             now >= r.end || !r.admitted && now >= r.start)) {
             await transact(run, (state, cfg, at) => require('./Festival').admit(state, cfg, at, run.world));
+            now = Date.now();
         }
         if (current !== run) return;
         const state = run.state;

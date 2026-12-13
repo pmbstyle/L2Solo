@@ -29,7 +29,7 @@ function populate(run, rotation, movingOnly) {
             if (!R.marketOpen(state)) continue;
         } else if ([8111, 8112, 8113].includes(id) ? !avarice : !gnosis) continue;
         const moving = Mammon.traveling(id);
-        const points = moving ? [locations[rotation % locations.length]] : locations;
+        const points = moving ? [locations[((rotation % locations.length) + locations.length) % locations.length]] : locations;
         for (const point of points) {
             if (id === 8092 && [...Index.ofTemplate(world, id)].some(n => Event.distance(n, point) < 100)) continue;
             const npc = Spawn().spawnChildNpc(world, C.template(id), C.coords(point), { sevenSigns: true });
@@ -112,7 +112,7 @@ function enforce(session, actor) {
 
 function sync(run, now) {
     const { world, state, cfg } = run;
-    const rotation = state.period === R.VALIDATE ? Math.floor((now - state.start) / cfg.rotation) : 0;
+    const rotation = state.period === R.VALIDATE ? Math.max(0, Math.floor((now - state.start) / cfg.rotation) || 0) : 0;
     const key = run.phase + '/' + rotation;
     if (run.population !== key) {
         populate(run, rotation, run.population?.startsWith(run.phase + '/'));

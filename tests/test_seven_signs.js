@@ -92,6 +92,60 @@ function giranSpawns() {
     }
 }
 
+function mammonRotationClamp() {
+    const SSWorld = require('../src/GameServer/Events/SevenSigns/World');
+    const now = 1_700_000_000_000;
+    const cfg = R.settings({ enabled: true, phaseMinutes: 10, mammonMinutes: 30 });
+    const makeRun = startAt => ({
+        world: {
+            npc: { spawns: [], grid: {}, nextId: 1000000, raidBossRespawnTimers: new Map() },
+            user: { sessions: [] },
+            addNpcToGrid: () => {},
+            removeNpcFromGrid: () => {}
+        },
+        cfg,
+        objects: new Map(),
+        waves: new Map(),
+        state: {
+            cycle: 1,
+            period: R.VALIDATE,
+            start: startAt,
+            next: startAt + cfg.accelerated,
+            winner: R.DAWN,
+            owners: [0, R.DAWN, R.DAWN, 0],
+            players: {},
+            records: {},
+            pots: {},
+            certificates: {},
+            runs: {}
+        }
+    });
+
+    // Positive control: when now >= state.start, World.sync spawns Merchant (8113) & Blacksmith (8126) cleanly.
+    const okRun = makeRun(now);
+    SSWorld.sync(okRun, now + 1000);
+    assert.equal(okRun.world.npc.spawns.some(n => n.fetchSelfId() === 8113), true, 'Merchant of Mammon spawns when now >= state.start');
+    assert.equal(okRun.world.npc.spawns.some(n => n.fetchSelfId() === 8126), true, 'Blacksmith of Mammon spawns when now >= state.start');
+
+    // When state.start is slightly ahead of now (e.g. schedule switch or clock skew), rotation must clamp to 0 instead of indexing locations[-1].
+    const skewedRun = makeRun(now + 5);
+    assert.doesNotThrow(
+        () => SSWorld.sync(skewedRun, now),
+        'World.sync must clamp negative rotation index when now < state.start'
+    );
+    const merchant = skewedRun.world.npc.spawns.find(n => n.fetchSelfId() === 8113);
+    const smith = skewedRun.world.npc.spawns.find(n => n.fetchSelfId() === 8126);
+    assert(merchant, 'Merchant of Mammon spawns at index 0 under clock skew');
+    assert(smith, 'Blacksmith of Mammon spawns at index 0 under clock skew');
+    assert.equal(Event.distance(merchant, C.locations[8113][0]), 0);
+    assert.equal(Event.distance(smith, C.locations[8126][0]), 0);
+
+    // Missing/corrupted state.start must also default to rotation index 0 instead of NaN.
+    const missingStartRun = makeRun(undefined);
+    assert.doesNotThrow(() => SSWorld.sync(missingStartRun, now), 'World.sync must guard NaN rotation when state.start is missing');
+    assert.equal(Event.distance(missingStartRun.world.npc.spawns.find(n => n.fetchSelfId() === 8113), C.locations[8113][0]), 0);
+}
+
 async function integration() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-'));
     const dbPath = path.join(directory, 'test.sqlite');
@@ -99,6 +153,7 @@ async function integration() {
     options.default.SevenSigns = { enabled: true, festivalMinPlayers: 1 };
     Data.init({ validate: false });
     giranSpawns();
+    mammonRotationClamp();
     const seed = new DatabaseSync(dbPath);
     seed.exec(fs.readFileSync(path.resolve(__dirname, '../database/sql/sqlite.sql'), 'utf8'));
     const [x, y, z] = C.locations[8078][0];
