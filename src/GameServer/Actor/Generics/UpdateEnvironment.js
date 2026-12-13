@@ -88,6 +88,10 @@ function updateEnvironment(session, actor, { immediateNpcInfo = false, forceRefr
         actor.previousXY = actorArea.toCoords();
     }
 
+    if (!isBotSession(session)) {
+        require('../../World/GroundItemVisibility').sync(session, actor, World, { forceRefresh });
+    }
+
     // Detect hostile NPCs.  This same gate is used by hot-bot movement and
     // respawn processing, so the actor type cannot change auto-aggro rules.
     NpcAggro.engageNearby(session, actor, { npcs });
