@@ -49968,8 +49968,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -50029,8 +50029,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -50090,8 +50090,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -50151,8 +50151,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -50212,8 +50212,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,

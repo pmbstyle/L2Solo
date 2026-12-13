@@ -21423,7 +21423,7 @@
 },{
     "selfId": 12009,
     "template": { "kind": "Monster", "name": "Duke Lewin Waldner", "title": "", "level": 65, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 4308.19, "pAtkRnd": 0, "pDef": 418.71, "mAtk": 619.27, "mDef": 340.1, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21435,7 +21435,7 @@
 },{
     "selfId": 12010,
     "template": { "kind": "Monster", "name": "Sir Cronenberg", "title": "", "level": 62, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3777.11, "pAtkRnd": 0, "pDef": 388.59, "mAtk": 532.36, "mDef": 315.63, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21447,7 +21447,7 @@
 },{
     "selfId": 12011,
     "template": { "kind": "Monster", "name": "Gludio Knight", "title": "", "level": 60, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1721.29, "pAtkRnd": 0, "pDef": 369, "mAtk": 478.78, "mDef": 299.72, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21459,7 +21459,7 @@
 },{
     "selfId": 12012,
     "template": { "kind": "Monster", "name": "Gludio Wizard", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21471,7 +21471,7 @@
 },{
     "selfId": 12013,
     "template": { "kind": "Monster", "name": "Gludio Cleric", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21483,7 +21483,7 @@
 },{
     "selfId": 12014,
     "template": { "kind": "Monster", "name": "Gludio Court Guard", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21495,7 +21495,7 @@
 },{
     "selfId": 12015,
     "template": { "kind": "Monster", "name": "Gludio Spear Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -21507,7 +21507,7 @@
 },{
     "selfId": 12016,
     "template": { "kind": "Monster", "name": "Gludio Sword Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21519,7 +21519,7 @@
 },{
     "selfId": 12017,
     "template": { "kind": "Monster", "name": "Gludio Bow Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -21531,7 +21531,7 @@
 },{
     "selfId": 12018,
     "template": { "kind": "Monster", "name": "Gludio Spear Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -21543,7 +21543,7 @@
 },{
     "selfId": 12019,
     "template": { "kind": "Monster", "name": "Gludio Sword Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21555,7 +21555,7 @@
 },{
     "selfId": 12020,
     "template": { "kind": "Monster", "name": "Gludio Bow Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -21567,7 +21567,7 @@
 },{
     "selfId": 12021,
     "template": { "kind": "Monster", "name": "Gludio Spear Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -21579,7 +21579,7 @@
 },{
     "selfId": 12022,
     "template": { "kind": "Monster", "name": "Gludio Sword Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21591,7 +21591,7 @@
 },{
     "selfId": 12023,
     "template": { "kind": "Monster", "name": "Gludio Bow Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -21603,7 +21603,7 @@
 },{
     "selfId": 12024,
     "template": { "kind": "Monster", "name": "Headquarter", "title": "", "level": 1, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "etc" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 652.32, "pAtkRnd": 0, "pDef": 753.3, "mAtk": 358.19, "mDef": 295.7, "accur": 3.75, "atkSpd": 424, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21615,7 +21615,7 @@
 },{
     "selfId": 12025,
     "template": { "kind": "Monster", "name": "Gludio Knight S", "title": "", "level": 60, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1721.29, "pAtkRnd": 0, "pDef": 369, "mAtk": 478.78, "mDef": 299.72, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21627,7 +21627,7 @@
 },{
     "selfId": 12026,
     "template": { "kind": "Monster", "name": "Gludio Wizard S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21639,7 +21639,7 @@
 },{
     "selfId": 12027,
     "template": { "kind": "Monster", "name": "Gludio Cleric S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21651,7 +21651,7 @@
 },{
     "selfId": 12028,
     "template": { "kind": "Monster", "name": "Gludio Court Guard S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21663,7 +21663,7 @@
 },{
     "selfId": 12029,
     "template": { "kind": "Monster", "name": "Gludio Spear Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -21675,7 +21675,7 @@
 },{
     "selfId": 12030,
     "template": { "kind": "Monster", "name": "Gludio Sword Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21687,7 +21687,7 @@
 },{
     "selfId": 12031,
     "template": { "kind": "Monster", "name": "Gludio Bow Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -21699,7 +21699,7 @@
 },{
     "selfId": 12032,
     "template": { "kind": "Monster", "name": "Gludio Spear Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -21711,7 +21711,7 @@
 },{
     "selfId": 12033,
     "template": { "kind": "Monster", "name": "Gludio Sword Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21723,7 +21723,7 @@
 },{
     "selfId": 12034,
     "template": { "kind": "Monster", "name": "Gludio Bow Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -21735,7 +21735,7 @@
 },{
     "selfId": 12035,
     "template": { "kind": "Monster", "name": "Gludio Spear Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -21747,7 +21747,7 @@
 },{
     "selfId": 12036,
     "template": { "kind": "Monster", "name": "Gludio Sword Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -21759,7 +21759,7 @@
 },{
     "selfId": 12037,
     "template": { "kind": "Monster", "name": "Gludio Bow Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22268,7 +22268,7 @@
 },{
     "selfId": 12081,
     "template": { "kind": "Monster", "name": "Gludio Royal Gatekeeper", "title": "", "level": 70, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "human" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1314.34, "pAtkRnd": 30, "pDef": 470.51, "mAtk": 780.25, "mDef": 382.17, "accur": 3.75, "atkSpd": 283, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22406,7 +22406,7 @@
 },{
     "selfId": 12093,
     "template": { "kind": "Monster", "name": "Duke Byron Ashton", "title": "", "level": 65, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 4308.19, "pAtkRnd": 0, "pDef": 418.71, "mAtk": 619.27, "mDef": 340.1, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22418,7 +22418,7 @@
 },{
     "selfId": 12094,
     "template": { "kind": "Monster", "name": "Sir Ivano", "title": "", "level": 62, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3777.11, "pAtkRnd": 0, "pDef": 388.59, "mAtk": 532.36, "mDef": 315.63, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22430,7 +22430,7 @@
 },{
     "selfId": 12095,
     "template": { "kind": "Monster", "name": "Dion Knight", "title": "", "level": 60, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1721.29, "pAtkRnd": 0, "pDef": 369, "mAtk": 478.78, "mDef": 299.72, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22442,7 +22442,7 @@
 },{
     "selfId": 12096,
     "template": { "kind": "Monster", "name": "Dion Wizard", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22454,7 +22454,7 @@
 },{
     "selfId": 12097,
     "template": { "kind": "Monster", "name": "Dion Cleric", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22466,7 +22466,7 @@
 },{
     "selfId": 12098,
     "template": { "kind": "Monster", "name": "Dion Court Guard", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22478,7 +22478,7 @@
 },{
     "selfId": 12099,
     "template": { "kind": "Monster", "name": "Dion Spear Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22490,7 +22490,7 @@
 },{
     "selfId": 12100,
     "template": { "kind": "Monster", "name": "Dion Sword Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22502,7 +22502,7 @@
 },{
     "selfId": 12101,
     "template": { "kind": "Monster", "name": "Dion Bow Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22514,7 +22514,7 @@
 },{
     "selfId": 12102,
     "template": { "kind": "Monster", "name": "Dion Spear Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22526,7 +22526,7 @@
 },{
     "selfId": 12103,
     "template": { "kind": "Monster", "name": "Dion Sword Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22538,7 +22538,7 @@
 },{
     "selfId": 12104,
     "template": { "kind": "Monster", "name": "Dion Bow Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22550,7 +22550,7 @@
 },{
     "selfId": 12105,
     "template": { "kind": "Monster", "name": "Dion Spear Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22562,7 +22562,7 @@
 },{
     "selfId": 12106,
     "template": { "kind": "Monster", "name": "Dion Sword Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22574,7 +22574,7 @@
 },{
     "selfId": 12107,
     "template": { "kind": "Monster", "name": "Dion Bow Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22586,7 +22586,7 @@
 },{
     "selfId": 12108,
     "template": { "kind": "Monster", "name": "Dion Knight S", "title": "", "level": 60, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1721.29, "pAtkRnd": 0, "pDef": 369, "mAtk": 478.78, "mDef": 299.72, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22598,7 +22598,7 @@
 },{
     "selfId": 12109,
     "template": { "kind": "Monster", "name": "Dion Wizard S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22610,7 +22610,7 @@
 },{
     "selfId": 12110,
     "template": { "kind": "Monster", "name": "Dion Cleric S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22622,7 +22622,7 @@
 },{
     "selfId": 12111,
     "template": { "kind": "Monster", "name": "Dion Court Guard S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22634,7 +22634,7 @@
 },{
     "selfId": 12112,
     "template": { "kind": "Monster", "name": "Dion Spear Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22646,7 +22646,7 @@
 },{
     "selfId": 12113,
     "template": { "kind": "Monster", "name": "Dion Sword Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22658,7 +22658,7 @@
 },{
     "selfId": 12114,
     "template": { "kind": "Monster", "name": "Dion Bow Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22670,7 +22670,7 @@
 },{
     "selfId": 12115,
     "template": { "kind": "Monster", "name": "Dion Spear Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22682,7 +22682,7 @@
 },{
     "selfId": 12116,
     "template": { "kind": "Monster", "name": "Dion Sword Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22694,7 +22694,7 @@
 },{
     "selfId": 12117,
     "template": { "kind": "Monster", "name": "Dion Bow Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22706,7 +22706,7 @@
 },{
     "selfId": 12118,
     "template": { "kind": "Monster", "name": "Dion Spear Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22718,7 +22718,7 @@
 },{
     "selfId": 12119,
     "template": { "kind": "Monster", "name": "Dion Sword Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22730,7 +22730,7 @@
 },{
     "selfId": 12120,
     "template": { "kind": "Monster", "name": "Dion Bow Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22775,7 +22775,7 @@
 },{
     "selfId": 12124,
     "template": { "kind": "Monster", "name": "Baron Carmon Esthus", "title": "", "level": 65, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 4308.19, "pAtkRnd": 0, "pDef": 418.71, "mAtk": 619.27, "mDef": 340.1, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22787,7 +22787,7 @@
 },{
     "selfId": 12125,
     "template": { "kind": "Monster", "name": "Sir Ulric", "title": "", "level": 62, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3777.11, "pAtkRnd": 0, "pDef": 388.59, "mAtk": 532.36, "mDef": 315.63, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22799,7 +22799,7 @@
 },{
     "selfId": 12126,
     "template": { "kind": "Monster", "name": "Giran Knight", "title": "", "level": 60, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1721.29, "pAtkRnd": 0, "pDef": 369, "mAtk": 478.78, "mDef": 299.72, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22811,7 +22811,7 @@
 },{
     "selfId": 12127,
     "template": { "kind": "Monster", "name": "Giran Wizard", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22823,7 +22823,7 @@
 },{
     "selfId": 12128,
     "template": { "kind": "Monster", "name": "Giran Cleric", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22835,7 +22835,7 @@
 },{
     "selfId": 12129,
     "template": { "kind": "Monster", "name": "Giran Court Guard", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22847,7 +22847,7 @@
 },{
     "selfId": 12130,
     "template": { "kind": "Monster", "name": "Giran Spear Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22859,7 +22859,7 @@
 },{
     "selfId": 12131,
     "template": { "kind": "Monster", "name": "Giran Sword Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22871,7 +22871,7 @@
 },{
     "selfId": 12132,
     "template": { "kind": "Monster", "name": "Giran Bow Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22883,7 +22883,7 @@
 },{
     "selfId": 12133,
     "template": { "kind": "Monster", "name": "Giran Spear Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22895,7 +22895,7 @@
 },{
     "selfId": 12134,
     "template": { "kind": "Monster", "name": "Giran Sword Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22907,7 +22907,7 @@
 },{
     "selfId": 12135,
     "template": { "kind": "Monster", "name": "Giran Bow Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22919,7 +22919,7 @@
 },{
     "selfId": 12136,
     "template": { "kind": "Monster", "name": "Giran Spear Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -22931,7 +22931,7 @@
 },{
     "selfId": 12137,
     "template": { "kind": "Monster", "name": "Giran Sword Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22943,7 +22943,7 @@
 },{
     "selfId": 12138,
     "template": { "kind": "Monster", "name": "Giran Bow Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -22955,7 +22955,7 @@
 },{
     "selfId": 12139,
     "template": { "kind": "Monster", "name": "Giran Knight S", "title": "", "level": 60, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1721.29, "pAtkRnd": 0, "pDef": 369, "mAtk": 478.78, "mDef": 299.72, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22967,7 +22967,7 @@
 },{
     "selfId": 12140,
     "template": { "kind": "Monster", "name": "Giran Wizard S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22979,7 +22979,7 @@
 },{
     "selfId": 12141,
     "template": { "kind": "Monster", "name": "Giran Cleric S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -22991,7 +22991,7 @@
 },{
     "selfId": 12142,
     "template": { "kind": "Monster", "name": "Giran Court Guard S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23003,7 +23003,7 @@
 },{
     "selfId": 12143,
     "template": { "kind": "Monster", "name": "Giran Spear Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -23015,7 +23015,7 @@
 },{
     "selfId": 12144,
     "template": { "kind": "Monster", "name": "Giran Sword Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23027,7 +23027,7 @@
 },{
     "selfId": 12145,
     "template": { "kind": "Monster", "name": "Giran Bow Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -23039,7 +23039,7 @@
 },{
     "selfId": 12146,
     "template": { "kind": "Monster", "name": "Giran Spear Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -23051,7 +23051,7 @@
 },{
     "selfId": 12147,
     "template": { "kind": "Monster", "name": "Giran Sword Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23063,7 +23063,7 @@
 },{
     "selfId": 12148,
     "template": { "kind": "Monster", "name": "Giran Bow Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -23075,7 +23075,7 @@
 },{
     "selfId": 12149,
     "template": { "kind": "Monster", "name": "Giran Spear Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -23087,7 +23087,7 @@
 },{
     "selfId": 12150,
     "template": { "kind": "Monster", "name": "Giran Sword Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23099,7 +23099,7 @@
 },{
     "selfId": 12151,
     "template": { "kind": "Monster", "name": "Giran Bow Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -23210,7 +23210,7 @@
 },{
     "selfId": 12161,
     "template": { "kind": "Monster", "name": "Dion Royal Gatekeeper", "title": "", "level": 70, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "human" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1314.34, "pAtkRnd": 30, "pDef": 470.51, "mAtk": 780.25, "mDef": 382.17, "accur": 3.75, "atkSpd": 283, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23288,7 +23288,7 @@
 },{
     "selfId": 12168,
     "template": { "kind": "Monster", "name": "Giran Royal Gatekeeper", "title": "", "level": 70, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "human" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1314.34, "pAtkRnd": 30, "pDef": 470.51, "mAtk": 780.25, "mDef": 382.17, "accur": 3.75, "atkSpd": 283, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23559,6 +23559,7 @@
 },{
     "selfId": 12192,
     "template": { "kind": "Summon", "name": "Reanimated Man A", "title": "", "level": 46, "hostile": false },
+    "traits": { "race": "undead", "undead": true },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 25 },
     "stats": { "pAtk": 384.089644022379, "pAtkRnd": 7, "pDef": 125.379475169373, "mAtk": 169.387768262901, "mDef": 133.31738717531, "accur": 3.75, "atkSpd": 257, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 48, "run": 140 },
@@ -23570,6 +23571,7 @@
 },{
     "selfId": 12193,
     "template": { "kind": "Summon", "name": "Reanimated Man B", "title": "", "level": 54, "hostile": false },
+    "traits": { "race": "undead", "undead": true },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 25 },
     "stats": { "pAtk": 573.982385869229, "pAtkRnd": 7, "pDef": 150.64124965511, "mAtk": 253.132561311492, "mDef": 160.178512294081, "accur": 3.75, "atkSpd": 257, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 48, "run": 140 },
@@ -23581,6 +23583,7 @@
 },{
     "selfId": 12194,
     "template": { "kind": "Summon", "name": "Corrupted Man A", "title": "", "level": 42, "hostile": false },
+    "traits": { "race": "undead", "undead": true },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 25 },
     "stats": { "pAtk": 136.499024062483, "pAtkRnd": 7, "pDef": 255.311463591178, "mAtk": 135.444543183224, "mDef": 120.655783203216, "accur": 3.75, "atkSpd": 257, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 48, "run": 140 },
@@ -23592,6 +23595,7 @@
 },{
     "selfId": 12195,
     "template": { "kind": "Summon", "name": "Corrupted Man B", "title": "", "level": 50, "hostile": false },
+    "traits": { "race": "undead", "undead": true },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 25 },
     "stats": { "pAtk": 210.274815750326, "pAtkRnd": 7, "pDef": 310.053243502339, "mAtk": 208.650402871762, "mDef": 146.525801870672, "accur": 3.75, "atkSpd": 257, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 48, "run": 140 },
@@ -23603,6 +23607,7 @@
 },{
     "selfId": 12196,
     "template": { "kind": "Summon", "name": "Corrupted Man C", "title": "", "level": 58, "hostile": false },
+    "traits": { "race": "undead", "undead": true },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 25 },
     "stats": { "pAtk": 304.797360927838, "pAtkRnd": 7, "pDef": 368.515164904852, "mAtk": 302.442743439877, "mDef": 174.153895083439, "accur": 3.75, "atkSpd": 257, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 48, "run": 140 },
@@ -23794,7 +23799,7 @@
 },{
     "selfId": 12212,
     "template": { "kind": "Monster", "name": "Duke Balthus Van Deik", "title": "", "level": 65, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 4308.19, "pAtkRnd": 0, "pDef": 418.71, "mAtk": 619.27, "mDef": 340.1, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23806,7 +23811,7 @@
 },{
     "selfId": 12213,
     "template": { "kind": "Monster", "name": "Sir Quant", "title": "", "level": 62, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3777.11, "pAtkRnd": 0, "pDef": 388.59, "mAtk": 532.36, "mDef": 315.63, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23818,7 +23823,7 @@
 },{
     "selfId": 12214,
     "template": { "kind": "Monster", "name": "Oren Knight", "title": "", "level": 60, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1721.29, "pAtkRnd": 0, "pDef": 369, "mAtk": 478.78, "mDef": 299.72, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23830,7 +23835,7 @@
 },{
     "selfId": 12215,
     "template": { "kind": "Monster", "name": "Oren Wizard", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23842,7 +23847,7 @@
 },{
     "selfId": 12216,
     "template": { "kind": "Monster", "name": "Oren Cleric", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23854,7 +23859,7 @@
 },{
     "selfId": 12217,
     "template": { "kind": "Monster", "name": "Oren Court Guard", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23866,7 +23871,7 @@
 },{
     "selfId": 12218,
     "template": { "kind": "Monster", "name": "Oren Spear Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -23878,7 +23883,7 @@
 },{
     "selfId": 12219,
     "template": { "kind": "Monster", "name": "Oren Sword Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23890,7 +23895,7 @@
 },{
     "selfId": 12220,
     "template": { "kind": "Monster", "name": "Oren Bow Guard E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -23902,7 +23907,7 @@
 },{
     "selfId": 12221,
     "template": { "kind": "Monster", "name": "Oren Spear Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -23914,7 +23919,7 @@
 },{
     "selfId": 12222,
     "template": { "kind": "Monster", "name": "Oren Sword Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23926,7 +23931,7 @@
 },{
     "selfId": 12223,
     "template": { "kind": "Monster", "name": "Oren Bow Guard De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -23938,7 +23943,7 @@
 },{
     "selfId": 12224,
     "template": { "kind": "Monster", "name": "Oren Spear Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -23950,7 +23955,7 @@
 },{
     "selfId": 12225,
     "template": { "kind": "Monster", "name": "Oren Sword Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23962,7 +23967,7 @@
 },{
     "selfId": 12226,
     "template": { "kind": "Monster", "name": "Oren Bow Guard Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -23974,7 +23979,7 @@
 },{
     "selfId": 12227,
     "template": { "kind": "Monster", "name": "Oren Knight S", "title": "", "level": 60, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1721.29, "pAtkRnd": 0, "pDef": 369, "mAtk": 478.78, "mDef": 299.72, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23986,7 +23991,7 @@
 },{
     "selfId": 12228,
     "template": { "kind": "Monster", "name": "Oren Wizard S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -23998,7 +24003,7 @@
 },{
     "selfId": 12229,
     "template": { "kind": "Monster", "name": "Oren Cleric S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24010,7 +24015,7 @@
 },{
     "selfId": 12230,
     "template": { "kind": "Monster", "name": "Oren Court Guard S", "title": "", "level": 58, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1562.55, "pAtkRnd": 0, "pDef": 349.85, "mAtk": 428.79, "mDef": 284.17, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24022,7 +24027,7 @@
 },{
     "selfId": 12231,
     "template": { "kind": "Monster", "name": "Oren Spear Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24034,7 +24039,7 @@
 },{
     "selfId": 12232,
     "template": { "kind": "Monster", "name": "Oren Sword Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24046,7 +24051,7 @@
 },{
     "selfId": 12233,
     "template": { "kind": "Monster", "name": "Oren Bow Guard s E", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24058,7 +24063,7 @@
 },{
     "selfId": 12234,
     "template": { "kind": "Monster", "name": "Oren Spear Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24070,7 +24075,7 @@
 },{
     "selfId": 12235,
     "template": { "kind": "Monster", "name": "Oren Sword Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24082,7 +24087,7 @@
 },{
     "selfId": 12236,
     "template": { "kind": "Monster", "name": "Oren Bow Guard s De", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24094,7 +24099,7 @@
 },{
     "selfId": 12237,
     "template": { "kind": "Monster", "name": "Oren Spear Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24106,7 +24111,7 @@
 },{
     "selfId": 12238,
     "template": { "kind": "Monster", "name": "Oren Sword Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1412.76, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24118,7 +24123,7 @@
 },{
     "selfId": 12239,
     "template": { "kind": "Monster", "name": "Oren Bow Guard s Hu", "title": "", "level": 56, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3139.15, "pAtkRnd": 0, "pDef": 331.18, "mAtk": 382.41, "mDef": 269, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24229,7 +24234,7 @@
 },{
     "selfId": 12249,
     "template": { "kind": "Monster", "name": "Oren Royal Gatekeeper", "title": "", "level": 70, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "human" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1314.34, "pAtkRnd": 30, "pDef": 470.51, "mAtk": 780.25, "mDef": 382.17, "accur": 3.75, "atkSpd": 283, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24285,7 +24290,7 @@
 },{
     "selfId": 12254,
     "template": { "kind": "Monster", "name": "King Amadeo Cadmus", "title": "", "level": 75, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 9383.92, "pAtkRnd": 0, "pDef": 523.56, "mAtk": 957.64, "mDef": 425.26, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24319,7 +24324,7 @@
 },{
     "selfId": 12257,
     "template": { "kind": "Monster", "name": "Sir Shamus", "title": "", "level": 72, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 8479.84, "pAtkRnd": 0, "pDef": 491.63, "mAtk": 849.55, "mDef": 399.33, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24331,7 +24336,7 @@
 },{
     "selfId": 12258,
     "template": { "kind": "Monster", "name": "Sir Morpheus", "title": "", "level": 72, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 8479.84, "pAtkRnd": 0, "pDef": 491.63, "mAtk": 849.55, "mDef": 399.33, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24409,7 +24414,7 @@
 },{
     "selfId": 12265,
     "template": { "kind": "Monster", "name": "Aden Knight", "title": "", "level": 70, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3943.06, "pAtkRnd": 0, "pDef": 470.51, "mAtk": 780.25, "mDef": 382.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24421,7 +24426,7 @@
 },{
     "selfId": 12266,
     "template": { "kind": "Monster", "name": "Aden Wizard", "title": "", "level": 68, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3652.21, "pAtkRnd": 0, "pDef": 449.59, "mAtk": 713.61, "mDef": 365.18, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24433,7 +24438,7 @@
 },{
     "selfId": 12267,
     "template": { "kind": "Monster", "name": "Aden Cleric", "title": "", "level": 68, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3652.21, "pAtkRnd": 0, "pDef": 449.59, "mAtk": 713.61, "mDef": 365.18, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24445,7 +24450,7 @@
 },{
     "selfId": 12268,
     "template": { "kind": "Monster", "name": "Aden Court Guard", "title": "", "level": 68, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3652.21, "pAtkRnd": 0, "pDef": 449.59, "mAtk": 713.61, "mDef": 365.18, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24457,7 +24462,7 @@
 },{
     "selfId": 12269,
     "template": { "kind": "Monster", "name": "Aden Spear Guard E", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24469,7 +24474,7 @@
 },{
     "selfId": 12270,
     "template": { "kind": "Monster", "name": "Aden Sword Guard E", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24481,7 +24486,7 @@
 },{
     "selfId": 12271,
     "template": { "kind": "Monster", "name": "Aden Bow Guard E", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 7486.36, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24493,7 +24498,7 @@
 },{
     "selfId": 12272,
     "template": { "kind": "Monster", "name": "Aden Spear Guard De", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24505,7 +24510,7 @@
 },{
     "selfId": 12273,
     "template": { "kind": "Monster", "name": "Aden Sword Guard De", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24517,7 +24522,7 @@
 },{
     "selfId": 12274,
     "template": { "kind": "Monster", "name": "Aden Bow Guard De", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 7486.36, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24529,7 +24534,7 @@
 },{
     "selfId": 12275,
     "template": { "kind": "Monster", "name": "Aden Spear Guard Hu", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24541,7 +24546,7 @@
 },{
     "selfId": 12276,
     "template": { "kind": "Monster", "name": "Aden Sword Guard Hu", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24553,7 +24558,7 @@
 },{
     "selfId": 12277,
     "template": { "kind": "Monster", "name": "Aden Bow Guard Hu", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 7486.36, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24565,7 +24570,7 @@
 },{
     "selfId": 12278,
     "template": { "kind": "Monster", "name": "Aden Knight S", "title": "", "level": 70, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3943.06, "pAtkRnd": 0, "pDef": 470.51, "mAtk": 780.25, "mDef": 382.17, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24577,7 +24582,7 @@
 },{
     "selfId": 12279,
     "template": { "kind": "Monster", "name": "Aden Wizard S", "title": "", "level": 68, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3652.21, "pAtkRnd": 0, "pDef": 449.59, "mAtk": 713.61, "mDef": 365.18, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24589,7 +24594,7 @@
 },{
     "selfId": 12280,
     "template": { "kind": "Monster", "name": "Aden Cleric S", "title": "", "level": 68, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3652.21, "pAtkRnd": 0, "pDef": 449.59, "mAtk": 713.61, "mDef": 365.18, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24601,7 +24606,7 @@
 },{
     "selfId": 12281,
     "template": { "kind": "Monster", "name": "Aden Court Guard S", "title": "", "level": 68, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3652.21, "pAtkRnd": 0, "pDef": 449.59, "mAtk": 713.61, "mDef": 365.18, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24613,7 +24618,7 @@
 },{
     "selfId": 12282,
     "template": { "kind": "Monster", "name": "Aden Spear Guard s E", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24625,7 +24630,7 @@
 },{
     "selfId": 12283,
     "template": { "kind": "Monster", "name": "Aden Sword Guard s E", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24637,7 +24642,7 @@
 },{
     "selfId": 12284,
     "template": { "kind": "Monster", "name": "Aden Bow Guard s E", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 7486.36, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24649,7 +24654,7 @@
 },{
     "selfId": 12285,
     "template": { "kind": "Monster", "name": "Aden Spear Guard s De", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24661,7 +24666,7 @@
 },{
     "selfId": 12286,
     "template": { "kind": "Monster", "name": "Aden Sword Guard s De", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24673,7 +24678,7 @@
 },{
     "selfId": 12287,
     "template": { "kind": "Monster", "name": "Aden Bow Guard s De", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 7486.36, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24685,7 +24690,7 @@
 },{
     "selfId": 12288,
     "template": { "kind": "Monster", "name": "Aden Spear Guard s Hu", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 238, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 132 },
@@ -24697,7 +24702,7 @@
 },{
     "selfId": 12289,
     "template": { "kind": "Monster", "name": "Aden Sword Guard s Hu", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 3369.2, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 278, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24709,7 +24714,7 @@
 },{
     "selfId": 12290,
     "template": { "kind": "Monster", "name": "Aden Bow Guard s Hu", "title": "", "level": 66, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "castle_guard" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 7486.36, "pAtkRnd": 0, "pDef": 428.93, "mAtk": 649.93, "mDef": 348.4, "accur": 10, "atkSpd": 250, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 132 },
@@ -24820,7 +24825,7 @@
 },{
     "selfId": 12300,
     "template": { "kind": "Monster", "name": "Aden Royal Gatekeeper", "title": "", "level": 70, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "human" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 1314.34, "pAtkRnd": 30, "pDef": 941.01, "mAtk": 780.25, "mDef": 382.17, "accur": 3.75, "atkSpd": 283, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 132 },
@@ -24832,7 +24837,7 @@
 },{
     "selfId": 12301,
     "template": { "kind": "Monster", "name": "Mercenary Sword Fix", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 683.93, "pAtkRnd": 0, "pDef": 287.31, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 417, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 214 },
@@ -24844,7 +24849,7 @@
 },{
     "selfId": 12302,
     "template": { "kind": "Monster", "name": "Mercenary Pole Fix", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 798.15, "pAtkRnd": 0, "pDef": 287.31, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 358, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 214 },
@@ -24856,7 +24861,7 @@
 },{
     "selfId": 12303,
     "template": { "kind": "Monster", "name": "Mercenary Bow Fix", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 889.11, "pAtkRnd": 0, "pDef": 244.22, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 322, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 214 },
@@ -24868,7 +24873,7 @@
 },{
     "selfId": 12304,
     "template": { "kind": "Monster", "name": "Mercenary Cleric Fix", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 683.93, "pAtkRnd": 0, "pDef": 317.49, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 417, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 214 },
@@ -24880,7 +24885,7 @@
 },{
     "selfId": 12305,
     "template": { "kind": "Monster", "name": "Mercenary Wizard Fix", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 683.93, "pAtkRnd": 0, "pDef": 317.49, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 417, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 214 },
@@ -24892,7 +24897,7 @@
 },{
     "selfId": 12306,
     "template": { "kind": "Monster", "name": "Mercenary Sword Move", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 683.93, "pAtkRnd": 0, "pDef": 287.31, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 417, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 214 },
@@ -24904,7 +24909,7 @@
 },{
     "selfId": 12307,
     "template": { "kind": "Monster", "name": "Mercenary Pole Move", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 798.15, "pAtkRnd": 0, "pDef": 287.31, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 358, "castSpd": 333, "atkRadius": 80 },
     "speed": { "walk": 55, "run": 214 },
@@ -24916,7 +24921,7 @@
 },{
     "selfId": 12308,
     "template": { "kind": "Monster", "name": "Mercenary Bow Move", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 889.11, "pAtkRnd": 0, "pDef": 244.22, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 322, "castSpd": 333, "atkRadius": 1100 },
     "speed": { "walk": 55, "run": 214 },
@@ -24928,7 +24933,7 @@
 },{
     "selfId": 12309,
     "template": { "kind": "Monster", "name": "Mercenary Cleric Move", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 683.93, "pAtkRnd": 0, "pDef": 317.49, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 417, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 214 },
@@ -24940,7 +24945,7 @@
 },{
     "selfId": 12310,
     "template": { "kind": "Monster", "name": "Mercenary Wizard Move", "title": "", "level": 50, "hostile": false },
-    "traits": { "race": "undead" },
+    "traits": { "race": "mercenary" },
     "base": { "str": 40, "dex": 30, "con": 43, "int": 21, "wit": 20, "men": 10 },
     "stats": { "pAtk": 683.93, "pAtkRnd": 0, "pDef": 317.49, "mAtk": 546.08, "mDef": 233.38, "accur": 10, "atkSpd": 417, "castSpd": 333, "atkRadius": 40 },
     "speed": { "walk": 55, "run": 214 },

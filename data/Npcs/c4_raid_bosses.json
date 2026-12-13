@@ -3715,7 +3715,7 @@
       "sp": 491139
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -4149,7 +4149,7 @@
       "sp": 424759
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -5637,7 +5637,7 @@
       "sp": 847950
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -5699,7 +5699,7 @@
       "sp": 943547
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -10163,7 +10163,7 @@
       "sp": 338244
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
