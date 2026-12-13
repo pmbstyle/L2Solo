@@ -11,6 +11,8 @@ const DataCache = invoke('GameServer/DataCache');
 const Formulas = invoke('GameServer/Formulas');
 const SpoilSweep = invoke('GameServer/Npc/SpoilSweep');
 const SkillModel = invoke('GameServer/Model/Skill');
+const Actor = invoke('GameServer/Actor/Actor');
+const State = invoke('GameServer/Model/State');
 const ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile');
 const ColdKillRewards = invoke('GameServer/Bot/Population/ColdKillRewards');
 
@@ -169,6 +171,136 @@ try {
     assert(spoiled > 1940 && spoiled < 2000, `Spoil 4 at gap 0 must land about 99% (landed ${spoiled} of 2000)`);
 } finally {
     DataCache.npcRewards = savedRewards;
+}
+
+// Utility skill reuse enforcement for Spoil (254), Spoil Festival (302), and Sweeper (42).
+{
+    const savedNow = Date.now;
+    let now = 50000;
+    Date.now = () => now;
+    try {
+        const spoilSkill = skill(254, 1);
+        const festivalSkill = skill(302, 1);
+        const sweepSkill = skill(42, 1);
+        assert.ok(spoilSkill.fetchReuseTime() >= 5000, 'Spoil has non-zero C4 reuse');
+        assert.ok(festivalSkill.fetchReuseTime() >= 5000, 'Spoil Festival has non-zero C4 reuse');
+        assert.ok(sweepSkill.fetchReuseTime() >= 500, 'Sweeper has non-zero C4 reuse');
+
+        const packets = [];
+        let castTimer = null;
+        const utilSession = {
+            actor: null,
+            dataSendToMe: (pkt) => packets.push(pkt),
+            dataSendToMeAndOthers: (pkt) => packets.push(pkt)
+        };
+        const utilActor = new Actor(utilSession, {
+            id: 2000064,
+            name: 'headless-char-64',
+            race: 4,
+            sex: 0,
+            classId: 54,
+            level: 40,
+            hp: 500,
+            maxHp: 500,
+            mp: 500,
+            maxMp: 500,
+            cp: 100,
+            maxCp: 100,
+            locX: 0,
+            locY: 0,
+            locZ: 0,
+            items: [],
+            paperdoll: {}
+        });
+        utilSession.actor = utilActor;
+        utilActor.attack.queueTimer = (fn) => { castTimer = fn; };
+        utilActor.automation.replenishVitals = () => {};
+
+        const makeMob = (id, { dead = false, spoiled = false } = {}) => {
+            const mob = {
+                model: spoiled ? { spoil: { spoiled: true, swept: false, spoilerId: utilActor.fetchId() } } : {},
+                state: new State(),
+                fetchId: () => id,
+                fetchSelfId: () => 93,
+                fetchLevel: () => 10,
+                fetchAttackable: () => true,
+                isDead: () => dead,
+                enterCombatState() {}
+            };
+            mob.state.setDead(dead);
+            return mob;
+        };
+
+        // 1) Spoil (254): first cast starts and marks reuse; immediate recast is rejected; expiry restores availability.
+        const mob1 = makeMob(1000064);
+        SpoilSweep.castSpoil(utilSession, utilActor, mob1, spoilSkill);
+        assert.strictEqual(packets.filter((p) => p[0] === 0x48).length, 1, 'positive control: first Spoil cast starts');
+        assert.ok(castTimer, 'positive control: cast timer scheduled');
+        castTimer();
+        castTimer = null;
+
+        assert.strictEqual(
+            utilActor.canUseSkill(spoilSkill),
+            false,
+            'SpoilSweep.castUtilitySkill must call actor.markSkillReuse(skill) so Spoil enters reuse cooldown'
+        );
+        packets.length = 0;
+        SpoilSweep.castSpoil(utilSession, utilActor, makeMob(1000065), spoilSkill);
+        assert.strictEqual(
+            packets.filter((p) => p[0] === 0x48).length,
+            0,
+            'Second immediate Spoil during reuse cooldown must be rejected instead of emitting SkillStarted (0x48)'
+        );
+        assert.strictEqual(packets.some((p) => p[0] === 0x25), true, 'Rejected Spoil on cooldown must emit ActionFailed (0x25)');
+
+        now += 30000;
+        assert.strictEqual(utilActor.canUseSkill(spoilSkill), true, 'positive control: Spoil is usable again after reuse expires');
+        packets.length = 0;
+        SpoilSweep.castSpoil(utilSession, utilActor, makeMob(1000066), spoilSkill);
+        assert.strictEqual(packets.filter((p) => p[0] === 0x48).length, 1, 'positive control: Spoil starts again after cooldown');
+        castTimer();
+        castTimer = null;
+
+        // 2) Spoil Festival (302): marks reuse, rejects immediate recast, and recovers after reuse expires.
+        packets.length = 0;
+        SpoilSweep.castSpoilTargets(utilSession, utilActor, [makeMob(1000067)], festivalSkill);
+        assert.strictEqual(packets.filter((p) => p[0] === 0x48).length, 1, 'first Spoil Festival cast starts');
+        castTimer();
+        castTimer = null;
+        assert.strictEqual(utilActor.canUseSkill(festivalSkill), false, 'Spoil Festival enters reuse cooldown');
+        packets.length = 0;
+        SpoilSweep.castSpoilTargets(utilSession, utilActor, [makeMob(1000068)], festivalSkill);
+        assert.strictEqual(packets.filter((p) => p[0] === 0x48).length, 0, 'immediate Spoil Festival recast rejected');
+        assert.strictEqual(packets.some((p) => p[0] === 0x25), true, 'rejected Spoil Festival emits ActionFailed');
+        now += 30000;
+        assert.strictEqual(utilActor.canUseSkill(festivalSkill), true, 'Spoil Festival recovers after cooldown');
+        packets.length = 0;
+        SpoilSweep.castSpoilTargets(utilSession, utilActor, [makeMob(1000069)], festivalSkill);
+        assert.strictEqual(packets.filter((p) => p[0] === 0x48).length, 1, 'Spoil Festival starts again after cooldown');
+        castTimer();
+        castTimer = null;
+
+        // 3) Sweeper (42): marks reuse, rejects immediate recast, and recovers after reuse expires.
+        packets.length = 0;
+        SpoilSweep.castSweep(utilSession, utilActor, makeMob(1000070, { dead: true, spoiled: true }), sweepSkill);
+        assert.strictEqual(packets.filter((p) => p[0] === 0x48).length, 1, 'first Sweeper cast starts');
+        utilActor.state.setCasts(false);
+        castTimer = null;
+        assert.strictEqual(utilActor.canUseSkill(sweepSkill), false, 'Sweeper enters reuse cooldown');
+        packets.length = 0;
+        SpoilSweep.castSweep(utilSession, utilActor, makeMob(1000071, { dead: true, spoiled: true }), sweepSkill);
+        assert.strictEqual(packets.filter((p) => p[0] === 0x48).length, 0, 'immediate Sweeper recast rejected');
+        assert.strictEqual(packets.some((p) => p[0] === 0x25), true, 'rejected Sweeper emits ActionFailed');
+        now += 5000;
+        assert.strictEqual(utilActor.canUseSkill(sweepSkill), true, 'Sweeper recovers after cooldown');
+        packets.length = 0;
+        SpoilSweep.castSweep(utilSession, utilActor, makeMob(1000072, { dead: true, spoiled: true }), sweepSkill);
+        assert.strictEqual(packets.filter((p) => p[0] === 0x48).length, 1, 'Sweeper starts again after cooldown');
+        utilActor.state.setCasts(false);
+        castTimer = null;
+    } finally {
+        Date.now = savedNow;
+    }
 }
 
 console.log('test_spoil_landing: ok');
