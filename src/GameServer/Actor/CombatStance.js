@@ -11,25 +11,39 @@ function clear(actor) {
     pending.delete(actor);
 }
 
-function schedule(session, actor, delay) {
+function schedule(session, actor, delay, { requireCombats = true } = {}) {
     clear(actor);
     const entry = {};
     pending.set(actor, entry);
     entry.timer = setTimeout(() => {
         if (pending.get(actor) !== entry) return;
         pending.delete(actor);
-        if (!actor.state.fetchCombats() || actor.state.fetchDead?.()) return;
-        actor.state.setCombats(false);
+        if (actor.state?.fetchDead?.()) return;
+        if (requireCombats) {
+            if (!actor.state?.fetchCombats?.()) return;
+            actor.state.setCombats(false);
+        } else if (actor.state?.fetchCombats?.()) {
+            return;
+        }
         // Ending a stance must not abort movement, pickup or other automation.
         const ownerSession = actor.session || session;
-        ownerSession.dataSendToMeAndOthers(ServerResponse.autoAttackStop(actor.fetchId()), actor);
+        ownerSession?.dataSendToMeAndOthers?.(ServerResponse.autoAttackStop(actor.fetchId()), actor);
     }, delay);
     entry.timer.unref?.();
 }
 
 function refresh(session, actor) {
     // NPCs own a separate combat loop and its lifetime must stay with that loop.
-    if (!actor.fetchKind && actor.state.fetchCombats?.()) schedule(session, actor, IDLE_TIMEOUT_MS);
+    if (!actor.fetchKind && actor.state?.fetchCombats?.()) schedule(session, actor, IDLE_TIMEOUT_MS);
 }
 
-module.exports = { refresh, clear };
+function scheduleIdleStop(session, actor) {
+    // An idle swing that broadcasts Attack (0x05) puts the C4 client into visual
+    // combat stance even if it misses or aborts before impact. Schedule expiry
+    // without entering server combat state or renewing an active stance timer.
+    if (!actor.fetchKind && !actor.state?.fetchCombats?.() && !actor.state?.fetchDead?.()) {
+        schedule(session, actor, IDLE_TIMEOUT_MS, { requireCombats: false });
+    }
+}
+
+module.exports = { refresh, scheduleIdleStop, clear };
