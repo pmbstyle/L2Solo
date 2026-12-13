@@ -60,6 +60,14 @@ assert.deepStrictEqual(
 assert.strictEqual(npcs.find((npc) => npc.selfId === 1588).template.name, 'Vampire Wizard');
 assert.strictEqual(npcs.find((npc) => npc.selfId === 1589).template.name, 'Vampire Wizard',
     'same-name day/night variants must remain distinct NPC templates');
+for (const undeadId of [1547, 1548, 1549, 1553, 1561, 1570, 1578]) {
+    assert.strictEqual(npcs.find((npc) => npc.selfId === undeadId).vitals.corpseTime, 30000,
+        `Forest of the Dead undead ${undeadId} must use C4 30000 ms corpseTime`);
+}
+assert.strictEqual(npcs.find((npc) => npc.selfId === 12789).vitals.corpseTime, 240000,
+    'Corpse of Deadman (12789) must use C4 240000 ms corpseTime');
+assert.strictEqual(npcs.find((npc) => npc.selfId === 1588).vitals.corpseTime, 7000,
+    'standard Forest monsters retain 7000 ms corpseTime');
 
 const sourceDropRows = rewards.reduce((count, reward) => count
     + reward.rewards.reduce((sum, group) => sum + group.items.length, 0)

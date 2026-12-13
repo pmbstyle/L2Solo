@@ -37,7 +37,8 @@ class ClanWarDirector {
         this.autonomous = new Set(autonomous.map(r => r.clanId));
         this.membershipRevision = this.clans.membershipRevision();
         rows.forEach(r => {
-            const saved = JSON.parse(r.stateJson), { ceasefireUntil, ...plan } = saved;
+            const saved = JSON.parse(r.stateJson), plan = { ...saved };
+            delete plan.ceasefireUntil;
             this.plans.set(r.clanId, { revision: r.revision, ...plan, ceasefires: Policy.ceasefires(saved, this.now()) });
         });
         this.active = true;
@@ -50,7 +51,8 @@ class ClanWarDirector {
     clearAssembly() { this.assemblyQueue.clear(); this.assemblyChecks.clear(); this.updateDemand([]); }
     stop() { this.active = false; this.unsubscribe?.(); this.clearAssembly(); }
     async save(clanId, state) {
-        const previous = this.plans.get(clanId), { revision, ...json } = state;
+        const previous = this.plans.get(clanId), json = { ...state };
+        delete json.revision;
         const result = await this.database.saveClanWarPlan(clanId, previous?.revision || 0, json);
         if (result.ok) this.plans.set(clanId, { ...json, revision: result.row.revision });
         return result.ok;
@@ -70,7 +72,7 @@ class ClanWarDirector {
                 const actor = registered?.actor;
                 if (!actor || actor.isDead?.() || actor.fetchIsOnline?.() === false) continue;
                 const loc = { locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() };
-                if (utils.isInPeaceZone(loc.locX, loc.locY)) continue;
+                if (utils.isInPeaceZone(loc.locX, loc.locY, loc.locZ)) continue;
                 for (const session of World.fetchVisibleUsers(registered.session, actor) || []) {
                     const target = session.actor, id = Number(target?.fetchId?.());
                     if (!target || target.isDead?.() || target.state?.fetchDead?.() || target.fetchIsOnline?.() === false) continue;
@@ -83,7 +85,7 @@ class ClanWarDirector {
                 continue;
             }
             if (!source || source.phase !== 'cold' || !(source.vitals?.hp > 0) || source.stats?.travel
-                || utils.isInPeaceZone(source.loc.locX, source.loc.locY)) continue;
+                || utils.isInPeaceZone(source.loc.locX, source.loc.locY, source.loc.locZ)) continue;
             for (const id of this.bySpot.get(source.spotId) || []) {
                 const target = this.states.get(id), enemyClanId = this.clans.clanOfMember(id)?.id;
                 if (!target || target.phase !== 'cold' || target.stats?.travel || !(target.vitals?.hp > 0)

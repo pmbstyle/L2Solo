@@ -842,7 +842,7 @@ async function begin(session, storeType) {
     if (!actor || isBotSession(session) || ![SELL, BUY].includes(Number(storeType))) return false;
     // A shop opens in a town, Floran included: a red name trades there, as
     // karma bots open their shops in Floran.
-    if (!utils.isInTownZone(actor.fetchLocX(), actor.fetchLocY())) {
+    if (!utils.isInTownZone(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ?.())) {
         commandMessage(session, 'AFK trade can only be opened in a town.');
         return false;
     }

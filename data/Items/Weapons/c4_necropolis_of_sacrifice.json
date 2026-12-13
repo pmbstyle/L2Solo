@@ -14,7 +14,7 @@
       "pAtkRnd": 10,
       "mAtk": 26,
       "atkSpd": 325,
-      "crit": 8,
+      "crit": 80,
       "accur": 0
     },
     "etc": {
@@ -41,7 +41,7 @@
       "pAtkRnd": 10,
       "mAtk": 39,
       "atkSpd": 325,
-      "crit": 8,
+      "crit": 80,
       "accur": 0
     },
     "etc": {
@@ -68,7 +68,7 @@
       "pAtkRnd": 10,
       "mAtk": 39,
       "atkSpd": 325,
-      "crit": 8,
+      "crit": 80,
       "accur": 0
     },
     "etc": {
@@ -95,7 +95,7 @@
       "pAtkRnd": 10,
       "mAtk": 83,
       "atkSpd": 379,
-      "crit": 8,
+      "crit": 80,
       "accur": 0
     },
     "etc": {
@@ -122,7 +122,7 @@
       "pAtkRnd": 10,
       "mAtk": 39,
       "atkSpd": 325,
-      "crit": 8,
+      "crit": 80,
       "accur": 0
     },
     "etc": {
@@ -149,7 +149,7 @@
       "pAtkRnd": 10,
       "mAtk": 39,
       "atkSpd": 325,
-      "crit": 8,
+      "crit": 80,
       "accur": 0
     },
     "etc": {
@@ -176,7 +176,7 @@
       "pAtkRnd": 10,
       "mAtk": 83,
       "atkSpd": 379,
-      "crit": 8,
+      "crit": 80,
       "accur": 0
     },
     "etc": {

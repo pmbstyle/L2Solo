@@ -350,9 +350,9 @@ function scoreRoute(route, spot, context, tags) {
 
 function inPeaceZone(spot) {
     if (typeof utils?.isInPeaceZone !== 'function') return false;
-    if (!spot || typeof spot !== 'object') return Boolean(utils.isInPeaceZone(spot?.center?.locX, spot?.center?.locY));
+    if (!spot || typeof spot !== 'object') return Boolean(utils.isInPeaceZone(spot?.center?.locX, spot?.center?.locY, spot?.center?.locZ));
     const facts = factsFor(spot);
-    if (facts.peace === null) facts.peace = Boolean(utils.isInPeaceZone(spot.center?.locX, spot.center?.locY));
+    if (facts.peace === null) facts.peace = Boolean(utils.isInPeaceZone(spot.center?.locX, spot.center?.locY, spot.center?.locZ));
     return facts.peace;
 }
 

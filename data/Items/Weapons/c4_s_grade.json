@@ -42,7 +42,7 @@
             "mAtk": 175,
             "atkSpd": 325,
             "crit": 40,
-            "accur": 4
+            "accur": 4.75
         },
         "etc": {
             "slot": 14,
@@ -69,7 +69,7 @@
             "mAtk": 132,
             "atkSpd": 433,
             "crit": 120,
-            "accur": -3
+            "accur": -3.75
         },
         "etc": {
             "slot": 7,
@@ -96,7 +96,7 @@
             "mAtk": 132,
             "atkSpd": 325,
             "crit": 80,
-            "accur": -3
+            "accur": -3.75
         },
         "etc": {
             "slot": 14,
@@ -123,7 +123,7 @@
             "mAtk": 132,
             "atkSpd": 325,
             "crit": 40,
-            "accur": 4
+            "accur": 4.75
         },
         "etc": {
             "slot": 14,
@@ -177,7 +177,7 @@
             "mAtk": 175,
             "atkSpd": 379,
             "crit": 40,
-            "accur": 4
+            "accur": 4.75
         },
         "etc": {
             "slot": 7,
@@ -231,7 +231,7 @@
             "mAtk": 132,
             "atkSpd": 293,
             "crit": 120,
-            "accur": -3
+            "accur": -3.75
         },
         "etc": {
             "slot": 14,

@@ -140,9 +140,77 @@ try {
             }
         }
     }
+    // Loaded datapack regression checks for C4 hostile, clan/helpRadius, collision, and corpseTime integrity.
+    const DataCache = invoke('GameServer/DataCache');
+    const BotHuntingTargetPolicy = invoke('GameServer/Bot/AI/BotHuntingTargetPolicy');
+    DataCache.init();
+    const npcById = new Map(DataCache.npcs.map((entry) => [entry.selfId, entry]));
+
+    for (const coreId of [12056, 12057, 12059]) {
+        assert.strictEqual(npcById.get(coreId)?.template?.hostile, true, `Core-room NPC ${coreId} must be aggressive`);
+        assert.strictEqual(npcById.get(coreId)?.clan?.clanName, 'curma_core_clan', `Core-room NPC ${coreId} must share Core clan`);
+    }
+    assert.strictEqual(npcById.get(12060)?.clan?.clanName, 'curma_core_clan', 'Premo (12060) must share Core clan');
+    assert.strictEqual(npcById.get(12057)?.clan?.helpRadius, 1200, 'Validus (12057) helpRadius must be 1200');
+    assert.strictEqual(npcById.get(12060)?.clan?.helpRadius, 1200, 'Premo (12060) helpRadius must be 1200');
+    assert.strictEqual(npcById.get(12170)?.clan?.clanName, 'orfen_clan', 'Raikel (12170) must share Orfen clan');
+    assert.strictEqual(npcById.get(12170)?.clan?.helpRadius, 2500, 'Raikel (12170) helpRadius must be 2500');
+    assert.strictEqual(npcById.get(12172)?.clan?.clanName, 'orfen_clan', 'Riba (12172) must share Orfen clan');
+    assert.strictEqual(npcById.get(12172)?.clan?.helpRadius, 2700, 'Riba (12172) helpRadius must be 2700');
+    for (const partId of [12048, 12049, 12050, 12051]) {
+        assert.deepStrictEqual(npcById.get(partId)?.clan, { clanName: 'partisan_clan', helpRadius: 300 },
+            `Partisan NPC ${partId} must belong to partisan_clan with helpRadius 300`);
+    }
+    assert.strictEqual(npcById.get(12080)?.clan?.helpRadius, 300, 'Bloody Queen (12080) helpRadius must be 300');
+    assert.strictEqual(npcById.get(1084)?.clan?.clanName, 'bloody_clan', 'Bloody Lady (1084) must belong to bloody_clan');
+    assert.strictEqual(npcById.get(247)?.clan?.clanName, 'cave_servant_clan', 'Legacy Cave Servant must use snake_case _clan');
+    assert.strictEqual(npcById.get(263)?.clan?.clanName, 'ol_mahum_clan', 'Legacy Ol Mahum must use snake_case _clan');
+    assert.strictEqual(npcById.get(493)?.clan?.clanName, '', 'Tiger Hornet (493) has no clan in C4');
+    // Negative control: siege guard clan names must still satisfy BotHuntingTargetPolicy.isSiegeGuard.
+    assert.strictEqual(BotHuntingTargetPolicy.isSiegeGuard(npcById.get(12009)), true,
+        'Siege guard clan names must remain recognizable by BotHuntingTargetPolicy');
+
+    // Remaining active Citizen elementals normalized; Siege Golem (12251) has no lizardman clan.
+    for (const id of [126, 129, 195, 196, 12087, 12090, 12091, 12092]) {
+        assert.strictEqual(npcById.get(id)?.clan?.clanName, 'all_elemental_clan', `Elemental ${id} must use all_elemental_clan`);
+    }
+    for (const id of [123, 128, 12084, 12089]) {
+        assert.strictEqual(npcById.get(id)?.clan?.clanName, 'all_elemental2_clan', `Elemental ${id} must use all_elemental2_clan`);
+    }
+    assert.strictEqual(npcById.get(12251)?.clan?.clanName, '', 'Siege Golem (12251) must not inherit Lizardman clan');
+    for (const [id, row] of npcById) {
+        const clanName = row?.clan?.clanName || '';
+        if (!clanName || /\bsiege\b/i.test(clanName)) continue;
+        assert.match(clanName, /^[a-z0-9_]+$/, `Active NPC ${id} clanName (${clanName}) must be normalized snake_case`);
+    }
+
+    // Cross-file SocialAggro check: legacy Validus (npcs.json) assists Core (c4_grand_bosses.json).
+    const coreMock = npc(12052, { clanName: npcById.get(12052).clan.clanName, helpRadius: npcById.get(12052).clan.helpRadius });
+    const validusMock = npc(12057, { clanName: npcById.get(12057).clan.clanName, helpRadius: npcById.get(12057).clan.helpRadius, locX: 500 });
+    assert.strictEqual(SocialAggro.canAssist(validusMock, coreMock, attacker(), coreMock.fetchClanName(), coreMock.fetchClanHelpRadius()), true,
+        'normalized legacy Core-room mob must assist Core via SocialAggro');
+
+    // Silhouette collision height and representative legacy equipment/collision sync.
+    assert.strictEqual(npcById.get(5107)?.collision?.size, 23, 'Silhouette Tilfo (5107) collision.size must be 23');
+    for (let id = 12456; id <= 12464; id++) {
+        assert.strictEqual(npcById.get(id)?.collision?.size, 23, `Silhouette summon ${id} collision.size must be 23`);
+    }
+    assert.strictEqual(npcById.get(486)?.equipment?.weapon, 2507, 'Soldier Of Kuroboros (486) weapon synced to C4');
+    assert.strictEqual(npcById.get(7039)?.equipment?.shield, 102, 'Gilbert (7039) shield synced to C4');
+    assert.strictEqual(npcById.get(128)?.collision?.radius, 23, 'Blight Treant (128) collision.radius synced to C4');
+    assert.strictEqual(npcById.get(128)?.collision?.size, 90, 'Blight Treant (128) collision.size synced to C4');
+
+    // Grand Boss & minion corpseTime checks.
+    assert.strictEqual(npcById.get(12001)?.vitals?.corpseTime, 300000, 'Queen Ant corpseTime must be 300000 ms');
+    assert.strictEqual(npcById.get(12169)?.vitals?.corpseTime, 300000, 'Orfen corpseTime must be 300000 ms');
+    assert.strictEqual(npcById.get(12052)?.vitals?.corpseTime, 10000, 'Core corpseTime must be 10000 ms');
+    for (const minionId of [12002, 12003, 12004, 12005, 12054, 12055, 12058, 12171, 12173]) {
+        assert.strictEqual(npcById.get(minionId)?.vitals?.corpseTime, 7000, `Grand Boss minion ${minionId} corpseTime must be 7000 ms`);
+    }
+    assert.strictEqual(npcById.get(1550)?.vitals?.corpseTime, 30000, 'Corrupted Guard (1550) corpseTime must be 30000 ms');
+
+    console.log('NPC social aggro checks passed');
 } finally {
     World.fetchNpcsInRadius = originalFetchNpcsInRadius;
     GeodataEngine.hasLineOfSight = originalHasLineOfSight;
 }
-
-console.log('NPC social aggro checks passed');

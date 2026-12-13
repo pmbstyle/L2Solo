@@ -113,11 +113,33 @@ async function main() {
                     fetchLocZ: () => h.spawn.locZ
                 })
             );
-            for (const id of h.managerIds)
+            for (const id of h.managerIds) {
                 assert(
                     DataCache.npcs.some((n) => n.selfId === id),
                     `missing manager ${id}`
                 );
+                const coord = DataCache.npcSpawns.flatMap((group) => group.spawns)
+                    .find((spawn) => spawn.selfId === id)?.coords?.[0];
+                assert(coord, `missing manager spawn for ${id}`);
+                assert(
+                    Policy.inside(h, {
+                        fetchLocX: () => coord.locX,
+                        fetchLocY: () => coord.locY,
+                        fetchLocZ: () => coord.locZ
+                    }),
+                    `manager ${id} must stand inside ${h.name} (${h.id}) residence bounds`
+                );
+            }
+            // Negative control: points outside residence bounds must evaluate false.
+            assert.equal(
+                Policy.inside(h, {
+                    fetchLocX: () => h.bounds.minX - 500,
+                    fetchLocY: () => h.spawn.locY,
+                    fetchLocZ: () => h.spawn.locZ
+                }),
+                false,
+                `point outside ${h.name} (${h.id}) must evaluate outside`
+            );
         }
         await NpcUi.render(session);
         assert(packets.find((p) => p.html)?.html.includes('Support magic'));

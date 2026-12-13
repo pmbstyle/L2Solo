@@ -1962,7 +1962,7 @@
     "template": {
       "etc": {
         "cristals": 0,
-        "mp": 2,
+        "mp": 1,
         "rank": "none",
         "slot": 14,
         "soulshot": 1,
@@ -50545,7 +50545,7 @@
       },
       "selfId": 89,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 61,
@@ -51107,7 +51107,7 @@
       },
       "selfId": 91,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 91,
@@ -51388,7 +51388,7 @@
       },
       "selfId": 92,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 122,
@@ -51653,7 +51653,7 @@
       },
       "selfId": 94,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 68,
@@ -51690,7 +51690,7 @@
       },
       "selfId": 95,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 76,
@@ -51917,7 +51917,7 @@
       },
       "selfId": 96,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 61,
@@ -52117,7 +52117,7 @@
       },
       "selfId": 97,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 99,
@@ -52371,7 +52371,7 @@
       },
       "selfId": 98,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 107,
@@ -63289,7 +63289,7 @@
       },
       "selfId": 160,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 61,
@@ -63462,7 +63462,7 @@
       },
       "selfId": 161,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 61,
@@ -63716,7 +63716,7 @@
       },
       "selfId": 162,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 76,
@@ -64142,7 +64142,7 @@
       },
       "selfId": 164,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 114,
@@ -65106,7 +65106,7 @@
       },
       "selfId": 171,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 99,
@@ -65560,7 +65560,7 @@
       },
       "selfId": 173,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 61,
@@ -65787,7 +65787,7 @@
       },
       "selfId": 174,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 101,
@@ -66095,7 +66095,7 @@
       },
       "selfId": 175,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 99,
@@ -69727,7 +69727,7 @@
       },
       "selfId": 191,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 81,
@@ -69900,7 +69900,7 @@
       },
       "selfId": 192,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 81,
@@ -70073,7 +70073,7 @@
       },
       "selfId": 193,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 81,
@@ -70246,7 +70246,7 @@
       },
       "selfId": 194,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 81,
@@ -70392,7 +70392,7 @@
       },
       "selfId": 195,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 91,
@@ -70592,7 +70592,7 @@
       },
       "selfId": 196,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 101,
@@ -70792,7 +70792,7 @@
       },
       "selfId": 197,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 101,
@@ -70829,7 +70829,7 @@
       },
       "selfId": 198,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 101,
@@ -71056,7 +71056,7 @@
       },
       "selfId": 199,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 101,
@@ -71283,7 +71283,7 @@
       },
       "selfId": 200,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 101,
@@ -71510,7 +71510,7 @@
       },
       "selfId": 201,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 101,
@@ -71710,7 +71710,7 @@
       },
       "selfId": 202,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 101,
@@ -71856,7 +71856,7 @@
       },
       "selfId": 203,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 104,
@@ -72002,7 +72002,7 @@
       },
       "selfId": 204,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 111,
@@ -72148,7 +72148,7 @@
       },
       "selfId": 205,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 111,
@@ -72294,7 +72294,7 @@
       },
       "selfId": 206,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 111,
@@ -72713,7 +72713,7 @@
       },
       "selfId": 210,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 132,
@@ -73409,7 +73409,7 @@
       },
       "selfId": 212,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 143,
@@ -73798,7 +73798,7 @@
       },
       "selfId": 213,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 152,
@@ -76234,7 +76234,7 @@
       },
       "selfId": 226,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 61,
@@ -76461,7 +76461,7 @@
       },
       "selfId": 227,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 68,
@@ -76607,7 +76607,7 @@
       },
       "selfId": 228,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 83,
@@ -76807,7 +76807,7 @@
       },
       "selfId": 229,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 91,
@@ -77098,7 +77098,7 @@
       },
       "selfId": 231,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 76,
@@ -77298,7 +77298,7 @@
       },
       "selfId": 232,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 61,
@@ -77552,7 +77552,7 @@
       },
       "selfId": 233,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 76,
@@ -77752,7 +77752,7 @@
       },
       "selfId": 234,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 99,
@@ -78411,7 +78411,7 @@
       },
       "selfId": 235,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 107,
@@ -78854,7 +78854,7 @@
       },
       "selfId": 236,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 114,
@@ -79593,7 +79593,7 @@
       },
       "selfId": 242,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 91,
@@ -79793,7 +79793,7 @@
       },
       "selfId": 243,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 122,
@@ -82056,7 +82056,7 @@
       },
       "selfId": 263,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 61,
@@ -82347,7 +82347,7 @@
       },
       "selfId": 265,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 76,
@@ -82493,7 +82493,7 @@
       },
       "selfId": 266,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 83,
@@ -82639,7 +82639,7 @@
       },
       "selfId": 267,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 91,
@@ -82947,7 +82947,7 @@
       },
       "selfId": 268,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 99,
@@ -83579,7 +83579,7 @@
       },
       "selfId": 269,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 107,
@@ -83941,7 +83941,7 @@
       },
       "selfId": 270,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 114,
@@ -84814,7 +84814,7 @@
     "template": {
       "etc": {
         "cristals": 743,
-        "mp": 4,
+        "mp": 3,
         "rank": "d",
         "slot": 14,
         "soulshot": 6,
@@ -85080,7 +85080,7 @@
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 35,
-        "pAtk": 115,
+        "pAtk": 114,
         "pAtkRnd": 5
       },
       "template": {
@@ -85478,7 +85478,7 @@
     "template": {
       "etc": {
         "cristals": 1758,
-        "mp": 5,
+        "mp": 4,
         "rank": "d",
         "slot": 14,
         "soulshot": 8,
@@ -85678,7 +85678,7 @@
     "template": {
       "etc": {
         "cristals": 2545,
-        "mp": 6,
+        "mp": 5,
         "rank": "d",
         "slot": 14,
         "soulshot": 10,
@@ -86140,7 +86140,7 @@
       },
       "selfId": 281,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 61,
@@ -86340,7 +86340,7 @@
       },
       "selfId": 282,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 75,
@@ -86567,7 +86567,7 @@
       },
       "selfId": 283,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 84,
@@ -86794,7 +86794,7 @@
       },
       "selfId": 284,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 100,
@@ -86994,7 +86994,7 @@
       },
       "selfId": 285,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 68,
@@ -87167,7 +87167,7 @@
       },
       "selfId": 286,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 83,
@@ -87421,7 +87421,7 @@
       },
       "selfId": 287,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 99,
@@ -87945,7 +87945,7 @@
       },
       "selfId": 288,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 107,
@@ -88469,7 +88469,7 @@
       },
       "selfId": 289,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 125,
@@ -88498,7 +88498,7 @@
     "template": {
       "etc": {
         "cristals": 1765,
-        "mp": 12,
+        "mp": 10,
         "rank": "s",
         "slot": 14,
         "soulshot": 1,
@@ -89781,7 +89781,7 @@
       },
       "selfId": 298,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 61,
@@ -90035,7 +90035,7 @@
       },
       "selfId": 299,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 83,
@@ -90235,7 +90235,7 @@
       },
       "selfId": 300,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 91,
@@ -90516,7 +90516,7 @@
       },
       "selfId": 301,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 78,
@@ -90743,7 +90743,7 @@
       },
       "selfId": 302,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 61,
@@ -91024,7 +91024,7 @@
       },
       "selfId": 303,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 78,
@@ -91504,7 +91504,7 @@
       },
       "selfId": 305,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 114,
@@ -166298,7 +166298,7 @@
     "template": {
       "etc": {
         "cristals": 0,
-        "mp": 3,
+        "mp": 2,
         "rank": "none",
         "slot": 14,
         "soulshot": 7,
@@ -169628,7 +169628,7 @@
     "template": {
       "etc": {
         "cristals": 0,
-        "mp": 9,
+        "mp": 7,
         "rank": "none",
         "slot": 14,
         "soulshot": 9,
@@ -447361,7 +447361,7 @@
       },
       "selfId": 2502,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 68,
@@ -447507,7 +447507,7 @@
       },
       "selfId": 2503,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 83,
@@ -448166,7 +448166,7 @@
       },
       "selfId": 2504,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 107,
@@ -563639,12 +563639,12 @@
       },
       "selfId": 4202,
       "stats": {
-        "accur": -25,
+        "accur": 0,
         "atkSpd": 379,
         "crit": 80,
         "mAtk": 1,
         "pAtk": 1,
-        "pAtkRnd": 1
+        "pAtkRnd": 10
       },
       "template": {
         "class1": 0,
@@ -564755,7 +564755,7 @@
       },
       "selfId": 4233,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -586018,7 +586018,7 @@
       },
       "selfId": 4726,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586056,7 +586056,7 @@
       },
       "selfId": 4727,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586094,7 +586094,7 @@
       },
       "selfId": 4728,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586132,7 +586132,7 @@
       },
       "selfId": 4729,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586170,7 +586170,7 @@
       },
       "selfId": 4730,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586208,7 +586208,7 @@
       },
       "selfId": 4731,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586246,7 +586246,7 @@
       },
       "selfId": 4732,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586284,7 +586284,7 @@
       },
       "selfId": 4733,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586322,7 +586322,7 @@
       },
       "selfId": 4734,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586360,7 +586360,7 @@
       },
       "selfId": 4735,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586398,7 +586398,7 @@
       },
       "selfId": 4736,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586436,7 +586436,7 @@
       },
       "selfId": 4737,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586474,7 +586474,7 @@
       },
       "selfId": 4738,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586512,7 +586512,7 @@
       },
       "selfId": 4739,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586550,7 +586550,7 @@
       },
       "selfId": 4740,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586588,7 +586588,7 @@
       },
       "selfId": 4741,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586626,7 +586626,7 @@
       },
       "selfId": 4742,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586664,7 +586664,7 @@
       },
       "selfId": 4743,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586702,7 +586702,7 @@
       },
       "selfId": 4744,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586740,7 +586740,7 @@
       },
       "selfId": 4745,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586778,7 +586778,7 @@
       },
       "selfId": 4746,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586816,7 +586816,7 @@
       },
       "selfId": 4747,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586854,7 +586854,7 @@
       },
       "selfId": 4748,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586892,7 +586892,7 @@
       },
       "selfId": 4749,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586930,7 +586930,7 @@
       },
       "selfId": 4750,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -586968,7 +586968,7 @@
       },
       "selfId": 4751,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -587006,7 +587006,7 @@
       },
       "selfId": 4752,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -587044,7 +587044,7 @@
       },
       "selfId": 4753,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -587082,7 +587082,7 @@
       },
       "selfId": 4754,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -587120,7 +587120,7 @@
       },
       "selfId": 4755,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -587158,7 +587158,7 @@
       },
       "selfId": 4756,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -587196,7 +587196,7 @@
       },
       "selfId": 4757,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -587234,7 +587234,7 @@
       },
       "selfId": 4758,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -587272,7 +587272,7 @@
       },
       "selfId": 4759,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587310,7 +587310,7 @@
       },
       "selfId": 4760,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587348,7 +587348,7 @@
       },
       "selfId": 4761,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587386,7 +587386,7 @@
       },
       "selfId": 4762,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587424,7 +587424,7 @@
       },
       "selfId": 4763,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587462,7 +587462,7 @@
       },
       "selfId": 4764,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587500,7 +587500,7 @@
       },
       "selfId": 4765,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587538,7 +587538,7 @@
       },
       "selfId": 4766,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587576,7 +587576,7 @@
       },
       "selfId": 4767,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587614,7 +587614,7 @@
       },
       "selfId": 4768,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587652,7 +587652,7 @@
       },
       "selfId": 4769,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587690,7 +587690,7 @@
       },
       "selfId": 4770,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587728,7 +587728,7 @@
       },
       "selfId": 4771,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587766,7 +587766,7 @@
       },
       "selfId": 4772,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587804,7 +587804,7 @@
       },
       "selfId": 4773,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587842,7 +587842,7 @@
       },
       "selfId": 4774,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587880,7 +587880,7 @@
       },
       "selfId": 4775,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587918,7 +587918,7 @@
       },
       "selfId": 4776,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587956,7 +587956,7 @@
       },
       "selfId": 4777,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -587994,7 +587994,7 @@
       },
       "selfId": 4778,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588032,7 +588032,7 @@
       },
       "selfId": 4779,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588070,7 +588070,7 @@
       },
       "selfId": 4780,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588108,7 +588108,7 @@
       },
       "selfId": 4781,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588146,7 +588146,7 @@
       },
       "selfId": 4782,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588184,7 +588184,7 @@
       },
       "selfId": 4783,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588222,7 +588222,7 @@
       },
       "selfId": 4784,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588260,7 +588260,7 @@
       },
       "selfId": 4785,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588298,7 +588298,7 @@
       },
       "selfId": 4786,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588336,7 +588336,7 @@
       },
       "selfId": 4787,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588374,7 +588374,7 @@
       },
       "selfId": 4788,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -588412,7 +588412,7 @@
       },
       "selfId": 4789,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588450,7 +588450,7 @@
       },
       "selfId": 4790,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588488,7 +588488,7 @@
       },
       "selfId": 4791,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588526,7 +588526,7 @@
       },
       "selfId": 4792,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588564,7 +588564,7 @@
       },
       "selfId": 4793,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588602,7 +588602,7 @@
       },
       "selfId": 4794,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588640,7 +588640,7 @@
       },
       "selfId": 4795,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588678,7 +588678,7 @@
       },
       "selfId": 4796,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588716,7 +588716,7 @@
       },
       "selfId": 4797,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588754,7 +588754,7 @@
       },
       "selfId": 4798,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588792,7 +588792,7 @@
       },
       "selfId": 4799,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588830,7 +588830,7 @@
       },
       "selfId": 4800,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588868,7 +588868,7 @@
       },
       "selfId": 4801,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588906,7 +588906,7 @@
       },
       "selfId": 4802,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588944,7 +588944,7 @@
       },
       "selfId": 4803,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -588982,7 +588982,7 @@
       },
       "selfId": 4804,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -589020,7 +589020,7 @@
       },
       "selfId": 4805,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -589058,7 +589058,7 @@
       },
       "selfId": 4806,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -589096,7 +589096,7 @@
       },
       "selfId": 4807,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -589134,7 +589134,7 @@
       },
       "selfId": 4808,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -589172,7 +589172,7 @@
       },
       "selfId": 4809,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -589210,7 +589210,7 @@
       },
       "selfId": 4810,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 61,
@@ -589248,7 +589248,7 @@
       },
       "selfId": 4811,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 61,
@@ -589286,7 +589286,7 @@
       },
       "selfId": 4812,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 61,
@@ -589324,7 +589324,7 @@
       },
       "selfId": 4813,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 75,
@@ -589362,7 +589362,7 @@
       },
       "selfId": 4814,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 75,
@@ -589400,7 +589400,7 @@
       },
       "selfId": 4815,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 75,
@@ -589438,7 +589438,7 @@
       },
       "selfId": 4816,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 68,
@@ -589476,7 +589476,7 @@
       },
       "selfId": 4817,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 68,
@@ -589514,7 +589514,7 @@
       },
       "selfId": 4818,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 68,
@@ -589552,7 +589552,7 @@
       },
       "selfId": 4819,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 84,
@@ -589590,7 +589590,7 @@
       },
       "selfId": 4820,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 84,
@@ -589628,7 +589628,7 @@
       },
       "selfId": 4821,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 84,
@@ -589666,7 +589666,7 @@
       },
       "selfId": 4822,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 83,
@@ -589704,7 +589704,7 @@
       },
       "selfId": 4823,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 83,
@@ -589742,7 +589742,7 @@
       },
       "selfId": 4824,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 83,
@@ -589780,7 +589780,7 @@
       },
       "selfId": 4825,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 100,
@@ -589818,7 +589818,7 @@
       },
       "selfId": 4826,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 100,
@@ -589856,7 +589856,7 @@
       },
       "selfId": 4827,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 100,
@@ -589894,7 +589894,7 @@
       },
       "selfId": 4828,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 99,
@@ -589932,7 +589932,7 @@
       },
       "selfId": 4829,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 99,
@@ -589970,7 +589970,7 @@
       },
       "selfId": 4830,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 99,
@@ -590008,7 +590008,7 @@
       },
       "selfId": 4831,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 107,
@@ -590046,7 +590046,7 @@
       },
       "selfId": 4832,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 107,
@@ -590084,7 +590084,7 @@
       },
       "selfId": 4833,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 107,
@@ -590122,7 +590122,7 @@
       },
       "selfId": 4834,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590160,7 +590160,7 @@
       },
       "selfId": 4835,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590198,7 +590198,7 @@
       },
       "selfId": 4836,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590236,7 +590236,7 @@
       },
       "selfId": 4837,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590274,7 +590274,7 @@
       },
       "selfId": 4838,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590312,7 +590312,7 @@
       },
       "selfId": 4839,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -590350,7 +590350,7 @@
       },
       "selfId": 4840,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590388,7 +590388,7 @@
       },
       "selfId": 4841,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -590426,7 +590426,7 @@
       },
       "selfId": 4842,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590464,7 +590464,7 @@
       },
       "selfId": 4843,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590502,7 +590502,7 @@
       },
       "selfId": 4844,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -590540,7 +590540,7 @@
       },
       "selfId": 4845,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590578,7 +590578,7 @@
       },
       "selfId": 4846,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590616,7 +590616,7 @@
       },
       "selfId": 4847,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590654,7 +590654,7 @@
       },
       "selfId": 4848,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -590692,7 +590692,7 @@
       },
       "selfId": 4849,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590730,7 +590730,7 @@
       },
       "selfId": 4850,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -590768,7 +590768,7 @@
       },
       "selfId": 4851,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590806,7 +590806,7 @@
       },
       "selfId": 4852,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590844,7 +590844,7 @@
       },
       "selfId": 4853,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -590882,7 +590882,7 @@
       },
       "selfId": 4854,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590920,7 +590920,7 @@
       },
       "selfId": 4855,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590958,7 +590958,7 @@
       },
       "selfId": 4856,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -590996,7 +590996,7 @@
       },
       "selfId": 4857,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -591034,7 +591034,7 @@
       },
       "selfId": 4858,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -591072,7 +591072,7 @@
       },
       "selfId": 4859,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -591110,7 +591110,7 @@
       },
       "selfId": 4860,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -591148,7 +591148,7 @@
       },
       "selfId": 4861,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -591186,7 +591186,7 @@
       },
       "selfId": 4862,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -591224,7 +591224,7 @@
       },
       "selfId": 4863,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -591262,7 +591262,7 @@
       },
       "selfId": 4864,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591300,7 +591300,7 @@
       },
       "selfId": 4865,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591338,7 +591338,7 @@
       },
       "selfId": 4866,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591376,7 +591376,7 @@
       },
       "selfId": 4867,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591414,7 +591414,7 @@
       },
       "selfId": 4868,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591452,7 +591452,7 @@
       },
       "selfId": 4869,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591490,7 +591490,7 @@
       },
       "selfId": 4870,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591528,7 +591528,7 @@
       },
       "selfId": 4871,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591566,7 +591566,7 @@
       },
       "selfId": 4872,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591604,7 +591604,7 @@
       },
       "selfId": 4873,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591642,7 +591642,7 @@
       },
       "selfId": 4874,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591680,7 +591680,7 @@
       },
       "selfId": 4875,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591718,7 +591718,7 @@
       },
       "selfId": 4876,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591756,7 +591756,7 @@
       },
       "selfId": 4877,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591794,7 +591794,7 @@
       },
       "selfId": 4878,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591832,7 +591832,7 @@
       },
       "selfId": 4879,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591870,7 +591870,7 @@
       },
       "selfId": 4880,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591908,7 +591908,7 @@
       },
       "selfId": 4881,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591946,7 +591946,7 @@
       },
       "selfId": 4882,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -591984,7 +591984,7 @@
       },
       "selfId": 4883,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592022,7 +592022,7 @@
       },
       "selfId": 4884,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592060,7 +592060,7 @@
       },
       "selfId": 4885,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592098,7 +592098,7 @@
       },
       "selfId": 4886,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592136,7 +592136,7 @@
       },
       "selfId": 4887,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592174,7 +592174,7 @@
       },
       "selfId": 4888,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592212,7 +592212,7 @@
       },
       "selfId": 4889,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592250,7 +592250,7 @@
       },
       "selfId": 4890,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592288,7 +592288,7 @@
       },
       "selfId": 4891,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592326,7 +592326,7 @@
       },
       "selfId": 4892,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592364,7 +592364,7 @@
       },
       "selfId": 4893,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592402,7 +592402,7 @@
       },
       "selfId": 4894,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592440,7 +592440,7 @@
       },
       "selfId": 4895,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592478,7 +592478,7 @@
       },
       "selfId": 4896,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592516,7 +592516,7 @@
       },
       "selfId": 4897,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592554,7 +592554,7 @@
       },
       "selfId": 4898,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592592,7 +592592,7 @@
       },
       "selfId": 4899,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592630,7 +592630,7 @@
       },
       "selfId": 4900,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592668,7 +592668,7 @@
       },
       "selfId": 4901,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -592706,7 +592706,7 @@
       },
       "selfId": 4902,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -616594,7 +616594,7 @@
       "stats": {
         "accur": 0,
         "atkSpd": 325,
-        "crit": 8,
+        "crit": 80,
         "mAtk": 26,
         "pAtk": 49,
         "pAtkRnd": 10
@@ -673530,7 +673530,7 @@
       },
       "selfId": 5596,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -673568,7 +673568,7 @@
       },
       "selfId": 5597,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -673606,7 +673606,7 @@
       },
       "selfId": 5598,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -673644,7 +673644,7 @@
       },
       "selfId": 5599,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -673682,7 +673682,7 @@
       },
       "selfId": 5600,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -673720,7 +673720,7 @@
       },
       "selfId": 5601,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -673758,7 +673758,7 @@
       },
       "selfId": 5602,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -673796,7 +673796,7 @@
       },
       "selfId": 5603,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -673834,7 +673834,7 @@
       },
       "selfId": 5604,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -673872,7 +673872,7 @@
       },
       "selfId": 5605,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -673910,7 +673910,7 @@
       },
       "selfId": 5606,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -673948,7 +673948,7 @@
       },
       "selfId": 5607,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -673986,7 +673986,7 @@
       },
       "selfId": 5608,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 107,
@@ -674024,7 +674024,7 @@
       },
       "selfId": 5609,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 107,
@@ -674062,7 +674062,7 @@
       },
       "selfId": 5610,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 107,
@@ -674100,7 +674100,7 @@
       },
       "selfId": 5611,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 125,
@@ -674138,7 +674138,7 @@
       },
       "selfId": 5612,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 125,
@@ -674176,7 +674176,7 @@
       },
       "selfId": 5613,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 227,
         "crit": 120,
         "mAtk": 125,
@@ -674214,7 +674214,7 @@
       },
       "selfId": 5614,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -674252,7 +674252,7 @@
       },
       "selfId": 5615,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -674290,7 +674290,7 @@
       },
       "selfId": 5616,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -674328,7 +674328,7 @@
       },
       "selfId": 5617,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -674366,7 +674366,7 @@
       },
       "selfId": 5618,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -674404,7 +674404,7 @@
       },
       "selfId": 5619,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -674442,7 +674442,7 @@
       },
       "selfId": 5620,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -674480,7 +674480,7 @@
       },
       "selfId": 5621,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -674518,7 +674518,7 @@
       },
       "selfId": 5622,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -674556,7 +674556,7 @@
       },
       "selfId": 5623,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -674594,7 +674594,7 @@
       },
       "selfId": 5624,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -674632,7 +674632,7 @@
       },
       "selfId": 5625,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -674670,7 +674670,7 @@
       },
       "selfId": 5626,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -674708,7 +674708,7 @@
       },
       "selfId": 5627,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -674746,7 +674746,7 @@
       },
       "selfId": 5628,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -674784,7 +674784,7 @@
       },
       "selfId": 5632,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -674822,7 +674822,7 @@
       },
       "selfId": 5633,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -674860,7 +674860,7 @@
       },
       "selfId": 5634,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -678517,7 +678517,7 @@
       "stats": {
         "accur": 0,
         "atkSpd": 325,
-        "crit": 8,
+        "crit": 80,
         "mAtk": 39,
         "pAtk": 78,
         "pAtkRnd": 10
@@ -678554,7 +678554,7 @@
       "stats": {
         "accur": 0,
         "atkSpd": 325,
-        "crit": 8,
+        "crit": 80,
         "mAtk": 39,
         "pAtk": 78,
         "pAtkRnd": 10
@@ -678591,7 +678591,7 @@
       "stats": {
         "accur": 0,
         "atkSpd": 379,
-        "crit": 8,
+        "crit": 80,
         "mAtk": 83,
         "pAtk": 156,
         "pAtkRnd": 10
@@ -678628,7 +678628,7 @@
       "stats": {
         "accur": 0,
         "atkSpd": 325,
-        "crit": 8,
+        "crit": 80,
         "mAtk": 39,
         "pAtk": 78,
         "pAtkRnd": 10
@@ -678665,7 +678665,7 @@
       "stats": {
         "accur": 0,
         "atkSpd": 325,
-        "crit": 8,
+        "crit": 80,
         "mAtk": 39,
         "pAtk": 78,
         "pAtkRnd": 10
@@ -678702,7 +678702,7 @@
       "stats": {
         "accur": 0,
         "atkSpd": 379,
-        "crit": 8,
+        "crit": 80,
         "mAtk": 83,
         "pAtk": 156,
         "pAtkRnd": 10
@@ -690850,7 +690850,7 @@
       },
       "selfId": 6356,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -690888,7 +690888,7 @@
       },
       "selfId": 6357,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -690926,7 +690926,7 @@
       },
       "selfId": 6358,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -690964,7 +690964,7 @@
       },
       "selfId": 6359,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -694170,7 +694170,7 @@
       },
       "selfId": 6365,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 132,
@@ -694370,7 +694370,7 @@
       },
       "selfId": 6366,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 175,
@@ -694516,7 +694516,7 @@
       },
       "selfId": 6367,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "crit": 120,
         "mAtk": 132,
@@ -694553,7 +694553,7 @@
       },
       "selfId": 6368,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 132,
@@ -694754,7 +694754,7 @@
       },
       "selfId": 6369,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 132,
@@ -694900,7 +694900,7 @@
       },
       "selfId": 6370,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "crit": 80,
         "mAtk": 132,
@@ -695046,7 +695046,7 @@
       },
       "selfId": 6371,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "crit": 40,
         "mAtk": 132,
@@ -701036,7 +701036,7 @@
       },
       "selfId": 6579,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "crit": 40,
         "mAtk": 175,
@@ -701252,7 +701252,7 @@
       },
       "selfId": 6584,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -701290,7 +701290,7 @@
       },
       "selfId": 6585,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -701328,7 +701328,7 @@
       },
       "selfId": 6586,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -701366,7 +701366,7 @@
       },
       "selfId": 6587,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -701404,7 +701404,7 @@
       },
       "selfId": 6588,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -701442,7 +701442,7 @@
       },
       "selfId": 6589,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -701480,7 +701480,7 @@
       },
       "selfId": 6590,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -701518,7 +701518,7 @@
       },
       "selfId": 6591,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -701556,7 +701556,7 @@
       },
       "selfId": 6592,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -701594,7 +701594,7 @@
       },
       "selfId": 6593,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 132,
@@ -701632,7 +701632,7 @@
       },
       "selfId": 6594,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 132,
@@ -701670,7 +701670,7 @@
       },
       "selfId": 6595,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 132,
@@ -701708,7 +701708,7 @@
       },
       "selfId": 6596,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -701746,7 +701746,7 @@
       },
       "selfId": 6597,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -701784,7 +701784,7 @@
       },
       "selfId": 6598,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -701822,7 +701822,7 @@
       },
       "selfId": 6599,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -701860,7 +701860,7 @@
       },
       "selfId": 6600,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -701898,7 +701898,7 @@
       },
       "selfId": 6601,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -701936,7 +701936,7 @@
       },
       "selfId": 6602,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -701974,7 +701974,7 @@
       },
       "selfId": 6603,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -702012,7 +702012,7 @@
       },
       "selfId": 6604,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -702164,7 +702164,7 @@
       },
       "selfId": 6608,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -702202,7 +702202,7 @@
       },
       "selfId": 6609,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -702240,7 +702240,7 @@
       },
       "selfId": 6610,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -718959,7 +718959,7 @@
       },
       "selfId": 7575,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 132,
@@ -718996,7 +718996,7 @@
       },
       "selfId": 7576,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 132,
@@ -719034,7 +719034,7 @@
       },
       "selfId": 7577,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 132,
@@ -719072,7 +719072,7 @@
       },
       "selfId": 7578,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 293,
         "crit": 120,
         "mAtk": 132,
@@ -721462,7 +721462,7 @@
       },
       "selfId": 7701,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721500,7 +721500,7 @@
       },
       "selfId": 7702,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721538,7 +721538,7 @@
       },
       "selfId": 7703,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721576,7 +721576,7 @@
       },
       "selfId": 7704,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721614,7 +721614,7 @@
       },
       "selfId": 7705,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721652,7 +721652,7 @@
       },
       "selfId": 7706,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721690,7 +721690,7 @@
       },
       "selfId": 7707,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721728,7 +721728,7 @@
       },
       "selfId": 7708,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721766,7 +721766,7 @@
       },
       "selfId": 7709,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721804,7 +721804,7 @@
       },
       "selfId": 7710,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721842,7 +721842,7 @@
       },
       "selfId": 7711,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721880,7 +721880,7 @@
       },
       "selfId": 7712,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721918,7 +721918,7 @@
       },
       "selfId": 7713,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721956,7 +721956,7 @@
       },
       "selfId": 7714,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -721994,7 +721994,7 @@
       },
       "selfId": 7715,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 379,
         "attackRange": 40,
         "crit": 40,
@@ -722032,7 +722032,7 @@
       },
       "selfId": 7716,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -722070,7 +722070,7 @@
       },
       "selfId": 7717,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -722108,7 +722108,7 @@
       },
       "selfId": 7718,
       "stats": {
-        "accur": 4,
+        "accur": 4.75,
         "atkSpd": 325,
         "attackRange": 40,
         "crit": 40,
@@ -722146,7 +722146,7 @@
       },
       "selfId": 7719,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -722184,7 +722184,7 @@
       },
       "selfId": 7720,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 80,
         "crit": 80,
@@ -722222,7 +722222,7 @@
       },
       "selfId": 7721,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 325,
         "attackRange": 66,
         "crit": 80,
@@ -722374,7 +722374,7 @@
       },
       "selfId": 7810,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -722412,7 +722412,7 @@
       },
       "selfId": 7811,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -722450,7 +722450,7 @@
       },
       "selfId": 7812,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -722488,7 +722488,7 @@
       },
       "selfId": 7813,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -722526,7 +722526,7 @@
       },
       "selfId": 7814,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,
@@ -722564,7 +722564,7 @@
       },
       "selfId": 7815,
       "stats": {
-        "accur": -3,
+        "accur": -3.75,
         "atkSpd": 433,
         "attackRange": 40,
         "crit": 120,

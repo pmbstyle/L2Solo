@@ -35,9 +35,11 @@
     {"id":19210009,"group":"service","position":{"locX":-17939,"locY":107060,"locZ":-2396,"head":0},"bounds":[-17940,107011,-2408,-17939,107109,-2280],"hp":158250,"pDef":644,"mDef":518}
   ],
   "towers": [
-    { "id": 1, "position": { "locX": -18325, "locY": 112811, "locZ": -2377, "head": 0 } },
-    { "id": 2, "position": { "locX": -18048, "locY": 107098, "locZ": -2378, "head": 0 } },
-    { "id": 3, "position": { "locX": -18113, "locY": 108597, "locZ": -2343, "head": 0 } }
+    { "id": 101, "npcId": 12342, "position": { "locX": -18154, "locY": 107591, "locZ": -2560, "head": 0 } },
+    { "id": 102, "npcId": 12342, "position": { "locX": -19329, "locY": 108154, "locZ": -2384, "head": 0 } },
+    { "id": 1, "npcId": 12314, "position": { "locX": -18325, "locY": 112811, "locZ": -2377, "head": 0 } },
+    { "id": 2, "npcId": 12314, "position": { "locX": -18048, "locY": 107098, "locZ": -2378, "head": 0 } },
+    { "id": 3, "npcId": 12314, "position": { "locX": -18113, "locY": 108597, "locZ": -2343, "head": 0 } }
   ],
   "guardColumns": ["spawnId", "npcId", "x", "y", "z", "heading", "respawnSeconds"],
   "guards": [

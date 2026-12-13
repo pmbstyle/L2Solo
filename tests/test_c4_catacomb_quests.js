@@ -6,7 +6,7 @@
 // is what they really are: two standing catacomb errands, one paying a blank
 // scroll per scroll and one paying fragments that scale with what died.
 //
-// Q385 gives all forty-one targets their own chance, so every one is driven at
+// Q385 gives all forty-three targets their own chance, so every one is driven at
 // its exact boundary rather than sampled. Q634's amount formula is checked
 // against real monster levels, including where its truncation changes the payout.
 const assert = require('node:assert/strict');
@@ -48,7 +48,7 @@ async function main() {
         restoredKeepers();
         await yokeOfThePast(world);
         await fragmentsOfDimension(world);
-        console.log('C4 Q385/Q634: restored Dimension Keepers, every one of the forty-one catacomb '
+        console.log('C4 Q385/Q634: restored Dimension Keepers, every one of the forty-three catacomb '
             + 'drop chances, the scroll-for-scroll exchange, the level-scaled fragment payout and '
             + 'both quests reachable from every one of their NPCs passed');
     } finally {
@@ -82,12 +82,13 @@ function restoredKeepers() {
         assert.ok(spawned.has(selfId), `Gatekeeper Ziggurat ${selfId} stands in the world`);
     }
 
-    // Both quests hunt the same forty-one catacomb dwellers.
+    // Q385 hunts all forty-three C4 catacomb dwellers (Q634's 41 plus 1144 and 1156).
     const yoke = new Set(questFor(385).killNpcs);
     const fragments = new Set(questFor(634).killNpcs);
-    assert.equal(yoke.size, 41, 'Q385 lists forty-one targets');
-    assert.equal(fragments.size, 41, 'Q634 lists the same forty-one');
-    assert.deepEqual([...yoke].sort(), [...fragments].sort(), 'and they are the same set');
+    assert.equal(yoke.size, 43, 'Q385 lists forty-three targets');
+    assert.equal(fragments.size, 41, 'Q634 lists forty-one targets');
+    assert.deepEqual([...yoke].filter((id) => !fragments.has(id)).sort((a, b) => a - b), [1144, 1156],
+        'Q385 extends Q634 targets with C4 Catacomb Shadow (1144) and Purgatory Shadow (1156)');
     for (const selfId of yoke) {
         assert.ok(DataCache.npcs.some((entry) => entry.selfId === selfId), `target ${selfId} resolves`);
         assert.ok(spawned.has(selfId), `target ${selfId} stands in the world`);
@@ -136,6 +137,7 @@ async function yokeOfThePast(world) {
     // table is restated here on purpose: it is the contract, and each entry is
     // driven at its exact boundary rather than sampled.
     const CHANCES = [
+        [1144, 0.16], [1156, 0.53],
         [1208, 0.07], [1209, 0.08], [1210, 0.11], [1211, 0.11], [1213, 0.14],
         [1214, 0.19], [1215, 0.19], [1217, 0.24], [1218, 0.3], [1219, 0.3],
         [1221, 0.37], [1222, 0.46], [1223, 0.45], [1224, 0.5], [1225, 0.54],
@@ -159,7 +161,7 @@ async function yokeOfThePast(world) {
         assert.equal(await world.amount(3850, ANCIENT_SCROLL), expected,
             `target ${selfId} drops just below its ${chance} chance`);
     }
-    assert.equal(expected, 41, 'every target yielded exactly one scroll');
+    assert.equal(expected, 43, 'every target yielded exactly one scroll');
 
     // A target from outside the catacombs yields nothing.
     await withRoll(0, () => Service.onKill(session, corpse(20)));

@@ -55,7 +55,7 @@
         "maxMp": 667.0,
         "revHp": 495.04,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 300000
       },
       "collision": {
         "radius": 45.0,
@@ -117,7 +117,7 @@
         "maxMp": 349.0,
         "revHp": 5.53,
         "revMp": 1.53,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 12.0,
@@ -179,7 +179,7 @@
         "maxMp": 446.0,
         "revHp": 170.64,
         "revMp": 1.84,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 26.0,
@@ -241,7 +241,7 @@
         "maxMp": 480.0,
         "revHp": 181.7,
         "revMp": 1.84,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 26.0,
@@ -303,7 +303,7 @@
         "maxMp": 514.0,
         "revHp": 192.76,
         "revMp": 1.84,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 26.0,
@@ -367,7 +367,7 @@
         "maxMp": 575.0,
         "revHp": 649.74,
         "revMp": 1.53,
-        "corpseTime": 20000
+        "corpseTime": 10000
       },
       "collision": {
         "radius": 140.0,
@@ -429,7 +429,7 @@
         "maxMp": 830.0,
         "revHp": 262.28,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 12.0,
@@ -491,7 +491,7 @@
         "maxMp": 987.0,
         "revHp": 292.3,
         "revMp": 2.45,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 15.0,
@@ -553,7 +553,7 @@
         "maxMp": 799.0,
         "revHp": 255.96,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 20.0,
@@ -617,7 +617,7 @@
         "maxMp": 1660.0,
         "revHp": 649.74,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 300000
       },
       "collision": {
         "radius": 35.0,
@@ -679,7 +679,7 @@
         "maxMp": 799.0,
         "revHp": 255.96,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 37.0,
@@ -741,7 +741,7 @@
         "maxMp": 799.0,
         "revHp": 255.96,
         "revMp": 2.14,
-        "corpseTime": 20000
+        "corpseTime": 7000
       },
       "collision": {
         "radius": 25.0,
@@ -1427,8 +1427,8 @@
     {
       "bossId": 12001,
       "minionId": 12003,
-      "min": 8,
-      "max": 8,
+      "min": 6,
+      "max": 6,
       "respawnMs": 10000,
       "healer": true,
       "coords": [
@@ -1467,18 +1467,6 @@
           "locY": 181242,
           "locZ": -5734,
           "head": 0
-        },
-        {
-          "locX": -21293,
-          "locY": 181351,
-          "locZ": -5734,
-          "head": 0
-        },
-        {
-          "locX": -21318,
-          "locY": 181867,
-          "locZ": -5734,
-          "head": 0
         }
       ]
     },
@@ -1487,7 +1475,7 @@
       "minionId": 12005,
       "min": 8,
       "max": 8,
-      "respawnMs": 300000,
+      "respawnMs": 360000,
       "respawnJitterMs": 20000,
       "offsets": [
         {
@@ -1545,7 +1533,7 @@
       "minionId": 12054,
       "min": 10,
       "max": 10,
-      "respawnMs": 60000,
+      "respawnMs": 360000,
       "coords": [
         {
           "locX": 16800,
@@ -1612,9 +1600,9 @@
     {
       "bossId": 12052,
       "minionId": 12055,
-      "min": 5,
-      "max": 5,
-      "respawnMs": 60000,
+      "min": 3,
+      "max": 3,
+      "respawnMs": 360000,
       "coords": [
         {
           "locX": 16800,
@@ -1633,18 +1621,6 @@
           "locY": 109300,
           "locZ": -6490,
           "head": 0
-        },
-        {
-          "locX": 18600,
-          "locY": 109300,
-          "locZ": -6490,
-          "head": 0
-        },
-        {
-          "locX": 19200,
-          "locY": 109300,
-          "locZ": -6490,
-          "head": 0
         }
       ]
     },
@@ -1653,7 +1629,7 @@
       "minionId": 12058,
       "min": 4,
       "max": 4,
-      "respawnMs": 60000,
+      "respawnMs": 360000,
       "coords": [
         {
           "locX": 16800,
@@ -1721,25 +1697,16 @@
       "max": 25,
       "ambient": true,
       "healer": false,
-      "respawnMs": 60000
-    },
-    {
-      "bossId": 12169,
-      "minionId": 12171,
-      "min": 3,
-      "max": 3,
-      "ambient": true,
-      "healer": false,
-      "respawnMs": 120000
+      "respawnMs": 360000
     },
     {
       "bossId": 12169,
       "minionId": 12173,
-      "min": 4,
-      "max": 4,
+      "min": 2,
+      "max": 2,
       "ambient": true,
       "healer": true,
-      "respawnMs": 60000
+      "respawnMs": 360000
     }
   ],
   "ambientSpawns": [
@@ -1755,23 +1722,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
-    },
-    {
-      "selfId": 12173,
-      "name": "Riba Iren",
-      "coords": [
-        {
-          "locX": 43444,
-          "locY": 17332,
-          "locZ": -4368,
-          "head": 0
-        }
-      ],
-      "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12173,
@@ -1785,23 +1737,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
-    },
-    {
-      "selfId": 12173,
-      "name": "Riba Iren",
-      "coords": [
-        {
-          "locX": 43700,
-          "locY": 16900,
-          "locZ": -4368,
-          "head": 0
-        }
-      ],
-      "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1815,8 +1752,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1830,8 +1767,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1845,8 +1782,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1860,8 +1797,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1875,8 +1812,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1890,8 +1827,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1905,8 +1842,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1920,8 +1857,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1935,8 +1872,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1950,8 +1887,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1965,8 +1902,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1980,8 +1917,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -1995,8 +1932,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2010,8 +1947,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2025,8 +1962,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2040,8 +1977,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2055,8 +1992,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2070,8 +2007,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2085,8 +2022,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2100,8 +2037,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2115,8 +2052,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2130,8 +2067,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2145,8 +2082,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2160,8 +2097,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     },
     {
       "selfId": 12004,
@@ -2175,53 +2112,8 @@
         }
       ],
       "total": 1,
-      "respawn": 60,
-      "bias": 0
-    },
-    {
-      "selfId": 12171,
-      "name": "Raikel Leos",
-      "coords": [
-        {
-          "locX": 44773,
-          "locY": 17547,
-          "locZ": -4368,
-          "head": 23036
-        }
-      ],
-      "total": 1,
-      "respawn": 120,
-      "bias": 0
-    },
-    {
-      "selfId": 12171,
-      "name": "Raikel Leos",
-      "coords": [
-        {
-          "locX": 44794,
-          "locY": 17110,
-          "locZ": -4368,
-          "head": 28713
-        }
-      ],
-      "total": 1,
-      "respawn": 120,
-      "bias": 0
-    },
-    {
-      "selfId": 12171,
-      "name": "Raikel Leos",
-      "coords": [
-        {
-          "locX": 44648,
-          "locY": 18267,
-          "locZ": -4368,
-          "head": 12360
-        }
-      ],
-      "total": 1,
-      "respawn": 120,
-      "bias": 0
+      "respawn": 360,
+      "bias": 20
     }
   ],
   "respawnHours": {

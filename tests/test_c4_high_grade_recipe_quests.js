@@ -44,4 +44,24 @@ quests.forEach((quest) => {
         `quest ${quest.quest} must hand out exactly its Lisvus recipe scrolls`);
 });
 
+// Q619 & Q620 Four Sepulchers drop accuracy & mission-room boss exclusion checks.
+const q619 = quests.find((quest) => quest.quest === 619);
+const q620 = quests.find((quest) => quest.quest === 620);
+assert.strictEqual(Object.keys(q619.drops[0].chanceByMonster).length, 121,
+    'Q619 Broken Relic Part must cover only the 121 dropping Imperial Tomb / Sepulcher combat monsters');
+assert.strictEqual(Object.keys(q619.drops[1].chanceByMonster).length, 121,
+    'Q619 Entrance Pass must exclude non-dropping Sepulcher mission-room bosses');
+assert.strictEqual(Object.keys(q620.drops[0].chanceByMonster).length, 79,
+    'Q620 Sealed Box must cover only the 79 dropping Four Sepulchers room monsters');
+for (const excludedId of ['12985', '13000', '13031', '13066', '13078', '13090']) {
+    assert.strictEqual(q619.drops[0].chanceByMonster[excludedId], undefined, `Q619 must exclude non-dropping Sepulcher NPC ${excludedId}`);
+    assert.strictEqual(q620.drops[0].chanceByMonster[excludedId], undefined, `Q620 must exclude non-dropping Sepulcher NPC ${excludedId}`);
+}
+assert.strictEqual(q619.drops[0].chanceByMonster['13091'], undefined, 'Q619 must exclude Halisha Treasure Box (13091)');
+// Positive controls: Q620 per-type C4 drop rates (51% strong, 44% weak, 10% teleport, 90% scarab boss).
+assert.strictEqual(q620.drops[0].chanceByMonster['12955'], 51, 'Q620 strong room boss (12955) drop rate must be 51%');
+assert.strictEqual(q620.drops[0].chanceByMonster['12956'], 44, 'Q620 weak room boss (12956) drop rate must be 44%');
+assert.strictEqual(q620.drops[0].chanceByMonster['12957'], 10, 'Q620 teleport room boss (12957) drop rate must be 10%');
+assert.strictEqual(q620.drops[0].chanceByMonster['12976'], 90, 'Q620 scarab room boss (12976) drop rate must be 90%');
+
 console.log('C4 high-grade recipe quest table checks passed');

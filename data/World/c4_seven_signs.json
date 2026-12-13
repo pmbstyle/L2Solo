@@ -855,7 +855,7 @@
       181
     ],
     "12632": [
-      "Apostate\\s Offering Elder",
+      "Apostate's Offering Elder",
       45,
       12,
       27.6,
@@ -872,7 +872,7 @@
       33
     ],
     "12633": [
-      "Apostate\\s Offering",
+      "Apostate's Offering",
       43,
       12,
       22,
@@ -889,7 +889,7 @@
       33
     ],
     "12634": [
-      "Apostate\\s Offering Archer",
+      "Apostate's Offering Archer",
       39,
       11,
       21.5,
@@ -906,7 +906,7 @@
       66
     ],
     "12635": [
-      "Apostate\\s Offering Warrior",
+      "Apostate's Offering Warrior",
       40,
       10,
       20,
@@ -923,7 +923,7 @@
       126
     ],
     "12636": [
-      "Apostate\\s Offering Follower",
+      "Apostate's Offering Follower",
       40,
       11,
       16,
@@ -940,7 +940,7 @@
       170
     ],
     "12637": [
-      "Apostate\\s Offering Berserker",
+      "Apostate's Offering Berserker",
       48,
       11,
       32,
@@ -957,7 +957,7 @@
       132
     ],
     "12638": [
-      "Apostate\\s Offering Zealot",
+      "Apostate's Offering Zealot",
       45,
       10,
       25.3,
@@ -974,7 +974,7 @@
       176
     ],
     "12639": [
-      "Apostate\\s Offering Marksman",
+      "Apostate's Offering Marksman",
       43,
       13,
       25.3,
@@ -991,7 +991,7 @@
       148
     ],
     "12640": [
-      "Apostate\\s Offering Disciple",
+      "Apostate's Offering Disciple",
       45,
       12,
       24,
@@ -1008,7 +1008,7 @@
       187
     ],
     "12641": [
-      "Apostate\\s Offering Saint",
+      "Apostate's Offering Saint",
       50,
       14,
       28.8,
@@ -1025,7 +1025,7 @@
       187
     ],
     "12642": [
-      "Witch\\s Offering Elder",
+      "Witch's Offering Elder",
       56,
       12,
       24,
@@ -1042,7 +1042,7 @@
       33
     ],
     "12643": [
-      "Witch\\s Offering",
+      "Witch's Offering",
       54,
       9,
       21.5,
@@ -1059,7 +1059,7 @@
       33
     ],
     "12644": [
-      "Witch\\s Offering Archer",
+      "Witch's Offering Archer",
       50,
       11,
       21.5,
@@ -1076,7 +1076,7 @@
       77
     ],
     "12645": [
-      "Witch\\s Offering Warrior",
+      "Witch's Offering Warrior",
       51,
       10,
       20,
@@ -1093,7 +1093,7 @@
       132
     ],
     "12646": [
-      "Witch\\s Offering Follower",
+      "Witch's Offering Follower",
       51,
       11,
       16,
@@ -1110,7 +1110,7 @@
       176
     ],
     "12647": [
-      "Witch\\s Offering Berserker",
+      "Witch's Offering Berserker",
       59,
       12,
       30,
@@ -1127,7 +1127,7 @@
       137
     ],
     "12648": [
-      "Witch\\s Offering Zealot",
+      "Witch's Offering Zealot",
       56,
       10,
       25.3,
@@ -1144,7 +1144,7 @@
       181
     ],
     "12649": [
-      "Witch\\s Offering Marksman",
+      "Witch's Offering Marksman",
       54,
       13,
       25.3,
@@ -1161,7 +1161,7 @@
       154
     ],
     "12650": [
-      "Witch\\s Offering Disciple",
+      "Witch's Offering Disciple",
       56,
       12,
       24,
@@ -1178,7 +1178,7 @@
       192
     ],
     "12651": [
-      "Witch\\s Offering Saint",
+      "Witch's Offering Saint",
       61,
       14,
       28.8,
@@ -4917,102 +4917,102 @@
   ],
   "travel": [
     [
-      "Patriot's Necropolis - 10000 Ancient Adena",
+      "Patriot's Necropolis - 740 Ancient Adena",
       -22101,
       77383,
       -5173,
-      10000
+      740
     ],
     [
-      "Necropolis of Sacrifice - 10000 Ancient Adena",
+      "Necropolis of Sacrifice - 1100 Ancient Adena",
       -41567,
       209463,
       -5080,
-      10000
+      1100
     ],
     [
-      "Pilgrim's Necropolis - 10000 Ancient Adena",
+      "Pilgrim's Necropolis - 520 Ancient Adena",
       45248,
       124223,
       -5408,
-      10000
+      520
     ],
     [
-      "Worshipper's Necropolis - 10000 Ancient Adena",
+      "Worshipper's Necropolis - 740 Ancient Adena",
       110911,
       174013,
       -5439,
-      10000
+      740
     ],
     [
-      "Ascetics Necropolis - 10000 Ancient Adena",
+      "Ascetics Necropolis - 970 Ancient Adena",
       -52654,
       79149,
       -4741,
-      10000
+      970
     ],
     [
-      "Martyr's Necropolis - 10000 Ancient Adena",
+      "Martyr's Necropolis - 570 Ancient Adena",
       117884,
       132796,
       -4831,
-      10000
+      570
     ],
     [
-      "Saint's Necropolis - 10000 Ancient Adena",
+      "Saint's Necropolis - 550 Ancient Adena",
       82750,
       209250,
       -5401,
-      10000
+      550
     ],
     [
-      "Disciples Necropolis - 10000 Ancient Adena",
+      "Disciples Necropolis - 800 Ancient Adena",
       171897,
       -17606,
       -4901,
-      10000
+      800
     ],
     [
-      "Heretics Catacomb - 10000 Ancient Adena",
+      "Heretics Catacomb - 340 Ancient Adena",
       42322,
       143927,
       -5381,
-      10000
+      340
     ],
     [
-      "Catacomb of the Branded - 10000 Ancient Adena",
+      "Catacomb of the Branded - 590 Ancient Adena",
       45841,
       170307,
       -4981,
-      10000
+      590
     ],
     [
-      "Catacomb of the Apostate - 10000 Ancient Adena",
+      "Catacomb of the Apostate - 400 Ancient Adena",
       77348,
       78445,
       -5125,
-      10000
+      400
     ],
     [
-      "Catacomb of the Witch - 10000 Ancient Adena",
+      "Catacomb of the Witch - 330 Ancient Adena",
       139955,
       79693,
       -5429,
-      10000
+      330
     ],
     [
-      "Catacomb of Dark Omens - 10000 Ancient Adena",
+      "Catacomb of Dark Omens - 1700 Ancient Adena",
       -19827,
       13509,
       -4901,
-      10000
+      1700
     ],
     [
-      "Catacomb of the Forbidden Path - 10000 Ancient Adena",
+      "Catacomb of the Forbidden Path - 160 Ancient Adena",
       113573,
       84513,
       -6541,
-      10000
+      160
     ]
   ],
   "mercenaries": {

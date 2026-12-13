@@ -184,7 +184,7 @@ function botSessions() {
 // it waits where it is and catches up once the player is outside a town again.
 function staysOutOfTown(companion, destination) {
     return Karma.closesTowns(companion?.fetchKarma?.())
-        && utils.isInPeaceZone(Number(destination?.locX), Number(destination?.locY));
+        && utils.isInPeaceZone(Number(destination?.locX), Number(destination?.locY), destination?.locZ);
 }
 
 function isActiveCompanion(session, leaderSession) {

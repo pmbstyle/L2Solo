@@ -15,7 +15,7 @@ function isSiegeBotMember(accountName, generatedCold) {
 }
 
 const GLUDIO = { ...gludio, residence: residenceFor(gludio.id), artifacts: [gludio.artifact], town: 'gludio_town', gatekeeperIds: [7256],
-    lifeTowers: gludio.towers, doormen: [
+    lifeTowers: gludio.towers.filter(tower => tower.npcId === 12314), doormen: [
         { npcId: 7492, group: 'outer', position: { locX: -18424, locY: 113250, locZ: -2760, head: 16384 } },
         { npcId: 7492, group: 'outer', position: { locX: -18478, locY: 112902, locZ: -2768, head: 32768 } },
         { npcId: 7493, group: 'inner', position: { locX: -18216, locY: 110597, locZ: -2512, head: 16384 } },

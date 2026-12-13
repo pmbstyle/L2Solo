@@ -210,6 +210,45 @@ function mammonRotationClamp() {
     assert.equal(Event.distance(missingStartRun.world.npc.spawns.find(n => n.fetchSelfId() === 8113), C.locations[8113][0]), 0);
 }
 
+function catalogData() {
+    // Priest hunting teleport routes use C4 nearest-town Ancient Adena prices (not flat 10,000 AA).
+    const expectedTravel = [
+        ["Patriot's Necropolis", 740],
+        ['Necropolis of Sacrifice', 1100],
+        ["Pilgrim's Necropolis", 520],
+        ["Worshipper's Necropolis", 740],
+        ['Ascetics Necropolis', 970],
+        ["Martyr's Necropolis", 570],
+        ["Saint's Necropolis", 550],
+        ['Disciples Necropolis', 800],
+        ['Heretics Catacomb', 340],
+        ['Catacomb of the Branded', 590],
+        ['Catacomb of the Apostate', 400],
+        ['Catacomb of the Witch', 330],
+        ['Catacomb of Dark Omens', 1700],
+        ['Catacomb of the Forbidden Path', 160]
+    ];
+    assert.equal(C.travel.length, expectedTravel.length, 'all 14 Seven Signs hunting teleport destinations present');
+    expectedTravel.forEach(([place, price], i) => {
+        const [label, x, y, z, aaPrice] = C.travel[i];
+        assert.equal(aaPrice, price, `${place} Priest teleport price matches C4 (${price} AA)`);
+        assert.equal(label, `${place} - ${price} Ancient Adena`, `${place} menu label matches numeric AA price`);
+        assert.notEqual(aaPrice, 10000, `${place} must not use legacy flat 10000 AA placeholder`);
+        assert.ok(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z), `${place} has finite coordinates`);
+    });
+
+    // Festival monster names contain clean apostrophes with zero literal backslash escapes.
+    const monsterEntries = Object.entries(C.monsters);
+    assert.ok(monsterEntries.length >= 60, 'positive control: Festival monster catalog loaded');
+    for (const [id, row] of monsterEntries) {
+        assert.equal(row[0].includes('\\'), false, `Festival monster ${id} (${row[0]}) must not contain escaped backslash`);
+    }
+    assert.equal(C.template(12632).template.name, "Apostate's Offering Elder");
+    assert.equal(C.template(12641).template.name, "Apostate's Offering Saint");
+    assert.equal(C.template(12642).template.name, "Witch's Offering Elder");
+    assert.equal(C.template(12651).template.name, "Witch's Offering Saint");
+}
+
 async function integration() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-'));
     const dbPath = path.join(directory, 'test.sqlite');
@@ -471,7 +510,12 @@ async function integration() {
         assert.equal(await count(1539), 1);
         assert.equal(await count(5575), 3470);
         click(priestMenu, 'seven-signs travel');
-        assert.equal(session.packets.at(-2).toString('utf16le', 9).match(/seven-signs port /g).length, C.travel.length);
+        const travelHtml = session.packets.at(-2).toString('utf16le', 9);
+        assert.equal(travelHtml.match(/seven-signs port /g).length, C.travel.length);
+        assert.ok(travelHtml.includes('Catacomb of the Forbidden Path - 160 Ancient Adena'), 'travel menu renders C4 AA price');
+        assert.ok(!travelHtml.includes('10000 Ancient Adena'), 'travel menu does not render legacy 10000 AA price');
+        const portOrder = Dialog.action(session, priestBeforeRotation, ['port', '13'], reopened.state, reopened.cfg);
+        assert.deepEqual(portOrder.take, [[5575, 160]], 'Priest port action charges C4 AA price for Forbidden Path');
         const actions = {
             8092: 'seven-signs cash $n', 8093: 'seven-signs home', 8094: 'seven-signs home',
             8111: 'seven-signs spirit', 8112: 'seven-signs spirit',
@@ -635,5 +679,6 @@ async function integration() {
 }
 
 rules();
+catalogData();
 integration().then(() => console.log('PASS Seven Signs cycle, voting, festival, SQLite rollback and restart, packets and faction NPCs'))
     .catch(err => { console.error(err); process.exitCode = 1; });

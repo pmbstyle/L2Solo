@@ -45977,7 +45977,7 @@
     },
     "collision": {
       "radius": 8,
-      "size": 30
+      "size": 23
     },
     "equipment": {
       "weapon": 0,
@@ -51231,8 +51231,8 @@
       "reuseTime": 1500
     },
     "clan": {
-      "clanName": "",
-      "helpRadius": 0
+      "clanName": "partisan_clan",
+      "helpRadius": 300
     },
     "rewards": {
       "exp": 0.5,
@@ -51292,8 +51292,8 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "",
-      "helpRadius": 0
+      "clanName": "partisan_clan",
+      "helpRadius": 300
     },
     "rewards": {
       "exp": 0.499591836735,
@@ -51353,8 +51353,8 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "",
-      "helpRadius": 0
+      "clanName": "partisan_clan",
+      "helpRadius": 300
     },
     "rewards": {
       "exp": 0.499591836735,
@@ -51414,8 +51414,8 @@
       "reuseTime": 1500
     },
     "clan": {
-      "clanName": "",
-      "helpRadius": 0
+      "clanName": "partisan_clan",
+      "helpRadius": 300
     },
     "rewards": {
       "exp": 0.499591836735,
@@ -51537,7 +51537,7 @@
     },
     "clan": {
       "clanName": "cave_servant_clan",
-      "helpRadius": 400
+      "helpRadius": 300
     },
     "rewards": {
       "exp": 1.2,

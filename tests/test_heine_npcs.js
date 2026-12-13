@@ -86,8 +86,8 @@ assert.strictEqual(Flauen.fetchKind(), 'Teleporter');
 const Gatekeeper = invoke('GameServer/World/C4GatekeeperTeleports');
 const GatekeeperBypass = invoke('GameServer/World/Generics/NpcBypasses/GatekeeperTeleport');
 const routes = [[59, 83400, 147943, -3404, 9200], [60, 47942, 186764, -3485, 8500],
-    [65, 15670, 142983, -2705, 9800], [66, 82684, 183551, -3597, 2400],
-    [67, 91186, 217104, -3649, 2400], [68, 126450, 174774, -3079, 3500]];
+    [65, 15670, 142983, -2705, 9800], [66, 94021, 179973, -3019, 2400],
+    [67, 73350, 221370, -3556, 2400], [68, 114481, 193033, -3759, 3500]];
 const teleportPackets = [];
 GatekeeperBypass({ activeNpcTalk: { selfId: 7899, objectId: Flauen.fetchId() },
     dataSendToMe: packet => teleportPackets.push(packet) }, ['gatekeeper-teleport']);

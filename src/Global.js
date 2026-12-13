@@ -17,16 +17,34 @@ global.invoke = (module) => {
     return exports;
 };
 
-// Town zones: the C4 town outlines (Lisvus townZones.xml, imported by
-// scripts/generate-c4-town-zones.js), each with its bounding box. Every town
-// is a peace zone but Floran Village, the PK town open to PvP (Lisvus; Mobius
-// C4 makes Floran peace too). Heights are not checked: callers pass a map
-// point, and no town lies over or under a hunting ground.
-const TOWN_ZONES = require('../data/World/c4_town_zones.json').towns.map(({ name, peace, outline }) => ({
-    name, peace: peace === true, outline,
-    minX: Math.min(...outline.map(node => node.x)), maxX: Math.max(...outline.map(node => node.x)),
-    minY: Math.min(...outline.map(node => node.y)), maxY: Math.max(...outline.map(node => node.y))
-}));
+// Town zones and non-town C4 peace zones (starting temples, Ivory Tower,
+// Hardin's Academy, harbors, Monster Derby Track, arena perimeters, and
+// Seven Signs vestibules), each with XY bounding box and optional Z bounds.
+// Every town is a peace zone except Floran Village (the C4 PK town).
+function parseOptionalZ(value) {
+    if (value === undefined || value === null || typeof value === 'boolean') return null;
+    if (typeof value === 'string' && value.trim() === '') return null;
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : null;
+}
+
+function indexZone({ name, peace, outline, minZ, maxZ, underground }) {
+    return {
+        name,
+        peace: peace === true,
+        outline,
+        minX: Math.min(...outline.map(node => node.x)),
+        maxX: Math.max(...outline.map(node => node.x)),
+        minY: Math.min(...outline.map(node => node.y)),
+        maxY: Math.max(...outline.map(node => node.y)),
+        minZ: parseOptionalZ(minZ),
+        maxZ: parseOptionalZ(maxZ),
+        underground: underground === true
+    };
+}
+const WORLD_ZONE_DATA = require('../data/World/c4_town_zones.json');
+const TOWN_ZONES = WORLD_ZONE_DATA.towns.map(indexZone);
+const PEACE_ZONES = (WORLD_ZONE_DATA.peaceZones || []).map(indexZone);
 
 // Inside an outline: a ray from the point crosses its edges an odd number of times.
 function insideOutline(outline, x, y) {
@@ -38,12 +56,34 @@ function insideOutline(outline, x, y) {
     return inside;
 }
 
+function zoneContains(zone, x, y, hasZ, z) {
+    if (x < zone.minX || x > zone.maxX || y < zone.minY || y > zone.maxY) return false;
+    if (zone.underground && !hasZ) return false;
+    if (hasZ && zone.minZ !== null && zone.maxZ !== null && (z < zone.minZ || z > zone.maxZ)) return false;
+    return insideOutline(zone.outline, x, y);
+}
+
 // The town zone holding a map point, or null in the field (towns never overlap).
-function townZoneAt(locX, locY) {
+function townZoneAt(locX, locY, locZ) {
     const x = Number(locX), y = Number(locY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const z = parseOptionalZ(locZ);
+    const hasZ = z !== null;
     for (let at = 0; at < TOWN_ZONES.length; at++) {
         const zone = TOWN_ZONES[at];
-        if (x >= zone.minX && x <= zone.maxX && y >= zone.minY && y <= zone.maxY && insideOutline(zone.outline, x, y)) return zone;
+        if (zoneContains(zone, x, y, hasZ, z)) return zone;
+    }
+    return null;
+}
+
+function peaceZoneAt(locX, locY, locZ) {
+    const x = Number(locX), y = Number(locY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const z = parseOptionalZ(locZ);
+    const hasZ = z !== null;
+    for (let at = 0; at < PEACE_ZONES.length; at++) {
+        const zone = PEACE_ZONES[at];
+        if (zoneContains(zone, x, y, hasZ, z)) return zone;
     }
     return null;
 }
@@ -102,7 +142,7 @@ global.utils = {
         // `String.prototype.toString` ignores its arguments, so decoding has to be
         // explicit or a raw byte string keeps its high bytes as latin-1 characters.
         const text = Buffer.isBuffer(value) ? value.toString('latin1') : String(value);
-        return text.replace(/\u0000/g, '');
+        return text.replaceAll('\0', '');
     },
 
     sqrt(value) {
@@ -129,14 +169,14 @@ global.utils = {
         return require('objcrush')(ob);
     },
 
-    // No PvP here: a town zone other than Floran.
-    isInPeaceZone(locX, locY) {
-        return townZoneAt(locX, locY)?.peace === true;
+    // No PvP here: a peace town zone (other than Floran) or non-town C4 peace zone.
+    isInPeaceZone(locX, locY, locZ) {
+        return townZoneAt(locX, locY, locZ)?.peace === true || peaceZoneAt(locX, locY, locZ) !== null;
     },
 
     // Inside a town's outline, Floran included: where a shop may open.
-    isInTownZone(locX, locY) {
-        return townZoneAt(locX, locY) !== null;
+    isInTownZone(locX, locY, locZ) {
+        return townZoneAt(locX, locY, locZ) !== null;
     },
 
     totalMemUsed() {
