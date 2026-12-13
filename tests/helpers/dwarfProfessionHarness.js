@@ -108,6 +108,7 @@ async function guildsman(c, { artisan = false, weak = false, stopAtRecipe = fals
                     actor.setMp(0); complete(); await c.session.questMutationTail;
                     assert.equal(await c.amount(3136), previous, 'failed MP cost and unrelated skill/NPC cannot award beads');
                 }
+                actor.skillReuseUntil?.clear();
                 actor.setMp(actor.fetchMaxMp());
                 Spoil.castSpoil(c.session, actor, npc, skill);
                 assert.equal(await c.amount(3136), previous, 'casting alone awards no beads');

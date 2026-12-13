@@ -84,7 +84,11 @@ function skillRequest(session, actor, data) {
         return;
     }
 
-    if (actor.state.fetchTowards() === 'remote' && Number(data.id) === Number(actor.automation.fetchDestId())) {
+    const pendingSkillId = actor.automation.fetchPendingSkillId?.();
+    if (actor.state.fetchTowards() === 'remote'
+        && Number(data.id) === Number(actor.automation.fetchDestId())
+        && pendingSkillId != null
+        && Number(data.selfId) === Number(pendingSkillId)) {
         releaseRaidHeal(session, data);
         return;
     }

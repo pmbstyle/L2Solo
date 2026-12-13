@@ -15,10 +15,9 @@ function patch(object, key, value) {
 }
 function advance(ms) {
     const end = now + ms;
-    while (true) {
-        const next = [...timers].filter(([, timer]) => timer.at <= end)
-            .sort((a, b) => a[1].at - b[1].at)[0];
-        if (!next) break;
+    const nextDue = () => [...timers].filter(([, timer]) => timer.at <= end)
+        .sort((a, b) => a[1].at - b[1].at)[0];
+    for (let next = nextDue(); next; next = nextDue()) {
         const [id, timer] = next;
         now = timer.at;
         timers.delete(id);
@@ -194,6 +193,112 @@ try {
     monster.state.setCombats(true);
     invoke('GameServer/Actor/CombatStance').refresh(bot.session, monster);
     assert.strictEqual(timers.size, 0, 'NPC combat remains owned by its separate combat loop');
+
+    // Idle player missed melee swing broadcasts Attack (0x05) to the C4 client and
+    // must eventually emit AutoAttackStop (0x2c) without entering server combat state.
+    const Formulas = invoke('GameServer/Formulas');
+    const PvpFlag = invoke('GameServer/Actor/PvpFlag');
+    patch(PvpFlag, 'attack', () => {});
+    const runIdleSwing = (hitLanded, { enterCombatAfterMs = null, disposeAfterMs = null } = {}) => {
+        const sent = [];
+        patch(Formulas, 'calcHitChance', () => hitLanded);
+        const swingAttack = new Attack();
+        const swinger = {
+            effects: {},
+            state: new State(),
+            attack: swingAttack,
+            fetchId: () => 2000051,
+            fetchLocX: () => 0,
+            fetchLocY: () => 0,
+            fetchLocZ: () => 0,
+            fetchRadius: () => 9,
+            fetchCollectiveAtkSpd: () => 333,
+            fetchLevel: () => 20,
+            fetchMp: () => 100,
+            isDead: () => false,
+            automation: { abortAll() {}, replenishVitals() {}, destructor() {} },
+            backpack: { fetchEquippedWeapon: () => null, fetchTotalWeaponKind: () => 'Weapon.Sword' }
+        };
+        const swingerSession = {
+            actor: swinger,
+            accountId: 'headless_1',
+            dataSendToMe: (p) => sent.push(p),
+            dataSendToMeAndOthers: (p) => sent.push(p)
+        };
+        swinger.session = swingerSession;
+        const peacefulNpc = {
+            effects: {},
+            state: new State(),
+            hp: 5000,
+            fetchId: () => 1000051,
+            fetchKind: () => 'Merchant',
+            fetchLocX: () => 30,
+            fetchLocY: () => 0,
+            fetchLocZ: () => 0,
+            fetchRadius: () => 10,
+            fetchHp() { return this.hp; },
+            setHp(v) { this.hp = v; },
+            fetchAttackable: () => false,
+            isDead: () => false
+        };
+        swingAttack.resolveMeleeTargets = () => [peacefulNpc];
+        swingAttack.prepareMeleeHit = () => ({ damage: hitLanded ? 10 : 0, flags: hitLanded ? 0 : 0x80 });
+        swingAttack.applyDamageAbsorb = () => {};
+        swingAttack.recordPlayerAggression = () => {};
+        const origHit = swingAttack.hit.bind(swingAttack);
+        swingAttack.hit = (s, a, t, dmg, ctx) => {
+            if (dmg > 0) {
+                Generics.enterCombatState(s, a);
+            } else {
+                origHit(s, a, t, dmg, ctx);
+            }
+        };
+
+        swingAttack.meleeHit(swingerSession, peacefulNpc);
+        advance(2000);
+        swingAttack.clearTimers();
+        const combatsAfterSwing = swinger.state.fetchCombats();
+        if (enterCombatAfterMs !== null) {
+            advance(enterCombatAfterMs);
+            Generics.enterCombatState(swingerSession, swinger);
+            advance(16000);
+        } else if (disposeAfterMs !== null) {
+            advance(disposeAfterMs);
+            invoke('GameServer/Actor/Actor').prototype.destructor.call(swinger);
+            advance(16000);
+        } else {
+            advance(16000);
+        }
+        return {
+            combatsAfterSwing,
+            attackPackets: sent.filter((p) => p[0] === 0x05),
+            stopStancePackets: sent.filter((p) => p[0] === 0x2c && p.readInt32LE(1) === swinger.fetchId())
+        };
+    };
+
+    // Positive control: landed swing emits 0x05 Attack and exits stance via 0x2c AutoAttackStop.
+    const landedIdle = runIdleSwing(true);
+    assert.ok(landedIdle.attackPackets.length >= 1, 'positive control: landed swing sends 0x05 Attack');
+    assert.strictEqual(landedIdle.combatsAfterSwing, true, 'positive control: landed swing enters combat state');
+    assert.strictEqual(landedIdle.stopStancePackets.length, 1, 'positive control: landed swing exits stance via one 0x2c AutoAttackStop');
+
+    // Missed swing from idle also broadcasts 0x05 Attack and MUST emit 0x2c AutoAttackStop without entering server combat state.
+    const missedIdle = runIdleSwing(false);
+    assert.ok(missedIdle.attackPackets.length >= 1, 'baseline: missed swing sends 0x05 Attack');
+    assert.strictEqual(missedIdle.combatsAfterSwing, false, 'missed swing must not falsely set server combats=true');
+    assert.strictEqual(
+        missedIdle.stopStancePackets.length,
+        1,
+        'Missed swing sent 0x05 Attack to client and must eventually emit AutoAttackStop (0x2c) instead of leaving player permanently stuck in combat stance'
+    );
+
+    // Entering real combat after a missed swing supersedes the idle-stop timer so AutoAttackStop fires only once.
+    const missedThenCombat = runIdleSwing(false, { enterCombatAfterMs: 3000 });
+    assert.strictEqual(missedThenCombat.stopStancePackets.length, 1, 'entering combat supersedes idle-stop timer without duplicating 0x2c');
+
+    // Disposing the actor cancels a pending missed-swing idle-stop timer.
+    const missedThenDispose = runIdleSwing(false, { disposeAfterMs: 1000 });
+    assert.strictEqual(missedThenDispose.stopStancePackets.length, 0, 'actor disposal cancels pending missed-swing AutoAttackStop');
 
     console.log('Player combat stance: third-party kill, renewed hits/swings/casts, owner packets, movement and disposal passed');
 } finally {

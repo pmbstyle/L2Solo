@@ -64,12 +64,18 @@ function castUtilitySkill(session, actor, target, skill, effect) {
         return;
     }
 
+    if (actor.canUseSkill?.(skill) === false) {
+        session.dataSendToMe(ServerResponse.actionFailed());
+        return;
+    }
+
     if (actor.fetchMp() < skill.fetchConsumedMp()) {
         ConsoleText.transmit(session, ConsoleText.caption.depletedMp);
         return;
     }
 
     skill.setCalculatedHitTime(skill.fetchHitTime());
+    actor.markSkillReuse?.(skill);
     session.dataSendToMeAndOthers(ServerResponse.skillStarted(actor, target.fetchId(), skill), actor);
     session.dataSendToMe(ServerResponse.skillDurationBar(skill.fetchCalculatedHitTime()));
     actor.state.setCasts(true);

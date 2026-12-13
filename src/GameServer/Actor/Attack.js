@@ -20,6 +20,7 @@ const AttackRange = invoke('GameServer/Actor/AttackRange');
 const HotPartyCastTracker = invoke('GameServer/Bot/AI/HotPartyCastTracker');
 const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 const SummonPvp = require('./SummonPvp');
+const CombatStance = require('./CombatStance');
 const ActorSpatialQueries = require('../World/ActorSpatialQueries');
 
 const { weaponMaskFor } = invoke('GameServer/Skills/WeaponMask');
@@ -218,6 +219,7 @@ class Attack {
                 ...entry.hit
             }))
         }), actor);
+        CombatStance.scheduleIdleStop(session, actor);
         actor.state.setHits(true);
         // C4 flags at the swing, before it is known to land.
         invoke('GameServer/Actor/PvpFlag').attack(session, actor, creature);
@@ -1611,6 +1613,12 @@ class Attack {
 
     applyReflectedDamage(session, actor, creature, reflected) {
         if (!(reflected > 0) || actor.isDead?.()) return;
+
+        const playableDefender = !!creature && !creature.fetchKind && Number(creature.fetchId?.()) >= 2000000;
+        const defenderSession = creature?.session || (session?.actor === creature ? session : null);
+        if (playableDefender && typeof defenderSession?.dataSendToMe === 'function') {
+            ConsoleText.transmit(defenderSession, ConsoleText.caption.actorHit, [{ kind: ConsoleText.kind.number, value: reflected }]);
+        }
 
         if (Number(actor.fetchId?.()) >= 2000000) {
             invoke(path.actor).receivedHit(actor.session || session, actor, reflected, { source: creature });

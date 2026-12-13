@@ -10,6 +10,7 @@ const Automation = invoke('GameServer/Automation');
 const State = invoke('GameServer/Model/State');
 const Store = invoke('GameServer/Effects/EffectStore');
 const World = invoke('GameServer/World/World');
+const Timer = invoke('GameServer/Timer');
 const Skill = invoke('GameServer/Model/Skill');
 const PvpFlag = invoke('GameServer/Actor/PvpFlag');
 const RaidHealQueue = invoke('GameServer/Bot/AI/RaidHealQueue');
@@ -507,6 +508,7 @@ const activeSkills = require('../data/Skills/Active/active.json');
         } finally {
             utils.infoWarn = savedWarn;
         }
+        await testSkillSwitchDuringApproach();
     } finally {
         sessions.forEach(session => session.actor.automation.abortAll(session.actor, { notifyClient: false }));
         World.fetchNpc = saved.npc; World.fetchUser = saved.user; World.user = saved.users;
@@ -516,3 +518,100 @@ const activeSkills = require('../data/Skills/Active/active.json');
     }
     console.log('Async skill request serialization, queued casts and restricted target checks passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function testSkillSwitchDuringApproach() {
+    const saved = {
+        npc: World.fetchNpc,
+        start: Timer.start,
+        clear: Timer.clear,
+        setTimeout: global.setTimeout,
+        clearTimeout: global.clearTimeout
+    };
+    let timerStarts = 0;
+    const drain = () => new Promise(setImmediate);
+    try {
+        global.setTimeout = (cb, ms) => ({ cb, ms, unref() {} });
+        global.clearTimeout = () => {};
+        Timer.start = (handler, cb, ms) => { timerStarts += 1; handler.timer = { cb, ms }; };
+        Timer.clear = (handler) => { delete handler.timer; };
+
+        const mob = {
+            fetchId: () => 1000034,
+            fetchLocX: () => 300,
+            fetchLocY: () => 0,
+            fetchLocZ: () => 0,
+            fetchRadius: () => 10,
+            fetchAttackable: () => true,
+            isDead: () => false,
+            state: new State(),
+            effects: {}
+        };
+        const meleeSkillA = { fetchSelfId: () => 3, fetchTargetKind: () => 'enemy', fetchDistance: () => 40, fetchCalculatedHitTime: () => 1000 };
+        const meleeSkillC = { fetchSelfId: () => 16, fetchTargetKind: () => 'enemy', fetchDistance: () => 40, fetchCalculatedHitTime: () => 1000 };
+        const rangedSkillB = { fetchSelfId: () => 1177, fetchTargetKind: () => 'enemy', fetchDistance: () => 600, fetchCalculatedHitTime: () => 1000 };
+        const skills = new Map([[3, meleeSkillA], [16, meleeSkillC], [1177, rangedSkillB]]);
+
+        const casts = [];
+        const actor = {
+            x: 0, y: 0, z: 0,
+            effects: {},
+            state: new State(),
+            automation: new Automation(),
+            attack: new Attack(),
+            fetchId: () => 2000034,
+            fetchLocX() { return this.x; },
+            fetchLocY() { return this.y; },
+            fetchLocZ() { return this.z; },
+            setLocXYZ(c) { this.x = c.locX; this.y = c.locY; this.z = c.locZ; },
+            fetchHead: () => 0,
+            fetchRadius: () => 10,
+            fetchCollectiveRunSpd: () => 120,
+            fetchDestId: () => mob.fetchId(),
+            isDead: () => false,
+            isBlocked: () => false,
+            canUseSkill: () => true,
+            skillset: { fetchSkill: (id) => skills.get(id) }
+        };
+        const session = { actor, accountId: 'headless_1', dataSendToMe() {}, dataSendToMeAndOthers() {} };
+        actor.session = session;
+        actor.attack.remoteHit = (_s, _t, sk) => casts.push(sk.fetchSelfId());
+        World.fetchNpc = async () => mob;
+
+        // Start running toward mob at 300u with melee skill A (range 40).
+        Request(session, actor, { selfId: 3 });
+        await drain();
+        assert.strictEqual(actor.state.fetchTowards(), 'remote', 'baseline: running toward target with skill A');
+        const startsAfterA = timerStarts;
+
+        // Positive control: pressing the SAME skill A again must NOT restart the approach timer.
+        Request(session, actor, { selfId: 3 });
+        await drain();
+        assert.strictEqual(timerStarts, startsAfterA, 'positive control: duplicate click of same skill A does not restart approach');
+
+        // Switching to a DIFFERENT out-of-range skill C (selfId 16) replaces approach A, deduplicates C, and only casts C.
+        Request(session, actor, { selfId: 16 });
+        await drain();
+        assert.strictEqual(actor.state.fetchTowards(), 'remote', 'switching to another out-of-range skill keeps remote approach');
+        assert.strictEqual(timerStarts, startsAfterA + 1, 'switching to a different out-of-range skill replaces the approach');
+        const startsAfterC = timerStarts;
+        Request(session, actor, { selfId: 16 });
+        await drain();
+        assert.strictEqual(timerStarts, startsAfterC, 'duplicate click of new skill C does not restart approach');
+
+        // Switching to a DIFFERENT offensive skill B (ranged 600u, already in range of 300u mob) must override and execute immediately.
+        Request(session, actor, { selfId: 1177 });
+        await drain();
+        assert.deepStrictEqual(
+            casts,
+            [1177],
+            `Switching to a different skill (1177) targeting the same mob while approaching with another skill must execute 1177, got casts=${JSON.stringify(casts)}`
+        );
+        assert.strictEqual(actor.automation.fetchPendingSkillId(), null, 'pending approached skill ID clears once skill dispatches');
+    } finally {
+        World.fetchNpc = saved.npc;
+        Timer.start = saved.start;
+        Timer.clear = saved.clear;
+        global.setTimeout = saved.setTimeout;
+        global.clearTimeout = saved.clearTimeout;
+    }
+}
