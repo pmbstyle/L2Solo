@@ -67,7 +67,8 @@ const copies = {
     kernelLifecycle: (state) => lifecycleKind(state) === 'command',
     coldClanHallVisit: (state) => !ColdVisit.eligible(state),
     mammonTrip: (state) => Mammon.beginTravel({
-        ...state, inventory: { ...state.inventory, 6674: { selfId: 6674, amount: 1 } }
+        // B-grade boots and gloves have a town route with either event setting.
+        ...state, inventory: { ...state.inventory, 612: { selfId: 612, amount: 1 } }
     }, now) === null,
     marketTrip: (state) => GoalExecutor.beginMarketTravel(state, sellGoal, now) === null,
     clanPartyRescue: (state) => !ClanPartyRescue.eligible(state, objective),
