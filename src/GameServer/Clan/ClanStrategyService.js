@@ -29,7 +29,8 @@ async function inputsFor(clan) {
         clan.level < 2 ? Database.fetchClanContributionSummary(clan.id, clan.level) : []
     ]);
     const economic = require('./ClanEconomyContext').forClan(clan, { warehouse, halls });
-    return { warehouse, halls, contributed: Number(contributions[0]?.amount || 0), income: economic.incomePerHour };
+    return { warehouse, halls, contributed: Number(contributions[0]?.amount || 0), income: economic.incomePerHour,
+        preferredHallId: economic.preferredHall?.id || null };
 }
 
 async function generate(clan, snap, cfg) {

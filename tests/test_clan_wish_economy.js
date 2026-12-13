@@ -81,6 +81,44 @@ async function main() {
     assert.equal(opaque.wallet, 0); assert.equal(opaque.hallBid(lot), 0);
     done('member item and hall compete; existing warehouse reservations remain unavailable');
 
+    // forClan populates real hunting restFraction and resolves member town locality from hunting coordinates,
+    // while per-clan tie-breaking spreads clans across equal-tier open lots instead of dogpiling hallId 31.
+    const allOpen = Hall.catalog.halls.map(h => ({ ...h, ownerId: 0, round: 1 }));
+    const gludioMember = { characterId: 501, level: 40, classId: 11, currentRegion: 'Ant Nest',
+        loc: { locX: -12736, locY: 122816, locZ: -3112 }, stats: { classId: 11 }, persona: { ...persona, traits: { ...persona.traits, ambition: 0.5 } } };
+    const orenMember = { ...gludioMember, characterId: 502, currentRegion: 'Sea of Spores',
+        loc: { locX: 82992, locY: 53171, locZ: -1496 } };
+    const localClan = Context.forClan({ id: 901, level: 3, leaderId: 501, members: [gludioMember], state: { mode: 'autonomous' } },
+        { warehouse: warehouse(50000000), halls: allOpen, proofOffer: null });
+    const remoteClan = Context.forClan({ id: 901, level: 3, leaderId: 502, members: [orenMember], state: { mode: 'autonomous' } },
+        { warehouse: warehouse(50000000), halls: allOpen, proofOffer: null });
+    assert.equal(localClan.hall.town, 'Gludio', 'forClan restFraction and coordinate locality value local Grade-2 Gludio halls above remote Grade-1 Dion');
+    assert.equal(remoteClan.hall.town, 'Dion', 'positive control: the same clan outside hall towns still picks Grade-1 Dion');
+    assert.equal(localClan.preferredHall.id, localClan.hall.id);
+    const dionPicks = new Set();
+    for (let id = 1; id <= 15; id++) {
+        const picked = Context.build({ id, level: 3, leaderId: 1, members: [{ ...members[0], currentRegion: 'Oren' }], state: { mode: 'autonomous' } },
+            { warehouse: warehouse(50000000), memberContexts: contexts, halls: allOpen });
+        const repeat = Context.build({ id, level: 3, leaderId: 1, members: [{ ...members[0], currentRegion: 'Oren' }], state: { mode: 'autonomous' } },
+            { warehouse: warehouse(50000000), memberContexts: contexts, halls: allOpen });
+        assert.equal(picked.hall.id, repeat.hall.id, 'per-clan lot tie-breaking is deterministic');
+        assert.equal(picked.hall.town, 'Dion');
+        dionPicks.add(picked.hall.id);
+    }
+    assert.deepEqual([...dionPicks].sort((a, b) => a - b), [31, 32, 33], 'bidding clans spread across all 3 Dion halls instead of dogpiling hallId 31');
+    const withoutDion = allOpen.map(h => h.town === 'Dion' ? { ...h, ownerId: 999 } : h);
+    const gradeTwoTowns = new Set();
+    const gradeTwoPicks = new Set();
+    for (let id = 1; id <= 15; id++) {
+        const picked = Context.build({ id, level: 3, leaderId: 1, members: [{ ...members[0], currentRegion: 'Oren' }], state: { mode: 'autonomous' } },
+            { warehouse: warehouse(50000000), memberContexts: contexts, halls: withoutDion });
+        gradeTwoPicks.add(picked.hall.id);
+        gradeTwoTowns.add(picked.hall.town);
+    }
+    assert(gradeTwoPicks.size >= 5, `clans spread across multiple Grade-2 halls once Dion is taken (got ${gradeTwoPicks.size})`);
+    assert(gradeTwoTowns.has('Gludio') && gradeTwoTowns.has('Gludin'), 'Grade-2 tie-breaking spans both Gludio and Gludin');
+    done('hall valuation uses real restFraction, coordinate locality and per-clan tie-breaking across open lots');
+
     Database.init(); await Database.initClanHalls();
     for (let id = 100; id < 105; id++) await seedBot(id, 77);
     await Database.execute([`INSERT INTO clans(id,name,level,leaderId) VALUES (77,'WishClan',2,100)`]);
@@ -188,7 +226,7 @@ async function main() {
     assert.equal((await Database.execute(['SELECT COUNT(*) AS count FROM clan_hall_bids WHERE clanId=77']))[0].count, 1);
     assert.equal((await Database.execute(['PRAGMA integrity_check']))[0].integrity_check, 'ok');
     done('actual autonomous value-based bid preserves native escrow and re-entry');
-    console.log('PASS clan wish economy: 9 groups');
+    console.log('PASS clan wish economy: 10 groups');
 }
 main().catch(error => { console.error(error.stack || error); process.exitCode = 1; }).finally(async () => {
     Actions.stopEvents(); Afk.stop?.(); await Life.settleWrites([100,101,102,103,104]); await Database.close();

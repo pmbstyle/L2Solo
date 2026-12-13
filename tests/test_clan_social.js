@@ -69,6 +69,223 @@ main.clanSocial.acceptMemberships([{ id: 3, clanId: 20 }, { id: 2, clanId: 30 }]
 assert.strictEqual(main.assess({ id: 3 }, { id: 2 }, {}, at + Policy.DAY).clanSocial.collective, null, 'old clan guilt does not transfer to a new clan');
 assert(main.assess({ id: 3 }, { id: 2 }, {}, at + Policy.DAY).clanSocial.individual, 'personal reputation follows the offender');
 
+{
+    const WarPolicy = require('../src/GameServer/Clan/ClanWarPolicy');
+    const base = at + 2 * Policy.DAY;
+    const clanEvent = ({ key, source, sourceClan, target, targetClan, type, time, episode, responsibility = 'aggression', significant = true }) =>
+        Personal.event(attach({ key, sourceId: source, targetId: target, type, at: time },
+            { clanId: sourceClan }, { clanId: targetClan }, episode, responsibility, significant));
+
+    // Separate harm/help evidence windows: peaceful party hunts cannot evict 3-day harm episodes.
+    let mixed = Policy.empty(20);
+    mixed = Policy.apply(mixed, clanEvent({
+        key: 'ev-harm-1', source: 3, sourceClan: 20, target: 101, targetClan: 10,
+        type: 'attacked', time: base, episode: 'harm-ep-1'
+    }), base);
+    for (let i = 0; i < 12; i++) {
+        const t = base + (i + 1) * 60000;
+        mixed = Policy.apply(mixed, clanEvent({
+            key: `ev-help-char-${i}`, source: 3, sourceClan: 20, target: 101, targetClan: 10,
+            type: 'hunted_together', time: t, episode: `help-char-ep-${i}`, responsibility: 'cooperation', significant: false
+        }), t);
+    }
+    const offender1 = mixed.relations.find(r => r.kind === 'character' && r.targetId === 101);
+    assert.strictEqual(offender1.evidence.filter(e => e.category === 'harm').length, 1, 'harm evidence survives peaceful party hunt churn');
+    assert.strictEqual(offender1.evidence.filter(e => e.category === 'help').length, 8, 'help evidence bucket is bounded at 8 independently of harm');
+    // Positive control: collective attribution still triggers once a second offender from clan 10 attacks.
+    const t2 = base + 20 * 60000;
+    mixed = Policy.apply(mixed, clanEvent({
+        key: 'ev-harm-2', source: 3, sourceClan: 20, target: 102, targetClan: 10,
+        type: 'killed', time: t2, episode: 'harm-ep-2'
+    }), t2);
+    assert(mixed.relations.some(r => r.kind === 'clan' && r.targetId === 10),
+        'preserved character harm evidence still triggers collective clan attribution');
+
+    // Clan-level war grievance survives 12 peaceful mixed-clan hunts across multiple days.
+    let warSnap = Policy.empty(20);
+    for (let ep = 0; ep < 8; ep++) {
+        const day = Math.floor(ep / 3);
+        const t = base + day * Policy.DAY + (ep % 3) * 2 * Policy.HOUR;
+        const offender = 201 + (ep % 3);
+        warSnap = Policy.apply(warSnap, clanEvent({
+            key: `war-harm-${ep}`, source: 3, sourceClan: 20, target: offender, targetClan: 10,
+            type: 'killed', time: t, episode: `war-harm-ep-${ep}`
+        }), t, { targetLeaderId: 201 });
+    }
+    const beforeChurnTime = base + 2 * Policy.DAY + 5 * Policy.HOUR;
+    const clanBeforeChurn = warSnap.relations.find(r => r.kind === 'clan' && r.targetId === 10);
+    assert(WarPolicy.grievance(clanBeforeChurn, {}, beforeChurnTime, { hostilityThreshold: 20, minHarmEpisodes: 3 }).ready,
+        'positive control: clan grievance is war-ready before peaceful party churn');
+    for (let i = 0; i < 12; i++) {
+        const t = beforeChurnTime + (i + 1) * 60000;
+        const helper = 201 + (i % 3);
+        warSnap = Policy.apply(warSnap, clanEvent({
+            key: `war-help-${i}`, source: 3, sourceClan: 20, target: helper, targetClan: 10,
+            type: 'hunted_together', time: t, episode: `war-help-ep-${i}`, responsibility: 'cooperation', significant: false
+        }), t, { targetLeaderId: 201 });
+    }
+    const afterChurnTime = beforeChurnTime + 20 * 60000;
+    const clanAfterChurn = warSnap.relations.find(r => r.kind === 'clan' && r.targetId === 10);
+    const clanHarms = clanAfterChurn.evidence.filter(e => e.category === 'harm');
+    const clanHelps = clanAfterChurn.evidence.filter(e => e.category === 'help');
+    assert(clanHarms.length >= 3 && clanHarms.length <= 8, `clan harm evidence stays intact and bounded (${clanHarms.length})`);
+    assert.strictEqual(clanHelps.length, 8, 'clan help evidence stays independently bounded at 8');
+    assert(WarPolicy.grievance(clanAfterChurn, {}, afterChurnTime, { hostilityThreshold: 20, minHarmEpisodes: 3 }).ready,
+        'peaceful party hunts do not erase war-declaration harm episodes');
+
+    // Positive control on caps: daily-budget-exhausted harm cannot evict credited harm, and >8 credited harms stay capped at 8.
+    let capped = Policy.empty(20);
+    for (let i = 0; i < 2; i++) {
+        const t = base + i * 2 * Policy.HOUR;
+        capped = Policy.apply(capped, clanEvent({
+            key: `cap-day0-${i}`, source: 3, sourceClan: 20, target: 301, targetClan: 10,
+            type: 'killed', time: t, episode: `cap-ep-0-${i}`
+        }), t);
+    }
+    for (let i = 0; i < 10; i++) {
+        const t = base + 5 * Policy.HOUR + i * 60000;
+        capped = Policy.apply(capped, clanEvent({
+            key: `cap-zero-${i}`, source: 3, sourceClan: 20, target: 301, targetClan: 10,
+            type: 'attacked', time: t, episode: `cap-zero-ep-${i}`
+        }), t);
+    }
+    const afterZero = capped.relations.find(r => r.kind === 'character' && r.targetId === 301);
+    assert.strictEqual(afterZero.evidence.filter(e => e.category === 'harm' && e.weight > 0).length, 2,
+        'budget-exhausted zero-credit harm events do not evict credited harm episodes');
+    for (let d = 1; d <= 2; d++) {
+        for (let i = 0; i < 5; i++) {
+            const t = base + d * Policy.DAY + i * 2 * Policy.HOUR;
+            capped = Policy.apply(capped, clanEvent({
+                key: `cap-day${d}-${i}`, source: 3, sourceClan: 20, target: 301, targetClan: 10,
+                type: 'mob_contested', time: t, episode: `cap-ep-${d}-${i}`
+            }), t);
+        }
+    }
+    const overEight = capped.relations.find(r => r.kind === 'character' && r.targetId === 301);
+    assert.strictEqual(overEight.evidence.filter(e => e.category === 'harm').length, 8, 'harm evidence bucket remains bounded at 8');
+
+    // castleAssault preserves a full 8-entry help window while adding siege harm (total 9 > 8),
+    // and subsequent peaceful hunts cannot evict the siege harm entry either.
+    let siegeSnap = Policy.empty(20);
+    for (let i = 0; i < 8; i++) {
+        const t = base + i * 2 * Policy.HOUR;
+        siegeSnap = Policy.apply(siegeSnap, clanEvent({
+            key: `siege-help-${i}`, source: 3, sourceClan: 20, target: 401, targetClan: 10,
+            type: 'hunted_together', time: t, episode: `siege-help-ep-${i}`, responsibility: 'cooperation', significant: false
+        }), t, { targetLeaderId: 401 });
+    }
+    const siegeAt = base + 18 * Policy.HOUR;
+    siegeSnap = Policy.castleAssault(siegeSnap, { attacker: 10, owner: 20, castleId: 1, startsAt: base, at: siegeAt });
+    const siegeClan = siegeSnap.relations.find(r => r.kind === 'clan' && r.targetId === 10);
+    assert.strictEqual(siegeClan.evidence.filter(e => e.category === 'harm').length, 1, 'siege harm recorded alongside full help window');
+    assert.strictEqual(siegeClan.evidence.filter(e => e.category === 'help').length, 8, 'castleAssault does not evict existing 8 help entries');
+    for (let i = 0; i < 9; i++) {
+        const t = siegeAt + (i + 1) * 60000;
+        siegeSnap = Policy.apply(siegeSnap, clanEvent({
+            key: `post-siege-help-${i}`, source: 3, sourceClan: 20, target: 401, targetClan: 10,
+            type: 'hunted_together', time: t, episode: `post-siege-help-ep-${i}`, responsibility: 'cooperation', significant: false
+        }), t, { targetLeaderId: 401 });
+    }
+    const afterPostSiege = siegeSnap.relations.find(r => r.kind === 'clan' && r.targetId === 10);
+    assert.strictEqual(afterPostSiege.evidence.filter(e => e.category === 'harm').length, 1, 'post-siege peaceful hunts cannot evict siege harm');
+    assert.strictEqual(afterPostSiege.evidence.filter(e => e.category === 'help').length, 8, 'post-siege help window stays capped at 8');
+
+    // limitRelations() protects active 3-day harm rows from eviction under LIMITS.character = 128.
+    let crowded = Policy.empty(20);
+    // Add one disciplined member (must always retain top priority).
+    for (let step = 0; step < 3; step++) {
+        const t = base + step * Policy.HOUR;
+        crowded = Policy.apply(crowded, clanEvent({
+            key: `disc-member-${step}`, source: 5001, sourceClan: 30, target: 4, targetClan: 20,
+            type: 'killed', time: t, episode: `disc-ep-${step}`
+        }), t);
+    }
+    const fillAt = base + 4 * Policy.HOUR;
+    for (let i = 0; i < Policy.LIMITS.character; i++) {
+        const outsider = 6000 + i;
+        crowded = Policy.apply(crowded, clanEvent({
+            key: `peaceful-${i}`, source: 3, sourceClan: 20, target: outsider, targetClan: 0,
+            type: 'resurrected', time: fillAt, episode: `peaceful-ep-${i}`, responsibility: 'cooperation', significant: true
+        }), fillAt);
+    }
+    assert.strictEqual(crowded.relations.filter(r => r.kind === 'character').length, Policy.LIMITS.character,
+        'positive control: character relations are pinned at LIMITS.character');
+    // Low-score outsider harm (mob_contested = 2.0, provoked attacked = 2.4) below peaceful trust (5.0).
+    const harmAt = fillAt + 60000;
+    crowded = Policy.apply(crowded, clanEvent({
+        key: 'low-harm-a', source: 3, sourceClan: 20, target: 7001, targetClan: 10,
+        type: 'mob_contested', time: harmAt, episode: 'low-harm-ep-a', responsibility: 'aggression'
+    }), harmAt);
+    for (let i = 0; i < 5; i++) {
+        const t = harmAt + (i + 1) * 1000;
+        crowded = Policy.apply(crowded, clanEvent({
+            key: `churn-after-${i}`, source: 3, sourceClan: 20, target: 6500 + i, targetClan: 0,
+            type: 'resurrected', time: t, episode: `churn-after-ep-${i}`, responsibility: 'cooperation', significant: true
+        }), t);
+    }
+    assert.strictEqual(crowded.relations.filter(r => r.kind === 'character').length, Policy.LIMITS.character);
+    assert(crowded.relations.some(r => r.kind === 'character' && r.targetId === 4 && r.discipline?.stage !== 'clear'),
+        'positive control: disciplined member keeps retention priority');
+    assert(crowded.relations.some(r => r.kind === 'character' && r.targetId === 7001),
+        'low-score active harm relation survives peaceful party churn at LIMITS.character');
+    const harmAtB = harmAt + 10 * 60000;
+    crowded = Policy.apply(crowded, clanEvent({
+        key: 'low-harm-b', source: 3, sourceClan: 20, target: 7002, targetClan: 10,
+        type: 'attacked', time: harmAtB, episode: 'low-harm-ep-b', responsibility: 'provoked'
+    }), harmAtB);
+    assert(crowded.relations.some(r => r.kind === 'clan' && r.targetId === 10),
+        'surviving low-score character harm rows accumulate into collective clan hostility');
+
+    // Positive control: once harm evidence expires (> 3 days) and hostility decays, peaceful relations can evict it.
+    const expiredAt = harmAtB + 4 * Policy.DAY;
+    for (let i = 0; i < Policy.LIMITS.character; i++) {
+        crowded = Policy.apply(crowded, clanEvent({
+            key: `fresh-peace-${i}`, source: 3, sourceClan: 20, target: 8000 + i, targetClan: 0,
+            type: 'resurrected', time: expiredAt, episode: `fresh-peace-ep-${i}`, responsibility: 'cooperation', significant: true
+        }), expiredAt);
+    }
+    assert(!crowded.relations.some(r => r.kind === 'character' && r.targetId === 7001),
+        'expired low-hostility harm row is evicted once outside the 3-day active window');
+
+    // Positive control: extreme harm flood cannot wipe out all peaceful relations either (balanced half-reserve).
+    let balanced = Policy.empty(20);
+    for (let i = 0; i < 80; i++) {
+        balanced = Policy.apply(balanced, clanEvent({
+            key: `bal-peace-${i}`, source: 3, sourceClan: 20, target: 9000 + i, targetClan: 0,
+            type: 'resurrected', time: base, episode: `bal-peace-ep-${i}`, responsibility: 'cooperation', significant: true
+        }), base);
+    }
+    for (let i = 0; i < 80; i++) {
+        balanced = Policy.apply(balanced, clanEvent({
+            key: `bal-harm-${i}`, source: 3, sourceClan: 20, target: 9500 + i, targetClan: 0,
+            type: 'attacked', time: base + 1000, episode: `bal-harm-ep-${i}`, responsibility: 'aggression'
+        }), base + 1000);
+    }
+    const chars = balanced.relations.filter(r => r.kind === 'character');
+    assert.strictEqual(chars.length, Policy.LIMITS.character);
+    assert.strictEqual(chars.filter(r => r.hostility > 0).length, Policy.LIMITS.character / 2, 'harm flood keeps half-cap active harm rows');
+    assert.strictEqual(chars.filter(r => r.trust > 0).length, Policy.LIMITS.character / 2, 'harm flood preserves half-cap peaceful rows');
+
+    // LIMITS.clan = 32 protects active clan-level harm from peaceful clan churn as well.
+    let crowdedClans = Policy.empty(20);
+    for (let i = 0; i < Policy.LIMITS.clan; i++) {
+        const clanId = 500 + i;
+        const leaderId = 10000 + i;
+        crowdedClans = Policy.apply(crowdedClans, clanEvent({
+            key: `peace-clan-${i}`, source: 3, sourceClan: 20, target: leaderId, targetClan: clanId,
+            type: 'resurrected', time: base, episode: `peace-clan-ep-${i}`, responsibility: 'cooperation', significant: true
+        }), base, { targetLeaderId: leaderId });
+    }
+    assert.strictEqual(crowdedClans.relations.filter(r => r.kind === 'clan').length, Policy.LIMITS.clan);
+    crowdedClans = Policy.apply(crowdedClans, clanEvent({
+        key: 'harm-clan-low', source: 3, sourceClan: 20, target: 11001, targetClan: 999,
+        type: 'mob_contested', time: base + 1000, episode: 'harm-clan-low-ep', responsibility: 'aggression'
+    }), base + 1000, { targetLeaderId: 11001 });
+    assert.strictEqual(crowdedClans.relations.filter(r => r.kind === 'clan').length, Policy.LIMITS.clan);
+    assert(crowdedClans.relations.some(r => r.kind === 'clan' && r.targetId === 999),
+        'low-score active clan harm survives peaceful clan churn at LIMITS.clan');
+}
+
 require('../src/Global');
 const DB = invoke('Database'), Life = invoke('GameServer/Bot/Population/BotLifeState');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-clan-social-'));

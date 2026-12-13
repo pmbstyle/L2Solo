@@ -1,4 +1,7 @@
 const catalog = require('../../../data/ClanHalls/catalog.json');
+const TownRespawn = require('../World/TownRespawn');
+const TendencyRoll = require('../Bot/AI/TendencyRoll');
+const HALL_TOWNS = new Set(catalog.halls.map((h) => String(h.town).toLowerCase()));
 const hallIndex = require('../Knowledge/NativeServiceIndex').currentIndex(['managerIds', 'doormanIds'], halls => {
     const byNpc = new Map();
     for (const hall of halls) {
@@ -129,16 +132,35 @@ function desired(hall, members) {
     const support = hall.grade === 3 && average >= 60 ? 8 : pick('support');
     return { support, hp: pick('hp'), ...(magic ? { mp: pick('mp') } : {}) };
 }
+function memberTown(member) {
+    const region = String(member?.currentRegion || '').trim();
+    if (region && HALL_TOWNS.has(region.toLowerCase())) return region.toLowerCase();
+    const loc = member?.loc || member;
+    if (loc?.locX != null && loc?.locY != null && loc.locX !== '' && loc.locY !== '') {
+        const x = Number(loc.locX),
+            y = Number(loc.locY),
+            z = loc.locZ != null && loc.locZ !== '' ? Number(loc.locZ) : 0;
+        if (Number.isFinite(x) && Number.isFinite(y) && (x !== 0 || y !== 0)) {
+            const closest = TownRespawn.getClosestTown(x, y, Number.isFinite(z) ? z : 0);
+            if (closest?.name) return closest.name.toLowerCase();
+        }
+    }
+    return region.toLowerCase();
+}
+// Deterministic per-clan preference across tied open lots so bidding clans
+// spread over comparable halls instead of dogpiling on the lowest hall id.
+function lotTieBreak(clanId, hallId) {
+    return TendencyRoll.roll('clan_hall_lot', Number(clanId) || 0, Number(hallId) || 0);
+}
 function target(lots, members, rng = Math.random) {
-    const regions = new Set(members.map((m) => String(m.currentRegion || '').toLowerCase()));
+    const regions = new Set((members || []).map(memberTown).filter(Boolean));
+    const cost = (h) => h.minimumBid * (regions.has(String(h.town || '').toLowerCase()) ? 0.85 : 1);
     const ranked = [...lots]
         .filter((h) => !h.ownerId)
-        .sort((a, b) => {
-            const cost = (h) => h.minimumBid * (regions.has(h.town.toLowerCase()) ? 0.85 : 1);
-            return cost(a) - cost(b) || a.id - b.id;
-        });
+        .sort((a, b) => cost(a) - cost(b) || a.id - b.id);
     if (!ranked.length) return null;
-    const comparable = ranked.filter((h) => h.minimumBid === ranked[0].minimumBid && h.town === ranked[0].town);
+    const bestCost = cost(ranked[0]);
+    const comparable = ranked.filter((h) => cost(h) === bestCost);
     return comparable[Math.min(comparable.length - 1, Math.floor(Math.max(0, Number(rng()) || 0) * comparable.length))];
 }
 module.exports = {
@@ -159,5 +181,7 @@ module.exports = {
     protectedReserve,
     freeAdena,
     desired,
+    memberTown,
+    lotTieBreak,
     target
 };

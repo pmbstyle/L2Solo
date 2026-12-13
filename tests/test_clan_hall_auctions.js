@@ -265,6 +265,45 @@ async function main() {
         const settledDaily = await Database.tickClanHalls(scheduledStart + 300000);
         assert(settledDaily.filter(h => !h.ownerId).every(h => h.auctionEndsAt === scheduledStart + 300000 + Policy.DAY),
             'ordinary 24-hour rounds resume after the one-time short auction');
+        // Policy.target resolves hunting coordinates and spreads comparable non-local lots across towns.
+        const openCatalog = Policy.catalog.halls.map(h => ({ ...h, ownerId: 0 }));
+        const noDionCatalog = openCatalog.map(h => h.town === 'Dion' ? { ...h, ownerId: 999 } : h);
+        assert.equal(Policy.target(noDionCatalog, [{ currentRegion: 'Oren' }], () => 0).town, 'Gludio');
+        assert.equal(Policy.target(noDionCatalog, [{ currentRegion: 'Oren' }], () => 0.99).town, 'Gludin',
+            'comparable non-local Grade-2 lots include both Gludio and Gludin');
+        assert.equal(Policy.target(noDionCatalog, [{ currentRegion: 'Windy Hill', loc: { locX: -80752, locY: 149776, locZ: -3040 } }], () => 0).town, 'Gludin',
+            'hunting coordinates near Gludin prioritize Gludin over Gludio');
+
+        // Multiple autonomous bidding clans spread across distinct open halls in a single round
+        // rather than dogpiling on hallId 31, while sealed-bid privacy remains intact.
+        await exec('UPDATE clan_halls SET ownerId=0,round=10,auctionEndsAt=?,rentDueAt=0,serviceDueAt=0,functionsJson=?',
+            [scheduledStart + 2 * Policy.DAY, '{}']);
+        await exec('DELETE FROM clan_hall_bids');
+        const bidClans = [101, 102, 103, 104, 105, 106, 107, 108, 109];
+        const bidNow = scheduledStart + Policy.DAY + 1000;
+        for (const cid of bidClans) {
+            await exec(`INSERT INTO characters(id,username,name,classId,race,level,maxHp,maxMp,sex,face,hair,hairColor,locX,locY,locZ,clanId,clanPrivileges)
+                VALUES (?,'bot_pop_hall',?,11,0,40,500,250,0,0,0,0,0,0,0,?,2047)`, [cid, `Bidder${cid}`, cid]);
+            await exec('INSERT INTO clans(id,name,level,leaderId) VALUES (?,?,3,?)', [cid, `BidderClan${cid}`, cid]);
+            await exec(`INSERT INTO clan_simulation_clans(clanId,mode,stateJson,createdAt,updatedAt) VALUES (?,'autonomous',?,0,0)`,
+                [cid, JSON.stringify({ mode: 'autonomous', warehouseRevision: 0 })]);
+            await exec(`INSERT INTO bot_life_state(characterId,accountName,characterName,level,adena,activity,phase,currentRegion,inventorySummary,statsJson,updatedAt)
+                VALUES (?,'bot_pop_hall',?,40,1000000,'hunting','cold','Oren',?,'{}',0)`,
+            [cid, `Bidder${cid}`, JSON.stringify({ 57: { selfId: 57, name: 'Adena', amount: 1000000 } })]);
+            await exec(`INSERT INTO clan_warehouse_items(clanId,selfId,name,kind,amount,enchant,createdAt,updatedAt)
+                VALUES (?,57,'Adena','Other.Currency',100000000,0,0,0)`, [cid]);
+            const bidPlan = await Database.planClanHallFinance(cid, bidNow);
+            assert(bidPlan.ok && bidPlan.goal.status === 'bidding', `clan ${cid} places an auction bid: ${JSON.stringify(bidPlan)}`);
+        }
+        const placedBids = await exec('SELECT clanId, hallId, amount FROM clan_hall_bids ORDER BY clanId');
+        const distinctHalls = new Set(placedBids.map(row => Number(row.hallId)));
+        assert.equal(placedBids.length, bidClans.length);
+        assert(distinctHalls.size >= 2, `autonomous clans must not dogpile on a single hall (bid halls: ${[...distinctHalls].join(',')})`);
+        const sealedView = await Database.fetchClanHallAuctions(5);
+        assert(sealedView.every(h => !('highestBid' in h)), 'sealed-bid auctions keep competitor bid amounts hidden');
+        await Database.tickClanHalls(scheduledStart + 2 * Policy.DAY);
+        const awarded = (await Database.fetchClanHallAuctions()).filter(h => h.ownerId > 0);
+        assert.equal(awarded.length, distinctHalls.size, 'each contested hall awards one winner in the same auction round');
         console.log('Clan hall auction, rent, ownership, permissions, contribution and restart checks passed');
     } finally {
         Runtime.stop();
