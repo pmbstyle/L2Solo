@@ -14,7 +14,9 @@ const MAX_GEO_CHECKS = 32;
 const MAX_ACTIVE_WALKS = 128;
 const MAX_STEP_DISTANCE = DRIFT_RANGE * 2;
 const excludedIds = new Set(Object.values(source.groups).flat());
-const territoryBoxes = new WeakMap();
+// Mobius C4 Spawn.initializeNpc stores each territory roll as that monster's home.
+// NPC.ini MaxDriftRange applies around that point for the life of the spawn.
+const TERRITORY_RADIUS = 300;
 const walksByWorld = new WeakMap();
 const homeTeleports = { unseen: 0, blocked: 0 };
 
@@ -97,7 +99,7 @@ function sendToWatchers(npc, observers, packet) {
 
 function homeOf(npc) {
     if (npc.siegeType === 'guard') return npc.spawnOrigin;
-    const home = npc.spawnDefinition?.spawn?.coords?.length ? npc.spawnOrigin || npc.spawnDefinition.spawn.coords[0] : null;
+    const home = npc.spawnOrigin || npc.spawnDefinition?.spawn?.coords?.[0];
     return home && [home.locX, home.locY, home.locZ].every(Number.isFinite) ? home : null;
 }
 
@@ -107,9 +109,12 @@ function homeOf(npc) {
 // its target is a dead player; AttackablesCampPlayerCorpses = False).
 function awayFromHome(npc, from = coords(npc)) {
     const home = homeOf(npc);
-    if (home) return Math.hypot(from.locX - home.locX, from.locY - home.locY) > DRIFT_RANGE * 2;
+    if (!home) return false;
+    const distance = Math.hypot(from.locX - home.locX, from.locY - home.locY);
+    if (npc.siegeType === 'guard' || npc.spawnDefinition?.spawn?.coords?.length) return distance > DRIFT_RANGE * 2;
     const bounds = npc.spawnDefinition?.bounds;
-    return Array.isArray(bounds) && bounds.length >= 3 && !inside(from, bounds);
+    if (!Array.isArray(bounds) || bounds.length < 3) return false;
+    return (distance > TERRITORY_RADIUS || !inside(from, bounds)) && inside(home, bounds);
 }
 
 function destination(npc, random = Math.random) {
@@ -129,22 +134,24 @@ function destination(npc, random = Math.random) {
         return limitStep(from, to, MAX_STEP_DISTANCE);
     }
     if (!Array.isArray(bounds) || bounds.length < 3) return null;
-    let box = territoryBoxes.get(bounds);
-    if (!box) {
-        if (!bounds.every((p) => Number.isFinite(p.locX) && Number.isFinite(p.locY))) return null;
-        box = { minX: Math.min(...bounds.map(p => p.locX)), maxX: Math.max(...bounds.map(p => p.locX)),
-            minY: Math.min(...bounds.map(p => p.locY)), maxY: Math.max(...bounds.map(p => p.locY)) };
-        territoryBoxes.set(bounds, box);
-    }
-    // Bounded rejection sampling. A thin/malformed polygon may skip a walk;
-    // it must never trap the game loop looking for a random point.
-    for (let attempt = 0; attempt < 8; attempt++) {
-        const point = { locX: box.minX + random() * (box.maxX - box.minX),
-            locY: box.minY + random() * (box.maxY - box.minY) };
-        if (!inside(point, bounds)) continue;
-        const to = limitStep(from, point, DRIFT_RANGE);
-        if (inside(from, bounds) && (!inside(to, bounds) || crossesBoundary(from, to, bounds))) continue;
+    const home = homeOf(npc);
+    if (!home || !inside(home, bounds)) return null;
+    if (awayFromHome(npc, from)) {
+        const to = limitStep(from, home, MAX_STEP_DISTANCE);
+        if (inside(from, bounds) && (!inside(to, bounds) || crossesBoundary(from, to, bounds))) return null;
         return to;
+    }
+    // A short step toward a fresh polygon-wide sample pulls the whole group
+    // toward the middle. Sample a disk around this spawn instead.
+    for (let attempt = 0; attempt < 8; attempt++) {
+        const point = {
+            locX: home.locX + (random() * 2 - 1) * TERRITORY_RADIUS,
+            locY: home.locY + (random() * 2 - 1) * TERRITORY_RADIUS
+        };
+        if (Math.hypot(point.locX - home.locX, point.locY - home.locY) > TERRITORY_RADIUS) continue;
+        const to = limitStep(from, point, DRIFT_RANGE);
+        if (Math.hypot(to.locX - home.locX, to.locY - home.locY) > TERRITORY_RADIUS) continue;
+        if (inside(to, bounds) && !crossesBoundary(from, to, bounds)) return to;
     }
     return null;
 }
