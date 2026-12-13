@@ -91,9 +91,9 @@ const shotBase = Number(DataCache.items.find((item) => Number(item.selfId) === 1
 // No NPC sells a D shot: its price has the NPC buy-back as the floor and no ceiling (E91).
 assert.strictEqual(crafted.price, Math.max(NpcSellRules.npcBuyPrice(shotBase),
     Math.round(crafted.materials + crafted.labour)), 'crafted price above the NPC buy-back, no NPC ceiling');
-// A crystal: Saber (743 D crystals) drops from monster 65 on the table's spot.
-const sabers = [{ id: 'S', avgLevel: 18, density: 30, npcEntries: [{ selfId: 65, name: 'x', level: 18, count: 1 }] }];
-const saber = FirstPrice.firstPrice(123, { spots: sabers });
+// A crystal: Crafted Dagger (743 D crystals) is the sole D-grade drop from monster 207 (Ol Mahum Guerilla) on the table's spot.
+const sabers = [{ id: 'S', avgLevel: 26, density: 30, npcEntries: [{ selfId: 207, name: 'x', level: 26, count: 1 }] }];
+const saber = FirstPrice.firstPrice(220, { spots: sabers });
 const crystal = FirstPrice.firstPrice(1458, { spots: sabers });
 const crystalBase = Number(DataCache.items.find((item) => Number(item.selfId) === 1458).template.price);
 assert.strictEqual(crystal.source, 'crystal');

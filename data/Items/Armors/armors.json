@@ -2081,7 +2081,7 @@
 },{
     "selfId": 858,
     "template": { "kind": "Armor.Jewel", "name": "Tateossian Earring", "class1": 0, "class2": 2, "mass": 150, "price": 4440000 },
-    "stats": { "pDef": 0, "mDef": 63, "evasion": 0, "maxMp": 31 },
+    "stats": { "pDef": 0, "mDef": 71, "evasion": 0, "maxMp": 31 },
     "etc": { "slot": 1, "rank": "s", "cristals": 222 }
 },{
     "selfId": 859,
@@ -2101,7 +2101,7 @@
 },{
     "selfId": 862,
     "template": { "kind": "Armor.Jewel", "name": "Majestic Earring", "class1": 0, "class2": 2, "mass": 150, "price": 2590000 },
-    "stats": { "pDef": 0, "mDef": 60, "evasion": 0, "maxMp": 25 },
+    "stats": { "pDef": 0, "mDef": 63, "evasion": 0, "maxMp": 25 },
     "etc": { "slot": 1, "rank": "a", "cristals": 207 }
 },{
     "selfId": 863,
@@ -2146,7 +2146,7 @@
 },{
     "selfId": 871,
     "template": { "kind": "Armor.Jewel", "name": "Phoenix Earring", "class1": 0, "class2": 2, "mass": 150, "price": 1950000 },
-    "stats": { "pDef": 0, "mDef": 57, "evasion": 0, "maxMp": 20 },
+    "stats": { "pDef": 0, "mDef": 60, "evasion": 0, "maxMp": 20 },
     "etc": { "slot": 1, "rank": "a", "cristals": 156 }
 },{
     "selfId": 872,
@@ -2236,7 +2236,7 @@
 },{
     "selfId": 889,
     "template": { "kind": "Armor.Jewel", "name": "Tateossian Ring", "class1": 0, "class2": 2, "mass": 150, "price": 2960000 },
-    "stats": { "pDef": 0, "mDef": 42, "evasion": 0, "maxMp": 21 },
+    "stats": { "pDef": 0, "mDef": 48, "evasion": 0, "maxMp": 21 },
     "etc": { "slot": 4, "rank": "s", "cristals": 148 }
 },{
     "selfId": 890,
@@ -2256,7 +2256,7 @@
 },{
     "selfId": 893,
     "template": { "kind": "Armor.Jewel", "name": "Majestic Ring", "class1": 0, "class2": 2, "mass": 150, "price": 1730000 },
-    "stats": { "pDef": 0, "mDef": 40, "evasion": 0, "maxMp": 17 },
+    "stats": { "pDef": 0, "mDef": 42, "evasion": 0, "maxMp": 17 },
     "etc": { "slot": 4, "rank": "a", "cristals": 138 }
 },{
     "selfId": 894,
@@ -2301,7 +2301,7 @@
 },{
     "selfId": 902,
     "template": { "kind": "Armor.Jewel", "name": "Phoenix Ring", "class1": 0, "class2": 2, "mass": 150, "price": 1300000 },
-    "stats": { "pDef": 0, "mDef": 38, "evasion": 0, "maxMp": 13 },
+    "stats": { "pDef": 0, "mDef": 40, "evasion": 0, "maxMp": 13 },
     "etc": { "slot": 4, "rank": "a", "cristals": 104 }
 },{
     "selfId": 903,
@@ -2391,7 +2391,7 @@
 },{
     "selfId": 920,
     "template": { "kind": "Armor.Jewel", "name": "Tateossian Necklace", "class1": 0, "class2": 2, "mass": 150, "price": 5920000 },
-    "stats": { "pDef": 0, "mDef": 85, "evasion": 0, "maxMp": 42 },
+    "stats": { "pDef": 0, "mDef": 95, "evasion": 0, "maxMp": 42 },
     "etc": { "slot": 3, "rank": "s", "cristals": 296 }
 },{
     "selfId": 921,
@@ -2411,7 +2411,7 @@
 },{
     "selfId": 924,
     "template": { "kind": "Armor.Jewel", "name": "Majestic Necklace", "class1": 0, "class2": 2, "mass": 150, "price": 3450000 },
-    "stats": { "pDef": 0, "mDef": 80, "evasion": 0, "maxMp": 33 },
+    "stats": { "pDef": 0, "mDef": 85, "evasion": 0, "maxMp": 33 },
     "etc": { "slot": 3, "rank": "a", "cristals": 276 }
 },{
     "selfId": 925,
@@ -2456,7 +2456,7 @@
 },{
     "selfId": 933,
     "template": { "kind": "Armor.Jewel", "name": "Phoenix Necklace", "class1": 0, "class2": 2, "mass": 150, "price": 2600000 },
-    "stats": { "pDef": 0, "mDef": 76, "evasion": 0, "maxMp": 26 },
+    "stats": { "pDef": 0, "mDef": 80, "evasion": 0, "maxMp": 26 },
     "etc": { "slot": 3, "rank": "a", "cristals": 208 }
 },{
     "selfId": 934,
@@ -3326,7 +3326,7 @@
 },{
     "selfId": 5172,
     "template": { "kind": "Armor.Pet", "name": "Draconic Panzer Coat", "class1": 1, "class2": 1, "mass": 160, "price": 3400000 },
-    "stats": { "pDef": 47, "mDef": 47, "evasion": 0, "maxMp": 0 },
+    "stats": { "pDef": 46, "mDef": 46, "evasion": 0, "maxMp": 0 },
     "etc": { "slot": 10, "rank": "none", "cristals": 0 }
 },{
     "selfId": 5173,
@@ -3341,7 +3341,7 @@
 },{
     "selfId": 5175,
     "template": { "kind": "Armor.Pet", "name": "Inferno Panzer Coat", "class1": 1, "class2": 1, "mass": 160, "price": 10000000 },
-    "stats": { "pDef": 55, "mDef": 55, "evasion": 0, "maxMp": 0 },
+    "stats": { "pDef": 54, "mDef": 54, "evasion": 0, "maxMp": 0 },
     "etc": { "slot": 10, "rank": "none", "cristals": 0 }
 },{
     "selfId": 5182,
@@ -3351,7 +3351,7 @@
 },{
     "selfId": 5183,
     "template": { "kind": "Armor.Pet", "name": "Hatchling's Ophidian Plate", "class1": 1, "class2": 1, "mass": 160, "price": 3400000 },
-    "stats": { "pDef": 47, "mDef": 47, "evasion": 0, "maxMp": 0 },
+    "stats": { "pDef": 46, "mDef": 46, "evasion": 0, "maxMp": 0 },
     "etc": { "slot": 10, "rank": "none", "cristals": 0 }
 },{
     "selfId": 5184,
@@ -3366,7 +3366,7 @@
 },{
     "selfId": 5186,
     "template": { "kind": "Armor.Pet", "name": "Hatchling's Inferno Plate", "class1": 1, "class2": 1, "mass": 160, "price": 10000000 },
-    "stats": { "pDef": 55, "mDef": 55, "evasion": 0, "maxMp": 0 },
+    "stats": { "pDef": 54, "mDef": 54, "evasion": 0, "maxMp": 0 },
     "etc": { "slot": 10, "rank": "none", "cristals": 0 }
 },{
     "selfId": 4222,

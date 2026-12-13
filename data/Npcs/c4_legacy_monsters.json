@@ -49968,8 +49968,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -50029,8 +50029,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -50090,8 +50090,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -50151,8 +50151,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -50212,8 +50212,8 @@
       "hostile": false
     },
     "traits": {
-      "race": "undead",
-      "undead": true
+      "race": "etc",
+      "undead": false
     },
     "base": {
       "str": 40,
@@ -51456,13 +51456,13 @@
     },
     "speed": {
       "walk": 80,
-      "run": 160
+      "run": 176
     },
     "vitals": {
       "maxHp": 3054,
       "maxMp": 1150,
-      "revHp": 13.43,
-      "revMp": 3.09,
+      "revHp": 10.27,
+      "revMp": 2.66,
       "corpseTime": 7000
     },
     "collision": {
@@ -51517,13 +51517,13 @@
     },
     "speed": {
       "walk": 80,
-      "run": 160
+      "run": 176
     },
     "vitals": {
       "maxHp": 3054,
       "maxMp": 1150,
-      "revHp": 13.43,
-      "revMp": 3.09,
+      "revHp": 10.27,
+      "revMp": 2.66,
       "corpseTime": 7000
     },
     "collision": {
@@ -51645,7 +51645,7 @@
       "maxHp": 3381,
       "maxMp": 1660,
       "revHp": 13.09,
-      "revMp": 2.14,
+      "revMp": 4.66,
       "corpseTime": 7000
     },
     "collision": {
@@ -51706,7 +51706,7 @@
       "maxHp": 3381,
       "maxMp": 1660,
       "revHp": 13.09,
-      "revMp": 2.14,
+      "revMp": 4.66,
       "corpseTime": 7000
     },
     "collision": {
@@ -51767,7 +51767,7 @@
       "maxHp": 3381,
       "maxMp": 1660,
       "revHp": 13.09,
-      "revMp": 2.14,
+      "revMp": 4.66,
       "corpseTime": 7000
     },
     "collision": {
@@ -51828,7 +51828,7 @@
       "maxHp": 3381,
       "maxMp": 1660,
       "revHp": 13.09,
-      "revMp": 2.14,
+      "revMp": 4.66,
       "corpseTime": 7000
     },
     "collision": {

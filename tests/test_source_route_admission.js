@@ -69,10 +69,10 @@ try {
 // section: a lower spot is ground for this bot only while its wish focus is
 // an economic hunt, and a spot exclusion refuses it only while the mark lasts.
 {
-    const nakondas = Data.npcs.find(npc => npc.selfId === 713);
-    const low = { id: '8_42', name: 'Nakondas field', minLevel: 42, maxLevel: 42, avgLevel: 42, capacity: 8, density: 6,
+    const direWyrm = Data.npcs.find(npc => npc.selfId === 557);
+    const low = { id: '8_42', name: 'Dire Wyrm field', minLevel: 42, maxLevel: 42, avgLevel: 42, capacity: 8, density: 6,
         levelCounts: { 42: 6 }, tags: [], center: spot.center,
-        npcEntries: [{ selfId: nakondas.selfId, level: 42, count: 6 }], npcSelfIds: [nakondas.selfId] };
+        npcEntries: [{ selfId: direWyrm.selfId, level: 42, count: 6 }], npcSelfIds: [direWyrm.selfId] };
     const spots = [spot, low];
     const ground = Planner.sourceGround(spots);
     const allowed = (bot, kept = ground) => Planner.sourceRouteReader(bot, { timestamp, ground: Planner.sourceGround(spots, kept) })(low);

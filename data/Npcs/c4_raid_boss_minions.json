@@ -4814,7 +4814,7 @@
       "sp": 0
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -4875,7 +4875,7 @@
       "sp": 0
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -5485,7 +5485,7 @@
       "sp": 0
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -6888,7 +6888,7 @@
       "sp": 0
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -9084,7 +9084,7 @@
       "sp": 0
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -9145,7 +9145,7 @@
       "sp": 0
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -16160,7 +16160,7 @@
       "sp": 0
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },

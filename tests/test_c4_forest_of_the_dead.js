@@ -72,7 +72,7 @@ assert.strictEqual(npcs.find((npc) => npc.selfId === 1588).vitals.corpseTime, 70
 const sourceDropRows = rewards.reduce((count, reward) => count
     + reward.rewards.reduce((sum, group) => sum + group.items.length, 0)
     + reward.spoils.reduce((sum, group) => sum + group.items.length, 0), 0);
-assert.strictEqual(sourceDropRows, 564, 'all Lisvus drop and spoil rows must survive the category transform');
+assert.strictEqual(sourceDropRows, 566, 'all C4 drop and spoil rows must survive the category transform');
 const rewardItemIds = new Set(rewards.flatMap((reward) => [...reward.rewards, ...reward.spoils]
     .flatMap((group) => group.items.map((item) => item.selfId))));
 rewardItemIds.forEach((itemId) => {

@@ -121,7 +121,7 @@ async function main() {
         await Database.execute(['UPDATE clan_simulation_clans SET stateJson = ? WHERE clanId = ?',
             [JSON.stringify(supplyClan.state), created.clanId]]);
         const wallet = async id => Number((await Database.fetchItems(id)).find(row => Number(row.selfId) === 57)?.amount || 0);
-        const rewards = [[4300002, 500], [4300003, 250], [4300004, 1]];
+        const rewards = [[4300002, 500], [4300003, 250], [4300004, 77300]];
         const beforeDelivery = new Map();
         for (const [id] of rewards) beforeDelivery.set(id, await wallet(id));
         const freshClan = (await ClanEconomyService.clanProjection()).find(row => row.id === created.clanId);
@@ -130,8 +130,8 @@ async function main() {
         const warehouse = await Database.fetchClanWarehouseItems(created.clanId);
         const stems = warehouse.find((item) => Number(item.selfId) === 1864);
         const recipe = warehouse.find((item) => Number(item.selfId) === 5339);
-        assert.strictEqual(Number(warehouse.find(item => Number(item.selfId) === 57).amount), 299249,
-            'the treasury pays 15 native Stem buybacks at 50 plus one recipe buyback at 1');
+        assert.strictEqual(Number(warehouse.find(item => Number(item.selfId) === 57).amount), 221950,
+            'the treasury pays 15 native Stem buybacks at 50 plus one recipe buyback at 77300');
         for (const [id, reward] of rewards) {
             const paid = beforeDelivery.get(id) + reward;
             assert.strictEqual(await wallet(id), paid, 'delivery pays each physical owner exactly once');
@@ -140,13 +140,13 @@ async function main() {
             assert.strictEqual(Number(JSON.parse(saved.inventorySummary)[57].amount), paid,
                 'the saved wallet matches the physical delivery payment');
         }
-        assert.strictEqual(300000 - 299249, rewards.reduce((total, [, reward]) => total + reward, 0),
+        assert.strictEqual(300000 - 221950, rewards.reduce((total, [, reward]) => total + reward, 0),
             'all treasury spending reaches the original item owners');
         const replayClan = (await ClanEconomyService.clanProjection()).find(row => row.id === created.clanId);
         assert.strictEqual((await Warehouse.resolveClan(replayClan, { batchSize: 4 })).deposited, 0,
             'filled goals cannot take duplicate stock or repeat payment');
         assert.strictEqual(Number((await Database.fetchClanWarehouseItems(created.clanId))
-            .find(item => Number(item.selfId) === 57).amount), 299249);
+            .find(item => Number(item.selfId) === 57).amount), 221950);
         for (const [id, reward] of rewards) assert.strictEqual(await wallet(id), beforeDelivery.get(id) + reward);
         assert.strictEqual(Number(stems.amount), 15, 'the active goal receives all owned Stem stock atomically');
         assert.strictEqual(Number(recipe.amount), 1, 'the clan warehouse keeps one recipe instance');

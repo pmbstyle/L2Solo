@@ -176,7 +176,7 @@
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 727,
-    "template": { "kind": "Other.Potion", "name": "Healing Potion", "class1": 4, "class2": 5, "mass": 180, "price": 80 },
+    "template": { "kind": "Other.Potion", "name": "Healing Potion", "class1": 4, "class2": 5, "mass": 180, "price": 1000 },
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 728,
@@ -192,11 +192,11 @@
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 731,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade A)", "class1": 4, "class2": 5, "mass": 120, "price": 240000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade A)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 732,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade A)", "class1": 4, "class2": 5, "mass": 120, "price": 240000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade A)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 733,
@@ -660,11 +660,11 @@
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 949,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade B)", "class1": 4, "class2": 5, "mass": 120, "price": 80000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade B)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 950,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade B)", "class1": 4, "class2": 5, "mass": 120, "price": 80000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade B)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 951,
@@ -676,11 +676,11 @@
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 953,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade C)", "class1": 4, "class2": 5, "mass": 120, "price": 15000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade C)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 954,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade C)", "class1": 4, "class2": 5, "mass": 120, "price": 15000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade C)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 955,
@@ -692,11 +692,11 @@
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 957,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade D)", "class1": 4, "class2": 5, "mass": 120, "price": 6000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade D)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 958,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade D)", "class1": 4, "class2": 5, "mass": 120, "price": 6000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade D)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 959,
@@ -708,11 +708,11 @@
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 961,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade S)", "class1": 4, "class2": 5, "mass": 120, "price": 500000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Weapon (Grade S)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 962,
-    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade S)", "class1": 4, "class2": 5, "mass": 120, "price": 500000 },
+    "template": { "kind": "Other.Scroll", "name": "Crystal Scroll: Enchant Armor (Grade S)", "class1": 4, "class2": 5, "mass": 120, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 963,
@@ -1104,11 +1104,11 @@
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 1074,
-    "template": { "kind": "Other.None", "name": "Boat Ticket: Talking Island to Gludin", "class1": 4, "class2": 5, "mass": 20, "price": 1000 },
+    "template": { "kind": "Other.None", "name": "Boat Ticket: Talking Island to Gludin", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1075,
-    "template": { "kind": "Other.None", "name": "Boat Ticket: Gludin to Talking Island", "class1": 4, "class2": 5, "mass": 20, "price": 1000 },
+    "template": { "kind": "Other.None", "name": "Boat Ticket: Gludin to Talking Island", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1076,
@@ -1900,7 +1900,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1337,
-    "template": { "kind": "Other.None", "name": "Emerald", "class1": 4, "class2": 5, "mass": 80, "price": 20000 },
+    "template": { "kind": "Other.None", "name": "Emerald", "class1": 4, "class2": 5, "mass": 80, "price": 10000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1338,
@@ -2032,15 +2032,15 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1370,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Aqua Swirl", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Aqua Swirl", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1371,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Twister", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Twister", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1372,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Blaze", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Blaze", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1373,
@@ -2048,19 +2048,19 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1374,
-    "template": { "kind": "Other.Potion", "name": "Greater Haste Potion", "class1": 4, "class2": 5, "mass": 20, "price": 3600 },
+    "template": { "kind": "Other.Potion", "name": "Greater Haste Potion", "class1": 4, "class2": 5, "mass": 20, "price": 3000 },
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 1375,
-    "template": { "kind": "Other.Potion", "name": "Greater Swift Attack Potion", "class1": 4, "class2": 5, "mass": 20, "price": 7200 },
+    "template": { "kind": "Other.Potion", "name": "Greater Swift Attack Potion", "class1": 4, "class2": 5, "mass": 20, "price": 6000 },
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 1377,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Poison Recovery", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Poison Recovery", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1378,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Divine Heal", "class1": 4, "class2": 5, "mass": 120, "price": 1600 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Divine Heal", "class1": 4, "class2": 5, "mass": 120, "price": 1550 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1379,
@@ -2068,7 +2068,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1380,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Entangle", "class1": 4, "class2": 5, "mass": 120, "price": 500 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Entangle", "class1": 4, "class2": 5, "mass": 120, "price": 2600 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1381,
@@ -2080,7 +2080,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1383,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Poison", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Poison", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1384,
@@ -2092,7 +2092,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1386,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Disrupt Undead", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Disrupt Undead", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1387,
@@ -2144,7 +2144,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1399,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Concentration", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Concentration", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1400,
@@ -2152,7 +2152,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1401,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Acumen", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Acumen", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1402,
@@ -2160,7 +2160,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1403,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Summon Kat the Cat", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Summon Kat the Cat", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1404,
@@ -2168,7 +2168,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1405,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Servitor Heal", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Servitor Heal", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1406,
@@ -2192,7 +2192,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1411,
-    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Aura Burn", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Aura Burn", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1412,
@@ -2548,19 +2548,19 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1502,
-    "template": { "kind": "Other.None", "name": "Grandma's Pearl", "class1": 4, "class2": 5, "mass": 10, "price": 5000 },
+    "template": { "kind": "Other.None", "name": "Grandma's Pearl", "class1": 4, "class2": 5, "mass": 10, "price": 10000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1503,
-    "template": { "kind": "Other.None", "name": "Grandma's Mirror", "class1": 4, "class2": 5, "mass": 10, "price": 500 },
+    "template": { "kind": "Other.None", "name": "Grandma's Mirror", "class1": 4, "class2": 5, "mass": 10, "price": 1000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1504,
-    "template": { "kind": "Other.None", "name": "Grandma's Necklace", "class1": 4, "class2": 5, "mass": 10, "price": 300 },
+    "template": { "kind": "Other.None", "name": "Grandma's Necklace", "class1": 4, "class2": 5, "mass": 10, "price": 600 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1505,
-    "template": { "kind": "Other.None", "name": "Grandma's Hairpin", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
+    "template": { "kind": "Other.None", "name": "Grandma's Hairpin", "class1": 4, "class2": 5, "mass": 10, "price": 200 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1512,
@@ -2604,7 +2604,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1522,
-    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Battle", "class1": 4, "class2": 5, "mass": 120, "price": 750 },
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Battle", "class1": 4, "class2": 5, "mass": 120, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1523,
@@ -2620,7 +2620,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1526,
-    "template": { "kind": "Other.Spellbook", "name": "Amulet: Fear", "class1": 4, "class2": 5, "mass": 120, "price": 400 },
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Fear", "class1": 4, "class2": 5, "mass": 120, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1527,
@@ -2672,7 +2672,7 @@
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 1539,
-    "template": { "kind": "Other.Potion", "name": "Greater Healing Potion", "class1": 4, "class2": 5, "mass": 5, "price": 1080 },
+    "template": { "kind": "Other.Potion", "name": "Greater Healing Potion", "class1": 4, "class2": 5, "mass": 5, "price": 900 },
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 1540,
@@ -3172,7 +3172,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1665,
-    "template": { "kind": "Other.None", "name": "World Map", "class1": 4, "class2": 5, "mass": 0, "price": 500 },
+    "template": { "kind": "Other.None", "name": "World Map", "class1": 4, "class2": 5, "mass": 0, "price": 1000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1666,
@@ -3920,23 +3920,23 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1852,
-    "template": { "kind": "Other.None", "name": "Ancient Clay Urn", "class1": 4, "class2": 5, "mass": 10, "price": 1200 },
+    "template": { "kind": "Other.None", "name": "Ancient Clay Urn", "class1": 4, "class2": 5, "mass": 10, "price": 1800 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1853,
-    "template": { "kind": "Other.None", "name": "Ancient Brass Tiara", "class1": 4, "class2": 5, "mass": 10, "price": 1400 },
+    "template": { "kind": "Other.None", "name": "Ancient Brass Tiara", "class1": 4, "class2": 5, "mass": 10, "price": 2100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1854,
-    "template": { "kind": "Other.None", "name": "Ancient Bronze Mirror", "class1": 4, "class2": 5, "mass": 10, "price": 1400 },
+    "template": { "kind": "Other.None", "name": "Ancient Bronze Mirror", "class1": 4, "class2": 5, "mass": 10, "price": 2100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1855,
-    "template": { "kind": "Other.None", "name": "Ancient Jade Necklace", "class1": 4, "class2": 5, "mass": 10, "price": 1700 },
+    "template": { "kind": "Other.None", "name": "Ancient Jade Necklace", "class1": 4, "class2": 5, "mass": 10, "price": 2550 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1856,
-    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Life", "class1": 4, "class2": 5, "mass": 120, "price": 1600 },
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Life", "class1": 4, "class2": 5, "mass": 120, "price": 800 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1857,
@@ -3964,7 +3964,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1863,
-    "template": { "kind": "Other.None", "name": "Map: Elmore", "class1": 4, "class2": 5, "mass": 0, "price": 500 },
+    "template": { "kind": "Other.None", "name": "Map: Elmore", "class1": 4, "class2": 5, "mass": 0, "price": 1000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 1864,
@@ -4344,7 +4344,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1958,
-    "template": { "kind": "Other.Material", "name": "Mithril Boots Design", "class1": 4, "class2": 5, "mass": 60, "price": 1120 },
+    "template": { "kind": "Other.Material", "name": "Mithril Boots Design", "class1": 4, "class2": 5, "mass": 60, "price": 2225 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 1959,
@@ -4512,7 +4512,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2000,
-    "template": { "kind": "Other.Material", "name": "Tallum Helm Design", "class1": 4, "class2": 5, "mass": 60, "price": 5782 },
+    "template": { "kind": "Other.Material", "name": "Tallum Helm Design", "class1": 4, "class2": 5, "mass": 60, "price": 68831 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2001,
@@ -4748,255 +4748,255 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2059,
-    "template": { "kind": "Other.Material", "name": "Flamberge Blade", "class1": 4, "class2": 5, "mass": 60, "price": 24125 },
+    "template": { "kind": "Other.Material", "name": "Flamberge Blade", "class1": 4, "class2": 5, "mass": 60, "price": 26925 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2060,
-    "template": { "kind": "Other.Material", "name": "Stormbringer Blade", "class1": 4, "class2": 5, "mass": 60, "price": 24425 },
+    "template": { "kind": "Other.Material", "name": "Stormbringer Blade", "class1": 4, "class2": 5, "mass": 60, "price": 25188 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2061,
-    "template": { "kind": "Other.Material", "name": "Big Hammer Head", "class1": 4, "class2": 5, "mass": 60, "price": 26800 },
+    "template": { "kind": "Other.Material", "name": "Big Hammer Head", "class1": 4, "class2": 5, "mass": 60, "price": 25875 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2062,
-    "template": { "kind": "Other.Material", "name": "Scythe Edge", "class1": 4, "class2": 5, "mass": 60, "price": 22750 },
+    "template": { "kind": "Other.Material", "name": "Scythe Edge", "class1": 4, "class2": 5, "mass": 60, "price": 25500 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2063,
-    "template": { "kind": "Other.Material", "name": "Battle Axe Head", "class1": 4, "class2": 5, "mass": 60, "price": 26800 },
+    "template": { "kind": "Other.Material", "name": "Battle Axe Head", "class1": 4, "class2": 5, "mass": 60, "price": 25875 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2064,
-    "template": { "kind": "Other.Material", "name": "Silver Axe Head", "class1": 4, "class2": 5, "mass": 60, "price": 26800 },
+    "template": { "kind": "Other.Material", "name": "Silver Axe Head", "class1": 4, "class2": 5, "mass": 60, "price": 25875 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2065,
-    "template": { "kind": "Other.Material", "name": "Skull Graver Head", "class1": 4, "class2": 5, "mass": 60, "price": 26800 },
+    "template": { "kind": "Other.Material", "name": "Skull Graver Head", "class1": 4, "class2": 5, "mass": 60, "price": 25875 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2066,
-    "template": { "kind": "Other.Material", "name": "Heavy Doom Hammer Head", "class1": 4, "class2": 5, "mass": 60, "price": 22750 },
+    "template": { "kind": "Other.Material", "name": "Heavy Doom Hammer Head", "class1": 4, "class2": 5, "mass": 60, "price": 25500 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2067,
-    "template": { "kind": "Other.Material", "name": "Crystal Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 27000 },
+    "template": { "kind": "Other.Material", "name": "Crystal Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 27750 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2068,
-    "template": { "kind": "Other.Material", "name": "Stick of Faith Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 27000 },
+    "template": { "kind": "Other.Material", "name": "Stick of Faith Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 27750 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2069,
-    "template": { "kind": "Other.Material", "name": "Heavy Doom Axe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 22750 },
+    "template": { "kind": "Other.Material", "name": "Heavy Doom Axe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 25500 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2070,
-    "template": { "kind": "Other.Material", "name": "Cursed Dagger Blade", "class1": 4, "class2": 5, "mass": 60, "price": 24425 },
+    "template": { "kind": "Other.Material", "name": "Cursed Dagger Blade", "class1": 4, "class2": 5, "mass": 60, "price": 25188 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2071,
-    "template": { "kind": "Other.Material", "name": "Wolverine Needle Edge", "class1": 4, "class2": 5, "mass": 60, "price": 24425 },
+    "template": { "kind": "Other.Material", "name": "Wolverine Needle Edge", "class1": 4, "class2": 5, "mass": 60, "price": 25188 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2072,
-    "template": { "kind": "Other.Material", "name": "Dark Elven Dagger Edge", "class1": 4, "class2": 5, "mass": 60, "price": 24425 },
+    "template": { "kind": "Other.Material", "name": "Dark Elven Dagger Edge", "class1": 4, "class2": 5, "mass": 60, "price": 25188 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2073,
-    "template": { "kind": "Other.Material", "name": "Chakram Edge", "class1": 4, "class2": 5, "mass": 60, "price": 26800 },
+    "template": { "kind": "Other.Material", "name": "Chakram Edge", "class1": 4, "class2": 5, "mass": 60, "price": 25875 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2074,
-    "template": { "kind": "Other.Material", "name": "Crystallized Ice Bow Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 26538 },
+    "template": { "kind": "Other.Material", "name": "Crystallized Ice Bow Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 28238 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2075,
-    "template": { "kind": "Other.Material", "name": "Orcish Glaive Blade", "class1": 4, "class2": 5, "mass": 60, "price": 22750 },
+    "template": { "kind": "Other.Material", "name": "Orcish Glaive Blade", "class1": 4, "class2": 5, "mass": 60, "price": 25500 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2076,
-    "template": { "kind": "Other.Material", "name": "Body Slasher Blade", "class1": 4, "class2": 5, "mass": 60, "price": 22750 },
+    "template": { "kind": "Other.Material", "name": "Body Slasher Blade", "class1": 4, "class2": 5, "mass": 60, "price": 25500 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2077,
-    "template": { "kind": "Other.Material", "name": "Shamshir Blade", "class1": 4, "class2": 5, "mass": 60, "price": 29556 },
+    "template": { "kind": "Other.Material", "name": "Shamshir Blade", "class1": 4, "class2": 5, "mass": 60, "price": 30100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2078,
-    "template": { "kind": "Other.Material", "name": "Katana Blade", "class1": 4, "class2": 5, "mass": 60, "price": 29556 },
+    "template": { "kind": "Other.Material", "name": "Katana Blade", "class1": 4, "class2": 5, "mass": 60, "price": 30100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2079,
-    "template": { "kind": "Other.Material", "name": "Bec De Corbin Blade", "class1": 4, "class2": 5, "mass": 60, "price": 31667 },
+    "template": { "kind": "Other.Material", "name": "Bec De Corbin Blade", "class1": 4, "class2": 5, "mass": 60, "price": 29111 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2080,
-    "template": { "kind": "Other.Material", "name": "Spirit Sword Blade", "class1": 4, "class2": 5, "mass": 60, "price": 29556 },
+    "template": { "kind": "Other.Material", "name": "Spirit Sword Blade", "class1": 4, "class2": 5, "mass": 60, "price": 30100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2081,
-    "template": { "kind": "Other.Material", "name": "Raid Sword Blade", "class1": 4, "class2": 5, "mass": 60, "price": 29556 },
+    "template": { "kind": "Other.Material", "name": "Raid Sword Blade", "class1": 4, "class2": 5, "mass": 60, "price": 30100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2082,
-    "template": { "kind": "Other.Material", "name": "Cursed Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 30911 },
+    "template": { "kind": "Other.Material", "name": "Cursed Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 28378 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2083,
-    "template": { "kind": "Other.Material", "name": "Stiletto Edge", "class1": 4, "class2": 5, "mass": 60, "price": 29556 },
+    "template": { "kind": "Other.Material", "name": "Stiletto Edge", "class1": 4, "class2": 5, "mass": 60, "price": 30100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2084,
-    "template": { "kind": "Other.Material", "name": "Soulfire Dirk Blade", "class1": 4, "class2": 5, "mass": 60, "price": 29556 },
+    "template": { "kind": "Other.Material", "name": "Soulfire Dirk Blade", "class1": 4, "class2": 5, "mass": 60, "price": 30100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2085,
-    "template": { "kind": "Other.Material", "name": "Crossbow Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 26189 },
+    "template": { "kind": "Other.Material", "name": "Crossbow Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 28911 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2086,
-    "template": { "kind": "Other.Material", "name": "Elven Bow of Nobility Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 26189 },
+    "template": { "kind": "Other.Material", "name": "Elven Bow of Nobility Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 28911 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2087,
-    "template": { "kind": "Other.Material", "name": "Tears of Fairy Drop", "class1": 4, "class2": 5, "mass": 60, "price": 30911 },
+    "template": { "kind": "Other.Material", "name": "Tears of Fairy Drop", "class1": 4, "class2": 5, "mass": 60, "price": 28378 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2088,
-    "template": { "kind": "Other.Material", "name": "Horn of Glory Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 30911 },
+    "template": { "kind": "Other.Material", "name": "Horn of Glory Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 28378 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2089,
-    "template": { "kind": "Other.Material", "name": "Caliburs Edge", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Caliburs Edge", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2090,
-    "template": { "kind": "Other.Material", "name": "Delusional Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Delusional Blade", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2091,
-    "template": { "kind": "Other.Material", "name": "Tsurugi Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Tsurugi Blade", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2092,
-    "template": { "kind": "Other.Material", "name": "Homunkulus's Sword Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Homunkulus's Sword Blade", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2093,
-    "template": { "kind": "Other.Material", "name": "Poleaxe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 34200 },
+    "template": { "kind": "Other.Material", "name": "Poleaxe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 36800 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2094,
-    "template": { "kind": "Other.Material", "name": "Sword of Limit Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Sword of Limit Blade", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2095,
-    "template": { "kind": "Other.Material", "name": "Sword of Nightmare Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Sword of Nightmare Blade", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2096,
-    "template": { "kind": "Other.Material", "name": "Sword of Whispering Death Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Sword of Whispering Death Blade", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2097,
-    "template": { "kind": "Other.Material", "name": "War Axe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37000 },
+    "template": { "kind": "Other.Material", "name": "War Axe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37340 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2098,
-    "template": { "kind": "Other.Material", "name": "Nirvana Axe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37000 },
+    "template": { "kind": "Other.Material", "name": "Nirvana Axe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 37340 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2099,
-    "template": { "kind": "Other.Material", "name": "Stick of Eternity Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 35900 },
+    "template": { "kind": "Other.Material", "name": "Stick of Eternity Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 35480 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2100,
-    "template": { "kind": "Other.Material", "name": "Paradia Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 35900 },
+    "template": { "kind": "Other.Material", "name": "Paradia Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 35480 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2101,
-    "template": { "kind": "Other.Material", "name": "Inferno Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 35900 },
+    "template": { "kind": "Other.Material", "name": "Inferno Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 35480 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2102,
-    "template": { "kind": "Other.Material", "name": "Pa'agrian Hammer Head", "class1": 4, "class2": 5, "mass": 60, "price": 34200 },
+    "template": { "kind": "Other.Material", "name": "Pa'agrian Hammer Head", "class1": 4, "class2": 5, "mass": 60, "price": 36800 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2103,
-    "template": { "kind": "Other.Material", "name": "Sage's Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 35900 },
+    "template": { "kind": "Other.Material", "name": "Sage's Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 35480 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2104,
-    "template": { "kind": "Other.Material", "name": "Club of Nature Head", "class1": 4, "class2": 5, "mass": 60, "price": 35900 },
+    "template": { "kind": "Other.Material", "name": "Club of Nature Head", "class1": 4, "class2": 5, "mass": 60, "price": 35480 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2105,
-    "template": { "kind": "Other.Material", "name": "Mace of The Underworld Head", "class1": 4, "class2": 5, "mass": 60, "price": 37000 },
+    "template": { "kind": "Other.Material", "name": "Mace of The Underworld Head", "class1": 4, "class2": 5, "mass": 60, "price": 37340 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2106,
-    "template": { "kind": "Other.Material", "name": "Grace Dagger Edge", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Grace Dagger Edge", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2107,
-    "template": { "kind": "Other.Material", "name": "Dark Screamer Edge", "class1": 4, "class2": 5, "mass": 60, "price": 37450 },
+    "template": { "kind": "Other.Material", "name": "Dark Screamer Edge", "class1": 4, "class2": 5, "mass": 60, "price": 36700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2108,
-    "template": { "kind": "Other.Material", "name": "Fisted Blade Piece", "class1": 4, "class2": 5, "mass": 60, "price": 37000 },
+    "template": { "kind": "Other.Material", "name": "Fisted Blade Piece", "class1": 4, "class2": 5, "mass": 60, "price": 37340 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2109,
-    "template": { "kind": "Other.Material", "name": "Akat Longbow Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 41130 },
+    "template": { "kind": "Other.Material", "name": "Akat Longbow Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 35670 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2110,
-    "template": { "kind": "Other.Material", "name": "Heathen's Book Page", "class1": 4, "class2": 5, "mass": 60, "price": 35900 },
+    "template": { "kind": "Other.Material", "name": "Heathen's Book Page", "class1": 4, "class2": 5, "mass": 60, "price": 35480 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2111,
-    "template": { "kind": "Other.Material", "name": "Hex Doll Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 35900 },
+    "template": { "kind": "Other.Material", "name": "Hex Doll Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 35480 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2112,
-    "template": { "kind": "Other.Material", "name": "Pa'agrian Axe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 39900 },
+    "template": { "kind": "Other.Material", "name": "Pa'agrian Axe Blade", "class1": 4, "class2": 5, "mass": 60, "price": 41300 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2113,
-    "template": { "kind": "Other.Material", "name": "Scorpion Blade", "class1": 4, "class2": 5, "mass": 60, "price": 39900 },
+    "template": { "kind": "Other.Material", "name": "Scorpion Blade", "class1": 4, "class2": 5, "mass": 60, "price": 41300 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2114,
-    "template": { "kind": "Other.Material", "name": "Widowmaker Head", "class1": 4, "class2": 5, "mass": 60, "price": 39900 },
+    "template": { "kind": "Other.Material", "name": "Widowmaker Head", "class1": 4, "class2": 5, "mass": 60, "price": 41300 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2115,
-    "template": { "kind": "Other.Material", "name": "Samurai Longsword Blade", "class1": 4, "class2": 5, "mass": 60, "price": 46636 },
+    "template": { "kind": "Other.Material", "name": "Samurai Longsword Blade", "class1": 4, "class2": 5, "mass": 60, "price": 43655 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2116,
-    "template": { "kind": "Other.Material", "name": "Deadman's Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Deadman's Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2117,
-    "template": { "kind": "Other.Material", "name": "Ghoul's Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Ghoul's Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2118,
-    "template": { "kind": "Other.Material", "name": "Demon's Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Demon's Staff Head", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2119,
-    "template": { "kind": "Other.Material", "name": "Crystal Dagger Blade", "class1": 4, "class2": 5, "mass": 60, "price": 43136 },
+    "template": { "kind": "Other.Material", "name": "Crystal Dagger Blade", "class1": 4, "class2": 5, "mass": 60, "price": 43891 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2120,
-    "template": { "kind": "Other.Material", "name": "Great Pata Blade", "class1": 4, "class2": 5, "mass": 60, "price": 45964 },
+    "template": { "kind": "Other.Material", "name": "Great Pata Blade", "class1": 4, "class2": 5, "mass": 60, "price": 41636 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2121,
-    "template": { "kind": "Other.Material", "name": "Eminence Bow Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 47218 },
+    "template": { "kind": "Other.Material", "name": "Eminence Bow Shaft", "class1": 4, "class2": 5, "mass": 60, "price": 43491 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2122,
@@ -5004,31 +5004,31 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2123,
-    "template": { "kind": "Other.Material", "name": "Candle of Wisdom Model", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Candle of Wisdom Model", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2124,
-    "template": { "kind": "Other.Material", "name": "Blessed Branch Splinter", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Blessed Branch Splinter", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2125,
-    "template": { "kind": "Other.Material", "name": "Phoenix Feather Piece", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Phoenix Feather Piece", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2126,
-    "template": { "kind": "Other.Material", "name": "Cerberus Eye Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Cerberus Eye Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2127,
-    "template": { "kind": "Other.Material", "name": "Scroll of Destruction Page", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Scroll of Destruction Page", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2128,
-    "template": { "kind": "Other.Material", "name": "Claws of Black Dragon Piece", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Claws of Black Dragon Piece", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2129,
-    "template": { "kind": "Other.Material", "name": "Three Eyed Crow's Feather Piece", "class1": 4, "class2": 5, "mass": 60, "price": 43818 },
+    "template": { "kind": "Other.Material", "name": "Three Eyed Crow's Feather Piece", "class1": 4, "class2": 5, "mass": 60, "price": 42509 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2130,
@@ -5988,7 +5988,7 @@
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 2508,
-    "template": { "kind": "Other.Material", "name": "Cursed Bone", "class1": 4, "class2": 5, "mass": 3, "price": 300 },
+    "template": { "kind": "Other.Material", "name": "Cursed Bone", "class1": 4, "class2": 5, "mass": 3, "price": 240 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2509,
@@ -7248,7 +7248,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2935,
-    "template": { "kind": "Other.Material", "name": "Tempered Mithril Gaiters Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 3763 },
+    "template": { "kind": "Other.Material", "name": "Tempered Mithril Gaiters Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 3762 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2936,
@@ -7380,11 +7380,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2968,
-    "template": { "kind": "Other.Material", "name": "Dwarven Warhammer Head", "class1": 4, "class2": 5, "mass": 60, "price": 30067 },
+    "template": { "kind": "Other.Material", "name": "Dwarven Warhammer Head", "class1": 4, "class2": 5, "mass": 60, "price": 29644 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2969,
-    "template": { "kind": "Other.Material", "name": "Yaksa Mace Head", "class1": 4, "class2": 5, "mass": 60, "price": 38364 },
+    "template": { "kind": "Other.Material", "name": "Yaksa Mace Head", "class1": 4, "class2": 5, "mass": 60, "price": 41636 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 2970,
@@ -9308,7 +9308,7 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 3455,
-    "template": { "kind": "Other.None", "name": "Feriotic Porcelain Urn", "class1": 4, "class2": 5, "mass": 20, "price": 20000 },
+    "template": { "kind": "Other.None", "name": "Feriotic Porcelain Urn", "class1": 4, "class2": 5, "mass": 20, "price": 5000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 3456,
@@ -11172,43 +11172,43 @@
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 3960,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3961,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3962,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3963,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3964,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3965,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3966,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3967,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3968,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3969,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3970,
@@ -11224,43 +11224,43 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3973,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3974,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3975,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3976,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3977,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3978,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3979,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3980,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3981,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3982,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3983,
@@ -11276,43 +11276,43 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3986,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3987,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3988,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3989,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3990,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3991,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3992,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3993,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3994,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3995,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3996,
@@ -11328,43 +11328,43 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3999,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4000,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4001,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4002,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4003,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4004,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4005,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4006,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4007,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4008,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4009,
@@ -11380,43 +11380,43 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4012,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4013,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4014,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4015,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4016,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Stationary)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4017,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 30000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Sword/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4018,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 40000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Spear/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4019,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 50000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Bow/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 70000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4020,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Cleric/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4021,
-    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 150000 },
+    "template": { "kind": "Other.CastleGuard", "name": "Mercenary Posting Ticket (Wizard/Mobile)", "class1": 4, "class2": 5, "mass": 0, "price": 170000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4022,
@@ -12636,23 +12636,23 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4348,
-    "template": { "kind": "Other.None", "name": "Jade Crystal", "class1": 4, "class2": 5, "mass": 1, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Jade Crystal", "class1": 4, "class2": 5, "mass": 1, "price": 50 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4349,
-    "template": { "kind": "Other.None", "name": "Bust of Ancient Goddess", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Bust of Ancient Goddess", "class1": 4, "class2": 5, "mass": 5, "price": 50 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4350,
-    "template": { "kind": "Other.None", "name": "The Work of the ancient sculptor Berona", "class1": 4, "class2": 5, "mass": 5, "price": 3400 },
+    "template": { "kind": "Other.None", "name": "The Work of the ancient sculptor Berona", "class1": 4, "class2": 5, "mass": 5, "price": 1700 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4351,
-    "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Prototype", "class1": 4, "class2": 5, "mass": 5, "price": 10000 },
+    "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Prototype", "class1": 4, "class2": 5, "mass": 5, "price": 17000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4352,
-    "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Original", "class1": 4, "class2": 5, "mass": 5, "price": 6800 },
+    "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Original", "class1": 4, "class2": 5, "mass": 5, "price": 3400 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4353,
@@ -12660,43 +12660,43 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4354,
-    "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Forgery", "class1": 4, "class2": 5, "mass": 5, "price": 850 },
+    "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Forgery", "class1": 4, "class2": 5, "mass": 5, "price": 560 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4355,
-    "template": { "kind": "Other.None", "name": "Blue Eva", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Blue Eva", "class1": 4, "class2": 5, "mass": 0, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4356,
-    "template": { "kind": "Other.None", "name": "Gold Einhasad", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Gold Einhasad", "class1": 4, "class2": 5, "mass": 0, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4357,
-    "template": { "kind": "Other.None", "name": "Silver Shilen", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Silver Shilen", "class1": 4, "class2": 5, "mass": 0, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4358,
-    "template": { "kind": "Other.None", "name": "Bloody Pa'agrio", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Bloody Pa'agrio", "class1": 4, "class2": 5, "mass": 0, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4359,
-    "template": { "kind": "Other.None", "name": "Barrel of Liquor", "class1": 4, "class2": 5, "mass": 2000, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Barrel of Liquor", "class1": 4, "class2": 5, "mass": 2000, "price": 4000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4360,
-    "template": { "kind": "Other.None", "name": "Precious Scarab", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Precious Scarab", "class1": 4, "class2": 5, "mass": 0, "price": 15000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4361,
-    "template": { "kind": "Other.None", "name": "Simbelmyne", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Simbelmyne", "class1": 4, "class2": 5, "mass": 0, "price": 2000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4362,
-    "template": { "kind": "Other.None", "name": "Odd (looking) Doll", "class1": 4, "class2": 5, "mass": 500, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Odd (looking) Doll", "class1": 4, "class2": 5, "mass": 500, "price": 8000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4363,
-    "template": { "kind": "Other.None", "name": "Scarlet Dress", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Scarlet Dress", "class1": 4, "class2": 5, "mass": 20, "price": 30000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4364,
@@ -12704,119 +12704,119 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4365,
-    "template": { "kind": "Other.None", "name": "Ectoplasm Liqueur", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Ectoplasm Liqueur", "class1": 4, "class2": 5, "mass": 10, "price": 200 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4366,
-    "template": { "kind": "Other.None", "name": "Prince's Trophy", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Prince's Trophy", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4367,
-    "template": { "kind": "Other.None", "name": "Prince's Autobiography", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Prince's Autobiography", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4368,
-    "template": { "kind": "Other.None", "name": "Prince's Bust", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Prince's Bust", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4369,
-    "template": { "kind": "Other.None", "name": "Silk Handkerchief", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Silk Handkerchief", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4370,
-    "template": { "kind": "Other.None", "name": "Luxurious Goblet", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Luxurious Goblet", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4371,
-    "template": { "kind": "Other.None", "name": "Scepter of Darkness", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Scepter of Darkness", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4372,
-    "template": { "kind": "Other.None", "name": "Succubus Perfume", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Succubus Perfume", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4373,
-    "template": { "kind": "Other.None", "name": "Succubus Mirror", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Succubus Mirror", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4374,
-    "template": { "kind": "Other.None", "name": "Heart of Darkness", "class1": 4, "class2": 5, "mass": 30, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Heart of Darkness", "class1": 4, "class2": 5, "mass": 30, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4375,
-    "template": { "kind": "Other.None", "name": "Royal Orc Totem", "class1": 4, "class2": 5, "mass": 30, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Royal Orc Totem", "class1": 4, "class2": 5, "mass": 30, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4376,
-    "template": { "kind": "Other.None", "name": "Pearl Trodden/Trampled By A Wild Hog", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Pearl Trodden/Trampled By A Wild Hog", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4377,
-    "template": { "kind": "Other.None", "name": "Boar's Tusk", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Boar's Tusk", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4378,
-    "template": { "kind": "Other.None", "name": "Sweet Potato", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Sweet Potato", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4379,
-    "template": { "kind": "Other.None", "name": "Beast's Claws", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Beast's Claws", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4380,
-    "template": { "kind": "Other.None", "name": "Beast's Mane", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Beast's Mane", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4381,
-    "template": { "kind": "Other.None", "name": "Ginseng Root", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Ginseng Root", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4382,
-    "template": { "kind": "Other.None", "name": "Honey Jar", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Honey Jar", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4383,
-    "template": { "kind": "Other.None", "name": "Bear's Gall", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Bear's Gall", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4384,
-    "template": { "kind": "Other.None", "name": "Fresh Samon", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Fresh Samon", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4385,
-    "template": { "kind": "Other.None", "name": "Sushi Riceball", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Sushi Riceball", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4386,
-    "template": { "kind": "Other.None", "name": "Avellan Spice", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Avellan Spice", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4387,
-    "template": { "kind": "Other.None", "name": "Lucky Rabbit Weed", "class1": 4, "class2": 5, "mass": 5, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Lucky Rabbit Weed", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4388,
-    "template": { "kind": "Other.None", "name": "Malcom's Check", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Malcom's Check", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4389,
-    "template": { "kind": "Other.None", "name": "Deposit Box Key", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Deposit Box Key", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4390,
-    "template": { "kind": "Other.None", "name": "Dwarven Royal Seal", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Dwarven Royal Seal", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4391,
-    "template": { "kind": "Other.None", "name": "Dwarven Royal Crown", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Dwarven Royal Crown", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4392,
-    "template": { "kind": "Other.None", "name": "Dwarven Dance Manual", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Dwarven Dance Manual", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4393,
-    "template": { "kind": "Other.None", "name": "Calculator", "class1": 4, "class2": 5, "mass": 20, "price": 200 },
+    "template": { "kind": "Other.None", "name": "Calculator", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4394,
@@ -12860,31 +12860,31 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4404,
-    "template": { "kind": "Other.None", "name": "Green Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Green Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 10 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4405,
-    "template": { "kind": "Other.None", "name": "Blue Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Blue Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 10 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4406,
-    "template": { "kind": "Other.None", "name": "Red Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Red Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 10 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4407,
-    "template": { "kind": "Other.None", "name": "Bill of Iason Heine", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Bill of Iason Heine", "class1": 4, "class2": 5, "mass": 0, "price": 10 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4408,
-    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Love", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Love", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4409,
-    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Battle", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Battle", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4410,
-    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Journey", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Journey", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4411,
@@ -12916,31 +12916,31 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4418,
-    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Celebration", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Celebration", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4419,
-    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Comedy", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Comedy", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4420,
-    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Solitude", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Musical Score - Theme of Solitude", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4421,
-    "template": { "kind": "Other.None", "name": "Musical Score - Theme of the Feast", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Musical Score - Theme of the Feast", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4422,
-    "template": { "kind": "Other.PetCollar", "name": "Dragon Bugle of Wind", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.PetCollar", "name": "Dragon Bugle of Wind", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4423,
-    "template": { "kind": "Other.PetCollar", "name": "Dragon Bugle of Star", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.PetCollar", "name": "Dragon Bugle of Star", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4424,
-    "template": { "kind": "Other.PetCollar", "name": "Dragon Bugle of Dusk", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.PetCollar", "name": "Dragon Bugle of Dusk", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4425,
@@ -12952,39 +12952,39 @@
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4427,
-    "template": { "kind": "Other.None", "name": "Alligator Leather Belt", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Alligator Leather Belt", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4428,
-    "template": { "kind": "Other.None", "name": "Blue Alligator Leather Belt", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Blue Alligator Leather Belt", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4429,
-    "template": { "kind": "Other.None", "name": "Bejeweled Leather Belt", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Bejeweled Leather Belt", "class1": 4, "class2": 5, "mass": 20, "price": 10000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4430,
-    "template": { "kind": "Other.None", "name": "Alligator Leather Purse", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Alligator Leather Purse", "class1": 4, "class2": 5, "mass": 20, "price": 200 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4431,
-    "template": { "kind": "Other.None", "name": "Blue Alligator Leather Purse", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Blue Alligator Leather Purse", "class1": 4, "class2": 5, "mass": 20, "price": 4000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4432,
-    "template": { "kind": "Other.None", "name": "Bejeweled Purse", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Bejeweled Purse", "class1": 4, "class2": 5, "mass": 20, "price": 20000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4433,
-    "template": { "kind": "Other.None", "name": "Elemental Stone Powder", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Elemental Stone Powder", "class1": 4, "class2": 5, "mass": 10, "price": 50 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4434,
-    "template": { "kind": "Other.None", "name": "Elemental Stone Shards", "class1": 4, "class2": 5, "mass": 100, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Elemental Stone Shards", "class1": 4, "class2": 5, "mass": 100, "price": 500 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4435,
-    "template": { "kind": "Other.None", "name": "Elemental Stone Lump", "class1": 4, "class2": 5, "mass": 1000, "price": 0 },
+    "template": { "kind": "Other.None", "name": "Elemental Stone Lump", "class1": 4, "class2": 5, "mass": 1000, "price": 5000 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4436,
@@ -13012,15 +13012,15 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4442,
-    "template": { "kind": "Other.Lotto", "name": "Lottery Ticket", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.Lotto", "name": "Lottery Ticket", "class1": 4, "class2": 5, "mass": 20, "price": 2 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4443,
-    "template": { "kind": "Other.Ticket", "name": "Monster Race Ticket - Single", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.Ticket", "name": "Monster Race Ticket - Single", "class1": 4, "class2": 5, "mass": 20, "price": 10 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4444,
-    "template": { "kind": "Other.Ticket", "name": "Monster Race Ticket - Double", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.Ticket", "name": "Monster Race Ticket - Double", "class1": 4, "class2": 5, "mass": 20, "price": 10 },
     "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 4445,
@@ -13028,7 +13028,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4446,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of STR (Str+1 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of STR (Str+1 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 5100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4447,
@@ -13036,15 +13036,15 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4448,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of CON (Con+1 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of CON (Con+1 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 5100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4449,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Str-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Str-3)", "class1": 4, "class2": 5, "mass": 150, "price": 5100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4450,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Con-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Con-3)", "class1": 4, "class2": 5, "mass": 150, "price": 5100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4451,
@@ -13056,19 +13056,19 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4453,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 5100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4454,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 5100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4455,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of WIT (Wit+1 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of WIT (Wit+1 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 5100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4456,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of WIT (Wit+1 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of WIT (Wit+1 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 5100 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4457,
@@ -13076,11 +13076,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4458,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of STR (Str+1 Dex-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of STR (Str+1 Dex-2)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4459,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of CON (Con+1 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of CON (Con+1 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4460,
@@ -13088,7 +13088,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4461,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4462,
@@ -13100,11 +13100,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4464,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of INT (Int+1 Wit-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of INT (Int+1 Wit-2)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4465,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4466,
@@ -13120,51 +13120,51 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4469,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of STR (Str+1 Con-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of STR (Str+1 Con-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4470,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of STR (Str+1 Dex-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of STR (Str+1 Dex-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4471,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of CON (Con+1 Str-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of CON (Con+1 Str-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4472,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of CON (Con+1 Dex-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of CON (Con+1 Dex-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4473,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Str-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Str-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4474,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Con-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of DEX (Dex+1 Con-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4475,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of INT (Int+1 Men-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of INT (Int+1 Men-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4476,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of INT (Int+1 Wit-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of INT (Int+1 Wit-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4477,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Int-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Int-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4478,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Wit-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of MEN (Men+1 Wit-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4479,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of WIT (Wit+1 Int-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of WIT (Wit+1 Int-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4480,
-    "template": { "kind": "Other.Tattoo", "name": "Dye of WIT (Wit+1 Men-1)", "class1": 4, "class2": 5, "mass": 150, "price": 42000 },
+    "template": { "kind": "Other.Tattoo", "name": "Dye of WIT (Wit+1 Men-1)", "class1": 4, "class2": 5, "mass": 150, "price": 35000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4481,
@@ -13176,7 +13176,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4483,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON(Con+1 Str-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON(Con+1 Str-3)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4484,
@@ -13188,11 +13188,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4486,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+1 Con-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+1 Con-3)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4487,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4488,
@@ -13200,7 +13200,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4489,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+1 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+1 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 12000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4490,
@@ -13224,11 +13224,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4495,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+1 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+1 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 21000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4496,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+1 Dex-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+1 Dex-2)", "class1": 4, "class2": 5, "mass": 150, "price": 21000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4497,
@@ -13240,15 +13240,15 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4499,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Men-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Men-2)", "class1": 4, "class2": 5, "mass": 150, "price": 21000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4500,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Wit-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Wit-2)", "class1": 4, "class2": 5, "mass": 150, "price": 21000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4501,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+1 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+1 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 21000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4502,
@@ -13256,11 +13256,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4503,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+1 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+1 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 21000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4504,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+1 Men-2)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+1 Men-2)", "class1": 4, "class2": 5, "mass": 150, "price": 21000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4505,
@@ -13304,11 +13304,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4515,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 24600 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4516,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Men-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Men-4)", "class1": 4, "class2": 5, "mass": 150, "price": 24600 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4517,
@@ -13324,7 +13324,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4520,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+2 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+2 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 27000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4521,
@@ -13340,15 +13340,15 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4524,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+2 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+2 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 27000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4525,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+2 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+2 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 27000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4526,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+2 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+2 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 27000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4527,
@@ -13356,7 +13356,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4528,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 27000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4529,
@@ -13368,31 +13368,31 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4531,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Str-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Str-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4532,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Dex-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Dex-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4533,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Str-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Str-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4534,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Con-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Con-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4535,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Men-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Men-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4536,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Wit-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Wit-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4537,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Int-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Int-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4538,
@@ -13400,11 +13400,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4539,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Int-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Int-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4540,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Men-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Men-5)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4541,
@@ -13416,11 +13416,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4543,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Str-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Str-4)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4544,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Dex-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Dex-4)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4545,
@@ -13428,11 +13428,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4546,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Con-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Con-4)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4547,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Men-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Men-4)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4548,
@@ -13440,15 +13440,15 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4549,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4550,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Wit-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Wit-4)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4551,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 30000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4552,
@@ -13456,51 +13456,51 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4553,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+1 Con-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+1 Con-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4554,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+1 Dex-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+1 Dex-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4555,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+1 Str-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+1 Str-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4556,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+1 Dex-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+1 Dex-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4557,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+1 Str-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+1 Str-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4558,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+1 Con-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+1 Con-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4559,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Men-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Men-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4560,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Wit-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+1 Wit-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4561,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+1 Int-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+1 Int-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4562,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+1 Wit-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+1 Wit-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4563,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+1 Int-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+1 Int-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4564,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+1 Men-1)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+1 Men-1)", "class1": 4, "class2": 5, "mass": 150, "price": 50000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4565,
@@ -13516,11 +13516,11 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4568,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+4 Dex-6)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+4 Dex-6)", "class1": 4, "class2": 5, "mass": 150, "price": 36000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4569,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+4 Str-6)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+4 Str-6)", "class1": 4, "class2": 5, "mass": 150, "price": 36000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4570,
@@ -13532,7 +13532,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4572,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+4 Wit-6)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+4 Wit-6)", "class1": 4, "class2": 5, "mass": 150, "price": 36000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4573,
@@ -13548,7 +13548,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4576,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+4 Men-6)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+4 Men-6)", "class1": 4, "class2": 5, "mass": 150, "price": 36000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4577,
@@ -13576,7 +13576,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4583,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+4 Men-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+4 Men-5)", "class1": 4, "class2": 5, "mass": 150, "price": 36000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4584,
@@ -13588,7 +13588,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4586,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+4 Wit-5)", "class1": 4, "class2": 5, "mass": 150, "price": 0 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+4 Wit-5)", "class1": 4, "class2": 5, "mass": 150, "price": 36000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4587,
@@ -13600,147 +13600,147 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4589,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+2 Con-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+2 Con-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4590,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+2 Dex-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+2 Dex-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4591,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+2 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+2 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4592,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+2 Dex-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+2 Dex-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4593,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+2 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+2 Str-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4594,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+2 Con-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+2 Con-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4595,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+2 Men-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+2 Men-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4596,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+2 Wit-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+2 Wit-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4597,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+2 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+2 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4598,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+2 Wit-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+2 Wit-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4599,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Int-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4600,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Men-2)", "class1": 4, "class2": 5, "mass": 150, "price": 72000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+2 Men-2)", "class1": 4, "class2": 5, "mass": 150, "price": 60000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4601,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+3 Con-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+3 Con-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4602,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+3 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+3 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4603,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Str-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Str-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4604,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+3 Dex-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4605,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Str-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Str-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4606,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Con-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+3 Con-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4607,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4608,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+3 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4609,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4610,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+3 Wit-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4611,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Int-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4612,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 108000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+3 Men-3)", "class1": 4, "class2": 5, "mass": 150, "price": 90000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4613,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+4 Con-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+4 Con-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4614,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+4 Dex-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of STR (Str+4 Dex-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4615,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+4 Str-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+4 Str-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4616,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+4 Dex-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of CON (Con+4 Dex-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4617,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+4 Str-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+4 Str-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4618,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+4 Con-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of DEX (Dex+4 Con-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4619,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+4 Men-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+4 Men-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4620,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+4 Wit-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of INT (Int+4 Wit-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4621,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+4 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+4 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4622,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+4 Wit-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of MEN (Men+4 Wit-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4623,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+4 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+4 Int-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4624,
-    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+4 Men-4)", "class1": 4, "class2": 5, "mass": 150, "price": 174000 },
+    "template": { "kind": "Other.Tattoo", "name": "Greater Dye of WIT (Wit+4 Men-4)", "class1": 4, "class2": 5, "mass": 150, "price": 145000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4625,
@@ -14020,19 +14020,19 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 5474,
-    "template": { "kind": "Other.Recipe", "name": "Recipe: Leolin's Mold (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 0 },
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Leolin's Mold (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 4800 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 5475,
-    "template": { "kind": "Other.Recipe", "name": "Recipe: Warsmith's Mold (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 0 },
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Warsmith's Mold (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 7700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 5476,
-    "template": { "kind": "Other.Recipe", "name": "Recipe: Arcsmith's Anvil (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 0 },
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Arcsmith's Anvil (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 10600 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 5477,
-    "template": { "kind": "Other.Recipe", "name": "Recipe: Warsmith's Holder (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 0 },
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Warsmith's Holder (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 17700 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 5549,
@@ -14108,15 +14108,15 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 6648,
-    "template": { "kind": "Other.PetCollar", "name": "Baby Buffalo Panpipe", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.PetCollar", "name": "Baby Buffalo Panpipe", "class1": 4, "class2": 5, "mass": 20, "price": 100000 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 6649,
-    "template": { "kind": "Other.PetCollar", "name": "Baby Cougar Chime", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.PetCollar", "name": "Baby Cougar Chime", "class1": 4, "class2": 5, "mass": 20, "price": 100000 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 6650,
-    "template": { "kind": "Other.PetCollar", "name": "Baby Kookaburra Ocarina", "class1": 4, "class2": 5, "mass": 20, "price": 0 },
+    "template": { "kind": "Other.PetCollar", "name": "Baby Kookaburra Ocarina", "class1": 4, "class2": 5, "mass": 20, "price": 100000 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 7582,
@@ -14124,7 +14124,7 @@
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 5163,
-    "template": { "kind": "Other.Recipe", "name": "Recipe: Blessed Spiritshot (D) Compressed Package (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 30000 },
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Blessed Spiritshot (D) Compressed Package (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 5000 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 6666,
@@ -14136,7 +14136,7 @@
     "etc": { "stackable": true, "consumable": true }
 },{
     "selfId": 7559,
-    "template": { "kind": "Other.Scroll", "name": "Scroll of Escape: Giran Castle Town", "class1": 4, "class2": 5, "mass": 0, "price": 400 },
+    "template": { "kind": "Other.Scroll", "name": "Scroll of Escape: Giran Castle Town", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
     "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 7570,
@@ -14180,23 +14180,23 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 7554,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Talking Island", "class1": 4, "class2": 5, "mass": 30, "price": 400},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Talking Island", "class1": 4, "class2": 5, "mass": 30, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7555,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Elven Village", "class1": 4, "class2": 5, "mass": 30, "price": 400},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Elven Village", "class1": 4, "class2": 5, "mass": 30, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7556,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dark Elven Village", "class1": 4, "class2": 5, "mass": 30, "price": 400},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dark Elven Village", "class1": 4, "class2": 5, "mass": 30, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7557,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Orc Village", "class1": 4, "class2": 5, "mass": 30, "price": 400},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Orc Village", "class1": 4, "class2": 5, "mass": 30, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7558,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dwarven Village", "class1": 4, "class2": 5, "mass": 30, "price": 400},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dwarven Village", "class1": 4, "class2": 5, "mass": 30, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7563,
@@ -14401,5 +14401,37 @@
     "selfId": 1000,
     "template": {"kind": "Other.Quest", "name": "Book of Aklantoth - Part 3", "class1": 4, "class2": 3, "mass": 0, "price": 0},
     "etc": { "stackable": true, "consumable": false }
+},{
+    "selfId": 5014,
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Elemental Symphony", "class1": 4, "class2": 5, "mass": 120, "price": 7200 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 5015,
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Elemental Storm", "class1": 4, "class2": 5, "mass": 120, "price": 7200 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 5154,
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Soulshot (C) Compressed Package (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 60000 },
+    "etc": { "stackable": true, "consumable": false }
+},{
+    "selfId": 5269,
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Greater Soulshot (C) Compressed Package(100%)", "class1": 4, "class2": 5, "mass": 30, "price": 60000 },
+    "etc": { "stackable": true, "consumable": false }
+},{
+    "selfId": 6395,
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Predator", "class1": 4, "class2": 5, "mass": 120, "price": 4600 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 6396,
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Eagle", "class1": 4, "class2": 5, "mass": 120, "price": 4600 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 6397,
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Vampire", "class1": 4, "class2": 5, "mass": 120, "price": 3850 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 6398,
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Body of Avatar", "class1": 4, "class2": 5, "mass": 120, "price": 4600 },
+    "etc": { "stackable": false, "consumable": false }
 }
 ]

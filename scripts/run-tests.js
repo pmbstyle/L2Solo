@@ -939,6 +939,7 @@ const tests = [
     'tests/test_c4_recipe_scrolls.js',
     'tests/test_c4_legacy_drops.js',
     'tests/test_c4_high_grade_recipe_quests.js',
+    'tests/test_c4_economy_npc_data_integrity.js',
     'tests/test_c4_group_leader_minions.js',
     'tests/test_raid_boss_curse.js',
     'tests/test_raid_boss_minions.js',

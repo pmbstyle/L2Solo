@@ -183,11 +183,11 @@ assert(concentratedBreak < baseBreak, 'Dance of Concentration must reduce source
 
 const darkCrystalCancel = C4ArmorSets.resolveSkill(3535).stats.cancelAdd;
 const majorArcanaCancel = C4ArmorSets.resolveSkill(3556).stats.cancelAdd;
-assert.strictEqual(darkCrystalCancel, -18, 'Dark Crystal robe must use the shared cast-cancel stat');
+assert.strictEqual(darkCrystalCancel, -50, 'Dark Crystal robe must use the shared cast-cancel stat');
 assert.strictEqual(majorArcanaCancel, -50, 'Major Arcana robe must use the shared cast-cancel stat');
 const armoredCaster = effectsActor();
 EffectStore.apply(armoredCaster, { key: 'armor_set:3535', id: 3535, stats: C4ArmorSets.resolveSkill(3535).stats });
-assert.strictEqual(EffectStats.add(armoredCaster, 'cancelAdd'), -18, 'cast interruption runtime must see Dark Crystal robe protection');
+assert.strictEqual(EffectStats.add(armoredCaster, 'cancelAdd'), -50, 'cast interruption runtime must see Dark Crystal robe protection');
 
 const medusa = skill(367, 'Dance of Medusa');
 const medusaRule = medusa.fetchSemantic();

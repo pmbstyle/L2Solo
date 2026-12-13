@@ -36,7 +36,7 @@
       "maxHp": 23712,
       "maxMp": 545,
       "revHp": 117.62,
-      "revMp": 4.73,
+      "revMp": 9.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -98,7 +98,7 @@
       "maxHp": 66433,
       "maxMp": 763,
       "revHp": 310.14,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -160,7 +160,7 @@
       "maxHp": 100965,
       "maxMp": 1062,
       "revHp": 428.19,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -222,7 +222,7 @@
       "maxHp": 153521,
       "maxMp": 2039,
       "revHp": 592.29,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -284,7 +284,7 @@
       "maxHp": 132487,
       "maxMp": 1722,
       "revHp": 529.53,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -346,7 +346,7 @@
       "maxHp": 188376,
       "maxMp": 2368,
       "revHp": 702.39,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -408,7 +408,7 @@
       "maxHp": 39603,
       "maxMp": 893,
       "revHp": 178.88,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -470,7 +470,7 @@
       "maxHp": 73549,
       "maxMp": 1415,
       "revHp": 332.2,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -532,7 +532,7 @@
       "maxHp": 69124,
       "maxMp": 1660,
       "revHp": 278.27,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -594,7 +594,7 @@
       "maxHp": 156190,
       "maxMp": 1911,
       "revHp": 611.07,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -656,7 +656,7 @@
       "maxHp": 229722,
       "maxMp": 2707,
       "revHp": 828.24,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -718,7 +718,7 @@
       "maxHp": 241630,
       "maxMp": 3058,
       "revHp": 844.9,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -780,7 +780,7 @@
       "maxHp": 30283,
       "maxMp": 699,
       "revHp": 143.8,
-      "revMp": 4.73,
+      "revMp": 9.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -842,7 +842,7 @@
       "maxHp": 41308,
       "maxMp": 927,
       "revHp": 185.07,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -904,7 +904,7 @@
       "maxHp": 64765,
       "maxMp": 1296,
       "revHp": 264.56,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -966,7 +966,7 @@
       "maxHp": 69124,
       "maxMp": 1660,
       "revHp": 278.27,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1028,7 +1028,7 @@
       "maxHp": 126124,
       "maxMp": 2039,
       "revHp": 250.26,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -1090,7 +1090,7 @@
       "maxHp": 186648,
       "maxMp": 2707,
       "revHp": 673.33,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -1152,7 +1152,7 @@
       "maxHp": 250509,
       "maxMp": 3420,
       "revHp": 849.66,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -1214,7 +1214,7 @@
       "maxHp": 60514,
       "maxMp": 2235,
       "revHp": 250.9,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -1276,7 +1276,7 @@
       "maxHp": 21374,
       "maxMp": 575,
       "revHp": 105.08,
-      "revMp": 4.73,
+      "revMp": 9.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1338,7 +1338,7 @@
       "maxHp": 82617,
       "maxMp": 927,
       "revHp": 185.07,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1400,7 +1400,7 @@
       "maxHp": 50445,
       "maxMp": 1120,
       "revHp": 217.25,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1462,7 +1462,7 @@
       "maxHp": 140823,
       "maxMp": 1598,
       "revHp": 554.85,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1524,7 +1524,7 @@
       "maxHp": 82665,
       "maxMp": 2039,
       "revHp": 318.92,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -1586,7 +1586,7 @@
       "maxHp": 239476,
       "maxMp": 2987,
       "revHp": 842.52,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -1648,7 +1648,7 @@
       "maxHp": 26207,
       "maxMp": 606,
       "revHp": 127.71,
-      "revMp": 4.73,
+      "revMp": 9.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1710,7 +1710,7 @@
       "maxHp": 61688,
       "maxMp": 763,
       "revHp": 288,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1772,7 +1772,7 @@
       "maxHp": 48537,
       "maxMp": 1062,
       "revHp": 210.68,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1834,7 +1834,7 @@
       "maxHp": 108514,
       "maxMp": 1355,
       "revHp": 453.27,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -1896,7 +1896,7 @@
       "maxHp": 225544,
       "maxMp": 2039,
       "revHp": 474.62,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -1958,7 +1958,7 @@
       "maxHp": 91885,
       "maxMp": 2301,
       "revHp": 344.91,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2020,7 +2020,7 @@
       "maxHp": 196324,
       "maxMp": 3058,
       "revHp": 685.96,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2082,7 +2082,7 @@
       "maxHp": 31723,
       "maxMp": 731,
       "revHp": 149.37,
-      "revMp": 4.73,
+      "revMp": 9.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -2144,7 +2144,7 @@
       "maxHp": 82617,
       "maxMp": 927,
       "revHp": 185.07,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -2206,7 +2206,7 @@
       "maxHp": 58430,
       "maxMp": 1355,
       "revHp": 244.07,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -2268,7 +2268,7 @@
       "maxHp": 121028,
       "maxMp": 1722,
       "revHp": 250.9,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2330,7 +2330,7 @@
       "maxHp": 82665,
       "maxMp": 2039,
       "revHp": 318.92,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2392,7 +2392,7 @@
       "maxHp": 98098,
       "maxMp": 2570,
       "revHp": 358.55,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2454,7 +2454,7 @@
       "maxHp": 248996,
       "maxMp": 3347,
       "revHp": 849.66,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2516,7 +2516,7 @@
       "maxHp": 33216,
       "maxMp": 763,
       "revHp": 155.08,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -2578,7 +2578,7 @@
       "maxHp": 93684,
       "maxMp": 1120,
       "revHp": 403.46,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -2640,7 +2640,7 @@
       "maxHp": 82617,
       "maxMp": 1415,
       "revHp": 185.07,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -2702,7 +2702,7 @@
       "maxHp": 163059,
       "maxMp": 1722,
       "revHp": 652.12,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2764,7 +2764,7 @@
       "maxHp": 84968,
       "maxMp": 2235,
       "revHp": 325.56,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2826,7 +2826,7 @@
       "maxHp": 459444,
       "maxMp": 2707,
       "revHp": 828.24,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2888,7 +2888,7 @@
       "maxHp": 510317,
       "maxMp": 3718,
       "revHp": 844.9,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -2950,7 +2950,7 @@
       "maxHp": 37942,
       "maxMp": 860,
       "revHp": 172.79,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -3012,7 +3012,7 @@
       "maxHp": 71339,
       "maxMp": 1415,
       "revHp": 285.12,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -3074,7 +3074,7 @@
       "maxHp": 50445,
       "maxMp": 1722,
       "revHp": 217.25,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -3136,7 +3136,7 @@
       "maxHp": 82665,
       "maxMp": 2039,
       "revHp": 318.92,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -3198,7 +3198,7 @@
       "maxHp": 186648,
       "maxMp": 2707,
       "revHp": 673.33,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -3260,7 +3260,7 @@
       "maxHp": 255158,
       "maxMp": 3718,
       "revHp": 844.9,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -3322,7 +3322,7 @@
       "maxHp": 18330,
       "maxMp": 485,
       "revHp": 92.58,
-      "revMp": 4.73,
+      "revMp": 9.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -3384,7 +3384,7 @@
       "maxHp": 26207,
       "maxMp": 606,
       "revHp": 127.71,
-      "revMp": 4.73,
+      "revMp": 9.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -3446,7 +3446,7 @@
       "maxHp": 41308,
       "maxMp": 927,
       "revHp": 185.07,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -3508,7 +3508,7 @@
       "maxHp": 100890,
       "maxMp": 1120,
       "revHp": 434.49,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -3570,7 +3570,7 @@
       "maxHp": 248599,
       "maxMp": 1722,
       "revHp": 504.06,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -3632,7 +3632,7 @@
       "maxHp": 80375,
       "maxMp": 1975,
       "revHp": 312.26,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -3694,7 +3694,7 @@
       "maxHp": 349842,
       "maxMp": 2368,
       "revHp": 652.22,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -3715,7 +3715,7 @@
       "sp": 491139
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -3756,7 +3756,7 @@
       "maxHp": 241630,
       "maxMp": 3058,
       "revHp": 844.9,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -3818,7 +3818,7 @@
       "maxHp": 48671,
       "maxMp": 606,
       "revHp": 237.19,
-      "revMp": 4.73,
+      "revMp": 9.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -3880,7 +3880,7 @@
       "maxHp": 123377,
       "maxMp": 763,
       "revHp": 288,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -3942,7 +3942,7 @@
       "maxHp": 46672,
       "maxMp": 1028,
       "revHp": 204.16,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -4004,7 +4004,7 @@
       "maxHp": 60514,
       "maxMp": 1415,
       "revHp": 250.9,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -4066,7 +4066,7 @@
       "maxHp": 82665,
       "maxMp": 2039,
       "revHp": 318.92,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4128,7 +4128,7 @@
       "maxHp": 94188,
       "maxMp": 2368,
       "revHp": 351.19,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4149,7 +4149,7 @@
       "sp": 424759
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -4190,7 +4190,7 @@
       "maxHp": 100502,
       "maxMp": 2707,
       "revHp": 362.57,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4252,7 +4252,7 @@
       "maxHp": 41308,
       "maxMp": 927,
       "revHp": 185.07,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -4314,7 +4314,7 @@
       "maxHp": 66433,
       "maxMp": 763,
       "revHp": 155.08,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -4376,7 +4376,7 @@
       "maxHp": 39603,
       "maxMp": 893,
       "revHp": 178.88,
-      "revMp": 5.72,
+      "revMp": 11.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -4438,7 +4438,7 @@
       "maxHp": 56386,
       "maxMp": 1296,
       "revHp": 237.31,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -4500,7 +4500,7 @@
       "maxHp": 483261,
       "maxMp": 2639,
       "revHp": 844.9,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4562,7 +4562,7 @@
       "maxHp": 214875,
       "maxMp": 2707,
       "revHp": 741.47,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4624,7 +4624,7 @@
       "maxHp": 248996,
       "maxMp": 2777,
       "revHp": 849.66,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4686,7 +4686,7 @@
       "maxHp": 220403,
       "maxMp": 3274,
       "revHp": 742.11,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4748,7 +4748,7 @@
       "maxHp": 50445,
       "maxMp": 1722,
       "revHp": 217.25,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4810,7 +4810,7 @@
       "maxHp": 43053,
       "maxMp": 1975,
       "revHp": 191.35,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4872,7 +4872,7 @@
       "maxHp": 50445,
       "maxMp": 2368,
       "revHp": 217.25,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4934,7 +4934,7 @@
       "maxHp": 71339,
       "maxMp": 1722,
       "revHp": 285.12,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -4996,7 +4996,7 @@
       "maxHp": 247349,
       "maxMp": 3274,
       "revHp": 847.28,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5058,7 +5058,7 @@
       "maxHp": 41308,
       "maxMp": 1237,
       "revHp": 185.07,
-      "revMp": 6.74,
+      "revMp": 13.99,
       "corpseTime": 7000
     },
     "collision": {
@@ -5120,7 +5120,7 @@
       "maxHp": 193664,
       "maxMp": 2502,
       "revHp": 712.52,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5182,7 +5182,7 @@
       "maxHp": 501018,
       "maxMp": 3420,
       "revHp": 849.66,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5244,7 +5244,7 @@
       "maxHp": 87272,
       "maxMp": 2169,
       "revHp": 332.08,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5306,7 +5306,7 @@
       "maxHp": 209541,
       "maxMp": 3643,
       "revHp": 368.4,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5368,7 +5368,7 @@
       "maxHp": 201006,
       "maxMp": 2707,
       "revHp": 362.57,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5430,7 +5430,7 @@
       "maxHp": 245570,
       "maxMp": 3202,
       "revHp": 847.28,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5492,7 +5492,7 @@
       "maxHp": 102733,
       "maxMp": 2846,
       "revHp": 365.85,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5554,7 +5554,7 @@
       "maxHp": 153521,
       "maxMp": 2639,
       "revHp": 592.29,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5616,7 +5616,7 @@
       "maxHp": 438385,
       "maxMp": 3420,
       "revHp": 742.51,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5637,7 +5637,7 @@
       "sp": 847950
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -5678,7 +5678,7 @@
       "maxHp": 206546,
       "maxMp": 3643,
       "revHp": 687.11,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5699,7 +5699,7 @@
       "sp": 943547
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -5740,7 +5740,7 @@
       "maxHp": 399054,
       "maxMp": 3274,
       "revHp": 688.51,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5802,7 +5802,7 @@
       "maxHp": 219192,
       "maxMp": 3420,
       "revHp": 742.51,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5864,7 +5864,7 @@
       "maxHp": 211425,
       "maxMp": 3058,
       "revHp": 738.73,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5926,7 +5926,7 @@
       "maxHp": 373296,
       "maxMp": 2707,
       "revHp": 673.33,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -5988,7 +5988,7 @@
       "maxHp": 94188,
       "maxMp": 2368,
       "revHp": 351.19,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6050,7 +6050,7 @@
       "maxHp": 307043,
       "maxMp": 2039,
       "revHp": 592.29,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6112,7 +6112,7 @@
       "maxHp": 112383,
       "maxMp": 1722,
       "revHp": 465.93,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6174,7 +6174,7 @@
       "maxHp": 190791,
       "maxMp": 2846,
       "revHp": 679.47,
-      "revMp": 8.75,
+      "revMp": 17.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6236,7 +6236,7 @@
       "maxHp": 250509,
       "maxMp": 3420,
       "revHp": 849.66,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6298,7 +6298,7 @@
       "maxHp": 211425,
       "maxMp": 3058,
       "revHp": 738.73,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6360,7 +6360,7 @@
       "maxHp": 501018,
       "maxMp": 3420,
       "revHp": 849.66,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6422,7 +6422,7 @@
       "maxHp": 142678,
       "maxMp": 1722,
       "revHp": 570.25,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6484,7 +6484,7 @@
       "maxHp": 330662,
       "maxMp": 2039,
       "revHp": 637.86,
-      "revMp": 7.7,
+      "revMp": 15.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6546,7 +6546,7 @@
       "maxHp": 422851,
       "maxMp": 3058,
       "revHp": 738.73,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6608,7 +6608,7 @@
       "maxHp": 501018,
       "maxMp": 3420,
       "revHp": 849.66,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6670,7 +6670,7 @@
       "maxHp": 255960,
       "maxMp": 3793,
       "revHp": 842.52,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6732,7 +6732,7 @@
       "maxHp": 255960,
       "maxMp": 3793,
       "revHp": 842.52,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6794,7 +6794,7 @@
       "maxHp": 206546,
       "maxMp": 3718,
       "revHp": 687.11,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6856,7 +6856,7 @@
       "maxHp": 111981,
       "maxMp": 3718,
       "revHp": 368.11,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6918,7 +6918,7 @@
       "maxHp": 112730,
       "maxMp": 3718,
       "revHp": 362.02,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -6980,7 +6980,7 @@
       "maxHp": 225198,
       "maxMp": 3718,
       "revHp": 355.43,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7042,7 +7042,7 @@
       "maxHp": 111981,
       "maxMp": 3718,
       "revHp": 368.11,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7104,7 +7104,7 @@
       "maxHp": 112730,
       "maxMp": 3718,
       "revHp": 362.02,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7166,7 +7166,7 @@
       "maxHp": 225198,
       "maxMp": 3718,
       "revHp": 355.43,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7228,7 +7228,7 @@
       "maxHp": 257725,
       "maxMp": 3718,
       "revHp": 823.48,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7290,7 +7290,7 @@
       "maxHp": 232323,
       "maxMp": 3718,
       "revHp": 833,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7352,7 +7352,7 @@
       "maxHp": 211425,
       "maxMp": 3718,
       "revHp": 738.73,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7414,7 +7414,7 @@
       "maxHp": 243663,
       "maxMp": 3718,
       "revHp": 844.9,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7476,7 +7476,7 @@
       "maxHp": 28471,
       "maxMp": 3718,
       "revHp": 132.92,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7538,7 +7538,7 @@
       "maxHp": 41308,
       "maxMp": 3718,
       "revHp": 185.07,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7600,7 +7600,7 @@
       "maxHp": 18330,
       "maxMp": 3718,
       "revHp": 92.58,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7662,7 +7662,7 @@
       "maxHp": 23592,
       "maxMp": 3718,
       "revHp": 113.98,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7724,7 +7724,7 @@
       "maxHp": 20324,
       "maxMp": 3718,
       "revHp": 100.82,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7786,7 +7786,7 @@
       "maxHp": 20324,
       "maxMp": 3718,
       "revHp": 100.82,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7848,7 +7848,7 @@
       "maxHp": 22463,
       "maxMp": 3718,
       "revHp": 109.48,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7910,7 +7910,7 @@
       "maxHp": 18330,
       "maxMp": 3718,
       "revHp": 92.58,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -7972,7 +7972,7 @@
       "maxHp": 17383,
       "maxMp": 3718,
       "revHp": 88.61,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8034,7 +8034,7 @@
       "maxHp": 17383,
       "maxMp": 3718,
       "revHp": 88.61,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8096,7 +8096,7 @@
       "maxHp": 18330,
       "maxMp": 3718,
       "revHp": 92.58,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8158,7 +8158,7 @@
       "maxHp": 33945,
       "maxMp": 3718,
       "revHp": 153.32,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8220,7 +8220,7 @@
       "maxHp": 36903,
       "maxMp": 3718,
       "revHp": 164.01,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8282,7 +8282,7 @@
       "maxHp": 35407,
       "maxMp": 3718,
       "revHp": 158.63,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8344,7 +8344,7 @@
       "maxHp": 65044,
       "maxMp": 3718,
       "revHp": 148.11,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8406,7 +8406,7 @@
       "maxHp": 31134,
       "maxMp": 3718,
       "revHp": 142.94,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8468,7 +8468,7 @@
       "maxHp": 80010,
       "maxMp": 3718,
       "revHp": 175,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8530,7 +8530,7 @@
       "maxHp": 51869,
       "maxMp": 3718,
       "revHp": 215.06,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8592,7 +8592,7 @@
       "maxHp": 35407,
       "maxMp": 3718,
       "revHp": 158.63,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8654,7 +8654,7 @@
       "maxHp": 31134,
       "maxMp": 3718,
       "revHp": 142.94,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8716,7 +8716,7 @@
       "maxHp": 32522,
       "maxMp": 3718,
       "revHp": 148.11,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8778,7 +8778,7 @@
       "maxHp": 80732,
       "maxMp": 3718,
       "revHp": 301.02,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8840,7 +8840,7 @@
       "maxHp": 50445,
       "maxMp": 3718,
       "revHp": 217.25,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8902,7 +8902,7 @@
       "maxHp": 55512,
       "maxMp": 3718,
       "revHp": 226.77,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -8964,7 +8964,7 @@
       "maxHp": 35407,
       "maxMp": 3718,
       "revHp": 158.63,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9026,7 +9026,7 @@
       "maxHp": 50083,
       "maxMp": 3718,
       "revHp": 209.2,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9088,7 +9088,7 @@
       "maxHp": 66930,
       "maxMp": 3718,
       "revHp": 271.42,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9150,7 +9150,7 @@
       "maxHp": 84968,
       "maxMp": 3718,
       "revHp": 325.56,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9212,7 +9212,7 @@
       "maxHp": 22463,
       "maxMp": 3718,
       "revHp": 109.48,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9274,7 +9274,7 @@
       "maxHp": 22463,
       "maxMp": 3718,
       "revHp": 109.48,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9336,7 +9336,7 @@
       "maxHp": 50083,
       "maxMp": 3718,
       "revHp": 209.2,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9398,7 +9398,7 @@
       "maxHp": 70856,
       "maxMp": 3718,
       "revHp": 273.37,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9460,7 +9460,7 @@
       "maxHp": 103738,
       "maxMp": 3718,
       "revHp": 215.06,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9522,7 +9522,7 @@
       "maxHp": 50083,
       "maxMp": 3718,
       "revHp": 209.2,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9584,7 +9584,7 @@
       "maxHp": 51869,
       "maxMp": 3718,
       "revHp": 215.06,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9646,7 +9646,7 @@
       "maxHp": 86145,
       "maxMp": 3718,
       "revHp": 310.78,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9708,7 +9708,7 @@
       "maxHp": 91375,
       "maxMp": 3718,
       "revHp": 317.28,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9770,7 +9770,7 @@
       "maxHp": 254211,
       "maxMp": 3718,
       "revHp": 844.9,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9832,7 +9832,7 @@
       "maxHp": 196324,
       "maxMp": 3718,
       "revHp": 685.96,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9894,7 +9894,7 @@
       "maxHp": 59249,
       "maxMp": 3718,
       "revHp": 238.52,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -9956,7 +9956,7 @@
       "maxHp": 63062,
       "maxMp": 3718,
       "revHp": 250.26,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10018,7 +10018,7 @@
       "maxHp": 72830,
       "maxMp": 3718,
       "revHp": 279.06,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10080,7 +10080,7 @@
       "maxHp": 85133,
       "maxMp": 3718,
       "revHp": 309.11,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10142,7 +10142,7 @@
       "maxHp": 87120,
       "maxMp": 3718,
       "revHp": 312.26,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10163,7 +10163,7 @@
       "sp": 338244
     },
     "traits": {
-      "race": "humanoid",
+      "race": "giant",
       "undead": false
     }
   },
@@ -10204,7 +10204,7 @@
       "maxHp": 64995,
       "maxMp": 3718,
       "revHp": 256.09,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10266,7 +10266,7 @@
       "maxHp": 70856,
       "maxMp": 3718,
       "revHp": 273.37,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10328,7 +10328,7 @@
       "maxHp": 86145,
       "maxMp": 3718,
       "revHp": 310.78,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10390,7 +10390,7 @@
       "maxHp": 66938,
       "maxMp": 3718,
       "revHp": 261.9,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10452,7 +10452,7 @@
       "maxHp": 61148,
       "maxMp": 3718,
       "revHp": 244.4,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10514,7 +10514,7 @@
       "maxHp": 43238,
       "maxMp": 3718,
       "revHp": 186.21,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10576,7 +10576,7 @@
       "maxHp": 43238,
       "maxMp": 3718,
       "revHp": 186.21,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10638,7 +10638,7 @@
       "maxHp": 70856,
       "maxMp": 3718,
       "revHp": 273.37,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10700,7 +10700,7 @@
       "maxHp": 64995,
       "maxMp": 3718,
       "revHp": 256.09,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {
@@ -10762,7 +10762,7 @@
       "maxHp": 51869,
       "maxMp": 3718,
       "revHp": 215.06,
-      "revMp": 9.81,
+      "revMp": 19.98,
       "corpseTime": 7000
     },
     "collision": {

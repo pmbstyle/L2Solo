@@ -321,8 +321,8 @@
 }, {
     "selfId": 65,
     "template": { "name": "Ol Mahum Partolman" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 127, "max": 238, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 123, "name": "Saber", "min": 1, "max": 1, "chance": 3.5491 }, { "selfId": 2017, "name": "Saber Blade", "min": 1, "max": 1, "chance": 96.4509 }], "overall": 0.2349 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 17.1429 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 17.1429 }, { "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 6.8571 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 1.7143 }, { "selfId": 1341, "name": "Bone Arrow", "min": 20, "max": 39, "chance": 57.1428 }], "overall": 11.9332 }],
-    "spoils": [{ "items": [{ "selfId": 2152, "name": "Recipe: Enchanted Necklace", "min": 1, "max": 1, "chance": 7.6205 }, { "selfId": 2018, "name": "Assassin Knife Edge", "min": 1, "max": 1, "chance": 0.5752 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 66,
     "template": { "name": "Ol Mahum Captain" },
@@ -341,8 +341,8 @@
 }, {
     "selfId": 69,
     "template": { "name": "Selu Lizardman Scout" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 132, "max": 252, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 40, "name": "Leather Boots", "min": 1, "max": 1, "chance": 3.4106 }, { "selfId": 1931, "name": "Leather Boot Lining", "min": 1, "max": 1, "chance": 46.5894 }, { "selfId": 604, "name": "Crafted Leather Gloves", "min": 1, "max": 1, "chance": 3.4106 }, { "selfId": 1934, "name": "Crafted Leather Gloves Lining", "min": 1, "max": 1, "chance": 46.5894 }], "overall": 2.5191 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 1, "chance": 44.1176 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 1, "chance": 44.1176 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 1, "chance": 7.3529 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 1, "chance": 4.4119 }], "overall": 8.1404 }],
-    "spoils": [{ "items": [{ "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 1.8237 }, { "selfId": 1934, "name": "Crafted Leather Gloves Lining", "min": 1, "max": 1, "chance": 5.9599 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 70,
     "template": { "name": "Lesser Basilisk" },
@@ -351,8 +351,8 @@
 }, {
     "selfId": 71,
     "template": { "name": "Selu Lizardman Warrior" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 137, "max": 264, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 391, "name": "Puma Skin Shirt", "min": 1, "max": 1, "chance": 38.4464 }, { "selfId": 413, "name": "Puma Skin Gaiters", "min": 1, "max": 1, "chance": 61.5536 }], "overall": 0.1558 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 1, "chance": 44.1176 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 1, "chance": 44.1176 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 1, "chance": 7.3529 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 1, "chance": 4.4119 }], "overall": 8.4995 }],
-    "spoils": [{ "items": [{ "selfId": 2182, "name": "Recipe: Scale Gaiters", "min": 1, "max": 1, "chance": 5.7148 }, { "selfId": 2018, "name": "Assassin Knife Edge", "min": 1, "max": 1, "chance": 0.6326 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 72,
     "template": { "name": "Basilisk" },
@@ -361,8 +361,8 @@
 }, {
     "selfId": 73,
     "template": { "name": "Ol Mahum Legionnaire" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 143, "max": 280, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 347, "name": "Ring Mail Breastplate", "min": 1, "max": 1, "chance": 38.4672 }, { "selfId": 376, "name": "Iron Plate Gaiters", "min": 1, "max": 1, "chance": 61.5328 }], "overall": 0.1227 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 39.7531 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 39.7531 }, { "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 15.9012 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 3.9753 }, { "selfId": 2263, "name": "Recipe: Dwarven Trident", "min": 1, "max": 1, "chance": 0.6173 }], "overall": 5.949 }],
-    "spoils": [{ "items": [{ "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 2.0016 }, { "selfId": 2019, "name": "Trident Edge", "min": 1, "max": 1, "chance": 1.0761 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 74,
     "template": { "name": "Androscorpio" },
@@ -466,8 +466,8 @@
 }, {
     "selfId": 94,
     "template": { "name": "Orc Marksman" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 79, "max": 107, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 14, "name": "Bow", "min": 1, "max": 1, "chance": 18.3007 }, { "selfId": 2007, "name": "Bow Shaft", "min": 1, "max": 1, "chance": 81.6993 }], "overall": 0.7602 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 70.1383 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 1, "chance": 23.3794 }, { "selfId": 1789, "name": "Recipe: Cedar Staff", "min": 1, "max": 1, "chance": 6.4823 }], "overall": 4.1324 }],
-    "spoils": [{ "items": [{ "selfId": 1795, "name": "Recipe: Leather Shoes", "min": 1, "max": 1, "chance": 83.3126 }, { "selfId": 1791, "name": "Recipe: Brandish", "min": 1, "max": 1, "chance": 4.0809 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 95,
     "template": { "name": "Vampire Bat" },
@@ -1066,7 +1066,7 @@
 }, {
     "selfId": 214,
     "template": { "name": "Excuro" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 545, "max": 1090, "chance": 98.457315 }, { "selfId": 851, "name": "Omen Beast's Eye Earring", "min": 1, "max": 1, "chance": 0.02588 }, { "selfId": 1905, "name": "Omen Beast's Eye Earring Gemstone", "min": 1, "max": 1, "chance": 1.516805 }], "overall": 71.0968 }, { "items": [{ "selfId": 882, "name": "Mithril Ring", "min": 1, "max": 1, "chance": 1.173046 }, { "selfId": 914, "name": "Necklace of Darkness", "min": 1, "max": 1, "chance": 0.582242 }, { "selfId": 1906, "name": "Mithril Ring Wire", "min": 1, "max": 1, "chance": 65.232469 }, { "selfId": 1907, "name": "Necklace of Darkness Gem", "min": 1, "max": 1, "chance": 33.012244 }], "overall": 2.3358 }, { "items": [{ "selfId": 1805, "name": "Recipe: Soulshot: C-Grade", "min": 1, "max": 1, "chance": 0.14882 }, { "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 44.70964 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 1, "chance": 44.70964 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 1, "chance": 2.980428 }, { "selfId": 1879, "name": "Cokes", "min": 1, "max": 1, "chance": 7.451472 }], "overall": 24.7951 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 545, "max": 1090, "chance": 98.457315 }, { "selfId": 851, "name": "Omen Beast's Eye Earring", "min": 1, "max": 1, "chance": 0.02588 }, { "selfId": 1905, "name": "Omen Beast's Eye Earring Gemstone", "min": 1, "max": 1, "chance": 1.516805 }], "overall": 71.0968 }, { "items": [{ "selfId": 882, "name": "Mithril Ring", "min": 1, "max": 1, "chance": 1.173046 }, { "selfId": 914, "name": "Necklace of Darkness", "min": 1, "max": 1, "chance": 0.582242 }, { "selfId": 1906, "name": "Mithril Ring Wire", "min": 1, "max": 1, "chance": 65.232469 }, { "selfId": 1907, "name": "Necklace of Darkness Gem", "min": 1, "max": 1, "chance": 33.012244 }], "overall": 2.3358 }, { "items": [{ "selfId": 1805, "name": "Recipe: Soulshot: C-Grade", "min": 1, "max": 1, "chance": 0.148599 }, { "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 44.643155 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 1, "chance": 44.643155 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 1, "chance": 2.975996 }, { "selfId": 1879, "name": "Cokes", "min": 1, "max": 1, "chance": 7.440391 }, { "selfId": 5269, "name": "Recipe: Greater Soulshot (C) Compressed Package(100%)", "min": 1, "max": 1, "chance": 0.148703 }], "overall": 24.832 }],
     "spoils": [{ "items": [{ "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 5.2984 }], "overall": 100 }, { "items": [{ "selfId": 1879, "name": "Cokes", "min": 1, "max": 1, "chance": 22.0767 }], "overall": 100 }, { "items": [{ "selfId": 2997, "name": "Recipe: Karmian Gloves", "min": 1, "max": 1, "chance": 10.5127 }], "overall": 100 }]
 }, {
     "selfId": 215,
@@ -1076,7 +1076,7 @@
 }, {
     "selfId": 216,
     "template": { "name": "Ricenseo" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 554, "max": 1125, "chance": 99.075765 }, { "selfId": 2451, "name": "Sage's Worn Gloves", "min": 1, "max": 1, "chance": 0.016701 }, { "selfId": 2933, "name": "Sage's Worn Gloves Lining", "min": 1, "max": 1, "chance": 0.907534 }], "overall": 70.653 }, { "items": [{ "selfId": 61, "name": "Mithril Gloves", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 607, "name": "Ogre Power Gauntlets", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 1125, "name": "Assault Boots", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 1949, "name": "Mithril Gloves Design", "min": 1, "max": 1, "chance": 19.641544 }, { "selfId": 1957, "name": "Assault Boots Part", "min": 1, "max": 1, "chance": 19.641544 }, { "selfId": 1963, "name": "Ogre Power Gauntlets Part", "min": 1, "max": 1, "chance": 19.641544 }, { "selfId": 2427, "name": "Salamander Skin Boots", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 2428, "name": "Plate Boots", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 2931, "name": "Salamander Skin Boot Lining", "min": 1, "max": 1, "chance": 19.641544 }, { "selfId": 2932, "name": "Plate Boots Design", "min": 1, "max": 1, "chance": 19.641544 }], "overall": 3.264 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 1, "chance": 45.532222 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 1, "chance": 45.532222 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 1, "chance": 7.588654 }, { "selfId": 1894, "name": "Crafted Leather", "min": 1, "max": 1, "chance": 1.198005 }, { "selfId": 2314, "name": "Recipe: Body Slasher", "min": 1, "max": 1, "chance": 0.148896 }], "overall": 33.6476 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 554, "max": 1125, "chance": 99.075765 }, { "selfId": 2451, "name": "Sage's Worn Gloves", "min": 1, "max": 1, "chance": 0.016701 }, { "selfId": 2933, "name": "Sage's Worn Gloves Lining", "min": 1, "max": 1, "chance": 0.907534 }], "overall": 70.653 }, { "items": [{ "selfId": 61, "name": "Mithril Gloves", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 607, "name": "Ogre Power Gauntlets", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 1125, "name": "Assault Boots", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 1949, "name": "Mithril Gloves Design", "min": 1, "max": 1, "chance": 19.641544 }, { "selfId": 1957, "name": "Assault Boots Part", "min": 1, "max": 1, "chance": 19.641544 }, { "selfId": 1963, "name": "Ogre Power Gauntlets Part", "min": 1, "max": 1, "chance": 19.641544 }, { "selfId": 2427, "name": "Salamander Skin Boots", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 2428, "name": "Plate Boots", "min": 1, "max": 1, "chance": 0.358456 }, { "selfId": 2931, "name": "Salamander Skin Boot Lining", "min": 1, "max": 1, "chance": 19.641544 }, { "selfId": 2932, "name": "Plate Boots Design", "min": 1, "max": 1, "chance": 19.641544 }], "overall": 3.264 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 1, "chance": 45.480406 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 1, "chance": 45.480406 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 1, "chance": 7.580018 }, { "selfId": 1894, "name": "Crafted Leather", "min": 1, "max": 1, "chance": 1.196642 }, { "selfId": 2314, "name": "Recipe: Body Slasher", "min": 1, "max": 1, "chance": 0.148727 }, { "selfId": 5269, "name": "Recipe: Greater Soulshot (C) Compressed Package(100%)", "min": 1, "max": 1, "chance": 0.113801 }], "overall": 33.6859 }],
     "spoils": [{ "items": [{ "selfId": 1905, "name": "Omen Beast's Eye Earring Gemstone", "min": 1, "max": 1, "chance": 13.3555 }], "overall": 100 }, { "items": [{ "selfId": 2297, "name": "Recipe: Flamberge", "min": 1, "max": 1, "chance": 0.5995 }], "overall": 100 }, { "items": [{ "selfId": 2933, "name": "Sage's Worn Gloves Lining", "min": 1, "max": 1, "chance": 15.323 }], "overall": 100 }]
 }, {
     "selfId": 217,
@@ -1286,7 +1286,7 @@
 }, {
     "selfId": 258,
     "template": { "name": "Batur Orc Shaman" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 194, "max": 387, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 436, "name": "Tunic of Knowledge", "min": 1, "max": 1, "chance": 38.5113 }, { "selfId": 469, "name": "Stockings of Knowledge", "min": 1, "max": 1, "chance": 61.4887 }], "overall": 0.0927 }, { "items": [{ "selfId": 2154, "name": "Recipe: Elven Earring", "min": 1, "max": 1, "chance": 100 }], "overall": 2.0337 }],
+    "rewards": [],
     "spoils": []
 }, {
     "selfId": 259,
@@ -1306,8 +1306,8 @@
 }, {
     "selfId": 262,
     "template": { "name": "Cat's Eye Bandit" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 96, "max": 146, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 114, "name": "Earring of Strength", "min": 1, "max": 1, "chance": 5.8294 }, { "selfId": 115, "name": "Earring of Wisdom", "min": 1, "max": 1, "chance": 5.8294 }, { "selfId": 876, "name": "Ring of Anguish", "min": 1, "max": 1, "chance": 8.7441 }, { "selfId": 907, "name": "Necklace of Anguish", "min": 1, "max": 1, "chance": 4.3721 }, { "selfId": 1896, "name": "Necklace of Anguish Chain", "min": 1, "max": 1, "chance": 75.225 }], "overall": 4.4141 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 41.6667 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 41.6667 }, { "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 16.6666 }], "overall": 4.5158 }],
-    "spoils": [{ "items": [{ "selfId": 1833, "name": "Bandage", "min": 1, "max": 1, "chance": 76.44 }, { "selfId": 1896, "name": "Necklace of Anguish Chain", "min": 1, "max": 1, "chance": 21.0772 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 263,
     "template": { "name": "Ol Mahum Novice" },
@@ -1356,33 +1356,33 @@
 }, {
     "selfId": 272,
     "template": { "name": "Cave Servant" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 350, "max": 700, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 2429, "name": "Chain Boots", "min": 1, "max": 1, "chance": 0.2479 }, { "selfId": 2937, "name": "Chain Boots Part", "min": 1, "max": 1, "chance": 14.0378 }, { "selfId": 2430, "name": "Karmian Boots", "min": 1, "max": 1, "chance": 0.2479 }, { "selfId": 2938, "name": "Karmian Boots Fabric", "min": 1, "max": 1, "chance": 14.0378 }, { "selfId": 2431, "name": "Plated Leather Boots", "min": 1, "max": 1, "chance": 0.2479 }, { "selfId": 2939, "name": "Plate Leather Boot Lining", "min": 1, "max": 1, "chance": 14.0378 }, { "selfId": 2432, "name": "Dwarven Chain Boots", "min": 1, "max": 1, "chance": 0.2479 }, { "selfId": 2940, "name": "Dwarven Chain Boots Part", "min": 1, "max": 1, "chance": 14.0378 }, { "selfId": 2452, "name": "Reinforced Mithril Gloves", "min": 1, "max": 1, "chance": 0.2479 }, { "selfId": 2942, "name": "Reinforced Mithril Gloves Design", "min": 1, "max": 1, "chance": 14.0378 }, { "selfId": 2453, "name": "Chain Gloves", "min": 1, "max": 1, "chance": 0.2479 }, { "selfId": 2943, "name": "Chain Gloves Design", "min": 1, "max": 1, "chance": 14.0378 }, { "selfId": 2454, "name": "Karmian Gloves", "min": 1, "max": 1, "chance": 0.2479 }, { "selfId": 2944, "name": "Karmian Gloves Fabric", "min": 1, "max": 1, "chance": 14.0379 }], "overall": 4.4784 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 87.452 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 3.4981 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 8.7452 }, { "selfId": 2317, "name": "Recipe: Bec de Corbin", "min": 1, "max": 1, "chance": 0.3047 }], "overall": 12.2467 }],
-    "spoils": [{ "items": [{ "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 12.4312 }, { "selfId": 1961, "name": "Mithril Shirt Fabric", "min": 1, "max": 1, "chance": 3.978 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 273,
     "template": { "name": "Cave Servant Archer" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 365, "max": 729, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 282, "name": "Elemental Bow", "min": 1, "max": 1, "chance": 0.4521 }, { "selfId": 2085, "name": "Crossbow Shaft", "min": 1, "max": 1, "chance": 49.5479 }, { "selfId": 285, "name": "Noble Elven Bow", "min": 1, "max": 1, "chance": 0.4521 }, { "selfId": 2086, "name": "Elven Bow of Nobility Shaft", "min": 1, "max": 1, "chance": 49.5479 }], "overall": 0.3936 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 3, "chance": 49.0038 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 3, "chance": 16.3346 }, { "selfId": 1878, "name": "Braided Hemp", "min": 1, "max": 3, "chance": 9.8008 }, { "selfId": 1885, "name": "High Grade Suede", "min": 1, "max": 3, "chance": 2.0418 }, { "selfId": 1889, "name": "Compound Braid", "min": 1, "max": 3, "chance": 1.6335 }, { "selfId": 2348, "name": "Recipe: Heathen's Book", "min": 1, "max": 1, "chance": 0.114 }, { "selfId": 2508, "name": "Cursed Bone", "min": 1, "max": 3, "chance": 20.4182 }, { "selfId": 952, "name": "Scroll: Enchant Armor (Grade C)", "min": 1, "max": 1, "chance": 0.6533 }], "overall": 12.3762 }],
-    "spoils": [{ "items": [{ "selfId": 1885, "name": "High Grade Suede", "min": 1, "max": 1, "chance": 10.8062 }, { "selfId": 2086, "name": "Elven Bow of Nobility Shaft", "min": 1, "max": 1, "chance": 0.9903 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 274,
     "template": { "name": "Cave Servant Warrior" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 381, "max": 761, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 94, "name": "Bec de Corbin", "min": 1, "max": 1, "chance": 1.0913 }, { "selfId": 2079, "name": "Bec De Corbin Blade", "min": 1, "max": 1, "chance": 98.9087 }], "overall": 0.3404 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 87.452 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 3.4981 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 8.7452 }, { "selfId": 2316, "name": "Recipe: Katana", "min": 1, "max": 1, "chance": 0.3047 }], "overall": 14.4783 }],
-    "spoils": [{ "items": [{ "selfId": 2230, "name": "Recipe: Theca Leather Gaiters", "min": 1, "max": 1, "chance": 2.6233 }, { "selfId": 2948, "name": "Rind Leather Boot Lining", "min": 1, "max": 1, "chance": 11.3846 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 275,
     "template": { "name": "Cave Servant Captain" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 397, "max": 795, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 2496, "name": "Dwarven Chain Shield", "min": 1, "max": 1, "chance": 0.9514 }, { "selfId": 2947, "name": "Dwarven Chain Shield Fragment", "min": 1, "max": 1, "chance": 53.0061 }, { "selfId": 500, "name": "Great Helmet", "min": 1, "max": 1, "chance": 0.6133 }, { "selfId": 1971, "name": "Great Helmet Material", "min": 1, "max": 1, "chance": 45.4292 }], "overall": 3.7472 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 87.3846 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 3.4954 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 8.7385 }, { "selfId": 2301, "name": "Recipe: Battle Axe", "min": 1, "max": 1, "chance": 0.3815 }], "overall": 15.1157 }],
-    "spoils": [{ "items": [{ "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 5.6485 }, { "selfId": 1971, "name": "Great Helmet Material", "min": 1, "max": 1, "chance": 8.6448 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 276,
     "template": { "name": "Royal Cave Servant" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 431, "max": 863, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 265, "name": "Fisted Blade", "min": 1, "max": 1, "chance": 0.8531 }, { "selfId": 2108, "name": "Fisted Blade Piece", "min": 1, "max": 1, "chance": 99.1469 }], "overall": 0.3294 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 73.3217 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 2.9329 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 7.3322 }, { "selfId": 2360, "name": "Recipe: Orcish Poleaxe", "min": 1, "max": 1, "chance": 0.1196 }, { "selfId": 1539, "name": "Greater Healing Potion", "min": 1, "max": 1, "chance": 16.2936 }], "overall": 16.4797 }],
-    "spoils": [{ "items": [{ "selfId": 2095, "name": "Sword of Nightmare Blade", "min": 1, "max": 1, "chance": 0.8192 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 6.136 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 277,
     "template": { "name": "Cave Keeper" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 565, "max": 1129, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 119, "name": "Necklace of Binding", "min": 1, "max": 1, "chance": 0.2593 }, { "selfId": 1920, "name": "Necklace of Binding Chain", "min": 1, "max": 1, "chance": 25.0677 }, { "selfId": 855, "name": "Nassen's Earring", "min": 1, "max": 1, "chance": 0.3456 }, { "selfId": 1918, "name": "Nassen's Earring Gemstone", "min": 1, "max": 1, "chance": 31.7282 }, { "selfId": 886, "name": "Ring of Binding", "min": 1, "max": 1, "chance": 0.5196 }, { "selfId": 2917, "name": "Ring of Binding Gemstone", "min": 1, "max": 1, "chance": 42.0796 }], "overall": 3.5967 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 3, "chance": 87.5424 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 3, "chance": 3.5017 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 3, "chance": 8.7542 }, { "selfId": 4189, "name": "Recipe: Arthro Nail", "min": 1, "max": 1, "chance": 0.2017 }], "overall": 11.286 }],
-    "spoils": [{ "items": [{ "selfId": 4068, "name": "Avadon Leather Armor Lining", "min": 1, "max": 1, "chance": 3.635 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 8.0275 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 278,
     "template": { "name": "Bloody Queen" },
@@ -1391,48 +1391,48 @@
 }, {
     "selfId": 279,
     "template": { "name": "Shackle" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 335, "max": 669, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 226, "name": "Cursed Dagger", "min": 1, "max": 1, "chance": 0.5277 }, { "selfId": 2070, "name": "Cursed Dagger Blade", "min": 1, "max": 1, "chance": 49.4723 }, { "selfId": 232, "name": "Dark Elven Dagger", "min": 1, "max": 1, "chance": 0.5277 }, { "selfId": 2072, "name": "Dark Elven Dagger Edge", "min": 1, "max": 1, "chance": 49.4723 }], "overall": 0.3877 }, { "items": [{ "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 31.9318 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 1, "chance": 31.9318 }, { "selfId": 3004, "name": "Recipe: Rind Leather Gloves", "min": 1, "max": 1, "chance": 29.7501 }, { "selfId": 952, "name": "Scroll: Enchant Armor (Grade C)", "min": 1, "max": 1, "chance": 6.3863 }], "overall": 2.1396 }],
-    "spoils": [{ "items": [{ "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 7.93 }, { "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 7.93 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 280,
     "template": { "name": "Headless Knight" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 414, "max": 829, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 103, "name": "Tower Shield", "min": 1, "max": 1, "chance": 0.4451 }, { "selfId": 1978, "name": "Tower Shield Fragment", "min": 1, "max": 1, "chance": 36.807 }, { "selfId": 107, "name": "Composite Shield", "min": 1, "max": 1, "chance": 0.4451 }, { "selfId": 4055, "name": "Composite Shield Fragment", "min": 1, "max": 1, "chance": 36.807 }, { "selfId": 517, "name": "Composite Helmet", "min": 1, "max": 1, "chance": 0.3121 }, { "selfId": 2957, "name": "Composite Helmet Design", "min": 1, "max": 1, "chance": 25.1837 }], "overall": 3.3662 }, { "items": [{ "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 3, "chance": 52.3939 }, { "selfId": 1865, "name": "Varnish", "min": 1, "max": 3, "chance": 39.2954 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 3, "chance": 2.6197 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 3, "chance": 5.2394 }, { "selfId": 2232, "name": "Recipe: Drake Leather Armor", "min": 1, "max": 1, "chance": 0.4516 }], "overall": 14.7559 }],
-    "spoils": [{ "items": [{ "selfId": 1916, "name": "Necklace of Mermaid Teardrop", "min": 1, "max": 1, "chance": 6.2649 }, { "selfId": 3018, "name": "Recipe: Blessed Gloves", "min": 1, "max": 1, "chance": 4.1124 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 281,
     "template": { "name": "Dustwind Gargoyle" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 467, "max": 935, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 400, "name": "Theca Leather Armor", "min": 1, "max": 1, "chance": 0.337 }, { "selfId": 1984, "name": "Theca Leather Armor Pattern", "min": 1, "max": 1, "chance": 29.8002 }, { "selfId": 420, "name": "Theca Leather Gaiters", "min": 1, "max": 1, "chance": 0.5388 }, { "selfId": 1985, "name": "Theca Leather Gaiters Pattern", "min": 1, "max": 1, "chance": 47.9373 }, { "selfId": 401, "name": "Drake Leather Armor", "min": 1, "max": 1, "chance": 0.1771 }, { "selfId": 1987, "name": "Drake Leather Armor Texture", "min": 1, "max": 1, "chance": 21.2096 }], "overall": 1.5684 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 5, "chance": 25.1368 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 5, "chance": 50.2736 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 5, "chance": 15.4688 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 5, "chance": 7.1819 }, { "selfId": 4128, "name": "Recipe: Adamantite Necklace", "min": 1, "max": 1, "chance": 0.9333 }, { "selfId": 952, "name": "Scroll: Enchant Armor (Grade C)", "min": 1, "max": 1, "chance": 1.0056 }], "overall": 14.456 }],
-    "spoils": [{ "items": [{ "selfId": 1884, "name": "Cord", "min": 1, "max": 3, "chance": 51.1 }, { "selfId": 2112, "name": "Pa'agrian Axe Blade", "min": 1, "max": 1, "chance": 0.8325 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 282,
     "template": { "name": "Thunder Wyrm" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 486, "max": 972, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 203, "name": "Pa'agrian Axe", "min": 1, "max": 1, "chance": 0.1737 }, { "selfId": 2112, "name": "Pa'agrian Axe Blade", "min": 1, "max": 1, "chance": 20.8066 }, { "selfId": 204, "name": "Deadman's Staff", "min": 1, "max": 1, "chance": 0.1354 }, { "selfId": 2116, "name": "Deadman's Staff Head", "min": 1, "max": 1, "chance": 18.9461 }, { "selfId": 205, "name": "Ghoul's Staff", "min": 1, "max": 1, "chance": 0.1354 }, { "selfId": 2117, "name": "Ghoul's Staff Head", "min": 1, "max": 1, "chance": 18.9461 }, { "selfId": 206, "name": "Demon's Staff", "min": 1, "max": 1, "chance": 0.1354 }, { "selfId": 2118, "name": "Demon's Staff Head", "min": 1, "max": 1, "chance": 18.9461 }, { "selfId": 2503, "name": "Yaksa Mace", "min": 1, "max": 1, "chance": 0.1354 }, { "selfId": 2969, "name": "Yaksa Mace Head", "min": 1, "max": 1, "chance": 21.6398 }], "overall": 0.3278 }, { "items": [{ "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 65.9619 }, { "selfId": 1876, "name": "Mithril Ore", "min": 1, "max": 1, "chance": 32.981 }, { "selfId": 4143, "name": "Recipe: Zubei's Leather Shirt", "min": 1, "max": 1, "chance": 1.0571 }], "overall": 13.7518 }],
-    "spoils": [{ "items": [{ "selfId": 1876, "name": "Mithril Ore", "min": 1, "max": 1, "chance": 34.5475 }, { "selfId": 1920, "name": "Necklace of Binding Chain", "min": 1, "max": 1, "chance": 5.9106 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 283,
     "template": { "name": "Malruk Succubus" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 514, "max": 1000, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 400, "name": "Theca Leather Armor", "min": 1, "max": 1, "chance": 0.337 }, { "selfId": 1984, "name": "Theca Leather Armor Pattern", "min": 1, "max": 1, "chance": 29.8002 }, { "selfId": 420, "name": "Theca Leather Gaiters", "min": 1, "max": 1, "chance": 0.5388 }, { "selfId": 1985, "name": "Theca Leather Gaiters Pattern", "min": 1, "max": 1, "chance": 47.9373 }, { "selfId": 401, "name": "Drake Leather Armor", "min": 1, "max": 1, "chance": 0.1771 }, { "selfId": 1987, "name": "Drake Leather Armor Texture", "min": 1, "max": 1, "chance": 21.2096 }], "overall": 1.6942 }, { "items": [{ "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 3, "chance": 48.3871 }, { "selfId": 1865, "name": "Varnish", "min": 1, "max": 3, "chance": 36.2903 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 3, "chance": 2.4194 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 3, "chance": 4.8387 }, { "selfId": 4180, "name": "Recipe: Silver Arrow", "min": 1, "max": 1, "chance": 8.0645 }], "overall": 19.4697 }],
-    "spoils": [{ "items": [{ "selfId": 4144, "name": "Recipe: Zubei's Leather Gaiters", "min": 1, "max": 1, "chance": 1.8438 }, { "selfId": 2118, "name": "Demon's Staff Head", "min": 1, "max": 1, "chance": 0.8188 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 284,
     "template": { "name": "Malruk Succubus Turen" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 525, "max": 1049, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 2414, "name": "Full Plate Helmet", "min": 1, "max": 1, "chance": 0.4136 }, { "selfId": 2959, "name": "Full Plate Helmet Design", "min": 1, "max": 1, "chance": 38.3414 }, { "selfId": 2497, "name": "Full Plate Shield", "min": 1, "max": 1, "chance": 0.5912 }, { "selfId": 2966, "name": "Full Plate Shield Fragment", "min": 1, "max": 1, "chance": 60.6538 }], "overall": 3.3113 }, { "items": [{ "selfId": 1868, "name": "Thread", "min": 1, "max": 3, "chance": 54.3468 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 3, "chance": 18.1156 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 3, "chance": 16.7221 }, { "selfId": 1885, "name": "High Grade Suede", "min": 1, "max": 3, "chance": 2.2644 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 3, "chance": 7.7638 }, { "selfId": 4183, "name": "Recipe: Heavy War Axe", "min": 1, "max": 1, "chance": 0.0626 }, { "selfId": 952, "name": "Scroll: Enchant Armor (Grade C)", "min": 1, "max": 1, "chance": 0.7247 }], "overall": 19.2962 }],
-    "spoils": [{ "items": [{ "selfId": 2959, "name": "Full Plate Helmet Design", "min": 1, "max": 1, "chance": 6.4472 }, { "selfId": 4149, "name": "Recipe: Avadon Circlet", "min": 1, "max": 1, "chance": 2.3957 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 285,
     "template": { "name": "Drake" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 545, "max": 1089, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 135, "name": "Samurai Longsword", "min": 1, "max": 1, "chance": 0.755 }, { "selfId": 2115, "name": "Samurai Longsword Blade", "min": 1, "max": 1, "chance": 99.245 }], "overall": 0.3294 }, { "items": [{ "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 3, "chance": 52.5838 }, { "selfId": 1865, "name": "Varnish", "min": 1, "max": 3, "chance": 39.4378 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 3, "chance": 2.6292 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 3, "chance": 5.2584 }, { "selfId": 4186, "name": "Recipe: Sword of Valhalla", "min": 1, "max": 1, "chance": 0.0908 }], "overall": 19.3276 }],
-    "spoils": [{ "items": [{ "selfId": 4083, "name": "Leather Armor of Doom Design", "min": 1, "max": 1, "chance": 2.1869 }, { "selfId": 2962, "name": "Drake Leather Gloves Design", "min": 1, "max": 1, "chance": 10.5384 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 286,
     "template": { "name": "Hunter Gargoyle" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 449, "max": 897, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 854, "name": "Earring of Binding", "min": 1, "max": 1, "chance": 0.3586 }, { "selfId": 1914, "name": "Earring of Binding Gemstone", "min": 1, "max": 1, "chance": 29.7175 }, { "selfId": 885, "name": "Ring of Ages", "min": 1, "max": 1, "chance": 0.5398 }, { "selfId": 1915, "name": "Ring of Ages Gemstone", "min": 1, "max": 1, "chance": 46.6055 }, { "selfId": 917, "name": "Necklace of Mermaid", "min": 1, "max": 1, "chance": 0.2692 }, { "selfId": 1916, "name": "Necklace of Mermaid Teardrop", "min": 1, "max": 1, "chance": 22.5094 }], "overall": 3.9607 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 3, "chance": 61.1147 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 3, "chance": 20.3716 }, { "selfId": 1878, "name": "Braided Hemp", "min": 1, "max": 3, "chance": 12.2229 }, { "selfId": 1885, "name": "High Grade Suede", "min": 1, "max": 3, "chance": 2.5464 }, { "selfId": 1889, "name": "Compound Braid", "min": 1, "max": 3, "chance": 2.0372 }, { "selfId": 3017, "name": "Recipe: Divine Gloves", "min": 1, "max": 1, "chance": 1.7072 }], "overall": 17.1394 }],
-    "spoils": [{ "items": [{ "selfId": 2102, "name": "Pa'agrian Hammer Head", "min": 1, "max": 1, "chance": 0.9332 }, { "selfId": 1864, "name": "Stem", "min": 1, "max": 7, "chance": 79.7875 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 287,
     "template": { "name": "Cave Maiden" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 585, "max": 1171, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 554, "name": "Zubei's Boots", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4097, "name": "Zubei's Boots Design", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 572, "name": "Boots of Silence", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4059, "name": "Boots of Silence Fabric", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 578, "name": "Guardian's Boots", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4060, "name": "Guardian's Boots Fabric", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 595, "name": "Boots of Blessing", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4079, "name": "Boots of Blessing Design", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 600, "name": "Avadon Boots", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4098, "name": "Avadon Boots Design", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 612, "name": "Zubei's Gauntlets", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4100, "name": "Zubei's Gauntlets Part", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 2464, "name": "Avadon Gloves", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4073, "name": "Avadon Gloves Part", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 2465, "name": "Chain Gloves of Silence", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4074, "name": "Chain Gloves of Silence Design", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 2466, "name": "Guardian's Gloves", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4075, "name": "Guardian's Gloves Design", "min": 1, "max": 1, "chance": 9.9265 }, { "selfId": 2467, "name": "Gloves of Blessing", "min": 1, "max": 1, "chance": 0.0735 }, { "selfId": 4076, "name": "Gloves of Blessing Pattern", "min": 1, "max": 1, "chance": 9.9265 }], "overall": 4.2984 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 3, "chance": 87.602 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 3, "chance": 3.5041 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 3, "chance": 8.7602 }, { "selfId": 4197, "name": "Recipe: Demon Dagger", "min": 1, "max": 1, "chance": 0.1337 }], "overall": 11.6984 }],
-    "spoils": [{ "items": [{ "selfId": 4082, "name": "Blue Wolf Leather Armor Texture", "min": 1, "max": 1, "chance": 2.3521 }, { "selfId": 4081, "name": "Doom Plate Armor Temper", "min": 1, "max": 1, "chance": 2.0517 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 288,
     "template": { "name": "Cat's Eye Bandit" },
@@ -1526,8 +1526,8 @@
 }, {
     "selfId": 306,
     "template": { "name": "Gargoyle Lord Sirocco" },
-    "rewards": [{ "items": [{ "selfId": 226, "name": "Cursed Dagger", "min": 1, "max": 1, "chance": 0.5277 }, { "selfId": 2070, "name": "Cursed Dagger Blade", "min": 1, "max": 1, "chance": 49.4723 }, { "selfId": 232, "name": "Dark Elven Dagger", "min": 1, "max": 1, "chance": 0.5277 }, { "selfId": 2072, "name": "Dark Elven Dagger Edge", "min": 1, "max": 1, "chance": 49.4723 }], "overall": 10.8986 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 19, "chance": 24.3408 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 19, "chance": 8.1136 }, { "selfId": 1878, "name": "Braided Hemp", "min": 1, "max": 19, "chance": 4.8682 }, { "selfId": 1885, "name": "High Grade Suede", "min": 1, "max": 19, "chance": 1.0142 }, { "selfId": 1889, "name": "Compound Braid", "min": 1, "max": 19, "chance": 0.8114 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 60.8518 }], "overall": 42.6164 }],
-    "spoils": [{ "items": [{ "selfId": 2496, "name": "Dwarven Chain Shield", "min": 1, "max": 1, "chance": 2.8943 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 307,
     "template": { "name": "Garum Werewolf" },
@@ -1571,8 +1571,8 @@
 }, {
     "selfId": 315,
     "template": { "name": "Giant Wasteland Basilisk" },
-    "rewards": [{ "items": [{ "selfId": 223, "name": "Kukuri", "min": 1, "max": 1, "chance": 1.6274 }, { "selfId": 238, "name": "Dagger of Mana", "min": 1, "max": 1, "chance": 1.6274 }, { "selfId": 239, "name": "Mystic Knife", "min": 1, "max": 1, "chance": 1.6274 }, { "selfId": 241, "name": "Shilen Knife", "min": 1, "max": 1, "chance": 1.6274 }, { "selfId": 2028, "name": "Shilen Knife Edge", "min": 1, "max": 1, "chance": 93.4904 }], "overall": 4.0247 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 13, "chance": 20.4429 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 13, "chance": 20.4429 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 13, "chance": 3.4072 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 13, "chance": 2.0443 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 53.6627 }], "overall": 28.054 }],
-    "spoils": [{ "items": [{ "selfId": 417, "name": "Manticore Skin Gaiters", "min": 1, "max": 1, "chance": 1.9502 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 316,
     "template": { "name": "Darkwing Bat" },
@@ -1656,8 +1656,8 @@
 }, {
     "selfId": 332,
     "template": { "name": "Patriarch Kuroboros" },
-    "rewards": [{ "items": [{ "selfId": 260, "name": "Triple-Edged Jamadhr", "min": 1, "max": 1, "chance": 100 }], "overall": 0.4441 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 19, "chance": 16.6205 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 19, "chance": 16.6205 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 19, "chance": 2.7701 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 19, "chance": 1.662 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 62.3269 }], "overall": 32.7534 }],
-    "spoils": [{ "items": [{ "selfId": 606, "name": "Rip Gauntlets", "min": 1, "max": 1, "chance": 4.9563 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 333,
     "template": { "name": "Greystone Golem" },
@@ -1666,8 +1666,8 @@
 }, {
     "selfId": 334,
     "template": { "name": "Gremlin Scavenger" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 7, "max": 10, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 11, "name": "Bone Dagger", "min": 1, "max": 1, "chance": 100 }], "overall": 0.2551 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 40.9091 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 1, "chance": 13.6364 }, { "selfId": 1060, "name": "Lesser Healing Potion", "min": 1, "max": 1, "chance": 45.4545 }], "overall": 1.5965 }],
-    "spoils": [{ "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 3.9799 }, { "selfId": 118, "name": "Necklace of Magic", "min": 1, "max": 1, "chance": 6.0301 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 335,
     "template": { "name": "Grizzly Bear" },
@@ -1716,8 +1716,8 @@
 }, {
     "selfId": 344,
     "template": { "name": "Malex Herald Of Dagoniel" },
-    "rewards": [{ "items": [{ "selfId": 259, "name": "Single-Edged Jamadhr", "min": 1, "max": 1, "chance": 100 }], "overall": 0.3611 }, { "items": [{ "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 10.5263 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 1, "chance": 10.5263 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 78.9474 }], "overall": 21.7058 }],
-    "spoils": [{ "items": [{ "selfId": 2030, "name": "Tome of Blood Page", "min": 1, "max": 1, "chance": 11.7435 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 345,
     "template": { "name": "Dark Terror" },
@@ -1731,8 +1731,8 @@
 }, {
     "selfId": 347,
     "template": { "name": "Death Wraith" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 514, "max": 1000, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 228, "name": "Crystal Dagger", "min": 1, "max": 1, "chance": 0.6988 }, { "selfId": 2119, "name": "Crystal Dagger Blade", "min": 1, "max": 1, "chance": 99.3012 }], "overall": 0.3299 }, { "items": [{ "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 27.2727 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 1, "chance": 27.2727 }, { "selfId": 4180, "name": "Recipe: Silver Arrow", "min": 1, "max": 1, "chance": 45.4546 }], "overall": 5.7572 }],
-    "spoils": [{ "items": [{ "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 17.94 }, { "selfId": 1986, "name": "Full Plate Armor Temper", "min": 1, "max": 1, "chance": 1.8957 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 348,
     "template": { "name": "Cave Spider" },
@@ -1756,7 +1756,7 @@
 }, {
     "selfId": 352,
     "template": { "name": "Dre Vanul Slayer" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 128, "max": 230, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 68, "name": "Falchion", "min": 1, "max": 1, "chance": 100 }], "overall": 0.0068 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 57.472007 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 28.735573 }, { "selfId": 1878, "name": "Braided Hemp", "min": 1, "max": 1, "chance": 11.494401 }, { "selfId": 5163, "name": "Recipe: Blessed Spiritshot (D) Compressed Package (100%)", "min": 1, "max": 1, "chance": 1.149009 }, { "selfId": 5273, "name": "Recipe: Greater Spiritshot (D) Compressed Package(100%)", "min": 1, "max": 1, "chance": 1.149009 }], "overall": 11.6013 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 128, "max": 230, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 68, "name": "Falchion", "min": 1, "max": 1, "chance": 49.81685 }, { "selfId": 5284, "name": "Zweihander", "min": 1, "max": 1, "chance": 50.18315 }], "overall": 0.0136 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 57.472007 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 28.735573 }, { "selfId": 1878, "name": "Braided Hemp", "min": 1, "max": 1, "chance": 11.494401 }, { "selfId": 5163, "name": "Recipe: Blessed Spiritshot (D) Compressed Package (100%)", "min": 1, "max": 1, "chance": 1.149009 }, { "selfId": 5273, "name": "Recipe: Greater Spiritshot (D) Compressed Package(100%)", "min": 1, "max": 1, "chance": 1.149009 }], "overall": 11.6013 }],
     "spoils": [{ "items": [{ "selfId": 26, "name": "Bronze Breastplate", "min": 1, "max": 1, "chance": 0.1147 }], "overall": 100 }, { "items": [{ "selfId": 1878, "name": "Braided Hemp", "min": 1, "max": 1, "chance": 11.2861 }], "overall": 100 }]
 }, {
     "selfId": 353,
@@ -1781,7 +1781,7 @@
 }, {
     "selfId": 357,
     "template": { "name": "Langk Lizardman Lieutenant" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 137, "max": 246, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 68, "name": "Falchion", "min": 1, "max": 1, "chance": 100 }], "overall": 0.0073 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 55.890098 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 27.945049 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 2.793941 }, { "selfId": 2176, "name": "Recipe: Leather Boots", "min": 1, "max": 1, "chance": 13.370912 }], "overall": 15.9488 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 137, "max": 246, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 68, "name": "Falchion", "min": 1, "max": 1, "chance": 50 }, { "selfId": 5284, "name": "Zweihander", "min": 1, "max": 1, "chance": 50 }], "overall": 0.0146 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 55.890098 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 27.945049 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 2.793941 }, { "selfId": 2176, "name": "Recipe: Leather Boots", "min": 1, "max": 1, "chance": 13.370912 }], "overall": 15.9488 }],
     "spoils": [{ "items": [{ "selfId": 1804, "name": "Recipe: Soulshot: D-Grade", "min": 1, "max": 1, "chance": 1.2071 }], "overall": 100 }, { "items": [{ "selfId": 1898, "name": "Blue Diamond Necklace Gem", "min": 1, "max": 1, "chance": 3.0999 }], "overall": 100 }, { "items": [{ "selfId": 1926, "name": "Piece Bone Breastplate Fragment", "min": 1, "max": 1, "chance": 3.0481 }], "overall": 100 }]
 }, {
     "selfId": 358,
@@ -1826,8 +1826,8 @@
 }, {
     "selfId": 366,
     "template": { "name": "Madness Beast" },
-    "rewards": [{ "items": [{ "selfId": 272, "name": "Forest Bow", "min": 1, "max": 1, "chance": 6.3793 }, { "selfId": 2013, "name": "Forest Bow Shaft", "min": 1, "max": 1, "chance": 93.6207 }], "overall": 8.4153 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 3, "chance": 33.1492 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 3, "chance": 33.1492 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 3, "chance": 5.5249 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 3, "chance": 3.3149 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 24.8618 }], "overall": 20.0793 }],
-    "spoils": [{ "items": [{ "selfId": 33, "name": "Hard Leather Gaiters", "min": 1, "max": 1, "chance": 5.511 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 367,
     "template": { "name": "Merkenis Escort" },
@@ -1876,8 +1876,8 @@
 }, {
     "selfId": 376,
     "template": { "name": "Varikan Brigand Leader" },
-    "rewards": [{ "items": [{ "selfId": 99, "name": "Apprentice's Spellbook", "min": 1, "max": 1, "chance": 100 }], "overall": 6.3266 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 28.5714 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 1, "chance": 28.5714 }, { "selfId": 1871, "name": "Charcoal", "min": 1, "max": 1, "chance": 28.5714 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 14.2858 }], "overall": 23.6572 }],
-    "spoils": [{ "items": [{ "selfId": 429, "name": "Leather Tunic", "min": 1, "max": 1, "chance": 8.6241 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 377,
     "template": { "name": "Varikan Brigand" },
@@ -1916,8 +1916,8 @@
 }, {
     "selfId": 384,
     "template": { "name": "Discarded Guardian" },
-    "rewards": [{ "items": [{ "selfId": 309, "name": "Tears of Eva", "min": 1, "max": 1, "chance": 50 }, { "selfId": 310, "name": "Relic of The Saints", "min": 1, "max": 1, "chance": 50 }], "overall": 1.0737 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 33.3333 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 33.3333 }, { "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 13.3333 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 3.3333 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 16.6668 }], "overall": 29.9526 }],
-    "spoils": [{ "items": [{ "selfId": 1102, "name": "Tunic of Magic", "min": 1, "max": 1, "chance": 3.435 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 385,
     "template": { "name": "Balor Orc Archer" },
@@ -1981,13 +1981,13 @@
 }, {
     "selfId": 397,
     "template": { "name": "Brae Orc Chief" },
-    "rewards": [{ "items": [{ "selfId": 272, "name": "Forest Bow", "min": 1, "max": 1, "chance": 6.3793 }, { "selfId": 2013, "name": "Forest Bow Shaft", "min": 1, "max": 1, "chance": 93.6207 }], "overall": 10.4777 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 5, "chance": 34.7826 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 5, "chance": 26.087 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 39.1304 }], "overall": 26.4738 }],
-    "spoils": [{ "items": [{ "selfId": 390, "name": "Cotton Shirt", "min": 1, "max": 1, "chance": 7.7743 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 398,
     "template": { "name": "Vrykolakas" },
-    "rewards": [{ "items": [{ "selfId": 9, "name": "Cedar Staff", "min": 1, "max": 1, "chance": 7.9838 }, { "selfId": 2008, "name": "Cedar Staff Head", "min": 1, "max": 1, "chance": 84.0323 }, { "selfId": 154, "name": "Dwarven Mace", "min": 1, "max": 1, "chance": 7.9839 }], "overall": 13.7616 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 7, "chance": 20 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 7, "chance": 40 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 40 }], "overall": 25.4016 }],
-    "spoils": [{ "items": [{ "selfId": 412, "name": "Cotton Pants", "min": 1, "max": 1, "chance": 12.1883 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 399,
     "template": { "name": "Vrykolakas Wolfkin" },
@@ -2041,8 +2041,8 @@
 }, {
     "selfId": 409,
     "template": { "name": "Soul Scavenger" },
-    "rewards": [{ "items": [{ "selfId": 83, "name": "Sword of Magic", "min": 1, "max": 1, "chance": 2.1137 }, { "selfId": 144, "name": "Sword of Occult", "min": 1, "max": 1, "chance": 2.1137 }, { "selfId": 124, "name": "Two-Handed Sword", "min": 1, "max": 1, "chance": 1.5651 }, { "selfId": 2026, "name": "Two-Handed Sword Edge", "min": 1, "max": 1, "chance": 91.0773 }, { "selfId": 127, "name": "Crimson Sword", "min": 1, "max": 1, "chance": 1.5651 }, { "selfId": 130, "name": "Elven Sword", "min": 1, "max": 1, "chance": 1.5651 }], "overall": 3.3454 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 17, "chance": 12.2825 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 17, "chance": 12.2825 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 17, "chance": 2.0471 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 17, "chance": 1.2282 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 41.4534 }, { "selfId": 1341, "name": "Bone Arrow", "min": 20, "max": 359, "chance": 30.7063 }], "overall": 29.031 }],
-    "spoils": [{ "items": [{ "selfId": 470, "name": "Mithril Stockings", "min": 1, "max": 1, "chance": 1.8708 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 410,
     "template": { "name": "Scavenger Spider" },
@@ -2056,8 +2056,8 @@
 }, {
     "selfId": 412,
     "template": { "name": "Susceptor" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 397, "max": 795, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 195, "name": "Cursed Staff", "min": 1, "max": 1, "chance": 0.5255 }, { "selfId": 2082, "name": "Cursed Staff Head", "min": 1, "max": 1, "chance": 48.7897 }, { "selfId": 2502, "name": "Dwarven War Hammer", "min": 1, "max": 1, "chance": 0.5255 }, { "selfId": 2968, "name": "Dwarven Warhammer Head", "min": 1, "max": 1, "chance": 50.1593 }], "overall": 0.3688 }, { "items": [{ "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 16.8192 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 1, "chance": 16.8192 }, { "selfId": 3009, "name": "Recipe: Composite Boots", "min": 1, "max": 1, "chance": 10.2975 }, { "selfId": 1539, "name": "Greater Healing Potion", "min": 1, "max": 1, "chance": 56.0641 }], "overall": 5.2356 }],
-    "spoils": [{ "items": [{ "selfId": 2333, "name": "Recipe: Sword of Nightmare", "min": 1, "max": 1, "chance": 0.3284 }, { "selfId": 952, "name": "Scroll: Enchant Armor (Grade C)", "min": 1, "max": 1, "chance": 1.8828 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 413,
     "template": { "name": "Sukar Wererat Warrior" },
@@ -2066,8 +2066,8 @@
 }, {
     "selfId": 414,
     "template": { "name": "Sukar Wererat Chief" },
-    "rewards": [{ "items": [{ "selfId": 156, "name": "Hand Axe", "min": 1, "max": 1, "chance": 33.3333 }, { "selfId": 167, "name": "Scalpel", "min": 1, "max": 1, "chance": 33.3333 }, { "selfId": 178, "name": "Bone Staff", "min": 1, "max": 1, "chance": 33.3334 }], "overall": 0.5168 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 5, "chance": 24.5902 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 5, "chance": 32.7869 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 5, "chance": 2.459 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 5, "chance": 3.2787 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 36.8852 }], "overall": 23.4297 }],
-    "spoils": [{ "items": [{ "selfId": 348, "name": "Scale Mail", "min": 1, "max": 1, "chance": 1.3749 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 415,
     "template": { "name": "Scarlet Salamander" },
@@ -2091,8 +2091,8 @@
 }, {
     "selfId": 419,
     "template": { "name": "Akaste Succubus" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 103, "max": 179, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 945, "name": "Skeleton Buckler", "min": 1, "max": 1, "chance": 13.5695 }, { "selfId": 44, "name": "Leather Helmet", "min": 1, "max": 1, "chance": 4.5764 }, { "selfId": 1924, "name": "Leather Helmet Design", "min": 1, "max": 1, "chance": 75.2888 }, { "selfId": 102, "name": "Round Shield", "min": 1, "max": 1, "chance": 6.5653 }], "overall": 2.8216 }, { "items": [{ "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 1, "chance": 44.8867 }, { "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 33.665 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 1, "chance": 4.4887 }, { "selfId": 1801, "name": "Recipe: Piece Bone Gaiters", "min": 1, "max": 1, "chance": 16.9596 }], "overall": 4.8905 }],
-    "spoils": [{ "items": [{ "selfId": 1868, "name": "Thread", "min": 1, "max": 1, "chance": 66.885 }, { "selfId": 2013, "name": "Forest Bow Shaft", "min": 1, "max": 1, "chance": 0.7218 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 420,
     "template": { "name": "Akaste Succubus Turen" },
@@ -2251,13 +2251,13 @@
 }, {
     "selfId": 451,
     "template": { "name": "Relic Spartoi" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 199, "max": 355, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 846, "name": "Coral Earring", "min": 1, "max": 1, "chance": 6.8635 }, { "selfId": 878, "name": "Blue Coral Ring", "min": 1, "max": 1, "chance": 10.2631 }, { "selfId": 909, "name": "Blue Diamond Necklace", "min": 1, "max": 1, "chance": 5.1556 }, { "selfId": 1898, "name": "Blue Diamond Necklace Gem", "min": 1, "max": 1, "chance": 77.7178 }], "overall": 2.351 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 38.7267 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 1, "chance": 51.6357 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 3.8727 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 1, "chance": 5.1636 }, { "selfId": 2259, "name": "Recipe: Spinebone Sword", "min": 1, "max": 1, "chance": 0.6013 }], "overall": 7.3333 }],
-    "spoils": [{ "items": [{ "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 1, "chance": 8.7404 }, { "selfId": 2257, "name": "Recipe: Trident", "min": 1, "max": 1, "chance": 1.6028 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 452,
     "template": { "name": "Kaysha Herald Of Ikaros" },
-    "rewards": [{ "items": [{ "selfId": 222, "name": "Poniard Dagger", "min": 1, "max": 1, "chance": 100 }], "overall": 0.3741 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 11, "chance": 15.1163 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 11, "chance": 30.2326 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 11, "chance": 9.3023 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 45.3488 }], "overall": 29.3631 }],
-    "spoils": [{ "items": [{ "selfId": 2028, "name": "Shilen Knife Edge", "min": 1, "max": 1, "chance": 12.3602 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 453,
     "template": { "name": "Human Ghost" },
@@ -2291,8 +2291,8 @@
 }, {
     "selfId": 459,
     "template": { "name": "Zombie Lord Farakelsus" },
-    "rewards": [{ "items": [{ "selfId": 222, "name": "Poniard Dagger", "min": 1, "max": 1, "chance": 100 }], "overall": 0.3457 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 5, "chance": 31.5789 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 5, "chance": 23.6842 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 5, "chance": 5.2632 }, { "selfId": 1879, "name": "Cokes", "min": 1, "max": 5, "chance": 3.9474 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 35.5263 }], "overall": 27.7064 }],
-    "spoils": [{ "items": [{ "selfId": 467, "name": "Dark Stockings", "min": 1, "max": 1, "chance": 3.0759 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 460,
     "template": { "name": "Crimson Spider" },
@@ -2331,8 +2331,8 @@
 }, {
     "selfId": 467,
     "template": { "name": "Tracker Sharuk" },
-    "rewards": [{ "items": [{ "selfId": 291, "name": "Trident", "min": 1, "max": 1, "chance": 2.2233 }, { "selfId": 2019, "name": "Trident Edge", "min": 1, "max": 1, "chance": 97.7767 }], "overall": 16.3712 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 7, "chance": 28.2353 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 7, "chance": 21.1765 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 7, "chance": 4.7059 }, { "selfId": 1879, "name": "Cokes", "min": 1, "max": 7, "chance": 3.5294 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 42.3529 }], "overall": 28.7423 }],
-    "spoils": [{ "items": [{ "selfId": 377, "name": "Scale Gaiters", "min": 1, "max": 1, "chance": 3.0921 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 468,
     "template": { "name": "Kaboo Orc" },
@@ -2421,8 +2421,8 @@
 }, {
     "selfId": 485,
     "template": { "name": "Priest Of Kuroboros" },
-    "rewards": [{ "items": [{ "selfId": 86, "name": "Tomahawk", "min": 1, "max": 1, "chance": 1.0198 }, { "selfId": 179, "name": "Mace of Prayer", "min": 1, "max": 1, "chance": 1.0198 }, { "selfId": 180, "name": "Mace of Judgment", "min": 1, "max": 1, "chance": 1.0198 }, { "selfId": 2022, "name": "Mace of Judgment Head", "min": 1, "max": 1, "chance": 51.1498 }, { "selfId": 181, "name": "Mace of Miracle", "min": 1, "max": 1, "chance": 1.0198 }, { "selfId": 182, "name": "Doom Hammer", "min": 1, "max": 1, "chance": 1.0198 }, { "selfId": 183, "name": "Mystic Staff", "min": 1, "max": 1, "chance": 1.0198 }, { "selfId": 184, "name": "Conjuror's Staff", "min": 1, "max": 1, "chance": 1.0198 }, { "selfId": 2023, "name": "Conjuror's Staff Head", "min": 1, "max": 1, "chance": 40.6917 }, { "selfId": 185, "name": "Staff of Mana", "min": 1, "max": 1, "chance": 1.0199 }], "overall": 4.5426 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 9, "chance": 17.6471 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 9, "chance": 17.6471 }, { "selfId": 1871, "name": "Charcoal", "min": 1, "max": 9, "chance": 17.6471 }, { "selfId": 1879, "name": "Cokes", "min": 1, "max": 9, "chance": 2.9412 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 44.1175 }], "overall": 29.901 }],
-    "spoils": [{ "items": [{ "selfId": 2029, "name": "Gastraphetes Shaft", "min": 1, "max": 1, "chance": 15.3665 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 486,
     "template": { "name": "Soldier Of Kuroboros" },
@@ -2461,8 +2461,8 @@
 }, {
     "selfId": 493,
     "template": { "name": "Tiger Hornet" },
-    "rewards": [{ "items": [{ "selfId": 101, "name": "Scroll of Wisdom", "min": 1, "max": 1, "chance": 2.5126 }, { "selfId": 312, "name": "Branch of Life", "min": 1, "max": 1, "chance": 2.5126 }, { "selfId": 313, "name": "Temptation of Abyss", "min": 1, "max": 1, "chance": 2.5126 }, { "selfId": 2020, "name": "Temptation of Abyss Piece", "min": 1, "max": 1, "chance": 89.9494 }, { "selfId": 314, "name": "Proof of Revenge", "min": 1, "max": 1, "chance": 2.5128 }], "overall": 4.5549 }, { "items": [{ "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 5, "chance": 29.484 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 5, "chance": 29.484 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 5, "chance": 4.914 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 5, "chance": 2.9484 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 33.1696 }], "overall": 28.8491 }],
-    "spoils": [{ "items": [{ "selfId": 391, "name": "Puma Skin Shirt", "min": 1, "max": 1, "chance": 3.2344 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 494,
     "template": { "name": "Turek War Hound" },
@@ -2596,8 +2596,8 @@
 }, {
     "selfId": 520,
     "template": { "name": "Pirate Captain Uthanka" },
-    "rewards": [{ "items": [{ "selfId": 12, "name": "Knife", "min": 1, "max": 1, "chance": 50 }, { "selfId": 215, "name": "Doom Dagger", "min": 1, "max": 1, "chance": 50 }], "overall": 6.3266 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 28.5714 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 1, "chance": 28.5714 }, { "selfId": 1871, "name": "Charcoal", "min": 1, "max": 1, "chance": 28.5714 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 14.2858 }], "overall": 23.6572 }],
-    "spoils": [{ "items": [{ "selfId": 464, "name": "Leather Stockings", "min": 1, "max": 1, "chance": 13.8125 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 521,
     "template": { "name": "Whinstone Golem" },
@@ -2606,8 +2606,8 @@
 }, {
     "selfId": 522,
     "template": { "name": "White Fang" },
-    "rewards": [{ "items": [{ "selfId": 99, "name": "Apprentice's Spellbook", "min": 1, "max": 1, "chance": 100 }], "overall": 7.9783 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 3, "chance": 54.5455 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 3, "chance": 18.1818 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 27.2727 }], "overall": 20.8359 }],
-    "spoils": [{ "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 9, "chance": 86.5698 }, { "selfId": 875, "name": "Ring of Knowledge", "min": 1, "max": 1, "chance": 80.1573 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 523,
     "template": { "name": "Wasteland Basilisk" },
@@ -2776,12 +2776,12 @@
 }, {
     "selfId": 556,
     "template": { "name": "Giant Monstereye" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 328, "max": 657, "chance": 99.077868 }, { "selfId": 438, "name": "Sage's Rag", "min": 1, "max": 1, "chance": 0.013305 }, { "selfId": 1953, "name": "Sage's Rag Lining", "min": 1, "max": 1, "chance": 0.908827 }], "overall": 70.6515 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 46.235986 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 1, "chance": 46.235986 }, { "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 3.082353 }, { "selfId": 2160, "name": "Recipe: Moonstone Earring", "min": 1, "max": 1, "chance": 2.982699 }, { "selfId": 2205, "name": "Recipe: Chain Gaiters", "min": 1, "max": 1, "chance": 1.462976 }], "overall": 14.45 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 328, "max": 657, "chance": 99.077868 }, { "selfId": 438, "name": "Sage's Rag", "min": 1, "max": 1, "chance": 0.013305 }, { "selfId": 1953, "name": "Sage's Rag Lining", "min": 1, "max": 1, "chance": 0.908827 }], "overall": 70.6515 }, { "items": [{ "selfId": 1865, "name": "Varnish", "min": 1, "max": 1, "chance": 46.164828 }, { "selfId": 1870, "name": "Coal", "min": 1, "max": 1, "chance": 46.164828 }, { "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 3.077609 }, { "selfId": 2160, "name": "Recipe: Moonstone Earring", "min": 1, "max": 1, "chance": 2.978109 }, { "selfId": 2205, "name": "Recipe: Chain Gaiters", "min": 1, "max": 1, "chance": 1.460724 }, { "selfId": 5154, "name": "Recipe: Soulshot (C) Compressed Package (100%)", "min": 1, "max": 1, "chance": 0.153901 }], "overall": 14.4723 }],
     "spoils": [{ "items": [{ "selfId": 1874, "name": "Oriharukon Ore", "min": 1, "max": 1, "chance": 5.322 }], "overall": 100 }, { "items": [{ "selfId": 1957, "name": "Assault Boots Part", "min": 1, "max": 1, "chance": 8.9096 }], "overall": 100 }, { "items": [{ "selfId": 2305, "name": "Recipe: Crystal Staff", "min": 1, "max": 1, "chance": 0.3486 }], "overall": 100 }]
 }, {
     "selfId": 557,
     "template": { "name": "Dire Wyrm" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 345, "max": 698, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 297, "name": "Glaive", "min": 1, "max": 1, "chance": 1.295045 }, { "selfId": 2055, "name": "Glaive Edge", "min": 1, "max": 1, "chance": 98.704955 }], "overall": 0.1776 }, { "items": [{ "selfId": 1866, "name": "Suede", "min": 1, "max": 1, "chance": 31.043705 }, { "selfId": 1871, "name": "Charcoal", "min": 1, "max": 1, "chance": 46.565941 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 1.862084 }, { "selfId": 2297, "name": "Recipe: Flamberge", "min": 1, "max": 1, "chance": 0.202885 }, { "selfId": 2994, "name": "Recipe: Boots of Seal", "min": 1, "max": 1, "chance": 3.694966 }, { "selfId": 6668, "name": "Deluxe Chest Key - Grade 4", "min": 1, "max": 1, "chance": 16.630419 }], "overall": 13.0123 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 345, "max": 698, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 297, "name": "Glaive", "min": 1, "max": 1, "chance": 1.295045 }, { "selfId": 2055, "name": "Glaive Edge", "min": 1, "max": 1, "chance": 98.704955 }], "overall": 0.1776 }, { "items": [{ "selfId": 1866, "name": "Suede", "min": 1, "max": 1, "chance": 30.995586 }, { "selfId": 1871, "name": "Charcoal", "min": 1, "max": 1, "chance": 46.493762 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 1.859198 }, { "selfId": 2297, "name": "Recipe: Flamberge", "min": 1, "max": 1, "chance": 0.202571 }, { "selfId": 2994, "name": "Recipe: Boots of Seal", "min": 1, "max": 1, "chance": 3.689239 }, { "selfId": 6668, "name": "Deluxe Chest Key - Grade 4", "min": 1, "max": 1, "chance": 16.604641 }, { "selfId": 5154, "name": "Recipe: Soulshot (C) Compressed Package (100%)", "min": 1, "max": 1, "chance": 0.155005 }], "overall": 13.0325 }],
     "spoils": [{ "items": [{ "selfId": 2055, "name": "Glaive Edge", "min": 1, "max": 1, "chance": 0.6984 }], "overall": 100 }, { "items": [{ "selfId": 3954, "name": "Recipe: Blessed Spiritshot C", "min": 1, "max": 1, "chance": 0.2816 }], "overall": 100 }, { "items": [{ "selfId": 4469, "name": "Dye of STR (Str+1 Con-1)", "min": 1, "max": 1, "chance": 0.4827 }], "overall": 100 }]
 }, {
     "selfId": 558,
@@ -2791,7 +2791,7 @@
 }, {
     "selfId": 559,
     "template": { "name": "Rotting Golem" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 410, "max": 840, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 71, "name": "Flamberge", "min": 1, "max": 1, "chance": 0.533618 }, { "selfId": 72, "name": "Stormbringer", "min": 1, "max": 1, "chance": 0.533618 }, { "selfId": 2059, "name": "Flamberge Blade", "min": 1, "max": 1, "chance": 47.812166 }, { "selfId": 2060, "name": "Stormbringer Blade", "min": 1, "max": 1, "chance": 51.120598 }], "overall": 0.1874 }, { "items": [{ "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 1, "chance": 67.268755 }, { "selfId": 2164, "name": "Recipe: Ring of Protection", "min": 1, "max": 1, "chance": 18.109468 }, { "selfId": 2219, "name": "Recipe: Crimson Boots", "min": 1, "max": 1, "chance": 14.621777 }], "overall": 5.1266 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 410, "max": 840, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 71, "name": "Flamberge", "min": 1, "max": 1, "chance": 0.533618 }, { "selfId": 72, "name": "Stormbringer", "min": 1, "max": 1, "chance": 0.533618 }, { "selfId": 2059, "name": "Flamberge Blade", "min": 1, "max": 1, "chance": 47.812166 }, { "selfId": 2060, "name": "Stormbringer Blade", "min": 1, "max": 1, "chance": 51.120598 }], "overall": 0.1874 }, { "items": [{ "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 1, "chance": 66.744922 }, { "selfId": 2164, "name": "Recipe: Ring of Protection", "min": 1, "max": 1, "chance": 17.968447 }, { "selfId": 2219, "name": "Recipe: Crimson Boots", "min": 1, "max": 1, "chance": 14.507915 }, { "selfId": 5154, "name": "Recipe: Soulshot (C) Compressed Package (100%)", "min": 1, "max": 1, "chance": 0.778717 }], "overall": 5.1668 }],
     "spoils": [{ "items": [{ "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 40.8624 }], "overall": 100 }, { "items": [{ "selfId": 2163, "name": "Recipe: Earring of Protection", "min": 1, "max": 1, "chance": 5.212 }], "overall": 100 }, { "items": [{ "selfId": 2164, "name": "Recipe: Ring of Protection", "min": 1, "max": 1, "chance": 7.8582 }], "overall": 100 }]
 }, {
     "selfId": 560,
@@ -2931,7 +2931,7 @@
 }, {
     "selfId": 587,
     "template": { "name": "Timak Orc Shaman" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 368, "max": 755, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 89, "name": "Big Hammer", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 160, "name": "Battle Axe", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 161, "name": "Silver Axe", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 173, "name": "Skull Graver", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 191, "name": "Heavy Doom Hammer", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 192, "name": "Crystal Staff", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 193, "name": "Stick of Faith", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 194, "name": "Heavy Doom Axe", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 2061, "name": "Big Hammer Head", "min": 1, "max": 1, "chance": 12.545018 }, { "selfId": 2063, "name": "Battle Axe Head", "min": 1, "max": 1, "chance": 12.545018 }, { "selfId": 2064, "name": "Silver Axe Head", "min": 1, "max": 1, "chance": 12.545018 }, { "selfId": 2065, "name": "Skull Graver Head", "min": 1, "max": 1, "chance": 12.545018 }, { "selfId": 2066, "name": "Heavy Doom Hammer Head", "min": 1, "max": 1, "chance": 12.72509 }, { "selfId": 2067, "name": "Crystal Staff Head", "min": 1, "max": 1, "chance": 11.704682 }, { "selfId": 2068, "name": "Stick of Faith Shaft", "min": 1, "max": 1, "chance": 11.704682 }, { "selfId": 2069, "name": "Heavy Doom Axe Blade", "min": 1, "max": 1, "chance": 12.72509 }], "overall": 0.1666 }, { "items": [{ "selfId": 3106, "name": "Amulet: Seal of Flame", "min": 1, "max": 1, "chance": 50 }, { "selfId": 3109, "name": "Amulet: Seal of Silence", "min": 1, "max": 1, "chance": 50 }], "overall": 1.2572 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 368, "max": 755, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 89, "name": "Big Hammer", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 160, "name": "Battle Axe", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 161, "name": "Silver Axe", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 173, "name": "Skull Graver", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 191, "name": "Heavy Doom Hammer", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 192, "name": "Crystal Staff", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 193, "name": "Stick of Faith", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 194, "name": "Heavy Doom Axe", "min": 1, "max": 1, "chance": 0.120048 }, { "selfId": 2061, "name": "Big Hammer Head", "min": 1, "max": 1, "chance": 12.545018 }, { "selfId": 2063, "name": "Battle Axe Head", "min": 1, "max": 1, "chance": 12.545018 }, { "selfId": 2064, "name": "Silver Axe Head", "min": 1, "max": 1, "chance": 12.545018 }, { "selfId": 2065, "name": "Skull Graver Head", "min": 1, "max": 1, "chance": 12.545018 }, { "selfId": 2066, "name": "Heavy Doom Hammer Head", "min": 1, "max": 1, "chance": 12.72509 }, { "selfId": 2067, "name": "Crystal Staff Head", "min": 1, "max": 1, "chance": 11.704682 }, { "selfId": 2068, "name": "Stick of Faith Shaft", "min": 1, "max": 1, "chance": 11.704682 }, { "selfId": 2069, "name": "Heavy Doom Axe Blade", "min": 1, "max": 1, "chance": 12.72509 }], "overall": 0.1666 }, { "items": [{ "selfId": 3106, "name": "Amulet: Seal of Flame", "min": 1, "max": 1, "chance": 31.299964 }, { "selfId": 3109, "name": "Amulet: Seal of Silence", "min": 1, "max": 1, "chance": 31.299964 }, { "selfId": 6397, "name": "Amulet: Chant of Vampire", "min": 1, "max": 1, "chance": 37.400071 }], "overall": 2.0083 }],
     "spoils": [{ "items": [{ "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 1, "chance": 6.1186 }], "overall": 100 }, { "items": [{ "selfId": 1953, "name": "Sage's Rag Lining", "min": 1, "max": 1, "chance": 2.9397 }], "overall": 100 }, { "items": [{ "selfId": 2062, "name": "Scythe Edge", "min": 1, "max": 1, "chance": 0.7198 }], "overall": 100 }]
 }, {
     "selfId": 588,
@@ -2951,17 +2951,17 @@
 }, {
     "selfId": 591,
     "template": { "name": "Valley Treant" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 882, "max": 1799, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 94, "name": "Bec de Corbin", "min": 1, "max": 1, "chance": 0.97981 }, { "selfId": 2079, "name": "Bec De Corbin Blade", "min": 1, "max": 1, "chance": 99.02019 }], "overall": 0.3368 }, { "items": [{ "selfId": 3040, "name": "Spellbook: Summon Vampiric Cubic", "min": 1, "max": 1, "chance": 22.377175 }, { "selfId": 3100, "name": "Spellbook: Guidance", "min": 1, "max": 1, "chance": 25.874275 }, { "selfId": 3101, "name": "Spellbook: Death Whisper", "min": 1, "max": 1, "chance": 25.874275 }, { "selfId": 3102, "name": "Spellbook: Bless Shield", "min": 1, "max": 1, "chance": 25.874275 }], "overall": 4.6896 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 882, "max": 1799, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 94, "name": "Bec de Corbin", "min": 1, "max": 1, "chance": 0.97981 }, { "selfId": 2079, "name": "Bec De Corbin Blade", "min": 1, "max": 1, "chance": 99.02019 }], "overall": 0.3368 }, { "items": [{ "selfId": 3040, "name": "Spellbook: Summon Vampiric Cubic", "min": 1, "max": 1, "chance": 18.96368 }, { "selfId": 3100, "name": "Spellbook: Guidance", "min": 1, "max": 1, "chance": 21.92732 }, { "selfId": 3101, "name": "Spellbook: Death Whisper", "min": 1, "max": 1, "chance": 21.92732 }, { "selfId": 3102, "name": "Spellbook: Bless Shield", "min": 1, "max": 1, "chance": 21.92732 }, { "selfId": 6395, "name": "Amulet: Chant of Predator", "min": 1, "max": 1, "chance": 15.25436 }], "overall": 5.5337 }],
     "spoils": [{ "items": [{ "selfId": 951, "name": "Scroll: Enchant Weapon (Grade C)", "min": 1, "max": 1, "chance": 0.3983 }], "overall": 100 }, { "items": [{ "selfId": 1911, "name": "Earring of Protection Gemstone", "min": 1, "max": 1, "chance": 16.2953 }], "overall": 100 }, { "items": [{ "selfId": 2947, "name": "Dwarven Chain Shield Fragment", "min": 1, "max": 1, "chance": 15.6493 }], "overall": 100 }]
 }, {
     "selfId": 592,
     "template": { "name": "Satyr" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 1215, "max": 2470, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 195, "name": "Cursed Staff", "min": 1, "max": 1, "chance": 0.494836 }, { "selfId": 2082, "name": "Cursed Staff Head", "min": 1, "max": 1, "chance": 50.580895 }, { "selfId": 2502, "name": "Dwarven War Hammer", "min": 1, "max": 1, "chance": 0.494836 }, { "selfId": 2968, "name": "Dwarven Warhammer Head", "min": 1, "max": 1, "chance": 48.429432 }], "overall": 0.4648 }, { "items": [{ "selfId": 3045, "name": "Spellbook: Summon Life Cubic", "min": 1, "max": 1, "chance": 25.245844 }, { "selfId": 3047, "name": "Spellbook: Iron Will", "min": 1, "max": 1, "chance": 25.245844 }, { "selfId": 3052, "name": "Spellbook: Hamstring", "min": 1, "max": 1, "chance": 25.245844 }, { "selfId": 3057, "name": "Spellbook: Summon Reanimated Man", "min": 1, "max": 1, "chance": 24.262467 }], "overall": 5.715 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 1215, "max": 2470, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 195, "name": "Cursed Staff", "min": 1, "max": 1, "chance": 0.494836 }, { "selfId": 2082, "name": "Cursed Staff Head", "min": 1, "max": 1, "chance": 50.580895 }, { "selfId": 2502, "name": "Dwarven War Hammer", "min": 1, "max": 1, "chance": 0.494836 }, { "selfId": 2968, "name": "Dwarven Warhammer Head", "min": 1, "max": 1, "chance": 48.429432 }], "overall": 0.4648 }, { "items": [{ "selfId": 3045, "name": "Spellbook: Summon Life Cubic", "min": 1, "max": 1, "chance": 20.984598 }, { "selfId": 3047, "name": "Spellbook: Iron Will", "min": 1, "max": 1, "chance": 20.984598 }, { "selfId": 3052, "name": "Spellbook: Hamstring", "min": 1, "max": 1, "chance": 20.984598 }, { "selfId": 3057, "name": "Spellbook: Summon Reanimated Man", "min": 1, "max": 1, "chance": 20.167205 }, { "selfId": 6396, "name": "Amulet: Chant of Eagle", "min": 1, "max": 1, "chance": 16.879002 }], "overall": 6.8755 }],
     "spoils": [{ "items": [{ "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 30.1213 }], "overall": 100 }, { "items": [{ "selfId": 2166, "name": "Recipe: Earrings of Binding (100%)", "min": 1, "max": 1, "chance": 10.2106 }], "overall": 100 }, { "items": [{ "selfId": 2951, "name": "Rind Leather Gloves Design", "min": 1, "max": 1, "chance": 25.3333 }], "overall": 100 }]
 }, {
     "selfId": 593,
     "template": { "name": "Unicorn" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 1302, "max": 2656, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 398, "name": "Plated Leather", "min": 1, "max": 1, "chance": 0.23892 }, { "selfId": 399, "name": "Rind Leather Armor", "min": 1, "max": 1, "chance": 0.221001 }, { "selfId": 418, "name": "Plated Leather Gaiters", "min": 1, "max": 1, "chance": 0.382272 }, { "selfId": 419, "name": "Rind Leather Gaiters", "min": 1, "max": 1, "chance": 0.352407 }, { "selfId": 1966, "name": "Plated Leather Fragment", "min": 1, "max": 1, "chance": 19.531717 }, { "selfId": 1967, "name": "Plated Leather Gaiters Material", "min": 1, "max": 1, "chance": 29.175128 }, { "selfId": 1975, "name": "Rind Leather Armor Design", "min": 1, "max": 1, "chance": 17.569585 }, { "selfId": 1976, "name": "Rind Leather Gaiters Material", "min": 1, "max": 1, "chance": 32.528969 }], "overall": 3.3484 }, { "items": [{ "selfId": 3060, "name": "Spellbook: Forget", "min": 1, "max": 1, "chance": 9.194993 }, { "selfId": 3063, "name": "Spellbook: Anchor", "min": 1, "max": 1, "chance": 9.194993 }, { "selfId": 3065, "name": "Spellbook: Death Spike", "min": 1, "max": 1, "chance": 9.194993 }, { "selfId": 3069, "name": "Spellbook: Repose", "min": 1, "max": 1, "chance": 9.194993 }, { "selfId": 6668, "name": "Deluxe Chest Key - Grade 4", "min": 1, "max": 1, "chance": 63.220026 }], "overall": 13.4943 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 1302, "max": 2656, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 398, "name": "Plated Leather", "min": 1, "max": 1, "chance": 0.23892 }, { "selfId": 399, "name": "Rind Leather Armor", "min": 1, "max": 1, "chance": 0.221001 }, { "selfId": 418, "name": "Plated Leather Gaiters", "min": 1, "max": 1, "chance": 0.382272 }, { "selfId": 419, "name": "Rind Leather Gaiters", "min": 1, "max": 1, "chance": 0.352407 }, { "selfId": 1966, "name": "Plated Leather Fragment", "min": 1, "max": 1, "chance": 19.531717 }, { "selfId": 1967, "name": "Plated Leather Gaiters Material", "min": 1, "max": 1, "chance": 29.175128 }, { "selfId": 1975, "name": "Rind Leather Armor Design", "min": 1, "max": 1, "chance": 17.569585 }, { "selfId": 1976, "name": "Rind Leather Gaiters Material", "min": 1, "max": 1, "chance": 32.528969 }], "overall": 3.3484 }, { "items": [{ "selfId": 3060, "name": "Spellbook: Forget", "min": 1, "max": 1, "chance": 8.537881 }, { "selfId": 3063, "name": "Spellbook: Anchor", "min": 1, "max": 1, "chance": 8.537881 }, { "selfId": 3065, "name": "Spellbook: Death Spike", "min": 1, "max": 1, "chance": 8.537881 }, { "selfId": 3069, "name": "Spellbook: Repose", "min": 1, "max": 1, "chance": 8.537881 }, { "selfId": 6668, "name": "Deluxe Chest Key - Grade 4", "min": 1, "max": 1, "chance": 58.702065 }, { "selfId": 6398, "name": "Spellbook: Body of Avatar", "min": 1, "max": 1, "chance": 7.146409 }], "overall": 14.5329 }],
     "spoils": [{ "items": [{ "selfId": 1912, "name": "Ring of Protection Gemstone", "min": 1, "max": 1, "chance": 34.857 }], "overall": 100 }, { "items": [{ "selfId": 2083, "name": "Stiletto Edge", "min": 1, "max": 1, "chance": 2.1493 }], "overall": 100 }, { "items": [{ "selfId": 2341, "name": "Recipe: Sage's Staff", "min": 1, "max": 1, "chance": 0.7523 }], "overall": 100 }]
 }, {
     "selfId": 594,
@@ -3001,12 +3001,12 @@
 }, {
     "selfId": 601,
     "template": { "name": "Tamlin Orc" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 328, "max": 657, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 353, "name": "Half Plate Armor", "min": 1, "max": 1, "chance": 0.604051 }, { "selfId": 380, "name": "Plate Gaiters", "min": 1, "max": 1, "chance": 0.971219 }, { "selfId": 1950, "name": "Half Plate Temper", "min": 1, "max": 1, "chance": 38.517115 }, { "selfId": 1951, "name": "Plate Gaiters Part", "min": 1, "max": 1, "chance": 59.907616 }], "overall": 0.8443 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 63.381604 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 31.690565 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 3.169009 }, { "selfId": 2199, "name": "Recipe: Karmian Stockings", "min": 1, "max": 1, "chance": 1.336666 }, { "selfId": 5550, "name": "Durable Metal Plate", "min": 1, "max": 1, "chance": 0.422155 }], "overall": 21.0823 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 328, "max": 657, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 353, "name": "Half Plate Armor", "min": 1, "max": 1, "chance": 0.604051 }, { "selfId": 380, "name": "Plate Gaiters", "min": 1, "max": 1, "chance": 0.971219 }, { "selfId": 1950, "name": "Half Plate Temper", "min": 1, "max": 1, "chance": 38.517115 }, { "selfId": 1951, "name": "Plate Gaiters Part", "min": 1, "max": 1, "chance": 59.907616 }], "overall": 0.8443 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 1, "chance": 63.314735 }, { "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 1, "chance": 31.657131 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 3.165666 }, { "selfId": 2199, "name": "Recipe: Karmian Stockings", "min": 1, "max": 1, "chance": 1.335256 }, { "selfId": 5550, "name": "Durable Metal Plate", "min": 1, "max": 1, "chance": 0.42171 }, { "selfId": 5269, "name": "Recipe: Greater Soulshot (C) Compressed Package(100%)", "min": 1, "max": 1, "chance": 0.105503 }], "overall": 21.1046 }],
     "spoils": [{ "items": [{ "selfId": 1880, "name": "Steel", "min": 1, "max": 1, "chance": 7.983 }], "overall": 100 }, { "items": [{ "selfId": 1905, "name": "Omen Beast's Eye Earring Gemstone", "min": 1, "max": 1, "chance": 7.7656 }], "overall": 100 }, { "items": [{ "selfId": 2304, "name": "Recipe: Heavy Doom Hammer", "min": 1, "max": 1, "chance": 0.3486 }], "overall": 100 }]
 }, {
     "selfId": 602,
     "template": { "name": "Tamlin Orc Archer" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 441, "max": 891, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 280, "name": "Light Crossbow", "min": 1, "max": 1, "chance": 1.285347 }, { "selfId": 2054, "name": "Light Crossbow Shaft", "min": 1, "max": 1, "chance": 98.714653 }], "overall": 0.2334 }, { "items": [{ "selfId": 1868, "name": "Thread", "min": 1, "max": 1, "chance": 68.351203 }, { "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 13.67014 }, { "selfId": 1876, "name": "Mithril Ore", "min": 1, "max": 1, "chance": 6.83507 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 1, "chance": 9.764458 }, { "selfId": 2205, "name": "Recipe: Chain Gaiters", "min": 1, "max": 1, "chance": 1.081294 }, { "selfId": 2300, "name": "Recipe: Scythe", "min": 1, "max": 1, "chance": 0.148918 }, { "selfId": 2311, "name": "Recipe: Chakram", "min": 1, "max": 1, "chance": 0.148918 }], "overall": 19.8096 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 441, "max": 891, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 280, "name": "Light Crossbow", "min": 1, "max": 1, "chance": 1.285347 }, { "selfId": 2054, "name": "Light Crossbow Shaft", "min": 1, "max": 1, "chance": 98.714653 }], "overall": 0.2334 }, { "items": [{ "selfId": 1868, "name": "Thread", "min": 1, "max": 1, "chance": 68.273419 }, { "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 13.654583 }, { "selfId": 1876, "name": "Mithril Ore", "min": 1, "max": 1, "chance": 6.827292 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 1, "chance": 9.753346 }, { "selfId": 2205, "name": "Recipe: Chain Gaiters", "min": 1, "max": 1, "chance": 1.080063 }, { "selfId": 2300, "name": "Recipe: Scythe", "min": 1, "max": 1, "chance": 0.148749 }, { "selfId": 2311, "name": "Recipe: Chakram", "min": 1, "max": 1, "chance": 0.148749 }, { "selfId": 5154, "name": "Recipe: Soulshot (C) Compressed Package (100%)", "min": 1, "max": 1, "chance": 0.1138 }], "overall": 19.8322 }],
     "spoils": [{ "items": [{ "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 1, "chance": 43.1425 }], "overall": 100 }, { "items": [{ "selfId": 1889, "name": "Compound Braid", "min": 1, "max": 1, "chance": 7.1904 }], "overall": 100 }, { "items": [{ "selfId": 2999, "name": "Recipe: Plated Leather Gloves", "min": 1, "max": 1, "chance": 7.2387 }], "overall": 100 }]
 }, {
     "selfId": 603,
@@ -3251,7 +3251,7 @@
 }, {
     "selfId": 651,
     "template": { "name": "Gamlin" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 1100, "max": 2237, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 78, "name": "Great Sword", "min": 1, "max": 1, "chance": 0.131062 }, { "selfId": 142, "name": "Keshanberk", "min": 1, "max": 1, "chance": 0.131062 }, { "selfId": 148, "name": "Sword of Valhalla", "min": 1, "max": 1, "chance": 0.131062 }, { "selfId": 4104, "name": "Great Sword Blade", "min": 1, "max": 1, "chance": 33.551769 }, { "selfId": 4107, "name": "Keshanberk Blade", "min": 1, "max": 1, "chance": 33.027523 }, { "selfId": 4108, "name": "Sword of Valhalla Blade", "min": 1, "max": 1, "chance": 33.027523 }], "overall": 0.2289 }, { "items": [{ "selfId": 5013, "name": "Spellbook: Elemental Assault", "min": 1, "max": 1, "chance": 100 }], "overall": 0.7459 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 1100, "max": 2237, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 78, "name": "Great Sword", "min": 1, "max": 1, "chance": 0.131062 }, { "selfId": 142, "name": "Keshanberk", "min": 1, "max": 1, "chance": 0.131062 }, { "selfId": 148, "name": "Sword of Valhalla", "min": 1, "max": 1, "chance": 0.131062 }, { "selfId": 4104, "name": "Great Sword Blade", "min": 1, "max": 1, "chance": 33.551769 }, { "selfId": 4107, "name": "Keshanberk Blade", "min": 1, "max": 1, "chance": 33.027523 }, { "selfId": 4108, "name": "Sword of Valhalla Blade", "min": 1, "max": 1, "chance": 33.027523 }], "overall": 0.2289 }, { "items": [{ "selfId": 5013, "name": "Spellbook: Elemental Assault", "min": 1, "max": 1, "chance": 33.331337 }, { "selfId": 5014, "name": "Spellbook: Elemental Symphony", "min": 1, "max": 1, "chance": 33.334287 }, { "selfId": 5015, "name": "Spellbook: Elemental Storm", "min": 1, "max": 1, "chance": 33.334376 }], "overall": 2.2378 }],
     "spoils": [{ "items": [{ "selfId": 4050, "name": "Adamantite Ring Wire", "min": 1, "max": 1, "chance": 16.8983 }], "overall": 100 }, { "items": [{ "selfId": 4196, "name": "Recipe: Staff of Evil Spirits", "min": 1, "max": 1, "chance": 0.2082 }], "overall": 100 }]
 }, {
     "selfId": 652,
@@ -3431,8 +3431,8 @@
 }, {
     "selfId": 687,
     "template": { "name": "Revenant Of Sir Calibus" },
-    "rewards": [{ "items": [{ "selfId": 224, "name": "Maingauche", "min": 1, "max": 1, "chance": 0.667 }, { "selfId": 2038, "name": "Maingauche Edge", "min": 1, "max": 1, "chance": 49.333 }, { "selfId": 1660, "name": "Cursed Maingauche", "min": 1, "max": 1, "chance": 0.667 }, { "selfId": 2044, "name": "Cursed Maingauche Edge", "min": 1, "max": 1, "chance": 49.333 }], "overall": 8.215 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 3, "chance": 83.9524 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 3, "chance": 3.3581 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 3, "chance": 8.3952 }, { "selfId": 2195, "name": "Recipe: Half Plate Armor", "min": 1, "max": 1, "chance": 4.2943 }], "overall": 23.2311 }],
-    "spoils": [{ "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 13, "chance": 94.3229 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 1, "chance": 26.4104 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 688,
     "template": { "name": "Squire Of Calibus" },
@@ -3441,8 +3441,8 @@
 }, {
     "selfId": 689,
     "template": { "name": "Demon Tempest" },
-    "rewards": [{ "items": [{ "selfId": 437, "name": "Mithril Tunic", "min": 1, "max": 1, "chance": 0.6726 }, { "selfId": 1944, "name": "Mithril Tunic Fabric", "min": 1, "max": 1, "chance": 38.4216 }, { "selfId": 470, "name": "Mithril Stockings", "min": 1, "max": 1, "chance": 1.0761 }, { "selfId": 1945, "name": "Mithril Stocking Design", "min": 1, "max": 1, "chance": 59.8297 }], "overall": 64.5789 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 11, "chance": 22.743 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 11, "chance": 45.4859 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 11, "chance": 13.9957 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 11, "chance": 6.498 }, { "selfId": 2157, "name": "Recipe: Omen Beast's Eye Earring", "min": 1, "max": 1, "chance": 11.2774 }], "overall": 29.0039 }],
-    "spoils": [{ "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 17, "chance": 93.0475 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 33, "chance": 98.5209 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 690,
     "template": { "name": "Revenant Of The Executed" },
@@ -3451,8 +3451,8 @@
 }, {
     "selfId": 691,
     "template": { "name": "Redeye Leader Trakia" },
-    "rewards": [{ "items": [{ "selfId": 88, "name": "Morning Star", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2031, "name": "Morning Star Head", "min": 1, "max": 1, "chance": 20.0665 }, { "selfId": 90, "name": "Goat Head Staff", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2032, "name": "Goat Head Staff Head", "min": 1, "max": 1, "chance": 18.3179 }, { "selfId": 158, "name": "Tarbar", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2035, "name": "Tarbar Head", "min": 1, "max": 1, "chance": 20.0665 }, { "selfId": 169, "name": "Skull Breaker", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2036, "name": "Skull Breaker Head", "min": 1, "max": 1, "chance": 20.0665 }, { "selfId": 172, "name": "Heavy Bone Club", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2037, "name": "Heavy Bone Club Head", "min": 1, "max": 1, "chance": 20.0666 }], "overall": 7.2504 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 9, "chance": 23.4839 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 9, "chance": 46.9677 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 9, "chance": 14.4516 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 9, "chance": 6.7097 }, { "selfId": 2145, "name": "Recipe: Mithril Alloy", "min": 1, "max": 1, "chance": 8.3871 }], "overall": 24.8967 }],
-    "spoils": [{ "items": [{ "selfId": 881, "name": "Elven Ring", "min": 1, "max": 1, "chance": 1.9857 }, { "selfId": 1941, "name": "Brigandine Temper", "min": 1, "max": 1, "chance": 24.5993 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 692,
     "template": { "name": "Redeye Guards" },
@@ -3461,8 +3461,8 @@
 }, {
     "selfId": 693,
     "template": { "name": "Nurka's Messenger" },
-    "rewards": [{ "items": [{ "selfId": 88, "name": "Morning Star", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2031, "name": "Morning Star Head", "min": 1, "max": 1, "chance": 20.0665 }, { "selfId": 90, "name": "Goat Head Staff", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2032, "name": "Goat Head Staff Head", "min": 1, "max": 1, "chance": 18.3179 }, { "selfId": 158, "name": "Tarbar", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2035, "name": "Tarbar Head", "min": 1, "max": 1, "chance": 20.0665 }, { "selfId": 169, "name": "Skull Breaker", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2036, "name": "Skull Breaker Head", "min": 1, "max": 1, "chance": 20.0665 }, { "selfId": 172, "name": "Heavy Bone Club", "min": 1, "max": 1, "chance": 0.2832 }, { "selfId": 2037, "name": "Heavy Bone Club Head", "min": 1, "max": 1, "chance": 20.0666 }], "overall": 9.816 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 5, "chance": 66.1688 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 5, "chance": 2.6468 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 5, "chance": 6.6169 }, { "selfId": 2158, "name": "Recipe: Mithril Ring", "min": 1, "max": 1, "chance": 24.5675 }], "overall": 24.9224 }],
-    "spoils": [{ "items": [{ "selfId": 850, "name": "Elven Earring", "min": 1, "max": 1, "chance": 1.7932 }, { "selfId": 1902, "name": "Elven Earring Beads", "min": 1, "max": 1, "chance": 84.8457 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 694,
     "template": { "name": "Messenger Escort" },
@@ -3471,8 +3471,8 @@
 }, {
     "selfId": 695,
     "template": { "name": "Stakato Queen Zyrnna" },
-    "rewards": [{ "items": [{ "selfId": 159, "name": "Bonebreaker", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2048, "name": "Bonebreaker Head", "min": 1, "max": 1, "chance": 19.2759 }, { "selfId": 187, "name": "Atuba Hammer", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2049, "name": "Atuba Hammer Head", "min": 1, "max": 1, "chance": 19.2759 }, { "selfId": 188, "name": "Ghost Staff", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2050, "name": "Ghost Staff Head", "min": 1, "max": 1, "chance": 20.4386 }, { "selfId": 189, "name": "Staff of Life", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2051, "name": "Staff of Life Shaft", "min": 1, "max": 1, "chance": 20.4386 }, { "selfId": 190, "name": "Atuba Mace", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2058, "name": "Atuba Mace Head", "min": 1, "max": 1, "chance": 19.276 }], "overall": 12.4156 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 13, "chance": 38.9321 }, { "selfId": 1877, "name": "Adamantite Nugget", "min": 1, "max": 13, "chance": 1.5573 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 13, "chance": 3.8932 }, { "selfId": 1343, "name": "Silver Arrow", "min": 20, "max": 279, "chance": 55.6174 }], "overall": 28.75 }],
-    "spoils": [{ "items": [{ "selfId": 2992, "name": "Recipe: Plated Leather Boots", "min": 1, "max": 1, "chance": 98.6793 }, { "selfId": 2207, "name": "Recipe: Karmian Tunic", "min": 1, "max": 1, "chance": 32.8063 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 696,
     "template": { "name": "Marsh Stakato Noble" },
@@ -3481,8 +3481,8 @@
 }, {
     "selfId": 697,
     "template": { "name": "Premo Prime" },
-    "rewards": [{ "items": [{ "selfId": 225, "name": "Mithril Dagger", "min": 1, "max": 1, "chance": 1.265 }, { "selfId": 2052, "name": "Mithril Dagger Blade", "min": 1, "max": 1, "chance": 98.735 }], "overall": 9.472 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 9, "chance": 38.6324 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 9, "chance": 51.5099 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 9, "chance": 3.8632 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 9, "chance": 5.151 }, { "selfId": 2303, "name": "Recipe: Skull Graver", "min": 1, "max": 1, "chance": 0.8435 }], "overall": 24.1829 }],
-    "spoils": [{ "items": [{ "selfId": 1907, "name": "Necklace of Darkness Gem", "min": 1, "max": 1, "chance": 64.4592 }, { "selfId": 2162, "name": "Recipe: Aquastone Necklace", "min": 1, "max": 1, "chance": 44.7633 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 698,
     "template": { "name": "Bemos" },
@@ -3491,8 +3491,8 @@
 }, {
     "selfId": 699,
     "template": { "name": "Archon Susceptor" },
-    "rewards": [{ "items": [{ "selfId": 228, "name": "Crystal Dagger", "min": 1, "max": 1, "chance": 0.6988 }, { "selfId": 2119, "name": "Crystal Dagger Blade", "min": 1, "max": 1, "chance": 99.3012 }], "overall": 8.4405 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 17, "chance": 36.83 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 17, "chance": 49.1066 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 17, "chance": 3.683 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 17, "chance": 4.9107 }, { "selfId": 4126, "name": "Recipe: Adamantite Earrings", "min": 1, "max": 1, "chance": 5.4697 }], "overall": 29.3321 }],
-    "spoils": [{ "items": [{ "selfId": 1984, "name": "Theca Leather Armor Pattern", "min": 1, "max": 1, "chance": 33.0741 }, { "selfId": 4134, "name": "Recipe: Zubei's Gaiters", "min": 1, "max": 1, "chance": 11.8685 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 700,
     "template": { "name": "Gustos Susceptor" },
@@ -3501,8 +3501,8 @@
 }, {
     "selfId": 701,
     "template": { "name": "Eyes Of Bereth" },
-    "rewards": [{ "items": [{ "selfId": 47, "name": "Helmet", "min": 1, "max": 1, "chance": 41.1583 }, { "selfId": 628, "name": "Hoplon", "min": 1, "max": 1, "chance": 58.8417 }], "overall": 5.0487 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 11, "chance": 22.8275 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 11, "chance": 45.6549 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 11, "chance": 14.0477 }, { "selfId": 2982, "name": "Recipe: Brigandine Shield", "min": 1, "max": 1, "chance": 17.4699 }], "overall": 27.4788 }],
-    "spoils": [{ "items": [{ "selfId": 849, "name": "Tiger's Eye Earring", "min": 1, "max": 1, "chance": 2.1231 }, { "selfId": 1958, "name": "Mithril Boots Design", "min": 1, "max": 3, "chance": 60.9445 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 702,
     "template": { "name": "Followers Of The Eye" },
@@ -3511,8 +3511,8 @@
 }, {
     "selfId": 703,
     "template": { "name": "Skyla" },
-    "rewards": [{ "items": [{ "selfId": 159, "name": "Bonebreaker", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2048, "name": "Bonebreaker Head", "min": 1, "max": 1, "chance": 19.2759 }, { "selfId": 187, "name": "Atuba Hammer", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2049, "name": "Atuba Hammer Head", "min": 1, "max": 1, "chance": 19.2759 }, { "selfId": 188, "name": "Ghost Staff", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2050, "name": "Ghost Staff Head", "min": 1, "max": 1, "chance": 20.4386 }, { "selfId": 189, "name": "Staff of Life", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2051, "name": "Staff of Life Shaft", "min": 1, "max": 1, "chance": 20.4386 }, { "selfId": 190, "name": "Atuba Mace", "min": 1, "max": 1, "chance": 0.259 }, { "selfId": 2058, "name": "Atuba Mace Head", "min": 1, "max": 1, "chance": 19.276 }], "overall": 12.6598 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 19, "chance": 21.9961 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 19, "chance": 43.9922 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 19, "chance": 13.5361 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 19, "chance": 6.2846 }, { "selfId": 2160, "name": "Recipe: Moonstone Earring", "min": 1, "max": 1, "chance": 14.191 }], "overall": 29.0567 }],
-    "spoils": [{ "items": [{ "selfId": 2300, "name": "Recipe: Scythe", "min": 1, "max": 1, "chance": 5.5363 }, { "selfId": 1905, "name": "Omen Beast's Eye Earring Gemstone", "min": 1, "max": 3, "chance": 61.664 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 704,
     "template": { "name": "Skyla's Retainer" },
@@ -3521,8 +3521,8 @@
 }, {
     "selfId": 705,
     "template": { "name": "Corsair Captain Kylon" },
-    "rewards": [{ "items": [{ "selfId": 297, "name": "Glaive", "min": 1, "max": 1, "chance": 1.326 }, { "selfId": 2055, "name": "Glaive Edge", "min": 1, "max": 1, "chance": 98.674 }], "overall": 10.5808 }, { "items": [{ "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 5, "chance": 55.0523 }, { "selfId": 1876, "name": "Mithril Ore", "min": 1, "max": 5, "chance": 27.5261 }, { "selfId": 2199, "name": "Recipe: Karmian Stockings", "min": 1, "max": 1, "chance": 17.4216 }], "overall": 22.0785 }],
-    "spoils": [{ "items": [{ "selfId": 1949, "name": "Mithril Gloves Design", "min": 1, "max": 3, "chance": 60.5458 }, { "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 9, "chance": 86.7984 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 706,
     "template": { "name": "Kylon's Pirate" },
@@ -3531,8 +3531,8 @@
 }, {
     "selfId": 707,
     "template": { "name": "Lord Ishka" },
-    "rewards": [{ "items": [{ "selfId": 234, "name": "Demon Dagger", "min": 1, "max": 1, "chance": 0.3476 }, { "selfId": 4119, "name": "Demon Dagger Edge", "min": 1, "max": 1, "chance": 99.6524 }], "overall": 10.5609 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 19, "chance": 24.5213 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 19, "chance": 49.0426 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 19, "chance": 15.09 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 19, "chance": 7.0061 }, { "selfId": 2169, "name": "Recipe: Necklace of Binding", "min": 1, "max": 1, "chance": 4.34 }], "overall": 52.7366 }],
-    "spoils": [{ "items": [{ "selfId": 4054, "name": "Necklace of Black Ore Beads", "min": 1, "max": 1, "chance": 40.4205 }, { "selfId": 1830, "name": "Scroll of Escape: Castle", "min": 1, "max": 17, "chance": 91.2067 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 708,
     "template": { "name": "General" },
@@ -3541,8 +3541,8 @@
 }, {
     "selfId": 709,
     "template": { "name": "Rinoket" },
-    "rewards": [{ "items": [{ "selfId": 73, "name": "Shamshir", "min": 1, "max": 1, "chance": 0.2548 }, { "selfId": 2077, "name": "Shamshir Blade", "min": 1, "max": 1, "chance": 24.7452 }, { "selfId": 74, "name": "Katana", "min": 1, "max": 1, "chance": 0.2548 }, { "selfId": 2078, "name": "Katana Blade", "min": 1, "max": 1, "chance": 24.7452 }, { "selfId": 131, "name": "Spirit Sword", "min": 1, "max": 1, "chance": 0.2548 }, { "selfId": 2080, "name": "Spirit Sword Blade", "min": 1, "max": 1, "chance": 24.7452 }, { "selfId": 133, "name": "Raid Sword", "min": 1, "max": 1, "chance": 0.2548 }, { "selfId": 2081, "name": "Raid Sword Blade", "min": 1, "max": 1, "chance": 24.7452 }], "overall": 13.54 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 19, "chance": 32.5006 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 19, "chance": 43.3341 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 19, "chance": 3.2501 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 19, "chance": 4.3334 }, { "selfId": 2167, "name": "Recipe: Ring of Ages", "min": 1, "max": 1, "chance": 16.5818 }], "overall": 31.1836 }],
-    "spoils": [{ "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 33, "chance": 99.5859 }, { "selfId": 1966, "name": "Plated Leather Fragment", "min": 1, "max": 1, "chance": 61.8094 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 710,
     "template": { "name": "Rinoket's Henchman" },
@@ -3551,8 +3551,8 @@
 }, {
     "selfId": 711,
     "template": { "name": "Necrosentinel Guard" },
-    "rewards": [{ "items": [{ "selfId": 93, "name": "Winged Spear", "min": 1, "max": 1, "chance": 0.6322 }, { "selfId": 2033, "name": "Winged Spear Blade", "min": 1, "max": 1, "chance": 49.3678 }, { "selfId": 294, "name": "War Pick", "min": 1, "max": 1, "chance": 0.6322 }, { "selfId": 2041, "name": "War Pick Head", "min": 1, "max": 1, "chance": 49.3678 }], "overall": 12.2223 }, { "items": [{ "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 11, "chance": 36.5854 }, { "selfId": 1865, "name": "Varnish", "min": 1, "max": 11, "chance": 27.439 }, { "selfId": 1875, "name": "Stone of Purity", "min": 1, "max": 11, "chance": 1.8293 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 11, "chance": 3.6585 }, { "selfId": 1832, "name": "Greater Antidote", "min": 1, "max": 11, "chance": 30.4878 }], "overall": 26.7284 }],
-    "spoils": [{ "items": [{ "selfId": 2208, "name": "Recipe: Ogre Power Gauntlets", "min": 1, "max": 1, "chance": 95.2021 }, { "selfId": 1942, "name": "Manticore Skin Shirt Texture", "min": 1, "max": 1, "chance": 47.4918 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 712,
     "template": { "name": "Necrosentinel Archer" },
@@ -3561,8 +3561,8 @@
 }, {
     "selfId": 713,
     "template": { "name": "Nakondas" },
-    "rewards": [{ "items": [{ "selfId": 70, "name": "Claymore", "min": 1, "max": 1, "chance": 0.6283 }, { "selfId": 2047, "name": "Claymore Blade", "min": 1, "max": 1, "chance": 49.709 }, { "selfId": 2499, "name": "Elven Long Sword", "min": 1, "max": 1, "chance": 0.6283 }, { "selfId": 2967, "name": "Elven Long Sword Blade", "min": 1, "max": 1, "chance": 49.0344 }], "overall": 7.523 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 11, "chance": 22.9767 }, { "selfId": 1868, "name": "Thread", "min": 1, "max": 11, "chance": 45.9535 }, { "selfId": 1884, "name": "Cord", "min": 1, "max": 11, "chance": 14.1395 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 11, "chance": 6.5648 }, { "selfId": 2209, "name": "Recipe: Eldarake", "min": 1, "max": 1, "chance": 10.3655 }], "overall": 26.7326 }],
-    "spoils": [{ "items": [{ "selfId": 1884, "name": "Cord", "min": 1, "max": 9, "chance": 89.9748 }, { "selfId": 1895, "name": "Metallic Fiber", "min": 1, "max": 5, "chance": 69.6234 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 714,
     "template": { "name": "Slave Of Nakondas" },
@@ -3571,8 +3571,8 @@
 }, {
     "selfId": 715,
     "template": { "name": "Dread Avenger Kraven" },
-    "rewards": [{ "items": [{ "selfId": 227, "name": "Stiletto", "min": 1, "max": 1, "chance": 0.5097 }, { "selfId": 2083, "name": "Stiletto Edge", "min": 1, "max": 1, "chance": 49.4903 }, { "selfId": 242, "name": "Soulfire Dirk", "min": 1, "max": 1, "chance": 0.5097 }, { "selfId": 2084, "name": "Soulfire Dirk Blade", "min": 1, "max": 1, "chance": 49.4903 }], "overall": 9.999 }, { "items": [{ "selfId": 1873, "name": "Silver Nugget", "min": 1, "max": 17, "chance": 14.1392 }, { "selfId": 1876, "name": "Mithril Ore", "min": 1, "max": 17, "chance": 7.0696 }, { "selfId": 2168, "name": "Recipe: Necklace of Mermaid", "min": 1, "max": 1, "chance": 8.095 }, { "selfId": 1342, "name": "Fine Steel Arrow", "min": 20, "max": 359, "chance": 70.6962 }], "overall": 29.4134 }],
-    "spoils": [{ "items": [{ "selfId": 2328, "name": "Recipe: Sword of Delusion", "min": 1, "max": 1, "chance": 2.9081 }, { "selfId": 1967, "name": "Plated Leather Gaiters Material", "min": 1, "max": 1, "chance": 68.2011 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 716,
     "template": { "name": "Dread Panther" },
@@ -3581,8 +3581,8 @@
 }, {
     "selfId": 717,
     "template": { "name": "Handmaiden Of Orfen" },
-    "rewards": [{ "items": [{ "selfId": 325, "name": "Horn of Glory", "min": 1, "max": 1, "chance": 1.0656 }, { "selfId": 2088, "name": "Horn of Glory Fragment", "min": 1, "max": 1, "chance": 98.9344 }], "overall": 10.1759 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 19, "chance": 29.4118 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 19, "chance": 39.2157 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 19, "chance": 2.9412 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 19, "chance": 3.9216 }, { "selfId": 2508, "name": "Cursed Bone", "min": 1, "max": 19, "chance": 24.5097 }], "overall": 27.0761 }],
-    "spoils": [{ "items": [{ "selfId": 2167, "name": "Recipe: Ring of Ages", "min": 1, "max": 1, "chance": 67.8704 }, { "selfId": 2946, "name": "Plate Leather Gloves Design", "min": 1, "max": 1, "chance": 74.3578 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 718,
     "template": { "name": "Trisalim Escort" },
@@ -3591,8 +3591,8 @@
 }, {
     "selfId": 719,
     "template": { "name": "Fairy Queen Timiniel" },
-    "rewards": [{ "items": [{ "selfId": 229, "name": "Kris", "min": 1, "max": 1, "chance": 0.2037 }, { "selfId": 4109, "name": "Kris Edge", "min": 1, "max": 1, "chance": 49.7963 }, { "selfId": 243, "name": "Hell Knife", "min": 1, "max": 1, "chance": 0.2037 }, { "selfId": 4110, "name": "Hell Knife Edge", "min": 1, "max": 1, "chance": 49.7963 }], "overall": 26.1103 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 19, "chance": 34.4157 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 19, "chance": 45.8876 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 19, "chance": 3.4416 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 19, "chance": 4.5888 }, { "selfId": 2166, "name": "Recipe: Earrings of Binding (100%)", "min": 1, "max": 1, "chance": 11.6663 }], "overall": 72.1439 }],
-    "spoils": [{ "items": [{ "selfId": 4138, "name": "Recipe: Paradia Boots", "min": 1, "max": 1, "chance": 98.013 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 720,
     "template": { "name": "Timiniel's Escort" },
@@ -3601,8 +3601,8 @@
 }, {
     "selfId": 721,
     "template": { "name": "Betrayer Of Urutu Freki" },
-    "rewards": [{ "items": [{ "selfId": 347, "name": "Ring Mail Breastplate", "min": 1, "max": 1, "chance": 38.4672 }, { "selfId": 376, "name": "Iron Plate Gaiters", "min": 1, "max": 1, "chance": 61.5328 }], "overall": 3.3412 }, { "items": [{ "selfId": 1869, "name": "Iron Ore", "min": 1, "max": 3, "chance": 34.2609 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 3, "chance": 45.6812 }, { "selfId": 1880, "name": "Steel", "min": 1, "max": 3, "chance": 3.4261 }, { "selfId": 1881, "name": "Coarse Bone Powder", "min": 1, "max": 3, "chance": 4.5681 }, { "selfId": 2152, "name": "Recipe: Enchanted Necklace", "min": 1, "max": 1, "chance": 12.0637 }], "overall": 25.614 }],
-    "spoils": [{ "items": [{ "selfId": 847, "name": "Red Crescent Earring", "min": 1, "max": 1, "chance": 3.4513 }, { "selfId": 1899, "name": "Necklace of Devotion Chain", "min": 1, "max": 1, "chance": 72.5319 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 722,
     "template": { "name": "Frekis Bloodseeker Bats" },
@@ -3686,8 +3686,8 @@
 }, {
     "selfId": 738,
     "template": { "name": "Kobold Looter Bepook" },
-    "rewards": [{ "items": [{ "selfId": 20, "name": "Buckler", "min": 1, "max": 1, "chance": 58.8757 }, { "selfId": 43, "name": "Wooden Helmet", "min": 1, "max": 1, "chance": 41.1243 }], "overall": 39.0225 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 3, "chance": 54.5455 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 3, "chance": 18.1818 }, { "selfId": 736, "name": "Scroll of Escape", "min": 1, "max": 1, "chance": 27.2727 }], "overall": 26.6883 }],
-    "spoils": [{ "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 11, "chance": 92.4044 }, { "selfId": 114, "name": "Earring of Strength", "min": 1, "max": 1, "chance": 15.7956 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 739,
     "template": { "name": "Bepook's Pet" },
@@ -3696,8 +3696,8 @@
 }, {
     "selfId": 740,
     "template": { "name": "Rampage Golem Leader Talos" },
-    "rewards": [{ "items": [{ "selfId": 156, "name": "Hand Axe", "min": 1, "max": 1, "chance": 33.3333 }, { "selfId": 167, "name": "Scalpel", "min": 1, "max": 1, "chance": 33.3333 }, { "selfId": 178, "name": "Bone Staff", "min": 1, "max": 1, "chance": 33.3334 }], "overall": 0.4463 }, { "items": [{ "selfId": 1864, "name": "Stem", "min": 1, "max": 5, "chance": 56.391 }, { "selfId": 1866, "name": "Suede", "min": 1, "max": 5, "chance": 18.797 }, { "selfId": 1878, "name": "Braided Hemp", "min": 1, "max": 5, "chance": 11.2782 }, { "selfId": 2178, "name": "Recipe: Dark Stockings", "min": 1, "max": 1, "chance": 13.5338 }], "overall": 22.0554 }],
-    "spoils": [{ "items": [{ "selfId": 2152, "name": "Recipe: Enchanted Necklace", "min": 1, "max": 1, "chance": 69.4959 }, { "selfId": 1931, "name": "Leather Boot Lining", "min": 1, "max": 1, "chance": 51.5996 }], "overall": 100 }]
+    "rewards": [],
+    "spoils": []
 }, {
     "selfId": 741,
     "template": { "name": "Rampage Golem" },
@@ -3841,12 +3841,12 @@
 }, {
     "selfId": 769,
     "template": { "name": "Timak Orc Troop Warrior" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 485, "max": 985, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 70, "name": "Claymore", "min": 1, "max": 1, "chance": 0.60015 }, { "selfId": 2047, "name": "Claymore Blade", "min": 1, "max": 1, "chance": 49.737434 }, { "selfId": 2499, "name": "Elven Long Sword", "min": 1, "max": 1, "chance": 0.60015 }, { "selfId": 2967, "name": "Elven Long Sword Blade", "min": 1, "max": 1, "chance": 49.062266 }], "overall": 0.2666 }, { "items": [{ "selfId": 1866, "name": "Suede", "min": 1, "max": 1, "chance": 35.246384 }, { "selfId": 1871, "name": "Charcoal", "min": 1, "max": 1, "chance": 52.869883 }, { "selfId": 1885, "name": "High Grade Suede", "min": 1, "max": 1, "chance": 4.405721 }, { "selfId": 2161, "name": "Recipe: Aquastone Ring", "min": 1, "max": 1, "chance": 5.132546 }, { "selfId": 2297, "name": "Recipe: Flamberge", "min": 1, "max": 1, "chance": 0.230621 }, { "selfId": 5220, "name": "Metal Hardener", "min": 1, "max": 1, "chance": 2.114844 }], "overall": 16.3038 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 485, "max": 985, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 70, "name": "Claymore", "min": 1, "max": 1, "chance": 0.60015 }, { "selfId": 2047, "name": "Claymore Blade", "min": 1, "max": 1, "chance": 49.737434 }, { "selfId": 2499, "name": "Elven Long Sword", "min": 1, "max": 1, "chance": 0.60015 }, { "selfId": 2967, "name": "Elven Long Sword Blade", "min": 1, "max": 1, "chance": 49.062266 }], "overall": 0.2666 }, { "items": [{ "selfId": 1866, "name": "Suede", "min": 1, "max": 1, "chance": 35.184386 }, { "selfId": 1871, "name": "Charcoal", "min": 1, "max": 1, "chance": 52.776885 }, { "selfId": 1885, "name": "High Grade Suede", "min": 1, "max": 1, "chance": 4.397971 }, { "selfId": 2161, "name": "Recipe: Aquastone Ring", "min": 1, "max": 1, "chance": 5.123518 }, { "selfId": 2297, "name": "Recipe: Flamberge", "min": 1, "max": 1, "chance": 0.230215 }, { "selfId": 5220, "name": "Metal Hardener", "min": 1, "max": 1, "chance": 2.111124 }, { "selfId": 5269, "name": "Recipe: Greater Soulshot (C) Compressed Package(100%)", "min": 1, "max": 1, "chance": 0.175901 }], "overall": 16.3325 }],
     "spoils": [{ "items": [{ "selfId": 1885, "name": "High Grade Suede", "min": 1, "max": 1, "chance": 10.0134 }], "overall": 100 }, { "items": [{ "selfId": 4469, "name": "Dye of STR (Str+1 Con-1)", "min": 1, "max": 1, "chance": 0.6866 }], "overall": 100 }, { "items": [{ "selfId": 5220, "name": "Metal Hardener", "min": 1, "max": 1, "chance": 4.8064 }], "overall": 100 }]
 }, {
     "selfId": 770,
     "template": { "name": "Timak Orc Troop Archer" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 580, "max": 1161, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 159, "name": "Bonebreaker", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 187, "name": "Atuba Hammer", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 188, "name": "Ghost Staff", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 189, "name": "Staff of Life", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 190, "name": "Atuba Mace", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 2048, "name": "Bonebreaker Head", "min": 1, "max": 1, "chance": 19.306931 }, { "selfId": 2049, "name": "Atuba Hammer Head", "min": 1, "max": 1, "chance": 19.306931 }, { "selfId": 2050, "name": "Ghost Staff Head", "min": 1, "max": 1, "chance": 20.462046 }, { "selfId": 2051, "name": "Staff of Life Shaft", "min": 1, "max": 1, "chance": 20.462046 }, { "selfId": 2058, "name": "Atuba Mace Head", "min": 1, "max": 1, "chance": 19.306931 }], "overall": 0.303 }, { "items": [{ "selfId": 1805, "name": "Recipe: Soulshot: C-Grade", "min": 1, "max": 1, "chance": 0.113618 }, { "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 1, "chance": 45.480383 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 1, "chance": 45.480383 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 1, "chance": 7.580064 }, { "selfId": 1894, "name": "Crafted Leather", "min": 1, "max": 1, "chance": 1.19687 }, { "selfId": 2298, "name": "Recipe: Stormbringer", "min": 1, "max": 1, "chance": 0.148682 }], "overall": 29.6607 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 580, "max": 1161, "chance": 100 }], "overall": 70 }, { "items": [{ "selfId": 159, "name": "Bonebreaker", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 187, "name": "Atuba Hammer", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 188, "name": "Ghost Staff", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 189, "name": "Staff of Life", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 190, "name": "Atuba Mace", "min": 1, "max": 1, "chance": 0.231023 }, { "selfId": 2048, "name": "Bonebreaker Head", "min": 1, "max": 1, "chance": 19.306931 }, { "selfId": 2049, "name": "Atuba Hammer Head", "min": 1, "max": 1, "chance": 19.306931 }, { "selfId": 2050, "name": "Ghost Staff Head", "min": 1, "max": 1, "chance": 20.462046 }, { "selfId": 2051, "name": "Staff of Life Shaft", "min": 1, "max": 1, "chance": 20.462046 }, { "selfId": 2058, "name": "Atuba Mace Head", "min": 1, "max": 1, "chance": 19.306931 }], "overall": 0.303 }, { "items": [{ "selfId": 1805, "name": "Recipe: Soulshot: C-Grade", "min": 1, "max": 1, "chance": 0.113489 }, { "selfId": 1867, "name": "Animal Skin", "min": 1, "max": 1, "chance": 45.428763 }, { "selfId": 1872, "name": "Animal Bone", "min": 1, "max": 1, "chance": 45.428763 }, { "selfId": 1882, "name": "Leather", "min": 1, "max": 1, "chance": 7.571461 }, { "selfId": 1894, "name": "Crafted Leather", "min": 1, "max": 1, "chance": 1.195512 }, { "selfId": 2298, "name": "Recipe: Stormbringer", "min": 1, "max": 1, "chance": 0.148513 }, { "selfId": 5269, "name": "Recipe: Greater Soulshot (C) Compressed Package(100%)", "min": 1, "max": 1, "chance": 0.1135 }], "overall": 29.6944 }],
     "spoils": [{ "items": [{ "selfId": 1805, "name": "Recipe: Soulshot: C-Grade", "min": 1, "max": 1, "chance": 0.4701 }], "overall": 100 }, { "items": [{ "selfId": 1905, "name": "Omen Beast's Eye Earring Gemstone", "min": 1, "max": 1, "chance": 13.7195 }], "overall": 100 }, { "items": [{ "selfId": 1906, "name": "Mithril Ring Wire", "min": 1, "max": 1, "chance": 19.3864 }], "overall": 100 }]
 }, {
     "selfId": 771,
@@ -9657,7 +9657,7 @@
     "selfId": 12080,
     "template": { "name": "Bloody Queen Hold" },
     "rewards": [],
-    "spoils": [{ "items": [{ "selfId": 1806, "name": "Recipe: Soulshot: B-Grade", "min": 1, "max": 1, "chance": 0.0944 }], "overall": 100 }]
+    "spoils": []
 }, {
     "selfId": 12081,
     "template": { "name": "Gludio Royal Gatekeeper" },
@@ -9666,7 +9666,7 @@
 }, {
     "selfId": 12082,
     "template": { "name": "Keltir" },
-    "rewards": [],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 5, "max": 7, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 112, "name": "Apprentice's Earring", "min": 1, "max": 1, "chance": 100 }], "overall": 2.3992 }, { "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 1, "chance": 100 }], "overall": 0.4898 }, { "items": [{ "selfId": 1868, "name": "Thread", "min": 1, "max": 1, "chance": 100 }], "overall": 0.9797 }, { "items": [{ "selfId": 1095, "name": "Spellbook: Attack Aura", "min": 1, "max": 1, "chance": 100 }], "overall": 1.045 }],
     "spoils": [{ "items": [{ "selfId": 1871, "name": "Charcoal", "min": 1, "max": 1, "chance": 0.9797 }], "overall": 100 }]
 }, {
     "selfId": 12083,

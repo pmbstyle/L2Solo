@@ -160,16 +160,16 @@ assert.strictEqual(lyraInventory[boneStaff.selfId].equipped, false,
     'cold equipment refresh must remove an already equipped caster staff from an Orc Monk');
 assert.strictEqual(lyraInventory[scallopJamadhr.selfId].equipped, true,
     'cold equipment refresh must replace the caster staff with the Orc Monk combat fists');
-const wereratChiefSpot = {
-    id: 'wererat-chief-field',
+const vaultSeerSpot = {
+    id: 'vault-seer-field',
     avgLevel: 19,
-    npcEntries: [{ selfId: 414, name: 'Sukar Wererat Chief', count: 1 }]
+    npcEntries: [{ selfId: 1211, name: 'Vault Seer', count: 1 }]
 };
-const handAxeSource = GearAcquisitionPlanner.sourceForItem(handAxe.selfId, [wereratChiefSpot], { level: 20 })
-    .find((source) => source.npcId === 414);
+const handAxeSource = GearAcquisitionPlanner.sourceForItem(handAxe.selfId, [vaultSeerSpot], { level: 20 })
+    .find((source) => source.npcId === 1211);
 assert(handAxeSource, 'a direct equipment source must retain its real dropper');
-assert.strictEqual(handAxeSource.npcLevel, 28, 'a direct equipment source must retain its NPC level instead of its mixed-spot average');
-assert.strictEqual(GearAcquisitionPlanner.soloSafeForSource({ level: 20 }, handAxeSource), false, 'a level-20 bot must not solo a level-28 item target just because its grid also contains lower-level mobs');
+assert.strictEqual(handAxeSource.npcLevel, 27, 'a direct equipment source must retain its NPC level instead of its mixed-spot average');
+assert.strictEqual(GearAcquisitionPlanner.soloSafeForSource({ level: 20 }, handAxeSource), false, 'a level-20 bot must not solo a level-27 item target just because its grid also contains lower-level mobs');
 const gearedLevel30 = {
     level: 30,
     inventory: Object.fromEntries([7, 10, 11].map((slot) => {
@@ -212,7 +212,7 @@ const staleLowLevelSourcePlan = {
     rateModelVersion: GearAcquisitionPlanner.RATE_MODEL_VERSION,
     rateProfileSignature: GearAcquisitionPlanner.rateProfileSignature(),
     target: { selfId: handAxe.selfId, name: 'Hand Axe', slot: 7 },
-    next: { npcId: 414, spotId: wereratChiefSpot.id, itemId: handAxe.selfId }
+    next: { npcId: 1211, spotId: vaultSeerSpot.id, itemId: handAxe.selfId }
 };
 const staleLowLevelContext = GearAcquisitionPlanner.replanContextFor({
     level: 36,
@@ -225,18 +225,18 @@ assert.strictEqual(staleLowLevelContext.invalidSource?.reason, 'level_too_low',
     'persisted deep-blue-only routes must expose the same rejection reason as hot target selection');
 
 const previousProgressionRate = process.env.L2NODE_PROGRESSION_RATE;
-const caveMaidenSpot = {
-    id: 'cave-maiden-field',
-    avgLevel: 59,
-    npcEntries: [{ selfId: 134, name: 'Cave Maiden', count: 4 }]
+const decayedKnightSpot = {
+    id: 'decayed-ancient-knight-field',
+    avgLevel: 50,
+    npcEntries: [{ selfId: 1151, name: 'Decayed Ancient Knight', count: 4 }]
 };
-const caveMaidenSpots = [caveMaidenSpot];
+const decayedKnightSpots = [decayedKnightSpot];
 useRate('x1');
-const steelSourceAtX1 = GearAcquisitionPlanner.sourceForItem(1880, caveMaidenSpots, { level: 52 })[0];
+const steelSourceAtX1 = GearAcquisitionPlanner.sourceForItem(1880, decayedKnightSpots, { level: 52 })[0];
 useRate('x50');
-const steelSourceAtX50 = GearAcquisitionPlanner.sourceForItem(1880, caveMaidenSpots, { level: 52 })[0];
-assert(Math.abs(steelSourceAtX50.expectedYield - 0.59402553) < 0.000001, 'high-rate material plans must include balanced selection and item-specific amount overflow');
-assert.strictEqual(Math.ceil(220 / steelSourceAtX50.expectedYield), 371, '220 Steel from Cave Maiden at x50 must use the native balanced yield');
+const steelSourceAtX50 = GearAcquisitionPlanner.sourceForItem(1880, decayedKnightSpots, { level: 52 })[0];
+assert(Math.abs(steelSourceAtX50.expectedYield - 0.33663639) < 0.000001, 'high-rate material plans must include balanced selection and item-specific amount overflow');
+assert.strictEqual(Math.ceil(220 / steelSourceAtX50.expectedYield), 654, '220 Steel from Decayed Ancient Knight at x50 must use the native balanced yield');
 assert(steelSourceAtX50.expectedYield > steelSourceAtX1.expectedYield, 'source cache keys must preserve progression-rate changes for the same atlas');
 useRate('x10');
 const madnessBeast = DataCache.npcRewards.find((reward) => Number(reward.selfId) === 10378);

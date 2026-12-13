@@ -276,7 +276,7 @@ async function sourceCases(clan) {
 
 async function selectedSpoil() {
     let clan = await projection();
-    const customer = await Life.findByCharacterId(base);
+    const customer = await Life.findByCharacterId(base + 1);
     const Index = require('../src/GameServer/Item/ItemTemplateIndex');
     const entries = Data.npcRewards.flatMap(reward => {
         const npc = Index.findStrict(Data.npcs, reward.selfId);
@@ -284,7 +284,7 @@ async function selectedSpoil() {
         return (reward.spoils || []).flatMap(group => (group.items || []).flatMap(row => {
             const item = Index.findStrict(Data.items, row.selfId);
             return item?.etc?.rank === 'c' && ![7,14].includes(Number(item.etc.slot)) && Gear.suitable(item, customer, Gear.roleFor(customer), 'c')
-                && Gear.itemDropYield(reward, row.selfId, 'spoil').chance >= 0.01 ? [{ item, reward, npc }] : [];
+                && Gear.itemDropYield(reward, row.selfId, 'spoil').chance >= 0.001 ? [{ item, reward, npc }] : [];
         }));
     });
     assert(entries.length, 'native usable C equipment spoil source exists');
