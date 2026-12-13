@@ -1208,6 +1208,75 @@ async function run() {
         materialize: { ...resolveResult.materialize, exp: levelExpGain } }, resolveOptions);
     assert(levelGain.level > resolveInput.level, 'the fixture really earns a new level');
     assert(Situations.woken(levelGain.stats, 'build'), 'actual level gain wakes the build at the rest');
+    {
+        const Network = invoke('GameServer/Bot/Economy/WishNetwork');
+        const Sections = invoke('GameServer/Bot/Economy/DecisionSections');
+        const hourAdena = 1000000, floor = 1 / hourAdena, refillReserve = 1000000;
+        const wishes = [
+            { key: 'power:2500:14', progressionPriority: 3, price: 20000000, valueHours: 50, supported: false, resolved: true },
+            { key: 'power:2501:10', progressionPriority: 3, price: 15000000, valueHours: 40, supported: true, resolved: false },
+            { key: 'power:2502:9', progressionPriority: 0, price: 10000000, valueHours: 1, supported: true, resolved: true },
+            { key: 'power:887:4', progressionPriority: 2, price: 500000, valueHours: 5, supported: true, resolved: true },
+            { key: 'henna:42', progressionPriority: 0, price: 162000, valueHours: 2, supported: true, resolved: true }
+        ];
+        const baseReader = { refillReserve, kitCost: () => 0 };
+        const runQueue = wallet => {
+            const solved = Network.moneyQueue(wishes, wallet, refillReserve, floor);
+            const network = { ...solved, hourAdena, focus: ['henna:42', 0, 162000],
+                activity: { rootKey: 'henna:42', activity: 'improving' } };
+            return { network, budgets: Economy.queueBudgets(network, baseReader, 0) };
+        };
+        const short = runQueue(1200000);
+        assert.equal(short.network.queue.find(row => row.key === 'henna:42').funded, false,
+            'fixture: henna is unfunded at 1.2M wallet');
+        assert.equal(short.budgets.goalBudget, 1662000,
+            'goalBudget sums only fundable, floor-paying rows (ignoring 45M of unsupported/unpaid wishes)');
+        const shortSnapshot = Sections.snapshot({ ...base, adena: 1200000 }, {
+            ...short.budgets, timestamp: Date.now(), network: short.network, persona: context.persona,
+            statsPacket: context.statsPacket, earning: context.earning
+        });
+        assert.deepEqual(shortSnapshot.affordAt, { at: 1662000, kind: 'focus' });
+        assert.deepEqual(Sections.moneyCrossings(1661999, shortSnapshot), [],
+            '1 Adena below affordAt does not raise goal_affordable:focus');
+        assert.deepEqual(Sections.moneyCrossings(1662000, shortSnapshot), ['goal_affordable:focus'],
+            'reaching affordAt raises goal_affordable:focus');
+        assert.equal(runQueue(1661999).network.queue.find(row => row.key === 'henna:42').funded, false,
+            '1 Adena below goalBudget leaves focus unfunded');
+        const exact = runQueue(1662000);
+        assert.equal(exact.network.queue.find(row => row.key === 'henna:42').funded, true,
+            'reaching exact goalBudget actually funds focus in WishNetwork.moneyQueue');
+        assert.equal(exact.budgets.goalBudget, undefined,
+            'already-funded focus does not arm a goalBudget');
+        assert.equal(exact.budgets.leafBudget, 1662000,
+            'leafBudget for funded activity also excludes unfundable/unpaid rows');
+        const exactSnapshot = Sections.snapshot({ ...base, adena: 1662000 }, {
+            ...exact.budgets, timestamp: Date.now(), network: exact.network, persona: context.persona,
+            statsPacket: context.statsPacket, earning: context.earning
+        });
+        assert.equal(exactSnapshot.affordAt, undefined,
+            'already-funded focus leaves affordAt unset instead of arming an unattainable threshold');
+        assert.equal(exactSnapshot.fundedAt, 1662000,
+            'fundedAt uses the uninflated leafBudget so out_of_money fires accurately');
+        const fundedPrior = runQueue(1600000);
+        assert.equal(fundedPrior.network.queue.find(row => row.key === 'power:887:4').funded, true,
+            'positive control: funded prior wish is still counted in cumulative');
+        assert.equal(fundedPrior.budgets.goalBudget, 1662000,
+            'positive control: funded prior wish plus focus still yields exact goalBudget');
+        // Already-funded planned power:887:4 must NOT fall through to a later unfunded resale:887 row.
+        const withResale = Network.moneyQueue([
+            { key: 'power:887:4', progressionPriority: 2, price: 500000, valueHours: 5, supported: true, resolved: true },
+            { key: 'resale:887', progressionPriority: 0, price: 800000, valueHours: 5, supported: true, resolved: true }
+        ], 1600000, refillReserve, floor);
+        const resaleBudgets = Economy.queueBudgets({ ...withResale, hourAdena, focus: ['power:887:4', 0, 500000] }, baseReader, 887);
+        assert.equal(resaleBudgets.plannedBudget, undefined,
+            'already-funded planned power wish does not fall through to a later unfunded resale row');
+        const unfundedPower = Network.moneyQueue([
+            { key: 'power:887:4', progressionPriority: 2, price: 500000, valueHours: 5, supported: true, resolved: true }
+        ], 1200000, refillReserve, floor);
+        assert.equal(Economy.queueBudgets({ ...unfundedPower, hourAdena, focus: ['henna:42', 0, 162000] }, baseReader, 887).plannedBudget,
+            1500000, 'positive control: unfunded planned power wish still arms exact plannedBudget');
+    }
+
     assert.equal(Database.isReady(), false);
     assert.deepEqual(fs.readdirSync(dir), ['config.ini']);
     console.log('PASS actual needs hookup / hard survival floor / no SQL or saves');

@@ -1342,15 +1342,7 @@ function buildForState(state, deps) {
     // is that price, never the gear ranked ahead of it.
     const gearPlan = state.stats?.equipmentPlan;
     const planned = gearPlan?.strategy === 'market' && gearPlan.status === 'active' ? Number(gearPlan.target?.selfId) || 0 : 0;
-    let cumulative = base.refillReserve;
-    for (const wish of network.queue) {
-        cumulative += cashCharge(wish);
-        if (wish.key === network.focus?.[0]) context.goalBudget = cumulative;
-        if (planned && !context.plannedBudget && Network.rootItem(wish.key) === planned) context.plannedBudget = cumulative;
-        if (wish.key === 'stock:shots' && !wish.funded) context.stockBudget = base.kitCost(wish.object?.itemId) >= wish.price
-            ? Math.min(cumulative, wish.price) : cumulative;
-        if (wish.key === network.activity?.rootKey && wish.funded) context.leafBudget = cumulative;
-    }
+    Object.assign(context, queueBudgets(network, base, planned));
     // The build's facts for its baseline, read over the state it leaves: the bag its clearing
     // left when one stands (its slots are destroyed with this answer, so the bag's next count
     // is a rise, bag_full), else this state, with the request's facts when they were read
@@ -1933,6 +1925,27 @@ function preparedRouteRows(state) {
     const plan = cache.get(`character:${Number(state.characterId)}`)?.plan;
     return plan?.routeKey === Trip.key(state) ? plan.routeRows : null;
 }
+// Cumulative cash thresholds aligned with WishNetwork.moneyQueue: skip rows
+// that hold no money (!fundable or below the money floor), and do not arm
+// affordability budgets for goals the queue already funded.
+function queueBudgets(network, base, planned = 0) {
+    const budgets = {};
+    const floor = network.hourAdena > 0 ? 1 / network.hourAdena : 0;
+    let cumulative = base.refillReserve, plannedSeen = false;
+    for (const wish of network.queue) {
+        if (!Network.fundable(wish) || !Network.paysFloor(wish, floor, wish.valueHours)) continue;
+        cumulative += cashCharge(wish);
+        if (wish.key === network.focus?.[0] && !wish.funded) budgets.goalBudget = cumulative;
+        if (planned && !plannedSeen && wish.key.startsWith('power:') && Network.rootItem(wish.key) === planned) {
+            plannedSeen = true;
+            if (!wish.funded) budgets.plannedBudget = cumulative;
+        }
+        if (wish.key === 'stock:shots' && !wish.funded) budgets.stockBudget = base.kitCost(wish.object?.itemId) >= wish.price
+            ? Math.min(cumulative, wish.price) : cumulative;
+        if (wish.key === network.activity?.rootKey && wish.funded) budgets.leafBudget = cumulative;
+    }
+    return budgets;
+}
 function forgetGroup(partyId) {
     if (groups.delete(`group:${partyId}`) && Diagnostics.active()) Diagnostics.count('context_group', 'eviction', 'group_release');
 }
@@ -1965,5 +1978,5 @@ function reset() {
 }
 function size() { return { context: cache.size, engine: engine.cache.size, groups: groups.size }; }
 
-module.exports = { visitStopsLeft, decideEarning, bagDecisions, quietGearBuildCount: () => quietGearBuilds, buildDoors: () => ({ ...doors, ...Agenda.counts() }), countDoor,
+module.exports = { visitStopsLeft, decideEarning, bagDecisions, queueBudgets, quietGearBuildCount: () => quietGearBuilds, buildDoors: () => ({ ...doors, ...Agenda.counts() }), countDoor,
     heldBuild: (state, deps = {}) => cache.has(actorKeyOf(state, deps)), earningDue, linkStats, FIELD_ACTIVITIES, captureEventProof, proofIdentity, restartEventProof, restoreEventProof, size, forState, forGroup, forgetGroup, basics, personal, stockReader, kitBag, kitRates, keptKit, shotRefillStock, visitStock, keptTargets, saleKitPublished, shotDemand, stateForActor, bodyPlace, preparedRouteRows, RETAIN_LIMIT, leafCheck, leafOutcome, refillReserve, forgetContext, forget, reset, configure, registerProvider };
