@@ -1822,66 +1822,66 @@
             "name": "Thread",
             "min": 1,
             "max": 1,
-            "chance": 63.149881
+            "chance": 62.597631
           },
           {
             "selfId": 1873,
             "name": "Silver Nugget",
             "min": 1,
             "max": 1,
-            "chance": 12.629976
+            "chance": 12.519526
           },
           {
             "selfId": 1876,
             "name": "Mithril Ore",
             "min": 1,
             "max": 1,
-            "chance": 6.314988
+            "chance": 6.259763
           },
           {
             "selfId": 1895,
             "name": "Metallic Fiber",
             "min": 1,
             "max": 1,
-            "chance": 9.021412
+            "chance": 8.942519
           },
           {
             "selfId": 3017,
             "name": "Recipe: Divine Gloves",
             "min": 1,
             "max": 1,
-            "chance": 0.881804
+            "chance": 1.748598
           },
           {
             "selfId": 4042,
             "name": "Enria",
             "min": 1,
             "max": 1,
-            "chance": 0.526162
+            "chance": 0.521561
           },
           {
             "selfId": 4608,
             "name": "Greater Dye of INT (Int+3 Wit-3)",
             "min": 1,
             "max": 1,
-            "chance": 0.069877
+            "chance": 0.069266
           },
           {
             "selfId": 5155,
             "name": "Recipe: Soulshot (B) Compressed Package (100%)",
             "min": 1,
             "max": 1,
-            "chance": 0.063098
+            "chance": 0.062546
           },
           {
             "selfId": 6669,
             "name": "Deluxe Chest Key - Grade 5",
             "min": 1,
             "max": 1,
-            "chance": 7.342803
+            "chance": 7.27859
           }
         ],
-        "overall": 19.1766
+        "overall": 19.3458
       }
     ],
     "spoils": [

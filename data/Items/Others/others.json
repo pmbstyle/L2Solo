@@ -14401,5 +14401,37 @@
     "selfId": 1000,
     "template": {"kind": "Other.Quest", "name": "Book of Aklantoth - Part 3", "class1": 4, "class2": 3, "mass": 0, "price": 0},
     "etc": { "stackable": true, "consumable": false }
+},{
+    "selfId": 5014,
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Elemental Symphony", "class1": 4, "class2": 5, "mass": 120, "price": 7200 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 5015,
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Elemental Storm", "class1": 4, "class2": 5, "mass": 120, "price": 7200 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 5154,
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Soulshot (C) Compressed Package (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 60000 },
+    "etc": { "stackable": true, "consumable": false }
+},{
+    "selfId": 5269,
+    "template": { "kind": "Other.Recipe", "name": "Recipe: Greater Soulshot (C) Compressed Package(100%)", "class1": 4, "class2": 5, "mass": 30, "price": 60000 },
+    "etc": { "stackable": true, "consumable": false }
+},{
+    "selfId": 6395,
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Predator", "class1": 4, "class2": 5, "mass": 120, "price": 4600 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 6396,
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Eagle", "class1": 4, "class2": 5, "mass": 120, "price": 4600 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 6397,
+    "template": { "kind": "Other.Spellbook", "name": "Amulet: Chant of Vampire", "class1": 4, "class2": 5, "mass": 120, "price": 3850 },
+    "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 6398,
+    "template": { "kind": "Other.Spellbook", "name": "Spellbook: Body of Avatar", "class1": 4, "class2": 5, "mass": 120, "price": 4600 },
+    "etc": { "stackable": false, "consumable": false }
 }
 ]
