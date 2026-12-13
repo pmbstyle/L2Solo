@@ -58,12 +58,12 @@ for (const [bossId, expected] of expectedBosses) {
         expected.coords,
         `${expected.name} must preserve its exact Lisvus coordinates`
     );
-    assert.strictEqual(spawn.respawn, 86400);
+    assert.strictEqual(spawn.respawn, 129600);
     assert.strictEqual(spawn.bias, 43200);
-    assert.strictEqual(SpawnNpcs.respawnDelayMs(spawn, () => 0), 43200000,
-        'raid-boss respawn must preserve the sourced 12 hour minimum');
-    assert.strictEqual(SpawnNpcs.respawnDelayMs(spawn, () => 1), 129600000,
-        'raid-boss respawn must preserve the sourced 36 hour maximum');
+    assert.strictEqual(SpawnNpcs.respawnDelayMs(spawn, () => 0), 86400000,
+        'raid-boss respawn must preserve the C4 24 hour minimum');
+    assert.strictEqual(SpawnNpcs.respawnDelayMs(spawn, () => 1), 172800000,
+        'raid-boss respawn must preserve the C4 48 hour maximum');
 
     const reward = rewards.find((entry) => entry.selfId === bossId);
     assert(reward?.rewards.length > 0, `${expected.name} must retain sourced grouped drops`);
