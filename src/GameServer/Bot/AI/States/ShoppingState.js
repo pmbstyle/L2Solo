@@ -886,8 +886,11 @@ module.exports = {
     finishInventoryUnload(session, bot, BotAI, failed = false) {
         const leader = session.resumeAfterShopping?.followPlayerSession;
         const following = session.partyCompanion && session.followPlayerSession === leader && leader?.actor?.fetchIsOnline?.();
-        session.companionUnloadRetryAt = failed || require('../../Population/SurvivalFloor').bagMarks(bot).weight
+        const marks = require('../../Population/SurvivalFloor').bagMarks(bot);
+        const stillPressured = marks.weight || marks.full;
+        session.companionUnloadRetryAt = failed || stillPressured
             ? Date.now() + InventoryCleanup.RETRY_MS : 0;
+        if (!failed && !stillPressured) delete session.inventoryCapacityWarning;
         session.plan = following ? 'following' : 'hunting';
         session.shoppingTarget = undefined;
         session.companionShopping = undefined;

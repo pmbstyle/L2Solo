@@ -156,11 +156,13 @@ function depositActor(actor, state = null, session = null) {
 
 // The actor's warehouse candidates and the amount of each that may be stored:
 // what the town visit sells to the NPC (npcSale, by selfId) stays in the bag for that sale.
-// An unload (a party companion's overweight errand, AI/CompanionInventoryCleanup)
-// also stores free stock past them, until the bag is below the first weight penalty.
+// An unload (a party companion's overweight or full-slot errand, AI/CompanionInventoryCleanup)
+// also stores free stock past them, until the bag is below weight and slot pressure.
 function storableActorItems(actor, state = null, npcSale = null, { unload = false } = {}) {
     const rows = candidateActorItems(actor, state, npcSale);
-    return unload ? [...rows, ...weightExcess(actor, state, rows)] : rows;
+    if (!unload) return rows;
+    const weighted = [...rows, ...weightExcess(actor, state, rows)];
+    return [...weighted, ...slotExcess(actor, state, weighted)];
 }
 
 function crafterShotExcess(state, room) {
@@ -255,6 +257,50 @@ function weightExcess(actor, state, chosen) {
         if (storable <= 0) continue;
         result.push({ source: row.source, item: itemData(row.source), storable });
         excess -= storable * row.mass;
+    }
+    return result;
+}
+
+function slotExcess(actor, state, chosen) {
+    const backpack = actor?.backpack;
+    if (!backpack) return [];
+    const InventoryLimits = require('../../Inventory/InventoryLimits');
+    const { SCROLL_OF_ESCAPE } = require('../Travel/TripPayment');
+    const excludedIds = new Set([57, 5575, SCROLL_OF_ESCAPE]);
+    const sources = backpack.fetchItems?.() || [];
+    const limit = InventoryLimits.forActor(actor);
+    const taken = new Map();
+    for (const row of chosen) {
+        taken.set(row.source, (taken.get(row.source) || 0) + Number(row.storable || 0));
+    }
+    let remainingSlots = sources.filter(source => Number(source.fetchAmount?.() || 0) > Number(taken.get(source) || 0)).length;
+    if (remainingSlots < limit) return [];
+    const targetSlots = Math.floor(limit * 0.6);
+    const Shot = invoke('GameServer/Inventory/ShotStock');
+    const Beginner = invoke('GameServer/Items/C4BeginnerShots');
+    const Arrows = require('../../Inventory/ArrowStock');
+    const { canDeposit } = require('../../Warehouse/WarehouseItemRules');
+    const current = state ? { ...state, inventory: LifeState.inventorySummaryFromItems(sources) } : null;
+    const rows = (current ? ItemDisposition.unreservedActorItems(current, sources) : sources)
+        .filter(source => {
+            const selfId = Number(source.fetchSelfId?.() || 0);
+            return canDeposit(source) && !source.fetchEquipped?.() && !excludedIds.has(selfId)
+                && !Beginner.isRestricted(selfId) && !Arrows.isArrow(source)
+                && !ItemDisposition.isSkillBookItem({ selfId })
+                && !Shot.SHOT_IDS.includes(selfId) && source.fetchKind?.() !== 'Other.Potion';
+        })
+        .map(source => ({
+            source,
+            remaining: Math.max(0, Number(source.fetchAmount?.() || 0) - Number(taken.get(source) || 0)),
+            mass: Number(source.fetchMass?.() || 0)
+        }))
+        .filter(row => row.remaining > 0)
+        .sort((a, b) => b.mass * b.remaining - a.mass * a.remaining || a.source.fetchSelfId() - b.source.fetchSelfId());
+    const result = [];
+    for (const row of rows) {
+        if (remainingSlots <= targetSlots) break;
+        result.push({ source: row.source, item: itemData(row.source), storable: row.remaining });
+        remainingSlots -= 1;
     }
     return result;
 }
@@ -903,6 +949,7 @@ module.exports = {
     MAX_GEAR_COPIES_PER_TYPE,
     depositActor,
     depositActorAtWarehouse,
+    storableActorItems,
     hasActorDepositCandidates,
     isAtWarehouseService,
     depositCold,
