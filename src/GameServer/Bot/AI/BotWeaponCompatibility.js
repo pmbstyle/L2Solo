@@ -1,6 +1,6 @@
 const BotEquipmentCompatibility = invoke('GameServer/Bot/AI/BotEquipmentCompatibility');
 
-const CASTER_WEAPON_NAME = /\b(staff|wand|rod|spellbook|voodoo|scroll)\b/i;
+const CASTER_WEAPON_NAME = /\b(staff|wand|rod|spellbook|voodoo|scroll|arcana mace|branch of the mother tree|heavy doom (?:hammer|axe)|pa'agrian (?:hammer|axe))\b/i;
 
 function isCasterRole(role, classId) {
     return BotEquipmentCompatibility.isCasterRole(role, classId);
@@ -21,7 +21,9 @@ function isCasterWeapon(kind, name = '', pAtk = 0, mAtk = 0) {
     // example Broadsword 11/9).  Treating that ratio alone as a caster signal
     // makes a newly promoted Sword Singer or Bladedancer abandon a perfectly
     // ordinary melee weapon.  Real hybrid caster swords/blunts either lead in
-    // M.Atk or start at the established D-grade combat-stat band.
+    // M.Atk or start at the established D-grade combat-stat band (keeping the
+    // 0.80 threshold prevents enchanted D-grade physical swords from crossing
+    // over when enchant adds equal P.Atk and M.Atk).
     return magical > 0 && (
         magical >= physical ||
         (physical >= 40 && magical >= physical * 0.8)
