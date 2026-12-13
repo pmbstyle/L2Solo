@@ -1044,7 +1044,7 @@ assert.strictEqual(EffectStore.impairments(confusionMobTarget).confused, true, '
 EffectStore.remove(confusionMobTarget, 'confusion');
 
 [
-    { id: 4, name: 'Dash', levels: 2, mp: 41, buff: 15000, reuse: 90000, effect: 'dash', stat: 'runSpdAdd', statValue: 66, statKind: 'add', aggroPoints: 438 },
+    { id: 4, name: 'Dash', levels: 2, mp: 41, buff: 15000, reuse: 600000, effect: 'dash', stat: 'runSpdAdd', statValue: 66, statKind: 'add', aggroPoints: 438 },
     { id: 72, name: 'Iron Will', levels: 3, mp: 50, buff: 1200000, reuse: 6000, effect: 'iron_will', stat: 'mDefMul', statValue: 1.3, statKind: 'mul' },
     { id: 75, name: 'Detect Insect Weakness', levels: 1, mp: 14, buff: 600000, reuse: 10000, effect: 'detect_weakness', stat: 'pAtk-insects', statValue: 1.5, statKind: 'mul', effectTargetKind: 'insect', aggroPoints: 303 },
     { id: 76, name: 'Totem Spirit Bear', levels: 1, mp: 2, buff: 120000, reuse: 120000, effect: 'totem_spirit_bear', stat: 'pAtkMul', statValue: 1.2, statKind: 'mul', extraStats: [{ stat: 'runSpdMul', value: 0.7, kind: 'mul' }], aggroPoints: 268 },
@@ -4702,7 +4702,7 @@ EffectStore.remove(venomTarget, 'poison');
 
 const curseFearData = activeSkills.find((entry) => entry.selfId === 1169);
 assert(curseFearData, 'Curse Fear should be present in active skills data');
-assert.strictEqual(curseFearData.time.reuse, 12000, 'Curse Fear should preserve sourced 12 second reuse');
+assert.strictEqual(curseFearData.time.reuse, 20000, 'Curse Fear should use C4 20 second reuse');
 assert.strictEqual(curseFearData.time.buff, 30000, 'Curse Fear should preserve sourced 5x6s Fear duration');
 assert.strictEqual(curseFearData.levels.length, 14, 'Curse Fear should preserve sourced 14 base levels');
 assert.strictEqual(curseFearData.levels[13].power, 20, 'Curse Fear level 14 should preserve sourced power 20');
@@ -4724,7 +4724,7 @@ const horrorData = activeSkills.find((entry) => entry.selfId === 65);
 assert(horrorData, 'Horror should be present in active skills data');
 assert.strictEqual(horrorData.template.distance, 600, 'Horror should preserve sourced castRange 600');
 assert.strictEqual(horrorData.time.hitTime, 3000, 'Horror should preserve sourced hitTime 3000');
-assert.strictEqual(horrorData.time.reuse, 120000, 'Horror should preserve sourced 120 second reuse');
+assert.strictEqual(horrorData.time.reuse, 20000, 'Horror should use C4 20 second reuse');
 assert.strictEqual(horrorData.time.buff, 30000, 'Horror should preserve sourced 5x6s Fear duration');
 assert.strictEqual(horrorData.levels.length, 13, 'Horror should preserve sourced 13 base levels');
 assert.strictEqual(horrorData.levels[0].power, 20, 'Horror level 1 should preserve sourced power 20');
@@ -4748,7 +4748,7 @@ EffectStore.remove(horrorTarget, 'fear');
 
 const anchorData = activeSkills.find((entry) => entry.selfId === 1170);
 assert(anchorData, 'Anchor should be present in active skills data');
-assert.strictEqual(anchorData.time.reuse, 150000, 'Anchor should preserve sourced 150 second reuse');
+assert.strictEqual(anchorData.time.reuse, 180000, 'Anchor should use C4 180 second reuse');
 assert.strictEqual(anchorData.levels.length, 13, 'Anchor should preserve sourced 13 base levels');
 assert.strictEqual(anchorData.levels[12].power, 20, 'Anchor level 13 should preserve sourced power 20');
 assert.strictEqual(anchorData.levels[12].mp, 69, 'Anchor level 13 MP should use sourced initial + consume total');

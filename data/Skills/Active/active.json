@@ -697,7 +697,7 @@
         },
         "time": {
             "hitTime": 1000,
-            "reuse": 90000,
+            "reuse": 600000,
             "buff": 15000
         },
         "levels": [
@@ -8142,7 +8142,7 @@
         },
         "time": {
             "hitTime": 3000,
-            "reuse": 120000,
+            "reuse": 20000,
             "buff": 30000
         },
         "levels": [
@@ -11300,7 +11300,7 @@
         },
         "time": {
             "hitTime": 3000,
-            "reuse": 15000,
+            "reuse": 8000,
             "buff": 120000
         },
         "levels": [
@@ -23598,7 +23598,7 @@
         },
         "time": {
             "hitTime": 4000,
-            "reuse": 120000,
+            "reuse": 40000,
             "buff": 30000
         },
         "levels": [
@@ -23726,7 +23726,7 @@
         },
         "time": {
             "hitTime": 1500,
-            "reuse": 15000,
+            "reuse": 8000,
             "buff": 15000
         },
         "levels": [
@@ -24030,7 +24030,7 @@
         },
         "time": {
             "hitTime": 4000,
-            "reuse": 12000,
+            "reuse": 20000,
             "buff": 30000
         },
         "levels": [
@@ -24158,7 +24158,7 @@
         },
         "time": {
             "hitTime": 6000,
-            "reuse": 150000,
+            "reuse": 180000,
             "buff": 120000
         },
         "levels": [
@@ -24446,7 +24446,7 @@
         },
         "time": {
             "hitTime": 1500,
-            "reuse": 2000,
+            "reuse": 2500,
             "buff": 0
         },
         "levels": [
@@ -42442,7 +42442,7 @@
         },
         "time": {
             "hitTime": 1500,
-            "reuse": 180000,
+            "reuse": 120000,
             "buff": 120000
         },
         "levels": [
@@ -42466,7 +42466,7 @@
         },
         "time": {
             "hitTime": 1500,
-            "reuse": 120000,
+            "reuse": 180000,
             "buff": 60000
         },
         "levels": [
@@ -43586,7 +43586,7 @@
         },
         "time": {
             "hitTime": 4000,
-            "reuse": 150000,
+            "reuse": 15000,
             "buff": 0
         },
         "levels": [

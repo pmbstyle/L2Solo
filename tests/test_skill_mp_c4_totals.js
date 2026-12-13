@@ -41,6 +41,6 @@ for (const [selfId, level, mp, why] of totals) {
     assert.strictEqual(ownedSkill(selfId, level).fetchConsumedMp(), mp, why);
 }
 
-assert.strictEqual(ownedSkill(1172, 1).fetchReuseTime(), 2000, 'Aura Burn reuse is the Lisvus C4 2000 ms');
+assert.strictEqual(ownedSkill(1172, 1).fetchReuseTime(), 2500, 'Aura Burn reuse matches C4 2500 ms');
 
 console.log('Skill MP C4 totals tests passed');
