@@ -106,6 +106,7 @@ function retreatFromThreat(session, bot, threat) {
     posture(session, bot, false);
     session.plan = 'fleeing';
     session.recoveryLocked = true;
+    delete session.noHuntingSpotWait;
     session.fleeStart = Date.now();
     session.currentTargetId = undefined;
     session.incomingThreatId = undefined;
@@ -129,6 +130,7 @@ module.exports = {
             const player = playerSession?.actor;
 
             if (!player || !player.fetchIsOnline()) {
+                delete session.noHuntingSpotWait;
                 session.plan = 'hunting';
                 session.roleDecision = null;
                 BotAI.say(session, botText("My companion has disconnected. Heading back to hunt."));
@@ -184,6 +186,7 @@ module.exports = {
                 distance > REST_FOLLOW_WAKE_DISTANCE || !leaderSeated
             ));
             if (combatTargetId || shouldFollowLeader) {
+                delete session.noHuntingSpotWait;
                 delete session.explicitRestOrder;
                 session.plan = 'following';
                 session.currentTargetId = combatTargetId || undefined;
@@ -226,6 +229,7 @@ module.exports = {
                 session.plan = 'hunting';
                 session.currentTargetId = threat.fetchId();
                 session.townGossip = false;
+                delete session.noHuntingSpotWait;
                 posture(session, bot, false);
                 bot.select({ id: threat.fetchId() });
                 recordWakeDecision(session, bot, 'defend_self', 'incoming_threat', {
@@ -251,9 +255,12 @@ module.exports = {
 
         const restingWithLeader = session.partyCompanion === true
             && invoke('GameServer/Bot/AI/ClanCommandParty').followBody(session)?.actor?.state?.fetchSeated?.() === true;
-        if (rested(session, bot) && !restingWithLeader) {
+        const waitingForSpot = invoke('GameServer/Bot/AI/BotDecisionService').waitingForHuntingSpot(session);
+        const recovered = rested(session, bot);
+        if (recovered && !restingWithLeader && !waitingForSpot) {
             session.recoveryLocked = false;
             session.restWhole = false;
+            delete session.noHuntingSpotWait;
             delete session.explicitRestOrder;
             posture(session, bot, false);
             // The rest's end is the body's stop: what waited for it wakes (Situations).
@@ -269,6 +276,23 @@ module.exports = {
             // skillExec marks the actor as casting immediately.  Do not sit
             // on the next brain tick while the native self-cast is still live.
             if (bot.state.fetchHits?.() || bot.state.fetchCasts?.()) return;
+            if (waitingForSpot && recovered) {
+                const wait = session.noHuntingSpotWait;
+                if (wait) {
+                    const DecisionEvents = invoke('GameServer/Bot/AI/DecisionEvents');
+                    const stats = DecisionEvents.statsFor(session);
+                    const stopWaiting = Number(stats.waiting || 0) & 0xff;
+                    const seq = Number(stats.situationSeq || 0);
+                    if (!wait.stopFlushed || (stopWaiting > 0 && (stopWaiting !== wait.stopFlushedWaiting || seq !== wait.stopFlushedSeq))) {
+                        wait.stopFlushed = true;
+                        wait.stopFlushedWaiting = stopWaiting;
+                        wait.stopFlushedSeq = seq;
+                        DecisionEvents.stop(session);
+                    }
+                }
+                posture(session, bot, true);
+                return;
+            }
             // Alone, a bottle may shorten the rest (RestPotion); it stays seated.
             if (BotClassPolicy.modeFor(bot, { session }) === 'solo_pve'
                 && RestPotion.tryBetweenFights(session, bot, () => SummonerTactics.petRestView(bot))) return;

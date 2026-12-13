@@ -76,8 +76,18 @@ function readyLook(actor) {
     if (!skills.length) return '';
     if (Tactics.summonSkill(actor)) return 'summon';
     const mp = Number(actor.fetchMp?.() || 0);
+    const maxMp = Number(actor.fetchMaxMp?.() || 0);
     // A rest that gets up before its MP is back (RestPolicy.restWaitsForMana) would not refill it: it waits standing.
-    return skills.every(skill => Number(skill.fetchConsumedMp?.() || 0) > mp) && RestPolicy.restWaitsForMana(actor) ? 'rest' : 'wait';
+    // When maxMp is known and MP is already full (or no summon fits in maxMp), resting cannot afford the summon.
+    if (skills.every(skill => Number(skill.fetchConsumedMp?.() || 0) > mp)) {
+        if (!RestPolicy.restWaitsForMana(actor)) return 'wait';
+        const hasMaxMp = Number.isFinite(maxMp) && maxMp > 0;
+        if (hasMaxMp && (mp >= maxMp || !skills.some(skill => Number(skill.fetchConsumedMp?.() || 0) <= maxMp))) {
+            return '';
+        }
+        return 'rest';
+    }
+    return 'wait';
 }
 
 function physicalLocation(status, session) {
@@ -88,6 +98,31 @@ function physicalLocation(status, session) {
 
 const BotDecisionService = {
     occupationKey,
+    // Keep a full-HP/MP solo bot seated in RestingState while waiting on
+    // no_hunting_spot, waking immediately when a spot, retry deadline, Newbie Guide
+    // rebuff, new occupation/decisionSeq, town trip, siege recall, player command,
+    // or party assignment arrives. STOP-plane waiting bits are flushed in place by
+    // RestingState without standing up, avoiding sit-stand bounce on TOWN-plane bits.
+    waitingForHuntingSpot(session, now = Date.now()) {
+        const wait = session?.noHuntingSpotWait;
+        if (!wait) return false;
+        if (session.followPlayerSession || session.partyCompanion === true || session.hotBackgroundPartyId) return false;
+        if (session.pendingTownTrip || session.currentSpot || session.spotRelocation) return false;
+        if (require('../../Siege/Runtime').hasActiveSiegeRecall(session, now)) return false;
+        if (DecisionEvents.commandPending(session)) return false;
+        if (Number(session.spotAsk?.retryAt || 0) > 0 && now >= Number(session.spotAsk.retryAt)) return false;
+        const stats = DecisionEvents.statsFor(session);
+        if (stats.bagClear || stats.cleanupDue) return false;
+        if (invoke('GameServer/Bot/AI/Rebuff').pending(stats, 'guide')) return false;
+        const economy = DecisionEvents.held(session);
+        const leaf = economy?.network?.activity;
+        const decisionSeq = economy?.network?.decisionSeq ?? null;
+        if (leaf?.activity && leaf.activity !== 'hunting'
+            && (occupationKey(leaf) !== wait.activityKey || decisionSeq !== wait.decisionSeq)) return false;
+        const heldId = DecisionEvents.heldSpotId(session);
+        if (heldId && heldId !== 'pending' && SpotService.findById(heldId)) return false;
+        return true;
+    },
     // Where a body whose ground holds no hunt goes (suggest: its marks exclude it or it raised it
     // empty; HuntingState: ground it may not hunt alone): the spot its held decisions name
     // (DecisionEvents.heldSpotId, whatever its leaf) when the caller's verdict admits it (accept),
@@ -259,7 +294,9 @@ const BotDecisionService = {
                 // Its answer names no spot it may take: it asks once more (spot_empty), and
                 // if that answer names none either it rests in town until a situation brings one.
                 const none = DecisionEvents.needSpot(session) === 'none';
-                return none ? { action: 'rest', reason: 'no_hunting_spot' } : { action: 'search_locally', reason: 'no_hunting_route' };
+                return none
+                    ? { action: 'rest', reason: 'no_hunting_spot', wait: { activityKey: leaf ? occupationKey(leaf) : null, decisionSeq: economy?.network?.decisionSeq ?? null } }
+                    : { action: 'search_locally', reason: 'no_hunting_route' };
             }
             if (!spot) {
                 return { action: 'search_locally', reason: economy?.decided === false

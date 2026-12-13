@@ -787,6 +787,7 @@ module.exports = {
         session.deferredOccupation = null;
         // A rest's full bar lives while the bot rests (beginVoluntaryRecovery).
         if (session.restWhole) session.restWhole = false;
+        if (session.noHuntingSpotWait) delete session.noHuntingSpotWait;
         if (session.pendingTownTrip) {
             const trip = startShopping(session, bot, BotAI, session.pendingTownTrip.reason);
             if (trip !== 'deferred') return;
@@ -1159,7 +1160,19 @@ module.exports = {
             // raises the pet out of the fight, or sits for the MP or the pet's HP.
             if (decision.action === 'summon' && SummonerTactics.raisePet(session, bot, Generics)) return;
             if (decision.action === 'rest' && (decision.reason === 'ground_needs_rest' || decision.reason === 'no_hunting_spot')) {
-                beginVoluntaryRecovery(session, bot, BotAI);
+                beginVoluntaryRecovery(
+                    session,
+                    bot,
+                    BotAI,
+                    decision.reason === 'ground_needs_rest' ? { reason: decision.reason } : null
+                );
+                if (decision.reason === 'no_hunting_spot' && session.plan === 'resting') {
+                    session.noHuntingSpotWait = {
+                        activityKey: decision.wait?.activityKey ?? null,
+                        decisionSeq: decision.wait?.decisionSeq ?? null,
+                        stopFlushed: false
+                    };
+                }
                 return;
             }
         }
