@@ -693,11 +693,258 @@ function testWorldTimeRebase() {
     }
 }
 
+function testAdaptiveControllerDeduplicationAndHysteresis() {
+    const preloadPath = path.join(REPO_ROOT, 'scripts', 'world-timescale-preload.js');
+    const stdout = execFileSync(process.execPath, ['-e', `
+        const assert = require('node:assert/strict');
+        const bridge = globalThis.__L2_REAL_CLOCK;
+        assert.equal(typeof bridge.createAdaptiveController, 'function');
+
+        const ctrl = bridge.createAdaptiveController();
+        const mkBp = (snap, overrides = {}) => ({
+            hasCoordinator: true,
+            workerSnapRef: snap,
+            mainElu: 0.25,
+            workerElu: snap ? (snap.eventLoopUtilization || 0) : 0,
+            workerLag: snap ? (snap.eventLoopLagMaxMs || 0) : 0,
+            queueHeadOverdue: Boolean(snap?.queueHead?.overdue),
+            queueHeadAgeMs: Number(snap?.queueHead?.ageMs || 0),
+            inFlight: Number(snap?.inFlight || 0),
+            dbPending: 0,
+            realPlayers: 0,
+            activeSieges: 0,
+            ready: true,
+            ...overrides
+        });
+
+        const s0 = { eventLoopUtilization: 0.45, eventLoopLagMaxMs: 25, inFlight: 4 };
+        ctrl.onEngage(1000, mkBp(s0));
+
+        // 1. Stale moderate-lag snapshot must not compound cuts across repeated 500ms ticks.
+        const sBlip = { eventLoopUtilization: 0.57, eventLoopLagMaxMs: 139, inFlight: 6 };
+        let scale = 10;
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 2000, bp: mkBp(sBlip) });
+        assert.equal(scale, 10, 'single moderate lag blip must hold scale');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 2500, bp: mkBp(sBlip) });
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 3000, bp: mkBp(sBlip) });
+        assert.equal(scale, 10, 'repeated ticks on same stale blip snapshot must stay held');
+
+        // 1b. Non-vacuous reset check: healthy beat after 1 moderate blip clears consecutiveWorkerPressure,
+        // so a later single moderate blip holds again (does not cut).
+        const sClear = { eventLoopUtilization: 0.50, eventLoopLagMaxMs: 40, inFlight: 6 };
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 3100, bp: mkBp(sClear) });
+        assert.equal(scale, 11.5, 'healthy beat >=900ms after prior worker step ramps by 1.15x and clears pressure');
+        const sBlipAfterClear = { eventLoopUtilization: 0.57, eventLoopLagMaxMs: 140, inFlight: 6 };
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 4100, bp: mkBp(sBlipAfterClear) });
+        assert.equal(scale, 11.5, 'single moderate blip after healthy reset must hold (pressure was cleared)');
+
+        // Positive control: a second FRESH moderate-pressure beat >=900ms later backs off once (0.88x).
+        const sBlip2 = { eventLoopUtilization: 0.58, eventLoopLagMaxMs: 145, inFlight: 6 };
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 5100, bp: mkBp(sBlip2) });
+        assert.equal(scale, 10.12, 'second consecutive fresh moderate-pressure beat must cut to 0.88x');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 5600, bp: mkBp(sBlip2) });
+        assert.equal(scale, 10.12, 'stale tick after moderate cut must not compound');
+
+        // 1c. Sub-second spot-contest heartbeat coalescing: fresh beats arriving within <900ms
+        // must not double-step, and a severe spike within that window is retained when 900ms elapses.
+        const sSubFast1 = { eventLoopUtilization: 0.40, eventLoopLagMaxMs: 20, inFlight: 4 };
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 5700, bp: mkBp(sSubFast1) });
+        assert.equal(scale, 10.12, 'fresh beat within <900ms cooldown must coalesce without stepping');
+        const sSubSpike = { eventLoopUtilization: 0.90, eventLoopLagMaxMs: 280, inFlight: 28 };
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 5900, bp: mkBp(sSubSpike) });
+        assert.equal(scale, 10.12, 'severe beat inside cooldown is latched until 900ms window opens');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 6000, bp: mkBp(sSubSpike) });
+        assert.equal(scale, 8.3, 'latched severe beat fires once (0.82x) at 900ms boundary');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 6500, bp: mkBp(sSubSpike) });
+        assert.equal(scale, 8.3, 'stale severe snapshot must not compound cuts before heartbeat stall window');
+
+        // 2. Genuine worker heartbeat stall (>= 4000ms without a new snapshot) backs off once per 2000ms
+        // AND resets prior moderate consecutiveWorkerPressure (non-vacuous: prime with 1 moderate blip first).
+        const sModBeforeStall = { eventLoopUtilization: 0.58, eventLoopLagMaxMs: 140, inFlight: 6 };
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 7000, bp: mkBp(sModBeforeStall) });
+        assert.equal(scale, 8.3, 'first moderate blip primes pressure and holds scale');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 11000, bp: mkBp(sModBeforeStall) });
+        assert.equal(scale, 6.64, 'heartbeat stalled >=4000ms must trigger 0.80x backoff');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 11500, bp: mkBp(sModBeforeStall) });
+        assert.equal(scale, 6.64, 'stale backoff must throttle within <2000ms');
+        // Positive control for stale throttle expiry at +2000ms:
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 13000, bp: mkBp(sModBeforeStall) });
+        assert.equal(scale, 5.31, 'stale backoff must fire again once 2000ms elapsed');
+        // Non-vacuous check that stale backoff cleared consecutiveWorkerPressure: 1 fresh moderate blip holds.
+        const sModAfterStall = { eventLoopUtilization: 0.58, eventLoopLagMaxMs: 140, inFlight: 6 };
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 14000, bp: mkBp(sModAfterStall) });
+        assert.equal(scale, 5.31, 'single moderate blip after stale backoff must hold (pressure was reset)');
+
+        // 3. Healthy fresh beat ramps up once per >=900ms window (1.15x) with lag=55ms, inFlight=18.
+        const sHealthy = { eventLoopUtilization: 0.50, eventLoopLagMaxMs: 55, inFlight: 18 };
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 15000, bp: mkBp(sHealthy) });
+        assert.equal(scale, 6.11, 'healthy fresh beat must ramp up by 1.15x');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 15500, bp: mkBp(sHealthy) });
+        assert.equal(scale, 6.11, 'stale healthy beat must not double-ramp');
+
+        // 4. Main-thread overload cuts immediately (throttled to 1000ms) + positive control at +1000ms.
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 16000, bp: mkBp(sHealthy, { mainElu: 0.80 }) });
+        assert.equal(scale, 5.19, 'main-thread overload must back off immediately by 0.85x');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 16500, bp: mkBp(sHealthy, { mainElu: 0.80 }) });
+        assert.equal(scale, 5.19, 'main-thread backoff must throttle within <1000ms');
+        scale = ctrl.step({ cur: scale, effectiveMin: 1, effectiveMax: 50, realNow: 17000, bp: mkBp(sHealthy, { mainElu: 0.80 }) });
+        assert.equal(scale, 4.41, 'main-thread backoff must fire again once 1000ms elapsed');
+
+        // 5. Active siege effectiveMax clamp applies immediately.
+        const sSiege = { eventLoopUtilization: 0.40, eventLoopLagMaxMs: 20, inFlight: 4 };
+        scale = ctrl.step({ cur: 4.03, effectiveMin: 1, effectiveMax: 4, realNow: 17500, bp: mkBp(sSiege, { activeSieges: 1 }) });
+        assert.equal(scale, 4, 'effectiveMax clamp must drop 4.03 -> 4 immediately during active sieges');
+
+        // 6. cur < effectiveMin during overload must never jump UP to effectiveMin and never drop < 1.
+        const sMinOver = { eventLoopUtilization: 0.90, eventLoopLagMaxMs: 280, inFlight: 28 };
+        scale = ctrl.step({ cur: 1.5, effectiveMin: 3, effectiveMax: 50, realNow: 18500, bp: mkBp(sMinOver) });
+        assert.ok(scale >= 1 && scale <= 1.5, 'overload while cur < effectiveMin must stay in [1, cur]');
+        const sMinOver2 = { eventLoopUtilization: 0.90, eventLoopLagMaxMs: 280, inFlight: 28 };
+        scale = ctrl.step({ cur: 1, effectiveMin: 3, effectiveMax: 50, realNow: 19500, bp: mkBp(sMinOver2) });
+        assert.equal(scale, 1, 'overload at cur=1 with effectiveMin>1 must clamp at 1, never <1');
+
+        // 7. No-coordinator mode ramps on mainElu alone, and late coordinator appearance gets a fresh 4s grace.
+        const ctrlNoCoord = bridge.createAdaptiveController();
+        ctrlNoCoord.onEngage(1000, { hasCoordinator: false, workerSnapRef: null });
+        let ncScale = ctrlNoCoord.step({ cur: 4, effectiveMin: 1, effectiveMax: 50, realNow: 2000, bp: mkBp(null, { hasCoordinator: false, mainElu: 0.20 }) });
+        assert.equal(ncScale, 4.6, 'no-coordinator mode must ramp by 1.15x on healthy mainElu');
+        // Coordinator appears at realNow=8000 (>4000ms after engage) with empty snapshot: must NOT fire immediate stale cut.
+        ncScale = ctrlNoCoord.step({ cur: ncScale, effectiveMin: 1, effectiveMax: 50, realNow: 8000, bp: mkBp(null, { hasCoordinator: true, mainElu: 0.20 }) });
+        assert.equal(ncScale, 4.6, 'late coordinator load with null snapshot must get fresh 4s grace before stale backoff');
+        ctrlNoCoord.onRealPlayers(9000, mkBp(null, { hasCoordinator: true }));
+        // 12500 - 8000 = 4500ms (>= 4000ms would cut without refresh), while 12500 - 9000 = 3500ms (< 4000ms) holds 4.6.
+        ncScale = ctrlNoCoord.step({ cur: 4.6, effectiveMin: 1, effectiveMax: 50, realNow: 12500, bp: mkBp(null, { hasCoordinator: true }) });
+        assert.equal(ncScale, 4.6, 'onRealPlayers must refresh heartbeat grace timer past original 4s window');
+        // Positive control: once 4000ms elapses after onRealPlayers (13000 - 9000 = 4000ms), stale backoff fires.
+        ncScale = ctrlNoCoord.step({ cur: ncScale, effectiveMin: 1, effectiveMax: 50, realNow: 13000, bp: mkBp(null, { hasCoordinator: true }) });
+        assert.equal(ncScale, 3.68, 'positive control: stale backoff must fire 4000ms after onRealPlayers grace refresh');
+
+        process.stdout.write(JSON.stringify({ ok: true }));
+    `], {
+        env: {
+            ...process.env,
+            NODE_OPTIONS: `--require "${preloadPath}"`,
+            L2DEV_TIMESCALE: '8',
+            L2DEV_TIMESCALE_MODE: 'adaptive',
+            L2DEV_TIMESCALE_BOOT_GRACE_MS: '60000'
+        },
+        encoding: 'utf8',
+        timeout: 10000
+    });
+    const out = JSON.parse(stdout.trim().split(/\r?\n/).pop());
+    assert.equal(out.ok, true);
+
+    // Tick-driven real 500ms pacemaker integration test (zero fixed-window timing races):
+    // verifies inspectBackpressure() ignores snapshots_loaded payloads lacking ELU/lag,
+    // ramps on healthy telemetry, clamps 4.03 -> 4.00 past the 0.05 deadband on active siege,
+    // and holds 8x across >=3 pacemaker ticks (>900ms) on a single stale moderate-lag snapshot.
+    const intStdout = execFileSync(process.execPath, ['-e', `
+        const bridge = globalThis.__L2_REAL_CLOCK;
+        const coord = {
+            ready: true,
+            snapshotsLoaded: true,
+            lastWorkerSnapshot: {}
+        };
+        let siegeActive = false;
+        let phase = 0;
+        let blipTicks = 0;
+        let phaseScheduled = false;
+        const timeline = {};
+
+        function afterTick() {
+            phaseScheduled = false;
+            if (!bridge.getState().active) return;
+            if (phase === 0) {
+                // Engaged at 4x; now inject a post-engage snapshots_loaded payload (simulating worker restart).
+                coord.lastWorkerSnapshot = { phase: 'snapshots_loaded', inFlight: 0, states: 100 };
+                phase = 1;
+                return;
+            }
+            if (phase === 1) {
+                timeline.afterNonTelemetryScale = bridge.currentScale();
+                // Positive control: real healthy telemetry must ramp 4 -> 4.6.
+                coord.lastWorkerSnapshot = { eventLoopUtilization: 0.30, eventLoopLagMaxMs: 10, inFlight: 4 };
+                phase = 2;
+                return;
+            }
+            if (phase === 2) {
+                timeline.afterHealthyTelemetryScale = bridge.currentScale();
+                // Set scale to 4.03 (within 0.03 of hotScaleCap=4) and activate siege.
+                bridge.setScale(4.03);
+                siegeActive = true;
+                phase = 3;
+                return;
+            }
+            if (phase === 3) {
+                timeline.afterSiegeClampScale = bridge.currentScale();
+                siegeActive = false;
+                // Feed a single moderate-lag telemetry snapshot and hold across >=3 ticks (>900ms window + stale ticks).
+                bridge.setScale(8);
+                coord.lastWorkerSnapshot = { eventLoopUtilization: 0.55, eventLoopLagMaxMs: 140, inFlight: 4 };
+                phase = 4;
+                blipTicks = 0;
+                return;
+            }
+            if (phase === 4) {
+                blipTicks += 1;
+                if (blipTicks >= 3) {
+                    timeline.afterStaleBlipScale = bridge.currentScale();
+                    timeline.blipTicks = blipTicks;
+                    process.stdout.write(JSON.stringify(timeline));
+                    process.exit(0);
+                }
+            }
+        }
+
+        globalThis.invoke = (name) => {
+            if (name === 'GameServer/Bot/Population/ColdSimulationCoordinator') {
+                if (bridge.getState().active && !phaseScheduled) {
+                    phaseScheduled = true;
+                    bridge.setTimeout(afterTick, 0);
+                }
+                return coord;
+            }
+            if (name === 'Database') return { pending: () => 0 };
+            if (name === 'GameServer/Bot/Population/PopulationService') return { playerActivityProfile: () => ({ realPlayers: 0 }) };
+            if (name === 'GameServer/Siege/Runtime') return { enabled: () => true, active: (id) => siegeActive && id === 1, battlefield: () => null };
+            return null;
+        };
+
+        bridge.setTimeout(() => {
+            console.error('Pacemaker integration test timed out at phase', phase, timeline);
+            process.exit(1);
+        }, 12000);
+    `], {
+        env: {
+            ...process.env,
+            NODE_OPTIONS: `--require "${preloadPath}"`,
+            L2DEV_TIMESCALE: '4',
+            L2DEV_TIMESCALE_MODE: 'adaptive',
+            L2DEV_TIMESCALE_MAX: '50',
+            L2DEV_TIMESCALE_HOT_CAP: '4',
+            L2DEV_TIMESCALE_BOOT_GRACE_MS: '100'
+        },
+        encoding: 'utf8',
+        timeout: 15000
+    });
+    const intOut = JSON.parse(intStdout.trim().split(/\r?\n/).pop());
+    assert.equal(intOut.afterNonTelemetryScale, 4,
+        `post-engage snapshots_loaded without ELU/lag must not ramp scale up, got ${intOut.afterNonTelemetryScale}`);
+    assert.equal(intOut.afterHealthyTelemetryScale, 4.6,
+        `positive control: real healthy telemetry snapshot must ramp 4 -> 4.6, got ${intOut.afterHealthyTelemetryScale}`);
+    assert.equal(intOut.afterSiegeClampScale, 4,
+        `siege hotScaleCap must clamp 4.03 -> 4 bypassing 0.05 deadband, got ${intOut.afterSiegeClampScale}`);
+    assert.equal(intOut.afterStaleBlipScale, 8,
+        `single stale moderate-lag snapshot across multiple 500ms pacemaker ticks must hold 8x, got ${intOut.afterStaleBlipScale}`);
+    assert.ok(intOut.blipTicks >= 3, 'integration test must observe >= 3 post-blip pacemaker ticks');
+}
+
 async function run() {
     await testRealClockPassThroughAndHook();
     await testRealClockWorkerSandbox();
     testPreloadSharedArrayBufferAndReArming();
     await testPreloadReadinessGateAndSignalNonSwallowing();
+    testAdaptiveControllerDeduplicationAndHysteresis();
     testWorldTimeRebase();
     console.log('test_world_timescale: PASS');
 }
