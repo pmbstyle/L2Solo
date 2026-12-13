@@ -77,6 +77,9 @@ function die(session, actor, context = {}) {
     actor.state.destructor();
     actor.state.setDead(true);
     session.dataSendToMeAndOthers(deathPacket(actor, siege), actor);
+    if (victimSession?.partyCompanion === true && victimSession.followPlayerSession) {
+        killEffect('death.party_hud', () => invoke('GameServer/Bot/AI/PartyCompanionService').updateMember(victimSession, { force: true }));
+    }
     killEffect('death.alliance', () => invoke('GameServer/Clan/ClanAllianceService').onDeath(victimSession));
     if (victimSession?.activeTrade || victimSession?.activeNegotiation) {
         killEffect('death.trade', () => invoke('GameServer/Bot/BotTradeService').cleanup(victimSession, 'death'));
