@@ -61,7 +61,7 @@ let ProductionPolicyMod = null, PriceAnchorMod = null, FixedShotOffersMod = null
 const isShot = selfId => (ProductionPolicyMod ||= require('./ProductionPolicy')).GRADED_SHOTS.has(Number(selfId));
 
 function isCrafter(state) {
-    return CRAFTER_CLASSES.includes(Number(invoke('GameServer/Bot/AI/BotRoles').classIdOf(state)));
+    return CRAFTER_CLASSES.includes(invoke('GameServer/Bot/AI/BotRoles').roleClassId(state));
 }
 
 // The most a crafter or trader asks for a piece: its price anchor, what a bot of the
@@ -124,7 +124,7 @@ function townOffers(state) {
         townOffersCache.exp = DataCache.experience;
         townOffersCacheKey = globalKey;
     }
-    const classId = Number(invoke('GameServer/Bot/AI/BotRoles').classIdOf(state)) || 0;
+    const classId = Number(invoke('GameServer/Bot/AI/BotRoles').roleClassId(state)) || 0;
     const region = state.currentRegion || '';
     const cacheKey = `${role}:${classId}:${region}`;
     const cached = townOffersCache.get(cacheKey);

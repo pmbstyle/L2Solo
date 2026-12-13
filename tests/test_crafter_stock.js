@@ -676,6 +676,64 @@ assert.strictEqual(moneyCuts() - freeBefore, 0, 'a crafter that owes nothing has
     });
     assert.strictEqual(highConsent?.request?.lines?.[0]?.price, highPrice,
         `cold worker meeting consent accepts above-floor conditional BUY ad at ${highPrice}`);
+
+    // 3rd-class transfer parity: Maestro (118) retains Warsmith (57) crafter/shot/gear supplier
+    // roles, and Fortune Seeker (117) retains Bounty Hunter (55) spoiler/enchant-scroll roles.
+    const SupplierRoles = invoke('GameServer/Bot/Economy/SupplierRoles');
+    const warsmith78 = warsmith({ characterId: 997057, level: 78, stats: { classId: 57, generatedCold: true } });
+    const maestro78 = warsmith({ characterId: 997118, level: 78, stats: { classId: 118, generatedCold: true } });
+    const bountyHunter78 = warsmith({ characterId: 997055, level: 78, stats: { classId: 55, generatedCold: true } });
+    const fortuneSeeker78 = warsmith({ characterId: 997117, level: 78, stats: { classId: 117, generatedCold: true } });
+    const duelist78 = warsmith({ characterId: 997088, level: 78, stats: { classId: 88, generatedCold: true } });
+
+    assert.strictEqual(SupplierRoles.roleOf(warsmith78), 'crafter', 'positive control: Warsmith is a crafter supplier');
+    assert.strictEqual(SupplierRoles.roleOf(maestro78), 'crafter', 'Maestro retains crafter supplier role');
+    assert.strictEqual(SupplierRoles.roleOf(bountyHunter78), 'spoiler', 'positive control: Bounty Hunter is a spoiler supplier');
+    assert.strictEqual(SupplierRoles.roleOf(fortuneSeeker78), 'spoiler', 'Fortune Seeker retains spoiler supplier role');
+    assert.strictEqual(SupplierRoles.roleOf(duelist78), null, 'negative control: non-dwarf 3rd class has no supplier role');
+
+    assert.strictEqual(Stock.isCrafter(warsmith78), true);
+    assert.strictEqual(Stock.isCrafter(maestro78), true, 'Maestro retains CrafterStock.isCrafter');
+    assert.strictEqual(Stock.isCrafter(fortuneSeeker78), false, 'Fortune Seeker is not a crafter');
+    assert.strictEqual(Stock.isCrafter(duelist78), false);
+
+    assert.strictEqual(Production.allowsFixed(crafterRow, maestro78, { consignment: true }), true,
+        'Maestro can restock reserve gear on consignment');
+    assert.strictEqual(Production.allowsFixed(crafterRow, maestro78), false,
+        'Maestro cannot buy consigned reserve gear for personal use');
+    assert.strictEqual(Production.allowsFixed(crafterRow, fortuneSeeker78, { consignment: true }), true,
+        'Fortune Seeker can restock reserve gear on consignment');
+    assert.strictEqual(Production.allowsFixed(crafterRow, duelist78, { consignment: true }), false,
+        'negative control: Duelist cannot access supplier reserve gear');
+    assert.strictEqual(Production.allowsFixed(crafterRow, null, { consignment: true }), false,
+        'null buyer is refused class-restricted reserve lines');
+
+    const maestroOffers = Stock.townOffers(maestro78);
+    assert.deepStrictEqual(maestroOffers, Stock.townOffers(warsmith78),
+        'Maestro receives the same town reserve gear and graded shot offers as Warsmith');
+    assert([1467, 2514, 3952].every(shotId => maestroOffers.some(offer => offer.selfId === shotId)),
+        'Maestro town offers include S-grade shots');
+    const maestroPlan = Stock.restock(maestro78, { offers: maestroOffers, now: t0 });
+    assert(maestroPlan.rows.some(row => [1467, 2514, 3952].includes(row.selfId)),
+        'Maestro restocks S-grade shots on consignment');
+    const fortuneOffers = Stock.townOffers(fortuneSeeker78);
+    assert.deepStrictEqual(fortuneOffers, Stock.townOffers(bountyHunter78),
+        'Fortune Seeker receives the same town reserve gear offers as Bounty Hunter');
+
+    for (const scrollId of [951, 947, 729]) {
+        const scrollRow = Fixed.offers(scrollId).find(row => Array.isArray(row.buyerClasses));
+        assert(scrollRow, `enchant scroll ${scrollId} has a spoiler reserve row`);
+        assert.strictEqual(Production.allowsFixed(scrollRow, bountyHunter78), true,
+            `positive control: Bounty Hunter can buy enchant scroll reserve ${scrollId}`);
+        assert.strictEqual(Production.allowsFixed(scrollRow, fortuneSeeker78), true,
+            `Fortune Seeker retains enchant scroll reserve access for ${scrollId}`);
+        assert(Fixed.offers(scrollId, fortuneSeeker78).length > 0,
+            `FixedShotOffers exposes enchant scroll ${scrollId} to Fortune Seeker`);
+        assert.strictEqual(Production.allowsFixed(scrollRow, maestro78), false,
+            `Maestro is excluded from spoiler enchant scroll reserve ${scrollId}`);
+        assert.strictEqual(Production.allowsFixed(scrollRow, duelist78), false,
+            `negative control: Duelist is excluded from enchant scroll reserve ${scrollId}`);
+    }
     console.log('crafter stock: ok');
     process.exit(0);
 })().catch((error) => {

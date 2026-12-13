@@ -29,8 +29,13 @@ function shotsDisabled() { return config().staticShotsDisabled === true; }
 // buyer either is refused. A bot buys a reserve row only.
 function allowsFixed(line, buyer = null, { consignment = false } = {}) {
     if (line?.consignment && !consignment) return false;
-    if (Array.isArray(line?.buyerClasses)
-        && !line.buyerClasses.includes(Number(invoke('GameServer/Bot/AI/BotRoles').classIdOf(buyer)))) return false;
+    if (Array.isArray(line?.buyerClasses)) {
+        const Roles = invoke('GameServer/Bot/AI/BotRoles');
+        const raw = Roles.classIdOf(buyer);
+        const rawClassId = raw === null || raw === undefined || raw === '' ? null : Number(raw);
+        const roleClassId = Roles.roleClassId(buyer);
+        if (!line.buyerClasses.includes(roleClassId) && !(rawClassId !== null && line.buyerClasses.includes(rawClassId))) return false;
+    }
     if (line?.buyerRole === 'trader' && !SupplierRoles.isStationTrader(buyer)) return false;
     return !shotsDisabled() && line?.reserve === true;
 }
