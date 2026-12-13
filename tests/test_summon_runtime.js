@@ -1228,6 +1228,162 @@ async function checkPhantomActions(session, summon, summonSkillId) {
         }
     }
 
+    // Servitors broadcasting Attack (0x05) via SummonControl must schedule
+    // AutoAttackStop (0x2c) on idle expiry and cancel it cleanly on unsummon/destructor.
+    {
+        const State = invoke('GameServer/Model/State');
+        const Formulas = invoke('GameServer/Formulas');
+        const saved = {
+            now: Date.now,
+            setTimeout: global.setTimeout,
+            clearTimeout: global.clearTimeout,
+            hitChance: Formulas.calcHitChance,
+            worldNpc: World.npc
+        };
+        const timers = new Map();
+        let now = 5000;
+        const advance = (ms) => {
+            const end = now + ms;
+            const nextDue = () => [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+            for (let next = nextDue(); next; next = nextDue()) {
+                const [id, timer] = next;
+                now = timer.at;
+                timers.delete(id);
+                timer.fn();
+            }
+            now = end;
+        };
+        try {
+            Date.now = () => now;
+            global.setTimeout = (fn, ms) => {
+                const id = { unref() {} };
+                timers.set(id, { fn, at: now + ms });
+                return id;
+            };
+            global.clearTimeout = (id) => timers.delete(id);
+            Formulas.calcHitChance = () => true;
+
+            const summonTpl = DataCache.npcs.find((n) => n.selfId === 12194)
+                || DataCache.npcs.find((n) => n.template?.kind === 'Summon');
+            assert.ok(summonTpl, 'Summon template exists');
+            const stanceSummon = new Npc(990042, {
+                ...utils.crushOb(summonTpl),
+                locX: 0, locY: 0, locZ: 0,
+                ownerId: 2000042,
+                isSummon: true
+            });
+            stanceSummon.automation = { abortAll() {}, stopReplenish() {}, destructor() {} };
+            stanceSummon.attack = { clearTimers() {}, queueTimer(fn, ms) { setTimeout(fn, ms); }, hit() {} };
+            const packets = [];
+            const owner = {
+                summon: stanceSummon,
+                fetchId: () => 2000042,
+                fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0,
+                isDead: () => false
+            };
+            const stanceSession = {
+                actor: owner,
+                accountId: 'headless_1',
+                dataSendToMe: (p) => packets.push(p),
+                dataSendToMeAndOthers: (p) => packets.push(p)
+            };
+            owner.session = stanceSession;
+            stanceSummon.session = stanceSession;
+            World.npc = { spawns: [stanceSummon], grid: {}, nextId: 990043 };
+
+            const mob = {
+                dead: false,
+                hp: 500,
+                state: new State(),
+                effects: {},
+                fetchId: () => 1000042,
+                fetchLocX: () => 25, fetchLocY: () => 0, fetchLocZ: () => 0,
+                fetchRadius: () => 10,
+                fetchAttackable: () => true,
+                fetchHp() { return this.hp; },
+                fetchCollectivePDef: () => 50,
+                fetchLevel: () => 20,
+                isDead() { return this.dead; },
+                receiveDamage() {}
+            };
+
+            // Positive control: active attack emits Attack (0x05) without premature AutoAttackStop (0x2c).
+            stanceSummon.controlMode = 'attack';
+            stanceSummon.attackTarget = mob;
+            SummonControl.attackTick(stanceSession, stanceSummon, mob);
+            assert.ok(packets.some((p) => p[0] === 0x05 && p.readInt32LE(1) === stanceSummon.fetchId()),
+                'servitor attack emits 0x05 Attack');
+            assert.strictEqual(
+                packets.filter((p) => p[0] === 0x2c && p.readInt32LE(1) === stanceSummon.fetchId()).length,
+                0,
+                'no premature AutoAttackStop while fighting living target'
+            );
+
+            // Target dies, servitor stops, and 16s pass -> AutoAttackStop (0x2c) must be broadcast.
+            mob.dead = true;
+            mob.hp = 0;
+            mob.state.setDead(true);
+            SummonControl.attackTick(stanceSession, stanceSummon, mob);
+            SummonControl.stop(stanceSession, stanceSummon);
+            advance(16000);
+            const stopCount = packets.filter((p) => p[0] === 0x2c && p.readInt32LE(1) === stanceSummon.fetchId()).length;
+            assert.strictEqual(stopCount, 1,
+                'servitor must broadcast AutoAttackStop (0x2c) after leaving combat');
+
+            // Relayed mob attack through a bystander session that later disconnects still delivers 0x2c via live owner session.
+            const savedWorldUser = World.user;
+            try {
+                const relayedSummon = new Npc(990044, {
+                    ...utils.crushOb(summonTpl),
+                    locX: 0, locY: 0, locZ: 0,
+                    ownerId: owner.fetchId(),
+                    isSummon: true
+                });
+                const bystanderPackets = [];
+                const bystanderSession = {
+                    actor: { fetchId: () => 2000099 },
+                    socket: { destroyed: false },
+                    dataSendToMeAndOthers: (p) => bystanderPackets.push(p)
+                };
+                registerSessions([stanceSession]);
+                const packetsBeforeRelay = packets.length;
+                invoke('GameServer/Actor/CombatStance').scheduleIdleStop(bystanderSession, relayedSummon);
+                bystanderSession.socket.destroyed = true;
+                advance(16000);
+                assert.strictEqual(
+                    packets.slice(packetsBeforeRelay).filter((p) => p[0] === 0x2c && p.readInt32LE(1) === relayedSummon.fetchId()).length,
+                    1,
+                    'disconnecting a relayed bystander session must not drop servitor AutoAttackStop for the live owner'
+                );
+                assert.strictEqual(bystanderPackets.length, 0, 'destroyed bystander session must not receive AutoAttackStop');
+                relayedSummon.destructor(stanceSession);
+            } finally {
+                World.user = savedWorldUser;
+            }
+
+            // Unsummoning before idle stance expiry cancels the timer so no post-DeleteOb 0x2c fires.
+            mob.dead = false;
+            mob.hp = 500;
+            mob.state.setDead(false);
+            stanceSummon.controlMode = 'attack';
+            SummonControl.attackTick(stanceSession, stanceSummon, mob);
+            SummonControl.unsummon(stanceSession, owner, stanceSummon);
+            const packetsAfterUnsummon = packets.length;
+            advance(16000);
+            assert.strictEqual(
+                packets.slice(packetsAfterUnsummon).filter((p) => p[0] === 0x2c && p.readInt32LE(1) === stanceSummon.fetchId()).length,
+                0,
+                'unsummoning servitor must cancel pending idle AutoAttackStop timer'
+            );
+        } finally {
+            Date.now = saved.now;
+            global.setTimeout = saved.setTimeout;
+            global.clearTimeout = saved.clearTimeout;
+            Formulas.calcHitChance = saved.hitChance;
+            World.npc = saved.worldNpc;
+        }
+    }
+
     console.log('Summon runtime checks passed');
 })().then(() => {
     fs.rmSync(fixture.directory, { recursive: true, force: true });

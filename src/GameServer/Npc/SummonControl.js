@@ -366,6 +366,7 @@ function attackTick(session, summon, target) {
 
     invoke('GameServer/Bot/AI/BotMobCompetition').record(summon, target);
     session.dataSendToMeAndOthers(ServerResponse.attack(summon, target.fetchId(), hit), summon);
+    invoke('GameServer/Actor/CombatStance').scheduleIdleStop(session, summon);
     summon.state.setHits(true);
     invoke('GameServer/Actor/PvpFlag').attack(session, summon, target);
 
@@ -412,6 +413,7 @@ function unsummon(session, actor, summon) {
     stop(session, summon);
     clearLifetimeTimer(summon);
     clearPetFeedTimer(summon);
+    invoke('GameServer/Actor/CombatStance').clear(summon);
     summon.destructor?.(session);
     clearTimeout(summon.timer?.petCorpse);
     if (summon.ownerSession && summon.petData?.version === 1) {

@@ -161,6 +161,7 @@ class Npc extends NpcModel {
         }
         this.#automation?.stopReplenish();
         this.#attack?.clearTimers?.();
+        invoke('GameServer/Actor/CombatStance').clear(this);
         // Despawn without death (quest NPC, minion, day/night, unsummon) must
         // not leave effect timers that later refresh a removed NPC.
         EffectTicker.clearAll(this);
@@ -988,6 +989,9 @@ class Npc extends NpcModel {
         const hit = AttackHelper.prepareNpcMeleeHit(src, dst, hitLanded);
 
         session.dataSendToMeAndOthers(ServerResponse.attack(src, dst.fetchId(), hit), this);
+        if (dst?.fetchIsSummon?.() === true || dst?.fetchIsPet?.() === true) {
+            invoke('GameServer/Actor/CombatStance').scheduleIdleStop(session, dst);
+        }
         src.state.setHits(true);
 
         clearTimeout(this.timer.hit);
