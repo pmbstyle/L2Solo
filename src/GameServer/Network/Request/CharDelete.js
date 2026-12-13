@@ -3,6 +3,7 @@ const ReceivePacket = invoke('Packet/Receive');
 const Database      = invoke('Database');
 
 function charDelete(session, buffer) {
+    if (!Buffer.isBuffer(buffer) || buffer.length < 5) return;
     const packet = new ReceivePacket(buffer);
 
     packet
@@ -16,6 +17,8 @@ function charDelete(session, buffer) {
 function consume(session, data) {
     // C4 deletes characters only from the character hall, one mutation at a time.
     if (!session?.accountId || session.actor || session.characterLeaving || session.characterMutating || session.socket?.destroyed) return;
+    const slot = data?.characterSlot;
+    if (!Number.isInteger(slot) || slot < 0) return;
     const selection = session.characterSelection = (session.characterSelection || 0) + 1;
     session.characterMutating = true;
     const stillInLobby = () => session.characterSelection === selection
@@ -25,7 +28,9 @@ function consume(session, data) {
     try {
         pending = Shared.fetchCharacters(session.accountId).then((characters) => {
             if (!stillInLobby()) return;
-            const character = characters[data.characterSlot];
+            if (!Array.isArray(characters) || slot >= characters.length) return;
+            const character = characters[slot];
+            if (!character) return;
 
             // The leave rule: the character's board records
             // close first, so the board in memory and its index drop them.
@@ -41,7 +46,7 @@ function consume(session, data) {
                     // The character's items, skills, shortcuts and macros go with its
                     // row: every table references characters(id) ON DELETE CASCADE and
                     // the game connection enables foreign keys.
-                    characters.splice(data.characterSlot, 1);
+                    characters.splice(slot, 1);
                     Shared.enterCharacterHall(session, characters);
                 });
             });

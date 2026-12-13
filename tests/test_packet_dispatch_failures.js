@@ -148,8 +148,12 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
         }
     }
 
+    const Database = invoke('Database');
+    const AfkTradeService = invoke('GameServer/AfkTrade/AfkTradeService');
     const fetchCharacters = Shared.fetchCharacters;
     const fetchClassInformation = Shared.fetchClassInformation;
+    const deleteCharacter = Database.deleteCharacter;
+    const afkTradeLeave = AfkTradeService.leave;
     try {
         Shared.fetchCharacters = () => Promise.resolve([{ id: 1, name: 'Only', classId: 0 }]);
         {
@@ -175,13 +179,31 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
             assert.deepStrictEqual(unhandled, [], 'CharSelected returns its nested chain to the boundary');
         }
         {
-            // A character slot the account does not have in CharDelete still reaches the boundary.
-            const { socket } = connectGame('fixture');
+            // CharDelete guards out-of-range and truncated slots without crashing or dropping the socket.
+            const { socket, session } = connectGame('fixture');
             socket.emit('data', slotPacket(0x0c, 9));
             await settle();
             await settle();
+            socket.emit('data', slotPacket(0x0c, -1));
+            await settle();
+            socket.emit('data', frame([0x0c, 0x00]));
+            await settle();
 
-            assert.strictEqual(socket.destroyed, true, 'CharDelete with a bad slot drops the connection');
+            assert.strictEqual(socket.destroyed, false, 'CharDelete with out-of-range or truncated slot keeps the connection open');
+            assert.strictEqual(session.characterMutating, false, 'CharDelete out-of-range slot clears characterMutating');
+            assert.deepStrictEqual(unhandled, [], 'CharDelete out-of-range slot leaves no unhandled rejection');
+        }
+        {
+            // Nested chain failure inside CharDelete still reaches the connection drop boundary.
+            AfkTradeService.leave = () => Promise.resolve();
+            Database.deleteCharacter = () => Promise.reject(new Error('injected delete failure'));
+            const { socket, session } = connectGame('fixture');
+            socket.emit('data', slotPacket(0x0c, 0));
+            await settle();
+            await settle();
+
+            assert.strictEqual(socket.destroyed, true, 'CharDelete nested chain failure drops the connection');
+            assert.strictEqual(session.characterMutating, false, 'CharDelete nested chain failure clears characterMutating');
             assert.deepStrictEqual(unhandled, [], 'CharDelete returns its nested chain to the boundary');
         }
 
@@ -202,6 +224,8 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
     } finally {
         Shared.fetchCharacters = fetchCharacters;
         Shared.fetchClassInformation = fetchClassInformation;
+        Database.deleteCharacter = deleteCharacter;
+        AfkTradeService.leave = afkTradeLeave;
     }
 
     // EnterWorld logs its own failure and keeps the player connected (author's rule).

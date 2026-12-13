@@ -324,13 +324,16 @@ function configureStarterCatalog() {
             enterCharCreation(locked);
             assert.deepStrictEqual(locked.sent, [{ packet: 'CharTemplates' }]);
 
-            // Mutation lock always clears on out-of-bounds slot rejection, DB rejection, and synchronous throw.
+            // Out-of-bounds slot resolves cleanly without TypeError and clears characterMutating;
+            // DB rejection and synchronous throw also clear characterMutating.
             resetDeleteMocks();
             const oobSession = newSession();
             const oobPending = charDelete(oobSession, deleteSlot(9));
             release([0]);
-            await assert.rejects(oobPending, TypeError, 'out-of-bounds CharDelete still rejects to Server.js');
-            assert.strictEqual(oobSession.characterMutating, false, 'out-of-bounds rejection clears characterMutating');
+            await assert.doesNotReject(() => oobPending, 'out-of-bounds CharDelete resolves cleanly without TypeError');
+            assert.strictEqual(oobSession.characterMutating, false, 'out-of-bounds CharDelete clears characterMutating');
+            assert.deepStrictEqual(events, [], 'out-of-bounds CharDelete starts no board leave or DB delete');
+            assert.deepStrictEqual(halls, [], 'out-of-bounds CharDelete does not re-enter character hall');
 
             resetDeleteMocks();
             Database.deleteCharacter = () => Promise.reject(new Error('injected delete failure'));
@@ -753,6 +756,69 @@ function configureStarterCatalog() {
                 Shared.fetchCharacters = origFetch;
                 Shared.fetchClassInformation = origClass;
                 ServerResponse.charSelected = origResp;
+            }
+        }
+
+        {
+            const SendPacket = invoke('Packet/Send');
+            const origFetch = Shared.fetchCharacters;
+            const origHall = Shared.enterCharacterHall;
+            const origDel = Database.deleteCharacter;
+            const origLeave = AfkTradeService.leave;
+            const deleted = [];
+            let leaveCalls = 0;
+            let hallCalls = 0;
+            Shared.fetchCharacters = () => Promise.resolve([{ id: 101, name: 'HeadlessChar1' }]);
+            Shared.enterCharacterHall = () => { hallCalls++; };
+            AfkTradeService.leave = () => { leaveCalls++; return Promise.resolve(); };
+            Database.deleteCharacter = (_acc, name) => { deleted.push(name); return Promise.resolve({ affectedRows: 1, meetings: [] }); };
+            try {
+                const makeLobby = () => ({
+                    accountId: 'headless-account-w5',
+                    socket: { destroyed: false },
+                    sent: [],
+                    dataSendToMe(p) { this.sent.push(p); }
+                });
+                // Positive control: valid slot 0 deletes cleanly.
+                await charDelete(makeLobby(), new SendPacket(0x0c).writeD(0).buffer);
+                assert.deepStrictEqual(deleted, ['HeadlessChar1'], 'positive control: valid slot 0 must delete');
+                assert.strictEqual(leaveCalls, 1);
+                assert.strictEqual(hallCalls, 1);
+
+                // Bug assertions: out-of-range slots (-1, 99) and truncated buffers must resolve cleanly without TypeError.
+                const badLobby = makeLobby();
+                await assert.doesNotReject(
+                    () => Promise.resolve(charDelete(badLobby, new SendPacket(0x0c).writeD(99).buffer)),
+                    'CharDelete out-of-range slot 99 must not reject with TypeError'
+                );
+                assert.strictEqual(badLobby.characterMutating, false, 'out-of-range slot 99 clears characterMutating');
+                await assert.doesNotReject(
+                    () => Promise.resolve(charDelete(badLobby, new SendPacket(0x0c).writeD(-1).buffer)),
+                    'CharDelete negative slot -1 must not reject with TypeError'
+                );
+                assert.ok(!badLobby.characterMutating, 'negative slot -1 does not leave characterMutating set');
+                await assert.doesNotReject(
+                    () => Promise.resolve(charDelete(badLobby, Buffer.from([0x0c, 0x00]))),
+                    'CharDelete truncated buffer must not throw RangeError'
+                );
+                assert.ok(!badLobby.characterMutating, 'truncated CharDelete does not leave characterMutating set');
+
+                // Empty account roster: slot 0 must also resolve cleanly without TypeError or DB mutation.
+                Shared.fetchCharacters = () => Promise.resolve([]);
+                const emptyLobby = makeLobby();
+                await assert.doesNotReject(
+                    () => Promise.resolve(charDelete(emptyLobby, new SendPacket(0x0c).writeD(0).buffer)),
+                    'CharDelete slot 0 on empty account must not reject with TypeError'
+                );
+                assert.strictEqual(emptyLobby.characterMutating, false, 'empty-account CharDelete clears characterMutating');
+                assert.deepStrictEqual(deleted, ['HeadlessChar1'], 'invalid CharDelete requests must not delete any character');
+                assert.strictEqual(leaveCalls, 1, 'invalid CharDelete requests must not call AfkTradeService.leave');
+                assert.strictEqual(hallCalls, 1, 'invalid CharDelete requests must not re-enter character hall');
+            } finally {
+                Shared.fetchCharacters = origFetch;
+                Shared.enterCharacterHall = origHall;
+                AfkTradeService.leave = origLeave;
+                Database.deleteCharacter = origDel;
             }
         }
 
