@@ -46236,7 +46236,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "All Elemental",
+        "clanName": "all_elemental_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -46335,7 +46335,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "All Elemental 2",
+        "clanName": "all_elemental2_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -46434,12 +46434,12 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "All Elemental",
+        "clanName": "all_elemental_clan",
         "helpRadius": 300
       },
       "collision": {
         "radius": 15,
-        "size": 26
+        "size": 35
       },
       "equipment": {
         "reuseTime": 0,
@@ -46533,7 +46533,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "All Elemental 2",
+        "clanName": "all_elemental2_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -87526,7 +87526,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Cave Servant",
+        "clanName": "cave_servant_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -91957,7 +91957,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Ol Mahum",
+        "clanName": "ol_mahum_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -97735,7 +97735,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Cave Servant",
+        "clanName": "cave_servant_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -102103,7 +102103,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Ol Mahum",
+        "clanName": "ol_mahum_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -114653,7 +114653,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -118348,7 +118348,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Demonic",
+        "clanName": "demonic_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -134803,7 +134803,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -134902,7 +134902,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -135155,7 +135155,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -138002,7 +138002,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -139633,7 +139633,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Wererat",
+        "clanName": "wererat_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -139952,7 +139952,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Wererat",
+        "clanName": "wererat_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -151674,7 +151674,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Succubus",
+        "clanName": "succubus_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -156284,7 +156284,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -161626,7 +161626,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Skeleton",
+        "clanName": "skeleton_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -162171,7 +162171,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -162646,7 +162646,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -162745,7 +162745,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -162755,7 +162755,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 16
+        "weapon": 2507
       },
       "rewards": {
         "exp": 2.23,
@@ -165061,7 +165061,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Giant Leech",
+        "clanName": "",
         "helpRadius": 300
       },
       "collision": {
@@ -253746,11 +253746,11 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Undead",
+        "clanName": "undead_clan",
         "helpRadius": 300
       },
       "collision": {
-        "radius": 14,
+        "radius": 24,
         "size": 29
       },
       "equipment": {
@@ -253845,7 +253845,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Undead",
+        "clanName": "undead_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -254208,7 +254208,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Undead",
+        "clanName": "undead_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -254307,7 +254307,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Undead",
+        "clanName": "undead_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -254802,7 +254802,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Ol Mahum",
+        "clanName": "ol_mahum_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -254903,7 +254903,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Ol Mahum",
+        "clanName": "ol_mahum_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -255376,7 +255376,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Ol Mahum",
+        "clanName": "ol_mahum_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -255475,7 +255475,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Ol Mahum",
+        "clanName": "ol_mahum_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -255948,7 +255948,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Stakato",
+        "clanName": "stakato_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -256047,7 +256047,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Stakato",
+        "clanName": "stakato_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -256368,7 +256368,7 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 14,
+        "radius": 17,
         "size": 37
       },
       "equipment": {
@@ -257774,7 +257774,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -257873,7 +257873,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -257883,7 +257883,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 0
+        "weapon": 221
       },
       "rewards": {
         "exp": 2.23,
@@ -258146,7 +258146,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Skeleton",
+        "clanName": "skeleton_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -258245,7 +258245,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Skeleton",
+        "clanName": "skeleton_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -258564,7 +258564,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Undead",
+        "clanName": "undead_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -258663,7 +258663,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Undead",
+        "clanName": "undead_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -258672,8 +258672,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 0
+        "shield": 945,
+        "weapon": 946
       },
       "rewards": {
         "exp": 2.23,
@@ -259114,7 +259114,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Wererat",
+        "clanName": "wererat_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -259213,7 +259213,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Wererat",
+        "clanName": "wererat_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -259576,12 +259576,12 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Skeleton",
+        "clanName": "skeleton_clan",
         "helpRadius": 300
       },
       "collision": {
-        "radius": 11,
-        "size": 29
+        "radius": 16,
+        "size": 44
       },
       "equipment": {
         "reuseTime": 0,
@@ -259675,7 +259675,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Skeleton",
+        "clanName": "skeleton_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -260038,7 +260038,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Dragon",
+        "clanName": "dragon_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -260137,7 +260137,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Dragon",
+        "clanName": "dragon_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -260478,11 +260478,11 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Undead",
+        "clanName": "undead_clan",
         "helpRadius": 300
       },
       "collision": {
-        "radius": 14,
+        "radius": 24,
         "size": 29
       },
       "equipment": {
@@ -260577,7 +260577,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Undead",
+        "clanName": "undead_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -261338,7 +261338,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "All Elemental",
+        "clanName": "all_elemental_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -261440,7 +261440,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "All Elemental",
+        "clanName": "all_elemental_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -261757,12 +261757,12 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Wererat",
+        "clanName": "wererat_clan",
         "helpRadius": 300
       },
       "collision": {
-        "radius": 14,
-        "size": 23.5
+        "radius": 11,
+        "size": 29.7
       },
       "equipment": {
         "reuseTime": 0,
@@ -261856,7 +261856,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Wererat",
+        "clanName": "wererat_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -262450,7 +262450,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Silenos",
+        "clanName": "silenos_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -262549,7 +262549,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Silenos",
+        "clanName": "silenos_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -262648,7 +262648,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Silenos",
+        "clanName": "silenos_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -262747,7 +262747,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Silenos",
+        "clanName": "silenos_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -262846,7 +262846,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Silenos",
+        "clanName": "silenos_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -262945,7 +262945,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -263044,7 +263044,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -263143,7 +263143,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -263242,7 +263242,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -263341,7 +263341,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -264043,7 +264043,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Partisan",
+        "clanName": "partisan_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -264144,7 +264144,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Partisan",
+        "clanName": "partisan_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -383795,7 +383795,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "cave_servant_clan",
+        "clanName": "bloody_clan",
         "helpRadius": 400
       },
       "collision": {
@@ -409627,7 +409627,7 @@
       "4305:1"
     ],
     "spawnIds": [
-      "spawn-1143-8bc780b5be71"
+      "spawn-1143-3b592346b44a"
     ],
     "spoils": [
       {
@@ -410046,8 +410046,8 @@
       "spawn-1144-56d173f86e2c",
       "spawn-1144-641bf308a58c",
       "spawn-1144-8583c0173c0a",
-      "spawn-1144-9f86ea306f18",
       "spawn-1144-c15fdf7e48f3",
+      "spawn-1144-c18ebbe9a364",
       "spawn-1144-c8ebea863d26",
       "spawn-1144-eb7c439d2fa5"
     ],
@@ -410485,12 +410485,12 @@
       "spawn-1145-20ae5a0baaaf",
       "spawn-1145-2a04adfcc962",
       "spawn-1145-48194a9809cb",
-      "spawn-1145-561fa2dbe519",
       "spawn-1145-75cbf8a3ab51",
       "spawn-1145-763f27c85c57",
       "spawn-1145-8cbc0b222daa",
       "spawn-1145-a03caea6cd43",
-      "spawn-1145-ae40df8f0023"
+      "spawn-1145-ae40df8f0023",
+      "spawn-1145-fb5ab8eb5cd3"
     ],
     "spoils": [
       {
@@ -410990,11 +410990,11 @@
     ],
     "spawnIds": [
       "spawn-1146-0fb386419476",
+      "spawn-1146-15a739150e26",
       "spawn-1146-2b1642680edf",
       "spawn-1146-402ddc0103de",
       "spawn-1146-405590c4e9f1",
       "spawn-1146-5d780ff06392",
-      "spawn-1146-77d7920a3076",
       "spawn-1146-81cb182afdf6",
       "spawn-1146-96d9d6a8c501",
       "spawn-1146-cb432962876c",
@@ -413865,7 +413865,7 @@
       "4305:1"
     ],
     "spawnIds": [
-      "spawn-1152-b927354abe58"
+      "spawn-1152-fea4e2ac4a60"
     ],
     "spoils": [
       {
@@ -414432,14 +414432,14 @@
       "spawn-1153-2fe07a0cc960",
       "spawn-1153-5e4327522435",
       "spawn-1153-60889e8d3e7d",
+      "spawn-1153-94368c559ea1",
       "spawn-1153-a3acd3afa470",
       "spawn-1153-ac4c439cefef",
       "spawn-1153-b83c0e918a2d",
       "spawn-1153-bb5cf70bf925",
       "spawn-1153-cd35e054ba0a",
       "spawn-1153-d73486b05dce",
-      "spawn-1153-eebda32ffa38",
-      "spawn-1153-ffdf0b0bd5d3"
+      "spawn-1153-eebda32ffa38"
     ],
     "spoils": [
       {
@@ -414918,8 +414918,8 @@
       "spawn-1154-0c083241453d",
       "spawn-1154-47eaad5c0ea3",
       "spawn-1154-62cd7e0a89f4",
+      "spawn-1154-7b8934fb9555",
       "spawn-1154-7c310ea62cc2",
-      "spawn-1154-9912a19215c9",
       "spawn-1154-aaf201232a86",
       "spawn-1154-b735d841eadc",
       "spawn-1154-cbe07d048be3",
@@ -415435,7 +415435,7 @@
       "spawn-1155-c0c0ee4b3114",
       "spawn-1155-c8f16655d7c6",
       "spawn-1155-cc47a672a65c",
-      "spawn-1155-e4bee679ff5f"
+      "spawn-1155-f59146b3840a"
     ],
     "spoils": [
       {
@@ -419675,7 +419675,6 @@
       "spawn-1163-10adb29b93f9",
       "spawn-1163-16eba8c434ae",
       "spawn-1163-31480ff76adc",
-      "spawn-1163-4af4240debdc",
       "spawn-1163-5b4129bbfc6c",
       "spawn-1163-626a70130288",
       "spawn-1163-6a5ac6f912cc",
@@ -419692,7 +419691,8 @@
       "spawn-1163-ccbdac9de9fc",
       "spawn-1163-de56eefbbb4d",
       "spawn-1163-e13164829904",
-      "spawn-1163-eb4776929de7"
+      "spawn-1163-eb4776929de7",
+      "spawn-1163-fff6413b884d"
     ],
     "spoils": [
       {
@@ -420199,9 +420199,9 @@
       "spawn-1164-59dece367738",
       "spawn-1164-6dbe93e40cad",
       "spawn-1164-765db6f25681",
+      "spawn-1164-8192890ec3fb",
       "spawn-1164-a21701ba237a",
       "spawn-1164-b4c4cef4d082",
-      "spawn-1164-c63f6a8d4752",
       "spawn-1164-e922ab813454"
     ],
     "spoils": [
@@ -420687,9 +420687,9 @@
       "spawn-1165-32f620d69626",
       "spawn-1165-3b3898e33c83",
       "spawn-1165-4f8f8068d730",
+      "spawn-1165-5e82882cd012",
       "spawn-1165-6313796fa518",
       "spawn-1165-6668f6157478",
-      "spawn-1165-6b4af32b1d88",
       "spawn-1165-75113499a074",
       "spawn-1165-a76ca53df95d",
       "spawn-1165-b8d535c433d6",
@@ -422512,10 +422512,10 @@
       "spawn-1169-a5c2541a3dff",
       "spawn-1169-a64ade347658",
       "spawn-1169-bd9902a6a70a",
+      "spawn-1169-c2c78bcd4499",
       "spawn-1169-c5aa43de2ab2",
       "spawn-1169-ca76a52c9c6e",
       "spawn-1169-cc1e95467308",
-      "spawn-1169-d5725cb8dc99",
       "spawn-1169-d6b8f0796212",
       "spawn-1169-d8a931389405",
       "spawn-1169-fbf9bd09477a"
@@ -422989,10 +422989,10 @@
     "spawnIds": [
       "spawn-1170-03315ab3dc2f",
       "spawn-1170-381d921dfd2c",
+      "spawn-1170-3f6ed7fa6d94",
       "spawn-1170-519a3003aa00",
       "spawn-1170-5e5f58b918b1",
       "spawn-1170-6e537e0c3b11",
-      "spawn-1170-aa70b4421591",
       "spawn-1170-b2069de59e7f",
       "spawn-1170-dc95089a8963",
       "spawn-1170-e8f7694dcb9e",
@@ -423520,7 +423520,7 @@
       "spawn-1171-608cd4e5bf64",
       "spawn-1171-74c37f418382",
       "spawn-1171-b08c155079c2",
-      "spawn-1171-fc374b63e238"
+      "spawn-1171-e4db692af315"
     ],
     "spoils": [
       {
@@ -424152,7 +424152,7 @@
       "spawn-1172-6081d5987f64",
       "spawn-1172-74b754595bdf",
       "spawn-1172-943b5c7f2bf6",
-      "spawn-1172-a4cd618d6c7d",
+      "spawn-1172-9635ca9b4dbd",
       "spawn-1172-b3ca352769b6"
     ],
     "spoils": [
@@ -426196,6 +426196,7 @@
       "4333:3"
     ],
     "spawnIds": [
+      "spawn-1176-13d884afd081",
       "spawn-1176-22159ec77191",
       "spawn-1176-274959ed70e2",
       "spawn-1176-2d714d0757ec",
@@ -426209,7 +426210,6 @@
       "spawn-1176-9720a71b6ab4",
       "spawn-1176-9b351400fc0d",
       "spawn-1176-a42534ba59e7",
-      "spawn-1176-b14c9fa0ea8e",
       "spawn-1176-bc807122872a",
       "spawn-1176-c519492daefa",
       "spawn-1176-c9368804d30c",
@@ -426821,11 +426821,11 @@
     "spawnIds": [
       "spawn-1177-07b78dd7b683",
       "spawn-1177-0bb0f5c7d3e5",
+      "spawn-1177-2fffe57f5cb1",
       "spawn-1177-308ef09cafcd",
       "spawn-1177-48011f4d9d81",
       "spawn-1177-4c7ae6a41cec",
       "spawn-1177-510e83e0fb05",
-      "spawn-1177-7222c86606e1",
       "spawn-1177-9bc5ca497b08",
       "spawn-1177-a63a97b5c0b5",
       "spawn-1177-ae86593572e8",
@@ -427440,8 +427440,8 @@
       "spawn-1178-79bfc6b3318c",
       "spawn-1178-7dc9cfd5fbd7",
       "spawn-1178-91b94810b73c",
-      "spawn-1178-bf84c4227168",
-      "spawn-1178-f1534a6790c6"
+      "spawn-1178-9f3e16e53c17",
+      "spawn-1178-bf84c4227168"
     ],
     "spoils": [
       {
@@ -428073,8 +428073,8 @@
       "spawn-1179-4e243bb1b852",
       "spawn-1179-4fbe9b81a4ea",
       "spawn-1179-5002324a9172",
-      "spawn-1179-5e1c9191af7c",
       "spawn-1179-66798d635051",
+      "spawn-1179-67e5de76dace",
       "spawn-1179-6b809ed61c38",
       "spawn-1179-6ba2587e1320",
       "spawn-1179-782fb23db02c",
@@ -431337,6 +431337,7 @@
       "4333:3"
     ],
     "spawnIds": [
+      "spawn-1185-096a9e315026",
       "spawn-1185-09f9b9e9dd4f",
       "spawn-1185-0bce09f781d4",
       "spawn-1185-21e526b43c9a",
@@ -431345,7 +431346,6 @@
       "spawn-1185-3b1aa59eda83",
       "spawn-1185-3d1bfb72565c",
       "spawn-1185-440ed5ee1a7a",
-      "spawn-1185-467520c9c34e",
       "spawn-1185-47da5e94419e",
       "spawn-1185-494e36565388",
       "spawn-1185-62a180260b78",
@@ -431907,9 +431907,9 @@
       "spawn-1186-64db73604d9d",
       "spawn-1186-74176e4ed5ab",
       "spawn-1186-81f5294de28c",
+      "spawn-1186-84240b2c2648",
       "spawn-1186-8c2d298c17d4",
       "spawn-1186-95b91956bbf6",
-      "spawn-1186-9a071cbc722f",
       "spawn-1186-a4284f4405b7",
       "spawn-1186-a8cab85a5265",
       "spawn-1186-acb82b19cf4b",
@@ -433721,13 +433721,13 @@
       "4336:3"
     ],
     "spawnIds": [
-      "spawn-1190-0770a7cba6b9",
       "spawn-1190-1a8a70315162",
       "spawn-1190-1f53b0b064aa",
       "spawn-1190-40ab69768f7f",
       "spawn-1190-4cbee293cd4f",
       "spawn-1190-6c38bf196fbe",
       "spawn-1190-7d88f5c35414",
+      "spawn-1190-8145abf501b2",
       "spawn-1190-968933788321",
       "spawn-1190-9b8ad0659f3c",
       "spawn-1190-a43da9032fae",
@@ -434184,10 +434184,10 @@
       "spawn-1191-6b07cd0561b6",
       "spawn-1191-808092b518a4",
       "spawn-1191-a868d3dc24ea",
-      "spawn-1191-c28d4674fbc0",
       "spawn-1191-c8d3861c0b58",
       "spawn-1191-d128982822ca",
       "spawn-1191-d268e5f9d70b",
+      "spawn-1191-e90826d66463",
       "spawn-1191-ea15d934bc6d"
     ],
     "spoils": [
@@ -434708,9 +434708,9 @@
       "spawn-1192-78938dca5244",
       "spawn-1192-822e40cec937",
       "spawn-1192-8cde34c12746",
-      "spawn-1192-bad6473f0c6e",
       "spawn-1192-c42c72b1e9ee",
-      "spawn-1192-e556db59d853"
+      "spawn-1192-e556db59d853",
+      "spawn-1192-eb48cb3f7f3b"
     ],
     "spoils": [
       {
@@ -435290,7 +435290,7 @@
     "spawnIds": [
       "spawn-1193-0584d002fe59",
       "spawn-1193-5efd58ec4f44",
-      "spawn-1193-6e93d0b15af5",
+      "spawn-1193-6460a905ee3c",
       "spawn-1193-716e2c343802",
       "spawn-1193-824c78475d9d",
       "spawn-1193-957a1009d7e0",
@@ -437273,13 +437273,13 @@
       "spawn-1197-459cf92407eb",
       "spawn-1197-4eff38caeed7",
       "spawn-1197-51ae8d7ff86d",
+      "spawn-1197-5282dc6e52bb",
       "spawn-1197-58e1e4a49b61",
       "spawn-1197-6f6d2a00b5e0",
       "spawn-1197-86c4b4cbfad1",
       "spawn-1197-8ea4e492e441",
       "spawn-1197-9fcaf3b85816",
       "spawn-1197-abf902e2fb5a",
-      "spawn-1197-b18ce4106e23",
       "spawn-1197-c9f92cccd55a",
       "spawn-1197-da1aca212a24",
       "spawn-1197-ea3f8f289248",
@@ -437894,8 +437894,8 @@
       "spawn-1198-4823d14588a2",
       "spawn-1198-4b01ac19c4ab",
       "spawn-1198-59c6f85805e9",
+      "spawn-1198-7263d6200977",
       "spawn-1198-89e23093c45e",
-      "spawn-1198-9900e52fb2d3",
       "spawn-1198-b5666cb10e8d",
       "spawn-1198-bf7113bc6b41",
       "spawn-1198-f09a301c7db6"
@@ -438485,8 +438485,8 @@
       "spawn-1199-8333fbbc3d05",
       "spawn-1199-a7c729f45ef1",
       "spawn-1199-b2c7c2e2180c",
+      "spawn-1199-d8d30d1c2daa",
       "spawn-1199-da091e1e5835",
-      "spawn-1199-ebb9b6137ea3",
       "spawn-1199-f10f53bd3e5d"
     ],
     "spoils": [
@@ -439121,7 +439121,6 @@
       "spawn-1200-4d6319403da3",
       "spawn-1200-61cbe822d424",
       "spawn-1200-61cc6d837a78",
-      "spawn-1200-6291a6f0793c",
       "spawn-1200-64e41e65dd7d",
       "spawn-1200-71f9dfbe5491",
       "spawn-1200-76458694b861",
@@ -439138,6 +439137,7 @@
       "spawn-1200-c5d0f815c463",
       "spawn-1200-d05909bd2ee4",
       "spawn-1200-d90142daf584",
+      "spawn-1200-eadd173cb6ad",
       "spawn-1200-ed5b1937c689",
       "spawn-1200-fc123c62e854"
     ],
@@ -442484,7 +442484,6 @@
       "spawn-1206-47be924441fd",
       "spawn-1206-4cbdece3205a",
       "spawn-1206-50ab3f35375f",
-      "spawn-1206-5905fd9e4442",
       "spawn-1206-5ae0bc8f831d",
       "spawn-1206-6941a439ac8b",
       "spawn-1206-813c9d1e360b",
@@ -442493,6 +442492,7 @@
       "spawn-1206-94e8b0deda2e",
       "spawn-1206-a50bec711c8b",
       "spawn-1206-ab931569bc29",
+      "spawn-1206-b5be99734420",
       "spawn-1206-c0fe5693d18a",
       "spawn-1206-c203ad91fa54",
       "spawn-1206-c78a44631143",
@@ -443035,6 +443035,7 @@
     ],
     "spawnIds": [
       "spawn-1207-028d59e9fffa",
+      "spawn-1207-0f8518b36470",
       "spawn-1207-19431244b407",
       "spawn-1207-38ed71d31298",
       "spawn-1207-3c387712c44c",
@@ -443045,7 +443046,6 @@
       "spawn-1207-a577eef3fa72",
       "spawn-1207-af7334ac8469",
       "spawn-1207-bf9a0f78a48a",
-      "spawn-1207-c7f3721810c9",
       "spawn-1207-cbf2be003204",
       "spawn-1207-d0077acf2c16",
       "spawn-1207-d3187c097a5c",
@@ -452827,7 +452827,7 @@
       "4317:1"
     ],
     "spawnIds": [
-      "spawn-1236-f6f7cd38ad80"
+      "spawn-1236-89a5f2faf4e4"
     ],
     "spoils": [
       {
@@ -453414,7 +453414,7 @@
       "4305:1"
     ],
     "spawnIds": [
-      "spawn-1237-cf4244889f84"
+      "spawn-1237-3f3637385c42"
     ],
     "spoils": [
       {
@@ -453819,7 +453819,7 @@
       "4333:3"
     ],
     "spawnIds": [
-      "spawn-1238-0e21d328be45"
+      "spawn-1238-a01f6063e93f"
     ],
     "spoils": [
       {
@@ -454230,7 +454230,7 @@
       "4333:3"
     ],
     "spawnIds": [
-      "spawn-1239-c40265e21668"
+      "spawn-1239-3ad1cb3418aa"
     ],
     "spoils": [
       {
@@ -456585,7 +456585,7 @@
       "4317:1"
     ],
     "spawnIds": [
-      "spawn-1244-59d09e6c7f2a"
+      "spawn-1244-9c4a55907ac1"
     ],
     "spoils": [
       {
@@ -457018,7 +457018,7 @@
       "4333:3"
     ],
     "spawnIds": [
-      "spawn-1245-8b70e6fd1d70"
+      "spawn-1245-d4034e7a9708"
     ],
     "spoils": [
       {
@@ -457561,7 +457561,7 @@
       "4305:1"
     ],
     "spawnIds": [
-      "spawn-1246-d379bfc0644b"
+      "spawn-1246-f93df94b4851"
     ],
     "spoils": [
       {
@@ -458126,7 +458126,7 @@
       "4333:3"
     ],
     "spawnIds": [
-      "spawn-1247-424d9830c067"
+      "spawn-1247-78648f7d1cff"
     ],
     "spoils": [
       {
@@ -461732,12 +461732,12 @@
       "spawn-1254-0ccc9b7989be",
       "spawn-1254-1ca68ca88c9d",
       "spawn-1254-56db6353b6a8",
+      "spawn-1254-5b88b5a8f6cf",
       "spawn-1254-8c4f78c1706b",
       "spawn-1254-928c26e58017",
       "spawn-1254-92d8dc869df6",
       "spawn-1254-c395d96883ab",
       "spawn-1254-d60205fea81c",
-      "spawn-1254-e96c1eaad3b3",
       "spawn-1254-fc91b74e71d4"
     ],
     "spoils": [
@@ -462176,13 +462176,13 @@
       "spawn-1255-1da3cf650e27",
       "spawn-1255-3b5d84402c14",
       "spawn-1255-5f325bb87dbe",
-      "spawn-1255-6953aa5efc9e",
       "spawn-1255-6a6fd17d365c",
       "spawn-1255-91b1cc49d3b7",
       "spawn-1255-ad9f378eab00",
       "spawn-1255-b22f87758014",
       "spawn-1255-c0c380a010de",
-      "spawn-1255-cf0e3dae4cdf"
+      "spawn-1255-cf0e3dae4cdf",
+      "spawn-1255-d3fd7c555b86"
     ],
     "spoils": [
       {
@@ -565110,7 +565110,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 30000,
         "maxHp": 3302,
         "maxMp": 1251,
         "revHp": 11.85,
@@ -565566,7 +565566,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 30000,
         "maxHp": 3302,
         "maxMp": 1251,
         "revHp": 11.85,
@@ -566067,7 +566067,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 30000,
         "maxHp": 3384,
         "maxMp": 1285,
         "revHp": 11.85,
@@ -566569,7 +566569,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 30000,
         "maxHp": 3384,
         "maxMp": 1285,
         "revHp": 11.85,
@@ -568105,7 +568105,7 @@
       "4649:6"
     ],
     "spawnIds": [
-      "spawn-1553-71004ec8a71d"
+      "spawn-1553-365f80517bfa"
     ],
     "spoils": [
       {
@@ -568220,7 +568220,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 30000,
         "maxHp": 3465,
         "maxMp": 1319,
         "revHp": 11.85,
@@ -569368,7 +569368,7 @@
       "4672:1"
     ],
     "spawnIds": [
-      "spawn-1557-7a6e693d388b"
+      "spawn-1557-bd485bde6c15"
     ],
     "spoils": [
       {
@@ -569935,7 +569935,7 @@
       "4672:1"
     ],
     "spawnIds": [
-      "spawn-1559-0090f5258c96"
+      "spawn-1559-dc4f4857e453"
     ],
     "spoils": [
       {
@@ -571024,7 +571024,7 @@
       "4671:1"
     ],
     "spawnIds": [
-      "spawn-1561-e4f88c0a2a99"
+      "spawn-1561-63f3a1561666"
     ],
     "spoils": [
       {
@@ -571167,7 +571167,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 30000,
         "maxHp": 3626,
         "maxMp": 1388,
         "revHp": 11.85,
@@ -572090,7 +572090,7 @@
       "4672:1"
     ],
     "spawnIds": [
-      "spawn-1563-63d5322b3070"
+      "spawn-1563-499eade5ae69"
     ],
     "spoils": [
       {
@@ -572959,7 +572959,7 @@
       "4654:6"
     ],
     "spawnIds": [
-      "spawn-1565-0d05c26b217f"
+      "spawn-1565-907af2b682e7"
     ],
     "spoils": [
       {
@@ -573803,7 +573803,7 @@
       "4654:6"
     ],
     "spawnIds": [
-      "spawn-1567-6562eee606cd"
+      "spawn-1567-a4d8bea8514f"
     ],
     "spoils": [
       {
@@ -575083,7 +575083,7 @@
       "4671:1"
     ],
     "spawnIds": [
-      "spawn-1570-e4cd1bd60651"
+      "spawn-1570-299e519a1f18"
     ],
     "spoils": [
       {
@@ -575226,7 +575226,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 30000,
         "maxHp": 3784,
         "maxMp": 1458,
         "revHp": 11.85,
@@ -575909,7 +575909,7 @@
       "4672:1"
     ],
     "spawnIds": [
-      "spawn-1572-a27983a2fc28"
+      "spawn-1572-0ec46686fc79"
     ],
     "spoils": [
       {
@@ -576863,7 +576863,7 @@
       "4654:7"
     ],
     "spawnIds": [
-      "spawn-1574-5f5745cdbd58"
+      "spawn-1574-f70252de68f0"
     ],
     "spoils": [
       {
@@ -578169,7 +578169,7 @@
       "4789:2"
     ],
     "spawnIds": [
-      "spawn-1578-14335139d9b3"
+      "spawn-1578-c292338b5da1"
     ],
     "spoils": [
       {
@@ -578312,7 +578312,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 30000,
         "maxHp": 3938,
         "maxMp": 1529,
         "revHp": 13.43,
@@ -579040,7 +579040,7 @@
       "4789:2"
     ],
     "spawnIds": [
-      "spawn-1580-1e6447726be8"
+      "spawn-1580-807528178a84"
     ],
     "spoils": [
       {
@@ -579453,7 +579453,7 @@
       "4789:2"
     ],
     "spawnIds": [
-      "spawn-1581-d6a10f3390ba"
+      "spawn-1581-a46b4614f4ea"
     ],
     "spoils": [
       {
@@ -580372,7 +580372,7 @@
       "4789:2"
     ],
     "spawnIds": [
-      "spawn-1583-bc36553fa1c3"
+      "spawn-1583-1062383c4071"
     ],
     "spoils": [
       {
@@ -581668,7 +581668,7 @@
       "4789:2"
     ],
     "spawnIds": [
-      "spawn-1587-84cb14a25991"
+      "spawn-1587-0bc89d405b61"
     ],
     "spoils": [
       {
@@ -583072,7 +583072,7 @@
       "4789:3"
     ],
     "spawnIds": [
-      "spawn-1590-1e5efc1242df"
+      "spawn-1590-b391656c0c29"
     ],
     "spoils": [
       {
@@ -584363,7 +584363,7 @@
       "4789:3"
     ],
     "spawnIds": [
-      "spawn-1593-dbc68f566293"
+      "spawn-1593-462d6f904a80"
     ],
     "spoils": [
       {
@@ -585642,7 +585642,7 @@
       "4672:1"
     ],
     "spawnIds": [
-      "spawn-1596-591fecdb5e83"
+      "spawn-1596-0b304b44a20b"
     ],
     "spoils": [
       {
@@ -607693,7 +607693,7 @@
       "4290:1"
     ],
     "spawnIds": [
-      "spawn-5017-28374993f2e2"
+      "spawn-5017-a0723ebb14bc"
     ],
     "spoils": [],
     "template": {
@@ -608556,7 +608556,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Q403",
+        "clanName": "q403_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -608655,7 +608655,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Q403",
+        "clanName": "q403_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -608754,7 +608754,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Q403",
+        "clanName": "q403_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -608853,7 +608853,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Q403",
+        "clanName": "q403_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -610004,7 +610004,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Ol Mahum",
+        "clanName": "ol_mahum_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -611878,7 +611878,7 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 14,
+        "radius": 21,
         "size": 40
       },
       "equipment": {
@@ -613378,7 +613378,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Partisan",
+        "clanName": "partisan_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -613477,7 +613477,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Partisan",
+        "clanName": "partisan_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -613576,7 +613576,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Partisan",
+        "clanName": "partisan_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -613675,7 +613675,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Partisan",
+        "clanName": "partisan_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -613774,11 +613774,11 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Partisan",
+        "clanName": "partisan_clan",
         "helpRadius": 300
       },
       "collision": {
-        "radius": 14,
+        "radius": 10,
         "size": 23.5
       },
       "equipment": {
@@ -613873,7 +613873,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Partisan",
+        "clanName": "partisan_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -614700,7 +614700,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -614799,7 +614799,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orc",
+        "clanName": "orc_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -615413,7 +615413,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Lizardman",
+        "clanName": "lizardman_clan",
         "helpRadius": 300
       },
       "collision": {
@@ -617112,7 +617112,7 @@
       },
       "collision": {
         "radius": 8,
-        "size": 30
+        "size": 23
       },
       "equipment": {
         "reuseTime": 0,
@@ -739289,8 +739289,8 @@
       },
       {
         "bossId": 12001,
-        "maxCount": 8,
-        "minCount": 8,
+        "maxCount": 6,
+        "minCount": 6,
         "minionId": 12003
       },
       {
@@ -739382,7 +739382,7 @@
         "race": "insect"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 300000,
         "maxHp": 172424,
         "maxMp": 667,
         "revHp": 371,
@@ -739493,7 +739493,7 @@
         "race": "insect"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 701,
         "maxMp": 349,
         "revHp": 4,
@@ -739530,8 +739530,8 @@
     "minionOf": [
       {
         "bossId": 12001,
-        "maxCount": 8,
-        "minCount": 8,
+        "maxCount": 6,
+        "minCount": 6,
         "minionId": 12003
       }
     ],
@@ -739606,7 +739606,7 @@
         "race": "insect"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 4740,
         "maxMp": 446,
         "revHp": 128,
@@ -739661,31 +739661,31 @@
       "4301:1"
     ],
     "spawnIds": [
-      "spawn-12004-0521c2f78704",
-      "spawn-12004-1c7b4eda85b6",
-      "spawn-12004-291dfe11083a",
-      "spawn-12004-35bdb043c9b8",
-      "spawn-12004-3a762e80eabc",
-      "spawn-12004-477d221089a9",
-      "spawn-12004-5341207604f9",
-      "spawn-12004-56542d298228",
-      "spawn-12004-5758ccf5e67b",
-      "spawn-12004-5ad2a396c8f1",
-      "spawn-12004-6f9ff0fdf21f",
-      "spawn-12004-72d65a2d83b7",
-      "spawn-12004-75d64c9380ff",
-      "spawn-12004-7e29e02e2243",
-      "spawn-12004-84f8608abb45",
-      "spawn-12004-88161e162b97",
-      "spawn-12004-8cfe4df27cda",
-      "spawn-12004-8f07b1144d21",
-      "spawn-12004-9151d44409ac",
-      "spawn-12004-a0144bc73053",
-      "spawn-12004-a23545525979",
-      "spawn-12004-ba61a62356e4",
-      "spawn-12004-c2680d2440ce",
-      "spawn-12004-d8d27c93a5e7",
-      "spawn-12004-e6e499622dd9"
+      "spawn-12004-266fa4b33b35",
+      "spawn-12004-2f344d813081",
+      "spawn-12004-3189db9cee51",
+      "spawn-12004-3298302be737",
+      "spawn-12004-384fcf64621b",
+      "spawn-12004-39e78e81c05f",
+      "spawn-12004-3b2d00dc281f",
+      "spawn-12004-3be8a87f59f0",
+      "spawn-12004-44904996f0f2",
+      "spawn-12004-457dca92e94a",
+      "spawn-12004-4fb82251dc6a",
+      "spawn-12004-54135c303e2e",
+      "spawn-12004-5af94676044f",
+      "spawn-12004-5f7f3ceb5c93",
+      "spawn-12004-6448865bf33b",
+      "spawn-12004-797dae40ae72",
+      "spawn-12004-7bffaed93f1b",
+      "spawn-12004-8dcdafb6d3b2",
+      "spawn-12004-9b0fe668fc85",
+      "spawn-12004-ad5bb02b26e8",
+      "spawn-12004-b103f375870f",
+      "spawn-12004-d0162c9eab3b",
+      "spawn-12004-d33845981640",
+      "spawn-12004-f6ea86543059",
+      "spawn-12004-fe4a990519fd"
     ],
     "spoils": [],
     "template": {
@@ -739743,7 +739743,7 @@
         "race": "insect"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 5146,
         "maxMp": 480,
         "revHp": 136,
@@ -739854,7 +739854,7 @@
         "race": "insect"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 8355,
         "maxMp": 514,
         "revHp": 145,
@@ -739920,7 +739920,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 79
       },
       "rewards": {
         "exp": 0.1,
@@ -740020,7 +740020,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 142
       },
       "rewards": {
         "exp": 0.1,
@@ -740119,8 +740119,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 2497,
+        "weapon": 76
       },
       "rewards": {
         "exp": 0.1,
@@ -740222,7 +740222,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -740324,7 +740324,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 193
       },
       "rewards": {
         "exp": 0.1,
@@ -740424,7 +740424,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 94
       },
       "rewards": {
         "exp": 0.1,
@@ -740624,7 +740624,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 2499
       },
       "rewards": {
         "exp": 0.1,
@@ -740724,7 +740724,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 276
       },
       "rewards": {
         "exp": 0.1,
@@ -741523,8 +741523,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 2497,
+        "weapon": 76
       },
       "rewards": {
         "exp": 0.1,
@@ -741626,7 +741626,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -741728,7 +741728,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 193
       },
       "rewards": {
         "exp": 0.1,
@@ -741828,7 +741828,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 94
       },
       "rewards": {
         "exp": 0.1,
@@ -741928,7 +741928,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 16
+        "weapon": 93
       },
       "rewards": {
         "exp": 0.1,
@@ -742028,7 +742028,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 2499
       },
       "rewards": {
         "exp": 0.1,
@@ -742128,7 +742128,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 276
       },
       "rewards": {
         "exp": 0.1,
@@ -743861,8 +743861,8 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "",
-        "helpRadius": 0
+        "clanName": "partisan_clan",
+        "helpRadius": 300
       },
       "collision": {
         "radius": 14,
@@ -743965,8 +743965,8 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "",
-        "helpRadius": 0
+        "clanName": "partisan_clan",
+        "helpRadius": 300
       },
       "collision": {
         "radius": 13.5,
@@ -744069,8 +744069,8 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "",
-        "helpRadius": 0
+        "clanName": "partisan_clan",
+        "helpRadius": 300
       },
       "collision": {
         "radius": 11,
@@ -744173,8 +744173,8 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "",
-        "helpRadius": 0
+        "clanName": "partisan_clan",
+        "helpRadius": 300
       },
       "collision": {
         "radius": 14,
@@ -744873,8 +744873,8 @@
       },
       {
         "bossId": 12052,
-        "maxCount": 5,
-        "minCount": 5,
+        "maxCount": 3,
+        "minCount": 3,
         "minionId": 12055
       },
       {
@@ -744956,7 +744956,7 @@
         "race": "construct"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 10000,
         "maxHp": 121921,
         "maxMp": 575,
         "revHp": 487,
@@ -745069,7 +745069,7 @@
         "race": "undead"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 16373,
         "maxMp": 830,
         "revHp": 197,
@@ -745106,8 +745106,8 @@
     "minionOf": [
       {
         "bossId": 12052,
-        "maxCount": 5,
-        "minCount": 5,
+        "maxCount": 3,
+        "minCount": 3,
         "minionId": 12055
       }
     ],
@@ -745183,7 +745183,7 @@
         "race": "undead"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 18974,
         "maxMp": 987,
         "revHp": 219,
@@ -745243,7 +745243,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Cruma Core",
+        "clanName": "curma_core_clan",
         "helpRadius": 800
       },
       "collision": {
@@ -745277,7 +745277,7 @@
       },
       "template": {
         "ai": "BALANCED",
-        "hostile": false,
+        "hostile": true,
         "kind": "Boss",
         "level": 47,
         "name": "Dicor",
@@ -745345,8 +745345,8 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Cruma Core",
-        "helpRadius": 800
+        "clanName": "curma_core_clan",
+        "helpRadius": 1200
       },
       "collision": {
         "radius": 15,
@@ -745379,7 +745379,7 @@
       },
       "template": {
         "ai": "FIGHTER",
-        "hostile": false,
+        "hostile": true,
         "kind": "Boss",
         "level": 46,
         "name": "Validus",
@@ -745503,7 +745503,7 @@
         "race": "construct"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 15866,
         "maxMp": 799,
         "revHp": 192,
@@ -745563,7 +745563,7 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Cruma Core",
+        "clanName": "curma_core_clan",
         "helpRadius": 800
       },
       "collision": {
@@ -745597,7 +745597,7 @@
       },
       "template": {
         "ai": "BALANCED",
-        "hostile": false,
+        "hostile": true,
         "kind": "Boss",
         "level": 48,
         "name": "Perum",
@@ -745665,8 +745665,8 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Cruma Core",
-        "helpRadius": 800
+        "clanName": "curma_core_clan",
+        "helpRadius": 1200
       },
       "collision": {
         "radius": 21,
@@ -746283,7 +746283,7 @@
       },
       "clan": {
         "clanName": "cave_servant_clan",
-        "helpRadius": 400
+        "helpRadius": 300
       },
       "collision": {
         "radius": 14,
@@ -747039,7 +747039,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 79
       },
       "rewards": {
         "exp": 0.1,
@@ -747139,7 +747139,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 142
       },
       "rewards": {
         "exp": 0.1,
@@ -747238,8 +747238,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 2497,
+        "weapon": 76
       },
       "rewards": {
         "exp": 0.1,
@@ -747341,7 +747341,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -747443,7 +747443,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 193
       },
       "rewards": {
         "exp": 0.1,
@@ -747543,7 +747543,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 94
       },
       "rewards": {
         "exp": 0.1,
@@ -747743,7 +747743,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 2499
       },
       "rewards": {
         "exp": 0.1,
@@ -747843,7 +747843,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 276
       },
       "rewards": {
         "exp": 0.1,
@@ -748542,8 +748542,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 2497,
+        "weapon": 76
       },
       "rewards": {
         "exp": 0.1,
@@ -748645,7 +748645,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -748747,7 +748747,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 193
       },
       "rewards": {
         "exp": 0.1,
@@ -748847,7 +748847,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 94
       },
       "rewards": {
         "exp": 0.1,
@@ -748947,7 +748947,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 16
+        "weapon": 93
       },
       "rewards": {
         "exp": 0.1,
@@ -749047,7 +749047,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 2499
       },
       "rewards": {
         "exp": 0.1,
@@ -749147,7 +749147,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 276
       },
       "rewards": {
         "exp": 0.1,
@@ -749847,7 +749847,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 79
       },
       "rewards": {
         "exp": 0.1,
@@ -749947,7 +749947,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 142
       },
       "rewards": {
         "exp": 0.1,
@@ -750046,8 +750046,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 2497,
+        "weapon": 76
       },
       "rewards": {
         "exp": 0.1,
@@ -750149,7 +750149,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -750251,7 +750251,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 193
       },
       "rewards": {
         "exp": 0.1,
@@ -750351,7 +750351,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 94
       },
       "rewards": {
         "exp": 0.1,
@@ -750551,7 +750551,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 2499
       },
       "rewards": {
         "exp": 0.1,
@@ -750651,7 +750651,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 276
       },
       "rewards": {
         "exp": 0.1,
@@ -751350,8 +751350,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 2497,
+        "weapon": 76
       },
       "rewards": {
         "exp": 0.1,
@@ -751453,7 +751453,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -751555,7 +751555,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 193
       },
       "rewards": {
         "exp": 0.1,
@@ -751655,7 +751655,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 94
       },
       "rewards": {
         "exp": 0.1,
@@ -751755,7 +751755,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 16
+        "weapon": 93
       },
       "rewards": {
         "exp": 0.1,
@@ -751855,7 +751855,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 2499
       },
       "rewards": {
         "exp": 0.1,
@@ -751955,7 +751955,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 276
       },
       "rewards": {
         "exp": 0.1,
@@ -753504,14 +753504,14 @@
     "minions": [
       {
         "bossId": 12169,
-        "maxCount": 7,
-        "minCount": 7,
+        "maxCount": 4,
+        "minCount": 4,
         "minionId": 12171
       },
       {
         "bossId": 12169,
-        "maxCount": 4,
-        "minCount": 4,
+        "maxCount": 2,
+        "minCount": 2,
         "minionId": 12173
       }
     ],
@@ -753589,7 +753589,7 @@
         "race": "spirit"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 300000,
         "maxHp": 243843,
         "maxMp": 1660,
         "revHp": 487,
@@ -753647,8 +753647,8 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orfen",
-        "helpRadius": 300
+        "clanName": "orfen_clan",
+        "helpRadius": 2500
       },
       "collision": {
         "radius": 37,
@@ -753702,7 +753702,7 @@
   {
     "aiType": "fighter",
     "availability": {
-      "directSpawn": true,
+      "directSpawn": false,
       "knownReachable": true,
       "raidMinion": true
     },
@@ -753728,8 +753728,8 @@
     "minionOf": [
       {
         "bossId": 12169,
-        "maxCount": 7,
-        "minCount": 7,
+        "maxCount": 4,
+        "minCount": 4,
         "minionId": 12171
       }
     ],
@@ -753745,11 +753745,7 @@
       "4045:1",
       "4292:1"
     ],
-    "spawnIds": [
-      "spawn-12171-0b0c5a6378d4",
-      "spawn-12171-3060e453dcf2",
-      "spawn-12171-67f6771eb33a"
-    ],
+    "spawnIds": [],
     "spoils": [],
     "template": {
       "base": {
@@ -753806,7 +753802,7 @@
         "race": "beast"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 7932,
         "maxMp": 799,
         "revHp": 192,
@@ -753864,8 +753860,8 @@
         "wit": 20
       },
       "clan": {
-        "clanName": "Orfen",
-        "helpRadius": 300
+        "clanName": "orfen_clan",
+        "helpRadius": 2700
       },
       "collision": {
         "radius": 25,
@@ -753945,8 +753941,8 @@
     "minionOf": [
       {
         "bossId": 12169,
-        "maxCount": 4,
-        "minCount": 4,
+        "maxCount": 2,
+        "minCount": 2,
         "minionId": 12173
       }
     ],
@@ -753964,10 +753960,8 @@
       "4516:1"
     ],
     "spawnIds": [
-      "spawn-12173-2005eb252dfc",
-      "spawn-12173-2567f1009bb1",
-      "spawn-12173-7d8edf1dbbcf",
-      "spawn-12173-af4dec383ffd"
+      "spawn-12173-0b342eb41db0",
+      "spawn-12173-cb48f6bcf07a"
     ],
     "spoils": [],
     "template": {
@@ -754025,7 +754019,7 @@
         "race": "insect"
       },
       "vitals": {
-        "corpseTime": 20000,
+        "corpseTime": 7000,
         "maxHp": 15866,
         "maxMp": 799,
         "revHp": 192,
@@ -754191,8 +754185,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -754290,8 +754284,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -754389,8 +754383,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -754488,8 +754482,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -754587,8 +754581,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -754686,8 +754680,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -754785,8 +754779,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -754884,8 +754878,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -754983,8 +754977,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -755082,8 +755076,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -755181,8 +755175,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -755280,8 +755274,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -755379,8 +755373,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -755478,8 +755472,8 @@
         "helpRadius": 300
       },
       "collision": {
-        "radius": 1.7,
-        "size": 1.7
+        "radius": 13.5,
+        "size": 36.5
       },
       "equipment": {
         "reuseTime": 0,
@@ -757861,7 +757855,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 79
       },
       "rewards": {
         "exp": 0.1,
@@ -757961,7 +757955,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 142
       },
       "rewards": {
         "exp": 0.1,
@@ -758060,8 +758054,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 2497,
+        "weapon": 76
       },
       "rewards": {
         "exp": 0.1,
@@ -758163,7 +758157,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -758265,7 +758259,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 193
       },
       "rewards": {
         "exp": 0.1,
@@ -758365,7 +758359,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 94
       },
       "rewards": {
         "exp": 0.1,
@@ -758565,7 +758559,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 2499
       },
       "rewards": {
         "exp": 0.1,
@@ -758665,7 +758659,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 276
       },
       "rewards": {
         "exp": 0.1,
@@ -759364,8 +759358,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 2497,
+        "weapon": 76
       },
       "rewards": {
         "exp": 0.1,
@@ -759467,7 +759461,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -759569,7 +759563,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 193
       },
       "rewards": {
         "exp": 0.1,
@@ -759669,7 +759663,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 94
       },
       "rewards": {
         "exp": 0.1,
@@ -759769,7 +759763,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 16
+        "weapon": 93
       },
       "rewards": {
         "exp": 0.1,
@@ -759869,7 +759863,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 2499
       },
       "rewards": {
         "exp": 0.1,
@@ -759969,7 +759963,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 276
       },
       "rewards": {
         "exp": 0.1,
@@ -760769,7 +760763,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 80
       },
       "rewards": {
         "exp": 0.1,
@@ -761063,7 +761057,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 24
       },
       "equipment": {
@@ -761165,7 +761159,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 24
       },
       "equipment": {
@@ -761267,7 +761261,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 24
       },
       "equipment": {
@@ -761367,7 +761361,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 24
       },
       "equipment": {
@@ -761467,13 +761461,13 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 7,
         "size": 27
       },
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 16
+        "weapon": 300
       },
       "rewards": {
         "exp": 0.1,
@@ -761567,13 +761561,13 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 7,
         "size": 27
       },
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 2
+        "weapon": 132
       },
       "rewards": {
         "exp": 0.1,
@@ -761667,7 +761661,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 27
       },
       "equipment": {
@@ -761767,7 +761761,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 25
       },
       "equipment": {
@@ -761867,7 +761861,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 25
       },
       "equipment": {
@@ -761967,7 +761961,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 25
       },
       "equipment": {
@@ -762067,7 +762061,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 24
       },
       "equipment": {
@@ -762167,7 +762161,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 24
       },
       "equipment": {
@@ -762267,7 +762261,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 24
       },
       "equipment": {
@@ -762367,13 +762361,13 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 24
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 633,
+        "weapon": 142
       },
       "rewards": {
         "exp": 0.1,
@@ -762469,13 +762463,13 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 8,
         "size": 24
       },
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 326
       },
       "rewards": {
         "exp": 0.1,
@@ -762571,13 +762565,13 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 8,
         "size": 24
       },
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 325
       },
       "rewards": {
         "exp": 0.1,
@@ -762671,13 +762665,13 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 24
       },
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 1376
+        "weapon": 300
       },
       "rewards": {
         "exp": 0.1,
@@ -762771,7 +762765,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 27
       },
       "equipment": {
@@ -762871,7 +762865,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 27
       },
       "equipment": {
@@ -762971,13 +762965,13 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 27
       },
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 285
       },
       "rewards": {
         "exp": 0.1,
@@ -763071,7 +763065,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 25
       },
       "equipment": {
@@ -763171,7 +763165,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 25
       },
       "equipment": {
@@ -763271,7 +763265,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 13,
+        "radius": 7,
         "size": 25
       },
       "equipment": {
@@ -763371,7 +763365,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 24
       },
       "equipment": {
@@ -763471,7 +763465,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 24
       },
       "equipment": {
@@ -763571,7 +763565,7 @@
         "helpRadius": 1200
       },
       "collision": {
-        "radius": 14,
+        "radius": 8,
         "size": 24
       },
       "equipment": {
@@ -763776,8 +763770,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 628,
+        "weapon": 128
       },
       "rewards": {
         "exp": 0.1,
@@ -763877,7 +763871,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 16
+        "weapon": 93
       },
       "rewards": {
         "exp": 0.1,
@@ -763977,7 +763971,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 280
       },
       "rewards": {
         "exp": 0.1,
@@ -764079,7 +764073,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 316
       },
       "rewards": {
         "exp": 0.1,
@@ -764181,7 +764175,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 179
       },
       "rewards": {
         "exp": 0.1,
@@ -764280,8 +764274,8 @@
       },
       "equipment": {
         "reuseTime": 0,
-        "shield": 0,
-        "weapon": 2
+        "shield": 628,
+        "weapon": 128
       },
       "rewards": {
         "exp": 0.1,
@@ -764381,7 +764375,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 16
+        "weapon": 93
       },
       "rewards": {
         "exp": 0.1,
@@ -764481,7 +764475,7 @@
       "equipment": {
         "reuseTime": 1500,
         "shield": 0,
-        "weapon": 14
+        "weapon": 280
       },
       "rewards": {
         "exp": 0.1,
@@ -764583,7 +764577,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 92
+        "weapon": 316
       },
       "rewards": {
         "exp": 0.1,
@@ -764685,7 +764679,7 @@
       "equipment": {
         "reuseTime": 0,
         "shield": 0,
-        "weapon": 7
+        "weapon": 179
       },
       "rewards": {
         "exp": 0.1,
@@ -764828,7 +764822,7 @@
         "undead": true
       },
       "vitals": {
-        "corpseTime": 7000,
+        "corpseTime": 240000,
         "maxHp": 3302,
         "maxMp": 1251,
         "revHp": 11.85,

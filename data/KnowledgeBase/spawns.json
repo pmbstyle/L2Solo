@@ -256970,7 +256970,7 @@
     }
   },
   {
-    "id": "spawn-1143-8bc780b5be71",
+    "id": "spawn-1143-3b592346b44a",
     "mobId": 1143,
     "period": "always",
     "possibleLocations": [
@@ -257066,7 +257066,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 6,
     "total": 1,
     "zone": {
@@ -257316,7 +257316,47 @@
     }
   },
   {
-    "id": "spawn-1144-9f86ea306f18",
+    "id": "spawn-1144-c15fdf7e48f3",
+    "mobId": 1144,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 140,
+    "sourceIndex": 1,
+    "total": 2,
+    "zone": {
+      "bounds": [
+        {
+          "locX": 51584,
+          "locY": 122480,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 52229,
+          "locY": 122484,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 52213,
+          "locY": 123827,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 51594,
+          "locY": 123820,
+          "maxZ": -5296,
+          "minZ": -5446
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq15",
+      "sourceIndex": 1165
+    }
+  },
+  {
+    "id": "spawn-1144-c18ebbe9a364",
     "mobId": 1144,
     "period": "always",
     "possibleLocations": [
@@ -257412,53 +257452,13 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 4,
     "total": 1,
     "zone": {
       "bounds": [],
       "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
       "sourceIndex": 965
-    }
-  },
-  {
-    "id": "spawn-1144-c15fdf7e48f3",
-    "mobId": 1144,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 140,
-    "sourceIndex": 1,
-    "total": 2,
-    "zone": {
-      "bounds": [
-        {
-          "locX": 51584,
-          "locY": 122480,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 52229,
-          "locY": 122484,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 52213,
-          "locY": 123827,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 51594,
-          "locY": 123820,
-          "maxZ": -5296,
-          "minZ": -5446
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq15",
-      "sourceIndex": 1165
     }
   },
   {
@@ -257742,118 +257742,6 @@
     }
   },
   {
-    "id": "spawn-1145-561fa2dbe519",
-    "mobId": 1145,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 47818,
-        "locX": 53681,
-        "locY": 149423,
-        "locZ": -5375
-      },
-      {
-        "head": 48010,
-        "locX": 53777,
-        "locY": 151684,
-        "locZ": -5375
-      },
-      {
-        "head": 19468,
-        "locX": 53490,
-        "locY": 152127,
-        "locZ": -5377
-      },
-      {
-        "head": 49152,
-        "locX": 52593,
-        "locY": 154027,
-        "locZ": -5375
-      },
-      {
-        "head": 49889,
-        "locX": 53680,
-        "locY": 154090,
-        "locZ": -5375
-      },
-      {
-        "head": 60,
-        "locX": 51832,
-        "locY": 151750,
-        "locZ": -5377
-      },
-      {
-        "head": 20306,
-        "locX": 51511,
-        "locY": 149808,
-        "locZ": -5377
-      },
-      {
-        "head": 65095,
-        "locX": 50961,
-        "locY": 149429,
-        "locZ": -5407
-      },
-      {
-        "head": 46656,
-        "locX": 51662,
-        "locY": 150693,
-        "locZ": -5375
-      },
-      {
-        "head": 25920,
-        "locX": 51205,
-        "locY": 151245,
-        "locZ": -5377
-      },
-      {
-        "head": 48284,
-        "locX": 51093,
-        "locY": 154114,
-        "locZ": -5377
-      },
-      {
-        "head": 59652,
-        "locX": 50599,
-        "locY": 154367,
-        "locZ": -5377
-      },
-      {
-        "head": 49014,
-        "locX": 49073,
-        "locY": 154011,
-        "locZ": -5375
-      },
-      {
-        "head": 33065,
-        "locX": 48864,
-        "locY": 149632,
-        "locZ": -5375
-      },
-      {
-        "head": 43146,
-        "locX": 48995,
-        "locY": 151442,
-        "locZ": -5375
-      },
-      {
-        "head": 57530,
-        "locX": 49284,
-        "locY": 152261,
-        "locZ": -5377
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 8,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
-      "sourceIndex": 965
-    }
-  },
-  {
     "id": "spawn-1145-75cbf8a3ab51",
     "mobId": 1145,
     "period": "always",
@@ -258054,6 +257942,118 @@
     }
   },
   {
+    "id": "spawn-1145-fb5ab8eb5cd3",
+    "mobId": 1145,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 47818,
+        "locX": 53681,
+        "locY": 149423,
+        "locZ": -5375
+      },
+      {
+        "head": 48010,
+        "locX": 53777,
+        "locY": 151684,
+        "locZ": -5375
+      },
+      {
+        "head": 19468,
+        "locX": 53490,
+        "locY": 152127,
+        "locZ": -5377
+      },
+      {
+        "head": 49152,
+        "locX": 52593,
+        "locY": 154027,
+        "locZ": -5375
+      },
+      {
+        "head": 49889,
+        "locX": 53680,
+        "locY": 154090,
+        "locZ": -5375
+      },
+      {
+        "head": 60,
+        "locX": 51832,
+        "locY": 151750,
+        "locZ": -5377
+      },
+      {
+        "head": 20306,
+        "locX": 51511,
+        "locY": 149808,
+        "locZ": -5377
+      },
+      {
+        "head": 65095,
+        "locX": 50961,
+        "locY": 149429,
+        "locZ": -5407
+      },
+      {
+        "head": 46656,
+        "locX": 51662,
+        "locY": 150693,
+        "locZ": -5375
+      },
+      {
+        "head": 25920,
+        "locX": 51205,
+        "locY": 151245,
+        "locZ": -5377
+      },
+      {
+        "head": 48284,
+        "locX": 51093,
+        "locY": 154114,
+        "locZ": -5377
+      },
+      {
+        "head": 59652,
+        "locX": 50599,
+        "locY": 154367,
+        "locZ": -5377
+      },
+      {
+        "head": 49014,
+        "locX": 49073,
+        "locY": 154011,
+        "locZ": -5375
+      },
+      {
+        "head": 33065,
+        "locX": 48864,
+        "locY": 149632,
+        "locZ": -5375
+      },
+      {
+        "head": 43146,
+        "locX": 48995,
+        "locY": 151442,
+        "locZ": -5375
+      },
+      {
+        "head": 57530,
+        "locX": 49284,
+        "locY": 152261,
+        "locZ": -5377
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 142,
+    "sourceIndex": 8,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
+      "sourceIndex": 965
+    }
+  },
+  {
     "id": "spawn-1146-0fb386419476",
     "mobId": 1146,
     "period": "always",
@@ -258091,6 +258091,118 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq24",
       "sourceIndex": 1174
+    }
+  },
+  {
+    "id": "spawn-1146-15a739150e26",
+    "mobId": 1146,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 17757,
+        "locX": 53684,
+        "locY": 149803,
+        "locZ": -5405
+      },
+      {
+        "head": 42905,
+        "locX": 53591,
+        "locY": 152742,
+        "locZ": -5375
+      },
+      {
+        "head": 43560,
+        "locX": 53716,
+        "locY": 152338,
+        "locZ": -5375
+      },
+      {
+        "head": 49152,
+        "locX": 52591,
+        "locY": 154443,
+        "locZ": -5375
+      },
+      {
+        "head": 49371,
+        "locX": 53676,
+        "locY": 154429,
+        "locZ": -5375
+      },
+      {
+        "head": 1955,
+        "locX": 51747,
+        "locY": 149452,
+        "locZ": -5377
+      },
+      {
+        "head": 579,
+        "locX": 50757,
+        "locY": 149800,
+        "locZ": -5377
+      },
+      {
+        "head": 19267,
+        "locX": 51509,
+        "locY": 152262,
+        "locZ": -5405
+      },
+      {
+        "head": 57344,
+        "locX": 51954,
+        "locY": 151867,
+        "locZ": -5407
+      },
+      {
+        "head": 55408,
+        "locX": 51773,
+        "locY": 151167,
+        "locZ": -5407
+      },
+      {
+        "head": 58896,
+        "locX": 50449,
+        "locY": 154134,
+        "locZ": -5377
+      },
+      {
+        "head": 44955,
+        "locX": 51391,
+        "locY": 154461,
+        "locZ": -5377
+      },
+      {
+        "head": 53120,
+        "locX": 49095,
+        "locY": 154409,
+        "locZ": -5375
+      },
+      {
+        "head": 27015,
+        "locX": 49237,
+        "locY": 149641,
+        "locZ": -5375
+      },
+      {
+        "head": 6570,
+        "locX": 48877,
+        "locY": 152193,
+        "locZ": -5377
+      },
+      {
+        "head": 46617,
+        "locX": 49114,
+        "locY": 151762,
+        "locZ": -5375
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 142,
+    "sourceIndex": 10,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
+      "sourceIndex": 965
     }
   },
   {
@@ -258251,118 +258363,6 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq23",
       "sourceIndex": 1173
-    }
-  },
-  {
-    "id": "spawn-1146-77d7920a3076",
-    "mobId": 1146,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 17757,
-        "locX": 53684,
-        "locY": 149803,
-        "locZ": -5405
-      },
-      {
-        "head": 42905,
-        "locX": 53591,
-        "locY": 152742,
-        "locZ": -5375
-      },
-      {
-        "head": 43560,
-        "locX": 53716,
-        "locY": 152338,
-        "locZ": -5375
-      },
-      {
-        "head": 49152,
-        "locX": 52591,
-        "locY": 154443,
-        "locZ": -5375
-      },
-      {
-        "head": 49371,
-        "locX": 53676,
-        "locY": 154429,
-        "locZ": -5375
-      },
-      {
-        "head": 1955,
-        "locX": 51747,
-        "locY": 149452,
-        "locZ": -5377
-      },
-      {
-        "head": 579,
-        "locX": 50757,
-        "locY": 149800,
-        "locZ": -5377
-      },
-      {
-        "head": 19267,
-        "locX": 51509,
-        "locY": 152262,
-        "locZ": -5405
-      },
-      {
-        "head": 57344,
-        "locX": 51954,
-        "locY": 151867,
-        "locZ": -5407
-      },
-      {
-        "head": 55408,
-        "locX": 51773,
-        "locY": 151167,
-        "locZ": -5407
-      },
-      {
-        "head": 58896,
-        "locX": 50449,
-        "locY": 154134,
-        "locZ": -5377
-      },
-      {
-        "head": 44955,
-        "locX": 51391,
-        "locY": 154461,
-        "locZ": -5377
-      },
-      {
-        "head": 53120,
-        "locX": 49095,
-        "locY": 154409,
-        "locZ": -5375
-      },
-      {
-        "head": 27015,
-        "locX": 49237,
-        "locY": 149641,
-        "locZ": -5375
-      },
-      {
-        "head": 6570,
-        "locX": 48877,
-        "locY": 152193,
-        "locZ": -5377
-      },
-      {
-        "head": 46617,
-        "locX": 49114,
-        "locY": 151762,
-        "locZ": -5375
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 10,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
-      "sourceIndex": 965
     }
   },
   {
@@ -261166,7 +261166,7 @@
     }
   },
   {
-    "id": "spawn-1152-b927354abe58",
+    "id": "spawn-1152-fea4e2ac4a60",
     "mobId": 1152,
     "period": "always",
     "possibleLocations": [
@@ -261268,7 +261268,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 0,
     "total": 1,
     "zone": {
@@ -261435,6 +261435,118 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq15",
       "sourceIndex": 1133
+    }
+  },
+  {
+    "id": "spawn-1153-94368c559ea1",
+    "mobId": 1153,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 23324,
+        "locX": 83587,
+        "locY": 82997,
+        "locZ": -5128
+      },
+      {
+        "head": 15946,
+        "locX": 84415,
+        "locY": 81525,
+        "locZ": -5130
+      },
+      {
+        "head": 29174,
+        "locX": 84846,
+        "locY": 81282,
+        "locZ": -5130
+      },
+      {
+        "head": 35706,
+        "locX": 85201,
+        "locY": 79338,
+        "locZ": -5130
+      },
+      {
+        "head": 16576,
+        "locX": 85808,
+        "locY": 78722,
+        "locZ": -5130
+      },
+      {
+        "head": 14971,
+        "locX": 85440,
+        "locY": 79940,
+        "locZ": -5130
+      },
+      {
+        "head": 63890,
+        "locX": 86036,
+        "locY": 82384,
+        "locZ": -5130
+      },
+      {
+        "head": 52412,
+        "locX": 85769,
+        "locY": 82183,
+        "locZ": -5130
+      },
+      {
+        "head": 56346,
+        "locX": 87837,
+        "locY": 81585,
+        "locZ": -5130
+      },
+      {
+        "head": 32640,
+        "locX": 88017,
+        "locY": 81932,
+        "locZ": -5130
+      },
+      {
+        "head": 15151,
+        "locX": 87028,
+        "locY": 79831,
+        "locZ": -5128
+      },
+      {
+        "head": 64122,
+        "locX": 86797,
+        "locY": 79281,
+        "locZ": -5130
+      },
+      {
+        "head": 11548,
+        "locX": 87111,
+        "locY": 78429,
+        "locZ": -5130
+      },
+      {
+        "head": 22195,
+        "locX": 88161,
+        "locY": 78418,
+        "locZ": -5128
+      },
+      {
+        "head": 33108,
+        "locX": 88062,
+        "locY": 83016,
+        "locZ": -5128
+      },
+      {
+        "head": 15332,
+        "locX": 83753,
+        "locY": 78212,
+        "locZ": -5128
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 132,
+    "sourceIndex": 1,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
+      "sourceIndex": 925
     }
   },
   {
@@ -261718,118 +261830,6 @@
     }
   },
   {
-    "id": "spawn-1153-ffdf0b0bd5d3",
-    "mobId": 1153,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 23324,
-        "locX": 83587,
-        "locY": 82997,
-        "locZ": -5128
-      },
-      {
-        "head": 15946,
-        "locX": 84415,
-        "locY": 81525,
-        "locZ": -5130
-      },
-      {
-        "head": 29174,
-        "locX": 84846,
-        "locY": 81282,
-        "locZ": -5130
-      },
-      {
-        "head": 35706,
-        "locX": 85201,
-        "locY": 79338,
-        "locZ": -5130
-      },
-      {
-        "head": 16576,
-        "locX": 85808,
-        "locY": 78722,
-        "locZ": -5130
-      },
-      {
-        "head": 14971,
-        "locX": 85440,
-        "locY": 79940,
-        "locZ": -5130
-      },
-      {
-        "head": 63890,
-        "locX": 86036,
-        "locY": 82384,
-        "locZ": -5130
-      },
-      {
-        "head": 52412,
-        "locX": 85769,
-        "locY": 82183,
-        "locZ": -5130
-      },
-      {
-        "head": 56346,
-        "locX": 87837,
-        "locY": 81585,
-        "locZ": -5130
-      },
-      {
-        "head": 32640,
-        "locX": 88017,
-        "locY": 81932,
-        "locZ": -5130
-      },
-      {
-        "head": 15151,
-        "locX": 87028,
-        "locY": 79831,
-        "locZ": -5128
-      },
-      {
-        "head": 64122,
-        "locX": 86797,
-        "locY": 79281,
-        "locZ": -5130
-      },
-      {
-        "head": 11548,
-        "locX": 87111,
-        "locY": 78429,
-        "locZ": -5130
-      },
-      {
-        "head": 22195,
-        "locX": 88161,
-        "locY": 78418,
-        "locZ": -5128
-      },
-      {
-        "head": 33108,
-        "locX": 88062,
-        "locY": 83016,
-        "locZ": -5128
-      },
-      {
-        "head": 15332,
-        "locX": 83753,
-        "locY": 78212,
-        "locZ": -5128
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 1,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
-      "sourceIndex": 925
-    }
-  },
-  {
     "id": "spawn-1154-053bae1292dc",
     "mobId": 1154,
     "period": "always",
@@ -261990,47 +261990,7 @@
     }
   },
   {
-    "id": "spawn-1154-7c310ea62cc2",
-    "mobId": 1154,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 131,
-    "sourceIndex": 0,
-    "total": 2,
-    "zone": {
-      "bounds": [
-        {
-          "locX": -21627,
-          "locY": 84032,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -19836,
-          "locY": 84025,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -19834,
-          "locY": 84678,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -21631,
-          "locY": 84670,
-          "maxZ": -5057,
-          "minZ": -5207
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq31",
-      "sourceIndex": 1149
-    }
-  },
-  {
-    "id": "spawn-1154-9912a19215c9",
+    "id": "spawn-1154-7b8934fb9555",
     "mobId": 1154,
     "period": "always",
     "possibleLocations": [
@@ -262120,13 +262080,53 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 2,
     "total": 1,
     "zone": {
       "bounds": [],
       "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
       "sourceIndex": 925
+    }
+  },
+  {
+    "id": "spawn-1154-7c310ea62cc2",
+    "mobId": 1154,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 131,
+    "sourceIndex": 0,
+    "total": 2,
+    "zone": {
+      "bounds": [
+        {
+          "locX": -21627,
+          "locY": 84032,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -19836,
+          "locY": 84025,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -19834,
+          "locY": 84678,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -21631,
+          "locY": 84670,
+          "maxZ": -5057,
+          "minZ": -5207
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq31",
+      "sourceIndex": 1149
     }
   },
   {
@@ -262810,7 +262810,7 @@
     }
   },
   {
-    "id": "spawn-1155-e4bee679ff5f",
+    "id": "spawn-1155-f59146b3840a",
     "mobId": 1155,
     "period": "always",
     "possibleLocations": [
@@ -262900,7 +262900,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 3,
     "total": 1,
     "zone": {
@@ -268190,88 +268190,6 @@
     }
   },
   {
-    "id": "spawn-1163-4af4240debdc",
-    "mobId": 1163,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 27857,
-        "locX": 117773,
-        "locY": 84779,
-        "locZ": -6546
-      },
-      {
-        "head": 48425,
-        "locX": 117490,
-        "locY": 85234,
-        "locZ": -6546
-      },
-      {
-        "head": 36907,
-        "locX": 114756,
-        "locY": 85914,
-        "locZ": -6544
-      },
-      {
-        "head": 60260,
-        "locX": 114372,
-        "locY": 86157,
-        "locZ": -6546
-      },
-      {
-        "head": 63021,
-        "locX": 115686,
-        "locY": 85816,
-        "locZ": -6546
-      },
-      {
-        "head": 64572,
-        "locX": 114130,
-        "locY": 89137,
-        "locZ": -6544
-      },
-      {
-        "head": 10228,
-        "locX": 114541,
-        "locY": 87436,
-        "locZ": -6546
-      },
-      {
-        "head": 62180,
-        "locX": 114948,
-        "locY": 87296,
-        "locZ": -6544
-      },
-      {
-        "head": 49005,
-        "locX": 115362,
-        "locY": 87117,
-        "locZ": -6546
-      },
-      {
-        "head": 31404,
-        "locX": 118853,
-        "locY": 86843,
-        "locZ": -6546
-      },
-      {
-        "head": 51171,
-        "locX": 118385,
-        "locY": 87200,
-        "locZ": -6546
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 0,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
-      "sourceIndex": 964
-    }
-  },
-  {
     "id": "spawn-1163-5b4129bbfc6c",
     "mobId": 1163,
     "period": "always",
@@ -268952,6 +268870,88 @@
     }
   },
   {
+    "id": "spawn-1163-fff6413b884d",
+    "mobId": 1163,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 27857,
+        "locX": 117773,
+        "locY": 84779,
+        "locZ": -6546
+      },
+      {
+        "head": 48425,
+        "locX": 117490,
+        "locY": 85234,
+        "locZ": -6546
+      },
+      {
+        "head": 36907,
+        "locX": 114756,
+        "locY": 85914,
+        "locZ": -6544
+      },
+      {
+        "head": 60260,
+        "locX": 114372,
+        "locY": 86157,
+        "locZ": -6546
+      },
+      {
+        "head": 63021,
+        "locX": 115686,
+        "locY": 85816,
+        "locZ": -6546
+      },
+      {
+        "head": 64572,
+        "locX": 114130,
+        "locY": 89137,
+        "locZ": -6544
+      },
+      {
+        "head": 10228,
+        "locX": 114541,
+        "locY": 87436,
+        "locZ": -6546
+      },
+      {
+        "head": 62180,
+        "locX": 114948,
+        "locY": 87296,
+        "locZ": -6544
+      },
+      {
+        "head": 49005,
+        "locX": 115362,
+        "locY": 87117,
+        "locZ": -6546
+      },
+      {
+        "head": 31404,
+        "locX": 118853,
+        "locY": 86843,
+        "locZ": -6546
+      },
+      {
+        "head": 51171,
+        "locX": 118385,
+        "locY": 87200,
+        "locZ": -6546
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 122,
+    "sourceIndex": 0,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
+      "sourceIndex": 964
+    }
+  },
+  {
     "id": "spawn-1164-0aad5967c33a",
     "mobId": 1164,
     "period": "always",
@@ -269192,6 +269192,76 @@
     }
   },
   {
+    "id": "spawn-1164-8192890ec3fb",
+    "mobId": 1164,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 19278,
+        "locX": 119853,
+        "locY": 86942,
+        "locZ": -6546
+      },
+      {
+        "head": 5276,
+        "locX": 120141,
+        "locY": 86040,
+        "locZ": -6546
+      },
+      {
+        "head": 18443,
+        "locX": 121208,
+        "locY": 84460,
+        "locZ": -6546
+      },
+      {
+        "head": 36123,
+        "locX": 119703,
+        "locY": 84595,
+        "locZ": -6544
+      },
+      {
+        "head": 64894,
+        "locX": 118987,
+        "locY": 84415,
+        "locZ": -6544
+      },
+      {
+        "head": 49937,
+        "locX": 119997,
+        "locY": 88991,
+        "locZ": -6544
+      },
+      {
+        "head": 34718,
+        "locX": 118899,
+        "locY": 89308,
+        "locZ": -6544
+      },
+      {
+        "head": 62656,
+        "locX": 117116,
+        "locY": 89073,
+        "locZ": -6546
+      },
+      {
+        "head": 53736,
+        "locX": 117343,
+        "locY": 88177,
+        "locZ": -6544
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 122,
+    "sourceIndex": 1,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
+      "sourceIndex": 964
+    }
+  },
+  {
     "id": "spawn-1164-a21701ba237a",
     "mobId": 1164,
     "period": "always",
@@ -269269,76 +269339,6 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfTheDisciples#ssq14_2517_ssq21",
       "sourceIndex": 1107
-    }
-  },
-  {
-    "id": "spawn-1164-c63f6a8d4752",
-    "mobId": 1164,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 19278,
-        "locX": 119853,
-        "locY": 86942,
-        "locZ": -6546
-      },
-      {
-        "head": 5276,
-        "locX": 120141,
-        "locY": 86040,
-        "locZ": -6546
-      },
-      {
-        "head": 18443,
-        "locX": 121208,
-        "locY": 84460,
-        "locZ": -6546
-      },
-      {
-        "head": 36123,
-        "locX": 119703,
-        "locY": 84595,
-        "locZ": -6544
-      },
-      {
-        "head": 64894,
-        "locX": 118987,
-        "locY": 84415,
-        "locZ": -6544
-      },
-      {
-        "head": 49937,
-        "locX": 119997,
-        "locY": 88991,
-        "locZ": -6544
-      },
-      {
-        "head": 34718,
-        "locX": 118899,
-        "locY": 89308,
-        "locZ": -6544
-      },
-      {
-        "head": 62656,
-        "locX": 117116,
-        "locY": 89073,
-        "locZ": -6546
-      },
-      {
-        "head": 53736,
-        "locX": 117343,
-        "locY": 88177,
-        "locZ": -6544
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 1,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
-      "sourceIndex": 964
     }
   },
   {
@@ -269622,6 +269622,88 @@
     }
   },
   {
+    "id": "spawn-1165-5e82882cd012",
+    "mobId": 1165,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 23939,
+        "locX": 123358,
+        "locY": 84311,
+        "locZ": -6546
+      },
+      {
+        "head": 15641,
+        "locX": 122630,
+        "locY": 84724,
+        "locZ": -6546
+      },
+      {
+        "head": 54022,
+        "locX": 122101,
+        "locY": 86914,
+        "locZ": -6544
+      },
+      {
+        "head": 42746,
+        "locX": 121784,
+        "locY": 87389,
+        "locZ": -6546
+      },
+      {
+        "head": 9699,
+        "locX": 122270,
+        "locY": 87419,
+        "locZ": -6546
+      },
+      {
+        "head": 63200,
+        "locX": 124730,
+        "locY": 89301,
+        "locZ": -6546
+      },
+      {
+        "head": 17424,
+        "locX": 124747,
+        "locY": 87284,
+        "locZ": -6546
+      },
+      {
+        "head": 36465,
+        "locX": 124371,
+        "locY": 86637,
+        "locZ": -6546
+      },
+      {
+        "head": 19040,
+        "locX": 124721,
+        "locY": 84681,
+        "locZ": -6546
+      },
+      {
+        "head": 33873,
+        "locX": 122966,
+        "locY": 89311,
+        "locZ": -6546
+      },
+      {
+        "head": 29866,
+        "locX": 122291,
+        "locY": 89272,
+        "locZ": -6546
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 122,
+    "sourceIndex": 2,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
+      "sourceIndex": 964
+    }
+  },
+  {
     "id": "spawn-1165-6313796fa518",
     "mobId": 1165,
     "period": "always",
@@ -269699,88 +269781,6 @@
       ],
       "id": "mobius:Catacombs/CatacombOfDarkOmens#ssq03_1918_ssq26",
       "sourceIndex": 921
-    }
-  },
-  {
-    "id": "spawn-1165-6b4af32b1d88",
-    "mobId": 1165,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 23939,
-        "locX": 123358,
-        "locY": 84311,
-        "locZ": -6546
-      },
-      {
-        "head": 15641,
-        "locX": 122630,
-        "locY": 84724,
-        "locZ": -6546
-      },
-      {
-        "head": 54022,
-        "locX": 122101,
-        "locY": 86914,
-        "locZ": -6544
-      },
-      {
-        "head": 42746,
-        "locX": 121784,
-        "locY": 87389,
-        "locZ": -6546
-      },
-      {
-        "head": 9699,
-        "locX": 122270,
-        "locY": 87419,
-        "locZ": -6546
-      },
-      {
-        "head": 63200,
-        "locX": 124730,
-        "locY": 89301,
-        "locZ": -6546
-      },
-      {
-        "head": 17424,
-        "locX": 124747,
-        "locY": 87284,
-        "locZ": -6546
-      },
-      {
-        "head": 36465,
-        "locX": 124371,
-        "locY": 86637,
-        "locZ": -6546
-      },
-      {
-        "head": 19040,
-        "locX": 124721,
-        "locY": 84681,
-        "locZ": -6546
-      },
-      {
-        "head": 33873,
-        "locX": 122966,
-        "locY": 89311,
-        "locZ": -6546
-      },
-      {
-        "head": 29866,
-        "locX": 122291,
-        "locY": 89272,
-        "locZ": -6546
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 2,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
-      "sourceIndex": 964
     }
   },
   {
@@ -271384,6 +271384,112 @@
     }
   },
   {
+    "id": "spawn-1169-c2c78bcd4499",
+    "mobId": 1169,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 14375,
+        "locX": 45304,
+        "locY": 145382,
+        "locZ": -5375
+      },
+      {
+        "head": 19046,
+        "locX": 45384,
+        "locY": 143953,
+        "locZ": -5377
+      },
+      {
+        "head": 17647,
+        "locX": 45015,
+        "locY": 144833,
+        "locZ": -5407
+      },
+      {
+        "head": 1553,
+        "locX": 45726,
+        "locY": 147871,
+        "locZ": -5377
+      },
+      {
+        "head": 51138,
+        "locX": 45383,
+        "locY": 147870,
+        "locZ": -5377
+      },
+      {
+        "head": 49070,
+        "locX": 47668,
+        "locY": 147139,
+        "locZ": -5377
+      },
+      {
+        "head": 31346,
+        "locX": 47452,
+        "locY": 147390,
+        "locZ": -5375
+      },
+      {
+        "head": 12480,
+        "locX": 46515,
+        "locY": 144066,
+        "locZ": -5375
+      },
+      {
+        "head": 19091,
+        "locX": 46605,
+        "locY": 144445,
+        "locZ": -5375
+      },
+      {
+        "head": 20700,
+        "locX": 46439,
+        "locY": 144916,
+        "locZ": -5377
+      },
+      {
+        "head": 3356,
+        "locX": 48129,
+        "locY": 143943,
+        "locZ": -5375
+      },
+      {
+        "head": 31533,
+        "locX": 43580,
+        "locY": 148546,
+        "locZ": -5375
+      },
+      {
+        "head": 13933,
+        "locX": 47982,
+        "locY": 148740,
+        "locZ": -5375
+      },
+      {
+        "head": 17853,
+        "locX": 44052,
+        "locY": 147110,
+        "locZ": -5377
+      },
+      {
+        "head": 58685,
+        "locX": 44012,
+        "locY": 146830,
+        "locZ": -5375
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 142,
+    "sourceIndex": 3,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
+      "sourceIndex": 965
+    }
+  },
+  {
     "id": "spawn-1169-c5aa43de2ab2",
     "mobId": 1169,
     "period": "always",
@@ -271501,112 +271607,6 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfSacrifice#ssq01_1824_ssq24",
       "sourceIndex": 1071
-    }
-  },
-  {
-    "id": "spawn-1169-d5725cb8dc99",
-    "mobId": 1169,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 14375,
-        "locX": 45304,
-        "locY": 145382,
-        "locZ": -5375
-      },
-      {
-        "head": 19046,
-        "locX": 45384,
-        "locY": 143953,
-        "locZ": -5377
-      },
-      {
-        "head": 17647,
-        "locX": 45015,
-        "locY": 144833,
-        "locZ": -5407
-      },
-      {
-        "head": 1553,
-        "locX": 45726,
-        "locY": 147871,
-        "locZ": -5377
-      },
-      {
-        "head": 51138,
-        "locX": 45383,
-        "locY": 147870,
-        "locZ": -5377
-      },
-      {
-        "head": 49070,
-        "locX": 47668,
-        "locY": 147139,
-        "locZ": -5377
-      },
-      {
-        "head": 31346,
-        "locX": 47452,
-        "locY": 147390,
-        "locZ": -5375
-      },
-      {
-        "head": 12480,
-        "locX": 46515,
-        "locY": 144066,
-        "locZ": -5375
-      },
-      {
-        "head": 19091,
-        "locX": 46605,
-        "locY": 144445,
-        "locZ": -5375
-      },
-      {
-        "head": 20700,
-        "locX": 46439,
-        "locY": 144916,
-        "locZ": -5377
-      },
-      {
-        "head": 3356,
-        "locX": 48129,
-        "locY": 143943,
-        "locZ": -5375
-      },
-      {
-        "head": 31533,
-        "locX": 43580,
-        "locY": 148546,
-        "locZ": -5375
-      },
-      {
-        "head": 13933,
-        "locX": 47982,
-        "locY": 148740,
-        "locZ": -5375
-      },
-      {
-        "head": 17853,
-        "locX": 44052,
-        "locY": 147110,
-        "locZ": -5377
-      },
-      {
-        "head": 58685,
-        "locX": 44012,
-        "locY": 146830,
-        "locZ": -5375
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 3,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
-      "sourceIndex": 965
     }
   },
   {
@@ -271810,6 +271810,112 @@
     }
   },
   {
+    "id": "spawn-1170-3f6ed7fa6d94",
+    "mobId": 1170,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 51033,
+        "locX": 47976,
+        "locY": 154060,
+        "locZ": -5375
+      },
+      {
+        "head": 34172,
+        "locX": 47239,
+        "locY": 152938,
+        "locZ": -5407
+      },
+      {
+        "head": 22626,
+        "locX": 47967,
+        "locY": 152721,
+        "locZ": -5377
+      },
+      {
+        "head": 3339,
+        "locX": 46275,
+        "locY": 154116,
+        "locZ": -5377
+      },
+      {
+        "head": 59989,
+        "locX": 45248,
+        "locY": 154241,
+        "locZ": -5375
+      },
+      {
+        "head": 28030,
+        "locX": 44505,
+        "locY": 154238,
+        "locZ": -5377
+      },
+      {
+        "head": 48746,
+        "locX": 44210,
+        "locY": 153748,
+        "locZ": -5377
+      },
+      {
+        "head": 48802,
+        "locX": 43373,
+        "locY": 154020,
+        "locZ": -5405
+      },
+      {
+        "head": 45796,
+        "locX": 43578,
+        "locY": 151349,
+        "locZ": -5377
+      },
+      {
+        "head": 61061,
+        "locX": 43924,
+        "locY": 151493,
+        "locZ": -5375
+      },
+      {
+        "head": 41970,
+        "locX": 45372,
+        "locY": 151862,
+        "locZ": -5377
+      },
+      {
+        "head": 38095,
+        "locX": 45106,
+        "locY": 151461,
+        "locZ": -5407
+      },
+      {
+        "head": 55856,
+        "locX": 45449,
+        "locY": 151059,
+        "locZ": -5377
+      },
+      {
+        "head": 2238,
+        "locX": 43581,
+        "locY": 149631,
+        "locZ": -5405
+      },
+      {
+        "head": 18641,
+        "locX": 47995,
+        "locY": 149805,
+        "locZ": -5375
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 142,
+    "sourceIndex": 15,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
+      "sourceIndex": 965
+    }
+  },
+  {
     "id": "spawn-1170-519a3003aa00",
     "mobId": 1170,
     "period": "always",
@@ -271927,112 +272033,6 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq10",
       "sourceIndex": 1160
-    }
-  },
-  {
-    "id": "spawn-1170-aa70b4421591",
-    "mobId": 1170,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 51033,
-        "locX": 47976,
-        "locY": 154060,
-        "locZ": -5375
-      },
-      {
-        "head": 34172,
-        "locX": 47239,
-        "locY": 152938,
-        "locZ": -5407
-      },
-      {
-        "head": 22626,
-        "locX": 47967,
-        "locY": 152721,
-        "locZ": -5377
-      },
-      {
-        "head": 3339,
-        "locX": 46275,
-        "locY": 154116,
-        "locZ": -5377
-      },
-      {
-        "head": 59989,
-        "locX": 45248,
-        "locY": 154241,
-        "locZ": -5375
-      },
-      {
-        "head": 28030,
-        "locX": 44505,
-        "locY": 154238,
-        "locZ": -5377
-      },
-      {
-        "head": 48746,
-        "locX": 44210,
-        "locY": 153748,
-        "locZ": -5377
-      },
-      {
-        "head": 48802,
-        "locX": 43373,
-        "locY": 154020,
-        "locZ": -5405
-      },
-      {
-        "head": 45796,
-        "locX": 43578,
-        "locY": 151349,
-        "locZ": -5377
-      },
-      {
-        "head": 61061,
-        "locX": 43924,
-        "locY": 151493,
-        "locZ": -5375
-      },
-      {
-        "head": 41970,
-        "locX": 45372,
-        "locY": 151862,
-        "locZ": -5377
-      },
-      {
-        "head": 38095,
-        "locX": 45106,
-        "locY": 151461,
-        "locZ": -5407
-      },
-      {
-        "head": 55856,
-        "locX": 45449,
-        "locY": 151059,
-        "locZ": -5377
-      },
-      {
-        "head": 2238,
-        "locX": 43581,
-        "locY": 149631,
-        "locZ": -5405
-      },
-      {
-        "head": 18641,
-        "locX": 47995,
-        "locY": 149805,
-        "locZ": -5375
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 15,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
-      "sourceIndex": 965
     }
   },
   {
@@ -272596,7 +272596,7 @@
     }
   },
   {
-    "id": "spawn-1171-fc374b63e238",
+    "id": "spawn-1171-e4db692af315",
     "mobId": 1171,
     "period": "always",
     "possibleLocations": [
@@ -272692,7 +272692,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 7,
     "total": 1,
     "zone": {
@@ -273062,7 +273062,7 @@
     }
   },
   {
-    "id": "spawn-1172-a4cd618d6c7d",
+    "id": "spawn-1172-9635ca9b4dbd",
     "mobId": 1172,
     "period": "always",
     "possibleLocations": [
@@ -273164,7 +273164,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 9,
     "total": 1,
     "zone": {
@@ -275054,6 +275054,124 @@
     }
   },
   {
+    "id": "spawn-1176-13d884afd081",
+    "mobId": 1176,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 32025,
+        "locX": 82385,
+        "locY": 78419,
+        "locZ": -5128
+      },
+      {
+        "head": 1022,
+        "locX": 82961,
+        "locY": 83008,
+        "locZ": -5128
+      },
+      {
+        "head": 24576,
+        "locX": 81166,
+        "locY": 81276,
+        "locZ": -5130
+      },
+      {
+        "head": 33193,
+        "locX": 82629,
+        "locY": 79659,
+        "locZ": -5130
+      },
+      {
+        "head": 40922,
+        "locX": 81908,
+        "locY": 79897,
+        "locZ": -5149
+      },
+      {
+        "head": 16231,
+        "locX": 82277,
+        "locY": 80191,
+        "locZ": -5130
+      },
+      {
+        "head": 1840,
+        "locX": 79396,
+        "locY": 79516,
+        "locZ": -5128
+      },
+      {
+        "head": 37365,
+        "locX": 79800,
+        "locY": 78784,
+        "locZ": -5128
+      },
+      {
+        "head": 30835,
+        "locX": 80805,
+        "locY": 78859,
+        "locZ": -5130
+      },
+      {
+        "head": 36009,
+        "locX": 78965,
+        "locY": 82403,
+        "locZ": -5128
+      },
+      {
+        "head": 56898,
+        "locX": 79221,
+        "locY": 81778,
+        "locZ": -5130
+      },
+      {
+        "head": 8827,
+        "locX": 79543,
+        "locY": 82145,
+        "locZ": -5128
+      },
+      {
+        "head": 17941,
+        "locX": 79338,
+        "locY": 80767,
+        "locZ": -5149
+      },
+      {
+        "head": 16384,
+        "locX": 78072,
+        "locY": 83297,
+        "locZ": -5128
+      },
+      {
+        "head": 56189,
+        "locX": 81510,
+        "locY": 81012,
+        "locZ": -5130
+      },
+      {
+        "head": 50507,
+        "locX": 77977,
+        "locY": 79588,
+        "locZ": -5128
+      },
+      {
+        "head": 15658,
+        "locX": 78042,
+        "locY": 80444,
+        "locZ": -5128
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 132,
+    "sourceIndex": 4,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
+      "sourceIndex": 925
+    }
+  },
+  {
     "id": "spawn-1176-22159ec77191",
     "mobId": 1176,
     "period": "always",
@@ -275574,124 +275692,6 @@
     }
   },
   {
-    "id": "spawn-1176-b14c9fa0ea8e",
-    "mobId": 1176,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 32025,
-        "locX": 82385,
-        "locY": 78419,
-        "locZ": -5128
-      },
-      {
-        "head": 1022,
-        "locX": 82961,
-        "locY": 83008,
-        "locZ": -5128
-      },
-      {
-        "head": 24576,
-        "locX": 81166,
-        "locY": 81276,
-        "locZ": -5130
-      },
-      {
-        "head": 33193,
-        "locX": 82629,
-        "locY": 79659,
-        "locZ": -5130
-      },
-      {
-        "head": 40922,
-        "locX": 81908,
-        "locY": 79897,
-        "locZ": -5149
-      },
-      {
-        "head": 16231,
-        "locX": 82277,
-        "locY": 80191,
-        "locZ": -5130
-      },
-      {
-        "head": 1840,
-        "locX": 79396,
-        "locY": 79516,
-        "locZ": -5128
-      },
-      {
-        "head": 37365,
-        "locX": 79800,
-        "locY": 78784,
-        "locZ": -5128
-      },
-      {
-        "head": 30835,
-        "locX": 80805,
-        "locY": 78859,
-        "locZ": -5130
-      },
-      {
-        "head": 36009,
-        "locX": 78965,
-        "locY": 82403,
-        "locZ": -5128
-      },
-      {
-        "head": 56898,
-        "locX": 79221,
-        "locY": 81778,
-        "locZ": -5130
-      },
-      {
-        "head": 8827,
-        "locX": 79543,
-        "locY": 82145,
-        "locZ": -5128
-      },
-      {
-        "head": 17941,
-        "locX": 79338,
-        "locY": 80767,
-        "locZ": -5149
-      },
-      {
-        "head": 16384,
-        "locX": 78072,
-        "locY": 83297,
-        "locZ": -5128
-      },
-      {
-        "head": 56189,
-        "locX": 81510,
-        "locY": 81012,
-        "locZ": -5130
-      },
-      {
-        "head": 50507,
-        "locX": 77977,
-        "locY": 79588,
-        "locZ": -5128
-      },
-      {
-        "head": 15658,
-        "locX": 78042,
-        "locY": 80444,
-        "locZ": -5128
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 4,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
-      "sourceIndex": 925
-    }
-  },
-  {
     "id": "spawn-1176-bc807122872a",
     "mobId": 1176,
     "period": "always",
@@ -276012,6 +276012,118 @@
     }
   },
   {
+    "id": "spawn-1177-2fffe57f5cb1",
+    "mobId": 1177,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 32002,
+        "locX": 79565,
+        "locY": 84822,
+        "locZ": -5151
+      },
+      {
+        "head": 51588,
+        "locX": 80110,
+        "locY": 87903,
+        "locZ": -5130
+      },
+      {
+        "head": 61854,
+        "locX": 80375,
+        "locY": 88113,
+        "locZ": -5130
+      },
+      {
+        "head": 31746,
+        "locX": 82366,
+        "locY": 87478,
+        "locZ": -5128
+      },
+      {
+        "head": 30408,
+        "locX": 81891,
+        "locY": 87312,
+        "locZ": -5151
+      },
+      {
+        "head": 15126,
+        "locX": 81238,
+        "locY": 84416,
+        "locZ": -5128
+      },
+      {
+        "head": 13829,
+        "locX": 81393,
+        "locY": 84832,
+        "locZ": -5151
+      },
+      {
+        "head": 23355,
+        "locX": 81022,
+        "locY": 85289,
+        "locZ": -5130
+      },
+      {
+        "head": 59047,
+        "locX": 82499,
+        "locY": 84100,
+        "locZ": -5128
+      },
+      {
+        "head": 31152,
+        "locX": 82457,
+        "locY": 88681,
+        "locZ": -5128
+      },
+      {
+        "head": 52382,
+        "locX": 77887,
+        "locY": 88651,
+        "locZ": -5128
+      },
+      {
+        "head": 32202,
+        "locX": 79062,
+        "locY": 87109,
+        "locZ": -5128
+      },
+      {
+        "head": 39492,
+        "locX": 79709,
+        "locY": 85158,
+        "locZ": -5130
+      },
+      {
+        "head": 22733,
+        "locX": 78749,
+        "locY": 87262,
+        "locZ": -5130
+      },
+      {
+        "head": 14727,
+        "locX": 80101,
+        "locY": 84561,
+        "locZ": -5130
+      },
+      {
+        "head": 16265,
+        "locX": 78069,
+        "locY": 84365,
+        "locZ": -5128
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 132,
+    "sourceIndex": 5,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
+      "sourceIndex": 925
+    }
+  },
+  {
     "id": "spawn-1177-308ef09cafcd",
     "mobId": 1177,
     "period": "always",
@@ -276169,118 +276281,6 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq09",
       "sourceIndex": 1127
-    }
-  },
-  {
-    "id": "spawn-1177-7222c86606e1",
-    "mobId": 1177,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 32002,
-        "locX": 79565,
-        "locY": 84822,
-        "locZ": -5151
-      },
-      {
-        "head": 51588,
-        "locX": 80110,
-        "locY": 87903,
-        "locZ": -5130
-      },
-      {
-        "head": 61854,
-        "locX": 80375,
-        "locY": 88113,
-        "locZ": -5130
-      },
-      {
-        "head": 31746,
-        "locX": 82366,
-        "locY": 87478,
-        "locZ": -5128
-      },
-      {
-        "head": 30408,
-        "locX": 81891,
-        "locY": 87312,
-        "locZ": -5151
-      },
-      {
-        "head": 15126,
-        "locX": 81238,
-        "locY": 84416,
-        "locZ": -5128
-      },
-      {
-        "head": 13829,
-        "locX": 81393,
-        "locY": 84832,
-        "locZ": -5151
-      },
-      {
-        "head": 23355,
-        "locX": 81022,
-        "locY": 85289,
-        "locZ": -5130
-      },
-      {
-        "head": 59047,
-        "locX": 82499,
-        "locY": 84100,
-        "locZ": -5128
-      },
-      {
-        "head": 31152,
-        "locX": 82457,
-        "locY": 88681,
-        "locZ": -5128
-      },
-      {
-        "head": 52382,
-        "locX": 77887,
-        "locY": 88651,
-        "locZ": -5128
-      },
-      {
-        "head": 32202,
-        "locX": 79062,
-        "locY": 87109,
-        "locZ": -5128
-      },
-      {
-        "head": 39492,
-        "locX": 79709,
-        "locY": 85158,
-        "locZ": -5130
-      },
-      {
-        "head": 22733,
-        "locX": 78749,
-        "locY": 87262,
-        "locZ": -5130
-      },
-      {
-        "head": 14727,
-        "locX": 80101,
-        "locY": 84561,
-        "locZ": -5130
-      },
-      {
-        "head": 16265,
-        "locX": 78069,
-        "locY": 84365,
-        "locZ": -5128
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 5,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
-      "sourceIndex": 925
     }
   },
   {
@@ -276844,47 +276844,7 @@
     }
   },
   {
-    "id": "spawn-1178-bf84c4227168",
-    "mobId": 1178,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 131,
-    "sourceIndex": 2,
-    "total": 2,
-    "zone": {
-      "bounds": [
-        {
-          "locX": -14729,
-          "locY": 80393,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -14076,
-          "locY": 80409,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -14090,
-          "locY": 82254,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -14747,
-          "locY": 82261,
-          "maxZ": -5057,
-          "minZ": -5207
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq18",
-      "sourceIndex": 1136
-    }
-  },
-  {
-    "id": "spawn-1178-f1534a6790c6",
+    "id": "spawn-1178-9f3e16e53c17",
     "mobId": 1178,
     "period": "always",
     "possibleLocations": [
@@ -276986,13 +276946,53 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 6,
     "total": 1,
     "zone": {
       "bounds": [],
       "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
       "sourceIndex": 925
+    }
+  },
+  {
+    "id": "spawn-1178-bf84c4227168",
+    "mobId": 1178,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 131,
+    "sourceIndex": 2,
+    "total": 2,
+    "zone": {
+      "bounds": [
+        {
+          "locX": -14729,
+          "locY": 80393,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -14076,
+          "locY": 80409,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -14090,
+          "locY": 82254,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -14747,
+          "locY": 82261,
+          "maxZ": -5057,
+          "minZ": -5207
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq18",
+      "sourceIndex": 1136
     }
   },
   {
@@ -277236,7 +277236,47 @@
     }
   },
   {
-    "id": "spawn-1179-5e1c9191af7c",
+    "id": "spawn-1179-66798d635051",
+    "mobId": 1179,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 131,
+    "sourceIndex": 2,
+    "total": 1,
+    "zone": {
+      "bounds": [
+        {
+          "locX": -21693,
+          "locY": 82764,
+          "maxZ": -5053,
+          "minZ": -5203
+        },
+        {
+          "locX": -21093,
+          "locY": 82763,
+          "maxZ": -5053,
+          "minZ": -5203
+        },
+        {
+          "locX": -21089,
+          "locY": 83387,
+          "maxZ": -5053,
+          "minZ": -5203
+        },
+        {
+          "locX": -21688,
+          "locY": 83387,
+          "maxZ": -5053,
+          "minZ": -5203
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq23",
+      "sourceIndex": 1141
+    }
+  },
+  {
+    "id": "spawn-1179-67e5de76dace",
     "mobId": 1179,
     "period": "always",
     "possibleLocations": [
@@ -277326,53 +277366,13 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 7,
     "total": 1,
     "zone": {
       "bounds": [],
       "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
       "sourceIndex": 925
-    }
-  },
-  {
-    "id": "spawn-1179-66798d635051",
-    "mobId": 1179,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 131,
-    "sourceIndex": 2,
-    "total": 1,
-    "zone": {
-      "bounds": [
-        {
-          "locX": -21693,
-          "locY": 82764,
-          "maxZ": -5053,
-          "minZ": -5203
-        },
-        {
-          "locX": -21093,
-          "locY": 82763,
-          "maxZ": -5053,
-          "minZ": -5203
-        },
-        {
-          "locX": -21089,
-          "locY": 83387,
-          "maxZ": -5053,
-          "minZ": -5203
-        },
-        {
-          "locX": -21688,
-          "locY": 83387,
-          "maxZ": -5053,
-          "minZ": -5203
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq23",
-      "sourceIndex": 1141
     }
   },
   {
@@ -282656,6 +282656,112 @@
     }
   },
   {
+    "id": "spawn-1185-096a9e315026",
+    "mobId": 1185,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 27756,
+        "locX": 117547,
+        "locY": 84685,
+        "locZ": -6544
+      },
+      {
+        "head": 58229,
+        "locX": 118792,
+        "locY": 84427,
+        "locZ": -6546
+      },
+      {
+        "head": 39300,
+        "locX": 117730,
+        "locY": 85099,
+        "locZ": -6544
+      },
+      {
+        "head": 61706,
+        "locX": 114278,
+        "locY": 85708,
+        "locZ": -6546
+      },
+      {
+        "head": 32768,
+        "locX": 114877,
+        "locY": 85864,
+        "locZ": -6546
+      },
+      {
+        "head": 54566,
+        "locX": 115079,
+        "locY": 86076,
+        "locZ": -6544
+      },
+      {
+        "head": 27202,
+        "locX": 118945,
+        "locY": 88967,
+        "locZ": -6544
+      },
+      {
+        "head": 45932,
+        "locX": 117444,
+        "locY": 89030,
+        "locZ": -6546
+      },
+      {
+        "head": 49152,
+        "locX": 117105,
+        "locY": 88751,
+        "locZ": -6546
+      },
+      {
+        "head": 1998,
+        "locX": 114289,
+        "locY": 89331,
+        "locZ": -6544
+      },
+      {
+        "head": 62921,
+        "locX": 115766,
+        "locY": 87227,
+        "locZ": -6544
+      },
+      {
+        "head": 27932,
+        "locX": 115168,
+        "locY": 87388,
+        "locZ": -6544
+      },
+      {
+        "head": 13326,
+        "locX": 114676,
+        "locY": 87047,
+        "locZ": -6546
+      },
+      {
+        "head": 41032,
+        "locX": 118023,
+        "locY": 86973,
+        "locZ": -6544
+      },
+      {
+        "head": 46959,
+        "locX": 118659,
+        "locY": 86822,
+        "locZ": -6546
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 122,
+    "sourceIndex": 3,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
+      "sourceIndex": 964
+    }
+  },
+  {
     "id": "spawn-1185-09f9b9e9dd4f",
     "mobId": 1185,
     "period": "always",
@@ -282973,112 +283079,6 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfTheSaints#ssq08_2224_ssq26",
       "sourceIndex": 1206
-    }
-  },
-  {
-    "id": "spawn-1185-467520c9c34e",
-    "mobId": 1185,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 27756,
-        "locX": 117547,
-        "locY": 84685,
-        "locZ": -6544
-      },
-      {
-        "head": 58229,
-        "locX": 118792,
-        "locY": 84427,
-        "locZ": -6546
-      },
-      {
-        "head": 39300,
-        "locX": 117730,
-        "locY": 85099,
-        "locZ": -6544
-      },
-      {
-        "head": 61706,
-        "locX": 114278,
-        "locY": 85708,
-        "locZ": -6546
-      },
-      {
-        "head": 32768,
-        "locX": 114877,
-        "locY": 85864,
-        "locZ": -6546
-      },
-      {
-        "head": 54566,
-        "locX": 115079,
-        "locY": 86076,
-        "locZ": -6544
-      },
-      {
-        "head": 27202,
-        "locX": 118945,
-        "locY": 88967,
-        "locZ": -6544
-      },
-      {
-        "head": 45932,
-        "locX": 117444,
-        "locY": 89030,
-        "locZ": -6546
-      },
-      {
-        "head": 49152,
-        "locX": 117105,
-        "locY": 88751,
-        "locZ": -6546
-      },
-      {
-        "head": 1998,
-        "locX": 114289,
-        "locY": 89331,
-        "locZ": -6544
-      },
-      {
-        "head": 62921,
-        "locX": 115766,
-        "locY": 87227,
-        "locZ": -6544
-      },
-      {
-        "head": 27932,
-        "locX": 115168,
-        "locY": 87388,
-        "locZ": -6544
-      },
-      {
-        "head": 13326,
-        "locX": 114676,
-        "locY": 87047,
-        "locZ": -6546
-      },
-      {
-        "head": 41032,
-        "locX": 118023,
-        "locY": 86973,
-        "locZ": -6544
-      },
-      {
-        "head": 46959,
-        "locX": 118659,
-        "locY": 86822,
-        "locZ": -6546
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 3,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
-      "sourceIndex": 964
     }
   },
   {
@@ -284282,87 +284282,7 @@
     }
   },
   {
-    "id": "spawn-1186-8c2d298c17d4",
-    "mobId": 1186,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 135,
-    "sourceIndex": 2,
-    "total": 1,
-    "zone": {
-      "bounds": [
-        {
-          "locX": 178007,
-          "locY": -7629,
-          "maxZ": -4736,
-          "minZ": -4936
-        },
-        {
-          "locX": 178669,
-          "locY": -7624,
-          "maxZ": -4736,
-          "minZ": -4936
-        },
-        {
-          "locX": 178669,
-          "locY": -7008,
-          "maxZ": -4736,
-          "minZ": -4936
-        },
-        {
-          "locX": 178007,
-          "locY": -7013,
-          "maxZ": -4736,
-          "minZ": -4936
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfTheDisciples#ssq14_2517_ssq27",
-      "sourceIndex": 1113
-    }
-  },
-  {
-    "id": "spawn-1186-95b91956bbf6",
-    "mobId": 1186,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 124,
-    "sourceIndex": 2,
-    "total": 1,
-    "zone": {
-      "bounds": [
-        {
-          "locX": -13696,
-          "locY": 18872,
-          "maxZ": -4736,
-          "minZ": -4936
-        },
-        {
-          "locX": -13108,
-          "locY": 18876,
-          "maxZ": -4736,
-          "minZ": -4936
-        },
-        {
-          "locX": -13100,
-          "locY": 19520,
-          "maxZ": -4736,
-          "minZ": -4936
-        },
-        {
-          "locX": -13692,
-          "locY": 19528,
-          "maxZ": -4736,
-          "minZ": -4936
-        }
-      ],
-      "id": "mobius:Catacombs/CatacombOfDarkOmens#ssq03_1918_ssq26",
-      "sourceIndex": 921
-    }
-  },
-  {
-    "id": "spawn-1186-9a071cbc722f",
+    "id": "spawn-1186-84240b2c2648",
     "mobId": 1186,
     "period": "always",
     "possibleLocations": [
@@ -284464,13 +284384,93 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 122,
     "sourceIndex": 4,
     "total": 1,
     "zone": {
       "bounds": [],
       "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
       "sourceIndex": 964
+    }
+  },
+  {
+    "id": "spawn-1186-8c2d298c17d4",
+    "mobId": 1186,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 135,
+    "sourceIndex": 2,
+    "total": 1,
+    "zone": {
+      "bounds": [
+        {
+          "locX": 178007,
+          "locY": -7629,
+          "maxZ": -4736,
+          "minZ": -4936
+        },
+        {
+          "locX": 178669,
+          "locY": -7624,
+          "maxZ": -4736,
+          "minZ": -4936
+        },
+        {
+          "locX": 178669,
+          "locY": -7008,
+          "maxZ": -4736,
+          "minZ": -4936
+        },
+        {
+          "locX": 178007,
+          "locY": -7013,
+          "maxZ": -4736,
+          "minZ": -4936
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfTheDisciples#ssq14_2517_ssq27",
+      "sourceIndex": 1113
+    }
+  },
+  {
+    "id": "spawn-1186-95b91956bbf6",
+    "mobId": 1186,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 124,
+    "sourceIndex": 2,
+    "total": 1,
+    "zone": {
+      "bounds": [
+        {
+          "locX": -13696,
+          "locY": 18872,
+          "maxZ": -4736,
+          "minZ": -4936
+        },
+        {
+          "locX": -13108,
+          "locY": 18876,
+          "maxZ": -4736,
+          "minZ": -4936
+        },
+        {
+          "locX": -13100,
+          "locY": 19520,
+          "maxZ": -4736,
+          "minZ": -4936
+        },
+        {
+          "locX": -13692,
+          "locY": 19528,
+          "maxZ": -4736,
+          "minZ": -4936
+        }
+      ],
+      "id": "mobius:Catacombs/CatacombOfDarkOmens#ssq03_1918_ssq26",
+      "sourceIndex": 921
     }
   },
   {
@@ -285794,112 +285794,6 @@
     }
   },
   {
-    "id": "spawn-1190-0770a7cba6b9",
-    "mobId": 1190,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 16911,
-        "locX": 45106,
-        "locY": 145279,
-        "locZ": -5375
-      },
-      {
-        "head": 37722,
-        "locX": 45340,
-        "locY": 144455,
-        "locZ": -5377
-      },
-      {
-        "head": 21039,
-        "locX": 45088,
-        "locY": 144451,
-        "locZ": -5375
-      },
-      {
-        "head": 2672,
-        "locX": 45681,
-        "locY": 147667,
-        "locZ": -5377
-      },
-      {
-        "head": 44251,
-        "locX": 45360,
-        "locY": 148150,
-        "locZ": -5407
-      },
-      {
-        "head": 33166,
-        "locX": 47180,
-        "locY": 147205,
-        "locZ": -5375
-      },
-      {
-        "head": 37672,
-        "locX": 47918,
-        "locY": 147379,
-        "locZ": -5375
-      },
-      {
-        "head": 5489,
-        "locX": 46812,
-        "locY": 144613,
-        "locZ": -5377
-      },
-      {
-        "head": 14636,
-        "locX": 46432,
-        "locY": 145105,
-        "locZ": -5377
-      },
-      {
-        "head": 52833,
-        "locX": 46363,
-        "locY": 144657,
-        "locZ": -5377
-      },
-      {
-        "head": 12299,
-        "locX": 47987,
-        "locY": 143733,
-        "locZ": -5375
-      },
-      {
-        "head": 51419,
-        "locX": 43373,
-        "locY": 148363,
-        "locZ": -5405
-      },
-      {
-        "head": 27342,
-        "locX": 47770,
-        "locY": 148525,
-        "locZ": -5375
-      },
-      {
-        "head": 24164,
-        "locX": 44337,
-        "locY": 147124,
-        "locZ": -5377
-      },
-      {
-        "head": 147,
-        "locX": 43654,
-        "locY": 146837,
-        "locZ": -5377
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 2,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
-      "sourceIndex": 965
-    }
-  },
-  {
     "id": "spawn-1190-1a8a70315162",
     "mobId": 1190,
     "period": "always",
@@ -286137,6 +286031,112 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfSacrifice#ssq01_1824_ssq21",
       "sourceIndex": 1068
+    }
+  },
+  {
+    "id": "spawn-1190-8145abf501b2",
+    "mobId": 1190,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 16911,
+        "locX": 45106,
+        "locY": 145279,
+        "locZ": -5375
+      },
+      {
+        "head": 37722,
+        "locX": 45340,
+        "locY": 144455,
+        "locZ": -5377
+      },
+      {
+        "head": 21039,
+        "locX": 45088,
+        "locY": 144451,
+        "locZ": -5375
+      },
+      {
+        "head": 2672,
+        "locX": 45681,
+        "locY": 147667,
+        "locZ": -5377
+      },
+      {
+        "head": 44251,
+        "locX": 45360,
+        "locY": 148150,
+        "locZ": -5407
+      },
+      {
+        "head": 33166,
+        "locX": 47180,
+        "locY": 147205,
+        "locZ": -5375
+      },
+      {
+        "head": 37672,
+        "locX": 47918,
+        "locY": 147379,
+        "locZ": -5375
+      },
+      {
+        "head": 5489,
+        "locX": 46812,
+        "locY": 144613,
+        "locZ": -5377
+      },
+      {
+        "head": 14636,
+        "locX": 46432,
+        "locY": 145105,
+        "locZ": -5377
+      },
+      {
+        "head": 52833,
+        "locX": 46363,
+        "locY": 144657,
+        "locZ": -5377
+      },
+      {
+        "head": 12299,
+        "locX": 47987,
+        "locY": 143733,
+        "locZ": -5375
+      },
+      {
+        "head": 51419,
+        "locX": 43373,
+        "locY": 148363,
+        "locZ": -5405
+      },
+      {
+        "head": 27342,
+        "locX": 47770,
+        "locY": 148525,
+        "locZ": -5375
+      },
+      {
+        "head": 24164,
+        "locX": 44337,
+        "locY": 147124,
+        "locZ": -5377
+      },
+      {
+        "head": 147,
+        "locX": 43654,
+        "locY": 146837,
+        "locZ": -5377
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 142,
+    "sourceIndex": 2,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
+      "sourceIndex": 965
     }
   },
   {
@@ -286580,112 +286580,6 @@
     }
   },
   {
-    "id": "spawn-1191-c28d4674fbc0",
-    "mobId": 1191,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 31968,
-        "locX": 47829,
-        "locY": 154246,
-        "locZ": -5375
-      },
-      {
-        "head": 33311,
-        "locX": 47689,
-        "locY": 152989,
-        "locZ": -5377
-      },
-      {
-        "head": 53089,
-        "locX": 47559,
-        "locY": 152660,
-        "locZ": -5407
-      },
-      {
-        "head": 12292,
-        "locX": 46019,
-        "locY": 154052,
-        "locZ": -5377
-      },
-      {
-        "head": 42923,
-        "locX": 45587,
-        "locY": 154392,
-        "locZ": -5377
-      },
-      {
-        "head": 22233,
-        "locX": 44508,
-        "locY": 153829,
-        "locZ": -5377
-      },
-      {
-        "head": 34302,
-        "locX": 44226,
-        "locY": 154139,
-        "locZ": -5377
-      },
-      {
-        "head": 63953,
-        "locX": 43205,
-        "locY": 154226,
-        "locZ": -5375
-      },
-      {
-        "head": 61284,
-        "locX": 44205,
-        "locY": 151384,
-        "locZ": -5377
-      },
-      {
-        "head": 5531,
-        "locX": 43729,
-        "locY": 151710,
-        "locZ": -5377
-      },
-      {
-        "head": 51338,
-        "locX": 45315,
-        "locY": 150369,
-        "locZ": -5377
-      },
-      {
-        "head": 1282,
-        "locX": 45851,
-        "locY": 150908,
-        "locZ": -5407
-      },
-      {
-        "head": 42576,
-        "locX": 45623,
-        "locY": 151915,
-        "locZ": -5377
-      },
-      {
-        "head": 51782,
-        "locX": 43366,
-        "locY": 149461,
-        "locZ": -5405
-      },
-      {
-        "head": 2136,
-        "locX": 48137,
-        "locY": 149623,
-        "locZ": -5405
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 14,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
-      "sourceIndex": 965
-    }
-  },
-  {
     "id": "spawn-1191-c8d3861c0b58",
     "mobId": 1191,
     "period": "always",
@@ -286803,6 +286697,112 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq02",
       "sourceIndex": 1152
+    }
+  },
+  {
+    "id": "spawn-1191-e90826d66463",
+    "mobId": 1191,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 31968,
+        "locX": 47829,
+        "locY": 154246,
+        "locZ": -5375
+      },
+      {
+        "head": 33311,
+        "locX": 47689,
+        "locY": 152989,
+        "locZ": -5377
+      },
+      {
+        "head": 53089,
+        "locX": 47559,
+        "locY": 152660,
+        "locZ": -5407
+      },
+      {
+        "head": 12292,
+        "locX": 46019,
+        "locY": 154052,
+        "locZ": -5377
+      },
+      {
+        "head": 42923,
+        "locX": 45587,
+        "locY": 154392,
+        "locZ": -5377
+      },
+      {
+        "head": 22233,
+        "locX": 44508,
+        "locY": 153829,
+        "locZ": -5377
+      },
+      {
+        "head": 34302,
+        "locX": 44226,
+        "locY": 154139,
+        "locZ": -5377
+      },
+      {
+        "head": 63953,
+        "locX": 43205,
+        "locY": 154226,
+        "locZ": -5375
+      },
+      {
+        "head": 61284,
+        "locX": 44205,
+        "locY": 151384,
+        "locZ": -5377
+      },
+      {
+        "head": 5531,
+        "locX": 43729,
+        "locY": 151710,
+        "locZ": -5377
+      },
+      {
+        "head": 51338,
+        "locX": 45315,
+        "locY": 150369,
+        "locZ": -5377
+      },
+      {
+        "head": 1282,
+        "locX": 45851,
+        "locY": 150908,
+        "locZ": -5407
+      },
+      {
+        "head": 42576,
+        "locX": 45623,
+        "locY": 151915,
+        "locZ": -5377
+      },
+      {
+        "head": 51782,
+        "locX": 43366,
+        "locY": 149461,
+        "locZ": -5405
+      },
+      {
+        "head": 2136,
+        "locX": 48137,
+        "locY": 149623,
+        "locZ": -5405
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 142,
+    "sourceIndex": 14,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
+      "sourceIndex": 965
     }
   },
   {
@@ -287126,7 +287126,87 @@
     }
   },
   {
-    "id": "spawn-1192-bad6473f0c6e",
+    "id": "spawn-1192-c42c72b1e9ee",
+    "mobId": 1192,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 140,
+    "sourceIndex": 3,
+    "total": 1,
+    "zone": {
+      "bounds": [
+        {
+          "locX": 50615,
+          "locY": 123229,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 51256,
+          "locY": 123227,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 51251,
+          "locY": 123840,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 50615,
+          "locY": 123839,
+          "maxZ": -5296,
+          "minZ": -5446
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq14",
+      "sourceIndex": 1164
+    }
+  },
+  {
+    "id": "spawn-1192-e556db59d853",
+    "mobId": 1192,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 140,
+    "sourceIndex": 3,
+    "total": 1,
+    "zone": {
+      "bounds": [
+        {
+          "locX": 55233,
+          "locY": 118638,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 55862,
+          "locY": 118635,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 55863,
+          "locY": 119233,
+          "maxZ": -5296,
+          "minZ": -5446
+        },
+        {
+          "locX": 55236,
+          "locY": 119234,
+          "maxZ": -5296,
+          "minZ": -5446
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq20",
+      "sourceIndex": 1170
+    }
+  },
+  {
+    "id": "spawn-1192-eb48cb3f7f3b",
     "mobId": 1192,
     "period": "always",
     "possibleLocations": [
@@ -287222,93 +287302,13 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 5,
     "total": 1,
     "zone": {
       "bounds": [],
       "id": "mobius:Catacombs/CatacombOfTheHeretic#ssq06_2122",
       "sourceIndex": 965
-    }
-  },
-  {
-    "id": "spawn-1192-c42c72b1e9ee",
-    "mobId": 1192,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 140,
-    "sourceIndex": 3,
-    "total": 1,
-    "zone": {
-      "bounds": [
-        {
-          "locX": 50615,
-          "locY": 123229,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 51256,
-          "locY": 123227,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 51251,
-          "locY": 123840,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 50615,
-          "locY": 123839,
-          "maxZ": -5296,
-          "minZ": -5446
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq14",
-      "sourceIndex": 1164
-    }
-  },
-  {
-    "id": "spawn-1192-e556db59d853",
-    "mobId": 1192,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 140,
-    "sourceIndex": 3,
-    "total": 1,
-    "zone": {
-      "bounds": [
-        {
-          "locX": 55233,
-          "locY": 118638,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 55862,
-          "locY": 118635,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 55863,
-          "locY": 119233,
-          "maxZ": -5296,
-          "minZ": -5446
-        },
-        {
-          "locX": 55236,
-          "locY": 119234,
-          "maxZ": -5296,
-          "minZ": -5446
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfThePilgrims#ssq07_2121_ssq20",
-      "sourceIndex": 1170
     }
   },
   {
@@ -287392,7 +287392,7 @@
     }
   },
   {
-    "id": "spawn-1193-6e93d0b15af5",
+    "id": "spawn-1193-6460a905ee3c",
     "mobId": 1193,
     "period": "always",
     "possibleLocations": [
@@ -287494,7 +287494,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 11,
     "total": 1,
     "zone": {
@@ -289944,6 +289944,124 @@
     }
   },
   {
+    "id": "spawn-1197-5282dc6e52bb",
+    "mobId": 1197,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 55991,
+        "locX": 82653,
+        "locY": 82807,
+        "locZ": -5149
+      },
+      {
+        "head": 15658,
+        "locX": 82669,
+        "locY": 78194,
+        "locZ": -5128
+      },
+      {
+        "head": 63875,
+        "locX": 80480,
+        "locY": 78599,
+        "locZ": -5130
+      },
+      {
+        "head": 63090,
+        "locX": 80978,
+        "locY": 78827,
+        "locZ": -5130
+      },
+      {
+        "head": 63227,
+        "locX": 77878,
+        "locY": 82994,
+        "locZ": -5128
+      },
+      {
+        "head": 58997,
+        "locX": 79602,
+        "locY": 82785,
+        "locZ": -5130
+      },
+      {
+        "head": 40501,
+        "locX": 79024,
+        "locY": 82227,
+        "locZ": -5130
+      },
+      {
+        "head": 12601,
+        "locX": 79342,
+        "locY": 82475,
+        "locZ": -5128
+      },
+      {
+        "head": 15852,
+        "locX": 79477,
+        "locY": 80708,
+        "locZ": -5130
+      },
+      {
+        "head": 53066,
+        "locX": 81698,
+        "locY": 81017,
+        "locZ": -5130
+      },
+      {
+        "head": 60534,
+        "locX": 80681,
+        "locY": 81205,
+        "locZ": -5128
+      },
+      {
+        "head": 34788,
+        "locX": 82699,
+        "locY": 79872,
+        "locZ": -5128
+      },
+      {
+        "head": 28692,
+        "locX": 82109,
+        "locY": 79969,
+        "locZ": -5128
+      },
+      {
+        "head": 37881,
+        "locX": 81665,
+        "locY": 79760,
+        "locZ": -5128
+      },
+      {
+        "head": 62910,
+        "locX": 79245,
+        "locY": 79724,
+        "locZ": -5128
+      },
+      {
+        "head": 16232,
+        "locX": 77924,
+        "locY": 80536,
+        "locZ": -5130
+      },
+      {
+        "head": 51676,
+        "locX": 78062,
+        "locY": 79814,
+        "locZ": -5128
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 132,
+    "sourceIndex": 8,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
+      "sourceIndex": 925
+    }
+  },
+  {
     "id": "spawn-1197-58e1e4a49b61",
     "mobId": 1197,
     "period": "always",
@@ -290181,124 +290299,6 @@
       ],
       "id": "mobius:Catacombs/CatacombOfTheBranded#ssq05_2123_ssq31",
       "sourceIndex": 954
-    }
-  },
-  {
-    "id": "spawn-1197-b18ce4106e23",
-    "mobId": 1197,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 55991,
-        "locX": 82653,
-        "locY": 82807,
-        "locZ": -5149
-      },
-      {
-        "head": 15658,
-        "locX": 82669,
-        "locY": 78194,
-        "locZ": -5128
-      },
-      {
-        "head": 63875,
-        "locX": 80480,
-        "locY": 78599,
-        "locZ": -5130
-      },
-      {
-        "head": 63090,
-        "locX": 80978,
-        "locY": 78827,
-        "locZ": -5130
-      },
-      {
-        "head": 63227,
-        "locX": 77878,
-        "locY": 82994,
-        "locZ": -5128
-      },
-      {
-        "head": 58997,
-        "locX": 79602,
-        "locY": 82785,
-        "locZ": -5130
-      },
-      {
-        "head": 40501,
-        "locX": 79024,
-        "locY": 82227,
-        "locZ": -5130
-      },
-      {
-        "head": 12601,
-        "locX": 79342,
-        "locY": 82475,
-        "locZ": -5128
-      },
-      {
-        "head": 15852,
-        "locX": 79477,
-        "locY": 80708,
-        "locZ": -5130
-      },
-      {
-        "head": 53066,
-        "locX": 81698,
-        "locY": 81017,
-        "locZ": -5130
-      },
-      {
-        "head": 60534,
-        "locX": 80681,
-        "locY": 81205,
-        "locZ": -5128
-      },
-      {
-        "head": 34788,
-        "locX": 82699,
-        "locY": 79872,
-        "locZ": -5128
-      },
-      {
-        "head": 28692,
-        "locX": 82109,
-        "locY": 79969,
-        "locZ": -5128
-      },
-      {
-        "head": 37881,
-        "locX": 81665,
-        "locY": 79760,
-        "locZ": -5128
-      },
-      {
-        "head": 62910,
-        "locX": 79245,
-        "locY": 79724,
-        "locZ": -5128
-      },
-      {
-        "head": 16232,
-        "locX": 77924,
-        "locY": 80536,
-        "locZ": -5130
-      },
-      {
-        "head": 51676,
-        "locX": 78062,
-        "locY": 79814,
-        "locZ": -5128
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 8,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
-      "sourceIndex": 925
     }
   },
   {
@@ -290782,47 +290782,7 @@
     }
   },
   {
-    "id": "spawn-1198-89e23093c45e",
-    "mobId": 1198,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 131,
-    "sourceIndex": 3,
-    "total": 2,
-    "zone": {
-      "bounds": [
-        {
-          "locX": -20335,
-          "locY": 81661,
-          "maxZ": -5059,
-          "minZ": -5209
-        },
-        {
-          "locX": -19005,
-          "locY": 81656,
-          "maxZ": -5059,
-          "minZ": -5209
-        },
-        {
-          "locX": -19006,
-          "locY": 82324,
-          "maxZ": -5059,
-          "minZ": -5209
-        },
-        {
-          "locX": -20325,
-          "locY": 82308,
-          "maxZ": -5059,
-          "minZ": -5209
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq04",
-      "sourceIndex": 1122
-    }
-  },
-  {
-    "id": "spawn-1198-9900e52fb2d3",
+    "id": "spawn-1198-7263d6200977",
     "mobId": 1198,
     "period": "always",
     "possibleLocations": [
@@ -290924,13 +290884,53 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 9,
     "total": 1,
     "zone": {
       "bounds": [],
       "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
       "sourceIndex": 925
+    }
+  },
+  {
+    "id": "spawn-1198-89e23093c45e",
+    "mobId": 1198,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 131,
+    "sourceIndex": 3,
+    "total": 2,
+    "zone": {
+      "bounds": [
+        {
+          "locX": -20335,
+          "locY": 81661,
+          "maxZ": -5059,
+          "minZ": -5209
+        },
+        {
+          "locX": -19005,
+          "locY": 81656,
+          "maxZ": -5059,
+          "minZ": -5209
+        },
+        {
+          "locX": -19006,
+          "locY": 82324,
+          "maxZ": -5059,
+          "minZ": -5209
+        },
+        {
+          "locX": -20325,
+          "locY": 82308,
+          "maxZ": -5059,
+          "minZ": -5209
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq04",
+      "sourceIndex": 1122
     }
   },
   {
@@ -291414,47 +291414,7 @@
     }
   },
   {
-    "id": "spawn-1199-da091e1e5835",
-    "mobId": 1199,
-    "period": "always",
-    "possibleLocations": [],
-    "randomBiasSeconds": 40,
-    "respawnSeconds": 131,
-    "sourceIndex": 3,
-    "total": 1,
-    "zone": {
-      "bounds": [
-        {
-          "locX": -16013,
-          "locY": 77079,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -15367,
-          "locY": 77080,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -15366,
-          "locY": 77676,
-          "maxZ": -5057,
-          "minZ": -5207
-        },
-        {
-          "locX": -16004,
-          "locY": 77672,
-          "maxZ": -5057,
-          "minZ": -5207
-        }
-      ],
-      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq14",
-      "sourceIndex": 1132
-    }
-  },
-  {
-    "id": "spawn-1199-ebb9b6137ea3",
+    "id": "spawn-1199-d8d30d1c2daa",
     "mobId": 1199,
     "period": "always",
     "possibleLocations": [
@@ -291556,13 +291516,53 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 10,
     "total": 1,
     "zone": {
       "bounds": [],
       "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
       "sourceIndex": 925
+    }
+  },
+  {
+    "id": "spawn-1199-da091e1e5835",
+    "mobId": 1199,
+    "period": "always",
+    "possibleLocations": [],
+    "randomBiasSeconds": 40,
+    "respawnSeconds": 131,
+    "sourceIndex": 3,
+    "total": 1,
+    "zone": {
+      "bounds": [
+        {
+          "locX": -16013,
+          "locY": 77079,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -15367,
+          "locY": 77080,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -15366,
+          "locY": 77676,
+          "maxZ": -5057,
+          "minZ": -5207
+        },
+        {
+          "locX": -16004,
+          "locY": 77672,
+          "maxZ": -5057,
+          "minZ": -5207
+        }
+      ],
+      "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq14",
+      "sourceIndex": 1132
     }
   },
   {
@@ -291923,106 +291923,6 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfDevotion#ssq02_1820_ssq09",
       "sourceIndex": 1010
-    }
-  },
-  {
-    "id": "spawn-1200-6291a6f0793c",
-    "mobId": 1200,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 33272,
-        "locX": 83883,
-        "locY": 84090,
-        "locZ": -5128
-      },
-      {
-        "head": 50009,
-        "locX": 83724,
-        "locY": 86848,
-        "locZ": -5128
-      },
-      {
-        "head": 63638,
-        "locX": 83976,
-        "locY": 86535,
-        "locZ": -5130
-      },
-      {
-        "head": 24509,
-        "locX": 83517,
-        "locY": 88702,
-        "locZ": -5149
-      },
-      {
-        "head": 63035,
-        "locX": 85370,
-        "locY": 84059,
-        "locZ": -5128
-      },
-      {
-        "head": 54373,
-        "locX": 86507,
-        "locY": 84022,
-        "locZ": -5149
-      },
-      {
-        "head": 24428,
-        "locX": 85979,
-        "locY": 85706,
-        "locZ": -5130
-      },
-      {
-        "head": 51031,
-        "locX": 86161,
-        "locY": 85336,
-        "locZ": -5130
-      },
-      {
-        "head": 16672,
-        "locX": 86266,
-        "locY": 85875,
-        "locZ": -5128
-      },
-      {
-        "head": 44162,
-        "locX": 88179,
-        "locY": 88649,
-        "locZ": -5128
-      },
-      {
-        "head": 12357,
-        "locX": 87250,
-        "locY": 88893,
-        "locZ": -5128
-      },
-      {
-        "head": 52708,
-        "locX": 88520,
-        "locY": 86898,
-        "locZ": -5130
-      },
-      {
-        "head": 52377,
-        "locX": 88255,
-        "locY": 86134,
-        "locZ": -5130
-      },
-      {
-        "head": 23984,
-        "locX": 88214,
-        "locY": 84042,
-        "locZ": -5128
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 11,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
-      "sourceIndex": 925
     }
   },
   {
@@ -292663,6 +292563,106 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfThePatriots#ssq03_1920_ssq30",
       "sourceIndex": 1148
+    }
+  },
+  {
+    "id": "spawn-1200-eadd173cb6ad",
+    "mobId": 1200,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 33272,
+        "locX": 83883,
+        "locY": 84090,
+        "locZ": -5128
+      },
+      {
+        "head": 50009,
+        "locX": 83724,
+        "locY": 86848,
+        "locZ": -5128
+      },
+      {
+        "head": 63638,
+        "locX": 83976,
+        "locY": 86535,
+        "locZ": -5130
+      },
+      {
+        "head": 24509,
+        "locX": 83517,
+        "locY": 88702,
+        "locZ": -5149
+      },
+      {
+        "head": 63035,
+        "locX": 85370,
+        "locY": 84059,
+        "locZ": -5128
+      },
+      {
+        "head": 54373,
+        "locX": 86507,
+        "locY": 84022,
+        "locZ": -5149
+      },
+      {
+        "head": 24428,
+        "locX": 85979,
+        "locY": 85706,
+        "locZ": -5130
+      },
+      {
+        "head": 51031,
+        "locX": 86161,
+        "locY": 85336,
+        "locZ": -5130
+      },
+      {
+        "head": 16672,
+        "locX": 86266,
+        "locY": 85875,
+        "locZ": -5128
+      },
+      {
+        "head": 44162,
+        "locX": 88179,
+        "locY": 88649,
+        "locZ": -5128
+      },
+      {
+        "head": 12357,
+        "locX": 87250,
+        "locY": 88893,
+        "locZ": -5128
+      },
+      {
+        "head": 52708,
+        "locX": 88520,
+        "locY": 86898,
+        "locZ": -5130
+      },
+      {
+        "head": 52377,
+        "locX": 88255,
+        "locY": 86134,
+        "locZ": -5130
+      },
+      {
+        "head": 23984,
+        "locX": 88214,
+        "locY": 84042,
+        "locZ": -5128
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 132,
+    "sourceIndex": 11,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheApostate#ssq11_2220",
+      "sourceIndex": 925
     }
   },
   {
@@ -297706,112 +297706,6 @@
     }
   },
   {
-    "id": "spawn-1206-5905fd9e4442",
-    "mobId": 1206,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 13482,
-        "locX": 118984,
-        "locY": 84679,
-        "locZ": -6544
-      },
-      {
-        "head": 22070,
-        "locX": 117812,
-        "locY": 84477,
-        "locZ": -6546
-      },
-      {
-        "head": 32267,
-        "locX": 117500,
-        "locY": 84966,
-        "locZ": -6546
-      },
-      {
-        "head": 43515,
-        "locX": 115592,
-        "locY": 86255,
-        "locZ": -6546
-      },
-      {
-        "head": 24695,
-        "locX": 114668,
-        "locY": 86188,
-        "locZ": -6546
-      },
-      {
-        "head": 46325,
-        "locX": 115149,
-        "locY": 85705,
-        "locZ": -6546
-      },
-      {
-        "head": 183,
-        "locX": 119157,
-        "locY": 89137,
-        "locZ": -6544
-      },
-      {
-        "head": 65405,
-        "locX": 117480,
-        "locY": 88376,
-        "locZ": -6546
-      },
-      {
-        "head": 9525,
-        "locX": 117126,
-        "locY": 87965,
-        "locZ": -6546
-      },
-      {
-        "head": 64485,
-        "locX": 114587,
-        "locY": 89150,
-        "locZ": -6544
-      },
-      {
-        "head": 16299,
-        "locX": 115166,
-        "locY": 87740,
-        "locZ": -6546
-      },
-      {
-        "head": 1969,
-        "locX": 115692,
-        "locY": 87513,
-        "locZ": -6546
-      },
-      {
-        "head": 3578,
-        "locX": 114301,
-        "locY": 87140,
-        "locZ": -6567
-      },
-      {
-        "head": 35902,
-        "locX": 117845,
-        "locY": 87142,
-        "locZ": -6546
-      },
-      {
-        "head": 52800,
-        "locX": 118208,
-        "locY": 86752,
-        "locZ": -6546
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 5,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
-      "sourceIndex": 964
-    }
-  },
-  {
     "id": "spawn-1206-5ae0bc8f831d",
     "mobId": 1206,
     "period": "always",
@@ -298129,6 +298023,112 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfTheSaints#ssq08_2224_ssq28",
       "sourceIndex": 1208
+    }
+  },
+  {
+    "id": "spawn-1206-b5be99734420",
+    "mobId": 1206,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 13482,
+        "locX": 118984,
+        "locY": 84679,
+        "locZ": -6544
+      },
+      {
+        "head": 22070,
+        "locX": 117812,
+        "locY": 84477,
+        "locZ": -6546
+      },
+      {
+        "head": 32267,
+        "locX": 117500,
+        "locY": 84966,
+        "locZ": -6546
+      },
+      {
+        "head": 43515,
+        "locX": 115592,
+        "locY": 86255,
+        "locZ": -6546
+      },
+      {
+        "head": 24695,
+        "locX": 114668,
+        "locY": 86188,
+        "locZ": -6546
+      },
+      {
+        "head": 46325,
+        "locX": 115149,
+        "locY": 85705,
+        "locZ": -6546
+      },
+      {
+        "head": 183,
+        "locX": 119157,
+        "locY": 89137,
+        "locZ": -6544
+      },
+      {
+        "head": 65405,
+        "locX": 117480,
+        "locY": 88376,
+        "locZ": -6546
+      },
+      {
+        "head": 9525,
+        "locX": 117126,
+        "locY": 87965,
+        "locZ": -6546
+      },
+      {
+        "head": 64485,
+        "locX": 114587,
+        "locY": 89150,
+        "locZ": -6544
+      },
+      {
+        "head": 16299,
+        "locX": 115166,
+        "locY": 87740,
+        "locZ": -6546
+      },
+      {
+        "head": 1969,
+        "locX": 115692,
+        "locY": 87513,
+        "locZ": -6546
+      },
+      {
+        "head": 3578,
+        "locX": 114301,
+        "locY": 87140,
+        "locZ": -6567
+      },
+      {
+        "head": 35902,
+        "locX": 117845,
+        "locY": 87142,
+        "locZ": -6546
+      },
+      {
+        "head": 52800,
+        "locX": 118208,
+        "locY": 86752,
+        "locZ": -6546
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 122,
+    "sourceIndex": 5,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
+      "sourceIndex": 964
     }
   },
   {
@@ -298612,6 +298612,118 @@
     }
   },
   {
+    "id": "spawn-1207-0f8518b36470",
+    "mobId": 1207,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 37535,
+        "locX": 122653,
+        "locY": 89392,
+        "locZ": -6546
+      },
+      {
+        "head": 48374,
+        "locX": 122217,
+        "locY": 86565,
+        "locZ": -6546
+      },
+      {
+        "head": 5637,
+        "locX": 122259,
+        "locY": 87742,
+        "locZ": -6546
+      },
+      {
+        "head": 34225,
+        "locX": 121686,
+        "locY": 87144,
+        "locZ": -6546
+      },
+      {
+        "head": 801,
+        "locX": 119823,
+        "locY": 86705,
+        "locZ": -6546
+      },
+      {
+        "head": 15370,
+        "locX": 120061,
+        "locY": 87018,
+        "locZ": -6544
+      },
+      {
+        "head": 22427,
+        "locX": 120929,
+        "locY": 84412,
+        "locZ": -6546
+      },
+      {
+        "head": 18940,
+        "locX": 119790,
+        "locY": 84393,
+        "locZ": -6546
+      },
+      {
+        "head": 36650,
+        "locX": 122155,
+        "locY": 88938,
+        "locZ": -6546
+      },
+      {
+        "head": 44471,
+        "locX": 124670,
+        "locY": 88981,
+        "locZ": -6544
+      },
+      {
+        "head": 11770,
+        "locX": 124481,
+        "locY": 86390,
+        "locZ": -6546
+      },
+      {
+        "head": 4663,
+        "locX": 124682,
+        "locY": 87134,
+        "locZ": -6544
+      },
+      {
+        "head": 15599,
+        "locX": 124448,
+        "locY": 84637,
+        "locZ": -6544
+      },
+      {
+        "head": 61173,
+        "locX": 122332,
+        "locY": 84671,
+        "locZ": -6546
+      },
+      {
+        "head": 22651,
+        "locX": 122848,
+        "locY": 84676,
+        "locZ": -6546
+      },
+      {
+        "head": 6204,
+        "locX": 120179,
+        "locY": 89150,
+        "locZ": -6544
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 122,
+    "sourceIndex": 6,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
+      "sourceIndex": 964
+    }
+  },
+  {
     "id": "spawn-1207-19431244b407",
     "mobId": 1207,
     "period": "always",
@@ -299009,118 +299121,6 @@
       ],
       "id": "mobius:Catacombs/NecropolisOfTheDisciples#ssq14_2517_ssq27",
       "sourceIndex": 1113
-    }
-  },
-  {
-    "id": "spawn-1207-c7f3721810c9",
-    "mobId": 1207,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 37535,
-        "locX": 122653,
-        "locY": 89392,
-        "locZ": -6546
-      },
-      {
-        "head": 48374,
-        "locX": 122217,
-        "locY": 86565,
-        "locZ": -6546
-      },
-      {
-        "head": 5637,
-        "locX": 122259,
-        "locY": 87742,
-        "locZ": -6546
-      },
-      {
-        "head": 34225,
-        "locX": 121686,
-        "locY": 87144,
-        "locZ": -6546
-      },
-      {
-        "head": 801,
-        "locX": 119823,
-        "locY": 86705,
-        "locZ": -6546
-      },
-      {
-        "head": 15370,
-        "locX": 120061,
-        "locY": 87018,
-        "locZ": -6544
-      },
-      {
-        "head": 22427,
-        "locX": 120929,
-        "locY": 84412,
-        "locZ": -6546
-      },
-      {
-        "head": 18940,
-        "locX": 119790,
-        "locY": 84393,
-        "locZ": -6546
-      },
-      {
-        "head": 36650,
-        "locX": 122155,
-        "locY": 88938,
-        "locZ": -6546
-      },
-      {
-        "head": 44471,
-        "locX": 124670,
-        "locY": 88981,
-        "locZ": -6544
-      },
-      {
-        "head": 11770,
-        "locX": 124481,
-        "locY": 86390,
-        "locZ": -6546
-      },
-      {
-        "head": 4663,
-        "locX": 124682,
-        "locY": 87134,
-        "locZ": -6544
-      },
-      {
-        "head": 15599,
-        "locX": 124448,
-        "locY": 84637,
-        "locZ": -6544
-      },
-      {
-        "head": 61173,
-        "locX": 122332,
-        "locY": 84671,
-        "locZ": -6546
-      },
-      {
-        "head": 22651,
-        "locX": 122848,
-        "locY": 84676,
-        "locZ": -6546
-      },
-      {
-        "head": 6204,
-        "locX": 120179,
-        "locY": 89150,
-        "locZ": -6544
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 6,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
-      "sourceIndex": 964
     }
   },
   {
@@ -308484,7 +308484,7 @@
     }
   },
   {
-    "id": "spawn-1236-f6f7cd38ad80",
+    "id": "spawn-1236-89a5f2faf4e4",
     "mobId": 1236,
     "period": "always",
     "possibleLocations": [
@@ -308580,7 +308580,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 1,
     "total": 1,
     "zone": {
@@ -308590,7 +308590,7 @@
     }
   },
   {
-    "id": "spawn-1237-cf4244889f84",
+    "id": "spawn-1237-3f3637385c42",
     "mobId": 1237,
     "period": "always",
     "possibleLocations": [
@@ -308686,7 +308686,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 0,
     "total": 1,
     "zone": {
@@ -308696,7 +308696,7 @@
     }
   },
   {
-    "id": "spawn-1238-0e21d328be45",
+    "id": "spawn-1238-a01f6063e93f",
     "mobId": 1238,
     "period": "always",
     "possibleLocations": [
@@ -308792,7 +308792,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 12,
     "total": 1,
     "zone": {
@@ -308802,7 +308802,7 @@
     }
   },
   {
-    "id": "spawn-1239-c40265e21668",
+    "id": "spawn-1239-3ad1cb3418aa",
     "mobId": 1239,
     "period": "always",
     "possibleLocations": [
@@ -308898,7 +308898,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
+    "respawnSeconds": 142,
     "sourceIndex": 13,
     "total": 1,
     "zone": {
@@ -310428,7 +310428,7 @@
     }
   },
   {
-    "id": "spawn-1244-59d09e6c7f2a",
+    "id": "spawn-1244-9c4a55907ac1",
     "mobId": 1244,
     "period": "always",
     "possibleLocations": [
@@ -310536,7 +310536,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 12,
     "total": 1,
     "zone": {
@@ -310546,7 +310546,7 @@
     }
   },
   {
-    "id": "spawn-1245-8b70e6fd1d70",
+    "id": "spawn-1245-d4034e7a9708",
     "mobId": 1245,
     "period": "always",
     "possibleLocations": [
@@ -310654,7 +310654,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 13,
     "total": 1,
     "zone": {
@@ -310664,7 +310664,7 @@
     }
   },
   {
-    "id": "spawn-1246-d379bfc0644b",
+    "id": "spawn-1246-f93df94b4851",
     "mobId": 1246,
     "period": "always",
     "possibleLocations": [
@@ -310766,7 +310766,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 14,
     "total": 1,
     "zone": {
@@ -310776,7 +310776,7 @@
     }
   },
   {
-    "id": "spawn-1247-424d9830c067",
+    "id": "spawn-1247-78648f7d1cff",
     "mobId": 1247,
     "period": "always",
     "possibleLocations": [
@@ -310878,7 +310878,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "respawnSeconds": 132,
     "sourceIndex": 15,
     "total": 1,
     "zone": {
@@ -312928,6 +312928,112 @@
     }
   },
   {
+    "id": "spawn-1254-5b88b5a8f6cf",
+    "mobId": 1254,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 20699,
+        "locX": 118788,
+        "locY": 84670,
+        "locZ": -6546
+      },
+      {
+        "head": 24123,
+        "locX": 117626,
+        "locY": 84482,
+        "locZ": -6544
+      },
+      {
+        "head": 23008,
+        "locX": 117746,
+        "locY": 85260,
+        "locZ": -6546
+      },
+      {
+        "head": 57691,
+        "locX": 115172,
+        "locY": 85971,
+        "locZ": -6544
+      },
+      {
+        "head": 37856,
+        "locX": 115644,
+        "locY": 86069,
+        "locZ": -6544
+      },
+      {
+        "head": 50365,
+        "locX": 114417,
+        "locY": 85856,
+        "locZ": -6546
+      },
+      {
+        "head": 33922,
+        "locX": 118733,
+        "locY": 89155,
+        "locZ": -6544
+      },
+      {
+        "head": 18770,
+        "locX": 117059,
+        "locY": 88377,
+        "locZ": -6546
+      },
+      {
+        "head": 37679,
+        "locX": 117472,
+        "locY": 88627,
+        "locZ": -6546
+      },
+      {
+        "head": 55816,
+        "locX": 114355,
+        "locY": 89001,
+        "locZ": -6544
+      },
+      {
+        "head": 12703,
+        "locX": 114301,
+        "locY": 87471,
+        "locZ": -6546
+      },
+      {
+        "head": 62264,
+        "locX": 115059,
+        "locY": 87090,
+        "locZ": -6546
+      },
+      {
+        "head": 5967,
+        "locX": 115446,
+        "locY": 87337,
+        "locZ": -6544
+      },
+      {
+        "head": 30949,
+        "locX": 117741,
+        "locY": 86910,
+        "locZ": -6544
+      },
+      {
+        "head": 34722,
+        "locX": 118766,
+        "locY": 87265,
+        "locZ": -6546
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 122,
+    "sourceIndex": 7,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
+      "sourceIndex": 964
+    }
+  },
+  {
     "id": "spawn-1254-8c4f78c1706b",
     "mobId": 1254,
     "period": "always",
@@ -313128,112 +313234,6 @@
     }
   },
   {
-    "id": "spawn-1254-e96c1eaad3b3",
-    "mobId": 1254,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 20699,
-        "locX": 118788,
-        "locY": 84670,
-        "locZ": -6546
-      },
-      {
-        "head": 24123,
-        "locX": 117626,
-        "locY": 84482,
-        "locZ": -6544
-      },
-      {
-        "head": 23008,
-        "locX": 117746,
-        "locY": 85260,
-        "locZ": -6546
-      },
-      {
-        "head": 57691,
-        "locX": 115172,
-        "locY": 85971,
-        "locZ": -6544
-      },
-      {
-        "head": 37856,
-        "locX": 115644,
-        "locY": 86069,
-        "locZ": -6544
-      },
-      {
-        "head": 50365,
-        "locX": 114417,
-        "locY": 85856,
-        "locZ": -6546
-      },
-      {
-        "head": 33922,
-        "locX": 118733,
-        "locY": 89155,
-        "locZ": -6544
-      },
-      {
-        "head": 18770,
-        "locX": 117059,
-        "locY": 88377,
-        "locZ": -6546
-      },
-      {
-        "head": 37679,
-        "locX": 117472,
-        "locY": 88627,
-        "locZ": -6546
-      },
-      {
-        "head": 55816,
-        "locX": 114355,
-        "locY": 89001,
-        "locZ": -6544
-      },
-      {
-        "head": 12703,
-        "locX": 114301,
-        "locY": 87471,
-        "locZ": -6546
-      },
-      {
-        "head": 62264,
-        "locX": 115059,
-        "locY": 87090,
-        "locZ": -6546
-      },
-      {
-        "head": 5967,
-        "locX": 115446,
-        "locY": 87337,
-        "locZ": -6544
-      },
-      {
-        "head": 30949,
-        "locX": 117741,
-        "locY": 86910,
-        "locZ": -6544
-      },
-      {
-        "head": 34722,
-        "locX": 118766,
-        "locY": 87265,
-        "locZ": -6546
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 7,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
-      "sourceIndex": 964
-    }
-  },
-  {
     "id": "spawn-1254-fc91b74e71d4",
     "mobId": 1254,
     "period": "always",
@@ -313391,118 +313391,6 @@
       ],
       "id": "mobius:Catacombs/CatacombOfDarkOmens#ssq03_1918_ssq24",
       "sourceIndex": 919
-    }
-  },
-  {
-    "id": "spawn-1255-6953aa5efc9e",
-    "mobId": 1255,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 37642,
-        "locX": 123301,
-        "locY": 84650,
-        "locZ": -6546
-      },
-      {
-        "head": 12161,
-        "locX": 122800,
-        "locY": 84309,
-        "locZ": -6546
-      },
-      {
-        "head": 51304,
-        "locX": 121848,
-        "locY": 89330,
-        "locZ": -6546
-      },
-      {
-        "head": 57544,
-        "locX": 122281,
-        "locY": 87055,
-        "locZ": -6546
-      },
-      {
-        "head": 46243,
-        "locX": 122091,
-        "locY": 87492,
-        "locZ": -6544
-      },
-      {
-        "head": 8375,
-        "locX": 122151,
-        "locY": 88039,
-        "locZ": -6544
-      },
-      {
-        "head": 58757,
-        "locX": 119810,
-        "locY": 86433,
-        "locZ": -6546
-      },
-      {
-        "head": 21655,
-        "locX": 120134,
-        "locY": 86801,
-        "locZ": -6546
-      },
-      {
-        "head": 27424,
-        "locX": 121185,
-        "locY": 84720,
-        "locZ": -6546
-      },
-      {
-        "head": 21491,
-        "locX": 120106,
-        "locY": 84613,
-        "locZ": -6544
-      },
-      {
-        "head": 50265,
-        "locX": 124386,
-        "locY": 89275,
-        "locZ": -6546
-      },
-      {
-        "head": 36803,
-        "locX": 124387,
-        "locY": 86828,
-        "locZ": -6546
-      },
-      {
-        "head": 25395,
-        "locX": 124482,
-        "locY": 87338,
-        "locZ": -6546
-      },
-      {
-        "head": 20584,
-        "locX": 124747,
-        "locY": 84383,
-        "locZ": -6546
-      },
-      {
-        "head": 19219,
-        "locX": 122513,
-        "locY": 88977,
-        "locZ": -6546
-      },
-      {
-        "head": 38057,
-        "locX": 119771,
-        "locY": 89175,
-        "locZ": -6544
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 8,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
-      "sourceIndex": 964
     }
   },
   {
@@ -313743,6 +313631,118 @@
       ],
       "id": "mobius:Catacombs/CatacombOfDarkOmens#ssq03_1918_ssq28",
       "sourceIndex": 923
+    }
+  },
+  {
+    "id": "spawn-1255-d3fd7c555b86",
+    "mobId": 1255,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 37642,
+        "locX": 123301,
+        "locY": 84650,
+        "locZ": -6546
+      },
+      {
+        "head": 12161,
+        "locX": 122800,
+        "locY": 84309,
+        "locZ": -6546
+      },
+      {
+        "head": 51304,
+        "locX": 121848,
+        "locY": 89330,
+        "locZ": -6546
+      },
+      {
+        "head": 57544,
+        "locX": 122281,
+        "locY": 87055,
+        "locZ": -6546
+      },
+      {
+        "head": 46243,
+        "locX": 122091,
+        "locY": 87492,
+        "locZ": -6544
+      },
+      {
+        "head": 8375,
+        "locX": 122151,
+        "locY": 88039,
+        "locZ": -6544
+      },
+      {
+        "head": 58757,
+        "locX": 119810,
+        "locY": 86433,
+        "locZ": -6546
+      },
+      {
+        "head": 21655,
+        "locX": 120134,
+        "locY": 86801,
+        "locZ": -6546
+      },
+      {
+        "head": 27424,
+        "locX": 121185,
+        "locY": 84720,
+        "locZ": -6546
+      },
+      {
+        "head": 21491,
+        "locX": 120106,
+        "locY": 84613,
+        "locZ": -6544
+      },
+      {
+        "head": 50265,
+        "locX": 124386,
+        "locY": 89275,
+        "locZ": -6546
+      },
+      {
+        "head": 36803,
+        "locX": 124387,
+        "locY": 86828,
+        "locZ": -6546
+      },
+      {
+        "head": 25395,
+        "locX": 124482,
+        "locY": 87338,
+        "locZ": -6546
+      },
+      {
+        "head": 20584,
+        "locX": 124747,
+        "locY": 84383,
+        "locZ": -6546
+      },
+      {
+        "head": 19219,
+        "locX": 122513,
+        "locY": 88977,
+        "locZ": -6546
+      },
+      {
+        "head": 38057,
+        "locX": 119771,
+        "locY": 89175,
+        "locZ": -6544
+      }
+    ],
+    "randomBiasSeconds": 0,
+    "respawnSeconds": 122,
+    "sourceIndex": 8,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "mobius:Catacombs/CatacombOfTheForbiddenPath#ssq12_2320",
+      "sourceIndex": 964
     }
   },
   {
@@ -412088,7 +412088,7 @@
     }
   },
   {
-    "id": "spawn-1553-71004ec8a71d",
+    "id": "spawn-1553-365f80517bfa",
     "mobId": 1553,
     "period": "day",
     "possibleLocations": [
@@ -412190,7 +412190,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 9,
     "total": 1,
     "zone": {
@@ -412358,7 +412358,7 @@
     }
   },
   {
-    "id": "spawn-1557-7a6e693d388b",
+    "id": "spawn-1557-bd485bde6c15",
     "mobId": 1557,
     "period": "day",
     "possibleLocations": [
@@ -412484,7 +412484,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 12,
     "total": 1,
     "zone": {
@@ -412494,7 +412494,7 @@
     }
   },
   {
-    "id": "spawn-1559-0090f5258c96",
+    "id": "spawn-1559-dc4f4857e453",
     "mobId": 1559,
     "period": "day",
     "possibleLocations": [
@@ -412566,7 +412566,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 13,
     "total": 1,
     "zone": {
@@ -412652,7 +412652,7 @@
     }
   },
   {
-    "id": "spawn-1561-e4f88c0a2a99",
+    "id": "spawn-1561-63f3a1561666",
     "mobId": 1561,
     "period": "day",
     "possibleLocations": [
@@ -412742,7 +412742,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 15,
     "total": 1,
     "zone": {
@@ -412840,7 +412840,7 @@
     }
   },
   {
-    "id": "spawn-1563-63d5322b3070",
+    "id": "spawn-1563-499eade5ae69",
     "mobId": 1563,
     "period": "day",
     "possibleLocations": [
@@ -412894,7 +412894,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 17,
     "total": 1,
     "zone": {
@@ -413046,7 +413046,7 @@
     }
   },
   {
-    "id": "spawn-1565-0d05c26b217f",
+    "id": "spawn-1565-907af2b682e7",
     "mobId": 1565,
     "period": "day",
     "possibleLocations": [
@@ -413130,7 +413130,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 19,
     "total": 1,
     "zone": {
@@ -413252,7 +413252,7 @@
     }
   },
   {
-    "id": "spawn-1567-6562eee606cd",
+    "id": "spawn-1567-a4d8bea8514f",
     "mobId": 1567,
     "period": "day",
     "possibleLocations": [
@@ -413336,7 +413336,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 21,
     "total": 1,
     "zone": {
@@ -413558,7 +413558,7 @@
     }
   },
   {
-    "id": "spawn-1570-e4cd1bd60651",
+    "id": "spawn-1570-299e519a1f18",
     "mobId": 1570,
     "period": "day",
     "possibleLocations": [
@@ -413666,7 +413666,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 24,
     "total": 1,
     "zone": {
@@ -413860,7 +413860,7 @@
     }
   },
   {
-    "id": "spawn-1572-a27983a2fc28",
+    "id": "spawn-1572-0ec46686fc79",
     "mobId": 1572,
     "period": "day",
     "possibleLocations": [
@@ -413932,7 +413932,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 26,
     "total": 1,
     "zone": {
@@ -414150,7 +414150,7 @@
     }
   },
   {
-    "id": "spawn-1574-5f5745cdbd58",
+    "id": "spawn-1574-f70252de68f0",
     "mobId": 1574,
     "period": "day",
     "possibleLocations": [
@@ -414264,7 +414264,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 28,
     "total": 1,
     "zone": {
@@ -414576,7 +414576,7 @@
     }
   },
   {
-    "id": "spawn-1578-14335139d9b3",
+    "id": "spawn-1578-c292338b5da1",
     "mobId": 1578,
     "period": "day",
     "possibleLocations": [
@@ -414660,7 +414660,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 31,
     "total": 1,
     "zone": {
@@ -414794,7 +414794,7 @@
     }
   },
   {
-    "id": "spawn-1580-1e6447726be8",
+    "id": "spawn-1580-807528178a84",
     "mobId": 1580,
     "period": "day",
     "possibleLocations": [
@@ -414860,7 +414860,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 33,
     "total": 1,
     "zone": {
@@ -414870,7 +414870,7 @@
     }
   },
   {
-    "id": "spawn-1581-d6a10f3390ba",
+    "id": "spawn-1581-a46b4614f4ea",
     "mobId": 1581,
     "period": "day",
     "possibleLocations": [
@@ -414942,7 +414942,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 34,
     "total": 1,
     "zone": {
@@ -415130,7 +415130,7 @@
     }
   },
   {
-    "id": "spawn-1583-bc36553fa1c3",
+    "id": "spawn-1583-1062383c4071",
     "mobId": 1583,
     "period": "day",
     "possibleLocations": [
@@ -415220,7 +415220,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 36,
     "total": 1,
     "zone": {
@@ -415442,7 +415442,7 @@
     }
   },
   {
-    "id": "spawn-1587-84cb14a25991",
+    "id": "spawn-1587-0bc89d405b61",
     "mobId": 1587,
     "period": "day",
     "possibleLocations": [
@@ -415466,7 +415466,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 39,
     "total": 1,
     "zone": {
@@ -415622,7 +415622,7 @@
     }
   },
   {
-    "id": "spawn-1590-1e5efc1242df",
+    "id": "spawn-1590-b391656c0c29",
     "mobId": 1590,
     "period": "day",
     "possibleLocations": [
@@ -415634,7 +415634,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 42,
     "total": 1,
     "zone": {
@@ -415736,7 +415736,7 @@
     }
   },
   {
-    "id": "spawn-1593-dbc68f566293",
+    "id": "spawn-1593-462d6f904a80",
     "mobId": 1593,
     "period": "day",
     "possibleLocations": [
@@ -415766,7 +415766,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 30,
     "sourceIndex": 45,
     "total": 1,
     "zone": {
@@ -415898,7 +415898,7 @@
     }
   },
   {
-    "id": "spawn-1596-591fecdb5e83",
+    "id": "spawn-1596-0b304b44a20b",
     "mobId": 1596,
     "period": "day",
     "possibleLocations": [
@@ -415970,7 +415970,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 240,
+    "respawnSeconds": 90,
     "sourceIndex": 48,
     "total": 1,
     "zone": {
@@ -431932,7 +431932,7 @@
     }
   },
   {
-    "id": "spawn-5017-28374993f2e2",
+    "id": "spawn-5017-a0723ebb14bc",
     "mobId": 5017,
     "period": "always",
     "possibleLocations": [
@@ -431992,7 +431992,7 @@
       }
     ],
     "randomBiasSeconds": 0,
-    "respawnSeconds": 30,
+    "respawnSeconds": 180,
     "sourceIndex": 0,
     "total": 1,
     "zone": {
@@ -438563,381 +438563,7 @@
     }
   },
   {
-    "id": "spawn-12004-0521c2f78704",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -21562,
-        "locY": 179041,
-        "locZ": -5832
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 4,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-1c7b4eda85b6",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -22406,
-        "locY": 182733,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 26,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-291dfe11083a",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -21984,
-        "locY": 179183,
-        "locZ": -5832
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 6,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-35bdb043c9b8",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -20992,
-        "locY": 181627,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 13,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-3a762e80eabc",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -21531,
-        "locY": 180046,
-        "locZ": -5832
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 10,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-477d221089a9",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -20714,
-        "locY": 182103,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 22,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-5341207604f9",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -22700,
-        "locY": 182486,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 27,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-56542d298228",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -22349,
-        "locY": 182333,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 25,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-5758ccf5e67b",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -20720,
-        "locY": 182775,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 23,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-5ad2a396c8f1",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -22015,
-        "locY": 181518,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 28,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-6f9ff0fdf21f",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -22262,
-        "locY": 183156,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 17,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-72d65a2d83b7",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -20949,
-        "locY": 183233,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 24,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-75d64c9380ff",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -21446,
-        "locY": 183135,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 20,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-7e29e02e2243",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -21672,
-        "locY": 181903,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 12,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-84f8608abb45",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -21925,
-        "locY": 180003,
-        "locZ": -5832
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 9,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-88161e162b97",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -22070,
-        "locY": 182890,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 16,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-8cfe4df27cda",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -22020,
-        "locY": 179689,
-        "locZ": -5832
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 7,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-8f07b1144d21",
+    "id": "spawn-12004-266fa4b33b35",
     "mobId": 12004,
     "period": "always",
     "possibleLocations": [
@@ -438948,9 +438574,9 @@
         "locZ": -5832
       }
     ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 5,
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 3,
     "total": 1,
     "zone": {
       "bounds": [],
@@ -438959,20 +438585,20 @@
     }
   },
   {
-    "id": "spawn-12004-9151d44409ac",
+    "id": "spawn-12004-2f344d813081",
     "mobId": 12004,
     "period": "always",
     "possibleLocations": [
       {
         "head": 0,
-        "locX": -21308,
-        "locY": 182278,
+        "locX": -22700,
+        "locY": 182486,
         "locZ": -5720
       }
     ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 18,
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 25,
     "total": 1,
     "zone": {
       "bounds": [],
@@ -438981,20 +438607,20 @@
     }
   },
   {
-    "id": "spawn-12004-a0144bc73053",
+    "id": "spawn-12004-3189db9cee51",
     "mobId": 12004,
     "period": "always",
     "possibleLocations": [
       {
         "head": 0,
-        "locX": -21854,
-        "locY": 183450,
+        "locX": -22070,
+        "locY": 182890,
         "locZ": -5720
       }
     ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 21,
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 14,
     "total": 1,
     "zone": {
       "bounds": [],
@@ -439003,73 +438629,7 @@
     }
   },
   {
-    "id": "spawn-12004-a23545525979",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -21281,
-        "locY": 179733,
-        "locZ": -5832
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 8,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-ba61a62356e4",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -22154,
-        "locY": 181958,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 11,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-c2680d2440ce",
-    "mobId": 12004,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": -21693,
-        "locY": 182717,
-        "locZ": -5720
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 15,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12004-d8d27c93a5e7",
+    "id": "spawn-12004-3298302be737",
     "mobId": 12004,
     "period": "always",
     "possibleLocations": [
@@ -439080,9 +438640,9 @@
         "locZ": -5720
       }
     ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 19,
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 17,
     "total": 1,
     "zone": {
       "bounds": [],
@@ -439091,7 +438651,73 @@
     }
   },
   {
-    "id": "spawn-12004-e6e499622dd9",
+    "id": "spawn-12004-384fcf64621b",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21925,
+        "locY": 180003,
+        "locZ": -5832
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 7,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-39e78e81c05f",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -22349,
+        "locY": 182333,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 23,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-3b2d00dc281f",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -22406,
+        "locY": 182733,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 24,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-3be8a87f59f0",
     "mobId": 12004,
     "period": "always",
     "possibleLocations": [
@@ -439102,9 +438728,383 @@
         "locZ": -5720
       }
     ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 14,
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 12,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-44904996f0f2",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21984,
+        "locY": 179183,
+        "locZ": -5832
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 4,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-457dca92e94a",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -22015,
+        "locY": 181518,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 26,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-4fb82251dc6a",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21693,
+        "locY": 182717,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 13,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-54135c303e2e",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21854,
+        "locY": 183450,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 19,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-5af94676044f",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21308,
+        "locY": 182278,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 16,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-5f7f3ceb5c93",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -20720,
+        "locY": 182775,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 21,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-6448865bf33b",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -20949,
+        "locY": 183233,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 22,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-797dae40ae72",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21672,
+        "locY": 181903,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 10,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-7bffaed93f1b",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21281,
+        "locY": 179733,
+        "locZ": -5832
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 6,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-8dcdafb6d3b2",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -20992,
+        "locY": 181627,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 11,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-9b0fe668fc85",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -22154,
+        "locY": 181958,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 9,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-ad5bb02b26e8",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -22262,
+        "locY": 183156,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 15,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-b103f375870f",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -20714,
+        "locY": 182103,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 20,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-d0162c9eab3b",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21446,
+        "locY": 183135,
+        "locZ": -5720
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 18,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-d33845981640",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21562,
+        "locY": 179041,
+        "locZ": -5832
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 2,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-f6ea86543059",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -22020,
+        "locY": 179689,
+        "locZ": -5832
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 5,
+    "total": 1,
+    "zone": {
+      "bounds": [],
+      "id": "c4_grand_boss_ambient",
+      "sourceIndex": 3342
+    }
+  },
+  {
+    "id": "spawn-12004-fe4a990519fd",
+    "mobId": 12004,
+    "period": "always",
+    "possibleLocations": [
+      {
+        "head": 0,
+        "locX": -21531,
+        "locY": 180046,
+        "locZ": -5832
+      }
+    ],
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 8,
     "total": 1,
     "zone": {
       "bounds": [],
@@ -440033,72 +440033,6 @@
     }
   },
   {
-    "id": "spawn-12171-0b0c5a6378d4",
-    "mobId": 12171,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 23036,
-        "locX": 44773,
-        "locY": 17547,
-        "locZ": -4368
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 29,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12171-3060e453dcf2",
-    "mobId": 12171,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 12360,
-        "locX": 44648,
-        "locY": 18267,
-        "locZ": -4368
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 31,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12171-67f6771eb33a",
-    "mobId": 12171,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 28713,
-        "locX": 44794,
-        "locY": 17110,
-        "locZ": -4368
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 120,
-    "sourceIndex": 30,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
     "id": "spawn-12172-496fdfce55e7",
     "mobId": 12172,
     "period": "always",
@@ -440151,7 +440085,7 @@
     }
   },
   {
-    "id": "spawn-12173-2005eb252dfc",
+    "id": "spawn-12173-0b342eb41db0",
     "mobId": 12173,
     "period": "always",
     "possibleLocations": [
@@ -440162,8 +440096,8 @@
         "locZ": -4368
       }
     ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
     "sourceIndex": 0,
     "total": 1,
     "zone": {
@@ -440173,51 +440107,7 @@
     }
   },
   {
-    "id": "spawn-12173-2567f1009bb1",
-    "mobId": 12173,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": 43700,
-        "locY": 16900,
-        "locZ": -4368
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 3,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12173-7d8edf1dbbcf",
-    "mobId": 12173,
-    "period": "always",
-    "possibleLocations": [
-      {
-        "head": 0,
-        "locX": 43444,
-        "locY": 17332,
-        "locZ": -4368
-      }
-    ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 1,
-    "total": 1,
-    "zone": {
-      "bounds": [],
-      "id": "c4_grand_boss_ambient",
-      "sourceIndex": 3342
-    }
-  },
-  {
-    "id": "spawn-12173-af4dec383ffd",
+    "id": "spawn-12173-cb48f6bcf07a",
     "mobId": 12173,
     "period": "always",
     "possibleLocations": [
@@ -440228,9 +440118,9 @@
         "locZ": -4368
       }
     ],
-    "randomBiasSeconds": 0,
-    "respawnSeconds": 60,
-    "sourceIndex": 2,
+    "randomBiasSeconds": 20,
+    "respawnSeconds": 360,
+    "sourceIndex": 1,
     "total": 1,
     "zone": {
       "bounds": [],
