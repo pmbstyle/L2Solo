@@ -25,7 +25,6 @@ const BotConversation = invoke('GameServer/Bot/AI/BotConversation');
 const BotAmbientDirector = invoke('GameServer/Bot/AI/BotAmbientDirector');
 const BotDialogueArbiter = invoke('GameServer/Bot/AI/BotDialogueArbiter');
 const LangfuseTracing = invoke('GameServer/Bot/AI/LangfuseTracing');
-const BotSupportPlanner = invoke('GameServer/Bot/AI/BotSupportPlanner');
 const PartyCompanionService = invoke('GameServer/Bot/AI/PartyCompanionService');
 const BotClassProgression = invoke('GameServer/Bot/BotClassProgression');
 
@@ -338,16 +337,19 @@ const BotManager = {
 
     provisionAndSpawn(botData, idx) {
         const username = (botData.username || ("bot_" + botData.name.toLowerCase())).slice(0, 16);
-        
+
         // 1. Ensure Bot Account exists
-        Database.fetchUserPassword(username).then((rows) => {
+        return Database.fetchUserPassword(username).then((rows) => {
             if (!rows[0]) {
-                Database.createAccount(username, "botpass").then(() => {
-                    this.provisionCharacter(username, botData, idx);
+                return Database.createAccount(username, "botpass").then(() => {
+                    return this.provisionCharacter(username, botData, idx);
                 });
-            } else {
-                this.provisionCharacter(username, botData, idx);
             }
+            return this.provisionCharacter(username, botData, idx);
+        }).catch((error) => {
+            utils.infoWarn('BotManager', 'failed to provision bot %s: %s', botData?.name || username, error?.message || error);
+            FailureLog.note('bot.provision_spawn', error);
+            return null;
         });
     },
 
@@ -361,28 +363,27 @@ const BotManager = {
         });
     },
 
-    provisionCharacter(username, botData, idx) {
-        Database.fetchCharacters(username).then((characters) => {
+    provisionCharacter(username, botData) {
+        return Database.fetchCharacters(username).then((characters) => {
             if (characters[0]) {
                 const existing = characters[0];
                 const recoveredBotData = recoverStarterSpawn(botData, existing);
                 const recoveredLoc = recoveredBotData.locX === undefined
                     ? Promise.resolve()
                     : Database.updateCharacterLocation(existing.id, recoveredBotData);
-                recoveredLoc
+                return recoveredLoc
                     .then(() => this.applyProfileLevel(existing, recoveredBotData))
                     .then(() => this.awardProfileSkills(existing.id, recoveredBotData, existing.classId))
                     .then(() => this.loadAndSpawnBot(username, recoveredBotData));
-                return;
             }
 
-            this.resolveCharacterName(botData.name).then((characterName) => {
+            return this.resolveCharacterName(botData.name).then((characterName) => {
                 const effectiveBotData = { ...botData, name: characterName };
                 if (characterName !== botData.name) {
                     utils.infoWarn('BotManager', 'bot name %s is taken; using %s for %s', botData.name, characterName, username);
                 }
 
-                Shared.fetchClassInformation(effectiveBotData.classId).then((classInfo) => {
+                return Shared.fetchClassInformation(effectiveBotData.classId).then((classInfo) => {
                     let coords;
                     if (effectiveBotData.locX !== undefined) {
                         coords = {
@@ -412,9 +413,9 @@ const BotManager = {
                         ...coords
                     };
 
-                    Database.createCharacter(username, charData).then((packet) => {
+                    return Database.createCharacter(username, charData).then((packet) => {
                         const charId = Number(packet.insertId);
-                        this.applyProfileLevel({ id: charId }, effectiveBotData)
+                        return this.applyProfileLevel({ id: charId }, effectiveBotData)
                             .then(() => this.awardProfileSkills(charId, effectiveBotData))
                             // The bot loads after its starter kit is written; a failed write is counted and
                             // the bot still spawns, without what was lost.
@@ -425,6 +426,10 @@ const BotManager = {
                     });
                 });
             });
+        }).catch((error) => {
+            utils.infoWarn('BotManager', 'failed to spawn bot %s (%s): %s', botData?.name || 'unknown', username, error?.message || error);
+            FailureLog.note('bot.provision_character', error);
+            return null;
         });
     },
 
@@ -493,7 +498,6 @@ const BotManager = {
             const firstCharacter = characters[0];
             if (!firstCharacter) return null;
 
-            const firstStoreCfg = merchantConfigFor(botData, firstCharacter.name);
             // Cold-generated characters may have been created before their
             // profile skills were persisted. Reconcile them before loading the
             // runtime actor so active companions never keep a level-one kit.
@@ -628,6 +632,7 @@ const BotManager = {
                     }
 
                     let hotPersisted = false;
+                    let publishedToWorld = false;
                     try {
                         await invoke('GameServer/Social/InteractionMemoryRuntime').ensureMany([Number(character.id)]);
                         if (botData.prepareOnly) {
@@ -636,16 +641,22 @@ const BotManager = {
                             return session;
                         }
                         // Persist ownership before publishing the actor to the
-                        // world. markHot resolves null on a database failure,
-                        // so the result must be treated as an activation error.
+                        // world. When BotPopulation is disabled, markHot writes
+                        // nothing (null) intentionally; when enabled, a null
+                        // result indicates a database failure and aborts spawn.
+                        const populationEnabled = invoke('GameServer/Bot/Population/PopulationConfig').enabled !== false;
                         const hotState = await PopulationService.markHot(session, 'spawn');
-                        if (!hotState) throw new Error('hot_state_persist_failed');
-                        hotPersisted = true;
-                        session.populationHotAt = Date.now();
+                        if (populationEnabled && !hotState) throw new Error('hot_state_persist_failed');
+                        if (hotState) {
+                            hotPersisted = true;
+                            session.populationHotAt = Date.now();
+                        }
 
                         // Spawn the bot actor in the World only after its
-                        // durable lifecycle has become hot.
+                        // durable lifecycle has become hot (or when population
+                        // tracking is disabled).
                         World.insertUser(session);
+                        publishedToWorld = true;
                         // Wait for the asynchronous skillbook load. Until
                         // Expertise is present, the provisional stat pass can
                         // apply a 0.22 grade penalty and advertise run speed
@@ -684,6 +695,13 @@ const BotManager = {
                         return session;
                     } catch (error) {
                         if (hotPersisted) await rollbackPublishedBot(session, 'hot_spawn_rollback');
+                        else if (publishedToWorld) {
+                            BotAI.stop(session);
+                            session.actor?.destructor?.();
+                            World.removeUser(session);
+                            BotManager.sessions = BotManager.sessions.filter((candidate) => candidate !== session);
+                            session.actor = null;
+                        }
                         throw error;
                     }
                 });
