@@ -209,6 +209,38 @@ async function run() {
         assert(director.observe(oneObserver, [], at).some(i => i.enemyIds.includes(19)), 'live actors supply actual visible sightings');
         World.fetchVisibleUsers = () => [];
         assert.equal(director.observe(oneObserver, [], at).length, 0, 'hot observation cannot consult invisible cached targets');
+
+        // 3D underground peace vestibule check (both hot and cold observers):
+        // (-79652, 86528, -5100) is inside an underground Seven Signs peace vestibule;
+        // (-79652, 86528, -3200) is surface combat ground directly above it.
+        const hotAt = (id, x, y, z) => ({ fetchId: () => id, fetchLocX: () => x, fetchLocY: () => y, fetchLocZ: () => z,
+            fetchIsOnline: () => true, isDead: () => false });
+        const hotVestibuleObserver = hotAt(1, -79652, 86528, -5100);
+        const hotVestibuleEnemy = hotAt(19, -79652, 86528, -5100);
+        World.registeredActorById = id => id === 1 ? { actor: hotVestibuleObserver, session: { actor: hotVestibuleObserver } } : null;
+        World.fetchVisibleUsers = () => [{ actor: hotVestibuleEnemy, coldLifeState: { spotId: 'test' } }];
+        assert.equal(director.observe(oneObserver, [], at).length, 0,
+            'hot observer inside 3D underground peace vestibule must not record war sightings');
+
+        const hotSurfaceObserver = hotAt(1, -79652, 86528, -3200);
+        const hotSurfaceEnemy = hotAt(19, -79652, 86528, -3200);
+        World.registeredActorById = id => id === 1 ? { actor: hotSurfaceObserver, session: { actor: hotSurfaceObserver } } : null;
+        World.fetchVisibleUsers = () => [{ actor: hotSurfaceEnemy, coldLifeState: { spotId: 'test' } }];
+        assert(director.observe(oneObserver, [], at).some(i => i.enemyIds.includes(19)),
+            'positive control: hot observer on surface above underground peace vestibule records sighting');
+
+        const savedState1 = state(1), savedState19 = state(19);
+        director.index({ ...savedState1, phase: 'cold', spotId: 'vestibule-test', loc: { locX: -79652, locY: 86528, locZ: -5100 } }, 1);
+        director.index({ ...savedState19, phase: 'cold', spotId: 'vestibule-test', loc: { locX: -79652, locY: 86528, locZ: -5100 } }, 19);
+        assert.equal(director.observe(oneObserver, [], at).length, 0,
+            'cold observer inside 3D underground peace vestibule must not record war sightings');
+
+        director.index({ ...savedState1, phase: 'cold', spotId: 'vestibule-test', loc: { locX: -79652, locY: 86528, locZ: -3200 } }, 1);
+        director.index({ ...savedState19, phase: 'cold', spotId: 'vestibule-test', loc: { locX: -79652, locY: 86528, locZ: -3200 } }, 19);
+        assert(director.observe(oneObserver, [], at).some(i => i.enemyIds.includes(19)),
+            'positive control: cold observer on surface above underground peace vestibule records sighting');
+        director.index(savedState1, 1);
+        director.index(savedState19, 19);
     } finally { World.registeredActorById = oldLookup; World.fetchVisibleUsers = oldVisible; }
     assert.equal(Policy.operationOutcome({ clanId: 10, expiresAt: at + 1 }, [state(1)], { mutual: false }, at), 'war_ended');
     await DB.close(); DB.init();

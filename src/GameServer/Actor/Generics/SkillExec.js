@@ -210,7 +210,8 @@ function skillExec(session, actor, data) {
                 else if (data.ctrl || user.fetchPvpFlag?.() > 0 || user.fetchKarma?.() > 0
                     || require('../../Siege/Runtime').enemies(actor, user)) {
                     if (!ArenaCombatRules.canInteract(actor, user)) return;
-                    if (utils.isInPeaceZone(actor.fetchLocX(), actor.fetchLocY()) || utils.isInPeaceZone(user.fetchLocX(), user.fetchLocY())) {
+                    if (utils.isInPeaceZone(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ?.())
+                        || utils.isInPeaceZone(user.fetchLocX(), user.fetchLocY(), user.fetchLocZ?.())) {
                         const ServerResponse = invoke('GameServer/Network/Response');
                         session.dataSendToMe(ServerResponse.speak(actor, { kind: 0, text: "You cannot attack players in a peace zone." }));
                         return;

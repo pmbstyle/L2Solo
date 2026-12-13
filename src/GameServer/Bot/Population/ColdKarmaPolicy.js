@@ -62,7 +62,7 @@ function washSpot(state, spots, timestamp = Date.now(), accept = null) {
         return spot?.raidBoss !== true && point
             && Number(spot.minLevel || 1) <= Number(state.level || 1)
             && Number(spot.maxLevel || spot.minLevel || 1) >= Math.max(1, Number(state.level || 1) - 8)
-            && !excludedSpotIds.has(spot.id) && !utils.isInPeaceZone(point.locX, point.locY)
+            && !excludedSpotIds.has(spot.id) && !utils.isInPeaceZone(point.locX, point.locY, point.locZ)
             && (!accept || accept(spot)) && allowed(spot);
     };
     // Only a bot that left its own spot judges every spot for the best one.
@@ -110,13 +110,13 @@ function plan(state, spots, timestamp = Date.now()) {
     const spot = held && !excludedSpotIds.has(String(held.id)) ? held : null;
     clean.stats.travel = null;
     if (state.activity === 'dead') return { targetNpcId: 0, plannedState: clean, spot };
-    if (nearOwn(state, spot) && String(spot.id) === String(state.spotId) && !utils.isInPeaceZone(state.loc?.locX, state.loc?.locY)) {
+    if (nearOwn(state, spot) && String(spot.id) === String(state.spotId) && !utils.isInPeaceZone(state.loc?.locX, state.loc?.locY, state.loc?.locZ)) {
         return { targetNpcId: targetForSpot(state, spot), plannedState: { ...clean, spotId: spot.id,
             activity: state.activity === 'resting' ? 'resting' : 'hunting' }, spot };
     }
     if (!spot) return { targetNpcId: 0, plannedState: { ...clean, activity: 'resting' }, spot: null };
     const to = SpotService.arrivalPointForState(clean, spot);
-    if (!to || utils.isInPeaceZone(to.locX, to.locY)) {
+    if (!to || utils.isInPeaceZone(to.locX, to.locY, to.locZ)) {
         return { targetNpcId: 0, plannedState: { ...clean, activity: 'resting' }, spot: null };
     }
     const from = { ...(state.loc || {}) };

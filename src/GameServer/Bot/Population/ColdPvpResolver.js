@@ -21,7 +21,7 @@ function allowed(sides, war = false) {
     const states = sides.flatMap(side => side.members);
     if (states.some(s => s.phase !== 'cold' || !war && !(s.vitals?.hp > 0)
         || !Number.isFinite(s.loc?.locX) || !Number.isFinite(s.loc?.locY)
-        || utils.isInPeaceZone(s.loc.locX, s.loc.locY))) return false;
+        || utils.isInPeaceZone(s.loc.locX, s.loc.locY, s.loc.locZ))) return false;
     // The formal pair is checked by resolve and again by the native writer.
     return !sides[0].members.some(a => sides[1].members.some(b => clan(a) > 0 && clan(a) === clan(b)));
 }

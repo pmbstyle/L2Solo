@@ -20,6 +20,27 @@ assert.strictEqual(mobiusGroups.length, 2761, 'every Mobius monster spawn group 
 assert.strictEqual(rows.reduce((sum, row) => sum + slotsOf(row), 0), 28533, 'every Mobius monster slot is ported');
 assert.strictEqual(new Set(rows.map((row) => row.selfId)).size, 1204, 'every Mobius monster id is ported');
 
+// C4 respawn timer regressions (while preserving fixed-coordinate Catacomb slot counts and catalogue ordinals).
+const respawnsByNpcId = new Map();
+for (const row of rows) {
+    if (!respawnsByNpcId.has(row.selfId)) respawnsByNpcId.set(row.selfId, new Set());
+    respawnsByNpcId.get(row.selfId).add(row.respawn);
+}
+for (const fotdId of [1553, 1557, 1559, 1561, 1563, 1565, 1567, 1570, 1572, 1574, 1578, 1580, 1581, 1583, 1587, 1590, 1593]) {
+    assert.deepStrictEqual([...respawnsByNpcId.get(fotdId)], [30], `Forest of the Dead undead ${fotdId} respawn must be 30s`);
+}
+assert.deepStrictEqual([...respawnsByNpcId.get(1596)], [90], 'Requiem Lord (1596) respawn must be 90s');
+assert.deepStrictEqual([...respawnsByNpcId.get(5017)], [180], 'Plague Zombie (5017) respawn must be 180s');
+const apostateGroup = mobiusGroups.find((group) => group.selfId.includes('CatacombOfTheApostate'));
+assert.ok(apostateGroup.spawns.every((row) => row.respawn === 132), 'Catacomb of the Apostate spawns must use 132s respawn');
+assert.strictEqual(apostateGroup.spawns.reduce((sum, row) => sum + slotsOf(row), 0), 252, 'Catacomb of the Apostate retains full fixed-coordinate population');
+const forbiddenGroup = mobiusGroups.find((group) => group.selfId.includes('CatacombOfTheForbiddenPath'));
+assert.ok(forbiddenGroup.spawns.every((row) => row.respawn === 122), 'Catacomb of the Forbidden Path spawns must use 122s respawn');
+assert.strictEqual(forbiddenGroup.spawns.reduce((sum, row) => sum + slotsOf(row), 0), 124, 'Catacomb of the Forbidden Path retains full fixed-coordinate population');
+const hereticGroup = mobiusGroups.find((group) => group.selfId.includes('CatacombOfTheHeretic'));
+assert.ok(hereticGroup.spawns.every((row) => row.respawn === 142), 'Catacomb of the Heretic spawns must use 142s respawn');
+assert.strictEqual(hereticGroup.spawns.reduce((sum, row) => sum + slotsOf(row), 0), 244, 'Catacomb of the Heretic retains full fixed-coordinate population');
+
 // Territory rows spawn `total` mobs inside a polygon; fixed rows hold one mob per coordinate.
 mobiusGroups.forEach((group) => {
     group.spawns.forEach((row) => {

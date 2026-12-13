@@ -20,7 +20,7 @@ function members(session, { includeDead = false } = {}) {
 }
 
 function inPeace(actor) {
-    return utils.isInPeaceZone(actor.fetchLocX(), actor.fetchLocY());
+    return utils.isInPeaceZone(actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ?.());
 }
 
 function character(source) {

@@ -202,7 +202,56 @@ assert.deepStrictEqual(
 for (const [key, town] of Object.entries(TownRespawn.towns)) {
     assert.strictEqual(utils.isInPeaceZone(town.locX, town.locY), key !== 'floran_village',
         `${town.name} square ${key === 'floran_village' ? 'stays open to PvP' : 'is a peace zone'}`);
+    assert.strictEqual(utils.isInPeaceZone(town.locX, town.locY, town.locZ), key !== 'floran_village',
+        `${town.name} 3D square coordinate obeys C4 vertical bounds`);
 }
+// Vertical Z-bound negative control: far beneath Giran is not inside Giran's peace zone.
+assert.strictEqual(utils.isInPeaceZone(83396, 147904, -9000), false,
+    'coordinates far below a town Z range must not be treated as a peace zone');
+// Optional Z parsing: blank/boolean/non-finite inputs behave as omitted (2D), while finite 0 is enforced.
+for (const omittedZ of [undefined, null, Number.NaN, '', '   ', false, true]) {
+    assert.strictEqual(utils.isInPeaceZone(83396, 147904, omittedZ), true,
+        `Giran peace query with omitted Z (${String(omittedZ)}) must fall back to 2D`);
+    assert.strictEqual(utils.isInTownZone(83396, 147904, omittedZ), true,
+        `Giran town query with omitted Z (${String(omittedZ)}) must fall back to 2D`);
+    assert.strictEqual(utils.isInPeaceZone(-79652, 86528, omittedZ), false,
+        `underground vestibule must not match omitted Z (${String(omittedZ)})`);
+}
+assert.strictEqual(utils.isInPeaceZone(83396, 147904, 0), false,
+    'finite Z=0 above Giran maxZ (-1598) must be rejected');
+assert.strictEqual(utils.isInTownZone(83396, 147904, 0), false,
+    'finite Z=0 above Giran maxZ (-1598) must be rejected by isInTownZone');
+assert.strictEqual(utils.isInPeaceZone(-44836, -112524, 0), true,
+    'positive control: finite Z=0 inside Orc Village [-397, 603] must match');
+assert.strictEqual(utils.isInPeaceZone(-79652, 86528, 0), false,
+    'finite Z=0 above underground vestibule must not match');
+// Non-town C4 peace zones (starting temples, Ivory Tower, Hardin's Academy, harbors, Monster Derby Track):
+// protected from PvP (isInPeaceZone) without becoming open-shop towns (isInTownZone === false).
+for (const [label, x, y, z] of [
+    ['Human Mage starting temple', -90806, 248152, -3500],
+    ['Human Fighter starting temple', -71738, 257933, -3000],
+    ['Ivory Tower', 85326, 16188, -3672],
+    ['Hardin Private Academy', 105718, 113600, -3200],
+    ['Monster Derby Track', 13060, 182121, -3560],
+    ['Gludin Harbor', -91887, 149883, -3620],
+    ['Giran Harbor', 49740, 186616, -3480],
+    ['Seven Signs underground vestibule (3D)', -79652, 86528, -5100]
+]) {
+    assert.strictEqual(utils.isInPeaceZone(x, y, z), true, `${label} must be a C4 peace zone`);
+    assert.strictEqual(utils.isInTownZone(x, y, z), false, `${label} must not be classified as a shop town`);
+}
+// Underground Seven Signs vestibule must not leak upward to surface coordinates.
+assert.strictEqual(utils.isInPeaceZone(-79652, 86528, -3200), false,
+    'surface coordinates above an underground Seven Signs vestibule must remain combat-eligible');
+assert.strictEqual(utils.isInPeaceZone(-79652, 86528), false,
+    '2D peace queries without Z must not trigger strictly underground vestibules');
+// Refined Rune Castle Town polygon has >4 vertices and covers upper Rune Temple.
+const zoneData = require('../data/World/c4_town_zones.json');
+const runeTown = zoneData.towns.find((t) => t.townId === 14);
+assert.ok(runeTown.outline.length > 4, 'Rune Castle Town must use a refined multi-vertex C4 polygon');
+assert.ok(zoneData.towns.every((t) => Number.isFinite(t.minZ) && Number.isFinite(t.maxZ) && t.minZ < t.maxZ),
+    'all 16 towns must specify valid C4 minZ/maxZ bounds');
+assert.strictEqual(utils.isInPeaceZone(38096, -46976, 899), true, 'Upper Rune Temple must be inside Rune peace zone');
 for (const [label, locX, locY] of [['Pobby fields 5.6k east of Oren', 87696, 56090],
     ['Ghost of Rebellion Soldier fields 7k from Rune', 50323, -44993], ['Elder Keltir fields beside Talking Island', -81832, 247712]]) {
     assert.strictEqual(utils.isInPeaceZone(locX, locY), false, `${label} is a hunting ground, not a peace zone`);
