@@ -15,10 +15,9 @@
 // fallback when disabled (`L2NODE_DISABLE_NATIVE=1`), unavailable, or
 // encountering unsupported edge inputs.
 
-const fs = require('node:fs');
-const path = require('node:path');
+const NativeAddon = require('../../../NativeAddon');
 
-const EXPECTED_ABI = 7;
+const EXPECTED_ABI = NativeAddon.EXPECTED_ABI;
 const MAX_PASSIVES_PER_CALL = 512;
 const MAX_EFFECT_BLOCKS_PER_CALL = 256;
 const NUMBERS_PASS_OUT_LEN = 20;
@@ -121,35 +120,10 @@ function mods() {
     return modCache;
 }
 
-let addonLoadAttempted = false;
-let addon = null;
 let envLocked = false;
 let envDisabled = false;
 
-function loadAddon() {
-    if (addonLoadAttempted) return addon;
-    addonLoadAttempted = true;
-    const baseDir = path.resolve(__dirname, '../../../../crates/l2-napi');
-    const candidates = [
-        path.join(baseDir, `l2_napi.${process.platform}-${process.arch}.node`),
-        path.join(baseDir, 'l2_napi.node')
-    ];
-    for (const binaryPath of candidates) {
-        if (!fs.existsSync(binaryPath)) continue;
-        try {
-            const loaded = require(binaryPath);
-            if (typeof loaded?.nativeAbiVersion === 'function'
-                && loaded.nativeAbiVersion() === EXPECTED_ABI
-                && typeof loaded.NativeStatCatalog === 'function') {
-                addon = loaded;
-                return addon;
-            }
-        } catch {
-            // Try next candidate or fall back cleanly to pure JS.
-        }
-    }
-    return null;
-}
+const loadAddon = NativeAddon.createLoader(EXPECTED_ABI, ['NativeStatCatalog']);
 
 function isEnabled() {
     if (envLocked ? envDisabled : process.env.L2NODE_DISABLE_NATIVE === '1') return false;

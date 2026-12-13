@@ -6,15 +6,15 @@
 // re-entrancy (zero JS object/array FFI churn on hot paths, safe on nested builds).
 // Pure module: zero Database / World / BotManager / Network imports (worker_threads safe).
 
-const fs = require('node:fs');
-const path = require('node:path');
+const NativeAddon = require('../../../NativeAddon');
 
 const MAX_NATIVE_NODES = 64;
 const MAX_NATIVE_TRIPS = 64;
 const MAX_SAFE_INT = Number.MAX_SAFE_INTEGER;
 const BASE_OUT_CAP = 8192;
 const MAX_RETAINED_OUT_CAP = 65536;
-const EXPECTED_ABI = 7;
+const EXPECTED_ABI = NativeAddon.EXPECTED_ABI;
+const loadBoundAddon = NativeAddon.createLoader(EXPECTED_ABI, ['NativeWishGraph']);
 const FALLBACK = Symbol('wish_native_fallback');
 
 const KIND_CODE = Object.freeze({
@@ -71,8 +71,6 @@ function maybeShrinkOutBufs() {
     if (outF64.length > MAX_RETAINED_OUT_CAP) outF64 = new Float64Array(BASE_OUT_CAP);
 }
 
-let cachedAttempted = false;
-let cachedAddon = null;
 let envLocked = false;
 let envDisabled = false;
 
@@ -83,28 +81,7 @@ function lockEnvironment() {
 
 function loadNativeAddon() {
     if (envLocked ? envDisabled : process.env.L2NODE_DISABLE_NATIVE === '1') return null;
-    if (cachedAttempted) return cachedAddon;
-    cachedAttempted = true;
-    const baseDir = path.resolve(__dirname, '../../../../crates/l2-napi');
-    const candidates = [
-        path.join(baseDir, `l2_napi.${process.platform}-${process.arch}.node`),
-        path.join(baseDir, 'l2_napi.node')
-    ];
-    for (const candidate of candidates) {
-        if (!fs.existsSync(candidate)) continue;
-        try {
-            const loaded = require(candidate);
-            if (loaded && typeof loaded.NativeWishGraph === 'function'
-                && typeof loaded.nativeAbiVersion === 'function'
-                && loaded.nativeAbiVersion() === EXPECTED_ABI) {
-                cachedAddon = loaded;
-                return cachedAddon;
-            }
-        } catch {
-            // Silently fall back to pure JS when binary ABI/platform is unavailable.
-        }
-    }
-    return null;
+    return loadBoundAddon();
 }
 
 function isSafeNonNegStock(value) {

@@ -7,16 +7,10 @@
 // Zero edits to `GearAcquisitionPlanner.js` (preserves `TableFingerprint.js`).
 // Pure-JS fallback is always intact and selectable via `L2NODE_DISABLE_NATIVE=1`.
 
-const fs = require('node:fs');
-const path = require('node:path');
+const NativeAddon = require('../../../NativeAddon');
 const BotTargetMatchupNative = require('./BotTargetMatchupNative');
 
-const ADDON_BASE_DIR = path.resolve(__dirname, '../../../../crates/l2-napi');
-const ADDON_CANDIDATES = [
-    path.join(ADDON_BASE_DIR, `l2_napi.${process.platform}-${process.arch}.node`),
-    path.join(ADDON_BASE_DIR, 'l2_napi.node')
-];
-const EXPECTED_ABI = 7;
+const EXPECTED_ABI = NativeAddon.EXPECTED_ABI;
 const ROUTE_META = Symbol('gear_planner_route_meta');
 const SOURCE_FACT_STEP = 64;
 const RAID_MIN_ROSTER_LABOR = 6;
@@ -30,29 +24,10 @@ const CRUMA_RE = /\bcruma(?: tower)?\b/i;
 const TOI_RE = /\btower of insolence\b/i;
 const LOA_RE = /\b(?:antharas(?:'s|')? lair|lair of antharas)\b/i;
 
-let addon = undefined;
 let envLocked = false;
 let envDisabled = false;
 
-function loadAddon() {
-    if (addon !== undefined) return addon;
-    for (let i = 0; i < ADDON_CANDIDATES.length; i++) {
-        if (!fs.existsSync(ADDON_CANDIDATES[i])) continue;
-        try {
-            const mod = require(ADDON_CANDIDATES[i]);
-            if (typeof mod?.nativeAbiVersion === 'function'
-                && mod.nativeAbiVersion() === EXPECTED_ABI
-                && typeof mod.NativePlannerCatalog === 'function') {
-                addon = mod;
-                return addon;
-            }
-        } catch {
-            // Try next platform binary path; fall back cleanly to pure JS if absent.
-        }
-    }
-    addon = null;
-    return addon;
-}
+const loadAddon = NativeAddon.createLoader(EXPECTED_ABI, ['NativePlannerCatalog']);
 
 function isEnabled() {
     if (envLocked ? envDisabled : process.env.L2NODE_DISABLE_NATIVE === '1') return false;
