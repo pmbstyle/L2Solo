@@ -63,8 +63,10 @@ async function main() {
         assert(!Policy.levelAllowed({ level: 60 }, 40, { npcId: 10001 }));
         const ambient = Data.npcSpawns.flatMap(a => a.spawns).filter(n => [12004, 12171, 12173].includes(n.selfId));
         assert.equal(ambient.filter(n => n.selfId === 12004).length, 25);
-        assert.equal(ambient.filter(n => n.selfId === 12171).length, 3);
-        assert.equal(ambient.filter(n => n.selfId === 12173).length, 4);
+        assert(ambient.filter(n => n.selfId === 12004).every(n => n.respawn === 360), 'Guard Ant ambient spawns use C4 360s respawn');
+        assert.equal(ambient.filter(n => n.selfId === 12171).length, 0, 'Raikel Leos spawns only as Orfen privates, not duplicate ambient');
+        assert.equal(ambient.filter(n => n.selfId === 12173).length, 2, 'Riba Iren spawns 2 ambient healers in C4');
+        assert(ambient.filter(n => n.selfId === 12173).every(n => n.respawn === 360), 'Riba Iren ambient spawns use C4 360s respawn');
         assert(!Data.npcSpawns.some(a => a.spawns.some(n => n.selfId === 12053)), 'cubes exist only after Core dies');
         for (const [npcId, itemId] of [[12001, 6660], [12052, 6662], [12169, 6661]]) {
             assert(Data.items.some(item => item.selfId === itemId));
@@ -123,7 +125,9 @@ async function main() {
 
         const queen = make(12001);
         const aq = Minions.attachBoss(world, queen);
-        assert.deepEqual(aq.groups.map(g => [g.minionId, g.members.length]), [[12002, 1], [12003, 8], [12005, 8]]);
+        assert.deepEqual(aq.groups.map(g => [g.minionId, g.members.length]), [[12002, 1], [12003, 6], [12005, 8]]);
+        assert.equal(aq.groups[1].respawnMs, 10000, 'Nurse Ant uses C4 10s respawn');
+        assert.equal(aq.groups[2].respawnMs, 360000, 'Royal Guard Ant uses C4 360s respawn');
         const larva = aq.groups[0].members[0];
         assert.equal(larva.canEngageCombat(), false);
         const nurses = aq.groups[1];
@@ -131,7 +135,7 @@ async function main() {
         queen.setHp(queen.fetchHp() - 20000);
         Runtime.onAttack(world, queen, actor(1, 56), 1, quiet, () => .26);
         assert.equal(nurse.state.fetchCasts(), false, 'the 5% gate must be observed');
-        const rolls = [.01, .3];
+        const rolls = [.01, .5];
         Runtime.onAttack(world, queen, actor(1, 56), 1, quiet, () => rolls.shift());
         const casting = nurses.members.find(n => n.state.fetchCasts());
         assert(casting, 'a nurse must cast the native heal');
@@ -151,7 +155,7 @@ async function main() {
         assert(deadlines.every(t => t >= due && t <= Date.now() + 10000));
         assert.equal(Minions.maintain(world, due - 1), 0);
         Minions.maintain(world, Math.max(...deadlines) + 1);
-        assert.equal(nurses.members.filter(n => !n.isDead()).length, 8);
+        assert.equal(nurses.members.filter(n => !n.isDead()).length, 6);
         assert.equal(aq.groups[0].members[0].fetchId(), noRespawn);
 
         // The source starts drop level calculation at the main damage dealer.
@@ -225,8 +229,8 @@ async function main() {
         const core = make(12052);
         const coreState = Minions.attachBoss(world, core);
         assert.equal(core.fetchRunSpd(), 0);
-        assert.deepEqual(coreState.groups.map(g => g.members.length), [10, 5, 4]);
-        assert(coreState.groups.every(g => g.respawnMs === 60000));
+        assert.deepEqual(coreState.groups.map(g => g.members.length), [10, 3, 4]);
+        assert(coreState.groups.every(g => g.respawnMs === 360000), 'Core minions use C4 360s respawn');
         assert.equal(Minions.onBossAttacked(world, core, low, quiet), 0,
             'Core guards use their faction radius instead of an ordinary raid-wide pull');
         const pet = make(12004);
