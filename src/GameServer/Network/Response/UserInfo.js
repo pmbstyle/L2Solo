@@ -5,6 +5,7 @@ const ClanService = invoke('GameServer/Clan/ClanService');
 const EffectStore = invoke('GameServer/Effects/EffectStore');
 const EffectStats = invoke('GameServer/Effects/EffectStats');
 const weaponEnchantEffect = invoke('GameServer/Network/Response/WeaponEnchantEffect');
+const InventoryLimits = require('../../Inventory/InventoryLimits');
 const movementInfo = require('./CharacterMovementInfo');
 
 function boatObjectId(actor) {
@@ -123,7 +124,7 @@ function userInfo(actor) {
         .writeH(actor.fetchRecRemain())
         .writeH(actor.fetchEvalScore())
         .writeD(1000000 + (actor.fetchMountNpcId?.() || actor.mountNpcId || 0))  // Mount ID
-        .writeH(0x00)  // Inventory limit
+        .writeH(InventoryLimits.forActor(actor))  // Inventory limit
         .writeD(actor.fetchClassId())
         .writeD(0x00)  // Special effects
         .writeD(actor.fetchMaxCp())
