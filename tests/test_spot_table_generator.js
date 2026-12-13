@@ -199,9 +199,9 @@ try {
 // pickup rule refuses every drop; the slots are counted on the loot as rolled
 // all the same: 40 - the piece - the planned bottles = 38 free / 4 an hour =
 // 9.5 h, before the weight step ((9999 - 2 - 5) / (20 x 5 x 1.1) = 90.8 h).
-// A spot of Vrykolakas (lvl 15) kills 20 an hour at the kill mix's expected
-// drop weight of 52.76 a kill (SpotRewardExpectation, the datapack's drop
-// list): the load bounds the hours first, 9992 / (20 x 52.76 + 110) = 8.58 h.
+// A spot of Arimanes kills 20 an hour at the kill mix's expected
+// drop weight of 54.99 a kill (SpotRewardExpectation, the datapack's drop
+// list): the load bounds the hours first, 9992 / (20 x 54.99 + 110) = 8.26 h.
 function stockRow(spot, killedNpcs) {
     require('../src/Global');
     const Data = invoke('GameServer/DataCache'); Data.init();
@@ -244,10 +244,10 @@ function stockFixture() {
     assert.strictEqual(restocks[0].drops, 0, 'the visit sold the drops: the outing after it starts with an empty bag');
     assert.strictEqual(seen[seen.indexOf(restocks[0]) - 1].drops, 36, 'the round before the visit set out with 18 rounds of drops; its own fill the 38 free slots');
     // The drop's weight: the row restocks at the load bound, before the slots fill.
-    const heavy = stockRow({ id: 'stock-drop', center: {}, density: 1, npcEntries: [{ selfId: 398, count: 1 }] }, { 398: 10 });
-    assert.strictEqual(heavy[0].potions, 187, 'the stock is a full bag\'s use by the drop\'s weight less the scroll\'s: 20 x 8.5 x 1.1 (the slots alone: 204)');
+    const heavy = stockRow({ id: 'stock-drop', center: {}, density: 1, npcEntries: [{ selfId: 1431, count: 1 }] }, { 1431: 10 });
+    assert.strictEqual(heavy[0].potions, 180, 'the stock is a full bag\'s use by the drop\'s weight less the scroll\'s: 20 x 8.16 x 1.1 (the slots alone: 204)');
     const heavyRestocks = heavy.filter((step, index) => index > 0 && step.potions > heavy[index - 1].potions - 10);
     assert.deepStrictEqual(heavyRestocks.map(step => (step.timestamp - heavy[0].timestamp) / 3600000), [8.5],
-        'the stock is restocked as the drop\'s weight reaches the first weight step (8.5 h), before the slots fill (9.25 h)');
+        'the stock is restocked as the drop\'s weight reaches the first weight step (8.5 h), before the slots fill (9.5 h)');
 }
 stockFixture();
