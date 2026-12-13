@@ -78,6 +78,125 @@ async function run() {
         { changed: 0, updated: 1 }, 'same native hot authority accepts a metadata-only observation');
     await assert.rejects(BotMarket.applyReview(id, proposal(2), { hotAuthority: { revision: hotAuthority.revision + 1 },
         canCommitReview: cacheOnly }), /stale_market_review/, 'a moved durable hot revision refuses before writing');
+
+    // Regression: acceptNewerLifecycleRow advances hot revision/updatedAt without clobbering hot runtime fields,
+    // while rejecting cross-phase (cold) or older hot rows.
+    {
+        const beforeHot = LifeState.cachedState(id);
+        const beforeRev = Number(beforeHot.simulation.revision || 0);
+        const beforeUpdated = Number(beforeHot.updatedAt || 0);
+        assert.strictEqual(LifeState.acceptNewerLifecycleRow({ characterId: id, phase: 'cold',
+            simulationRevision: beforeRev + 5, updatedAt: beforeUpdated + 5000 }), null,
+        'cross-phase cold row must not overwrite a hot cached state');
+        assert.strictEqual(LifeState.cachedState(id).phase, 'hot');
+        assert.strictEqual(LifeState.cachedState(id).simulation.revision, beforeRev);
+
+        const bumpedAt = beforeUpdated + 1500;
+        await Database.execute(['UPDATE bot_life_state SET simulationRevision = simulationRevision + 1, updatedAt = ? WHERE characterId = ?',
+            [bumpedAt, id]]);
+        const [bumpedRow] = await Database.execute(['SELECT * FROM bot_life_state WHERE characterId = ?', [id]]);
+        const synced = LifeState.acceptNewerLifecycleRow(bumpedRow);
+        assert(synced && synced.phase === 'hot', 'newer hot row must sync in place');
+        assert.strictEqual(synced.simulation.revision, beforeRev + 1);
+        assert.strictEqual(synced.updatedAt, bumpedAt);
+        assert.strictEqual(synced.activity, beforeHot.activity, 'hot runtime fields stay intact');
+        assert.strictEqual(LifeState.acceptNewerLifecycleRow({ characterId: id, phase: 'hot',
+            simulationRevision: beforeRev, updatedAt: bumpedAt + 5000 }), null,
+        'older hot revision must be rejected');
+        assert.strictEqual(LifeState.cachedState(id).simulation.revision, beforeRev + 1);
+        hotAuthority.revision = synced.simulation.revision;
+        expected.revision = synced.simulation.revision;
+        assert.deepStrictEqual(await BotMarket.applyReview(id, proposal(2), { hotAuthority, canCommitReview: cacheOnly }),
+            { changed: 0, updated: 1 }, 'hot review succeeds after acceptNewerLifecycleRow syncs revision');
+    }
+
+    // Regression: ColdSimulationCoordinator reloads hot revision on stale_market_review instead of spinning,
+    // and bounds/backs off consecutive unrecoverable stale_market_review errors.
+    {
+        const Protocol = require('../src/GameServer/Bot/Population/ColdSimulationProtocol');
+        const { ColdSimulationCoordinator } = require('../src/GameServer/Bot/Population/ColdSimulationCoordinator');
+        const Decisions = invoke('GameServer/Bot/Population/ColdEconomyDecision');
+        const Events = invoke('GameServer/Bot/AI/DecisionEvents');
+        const coordinator = new ColdSimulationCoordinator();
+        coordinator.worker = { postMessage: () => {} };
+        coordinator.workerEpoch = 'hot-stale-loop-test';
+        const raises = [];
+        const origRaiseOn = Events.raiseOn;
+        const origWakeup = invoke('GameServer/Bot/BotAI').wakeup;
+        Events.raiseOn = (charId, reason) => { raises.push([Number(charId), reason]); };
+        invoke('GameServer/Bot/BotAI').wakeup = () => {};
+        const makeNearMsg = (nearSeq, cursor) => Protocol.envelope('ready', 'hot-stale-loop-test', {
+            phase: 'economy_decided', characterId: id,
+            economyDecision: Decisions.capture({ network: { activity: { activity: 'hunting', spotId: 's1' }, decisionSeq: nearSeq, activityLeaf: 0 } }, LifeState.cachedState(id)),
+            near: { statsPacket: { decisionSeq: nearSeq, activityLeaf: 0, money: [1000, .001, 0, 0] }, nearSeq, raiseSeq: 0, market: proposal(cursor) }
+        });
+        try {
+            // Positive control: SQLite revision bumped out-of-band (hot cache lags by 1).
+            const driftedAt = Number(LifeState.cachedState(id).updatedAt || 0) + 2000;
+            await Database.execute(['UPDATE bot_life_state SET simulationRevision = simulationRevision + 1, updatedAt = ? WHERE characterId = ?',
+                [driftedAt, id]]);
+            const expectedDbRev = Number((await Database.execute(['SELECT simulationRevision FROM bot_life_state WHERE characterId = ?', [id]]))[0].simulationRevision);
+            await coordinator.onMessage(makeNearMsg(1, 3));
+            for (let i = 0; i < 20 && raises.length === 0; i++) await new Promise(r => setTimeout(r, 15));
+            assert.strictEqual(coordinator.nearDecisions.linesStale, 1, 'stale_market_review counted once');
+            assert.strictEqual(LifeState.cachedState(id).simulation.revision, expectedDbRev, 'hot cache revision reloaded from SQLite');
+            assert.deepStrictEqual(raises, [[id, 'goal_failed:line']], 'reloaded hot row triggers one relookOwnLines');
+
+            // Next near decision now carries synced revision and commits cleanly.
+            raises.length = 0;
+            await coordinator.onMessage(makeNearMsg(2, 4));
+            for (let i = 0; i < 20 && coordinator.hotLineStaleRetries.has(id); i++) await new Promise(r => setTimeout(r, 15));
+            assert.strictEqual(coordinator.nearDecisions.linesStale, 1, 'synced retry commits without incrementing linesStale');
+            assert.strictEqual(coordinator.hotLineStaleRetries.has(id), false, 'successful applyReview clears retry state');
+            assert.strictEqual(raises.length, 0, 'no further relookOwnLines after recovery');
+            hotAuthority.revision = expectedDbRev;
+            expected.revision = expectedDbRev;
+
+            // Negative control: unrecoverable stale_market_review (no revision advance) backs off, caps
+            // retries strictly without scheduling extra timers after the cap, uses a fixed windowAt,
+            // and clears state when leaving hot.
+            const origApplyReview = BotMarket.applyReview;
+            BotMarket.applyReview = () => Promise.reject(new Error('stale_market_review'));
+            try {
+                for (let seq = 3; seq <= 8; seq++) await coordinator.onMessage(makeNearMsg(seq, 5));
+                await new Promise(r => setTimeout(r, 40));
+                assert.strictEqual(raises.length, 0, 'non-advancing stale_market_review must not synchronously re-raise at 38 Hz');
+                const tracked = coordinator.hotLineStaleRetries.get(id);
+                assert(tracked && tracked.count >= 4, 'consecutive stale retries are tracked');
+                assert.strictEqual(coordinator.hotLineStaleTimers.size, 1, 'at most one backoff timer is scheduled per bot');
+                const firstWindowAt = tracked.windowAt;
+                // Clear pending timer and send another capped attempt: must schedule 0 timers, perform 0 raises, and keep windowAt fixed.
+                const pendingTimer = coordinator.hotLineStaleTimers.get(id);
+                clearTimeout(pendingTimer);
+                coordinator.hotLineStaleTimers.delete(id);
+                raises.length = 0;
+                await coordinator.onMessage(makeNearMsg(9, 5));
+                await new Promise(r => setTimeout(r, 40));
+                assert.strictEqual(coordinator.hotLineStaleTimers.size, 0, 'capped attempt schedules 0 timers');
+                assert.strictEqual(raises.length, 0, 'capped attempt performs 0 raises');
+                assert.strictEqual(coordinator.hotLineStaleRetries.get(id)?.windowAt, firstWindowAt, 'capped drops do not slide windowAt');
+                // Window expiration resets retry count and allows reload/retry again.
+                coordinator.hotLineStaleRetries.set(id, { count: 10, windowAt: firstWindowAt - 15000 });
+                await coordinator.onMessage(makeNearMsg(10, 5));
+                await new Promise(r => setTimeout(r, 40));
+                assert.strictEqual(coordinator.hotLineStaleRetries.get(id)?.count, 1, 'expired window resets stale retry count');
+                assert.strictEqual(coordinator.hotLineStaleTimers.size, 1, 'expired window resumes backoff retry');
+                // Hot->cold transition clears retry state and timer.
+                const dbRow = (await Database.execute(['SELECT * FROM bot_life_state WHERE characterId = ?', [id]]))[0];
+                LifeState.acceptLifecycleRow({ ...dbRow, phase: 'cold' });
+                assert.strictEqual(coordinator.hotLineStaleRetries.has(id), false, 'hot->cold clears stale retry count');
+                assert.strictEqual(coordinator.hotLineStaleTimers.size, 0, 'hot->cold clears pending stale retry timer');
+                LifeState.acceptLifecycleRow({ ...dbRow, phase: 'hot' });
+            } finally {
+                BotMarket.applyReview = origApplyReview;
+                await coordinator.stop();
+                assert.strictEqual(coordinator.hotLineStaleTimers.size, 0, 'stop clears stale retry timers');
+            }
+        } finally {
+            Events.raiseOn = origRaiseOn;
+            invoke('GameServer/Bot/BotAI').wakeup = origWakeup;
+        }
+    }
     const before = (await Database.execute(['SELECT * FROM afk_trade_lines WHERE shopId = ?', [shop.id]]));
 
     let flushEntered;

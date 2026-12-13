@@ -643,7 +643,21 @@ async function cooldown(partyId, reason = 'policy', options = {}) {
         party = captureHotRaidHp(Parties.find(partyId));
         const current = members(party);
         const next = sessions.map(s => Life.partySessionSnapshot(s, current.find(c => c.characterId === id(s)), 'cold', reason));
-        const result = await transition(party, current, next, 'cold', reason);
+        let result;
+        try {
+            result = await transition(party, current, next, 'cold', reason);
+        } catch (error) {
+            if (error?.message !== 'member_changed') throw error;
+            const reloaded = await Promise.all(party.memberIds.map(memberId => Life.reloadHotRevision(memberId).catch(() => null)));
+            if (reloaded.some(entry => !entry || entry.phase !== 'hot') || !reloaded.some(entry => entry.advanced)) throw error;
+            if (!eligible()) throw Error('party_member_busy_or_visible');
+            party = captureHotRaidHp(Parties.find(partyId));
+            const refreshed = members(party);
+            if (party?.status !== 'hot' || !refreshed || refreshed.length !== sessions.length
+                || refreshed.some((c, i) => c.phase !== 'hot' || c.characterId !== id(sessions[i]))) throw error;
+            const refreshedNext = sessions.map((s, i) => Life.partySessionSnapshot(s, refreshed[i], 'cold', reason));
+            result = await transition(party, refreshed, refreshedNext, 'cold', reason);
+        }
         committed = true;
         committedStates = result.states;
         discard(sessions);

@@ -2200,12 +2200,63 @@ const BotLifeState = {
     },
 
     // Accept a row another transaction wrote for this bot, unless the cache already
-    // holds a newer cold revision of it.
+    // holds a newer revision of it or a phase handoff is in flight.
+    // For a hot row, advance only the durable revision/updatedAt without clobbering
+    // hot runtime fields owned by the live actor.
     acceptNewerLifecycleRow(row) {
         if (!row) return null;
         const current = cache.get(Number(row.characterId));
-        if (current && (current.phase !== 'cold' || Number(current.simulation?.revision || 0) > Number(row.simulationRevision))) return null;
+        if (current) {
+            if (current.phase === 'hot') {
+                if (row.phase !== 'hot') return null;
+                const currentRev = Number(current.simulation?.revision || 0);
+                const rowRev = Number(row.simulationRevision ?? row.simulation?.revision ?? 0);
+                if (!Number.isFinite(rowRev)) return null;
+                const currentUpdatedAt = Number(current.updatedAt || 0);
+                const rawUpdatedAt = Number(row.updatedAt);
+                const rowUpdatedAt = Number.isFinite(rawUpdatedAt) ? rawUpdatedAt : 0;
+                if (currentRev > rowRev) return null;
+                if (currentRev === rowRev && rowUpdatedAt < currentUpdatedAt) return null;
+                if (currentRev === rowRev && rowUpdatedAt === currentUpdatedAt) return current;
+                const snapshot = {
+                    ...current,
+                    simulation: { ...current.simulation, revision: rowRev },
+                    updatedAt: rowUpdatedAt > 0 ? rowUpdatedAt : currentUpdatedAt
+                };
+                cache.set(snapshot.characterId, snapshot);
+                return snapshot;
+            }
+            if ((row.phase && row.phase !== 'cold') || Number(current.simulation?.revision || 0) > Number(row.simulationRevision)) return null;
+        }
         return this.acceptLifecycleRow(row);
+    },
+
+    // Reload the durable revision/updatedAt of a hot row from SQLite without
+    // clobbering hot runtime fields (used when a hot authority or party cooldown
+    // CAS rejects after an out-of-band SQLite write).
+    reloadHotRevision(characterId) {
+        const id = Number(characterId);
+        const before = cache.get(id);
+        if (!before || before.phase !== 'hot') return Promise.resolve({ state: before || null, phase: before?.phase || null, advanced: false });
+        return Database.execute(
+            ['SELECT characterId, phase, simulationRevision, updatedAt FROM bot_life_state WHERE characterId = ? LIMIT 1', [id]],
+            'bot-life:reload-hot-revision'
+        ).then(([row]) => {
+            if (!row) return { state: cache.get(id) || null, phase: null, advanced: false };
+            if (row.phase !== 'hot') return { state: cache.get(id) || null, phase: row.phase, advanced: false };
+            const current = cache.get(id);
+            if (!current || current.phase !== 'hot') return { state: current || null, phase: current?.phase || null, advanced: false };
+            const beforeRev = Number(current.simulation?.revision || 0);
+            const beforeUpdatedAt = Number(current.updatedAt || 0);
+            const updated = this.acceptNewerLifecycleRow(row);
+            const afterRev = Number(updated?.simulation?.revision || beforeRev);
+            const afterUpdatedAt = Number(updated?.updatedAt || beforeUpdatedAt);
+            return {
+                state: updated || current,
+                phase: 'hot',
+                advanced: afterRev > beforeRev || afterUpdatedAt > beforeUpdatedAt
+            };
+        });
     },
 
     // A command refused because the row moved past the cache (NativeWriteCheckpoint
