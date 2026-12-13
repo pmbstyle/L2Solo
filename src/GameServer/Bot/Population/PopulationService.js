@@ -3152,12 +3152,25 @@ const PopulationService = {
                     .then(() => finalState);
             })
             .then(async (finalState) => {
-                // A side errand on a taken build only (temporary: until the town plan
-                // carries side errands as its own leaves).
-                const trip = workerPlan?.buildTaken === true && !LifeState.hotRow(finalState.characterId)
-                    && !TradeMeetingService.paysInPreparation(finalState.characterId)
-                    && BotWarehouse.beginCraftReturn(finalState, Date.now(), { decided: true });
-                if (trip) finalState = await LifeState.upsertState(trip, 'craft_warehouse_return') || finalState;
+                // Allow ordinary cold hunting steps to start a warehouse craft
+                // return as well as taken builds: a build that ran during
+                // shopping or resting could not start the return there because
+                // beginCraftReturn requires activity === 'hunting'. Re-read the
+                // live cached state after awaiting LifeEvents so a concurrent
+                // party join, trade meeting, or inventory write is never overwritten.
+                const latest = LifeState.cachedState(finalState.characterId);
+                const fresh = latest
+                    && latest.phase === 'cold'
+                    && latest.activity === 'hunting'
+                    && !latest.partyId
+                    && !latest.party?.partyId
+                    && !latest.stats?.tradeMeeting
+                    && Number(latest.simulation?.revision) === Number(finalState.simulation?.revision);
+                const trip = fresh
+                    && !LifeState.hotRow(latest.characterId)
+                    && !TradeMeetingService.paysInPreparation(latest.characterId)
+                    && BotWarehouse.beginCraftReturn(latest, Date.now(), { decided: workerPlan?.buildTaken === true });
+                if (trip) finalState = await LifeState.upsertState(trip, 'craft_warehouse_return') || latest;
                 // A bot that went hot meanwhile speaks through its own AI.
                 if (finalState.phase !== 'hot') GlobalChat.maybeAnnounce(finalState, result.events);
                 return {
