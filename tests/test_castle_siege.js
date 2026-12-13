@@ -311,7 +311,7 @@ async function verifyPlayerOrders(store, clans) {
         const leftLeaf = html().split('\n').find(line => line.startsWith('target\tdoor-19210001\t')).split('\t');
         assert(Number(leftLeaf[6]) & 32, 'native target advertises that a sibling leaf opened the passage');
         assert.equal(Number(leftLeaf[6]) >> 6, leftObjective.passageId, 'native targets share the same gate identifier');
-        assert.doesNotMatch(html(), /^draft	/m);
+        assert.doesNotMatch(html(), /^draft\t/m);
         const guard = [...siege.guards.values()].find(npc => distance(position(npc), atBridge) < 900);
         assert(guard, 'the approach has a living guard');
         let guardCombat;
@@ -1734,13 +1734,13 @@ function verifyBotProfiles() {
                 const closed = new Set(castle.doors.map(door => door.id));
                 Barriers.setClosed(castle.id, closed);
                 let from = profile.camp;
-                function leg(to) {
+                const leg = to => {
                     if (!to) return;
                     assert(Geo.canWalkStraight(...xyz(from), ...xyz(to)) ||
                         Geo.findPath(...xyz(from), ...xyz(to), profile.pathMaxNodes || 18000),
                     `${castle.name} route from ${xyz(from)} to ${xyz(to)}`);
                     from = to;
-                }
+                };
                 for (const waypoint of approach.via || []) {
                     assert(!contains(waypoint, castle.castleGrounds), `${castle.name} approach stays outside the castle`);
                     leg(waypoint);
@@ -2464,10 +2464,10 @@ async function verifyBotAttack(store, clans) {
                 assert.equal(golem.followOwner, false);
                 assert(golem.state.inMotion());
                 await new Promise(resolve => setTimeout(resolve, 150));
-                const { head, ...loc } = position(golem);
-                const { head: leaderHead, ...dwarfLoc } = position(leader);
-                assert.deepEqual(loc, point, 'the golem marches to the gate via the bridge entrance');
-                assert.deepEqual(dwarfLoc, front.golemDeploy);
+                const { locX, locY, locZ } = position(golem);
+                const { locX: dx, locY: dy, locZ: dz } = position(leader);
+                assert.deepEqual({ locX, locY, locZ }, point, 'the golem marches to the gate via the bridge entrance');
+                assert.deepEqual({ locX: dx, locY: dy, locZ: dz }, front.golemDeploy);
             }
         } finally {
             golem.fetchCollectiveRunSpd = golemSpeed;
@@ -3854,11 +3854,26 @@ async function verifyRivalClan(store, clans, castle, mode) {
             const displaced = siege.state.botGarrison.parties.flat();
             siege.revise(next => { delete next.botAttacks[clan.id]; delete next.registrations[clan.id]; });
             assert(siege.admitsCharacter(bot.actor), 'the original owner is admitted from its garrison alone');
-            if (castle.id === GLUDIO.id) bot.actor.setLocXYZH({ locX: -16504, locY: 109376, locZ: -1792 });
+            const castleServices = require('../src/GameServer/Siege/CastleServices');
+            if (castle.id === GLUDIO.id) {
+                bot.actor.setLocXYZH({ locX: -16504, locY: 109376, locZ: -1792 });
+                // Positive control: with all life towers down, old owner's mass request schedules 8-minute delay.
+                siege.revise(next => { for (const tower of castle.lifeTowers) next.battle.towers[tower.id] = 0; });
+                siege.massAt = 0;
+                castleServices.requestMass(siege, bot.actor);
+                assert.equal(siege.massAt, now + 480000, 'destroyed life towers schedule an 8-minute mass teleport');
+            }
             assert(siege.capture(rival.actor, [...siege.artifacts][0]));
             if (castle.id === GLUDIO.id) {
+                assert.equal(siege.massAt, 0, 'mid-siege capture resets stale mass teleport deadline');
                 assert(!contains(position(bot.actor), castle.residence.mass.bounds),
                     'the displaced garrison leaves the raised defender teleport platform on capture');
+                const rivalBeforeMass = position(rival.actor);
+                rival.actor.setLocXYZH({ locX: -16504, locY: 109376, locZ: -1792 });
+                castleServices.requestMass(siege, rival.actor);
+                assert.equal(siege.massAt, now + 30000, 'new owner receives 30-second mass teleport with restored life towers');
+                siege.massAt = 0;
+                rival.actor.setLocXYZH(rivalBeforeMass);
                 bot.actor.setLocXYZH(camp);
             }
             assert.equal(siege.state.owner, challenger.id);
@@ -5707,6 +5722,17 @@ async function main() {
         assert.equal(Siege.entryDestination(member.actor), null, 'the new owner can reconnect inside');
         assert.equal(Siege.entryDestination(rival.actor)?.locX, exitRestart().locX, 'takeover revokes the former assault entry');
         await verifyCastleResidence(leader, member, rival, 'capture');
+        // Siege end must clear a pending 8-minute massAt deadline that still extends past endsAt.
+        const gludioSiege = Siege.battlefield(GLUDIO.id);
+        const massService = object('service', 'mass');
+        const leaderBeforeEnd = position(leader.actor);
+        now = gludioSiege.state.endsAt - 60000;
+        gludioSiege.revise(next => { for (const tower of GLUDIO.lifeTowers) next.battle.towers[tower.id] = 0; });
+        leader.actor.setLocXYZH(position(massService));
+        require('../src/GameServer/Siege/CastleServices').requestMass(gludioSiege, leader.actor);
+        assert.equal(gludioSiege.massAt, gludioSiege.state.endsAt + 420000,
+            'positive control: pre-end mass teleport with dead towers schedules past endsAt');
+        leader.actor.setLocXYZH(leaderBeforeEnd);
         rival.actor.setLocXYZH(GLUDIO.artifact.position);
         const oldUsers = World.user;
         const rivalOnline = rival.actor.fetchIsOnline();
@@ -5721,6 +5747,7 @@ async function main() {
             World.user = oldUsers;
             rival.actor.setIsOnline(rivalOnline);
         }
+        assert.equal(gludioSiege.massAt, 0, 'siege end clears pending massAt deadline');
         assert.equal(Siege.active(), false);
         assert.equal(object('artifact'), undefined);
         assert(Siege.castleDestination(leader.actor));
