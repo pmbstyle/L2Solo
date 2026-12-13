@@ -136,4 +136,239 @@ function twoBots(ids, pick) {
     assert.equal(capped(), before + 1, 'neither counts the cap');
 }
 
+// easierGround bounded level-band fallback within the strict EASIER_CHECKS = 128 total probe ceiling:
+{
+    const Situations = invoke('GameServer/Bot/Situations');
+    const capped = () => Situations.counts().raised['spot:search:capped'] || 0;
+    const mkSpot = (id, level, density = 10) => ({
+        id,
+        name: id,
+        minLevel: level,
+        maxLevel: level,
+        avgLevel: level,
+        density,
+        levelCounts: { [level]: density },
+        npcEntries: []
+    });
+    const state = { characterId: 994200, level: 56, stats: {} };
+
+    // 1. Common path positive control: allowed spot within top 48 linear probes does zero fallback work.
+    {
+        const profiles = [];
+        for (let i = 0; i < 160; i++) profiles.push(mkSpot(`common-${i}`, 50 - Math.floor(i / 20), 20 - (i % 20)));
+        let probes = 0;
+        const before = capped();
+        const pick = Search.easierGround(state, {
+            profiles,
+            targetLevel: 56,
+            excluded: new Set(),
+            survives: () => true,
+            allowed: spot => { probes++; return spot.id === 'common-5'; },
+            mode: 'solo',
+            count: true
+        });
+        assert.equal(pick?.spot.id, 'common-5', 'common path picks top-48 candidate directly');
+        assert.equal(probes, 6, 'common path executes exact linear probes with zero fallback overhead');
+        assert.equal(capped(), before, 'common path hit does not increment spot:search:capped');
+    }
+
+    // 2. Starvation recovery: 150 unallowed Lv 45-50 spots ahead of safe Lv 44 and Lv 35 spots
+    //    recovers the highest surviving band (Lv 44) and refines within that band in <= 128 total probes.
+    {
+        const profiles = [];
+        for (let lv = 50; lv >= 45; lv--) {
+            for (let i = 0; i < 25; i++) profiles.push(mkSpot(`high-${lv}-${i}`, lv, 30 - i));
+        }
+        // Band 44: indices 0..1 fail, index 2 passes (exercises Phase 2 refinement above band 40).
+        for (let i = 0; i < 5; i++) profiles.push(mkSpot(`band44-${i}`, 44, 30 - i));
+        profiles.push(mkSpot('band40-0', 40, 30));
+        profiles.push(mkSpot('band35-0', 35, 30));
+        const safe = new Set(['band44-2', 'band40-0', 'band35-0']);
+        let probes = 0;
+        const before = capped();
+        const pick = Search.easierGround(state, {
+            profiles,
+            targetLevel: 56,
+            excluded: new Set(),
+            survives: () => true,
+            allowed: spot => { probes++; return safe.has(spot.id); },
+            mode: 'solo',
+            count: true
+        });
+        assert.equal(pick?.spot.id, 'band44-2', 'fallback recovers and refines to highest surviving band (Lv 44)');
+        assert(probes > 48 && probes <= 128, `probes stay strictly bounded within 128 (${probes})`);
+        assert.equal(capped(), before, 'recovered search must not increment spot:search:capped');
+
+        // Excluded safe spots are never selected even in fallback.
+        const excludedPick = Search.easierGround(state, {
+            profiles,
+            targetLevel: 56,
+            excluded: new Set(['band44-2', 'band40-0']),
+            survives: () => true,
+            allowed: spot => safe.has(spot.id),
+            mode: 'solo',
+            count: true
+        });
+        assert.equal(excludedPick?.spot.id, 'band35-0', 'fallback respects excluded set and falls through to Lv 35');
+    }
+
+    // 3. Breadth-first reachability across the entire C4 level spectrum (Lv 75 down to Lv 1):
+    //    276 unallowed spots across Lv 70..2 ahead of a single safe Lv 1 spot still reaches Lv 1 in <= 128 probes.
+    {
+        const profiles = [];
+        for (let lv = 70; lv >= 2; lv--) {
+            for (let i = 0; i < 4; i++) profiles.push(mkSpot(`wide-${lv}-${i}`, lv, 20 - i));
+        }
+        profiles.push(mkSpot('safe-lv1', 1, 10));
+        let probes = 0;
+        const pick = Search.easierGround({ characterId: 994201, level: 78, stats: {} }, {
+            profiles,
+            targetLevel: 78,
+            excluded: new Set(),
+            survives: () => true,
+            allowed: spot => { probes++; return spot.id === 'safe-lv1'; },
+            mode: 'solo',
+            count: true
+        });
+        assert.equal(pick?.spot.id, 'safe-lv1', 'breadth-first band sweep reaches Lv 1 across 70 dense unallowed bands');
+        assert(probes <= 128, `deep reach stays within strict 128 ceiling (${probes})`);
+    }
+
+    // 4. Positive-value band ordering and solo habit preservation in fallback, including
+    //    >32 unchecked higher-value spots ahead of best (peers scan from bestIdx + 1)
+    //    and strict <= 128 total probe cap across habit peers.
+    {
+        const profiles = [];
+        const values = new Map();
+        // 200 unallowed higher-value spots -> 152 remain unchecked in rest ahead of best (> EASIER_HABIT_PEERS).
+        for (let i = 0; i < 200; i++) {
+            const id = `val-fail-${i}`;
+            profiles.push(mkSpot(id, 48, 250 - i));
+            values.set(id, { valueHours: 100 - i * 0.1 });
+        }
+        // Lower-level band (Lv 35) has HIGHER positive value than Lv 40, plus a habit peer in band.
+        profiles.push(mkSpot('val-lv40', 40, 20));
+        values.set('val-lv40', { valueHours: 30 });
+        profiles.push(mkSpot('val-lv35-a', 35, 20));
+        values.set('val-lv35-a', { valueHours: 45 });
+        profiles.push(mkSpot('val-lv35-b', 35, 19));
+        values.set('val-lv35-b', { valueHours: 43 });
+        const safe = new Set(['val-lv40', 'val-lv35-a', 'val-lv35-b']);
+        const pickFor = (characterId, mode = 'solo') => Search.easierGround({ characterId, level: 56, stats: {} }, {
+            profiles,
+            targetLevel: 56,
+            excluded: new Set(),
+            survives: () => true,
+            value: spot => values.get(spot.id) || null,
+            allowed: spot => safe.has(spot.id),
+            mode,
+            count: false
+        })?.spot.id;
+        const picks = twoBots(['val-lv35-a', 'val-lv35-b'], id => pickFor(id, 'solo'));
+        assert.equal(pickFor(picks.get('val-lv35-b'), 'party'), 'val-lv35-a',
+            'party mode disables habit and picks strict highest value in fallback');
+    }
+
+    // 4b. Positive-value fallback with 48 higher unallowed bands + 1 safe spot + 40 unallowed habit peers
+    //     never exceeds the strict EASIER_CHECKS (128) total allowed() probe ceiling.
+    {
+        const profiles = [];
+        const values = new Map();
+        for (let i = 0; i < 48; i++) {
+            const id = `cap-head-${i}`;
+            profiles.push(mkSpot(id, 50, 200 - i));
+            values.set(id, { valueHours: 200 - i * 0.1 });
+        }
+        for (let lv = 49; lv >= 2; lv--) {
+            for (let j = 0; j < 2; j++) {
+                const id = `cap-band-${lv}-${j}`;
+                profiles.push(mkSpot(id, lv, 20 - j));
+                values.set(id, { valueHours: 60 + lv - j * 0.1 });
+            }
+        }
+        profiles.push(mkSpot('cap-safe', 1, 50));
+        values.set('cap-safe', { valueHours: 50 });
+        for (let p = 0; p < 40; p++) {
+            const id = `cap-peer-${p}`;
+            profiles.push(mkSpot(id, 1, 49 - p));
+            values.set(id, { valueHours: 49.9 - p * 0.05 });
+        }
+        let maxProbes = 0;
+        for (let cid = 994300; cid < 994340; cid++) {
+            let probes = 0;
+            const pick = Search.easierGround({ characterId: cid, level: 56, stats: {} }, {
+                profiles,
+                targetLevel: 56,
+                excluded: new Set(),
+                survives: () => true,
+                value: spot => values.get(spot.id) || null,
+                allowed: spot => { probes++; return spot.id === 'cap-safe'; },
+                mode: 'solo',
+                count: false
+            });
+            assert.equal(pick?.spot.id, 'cap-safe', `bot ${cid}: returns cap-safe`);
+            assert(probes <= 128, `bot ${cid}: total probes ${probes} must stay <= 128`);
+            if (probes > maxProbes) maxProbes = probes;
+        }
+        assert(maxProbes > 48 + 49, `fixture: habit loop actually probed unallowed peers (maxProbes=${maxProbes})`);
+
+        // Positive control on same fixture: allowing cap-peer-0 lets habit pick it while staying <= 128 probes.
+        const safePair = new Set(['cap-safe', 'cap-peer-0']);
+        let sawPeer = false;
+        for (let cid = 994300; cid < 994360; cid++) {
+            let probes = 0;
+            const pick = Search.easierGround({ characterId: cid, level: 56, stats: {} }, {
+                profiles,
+                targetLevel: 56,
+                excluded: new Set(),
+                survives: () => true,
+                value: spot => values.get(spot.id) || null,
+                allowed: spot => { probes++; return safePair.has(spot.id); },
+                mode: 'solo',
+                count: false
+            });
+            assert(probes <= 128, `positive control bot ${cid}: total probes ${probes} must stay <= 128`);
+            if (pick?.spot.id === 'cap-peer-0') sawPeer = true;
+        }
+        assert(sawPeer, 'positive control: habit peer within remaining budget is selectable');
+    }
+
+    // 5. Negative controls: strict 128 probe ceiling and exact spot:search:capped semantics when none pass.
+    {
+        const huge = [];
+        for (let lv = 50; lv >= 1; lv--) {
+            for (let i = 0; i < 6; i++) huge.push(mkSpot(`none-huge-${lv}-${i}`, lv, 20 - i));
+        }
+        let probes = 0;
+        const before = capped();
+        assert.equal(Search.easierGround(state, {
+            profiles: huge,
+            targetLevel: 56,
+            excluded: new Set(),
+            survives: () => true,
+            allowed: () => { probes++; return false; },
+            mode: 'solo',
+            count: true
+        }), null, 'no allowed candidate anywhere returns null');
+        assert.equal(probes, 128, 'unallowed 300-spot tail stops cleanly at exact 128 total probe ceiling');
+        assert.equal(capped(), before + 1, 'remaining unasked candidates increment spot:search:capped once');
+
+        // When candidate list fits within total 128 budget (100 > 48 linear, <= 128 total), every candidate is checked -> no capped.
+        const smallTail = huge.slice(0, 100);
+        let smallProbes = 0;
+        const beforeSmall = capped();
+        assert.equal(Search.easierGround(state, {
+            profiles: smallTail,
+            targetLevel: 56,
+            excluded: new Set(),
+            survives: () => true,
+            allowed: () => { smallProbes++; return false; },
+            mode: 'solo',
+            count: true
+        }), null, 'exhausted small tail returns null');
+        assert.equal(smallProbes, 100, 'small tail checks every candidate');
+        assert.equal(capped(), beforeSmall, 'fully checked small tail does not increment spot:search:capped');
+    }
+}
+
 console.log('spot search tests passed');
