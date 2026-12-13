@@ -33654,7 +33654,7 @@
         "levels": [
             {
                 "level": 1,
-                "power": 1,
+                "power": 0,
                 "mp": 0,
                 "hp": 0,
                 "itemId": 0,
