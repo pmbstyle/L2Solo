@@ -157,6 +157,165 @@ function getState() {
     };
 }
 
+// Adaptive backpressure controller:
+// - Deduplicates worker heartbeats by snapshot object identity so a single stale
+//   lastWorkerSnapshot cannot compound scale cuts across multiple 500ms pacemaker ticks.
+// - Coalesces sub-second worker heartbeats (e.g. virtual-time spot-contest outbox beats
+//   at high scale) over a >=900ms real-time evaluation window so worker step cadence stays
+//   bounded at <=1 Hz without dropping severe spikes.
+// - Absorbs isolated 1-window moderate GC/planner blips while cutting immediately on
+//   severe overload, main/DB saturation, or a stalled worker heartbeat.
+function createAdaptiveController() {
+    let lastWorkerSnapRef = null;
+    let lastWorkerSnapRealMs = 0;
+    let coordFirstSeenRealMs = 0;
+    let consecutiveWorkerPressure = 0;
+    let lastWorkerStepRealMs = 0;
+    let lastMainBackoffRealMs = 0;
+    let lastStaleBackoffRealMs = 0;
+    let lastNoCoordStepRealMs = 0;
+    let pendingWorkerBeats = 0;
+    let pendingMaxElu = 0;
+    let pendingMaxLag = 0;
+    let pendingMaxInFlight = 0;
+    let pendingOverdue = false;
+    let pendingOverdueAgeMs = 0;
+
+    const resetPendingWindow = () => {
+        pendingWorkerBeats = 0;
+        pendingMaxElu = 0;
+        pendingMaxLag = 0;
+        pendingMaxInFlight = 0;
+        pendingOverdue = false;
+        pendingOverdueAgeMs = 0;
+    };
+
+    const recordFreshBeat = (realNow, bp) => {
+        lastWorkerSnapRef = bp.workerSnapRef;
+        lastWorkerSnapRealMs = realNow;
+        pendingWorkerBeats += 1;
+        if (bp.workerElu > pendingMaxElu) pendingMaxElu = bp.workerElu;
+        if (bp.workerLag > pendingMaxLag) pendingMaxLag = bp.workerLag;
+        if (bp.inFlight > pendingMaxInFlight) pendingMaxInFlight = bp.inFlight;
+        if (bp.queueHeadOverdue) {
+            pendingOverdue = true;
+            if (bp.queueHeadAgeMs > pendingOverdueAgeMs) pendingOverdueAgeMs = bp.queueHeadAgeMs;
+        }
+    };
+
+    const backoff = (cur, factor, effectiveMin) => {
+        const scaled = Number((cur * factor).toFixed(2));
+        // Never jump scale upward during overload if cur is temporarily below effectiveMin,
+        // while keeping returned scale >= 1.
+        return cur < effectiveMin ? Math.max(1, Math.min(cur, scaled)) : Math.max(effectiveMin, scaled);
+    };
+
+    return {
+        onEngage(realNow, bp) {
+            coordFirstSeenRealMs = bp && bp.hasCoordinator ? realNow : 0;
+            lastWorkerSnapRef = bp && bp.workerSnapRef ? bp.workerSnapRef : null;
+            lastWorkerSnapRealMs = lastWorkerSnapRef ? realNow : 0;
+            consecutiveWorkerPressure = 0;
+            lastWorkerStepRealMs = 0;
+            lastMainBackoffRealMs = 0;
+            lastStaleBackoffRealMs = 0;
+            lastNoCoordStepRealMs = realNow;
+            resetPendingWindow();
+        },
+        onRealPlayers(realNow, bp) {
+            consecutiveWorkerPressure = 0;
+            resetPendingWindow();
+            if (bp && bp.hasCoordinator && coordFirstSeenRealMs === 0) coordFirstSeenRealMs = realNow;
+            if (bp && bp.workerSnapRef && bp.workerSnapRef !== lastWorkerSnapRef) {
+                lastWorkerSnapRef = bp.workerSnapRef;
+            }
+            lastWorkerSnapRealMs = realNow;
+        },
+        step({ cur, effectiveMin, effectiveMax, realNow, bp }) {
+            if (bp.hasCoordinator && coordFirstSeenRealMs === 0) {
+                coordFirstSeenRealMs = realNow;
+            }
+            const workerSnapFresh = Boolean(bp.workerSnapRef && bp.workerSnapRef !== lastWorkerSnapRef);
+            if (workerSnapFresh) {
+                recordFreshBeat(realNow, bp);
+            }
+
+            if (cur > effectiveMax) {
+                return effectiveMax;
+            }
+
+            const mainOverloaded = bp.mainElu > 0.72 || bp.dbPending > 16;
+            if (mainOverloaded) {
+                if (pendingWorkerBeats > 0 && (lastWorkerStepRealMs === 0 || (realNow - lastWorkerStepRealMs) >= 900)) {
+                    const moderateOrSevere = pendingMaxElu > 0.76 || pendingMaxLag > 120
+                        || pendingMaxInFlight >= 26 || (pendingOverdue && pendingOverdueAgeMs > 15000);
+                    consecutiveWorkerPressure = moderateOrSevere ? Math.min(2, consecutiveWorkerPressure + 1) : 0;
+                    lastWorkerStepRealMs = realNow;
+                    resetPendingWindow();
+                }
+                if (lastMainBackoffRealMs === 0 || (realNow - lastMainBackoffRealMs) >= 1000) {
+                    lastMainBackoffRealMs = realNow;
+                    return backoff(cur, 0.85, effectiveMin);
+                }
+                return cur;
+            }
+
+            if (bp.hasCoordinator) {
+                if (pendingWorkerBeats > 0 && (lastWorkerStepRealMs === 0 || (realNow - lastWorkerStepRealMs) >= 900)) {
+                    const maxElu = pendingMaxElu;
+                    const maxLag = pendingMaxLag;
+                    const maxInFlight = pendingMaxInFlight;
+                    const overdue = pendingOverdue;
+                    const overdueAgeMs = pendingOverdueAgeMs;
+                    lastWorkerStepRealMs = realNow;
+                    resetPendingWindow();
+
+                    const severeWorker = maxElu > 0.85 || maxLag > 250
+                        || maxInFlight >= 26 || (overdue && overdueAgeMs > 15000);
+                    const moderateWorker = maxElu > 0.76 || maxLag > 120;
+                    if (severeWorker) {
+                        consecutiveWorkerPressure = 0;
+                        return backoff(cur, 0.82, effectiveMin);
+                    }
+                    if (moderateWorker) {
+                        consecutiveWorkerPressure += 1;
+                        if (consecutiveWorkerPressure >= 2) {
+                            consecutiveWorkerPressure = 1;
+                            return backoff(cur, 0.88, effectiveMin);
+                        }
+                        return cur;
+                    }
+                    consecutiveWorkerPressure = 0;
+                    const headroom = !overdue && maxElu < 0.66 && bp.mainElu < 0.58
+                        && bp.dbPending < 6 && maxLag < 80 && maxInFlight < 20;
+                    if (headroom) {
+                        const grown = Math.max(effectiveMin, Number((cur * 1.15).toFixed(2)));
+                        return Math.min(effectiveMax, grown);
+                    }
+                    return cur;
+                }
+                const refReal = lastWorkerSnapRealMs > 0 ? lastWorkerSnapRealMs : coordFirstSeenRealMs;
+                if (pendingWorkerBeats === 0 && refReal > 0 && (realNow - refReal) >= 4000
+                    && (lastStaleBackoffRealMs === 0 || (realNow - lastStaleBackoffRealMs) >= 2000)) {
+                    lastStaleBackoffRealMs = realNow;
+                    consecutiveWorkerPressure = 0;
+                    return backoff(cur, 0.80, effectiveMin);
+                }
+                return cur;
+            }
+
+            if (lastNoCoordStepRealMs === 0 || (realNow - lastNoCoordStepRealMs) >= 1000) {
+                lastNoCoordStepRealMs = realNow;
+                if (bp.mainElu < 0.58 && bp.dbPending < 6) {
+                    const grown = Math.max(effectiveMin, Number((cur * 1.15).toFixed(2)));
+                    return Math.min(effectiveMax, grown);
+                }
+            }
+            return cur;
+        }
+    };
+}
+
 // Expose authentic unpatched clock for v2 RealClock / diagnostics.
 globalThis.__L2_REAL_CLOCK = Object.freeze({
     now: RealDateNow,
@@ -168,7 +327,8 @@ globalThis.__L2_REAL_CLOCK = Object.freeze({
     virtualNow,
     currentScale,
     setScale,
-    getState
+    getState,
+    createAdaptiveController
 });
 
 // Patch Date via transparent Proxy so instanceof, prototype, structuredClone match native Date.
@@ -420,6 +580,7 @@ if (wt.isMainThread) {
     let prevMainElu = performance.eventLoopUtilization();
     let lastLogReal = RealDateNow();
     const bootReal = RealDateNow();
+    const adaptive = createAdaptiveController();
 
     const inspectBackpressure = () => {
         const curElu = performance.eventLoopUtilization();
@@ -427,6 +588,8 @@ if (wt.isMainThread) {
         prevMainElu = curElu;
         const mainElu = Number(deltaElu.utilization || 0);
 
+        let hasCoordinator = false;
+        let workerSnapRef = null;
         let workerElu = 0;
         let workerLag = 0;
         let queueHeadOverdue = false;
@@ -440,8 +603,15 @@ if (wt.isMainThread) {
             if (typeof globalThis.invoke === 'function') {
                 const coord = globalThis.invoke('GameServer/Bot/Population/ColdSimulationCoordinator');
                 if (coord) {
+                    hasCoordinator = true;
                     ready = Boolean(coord.ready && coord.snapshotsLoaded);
-                    const snap = coord.lastWorkerSnapshot || {};
+                    const rawSnap = coord.lastWorkerSnapshot;
+                    if (rawSnap && typeof rawSnap === 'object'
+                        && Number.isFinite(rawSnap.eventLoopUtilization)
+                        && Number.isFinite(rawSnap.eventLoopLagMaxMs)) {
+                        workerSnapRef = rawSnap;
+                    }
+                    const snap = workerSnapRef || {};
                     workerElu = Number(snap.eventLoopUtilization || 0);
                     workerLag = Number(snap.eventLoopLagMaxMs || 0);
                     queueHeadOverdue = Boolean(snap.queueHead?.overdue);
@@ -477,7 +647,7 @@ if (wt.isMainThread) {
             }
         } catch (_) { /* modules not loaded yet */ }
 
-        return { mainElu, workerElu, workerLag, queueHeadOverdue, queueHeadAgeMs, inFlight, dbPending, realPlayers, activeSieges, ready };
+        return { hasCoordinator, workerSnapRef, mainElu, workerElu, workerLag, queueHeadOverdue, queueHeadAgeMs, inFlight, dbPending, realPlayers, activeSieges, ready };
     };
 
     pacemaker = RealSetInterval(() => {
@@ -499,12 +669,14 @@ if (wt.isMainThread) {
                         ? Math.min(effectiveMax, Math.max(effectiveMin, Math.min(rawScale || 4, 4)))
                         : Math.min(rawScale, effectiveMax);
                 setScale(startScale);
+                adaptive.onEngage(realNow, bp);
                 console.info(`WorldClock :: engaged mode=${mode} scale=${startScale.toFixed(1)}x (max=${maxScale}x hotCap=${hotScaleCap}x) after ${realNow - bootReal}ms real boot`);
             }
             return;
         }
 
         if (bp.realPlayers > 0) {
+            adaptive.onRealPlayers(realNow, bp);
             if (currentScale() > 1) {
                 setScale(1);
                 console.info(`WorldClock :: snapped to 1.0x (realPlayers=${bp.realPlayers})`);
@@ -517,19 +689,10 @@ if (wt.isMainThread) {
             }
         } else if (mode === 'adaptive') {
             const cur = currentScale();
-            let next = cur;
-            const overloaded = bp.workerElu > 0.78 || bp.mainElu > 0.72 || bp.dbPending > 16 || bp.workerLag > 120
-                || bp.inFlight >= 26 || (bp.queueHeadOverdue && bp.queueHeadAgeMs > 15000);
-            const headroom = !bp.queueHeadOverdue && bp.workerElu < 0.62 && bp.mainElu < 0.55
-                && bp.dbPending < 6 && bp.workerLag < 50 && bp.inFlight < 18;
-            if (cur > effectiveMax) {
-                next = effectiveMax;
-            } else if (overloaded) {
-                next = Math.max(effectiveMin, Number((cur * 0.80).toFixed(2)));
-            } else if (headroom) {
-                next = Math.min(effectiveMax, Number((cur * 1.18).toFixed(2)));
+            const next = adaptive.step({ cur, effectiveMin, effectiveMax, realNow, bp });
+            if (next !== cur && (Math.abs(next - cur) >= 0.05 || cur > effectiveMax || next === effectiveMax || next === effectiveMin || next === 1)) {
+                setScale(next);
             }
-            if (Math.abs(next - cur) >= 0.1) setScale(next);
         }
 
         if (realNow - lastLogReal >= 15000) {
