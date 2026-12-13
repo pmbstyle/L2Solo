@@ -491,7 +491,13 @@ const occupationPlanner = new ColdOccupationPlanner({
                         intent = require('../Economy/ProductionMeeting').purchaseIntent(productionOpportunity, line,
                             required.get(line.selfId), request.town);
                     }
-                    if (!intent) throw Error('trade_meeting_need_changed');
+                    if (!intent) {
+                        const count = required.get(line.selfId);
+                        invoke('GameServer/Bot/Economy/MeetingPriceRefusals').rememberRefusal(input.source?.sourceState || input.state,
+                            input.board, request, { selfId: line.selfId, enchant: Number(line.enchant || 0), units: count, cost: count * line.price },
+                            'trade_meeting_need_changed');
+                        throw Error('trade_meeting_need_changed');
+                    }
                     if (economyDiagnostics.active() && !intents.some(row => row.itemId === line.selfId
                         && row.amount >= required.get(line.selfId)
                         && invoke('GameServer/Bot/Economy/TradeIntent').purchaseWorth(row, economy.network.moneyPrice) >= line.price)) {
@@ -556,18 +562,27 @@ const occupationPlanner = new ColdOccupationPlanner({
             if (bridgeMeeting) own.wholeWallet = true;
             else delete own.wholeWallet;
             // The transaction pays only from the physical wallet, not from
-            // buy-shop escrow. A purchase and its trip take the money its rank
-            // may spend; a side that buys nothing pays its fare from the wallet,
-            // as every trip (TripPayment).
+            // buy-shop escrow; counting buy-order escrow against the queue
+            // matches PurchaseFunding.payable (planner, buyer, native accept).
             const fundingState = { adena: input.state.adena, stats: { money: input.state.stats?.money,
                 ...(input.state.stats?.marketErrand ? { marketErrand: input.state.stats.marketErrand } : {}),
                 ...(input.state.stats?.marketErrands ? { marketErrands: input.state.stats.marketErrands } : {}) } };
-            const spendable = survival.size ? invoke('GameServer/Bot/Economy/PurchaseFunding').spendable(fundingState, 0,
+            const spendable = survival.size ? invoke('GameServer/Bot/Economy/PurchaseFunding').payable(fundingState, input.buyOrderEscrow,
                 { ...invoke('GameServer/Bot/Economy/TradeIntent').meetingTerms(request.lines, side), survivalCost: own.survivalCost,
                     ...(own.wholeWallet === true ? { wholeWallet: true } : {}) }) : 0;
             if (!Number.isSafeInteger(total) || (survival.size ? total > spendable
-                : invoke('GameServer/Bot/Travel/TripPayment').fareShort('meeting', total, Number(input.state.adena || 0))))
+                : invoke('GameServer/Bot/Travel/TripPayment').fareShort('meeting', total, Number(input.state.adena || 0)))) {
+                if (survival.size) {
+                    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
+                    for (const [selfId, count] of required) {
+                        const first = request.lines.find(row => row.payer === side && row.selfId === selfId);
+                        if (first) refusals.rememberRefusal(input.source?.sourceState || input.state, input.board, request,
+                            { selfId, enchant: Number(first.enchant || 0), units: count, cost: count * first.price },
+                            'trade_meeting_funding');
+                    }
+                }
                 throw Error('trade_meeting_funding');
+            }
             try {
                 invoke('GameServer/Bot/Economy/BidPurchaseAlternative').assertMeetingPurchase(request.lines, side, request.town, {
                     state: input.state, characterId: ownId, adena: Number(input.state.adena || 0), hour: economy.hourAdena,

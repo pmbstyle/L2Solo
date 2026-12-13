@@ -371,7 +371,10 @@ async function prepareActors(token) {
             if (staged.get(token) !== entry) throw Error('trade_meeting_preparation_changed');
             try { return await coordinator().requestMeetingPreparation(id, request); }
             catch (error) {
-                if (!wait || error.message !== 'trade_meeting_worker_busy') throw error;
+                if (!wait || error.message !== 'trade_meeting_worker_busy') {
+                    if (error && typeof error === 'object' && error.actorId == null) error.actorId = id;
+                    throw error;
+                }
                 await delay(wait);
             }
         }
@@ -389,7 +392,11 @@ async function prepareActors(token) {
         request.lines.forEach((line, index) => {
             if (line.payer === side) {
                 const certificate = proof.certificates?.[index];
-                if (!certificate) throw Error('trade_meeting_need_changed');
+                if (!certificate) {
+                    const error = Error('trade_meeting_need_changed');
+                    error.actorId = Number(proof.characterId);
+                    throw error;
+                }
                 line.certificate = certificate;
             }
         });
@@ -567,6 +574,14 @@ async function prepareTrade(characterId, store, itemId, amount, options = {}) {
         // refusal only affects that seller's choices.
         if (record.storeType === 3 && ['trade_meeting_need_changed', 'trade_meeting_purchase_price_changed']
             .includes(error.message)) await buyAdRefused(record, line);
+        else if (record.storeType === 1 && (error.message === 'trade_meeting_need_changed'
+            || error.message === 'trade_meeting_funding')) {
+            if (life().cachedState(buyer)?.phase === 'cold') {
+                rememberMeetingRefusal(buyer, request, line, amount, error.message);
+                if (error.actorId == null || Number(error.actorId) === Number(buyer))
+                    await purchaseNeedChanged(buyer, errand);
+            }
+        }
         else if (error.message === 'trade_meeting_need_changed') await purchaseNeedChanged(buyer, errand);
         else if (error.message === 'trade_meeting_purchase_price_changed'
             && life().cachedState(buyer)?.phase === 'cold') {
@@ -578,6 +593,17 @@ async function prepareTrade(characterId, store, itemId, amount, options = {}) {
     });
     entry.ready.catch(() => {}); // UI confirmation or the bot continuation owns the outcome.
     return quote;
+}
+// A buyer's need or funding refusal of a seller's conditional ad: skip the
+// exact (buyer, record, item, enchant, units) quote on subsequent passes
+// while its state, board and bounded TTL hold.
+function rememberMeetingRefusal(buyer, request, line, amount, reason) {
+    const refusals = invoke('GameServer/Bot/Economy/MeetingPriceRefusals');
+    if (typeof refusals?.rememberRefusal !== 'function') return;
+    const state = life().cachedState(buyer);
+    refusals.rememberRefusal(state, afk().boardIndex(), request,
+        { selfId: Number(line.selfId), enchant: Number(line.enchant || 0), units: amount, cost: amount * Number(line.price) },
+        reason);
 }
 // A buyer's price refusal of a seller's ad: the buyer will not pick the same
 // quote again while its proof holds (seller-side advice, not consent).

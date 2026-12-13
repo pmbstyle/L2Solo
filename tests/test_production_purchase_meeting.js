@@ -49,6 +49,29 @@ const opts = rows => ({ timestamp: now, boardRows: rows, recipes: { recipeBook: 
         'the worker refuses a meeting whose root\'s money another root of its ratio holds');
     assert.equal(Funding.spendable(heldState, 0, Intent.meetingTerms(accepted.request.lines, 0)), 0,
         'and the native accept reads the same empty purse');
+    // Positive control: when that higher-priority root's money is already parked in own buy-order
+    // escrow, worker meeting funding uses PurchaseFunding.payable(state, escrow) just like planner,
+    // buyer, and native accept (paying from physical wallet while counting escrow against the queue).
+    const ownBuyRow = [910190, rowOf({ id: 910190, ownerId: state.characterId, storeType: 3, kind: 'shop',
+        custodyPolicy: 0, status: 'active', town: 'Giran', revision: 1, escrowAdena: state.adena,
+        lines: [{ id: 9101900, selfId: 854, count: 1, price: state.adena, enchant: 0 }] })];
+    const escrowAccepted = await probe(heldState, opts([...records, ownBuyRow]));
+    assert.equal(Intent.decode(escrowAccepted.request.lines[0].certificate).key, `production:${recipe.recipeId}`,
+        'worker consents when prior funded row is covered by own buy-order escrow and physical wallet pays');
+    assert.deepEqual(escrowAccepted.forbiddenLoaded, []);
+    // Negative control: un-freed own buy-order escrow still cannot pay when physical wallet is short.
+    const shortBag = { ...heldState, adena: 0 };
+    assert.equal(Funding.payable(shortBag, state.adena, Intent.meetingTerms(accepted.request.lines, 0)), 0,
+        'payable returns 0 when physical wallet is empty even with own buy-order escrow');
+    await assert.rejects(probe(shortBag, opts([...records, ownBuyRow])), /trade_meeting_need_changed|trade_meeting_funding/,
+        'un-freed own buy-order escrow never pays a meeting when physical wallet is short');
+    // Negative control: pending clan credit in physical wallet stays protected even with own escrow.
+    const clanHeld = { adena: 10000, stats: { marketErrand: { selfId: 1785, amount: 1, town: 'Giran', purpose: 'clan',
+        at: now, tag: { clanId: 3, clanPart: 6000 } } } };
+    assert.equal(Funding.payable(clanHeld, 8000, { wholeWallet: true }), 4000,
+        'payable protects pending clan credit in physical wallet even when buy-order escrow is present');
+    assert.equal(Funding.payable({ ...clanHeld, adena: 2000 }, 8000, { wholeWallet: true }, null, 5000), 1000,
+        'payable deducts clan credit from combined physical wallet and stepBids when physical wallet is below clan credit');
     assert.deepEqual(accepted.forbiddenLoaded, []);
     const changed = records.filter(([id]) => id !== 910100);
     await assert.rejects(probe(state, opts(changed)), /trade_meeting_need_changed/,

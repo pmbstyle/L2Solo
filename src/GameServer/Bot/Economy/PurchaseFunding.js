@@ -207,7 +207,10 @@ function spendable(state = {}, escrow = 0, options = {}, captureOutput = null) {
 // every buyer: hot and cold, main and the native writer. stepBids: the money of the bids
 // the step's buyer takes back before it pays (the card's `bids`, at most STEP_BIDS).
 function payable(state = {}, escrow = 0, options = {}, captureOutput = null, stepBids = 0) {
-    return Math.min(budget(state) + nonnegative(stepBids), spendable(state, escrow, options, captureOutput));
+    const own = options.ownClanErrand || (options.free === true && options.clanPart !== undefined && options.itemId
+        ? { selfId: options.itemId } : null);
+    return Math.min(Math.max(0, budget(state) + nonnegative(stepBids) - clanCredit(state, own)),
+        spendable(state, escrow, options, captureOutput));
 }
 // The money the bot's own backed bids hold per item (item -> count x price of its BUY lines
 // that hold escrow; a conditional bid holds none), from its board lines (BoardIndex.ownerLines,
