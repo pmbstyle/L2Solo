@@ -435,7 +435,7 @@ const occupationPlanner = new ColdOccupationPlanner({
             yield 'candidate';
             if (economy.intentPending) throw Error('trade_meeting_preparation_pending');
             const intents = invoke('GameServer/Bot/Economy/TradeIntent').project(input.state, economy.network, economy.projection,
-                id => economy.worth(id) ?? economy.price(id), 40, economy.board, economy.trip?.details);
+                id => economy.worth(id) ?? economy.price(id), 40, economy.board, economy.trip?.details, economy.survivalReserve);
             if (!intents) throw Error('trade_meeting_preparation_pending');
             const routePlan = invoke('GameServer/Bot/Population/ColdTrip').meetingTownPlan(input.state, request.point);
             if (!routePlan) throw Error('trade_meeting_route');
@@ -490,6 +490,64 @@ const occupationPlanner = new ColdOccupationPlanner({
                         }
                         intent = require('../Economy/ProductionMeeting').purchaseIntent(productionOpportunity, line,
                             required.get(line.selfId), request.town);
+                    }
+                    const shotWanted = input.state.stats?.shotRecipeDemand;
+                    if (!intent && shotWanted && Number(shotWanted.itemId) === Number(line.selfId)
+                        && required.get(line.selfId) === 1 && Number(line.enchant || 0) === 0
+                        && Number.isSafeInteger(line.price) && line.price > 0) {
+                        const recipe = invoke('GameServer/Items/C4RecipeItems').resolveByRecipeId(Number(shotWanted.recipeId));
+                        const Shots = invoke('GameServer/Bot/Economy/ShotCraftPolicy');
+                        const CraftShop = invoke('GameServer/Bot/Economy/CraftShopService');
+                        const state = input.state;
+                        if (recipe && Number(recipe.recipeItemId) === Number(line.selfId)
+                            && invoke('GameServer/Bot/Economy/ProductionPolicy').GRADED_SHOTS.has(Number(recipe.productId))
+                            && CraftShop.canCraft(state, recipe) && Shots.eligible(state, input.timestamp)
+                            && !(Number(state.inventory?.[line.selfId]?.amount || 0) > 0)) {
+                            if (Number(state.acceptedIncoming?.[line.selfId] || 0) > 0)
+                                throw Error('trade_meeting_preparation_pending');
+                            if (!input.bookKnown) throw Error('trade_meeting_preparation_pending');
+                            const known = (input.knownRecipes || []).some(row => Number(row.recipeId ?? row) === Number(recipe.recipeId))
+                                || Shots.unpackKnown(input.knownShotRecipes || []).includes(Number(recipe.recipeId));
+                            if (!known && !invoke('GameServer/Bot/Economy/WealthCraftDecision').refused(state, recipe.recipeId)) {
+                                const targetIds = new Set([Number(recipe.productId), Number(recipe.recipeItemId),
+                                    ...(recipe.materials || []).map(row => Number(row.selfId))]);
+                                const prepared = yield* OccupationSources.prepare(state, { ...input, targetRecipe: recipe,
+                                    read: id => { if (targetIds.has(Number(id))) input.read(id); },
+                                    stock: economy.stock('shots'), economy, routeRows, routeKey: EconomicTrip.key(state) });
+                                if (prepared) {
+                                    const plan = yield* Shots.recipeShotPlan(state, recipe, prepared.context, {
+                                        ...prepared.options, knownRecipes: input.knownRecipes,
+                                        knownShotRecipes: input.knownShotRecipes, stock: economy.stock('shots'),
+                                        buyOrderEscrow: input.buyOrderEscrow, now: input.timestamp, searchMemo: new Map() });
+                                    if (plan?.series?.gear?.selfId) input.read(Number(plan.series.gear.selfId));
+                                    for (const row of plan?.series?.gear?.purchases || []) input.read(Number(row.selfId));
+                                    for (const row of plan?.series?.basket?.purchases || []) input.read(Number(row.selfId));
+                                    const route = economy.trip?.details?.(request.town);
+                                    if (plan && route?.known && Number.isFinite(route.hours) && route.hours >= 0
+                                        && Number.isFinite(route.fees) && route.fees >= 0) {
+                                        const scrollExits = prepared.options.prepareExits
+                                            ? yield* prepared.options.prepareExits(state, { productId: recipe.recipeItemId },
+                                                { template: { kind: 'Other.Recipe' } }, prepared.context.trip) : [];
+                                        let sale = null;
+                                        for (const exit of scrollExits) { if (!sale || exit.price > sale.price) sale = exit; yield 'quote'; }
+                                        const decision = require('../Economy/ShotProductionFunding').recipePaths(state, recipe, {
+                                            route: plan.series, sale, allowSeeking: false,
+                                            acquisition: { available: true, price: line.price, hours: route.hours, fees: route.fees },
+                                            context: prepared.context });
+                                        const best = decision?.best;
+                                        const r = Number(best?.funding?.r);
+                                        if (best?.kind === 'acquire' && Number(best.valueHours) > 0
+                                            && Number.isFinite(best.valueHours) && Number.isFinite(best.purchaseCap)
+                                            && line.price <= best.purchaseCap && Number.isFinite(r) && r > 0) {
+                                            intent = { itemId: Number(line.selfId), amount: 1, price: Number(line.price),
+                                                key: `production:${Number(recipe.recipeId)}`, recipeId: Number(recipe.recipeId),
+                                                valueHours: Number(best.valueHours),
+                                                valueRate: invoke('GameServer/Bot/Economy/PurchaseFunding').significant(r) };
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (!intent) {
                         const count = required.get(line.selfId);
@@ -2378,7 +2436,7 @@ function startKernel(config = {}) {
         const side = meeting.actorA === id ? 0 : 1;
         const state = meeting.incoming ? { ...entry.state, acceptedIncoming: meeting.incoming[side], incomingPending: false } : entry.state;
         return occupationPlanner.request(id, { state, sourceState: entry.state, timestamp: Date.now(), assetsKey: assetsKey(state),
-            mode: 'meeting', meeting, recipeBook: recipeKnowledgeOf(entry.state).recipeBook, buyOrderEscrow: escrowFor(id),
+            mode: 'meeting', meeting, ...recipeKnowledgeOf(entry.state), buyOrderEscrow: escrowFor(id),
             routeKey: EconomicTrip.key(entry.state), sourceReady: tables.ready('board') && tables.ready('market') }).then(result => {
                 if (!result?.token) {
                     const error = Error(result?.reason || 'trade_meeting_preparation_pending');

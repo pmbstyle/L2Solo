@@ -34,7 +34,7 @@ const PersistentStateRetention = invoke('GameServer/Bot/Population/PersistentSta
 const MarketOpportunity = invoke('GameServer/Bot/Economy/MarketOpportunity');
 const PartyComposition = invoke('GameServer/Bot/Population/BackgroundPartyComposition');
 const GearAcquisitionPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
-const GearPlanSelection = invoke('GameServer/Bot/AI/GearPlanSelection');
+invoke('GameServer/Bot/AI/GearPlanSelection');
 const DecisionEvents = require('../AI/DecisionEvents');
 const PlayerRings = require('./PlayerRings');
 const DecisionSections = require('../Economy/DecisionSections');
@@ -80,10 +80,10 @@ const ClanEquipmentPartyPolicy = invoke('GameServer/Bot/Population/ClanEquipment
 const ClanSimulationConfig = invoke('GameServer/Clan/ClanSimulationConfig');
 const ClanSimulationService = invoke('GameServer/Clan/ClanSimulationService');
 const ClanActionService = invoke('GameServer/Clan/ClanActionService');
-const ClanEconomyService = invoke('GameServer/Clan/ClanEconomyService');
-const ClanGoalService = invoke('GameServer/Clan/ClanGoalService');
-const ClanPartyService = invoke('GameServer/Clan/ClanPartyService');
-const ClanMarketService = invoke('GameServer/Clan/ClanMarketService');
+invoke('GameServer/Clan/ClanEconomyService');
+invoke('GameServer/Clan/ClanGoalService');
+invoke('GameServer/Clan/ClanPartyService');
+invoke('GameServer/Clan/ClanMarketService');
 
 const { partyObjectiveForState } = PartyRequestPlanner;
 
@@ -2065,7 +2065,7 @@ const PopulationService = {
                     requiredPartyRequestCount
                 }));
             })
-            .then(({ states, partyRequestBacklog, requiredPartyRequestCount }) => {
+            .then(({ states, partyRequestBacklog }) => {
                 const activeParties = occupiedPartySlots();
                 const slots = Math.max(0, partyCapacityLimit() - activeParties);
                 const clanDemand = states.some(state => ClanPartyCapacity.required(objectiveOf(state)));
@@ -2886,7 +2886,8 @@ const PopulationService = {
                 .then(saved => ({ok:!!saved,state:saved || state}));
         }
         if (GearAcquisitionPlanner.isCraftService(state)) {
-            const { equipmentPlan, ...serviceStats } = state.stats || {};
+            const serviceStats = { ...(state.stats || {}) };
+            delete serviceStats.equipmentPlan;
             const serviceState = {
                 ...state,
                 timing: { ...(state.timing || {}), nextResolveAt: null },
@@ -3064,6 +3065,9 @@ const PopulationService = {
         const preparation = ColdShotEconomyService.review(updatedState, Date.now(), { edge: tripEdge })
             .then(async (shotEconomy) => {
                 const current = shotEconomy.state || updatedState;
+                if (shotEconomy.pending || TradeMeetingService.paysInPreparation(current.characterId)) {
+                    return { state: current, pending: true };
+                }
                 const deposited = inTown && !released.aborted && (current.stats?.equipmentPlan?.inputPreparation
                     || require('../Economy/CraftWarehousePolicy').planFor(current))
                     && invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(current)
@@ -3072,6 +3076,9 @@ const PopulationService = {
             });
         // The goal on arrival: the held card's step over the bag as the visit found it.
         return preparation.then((marketLifecycle) => {
+            if (marketLifecycle.pending) {
+                return { marketLifecycle, marketResult: { state: marketLifecycle.state, pending: true, purchased: false }, goal: null };
+            }
             const goal = NeedsEvaluator.goal(marketLifecycle.state);
             return (heldVisit(marketLifecycle.state)
                 ? Promise.resolve({ state: marketLifecycle.state, purchased: false, reason: 'other_town_deferred' })
@@ -3092,6 +3099,7 @@ const PopulationService = {
                 // A side errand on a taken build only (temporary: until the town plan
                 // carries side errands as its own leaves).
                 const trip = workerPlan?.buildTaken === true && !LifeState.hotRow(finalState.characterId)
+                    && !TradeMeetingService.paysInPreparation(finalState.characterId)
                     && BotWarehouse.beginCraftReturn(finalState, Date.now(), { decided: true });
                 if (trip) finalState = await LifeState.upsertState(trip, 'craft_warehouse_return') || finalState;
                 // A bot that went hot meanwhile speaks through its own AI.

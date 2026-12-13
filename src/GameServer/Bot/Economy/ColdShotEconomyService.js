@@ -8,7 +8,7 @@ const AfkTrade = invoke('GameServer/AfkTrade/AfkTradeService');
 const Recipes = invoke('GameServer/Items/C4RecipeItems');
 const ShotStock = invoke('GameServer/Inventory/ShotStock');
 const CraftShopService = invoke('GameServer/Bot/Economy/CraftShopService');
-const StaticMerchantPricing = invoke('GameServer/Bot/Economy/StaticMerchantPricing');
+invoke('GameServer/Bot/Economy/StaticMerchantPricing');
 invoke('GameServer/World/Generics/NpcShopBuyLists');
 const ItemDisposition = invoke('GameServer/Bot/Economy/ItemDisposition');
 const Profit = require('./CraftProfitPolicy');
@@ -26,7 +26,7 @@ const ColdMarket = () => invoke('GameServer/Bot/Economy/ColdMarketService');
 
 const Policy = require('./ShotCraftPolicy');
 const ShotMarketIndex = require('./ShotMarketIndex');
-const { SHOT_RECIPE_IDS, SHOT_PRODUCT_IDS, SHOT_RECIPE_ITEM_IDS, CRYSTAL_BY_RANK,
+const { SHOT_RECIPE_IDS, SHOT_PRODUCT_IDS,
     fundedDemand, recipeTarget, scrapCraftRoutes, craftCandidate } = Policy;
 const Wealth = require('./WealthCraftDecision');
 const { CRYSTAL_SKILL_LEVEL } = require('./CraftEligibility');
@@ -113,7 +113,6 @@ function recheck(state, selected, { physicalOnly = false } = {}) {
         exit.cheaperUnits = cheaperUnits;
         exit.trip = trip(exit.town); exit.tripDetails = trip.details?.(exit.town);
         exit = Price.prospectiveExit(state, exit, { board });
-        const output = ownStock.get(Number(recipe.productId));
         for (const line of ownLines) {
             if (line.storeType !== AfkTrade.SELL || line.custodyPolicy === 1 || line.selfId !== Number(recipe.productId)) continue;
             if (line.price !== exit.price) return null;
@@ -228,10 +227,17 @@ async function obtainRecipe(state, selected, now) {
             { itemId, recipeId: Number(recipe.recipeId), batches: plannedBatches, amount: 1, maxSpend, inputCash, at: now })
         }, 'shot_recipe_demand') || state;
     }
+    const Refusals = require('./MeetingPriceRefusals');
     const affordableOffer = () => {
-        if (selected.scrollQuote) return Number(selected.scrollQuote.price) <= maxSpend ? selected.scrollQuote : null;
+        if (selected.scrollQuote) {
+            return Number(selected.scrollQuote.price) <= maxSpend
+                && OfferQuery.admits(selected.scrollQuote, state)
+                && !Refusals.rejects(selected.scrollQuote, 1, state)
+                ? selected.scrollQuote : null;
+        }
         return AfkTrade.boardIndex().list(itemId, AfkTrade.SELL).find(row => row.ownerId !== Number(state.characterId)
-            && row.price > 0 && row.price <= maxSpend && row.count > 0) || null;
+            && !Number(row.enchant || 0) && row.price > 0 && row.price <= maxSpend && row.count > 0
+            && OfferQuery.admits(row, state) && !Refusals.rejects(row, 1, state)) || null;
     };
     if (Number(state.inventory?.[itemId]?.amount || 0) > 0) {
         return await LifeState.learnCraftableRecipes(state, { recipeIds: [Number(recipe.recipeId)] }) || state;
@@ -245,7 +251,7 @@ async function obtainRecipe(state, selected, now) {
             sourcePlan: { selfId: itemId, town: offer.town, cost: Number(offer.price),
                 landed: Number(offer.price) + Number(route.context.trip?.(offer.town) || 0),
                 npc: 0, lines: [{ line: offer, count: 1, price: Number(offer.price) }] } });
-        if (!bought.bought || bought.hot) return bought.state;
+        if (bought.pending || !bought.bought || bought.hot) return bought.state;
         const learned = await LifeState.learnCraftableRecipes(bought.state, { recipeIds: [Number(recipe.recipeId)] }) || bought.state;
         if (!(learned.stats?.lastRecipeBookLearning?.learned || [])
             .some((entry) => Number(entry.recipeId) === Number(recipe.recipeId))) return learned;
@@ -381,7 +387,6 @@ async function craft(state, candidate, index, now) {
     if (hotState(state)) return hotState(state);
     const productPerBatch = Number(candidate.recipe.productCount);
     const orePerBatch = Number(candidate.ore.amount);
-    const mpPerBatch = Number(candidate.recipe.mpCost || 0);
     const batches = Math.min(Policy.batchCount(state, candidate), Number(candidate.maxBatches ?? 64));
     if (batches <= 0) return state;
     const series = candidate.series || null;
@@ -447,7 +452,7 @@ async function craft(state, candidate, index, now) {
     return saved;
 }
 
-async function review(state, now = Date.now(), options = {}) {
+async function review(state, now = Date.now()) {
     if (!state || state.phase !== 'cold' || !['hunting', 'resting', 'shopping', 'grouped'].includes(state.activity)) return { state };
     const id = Number(state.characterId);
     if (active.has(id)) return { state };
@@ -467,8 +472,10 @@ async function review(state, now = Date.now(), options = {}) {
         if (!step || step.wealth) return { state: craftsShots(state) ? state : await dropRecipeDemand(state),
             reason: 'planning_pending' };
         const craftedState = await execute(state, step, now);
-        return { state: craftedState || LifeState.snapshot(id) || state,
-            crafted: !!craftedState?.stats?.shotCraft && Number(craftedState.stats.shotCraft.at) === now };
+        const finalState = craftedState || LifeState.snapshot(id) || state;
+        return { state: finalState,
+            pending: invoke('GameServer/AfkTrade/TradeMeetingService').paysInPreparation(id),
+            crafted: !!finalState?.stats?.shotCraft && Number(finalState.stats.shotCraft.at) === now };
 
     } catch (error) {
         utils.infoWarn('BotShots', 'shot economy failed for %s: %s', state.name, error?.message || String(error));
@@ -547,7 +554,9 @@ async function execute(state, step, now = Date.now()) {
         const board = AfkTrade.boardIndex(), scrollId = Number(recipe.recipeItemId);
         const asks = board.list(scrollId, AfkTrade.SELL), bids = board.list(scrollId, AfkTrade.BUY);
         let sale = null;
-        const ask = asks.find(line => line.ownerId !== Number(state.characterId) && !Number(line.enchant || 0)) || null;
+        const Refusals = require('./MeetingPriceRefusals');
+        const ask = asks.find(line => line.ownerId !== Number(state.characterId) && !Number(line.enchant || 0)
+            && OfferQuery.admits(line, state) && !Refusals.rejects(line, 1, state)) || null;
         for (let at = 0; at < Math.min(5, bids.length); at++) if (bids[at].ownerId !== Number(state.characterId)
             && (!sale || bids[at].price > sale.price)) sale = bids[at];
         const decision = ShotFunding.recipePaths(state, recipe, { route: production, sale, allowSeeking: true,

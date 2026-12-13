@@ -1236,17 +1236,19 @@ const ColdMarketService = {
             // ceiling), so a bot in a town without a shot NPC still plans its purchase.
             const localPrices = staticOffers(plan.selfId).filter(offer => offer.town === current.currentRegion);
             const unitPrice = localPrices.length ? Math.min(...localPrices.map(offer => Number(offer.price))) : undefined;
-            const context = invoke('GameServer/Bot/Economy/EconomyContext').keptKit(current);
+            const context = invoke('GameServer/Bot/Economy/EconomyContext').keptKit(current, {}, { refreshBagHours: true });
             const kit = withdrawal ? invoke('GameServer/Clan/ClanConsumableSupply').refillKit(context, shotRefillTarget) : undefined;
             const targetAmount = require('./TownShotLoad').limitRestock(current, plan, context, kit);
             const restock = ShotStock.restockPlan(current, { plan, unitPrice, kit, context, targetAmount });
             if (restock.needed && restock.amount > 0) {
                 const shotStock = context.stock('shots');
                 const backedOnly = (shotStock.line > 0 && !shotStock.needed) || inlineMeetingTried(current, plan.selfId);
-                const purchase = planPurchase(current, plan.selfId, restock.targetAmount - restock.currentAmount, {
+                const incoming = (withdrawal || shotStock.refillTarget) ? 0 : Math.max(0, Number(current.acceptedIncoming?.[plan.selfId] || 0));
+                const desired = Math.max(0, restock.targetAmount - restock.currentAmount - incoming);
+                const purchase = desired > 0 ? planPurchase(current, plan.selfId, desired, {
                     towns: [current.currentRegion], money: restock.cost, purpose: 'shots',
                     ...(backedOnly ? { backedOnly: true } : {})
-                });
+                }) : null;
                 if (purchase) {
                     // a sale visit ends on a pending shot deal like on any other
                     // outcome (no retry on this visit). The ended visit is saved before
