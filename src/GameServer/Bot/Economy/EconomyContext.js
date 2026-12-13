@@ -1452,6 +1452,7 @@ function compactNetwork(network) {
         supported: wish.supported, resolved: wish.resolved, progressionPriority: wish.progressionPriority });
     const row = wish => ({ ...facts(wish), plan: trim(wish.plan) });
     const queue = (network.queue || []).map(row);
+    const later = network.agenda ? (network.later || []).map(row) : undefined;
     const at = network.gap ? (network.queue || []).indexOf(network.gap) : -1;
     const leaf = network.activity;
     const activity = !leaf ? leaf : { ...leaf,
@@ -1465,7 +1466,7 @@ function compactNetwork(network) {
     // The network's input key is the plan's key with its market (~2 KB of
     // text per bot): view() gives it back from them, in its place.
     return { ...network, inputKey: undefined, wished: undefined, queue, gap: !network.gap ? network.gap : at >= 0 ? queue[at] : row(network.gap), activity, plans,
-        ...(network.agenda ? { agenda: network.agenda.map(Agenda.stepRow), later: network.later.map(facts) } : {}) };
+        ...(network.agenda ? { agenda: network.agenda.map(Agenda.stepRow), later } : {}) };
 }
 // The build's prices of what the plan's own numbers were made from (the
 // kit, the queue, the watch list): a later view starts from them, so its
@@ -1473,7 +1474,9 @@ function compactNetwork(network) {
 // Other items are priced by the view (~8 of ~140 prices per bot are kept).
 function planPrices(prices, rates, context) {
     const ids = [736, rates.shotId, rates.potionId,
-        ...(context.network?.queue || []).map(row => row.object?.itemId), ...(context.watchList || []).map(row => row.itemId)];
+        ...(context.network?.queue || []).map(row => row.object?.itemId),
+        ...(context.network?.later || []).map(row => row.object?.itemId),
+        ...(context.watchList || []).map(row => row.itemId)];
     const kept = new Map();
     for (const id of ids) if (prices.has(Number(id))) kept.set(Number(id), prices.get(Number(id)));
     return kept;
