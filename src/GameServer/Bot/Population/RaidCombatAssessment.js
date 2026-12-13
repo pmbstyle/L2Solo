@@ -22,17 +22,41 @@ for (const row of Minions) {
     guards.get(key).push(row);
 }
 
+function stagingLocation(members) {
+    for (const member of members) {
+        const loc = member?.loc || member?.location || member;
+        if (loc?.locX == null || loc?.locY == null || loc.locX === '' || loc.locY === '') continue;
+        const locX = Number(loc.locX), locY = Number(loc.locY);
+        if (Number.isFinite(locX) && Number.isFinite(locY)) {
+            const locZ = loc?.locZ == null || loc.locZ === '' ? NaN : Number(loc.locZ);
+            return { locX, locY, locZ: Number.isFinite(locZ) ? locZ : 0 };
+        }
+    }
+    return { locX: 0, locY: 0, locZ: 0 };
+}
+
 function prepared(members, timestamp) {
+    const staging = stagingLocation(members);
     let states = structuredClone(members).map(s => {
         const p = Combat.profileFor(s);
-        return { ...s, vitals: { hp: p.maxHp, maxHp: p.maxHp, mp: p.maxMp, maxMp: p.maxMp } };
+        return { ...s, loc: { ...staging }, vitals: { hp: p.maxHp, maxHp: p.maxHp, mp: p.maxMp, maxMp: p.maxMp } };
     });
     const resolver = invoke('GameServer/Bot/Population/BackgroundResolver');
     let at = timestamp;
     for (let pass = 0; pass < 6; pass++) {
         const preparation = resolver.prepareRaidParty(states, at);
         states = preparation.memberResults.map(({ state, result }) => ({ ...state, ...result.patch }));
-        if (preparation.ready) return { states, at: preparation.nextResolveAt, ready: true };
+        if (preparation.ready) {
+            const readyAt = preparation.nextResolveAt;
+            return {
+                states: states.map(s => {
+                    const p = Combat.fightProfile(s, readyAt);
+                    return { ...s, vitals: { hp: p.maxHp, maxHp: p.maxHp, mp: p.maxMp, maxMp: p.maxMp } };
+                }),
+                at: readyAt,
+                ready: true
+            };
+        }
         const next = preparation.nextResolveAt;
         states = states.map(s => ({ ...s, ...resolver.resolveRest({ ...s, activity: 'resting' }, next - at, next, { party: true }).patch }));
         at = next;
@@ -200,8 +224,22 @@ function assessment(members, spot, { timestamp = Date.now(), maxFightSeconds = 7
     }
     if (grossDps <= regen * 1.5) fail('raid_damage_below_regeneration');
     const tank = coreFighters.find(f => f.role === 'tank');
-    const incoming = target => F.calcPhysicalDamage(target.pAtk, 0, tank.profile.pDef, 0, { rng: () => .5 })
-        * 1000 / F.calcMeleeAtkTime(target.atkSpd);
+    const tankDefender = Combat.defenderView(tank.profile, prep.at);
+    const tankSources = Combat.statSources(tank.profile, prep.at);
+    const incoming = target => {
+        const bow = target.weaponKind === 'Weapon.Bow';
+        const modifier = HitRules.targetModifier(
+            { weaponKind: String(target.weaponKind || '') },
+            stat => Combat.statMultiplier(tank.profile, stat, prep.at, tankSources),
+            () => 1
+        );
+        const damage = HitRules.expectedMelee(Combat.attackerView(target), tankDefender, {
+            bow,
+            modifier,
+            hitChance: Combat.expectedHitChance(target.accur, tank.profile.evasion)
+        });
+        return damage * 1000 / Math.max(250, F.normalAttackMs(target.atkSpd, { bow }));
+    };
     const bossIncoming = incoming(boss);
     const addIncoming = adds.reduce((sum, a) => sum + (a.profile ? incoming(a.profile) * a.count : 0), 0);
     const tankRequiredHp = (bossIncoming + addIncoming) * 12;

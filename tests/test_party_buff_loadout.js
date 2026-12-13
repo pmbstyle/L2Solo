@@ -429,5 +429,81 @@ try {
         assert.strictEqual(semantic.effect,key);
         assert.strictEqual(Loadout.family(key),Loadout.family(key,semantic.stackFamily),`${key}: benefit name follows its stack type`);
     }
+    // Cold-state bless_shield shield detection (via inventory despite empty coldBuffActor.backpack.fetchItems)
+    // and berserker_spirit / rage_of_paagrio role guards.
+    const Data=invoke('GameServer/DataCache');
+    Data.init({validate:false});
+    const Combat=invoke('GameServer/Bot/Population/ColdCombatProfile');
+    const Background=invoke('GameServer/Bot/Population/BackgroundResolver');
+    const shieldItem=Data.items.find(item=>item.template?.kind==='Armor.Shield' && item.etc?.slot===8);
+    assert(shieldItem,'shield template exists');
+    const coldActor=(classId,inventory={})=>({
+        classId,inventory,fetchId:()=>++id,fetchClassId:()=>classId,isDead:()=>false,
+        backpack:{fetchItems:()=>[],fetchEquippedWeapon:()=>null,fetchTotalWeaponKind:()=>''}
+    });
+    const shieldedColdTank=coldActor(20,{[shieldItem.selfId]:{selfId:shieldItem.selfId,amount:1,equipped:true,slot:8}});
+    const bagShieldColdTank=coldActor(20,{[shieldItem.selfId]:{selfId:shieldItem.selfId,amount:1,equipped:false,slot:8}});
+    const shieldlessColdTank=coldActor(20,{});
+    const blessShield=skill(1243,6),berserk=skill(1062,2),rage=skill(1261,2);
+    assert.strictEqual(Loadout.canTarget(shieldedColdTank,'bless_shield'),true,'cold actor with equipped shield can receive Bless Shield');
+    assert.strictEqual(Loadout.useful(shieldedColdTank,blessShield,{}),true,'cold shielded tank finds Bless Shield useful');
+    assert.strictEqual(Loadout.canTarget(bagShieldColdTank,'bless_shield'),false,'cold actor with unequipped shield cannot receive Bless Shield');
+    assert.strictEqual(Loadout.useful(bagShieldColdTank,blessShield,{}),false,'cold unequipped shield skips Bless Shield');
+    assert.strictEqual(Loadout.canTarget(shieldlessColdTank,'bless_shield'),false,'cold shieldless actor cannot receive Bless Shield');
+    assert.strictEqual(Loadout.useful(shieldlessColdTank,blessShield,{}),false,'cold shieldless actor skips Bless Shield');
+
+    for(const nonDdClass of [20,30,17,51,52,12]) {
+        const targetActor=coldActor(nonDdClass);
+        assert.strictEqual(Loadout.useful(targetActor,berserk,{}),false,`class ${nonDdClass} must not receive Berserker Spirit`);
+        assert.strictEqual(Loadout.useful(targetActor,rage,{}),false,`class ${nonDdClass} must not receive Rage of Paagrio`);
+    }
+    for(const ddClass of [8,9,2,55,57]) {
+        const targetActor=coldActor(ddClass);
+        assert.strictEqual(Loadout.useful(targetActor,berserk,{}),true,`damage dealer class ${ddClass} retains Berserker Spirit`);
+        assert.strictEqual(Loadout.useful(targetActor,rage,{}),true,`damage dealer class ${ddClass} retains Rage of Paagrio`);
+    }
+
+    const auraOverlord=member(51,[rage]),auraTank=member(20,[],true),auraHealer=member(30),
+        auraProphet=member(17),auraWarcryer=member(52),auraArcher=member(9);
+    const auraApi={
+        skills:actor=>actor.skillset.fetchSkills(),
+        recipients:(rows)=>rows.map(r=>r.actor),
+        isAura:s=>s.fetchSemantic().target==='ally',
+        effects:()=>[],
+        useful:(actor,s)=>Loadout.useful(actor,s,{})
+    };
+    const withTankAura=Loadout.build([auraOverlord,auraTank,auraArcher],[auraOverlord.actor],{},auraApi);
+    assert.strictEqual(withTankAura.chosen.length,0,'Overlord skips Rage of Paagrio aura when a tank is among recipients');
+    for(const [label,support] of [['healer',auraHealer],['Prophet',auraProphet],['Warcryer',auraWarcryer]]) {
+        const withSupportAura=Loadout.build([auraOverlord,support,auraArcher],[auraOverlord.actor],{},auraApi);
+        assert.strictEqual(withSupportAura.chosen.length,0,
+            `Overlord skips Rage of Paagrio aura when a ${label} caster support is among recipients`);
+    }
+    const ddOnlyAura=Loadout.build([auraOverlord,auraArcher],[auraOverlord.actor],{},auraApi);
+    assert.strictEqual(ddOnlyAura.chosen.length,1,'positive control: Overlord still casts Rage of Paagrio for a DD-only clan group');
+
+    // End-to-end cold raid preparation: Prophet casts Bless Shield on the shielded tank
+    // and Berserker Spirit only on the damage dealer, never on tank/healer/buffer.
+    const coldState=(characterId,classId,learned=[],inventory={})=>{
+        const state={characterId,level:52,clanId:0,loc:{locX:0,locY:0,locZ:0},inventory,
+            stats:{classId,coldCombat:{classId,skills:Combat.skillSnapshotsFromRecords(learned.map(([selfId,level])=>({selfId,level}))),effects:[]}}};
+        const p=Combat.profileFor(state);
+        state.vitals={hp:p.maxHp,maxHp:p.maxHp,mp:p.maxMp,maxMp:p.maxMp};
+        return state;
+    };
+    const coldPrep=Background.prepareRaidParty([
+        coldState(99001,20,[],{[shieldItem.selfId]:{selfId:shieldItem.selfId,amount:1,equipped:true,slot:8}}),
+        coldState(99002,17,[[1243,6],[1062,2]]),
+        coldState(99003,30,[]),
+        coldState(99004,9,[])
+    ],1800000000000);
+    assert.strictEqual(coldPrep.ready,true);
+    const effectsOf=index=>coldPrep.memberResults[index].result.patch.stats.coldCombat.effects.map(e=>e.key);
+    assert(effectsOf(0).includes('bless_shield'),'cold raid prep buffs shielded tank with Bless Shield');
+    assert(!effectsOf(0).includes('berserker_spirit'),'cold raid prep never debuffs tank with Berserker Spirit');
+    assert(!effectsOf(1).includes('bless_shield') && !effectsOf(1).includes('berserker_spirit'),'cold raid prep skips Bless Shield and Berserker Spirit on shieldless buffer');
+    assert(!effectsOf(2).includes('bless_shield') && !effectsOf(2).includes('berserker_spirit'),'cold raid prep skips Bless Shield and Berserker Spirit on shieldless healer');
+    assert(!effectsOf(3).includes('bless_shield') && effectsOf(3).includes('berserker_spirit'),'positive control: cold raid prep still gives Berserker Spirit to archer DD');
+
     console.log(`Party buff loadout: mixed roles, equipment, encounter protection, stable allocation, passive slots and ${casts} casts converged`);
 } finally {Ticker.refreshEffects=originalRefresh;}

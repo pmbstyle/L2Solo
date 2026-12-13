@@ -108,5 +108,88 @@ const spot = Catalog.findById('raid:10366');
     assert.equal(report.additionalReasons.raid_damage_below_regeneration,undefined);
     assert.equal(report.unchecked.supplies,1);
     report.lastForecast.defense.pDef=0;assert(counters.lastForecast.defense.pDef>0);
+
+    // Incoming raid damage accounts for shield block, hit chance/evasion,
+    // bow attack cycles, and Deflect Arrow (bowWpnVuln), cascading to healingRequired.
+    const F = invoke('GameServer/Formulas');
+    const basePrep = Policy.prepared(party, at);
+    const baseFit = Policy.assessment(party, spot, { timestamp: at, preparation: basePrep });
+    const withEffect = (prep, effect) => {
+        const copy = structuredClone(prep);
+        copy.states[0].stats.coldCombat.effects.push({ ...effect, type: 'buff', expiresAt: copy.at + 600000 });
+        return copy;
+    };
+    const bossStats = Combat.npcCombatStats(Data.npcs.find(n => n.selfId === spot.raidBossTemplateId));
+    const tankProfile = Combat.fightProfile(basePrep.states[0], basePrep.at);
+    const rawUnblockedBossDps = F.calcPhysicalDamage(bossStats.pAtk, 0, tankProfile.pDef, 0, { rng: () => .5 })
+        * 1000 / F.calcMeleeAtkTime(bossStats.atkSpd);
+    assert(baseFit.defense.bossDps < rawUnblockedBossDps,
+        'shield block and hit chance strictly reduce forecasted boss DPS below raw unblocked melee');
+
+    const shieldBuffed = Policy.assessment(party, spot, {
+        timestamp: at,
+        preparation: withEffect(basePrep, { key: 'test_bless_shield', id: 9991243, stats: { rShldMul: 1.5, sDefMul: 1.8 } })
+    });
+    assert(shieldBuffed.defense.bossDps < baseFit.defense.bossDps
+        && shieldBuffed.defense.guardDps < baseFit.defense.guardDps
+        && shieldBuffed.defense.requiredHp < baseFit.defense.requiredHp
+        && shieldBuffed.healingRequired < baseFit.healingRequired,
+        'higher shield block rate and shield P.Def reduce incoming DPS, tankRequiredHp, and healingRequired');
+
+    const evasionBuffed = Policy.assessment(party, spot, {
+        timestamp: at,
+        preparation: withEffect(basePrep, { key: 'test_agility', id: 9991087, stats: { pEvasionRateAdd: 12 } })
+    });
+    assert(evasionBuffed.defense.bossDps < baseFit.defense.bossDps
+        && evasionBuffed.defense.guardDps < baseFit.defense.guardDps
+        && evasionBuffed.defense.requiredHp < baseFit.defense.requiredHp
+        && evasionBuffed.healingRequired < baseFit.healingRequired,
+        'higher tank evasion lowers incoming hit chance, tankRequiredHp, and healingRequired');
+
+    // Bow attack cycle (~2.2x slower than melee) and Deflect Arrow (bowWpnVuln) on a bow-guarded boss.
+    const bowWeapon = Data.items.find(i => i.template?.kind === 'Weapon.Bow');
+    const swordWeapon = Data.items.find(i => i.template?.kind === 'Weapon.Sword');
+    assert(bowWeapon && swordWeapon, 'bow and sword weapon templates exist');
+    const guardIds = new Set([10367, 10368]);
+    try {
+        Data.npcs = npcRows.map(n => guardIds.has(n.selfId)
+            ? { ...n, stats: { ...n.stats, atkSpd: 249, pAtk: 400 }, equipment: { ...(n.equipment || {}), weapon: swordWeapon.selfId } }
+            : n);
+        const meleeGuard = Policy.assessment(party, spot, { timestamp: at, preparation: basePrep });
+        Data.npcs = npcRows.map(n => guardIds.has(n.selfId)
+            ? { ...n, stats: { ...n.stats, atkSpd: 249, pAtk: 400 }, equipment: { ...(n.equipment || {}), weapon: bowWeapon.selfId } }
+            : n);
+        const bowGuard = Policy.assessment(party, spot, { timestamp: at, preparation: basePrep });
+        const bowGuardDeflect = Policy.assessment(party, spot, {
+            timestamp: at,
+            preparation: withEffect(basePrep, { key: 'deflect_arrow', id: 112, stats: { bowWpnVuln: 0.75 } })
+        });
+        assert(bowGuard.defense.guardDps < meleeGuard.defense.guardDps * 0.55,
+            'bow minion uses ~2.2x slower bow attack cycle and bow shield block instead of melee speed');
+        assert(bowGuard.defense.bossDps === meleeGuard.defense.bossDps,
+            'negative control: melee boss DPS is unaffected when only guards switch to bows');
+        assert(Math.abs(bowGuardDeflect.defense.guardDps / bowGuard.defense.guardDps - 0.75) < 1e-9
+            && bowGuardDeflect.defense.requiredHp < bowGuard.defense.requiredHp
+            && bowGuardDeflect.healingRequired < bowGuard.healingRequired,
+            'Deflect Arrow (bowWpnVuln: 0.75) reduces bow guard incoming DPS by 25% and lowers required healing');
+        assert.equal(bowGuardDeflect.defense.bossDps, bowGuard.defense.bossDps,
+            'negative control: Deflect Arrow does not reduce melee boss DPS');
+    } finally { Data.npcs = npcRows; }
+
+    // Real C4 bow-minion raid boss Furious Thieles (10010, bow guard 10011) uses the 2.2x bow cycle.
+    const thieles = Catalog.findById('raid:10010');
+    const thielesParty = party.map(s => member(s.characterId, s.classId, 56,
+        Policy.role(s) === 'healer' ? 178 : s.classId === 1 ? 71 : 162, Policy.role(s) === 'healer'));
+    const thielesPrep = Policy.prepared(thielesParty, at);
+    const thielesFit = Policy.assessment(thielesParty, thieles, { timestamp: at, preparation: thielesPrep, fundSupplies: true });
+    const thielesDeflect = Policy.assessment(thielesParty, thieles, {
+        timestamp: at,
+        preparation: withEffect(thielesPrep, { key: 'deflect_arrow', id: 112, stats: { bowWpnVuln: 0.75 } }),
+        fundSupplies: true
+    });
+    assert(thielesFit.defense && thielesDeflect.defense.guardDps < thielesFit.defense.guardDps,
+        'Furious Thieles bow guards respond to Deflect Arrow in native raid assessment');
+    assert.equal(thielesDeflect.defense.bossDps, thielesFit.defense.bossDps,
+        'Furious Thieles melee boss DPS is unchanged by Deflect Arrow');
     console.log('Real tank defense, independent failures, finite horizons and bounded diagnostic transport passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

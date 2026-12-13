@@ -1509,9 +1509,10 @@ async function run() {
             } finally { midWake.service.stop(); }
         }
 
-        // 8d. fullForecast failure cursor advancement: monotonic supply failure skips slower targets
-        //     in each 24-boss screened batch, while intrinsic failures retire all >24 bosses immediately,
-        //     and boss-specific failures / unknown targets still advance cleanly.
+        // 8d. targetSelection failure cursor advancement: exhausted targetSelection batches advance past
+        //     all 24 evaluated bosses (preventing O(N^2) re-evaluation), while intrinsic failures retire
+        //     all >24 bosses immediately, and non-targetSelection failures or refused ready formations
+        //     advance by 1 boss cleanly.
         {
             const singleRosterMap = new Map(party.map((s, idx) => [14400 + idx, {
                 ...structuredClone(s), characterId: 14400 + idx, name: `headless_char_${14400 + idx}`, accountName: `headless_${14400 + idx}`
@@ -1521,7 +1522,7 @@ async function run() {
                 ...secondSpot, id: `raid:${55000 + i}`, raidBossTemplateId: 55000 + i
             }));
 
-            // Monotonic supply failure with unknown === 0 skips the first 24-boss batch, checks the remaining 6, then completes in 2 forecasts.
+            // Monotonic supply failure with targetSelection skips the first 24-boss batch, checks the remaining 6, then completes in 2 forecasts.
             const supplyCalls = [];
             const supplyRun = makeDirector(
                 singleRosterMap,
@@ -1555,19 +1556,16 @@ async function run() {
                 assert.equal(supplyRun.service.snapshot().search.lastSearch.status, 'complete');
             } finally { supplyRun.service.stop(); }
 
-            // Use exactly 24 bosses (= LIMITS.targetCandidates) for positive controls so a wrongful batch skip
-            // leaves 0 remaining targets and fails instead of falling through to bosses 24..29.
-            const singleBatchSpots = batchSpots.slice(0, 24);
-
-            // Positive control 1: boss-specific healing failure advances cursor by 1 (55000 -> 55001) and forms.
-            const healingBatches = [];
-            let healingFormed = 0;
-            const healingRun = makeDirector(
+            // Exhausted targetSelection batch failure (raid_healing_mana) advances across the 24-boss batch
+            // to bosses 24..29 instead of re-evaluating 23 remaining bosses from the same exhausted batch.
+            const exhaustedBatches = [];
+            let exhaustedFormed = 0;
+            const exhaustedRun = makeDirector(
                 singleRosterMap,
-                singleBatchSpots,
+                batchSpots,
                 async (_members, _spot, _now, terms) => {
-                    healingBatches.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
-                    if (healingBatches.length === 1) {
+                    exhaustedBatches.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
+                    if (exhaustedBatches.length === 1) {
                         return {
                             ready: false,
                             reason: 'raid_healing_mana',
@@ -1595,44 +1593,100 @@ async function run() {
                     };
                 },
                 async (members, objective) => {
-                    healingFormed++;
-                    return { partyId: 'healing-second-boss', memberIds: members.map(s => s.characterId), startedAt: at + 5000, stats: { objective } };
+                    exhaustedFormed++;
+                    return { partyId: 'exhausted-second-batch', memberIds: members.map(s => s.characterId), startedAt: at + 5000, stats: { objective } };
                 }
             );
             try {
-                await healingRun.service.start();
-                await healingRun.service.pulse(at);
-                await healingRun.service.pulse(at + 5000);
-                assert.deepEqual(healingBatches, [
+                await exhaustedRun.service.start();
+                await exhaustedRun.service.pulse(at);
+                await exhaustedRun.service.pulse(at + 5000);
+                assert.deepEqual(exhaustedBatches, [
                     { count: 24, firstBoss: 55000 },
-                    { count: 23, firstBoss: 55001 }
-                ], 'positive control: boss-specific raid_healing_mana advances by 1 boss inside the 24-boss batch');
-                assert.equal(healingFormed, 1);
-            } finally { healingRun.service.stop(); }
+                    { count: 6, firstBoss: 55024 }
+                ], 'exhausted targetSelection batch advances past all 24 evaluated bosses to the next batch');
+                assert.equal(exhaustedFormed, 1);
+            } finally { exhaustedRun.service.stop(); }
 
-            // Positive control 2: supply failure with unknown > 0 must NOT skip the 24-boss batch (advances 55000 -> 55001).
-            const unknownBatches = [];
-            let unknownFormed = 0;
-            const unknownRun = makeDirector(
+            // Regression check: a 9-boss untankable batch completes in 1 forecast (no O(N^2) re-evaluation).
+            const nineSpots = batchSpots.slice(0, 9);
+            const nineCalls = [];
+            const nineRun = makeDirector(
+                singleRosterMap,
+                nineSpots,
+                async (_members, _spot, _now, terms) => {
+                    nineCalls.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
+                    return {
+                        ready: false,
+                        reason: 'raid_tank_survival',
+                        reasons: ['raid_tank_survival'],
+                        targetSelection: {
+                            bossId: terms.targets[0].raidBossTemplateId,
+                            considered: terms.targets.length,
+                            rejected: {},
+                            unknown: 0,
+                            fullForecast: true,
+                            seconds: 200
+                        }
+                    };
+                },
+                async () => assert.fail('must not form')
+            );
+            try {
+                await nineRun.service.start();
+                for (let step = 0; step < 6; step++) await nineRun.service.pulse(at + step * 5000);
+                assert.deepEqual(nineCalls, [{ count: 9, firstBoss: 55000 }],
+                    'a 9-boss untankable targetSelection batch runs only 1 forecast instead of retrying 8..1 remaining bosses');
+                assert.equal(nineRun.service.due, null);
+                assert.equal(nineRun.service.snapshot().search.lastSearch.status, 'complete');
+            } finally { nineRun.service.stop(); }
+
+            // Use exactly 24 bosses (= LIMITS.targetCandidates) for positive controls so a wrongful batch skip
+            // leaves 0 remaining targets and fails instead of falling through to bosses 24..29.
+            const singleBatchSpots = batchSpots.slice(0, 24);
+
+            // Positive control 1: single-target non-targetSelection failure advances cursor by 1 (55000 -> 55001) and forms.
+            const singleTargetBatches = [];
+            let singleTargetFormed = 0;
+            const singleTargetRun = makeDirector(
                 singleRosterMap,
                 singleBatchSpots,
                 async (_members, _spot, _now, terms) => {
-                    unknownBatches.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
-                    if (unknownBatches.length === 1) {
+                    singleTargetBatches.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
+                    if (singleTargetBatches.length === 1) {
                         return {
                             ready: false,
-                            reason: 'raid_supplies_unavailable',
-                            reasons: ['raid_supplies_unavailable'],
-                            targetSelection: {
-                                bossId: terms.targets[0].raidBossTemplateId,
-                                considered: terms.targets.length,
-                                rejected: {},
-                                unknown: 1,
-                                fullForecast: true,
-                                seconds: 240
-                            }
+                            reason: 'raid_healing_mana',
+                            reasons: ['raid_healing_mana']
                         };
                     }
+                    return { ...fit };
+                },
+                async (members, objective) => {
+                    singleTargetFormed++;
+                    return { partyId: 'single-target-second-boss', memberIds: members.map(s => s.characterId), startedAt: at + 5000, stats: { objective } };
+                }
+            );
+            try {
+                await singleTargetRun.service.start();
+                await singleTargetRun.service.pulse(at);
+                await singleTargetRun.service.pulse(at + 5000);
+                assert.deepEqual(singleTargetBatches, [
+                    { count: 24, firstBoss: 55000 },
+                    { count: 23, firstBoss: 55001 }
+                ], 'positive control: single-target failure without targetSelection advances by 1 boss');
+                assert.equal(singleTargetFormed, 1);
+            } finally { singleTargetRun.service.stop(); }
+
+            // Positive control 2: a ready targetSelection verdict whose formation is refused advances by 1 (55000 -> 55001).
+            const refusedReadyBatches = [];
+            let refusedReadyFormed = 0;
+            let formAttempts = 0;
+            const refusedReadyRun = makeDirector(
+                singleRosterMap,
+                singleBatchSpots,
+                async (_members, _spot, _now, terms) => {
+                    refusedReadyBatches.push({ count: terms.targets.length, firstBoss: terms.targets[0].raidBossTemplateId });
                     return {
                         ...fit,
                         targetSelection: {
@@ -1646,20 +1700,22 @@ async function run() {
                     };
                 },
                 async (members, objective) => {
-                    unknownFormed++;
-                    return { partyId: 'unknown-second-boss', memberIds: members.map(s => s.characterId), startedAt: at + 5000, stats: { objective } };
+                    formAttempts++;
+                    if (formAttempts === 1) return null;
+                    refusedReadyFormed++;
+                    return { partyId: 'ready-refused-second-boss', memberIds: members.map(s => s.characterId), startedAt: at + 5000, stats: { objective } };
                 }
             );
             try {
-                await unknownRun.service.start();
-                await unknownRun.service.pulse(at);
-                await unknownRun.service.pulse(at + 5000);
-                assert.deepEqual(unknownBatches, [
+                await refusedReadyRun.service.start();
+                await refusedReadyRun.service.pulse(at);
+                await refusedReadyRun.service.pulse(at + 5000);
+                assert.deepEqual(refusedReadyBatches, [
                     { count: 24, firstBoss: 55000 },
                     { count: 23, firstBoss: 55001 }
-                ], 'positive control: unknown targets in batch advance by 1 boss without skipping the batch');
-                assert.equal(unknownFormed, 1);
-            } finally { unknownRun.service.stop(); }
+                ], 'positive control: refused ready targetSelection advances by 1 boss instead of skipping the batch');
+                assert.equal(refusedReadyFormed, 1);
+            } finally { refusedReadyRun.service.stop(); }
 
             // Roster-intrinsic failure (raid_tank_body) immediately retires the queue across all 30 bosses in 1 forecast.
             let intrinsicCalls = 0;
