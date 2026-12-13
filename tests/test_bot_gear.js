@@ -514,4 +514,98 @@ for (const classId of [0, 4, 5, 46]) for (const level of [62, 66, 70]) {
     assert(!BotGear.planFor({ classId, level }).items.some(item => [163, 170].includes(Number(item.selfId))),
         `no placeholder weapon in the class ${classId} level ${level} kit`);
 }
+
+// High-grade magic blunts (Arcana Mace 6579, Branch of The Mother Tree 213, and C-grade 2H
+// magic blunts) must classify as caster weapons while physical blunts/swords stay physical.
+for (const casterId of [191, 194, 199, 203, 213, 5605, 5606, 5607, 6579, 6608, 6609, 6610, 6366]) {
+    const entry = itemTemplate(casterId);
+    assert(entry, `caster blunt template ${casterId} exists`);
+    assert.strictEqual(
+        BotWeaponCompatibility.isCasterWeapon(entry.template.kind, entry.template.name, entry.stats?.pAtk, entry.stats?.mAtk),
+        true,
+        `${entry.template.name} (${casterId}) must classify as a caster weapon`
+    );
+}
+for (const physicalId of [123, 156, 166, 164, 2504, 6364, 6365, 6369]) {
+    const entry = itemTemplate(physicalId);
+    assert(entry, `physical weapon template ${physicalId} exists`);
+    assert.strictEqual(
+        BotWeaponCompatibility.isCasterWeapon(entry.template.kind, entry.template.name, entry.stats?.pAtk, entry.stats?.mAtk),
+        false,
+        `positive control: ${entry.template.name} (${physicalId}) must remain a physical weapon`
+    );
+}
+for (const [label, pAtk, mAtk] of [['+3 Bastard Sword', 57, 38], ['+6 Bastard Sword', 69, 50], ['+12 Bastard Sword', 93, 74]]) {
+    assert.strictEqual(
+        BotWeaponCompatibility.isCasterWeapon('Weapon.Sword', 'Bastard Sword', pAtk, mAtk),
+        false,
+        `enchanted D-grade physical weapon (${label}) must remain physical`
+    );
+}
+const arcanaMace = itemTemplate(6579);
+const basaltBattlehammer = itemTemplate(6365);
+const dragonHunterAxe = itemTemplate(6369);
+for (const [role, classId] of [['mage', 94], ['healer', 97], ['buffer', 98]]) {
+    assert.strictEqual(
+        BotWeaponCompatibility.isSuitableWeapon(
+            arcanaMace.template.kind, arcanaMace.template.name, arcanaMace.stats.pAtk, arcanaMace.stats.mAtk, role, classId
+        ),
+        true,
+        `caster class ${classId} must accept Arcana Mace`
+    );
+    assert.strictEqual(
+        BotWeaponCompatibility.isSuitableWeapon(
+            basaltBattlehammer.template.kind, basaltBattlehammer.template.name, basaltBattlehammer.stats.pAtk, basaltBattlehammer.stats.mAtk, role, classId
+        ),
+        false,
+        `caster class ${classId} must reject physical Basalt Battlehammer`
+    );
+}
+for (const [role, classId] of [['tank', 90], ['dps', 113], ['buffer', 115], ['buffer', 116], ['spoiler', 117], ['crafter', 118]]) {
+    assert.strictEqual(
+        BotWeaponCompatibility.isSuitableWeapon(
+            arcanaMace.template.kind, arcanaMace.template.name, arcanaMace.stats.pAtk, arcanaMace.stats.mAtk, role, classId
+        ),
+        false,
+        `physical blunt class ${classId} must reject caster Arcana Mace`
+    );
+    assert.strictEqual(
+        BotWeaponCompatibility.isSuitableWeapon(
+            basaltBattlehammer.template.kind, basaltBattlehammer.template.name, basaltBattlehammer.stats.pAtk, basaltBattlehammer.stats.mAtk, role, classId
+        ),
+        true,
+        `positive control: physical blunt class ${classId} accepts Basalt Battlehammer`
+    );
+    assert.strictEqual(
+        BotWeaponCompatibility.isSuitableWeapon(
+            dragonHunterAxe.template.kind, dragonHunterAxe.template.name, dragonHunterAxe.stats.pAtk, dragonHunterAxe.stats.mAtk, role, classId
+        ),
+        true,
+        `positive control: physical blunt class ${classId} accepts Dragon Hunter Axe`
+    );
+}
+const Sources = invoke('GameServer/Items/ItemAcquisitionCatalog');
+const wishIdsFor = (classId, role, slot) => {
+    const column = BotGear.wishKitsFor(DataCache.items, Sources.revision(), classId, role, GearAcquisitionPlanner, Sources).get(slot);
+    if (!column) return [];
+    return Array.from({ length: column.length }, (_, index) => Number(column.itemAt(index).selfId));
+};
+for (const [role, classId] of [['mage', 94], ['healer', 97], ['buffer', 98]]) {
+    const oneHandIds = wishIdsFor(classId, role, 7);
+    const twoHandIds = wishIdsFor(classId, role, 14);
+    assert(oneHandIds.includes(6579), `S-grade caster class ${classId} wish list must include Arcana Mace (6579)`);
+    assert(twoHandIds.includes(213), `A-grade caster class ${classId} wish list must include Branch of The Mother Tree (213)`);
+    assert(!oneHandIds.includes(6365), `S-grade caster class ${classId} wish list must exclude physical Basalt Battlehammer (6365)`);
+    assert(!twoHandIds.includes(6369), `S-grade caster class ${classId} wish list must exclude physical Dragon Hunter Axe (6369)`);
+}
+for (const [role, classId] of [['tank', 90], ['dps', 113], ['buffer', 115], ['buffer', 116], ['spoiler', 117], ['crafter', 118]]) {
+    const oneHandIds = wishIdsFor(classId, role, 7);
+    assert(!oneHandIds.includes(6579), `physical S-grade blunt class ${classId} must never wish for Arcana Mace (6579)`);
+    assert(oneHandIds.includes(6365) && Sources.hasNonRaidSource(6365),
+        `positive control: physical blunt class ${classId} wishes for craftable Basalt Battlehammer (6365)`);
+}
+const titanTwoHandIds = wishIdsFor(113, 'dps', 14);
+assert(!titanTwoHandIds.includes(213), 'Titan must never wish for caster Branch of The Mother Tree (213)');
+assert(titanTwoHandIds.includes(6369) && Sources.hasNonRaidSource(6369),
+    'positive control: Titan wishes for craftable 2H Dragon Hunter Axe (6369)');
 console.log('Bot gear checks passed');

@@ -71,6 +71,20 @@ const near = (actual, expected, label) => assert(Math.abs((actual || 0) - expect
     assert.deepStrictEqual([...seats(Roles, dCrafter, new Map(), 200).keys()], ['Dion']);
     assert.strictEqual(Roles.storeTown({ characterId: 1, stats: { classId: 57, stationTrader: { slot: 0, town: 'Oren' } } },
         () => cArrivals), null);
+    // 3rd-class transfer parity: Maestro (118) and Fortune Seeker (117) keep C+ store towns.
+    for (const [thirdId, secondId, expectedRole, base] of [
+        [118, 57, 'crafter', { level: 78 }],
+        [117, 55, 'spoiler', { level: 78 }]
+    ]) {
+        const third = { characterId: 42, ...base, stats: { classId: thirdId } };
+        const second = { characterId: 42, ...base, stats: { classId: secondId } };
+        assert.strictEqual(Roles.roleOf(third), expectedRole, `class ${thirdId} keeps ${expectedRole} role`);
+        assert.strictEqual(Roles.gradeGroupOf(third), 'c+', `class ${thirdId} serves c+ grade group`);
+        assert.strictEqual(Roles.storeTown(third, () => cArrivals), Roles.storeTown(second, () => cArrivals),
+            `class ${thirdId} keeps the same seated store town as class ${secondId}`);
+    }
+    assert.strictEqual(Roles.storeTown({ characterId: 42, level: 78, stats: { classId: 88 } }, () => cArrivals), null,
+        'negative control: non-supplier 3rd class has no store town');
 
     // 2b. The arrivals counted: a far D hunter's step from its spot into Gludin (committed on
     // main), a near D body's arrival in the Dark Elven Village, each once by its town and

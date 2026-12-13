@@ -6,6 +6,7 @@ const Planner = invoke('GameServer/Bot/AI/BotSupportPlanner');
 const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 const Social = invoke('GameServer/Bot/AI/BotSocialMemory');
 const Effects = invoke('GameServer/Skills/C4SkillEffects');
+const { hasRequiredSkillItems } = require('../../Skills/SkillItemRequirements');
 const Town = invoke('GameServer/Bot/AI/TownPathfinder');
 const ServerResponse = invoke('GameServer/Network/Response');
 
@@ -117,12 +118,29 @@ async function waitForCast(milliseconds, signal) {
     catch (error) { if (!signal?.aborted) throw error; }
 }
 
+function consumeSkillItems(session, provider, skill) {
+    const itemId = Number(skill.fetchItemConsumeId?.()) || 0;
+    const count = Number(skill.fetchItemConsumeCount?.()) || 0;
+    if (!itemId || count <= 0) return true;
+    const item = provider?.backpack?.fetchItemFromSelfId?.(itemId);
+    if (!item || (Number(item.fetchAmount?.()) || 0) < count) return false;
+    if (typeof provider.backpack.deleteItem === 'function') {
+        return provider.backpack.deleteItem(session, item.fetchId(), count, () => {}) !== false;
+    }
+    if (typeof item.setAmount === 'function') {
+        item.setAmount(Number(item.fetchAmount()) - count);
+        return true;
+    }
+    return false;
+}
+
 function castInterrupted(playerSession, providerSession, player, provider, skill) {
     return playerSession.actor !== player || providerSession.actor !== provider
         || player.isDead?.() || provider.isDead?.()
         || player.state?.fetchCombats?.() || provider.state?.fetchCombats?.()
         || !skillInRange(provider, player, skill)
         || !PartyBuffLoadout.canTarget(player, skill.fetchSemantic?.()?.effect)
+        || !hasRequiredSkillItems(provider, skill)
         || Number(provider.fetchMp()) < Number(skill.fetchConsumedMp());
 }
 
@@ -147,6 +165,7 @@ async function castPaidBuff(playerSession, providerSession, skill, wait = waitFo
     if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BuffService :: cast landed player=%s provider=%s skill=%d effect=%s',
         player.fetchName?.() || player.fetchId(), provider.fetchName?.() || provider.fetchId(), skill.fetchSelfId(), !!outcome?.effect);
     if (outcome?.effect) {
+        consumeSkillItems(providerSession, provider, skill);
         provider.setMp(Number(provider.fetchMp()) - Number(skill.fetchConsumedMp()));
         provider.statusUpdateVitals(provider);
     }
@@ -174,6 +193,7 @@ async function completeNativeTrade(trade, { wait = waitForCast } = {}) {
                 break;
             }
             if (!skill || !Policy.eligibleSkill(skill) || provider.canUseSkill?.(skill) === false
+                || !hasRequiredSkillItems(provider, skill)
                 || !Policy.needsPaidBuff(player, skill)
                 || !Planner.canPlanSupportAction(player, provider, skill, [{ actor: player, leader: true }])
                 || Number(provider.fetchMp()) < Number(skill.fetchConsumedMp())) {
@@ -311,6 +331,7 @@ async function buy(playerSession, { wait = waitForCast, signal } = {}) {
                 break;
             }
             if (!skill || !Policy.eligibleSkill(skill) || provider.canUseSkill?.(skill) === false
+                || !hasRequiredSkillItems(provider, skill)
                 || !Policy.needsPaidBuff(playerSession.actor, skill)
                 || !Planner.canPlanSupportAction(playerSession.actor, provider, skill, [{ actor: playerSession.actor, leader: true }])
                 || !skillInRange(provider, playerSession.actor, skill) || provider.isDead?.()

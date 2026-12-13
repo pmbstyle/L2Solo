@@ -373,7 +373,7 @@ const REFUSALS = new Set(['economy_material_protected', 'economy_funding_changed
     'soul_crystal_resonance', 'already_owned', 'incompatible_loadout', 'arrow_stock_limit',
     'afk_trade_shop_changed', 'afk_trade_stock_changed', 'inventory_item_changed',
     'inventory_full', 'inventory_overweight',
-    'board_cap_reached', 'not_enough_adena']);
+    'board_cap_reached', 'not_enough_adena', 'not_enough_items']);
 const refused = error => FailureLog.refusal(error) && REFUSALS.has(error.message);
 
 // Named operations: OPERATION_NAMES of any kind, then OPERATION_FAILURE_NAMES more for
@@ -5586,13 +5586,25 @@ const Database = {
     },
 
     purchaseColdBuffs({ payerId, providerId, spotId, payerRevision, providerRevision,
-        price, mpCost, effects, timestamp = now() } = {}) {
+        price, mpCost, effects, consumedItems = [], timestamp = now() } = {}) {
         const payer = Number(payerId), provider = Number(providerId);
         const fee = Number(price), mana = Number(mpCost);
         if (!Number.isSafeInteger(payer) || payer <= 0 || !Number.isSafeInteger(provider) || provider <= 0
             || payer === provider || !spotId || !Number.isSafeInteger(fee) || fee < 0
             || !Number.isSafeInteger(mana) || mana < 0 || !Array.isArray(effects)
-            || effects.length < 1 || effects.length > 20) return Promise.resolve({ ok: false, reason: 'invalid_request' });
+            || effects.length < 1 || effects.length > 20 || !Array.isArray(consumedItems)) {
+            return Promise.resolve({ ok: false, reason: 'invalid_request' });
+        }
+        const requiredItems = new Map();
+        for (const entry of consumedItems) {
+            const selfId = Number(entry?.selfId);
+            const count = Number(entry?.count);
+            if (!Number.isSafeInteger(selfId) || selfId <= 0 || selfId === 57
+                || !Number.isSafeInteger(count) || count <= 0) {
+                return Promise.resolve({ ok: false, reason: 'invalid_request' });
+            }
+            requiredItems.set(selfId, (requiredItems.get(selfId) || 0) + count);
+        }
         return withCharacterFlush(payer, () => withCharacterFlush(provider, () => inTransaction(() => {
             const rows = [payer, provider].map(id => one('SELECT * FROM bot_life_state WHERE characterId = ?', [id]));
             const [buyer, seller] = rows;
@@ -5625,11 +5637,32 @@ const Database = {
             })) {
                 return { ok: false, reason: 'already_buffed' };
             }
+            const itemDeductions = [];
+            for (const [selfId, requiredCount] of requiredItems) {
+                const itemRows = all(
+                    'SELECT id, amount FROM items WHERE characterId = ? AND selfId = ? AND amount > 0 AND equipped = 0 ORDER BY id',
+                    [provider, selfId]
+                );
+                const totalHeld = itemRows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+                if (totalHeld < requiredCount) return { ok: false, reason: 'not_enough_items' };
+                itemDeductions.push({ selfId, requiredCount, itemRows, remainingTotal: totalHeld - requiredCount });
+            }
             const payerBalance = afkTradeAdenaRowsUnsafe(payer).reduce((sum, row) => sum + Number(row.amount || 0), 0);
             if (payerBalance < fee) return { ok: false, reason: 'not_enough_adena' };
             if (fee > 0) {
                 afkTradeDebitAdenaUnsafe(payer, fee);
                 afkTradeCreditAdenaUnsafe(provider, fee);
+            }
+            for (const { itemRows, requiredCount } of itemDeductions) {
+                let remaining = requiredCount;
+                for (const row of itemRows) {
+                    const used = Math.min(remaining, Number(row.amount || 0));
+                    const next = Number(row.amount || 0) - used;
+                    if (next > 0) write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [next, row.id, provider]);
+                    else write('DELETE FROM items WHERE id = ? AND characterId = ?', [row.id, provider]);
+                    remaining -= used;
+                    if (remaining === 0) break;
+                }
             }
             const nextEffects = effects.reduce((list, next) => {
                 const displaced = EffectStore.displacedBy(list, next);
@@ -5646,6 +5679,14 @@ const Database = {
             const sellerInventory = InventorySummary.read(seller.inventorySummary);
             buyerInventory['57'] = { ...(buyerInventory['57'] || {}), selfId: 57, name: 'Adena', amount: buyerAdena };
             sellerInventory['57'] = { ...(sellerInventory['57'] || {}), selfId: 57, name: 'Adena', amount: sellerAdena };
+            for (const { selfId, remainingTotal } of itemDeductions) {
+                const key = String(selfId);
+                if (remainingTotal > 0) {
+                    sellerInventory[key] = { ...(sellerInventory[key] || {}), selfId, amount: remainingTotal };
+                } else {
+                    delete sellerInventory[key];
+                }
+            }
             write(`UPDATE bot_life_state SET statsJson = ?, inventorySummary = ?, adena = ?,
                 simulationRevision = simulationRevision + 1, updatedAt = ? WHERE characterId = ?`,
             [JSON.stringify(buyerStats), InventorySummary.saved(buyerInventory), buyerAdena, timestamp, payer]);

@@ -48,7 +48,7 @@ function isStationTrader(state) {
 // A bot's supplier role ('trader', 'crafter', 'spoiler'), else null.
 function roleOf(state) {
     if (isStationTrader(state)) return 'trader';
-    const classId = Number(invoke('GameServer/Bot/AI/BotRoles').classIdOf(state));
+    const classId = invoke('GameServer/Bot/AI/BotRoles').roleClassId(state);
     return ROLES.crafter.classes.includes(classId) ? 'crafter' : ROLES.spoiler.classes.includes(classId) ? 'spoiler' : null;
 }
 

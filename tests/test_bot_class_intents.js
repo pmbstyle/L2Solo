@@ -137,4 +137,25 @@ assert(Support.isUsefulForTarget(clanMate, paagrio, overlord));
 assert(!Support.isUsefulForTarget(stranger, paagrio, overlord));
 for (let i = 0; i < 20; i++) clanMate.effects[`buff${i}`] = { id: 5000 + i, key: `buff${i}`, type: 'buff', expiresAt: Date.now() + 60000 };
 assert(!Support.canPlanSupportAction(overlord, overlord, paagrio, [{ actor: overlord }]), 'unlisted clan recipient capacity still matters');
+
+// Item-consuming 3rd-class buffs require their catalyst in the caster's backpack.
+const spiritOreSkill = (id, effect, count, targetKind = 'friendly') => ({
+    ...skill(id, effect, { effectType: 'buff', target: targetKind, radius: targetKind === 'party' ? 1000 : 0 }, targetKind),
+    fetchItemConsumeId: () => 3031,
+    fetchItemConsumeCount: () => count
+});
+const hierophant = actor(43, 98);
+let spiritOreCount = 0;
+hierophant.backpack.fetchItemFromSelfId = id => (id === 3031 && spiritOreCount > 0 ? { fetchAmount: () => spiritOreCount } : null);
+const prophecyOfFire = spiritOreSkill(1356, 'prophecy_of_fire', 5);
+const chantOfVictory = spiritOreSkill(1363, 'chant_of_victory', 40, 'party');
+assert.strictEqual(Intent.usable(hierophant, prophecyOfFire), false, 'Prophecy of Fire is unusable without Spirit Ore');
+spiritOreCount = 4;
+assert.strictEqual(Intent.usable(hierophant, prophecyOfFire), false, 'Prophecy of Fire rejects insufficient Spirit Ore');
+spiritOreCount = 5;
+assert.strictEqual(Intent.usable(hierophant, prophecyOfFire), true, 'positive control: Prophecy of Fire is usable with 5 Spirit Ore');
+spiritOreCount = 39;
+assert.strictEqual(Intent.usable(hierophant, chantOfVictory), false, 'Chant of Victory rejects fewer than 40 Spirit Ore');
+spiritOreCount = 40;
+assert.strictEqual(Intent.usable(hierophant, chantOfVictory), true, 'positive control: Chant of Victory is usable with 40 Spirit Ore');
 console.log('Class intent checks passed: control, PvP support, retries, self buffs, loadout and native ally scope');

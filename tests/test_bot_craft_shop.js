@@ -201,6 +201,18 @@ async function run() {
         const station = CraftShopService.CraftStations.find((entry) => entry.id === stationId);
         assert(station, `${stationId} must have a dedicated Giran station`);
     });
+    const sWeaponsStation = CraftShopService.CraftStations.find((entry) => entry.id === 's_weapons');
+    assert(sWeaponsStation.recipeIds.includes(629), 'Giran s_weapons must publish Basalt Battlehammer recipe 629');
+    assert(sWeaponsStation.recipeIds.includes(637), 'Giran s_weapons must publish Dragon Hunter Axe recipe 637');
+    const ItemAcquisitionCatalog = invoke('GameServer/Items/ItemAcquisitionCatalog');
+    assert.strictEqual(ItemAcquisitionCatalog.hasNonRaidSource(6365), true,
+        'Basalt Battlehammer (6365) must have a non-raid crafting source via Giran s_weapons');
+    assert.strictEqual(ItemAcquisitionCatalog.hasNonRaidSource(6369), true,
+        'Dragon Hunter Axe (6369) must have a non-raid crafting source via Giran s_weapons');
+    assert.strictEqual(ItemAcquisitionCatalog.hasNonRaidSource(6364), true,
+        'positive control: Forgotten Blade (6364) retains its non-raid crafting source');
+    assert.strictEqual(ItemAcquisitionCatalog.hasNonRaidSource(6661), false,
+        'negative control: Grand Boss jewel Earring of Orfen (6661) remains raid-only');
     const cWeaponStations = ['c_weapons_entry', 'c_weapons_mid', 'c_weapons_late', 'c_weapons_top']
         .map((stationId) => CraftShopService.CraftStations.find((station) => station.id === stationId));
     assert(cWeaponStations.every(Boolean), 'every C weapon progression tier must have a visible station');

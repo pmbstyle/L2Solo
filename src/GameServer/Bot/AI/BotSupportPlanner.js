@@ -9,6 +9,7 @@ const Intent = invoke('GameServer/Bot/AI/BotSkillIntent');
 const Geo = invoke('GameServer/Geodata/GeodataEngine');
 const Attack = invoke('GameServer/Actor/Attack');
 const WeaponMask = invoke('GameServer/Skills/WeaponMask');
+const { hasRequiredSkillItems } = require('../../Skills/SkillItemRequirements');
 const BuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 
 const REFRESH_THRESHOLD_MS = 2 * 60 * 1000;
@@ -19,7 +20,7 @@ const MIN_SUPPORT_MP_RATIO = 0.35;
 // These effects are situational utility, not part of the ordinary field
 // package. Keeping them out of the party planner prevents a buffer/healer
 // from spending MP and pausing pulls for a buff the group cannot use.
-const EXCLUDED_PARTY_BUFF_EFFECTS = new Set(['kiss_of_eva']);
+const EXCLUDED_PARTY_BUFF_EFFECTS = new Set(['kiss_of_eva', 'dance_of_shadow', 'touch_of_life']);
 
 const PHYSICAL_ROLES = new Set(['tank', 'dagger', 'archer', 'dps']);
 const CASTER_ROLES = new Set(['mage', 'healer', 'buffer']);
@@ -76,10 +77,12 @@ function supportSkills(actor) {
             // the support planner request it continuously and pauses pulling.
             const skillType = skill.fetchSkillType?.();
             const periodicHeal = skillType === 'hot' || skillType === 'healHot' || skillType === 'manaHot';
-            const effect = String(semantic?.effect || '').toLowerCase();
+            const hpSacrifice = Number(skill.fetchConsumedHp?.() || 0) > 0;
+            const effect = normalizedEffect(semantic?.effect);
             return !periodicHeal &&
+                !hpSacrifice &&
                 semantic?.effectType === 'buff' &&
-                !EXCLUDED_PARTY_BUFF_EFFECTS.has(semantic.effect) &&
+                !EXCLUDED_PARTY_BUFF_EFFECTS.has(effect) &&
                 !excluded.has(effect) &&
                 // The current policy is deny-by-exception. Ignore the legacy
                 // `allowed` field so one old `allow` command cannot turn the
@@ -111,11 +114,19 @@ function distance2d(a, b) {
     return Math.hypot(from.locX - to.locX, from.locY - to.locY);
 }
 
-function partyAuraRadius(skill) {
+function isPartyAura(skill) {
     const semantic = skill?.fetchSemantic?.() || {};
-    const partyAura = (semantic.target === 'party' || skill?.fetchTargetKind?.() === 'party') &&
-        Number(skill?.fetchDistance?.()) < 0;
-    if (!partyAura) return null;
+    return semantic.target === 'party' || skill?.fetchTargetKind?.() === 'party';
+}
+
+function isCasterCentredSupportAura(skill) {
+    const semantic = skill?.fetchSemantic?.() || {};
+    return isPartyAura(skill) || semantic.target === 'ally' || skill?.fetchTargetKind?.() === 'ally';
+}
+
+function partyAuraRadius(skill) {
+    if (!isPartyAura(skill)) return null;
+    const semantic = skill?.fetchSemantic?.() || {};
     return Math.max(0, Number(semantic.radius) || 0);
 }
 
@@ -126,6 +137,17 @@ function partyAuraCanReach(provider, target, skill) {
     // Unit tests and legacy actors without position data remain eligible. A
     // live party aura, however, must be planned against its real effect area.
     return distance === null || distance <= radius;
+}
+
+function inSupportRange(provider, target, skill) {
+    if (isPartyAura(skill)) return partyAuraCanReach(provider, target, skill);
+    if (isCasterCentredSupportAura(skill)) {
+        const radius = Math.max(0, Number(skill?.fetchSemantic?.()?.radius) || 0);
+        if (radius <= 0) return true;
+        const distance = distance2d(provider, target);
+        return distance === null || distance <= radius;
+    }
+    return Intent.inRange(provider, target, skill);
 }
 
 function skillTokens(skill) {
@@ -217,6 +239,7 @@ function actorSupportStateKey(actor) {
         Number(actor?.fetchMp?.() || 0),
         isBusy(actor) ? 1 : 0,
         actor?.backpack?.equipmentRevision || 0,
+        actor?.backpack?.inventoryRevision || 0,
         effects,
         reservations
     ].join(':');
@@ -643,7 +666,7 @@ function desiredLoadout(members,providers,context=cachedEncounterContext(members
         preferGroupBuffs: planning.preferGroupBuffs,
         skills:actor=>supportSkills(actor).filter(skill=>{
             const semantic=skill.fetchSemantic(),required=Number(semantic.requires?.weaponsAllowed)||0;
-            return !semantic.notUsedInC4 && (!required || (required & WeaponMask.weaponMaskFor(actor))!==0);
+            return !semantic.notUsedInC4 && hasRequiredSkillItems(actor, skill) && (!required || (required & WeaponMask.weaponMaskFor(actor))!==0);
         }),
         effects:actor=>planningEffects(actor,planning),
         isAura:skill=>partyAuraRadius(skill)!==null || skill.fetchTargetKind?.()==='ally',
@@ -682,7 +705,7 @@ function beginSupportCast(session, provider, target, skill) {
         if (session) session.pendingSupportCast = undefined;
         return false;
     }
-    const partyAura = skill?.fetchTargetKind?.() === 'party' && Number(skill?.fetchDistance?.()) < 0;
+    const partyAura = isCasterCentredSupportAura(skill);
     const targetMatches = Number(pending.targetId) === actorOrder(target);
     if (
         Number(pending.providerId) !== actorOrder(provider) ||
@@ -716,7 +739,7 @@ function beginSupportCast(session, provider, target, skill) {
 
 function cancelPendingSupportCast(session, provider, target, skill, reason = 'rejected') {
     const pending = session?.pendingSupportCast;
-    const partyAura = skill?.fetchTargetKind?.() === 'party' && Number(skill?.fetchDistance?.()) < 0;
+    const partyAura = isCasterCentredSupportAura(skill);
     const targetMatches = Number(pending?.targetId) === actorOrder(target);
     if (!pending ||
         Number(pending.providerId) !== actorOrder(provider) ||
@@ -812,7 +835,7 @@ function actionAllowed(action, options = {}) {
     if (options.musicOnly && !isPartyMusic(action.skill)) return false;
     if (options.castInPlace) {
         const { provider, target, skill } = action;
-        if (!Intent.inRange(provider, target, skill)) return false;
+        if (!inSupportRange(provider, target, skill)) return false;
         if (provider !== target && !Geo.hasLineOfSight(provider.fetchLocX(), provider.fetchLocY(), provider.fetchLocZ(),
             target.fetchLocX(), target.fetchLocY(), target.fetchLocZ())) return false;
     }
@@ -820,7 +843,7 @@ function actionAllowed(action, options = {}) {
     const semantic = action.skill.fetchSemantic?.();
     const family = BuffLoadout.family(semantic?.effect, semantic?.stackFamily);
     return missingRecoveryFamilies(action.target).includes(family)
-        && Intent.inRange(action.provider, action.target, action.skill);
+        && inSupportRange(action.provider, action.target, action.skill);
 }
 
 function hasPendingAction(members, providers = members.map((member) => member.actor).filter(Boolean), options = {}) {
@@ -846,7 +869,7 @@ function hasPendingAction(members, providers = members.map((member) => member.ac
         .some(action => options.raidRecovery
             // A brief cast may occupy the provider; allow the bounded raid
             // recovery window to wait, but never wait for a remote provider.
-            ? Intent.inRange(action.provider, action.target, action.skill)
+            ? inSupportRange(action.provider, action.target, action.skill)
                 && Number(action.provider.fetchMp?.() || 0) / Math.max(1, Number(action.provider.fetchMaxMp?.() || 1)) >= MIN_SUPPORT_MP_RATIO
             : canStartSupportCast(action, planning));
 }
