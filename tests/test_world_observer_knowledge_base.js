@@ -64,6 +64,34 @@ try {
     assert.strictEqual(playerFacingItem({ name: '(Not used) Cord' }), false);
     assert.strictEqual(playerFacingItem({ name: 'Short Sword' }), true);
 
+    // Non-empty item queries must rank exact matches first, then prefix matches, then substring matches,
+    // while empty queries preserve pure alphabetical pagination.
+    const steelById = service.listItems({ q: '1880', limit: 5 });
+    assert.ok(steelById.items.some((item) => Number(item.id) === 1880), 'positive control: ID search "1880" returns Steel');
+    const bloodsteel = service.listItems({ q: 'bloodsteel', limit: 5 });
+    assert.ok(bloodsteel.items.some((item) => /bloodsteel/i.test(item.name)), 'positive control: "bloodsteel" returns Bloodsteel item');
+    const steelTop5 = service.listItems({ q: 'steel', limit: 5 });
+    assert.strictEqual(
+        Number(steelTop5.items[0]?.id),
+        1880,
+        `listItems({ q: 'steel', limit: 5 }) must rank exact match Steel (1880) first, got ${JSON.stringify(steelTop5.items.map((i) => `${i.id}:${i.name}`))}`
+    );
+    const steelTop12 = service.listItems({ q: 'steel', limit: 12 });
+    assert.ok(steelTop12.items.some((item) => Number(item.id) === 1880), 'listItems({ q: "steel", limit: 12 }) must include Steel (1880)');
+    const steelAll = service.listItems({ q: 'steel', limit: 100 }).items;
+    const prefixIndices = steelAll
+        .map((item, idx) => (item.name.toLowerCase().startsWith('steel') && Number(item.id) !== 1880 ? idx : -1))
+        .filter((idx) => idx >= 0);
+    const substringIdx = steelAll.findIndex((item) => !item.name.toLowerCase().startsWith('steel'));
+    assert.ok(prefixIndices.length > 0, 'datapack includes prefix matches starting with "steel"');
+    assert.ok(substringIdx >= 0, 'datapack includes mid-string substring matches containing "steel"');
+    assert.ok(prefixIndices.at(-1) < substringIdx,
+        `every prefix match must rank ahead of the first mid-string substring match (last prefix ${prefixIndices.at(-1)} vs first substring ${substringIdx})`);
+    const emptyPage1 = service.listItems({ q: '', page: 1, limit: 20 });
+    const sortedEmptyNames = [...emptyPage1.items].map((i) => i.name).sort((a, b) => a.localeCompare(b));
+    assert.deepStrictEqual(emptyPage1.items.map((i) => i.name), sortedEmptyNames,
+        'empty query must preserve pure alphabetical sorting');
+
     const npcPage = service.listNpcs({ minLevel: 1, maxLevel: 2, limit: 100 });
     assert.ok(npcPage.items.length > 0);
     assert.ok(npcPage.items.every((npc) => npc.level >= 1 && npc.level <= 2));

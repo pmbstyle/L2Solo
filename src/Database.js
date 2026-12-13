@@ -6930,10 +6930,18 @@ const Database = {
             }
             if (review) {
                 const existing = one('SELECT status, memberIdsJson, revision, statsJson FROM bot_background_parties WHERE partyId = ?', [party.partyId]);
+                const existingStats = jsonObject(existing?.statsJson);
+                const nextStats = jsonObject(party.statsJson);
+                const isRaidParty = existingStats.objective?.sourceKind === 'raid'
+                    || existingStats.objective?.raidBoss === true
+                    || existingStats.objective?.opportunisticRaid === true
+                    || !!existingStats.raidEncounter;
+                const allowedHotDissolve = existingStats.objective?.materialParty
+                    || nextStats.partyBreakReason === 'party_spot_death_pressure';
                 if (expectedPhase === 'hot' && (typeof canCommitHot !== 'function' || !canCommitHot()
                     || party.status !== 'dissolved' || JSON.parse(party.memberIdsJson || '[]').length
-                    || !jsonObject(existing?.statsJson).objective?.materialParty
-                    || jsonObject(existing?.statsJson).warOperation || jsonObject(existing?.statsJson).raidAdmission))
+                    || !allowedHotDissolve || isRaidParty
+                    || existingStats.warOperation || existingStats.raidAdmission))
                     return { ok: false, reason: 'hot_party_context_changed' };
                 // Capacity reclamation must also respect a military order
                 // attached after its cached candidate was selected.
@@ -7022,16 +7030,17 @@ const Database = {
                 const stats = jsonObject(row.statsJson);
                 const combat = stats.coldCombat || jsonObject(currentById.get(Number(row.characterId))?.statsJson).coldCombat;
                 if (combat) stats.coldCombat = nativeColdCombatSkillsUnsafe(row.characterId, combat);
+                const clearSpot = entry.clearSpot === true && expectedPhase === 'hot';
                 const result = write(`UPDATE bot_life_state
                     SET activity = ?, activityStartedAt = ?, nextResolveAt = ?,
-                        partyId = ?, statsJson = ?, updatedAt = ?, spotId = COALESCE(?, spotId), ${MOVE_FAR_REVISION}
+                        partyId = ?, statsJson = ?, updatedAt = ?, spotId = ${clearSpot ? 'NULL' : 'COALESCE(?, spotId)'}, ${MOVE_FAR_REVISION}
                     WHERE characterId = ?
                     AND phase = ?
                     AND COALESCE(partyId, '') = ?
                     AND updatedAt = ?`, [
                     row.activity, row.activityStartedAt, row.nextResolveAt,
                     row.partyId, combat ? JSON.stringify(stats) : row.statsJson, row.updatedAt,
-                    expectedPhase === 'hot' ? row.spotId : null,
+                    ...(clearSpot ? [] : [expectedPhase === 'hot' ? row.spotId : null]),
                     row.characterId, expectedPhase,
                     String(entry.expectedPartyId || ''), Number(entry.expectedUpdatedAt || 0)
                 ]);

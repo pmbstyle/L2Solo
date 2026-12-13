@@ -403,20 +403,43 @@ function npcDied(session, actor, npc) {
         if (share) PetRuntime.award(pet, exp * share, sp * share);
         Generics.experienceReward(memberSession, memberSession.actor, exp * (1 - share), sp * (1 - share));
     }));
+    const recordedHotParties = new Set();
     for (const reward of rewards) if (reward.session?.accountId?.startsWith('bot_')) killEffect('kill.progress', () => {
         const saved = reward.session.coldLifeState;
         if (!saved) return;
+        const timestamp = Date.now();
         // The progress clock and counts are the body's row (stats.economyClock, playedHours,
         // frustration, lifelongKills; timing): a kill takes no loss, so no persona trait.
         const learning = invoke('GameServer/Bot/AI/KnowledgeLearning');
         const life = invoke('GameServer/Bot/Economy/EconomicValuation').progressStats(saved, {
-            timestamp: Date.now(), startedAt: invoke('GameServer/Bot/AI/BotHuntEfficiency').SERVER_STARTED_AT,
+            timestamp, startedAt: invoke('GameServer/Bot/AI/BotHuntEfficiency').SERVER_STARTED_AT,
             kills: 1, knowledgeEnabled: learning.knowledgeEnabled() });
         // Its kill counts as a far round's won fight: resolved and won (GearStall's kill count,
         // stats.fightsWon; the readers that take wins as a share of resolved fights), and a win
         // in its spot's risk window and its recovery.
-        const recorded = invoke('GameServer/Bot/Population/BotLifeState').recordNearFight(reward.session, saved, { won: true });
+        const recorded = invoke('GameServer/Bot/Population/BotLifeState').recordNearFight(reward.session, saved, { won: true, timestamp });
         reward.session.coldLifeState = { ...recorded, stats: { ...recorded.stats, ...life } };
+        const hotPartyId = reward.session.hotBackgroundPartyId;
+        if (!raidBoss && hotPartyId && !recordedHotParties.has(hotPartyId)) {
+            const Parties = invoke('GameServer/Bot/Population/BackgroundPartyState');
+            const party = Parties.find?.(hotPartyId);
+            if (party?.status === 'hot' && party.spotId) {
+                const rewardActor = reward.session.actor;
+                const loc = rewardActor && { locX: rewardActor.fetchLocX?.(), locY: rewardActor.fetchLocY?.(), locZ: rewardActor.fetchLocZ?.() };
+                const inTown = !!loc && Number.isFinite(Number(loc.locX)) && Number.isFinite(Number(loc.locY))
+                    && typeof globalThis.utils?.isInTownZone === 'function'
+                    && globalThis.utils.isInTownZone(loc.locX, loc.locY);
+                const SpotService = invoke('GameServer/Bot/AI/SpotService');
+                const SpotProfiles = invoke('GameServer/Bot/Population/SpotProfiles');
+                const partySpot = SpotService.findById(party.spotId) || SpotProfiles.findById(party.spotId);
+                const onSpot = !inTown && !!partySpot
+                    && (SpotService.arrivedAt(partySpot, loc) || SpotService.containsLocation(partySpot, loc));
+                if (onSpot) {
+                    recordedHotParties.add(hotPartyId);
+                    Parties.recordHotFight?.(hotPartyId, { spotId: party.spotId, fights: 1, wins: 1, deaths: 0, timestamp });
+                }
+            }
+        }
     });
     killEffect('kill.shared_memory', () => invoke('GameServer/Social/SharedHuntMemory').recordHot(rewards, npc));
 }

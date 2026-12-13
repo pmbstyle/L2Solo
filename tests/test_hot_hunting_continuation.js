@@ -720,6 +720,7 @@ test('a body pushed off its ground with no spot gets ready where it stands, as t
         stub(invoke('GameServer/Bot/AI/RestPolicy'), 'restWaitsForMana', () => true);
         const empty = { woken: 0, earning: { spotId: null, shots: true, income: 0, expected: 0, earning: 0, error: 0, at: 1 } };
         const f = fixture(primary.center, leaf, { ...empty, spotMarks: [{ spotId: primary.id, reason: 'contest_lost' }] });
+        f.session.actor.fetchMaxMp = () => 1000;
         f.session.noTargetTicks = 3;
         const decision = Decision.suggest(f.session.botStatus, f.session);
         assert.deepEqual([decision.action, decision.reason], ['rest', 'ground_needs_rest'], 'it sits for its MP');

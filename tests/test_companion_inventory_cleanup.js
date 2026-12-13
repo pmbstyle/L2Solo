@@ -191,6 +191,127 @@ function shopping(probe) {
         assert.equal(Cleanup.errand(light.session, light.actor, BotAI), null);
         assert.equal(light.session.plan, 'following');
 
+        // Full 80/80 lightweight inventory slots (bagMarks.full === 1, weight === 0) must also trigger
+        // town unloading in CompanionInventoryCleanup and FollowingState, even for adventurers whose
+        // lightweight stacks have zero weight penalty.
+        const SurvivalFloor = invoke('GameServer/Bot/Population/SurvivalFloor');
+        const makeLightweightBag = (slotCount) => {
+            const slots = Array.from({ length: slotCount }, () => item(1864, 1, { mass: 2 }));
+            const bagProbe = owner(slots, 50000);
+            bagProbe.actor.skillset = { fetchSkill: () => null };
+            bagProbe.session.coldLifeState = {
+                characterId: bagProbe.actor.fetchId(),
+                level: 40,
+                phase: 'hot',
+                stats: { classId: 2, role: 'dps' },
+                inventory: {}
+            };
+            return bagProbe;
+        };
+        const almostFull = makeLightweightBag(79);
+        almostFull.leader.actor.position = townPoint;
+        assert.equal(SurvivalFloor.bagMarks(almostFull.actor).weight, 0, 'positive control: 79 lightweight slots have weight=0');
+        assert.equal(SurvivalFloor.bagMarks(almostFull.actor).full, 0, 'positive control: 79 slots is below 80-slot cap');
+        assert.equal(Cleanup.errand(almostFull.session, almostFull.actor, BotAI), null,
+            'positive control: 79 lightweight slots must not schedule unload');
+        assert.equal(Following.tickInventoryCleanup({
+            ...almostFull, bot: almostFull.actor, BotAI, playerSession: almostFull.leader,
+            player: almostFull.leader.actor, role: 'dps', partyThreat: null, leaderTargetId: null
+        }), false, 'positive control: FollowingState does not unload at 79 lightweight slots');
+
+        const fullSlots = makeLightweightBag(80);
+        assert.equal(SurvivalFloor.bagMarks(fullSlots.actor).weight, 0, 'baseline: 80 lightweight slots have weight=0');
+        assert.equal(SurvivalFloor.bagMarks(fullSlots.actor).full, 1, 'baseline: 80/80 slots mark full=1');
+        // Negative control: player leader still in the field blocks companion unload even at 80/80 slots.
+        assert.equal(Cleanup.errand(fullSlots.session, fullSlots.actor, BotAI), null,
+            'player-companion safety guard: 80/80 companion must not leave player in the field');
+        fullSlots.leader.actor.position = townPoint;
+        const fullErrand = Cleanup.errand(fullSlots.session, fullSlots.actor, BotAI);
+        assert.equal(fullErrand?.kind, 'unload_inventory',
+            'companion with 80/80 full lightweight slots in town must schedule unload_inventory');
+        const fullActed = Following.tickInventoryCleanup({
+            ...fullSlots, bot: fullSlots.actor, BotAI, playerSession: fullSlots.leader,
+            player: fullSlots.leader.actor, role: 'dps', partyThreat: null, leaderTargetId: null
+        });
+        assert.equal(fullActed, true, 'FollowingState must start town unload when bagMarks.full === 1 with weight === 0');
+        assert.equal(fullSlots.session.plan, 'shopping');
+        assert.equal(fullSlots.session.companionShopping?.kind, 'unload_inventory');
+
+        // Verify slotExcess selection on an 80/80 lightweight bag frees slots below 60% while keeping
+        // Adena (57), Ancient Adena (5575), Scroll of Escape (736), equipped gear, quest items,
+        // shots, potions, arrows, skill books, and reserved items untouched, while still allowing enchant scrolls.
+        const keptProtected = [
+            item(57, 50000),
+            item(5575, 1000),
+            item(736, 3),
+            item(347, 1, { equipped: true }),
+            item(1865, 5, { kind: 'Other.Quest' }),
+            item(1835, 200),
+            item(1060, 5),
+            item(17, 200),
+            item(1047, 1) // Spellbook
+        ];
+        const reservedLight = item(1864, 1, { mass: 1 });
+        const enchantScroll = item(955, 1, { mass: 0 }); // Scroll: Enchant Weapon (D)
+        const looseLight = Array.from({ length: 80 - keptProtected.length - 2 }, () => item(1864, 1, { mass: 1 }));
+        const mixedFull = owner([...keptProtected, reservedLight, enchantScroll, ...looseLight], 50000);
+        mixedFull.actor.skillset = { fetchSkill: () => null };
+        mixedFull.session.coldLifeState = {
+            characterId: mixedFull.actor.fetchId(),
+            level: 40,
+            phase: 'hot',
+            stats: { classId: 2, role: 'dps' },
+            inventory: {}
+        };
+        const savedUnreserved = Disposition.unreservedActorItems;
+        Disposition.unreservedActorItems = (_state, list) => list.filter((entry) => entry !== reservedLight);
+        let selected;
+        try {
+            selected = Warehouse.storableActorItems(mixedFull.actor, mixedFull.session.coldLifeState, null, { unload: true });
+        } finally {
+            Disposition.unreservedActorItems = savedUnreserved;
+        }
+        const selectedSources = new Set(selected.map((row) => row.source));
+        assert(selected.length >= 32, `slotExcess must free at least 32 slots from 80/80 down to <=60% (freed ${selected.length})`);
+        assert.equal(80 - selected.length <= 48, true, 'remaining slots after unload must drop to <= 60% (48/80)');
+        for (const protectedItem of [...keptProtected, reservedLight]) {
+            assert.equal(selectedSources.has(protectedItem), false,
+                `slotExcess must keep protected item selfId=${protectedItem.fetchSelfId()} untouched`);
+        }
+        assert.equal(
+            selected.some((row) => row.source === enchantScroll)
+                || Warehouse.storableActorItems(
+                    owner([...keptProtected, enchantScroll, ...Array.from({ length: 80 - keptProtected.length - 1 }, () => item(1865, 1, { kind: 'Other.Quest' }))], 50000).actor,
+                    mixedFull.session.coldLifeState,
+                    null,
+                    { unload: true }
+                ).some((row) => row.source === enchantScroll),
+            true,
+            'enchant scrolls must remain storable during slot unloading'
+        );
+
+        // finishInventoryUnload must back off when full slots could not be cleared (full=1, weight=0)
+        // and reset inventoryCapacityWarning once pressure clears.
+        const stuckFull = makeLightweightBag(80);
+        stuckFull.leader.actor.position = townPoint;
+        stuckFull.session.inventoryCapacityWarning = { leaderId: stuckFull.leader.actor.fetchId(), threshold: 100 };
+        shopping(stuckFull);
+        Shopping.finishInventoryUnload(stuckFull.session, stuckFull.actor, BotAI, false);
+        assert(stuckFull.session.companionUnloadRetryAt > Date.now(),
+            'finishInventoryUnload must set retry backoff when bag remains full (full=1, weight=0)');
+        assert.ok(stuckFull.session.inventoryCapacityWarning,
+            'warning state stays intact while bag remains full');
+
+        const clearedFull = makeLightweightBag(40);
+        clearedFull.leader.actor.position = townPoint;
+        clearedFull.session.inventoryCapacityWarning = { leaderId: clearedFull.leader.actor.fetchId(), threshold: 100 };
+        shopping(clearedFull);
+        Shopping.finishInventoryUnload(clearedFull.session, clearedFull.actor, BotAI, false);
+        assert.equal(clearedFull.session.companionUnloadRetryAt, 0,
+            'finishInventoryUnload clears retry timer once both weight and slot pressure clear');
+        assert.equal(clearedFull.session.inventoryCapacityWarning, undefined,
+            'finishInventoryUnload resets inventoryCapacityWarning so future field warnings fire again');
+
         const reserved = item(1865, 500), protectedProbe = owner([reserved], 100);
         assert(Warehouse.hasActorDepositCandidates(protectedProbe.actor, { inventory: {}, stats: {} }, null, { unload: true }));
         replace(Disposition, 'unreservedActorItems', (_state, items) => items.filter(item => item !== reserved));

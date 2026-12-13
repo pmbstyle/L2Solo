@@ -167,5 +167,118 @@ try {
     tick(helperProvider);
     assert.strictEqual(requests.at(-1).s, helperProvider, 'a helper resurrects its own subgroup without borrowing the core');
     assert.strictEqual(requests.at(-1).data.id, fallen.actor.fetchId());
+
+    // Hot background party deaths must record party spot risk (without contaminating solo spotRisk),
+    // stop town-return loops to lethal spots, and trigger unsafe-hunt release.
+    const PartyRisk = invoke('GameServer/Bot/Population/PartySpotRiskPolicy');
+    const Life = invoke('GameServer/Bot/Population/BotLifeState');
+    const SpotService = invoke('GameServer/Bot/AI/SpotService');
+    const SpotTravel = invoke('GameServer/Bot/AI/BotSpotTravel');
+    const TownTransit = invoke('GameServer/Bot/AI/TownTransitPolicy');
+    const Lifecycle = invoke('GameServer/Bot/Population/HotPartyLifecycle');
+
+    const lethalSpot = { id: 'toi_floor6_spot', center: { locX: 114000, locY: 16000, locZ: 500 }, radius: 500 };
+    let lethalParty = {
+        partyId: 'hot_toi_party',
+        status: 'hot',
+        leaderId: 2000400,
+        memberIds: [2000400, 2000401],
+        spotId: lethalSpot.id,
+        stats: {}
+    };
+    const toiLeader = member(2000400);
+    const toiMember = member(2000401);
+    toiLeader.hotBackgroundPartyId = lethalParty.partyId;
+    toiMember.hotBackgroundPartyId = lethalParty.partyId;
+    toiLeader.currentSpot = lethalSpot;
+    toiMember.currentSpot = lethalSpot;
+    toiLeader.actor.x = 147450; // in town after respawn
+    toiMember.actor.x = 114000;
+    toiLeader.actor.fetchLocY = () => 27000;
+    toiMember.actor.fetchLocY = () => 16000;
+    toiLeader.actor.fetchLocZ = () => -2200;
+    toiMember.actor.fetchLocZ = () => 500;
+    World.insertUser(toiLeader);
+    World.insertUser(toiMember);
+
+    let returnStarts = 0;
+    let cancelledRelocations = 0;
+    let releaseCalls = 0;
+    patch(Parties, 'find', (id) => (id === lethalParty.partyId ? lethalParty : null));
+    patch(Parties, 'recordHotFight', (id, sample) => {
+        if (id !== lethalParty.partyId) return null;
+        lethalParty = PartyRisk.recordHotFight(lethalParty, sample);
+        return lethalParty;
+    });
+    patch(SpotService, 'findById', (id) => (id === lethalSpot.id ? lethalSpot : null));
+    patch(SpotService, 'arrivedAt', () => false);
+    patch(SpotService, 'containsLocation', (_spot, p) => p.locX === 114000);
+    patch(TownTransit, 'townAt', (a) => (a.fetchLocX() === 147450 ? 'Aden' : null));
+    patch(SpotTravel, 'start', () => { returnStarts += 1; return true; });
+    patch(SpotTravel, 'cancel', (s) => { cancelledRelocations += 1; s.spotRelocation = undefined; return true; });
+    patch(Lifecycle, 'releaseUnsafeHunt', async () => { releaseCalls += 1; return { ok: true }; });
+
+    // Positive control: before lethal death pressure accumulates, a town-respawned member starts returning to the party spot.
+    Hot.tick(toiLeader, toiLeader.actor, Generics, AI, now + 1000);
+    assert.strictEqual(returnStarts, 1, 'positive control: healthy hot party member returns from town to party spot');
+
+    // Positive control: a single stray party death followed by clean party kills recovers without triggering backoff.
+    let healthyParty = PartyRisk.recordHotFight(
+        { ...lethalParty, stats: {} },
+        { spotId: lethalSpot.id, fights: 1, wins: 0, deaths: 1, timestamp: now + 1500 }
+    );
+    for (let i = 0; i < invoke('GameServer/Bot/Population/SpotRiskPolicy').RISK_WINDOW_FIGHTS; i += 1) {
+        healthyParty = PartyRisk.recordHotFight(healthyParty, {
+            spotId: lethalSpot.id, fights: 1, wins: 1, deaths: 0, timestamp: now + 1600 + i
+        });
+    }
+    assert.strictEqual(PartyRisk.backoff(healthyParty, lethalSpot.id, now + 2000), null,
+        'positive control: clean hot party kills clear a single stray death without false backoff');
+
+    // Two hot party deaths (even while en route off-spot) must record into PartySpotRiskPolicy and keep solo spotRisk untouched.
+    const soloPrior = { version: 2, spotId: 'solo_safe_spot', windowFights: 4, windowWins: 4, windowDeaths: 0 };
+    const memberState = {
+        characterId: 2000401,
+        level: 60,
+        exp: 100000,
+        spotId: lethalSpot.id,
+        party: { partyId: lethalParty.partyId },
+        stats: { spotRisk: soloPrior }
+    };
+    const afterDeath1 = Life.recordNearFight(toiMember, memberState, { died: true, timestamp: now + 2000 });
+    assert.deepStrictEqual(afterDeath1.stats.spotRisk, soloPrior,
+        'hot party death must leave the member solo spotRisk untouched');
+    assert.strictEqual(PartyRisk.spotRisk(lethalParty)?.spotId, lethalSpot.id,
+        'first hot party death must be recorded in partySpotRisk');
+    assert.strictEqual(PartyRisk.spotRisk(lethalParty)?.windowDeaths, 1,
+        'first hot party death must increment party windowDeaths');
+
+    Life.recordNearFight(toiMember, afterDeath1, { died: true, timestamp: now + 3000 });
+    assert.strictEqual(PartyRisk.spotRisk(lethalParty)?.windowDeaths, 2,
+        'second hot party death must increment party windowDeaths to 2');
+    assert.ok(PartyRisk.backoff(lethalParty, lethalSpot.id, now + 3000),
+        'repeated hot party deaths must create a party spot backoff');
+    assert.ok(PartyRisk.excludedSpotIds(lethalParty, now + 3000).has(lethalSpot.id),
+        'backed-off lethal spot must be excluded from party routing');
+
+    // Once party death pressure is active, a town-respawned member must NOT march back to the lethal spot,
+    // an active relocation to that spot must be cancelled, and unsafe-hunt release must be requested.
+    returnStarts = 0;
+    toiLeader.spotRelocation = { spotId: lethalSpot.id, method: 'town_gatekeeper' };
+    toiLeader.backgroundPartyReturn = { partyId: lethalParty.partyId, spotId: lethalSpot.id };
+    toiLeader.pendingSupportCast = { targetId: 2000401, expiresAt: now + 10000 };
+    toiLeader.plan = 'fleeing';
+    Hot.tick(toiLeader, toiLeader.actor, Generics, AI, now + 4000);
+    assert.strictEqual(returnStarts, 0, 'town-respawned member must not march back to a spot under party death pressure');
+    assert.strictEqual(cancelledRelocations, 1, 'active relocation to lethal spot must be cancelled under party death pressure');
+    assert.strictEqual(toiLeader.pendingSupportCast, undefined, 'pending support cast must be cancelled under party death pressure');
+    assert.strictEqual(toiLeader.plan, 'hunting', 'fleeing plan must be normalized to hunting when holding under death pressure');
+    assert.strictEqual(toiLeader.lastDecision?.action, 'party_unsafe_ground');
+    assert.strictEqual(toiLeader.lastDecision?.reason, 'death_pressure');
+
+    Hot.tick(toiMember, toiMember.actor, Generics, AI, now + 4000);
+    assert.strictEqual(toiMember.lastDecision?.action, 'party_unsafe_ground');
+    assert.strictEqual(releaseCalls, 1, 'owner must request unsafe-hunt release once party death pressure hits');
+
     console.log('Hot background party resurrection checks passed');
 } finally { saved.reverse().forEach(fn => fn()); }

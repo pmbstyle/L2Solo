@@ -559,20 +559,33 @@ function createKnowledgeBaseService({ dataDir, progressionRates, iconFor = null,
         };
     }
 
-    function listItems({ q = '', category = 'all', grade = 'all', page = 1, limit = DEFAULT_PAGE_SIZE, exactFirst = false } = {}) {
+    function itemMatchRank(item, needle) {
+        const name = normalize(item.name);
+        if (name === needle || String(item.id) === needle) return 0;
+        if (name.startsWith(needle)) return 1;
+        return 2;
+    }
+
+    function listItems({ q = '', category = 'all', grade = 'all', page = 1, limit = DEFAULT_PAGE_SIZE, exactFirst = true } = {}) {
         const data = load();
         const needle = normalize(q);
         const selectedCategory = normalize(category) || 'all';
         const selectedGrade = normalize(grade) || 'all';
-        const results = data.items
+        const rankByMatch = Boolean(needle) && exactFirst !== false && exactFirst !== 'false';
+        const filtered = data.items
             .filter((item) => item.playerFacing)
             .filter((item) => !needle || normalize(`${item.name} ${item.id} ${item.kind}`).includes(needle))
             .filter((item) => selectedCategory === 'all' || item.category === selectedCategory)
-            .filter((item) => selectedGrade === 'all' || item.grade === selectedGrade)
-            .sort((left, right) => (exactFirst && needle
-                ? Number(normalize(right.name) === needle || String(right.id) === needle) - Number(normalize(left.name) === needle || String(left.id) === needle)
-                : 0) || left.name.localeCompare(right.name) || Number(left.id) - Number(right.id))
-            .map((item) => itemSummary(item, iconFor, data.itemSources));
+            .filter((item) => selectedGrade === 'all' || item.grade === selectedGrade);
+        const ordered = rankByMatch
+            ? filtered
+                .map((item) => ({ item, rank: itemMatchRank(item, needle) }))
+                .sort((left, right) => left.rank - right.rank
+                    || left.item.name.localeCompare(right.item.name)
+                    || Number(left.item.id) - Number(right.item.id))
+                .map(({ item }) => item)
+            : filtered.sort((left, right) => left.name.localeCompare(right.name) || Number(left.id) - Number(right.id));
+        const results = ordered.map((item) => itemSummary(item, iconFor, data.itemSources));
         return { ...pageResult(results, page, limit), rateProfile: rateProfile() };
     }
 

@@ -60,8 +60,9 @@ function announceCapacity(session, actor) {
 function errand(session, actor, BotAI) {
     if (!(actor?.fetchMaxLoad?.() > 0) || Number(session.companionUnloadRetryAt || 0) > Date.now()
         || session.activeTrade || session.trade || session.activeNegotiation
-        || session.coldLifeState?.stats?.tradeMeeting || session.pendingSupportCast || session.pendingSupportApproach
-        || !Floor.bagMarks(actor).weight) return null;
+        || session.coldLifeState?.stats?.tradeMeeting || session.pendingSupportCast || session.pendingSupportApproach) return null;
+    const marks = Floor.bagMarks(actor);
+    if (!marks.weight && !marks.full) return null;
     const leader = playerLeader(session);
     const townName = leader && sharedTown(actor, leader);
     if (leader && !townName) return null;

@@ -1267,7 +1267,9 @@ const FollowingState = {
         const { session, bot, BotAI, playerSession, partyThreat, leaderTargetId, pulling } = ctx;
         if (partyThreat || ctx.personalSupportThreat || session.pvpDefense || leaderTargetId || pulling?.target || isBusy(bot)
             || ratio(bot.fetchHp?.(), bot.fetchMaxHp?.()) < 0.30) return false;
-        if (!(bot.fetchMaxLoad?.() > 0) || !require('../../Population/SurvivalFloor').bagMarks(bot).weight) return false;
+        if (!(bot.fetchMaxLoad?.() > 0)) return false;
+        const marks = require('../../Population/SurvivalFloor').bagMarks(bot);
+        if (!marks.weight && !marks.full) return false;
         if (weakestPartyVitals(playerSession, bot)?.hpRatio < CRITICAL_COMBAT_HP_RATIO) return false;
         const playerLeader = InventoryCleanup.playerLeader(session);
         const travel = invoke('GameServer/Bot/AI/BotTownTravel');

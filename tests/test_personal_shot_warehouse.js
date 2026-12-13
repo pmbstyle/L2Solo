@@ -137,6 +137,130 @@ async function interruptedErrand() {
     assert.deepEqual(await facts(state), after);
 }
 
+async function crafterPersonalShotExcess() {
+    const DataCache = invoke('GameServer/DataCache');
+    const Backpack = invoke('GameServer/Actor/Backpack');
+    const Item = invoke('GameServer/Item/Item');
+    const Warehouse = invoke('GameServer/Bot/Economy/BotWarehouseService');
+
+    const cWeaponTpl = DataCache.items.find((i) => i.selfId === 89); // Big Hammer (C-grade blunt)
+    const cShotTpl = DataCache.items.find((i) => i.selfId === 1464); // Soulshot: C-grade
+    const dShotTpl = DataCache.items.find((i) => i.selfId === 1463); // Soulshot: D-grade
+    assert.ok(cWeaponTpl && cShotTpl && dShotTpl, 'C-weapon and C/D soulshot templates exist');
+
+    const makeActorAndState = ({ classId, cShotCount, dShotCount }) => {
+        const weapon = new Item(9900631, { ...utils.crushOb(cWeaponTpl), equipped: true, amount: 1 });
+        const cShots = new Item(9900632, { ...utils.crushOb(cShotTpl), equipped: false, amount: cShotCount });
+        const dShots = new Item(9900633, { ...utils.crushOb(dShotTpl), equipped: false, amount: dShotCount });
+        const items = [weapon, cShots, ...(dShotCount > 0 ? [dShots] : [])];
+        const backpack = new Backpack({ items: [], paperdoll: { 7: weapon.fetchId() } });
+        backpack.items = items;
+        const actor = {
+            fetchId: () => 2000063 + classId,
+            fetchClassId: () => classId,
+            fetchLevel: () => 52,
+            fetchRace: () => ([53, 54, 55, 56, 57, 117, 118].includes(classId) ? 4 : 0),
+            fetchMaxLoad: () => 80000,
+            backpack
+        };
+        const state = {
+            characterId: actor.fetchId(),
+            level: 52,
+            phase: 'hot',
+            activity: 'shopping',
+            stats: { classId, role: [56, 57, 118].includes(classId) ? 'crafter' : 'dps' },
+            inventory: {}
+        };
+        return { actor, state };
+    };
+
+    // Positive control 1: non-crafter fighter with 25,000 C-grade personal soulshots has deposit candidates.
+    const fighter = makeActorAndState({ classId: 2, cShotCount: 25000, dShotCount: 0 });
+    assert.strictEqual(
+        Warehouse.hasActorDepositCandidates(fighter.actor, fighter.state),
+        true,
+        'positive control: non-crafter unloads excess personal C soulshots (1464)'
+    );
+
+    // Positive control 2: Warsmith carrying working personal C shots + excess non-personal D shots unloads D shots.
+    const warsmithWithD = makeActorAndState({ classId: 57, cShotCount: 500, dShotCount: 15000 });
+    assert.strictEqual(
+        Warehouse.hasActorDepositCandidates(warsmithWithD.actor, warsmithWithD.state),
+        true,
+        'positive control: Warsmith unloads non-personal D soulshots (1463)'
+    );
+
+    // Positive control 3: Warsmith within weight room keeps its working personal C shots untouched.
+    const warsmithLight = makeActorAndState({ classId: 57, cShotCount: 500, dShotCount: 0 });
+    assert.strictEqual(
+        Warehouse.hasActorDepositCandidates(warsmithLight.actor, warsmithLight.state),
+        false,
+        'positive control: Warsmith within carry room retains its working personal C soulshots'
+    );
+
+    // Crafter (Warsmith, classId 57) carrying 25,000 excess personal-grade C soulshots (1464) must unload excess.
+    const warsmithPersonalOnly = makeActorAndState({ classId: 57, cShotCount: 25000, dShotCount: 0 });
+    assert.strictEqual(
+        Warehouse.hasActorDepositCandidates(warsmithPersonalOnly.actor, warsmithPersonalOnly.state),
+        true,
+        'Warsmith carrying 25,000 excess personal-grade C soulshots (1464) must have warehouse deposit candidates'
+    );
+
+    // Dwarven spoiler (Bounty Hunter, classId 55) also learns Create Item Lv 1 (so isServiceCrafter is true
+    // while CrafterStock.isCrafter is false) and MUST still unload excess personal-grade C soulshots (1464).
+    const bountyHunter = makeActorAndState({ classId: 55, cShotCount: 25000, dShotCount: 0 });
+    assert.strictEqual(
+        Warehouse.hasActorDepositCandidates(bountyHunter.actor, bountyHunter.state),
+        true,
+        'Bounty Hunter (classId 55) carrying 25,000 excess personal-grade C soulshots (1464) must have deposit candidates'
+    );
+
+    // Combined craft-stock (D shots 1463) + excess personal shots (C shots 1464) on a Warsmith must unload
+    // craft stock first and then only the remaining personal excess without double-counting either stack.
+    const combinedActor = makeActorAndState({ classId: 57, cShotCount: 20000, dShotCount: 10000 });
+    const combinedRows = Warehouse.storableActorItems(combinedActor.actor, combinedActor.state);
+    const dDeposit = combinedRows.filter((row) => row.item.selfId === 1463).reduce((sum, row) => sum + row.storable, 0);
+    const cDeposit = combinedRows.filter((row) => row.item.selfId === 1464).reduce((sum, row) => sum + row.storable, 0);
+    assert(dDeposit > 0 && dDeposit <= 10000, `combined Warsmith unloads craft-stock D shots without exceeding bag count (${dDeposit})`);
+    assert(cDeposit > 0 && cDeposit < 20000, `combined Warsmith unloads only needed personal C excess while retaining working shots (${cDeposit})`);
+    const remainingLoad = combinedActor.actor.backpack.fetchTotalLoad() - dDeposit * 3 - cDeposit * 3;
+    assert(remainingLoad <= 40000, `combined Warsmith remaining load (${remainingLoad}) fits below 50% weight limit`);
+
+    // Cold warehouse pass: Warsmith carrying 25,000 personal C soulshots (1464) deposits excess while keeping working stock.
+    const accountName = `bot_personal_shots_${++serial}`, name = `CrafterShots${serial}`;
+    await Database.createAccount(accountName, 'fixture');
+    const characterId = Number((await Database.createCharacter(accountName, {
+        name, race: 4, classId: 57, maxHp: 3000, maxMp: 1200,
+        sex: 0, face: 0, hair: 0, hairColor: 0, ...location
+    })).insertId);
+    await Database.setItem(characterId, { selfId: 57, name: 'Adena', amount: ADENA });
+    await Database.setItem(characterId, { selfId: 89, amount: 1, equipped: true, slot: 7 });
+    await Database.setItem(characterId, { selfId: 1464, amount: 25000 });
+    const crafterState = await Life.upsertState({
+        characterId, accountName, name, level: 52, phase: 'cold', activity: 'shopping', currentRegion: TOWN,
+        spotId: null, adena: ADENA, loc: location, timing: {}, vitals: { hp: 3000, maxHp: 3000, mp: 1200, maxMp: 1200 },
+        inventory: Life.inventorySummaryFromItems(await Database.fetchItems(characterId)),
+        stats: {
+            classId: 57, role: 'crafter', generatedCold: true,
+            earning: { shotsPerHour: 1000, potionsPerHour: 0 },
+            money: Packet.money({ hourAdena: 100000, moneyPrice: 0.00001, refillReserve: 0, firstUnfundedPrice: 0 }),
+            kitRates: Packet.kitRates({ shotId: 1464, potionId: 1060, shotsPay: true, shotsCanRestock: true, bagHours: 1, scrollHours: 0 })
+        }
+    }, 'crafter_personal_shot_fixture');
+    assert(Load.carryRoom(crafterState) < 0, 'baseline: cold Warsmith with 25,000 C shots is overweight');
+    const unloaded = await Warehouse.unloadShots(crafterState);
+    const [afterBag, afterWh] = await Promise.all([
+        Database.fetchItems(characterId),
+        Database.fetchWarehouseItems(characterId)
+    ]);
+    const carriedC = units(afterBag, 1464);
+    const storedC = units(afterWh, 1464);
+    assert(storedC > 0, 'cold Warsmith must deposit excess own-grade C soulshots into warehouse');
+    assert(carriedC > 0 && carriedC < 25000, 'cold Warsmith must retain working personal C soulshots in bag');
+    assert.strictEqual(carriedC + storedC, 25000, 'total personal C soulshots must be conserved');
+    assert(Load.carryRoom(unloaded.state) >= 0, 'cold Warsmith carry room must be restored after unloading excess shots');
+}
+
 async function run() {
     await Database.init();
     invoke('GameServer/DataCache').init();
@@ -145,6 +269,7 @@ async function run() {
     await unloadAndRefill();
     await npcBasket();
     await interruptedErrand();
+    await crafterPersonalShotExcess();
     console.log('Personal shot warehouse: overload, NPC purchase and interrupted refill passed');
 }
 

@@ -277,5 +277,53 @@ try {
         spawnItem: (_s, id, amount, coords) => drops.push([id, amount, coords.partyLootLeaderId])
     }, follower, wanted);
     assert.deepStrictEqual(drops, [[57, 10, 1]], 'hot party drops stay on the ground and belong to the party leader');
+
+    // Hot party kill recording in NpcDied: on-spot kills record once per party, off-spot road kills record zero,
+    // and mixed-location rewards (off-spot member first, on-spot teammate second) still record once for the on-spot member.
+    const SpotService = invoke('GameServer/Bot/AI/SpotService');
+    const hotWins = [];
+    const savedFindSpot = SpotService.findById;
+    const savedArrivedAt = SpotService.arrivedAt;
+    const savedContains = SpotService.containsLocation;
+    const savedRecordHotFight = Parties.recordHotFight;
+    try {
+        party.spotId = 'hot_party_win_spot';
+        const partySpot = { id: party.spotId, center: { locX: 0, locY: 0, locZ: 0 }, radius: 500 };
+        SpotService.findById = (id) => (id === partySpot.id ? partySpot : null);
+        SpotService.arrivedAt = (spot, loc) => !!spot && Number(loc?.locX) === 0;
+        SpotService.containsLocation = (spot, loc) => !!spot && Number(loc?.locX) === 0;
+        Parties.recordHotFight = (partyId, sample) => { hotWins.push({ partyId, ...sample }); return party; };
+        group.forEach(s => {
+            s.currentSpot = partySpot;
+            s.coldLifeState = { characterId: s.actor.fetchId(), level: 50, exp: 1000, party: { partyId: party.partyId }, stats: {} };
+        });
+
+        // 1. All members on-spot -> exactly 1 party win recorded (not 3).
+        group.forEach(s => { s.actor.x = 0; });
+        hotWins.length = 0;
+        NpcDied(follower, follower.actor, wanted);
+        assert.strictEqual(hotWins.length, 1, 'on-spot hot party kill records exactly one party win');
+        assert.strictEqual(hotWins[0].wins, 1);
+
+        // 2. All members off-spot (road kill) -> 0 party wins recorded.
+        group.forEach(s => { s.actor.x = 500; });
+        hotWins.length = 0;
+        NpcDied(follower, follower.actor, wanted);
+        assert.strictEqual(hotWins.length, 0, 'off-spot road kill must not record a hot party win');
+
+        // 3. Mixed locations: first rewarded member is off-spot (500), second teammate is on-spot (0) -> still records 1 win.
+        group[0].actor.x = 500;
+        group[1].actor.x = 0;
+        group[2].actor.x = 0;
+        hotWins.length = 0;
+        NpcDied(group[0], group[0].actor, wanted);
+        assert.strictEqual(hotWins.length, 1, 'mixed-location rewards still record one win when a rewarded teammate is on-spot');
+    } finally {
+        SpotService.findById = savedFindSpot;
+        SpotService.arrivedAt = savedArrivedAt;
+        SpotService.containsLocation = savedContains;
+        Parties.recordHotFight = savedRecordHotFight;
+    }
+
     console.log('Hot background party: common objective, recovery, regroup, defense, native rewards and shared hunt memory passed');
 } finally { saved.reverse().forEach(restore => restore()); }
