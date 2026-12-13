@@ -14,6 +14,7 @@ fixture.assertConfigured(options.default);
 process.on('exit', () => fs.rmSync(fixture.directory, { recursive: true, force: true }));
 const Database = invoke('Database');
 const ServerResponse = invoke('GameServer/Network/Response');
+const World = invoke('GameServer/World/World');
 const charDelete = invoke('GameServer/Network/Request/CharDelete');
 
 const ACCOUNT = 'char_delete_cascade';
@@ -69,25 +70,77 @@ async function rowsFor(links, id) {
         for (const table of CHILD_TABLES) {
             assert((await rowsFor(links.filter(l => l.table === table), 9511))[`${table}.characterId`] > 0, `fixture has ${table}`);
         }
+        const goneBefore = await rowsFor(links, 9511);
         const keptBefore = await rowsFor(links, 9512);
 
+        const originalCharSelectInfo = ServerResponse.charSelectInfo;
+        const originalRetireUserActor = World.retireUserActor;
+        let retiredActors = 0;
         ServerResponse.charSelectInfo = (characters) => ({ kind: 'charSelectInfo', names: characters.map(c => c.name) });
-        const sent = [];
-        const session = { accountId: ACCOUNT, actor: null, dataSendToMe: packet => sent.push(packet) };
-        const characters = await invoke('GameServer/Network/Shared').fetchCharacters(ACCOUNT);
-        const slot = characters.findIndex(c => Number(c.id) === 9511);
-        assert(slot >= 0);
-        const buffer = Buffer.alloc(5);
-        buffer.writeUInt8(0x0c, 0);
-        buffer.writeInt32LE(slot, 1);
-        await charDelete(session, buffer);
-        await settle();
+        World.retireUserActor = (...args) => {
+            retiredActors++;
+            return originalRetireUserActor.apply(World, args);
+        };
+        try {
+            const sent = [];
+            const characters = await invoke('GameServer/Network/Shared').fetchCharacters(ACCOUNT);
+            const slot = characters.findIndex(c => Number(c.id) === 9511);
+            assert(slot >= 0);
+            const buffer = Buffer.alloc(5);
+            buffer.writeUInt8(0x0c, 0);
+            buffer.writeInt32LE(slot, 1);
 
-        assert.deepEqual(sent.at(-1), { kind: 'charSelectInfo', names: ['CascadeKept'] }, 'the hall lists the remaining character');
-        assert.equal((await sql('SELECT COUNT(*) AS n FROM characters WHERE id = ?', [9511]))[0].n, 0);
-        const left = await rowsFor(links, 9511);
-        for (const [key, count] of Object.entries(left)) assert.equal(count, 0, `${key} keeps no row of the deleted character`);
-        assert.deepEqual(await rowsFor(links, 9512), keptBefore, 'the other character keeps all its rows');
+            // In-world or non-lobby CharDelete must be ignored without touching the actor or DB.
+            const activeActor = {
+                fetchId: () => 9511,
+                destructor() { throw new Error('in-world CharDelete must not tear down actor'); }
+            };
+            const inWorldSession = {
+                accountId: ACCOUNT,
+                actor: activeActor,
+                characterHall: false,
+                socket: { destroyed: false },
+                dataSendToMe: packet => sent.push(packet)
+            };
+            await charDelete(inWorldSession, buffer);
+            await settle();
+            assert.equal(sent.length, 0, 'in-world CharDelete sends no packets');
+            assert.strictEqual(inWorldSession.actor, activeActor, 'in-world CharDelete keeps session.actor attached');
+            assert.strictEqual(inWorldSession.characterHall, false, 'in-world CharDelete does not enter character hall');
+            assert.equal(retiredActors, 0, 'in-world CharDelete does not retire the live actor via enterCharacterHall');
+            assert.equal((await sql('SELECT COUNT(*) AS n FROM characters WHERE id = ?', [9511]))[0].n, 1, 'in-world CharDelete preserves the character row');
+            assert.deepEqual(await rowsFor(links, 9511), goneBefore, 'in-world CharDelete preserves all child rows');
+
+            for (const [label, blocked] of [
+                ['characterLeaving', { accountId: ACCOUNT, actor: null, characterLeaving: true, socket: { destroyed: false }, dataSendToMe: packet => sent.push(packet) }],
+                ['characterMutating', { accountId: ACCOUNT, actor: null, characterMutating: true, socket: { destroyed: false }, dataSendToMe: packet => sent.push(packet) }],
+                ['missing accountId', { accountId: null, actor: null, socket: { destroyed: false }, dataSendToMe: packet => sent.push(packet) }],
+                ['destroyed socket', { accountId: ACCOUNT, actor: null, socket: { destroyed: true }, dataSendToMe: packet => sent.push(packet) }]
+            ]) {
+                await charDelete(blocked, buffer);
+                await settle();
+                assert.equal(sent.length, 0, `${label}: CharDelete sends no packets`);
+                assert.equal(retiredActors, 0, `${label}: CharDelete does not enter character hall`);
+                assert.equal((await sql('SELECT COUNT(*) AS n FROM characters WHERE id = ?', [9511]))[0].n, 1, `${label}: CharDelete preserves the character row`);
+            }
+
+            // Positive control: the exact same packet deletes the character from the character hall.
+            const session = { accountId: ACCOUNT, actor: null, dataSendToMe: packet => sent.push(packet) };
+            await charDelete(session, buffer);
+            await settle();
+
+            assert.equal(session.characterMutating, false, 'character hall CharDelete releases the mutation lock');
+            assert.equal(sent.length, 1, 'character hall CharDelete sends CharSelectInfo once');
+            assert.deepEqual(sent.at(-1), { kind: 'charSelectInfo', names: ['CascadeKept'] }, 'the hall lists the remaining character');
+            assert.equal(retiredActors, 1, 'character hall CharDelete enters character hall');
+            assert.equal((await sql('SELECT COUNT(*) AS n FROM characters WHERE id = ?', [9511]))[0].n, 0);
+            const left = await rowsFor(links, 9511);
+            for (const [key, count] of Object.entries(left)) assert.equal(count, 0, `${key} keeps no row of the deleted character`);
+            assert.deepEqual(await rowsFor(links, 9512), keptBefore, 'the other character keeps all its rows');
+        } finally {
+            ServerResponse.charSelectInfo = originalCharSelectInfo;
+            World.retireUserActor = originalRetireUserActor;
+        }
         console.log('CharDelete cascade checks passed');
     } finally {
         await Database.close?.();
