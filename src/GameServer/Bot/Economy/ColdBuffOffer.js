@@ -23,8 +23,29 @@ function skillAdapter(record) {
         fetchSemantic: () => semantic,
         fetchTargetKind: () => semantic.target,
         fetchConsumedMp: () => Math.max(0, Number(resolved.mp ?? semantic.mpConsume ?? 0)),
-        fetchBuffTime: () => Math.max(0, Number(resolved.buffTime ?? semantic.durationMs ?? 0))
+        fetchBuffTime: () => Math.max(0, Number(resolved.buffTime ?? semantic.durationMs ?? 0)),
+        fetchItemConsumeId: () => Number(resolved.itemId ?? semantic.itemConsumeId ?? 0) || 0,
+        fetchItemConsumeCount: () => Number(resolved.itemCount ?? semantic.itemConsumeCount ?? 0) || 0
     };
+}
+
+function requiredItemsFor(skills = []) {
+    const totals = new Map();
+    for (const skill of skills) {
+        const itemId = Number(skill?.fetchItemConsumeId?.()) || 0;
+        const count = Number(skill?.fetchItemConsumeCount?.()) || 0;
+        if (!itemId || count <= 0) continue;
+        totals.set(itemId, (totals.get(itemId) || 0) + count);
+    }
+    return [...totals.entries()].map(([selfId, count]) => ({ selfId, count }));
+}
+
+function hasColdSkillItems(provider, skillsOrSkill) {
+    const list = Array.isArray(skillsOrSkill) ? skillsOrSkill : [skillsOrSkill];
+    return requiredItemsFor(list).every(({ selfId, count }) => {
+        const entry = provider?.inventory?.[selfId] ?? provider?.inventory?.[String(selfId)];
+        return (Number(entry?.amount) || 0) >= count;
+    });
 }
 
 // The gates of one sale: both bots trade here (a buyer buys when its rebuff answers a
@@ -40,7 +61,8 @@ function providerSkills(provider, timestamp) {
     return (Profile.profileFor(provider, timestamp).skills || [])
         .filter(record => !record.passive)
         .map(skillAdapter)
-        .filter(Policy.eligibleSkill);
+        .filter(Policy.eligibleSkill)
+        .filter(skill => hasColdSkillItems(provider, skill));
 }
 
 function select(provider, recipient, timestamp = Date.now()) {
@@ -71,10 +93,18 @@ function choose(provider, recipient, timestamp, skills) {
         });
     const selected = [];
     let mpCost = 0;
+    const usedItems = new Map();
     const mpBudget = Math.max(0, Number(provider.vitals?.mp || 0) - Number(provider.vitals?.maxMp || 0) * 0.2);
     for (const skill of byFamily.values()) {
         const cost = skill.fetchConsumedMp();
         if (selected.length >= 12 || mpCost + cost > mpBudget) continue;
+        const itemId = Number(skill.fetchItemConsumeId?.()) || 0;
+        const itemCount = Number(skill.fetchItemConsumeCount?.()) || 0;
+        if (itemId > 0 && itemCount > 0) {
+            const held = Number((provider?.inventory?.[itemId] ?? provider?.inventory?.[String(itemId)])?.amount) || 0;
+            if ((usedItems.get(itemId) || 0) + itemCount > held) continue;
+            usedItems.set(itemId, (usedItems.get(itemId) || 0) + itemCount);
+        }
         selected.push(skill);
         mpCost += cost;
     }
@@ -131,5 +161,5 @@ function offer(provider, recipient, timestamp = Date.now()) {
 function expand(effects, timestamp) {
     return effectsFor(effects.map(([selfId, level]) => skillAdapter({ selfId, level })), timestamp);
 }
-module.exports = { available, skillAdapter, select, choose, effectsFor, providerFor, offer, expand,
+module.exports = { available, skillAdapter, requiredItemsFor, hasColdSkillItems, select, choose, effectsFor, providerFor, offer, expand,
     MAX_OFFER_BYTES, MAX_PROVIDERS };

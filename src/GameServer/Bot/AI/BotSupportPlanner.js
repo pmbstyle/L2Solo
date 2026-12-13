@@ -9,6 +9,7 @@ const Intent = invoke('GameServer/Bot/AI/BotSkillIntent');
 const Geo = invoke('GameServer/Geodata/GeodataEngine');
 const Attack = invoke('GameServer/Actor/Attack');
 const WeaponMask = invoke('GameServer/Skills/WeaponMask');
+const { hasRequiredSkillItems } = require('../../Skills/SkillItemRequirements');
 const BuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 
 const REFRESH_THRESHOLD_MS = 2 * 60 * 1000;
@@ -217,6 +218,7 @@ function actorSupportStateKey(actor) {
         Number(actor?.fetchMp?.() || 0),
         isBusy(actor) ? 1 : 0,
         actor?.backpack?.equipmentRevision || 0,
+        actor?.backpack?.inventoryRevision || 0,
         effects,
         reservations
     ].join(':');
@@ -643,7 +645,7 @@ function desiredLoadout(members,providers,context=cachedEncounterContext(members
         preferGroupBuffs: planning.preferGroupBuffs,
         skills:actor=>supportSkills(actor).filter(skill=>{
             const semantic=skill.fetchSemantic(),required=Number(semantic.requires?.weaponsAllowed)||0;
-            return !semantic.notUsedInC4 && (!required || (required & WeaponMask.weaponMaskFor(actor))!==0);
+            return !semantic.notUsedInC4 && hasRequiredSkillItems(actor, skill) && (!required || (required & WeaponMask.weaponMaskFor(actor))!==0);
         }),
         effects:actor=>planningEffects(actor,planning),
         isAura:skill=>partyAuraRadius(skill)!==null || skill.fetchTargetKind?.()==='ally',

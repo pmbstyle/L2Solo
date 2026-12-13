@@ -21,16 +21,17 @@ function coldOffer(provider, recipient, timestamp = Date.now()) {
     if (!choice) return null;
     const price = priceOffer(provider, recipient, choice.mpCost, choice.selected.length, timestamp);
     return price === null ? null : { provider, recipient, spotId: provider.spotId,
-        price, mpCost: choice.mpCost, effects: Offer.effectsFor(choice.selected, timestamp), timestamp };
+        price, mpCost: choice.mpCost, effects: Offer.effectsFor(choice.selected, timestamp),
+        consumedItems: Offer.requiredItemsFor(choice.selected), timestamp };
 }
 
 async function purchase(offer) {
-    const { provider, recipient, spotId, price, mpCost, effects, timestamp } = offer;
+    const { provider, recipient, spotId, price, mpCost, effects, consumedItems = [], timestamp } = offer;
     const result = await Database.purchaseColdBuffs({
         payerId: recipient.characterId, providerId: provider.characterId, spotId,
         payerRevision: recipient.simulation?.revision || 0,
         providerRevision: provider.simulation?.revision || 0,
-        price, mpCost, effects, timestamp
+        price, mpCost, effects, consumedItems, timestamp
     });
     if (!result.ok) return result;
     const buyer = LifeState.acceptSimulationOwnership(recipient.characterId, {
@@ -71,15 +72,18 @@ async function applyOffer(packet, { beforeWrite = () => {}, timestamp = Date.now
     if (purchased >= MAX_PURCHASES_PER_TICK) return drop('sale_limit');
     const price = priceOffer(provider, recipient, packet.mpCost, packet.effects.length, timestamp);
     if (price === null) return drop('price_limit');
-    const effects = Offer.expand(packet.effects, packet.timestamp);
-    if (effects.some(effect => !PartyBuffLoadout.canTarget(recipient, effect.key))) return drop('stale_offer');
+    const adapted = packet.effects.map(([selfId, level]) => skillAdapter({ selfId, level }));
+    const effects = Offer.effectsFor(adapted, packet.timestamp);
+    const consumedItems = Offer.requiredItemsFor(adapted);
+    if (effects.some(effect => !PartyBuffLoadout.canTarget(recipient, effect.key))
+        || !Offer.hasColdSkillItems(provider, adapted)) return drop('stale_offer');
     try { beforeWrite(); } catch (error) { DiagnosticConfig.developerDiagnostics && (counters.dropped++); throw error; }
     // Reserve a slot before awaiting the single native transaction.
     purchased++;
     let result;
     try {
         result = await purchase({ provider, recipient, spotId: packet.spotId, price,
-            mpCost: packet.mpCost, effects, timestamp: packet.timestamp });
+            mpCost: packet.mpCost, effects, consumedItems, timestamp: packet.timestamp });
     } catch (error) { purchased--; DiagnosticConfig.developerDiagnostics && (counters.dropped++); throw error; }
     if (!result.ok) { purchased--; return drop(result.reason || 'purchase_failed'); }
     DiagnosticConfig.developerDiagnostics && (counters.sold++);

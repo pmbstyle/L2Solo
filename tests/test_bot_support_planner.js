@@ -328,7 +328,6 @@ const might = skill(1068, 'Might', 2, 'might', { pAtkMul: 1.12 });
 const concentration = skill(1078, 'Concentration', 3, 'concentration', { cancelAdd: -36 });
 const berserkerSpirit = skill(1062, 'Berserker Spirit', 2, 'berserker_spirit', { pAtkMul: 1.08, pDefMul: 0.92 });
 const blessShield = skill(1243, 'Bless Shield', 1, 'bless_shield', { rShldMul: 1.05 });
-const roleAwareBuffer = actor('RoleAwareBuffer', 49, [might, concentration]);
 const roleMage = actor('RoleMage', 25);
 const roleArcher = actor('RoleArcher', 9);
 const roleTank = actor('RoleTank', 4);
@@ -705,5 +704,67 @@ assert.ok(
 );
 World.npc = originalNpcWorld;
 World.fetchNpcsInRadius = originalFetchNpcsInRadius;
+
+// Item-consuming Lv 78 Spirit-Ore buffs must not deadlock pulling or occupy
+// CoV stack slots when the caster lacks Spirit Ore (3031).
+const spiritOreBuff = (id, name, effect, count, targetKind = 'friendly') => ({
+    ...skill(id, name, 1, effect, { pAtkMul: 1.1 }, targetKind),
+    fetchItemConsumeId: () => 3031,
+    fetchItemConsumeCount: () => count,
+    fetchSemantic: () => ({
+        effectType: 'buff',
+        effect,
+        stats: { pAtkMul: 1.1 },
+        target: targetKind,
+        stackFamily: 'CoV',
+        stackOrder: 1,
+        radius: targetKind === 'party' ? 1000 : 0
+    })
+});
+const pofSkill = spiritOreBuff(1356, 'Prophecy of Fire', 'prophecy_of_fire', 5);
+const powindSkill = spiritOreBuff(1357, 'Prophecy of Wind', 'prophecy_of_wind', 5);
+const covSkill = spiritOreBuff(1363, 'Chant of Victory', 'chant_of_victory', 40, 'party');
+let hierophantOre = 0;
+const hierophantBag = {
+    inventoryRevision: 1,
+    fetchItemFromSelfId: (itemId) => (itemId === 3031 && hierophantOre > 0 ? { fetchAmount: () => hierophantOre } : null)
+};
+const oreHierophant = { ...actor('OreHierophant', 98, [pofSkill]), backpack: hierophantBag };
+const oreDoomcryer = {
+    ...actor('OreDoomcryer', 116, [covSkill]),
+    backpack: { inventoryRevision: 1, fetchItemFromSelfId: () => null }
+};
+const oreTarget = actor('OrePuller', 90);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(oreHierophant, [{ actor: oreTarget, puller: true }], [oreHierophant]),
+    null,
+    'Hierophant without Spirit Ore must skip Prophecy of Fire instead of looping failed casts'
+);
+assert.strictEqual(
+    BotSupportPlanner.hasPendingAction([{ actor: oreTarget, puller: true }], [oreHierophant, oreDoomcryer]),
+    false,
+    'missing Spirit Ore for Prophecies and Chant of Victory must not deadlock party pulling or raid prep'
+);
+const oreShillienSaint = {
+    ...actor('OreShillienSaint', 112, [powindSkill]),
+    backpack: { inventoryRevision: 1, fetchItemFromSelfId: (itemId) => (itemId === 3031 ? { fetchAmount: () => 5 } : null) }
+};
+assert.strictEqual(
+    BotSupportPlanner.nextPartyAction([{ actor: oreTarget, puller: true }], [oreHierophant, oreShillienSaint])?.provider,
+    oreShillienSaint,
+    'an uncastable Prophecy without Spirit Ore must not block another provider with Spirit Ore from supplying CoV'
+);
+hierophantOre = 5;
+hierophantBag.inventoryRevision += 1;
+assert.strictEqual(
+    BotSupportPlanner.nextAction(oreHierophant, [{ actor: oreTarget, puller: true }], [oreHierophant])?.skill,
+    pofSkill,
+    'positive control: Hierophant with 5 Spirit Ore plans Prophecy of Fire normally'
+);
+assert.strictEqual(
+    BotSupportPlanner.hasPendingAction([{ actor: oreTarget, puller: true }], [oreHierophant]),
+    true,
+    'positive control: Hierophant with 5 Spirit Ore keeps pending support action active until cast'
+);
 
 console.log('Bot support planner checks passed');
