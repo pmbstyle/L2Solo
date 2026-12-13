@@ -424,10 +424,21 @@ function assessment(clan = {}, profile = {}, previousGoal = null, options = {}) 
             }
         }
         if (helpers.length) {
-            coreMemberIds = mainIds;
-            eligible.push(...helpers);
-            forecast = (RaidEstimate ||= require('./ClanRaidEstimate')).estimate(eligible, profile, readinessCache,
-                { ...options, clanId: clan.id, coreMemberIds });
+            const expandedEligible = [...eligible, ...helpers];
+            const expandedForecast = (RaidEstimate ||= require('./ClanRaidEstimate')).estimate(expandedEligible, profile, readinessCache,
+                { ...options, clanId: clan.id, coreMemberIds: mainIds,
+                    allowHelpers: options.coreMemberIds ? false : options.allowHelpers });
+            const dropped = expandedForecast.droppedHelperIds?.length ? new Set(expandedForecast.droppedHelperIds) : null;
+            const survivingHelpers = dropped
+                ? helpers.filter(member => !dropped.has(memberId(member)))
+                : helpers;
+            if (survivingHelpers.length) {
+                coreMemberIds = mainIds;
+                eligible.push(...survivingHelpers);
+                forecast = expandedForecast;
+            } else {
+                coreMemberIds = undefined;
+            }
         }
     }
     const ready = structuralReady && forecast.assessment.ready;
