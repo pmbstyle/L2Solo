@@ -1,5 +1,6 @@
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
+const RealClock = require('../../RealClock');
 const Database = invoke('Database');
 const ClanRules = invoke('GameServer/Clan/ClanRules');
 const ClanService = invoke('GameServer/Clan/ClanService');
@@ -381,7 +382,7 @@ const ClanSimulationService = {
 
     async resolveBatch(limit = Config.resolveBatchSize, options = {}) {
         if (!Config.enabled) return { attempted: 0, created: 0, joined: 0, blocked: 0, budgetStopped: false };
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         const budgetMs = Math.max(1, number(options.budgetMs, Config.founderResolveBudgetMs));
         // The budget bounds the pass's own work (the candidate loop below). The reads before it wait in the
         // database queue behind other statements; that wait keeps nothing else from running, so it is not
@@ -411,10 +412,10 @@ const ClanSimulationService = {
                 candidates = await candidateProjection(safeLimit, 0);
             }
             const thresholds = candidates.length ? await founderThresholds() : {};
-            deadlineAt = Date.now() + budgetMs;
+            deadlineAt = RealClock.now() + budgetMs;
             if (!candidates.length) return summary;
             const pool = candidates;
-            const scanStartedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
+            const scanStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
             const reservedIds = new Set();
             let processed = 0;
             let wrappedEarly = false;
@@ -423,7 +424,7 @@ const ClanSimulationService = {
                     wrappedEarly = true;
                     break;
                 }
-                if (Date.now() >= deadlineAt) {
+                if (RealClock.now() >= deadlineAt) {
                     stopForBudget();
                     break;
                 }
@@ -467,14 +468,14 @@ const ClanSimulationService = {
                     .filter((candidate) => !reservedIds.has(candidate.characterId)).length;
                 if (processed >= candidates.length && candidates.length < safeLimit) founderScanOffset = 0;
             }
-            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'scan_loop', Date.now() - scanStartedAt);
+            DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'scan_loop', RealClock.now() - scanStartedAt);
             return summary;
         } finally {
-            const durationMs = DiagnosticConfig.developerDiagnostics ? Math.max(0, Date.now() - startedAt) : 0;
+            const durationMs = DiagnosticConfig.developerDiagnostics ? Math.max(0, RealClock.now() - startedAt) : 0;
             DiagnosticConfig.developerDiagnostics && (metrics.durationMs += durationMs);
             DiagnosticConfig.developerDiagnostics && (metrics.durationSamples += 1);
             DiagnosticConfig.developerDiagnostics && (metrics.durationMaxMs = Math.max(metrics.durationMaxMs, durationMs));
-            if (Date.now() > deadlineAt) DiagnosticConfig.developerDiagnostics && (metrics.budgetOverruns += 1);
+            if (RealClock.now() > deadlineAt) DiagnosticConfig.developerDiagnostics && (metrics.budgetOverruns += 1);
             DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'total', durationMs);
         }
     },

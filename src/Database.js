@@ -1,4 +1,5 @@
 const FailureLog = require('./FailureLog');
+const RealClock = require('./RealClock');
 const ItemTemplateIndex = require('./GameServer/Item/ItemTemplateIndex');
 const BeginnerShots = require('./GameServer/Items/C4BeginnerShots');
 const InventoryLimits = require('./GameServer/Inventory/InventoryLimits');
@@ -224,13 +225,13 @@ function yieldToEventLoop() {
 // After a job: yield when the drain slice (or a cooperatively() caller's
 // slice) is spent, then settle the job's promise.
 function afterQueueJob(settle) {
-    const at = now();
+    const at = RealClock.now();
     const cooperativeSpent = cooperative.depth > 0 && at - cooperative.sliceStartedAt >= cooperative.sliceMs;
     if (!cooperativeSpent && !(drainSliceStartedAt > 0 && at - drainSliceStartedAt >= DB_QUEUE_SLICE_MS)) return settle();
     metrics.queueYields += 1;
     // The slice's own immediate, armed before this one, has ended it.
     return yieldToEventLoop().then(() => {
-        if (cooperative.depth > 0) cooperative.sliceStartedAt = now();
+        if (cooperative.depth > 0) cooperative.sliceStartedAt = RealClock.now();
         return settle();
     });
 }
@@ -405,17 +406,17 @@ function enqueue(work, { operation = 'raw', read = false, onTiming = null } = {}
         return Promise.reject(new Error(`SQLite shutdown is in progress (${operation})`));
     }
     const timed = DiagnosticConfig.developerDiagnostics;
-    const queuedAt = timed ? now() : 0;
+    const queuedAt = timed ? RealClock.now() : 0;
     metrics.pending += 1;
     if (timed) metrics.maxPending = Math.max(metrics.maxPending, metrics.pending);
     const characterIds = jobCharacterIds;
     const job = characterIds ? () => { applyJobCharacterWrites(characterIds); return work(); } : work;
     const execute = () => {
         if (drainSliceStartedAt === 0) {
-            drainSliceStartedAt = now();
+            drainSliceStartedAt = RealClock.now();
             setImmediate(endDrainSlice);
         }
-        const startedAt = now();
+        const startedAt = RealClock.now();
         const wait = timed ? startedAt - queuedAt : 0;
         EconomyJournal.begin(operation);
         const candidateCheckpoint = connection?.isTransaction ? ClanReviewInputs.candidateCheckpoint() : null;
@@ -429,24 +430,24 @@ function enqueue(work, { operation = 'raw', read = false, onTiming = null } = {}
                 ClanDyeStock.publish();
             }
             committed = true;
-            if (timed) record(operation, wait, now() - startedAt, read);
+            if (timed) record(operation, wait, RealClock.now() - startedAt, read);
             return result;
         } catch (error) {
             EconomyJournal.discard();
             if (connection?.isTransaction) ClanReviewInputs.restoreCandidateCheckpoint(candidateCheckpoint);
             else ClanReviewInputs.discardCandidateCommit();
-            if (timed) record(operation, wait, now() - startedAt, read, refused(error) ? 'refused' : 'failed');
+            if (timed) record(operation, wait, RealClock.now() - startedAt, read, refused(error) ? 'refused' : 'failed');
             throw error;
         } finally {
             metrics.pending -= 1;
-            noteJobRun(operation, now() - startedAt);
+            noteJobRun(operation, RealClock.now() - startedAt);
             // A committed job may have added history outbox rows (directly or
             // by a trigger); the history thread sleeps until told. Outside the
             // try: nothing here can turn a committed job into a discard.
             if (committed && !read && operation !== 'history:outbox-delete') History.wake();
             if (typeof onTiming === 'function') {
                 // Observability must never turn a committed operation into a failure.
-                try { onTiming(timed ? { waitMs: wait, runMs: now() - startedAt } : undefined); }
+                try { onTiming(timed ? { waitMs: wait, runMs: RealClock.now() - startedAt } : undefined); }
                 catch (_) { /* Timing delivery is best effort. */ }
             }
         }
@@ -7875,7 +7876,7 @@ const Database = {
     cooperatively(work, sliceMs = DB_QUEUE_SLICE_MS) {
         const outermost = cooperative.depth === 0;
         if (outermost) {
-            cooperative.sliceStartedAt = now();
+            cooperative.sliceStartedAt = RealClock.now();
             cooperative.sliceMs = Math.max(1, Number(sliceMs) || DB_QUEUE_SLICE_MS);
         }
         cooperative.depth += 1;

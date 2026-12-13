@@ -1,5 +1,6 @@
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
+const RealClock = require('../../RealClock');
 const Database = invoke('Database');
 const Config = invoke('GameServer/Clan/ClanSimulationConfig');
 const Contracts = invoke('GameServer/Clan/ClanSimulationContracts');
@@ -482,7 +483,7 @@ const ClanPartyService = {
 
     resolveBatch(limit = Config.resolveBatchSize, options = {}) {
         if (!Config.enabled) return Promise.resolve({ attempted: 0, budgetStopped: false });
-        const deadlineAt = Date.now() + Math.max(1, number(options.budgetMs, Config.resolveBudgetMs));
+        const deadlineAt = RealClock.now() + Math.max(1, number(options.budgetMs, Config.resolveBudgetMs));
         return GoalService.clanProjection().then(async (clans) => {
             const summary = {
                 attempted: 0,
@@ -496,7 +497,7 @@ const ClanPartyService = {
                 budgetStopped: false
             };
             for (const clan of clans.slice(0, Math.max(1, number(limit, Config.resolveBatchSize)))) {
-                if (Date.now() >= deadlineAt) {
+                if (RealClock.now() >= deadlineAt) {
                     summary.budgetStopped = true;
                     DiagnosticConfig.developerDiagnostics && (metrics.budgetStops += 1);
                     break;
@@ -504,7 +505,7 @@ const ClanPartyService = {
                 const before = { ...metrics };
                 const result = await resolveClan(clan, {
                     ...options,
-                    budgetMs: Math.max(1, deadlineAt - Date.now())
+                    budgetMs: Math.max(1, deadlineAt - RealClock.now())
                 });
                 summary.attempted += 1;
                 summary.started += result.started ? 1 : 0;

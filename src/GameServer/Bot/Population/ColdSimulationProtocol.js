@@ -1,4 +1,5 @@
 const InventorySummary = require('./InventorySummary');
+const RealClock = require('../../../RealClock');
 // PartyGoalCalculation loads this module at its top: required once, at the
 // first party envelope, and held.
 let PartyGoalCalculation;
@@ -363,7 +364,8 @@ function validateEnvelope(message, direction, options = {}) {
             || !Array.isArray(payload.escrows) || payload.escrows.length !== payload.members.length
             || payload.escrows.some(value => typeof value !== 'number' || !Number.isFinite(value) || value < 0)
             || !Number.isSafeInteger(payload.timestamp) || payload.timestamp <= 0
-            || !Number.isSafeInteger(payload.replyBy) || payload.replyBy < payload.timestamp)
+            || !Number.isSafeInteger(payload.replyBy) || payload.replyBy <= 0
+            || (!RealClock.isAccelerated() && payload.replyBy < payload.timestamp))
             return { ok: false, reason: 'invalid_party_goal_request' };
     }
     if (message.type === 'party_goal_result') {

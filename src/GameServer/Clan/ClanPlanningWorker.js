@@ -1,6 +1,7 @@
 const { parentPort, workerData } = require('node:worker_threads');
 process.env.BOT_DEVELOPER_DIAGNOSTICS = workerData?.developerDiagnostics === true ? 'true' : 'false';
 require('../../Global');
+const RealClock = require('../../RealClock');
 const OfferQuery = require('../Bot/Economy/OfferQuery');
 const TableMirror = require('../Bot/Population/TableMirror');
 const { BoardIndex } = require('../AfkTrade/BoardIndex');
@@ -197,7 +198,7 @@ parentPort.on('message', (message) => {
             // those already sent plus the new ones.
             const payload = message.payload;
             if (!(context.revision >= payload.contextRevision)) throw new Error('stale clan planning context');
-            if (payload.deadlineAt && Date.now() >= payload.deadlineAt) throw Error('clan planning deadline');
+            if (payload.deadlineAt && RealClock.now() >= payload.deadlineAt) throw Error('clan planning deadline');
             const current = jobFor(payload.jobKey), held = new Set(payload.held || []);
             const clan = jobInput(current, payload, held, 'clan');
             const previousGoal = jobInput(current, payload, held, 'previousGoal');

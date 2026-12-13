@@ -1,4 +1,5 @@
 const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
+const RealClock = require('../../RealClock');
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
 const Crafting = require('./ClanCraftingPolicy');
@@ -716,7 +717,7 @@ async function prepareRecruitment(clan, profiles, previousGoal, options) {
         const request = prepared.requests.find(row => !(scan.exhausted || []).includes(row.kind));
         if (!request) { scan.done = true; break; }
         if (scan.kind !== request.kind) { scan.kind = request.kind; scan.cursor = null; }
-        if (Date.now() >= options.planningDeadline) throw planningDeferred('clan planning deadline');
+        if (RealClock.now() >= options.planningDeadline) throw planningDeferred('clan planning deadline');
         const pageLimit = remaining;
         const page = await LifeState.clanOperationCandidates({ targetClanId: clan.id, unclanned: true,
             excludeTradeMeetings: true,
@@ -756,7 +757,7 @@ async function prepareEconomic(recruitment, requirements, options) {
         if (economic.exhausted.includes(request.key)) continue;
         if (!(recruitment.remaining > 0)) break;
         if (economic.kind !== request.key) { economic.kind = request.key; economic.cursor = null; }
-        if (Date.now() >= options.planningDeadline) throw planningDeferred('clan planning deadline');
+        if (RealClock.now() >= options.planningDeadline) throw planningDeferred('clan planning deadline');
         const limit = recruitment.remaining;
         const page = await LifeState.clanOperationCandidates({ targetClanId: recruitment.clan.id, unclanned: true,
             excludeTradeMeetings: true, classIds: request.classIds, minLevel: request.minLevel, maxLevel: request.maxLevel,
@@ -785,8 +786,17 @@ async function prepareEconomic(recruitment, requirements, options) {
     return knowledge.map(row => [Number(row.characterId), Number(row.recipeId)]);
 }
 
+function defaultPlanningDeadline() {
+    const scale = Math.max(1, RealClock.scale());
+    const effectiveLeaseMs = RealClock.isAccelerated()
+        ? Math.max(Config.actionLeaseMs, Math.round(20000 * scale))
+        : Config.actionLeaseMs;
+    const wallLeaseBudget = Math.max(1000, Math.floor((effectiveLeaseMs - 5000) / scale));
+    return RealClock.now() + Math.min(45000, wallLeaseBudget);
+}
+
 async function planningForClan(clan, previousGoal = null, options = {}) {
-    const planningDeadline = number(options.planningDeadline) || Date.now() + Math.min(45000, Math.max(1000, Config.actionLeaseMs - 5000));
+    const planningDeadline = number(options.planningDeadline) || defaultPlanningDeadline();
     if (PlanningWorker.enabled() && clan.state?.mode === 'autonomous' && !options.jobKey) {
         try { return await PlanningWorker.withJob(planningDeadline,
             jobKey => planningForClanAdmitted(clan, previousGoal, { ...options, jobKey, planningDeadline })); }
@@ -873,10 +883,9 @@ async function planningForClanAdmitted(clan, previousGoal = null, options = {}) 
         ? Object.fromEntries(members.map((member) => [memberId(member), beneficiaryFingerprint(member)]))
         : null;
     let economicAttempted = false;
-    const planningDeadline = number(options.planningDeadline)
-        || Date.now() + Math.min(45000, Math.max(1000, Config.actionLeaseMs - 5000));
+    const planningDeadline = number(options.planningDeadline) || defaultPlanningDeadline();
     for (let index = 0; index < members.length; index++) {
-        if (workerFingerprint && Date.now() >= planningDeadline) throw planningDeferred('clan planning deadline');
+        if (workerFingerprint && RealClock.now() >= planningDeadline) throw planningDeferred('clan planning deadline');
         const member = members[index];
         const id = number(member.characterId ?? member.id);
         const memberSpots = spots.filter((spot) => spot.raidBoss !== true
@@ -907,7 +916,7 @@ async function planningForClanAdmitted(clan, previousGoal = null, options = {}) 
         if (workerFingerprint) {
             try {
                 plan = await nativePlan();
-                if (Date.now() >= planningDeadline) throw planningDeferred('clan planning deadline');
+                if (RealClock.now() >= planningDeadline) throw planningDeferred('clan planning deadline');
             } catch (error) {
                 recordReason('clan_planning_worker_unavailable');
                 throw planningDeferred(error.message);

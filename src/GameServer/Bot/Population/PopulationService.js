@@ -1,4 +1,5 @@
 const FailureLog = require('../../../FailureLog');
+const RealClock = require('../../../RealClock');
 const PartyMarketBreak = require('./PartyMarketBreak');
 const HotPartyGuests = require('./HotPartyGuests');
 const Situations = require('../Situations');
@@ -958,7 +959,7 @@ const PopulationService = {
             .catch(error => utils.infoWarn('ClanReview', 'startup: %s', error.message));
         // The summary timers run without diagnostics too: the overdue line
         // (logSummary) is the signal that a bot stopped stepping.
-        this.initialSummaryTimer = setTimeout(() => {
+        this.initialSummaryTimer = RealClock.setTimeout(() => {
             this.logSummary('start');
             this.initialSummaryTimer = null;
         }, 5000);
@@ -967,7 +968,7 @@ const PopulationService = {
             this.initialSummaryTimer.unref();
         }
 
-        this.summaryTimer = setInterval(() => {
+        this.summaryTimer = RealClock.setInterval(() => {
             this.logSummary('summary');
         }, Config.summaryIntervalMs);
 
@@ -980,7 +981,7 @@ const PopulationService = {
             // in its worker. This timer publishes the player-activity and lag
             // signal that the worker pressure and work admissions read.
             this.refreshSchedulerTelemetry();
-            this.schedulerTimer = setInterval(() => {
+            this.schedulerTimer = RealClock.setInterval(() => {
                 this.refreshSchedulerTelemetry();
             }, Config.schedulerIntervalMs);
 
@@ -1046,15 +1047,15 @@ const PopulationService = {
         invoke('GameServer/Bot/AI/BotTownTravel').stopSupplyReturns();
         const coldStop = ColdSimulationCoordinator.stop();
         if (this.initialSummaryTimer) {
-            clearTimeout(this.initialSummaryTimer);
+            RealClock.clearTimeout(this.initialSummaryTimer);
             this.initialSummaryTimer = null;
         }
         if (this.summaryTimer) {
-            clearInterval(this.summaryTimer);
+            RealClock.clearInterval(this.summaryTimer);
             this.summaryTimer = null;
         }
         if (this.schedulerTimer) {
-            clearInterval(this.schedulerTimer);
+            RealClock.clearInterval(this.schedulerTimer);
             this.schedulerTimer = null;
         }
         if (this.backgroundJobRegistry) {
@@ -1429,7 +1430,7 @@ const PopulationService = {
             canWork: () => this.started && !this.resolving
                 && Number(Database.pending()) < 4
                 && Number(Metrics.currentEventLoopLag()) < 40,
-            forecastPressure: timestamp => ColdSimulationCoordinator.raidForecastPressure(timestamp),
+            forecastPressure: timestamp => ColdSimulationCoordinator.raidForecastPressure(RealClock.isAccelerated() ? RealClock.now() : timestamp),
             dissolve: async (party, reason) => {
                 const current = BackgroundPartyState.find(party.partyId);
                 if (!current || current.status !== 'active') return;
@@ -1677,7 +1678,7 @@ const PopulationService = {
         }
 
         this.clanActionRunning = true;
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         let needsContinuation = true;
         return Promise.resolve().then(() => ClanActionService.resolveBatch({
             limit: ClanSimulationConfig.actionBatchSize,
@@ -1689,7 +1690,7 @@ const PopulationService = {
             utils.infoWarn('ClanSimulation', 'action resolve failed: %s', error.message);
             return { attempted: 0, claimed: 0, resolved: 0, released: 0, succeeded: 0, failed: 0, leftRunning: 0, error: error.message };
         }).finally(() => {
-            BackgroundWorkGovernor.complete(admission.lease, { durationMs: Date.now() - startedAt });
+            BackgroundWorkGovernor.complete(admission.lease, { durationMs: RealClock.now() - startedAt });
             this.scheduleClanActions(needsContinuation || ClanActionService.hasEvents());
             if (ClanActionService.hasEvents()) this.nextClanActionAt = 0;
             this.clanActionRunning = false;
@@ -1720,14 +1721,14 @@ const PopulationService = {
         // after the competing action releases SQLite instead of colliding
         // with that action again at the next full-minute boundary.
         this.nextClanFounderAt = Date.now() + Math.max(1000, Number(ClanSimulationConfig.resolveIntervalMs) || 60000);
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         return Promise.resolve().then(() => ClanSimulationService.resolveBatch(ClanSimulationConfig.resolveBatchSize, {
             budgetMs: admission.budgetMs
         })).catch((error) => {
             utils.infoWarn('ClanSimulation', 'founder resolve failed: %s', error.message);
             return { attempted: 0, created: 0, joined: 0, blocked: 0, error: error.message };
         }).finally(() => {
-            BackgroundWorkGovernor.complete(admission.lease, { durationMs: Date.now() - startedAt });
+            BackgroundWorkGovernor.complete(admission.lease, { durationMs: RealClock.now() - startedAt });
             this.clanFounderRunning = false;
         });
     },
@@ -1735,12 +1736,12 @@ const PopulationService = {
     resolveClanSimulation() {
         if (ClanSimulationConfig.enabled === false) return Promise.resolve(null);
         const activity = this.playerActivityProfile();
-        const startedAt = Config.developerDiagnostics ? Date.now() : 0;
+        const startedAt = Config.developerDiagnostics ? RealClock.now() : 0;
         return this.resolveClanActions(activity).then((actions) => this.resolveClanFounders(activity).then((founder) => ({
             actions,
             founder,
             playerProtected: !!activity?.protected,
-            ...(Config.developerDiagnostics ? { elapsedMs: Date.now() - startedAt } : {})
+            ...(Config.developerDiagnostics ? { elapsedMs: RealClock.now() - startedAt } : {})
         })));
     },
 
@@ -2015,12 +2016,12 @@ const PopulationService = {
 
         this.partyFormationRunning = true;
         this.partyFormationPending = false;
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         const deadlineAt = startedAt + formationBudgetMs;
         let budgetStopRecorded = false;
         // A pass its budget stopped left work undone: its group is retried (partyFormationPending).
         const budgetReached = () => {
-            if (Date.now() < deadlineAt) return false;
+            if (RealClock.now() < deadlineAt) return false;
             if (!budgetStopRecorded) {
                 budgetStopRecorded = true;
                 this.partyFormationPending = true;
@@ -2029,9 +2030,9 @@ const PopulationService = {
             return true;
         };
         const timedStage = (name, work) => {
-            const stageStartedAt = Config.developerDiagnostics ? Date.now() : 0;
+            const stageStartedAt = Config.developerDiagnostics ? RealClock.now() : 0;
             return Promise.resolve().then(work).finally(() => {
-                Config.developerDiagnostics && Metrics.recordPartyFormationStage(name, Date.now() - stageStartedAt);
+                Config.developerDiagnostics && Metrics.recordPartyFormationStage(name, RealClock.now() - stageStartedAt);
             });
         };
         const objectiveOf = partyObjectiveMemo();
@@ -2155,7 +2156,7 @@ const PopulationService = {
                 return [];
             })
             .finally(() => {
-                Config.developerDiagnostics && Metrics.recordPartyFormationDuration(Date.now() - startedAt);
+                Config.developerDiagnostics && Metrics.recordPartyFormationDuration(RealClock.now() - startedAt);
                 this.formationEnded();
             });
     },
@@ -2284,7 +2285,7 @@ const PopulationService = {
     recruitBackgroundMembers(candidates = [], options = {}) {
         const deadlineAt = Number(options.deadlineAt || Infinity);
         const budgetReached = () => {
-            if (Date.now() < deadlineAt) return false;
+            if (RealClock.now() < deadlineAt) return false;
             options.markBudgetStop?.();
             return true;
         };
@@ -2524,7 +2525,7 @@ const PopulationService = {
 
         const retryMs = Math.max(1000, Number(options.default.Database?.checkpointResetRetryMs) || 5000);
         const cooldownMs = Math.max(retryMs, Number(options.default.Database?.checkpointResetCooldownMs) || 60000);
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         this.walResetRunning = true;
         this.nextWalResetAt = timestamp + retryMs;
         return Database.checkpoint({ mode: 'truncate', busyTimeoutMs }).then((result) => {
@@ -2535,7 +2536,7 @@ const PopulationService = {
             } else if (Number(result.busy || 0) > 0) {
                 Database.noteMaintenanceRefusal('wal_truncate', 'busy');
             } else {
-                this.walTruncateEstimateMs = Math.max(1, Date.now() - startedAt);
+                this.walTruncateEstimateMs = Math.max(1, RealClock.now() - startedAt);
                 this.nextWalResetAt = Date.now() + cooldownMs;
                 Config.developerDiagnostics && console.info(
                     'DB          :: adaptive WAL truncate complete wal=%dMB frames=%d/%d duration=%dms',
@@ -2551,7 +2552,7 @@ const PopulationService = {
             FailureLog.note('db.wal_truncate', error);
             return null;
         }).finally(() => {
-            BackgroundWorkGovernor.complete(admission.lease, { durationMs: Date.now() - startedAt });
+            BackgroundWorkGovernor.complete(admission.lease, { durationMs: RealClock.now() - startedAt });
             this.walResetRunning = false;
         });
     },
@@ -2587,7 +2588,7 @@ const PopulationService = {
         });
         if (!admission) return Promise.resolve(null);
 
-        const startedAt = Date.now();
+        const startedAt = RealClock.now();
         const budgetMs = admission.budgetMs;
         this.stateRetentionRunning = true;
         return Database.cooperatively(() => PersistentStateRetention.runNextBatch({
@@ -2603,7 +2604,7 @@ const PopulationService = {
             compactedConversationRetentionMs: Config.compactedConversationRetentionMs,
             conversationMaxUncompactedRows: Config.conversationMaxUncompactedRows
         }), budgetMs).then((result) => {
-            const durationMs = Date.now() - startedAt;
+            const durationMs = RealClock.now() - startedAt;
             this.stateRetentionPassRows += Math.max(0, Number(result?.rowsRemoved || 0));
             if (result?.cycleComplete) {
                 const pauseMs = this.stateRetentionPassRows > 0
@@ -2615,11 +2616,11 @@ const PopulationService = {
             Config.developerDiagnostics && Metrics.recordStateRetention(result || {}, durationMs, durationMs > budgetMs);
             return result;
         }).catch((error) => {
-            Config.developerDiagnostics && Metrics.recordStateRetention({ errors: 1 }, Date.now() - startedAt);
+            Config.developerDiagnostics && Metrics.recordStateRetention({ errors: 1 }, RealClock.now() - startedAt);
             FailureLog.note('db.state_retention', error);
             return null;
         }).finally(() => {
-            BackgroundWorkGovernor.complete(admission.lease, { durationMs: Date.now() - startedAt });
+            BackgroundWorkGovernor.complete(admission.lease, { durationMs: RealClock.now() - startedAt });
             this.stateRetentionRunning = false;
         });
     },

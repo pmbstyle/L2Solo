@@ -43,6 +43,7 @@ const ProgressionRates = invoke('GameServer/ProgressionRates');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const CharacterWriteQueue = invoke('GameServer/Persistence/CharacterWriteQueue');
 const PathfindingWorkerPool = invoke('GameServer/Geodata/PathfindingWorkerPool');
+const RealClock = require('./RealClock');
 
 // Shutdown has to finish before the launcher kills the process (SIGKILL at
 // 18 s in run-server, 20 s in start). The drains get DRAIN_BUDGET_MS; then
@@ -77,7 +78,7 @@ function writeFinalState() {
 let exitCode = 0;
 function exitAfterFinalWrites() {
     // Exits even if a write hangs; not unref'd, it must fire.
-    setTimeout(() => {
+    RealClock.setTimeout(() => {
         utils.infoWarn('Process', 'final writes did not finish by the exit deadline');
         FailureLog.report();
         process.exit(exitCode);
@@ -126,10 +127,10 @@ function shutdown(signal) {
     shuttingDown = true;
     WorldObserver.stopCrestGeneration();
     utils.infoWarn('DB', 'flushing buffered character state before %s', signal);
-    const started = Date.now();
+    const started = RealClock.now();
     exitAfterFinalWrites();
     const progress = { step: null, expired: false };
-    const budget = new Promise((resolve) => setTimeout(resolve, DRAIN_BUDGET_MS));
+    const budget = new Promise((resolve) => RealClock.setTimeout(resolve, DRAIN_BUDGET_MS));
     Promise.race([drainServices(progress), budget]).then(() => {
         if (progress.step) {
             progress.expired = true;
@@ -137,7 +138,7 @@ function shutdown(signal) {
         }
         return writeFinalState();
     }).finally(() => {
-        utils.infoWarn('Shutdown', 'done in %d ms', Date.now() - started);
+        utils.infoWarn('Shutdown', 'done in %d ms', RealClock.now() - started);
         FailureLog.report();
         process.exit(exitCode);
     });
@@ -287,9 +288,9 @@ async function startServer() {
                 }) }, () => {});
             };
             report();
-            const statusTimer = setInterval(report, 2000);
+            const statusTimer = RealClock.setInterval(report, 2000);
             statusTimer.unref();
-            process.once('disconnect', () => clearInterval(statusTimer));
+            process.once('disconnect', () => RealClock.clearInterval(statusTimer));
         }
         WorldObserver.init();
         DevConsole.init();
