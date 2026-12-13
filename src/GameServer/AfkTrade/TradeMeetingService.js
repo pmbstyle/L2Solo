@@ -98,14 +98,34 @@ function trackPlayerWaiting(row) {
         if (previous !== !!playerWaiters.get(actor)?.size) publishWaiting(actor);
     }
 }
+const eligibilityListeners = new Set();
+function notifyPartyEligibility(characterIds) {
+    if (!eligibilityListeners.size) return;
+    const ids = [...new Set((characterIds || []).map(Number).filter(id => id > 0))];
+    if (!ids.length) return;
+    for (const listener of eligibilityListeners) {
+        try { listener(ids); } catch (error) { global.utils?.infoWarn?.('TradeMeeting', '%s', error?.message || error); }
+    }
+}
+function subscribePartyEligibility(listener) {
+    eligibilityListeners.add(listener);
+    return () => eligibilityListeners.delete(listener);
+}
 function enroll(actor, id) {
     let rows = enrolled.get(actor);
+    const wasEmpty = !rows?.size;
     if (!rows) enrolled.set(actor, rows = new Set());
     rows.add(id);
+    if (wasEmpty) notifyPartyEligibility([actor]);
 }
 function unenroll(actor, id) {
-    const rows = enrolled.get(actor); rows?.delete(id);
-    if (!rows?.size) enrolled.delete(actor);
+    const rows = enrolled.get(actor);
+    const had = !!rows?.size;
+    rows?.delete(id);
+    if (!rows?.size) {
+        enrolled.delete(actor);
+        if (had) notifyPartyEligibility([actor]);
+    }
     const notices = travelNotices.get(actor); notices?.delete(id);
     if (!notices?.size) travelNotices.delete(actor);
     const waiting = playerWaiters.get(actor);
@@ -267,6 +287,7 @@ function stage(request) {
         bytes: frames.reduce((sum, frame) => sum + Buffer.byteLength(JSON.stringify(frame)), 0), pages: count, actors: [request.actorA, request.actorB] });
     for (const actor of [request.actorA, request.actorB]) preparedActors.set(Number(actor), id);
     pages += count;
+    notifyPartyEligibility([request.actorA, request.actorB]);
     if (Trace.on()) traceMeeting('prepared', request, id);
     return id;
 }
@@ -343,6 +364,7 @@ function discard(id, notify = true) {
         // Every preparation ends here (the accept's too): a far actor whose command
         // answered that it waits on it steps again now.
         coordinator()?.preparationEnded?.(entry.actors);
+        notifyPartyEligibility(entry.actors);
     }
 }
 function adjustTransportPages(delta, byteDelta = 0) {
@@ -983,6 +1005,6 @@ async function init() {
         await new Promise(resolve => setImmediate(resolve));
     }
 }
-module.exports = { playerAnchor: id => playerAnchors.get(Number(id)) || null, acceptRows, stage, discard, hasPreparation, paysInPreparation, paidPreparationEnd, preparationOf, canJoinParty, playerOfferAllowed: id => canStartTrade(id, null, true), prepareForPlayerParty, accept, cancel, receipt, waitForResult, prepareTrade, trade, wake, breakChanged, init, reset, presenceChanged,
+module.exports = { playerAnchor: id => playerAnchors.get(Number(id)) || null, acceptRows, stage, discard, hasPreparation, paysInPreparation, paidPreparationEnd, preparationOf, canJoinParty, subscribePartyEligibility, playerOfferAllowed: id => canStartTrade(id, null, true), prepareForPlayerParty, accept, cancel, receipt, waitForResult, prepareTrade, trade, wake, breakChanged, init, reset, presenceChanged,
     adjustTransportPages,
     counters: () => ({ preparations: staged.size, pages: pages + transportPages, bytes: transportBytes + [...staged.values()].reduce((total, row) => total + row.bytes, 0), queued: queue.size, participants: enrolled.size }) };

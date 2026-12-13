@@ -1572,8 +1572,16 @@ const PopulationService = {
             if (packet.kind !== 'reset') Help.observe(packet.characterId, packet.state);
         });
         const helpParties = BackgroundPartyState.subscribeChanges(party => Help.observeParty(party));
+        const reobserve = ids => {
+            for (const id of ids || []) service.observe({ characterId: id, state: LifeState.cachedState(id) });
+        };
+        const unsubscribeMeetingEligibility = TradeMeetingService.subscribePartyEligibility?.(reobserve);
+        const unsubscribeClanReservations = invoke('GameServer/Clan/ClanReviewEvents').subscribeOperationReservations?.(reobserve);
         const unsubscribeHelp = service.unsubscribeHelp;
-        service.unsubscribeHelp = () => { unsubscribeHelp(); helpMoves(); helpParties(); };
+        service.unsubscribeHelp = () => {
+            unsubscribeHelp(); helpMoves(); helpParties();
+            unsubscribeMeetingEligibility?.(); unsubscribeClanReservations?.();
+        };
         if (Help.hasDue()) service.wakeHelp();
     },
 
@@ -1615,6 +1623,8 @@ const PopulationService = {
     partyAssemblyInput(state) {
         if (state?.phase !== 'cold' || state.party?.partyId || state.partyId
             || !['hunting', 'resting', 'party_wait'].includes(state.activity)) return null;
+        if (state.stats?.tradeMeeting || !TradeMeetingService.canJoinParty(state.characterId, state)
+            || invoke('GameServer/Clan/ClanReviewEvents').isOperationReserved?.(state.characterId)) return null;
         const objective = partyObjectiveForState(state);
         const spotId = partyObjectiveSpotForState(state, objective);
         if (!spotId || PartyRequestPlanner.formingSkips(state)) return null;
@@ -2189,7 +2199,7 @@ const PopulationService = {
                     // no party slot when a party ends (waitSlot). Each counted.
                     const rewake = why => () => {
                         Situations.note(`party:form:${why}`);
-                        this.partyAssemblyEvents?.rewakeOn(selectedMembers);
+                        this.partyAssemblyEvents?.rewakeOn(selectedMembers, why);
                         return null;
                     };
                     return timedStage('candidate_hydration', () => hydratePartyCandidates(selectedMembers)).then((members) => {

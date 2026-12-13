@@ -5411,6 +5411,7 @@ const Database = {
         } catch (error) {
             if (connection) {
                 try {
+                    ClanReviewInputs.clearReservations();
                     BotLifeJsonCache.clear(connection);
                     disableMmap(connection);
                     connection.close();
@@ -7899,6 +7900,7 @@ const Database = {
                 }
             }
             EconomyCommit.clear();
+            ClanReviewInputs.clearReservations();
             BotLifeJsonCache.clear(openConnection);
             disableMmap(openConnection);
             openConnection.close();

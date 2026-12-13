@@ -342,6 +342,157 @@ async function main() {
         { status: 'active', spotId: 'C', memberIds: [] });
     assert.deepEqual([...stampService.dirty], ['spot:B'], 'a roster refused for want of a slot runs when any party ends');
     assert.equal(stampService.waitSlot([stampCache.get(4002)]), 1, 'refused again after it ran on that end, it is a new hit');
+    // Consecutive commit_refused refusals on the same roster back off exponentially
+    // instead of spinning on every combat tick, while a structural move resets backoff.
+    {
+        const spinCache = new Cache(), spinTick = { now: 100000 }, spinRegistry = registry(spinTick);
+        const spinRuns = [];
+        const spinService = new PartyAssemblyEvents({ registry: spinRegistry, retryMs: 30000,
+            life: { cachedState: id => spinCache.get(id), subscribePublications: (...args) => spinCache.subscribePublications(...args) },
+            parties: { subscribeChanges() { return () => {}; } }, now: () => spinTick.now,
+            classify: state => ({ key: `spot:${state.spotId}`, seeks: !!state.seeks, stamp: [state.level, state.seeks] }),
+            run: (rows, ts, help, moved) => { spinRuns.push([...(moved || [])].sort((a, b) => a - b)); return {}; } });
+        spinCache.set(6001, { characterId: 6001, spotId: 'S', level: 30, seeks: true, adena: 0 });
+        spinCache.set(6002, { characterId: 6002, spotId: 'S', level: 30, seeks: false, adena: 0 });
+        spinService.start(); disposers.push(() => spinService.stop()); await flush();
+        spinRegistry.tick(spinTick.now); await flush();
+        spinRuns.length = 0;
+        const firstA = spinCache.get(6001), firstB = spinCache.get(6002);
+        spinCache.set(6001, { ...firstA, adena: 1 }); await flush();
+        spinService.dirty.clear();
+        spinService.rewakeOn([firstA, firstB], 'commit_refused');
+        assert.deepEqual([...spinService.dirty], ['spot:S'], 'first commit_refused on a moved row still wakes promptly');
+        spinRegistry.tick(spinTick.now); await flush();
+        assert.deepEqual(spinRuns, [[6001]], 'first refusal drains group.moved on next pulse');
+        spinRuns.length = 0;
+        const secondA = spinCache.get(6001);
+        spinCache.set(6001, { ...secondA, adena: 2 }); await flush();
+        spinService.dirty.clear();
+        spinService.rewakeOn([secondA, firstB], 'commit_refused');
+        assert.equal(spinService.dirty.size, 0, 'second consecutive commit_refused backs off instead of immediate spin');
+        const pairEntry = spinService.groups.get('spot:S').refusals.get('6001,6002:commit_refused');
+        assert(pairEntry && spinService.deadlines.has(pairEntry.timerKey), 'backoff arms a distinct per-roster deadline');
+        assert(!spinService.deadlines.has(spinService.groups.get('spot:S')), 'roster backoff does not share the group enqueue deadline key');
+        for (let tickCount = 0; tickCount < 10; tickCount++) {
+            spinCache.set(6001, { ...spinCache.get(6001), adena: 10 + tickCount });
+            await flush();
+        }
+        assert.equal(spinService.dirty.size, 0, 'combat ticks during backoff window do not re-enqueue the group');
+        assert.equal(spinRuns.length, 0);
+        // An unrelated seeker arriving in spot:S runs for itself without cancelling [6001, 6002]'s backoff timer.
+        spinCache.set(6003, { characterId: 6003, spotId: 'S', level: 30, seeks: true, adena: 0 });
+        await flush();
+        spinRegistry.tick(spinTick.now); await flush();
+        assert.deepEqual(spinRuns, [[6003]], 'unrelated seeker runs its own pulse without waking backed-off [6001, 6002]');
+        assert(spinService.deadlines.has(pairEntry.timerKey), 'unrelated seeker enqueue must NOT cancel [6001, 6002] refusal timer');
+        spinTick.now += 1999; spinRegistry.tick(spinTick.now); await flush();
+        assert.equal(spinRuns.length, 1, 'backoff holds until its 2s deadline');
+        spinTick.now += 1; spinRegistry.tick(spinTick.now); await flush();
+        assert.deepEqual(spinRuns.at(-1), [6001, 6002], 'backed-off roster wakes on schedule and is never stranded');
+        spinService.dirty.clear();
+        // Two distinct sub-rosters [6001, 6002] and [6003, 6004] in the same spot group
+        // independently back off without overwriting or resetting each other's streak.
+        spinCache.set(6004, { characterId: 6004, spotId: 'S', level: 30, seeks: false, adena: 0 });
+        await flush();
+        spinService.dirty.clear();
+        const thirdA = spinCache.get(6001), subC = spinCache.get(6003), subD = spinCache.get(6004);
+        spinService.rewakeOn([thirdA, firstB], 'commit_refused');
+        assert.equal(spinService.dirty.size, 0, 'third consecutive commit_refused on [6001, 6002] doubles backoff to 4s');
+        spinService.rewakeOn([subC, subD], 'commit_refused');
+        spinService.dirty.clear();
+        spinService.rewakeOn([subC, subD], 'commit_refused');
+        assert.equal(spinService.dirty.size, 0, 'second sub-roster [6003, 6004] backs off independently at 2s');
+        assert.equal(spinService.groups.get('spot:S').refusals.get('6001,6002:commit_refused')?.count, 3,
+            'second sub-roster refusal does not reset first sub-roster refusal count');
+        assert.equal(spinService.groups.get('spot:S').refusals.get('6003,6004:commit_refused')?.count, 2,
+            'second sub-roster tracks its own refusal count');
+        const runsBeforeSub = spinRuns.length;
+        spinTick.now += 2000; spinRegistry.tick(spinTick.now); await flush();
+        assert.deepEqual(spinRuns.slice(runsBeforeSub), [[6003, 6004]], 'second sub-roster fires at 2s while first stays backed off until 4s');
+        spinTick.now += 1999; spinRegistry.tick(spinTick.now); await flush();
+        assert.equal(spinRuns.length, runsBeforeSub + 1, 'first sub-roster still waits until full 4s deadline');
+        spinTick.now += 1; spinRegistry.tick(spinTick.now); await flush();
+        assert.deepEqual(spinRuns.at(-1), [6001, 6002], 'first sub-roster 4s exponential backoff fires cleanly on schedule');
+        spinService.dirty.clear();
+        // Positive control: a structural change on a non-seeker fill member (6002) clears its
+        // backed-off roster's timer and immediately wakes the roster instead of stranding it.
+        spinService.rewakeOn([spinCache.get(6001), spinCache.get(6002)], 'commit_refused');
+        const fillBacked = spinService.groups.get('spot:S').refusals.get('6001,6002:commit_refused');
+        assert(fillBacked && spinService.deadlines.has(fillBacked.timerKey), 'fixture: [6001, 6002] armed on backoff');
+        spinService.dirty.clear();
+        spinCache.set(6002, { ...spinCache.get(6002), level: 31 }); await flush();
+        assert(!spinService.deadlines.has(fillBacked.timerKey), 'non-seeker structural change cancels refusal timer');
+        assert.deepEqual([...spinService.dirty], ['spot:S'], 'non-seeker structural change wakes backed-off roster immediately');
+        spinService.dirty.clear();
+        // A structural change clears the refusal streak so eligible bots form immediately.
+        spinCache.set(6001, { ...spinCache.get(6001), level: 31 }); await flush();
+        assert.deepEqual([...spinService.dirty], ['spot:S']);
+        spinService.dirty.clear();
+        const afterLevel = spinCache.get(6001), updatedB = spinCache.get(6002);
+        spinCache.set(6001, { ...afterLevel, adena: 99 }); await flush();
+        spinService.dirty.clear();
+        spinService.rewakeOn([afterLevel, updatedB], 'commit_refused');
+        assert.deepEqual([...spinService.dirty], ['spot:S'], 'after structural change, first refusal wakes promptly again');
+        spinService.stop();
+    }
+    // partyAssemblyInput filters TradeMeetingService ineligibility and active
+    // clan_operation_members reservations using pure in-memory state (0 SQLite reads).
+    {
+        const ClanReview = invoke('GameServer/Clan/ClanReviewEvents');
+        const TradeMeetings = invoke('GameServer/AfkTrade/TradeMeetingService');
+        const candidate = await seed({ partyRequest: { status: 'open', priority: 'required', reason: 'shared_target',
+            requestedAt: Date.now(), spotId: 'event-fixture', objectiveKey: 'event-fixture:1869', itemId: 1869, npcId: 20003 } });
+        assert(Population.partyAssemblyInput(candidate), 'positive control: eligible solo candidate enters party assembly');
+        const inMeeting = await Life.upsertState({ ...candidate,
+            stats: { ...candidate.stats, tradeMeeting: { id: 77, town: 'Giran' } } }, 'meeting_filter_fixture');
+        assert.equal(Population.partyAssemblyInput(inMeeting), null,
+            'bot in active tradeMeeting is filtered before entering PartyAssemblyEvents');
+        const clearedMeeting = await Life.upsertState({ ...inMeeting,
+            stats: { ...inMeeting.stats, tradeMeeting: null } }, 'meeting_cleared_fixture');
+        assert(Population.partyAssemblyInput(clearedMeeting),
+            'bot re-enters party assembly once tradeMeeting clears');
+        const origCanJoin = TradeMeetings.canJoinParty;
+        TradeMeetings.canJoinParty = id => Number(id) !== candidate.characterId;
+        try {
+            assert.equal(Population.partyAssemblyInput(candidate), null,
+                'bot rejected by TradeMeetingService.canJoinParty is filtered out of partyAssemblyInput');
+        } finally { TradeMeetings.canJoinParty = origCanJoin; }
+        const observedChanges = [];
+        const unsubRes = ClanReview.subscribeOperationReservations(ids => observedChanges.push(...ids));
+        try {
+            const clanInsert = await DB.execute(['INSERT INTO clans (name, leaderId) VALUES (?, ?)',
+                ['headless-clan-1', candidate.characterId]]);
+            const testClanId = Number(clanInsert.insertId);
+            await DB.execute([`INSERT INTO clan_operations (clanId, operationKey, operationType, targetNpcId, leaderId, memberIdsJson, status, createdAt, updatedAt)
+                VALUES (?, 'headless-op-1', 'farm', 0, ?, ?, 'active', 1, 1)`,
+            [testClanId, candidate.characterId, JSON.stringify([candidate.characterId])]]);
+            const [{ id: opId }] = await DB.execute(["SELECT id FROM clan_operations WHERE operationKey = 'headless-op-1'"]);
+            await DB.execute([`INSERT INTO clan_operation_members (operationId, clanId, characterId, status, reservedAt)
+                VALUES (?, ?, ?, 'active', 1)`, [opId, testClanId, candidate.characterId]]);
+            assert(observedChanges.includes(candidate.characterId), 'active reservation notifies listeners on commit');
+            const origExec = DB.execute;
+            let queries = 0;
+            DB.execute = function() { queries++; return origExec.apply(this, arguments); };
+            try {
+                assert.equal(Population.partyAssemblyInput(candidate), null,
+                    'clan-operation reserved bot is filtered out of partyAssemblyInput');
+                assert.equal(queries, 0, 'reservation filter performs zero SQLite queries');
+            } finally { DB.execute = origExec; }
+            observedChanges.length = 0;
+            const otherCandidate = await seed({});
+            const reassignedId = otherCandidate.characterId;
+            await DB.execute(['UPDATE clan_operation_members SET characterId = ? WHERE operationId = ?', [reassignedId, opId]]);
+            assert(observedChanges.includes(candidate.characterId) && observedChanges.includes(reassignedId),
+                'characterId reassignment on active reservation notifies both old and new characters');
+            assert.equal(ClanReview.isOperationReserved(candidate.characterId), false, 'old character reservation cleared on reassignment');
+            assert.equal(ClanReview.isOperationReserved(reassignedId), true, 'new character reservation tracked on reassignment');
+            observedChanges.length = 0;
+            await DB.execute(["UPDATE clan_operation_members SET status = 'released', releasedAt = 2 WHERE operationId = ?", [opId]]);
+            assert(observedChanges.includes(reassignedId), 'released reservation notifies listeners on commit');
+            assert.equal(ClanReview.isOperationReserved(reassignedId), false, 'released reservation clears new character');
+            assert(Population.partyAssemblyInput(candidate), 'released bot immediately re-enters partyAssemblyInput');
+        } finally { unsubRes(); }
+    }
     stampService.stop(); console.log('PASS waking stamp, 100 loot publications, request edge and one-spot dissolve');
 
     // A C4 LFP is heard across its region: a seeker's page takes the askers of its
