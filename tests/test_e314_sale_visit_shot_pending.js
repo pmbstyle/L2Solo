@@ -42,6 +42,7 @@ const bot = (reason, stats = {}) => ({ characterId: 731410, name: 'E314Buyer', l
     const kept = { user: World.user, buy: AfkTrade.buyFromShop, restock: ShotStock.restockPlan, npc: NpcRestock.purchase,
         upsert: LifeState.upsertState, scrollPurchase: ColdSafeEnchant.scrollPurchase };
     const meetings = [];
+    const meetingRequests = [];
     const backedBuys = [];
     let baskets = 0, busy = false;
     const savedBeforeBuy = [];
@@ -68,6 +69,7 @@ const bot = (reason, stats = {}) => ({ characterId: 731410, name: 'E314Buyer', l
                 return { amount: qty, totalPrice, coldState: state };
             }
             meetings.push(Number(selfId));
+            meetingRequests.push({ shopId: store.shopId, selfId: Number(selfId), qty: Number(qty) });
             savedBeforeBuy.push(options.coldState.stats.townVisit.completed === true);
             if (busy) throw Error('trade_meeting_preparation_busy');
             return { pending: true, token: 't314', preparationId: 't314', outcome: 'preparing' };
@@ -233,6 +235,153 @@ const bot = (reason, stats = {}) => ({ characterId: 731410, name: 'E314Buyer', l
         busy = false;
         assert.equal(busyGoal.pending, undefined, 'a busy seller is no pending purchase');
         assert.equal(busyGoal.purchased, false, 'and buys nothing');
+
+        // Inline shot restock sizing alignment: when stats.kitRates holds stale bagHours
+        // from a lighter bag, finishTownErrands refreshes bagHours on the current bag so the
+        // conditional shot meeting matches worker basics/foundation instead of over-requesting.
+        ShotStock.restockPlan = kept.restock;
+        invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').useRowSource(() => null, () => true);
+        const fs = require('node:fs');
+        const SpotTable = invoke('GameServer/Bot/AI/SpotValueTable');
+        const DataCache = invoke('GameServer/DataCache');
+        const lightTemplate = {
+            characterId: 731420, name: 'headless-char-sizing', level: 20, adena: 1000000,
+            inventory: {
+                1: { selfId: 1, name: 'Short Sword', amount: 1, equipped: true, equippedCount: 1, slot: 7 },
+                736: { selfId: 736, name: 'Scroll of Escape', amount: 1 }
+            },
+            phase: 'cold', activity: 'shopping', currentRegion: 'Giran',
+            loc: { locX: 83396, locY: 147904, locZ: -3400 },
+            vitals: { hp: 1000, maxHp: 1000, mp: 1000, maxMp: 1000 },
+            stats: {
+                classId: 0, exp: DataCache.experience[19], money: [1000, 0.0001, 0, 0], playedHours: 10,
+                townVisit: { town: 'Giran', startedAt: Date.now() - 5000, reason: 'restock' }
+            }
+        };
+        const tableRole = SpotTable.roleFor(lightTemplate);
+        const shotRows = ShotStock.shotRows(ShotStock.planForState(lightTemplate), true);
+        const rawSpots = JSON.parse(fs.readFileSync(SpotTable.DEFAULT_FILE, 'utf8')).spots;
+        const spotRow = rawSpots.find(row => SpotTable.value(row[0], tableRole, 20, shotRows)?.stacks > 0);
+        assert(spotRow, 'fixture: spot value table has a level-20 spot with bag stack forecast');
+        const spotId = String(spotRow[0]);
+        const lightBagBot = {
+            ...lightTemplate,
+            spotId,
+            stats: {
+                ...lightTemplate.stats,
+                earning: { spotId, shots: true, shotsPerHour: 600, potionsPerHour: 10 }
+            }
+        };
+        const lightBasics = EconomyContext.basics(lightBagBot);
+        const publishedKitRates = EconomyContext.kitRates(lightBasics, 0);
+        // Add heavy non-sold gear to the bag WITHOUT updating stats.kitRates (simulating a purchase
+        // or unplaced sale items accumulated before finishTownErrands runs).
+        const heavyBagBot = {
+            ...lightBagBot,
+            inventory: {
+                ...lightBagBot.inventory,
+                23: { selfId: 23, name: 'Wooden Breastplate', amount: 1 },
+                24: { selfId: 24, name: 'Bone Breastplate', amount: 1 },
+                25: { selfId: 25, name: 'Piece Bone Breastplate', amount: 1 },
+                26: { selfId: 26, name: 'Bronze Breastplate', amount: 1 },
+                27: { selfId: 27, name: 'Hard Leather Shirt', amount: 1 },
+                38: { selfId: 38, name: 'Low Grade Plate', amount: 1 },
+                39: { selfId: 39, name: 'Bronze Gaiters', amount: 1 },
+                40: { selfId: 40, name: 'Leather Pants', amount: 1 },
+                41: { selfId: 41, name: 'Hard Leather Gaiters', amount: 1 },
+                42: { selfId: 42, name: 'Leather Cap', amount: 1 }
+            },
+            stats: {
+                ...lightBagBot.stats,
+                kitRates: publishedKitRates,
+                marketSellSeen: { items: [23, 24, 25, 26, 27, 38, 39, 40, 41, 42] }
+            }
+        };
+        const staleTarget = EconomyContext.keptKit(heavyBagBot).stock('shots').target;
+        const freshKeptTarget = EconomyContext.keptKit(heavyBagBot, {}, { refreshBagHours: true }).stock('shots').target;
+        const workerTarget = EconomyContext.basics(heavyBagBot).stock('shots').target;
+        assert(staleTarget > freshKeptTarget,
+            `fixture: stale keptKit target (${staleTarget}) exceeds fresh bag target (${freshKeptTarget})`);
+        assert.equal(freshKeptTarget, workerTarget,
+            'refreshed keptKit target matches worker basics target exactly');
+        const heavyShot = ShotStock.planForState(heavyBagBot).selfId;
+        for (const existing of [...AfkTrade.boardIndex().list(heavyShot, AfkTrade.SELL)]) {
+            AfkTrade.boardIndex().remove(existing.recordId);
+        }
+        // Post a deep conditional sell_ad cheaper than NPC/backed shops so finishTownErrands picks it.
+        const deepShotRec = record(731421, heavyShot, 1, 20000);
+        const deepShotRecId = Number(deepShotRec?.shop?.id ?? nextRecord);
+        const beforeSizingReqs = meetingRequests.length;
+        await ColdMarket.finishTownErrands(heavyBagBot);
+        assert.equal(meetingRequests.length, beforeSizingReqs + 1,
+            'finishTownErrands stages a conditional shot meeting');
+        assert.equal(meetingRequests.at(-1).qty, freshKeptTarget,
+            `staged shot meeting requests refreshed target (${freshKeptTarget}), not stale target (${staleTarget})`);
+        // Positive control: acceptedIncoming shots are subtracted from the staged request count.
+        const incomingBot = {
+            ...heavyBagBot,
+            characterId: 731422,
+            acceptedIncoming: { [heavyShot]: 50 },
+            stats: { ...heavyBagBot.stats, townVisit: { town: 'Giran', startedAt: Date.now() - 4000, reason: 'restock' } }
+        };
+        await ColdMarket.finishTownErrands(incomingBot);
+        assert.equal(meetingRequests.at(-1).qty, freshKeptTarget - 50,
+            'finishTownErrands subtracts acceptedIncoming from inline shot restock request');
+        // Stale/mismatched stats.clanShotRefill (different itemId, no refillTarget) must still
+        // subtract acceptedIncoming so inline shot restock does not over-request.
+        const mismatchedRefillBot = {
+            ...heavyBagBot,
+            characterId: 731423,
+            acceptedIncoming: { [heavyShot]: 50 },
+            stats: { ...heavyBagBot.stats,
+                clanShotRefill: [1, heavyShot + 999, freshKeptTarget, Date.now()],
+                townVisit: { town: 'Giran', startedAt: Date.now() - 3500, reason: 'restock' } }
+        };
+        assert.equal(EconomyContext.keptKit(mismatchedRefillBot, {}, { refreshBagHours: true }).stock('shots').refillTarget,
+            undefined, 'fixture: mismatched clanShotRefill produces no refillTarget');
+        await ColdMarket.finishTownErrands(mismatchedRefillBot);
+        assert.equal(meetingRequests.at(-1).qty, freshKeptTarget - 50,
+            'stale mismatched clanShotRefill still subtracts acceptedIncoming');
+        AfkTrade.boardIndex().remove(deepShotRecId);
+
+        // ColdShotEconomyService.obtainRecipe skips refused conditional sell_ads and stages
+        // unrefused ones cleanly while respecting bought.pending.
+        const ColdShots = invoke('GameServer/Bot/Economy/ColdShotEconomyService');
+        const Refusals = require('../src/GameServer/Bot/Economy/MeetingPriceRefusals');
+        const Recipes = invoke('GameServer/Items/C4RecipeItems');
+        const recipeB = Recipes.resolveByRecipeId(22);
+        const scrollRec = record(731431, recipeB.recipeItemId, 5000, 1);
+        const scrollRecId = Number(scrollRec?.shop?.id ?? nextRecord);
+        const crafter = {
+            characterId: 731430, name: 'headless-char-crafter', level: 62, adena: 1000000,
+            inventory: {}, phase: 'cold', activity: 'shopping', currentRegion: 'Giran',
+            loc: { locX: 83396, locY: 147904, locZ: -3400 },
+            vitals: { hp: 1000, maxHp: 1000, mp: 1000, maxMp: 1000 },
+            stats: { classId: 57, money: [1000, 0.0001, 0, 0],
+                townVisit: { town: 'Giran', startedAt: Date.now() - 3000, reason: 'restock' },
+                shotRecipeDemand: { itemId: recipeB.recipeItemId, recipeId: 22, batches: 4, amount: 1, maxSpend: 50000, inputCash: 0, at: Date.now() } }
+        };
+        const scrollLine = AfkTrade.boardIndex().records.get(scrollRecId)[0];
+        const selectedRecipe = {
+            recipe: recipeB,
+            route: { profit: 10000, batches: 4, valueHours: 10, valuation: { cashNow: 0 }, context: { trip: () => 0 } },
+            recipeDecision: { best: { kind: 'acquire', valueHours: 10, purchaseCap: 50000, funding: { r: 0.01 } } },
+            scrollQuote: scrollLine
+        };
+        Refusals.rememberRefusal(crafter, AfkTrade.boardIndex(),
+            { actorA: crafter.characterId, actorB: 731431, lines: [{ payer: 0, adId: scrollRecId, adRevision: 1,
+                selfId: recipeB.recipeItemId, enchant: 0, count: 1, price: 5000 }] },
+            { selfId: recipeB.recipeItemId, enchant: 0, units: 1, cost: 5000 }, 'trade_meeting_need_changed');
+        const beforeRecipe = meetingRequests.length;
+        await ColdShots.obtainRecipe(crafter, selectedRecipe, Date.now());
+        assert.equal(meetingRequests.length, beforeRecipe, 'obtainRecipe skips a refused conditional sell_ad');
+        Refusals.clear();
+        const afterPending = await ColdShots.obtainRecipe(crafter, selectedRecipe, Date.now());
+        assert.equal(meetingRequests.length, beforeRecipe + 1, 'positive control: obtainRecipe stages unrefused conditional sell_ad');
+        assert.equal(meetingRequests.at(-1).selfId, recipeB.recipeItemId);
+        assert.equal(afterPending.stats.shotRecipeDemand.itemId, recipeB.recipeItemId,
+            'pending recipe meeting keeps shotRecipeDemand until the scroll is actually delivered and learned');
+        AfkTrade.boardIndex().remove(scrollRecId);
         console.log('E314 pending shot deal ends the sale visit: passed');
     } finally {
         World.user = kept.user;
@@ -241,5 +390,6 @@ const bot = (reason, stats = {}) => ({ characterId: 731410, name: 'E314Buyer', l
         ColdSafeEnchant.scrollPurchase = kept.scrollPurchase;
         NpcRestock.purchase = kept.npc;
         LifeState.upsertState = kept.upsert;
+        invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').useRowSource(null);
     }
 })().catch(error => { console.error(error); process.exitCode = 1; });

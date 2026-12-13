@@ -13,11 +13,12 @@ const Refusals = require('../src/GameServer/Bot/Economy/MeetingPriceRefusals');
 const Errands = require('../src/GameServer/Bot/Population/CombinedErrandPolicy');
 const ids = [744601, 744602, 744603, 744604, 744605, 744606, 744607],
     [buyer, errandBuyer, seller, raceBuyer, remoteSeller, partialSeller, partialBuyer] = ids;
+const humanBuyer = 744608;
 const itemId = 1867, point = { locX: 83396, locY: 147904, locZ: -3400 };
 const dion = { locX: 17000, locY: 145000, locZ: -3000 };
 
 (async () => {
-    const world = await createWorld(ids.map(id => ({ id, level: 50 })), 'sell-price-replan');
+    const world = await createWorld([...ids, humanBuyer].map(id => ({ id, level: 50 })), 'sell-price-replan');
     const previous = { bestOffer: Opportunity.bestOffer, decided: Coordinator.economyDecisions.decided,
         refresh: Events.raiseOn, offerOf: Afk.offerOf };
     try {
@@ -132,6 +133,157 @@ const dion = { locX: 17000, locY: 145000, locZ: -3000 };
         assert.equal((await Database.fetchItems(partialBuyer)).find(row => row.selfId === 57)?.amount, 1000000 - 90);
         assert.deepEqual(Errands.pending(partial.state).map(row => row.selfId), [1868], 'only the refused errand is removed');
         assert(refreshed.includes(partialBuyer));
+
+        // Refusal memory & goal_failed for trade_meeting_funding and trade_meeting_need_changed
+        // on conditional sell_ad preparations, plus un-freed ownEscrow funding guard.
+        const Meetings = invoke('GameServer/AfkTrade/TradeMeetingService');
+        const GearMarks = require('../src/GameServer/Bot/AI/GearMarks');
+        assert.equal(GearMarks.quoteRefused('trade_meeting_funding'), true, 'trade_meeting_funding is a quote funding refusal');
+        assert.equal(GearMarks.buyRefusal(Error('trade_meeting_funding')), 'funding');
+        const prevPrepare = Coordinator.requestMeetingPreparation;
+        const settle = () => new Promise(resolve => setTimeout(resolve, 40));
+        try {
+            // Un-freed ownEscrow must not let upgrade_gear stage an underfunded conditional sell_ad.
+            const BotMarket = invoke('GameServer/Bot/Economy/BotAfkMarketService');
+            const prevEscrow = BotMarket.buyOrderEscrow;
+            const stageCalls = [];
+            Coordinator.requestMeetingPreparation = () => { stageCalls.push(1); return new Promise(() => {}); };
+            BotMarket.buyOrderEscrow = () => 500000;
+            try {
+                const underfundedState = { ...Life.cachedState(buyer), adena: 50,
+                    stats: { ...Life.cachedState(buyer).stats, money: [1000, .001, 0, 0] } };
+                const shortGoal = { type: 'upgrade_gear', target: { itemId, amount: 1, adena: 100 },
+                    plan: { expectedBenefit: 'market_search_for_gear', marketTown: 'Giran', valueRate: .01 } };
+                const shortRes = await Market.tryPurchase(underfundedState, shortGoal);
+                assert.equal(shortRes.purchased, false);
+                assert.equal(shortRes.reason, 'funding_short', 'un-freed ownEscrow never stages an underfunded meeting');
+                assert.equal(stageCalls.length, 0, 'zero meetings staged when physical wallet is short');
+            } finally { BotMarket.buyOrderEscrow = prevEscrow; }
+
+            // Conditional sell_ad rejected with trade_meeting_funding raises goal_failed, retires stale
+            // errand, and records a per-bot/per-record refusal so Pass 2 skips it while allowing another shop.
+            Refusals.clear();
+            const testNeedOrFunding = async (errorCode) => {
+                Refusals.clear();
+                let stagedCount = 0;
+                const rejects = new Map();
+                Coordinator.requestMeetingPreparation = id => {
+                    stagedCount++;
+                    return new Promise((_resolve, reject) => rejects.set(Number(id), reject));
+                };
+                const err = { selfId: itemId, amount: 1, town: 'Giran', money: 1000000, maxPrice: 100,
+                    purpose: 'craft_input', tag: [-5], r: .01, at: Date.now() };
+                const startState = await Life.upsertState({
+                    ...Errands.withPending(Life.cachedState(buyer), [err]),
+                    activity: 'shopping', currentRegion: 'Giran', adena: 1000000
+                }, `refusal_${errorCode}`);
+                refreshed.length = 0;
+                const stagedRes = await Market.tryPurchase(startState, { type: 'market_errand', status: 'active' });
+                assert.equal(stagedRes.pending, true, `${errorCode}: pass 1 stages the conditional sell_ad`);
+                assert.equal(stagedCount, 2, `${errorCode}: both bots enter meeting preparation`);
+                assert.equal(typeof rejects.get(buyer), 'function', `${errorCode}: buyer entered preparation`);
+                rejects.get(buyer)(Error(errorCode));
+                for (let i = 0; i < 20 && (Meetings.hasPreparation(buyer) || !refreshed.includes(buyer)); i++) await settle();
+                assert.equal(Meetings.hasPreparation(buyer), false, `${errorCode}: failed preparation is discarded`);
+                assert(refreshed.includes(buyer), `${errorCode}: raises goal_failed on buyer`);
+                assert.equal(Errands.pending(Life.cachedState(buyer)).length, 0, `${errorCode}: retires stale town errand`);
+                // Pass 2: same refused conditional sell_ad is skipped (no re-staging loop!).
+                const beforePass2 = stagedCount;
+                const pass2 = await Market.tryPurchase(Life.cachedState(buyer),
+                    { type: 'upgrade_gear', target: { itemId, amount: 1, adena: 100 },
+                        plan: { expectedBenefit: 'market_search_for_gear', marketTown: 'Giran', valueRate: .01 } });
+                assert.equal(stagedCount, beforePass2, `${errorCode}: pass 2 does not re-stage the refused sell_ad`);
+                assert.equal(pass2.pending, undefined);
+                // Positive control: a dearer backed shop (price 101 > refused sell_ad price 100) in
+                // the same town is still bought on Pass 2 while the cheaper refused sell_ad stays skipped.
+                const backedItem = (await Database.fetchItems(partialSeller)).find(row => row.selfId === itemId);
+                const backedShop = await Afk.publishBot(partialSeller, { kind: 'shop', storeType: 1, town: 'Giran',
+                    title: 'BackedFallback', ...point,
+                    lines: [{ objectId: backedItem.id, selfId: itemId, name: 'Animal Skin', count: 1, price: 101, stackable: true }] });
+                try {
+                    const boughtAlt = await Market.tryPurchase(Life.cachedState(buyer),
+                        { type: 'upgrade_gear', target: { itemId, amount: 1, adena: 105 },
+                            plan: { expectedBenefit: 'market_search_for_gear', marketTown: 'Giran', valueRate: .01 } });
+                    assert.equal(boughtAlt.purchased, true, `${errorCode}: positive control buys unrefused backed shop`);
+                    assert.equal(boughtAlt.spent, 101, `${errorCode}: bought the dearer backed shop, skipping the refused cheaper sell_ad`);
+                    assert.equal(stagedCount, beforePass2, `${errorCode}: backed shop needs no meeting`);
+                } finally {
+                    await Afk.stop(partialSeller).catch(() => {});
+                    Afk.boardIndex().remove(backedShop.id);
+                    await Database.setItem(partialSeller, { selfId: itemId, amount: 10, slot: 0 });
+                }
+            };
+            // Remove partialSeller's earlier Giran shop before running the two refusal cases.
+            await Afk.stop(partialSeller).catch(() => {});
+            await Database.setItem(partialSeller, { selfId: itemId, amount: 10, slot: 0 });
+            await testNeedOrFunding('trade_meeting_funding');
+            await testNeedOrFunding('trade_meeting_need_changed');
+
+            // Seller-attributed trade_meeting_funding records refusal to skip the broke seller
+            // without retiring the cold buyer's valid errand or raising goal_failed.
+            Refusals.clear();
+            let sellerStageCount = 0;
+            const sellerRejects = new Map();
+            Coordinator.requestMeetingPreparation = id => {
+                sellerStageCount++;
+                return new Promise((_resolve, reject) => sellerRejects.set(Number(id), reject));
+            };
+            const keptErrand = { selfId: itemId, amount: 1, town: 'Giran', money: 1000000, maxPrice: 100,
+                purpose: 'craft_input', tag: [-5], r: .01, at: Date.now() };
+            const sellerFailStart = await Life.upsertState({
+                ...Errands.withPending(Life.cachedState(buyer), [keptErrand]),
+                activity: 'shopping', currentRegion: 'Giran', adena: 1000000
+            }, 'refusal_seller_funding');
+            refreshed.length = 0;
+            const sellerStaged = await Market.tryPurchase(sellerFailStart, { type: 'market_errand', status: 'active' });
+            assert.equal(sellerStaged.pending, true, 'seller funding case: pass 1 stages conditional sell_ad');
+            assert.equal(typeof sellerRejects.get(seller), 'function', 'seller entered meeting preparation');
+            sellerRejects.get(seller)(Error('trade_meeting_funding'));
+            for (let i = 0; i < 20 && Meetings.hasPreparation(buyer); i++) await settle();
+            await settle();
+            assert.equal(Meetings.hasPreparation(buyer), false, 'seller funding failure discards staged preparation');
+            assert.equal(refreshed.includes(buyer), false, 'seller funding failure does not raise goal_failed on buyer');
+            assert.equal(Errands.pending(Life.cachedState(buyer)).length, 1, 'seller funding failure preserves buyer errand');
+            const beforeSellerPass2 = sellerStageCount;
+            const sellerPass2 = await Market.tryPurchase(Life.cachedState(buyer),
+                { type: 'upgrade_gear', target: { itemId, amount: 1, adena: 100 },
+                    plan: { expectedBenefit: 'market_search_for_gear', marketTown: 'Giran', valueRate: .01 } });
+            assert.equal(sellerStageCount, beforeSellerPass2, 'buyer skips the broke seller ad on pass 2');
+            assert.equal(sellerPass2.pending, undefined);
+
+            // Human-player buyer (phase !== 'cold') never triggers bot refusal memory or purchaseNeedChanged.
+            const World = invoke('GameServer/World/World');
+            const prevRegistered = World.registeredActorById;
+            await Database.execute(['UPDATE characters SET username=? WHERE id=?', ['bot_price_replan', humanBuyer]]);
+            await Database.setItem(humanBuyer, { selfId: 57, amount: 1000000, slot: 0 });
+            const prevRemember = Refusals.rememberRefusal, prevRetire = Life.retireMarketErrand;
+            let humanRememberCalls = 0, humanRetireCalls = 0;
+            World.registeredActorById = id => Number(id) === humanBuyer
+                ? { session: { actor: { fetchLocX: () => point.locX, fetchLocY: () => point.locY,
+                    fetchLocZ: () => point.locZ, isDead: () => false } } }
+                : prevRegistered.call(World, id);
+            Refusals.rememberRefusal = (...args) => { humanRememberCalls++; return prevRemember.apply(Refusals, args); };
+            Life.retireMarketErrand = (...args) => { humanRetireCalls++; return prevRetire.apply(Life, args); };
+            try {
+                refreshed.length = 0;
+                Coordinator.requestMeetingPreparation = () => {
+                    const err = Error('trade_meeting_funding');
+                    err.actorId = humanBuyer;
+                    return Promise.reject(err);
+                };
+                await Meetings.prepareTrade(humanBuyer, { shopId: ad.id }, itemId, 1);
+                for (let i = 0; i < 20 && Meetings.hasPreparation(humanBuyer); i++) await settle();
+                await settle();
+                assert.equal(Meetings.hasPreparation(humanBuyer), false, 'human meeting preparation discarded on funding failure');
+                assert.equal(humanRememberCalls, 0, 'human buyer does not record bot meeting refusals');
+                assert.equal(humanRetireCalls, 0, 'human buyer never calls retireMarketErrand');
+                assert.equal(refreshed.includes(humanBuyer), false, 'human buyer never raises goal_failed');
+            } finally {
+                World.registeredActorById = prevRegistered;
+                Refusals.rememberRefusal = prevRemember;
+                Life.retireMarketErrand = prevRetire;
+            }
+        } finally { Coordinator.requestMeetingPreparation = prevPrepare; }
         console.log('PASS rejected seller ad preserves an equipment goal and releases the obsolete market errand');
     } finally {
         Opportunity.bestOffer = previous.bestOffer; Coordinator.economyDecisions.decided = previous.decided;

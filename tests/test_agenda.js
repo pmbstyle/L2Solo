@@ -273,6 +273,70 @@ async function run() {
         const wants = Decision.economyFor(urgent, { ...read, decisions: { decided: () => ({ urgency: 1 }) } });
         assert.equal(wants.gapHorizonHours, 7.5, 'how long it may wait is the plan\'s');
     }
+    { // Later-tier wishes compacted in the held plan retain their trimmed plan so
+        // Agenda.advance promotes them into network.queue with full TradeIntent.meetingPurchase consent.
+        const Intent = invoke('GameServer/Bot/Economy/TradeIntent');
+        const bookSeller = sell(1864, 10, 50);
+        // Cheaper board quote for Ring of Devotion (890) so its promoted leaf is sourceType: 'afk'
+        // (non-native: meetingPurchase requires wishRows(wish) to find the item via wish.plan).
+        const ringSeller = sell(890, 2, 1000);
+        const higherTierNodes = [
+            { key: 'item:1864', object: 1864, price: 50, paths: [{ activity: 'shopping', kind: 'buy', town: 'Giran',
+                sourceType: 'afk', quoted: true, executable: true, unitPrice: 50, price: 50, availableUnits: 10,
+                tripHours: 0, tripFees: 0 }] },
+            { key: 'book:1864', need: 'power', object: { itemId: 1864 }, valueHours: 10, progressionPriority: 3,
+                paths: [{ requirements: [{ key: 'item:1864', amount: 1 }],
+                    grossRequirements: [{ key: 'item:1864', amount: 1 }] }] }
+        ];
+        try {
+            const characterId = nextId++;
+            const startState = { ...base, characterId, adena: 50000000,
+                inventory: { 291: { selfId: 291, amount: 1, equipped: true, equippedCount: 1, slot: 14 } } };
+            const plan = Economy.forState(startState, { ...deps(), nodes: higherTierNodes });
+            const state = { ...startState, stats: { ...startState.stats, ...plan.statsPacket } };
+            const laterWishes = plan.network.later || [];
+            assert(laterWishes.length > 0, 'fixture: wealthy bot has later-tier wishes behind the higher-priority tier');
+            assert(laterWishes.every(wish => wish.plan && wish.plan.missingAmount > 0),
+                'compactNetwork preserves trimmed wish.plan on later-tier wishes');
+            const targetLaterKey = plan.network.agenda.find(step => step.sourceType === 'afk'
+                && laterWishes.some(w => w.key === step.rootKey))?.rootKey;
+            assert(targetLaterKey, 'fixture: agenda contains an afk-board step owned by a later-tier wish');
+            assert.equal(plan.network.queue.some(wish => wish.key === targetLaterKey), false,
+                'fixture: later-tier wish starts outside network.queue');
+            // Advance along the held agenda until Agenda.advance promotes the later-tier afk step.
+            let current = state, step = plan, promoted = null;
+            while (step.network.agenda?.length) {
+                const after = bought(current, step.network.activity);
+                step = Economy.forState(after, { ...later(), nodes: higherTierNodes });
+                current = { ...after, stats: { ...after.stats, ...step.statsPacket } };
+                if (step.network.activity?.rootKey === targetLaterKey) { promoted = step; break; }
+            }
+            assert(promoted, 'Agenda.advance promotes the later-tier afk wish into network.activity');
+            assert.equal(promoted.statsPacket.wishSections.at, T, 'promotion stayed on the held agenda with no rebuild');
+            const promotedWish = promoted.network.queue.find(wish => wish.key === targetLaterKey);
+            assert(promotedWish?.plan, 'promoted later-tier wish retains its plan inside network.queue');
+            const leaf = promoted.network.activity;
+            assert.equal(leaf.sourceType, 'afk', 'fixture: promoted later-tier step is a non-native board quote');
+            const terms = { selfId: leaf.itemId, count: leaf.amount, price: leaf.unitPrice, town: leaf.town, enchant: 0 };
+            const consented = Intent.meetingPurchase(promoted.network, [], terms, current);
+            assert(consented, 'TradeIntent.meetingPurchase consents to the promoted later-tier wish');
+            assert.equal(consented.key, targetLaterKey);
+            assert.equal(consented.itemId, leaf.itemId);
+            // Negative control 1: stripping plan from the promoted wish breaks meetingPurchase (proves non-vacuity).
+            const stripped = { ...promoted.network, queue: promoted.network.queue.map(wish =>
+                wish.key === targetLaterKey ? { ...wish, plan: undefined } : wish) };
+            assert.equal(Intent.meetingPurchase(stripped, [], terms, current), null,
+                'negative control: without wish.plan, meetingPurchase returns null');
+            // Negative control 2: altered price, town or enchant still rejects on the promoted wish.
+            for (const bad of [{ price: leaf.unitPrice + 1 }, { town: 'Dion' }, { enchant: 1 }]) {
+                assert.equal(Intent.meetingPurchase(promoted.network, [], { ...terms, ...bad }, current), null,
+                    'promoted later-tier wish still enforces exact price, town and enchant');
+            }
+        } finally {
+            board.remove(bookSeller);
+            board.remove(ringSeller);
+        }
+    }
     console.log('PASS agenda');
 }
 run().then(() => process.exit(0), error => { console.error(error); process.exit(1); });

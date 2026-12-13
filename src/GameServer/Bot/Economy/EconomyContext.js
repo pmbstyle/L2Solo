@@ -1452,6 +1452,7 @@ function compactNetwork(network) {
         supported: wish.supported, resolved: wish.resolved, progressionPriority: wish.progressionPriority });
     const row = wish => ({ ...facts(wish), plan: trim(wish.plan) });
     const queue = (network.queue || []).map(row);
+    const later = network.agenda ? (network.later || []).map(row) : undefined;
     const at = network.gap ? (network.queue || []).indexOf(network.gap) : -1;
     const leaf = network.activity;
     const activity = !leaf ? leaf : { ...leaf,
@@ -1465,7 +1466,7 @@ function compactNetwork(network) {
     // The network's input key is the plan's key with its market (~2 KB of
     // text per bot): view() gives it back from them, in its place.
     return { ...network, inputKey: undefined, wished: undefined, queue, gap: !network.gap ? network.gap : at >= 0 ? queue[at] : row(network.gap), activity, plans,
-        ...(network.agenda ? { agenda: network.agenda.map(Agenda.stepRow), later: network.later.map(facts) } : {}) };
+        ...(network.agenda ? { agenda: network.agenda.map(Agenda.stepRow), later } : {}) };
 }
 // The build's prices of what the plan's own numbers were made from (the
 // kit, the queue, the watch list): a later view starts from them, so its
@@ -1473,7 +1474,9 @@ function compactNetwork(network) {
 // Other items are priced by the view (~8 of ~140 prices per bot are kept).
 function planPrices(prices, rates, context) {
     const ids = [736, rates.shotId, rates.potionId,
-        ...(context.network?.queue || []).map(row => row.object?.itemId), ...(context.watchList || []).map(row => row.itemId)];
+        ...(context.network?.queue || []).map(row => row.object?.itemId),
+        ...(context.network?.later || []).map(row => row.object?.itemId),
+        ...(context.watchList || []).map(row => row.itemId)];
     const kept = new Map();
     for (const id of ids) if (prices.has(Number(id))) kept.set(Number(id), prices.get(Number(id)));
     return kept;
@@ -1728,6 +1731,29 @@ function readKit(state, ...args) {
     return { stock: kind => kind === 'shots' ? shots : kit.stock(kind), kitCost, reserve };
 }
 
+// Recompute bagHours on the live bag using the same SpotValueTable + bagHoursFor
+// calculation as worker foundation / foundationFromPlan, so inline town shot
+// restocks stay aligned with worker meeting_prepare targets after bag/sale changes.
+function refreshedBagRates(state, rates, bag, deps = {}) {
+    if (!rates) return rates;
+    const Hunt = invoke('GameServer/Bot/AI/BotHuntEfficiency');
+    const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+    const ShotStock = invoke('GameServer/Inventory/ShotStock');
+    const bestSpotId = state.stats?.earning?.spotId || state.spotId || state.stats?.marketReturn?.spotId;
+    const useShots = state.stats?.earning?.shots !== false;
+    const shots = ShotStock.shotRows(bag.plan, useShots);
+    const spotTable = bestSpotId ? Table.value(bestSpotId, Table.roleFor(state), state.level, shots) : null;
+    const bestTable = spotTable || Hunt.incomeRow(state);
+    if (bestTable?.stacks === null || bestTable?.stacks === undefined) return rates;
+    const maxLoad = invoke('GameServer/Bot/Population/ColdCombatProfile').profileFor(state, Number(deps.timestamp || Date.now())).maxLoad;
+    const shotUse = (bag.shots > 0 ? rates.shotsPay : rates.shotsCanRestock) ? positive(bestTable.shots ?? rates.shotUse) : 0;
+    const potionUse = positive(bestTable.potions ?? rates.potionUse) + positive(rates.potionRestUse);
+    const nextBagHours = Packet.roundRates({ ...rates, bagHours: bagHoursFor(state, deps, {
+        row: { stacks: bestTable.stacks, load: bestTable.load }, shotPlan: bag.plan, shotItemId: bag.shotId,
+        potionItemId: bag.potionId, beginnerCurrent: bag.beginner, shotUse, potionUse, maxLoad }) }).bagHours;
+    return nextBagHours !== rates.bagHours ? { ...rates, bagHours: nextBagHours } : rates;
+}
+
 // A purchase reads stock, kitCost and refillReserve at published kit rates.
 // A town quote can override the prices, and a worker can use its fresh rates.
 function keptKit(state = {}, deps = {}, options = {}) {
@@ -1736,8 +1762,9 @@ function keptKit(state = {}, deps = {}, options = {}) {
     const quote = options.quote;
     const price = !quote ? own : id => { const local = Number(quote(id)); return local > 0 ? local : own(id); };
     const bag = kitBag(state);
-    const rates = options.rates !== undefined ? options.rates : ratesOf(state);
-    const { stock, kitCost, reserve } = readKit(state, ratesNow(rates, state, bag), bag, Funding.budget(state), price);
+    let rates = ratesNow(options.rates !== undefined ? options.rates : ratesOf(state), state, bag);
+    if (options.refreshBagHours) rates = refreshedBagRates(state, rates, bag, deps);
+    const { stock, kitCost, reserve } = readKit(state, rates, bag, Funding.budget(state), price);
     return { stock, kitCost, refillReserve: reserve, price };
 }
 // A restock's stock row of a kind: its amounts from the visit's kit (kit: at the
