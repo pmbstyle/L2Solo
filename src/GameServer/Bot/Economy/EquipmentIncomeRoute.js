@@ -11,8 +11,11 @@ const Diagnostics = require('./EconomyDiagnostics');
 // Deep-blue drop/spoil penalties still apply in the native reward facts.
 // Clan warehouse custody does not change a member's ordinary earning routes.
 function economicHunt(state) {
-    return invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state)
-        && /^(power:|resale:)/.test(String(state.stats?.wishFocus?.[0] || ''));
+    const focus = state?.stats?.wishFocus?.[0];
+    if (focus === undefined || focus === null || focus === '') return false;
+    const text = typeof focus === 'string' ? focus : String(focus);
+    if (!(text.startsWith('power:') || text.startsWith('resale:'))) return false;
+    return invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state);
 }
 
 // The game table's spot list for one bot (ARCH-08-b): its table role (a

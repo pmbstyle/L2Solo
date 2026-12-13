@@ -39,26 +39,51 @@ const { CRYSTAL_IDS } = invoke('GameServer/Items/C4EnchantRules');
 // it breaks into; a no-grade shot the NPC price; anything else the NPC
 // buy-back. Every price stays inside the NPC walls. Adena and items without
 // a base price have none (null).
+let npcShareCache = new WeakMap();
 function npcShare(spot, reward) {
-    const entries = spot?.npcEntries || [];
+    const entries = spot?.npcEntries;
+    if (!entries || !entries.length) return 0;
+    const rewardId = Number(reward.selfId);
     const name = String(reward.template?.name || '').trim().toLowerCase();
+    let byKey = npcShareCache.get(entries);
+    if (!byKey || byKey.length !== entries.length) {
+        byKey = { length: entries.length, map: new Map() };
+        npcShareCache.set(entries, byKey);
+    }
+    const cacheKey = `${rewardId}\0${name}`;
+    const cached = byKey.map.get(cacheKey);
+    if (cached !== undefined) return cached;
     let total = 0;
     let matched = 0;
-    for (const entry of entries) {
+    for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
         const count = Math.max(1, Number(entry.count || 1));
         total += count;
-        if (Number(entry.selfId) === Number(reward.selfId) || String(entry.name || '').trim().toLowerCase() === name) matched += count;
+        if (Number(entry.selfId) === rewardId || String(entry.name || '').trim().toLowerCase() === name) matched += count;
     }
-    return total > 0 ? matched / total : 0;
+    const result = total > 0 ? matched / total : 0;
+    if (byKey.map.size < 256) byKey.map.set(cacheKey, result);
+    return result;
 }
 
 // Kills per hour of the roles able to hunt the spot alone, each at the
 // level the table rates the spot at for it, and the mean of those levels.
-function hunt(spotId, roles) {
+const MAX_HUNT_CACHE = 4096;
+let huntCache = { table: null, roles: null, drop: new Map(), spoil: new Map() };
+function huntFor(spotId, spoil) {
+    const table = SpotValueTable.revision();
+    const allRoles = SpotValueTable.roles();
+    if (huntCache.table !== table || huntCache.roles !== allRoles) {
+        huntCache = { table, roles: allRoles, drop: new Map(), spoil: new Map() };
+    }
+    const map = spoil ? huntCache.spoil : huntCache.drop;
+    if (map.has(spotId)) return map.get(spotId);
+    const roles = spoil ? ['spoiler'] : allRoles;
     let kills = 0;
     let levels = 0;
     let count = 0;
-    for (const role of roles) {
+    for (let i = 0; i < roles.length; i++) {
+        const role = roles[i];
         const level = SpotValueTable.referenceLevel(spotId, role, true);
         const perHour = level === null ? null : SpotValueTable.kills(spotId, role, level, true);
         if (!perHour) continue;
@@ -66,7 +91,37 @@ function hunt(spotId, roles) {
         levels += level;
         count += 1;
     }
-    return count ? { kills: kills / count, level: Math.round(levels / count) } : null;
+    const value = count ? { kills: kills / count, level: Math.round(levels / count) } : null;
+    if (map.size >= MAX_HUNT_CACHE) map.delete(map.keys().next().value);
+    map.set(spotId, value);
+    return value;
+}
+
+// Base table-only hunt income for `{ level, stats: {} }`: depends only on the
+// spot table revision, progression rates, shot eligibility, and current
+// consumable prices (never on wall/virtual timestamp since there are no samples).
+const MAX_BASE_INCOME_CACHE = 512;
+let baseIncomeCache = { table: null, rates: null, map: new Map() };
+function baseHuntIncome(level, timestamp) {
+    const table = SpotValueTable.revision();
+    const rates = ProgressionRates.profile();
+    if (baseIncomeCache.table !== table || baseIncomeCache.rates !== rates) {
+        baseIncomeCache = { table, rates, map: new Map() };
+    }
+    const probe = { level, stats: {} };
+    const Shots = invoke('GameServer/Inventory/ShotStock');
+    const shots = Shots.shotRows(Shots.planForState(probe));
+    const costs = HuntEfficiency.consumablePrices(probe);
+    const shotKey = shots === 2 ? 2 : shots ? 1 : 0;
+    const key = `${level}:${shotKey}:${costs.shots}:${costs.potions}`;
+    const cached = baseIncomeCache.map.get(key);
+    if (cached !== undefined) return cached;
+    const hour = HuntEfficiency.huntIncome(probe, timestamp);
+    if (baseIncomeCache.map.size >= MAX_BASE_INCOME_CACHE) {
+        baseIncomeCache.map.delete(baseIncomeCache.map.keys().next().value);
+    }
+    baseIncomeCache.map.set(key, hour);
+    return hour;
 }
 
 function dropPrice(id, item, spots, timestamp) {
@@ -75,7 +130,7 @@ function dropPrice(id, item, spots, timestamp) {
         if (source.spot?.raidBoss === true) continue;
         const share = npcShare(source.spot, source.reward);
         if (!(share > 0)) continue;
-        const where = hunt(source.spot.id, source.kind === 'spoil' ? ['spoiler'] : SpotValueTable.roles());
+        const where = huntFor(source.spot.id, source.kind === 'spoil');
         if (!where) continue;
         const { expectedYield } = GearAcquisitionPlanner.itemDropYield(source.reward, id, source.kind,
             { npcLevel: source.npcLevel, killerLevel: where.level });
@@ -86,7 +141,7 @@ function dropPrice(id, item, spots, timestamp) {
     }
     if (!best) return null;
     const kills = 1 / best.perKill;
-    const hour = HuntEfficiency.huntIncome({ level: best.level, stats: {} }, timestamp);
+    const hour = baseHuntIncome(best.level, timestamp);
     return { price: withinWalls(item, kills * hour.perKill), kills, hours: kills * hour.perKill / hour.perHour,
         spotId: best.spotId, npcId: best.npcId, kind: best.kind, level: best.level, hourSource: hour.source, source: 'drop' };
 }
@@ -161,7 +216,7 @@ function craftPrice(id, item, options, depth) {
     const level = crafterLevel(recipe.level);
     if (!level) return null;
     const seconds = Number(recipe.mpCost || 0) / seatedMpPerSecond(level);
-    const hour = HuntEfficiency.huntIncome({ level, stats: {} }, options.timestamp);
+    const hour = baseHuntIncome(level, options.timestamp);
     const labour = seconds / 3600 * hour.perHour;
     const count = Math.max(1, Number(recipe.productCount || 1));
     return { price: withinWalls(item, (materials + labour) / count, { made: true }), materials: materials / count, labour: labour / count,
@@ -262,4 +317,14 @@ function cachedFirstPrice(itemId, options = {}, depth = 0) {
     return value;
 }
 
-module.exports = { firstPrice, cachedFirstPrice, resetCache() { cache.clear(); cutCache.clear(); } };
+module.exports = {
+    firstPrice,
+    cachedFirstPrice,
+    resetCache() {
+        cache.clear();
+        cutCache.clear();
+        npcShareCache = new WeakMap();
+        huntCache = { table: null, roles: null, drop: new Map(), spoil: new Map() };
+        baseIncomeCache = { table: null, rates: null, map: new Map() };
+    }
+};

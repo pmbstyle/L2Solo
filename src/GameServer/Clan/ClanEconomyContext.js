@@ -178,13 +178,14 @@ function forClan(clan, inputs = {}) {
         && !hallRows.some(hall => Number(hall.ownerId) === Number(clan.id));
     const memberContexts = (clan.members || []).map(member => {
         const numbers = Decisions.clanNumbers(member.characterId ?? member.id);
+        const memberPersona = member.persona || Economy.personaOf(member, {});
         // ARCH-NOTE: a complete cold decision already supplies the member's
         // hour and horizon, its published packet the hours a death costs.
         // Compute its network-free fallback only on demand, at most once in
         // this clan review; retain no additional member cache.
         let fallback;
-        const basics = () => fallback ??= Economy.basics(member, { persona: member.persona, timestamp: inputs.timestamp });
-        const clanHorizon = numbers?.horizonHours ?? Valuation.stageHours(member, basics().hunt.expPerHour, basics().persona);
+        const basics = () => fallback ??= Economy.clanMemberBasics(member, { persona: memberPersona, timestamp: inputs.timestamp });
+        const clanHorizon = numbers?.horizonHours ?? Valuation.stageHours(member, basics().hunt.expPerHour, memberPersona);
         const published = Packet.deathHours(member.stats?.dangerPrice);
         const deathHours = () => Number.isFinite(published) ? published : basics().deathHours;
         const clanItemUsefulness = id => {
@@ -195,7 +196,7 @@ function forClan(clan, inputs = {}) {
             const gain = WishProviders.gearGain(member, item, timestamp);
             return Math.max(0, (gain.attack + gain.defence * deathHours()) * clanHorizon);
         };
-        return { persona: member.persona || basics().persona, clanHorizon,
+        return { persona: memberPersona, clanHorizon,
             hunt: { perHour: numbers?.huntPerHour ?? basics().hunt.perHour,
                 ...(needsHallValuation ? { restFraction: memberRestFraction(member) } : {}) },
             // ARCH-NOTE: Address the member decision, without retaining its

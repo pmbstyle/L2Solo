@@ -512,7 +512,7 @@ function resolved(state, deps, production = true) {
     if (production) resolvedFor.set(deps, state);
     return deps;
 }
-function personaOf(state, deps) {
+function personaOf(state, deps = {}) {
     return deps.persona || invoke('GameServer/Bot/AI/BotPersona').of(state) || { traits: {}, understanding: 0.3 };
 }
 // peekBoard: the board the price beliefs read without watching it; peek(id)
@@ -898,6 +898,46 @@ function basics(state = {}, deps = {}) {
     // Not enumerable: a view spread over these basics does not carry it.
     Object.defineProperty(base, 'preparedIncomeRoute', { value: route });
     return base;
+}
+// Narrow fallback for ClanEconomyContext when a member has no published cold
+// economy card yet: computes the exact same persona, hunt rates and lazy
+// deathHours as basics() without running bag/kit/potion/sale sizing that
+// clan reviews never read.
+function clanMemberBasics(state = {}, deps = {}) {
+    if (module.exports.basics !== basics) return module.exports.basics(state, deps);
+    deps = resolved(state, deps, false);
+    const { persona, price, timestamp } = personal(state, deps);
+    const Hunt = invoke('GameServer/Bot/AI/BotHuntEfficiency');
+    const income = incomeRouteFor(state, deps, timestamp, price, null), incomeRoute = income.route;
+    const solo = !Sections.partyIdOf(state) && !['party', 'duo'].includes(deps.mode);
+    let hunt;
+    if (incomeRoute && income.earns) {
+        const row = incomeRoute.row;
+        hunt = { perHour: incomeRoute.earning * Hunt.onSpotShare(state), perKill: row.kills > 0 ? row.income / row.kills : 0,
+            expPerHour: row.exp * Hunt.onSpotShare(state), source: 'route', spotId: incomeRoute.spot.id,
+            progressSpotId: incomeRoute.spot.id, solo: true, useShots: row.useShots,
+            moneyPerHour: (Number(row.adena) || 0) + (Number(row.loot) || 0) };
+    } else {
+        hunt = { ...Hunt.huntIncome(state, timestamp, deps.mode, leafFit(state, deps, timestamp)), solo };
+        const held = incomeRoute?.spot || IncomeRoute.heldSpot(state, deps.spots || [], deps.mode, income.earning);
+        if (held) hunt = { ...hunt, spotId: held.id, progressSpotId: held.id,
+            useShots: incomeRoute ? incomeRoute.row.useShots !== false : income.earning?.shots !== false };
+        else if (solo && income.earning && income.earning.spotId == null) hunt = { ...hunt, spotId: null, progressSpotId: null };
+    }
+    let cachedDeathHours;
+    return {
+        persona,
+        hunt,
+        get deathHours() {
+            if (cachedDeathHours === undefined) {
+                const lostGearHours = hunt.perHour > 0 ? Valuation.pkDropValue(state, price) / hunt.perHour : 0;
+                const bestSpotId = hunt.spotId || state.spotId;
+                const walkBackHours = WalkBack.hours(bestSpotId, state, deps.spots || SpotService.spots);
+                cachedDeathHours = Valuation.deathHours(state, { ...hunt, lostGearHours, walkBackHours });
+            }
+            return cachedDeathHours;
+        }
+    };
 }
 // A route table with a row for every town (EconomicTrip.prepare).
 const fullRoute = rows => Array.isArray(rows) && rows.length === Trip.towns.length;
@@ -1985,4 +2025,4 @@ function reset() {
 function size() { return { context: cache.size, engine: engine.cache.size, groups: groups.size }; }
 
 module.exports = { visitStopsLeft, decideEarning, bagDecisions, queueBudgets, quietGearBuildCount: () => quietGearBuilds, buildDoors: () => ({ ...doors, ...Agenda.counts() }), countDoor,
-    heldBuild: (state, deps = {}) => cache.has(actorKeyOf(state, deps)), earningDue, linkStats, FIELD_ACTIVITIES, captureEventProof, proofIdentity, restartEventProof, restoreEventProof, size, forState, forGroup, forgetGroup, basics, personal, stockReader, kitBag, kitRates, keptKit, shotRefillStock, visitStock, keptTargets, saleKitPublished, shotDemand, stateForActor, bodyPlace, preparedRouteRows, RETAIN_LIMIT, leafCheck, leafOutcome, refillReserve, forgetContext, forget, reset, configure, registerProvider };
+    heldBuild: (state, deps = {}) => cache.has(actorKeyOf(state, deps)), earningDue, linkStats, FIELD_ACTIVITIES, captureEventProof, proofIdentity, restartEventProof, restoreEventProof, size, forState, forGroup, forgetGroup, basics, clanMemberBasics, personaOf, personal, stockReader, kitBag, kitRates, keptKit, shotRefillStock, visitStock, keptTargets, saleKitPublished, shotDemand, stateForActor, bodyPlace, preparedRouteRows, RETAIN_LIMIT, leafCheck, leafOutcome, refillReserve, forgetContext, forget, reset, configure, registerProvider };
