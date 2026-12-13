@@ -45,6 +45,7 @@ const ProgressionRates = invoke('GameServer/ProgressionRates');
 const DataCache = invoke('GameServer/DataCache');
 const { equipmentValue, liveEquipmentValue } = invoke('GameServer/Item/EquipmentValue');
 const WorldAreaCatalog = invoke('GameServer/World/WorldAreaCatalog');
+const Mammon = require('../GameServer/Events/SevenSigns/Mammon');
 const WorldProjection = invoke('WorldObserver/WorldObserverProjection');
 // Main-thread cost of the open map: durations observer_dynamic (hot actors per
 // /world/changes poll), observer_changes, observer_status, observer_cold_change
@@ -2254,6 +2255,7 @@ async function worldBootstrap() {
     const status = cachedWorldStatus();
     return {
         ...status,
+        mammon: Mammon.snapshot(invoke('GameServer/World/World')),
         epoch: WORLD_EPOCH,
         revision: projection.revision,
         bounds: WORLD_BOUNDS,
@@ -2423,11 +2425,15 @@ async function marketHistorySnapshot(selfId, range = '24h') {
     };
 }
 
-async function worldChanges(revision) {
+async function worldChanges(revision, mammonRevision = null) {
     await ensureWorldProjection();
     await refreshDynamicProjection();
     const clock = Diagnostics.active() ? performance.now() : null;
     const changes = { epoch: WORLD_EPOCH, ...WorldProjection.changesSince(revision) };
+    if (mammonRevision !== null || changes.reset) {
+        const mammon = Mammon.snapshot(invoke('GameServer/World/World'));
+        if (changes.reset || mammon.revision !== mammonRevision) changes.mammon = mammon;
+    }
     if (clock !== null) Diagnostics.duration('observer_changes', performance.now() - clock);
     return changes;
 }
@@ -2446,6 +2452,7 @@ async function snapshot() {
         labels: REGION_LABELS,
         areas: WorldAreaCatalog.AREAS.map(WorldAreaCatalog.publicArea),
         classes: classCatalog(),
+        mammon: Mammon.snapshot(invoke('GameServer/World/World')),
         raidBosses: raidBossSnapshot(),
         population: PopulationStatus.counts(),
         coldCompetition: (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) ? invoke('GameServer/Bot/Population/ColdSimulationCoordinator').snapshot().worker?.competition || null : null,
@@ -2953,9 +2960,9 @@ function serveKnowledgeReads(response, url) {
 // Incremental world changes, the clan list and the clan-order item search. Returns true when it answered the request.
 function serveChangesAndClanReads(request, response, url) {
     if (url.pathname === '/observer/api/world/changes') {
-        worldChanges(url.searchParams.get('since'))
+        worldChanges(url.searchParams.get('since'), url.searchParams.get('mammon'))
             .then((data) => {
-                if (!data.reset && !data.upserts.length && !data.removals.length) {
+                if (!data.reset && !data.mammon && !data.upserts.length && !data.removals.length) {
                     response.writeHead(204, {
                         'Cache-Control': 'no-store',
                         'X-Observer-Epoch': data.epoch,

@@ -84,6 +84,7 @@ function npcTalk(session, npc) {
     const NpcShopBuyLists = invoke('GameServer/World/Generics/NpcShopBuyLists');
     const hasNpcShop = NpcShopBuyLists.fetchForNpc(npc.fetchSelfId()).length > 0
         || NpcExchangeShopLists.fetchForNpc(npc.fetchSelfId()).length > 0
+        || invoke('GameServer/Items/C4Unseal').townSmith(npc.fetchSelfId())
         || !!invoke('GameServer/Items/C4WeaponSAExchange').station(npc.fetchSelfId());
     // Temple priests lead with the town Class Transfer/Clan dialog, mirroring
     // the merchant pattern; any quest branch stays reachable through a
@@ -149,6 +150,9 @@ function showDefaultTalk(session, npc, options = {}) {
         html = html.replace(/<\/body>/i, '<br><a action="bypass -h second-profession">Second profession transfer (3 marks)</a><br></body>');
     }
     html = html.replace(/<\/body>/i, weaponServices.links(npc.fetchSelfId()) + '</body>');
+    if (invoke('GameServer/Items/C4Unseal').townSmith(npc.fetchSelfId())) {
+        html = html.replace(/<\/body>/i, '<br><a action="bypass -h mammon-unseal">Unseal B-grade gloves and boots</a><br></body>');
+    }
     if (NpcExchangeShopLists.isDualSwordSmith(npc.fetchSelfId())) {
         html = html.replace(/<\/body>/i, `<br><a action="bypass -h multisell ${npc.fetchSelfId()}">Forge Dual Swords</a><br>` +
             'Bring two unequipped +0 swords for the combination.<br></body>');

@@ -985,7 +985,7 @@
     },
     "SevenSigns.enabled": {
       "label": "Ativar os Sete Selos",
-      "description": "Inicia a competição ao reiniciar."
+      "description": "Inicia a competição ao reiniciar. O ferreiro gratuito de Mammon em Giran só aparece com o evento desativado."
     },
     "SevenSigns.botParticipation": {
       "label": "Participação dos bots",
@@ -1022,10 +1022,6 @@
     "SevenSigns.mammonMinutes": {
       "label": "Viagens de Mammon (min)",
       "description": "Intervalo entre mudanças de masmorra."
-    },
-    "SevenSigns.freeMammon": {
-      "label": "Manter o ferreiro de Giran",
-      "description": "Mantém a remoção gratuita dos selos em Giran."
     }
   }
 }

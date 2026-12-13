@@ -3,6 +3,7 @@
 const R = require('./Rules');
 const C = require('./Catalog');
 const Event = require('./index');
+const Mammon = require('./Mammon');
 const Index = require('../../World/NpcObjectIndex');
 const Spawn = () => invoke('GameServer/World/Generics/SpawnNpcs');
 const isBoss = id => id === 10283 || id === 10286;
@@ -11,26 +12,29 @@ const raidRows = require('../../../../data/Npcs/Spawns/c4_raid_bosses.json').fla
 
 function populate(run, rotation, movingOnly) {
     const { world, state, objects } = run;
+    const previous = new Map();
     for (const [npc, id] of objects) {
-        if (C.priest(id) || C.guide(id) || movingOnly && id !== 8113 && id !== 8126) continue;
+        if (C.priest(id) || C.guide(id) || movingOnly && !Mammon.traveling(id)) continue;
+        if (movingOnly) previous.set(id, Event.position(npc));
         Spawn().despawnQuestNpc(world, npc);
         objects.delete(npc);
     }
     const avarice = R.controls(state, R.AVARICE), gnosis = R.controls(state, R.GNOSIS);
     for (const [key, locations] of Object.entries(C.locations)) {
         const id = Number(key);
-        if (movingOnly && id !== 8113 && id !== 8126) continue;
+        if (movingOnly && !Mammon.traveling(id)) continue;
         if (C.priest(id) || C.guide(id)) {
             if (Array.from(Index.ofTemplate(world, id)).length) continue;
         } else if (id === 8092) {
             if (state.period !== R.VALIDATE) continue;
         } else if ([8111, 8112, 8113].includes(id) ? !avarice : !gnosis) continue;
-        const moving = id === 8113 || id === 8126;
+        const moving = Mammon.traveling(id);
         const points = moving ? [locations[rotation % locations.length]] : locations;
         for (const point of points) {
             if (id === 8092 && [...Index.ofTemplate(world, id)].some(n => Event.distance(n, point) < 100)) continue;
             const npc = Spawn().spawnChildNpc(world, C.template(id), C.coords(point), { sevenSigns: true });
             objects.set(npc, id);
+            if (previous.has(id) && Event.distance(npc, previous.get(id)) > 0) Mammon.announceMove(world, npc);
         }
     }
     if (movingOnly) return;

@@ -985,7 +985,7 @@
     },
     "SevenSigns.enabled": {
       "label": "Activer les Sept Sceaux",
-      "description": "Lance la compétition au redémarrage."
+      "description": "Lance la compétition au redémarrage. Le forgeron gratuit de Mammon à Giran apparaît uniquement si cet événement est désactivé."
     },
     "SevenSigns.botParticipation": {
       "label": "Participation des bots",
@@ -1022,10 +1022,6 @@
     "SevenSigns.mammonMinutes": {
       "label": "Déplacements de Mammon (min)",
       "description": "Intervalle entre deux changements de donjon."
-    },
-    "SevenSigns.freeMammon": {
-      "label": "Garder le forgeron de Giran",
-      "description": "Maintient le descellement gratuit à Giran."
     }
   }
 }

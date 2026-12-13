@@ -397,7 +397,7 @@ function scoreSpot(spot, state = {}, options = {}) {
     const efficiencyAdjustment = economics ? economics.valueHours * 100 : 0;
     const targetMatchup = TargetMatchup.spotMatchup(spot, TargetMatchup.stateProfiles(state, { ...options, mode: context.mode }),
         safetyOptions(state, { ...options, mode: context.mode }));
-    const score = baseScore(spot, context) + routeScore + (huntingGround.sealStones ? 75 : 0)
+    const score = baseScore(spot, context) + routeScore
         + variation + efficiencyAdjustment - localityPenalty - huntingGroundPenalty
         - targetMatchup.penalty - (targetMatchup.eligible ? 0 : 10000);
 

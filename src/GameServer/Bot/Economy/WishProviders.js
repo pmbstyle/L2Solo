@@ -609,7 +609,7 @@ function buildProjection(state, ctx, deps) {
         const targetTemplate = need('../../Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, Number(id));
         const unseal = targetTemplate?.etc?.rank === 'b' && [9, 12].includes(Number(targetTemplate.etc.slot))
             ? invoke('GameServer/Items/C4Unseal').forProduct(id) : null;
-        if (unseal && require('../../Events/SevenSigns/Rules').permanentSmith()) {
+        if (unseal) {
             const input = itemNode(unseal.sourceId, depth + 1), trip = ctx.trip?.details?.('Giran');
             if (input && trip?.known) paths.push({ kind: 'mammon_unseal', activity: 'crafting',
                 itemId: Number(id), unseal: { sourceId: unseal.sourceId, productId: unseal.productId },

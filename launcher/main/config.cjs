@@ -79,7 +79,7 @@ function fieldInput(section, key, value) {
         const displayed = Number(value) * storedMinutes / displayMinutes;
         return { type: 'text', value: storedMinutes !== displayMinutes && value.trim() && Number.isFinite(displayed) ? String(displayed) : value };
     }
-    if (section === 'SevenSigns' && ['enabled', 'botParticipation', 'castleRules', 'freeMammon', 'restrictDungeons'].includes(key)) {
+    if (section === 'SevenSigns' && ['enabled', 'botParticipation', 'castleRules', 'restrictDungeons'].includes(key)) {
         return { type: 'boolean', value: String(/^true$/i.test(value)) };
     }
     if (section === 'SeasonalEvents' && /^christmas(Decorations|Event)$/.test(key)) {

@@ -39,6 +39,10 @@ function guideId(side, index) {
     return (side === R.DAWN ? 8127 : 8137) + index;
 }
 
+function sealOwners(state) {
+    return R.seals.slice(1).map((name, i) => name + ': ' + R.sides[state.owners[i + 1]]).join(' / ') + '<br>';
+}
+
 function menu(session, npc, page) {
     const { state, cfg } = Event.current();
     const id = npc.fetchSelfId(), side = C.priest(id);
@@ -60,6 +64,13 @@ function menu(session, npc, page) {
     }
     if (id === 8092) return 'Exchange Ancient Adena 1:1.<br><edit var="n" type="number" width=100 height=15><br>' + link('cash $n', 'Receive Adena')
         + invoke('GameServer/Items/C4WeaponSAExchange').links(id);
+    if (id === 8093 || id === 8094) {
+        const message = id === 8094
+            ? 'I bless nearby members of the winning faction.'
+            : 'I curse nearby members of the defeated faction.';
+        return message + '<br>The effect is automatic and lasts 20 minutes.<br>'
+            + 'Winner: ' + R.sides[winner] + '<br>' + sealOwners(state) + link('home', 'Refresh');
+    }
     if (id === 8112) return link('spirit', 'Leave the chamber');
     if (!side) {
         if (!Event.canUse(session, npc)) return 'Your faction does not control this seal.';
@@ -72,7 +83,7 @@ function menu(session, npc, page) {
     const { teams } = R.standings(state);
     body += 'Dusk ' + teams[1].total + ' / Dawn ' + teams[2].total + '<br>';
     if (period >= R.RESULTS) body += 'Winner: ' + R.sides[winner] + '<br>';
-    body += R.seals.slice(1).map((name, i) => name + ': ' + R.sides[state.owners[i + 1]]).join(' / ') + '<br>';
+    body += sealOwners(state);
     if (p?.side) body += 'Your side: ' + R.sides[p.side] + ' / ' + R.seals[p.seal] + '<br>Points: '
         + p.contribution + ' / ' + cfg.limit + '<br>Pending AA: ' + (p.credit + (p.bonus || 0)) + '<br>';
     if (period === R.COMPETE && !p?.side) {
@@ -113,7 +124,7 @@ function smith(session, page) {
 function talk(session, npc, message, page) {
     if (!Event.current() || !npc) return false;
     const id = npc.fetchSelfId();
-    if (!(C.priest(id) || C.guide(id) || id === 8092 || npc.sevenSigns && [8111, 8112, 8113, 8126].includes(id))) return false;
+    if (!(C.priest(id) || C.guide(id) || id === 8092 || npc.sevenSigns && [8093, 8094, 8111, 8112, 8113, 8126].includes(id))) return false;
     html(session, npc, menu(session, npc, page), message);
     return true;
 }
@@ -129,11 +140,9 @@ function action(session, npc, [cmd, a, b], state, cfg, now) {
     if (cmd === 'certificates') {
         const siege = require('../../Siege/Runtime').battlefield(npc.siegeCastleId);
         R.check(npc.siegeKey === 'chamberlain' && siege?.objects.has(npc) && require('../../Siege/CastleServices').isLord(siege, actor)
-            && !siege.active() && state.period === R.COMPETE);
+            && R.canIssueCertificates(state, cfg, siege), 'Dawn certificates are unavailable.');
         const castleId = siege.definition.id;
-        const count = (state.certificates[castleId] || 0) + 10;
-        R.check(count <= 300, 'This castle already issued 300 certificates.');
-        state.certificates[castleId] = count;
+        state.certificates[castleId] = (state.certificates[castleId] || 0) + 10;
         return { take: [[57, 10000]], give: [[6388, 10]] };
     }
     if (cmd === 'cash' && id === 8092) return R.cash(a);

@@ -172,7 +172,7 @@ function choose(state, currentSpot, party, partyMembers = [], { spots, timestamp
     const objective = party?.stats?.objective, sharedSpot = objective?.spotId;
     const meeting = partyRoute && !!sharedSpot && PartyRequestPlanner.meetsAtSpot(objective);
     const shared = partyRoute && sharedSpot && !excludedSpotIds.has(String(sharedSpot)) ? SpotIndex.spotById(spots, sharedSpot) : null;
-    const objectiveEnded = meeting && !partyGround(shared, state, frame)
+    let objectiveEnded = meeting && !partyGround(shared, state, frame)
         || !!shared && Signs.verdict(Signs.sealFor(shared), state, partyMembers) === false;
     let selected = objectiveEnded ? null : shared || fallbackSpot;
     let materialRoute = null;
@@ -188,6 +188,14 @@ function choose(state, currentSpot, party, partyMembers = [], { spots, timestamp
             ? { ...options, profiles: spots, matchupProfiles: frame.solo().matchupProfiles, countHabit: true }
             : { ...options, profiles: spots });
     } catch (error) { FailureLog.note('route.search', error); return null; }
+    if (partyRoute && !party.stats?.warOperation && !materialRoute
+        && (!objective || objectiveEnded || ['party_progress', 'no_solo_ground'].includes(objective.reason))) {
+        const dungeon = require('./SevenSignsHunt').choose(state, selected, spots, options);
+        if (dungeon) {
+            if (meeting && dungeon.id !== sharedSpot) objectiveEnded = true;
+            selected = dungeon;
+        }
+    }
     if (unsafe && selected) {
         const repeatsCurrentGround = String(selected.id || '') === String(currentId || '');
         if (repeatsCurrentGround || !LevelingRoutes.isSpotAllowedForState(selected, state, frame.solo())) selected = null;

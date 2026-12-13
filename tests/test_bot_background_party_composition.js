@@ -18,6 +18,9 @@ const candidates = [
     bot(6, 28, 'dps')
 ];
 const members = PartyComposition.selectMembers(candidates, { minSize: 2, maxSize: 5 });
+const dungeon = PartyComposition.selectMembers([...candidates, bot(7, 20, 'buffer'), bot(8, 20, 'tank')],
+    { minSize: 4, maxSize: 5, preferDamage: true, anchorIds: new Set([2]) });
+assert.deepStrictEqual(PartyComposition.roleCoverage(dungeon), { tank: 1, healer: 1, buffer: 1, dps: 1, mage: 1 });
 const beginners = [bot(101, 1, 'healer'), bot(102, 4, 'tank'), bot(103, 4, 'dps'), bot(104, 1, 'dps')];
 const beginnerGroup = PartyComposition.selectMembers(beginners, { minSize: 2, maxSize: 5 });
 assert(beginnerGroup.length >= 2);

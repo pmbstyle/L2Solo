@@ -125,6 +125,15 @@ try {
     let members = [901, 902].map(characterId => ({ ...structuredClone(base), characterId, activity: 'grouped',
         party: { partyId: 'test-party', role: 'dps' } }));
     let party = { partyId: 'test-party', memberIds: [901, 902], leaderId: 901, spotId: spot.id, stats: {} };
+    // A slow pull uses the rest of a long round, without picking a new
+    // target or getting paid for every slice.
+    mobHp = 1e7;
+    const long = Party.resolve({ party, members, spot, elapsedMs: 60000, timestamp: start, rng: () => .5 });
+    assert(long.partyPatch.stats.pveEncounter.slices > 1);
+    assert.strictEqual(selected, 1);
+    assert.strictEqual(long.debug.fights, 0);
+    assert(long.memberResults.every(m => m.result.materialize.exp === 0));
+    selected = 0; mobHp = 4000;
     previousHp = mobHp; won = false;
     for (let i = 0; i < 19; i++) {
         const result = Party.resolve({ party, members, spot, elapsedMs: 12000, timestamp: start + i * 60000, rng: () => .5 });

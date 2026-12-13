@@ -20,6 +20,7 @@ function emptyCounters() {
         skillUses: 0,
         heals: 0,
         partyBuffCasts: 0,
+        partyRecharges: 0,
         // Cold solo fights started and the mobs they pulled: mobs per pull.
         coldPulls: 0,
         coldPullMobs: 0,
@@ -256,6 +257,7 @@ const PopulationMetrics = {
         this.counters.combatActions += Math.max(0, Number(debug.combatActions) || 0);
         this.counters.skillUses += Math.max(0, Number(debug.skillUses) || 0);
         this.counters.heals += Math.max(0, Number(debug.heals) || 0);
+        this.counters.partyRecharges += Math.max(0, Number(debug.recharges) || 0);
         this.counters.partyBuffCasts += Math.max(0, Number(debug.partyBuffCasts) || 0);
         this.counters.coldPulls += Math.max(0, Number(debug.pulls) || 0);
         this.counters.coldPullMobs += Math.max(0, Number(debug.pullMobs) || 0);
@@ -264,7 +266,8 @@ const PopulationMetrics = {
         if (shareCut > 0) this.counters.coldShareBoundResolves += 1;
         this.counters.coldShareCutFights += shareCut;
         // The summary line and the status show none of these; the box and batch checks read developerDiagnostics counts.
-        for (const [reason, amount] of [['party_buff_casts', debug.partyBuffCasts], ['pulls', debug.pulls],
+        for (const [reason, amount] of [['party_buff_casts', debug.partyBuffCasts], ['party_recharges', debug.recharges],
+            ['music_casts', debug.musicUses], ['pulls', debug.pulls],
             ['pull_mobs', debug.pullMobs], ['area_pull_hits', debug.areaPullHits], ['share_cut_fights', shareCut],
             ['share_bound_resolves', shareCut > 0 ? 1 : 0]]) {
             const n = Math.trunc(Number(amount) || 0);

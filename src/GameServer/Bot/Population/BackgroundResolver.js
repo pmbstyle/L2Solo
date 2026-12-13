@@ -10,6 +10,7 @@ const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
 const ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile');
 const ColdSummonProfile = invoke('GameServer/Bot/Population/ColdSummonProfile');
 const ColdKillRewards = invoke('GameServer/Bot/Population/ColdKillRewards');
+const PartyHuntMana = require('./PartyHuntMana');
 const ColdClassPolicy = invoke('GameServer/Bot/Population/ColdClassPolicy');
 const SoloSelfHeal = invoke('GameServer/Bot/AI/SoloSelfHeal');
 const PetHealRule = invoke('GameServer/Bot/AI/PetHealRule');
@@ -198,9 +199,10 @@ function resolveRest(state, elapsedMs, timestamp, options = {}) {
     const summon = seated.stats?.coldCombat?.summon;
     const petView = coldPetView(combat, summon, vitals, seated.stats?.coldCombat?.cooldowns, timestamp);
     const petReady = RestPolicy.petRested(petView);
-    // Solo to the bot's rested line, a party at its locked line (RestPolicy.restOver).
+    // Use the same target for readiness and the timer. Raids retain their preparation rule.
     const party = options.party === true, persona = party ? null : BotPersona.of(state);
-    const recoveryNeeded = !RestPolicy.restOver(vitals, { mana: requireMana, pet: petView, party, persona });
+    const line = party ? (options.hunt ? RestPolicy.partyHuntLine(state) : null) : RestPolicy.restedLine(persona);
+    const recoveryNeeded = !RestPolicy.restOver(vitals, { mana: requireMana, pet: petView, party, line });
     // The deadline is an estimate, not an additional readiness condition.
     // Regeneration can fill the member slightly before that deadline; keeping
     // the deadline alive in that case would move it forward on every resolve.
@@ -208,7 +210,7 @@ function resolveRest(state, elapsedMs, timestamp, options = {}) {
         ? Math.max(0, Number(state.stats?.restUntil || 0) - timestamp)
         : 0;
     const remainingMs = recoveryNeeded
-        ? Math.max(estimateRestMs(state, vitals, party ? options : { ...options, line: RestPolicy.restedLine(persona) }),
+        ? Math.max(estimateRestMs(state, vitals, line ? { ...options, line } : options),
             scheduledRemainingMs, petReady ? 0 : petRestMs(combat, summon, vitals, timestamp))
         : 0;
     const resting = recoveryNeeded;
@@ -610,9 +612,12 @@ function withinSkillRadius(source, target, semantic) {
 }
 
 // options.solo: the provider sings only for itself, so a song must pay its MP
-// (soloMusicPays); a party's songs keep the old every-missing-song rule.
+// (soloMusicPays). An ordinary hunting party selects its repertoire by role.
 function chooseMusicAction(provider, targets, timestamp, options = {}) {
-    const skill = ColdCombatProfile.partyMusicSkills(provider.profile)
+    const skills = ColdCombatProfile.partyMusicSkills(provider.profile);
+    const repertoire = options.hunt ? PartyHuntMana.music(skills, targets, options.mob)
+        : skills.sort((a, b) => Number(a.selfId) - Number(b.selfId));
+    return repertoire
         .map((candidate) => {
             const semantic = C4SkillRules.resolveCached(candidate);
             const affected = targets.filter((target) => target.vitals.hp > 0
@@ -624,10 +629,8 @@ function chooseMusicAction(provider, targets, timestamp, options = {}) {
                 cost: ColdCombatProfile.partyMusicMpCost(provider.profile, candidate, timestamp)
             };
         })
-        .filter((candidate) => candidate.cost <= provider.vitals.mp && candidate.affected.length > 0
-            && (options.solo !== true || soloMusicPays(provider, candidate, timestamp)))
-        .sort((a, b) => Number(a.skill.selfId) - Number(b.skill.selfId))[0];
-    return skill || null;
+        .find(candidate => candidate.cost <= provider.vitals.mp && candidate.affected.length > 0
+            && (options.solo !== true || soloMusicPays(provider, candidate, timestamp))) || null;
 }
 
 // The share a song adds to the provider's own normal-attack damage rate, from
@@ -1445,7 +1448,7 @@ function spendColdShot(fighter) {
 // A killing blow lets a living necromancer among the allies raise a servitor
 // from the corpse.
 const WAITED = Object.freeze({ waited: true });
-function coldBotTurn(fighter, { allies, mob, mobFight = null, mobHp, at, time, rng, party = false, help = null }) {
+function coldBotTurn(fighter, { allies, mob, mobFight = null, mobHp, at, time, rng, party = false, hunt = false, help = null }) {
     const marker = Expedition.memberMarker(fighter.state);
     if (marker?.coreMemberIds) {
         const groupIds = Expedition.groups(marker).find(ids => ids.includes(fighter.state.characterId));
@@ -1487,7 +1490,20 @@ function coldBotTurn(fighter, { allies, mob, mobFight = null, mobHp, at, time, r
         fighter.petHeals = Number(fighter.petHeals || 0) + 1;
         return null;
     }
-    const music = chooseMusicAction(fighter, allies, at, { solo });
+    const training = hunt && !solo;
+    const recharge = training && PartyHuntMana.recharge(fighter, allies, at, withinSkillRadius);
+    if (recharge) {
+        const { target, amount, skill } = recharge;
+        const shot = loadColdShot(fighter, skill);
+        target.vitals.mp += amount;
+        spendSkill(fighter, skill, at);
+        fighter.recharges = (fighter.recharges || 0) + 1;
+        fighter.skillUses++;
+        fighter.readyAt += actionDelayMs(fighter.profile, skill, shot?.spiritshot === true);
+        if (shot) spendColdShot(fighter);
+        return null;
+    }
+    const music = chooseMusicAction(fighter, allies, at, { solo, hunt: training, mob });
     if (music) {
         const shot = loadColdShot(fighter, music.skill);
         applyMusicAction(fighter, music, at);
@@ -1514,7 +1530,7 @@ function coldBotTurn(fighter, { allies, mob, mobFight = null, mobHp, at, time, r
     if (ColdSoulCrystal.tryCast(fighter, mob, mobHp, at)) return null;
     const profile = fighter.profile;
     const selected = chooseSkill(profile, fighter.vitals.hp, fighter.vitals.mp, fighter.cooldowns, at, fighter.charges, rng,
-        { mob, mobHp, party: party && !solo, summon: fighter.summon });
+        { mob, mobHp, party: party && !solo, hunt: training, summon: fighter.summon });
     const skill = selected?.skill || null;
     // Its pet tanks a solo fight (PetTankRule): the owner waits for the pet's
     // next hit. Its heals above stay free.
@@ -2218,7 +2234,7 @@ function resolvePartyFight({ members, spot, targetNpcId = 0, rng = Math.random, 
     let time = 0;
     let actions = 0;
     let overhitContext = null;
-    const fightLimitMs = 15000;
+    const fightLimitMs = PveEncounter.PARTY_SLICE_MS;
     // A raid slice represents the whole expedition's time, not 96 actions
     // shared between every party. Keep a finite per-member allowance; unusually
     // fast rotations that still exhaust it resume at their actual covered time.
@@ -2279,7 +2295,8 @@ function resolvePartyFight({ members, spot, targetNpcId = 0, rng = Math.random, 
         }
         else if (botActs) {
             next.actions += 1;
-            const hit = coldBotTurn(next, { allies: fighters, mob, mobFight, mobHp, at: timestamp + time, time, rng, party: true, help });
+            const hit = coldBotTurn(next, { allies: fighters, mob, mobFight, mobHp, at: timestamp + time, time, rng, party: true,
+                hunt: !sharedEncounter && !spot.raidBoss, help });
             mobReadyAt = Math.max(mobReadyAt, mobFight.heldUntil);
             if (hit === WAITED) { actions -= 1; next.actions -= 1; }
             if (!hit || hit === WAITED) continue;
@@ -2399,6 +2416,7 @@ function resolvePartyFight({ members, spot, targetNpcId = 0, rng = Math.random, 
             durationMs: time,
             skillUses: fighters.reduce((sum, fighter) => sum + fighter.skillUses, 0),
             musicUses: fighters.reduce((sum, fighter) => sum + fighter.musicUses, 0),
+            recharges: fighters.reduce((sum, fighter) => sum + (fighter.recharges || 0), 0),
             summonUses: fighters.reduce((sum, fighter) => sum + Number(fighter.summonUses || 0), 0),
             summonActions: fighters.reduce((sum, fighter) => sum + Number(fighter.summonActions || 0), 0),
             potionsUsed: fighters.reduce((sum, fighter) => sum + Number(fighter.potionsUsed || 0), 0),

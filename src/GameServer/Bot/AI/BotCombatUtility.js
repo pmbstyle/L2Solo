@@ -99,9 +99,13 @@ function seatedHpPerMs(bot) {
 }
 
 // The seated ms one spent MP costs a bot that sits for mana, else 0.
-function restMsPerMp(bot, party = false) {
+function restMsPerMp(bot, party = false, sharedHunt = false) {
     const seated = seatedMpPerMs(bot);
-    return seated > 0 && RestPolicy.sitsForMana(bot, party) ? restShare(bot.fetchMp?.(), bot.fetchMaxMp?.()) / seated : 0;
+    if (!(seated > 0) || !RestPolicy.sitsForMana(bot, party)) return 0;
+    const spent = restShare(bot.fetchMp?.(), bot.fetchMaxMp?.());
+    // A mage can stop the whole party for MP. Even at full mana price
+    // half the refill time, rising to the full cost as the bar empties.
+    return (sharedHunt ? (1 + spent) / 2 : spent) / seated;
 }
 
 // MP is priced in rest time.
@@ -129,7 +133,7 @@ function priceContext(bot, target, policy = {}) {
         : Math.min(targetHp, basicAttackDamageEstimate(bot, target)) / normalAttackMs(bot);
     return { pAtk, pDef, mDef, targetHp, attackRate, mAtk: statOf(bot, 'MAtk'),
         atkSpd: Math.max(1, statOf(bot, 'AtkSpd')), castSpd: Math.max(1, statOf(bot, 'CastSpd')),
-        restMsPerMp: restMsPerMp(bot, party) };
+        huntTargets: policy.huntTargets, restMsPerMp: restMsPerMp(bot, party, !!policy.huntTargets) };
 }
 
 // The share of a full rest a spent MP costs: the share of the bar spent.
@@ -148,7 +152,10 @@ function manaPrice(context, decision, totalMp = decision.cost, extraMs = 0) {
         : HitRules.expectedPhysicalSkill(CombatantView.view({ pAtk: context.pAtk }), CombatantView.view({ pDef: context.pDef }),
             { power: decision.power, blow: skill.fetchSkillType?.() === C4SkillRules.BLOW });
     const restMs = context.restMsPerMp * Math.max(0, totalMp);
-    const rate = Math.min(context.targetHp, raw * decision.effectiveness)
+    // The cold pull has one combined HP pool. The same area cast hits
+    // each member once and pays its MP just once.
+    const hits = context.huntTargets > 1 && C4SkillRules.hitsArea(skill.fetchSemantic()) ? context.huntTargets : 1;
+    const rate = Math.min(context.targetHp, raw * decision.effectiveness * hits)
         / Math.max(1, skillHitMs(context, skill) + extraMs + restMs);
     return { rate, attackRate: context.attackRate, pays: rate > context.attackRate };
 }

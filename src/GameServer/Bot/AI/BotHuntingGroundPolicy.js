@@ -142,7 +142,6 @@ function evaluate(spot = {}, state = {}, options = {}) {
     const allowed = admission !== false && (!requiresParty || grouped || exceptionalSoloReady);
     return {
         allowed,
-        ...(allowed && admission ? { sealStones: true } : {}),
         requiresParty,
         grouped,
         exceptionalSoloReady,

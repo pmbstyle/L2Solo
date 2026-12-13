@@ -1,6 +1,7 @@
 // One bounded record per solo actor / party. No live actor, timer or world scan.
 const MAX_AGE_MS = 10 * 60 * 1000;
 const MAX_SLICES = 20;
+const PARTY_SLICE_MS = 15000;
 // The fight's own: the step's target may move, the engaged mob does not.
 function key(members, spot, partyId = '') {
     return JSON.stringify([partyId, spot?.id,
@@ -30,4 +31,4 @@ function save(previous, encounterKey, mob, hp, timestamp, timers) {
     return { version: 1, key: encounterKey, mob, hp: Math.max(0, hp), at: timestamp,
         slices: Number(previous?.slices || 0) + 1, ...timers };
 }
-module.exports = { key, read, pending, holdsTrip, save, MAX_SLICES };
+module.exports = { PARTY_SLICE_MS, key, read, pending, holdsTrip, save, MAX_SLICES };

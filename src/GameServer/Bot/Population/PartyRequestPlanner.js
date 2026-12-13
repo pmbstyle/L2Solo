@@ -2,6 +2,7 @@ const Config = invoke('GameServer/Bot/Population/PopulationConfig');
 const Material = require('./CraftMaterialParty');
 const Diagnostics = require('../Economy/EconomyDiagnostics');
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
+const Dungeon = require('./SevenSignsHunt');
 const Trace = require('../DecisionTrace');
 
 // No solo ground -> a party: a healer or buffer (BotRoles)
@@ -102,7 +103,7 @@ function progressObjective(state, { spots, timestamp, economy = null, memo = nul
     return { status: 'open', priority: 'preferred', objectiveKey: `spot:${spotId}`, reason: PARTY_PROGRESS,
         spotId, npcId: null, itemId: null, targetId: null };
 }
-const seeksProgress = state => state?.stats?.partyRequest?.status === 'open' && state.stats.partyRequest.reason === PARTY_PROGRESS;
+const seeksProgress = state => state?.stats?.partyRequest?.status === 'open' && [PARTY_PROGRESS, Dungeon.LEVELING].includes(state.stats.partyRequest.reason);
 
 // A C4 player's LFP goes out in trade chat, which reaches the map region it is said
 // in (L2J Lisvus Say2 TRADE, DEFAULT_TRADE_CHAT "limited": the players of the
@@ -127,7 +128,7 @@ function meetingKey(objective, level, spots) {
 // reason), no solo ground, party progress. Its party hunts
 // there only while that spot stands for it as any party ground (BotRoute.choose),
 // else the objective ends and the party routes as any other.
-const MEETING_REASONS = new Set(['shared_target', NO_SOLO_GROUND, PARTY_PROGRESS]);
+const MEETING_REASONS = new Set(['shared_target', NO_SOLO_GROUND, PARTY_PROGRESS, Dungeon.LEVELING]);
 const meetsAtSpot = objective => MEETING_REASONS.has(objective?.reason) || objective?.kind === 'shared_target';
 
 // A party request is held with no clock (C4 has no LFG timeout: a player asks
@@ -236,6 +237,9 @@ function partyRequestForPlan(state, plan, timestamp = Date.now(), options = {}) 
         ? { ...previous, status: 'open' } : null;
     let objective = clanPartyObjectiveForState(state) || partyObjectiveForPlan(plan)
         || Material.request(state, plan, { ...options, timestamp }) || sharedTarget
+        || (!formingSkips(state) && !(plan?.status === 'active' && plan.next?.spotId)
+            && !(previous?.reason === Dungeon.LEVELING && previous.status === 'closed')
+            && Dungeon.request(state, options.spots, timestamp))
         || seekObjective(state, previous, { spots: options.spots, timestamp, economy: options.economy, plan })
         || progressObjective(state, { spots: options.spots, timestamp, economy: options.economy, memo: options.memo });
     if (objective?.priority === 'required' && objective.itemId && !objective.clanGoalKey && !objective.helpDeal) {
@@ -320,6 +324,7 @@ function traceCommitted(previous, next) {
 
 module.exports = {
     NO_SOLO_GROUND,
+    DUNGEON_LEVELING: Dungeon.LEVELING,
     PARTY_PROGRESS,
     supportWithoutGround,
     seeksParty,

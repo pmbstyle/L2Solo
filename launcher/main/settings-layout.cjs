@@ -38,8 +38,7 @@ const sevenLabels = {
     dawnFee: 'Dawn entry fee (Adena)',
     maxContribution: 'Contribution limit',
     festivalMinPlayers: 'Festival party size',
-    mammonMinutes: 'Mammon travel interval (minutes)',
-    freeMammon: 'Keep the Giran blacksmith'
+    mammonMinutes: 'Mammon travel interval (minutes)'
 };
 const christmasLabels = { christmasDecorations: 'Christmas decorations', christmasEvent: 'Christmas event' };
 const sectionOrder = ['General', 'Progression', 'Enchant', 'BotPopulation', 'ClanSimulation', 'ClanWars', 'Sieges', 'SevenSigns', 'SeasonalEvents', 'AI', 'GameServer', 'AuthServer', 'WorldObserver', 'Database'];
@@ -108,6 +107,7 @@ const hiddenSections = new Set(['Perf']);
 function fieldVisible(section, key) {
     if (hiddenSections.has(section)) return false;
     if (section === 'Sieges') return Object.hasOwn(siegeLabels, key);
+    if (section === 'SevenSigns') return Object.hasOwn(sevenLabels, key);
     return section === 'Database' ? key === 'path' : !hiddenFields[section]?.has(key);
 }
 function fieldLayout(section, key) {

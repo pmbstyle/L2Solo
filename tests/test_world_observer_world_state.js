@@ -13,6 +13,7 @@ assert.deepStrictEqual(decoded.players, [{ id: 2, name: 'Row player', online: tr
 
 const snapshot = {
     generatedAt: 100,
+    mammon: { revision: '123', npcs: [{ id: 8113, objectId: 123 }] },
     bots: [{ id: 1, name: 'Old bot' }],
     players: [{ id: 2, name: 'Player' }]
 };
@@ -26,6 +27,10 @@ const applied = WorldState.applyChanges(snapshot, {
 }, 200);
 
 assert.strictEqual(applied.revision, 8);
+assert.deepStrictEqual(applied.snapshot.mammon, snapshot.mammon);
+const gone = WorldState.applyChanges(applied.snapshot, { revision: 8, mammon: { revision: '', npcs: [] } });
+assert.deepStrictEqual(gone.snapshot.mammon.npcs, []);
+assert.strictEqual(applied.snapshot.mammon.npcs.length, 1);
 assert.deepStrictEqual(applied.snapshot.bots, [{ id: 1, name: 'Moved bot' }]);
 assert.deepStrictEqual(applied.snapshot.players, [{ id: 3, name: 'New player' }]);
 assert.deepStrictEqual([...applied.changedKeys].sort(), ['bot:1', 'player:2', 'player:3']);

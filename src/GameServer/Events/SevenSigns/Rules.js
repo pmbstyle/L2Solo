@@ -22,7 +22,7 @@ function settings(raw = global.options?.default?.SevenSigns || {}) {
     };
     return {
         enabled: flag('enabled', true), botParticipation: flag('botParticipation', true), restrictDungeons: flag('restrictDungeons', true),
-        castleRules: flag('castleRules', true), freeMammon: flag('freeMammon', true),
+        castleRules: flag('castleRules', true),
         hour: number('changeHour', 18, 0, 23), fee: number('dawnFee', 50000, 0, 100000000),
         limit: number('maxContribution', 1000000, 10, 100000000),
         minimum: number('festivalMinPlayers', 5, 1, 9),
@@ -32,8 +32,7 @@ function settings(raw = global.options?.default?.SevenSigns || {}) {
 }
 
 function permanentSmith() {
-    const cfg = settings();
-    return !cfg.enabled || cfg.freeMammon;
+    return !settings().enabled;
 }
 
 function monday(now, hour) {
@@ -153,6 +152,11 @@ function join(state, cfg, id, side, seal, { rank, castle, certificate }) {
     return { take };
 }
 
+function canIssueCertificates(state, cfg, siege) {
+    return state?.period === COMPETE && cfg.castleRules && !siege.active()
+        && (state.certificates[siege.definition.id] || 0) + 10 <= 300;
+}
+
 function cash(count) {
     return { take: [[5575, amount(count)]], give: [[57, amount(count)]] };
 }
@@ -185,4 +189,4 @@ function exchange(state, cfg, id, side, action, item, count) {
 
 module.exports = { NONE, DUSK, DAWN, PREPARE, COMPETE, RESULTS, VALIDATE, AVARICE, GNOSIS, STRIFE,
     sides, seals, periods, stones, values, levels, points, MIN, settings, permanentSmith, initial, advance, standings,
-    pause, nextWeek, controls, accessible, check, amount, join, exchange, cash };
+    pause, nextWeek, controls, accessible, check, amount, join, exchange, cash, canIssueCertificates };

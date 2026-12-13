@@ -2015,7 +2015,10 @@ class ColdSimulationKernel {
         const facts = { deaths: Number(party.stats?.deaths) || 0, leaderLevel: Number(leader?.level) || 1 };
         const names = Situations.detectParty(party, held, { ...facts, marks: PartySpotRiskPolicy.marks(party) });
         let current = names.length ? { ...party, stats: Situations.raiseParty({ ...party.stats }, names, party.partyId, leaderId) } : party;
-        const decide = Situations.partyWoken(current);
+        const signs = require('../../Events/SevenSigns/Ground');
+        if (signs.registering(party, run.spot, run.members, timestamp)) return { party, route: null, none: false };
+        const sevenSigns = signs.routeKey(run.members);
+        const decide = Situations.partyWoken(current) || (held?.sevenSigns ?? null) !== sevenSigns;
         const routed = this.partyRoute({ leader, party: current, members: run.members, spot: run.spot, timestamp, held: decide ? null : held });
         const answer = routed?.answer;
         // A spot the party only met at that no longer stands for it ends its objective
@@ -2023,7 +2026,8 @@ class ColdSimulationKernel {
         if (answer?.objectiveEnded) current = { ...current, stats: { ...current.stats, objective: null } };
         if (answer) current = { ...current, stats: { ...current.stats,
             woken: Situations.partyDecided(current, 'party_spot', { subject: leaderId, answer: answer.spotId ?? 'none', was: held?.spotId }),
-            partySpot: Situations.partySpotAnswer(current, answer, timestamp, facts) } };
+            ...(current.stats?.signsWaitAt != null ? { signsWaitAt: null } : {}),
+            partySpot: { ...Situations.partySpotAnswer(current, answer, timestamp, facts), ...(sevenSigns ? { sevenSigns } : {}) } } };
         return { party: current, route: routed?.route || null, none: !!answer && answer.spotId == null };
     }
 
@@ -2440,7 +2444,8 @@ class ColdSimulationKernel {
             if (replanning && resolvedParty.status === 'dissolved') this.partyRequirementProgress.delete(String(run.party.partyId));
             const party = replanned && resolvedParty.status !== 'dissolved' ? { ...resolvedParty, stats: { ...resolvedParty.stats,
                 ...Refresh.partyObjective(run.members.map(member => planned.has(Number(member.characterId))
-                    ? { ...member, stats: { ...member.stats, equipmentPlan: planned.get(Number(member.characterId)) } } : member)) } }
+                    ? { ...member, stats: { ...member.stats, equipmentPlan: planned.get(Number(member.characterId)) } } : member),
+                    resolvedParty.stats?.objective) } }
                 : resolvedParty;
             if (atomicParty) memoryGroup.partyChanges = [fencedPartyChange(run, party)];
             // What the leader's commit carries: main writes the party row from it (the row's

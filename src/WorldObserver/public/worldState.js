@@ -51,6 +51,7 @@
             changedKeys,
             snapshot: {
                 ...snapshot,
+                ...(changes.mammon && { mammon: changes.mammon }),
                 generatedAt,
                 bots: [...bots.values()],
                 players: [...players.values()]

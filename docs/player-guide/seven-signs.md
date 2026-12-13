@@ -25,7 +25,7 @@ The two sides share 500 points in proportion to weighted stone contributions. Fi
 | Gnosis | Six catacombs, the traveling Blacksmith of Mammon, hunting teleports and town blessings or curses. Unequip gear before using the smith. |
 | Strife | Dawn raises the maximum tax to 25% and strengthens gates and hired guards. Dusk lowers the maximum to 5% and weakens them. The normal cap is 15%. |
 
-With access restrictions on, registered characters can enter during competition. During validation the winning side needs the matching seal. In a draw both registered sides can enter. Exit portals remain available. The optional free Giran blacksmith is independent of the traveling smith.
+With access restrictions on, registered characters can enter during competition. During validation the winning side needs the matching seal. In a draw both registered sides can enter. Exit portals remain available. The free Blacksmith of Mammon in Giran appears only when Seven Signs is disabled. With the event enabled, visit the traveling smith in the catacombs during seal validation. Town blacksmiths can still unseal B-grade boots and gloves.
 
 ## Festival of Darkness
 

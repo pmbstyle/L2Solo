@@ -27,7 +27,7 @@ function open(session, listId = session.activeNpcTalk?.selfId) {
     const rows = Catalog.fetchForNpc(listId), talk = session.activeNpcTalk;
     session.activeMultiSell = null;
     if (!rows.length || Number(listId) !== talk?.selfId || !session.actor) throw Error('invalid_multisell_list');
-    if (Catalog.isDualSwordSmith(listId) || Number(listId) === SANTA_ID) nearby(session);
+    if (Catalog.isDualSwordSmith(listId) || Number(listId) === SANTA_ID || Number(listId) === 8113) nearby(session);
     session.activeMerchantTrade = null;
     session.activeAdminShop = null;
     session.activeNpcShop = null;

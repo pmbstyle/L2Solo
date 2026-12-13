@@ -238,6 +238,14 @@ const BackgroundPartyResolver = {
         }
         const signs = require('../../Events/SevenSigns/Ground');
         if (signs.verdict(signs.sealFor(spot), members[0], members) === false) {
+            if (signs.registering(party, spot, members, timestamp)) {
+                const nextResolveAt = timestamp + 5000;
+                return { atomic: true, events: [], nextResolveAt,
+                    memberResults: members.map(state => ({ state, result: { patch: {}, events: [], nextResolveAt,
+                        materialize: { exp: 0, sp: 0, adena: 0, items: [] } } })),
+                    partyPatch: { stats: { signsWaitAt: party.stats?.signsWaitAt ?? timestamp, lastResolveAt: timestamp } },
+                    debug: { reason: 'seven_signs_registration', fights: 0, wins: 0 } };
+            }
             return { memberResults: members.map(state => ({ state, result: { patch: {}, events: [],
                 materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt: timestamp + 1000 } })),
                 atomic: true, events: [], nextResolveAt: null, partyPatch: { status: 'dissolved', nextResolveAt: null,
@@ -354,7 +362,7 @@ const BackgroundPartyResolver = {
                     // still recovering.
                     stats: { ...(state.stats || {}), restUntil: partyRestUntil || null }
                     // Seated over its own credited time: a member whose clock is later lived the rest.
-                }, ColdClock.step(state, timestamp).elapsedMs, timestamp, { party: true })
+                }, ColdClock.step(state, timestamp).elapsedMs, timestamp, { party: true, hunt: !raidObjective })
             }));
             const resting = memberResults.filter(({ result }) => result.patch.activity === 'resting').length;
             const nextRestUntil = resting
@@ -518,6 +526,7 @@ const BackgroundPartyResolver = {
         let heals = 0;
         let petHeals = 0;
         let musicUses = 0;
+        let recharges = 0;
         let summonUses = 0;
         let summonActions = 0;
         let potionsUsed = 0;
@@ -573,7 +582,7 @@ const BackgroundPartyResolver = {
         let restUntil = null;
         const sitDown = () => {
             const needMs = Math.max(0, ...combatMembers.filter(alive).map((member) =>
-                (Number(BackgroundResolver.resolveRest(member, 0, clock.at, { party: true }).patch.stats.restUntil) || 0) - clock.at));
+                (Number(BackgroundResolver.resolveRest(member, 0, clock.at, { party: true, hunt: true }).patch.stats.restUntil) || 0) - clock.at));
             const sat = ColdClock.sitAll(clock, combatMembers, needMs, timestamp, huntRates, { party: true });
             combatMembers = sat.members;
             if (!sat.up) restUntil = sat.restUntil;
@@ -655,6 +664,7 @@ const BackgroundPartyResolver = {
             let healedMs = 0;
             skillUses += encounter.members.reduce((sum, member) => sum + Number(member.skillUses || 0), 0);
             heals += encounter.members.reduce((sum, member) => sum + Number(member.heals || 0), 0);
+            recharges += encounter.debug?.recharges || 0;
             musicUses += encounter.members.reduce((sum, member) => sum + Number(member.musicUses || 0), 0);
             summonUses += Number(encounter.debug?.summonUses || 0);
             summonActions += Number(encounter.debug?.summonActions || 0);
@@ -720,6 +730,10 @@ const BackgroundPartyResolver = {
                 bound = clock.at;
                 break;
             }
+            // A 15 s slice is a work bound, not the end of the party's
+            // hunting time. Resume the same mob while this round still has
+            // time and actions. The loop checks both before the next slice.
+            if (round && pending && foughtMs > 0 && pending.slices < PveEncounter.MAX_SLICES) continue;
             if (!encounter.won || combatMembers.some((member) => Number(member.vitals?.hp || 0) <= 0)) break;
             // The party sits at its fight's end; past the round it rests on from there.
             if (combatMembers.some((member) => restsNow(member, member, member.vitals)) && !sitDown()) break;
@@ -854,7 +868,7 @@ const BackgroundPartyResolver = {
                         drunkPotions: memberPotions.get(Number(state.characterId)) || null,
                         // The worker delivers member results, not the outer
                         // aggregate. Carry combat totals on this owner only.
-                        ...(index === 0 ? { combatActions, skillUses, heals, partyBuffCasts: huntBuffs?.buffCasts || 0 } : {})
+                        ...(index === 0 ? { combatActions, skillUses, heals, recharges, musicUses, partyBuffCasts: huntBuffs?.buffCasts || 0 } : {})
                     }
                 }
             });
@@ -888,7 +902,7 @@ const BackgroundPartyResolver = {
                             vitals: result.patch.vitals,
                             stats: { ...(state.stats || {}), ...(result.patch.stats || {}) }
                             // Seated already on the round's clock: the rest step's activity and events only.
-                        }, 0, doneAt, { party: true });
+                        }, 0, doneAt, { party: true, hunt: true });
                         // The fights have already completed before the party
                         // decides to rest. Keep their rewards (and any gear
                         // redistribution) while replacing only the next
@@ -1052,6 +1066,7 @@ const BackgroundPartyResolver = {
                 heals,
                 petHeals,
                 musicUses,
+                recharges,
                 partyBuffCasts: huntBuffs?.buffCasts || 0,
                 summonUses,
                 summonActions,

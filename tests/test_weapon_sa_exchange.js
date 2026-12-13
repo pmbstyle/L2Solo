@@ -6,6 +6,7 @@ require('./helpers/databaseIsolation');
 const isolated = require('./helpers/isolatedSocialDatabase')('rule-physical-sa');
 const { DatabaseSync } = require('node:sqlite');
 require('../src/Global');
+options.default.SevenSigns = { enabled: false };
 isolated.assertConfigured(options.default);
 const Database = invoke('Database');
 const Data = invoke('GameServer/DataCache');

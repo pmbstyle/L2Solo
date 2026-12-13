@@ -257,7 +257,9 @@ function validRaidAssessment(joint, sources) {
 // sources; no goals.
 function validFormingVerdict(joint, sources) {
     const ids = sources.map(source => source?.characterId), accepted = joint.formingAccepted;
-    return Object.keys(joint).every(key => key === 'formingAccepted')
+    return Object.keys(joint).every(key => key === 'formingAccepted' || key === 'formingSpotId')
+        && (joint.formingSpotId === undefined || typeof joint.formingSpotId === 'string'
+            && joint.formingSpotId.length > 0 && joint.formingSpotId.length <= 160 && accepted.length >= 2)
         && accepted.length <= ids.length && new Set(accepted).size === accepted.length
         && accepted.every(id => Number.isSafeInteger(id) && ids.includes(id));
 }
@@ -341,7 +343,12 @@ function validateEnvelope(message, direction, options = {}) {
         return { ok: false, reason: 'invalid_payload' };
     }
     if (message.type === 'seven_signs') {
-        const { entries, reset, restrict } = message.payload;
+        const { entries, reset, restrict, votes, event } = message.payload;
+        if (event != null && (!Number.isSafeInteger(event.cycle) || !Number.isInteger(event.period)
+            || event.period < 0 || event.period > 3 || !Number.isFinite(event.dusk) || event.dusk < 0 || event.dusk > 1)
+            || votes != null && (!Array.isArray(votes) || votes.length !== entries?.length || votes.length > 4096
+            || votes.some(v => !Array.isArray(v) || v.length !== 2 || !Number.isInteger(v[0]) || v[0] < 0 || v[0] > 2
+                || !Number.isInteger(v[1]) || v[1] < 0 || v[1] > 3))) return { ok: false, reason: 'invalid_seven_signs' };
         if (!Array.isArray(entries) || entries.length > 4096 || typeof reset !== 'boolean' || typeof restrict !== 'boolean'
             || entries.some(pair => !Array.isArray(pair) || pair.length !== 2 || !Number.isSafeInteger(pair[0]) || pair[0] <= 0
                 || !Number.isInteger(pair[1]) || pair[1] < 0 || pair[1] > 7)) return { ok: false, reason: 'invalid_seven_signs' };

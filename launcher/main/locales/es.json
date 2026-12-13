@@ -985,7 +985,7 @@
     },
     "SevenSigns.enabled": {
       "label": "Activar los Siete Sellos",
-      "description": "Inicia la competición al reiniciar."
+      "description": "Inicia la competición al reiniciar. El herrero gratuito de Mammon en Giran solo aparece con el evento desactivado."
     },
     "SevenSigns.botParticipation": {
       "label": "Participación de bots",
@@ -1022,10 +1022,6 @@
     "SevenSigns.mammonMinutes": {
       "label": "Viajes de Mammon (min)",
       "description": "Intervalo entre cambios de mazmorra."
-    },
-    "SevenSigns.freeMammon": {
-      "label": "Mantener el herrero de Giran",
-      "description": "Conserva el desellado gratuito en Giran."
     }
   }
 }

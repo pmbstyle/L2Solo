@@ -4,6 +4,7 @@ const Data = invoke('GameServer/DataCache');
 const Rates = invoke('GameServer/ProgressionRates');
 const Index = require('../../Item/ItemTemplateIndex');
 const Drops = require('../Population/BackgroundDropResolver');
+const Signs = require('../../Events/SevenSigns/Rules');
 const Sell = require('../../Items/NpcSellRules');
 const Diagnostics = require('./EconomyDiagnostics');
 
@@ -91,7 +92,7 @@ function groupsFor(reward) {
         const rate = Rates.groupRate(group, kind), items = group.items || [];
         const total = kind === 'drop' ? items.reduce((sum, item) =>
             sum + Rates.dropItemSelectionWeight(group, item, rate), 0) : 100;
-        const expected = { group, kind, adena: 0, items: 0, load: 0 };
+        const expected = { group, kind, adena: 0, items: 0, stones: 0, stoneSale: 0, load: 0 };
         if (kind === 'spoil') {
             expected.spoilItems = items.map(item => ({ item, price: itemPrice(item.selfId), mass: itemMass(item.selfId) }));
             groups.push(expected);
@@ -102,7 +103,13 @@ function groupsFor(reward) {
             const amount = Rates.expectedDropAmount(group, item, rate);
             if (kind === 'drop' && Number(item.selfId) === 57) expected.adena += share * amount;
             else {
-                expected.items += share * amount * itemPrice(item.selfId);
+                const sale = share * amount * itemPrice(item.selfId);
+                expected.items += sale;
+                const stone = Signs.stones.indexOf(Number(item.selfId));
+                if (stone >= 0) {
+                    expected.stones += share * amount * Signs.values[stone];
+                    expected.stoneSale += sale;
+                }
                 expected.load += share * amount * itemMass(item.selfId);
             }
         }
@@ -119,7 +126,7 @@ function npcValue(entry, killerLevel) {
     const key = `${entry.npcId}:${entry.reward?.selfId || 0}:${rule.active ? rule.penaltyPercent : 0}`;
     let held = npcValues.get(key);
     if (held) return held;
-    held = { adena: 0, drop: 0, spoil: 0, load: 0, spoilLoad: 0 };
+    held = { adena: 0, drop: 0, spoil: 0, load: 0, spoilLoad: 0, stones: 0, stoneSale: 0 };
     for (const expected of groupsFor(entry.reward)) {
         if (expected.kind === 'spoil') {
             for (const { item, price, mass } of expected.spoilItems) {
@@ -133,6 +140,8 @@ function npcValue(entry, killerLevel) {
             { npcLevel: entry.level, killerLevel }, () => 0);
         const chance = roll.chance / 100;
         held.adena += chance * expected.adena;
+        held.stones += chance * expected.stones;
+        held.stoneSale += chance * expected.stoneSale;
         held[expected.kind] += chance * expected.items;
         held.load += chance * expected.load;
     }
@@ -230,4 +239,12 @@ function spoilSkillLevel(state) {
         .find(skill => Number(skill.selfId) === 254)?.level || 0);
 }
 
-module.exports = { value, mixSpot, spoilSkillLevel, revision(rates) { refresh(rates); return revisionId; }, MAX_NPC_VALUES, MAX_SPOT_VALUES };
+// Per admitted species, with the stone component separated from NPC sale
+// so the party can price its exchange without counting the same drop twice.
+function huntEntries(spot, level) {
+    refresh(Rates.profile());
+    return composition(spot).map(entry => ({ ...entry, ...npcValue(entry, level),
+        target: invoke('GameServer/Bot/Population/ColdCombatProfile').npcCombatStats(Index.find(Data.npcs, entry.npcId)) }));
+}
+
+module.exports = { huntEntries, value, mixSpot, spoilSkillLevel, revision(rates) { refresh(rates); return revisionId; }, MAX_NPC_VALUES, MAX_SPOT_VALUES };

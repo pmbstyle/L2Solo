@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 require('../src/Global');
+options.default.SevenSigns = { enabled: false };
 
 // Pins every cold trip a builder starts (U18): the market trip and its return
 // (GoalExecutor), the craft station trip and its three returns
@@ -155,7 +156,8 @@ async function cases() {
 
     // The final equipment crafted at a public station, then the return.
     const finalItems = finalRecipe.materials.map((material, index) => ({ id: index + 1, selfId: material.selfId, amount: material.amount }));
-    finalItems.push({ id: 99, selfId: 57, amount: 500000 });
+    // Fund the physical station fee independently of the route digest.
+    finalItems.push({ id: 99, selfId: 57, amount: 50000000 });
     const finalInventory = { ...WALLET, ...Object.fromEntries(finalItems.map((item) => [item.selfId, { ...item }])) };
     out.craft_equipment_return = await withStubs(crafterStubs(finalItems, 'd_weapons'), async () => digest((await ColdCraftingService.craft(hunter({
         activity: 'crafting', loc: ColdCraftingService.stationForRecipe(finalRecipe.recipeId).loc, inventory: finalInventory,

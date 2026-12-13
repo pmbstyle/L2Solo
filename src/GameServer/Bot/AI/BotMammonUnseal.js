@@ -22,19 +22,28 @@ function recipeFor(selfId, state) {
     return Catalog.options(selfId).find(r => !r.style || r.style === style) || null;
 }
 const { permanentSmith } = require('../../Events/SevenSigns/Rules');
+// Pushkin in Giran offers C4 multisell 1002 even during Seven Signs.
+const { pushkin } = invoke('GameServer/Items/C4DualSwordCombinations').STATIONS;
+function station() {
+    return permanentSmith() ? Mammon : pushkin;
+}
+function eligible(smith, id) {
+    return smith === Mammon || Catalog.townSource(id);
+}
 function candidate(state) {
-    if (!permanentSmith()) return null;
-    return Catalog.sealedHeld(state.inventory, item => recipeFor(item.selfId,state));
+    const smith = station();
+    return Catalog.sealedHeld(state.inventory, item => eligible(smith, item.selfId) && recipeFor(item.selfId,state));
 }
 function plan(session,bot,town,state) {
-    if (town?.name !== 'Giran' || !permanentSmith()) return null;
-    const item = bot.backpack.fetchItems().find(i=>recipeFor(i.fetchSelfId(),state));
+    if (town?.name !== 'Giran') return null;
+    const smith = station();
+    const item = bot.backpack.fetchItems().find(i=>eligible(smith, i.fetchSelfId()) && recipeFor(i.fetchSelfId(),state));
     if (!item) return null;
-    const npc = (invoke('GameServer/World/World').npc?.spawns || []).find(n=>!n.sevenSigns && n.fetchSelfId()===Mammon.npcId);
+    const npc = (invoke('GameServer/World/World').npc?.spawns || []).find(n=>!n.sevenSigns && n.fetchSelfId()===smith.npcId);
     if (!npc) return null;
     const recipe = recipeFor(item.fetchSelfId(),state);
     return {kind:'mammon_unseal',objectId:item.fetchId(),productId:recipe.productId,itemName:item.fetchName(),
-        target:{actorId:npc.fetchId(),npcSelfId:Mammon.npcId,name:npc.fetchName(),town:'Giran',
+        target:{actorId:npc.fetchId(),npcSelfId:smith.npcId,name:npc.fetchName(),town:'Giran',
             locX:npc.fetchLocX(),locY:npc.fetchLocY(),locZ:npc.fetchLocZ()}};
 }
 async function execute(session,bot,errand) {
@@ -43,7 +52,7 @@ async function execute(session,bot,errand) {
     const Service = invoke('GameServer/Items/MammonUnsealService');
     const oldTalk = session.activeNpcTalk;
     try {
-        session.activeNpcTalk = {objectId:errand.target.actorId,selfId:Mammon.npcId};
+        session.activeNpcTalk = {objectId:errand.target.actorId,selfId:errand.target.npcSelfId};
         Service.nearby(session);
         const item = bot.backpack.fetchItemRaw(errand.objectId);
         if (!item) throw Error('unseal_item_missing');
@@ -74,10 +83,11 @@ function beginTravel(state, timestamp = Date.now(), { fromCraft = false } = {}) 
         || state.party?.partyId || state.partyId || Karma.closesTowns(state.stats?.karma)
         || BotErrands.busyWith(state, busyFlags)
         || !candidate(state)) return null;
+    const smith = station();
     const nearestTown = TownRespawn.getClosestTown(state.loc?.locX,state.loc?.locY,state.loc?.locZ);
-    return invoke('GameServer/Bot/Population/ColdTrip').toTown(state, {to:{...Mammon.loc},
+    return invoke('GameServer/Bot/Population/ColdTrip').toTown(state, {to:{...smith.loc},
         townName:'Giran',regionName:'Giran',viaTown:nearestTown?.name || null,
-        arrivalActivity:'crafting',reason:'mammon_unseal',stationId:'Blacksmith of Mammon'},
+        arrivalActivity:'crafting',reason:'mammon_unseal',stationId:smith.npcName || 'Blacksmith of Mammon'},
         timestamp, { mammonReturn: continuation && state.stats?.craftReturn
             || {loc:{...state.loc},spotId:state.spotId,regionName:state.currentRegion},
             ...(continuation ? { craftReturn: null } : {}) });
@@ -86,11 +96,13 @@ async function finish(state,timestamp=Date.now()) {
     if (state.activity !== 'crafting' || !state.stats?.mammonReturn) return null;
     const Database = invoke('Database');
     const target = state.stats.mammonReturn;
-    const near = Math.hypot(state.loc.locX-Mammon.loc.locX,state.loc.locY-Mammon.loc.locY)<=200
-        && Math.abs(state.loc.locZ-Mammon.loc.locZ)<=200;
+    const smith = station();
+    const near = Math.hypot(state.loc.locX-smith.loc.locX,state.loc.locY-smith.loc.locY)<=200
+        && Math.abs(state.loc.locZ-smith.loc.locZ)<=200;
     const converted = new Map();
-    if (near && permanentSmith()) {
+    if (near) {
         for (const item of await Database.fetchItems(state.characterId, 'mammon_unseal')) {
+            if (!eligible(smith, item.selfId)) continue;
             const recipe = recipeFor(item.selfId,state);
             if (!recipe || Number(item.amount)!==1) continue;
             if (item.equipped) await Database.updateItemEquipState(state.characterId,item.id,false,item.slot);

@@ -17,7 +17,7 @@ const BLANK_SCROLL = 5965;
 const DIMENSION_FRAGMENT = 7079;
 
 const FIRST_GATEKEEPER = 8095;
-const LAST_GATEKEEPER = 8126;
+const LAST_GATEKEEPER = 8125;
 const FIRST_KEEPER = 8494;
 const LAST_KEEPER = 8507;
 
@@ -73,7 +73,8 @@ function restoredKeepers() {
 
     // The Gatekeepers Ziggurat were already present; assert it rather than assume.
     const gatekeepers = questFor(385).npcs;
-    assert.equal(gatekeepers.length, 29, 'twenty-nine Gatekeeper Ziggurat serve this errand');
+    assert.equal(gatekeepers.length, 28, 'fourteen entrances and fourteen exits');
+    assert(!gatekeepers.includes(8126), 'The Blacksmith of Mammon is not a Gatekeeper Ziggurat');
     for (const selfId of gatekeepers) {
         assert.ok(selfId >= FIRST_GATEKEEPER && selfId <= LAST_GATEKEEPER, `${selfId} is in range`);
         assert.ok(DataCache.npcs.some((entry) => entry.selfId === selfId), `${selfId} resolves`);
@@ -102,8 +103,9 @@ async function yokeOfThePast(world) {
         'Q385 refuses level 19');
 
     let session = await world.session(3850);
-    assert.deepEqual(await world.links(session, FIRST_GATEKEEPER, 385), ['start'],
-        'a gatekeeper offers the errand');
+    for (const id of questFor(385).npcs) {
+        assert.deepEqual(await world.links(session, id, 385), ['start'], 'gatekeeper ' + id + ' offers the errand');
+    }
     assert.ok(await world.event(session, 385, 'start', FIRST_GATEKEEPER), 'a level 20 adventurer may start');
 
     // Every one of the forty-one targets drops at its own authored chance. The
@@ -161,7 +163,7 @@ async function yokeOfThePast(world) {
     assert.equal(await world.amount(3850, ANCIENT_SCROLL), 0, 'quitting surrenders uncashed scrolls');
     assert.equal(await world.amount(3850, BLANK_SCROLL), carried + 1, 'quitting pays nothing');
     assert.equal(world.state(session, 385).state, 'created', 'the errand is released, not completed');
-    assert.ok(await world.event(session, 385, 'start', 8126), 'and it can be taken again anywhere');
+    assert.ok(await world.event(session, 385, 'start', LAST_GATEKEEPER), 'and it can be taken again anywhere');
 
     // Somebody else's kills are not credited.
     const stranger = await world.session(3852);
@@ -174,7 +176,9 @@ async function fragmentsOfDimension(world) {
     assert.equal(await world.event(young, 634, 'start', FIRST_KEEPER), false, 'Q634 refuses level 19');
 
     let session = await world.session(6340);
-    assert.deepEqual(await world.links(session, FIRST_KEEPER, 634), ['start'], 'a keeper offers the errand');
+    for (const id of questFor(634).npcs) {
+        assert.deepEqual(await world.links(session, id, 634), ['start'], 'keeper ' + id + ' offers the errand');
+    }
     assert.ok(await world.event(session, 634, 'start', FIRST_KEEPER), 'a level 20 adventurer may start');
 
     // The drop is one kill in twelve and a half, exclusive at the boundary.

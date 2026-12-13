@@ -7,10 +7,7 @@
 // standing errand: bring back Scrolls of Ancient Magic from anything inside, and
 // each one is exchanged for a Blank Scroll. There is no Seven Signs condition of
 // any kind in the pinned handler - no seal, no side, no participation check.
-const GATEKEEPERS = [
-    ...Array.from({ length: 16 }, (_, index) => 8095 + index),
-    ...Array.from({ length: 13 }, (_, index) => 8114 + index)
-];
+const GATEKEEPERS = require('../../World/C4SevenSignsDungeonTeleports').npcs.map(npc => npc.selfId);
 
 const ANCIENT_SCROLL = 5902;
 const BLANK_SCROLL = 5965;

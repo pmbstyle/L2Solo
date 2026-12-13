@@ -55,6 +55,7 @@ function shopPage(siege, page) {
 
 function management(siege, npc, actor, page, detail) {
     const residence = siege.state.residence || {};
+    const signs = require('../Events/SevenSigns').current();
     if (page === 'doors' && Services.canManage(siege, actor, ClanRules.CP_CS_OPEN_DOOR)) return doorLinks(siege, npc, true);
     if (page === 'treasury' && Services.canManage(siege, actor)) return `Treasury: ${residence.treasury || 0} Adena<br>
         Current tax: ${Math.min(residence.tax || 0, require('../Events/SevenSigns').taxLimit())}%<br>
@@ -86,7 +87,8 @@ function management(siege, npc, actor, page, detail) {
         Services.canManage(siege, actor, ClanRules.CP_CS_DISMISS) && link('banish-confirm', 'Dismiss outsiders'),
         Services.canManage(siege, actor) && (link('treasury', 'Taxes and treasury') +
             link('functions', 'Manage castle functions') + link('manor', 'Manage Manor') + link('goods', 'Castle products')),
-        Services.isLord(siege, actor) && require('../Events/SevenSigns').current()?.state?.period === 1
+        signs && Services.isLord(siege, actor)
+            && require('../Events/SevenSigns/Rules').canIssueCertificates(signs.state, signs.cfg, siege)
             && '<a action="bypass -h seven-signs certificates">10 Dawn certificates (10000 Adena)</a><br>',
         Services.isLord(siege, actor) && (link('report', 'Receive a report') + link('crown', 'Receive the Lord’s Crown')),
         Services.functionLevel(siege, 'support') > 0 && link('support', 'Support magic'),

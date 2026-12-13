@@ -173,7 +173,7 @@ const help = {
         maxActiveOperations: 'Maximum number of simultaneous clan war operations.'
     },
     SevenSigns: {
-        enabled: 'Start the Dawn and Dusk competition on server restart.',
+        enabled: 'Start the Dawn and Dusk competition on server restart. The free Blacksmith of Mammon in Giran appears only when this event is off.',
         changeHour: 'Server local hour from 0 to 23. Changes apply at the next scheduling boundary.',
         phaseMinutes: 'Use 0 for weekly phases. A positive value replaces each week with this many minutes for testing.',
         restrictDungeons: 'Require registration and enforce the active seals in catacombs and necropolises.',
@@ -182,8 +182,7 @@ const help = {
         maxContribution: 'Maximum weighted stone points per character per competition.',
         festivalMinPlayers: 'Minimum number of participants per Festival of Darkness group, from 1 to 9.',
         mammonMinutes: 'How often the merchant and blacksmith move between dungeons.',
-        botParticipation: 'Let bots register, vote, contribute seal stones and collect their rewards.',
-        freeMammon: 'Keep free unsealing in Giran even when the Seven Signs event is active.'
+        botParticipation: 'Let bots register, vote, contribute seal stones and collect their rewards.'
     },
     SeasonalEvents: {
         christmasDecorations: 'Places festive trees around towns on the next server start.',

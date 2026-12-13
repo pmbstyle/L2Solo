@@ -115,6 +115,30 @@ const spot = { id: 'goal-spot', name: 'Goal spot', center: { locX: 1, locY: 1, l
     Life.cachedState = id => movedMembers.find(member => member.characterId === Number(id));
     assert.deepEqual(await Population.formBackgroundParties(movedMembers), []);
     assert.equal(writes, writesBeforeBusy, 'a busy worker defers the forming verdict: no main admission');
+    // A training request names a provisional room. Only the worker's
+    // checked room and consenting subset may reach the membership commit.
+    const Ground = invoke('GameServer/Events/SevenSigns/Ground');
+    const room = { ...spot, id: 'catacomb-room' };
+    stub(Profiles, 'ensure', () => [spot, room]);
+    const volunteers = [910, 911, 912, 913].map(characterId => ({ ...members[0], characterId, activity: 'hunting',
+        stats: { ...members[0].stats, partyRequest: { status: 'open', priority: 'preferred', reason: 'dungeon_leveling',
+            objectiveKey: 'dungeon:8', spotId: spot.id, requestedAt: timestamp } } }));
+    Life.cachedState = id => volunteers.find(m => m.characterId === Number(id));
+    Ground.set({ cfg: { botParticipation: true, restrictDungeons: true }, state: { players:
+        Object.fromEntries(volunteers.map(m => [m.characterId, { side: 1 }])) } });
+    try {
+        let closed = 0;
+        stub(Life, 'deferUnformablePartyRequests', async ids => { closed += ids.length; });
+        assert.deepEqual(await Population.formBackgroundParties(volunteers.slice(0, 1)), []);
+        assert.equal(closed, 0, 'a lone volunteer keeps hunting with its request open');
+        Coordinator.requestPartyGoals = async (party, selected) => ({ ok: true, sources: Calculation.sources(selected),
+            joint: party.stats.forming ? { formingSpotId: room.id, formingAccepted: [910, 911, 912] }
+                : Policy.joint(party, selected) });
+        const [training] = await Population.formBackgroundParties(volunteers);
+        assert.deepEqual(training.memberIds.slice().sort(), [910, 911, 912]);
+        assert.equal(training.spotId, room.id);
+        assert.equal(training.stats.objective.spotId, room.id);
+    } finally { Ground.set(null); }
     console.log('PASS all three cold group readers: no main network, delayed formation, budget, lifecycle CAS, stale rejection');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {
     for (const undo of restore.reverse()) undo();

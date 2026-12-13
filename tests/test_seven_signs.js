@@ -11,6 +11,7 @@ const Event = require('../src/GameServer/Events/SevenSigns');
 const C = require('../src/GameServer/Events/SevenSigns/Catalog');
 const Festival = require('../src/GameServer/Events/SevenSigns/Festival');
 const Dialog = require('../src/GameServer/Events/SevenSigns/Dialog');
+const Mammon = require('../src/GameServer/Events/SevenSigns/Mammon');
 const Database = invoke('Database');
 const Data = invoke('GameServer/DataCache');
 const World = invoke('GameServer/World/World');
@@ -68,12 +69,34 @@ function rules() {
     assert.equal(state.cycle, 8);
 }
 
+function giranSpawns() {
+    const spawn = invoke('GameServer/World/Generics/SpawnNpcs');
+    const all = Data.npcSpawns;
+    const settings = options.default.SevenSigns;
+    try {
+        Data.npcSpawns = all.filter(group => ['giran_mammon', 'giran_crystallization_station'].includes(group.selfId));
+        for (const enabled of [false, true]) {
+            options.default.SevenSigns = { enabled, freeMammon: true };
+            const world = { npc: { spawns: [], nextId: 1 } };
+            spawn.call(world);
+            assert.equal(world.npc.definitions.length, 2, 'preserve catalogue indices');
+            assert.equal(world.npc.spawns.some(npc => npc.fetchSelfId() === 8126), !enabled);
+            assert.deepEqual(Mammon.snapshot(world).npcs.map(n => n.place), enabled ? [] : ['Giran']);
+            assert(world.npc.spawns.some(npc => npc.fetchSelfId() === 90001));
+        }
+    } finally {
+        Data.npcSpawns = all;
+        options.default.SevenSigns = settings;
+    }
+}
+
 async function integration() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-signs-'));
     const dbPath = path.join(directory, 'test.sqlite');
     options.default.Database.path = dbPath;
     options.default.SevenSigns = { enabled: true, festivalMinPlayers: 1 };
     Data.init({ validate: false });
+    giranSpawns();
     const seed = new DatabaseSync(dbPath);
     seed.exec(fs.readFileSync(path.resolve(__dirname, '../database/sql/sqlite.sql'), 'utf8'));
     const [x, y, z] = C.locations[8078][0];
@@ -102,11 +125,39 @@ async function integration() {
         World.user.sessions.push(session);
     };
     const find = id => World.npc.spawns.find(npc => npc.fetchSelfId() === id);
+    const move = point => actor.setLocXYZ(C.coords(point));
+    const dialog = npc => {
+        assert(npc);
+        move(Event.position(npc));
+        session.packets.length = 0;
+        talk(session, npc);
+        assert.equal(session.packets[0]?.[0], 0x0f, 'missing HTML for ' + npc.fetchSelfId());
+        assert.equal(session.packets.at(-1)[0], 0x25);
+        return session.packets[0].toString('utf16le', 9);
+    };
+    const click = (html, command) => {
+        assert(html.includes('action="bypass -h ' + command + '"'), command);
+        invoke('GameServer/World/Generics/NpcTalkResponse')(session, { link: command });
+    };
     try {
         await reset();
         const run = Event.current();
         await Event.transact(run, state => { state.period = 1; state.next = Date.now() + 86400000; });
+        await Event.transact(run, state => { state.start = Date.now() - 16 * R.MIN; });
+        const ids = Object.keys(C.locations).map(Number);
+        for (const id of ids) {
+            if (C.priest(id)) {
+                const html = dialog(find(id));
+                for (const seal of [1, 2, 3]) assert(html.includes('seven-signs join ' + seal));
+                assert.match(html, /seven-signs record/);
+            } else if (C.guide(id)) {
+                const html = dialog(find(id));
+                for (const stone of R.stones) assert(html.includes('seven-signs enter ' + stone));
+                assert.match(html, /seven-signs return/);
+            }
+        }
         const priest = find(8078);
+        move(Event.position(priest));
         assert(priest && find(8085) && find(8127) && !find(8113));
         talk(session, priest);
         assert.match(session.packets.at(-2).toString('utf16le', 9), /Join Dawn/);
@@ -133,7 +184,32 @@ async function integration() {
             assert.deepEqual(session.packets.at(-1), packet);
             request(session, Buffer.from([0xc7]));
         }
-        const move = point => actor.setLocXYZ(C.coords(point));
+        const runtime = require('../src/GameServer/Siege/Runtime');
+        const clans = invoke('GameServer/Clan/ClanService');
+        const chamberlain = invoke('GameServer/World/Generics/SpawnNpcs').spawnChildNpc(World,
+            C.template(12252), C.coords([-18184, 108816, -2480]), { siegeType: 'service', siegeKey: 'chamberlain', siegeCastleId: 1 });
+        const siege = { definition: { id: 1 }, objects: new Set([chamberlain]), state: { owner: 42 },
+            active: () => false, clock: Date.now };
+        const { battlefield } = runtime, { findById } = clans, { fetchClanId } = actor;
+        try {
+            runtime.battlefield = id => id === 1 ? siege : battlefield(id);
+            clans.findById = id => id === 42 ? { leaderId: 1 } : findById(id);
+            assert.doesNotMatch(dialog(chamberlain), /seven-signs certificates/);
+            actor.fetchClanId = () => 42;
+            assert.match(dialog(chamberlain), /seven-signs certificates/);
+            await add(57, 10000);
+            await Dialog.bypass(session, ['seven-signs', 'certificates']);
+            assert.equal(await count(6388), 10);
+            assert.equal(await count(57), 0);
+            assert.equal(run.state.certificates[1], 10);
+            siege.active = () => true;
+            siege.admitsCharacter = () => true;
+            assert.doesNotMatch(dialog(chamberlain), /seven-signs certificates/);
+        } finally {
+            runtime.battlefield = battlefield;
+            clans.findById = findById;
+            actor.fetchClanId = fetchClanId;
+        }
         const guide = find(8128);
         move(C.locations[8128][0]);
         talk(session, guide);
@@ -173,6 +249,7 @@ async function integration() {
         await Event.tick(run);
         assert.equal(run.state.period, 3);
         assert(find(8113) && find(10283) && !find(10286));
+        assert.deepEqual(Mammon.snapshot(World).npcs.map(n => n.id), [8113]);
         assert(!Event.mayEnter(actor, 2));
         assert(Event.mayEnter(actor, 1));
         Event.stop(World);
@@ -189,9 +266,14 @@ async function integration() {
         move(Event.position(merchant));
         talk(session, merchant);
         const shop = invoke('GameServer/Items/LuxuryShopService');
-        shop.open(session);
+        click(session.packets.at(-2).toString('utf16le', 9), 'exchange-shop npc');
+        assert.equal(session.activeMultiSell.listId, 8113);
         const entry = C.merchant.findIndex(row => row.result.selfId === 2133);
         await assert.rejects(shop.exchange(session, 8113, (entry + 1) * 100000, 1), /missing_materials/);
+        assert.equal(await count(5575), 4550);
+        await add(5575, 30000);
+        await shop.exchange(session, 8113, (entry + 1) * 100000, 1);
+        assert.equal(await count(2133), 1);
         assert.equal(await count(5575), 4550);
         await Event.transact(reopened, state => {
             state.owners[2] = state.owners[3] = 2;
@@ -201,10 +283,74 @@ async function integration() {
         const priestBeforeRotation = find(8078);
         const firstSmith = find(8126);
         const firstOrator = find(8094);
-        require('../src/GameServer/Events/SevenSigns/World').sync(reopened, Date.now() + reopened.cfg.rotation);
+        const { sync } = require('../src/GameServer/Events/SevenSigns/World');
+        const announcements = packets => packets.filter(p => p[0] === 0x4a && p.readInt32LE(5) === 10)
+            .map(p => p.toString('utf16le', 9).split('\0')[1]);
+        assert.deepEqual(announcements(session.packets), [], 'no move on initial population');
+        const before = Mammon.snapshot(World);
+        assert.deepEqual(before.npcs.map(n => n.id), [8113, 8126]);
+        const bot = { ...session, botSession: true, packets: [] };
+        World.user.sessions.push(bot);
+        const nextRotation = Date.now() + reopened.cfg.rotation;
+        sync(reopened, nextRotation);
+        sync(reopened, nextRotation + 1);
+        World.user.sessions.pop();
+        const after = Mammon.snapshot(World);
+        assert.notEqual(after.revision, before.revision);
+        assert.deepEqual(announcements(bot.packets), []);
+        assert.deepEqual(announcements(session.packets), after.npcs.map(n => n.name + ' has moved to ' + n.place + '.'));
+        for (const marker of after.npcs) {
+            assert.equal(marker.objectId, find(marker.id).fetchId());
+            assert.match(marker.place, marker.id === 8113 ? /^Necropolis/ : /^Catacomb/);
+            assert.equal(marker.loc.locZ, find(marker.id).fetchLocZ());
+            const dungeon = invoke('GameServer/World/C4SevenSignsDungeonTeleports').DUNGEONS.find(d => d.name === marker.place);
+            assert.deepEqual(Object.values(marker.anchor), dungeon.outside.spawn.slice(0, 3));
+        }
         assert.equal(find(8078), priestBeforeRotation);
         assert.equal(find(8094), firstOrator);
         assert.notEqual(firstSmith, find(8126));
+        const priestMenu = dialog(priestBeforeRotation);
+        click(priestMenu, 'seven-signs shop');
+        assert.match(session.packets.at(-2).toString('utf16le', 9), /seven-signs buy 0/);
+        await Dialog.bypass(session, ['seven-signs', 'buy', '0', '1']);
+        assert.equal(await count(1539), 1);
+        assert.equal(await count(5575), 3470);
+        click(priestMenu, 'seven-signs travel');
+        assert.equal(session.packets.at(-2).toString('utf16le', 9).match(/seven-signs port /g).length, C.travel.length);
+        const actions = {
+            8092: 'seven-signs cash $n', 8093: 'seven-signs home', 8094: 'seven-signs home',
+            8111: 'seven-signs spirit', 8112: 'seven-signs spirit',
+            8113: 'exchange-shop npc', 8126: 'weapon-sa menu install'
+        };
+        for (const id of ids.filter(id => !C.priest(id) && !C.guide(id))) {
+            const html = dialog(find(id));
+            assert(html.includes('bypass -h ' + actions[id] + '"'), 'missing action for ' + id);
+            if (id === 8093 || id === 8094) {
+                click(html, actions[id]);
+                assert.match(session.packets.at(-2).toString('utf16le', 9), /20 minutes/);
+            }
+            if (id === 8126 || id === 8092) {
+                click(html, 'weapon-sa menu remove');
+                assert.match(session.packets.at(-2).toString('utf16le', 9), /Remove a special ability/);
+            }
+        }
+        for (const [id, destination] of [[8111, 8112], [8112, 8111]]) {
+            const spirit = find(id);
+            dialog(spirit);
+            const original = Event.teleport;
+            let arrival;
+            try {
+                Event.teleport = (s, point) => { assert.equal(s, session); arrival = point; };
+                await Dialog.bypass(session, ['seven-signs', 'spirit']);
+                assert.deepEqual(arrival, C.locations[destination][0]);
+            } finally {
+                Event.teleport = original;
+            }
+        }
+        dialog(find(8092));
+        await Dialog.bypass(session, ['seven-signs', 'cash', '10']);
+        assert.equal(await count(5575), 3460);
+        assert.equal(await count(57), 10);
         const smith = find(8126);
         assert(smith);
         move(Event.position(smith));
@@ -221,6 +367,31 @@ async function integration() {
         assert.equal(await count(product), 1);
         assert.equal(equipment.fetchSelfId(), product);
         assert.equal(Event.taxLimit(), 25);
+
+        // All twelve C4 trainers offer B-grade conversion without exposing Mammon recipes.
+        const unseal = invoke('GameServer/Items/C4Unseal');
+        const service = invoke('GameServer/Items/MammonUnsealService');
+        assert.equal(unseal.recipes.filter(r => unseal.townSource(r.sourceId)).length, 24);
+        await add(612, 1);
+        await add(source, 1);
+        const glove = actor.backpack.fetchItemFromSelfId(612);
+        const armor = actor.backpack.fetchItemFromSelfId(source);
+        const trainers = Data.npcSpawns.flatMap(g => g.spawns).filter(s => unseal.townSmith(s.selfId));
+        assert.equal(trainers.length, 12);
+        for (const trainer of trainers) {
+            const npc = invoke('GameServer/World/Generics/SpawnNpcs').spawnChildNpc(World,
+                Data.npcRow(trainer.selfId), trainer.coords[0]);
+            click(dialog(npc), 'mammon-unseal');
+            const menu = session.packets.at(-2).toString('utf16le', 9);
+            assert(menu.includes('mammon-unseal exchange ' + glove.fetchId() + ' 5710'));
+            assert(!menu.includes('mammon-unseal exchange ' + armor.fetchId() + ' '));
+        }
+        await assert.rejects(service.exchange(session, armor.fetchId(), product), /invalid_unseal_item/);
+        await service.exchange(session, glove.fetchId(), 5710);
+        assert.equal(await count(5710), 1);
+        assert.equal(await count(source), 1);
+        dialog(smith);
+        await assert.rejects(service.exchange(session, armor.fetchId(), product), /Seal access denied/);
         await Event.transact(reopened, state => {
             state.winner = 1;
             state.owners = [0, 1, 1, 1];
@@ -228,6 +399,11 @@ async function integration() {
         reopened.population = null;
         await Event.tick(reopened);
         assert(!find(10283) && find(10286));
+        for (const id of [8111, 8113, 8126]) assert.match(dialog(find(id)), /does not control/);
+        assert.match(dialog(find(8112)), /Leave the chamber/);
+        dialog(find(8113));
+        assert.throws(() => shop.open(session), /Seal access denied/);
+        assert(!session.activeMultiSell);
         assert(!Event.mayEnter(actor, 1));
         assert.equal(Event.taxLimit(), 5);
         const template = { selfId: 12301, template: {}, stats: {}, vitals: {} };
@@ -237,6 +413,7 @@ async function integration() {
         await Event.transact(reopened, state => { state.next = Date.now() - 1000; });
         await Event.tick(reopened);
         assert(!find(8113) && !find(10283));
+        assert.deepEqual(Mammon.snapshot(World).npcs, []);
     } finally {
         Event.stop(World);
         await Database.close();

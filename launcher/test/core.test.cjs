@@ -169,12 +169,14 @@ test('settings preserve comments, unknown overrides and secrets while validating
 test('Seven Signs settings survive a save and reject invalid cycles and party sizes', async () => {
     const root = await installed();
     await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));
+    await put(root, 'config/local.ini', '[SevenSigns]\nfreeMammon = true\n');
     const fields = settings(root).find(section => section.id === 'SevenSigns').fields;
-    assert.equal(fields.length, 11);
+    assert.equal(fields.length, 10);
+    assert(!fields.some(f => f.key === 'freeMammon'));
     assert.equal(readConfig(root).SevenSigns.enabled, 'true');
     assert.equal(readConfig(root).SevenSigns.botParticipation, 'true');
     assert.deepEqual(fields.filter(f => f.type === 'boolean').map(f => f.key),
-        ['enabled', 'botParticipation', 'restrictDungeons', 'castleRules', 'freeMammon']);
+        ['enabled', 'botParticipation', 'restrictDungeons', 'castleRules']);
     const change = (key, value) => ({ section: 'SevenSigns', key, value });
     for (const [key, value] of [['changeHour', '24'], ['phaseMinutes', '-1'], ['festivalMinPlayers', '1.5'],
         ['festivalMinPlayers', '10'], ['mammonMinutes', '0'], ['maxContribution', 'NaN']]) {

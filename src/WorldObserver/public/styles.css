@@ -474,6 +474,27 @@ h1 { font-size: 25px; line-height: 1; font-weight: 790; letter-spacing: -0.025em
 
 .knowledge-base-button { text-decoration: none; }
 
+.mammon-point { color: #ffce69; cursor: zoom-in; }
+.mammon-point.smith { color: #90e7f7; }
+.mammon-point:focus { outline: none; }
+.mammon-ring { fill: #122026; stroke: currentColor; stroke-width: 2px; }
+.mammon-symbol { fill: currentColor; }
+.mammon-point text {
+    pointer-events: none;
+    fill: currentColor;
+    font-size: 12px;
+    font-weight: 800;
+    paint-order: stroke;
+    stroke: #0b1218;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
+.mammon-point .place { fill: #fff5db; font-size: 11px; }
+.mammon-point .name, .mammon-point .place { display: none; }
+.mammon-point:is(:hover, :focus-visible) .mammon-ring { stroke: white; stroke-width: 3px; }
+#mammonLayer.detailed .short, .mammon-point:is(:hover, :focus-visible) .short { display: none; }
+#mammonLayer.detailed :is(.name, .place), .mammon-point:is(:hover, :focus-visible) :is(.name, .place) { display: inline; }
+
 .npc-spawn-point { cursor: pointer; filter: url("#pinGlow"); }
 .npc-spawn-ring { fill: rgba(216, 185, 109, 0.08); stroke: var(--gold); stroke-width: 2px; }
 .npc-spawn-core { fill: rgba(216, 185, 109, 0.86); stroke: #fff0c5; stroke-width: 1px; }

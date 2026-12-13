@@ -79,7 +79,12 @@ function schedule(run, now) {
     if (phase !== run.sweepPhase || !run.queue?.length) {
         if (phase === run.sweepPhase && now < run.retry) return;
         run.sweepPhase = phase;
-        run.queue = life().populationSeedStates().filter(available).map(b => b.characterId);
+        // pop() serves members already in a dungeon first.
+        const first = [], rest = [], ground = require('./Ground');
+        for (const bot of life().populationSeedStates().filter(available)) {
+            (bot.party?.partyId && ground.sealFor({ id: bot.spotId }) ? first : rest).push(bot.characterId);
+        }
+        run.queue = rest.concat(first);
         run.retry = run.queue.length ? now + (cfg.accelerated ? 5000 : 30000) : now;
     }
     const ids = [];
