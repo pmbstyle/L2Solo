@@ -17,6 +17,7 @@ l2-wish-verified = { path = "../l2-wish-verified" }
 l2-matchup-core = { path = "../l2-matchup-core" }
 l2-stat-core = { path = "../l2-stat-core" }
 l2-planner-core = { path = "../l2-planner-core" }
+l2-geodata-core = { path = "../l2-geodata-core" }
 
 [build-dependencies]
 napi-build = "2"

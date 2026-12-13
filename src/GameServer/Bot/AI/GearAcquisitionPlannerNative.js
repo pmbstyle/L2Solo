@@ -16,7 +16,7 @@ const ADDON_CANDIDATES = [
     path.join(ADDON_BASE_DIR, `l2_napi.${process.platform}-${process.arch}.node`),
     path.join(ADDON_BASE_DIR, 'l2_napi.node')
 ];
-const EXPECTED_ABI = 6;
+const EXPECTED_ABI = 7;
 const ROUTE_META = Symbol('gear_planner_route_meta');
 const SOURCE_FACT_STEP = 64;
 const RAID_MIN_ROSTER_LABOR = 6;

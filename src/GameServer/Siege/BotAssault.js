@@ -29,6 +29,7 @@ const Raid = invoke('GameServer/Bot/AI/PartyRaidCombat');
 const Potions = invoke('GameServer/Bot/AI/HealingPotionStock');
 const Restrictions = invoke('GameServer/Effects/EffectRestrictions');
 const Geo = invoke('GameServer/Geodata/GeodataEngine');
+const Barriers = require('./Barriers');
 const World = invoke('GameServer/World/World');
 const AttackRange = invoke('GameServer/Actor/AttackRange');
 const deathWaitMs = 12000;
@@ -510,14 +511,31 @@ function threat({ siege, session, bot, attack, protectedActors, at }, waypoint,
     return { clearing: blocking.some(other => assignments.has(other.fetchId())) };
 }
 
-function canReachPullPoint(actor, defense, point, at, maxNodes) {
+function castleBarrierMask(castleId) {
+    if (!castleId) return null;
+    try { return Barriers.closedMask(castleId); } catch { return null; }
+}
+
+function canReachPullPoint(actor, defense, point, at, maxNodes, castleId = null) {
     const from = position(actor);
     if (distance(from, point) <= 32) return true;
-    // Party members share the same probes. Refresh after a move or a change
-    // to the defended post, and periodically for changes to castle barriers.
+    const barrierMask = castleBarrierMask(castleId);
+    // Party members share the same probes. Refresh immediately when castle
+    // barriers change, after TTL, or once the actor leaves the straight-walkable
+    // neighborhood of the cached probe origin (avoids re-running worst-case A*
+    // on Main on every >32-unit movement step during mass sieges).
     let check = pullPathChecks.get(actor);
-    if (check?.defense !== defense || at >= check.until || distance(from, check.from) > 32) {
-        check = { defense, from, until: at + 5000, points: new Map() };
+    const moved = check ? distance(from, check.from) : Infinity;
+    const reusable = check
+        && check.defense === defense
+        && check.barrierMask === barrierMask
+        && check.maxNodes === maxNodes
+        && at < check.until
+        && (moved <= 32 || (moved <= 256
+            && Geo.canWalkStraight(check.from.locX, check.from.locY, check.from.locZ, from.locX, from.locY, from.locZ)
+            && Geo.canWalkStraight(from.locX, from.locY, from.locZ, check.from.locX, check.from.locY, check.from.locZ)));
+    if (!reusable) {
+        check = { defense, barrierMask, maxNodes, from, until: at + 5000, points: new Map() };
         pullPathChecks.set(actor, check);
     }
     if (!check.points.has(point)) {
@@ -528,7 +546,7 @@ function canReachPullPoint(actor, defense, point, at, maxNodes) {
     return check.points.get(point);
 }
 
-function gatePull(attack, holdCamp, escortParty, defense, guards, at, maxNodes) {
+function gatePull(attack, holdCamp, escortParty, defense, guards, at, maxNodes, castleId = null) {
     const assaultParty = attack.parties[attack.partyRoles?.indexOf('assault')] || [];
     const points = [defense.point, ...(defense.flanks || [])];
     const tanks = [...new Set([...assaultParty, ...attack.memberIds])]
@@ -541,7 +559,7 @@ function gatePull(attack, holdCamp, escortParty, defense, guards, at, maxNodes) 
     const targets = guards.map(position);
     let fallback;
     for (const { actor, aggro } of tanks) {
-        const reachable = point => canReachPullPoint(actor, defense, point, at, maxNodes);
+        const reachable = point => canReachPullPoint(actor, defense, point, at, maxNodes, castleId);
         const range = (aggro?.fetchDistance() || 0) - 32;
         const point = points.find(to => targets.some(target =>
             Math.hypot(to.locX - target.locX, to.locY - target.locY) <= range
@@ -1023,7 +1041,7 @@ function playerOrder(siege, context, session, bot, ai, members, profile, at) {
     if (defended && order.kind !== 'hold') {
         const assigned = order.groups.map(key => context.groups.get(key)?.ids || []);
         const eligible = { ...attack, parties: assigned, memberIds: assigned.flat(), engineers: [order.engineer, order.backup] };
-        const pull = gatePull(eligible, false, null, defended.zone, defended.guards, at, profile.pathMaxNodes || 18000);
+        const pull = gatePull(eligible, false, null, defended.zone, defended.guards, at, profile.pathMaxNodes || 18000, siege?.definition?.id);
         session.lastDecision = { action: 'siege_clearing_approach', at };
         clearGateApproach(combat, ai, members, defended.zone, defended.guards, pull);
         return true;
@@ -1359,7 +1377,7 @@ function tick(session, bot, ai, at) {
     const escortParty = golemAtGate && attack.parties.length > 1 ? attack.parties[0] : null;
     const needsClearance = approachGuards.length && (op.phase === 'outer' || inside);
     const pull = needsClearance && gatePull(attack, holdCamp, escortParty, defense, approachGuards, at,
-        profile.pathMaxNodes || 18000);
+        profile.pathMaxNodes || 18000, siege?.definition?.id);
     const tank = pull?.actor;
     const escort = !reserve && escortParty?.includes(bot.fetchId()) && bot !== tank;
     const clearingApproach = !reserve && !escort && needsClearance;

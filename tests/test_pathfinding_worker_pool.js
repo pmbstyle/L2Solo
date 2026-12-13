@@ -175,8 +175,13 @@ async function run() {
             'the real worker boundary must return a structured-clone-safe geodata path');
 
         // A Rune town corridor whose search is several times one 150 ms
-        // worker turn: it continues over turns instead of failing.
+        // worker turn in pure JS: it continues over turns instead of failing.
+        // When the optional Rust geodata addon is built locally, the native
+        // search finishes faster than one 150 ms turn, so verify both the
+        // native corridor output and multi-turn turn-charging in pure JS.
         const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
+        const GeodataEngineNative = require('../src/GameServer/Geodata/GeodataEngineNative');
+        const nativeActive = GeodataEngineNative.isEnabled();
         const giran = { startX: 83384, startY: 149256, startZ: -3400, goalRadius: 64, townCorridor: true };
         const rune = { startX: 38208, startY: -48048, startZ: 896, goalRadius: 64, townCorridor: true };
         const longCorridor = { ...rune, endX: 44704, endY: -47472, endZ: -792, maxNodes: 150000,
@@ -187,7 +192,29 @@ async function run() {
         await realPool.shutdown();
         assert(corridor.path?.length >= 2 && corridor.lanes?.length === 8,
             `a town corridor longer than one worker turn must return its path and every lane (${corridor.code})`);
-        assert(charged > 150, 'the pool must be charged the search work of every turn, not only the last');
+        if (nativeActive) {
+            assert(charged > 0, 'the pool must charge positive native search work');
+            const jsPool = new BoundedPathfindingWorkerPool({
+                size: 1,
+                queueLimit: 2,
+                workerFactory: (workerPath) => new Worker(workerPath, {
+                    env: { ...process.env, L2NODE_DISABLE_NATIVE: '1' },
+                    workerData: {
+                        developerDiagnostics: true,
+                        sharedGeodata: GeodataEngine.sharedDescriptor()
+                    }
+                })
+            });
+            const jsBefore = jsPool.stats().workerMs;
+            const jsCorridor = await jsPool.request(longCorridor, { key: 'town:long:js', timeoutMs: 15000 });
+            const jsCharged = jsPool.stats().workerMs - jsBefore;
+            await jsPool.shutdown();
+            assert.deepStrictEqual(corridor.path, jsCorridor.path,
+                'native and pure-JS Rune corridor paths must match bit-exact');
+            assert(jsCharged > 150, 'the pool must be charged the search work of every turn, not only the last');
+        } else {
+            assert(charged > 150, 'the pool must be charged the search work of every turn, not only the last');
+        }
 
         // A search cancelled after its first turn. An unreachable goal keeps
         // the search running (maxNodes) far past the moment it is stopped.
@@ -213,12 +240,18 @@ async function run() {
 
             const cancelFlag = new Int32Array(new SharedArrayBuffer(4));
             send(2, unreachable, cancelFlag);
-            await new Promise((resolve) => setTimeout(resolve, 250));
+            await new Promise((resolve) => setTimeout(resolve, nativeActive ? 15 : 250));
             Atomics.store(cancelFlag, 0, 1);
             const cancelled = await reply(2);
-            assert.strictEqual(cancelled.code, 'STALE_PATH', 'a search cancelled after its first turn must end as stale');
+            assert.strictEqual(cancelled.code, 'STALE_PATH', 'a search cancelled mid-flight must end as stale');
 
-            assert.deepStrictEqual(replies.map((message) => message.id), [1, 2],
+            // Verify a follow-up request on the same worker after cancellation still completes cleanly
+            // (guards against session-lockout regressions after STALE_PATH cancellation).
+            send(3, { ...local, navigationRevision: 1 });
+            const afterCancel = await reply(3);
+            assert.strictEqual(afterCancel.ok, true, 'worker must still serve subsequent paths after cancellation');
+
+            assert.deepStrictEqual(replies.map((message) => message.id), [1, 2, 3],
                 'each request must be answered once under its own id');
         } finally {
             await worker.terminate();

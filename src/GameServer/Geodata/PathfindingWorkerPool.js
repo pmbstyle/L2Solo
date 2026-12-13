@@ -3,6 +3,7 @@ const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
 const GeodataEngine = require('./GeodataEngine');
+require('./GeodataEngineNative').install(GeodataEngine);
 const RestartBackoff = require('../../WorkerRestartBackoff');
 const RealClock = require('../../RealClock');
 
