@@ -979,6 +979,8 @@ function detachState(companionSession, plan = 'hunting', preserveTakeover = fals
     companionSession.incomingThreatAt = undefined;
     companionSession.partyPuller = false;
     companionSession.roleDecision = null;
+    companionSession.lastPartyMemberUpdateAt = undefined;
+    companionSession.lastPartyMemberDead = undefined;
     companionSession.actor?.unselect?.();
     if (pausedConst && !preserveConstActivity) ConstSession.resume(companionSession);
 }
@@ -1303,9 +1305,11 @@ const PartyCompanionService = {
         releaseCapacity(leaderSession, reservation);
 
         const previousLeader = companionSession.followPlayerSession;
-        const distribution = hasOwn(options, 'distribution')
-            ? setDistribution(leaderSession, options.distribution)
-            : distributionForLeader(leaderSession);
+        if (hasOwn(options, 'distribution')) {
+            setDistribution(leaderSession, options.distribution);
+        } else {
+            distributionForLeader(leaderSession);
+        }
 
         // A hot bot may accept while it is still fighting or moving in its
         // old solo context. Clear those server-owned timers before changing
@@ -1320,6 +1324,8 @@ const PartyCompanionService = {
         companionSession.plan = 'following';
         companionSession.followPlayerSession = leaderSession;
         companionSession.partyCompanion = true;
+        companionSession.lastPartyMemberUpdateAt = 0;
+        companionSession.lastPartyMemberDead = undefined;
         invoke('GameServer/Bot/AI/ClanCommandParty').memberAttached(leaderSession, companionSession);
         refreshPartyMemberships([companionSession], invoke);
         companionSession.botStay = false;
@@ -1447,17 +1453,21 @@ const PartyCompanionService = {
         return true;
     },
 
-    updateMember(companionSession) {
+    updateMember(companionSession, options = {}) {
         if (!companionSession?.followPlayerSession || companionSession.partyCompanion !== true || !companionSession.actor) {
             return false;
         }
 
         const leaderSession = companionSession.followPlayerSession;
         if (!leaderSession.actor?.fetchIsOnline?.()) return false;
+        const actor = companionSession.actor;
+        const dead = actor.state?.fetchDead?.() === true || Number(actor.fetchHp?.()) <= 0;
+        const stateChanged = companionSession.lastPartyMemberDead !== undefined && companionSession.lastPartyMemberDead !== dead;
         const now = Date.now();
-        if (now - Number(companionSession.lastPartyMemberUpdateAt || 0) >= PARTY_MEMBER_UPDATE_INTERVAL_MS) {
-            leaderSession.dataSendToMe(ServerResponse.partySmallWindowUpdate(companionSession.actor));
+        if (options.force === true || stateChanged || now - Number(companionSession.lastPartyMemberUpdateAt || 0) >= PARTY_MEMBER_UPDATE_INTERVAL_MS) {
+            leaderSession.dataSendToMe(ServerResponse.partySmallWindowUpdate(actor));
             companionSession.lastPartyMemberUpdateAt = now;
+            companionSession.lastPartyMemberDead = dead;
         }
         // PartySpelled is sent by updateActorEffects when an effect actually
         // changes. Re-emitting it every bot AI tick flooded the C4 client.

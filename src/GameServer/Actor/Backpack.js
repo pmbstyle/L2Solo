@@ -103,6 +103,23 @@ function refuse(reason, detail) {
     if (refusals[reason] === 1) utils.infoWarn('Backpack', 'refused %s (%s); later ones are counted, not logged', reason, detail);
 }
 
+function canComputeLoad(backpack) {
+    if (typeof backpack?.fetchTotalLoad !== 'function') return false;
+    const items = typeof backpack.fetchItems === 'function' ? backpack.fetchItems() : backpack.items;
+    return !Array.isArray(items) || items.every((entry) => typeof entry?.fetchMass === 'function');
+}
+
+function syncActorLoad(session, backpack) {
+    const actor = session?.actor;
+    if (!actor) return;
+    if (typeof actor.statusUpdateVitals === 'function') {
+        if (!canComputeLoad(actor.backpack || backpack)) return;
+        actor.statusUpdateVitals(actor);
+    } else if (typeof actor.setLoad === 'function' && canComputeLoad(backpack)) {
+        actor.setLoad(backpack.fetchTotalLoad());
+    }
+}
+
 class Backpack extends BackpackModel {
     static refusals() {
         return { ...refusals };
@@ -153,6 +170,7 @@ class Backpack extends BackpackModel {
                 // Update memory state instantly
                 item.setAmount(total);
                 session.dataSendToMe(ServerResponse.itemsList(this.fetchItems()));
+                syncActorLoad(session, this);
                 if (diagnosticBefore !== null) ConsumptionDiagnostics.hot(session, item.fetchSelfId(), diagnosticBefore, total, diagnosticReason);
                 callback(item.fetchSelfId());
 
@@ -181,6 +199,7 @@ class Backpack extends BackpackModel {
                     session.dataSendToOthers(ServerResponse.charInfo(session.actor), session.actor);
                 }
                 session.dataSendToMe(ServerResponse.itemsList(this.fetchItems()));
+                if (!wasEquipped) syncActorLoad(session, this);
                 if (diagnosticBefore !== null) ConsumptionDiagnostics.hot(session, item.fetchSelfId(), diagnosticBefore, 0, diagnosticReason);
                 callback(item.fetchSelfId());
 

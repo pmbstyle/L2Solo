@@ -454,6 +454,8 @@ const BotAI = {
         const tickStartedAt = Date.now();
         invoke('GameServer/Bot/AI/PendingSweep').prune(session, bot, tickStartedAt);
         let lodContext = { tier: 'preload' };
+        let shouldSyncCompanionHud = false;
+        let tickThrew = false;
 
         try {
 
@@ -461,6 +463,7 @@ const BotAI = {
         // leader. No autonomous state, ambient event, or LLM pass may run
         // until the destination callback resumes the shopping phase.
         if (session.supplyErrandPhase === 'cold' || session.supplyErrandPhase === 'returning') return;
+        shouldSyncCompanionHud = true;
 
         const World = invoke('GameServer/World/World');
         const nativeActors = ActorQueries.native(World);
@@ -544,7 +547,6 @@ const BotAI = {
             HotActorLodPolicy.recordStatusRefresh(session, DiagnosticConfig.developerDiagnostics ? Date.now() - statusStartedAt : 0);
         }
         if (defendingPvp) {
-            if (session.partyCompanion === true && session.followPlayerSession) PartyCompanionService.updateMember(session);
             return;
         }
         if (HotActorLodPolicy.budgetExceeded(lodContext, tickStartedAt)) {
@@ -576,12 +578,8 @@ const BotAI = {
             }
         }
 
-        // If bot is a companion, dynamically refresh player's party HUD sidebar HP/MP bars
-        if (isCompanion) {
-            if (!botDead) CompanionInventoryCleanup.announceCapacity(session, bot);
-            const partyMemberStartedAt = DiagnosticConfig.developerDiagnostics ? performance.now() : 0;
-            PartyCompanionService.updateMember(session);
-            recordHotStage('partyMemberSync', partyMemberStartedAt);
+        if (isCompanion && !botDead) {
+            CompanionInventoryCleanup.announceCapacity(session, bot);
         }
 
         const Generics = invoke(path.actor);
@@ -754,7 +752,15 @@ const BotAI = {
         } else {
             utils.infoWarn('GameServer', 'Unhandled Bot plan: %s', session.plan);
         }
+        } catch (err) {
+            tickThrew = true;
+            throw err;
         } finally {
+            if (shouldSyncCompanionHud && !tickThrew && session.partyCompanion === true && session.followPlayerSession) {
+                const partyMemberStartedAt = DiagnosticConfig.developerDiagnostics ? performance.now() : 0;
+                PartyCompanionService.updateMember(session);
+                recordHotStage('partyMemberSync', partyMemberStartedAt);
+            }
             if (DiagnosticConfig.developerDiagnostics) HotActorLodPolicy.recordTick(lodContext.tier, Date.now() - tickStartedAt);
         }
     },

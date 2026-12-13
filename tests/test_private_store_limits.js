@@ -1,6 +1,7 @@
 const assert = require('assert');
 require('../src/Global');
 const Limits = invoke('GameServer/PrivateStoreLimits');
+const InventoryLimits = invoke('GameServer/Inventory/InventoryLimits');
 const Response = invoke('GameServer/Network/Response');
 const Store = invoke('GameServer/PrivateStore');
 const sellRequest = invoke('GameServer/Network/Request/PrivateStoreListSell');
@@ -77,4 +78,123 @@ for (const [race, sell, buy] of [[0, 3, 4], [1, 3, 4], [2, 3, 4], [3, 3, 4], [4,
         assert.strictEqual(Limits.forState(bot, 3), buy + level, `a bot of race ${race} buys on the player's lines`);
     }
 }
+
+function mockUserInfoActor({ race, classId, expandInventoryLevel = 0, omitSkills = false }) {
+    const mock = {
+        effects: {},
+        cubics: new Map(),
+        backpack: {
+            fetchPaperdollId: () => 0,
+            fetchPaperdollSelfId: () => 0,
+            fetchTotalLoad: () => 0,
+            fetchItems: () => []
+        },
+        fetchPassiveSkills: () => [],
+        fetchId: () => 2000101,
+        fetchName: () => 'headless-char-1',
+        fetchTitle: () => '',
+        fetchLocX: () => 0,
+        fetchLocY: () => 0,
+        fetchLocZ: () => 0,
+        fetchRace: () => race,
+        fetchSex: () => 0,
+        fetchClassId: () => classId,
+        fetchLevel: () => 40,
+        fetchExp: () => 0,
+        fetchSp: () => 0,
+        fetchStr: () => 40,
+        fetchDex: () => 30,
+        fetchCon: () => 43,
+        fetchInt: () => 21,
+        fetchWit: () => 11,
+        fetchMen: () => 25,
+        fetchMaxHp: () => 1000,
+        fetchHp: () => 1000,
+        fetchMaxMp: () => 500,
+        fetchMp: () => 500,
+        fetchMaxCp: () => 400,
+        fetchCp: () => 400,
+        fetchMaxLoad: () => 50000,
+        fetchCollectivePAtk: () => 100,
+        fetchCollectiveAtkSpd: () => 300,
+        fetchCollectivePDef: () => 100,
+        fetchCollectiveEvasion: () => 80,
+        fetchCollectiveAccur: () => 80,
+        fetchCollectiveCritical: () => 40,
+        fetchCollectiveMAtk: () => 50,
+        fetchCollectiveCastSpd: () => 333,
+        fetchCollectiveMDef: () => 100,
+        fetchPvpFlag: () => 0,
+        fetchKarma: () => 0,
+        fetchRunSpd: () => 115,
+        fetchWalkSpd: () => 80,
+        fetchCollectiveRunSpd: () => 115,
+        fetchCollectiveWalkSpd: () => 80,
+        fetchMoveMultiplier: () => 1,
+        fetchAtkSpdMultiplier: () => 1,
+        fetchRadius: () => 9,
+        fetchSize: () => 23,
+        fetchHair: () => 0,
+        fetchHairColor: () => 0,
+        fetchFace: () => 0,
+        fetchIsGM: () => 0,
+        fetchClanId: () => 0,
+        fetchPrivateStoreType: () => 0,
+        fetchIsCrafter: () => 0,
+        fetchPk: () => 0,
+        fetchPvp: () => 0,
+        fetchRecRemain: () => 0,
+        fetchEvalScore: () => 0
+    };
+    if (!omitSkills) {
+        mock.skillset = {
+            fetchSkill: (id) => (id === 1372 && expandInventoryLevel > 0 ? { fetchLevel: () => expandInventoryLevel } : null),
+            fetchSkills: () => []
+        };
+    }
+    return mock;
+}
+
+for (const [race, classId, expandLevel, expectedLimit] of [
+    [0, 0, 0, 80],
+    [4, 53, 0, 100],
+    [4, 53, 2, 112]
+]) {
+    const actor = mockUserInfoActor({ race, classId, expandInventoryLevel: expandLevel });
+    assert.strictEqual(InventoryLimits.forActor(actor), expectedLimit, 'InventoryLimits helper baseline');
+
+    // Positive control: ExStorageMaxCount already encodes the exact inventory slot limit.
+    const storagePacket = Response.exStorageMaxCount(actor);
+    assert.strictEqual(storagePacket.readInt32LE(3), expectedLimit, 'ExStorageMaxCount encodes inventory limit');
+
+    // Locate the mountId (1000000) int32LE field directly preceding inventoryLimit (uint16LE) and classId (int32LE).
+    const userInfoPacket = Response.userInfo(actor);
+    assert.strictEqual(userInfoPacket[0], 0x04, 'UserInfo opcode');
+    const marker = Buffer.alloc(4);
+    marker.writeInt32LE(1000000, 0);
+    const mountPos = userInfoPacket.indexOf(marker);
+    assert.ok(mountPos > 0, 'mountId field present in UserInfo');
+    // Positive control on framing: classId immediately follows the 2-byte inventoryLimit.
+    assert.strictEqual(userInfoPacket.readInt32LE(mountPos + 6), classId, 'classId follows inventoryLimit at mountPos + 6');
+
+    const encodedLimit = userInfoPacket.readUInt16LE(mountPos + 4);
+    assert.strictEqual(
+        encodedLimit,
+        expectedLimit,
+        `UserInfo (0x04) must encode inventoryLimit=${expectedLimit} for race=${race}, expand=${expandLevel}, got ${encodedLimit}`
+    );
+}
+
+// Minimal actor without skillset still safely encodes default C4 limit 80.
+{
+    const minimalActor = mockUserInfoActor({ race: 0, classId: 0, omitSkills: true });
+    assert.strictEqual(InventoryLimits.forActor({}), 80, 'InventoryLimits safely defaults to 80 for minimal mock actors');
+    const packet = Response.userInfo(minimalActor);
+    const marker = Buffer.alloc(4);
+    marker.writeInt32LE(1000000, 0);
+    const mountPos = packet.indexOf(marker);
+    assert.ok(mountPos > 0);
+    assert.strictEqual(packet.readUInt16LE(mountPos + 4), 80, 'UserInfo safely encodes 80 when skillset is absent');
+}
+
 console.log('Private store limit and packet checks passed');
