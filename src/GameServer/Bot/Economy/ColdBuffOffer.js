@@ -23,6 +23,7 @@ function skillAdapter(record) {
         fetchSemantic: () => semantic,
         fetchTargetKind: () => semantic.target,
         fetchConsumedMp: () => Math.max(0, Number(resolved.mp ?? semantic.mpConsume ?? 0)),
+        fetchConsumedHp: () => Math.max(0, Number(resolved.hp ?? 0)),
         fetchBuffTime: () => Math.max(0, Number(resolved.buffTime ?? semantic.durationMs ?? 0)),
         fetchItemConsumeId: () => Number(resolved.itemId ?? semantic.itemConsumeId ?? 0) || 0,
         fetchItemConsumeCount: () => Number(resolved.itemCount ?? semantic.itemConsumeCount ?? 0) || 0

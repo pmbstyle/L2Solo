@@ -505,5 +505,78 @@ try {
     assert(!effectsOf(2).includes('bless_shield') && !effectsOf(2).includes('berserker_spirit'),'cold raid prep skips Bless Shield and Berserker Spirit on shieldless healer');
     assert(!effectsOf(3).includes('bless_shield') && effectsOf(3).includes('berserker_spirit'),'positive control: cold raid prep still gives Berserker Spirit to archer DD');
 
+    // 3rd-class buff exclusions and role filters: Dance of Shadow (366), Touch of Life (341),
+    // Dance of Siren (365), and Prophecies (1355-1357) vs universal Chant of Victory (1363).
+    const SkillModel = invoke('GameServer/Model/Skill');
+    const nativeBuff = (selfId, level = 1) => {
+        const def = Data.skills.find(entry => Number(entry.selfId) === selfId);
+        const row = def.levels.find(entry => Number(entry.level) === level);
+        return new SkillModel({ ...utils.crushOb(def), ...row });
+    };
+    const danceShadow = nativeBuff(366), touchOfLife = nativeBuff(341), danceSiren = nativeBuff(365),
+        bodyOfAvatar = nativeBuff(1311), chantOfVictory = nativeBuff(1363),
+        prophecyWater = nativeBuff(1355), prophecyFire = nativeBuff(1356), prophecyWind = nativeBuff(1357),
+        danceWarrior = nativeBuff(271);
+    const archmage = member(94), phoenixKnight = member(90, [touchOfLife]), sagittarius = member(92),
+        maestro = member(118), fortuneSeeker = member(117), swordMuse = member(100),
+        spectralDancer = member(107, [danceShadow, danceSiren, danceWarrior]),
+        hierophant = member(98, [prophecyFire]), evasSaint = member(105, [prophecyWater]),
+        shillienSaint = member(112, [prophecyWind]), meleeDoomcryer = member(116, [bodyOfAvatar, chantOfVictory]),
+        casterDoomcryer = member(116);
+    spectralDancer.actor.backpack.fetchTotalWeaponKind = () => 'Weapon.Dual';
+    casterDoomcryer.actor.backpack.fetchEquippedWeapon = () => ({
+        fetchKind: () => 'Weapon.Etc', fetchName: () => "Unicorn's Horn", fetchPAtk: () => 100, fetchMAtk: () => 143
+    });
+
+    assert.strictEqual(Planner.supportSkills(phoenixKnight.actor).length, 0, 'Touch of Life (HP sacrifice) is excluded from supportSkills');
+    assert.strictEqual(Planner.supportSkills(meleeDoomcryer.actor).map(s => s.fetchSelfId()).sort((a, b) => a - b).join(','),
+        '1311,1363', 'positive control: zero-HP-cost healPercent buffs Body of Avatar and Chant of Victory stay in supportSkills');
+    assert(!Planner.supportSkills(spectralDancer.actor).some(s => s.fetchSelfId() === 366),
+        'Dance of Shadow is excluded from supportSkills');
+    assert(Planner.supportSkills(spectralDancer.actor).some(s => s.fetchSelfId() === 271),
+        'positive control: combat dances remain in supportSkills');
+    assert.strictEqual(Loadout.useful(phoenixKnight.actor, touchOfLife, {}), false);
+    assert.strictEqual(Loadout.useful(archmage.actor, danceShadow, {}), false);
+    assert.strictEqual(Loadout.useful(phoenixKnight.actor, danceShadow, {}), false);
+
+    // Dance of Siren: mage-only; skipped in pure fighter party, cast when a mage joins.
+    assert.strictEqual(Loadout.useful(archmage.actor, danceSiren, {}), true, 'positive control: Dance of Siren is useful for mages');
+    for (const nonMage of [phoenixKnight, sagittarius, maestro, fortuneSeeker, swordMuse, spectralDancer, hierophant, evasSaint]) {
+        assert.strictEqual(Loadout.useful(nonMage.actor, danceSiren, {}), false,
+            `Dance of Siren must be rejected for class ${nonMage.actor.fetchClassId()}`);
+    }
+    const fighterDancerParty = [phoenixKnight, sagittarius, spectralDancer];
+    const fighterSirenPlan = Planner.desiredLoadout(fighterDancerParty, [spectralDancer.actor], {});
+    assert(!fighterSirenPlan.chosen.some(c => c.key === 'dance_of_siren'),
+        'Spectral Dancer skips Dance of Siren in a pure physical fighter party');
+    assert(fighterSirenPlan.chosen.some(c => c.key === 'dance_of_warrior'),
+        'positive control: Spectral Dancer still plans Dance of Warrior for a physical party');
+    const mageDancerParty = [archmage, spectralDancer];
+    const mageSirenPlan = Planner.desiredLoadout(mageDancerParty, [spectralDancer.actor], {});
+    assert(mageSirenPlan.chosen.some(c => c.key === 'dance_of_siren'),
+        'positive control: Spectral Dancer plans Dance of Siren when a mage is in the party');
+
+    // Prophecies: Water for casters only; Fire & Wind for physical roles only; Chant of Victory universal.
+    for (const casterMember of [archmage, hierophant, evasSaint, shillienSaint, casterDoomcryer]) {
+        assert.strictEqual(Loadout.useful(casterMember.actor, prophecyWater, {}), true,
+            `Prophecy of Water is useful for caster class ${casterMember.actor.fetchClassId()}`);
+        assert.strictEqual(Loadout.useful(casterMember.actor, prophecyFire, {}), false,
+            `Prophecy of Fire must not target caster class ${casterMember.actor.fetchClassId()}`);
+        assert.strictEqual(Loadout.useful(casterMember.actor, prophecyWind, {}), false,
+            `Prophecy of Wind must not target caster class ${casterMember.actor.fetchClassId()}`);
+        assert.strictEqual(Loadout.useful(casterMember.actor, chantOfVictory, {}), true,
+            `positive control: Chant of Victory remains useful for caster class ${casterMember.actor.fetchClassId()}`);
+    }
+    for (const physicalMember of [phoenixKnight, sagittarius, maestro, fortuneSeeker, swordMuse, spectralDancer, meleeDoomcryer]) {
+        assert.strictEqual(Loadout.useful(physicalMember.actor, prophecyWater, {}), false,
+            `Prophecy of Water must not target physical class ${physicalMember.actor.fetchClassId()}`);
+        assert.strictEqual(Loadout.useful(physicalMember.actor, prophecyFire, {}), true,
+            `Prophecy of Fire is useful for physical class ${physicalMember.actor.fetchClassId()}`);
+        assert.strictEqual(Loadout.useful(physicalMember.actor, prophecyWind, {}), true,
+            `Prophecy of Wind is useful for physical class ${physicalMember.actor.fetchClassId()}`);
+        assert.strictEqual(Loadout.useful(physicalMember.actor, chantOfVictory, {}), true,
+            `positive control: Chant of Victory remains useful for physical class ${physicalMember.actor.fetchClassId()}`);
+    }
+
     console.log(`Party buff loadout: mixed roles, equipment, encounter protection, stable allocation, passive slots and ${casts} casts converged`);
 } finally {Ticker.refreshEffects=originalRefresh;}

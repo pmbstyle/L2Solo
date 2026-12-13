@@ -916,4 +916,55 @@ try {
     invoke('GameServer/Geodata/GeodataEngine').hasLineOfSight = originalLos;
 }
 
+// 3rd-class buff exclusions and role targeting in BotSupportPlanner.
+const danceOfShadowReal = loadNativeSkill(366, 1);
+const touchOfLifeReal = loadNativeSkill(341, 1);
+const danceOfSirenReal = loadNativeSkill(365, 1);
+const prophecyOfWaterReal = loadNativeSkill(1355, 1);
+const prophecyOfFireReal = loadNativeSkill(1356, 1);
+const prophecyOfWindReal = loadNativeSkill(1357, 1);
+const spectralDancerActor = actor('SpectralDancer3rd', 107, [danceOfShadowReal, danceOfSirenReal]);
+spectralDancerActor.backpack = { fetchTotalWeaponKind: () => 'Weapon.Dual' };
+const phoenixTankActor = actor('PhoenixTank3rd', 90, [touchOfLifeReal]);
+const archmageActor = actor('Archmage3rd', 94);
+const spiritBag = { inventoryRevision: 1, fetchItemFromSelfId: (id) => (id === 3031 ? { fetchAmount: () => 50 } : null) };
+const pofHierophant = { ...actor('PofHierophant', 98, [prophecyOfFireReal]), backpack: spiritBag };
+const powEvasSaint = { ...actor('PowEvasSaint', 105, [prophecyOfWaterReal]), backpack: spiritBag };
+assert.deepStrictEqual(
+    BotSupportPlanner.supportSkills(phoenixTankActor),
+    [],
+    'Phoenix Knight Touch of Life (1621 HP sacrifice) must not enter pre-pull supportSkills'
+);
+assert.deepStrictEqual(
+    BotSupportPlanner.supportSkills(spectralDancerActor).map((s) => s.fetchSelfId()),
+    [365],
+    'Dance of Shadow is excluded from supportSkills while Dance of Siren remains available for mages'
+);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(spectralDancerActor, [{ actor: phoenixTankActor, leader: true }], [spectralDancerActor]),
+    null,
+    'Spectral Dancer must not cast Dance of Shadow or Dance of Siren on a tank-only party'
+);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(spectralDancerActor, [{ actor: archmageActor, leader: true }], [spectralDancerActor])?.skill.fetchSelfId(),
+    365,
+    'positive control: Spectral Dancer casts Dance of Siren when a mage is in the party'
+);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(archmageActor, prophecyOfFireReal, pofHierophant), false);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(phoenixTankActor, prophecyOfFireReal, pofHierophant), true);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(phoenixTankActor, prophecyOfWaterReal, powEvasSaint), false);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(archmageActor, prophecyOfWaterReal, powEvasSaint), true);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(archmageActor, prophecyOfWindReal, powEvasSaint), false);
+assert.strictEqual(BotSupportPlanner.isUsefulForTarget(phoenixTankActor, prophecyOfWindReal, powEvasSaint), true);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(pofHierophant, [{ actor: archmageActor, leader: true }, { actor: phoenixTankActor, leader: false }], [pofHierophant])?.target,
+    phoenixTankActor,
+    'Hierophant skips Archmage and assigns Prophecy of Fire to Phoenix Knight'
+);
+assert.strictEqual(
+    BotSupportPlanner.nextAction(powEvasSaint, [{ actor: phoenixTankActor, leader: true }, { actor: archmageActor, leader: false }], [powEvasSaint])?.target,
+    archmageActor,
+    'Eva\'s Saint skips Phoenix Knight and assigns Prophecy of Water to Archmage'
+);
+
 console.log('Bot support planner checks passed');

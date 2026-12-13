@@ -14,11 +14,12 @@ function serviceClass(provider) {
 
 function eligibleSkill(skill) {
     const semantic = skill?.fetchSemantic?.() || {};
-    const effect = String(semantic.effect || '').toLowerCase();
+    const effect = Loadout.normalize(semantic.effect);
     return semantic.effectType === 'buff'
         && (semantic.target || skill.fetchTargetKind?.()) === 'friendly'
+        && !(Number(skill?.fetchConsumedHp?.() || 0) > 0)
         && effect && !effect.startsWith('song_of_') && !effect.startsWith('dance_of_')
-        && !['kiss_of_eva', 'decrease_weight'].includes(effect);
+        && !['kiss_of_eva', 'decrease_weight', 'touch_of_life'].includes(effect);
 }
 
 function sameClan(provider, recipient) {

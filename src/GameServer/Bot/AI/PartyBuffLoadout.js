@@ -77,10 +77,11 @@ function canTarget(actor, effect) {
 }
 
 function useful(actor, skill, context = {}) {
-    const key=family(skill.fetchSemantic?.()?.effect);
+    const effect=normalize(skill.fetchSemantic?.()?.effect);
+    const key=family(effect);
     if (!canTarget(actor, key)) return false;
     if (situational[key] && context[situational[key]] !== true) return false;
-    if (key==='decrease_weight' || key==='kiss_of_eva') return false;
+    if (key==='decrease_weight' || key==='kiss_of_eva' || effect==='dance_of_shadow' || effect==='touch_of_life') return false;
     if (key==='berserker_spirit') return BERSERKER_ROLES.has(Roles.inferRole(actor));
     const caster=Roles.usesCasterWeaponCombat(actor) || ([49,50,51,52].includes(Roles.roleClassId(actor))
         && !!actor.backpack?.fetchEquippedWeapon?.() && !Roles.hasMeleeWeapon(actor));
@@ -89,7 +90,11 @@ function useful(actor, skill, context = {}) {
     if (['dance_of_warrior','dance_of_fire','dance_of_fury','dance_of_inspiration','song_of_hunter','dance_of_light'].includes(key)) {
         return ClassPolicy.buffUseful(actor,'might') === true && !caster;
     }
-    if (key==='dance_of_mystic') return Roles.inferRole(actor)==='mage';
+    if (effect==='prophecy_of_fire' || effect==='prophecy_of_wind') {
+        return ClassPolicy.buffUseful(actor,'might') === true && !caster;
+    }
+    if (effect==='prophecy_of_water') return caster;
+    if (key==='dance_of_mystic' || effect==='dance_of_siren') return Roles.inferRole(actor)==='mage';
     if (key==='dance_of_concentration') return caster;
     if (key==='wild_magic') return Roles.inferRole(actor)==='mage';
     return ClassPolicy.buffUseful(actor,key) !== false;

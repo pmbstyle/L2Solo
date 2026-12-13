@@ -20,7 +20,7 @@ const MIN_SUPPORT_MP_RATIO = 0.35;
 // These effects are situational utility, not part of the ordinary field
 // package. Keeping them out of the party planner prevents a buffer/healer
 // from spending MP and pausing pulls for a buff the group cannot use.
-const EXCLUDED_PARTY_BUFF_EFFECTS = new Set(['kiss_of_eva']);
+const EXCLUDED_PARTY_BUFF_EFFECTS = new Set(['kiss_of_eva', 'dance_of_shadow', 'touch_of_life']);
 
 const PHYSICAL_ROLES = new Set(['tank', 'dagger', 'archer', 'dps']);
 const CASTER_ROLES = new Set(['mage', 'healer', 'buffer']);
@@ -77,10 +77,12 @@ function supportSkills(actor) {
             // the support planner request it continuously and pauses pulling.
             const skillType = skill.fetchSkillType?.();
             const periodicHeal = skillType === 'hot' || skillType === 'healHot' || skillType === 'manaHot';
-            const effect = String(semantic?.effect || '').toLowerCase();
+            const hpSacrifice = Number(skill.fetchConsumedHp?.() || 0) > 0;
+            const effect = normalizedEffect(semantic?.effect);
             return !periodicHeal &&
+                !hpSacrifice &&
                 semantic?.effectType === 'buff' &&
-                !EXCLUDED_PARTY_BUFF_EFFECTS.has(semantic.effect) &&
+                !EXCLUDED_PARTY_BUFF_EFFECTS.has(effect) &&
                 !excluded.has(effect) &&
                 // The current policy is deny-by-exception. Ignore the legacy
                 // `allowed` field so one old `allow` command cannot turn the

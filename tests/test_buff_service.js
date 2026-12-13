@@ -778,6 +778,46 @@ async function persistState(current) {
             LifeState.acceptSimulationOwnership = origAccept;
             Coordinator.markDirty = origDirty;
         }
+
+        // Role-specific 3rd-class Prophecy and HP-sacrifice filtering across hot & cold buff services.
+        const powReal = loadSkill(1355, 1);
+        const tolReal = loadSkill(341, 1);
+        const tolColdAdapter = Cold.skillAdapter({ selfId: 341, level: 1 });
+        assert.strictEqual(tolColdAdapter.fetchConsumedHp(), 1621, 'cold skillAdapter exposes HP consumption for Touch of Life');
+        assert.strictEqual(Policy.eligibleSkill(tolReal), false, 'Touch of Life must not be sold by buff service');
+        assert.strictEqual(Policy.eligibleSkill(tolColdAdapter), false, 'cold Touch of Life adapter must match hot buff service ineligibility');
+        assert.strictEqual(Cold.skillAdapter({ selfId: 1040, level: 3 }).fetchConsumedHp(), 0,
+            'positive control: ordinary Shield has zero HP consumption in cold skillAdapter');
+        const oreMage = hotActor(9009, 'OreArchmage');
+        oreMage.fetchClassId = () => 94;
+        oreMage.effects = {};
+        oreStock = 5;
+        assert.deepStrictEqual(
+            Policy.hotSkills(oreProvider, oreMage).map(entry => entry.fetchSelfId()),
+            [1040],
+            'hot buff service must not sell Prophecy of Fire to a mage'
+        );
+        const coldOreMage = { ...state(9010, 94), level: 78 };
+        const coldPofToMage = Offer.offer(withOreColdSeller, coldOreMage);
+        assert(!coldPofToMage?.effects.some(([selfId]) => selfId === 1356),
+            'cold buff service must not sell Prophecy of Fire to a mage');
+        const evasSaintProvider = hotActor(9011, 'OreEvasSaint');
+        evasSaintProvider.fetchClassId = () => 105;
+        evasSaintProvider.skillset = {
+            fetchSkills: () => [shieldSkill, powReal],
+            fetchSkill: id => (id === 1040 ? shieldSkill : id === 1355 ? powReal : null)
+        };
+        evasSaintProvider.backpack = oreProvider.backpack;
+        assert.deepStrictEqual(
+            Policy.hotSkills(evasSaintProvider, oreArcher).map(entry => entry.fetchSelfId()),
+            [1040],
+            'hot buff service must not sell Prophecy of Water to a physical archer'
+        );
+        assert.deepStrictEqual(
+            Policy.hotSkills(evasSaintProvider, oreMage).map(entry => entry.fetchSelfId()),
+            [1040, 1355],
+            'positive control: hot buff service sells Prophecy of Water to a mage when Spirit Ore is carried'
+        );
     } finally {
         Effects.execute = originalExecute; Manager.botTell = originalTell;
         Response.skillStarted = originalStarted;
