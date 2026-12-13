@@ -32,9 +32,6 @@ const BUDGET_CUT = new Set(['busy', 'forecast_cpu_budget']);
 const ROSTER_INTRINSIC_FAILURES = new Set([
     'raid_composition', 'raid_equipment', 'raid_tank_body', 'raid_tank_shield', 'raid_preparation_mana'
 ]);
-const SUPPLY_MONOTONIC_FAILURES = new Set([
-    'raid_shot_reserve', 'raid_supplies_unavailable', 'raid_consumables_funds'
-]);
 
 function knownIncompatible(a, b, assessSocial, timestamp) {
     return [[a, b], [b, a]].some(([source, target]) => {
@@ -904,16 +901,17 @@ class OpportunisticRaidDirector {
                 ? (Array.isArray(assessment.reasons) && assessment.reasons.length ? assessment.reasons : [assessment.reason])
                 : [];
             const intrinsicFailure = failureReasons.some(r => ROSTER_INTRINSIC_FAILURES.has(r));
-            const batchSupplyFailure = !!selected?.fullForecast && !selected.unknown && Number.isFinite(selected.seconds)
-                && failureReasons.some(r => SUPPLY_MONOTONIC_FAILURES.has(r));
             if (intrinsicFailure) {
                 queue.cursor = queue.choices.length;
-            } else if ((selected && !selected.fullForecast) || batchSupplyFailure) {
+            } else if (!assessment.ready && selected) {
+                // RaidTargetSelection already evaluated every candidate in targets
+                // (up to any supply-monotonic cutoff). Advance past the exhausted
+                // batch instead of re-evaluating remaining targets one by one.
                 queue.cursor = inspected;
             } else {
-                // Move only the fully assessed target out of this window's
-                // queue. The other targets are re-screened with fresh members
-                // on the next turn, so old estimates never authorize a fight.
+                // Move only the single assessed target out of this window's
+                // queue (legacy single-target callers without targetSelection,
+                // or a ready verdict whose formation/reservation was refused).
                 const index = queue.choices.indexOf(spot);
                 [queue.choices[startCursor], queue.choices[index]] = [queue.choices[index], queue.choices[startCursor]];
                 queue.cursor = startCursor + 1;

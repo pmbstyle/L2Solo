@@ -112,5 +112,91 @@ const options = { timestamp: at, fundSupplies: true };
         assert.equal(reserved.spotId,golem.id);
         assert.equal(service.snapshot().search.lastForecast.bossId,golem.raidBossTemplateId);
     } finally { service.stop(); Priority.targetScore=score; }
+
+    // When fits[0] fails raid_tank_survival (or healing/skill burst), continue testing
+    // remaining fitted bosses with the shared preparation instead of aborting the roster.
+    const Calculation = require('../src/GameServer/Bot/Population/PartyGoalCalculation');
+    const Protocol = require('../src/GameServer/Bot/Population/ColdSimulationProtocol');
+    const validateSelectionEnvelope = async (candidateSpots, fundRaidSupplies = true) => {
+        const objective = { sourceKind: 'raid', opportunisticRaid: true, spotId: candidateSpots[0].id,
+            raidCandidateIds: candidateSpots.map(s => s.raidBossTemplateId), fundRaidSupplies };
+        const group = { partyId: 'sel_test', leaderId: members[0].characterId,
+            memberIds: members.map(s => s.characterId), stats: { objective } };
+        const joint = await Calculation.calculate(group, members, () => { throw Error('no personal planner'); }, at);
+        return Protocol.validateEnvelope(Protocol.envelope('party_goal_result', 'test',
+            { ok: true, joint, sources: Calculation.sources(members) }), 'worker').ok;
+    };
+    try {
+        Data.npcs = raw.map(n => n.selfId === kraven.raidBossTemplateId
+            ? { ...n, vitals: { ...n.vitals, maxHp: 3000, revHp: 0 }, stats: { ...n.stats, pAtk: 500000 } }
+            : n);
+        const kravenOnly = Policy.assessment(members, kraven, options);
+        assert.equal(kravenOnly.ready, false);
+        assert(kravenOnly.reasons.includes('raid_tank_survival'), 'control: fast fits[0] candidate fails raid_tank_survival');
+        assert(kravenOnly.seconds < native.seconds, 'control: untankable kraven sorts ahead of tankable golem by kill time');
+
+        let fallbackPreps = 0;
+        const origPrepared = Policy.prepared;
+        Policy.prepared = (...args) => { fallbackPreps++; return origPrepared(...args); };
+        let recovered;
+        try { recovered = Selection.assess(members, [kraven, golem], options); }
+        finally { Policy.prepared = origPrepared; }
+        assert.equal(fallbackPreps, 1, 'testing remaining fits reuses the single preparation');
+        assert.equal(recovered.ready, true, 'roster succeeds on remaining tankable boss fits[1]');
+        assert.equal(recovered.targetSelection.bossId, golem.raidBossTemplateId);
+        assert.equal(recovered.targetSelection.seconds, native.seconds);
+        assert.deepEqual(recovered.reasons, [], 'rejected fits[0] never poisons the passing fits[1] verdict');
+        assert(await validateSelectionEnvelope([kraven, golem], true), 'passing fallback verdict satisfies worker protocol');
+
+        // Supply-monotonic short-circuit: when fits[0] fails raid_shot_reserve, longer fits[1] cannot pass.
+        let supplyEvaluations = 0;
+        const origAssessment = Policy.assessment;
+        Policy.assessment = (...args) => { supplyEvaluations++; return origAssessment(...args); };
+        let supplyFail;
+        try { supplyFail = Selection.assess(members, [kraven, golem], { timestamp: at, fundSupplies: false }); }
+        finally { Policy.assessment = origAssessment; }
+        assert.equal(supplyFail.ready, false);
+        assert(supplyFail.reasons.includes('raid_shot_reserve'));
+        assert.equal(supplyFail.targetSelection.bossId, kraven.raidBossTemplateId);
+        assert.equal(supplyEvaluations, 1, 'supply-monotonic failure on fits[0] short-circuits longer fits');
+        assert(await validateSelectionEnvelope([kraven, golem], false), 'supply-monotonic rejection satisfies worker protocol');
+
+        // Director integration: when fits[0] fails raid_tank_survival, director reserves fits[1].
+        let fallbackReserved = null;
+        const fallbackService = new OpportunisticRaidDirector({ now: () => at,
+            config: { opportunisticRaidSearchIntervalMs:60000,opportunisticRaidIntervalMs:900000,
+                opportunisticRaidMemberCooldownMs:1800000,opportunisticRaidAliveFraction:.5,
+                opportunisticRaidMaxParties:2,opportunisticRaidExpeditionMs:2700000 },
+            database:{ execute:async()=>[] },
+            life:{ cachedState:id=>byId.get(id), statesByIds:async ids=>ids.map(id=>byId.get(id)),
+                subscribePublications:fn=>{ members.forEach(s=>fn({characterId:s.characterId}));return()=>{}; } },
+            parties:{ admitted:()=>[],subscribeChanges:()=>()=>{} },
+            memory:{ ensureMany:async()=>{},assess:()=>({ready:true,disposition:'neutral',effective:{hostility:0}}) },
+            canWork:()=>true,bossFree:()=>true,
+            catalog:{ all:()=>[kraven,golem],liveTemplateIds:()=>new Set([kraven.raidBossTemplateId,golem.raidBossTemplateId]) },
+            assess:async (roster,_spot,now,terms)=>({...Selection.assess(roster,terms.targets,{...options,timestamp:now}),workMs:20}),
+            preparations:{ start:async()=>{},stop:()=>{},snapshot:()=>[],admitted:()=>[],maintain:async()=>{},
+                reserve:async (roster,objective)=>{ fallbackReserved=objective;return{id:'fallback-prep',memberIds:roster.map(s=>s.characterId),startedAt:at}; } },
+            form:async (_roster,objective)=>{ fallbackReserved=objective;return{partyId:'fallback-party',memberIds:members.map(s=>s.characterId),startedAt:at}; } });
+        try {
+            await fallbackService.start(); await fallbackService.pulse(at);
+            assert.equal(fallbackReserved?.raidBossTemplateId, golem.raidBossTemplateId,
+                'director reserves tankable fits[1] when fastest fits[0] fails raid_tank_survival');
+        } finally { fallbackService.stop(); }
+
+        // Negative control: when every fitted candidate fails raid_tank_survival, report fits[0] without clobbering meta.
+        Data.npcs = raw.map(n => n.selfId === kraven.raidBossTemplateId
+            ? { ...n, vitals: { ...n.vitals, maxHp: 3000, revHp: 0 }, stats: { ...n.stats, pAtk: 500000 } }
+            : n.selfId === golem.raidBossTemplateId
+                ? { ...n, stats: { ...n.stats, pAtk: 500000 } }
+                : n);
+        const allFailed = Selection.assess(members, [kraven, golem], options);
+        assert.equal(allFailed.ready, false);
+        assert.equal(allFailed.reason, 'raid_tank_survival');
+        assert.equal(allFailed.targetSelection.bossId, kraven.raidBossTemplateId,
+            'when all fits fail, fallback retains fits[0] bossId without meta mutation');
+        assert.equal(allFailed.targetSelection.seconds, kravenOnly.seconds);
+        assert(await validateSelectionEnvelope([kraven, golem], true), 'all-rejected fallback satisfies worker protocol');
+    } finally { Data.npcs = raw; }
     console.log('Roster damage, boss regeneration, native guard waves, safe duration pruning and selected-target admission passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
