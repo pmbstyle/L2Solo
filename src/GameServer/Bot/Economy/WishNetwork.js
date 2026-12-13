@@ -5,12 +5,7 @@ const { fnv1a32 } = require('../Fnv1a');
 const Diagnostics = require('./EconomyDiagnostics');
 const { packetRowWishes, stepBids, STEP_BIDS } = require('./PurchaseFunding');
 const Trace = require('../DecisionTrace');
-let WishNetworkNative = null;
-try {
-    WishNetworkNative = require('./WishNetworkNative');
-} catch {
-    WishNetworkNative = null;
-}
+const WishNetworkNative = require('./WishNetworkNative');
 // Lazy, once: TradeIntent requires this module at its load.
 let TradeIntent = null;
 const NEEDS = Object.freeze(['power', 'status', 'care', 'scores']);
@@ -19,14 +14,9 @@ const MAX_ROOTS = 12;
 // B craft -> C crystals -> Luxury C item -> D crystals -> NPC D input.
 // The existing forty-node budget still bounds the complete graph.
 const MAX_DEPTH = 6;
-// One attempt of a chosen path keeps at most this many exact outcomes
-// (EconomicValuation.OUTCOME_LIMIT); a larger composition is unresolved.
-const MAX_BRANCHES = 8;
 const nonnegative = value => Math.max(0, Number(value) || 0);
 // Paths that make the root's item out of other goods rather than buy it.
 const TRANSFORMATIONS = new Set(['luxury_exchange', 'craft']);
-// Native commands for `batches`: a path without perCommand runs one batch each.
-const commands = (batches, perCommand) => Math.ceil(batches / (Number(perCommand) >= 1 ? Number(perCommand) : 1));
 // A trip is one row per town: a quoted seller or workshop, or a farm spot
 // away from the bot (its hours and fees are paid once, not per unit).
 const travels = path => !!path.town && (path.quoted || path.activity === 'hunting');
@@ -57,14 +47,6 @@ function craftMaterialLoss(proof, stockFor) {
         if (remaining.toExecute) return 'loss';
     }
     return 'unchanged';
-}
-// Independent identical batches merged by success count: a multiset of k
-// outcomes out of B kinds, C(B + k - 1, k). Two kinds give k + 1.
-function mergedBranches(kinds, batches) {
-    if (kinds <= 1 || batches <= 0) return 1;
-    let total = 1;
-    for (let at = 1; at <= batches && total <= MAX_BRANCHES; at++) total = total * (kinds - 1 + at) / at;
-    return Math.round(total);
 }
 // money is held only behind a path with a step now (or awaiting a
 // native accepted incoming); an unresolved outcome holds none either.
@@ -220,15 +202,11 @@ function sameResult(before, after) {
 // One solver per node set. build() and the provider's candidate admission
 // use the same path facts, quantity reader and root valuation; its
 // scratch maps die with the caller's build.
-// ARCH-NOTE: PERF what the solvers of one build share over its descriptors, at
-// one price of time; it dies with the build. `subtrees` keeps the plans of
-// item subtrees that met no stock, so a shared recipe branch is solved once
-// and not per candidate.
-function buildScratch(subtrees = false) {
-    return { unitEfforts: new Map(), trips: new Map(), tripRows: [], subtrees: subtrees ? new Map() : null };
+function buildScratch() {
+    return { unitEfforts: new Map() };
 }
 function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, wallet = 0, refillReserve = 0,
-    diagnostic = false, detail = false, trace = null, captureReadyCraft = false, scratch = buildScratch() }) {
+    captureReadyCraft = false, scratch = buildScratch() }) {
     const byKey = new Map();
     for (const node of nodes) {
         if (typeof node?.key !== 'string' || !node.key || byKey.has(node.key)
@@ -237,21 +215,12 @@ function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, w
         }
         byKey.set(node.key, node);
     }
-    const plans = new Map(), ordinaryPlans = new Map(), visiting = new Set();
-    const proofPlans = captureReadyCraft ? [] : null;
-    // A finite trial may plan a future purchase before a seller appears.
-    // Its source choice cannot overwrite ordinary executable-first item
-    // plans. These scratch maps are bounded by the graph and depth limit;
-    // only the selected root/child plans survive in the bounded result.
-    // Each mode keeps at most MAX_DEPTH + 1 plans per node: a shared input
-    // can afford a longer source chain when it is nearer the root.
-    const producerPlans = new Map();
-    const completionPlans = new Map(), producerCompletionPlans = new Map();
+    const plans = new Map();
     const adenaToHours = hourAdena > 0 ? 1 / hourAdena : Infinity;
-    // One route per member and town for the basket. Scratch descriptions
-    // die with this build; plans retain bounded entry indices only. Group
-    // members visiting the same town do not share each other's paid trips.
-    const { unitEfforts, trips, tripRows, subtrees } = scratch;
+    // One route per member and town for the solver's nodes. Solver-local trip
+    // rows never accumulate unrelated candidate towns across shared scratch.
+    const { unitEfforts } = scratch;
+    const trips = new Map(), tripRows = [];
     const tripKey = path => `${path.tripScope || ''}|${path.town}`;
     for (const node of nodes) for (const path of node.paths || []) {
         if (travels(path) && !trips.has(tripKey(path))) {
@@ -285,297 +254,6 @@ function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, w
         let effort = unitEfforts.get(path);
         if (effort === undefined) { effort = priceOf(path, 0); unitEfforts.set(path, effort); }
         return effort;
-    };
-    // ARCH-NOTE: PERF a path's plan is built only for the chosen paths: most
-    // solved alternatives lose the sort below.
-    const planOf = choice => {
-        const plan = { ...choice.path, ...choice.facts };
-        if (choice.proof) {
-            Object.defineProperty(plan, 'readyCraftProof', { configurable: true, value: choice.proof });
-            proofPlans.push(plan);
-        }
-        return plan;
-    };
-    // an attempt is valued until success only when every consumed
-    // input has a supported repeatable path; held stock alone is not one.
-    const repeatables = new Map();
-    const repeatable = key => {
-        if (repeatables.has(key)) return repeatables.get(key);
-        repeatables.set(key, false);
-        const node = byKey.get(key);
-        const result = !!node?.paths?.some(path => path.available !== false && path.kind !== 'owned'
-            && path.repeatable !== false && path.executable !== false && Number(path.availableUnits ?? Infinity) !== 0
-            && (path.grossRequirements || path.requirements || []).every(row => row.once || repeatable(row.key)));
-        repeatables.set(key, result);
-        return result;
-    };
-    // Every stock read since the solver began and how many found stock: a
-    // subtree whose reads found none owes nothing to the claims or the root.
-    const stockReads = [];
-    let heldReads = 0;
-    const readStock = (id, rootKey) => {
-        const stock = stockFor(id, rootKey) || {};
-        if (subtrees) {
-            stockReads.push(id);
-            if (nonnegative(stock.owned) > 0 || nonnegative(stock.incoming) > 0) heldReads++;
-        }
-        return stock;
-    };
-    // A kept subtree serves only a root that also holds none of its items
-    // (stock can differ per root); its reads repeat for the root's own
-    // quantity inputs.
-    const keptSubtree = (node, depth, requested, planning, completionFirst, rootKey) => {
-        const kept = subtrees.get(node)?.find(row => row.depth === depth && row.requested === requested
-            && row.planning === planning && row.completionFirst === completionFirst);
-        if (!kept) return null;
-        const held = heldReads;
-        for (const id of kept.items) {
-            // A branch this root's arena lacks or is inside of keeps its own refusal.
-            if (!byKey.has(`item:${id}`) || visiting.has(`item:${id}`)) return null;
-            readStock(id, rootKey);
-            if (heldReads > held) return null;
-        }
-        return kept;
-    };
-    const solve = (key, depth = 0, requested = 1, allocation = null, planning = false, completionFirst = false, stockFacts = null) => {
-        if (visiting.has(key)) throw new TypeError('cyclic_wish_network');
-        const node = byKey.get(key);
-        if (!node) throw new TypeError('missing_wish_requirement');
-        // A source beyond the budget cannot invalidate a shorter alternative
-        // (for example buying D gear instead of crafting its raw materials).
-        if (depth > MAX_DEPTH) return null;
-        const memo = completionFirst ? planning ? producerCompletionPlans : completionPlans : planning ? producerPlans : ordinaryPlans;
-        const memoKey = `${depth}:${key}`;
-        if (!allocation && memo.has(memoKey)) {
-            if (diagnostic) Diagnostics.count('network', 'node_hit', 'same_build');
-            return memo.get(memoKey);
-        }
-        const itemId = key.startsWith('item:') ? Number(key.slice(5)) : 0;
-        const keeping = !!(subtrees && allocation && itemId) && !captureReadyCraft;
-        if (keeping) {
-            const kept = keptSubtree(node, depth, requested, planning, completionFirst, allocation.rootKey);
-            if (kept) return kept.plan;
-        }
-        const readsAt = stockReads.length, heldAt = heldReads;
-        visiting.add(key);
-        let amount = requested, ownValue = 0, incomingHeld = 0, outputStock = null;
-        if (allocation && itemId) {
-            const stock = readStock(itemId, allocation.rootKey);
-            const prior = allocation.used.get(itemId) || 0;
-            const remaining = remainingQuantity({ required: requested,
-                freePhysical: Math.max(0, nonnegative(stock.owned) - prior),
-                acceptedIncoming: Math.max(0, nonnegative(stock.incoming) - Math.max(0, prior - nonnegative(stock.owned))) });
-            // Optional diagnostic facts come from this exact native subtraction,
-            // before an owned child disappears from the selected requirements.
-            if (stockFacts) stockFacts.push([itemId, requested, prior, remaining.toOrder, remaining.toExecute]);
-            if (captureReadyCraft && depth === 1) outputStock = [itemId, nonnegative(stock.owned), nonnegative(stock.incoming)];
-            const owned = requested - remaining.toExecute;
-            incomingHeld = remaining.toExecute - remaining.toOrder;
-            amount = remaining.toOrder;
-            // Held units are worth their exit value; nodes built
-            // without that reader (groups, clan) keep their own price.
-            ownValue = owned * nonnegative(Number.isFinite(node.exitValue) ? node.exitValue : node.price);
-            // ARCH-NOTE: PERF only a real claim enters the map: every path copies it.
-            if (owned + incomingHeld > 0) allocation.used.set(itemId, prior + owned + incomingHeld);
-            if (!amount) {
-                visiting.delete(key);
-                return { kind: 'owned', requestedAmount: requested, missingAmount: 0, awaitingIncoming: incomingHeld > 0,
-                    executable: incomingHeld === 0, supported: true, resolved: true, successProbability: 1, branches: 1,
-                    requirements: [], tripEntries: [], height: 0,
-                    basePrice: 0, price: 0, baseHours: 0, hours: 0, baseEffort: ownValue > 0 ? ownValue * adenaToHours : 0,
-                    effort: ownValue > 0 ? ownValue * adenaToHours : 0 };
-            }
-        }
-        const choices = [], alternativeUse = allocation ? new Map(allocation.used) : null;
-        const paths = node.paths?.length ? node.paths : [{ kind: 'owned', activity: null,
-            price: node.price, costHours: node.costHours, riskHours: node.riskHours }];
-        if (diagnostic) Diagnostics.count('network', 'path_request', 'known_input', paths.length);
-        for (const path of paths) {
-            if (path.available === false) {
-                if (diagnostic) Diagnostics.count('network', 'path_refused', 'source_unavailable');
-                continue;
-            }
-            const successProbability = Number(path.successProbability ?? 1);
-            if (!Number.isFinite(successProbability) || successProbability < 0 || successProbability > 1) {
-                if (diagnostic) Diagnostics.count('network', 'path_refused', 'invalid_probability');
-                continue;
-            }
-            const valuation = path.outcomes ? Valuation.opportunity({ moneyPrice: adenaToHours, riskWeight }, path.outcomes) : null;
-            if (valuation && !valuation.known) {
-                if (diagnostic) Diagnostics.count('network', 'path_refused', 'unknown_outcome');
-                continue;
-            }
-            const units = allocation && ['craft', 'crystallize'].includes(path.kind)
-                ? Math.ceil(amount / Number(path.productCount || 1)) : allocation ? amount : 1;
-            if (!Number.isSafeInteger(units) || units <= 0) continue;
-            // ARCH-NOTE: PERF path-only facts, once per path (both evaluations read them).
-            const effortPerUnit = allocation ? unitEffort(path) : priceOf(path);
-            const inputs = allocation ? path.grossRequirements || path.requirements || [] : path.requirements || path.grossRequirements || [];
-            const leaf = Array.isArray(inputs) && inputs.length === 0;
-            // Forecast the complete output first. A native batch limit only
-            // bounds the next command, never the materials or price of the goal.
-            const evaluate = (units, command = false) => {
-                // ARCH-NOTE: PERF a path without inputs solves no child: it claims no stock, so the
-                // claims need no copy and no merge back.
-                const local = allocation && !leaf ? { rootKey: allocation.rootKey, used: new Map(allocation.used) } : null;
-                let price = nonnegative(path.price) * units, effort = effortPerUnit * units,
-                    available = true, height = 0, awaitingIncoming = !command && incomingHeld > 0;
-                if (allocation && !command && ownValue > 0) effort += ownValue * adenaToHours;
-                let executable = path.executable !== false;
-                // Own step now: a seller, NPC, recipe, workshop capacity, farm.
-                let supported = executable && Number(path.availableUnits ?? Infinity) !== 0, resolved = true;
-                let probability = 1, branches = 1, onceCash = 0, onceEffort = 0, onceHours = 0;
-                // elapsed hours until the output is ready, in sequence:
-                // own labour, inputs, trips. Waiting for accepted incoming has
-                // no native delivery time. ARCH-NOTE: counted as zero.
-                // A farm's cost is its net hour; its elapsed time is readyHours.
-                let hours = nonnegative(path.readyHours ?? path.costHours) * units;
-                const trip = travels(path) && trips.get(tripKey(path));
-                const tripEntries = trip ? [trip.index] : [];
-                let quoted = !!path.quoted;
-                if (valuation) {
-                    price = nonnegative(valuation.cashNow);
-                    effort = Math.max(0, Number(path.ownBenefitHours || 0) - valuation.valueHours);
-                    hours = nonnegative(valuation.cycleHours);
-                }
-                const requirements = [];
-                const inputFacts = captureReadyCraft && allocation && depth === 1 && path.kind === 'craft' && !command ? [] : null;
-                // Exact once-per-path inputs (a recipe scroll) are paid once,
-                // never per attempt; consumed inputs of one attempt are the rest.
-                const untilSuccess = !planning && path.kind === 'craft' && successProbability > 0 && successProbability < 1
-                    && (path.grossRequirements || path.requirements || []).every(row => row.once || repeatable(row.key));
-                for (const requirement of inputs) {
-                    const amount = nonnegative(requirement.amount ?? 1) * (allocation ? requirement.once ? 1 : units : 1);
-                    if (!Number.isSafeInteger(amount) || amount <= 0) { available = false; break; }
-                    const child = solve(requirement.key, depth + 1, amount, local, planning, completionFirst, inputFacts);
-                    if (!child || !amount) { available = false; break; }
-                    if (!child.executable || Number(child.availableUnits ?? Infinity) < amount) executable = false;
-                    supported &&= child.supported !== false;
-                    resolved &&= child.resolved !== false;
-                    // A per-unit child (no stock allocation) repeats its batch.
-                    // One stockless child plan is one batch of its path:
-                    // its cost repeats per batch, its chance per native command.
-                    const childBatches = allocation ? 1 : Math.ceil(amount / Number(child.productCount || 1));
-                    const childDraws = allocation ? 1 : commands(childBatches, child.perCommand);
-                    probability *= Number(child.successProbability ?? 1) ** childDraws;
-                    branches *= mergedBranches(Number(child.branches || 1), childDraws);
-                    const childPrice = child.basePrice * childBatches, childEffort = child.baseEffort * childBatches;
-                    const childHours = nonnegative(child.baseHours) * childBatches;
-                    if (requirement.once) { onceCash += childPrice; onceEffort += childEffort; onceHours += childHours; }
-                    else { price += childPrice; effort += childEffort; hours += childHours; }
-                    awaitingIncoming ||= !!child.awaitingIncoming;
-                    for (const index of child.tripEntries) if (!tripEntries.includes(index)) tripEntries.push(index);
-                    quoted ||= child.quoted;
-                    height = Math.max(height, 1 + child.height);
-                    if (!allocation || child.missingAmount > 0 || child.awaitingIncoming) requirements.push({ key: requirement.key,
-                        amount: allocation ? child.missingAmount || amount : amount, plan: child });
-                }
-                if (untilSuccess) {
-                    // ARCH-NOTE: expected attempts 1/p repeat the cash, consumed
-                    // inputs and labour of one attempt; the trip is made once.
-                    price /= successProbability; effort /= successProbability; hours /= successProbability;
-                } else if (successProbability < 1) {
-                    // One native attempt: the parent step runs only when every
-                    // child succeeded, so that branch splits into own outcomes.
-                    // One draw per native command, not per batch.
-                    probability *= successProbability ** commands(units, path.perCommand);
-                    branches += mergedBranches(2, commands(units, path.perCommand)) - 1;
-                }
-                price += onceCash; effort += onceEffort; hours += onceHours;
-                // counted only where the branch cap itself cuts (not when a child already left the
-                // path unresolved, not in the native command pass); no check counter, the denominator is
-                // provider:admission:evaluation. The depth cap is counted by provider:admission_pending:evaluation_limit
-                // for provider roots; the group path (EconomyContext) depth is not counted.
-                const ownCut = resolved && branches > MAX_BRANCHES;
-                resolved &&= branches <= MAX_BRANCHES;
-                if (ownCut && !command && diagnostic) Diagnostics.count('cap', 'branches', 'cut');
-                const basePrice = price, baseEffort = effort, baseHours = hours;
-                price += tripValue(tripEntries, 'fees'); effort += tripEffort(tripEntries); hours += tripValue(tripEntries, 'hours');
-                if (available && local && !command) for (const [id, count] of local.used) alternativeUse.set(id, Math.max(alternativeUse.get(id) || 0, count));
-                if (available) {
-                    const facts = { executable, supported, resolved, branches, quoted, tripEntries,
-                        successProbability: probability, attemptProbability: successProbability, untilSuccess,
-                        ...(allocation ? { requestedAmount: requested, missingAmount: amount, batches: units, awaitingIncoming } : {}),
-                        basePrice, baseEffort, baseHours, price, effort, hours, requirements, height };
-                    let proof = null;
-                    if (inputFacts?.length && inputFacts.length === inputs.length && outputStock
-                        && executable && !awaitingIncoming && !requirements.length
-                        && inputFacts.every(([, , , toOrder, toExecute]) => toOrder === 0 && toExecute === 0)
-                        && new Set(inputFacts.map(row => row[0])).size === inputFacts.length) {
-                        proof = { output: outputStock, inputs: inputFacts.map(([id, required]) => [id, required]) };
-                    }
-                    return { path, facts, proof };
-                } else if (diagnostic) Diagnostics.count('network', 'path_refused', 'missing_requirement');
-                return null;
-            };
-            const choice = evaluate(units);
-            if (!choice) continue;
-            if (allocation && path.kind === 'crystallize') {
-                const inputs = path.grossRequirements || path.requirements || [];
-                // The held units the native command may break: the stock less this build's
-                // claims, at most what the crystallize owner frees (path.freeUnits: a bag a
-                // deferred preparation holds is stock of the root but not free to break).
-                const physicalBatches = Math.min(...inputs.map(input => {
-                    const id = input.key.startsWith('item:') ? Number(input.key.slice(5)) : 0;
-                    const physical = id ? Math.min(Math.max(0, nonnegative(stockFor(id, allocation.rootKey)?.owned)
-                        - (allocation.used.get(id) || 0)), nonnegative(path.freeUnits?.[id] ?? Infinity)) : 0;
-                    return input.once ? physical >= Number(input.amount || 1) ? Infinity : 0
-                        : Math.floor(physical / Number(input.amount || 1));
-                }));
-                // Consume held spares now; otherwise prepare one bounded batch.
-                // Incoming stock contributes to the forecast, never this test.
-                const commandUnits = Math.min(units, Number(path.batchLimit || Infinity), physicalBatches || Infinity);
-                if (Number.isSafeInteger(commandUnits) && commandUnits > 0 && commandUnits < units) {
-                    const execution = evaluate(commandUnits, true);
-                    choice.facts.execution = execution && planOf(execution);
-                    if (execution) choice.facts.execution.availableUnits = Math.min(Number(path.availableUnits ?? Infinity),
-                        commandUnits * Number(path.productCount || 1));
-                }
-            }
-            choices.push(choice);
-        }
-        // executable, then supported (saving, preparation, incoming),
-        // then effort. Finite production plans its cheapest future source:
-        // an unsupported purchase keeps the trial's queue place and WTB row
-        // without cash, never a costlier step now.
-        const completionHours = facts => facts.hours + (adenaToHours > 0
-            ? Math.max(0, facts.price - Math.max(0, wallet - refillReserve)) * adenaToHours : facts.price > wallet ? Infinity : 0);
-        const order = ({ path, facts }) => path.acquisitionOrder === 1 && path.kind === 'buy'
-            && facts.price > Math.max(0, wallet - refillReserve) ? 3 : nonnegative(path.acquisitionOrder);
-        const acquisitionOrder = (a, b) => a.facts.supported && a.facts.resolved && b.facts.supported && b.facts.resolved
-            ? order(a) - order(b) : 0;
-        choices.sort((one, other) => {
-            const a = one.facts, b = other.facts;
-            return acquisitionOrder(one, other) || (completionFirst
-                ? Number(b.supported) - Number(a.supported) || completionHours(a) - completionHours(b) || a.effort - b.effort
-                : planning
-                ? a.effort - b.effort || Number(b.supported) - Number(a.supported) || Number(b.executable) - Number(a.executable) || a.price - b.price
-                : Number(b.executable) - Number(a.executable) || Number(b.supported) - Number(a.supported) || a.effort - b.effort || a.price - b.price);
-        });
-        const chosen = choices[0], best = chosen ? planOf(chosen) : null;
-        if (allocation && best) {
-            const transformation = choices.find(choice => choice.path.kind === 'craft');
-            if (transformation && transformation !== chosen) best.intentionPath = planOf(transformation);
-        }
-        if (diagnostic) Diagnostics.count('network', 'path_evaluated', 'known_available', choices.length);
-        if (detail) for (const row of choices) { const choice = { ...row.path, ...row.facts }; Trace.detail({ ...trace,
-            phase: 'wish_alternative', reason: row === chosen ? 'selected_path' : 'evaluated_path',
-            wishKey: key, source: choice.sourceType || choice.kind || choice.activity || 'requirement',
-            town: choice.town, npcId: choice.npcId, item: choice.itemId,
-            recipeId: choice.recipeId, quote: choice.price, tripHours: choice.tripHours,
-            tripFees: choice.tripFees, requested: choice.amount }); }
-        if (detail && best?.kind === 'craft') for (const requirement of best.requirements) Trace.detail({ ...trace,
-            phase: 'craft_requirement', reason: 'selected_recipe_input', source: 'craft_input',
-            wishKey: requirement.key, recipeId: best.recipeId, requested: requirement.amount,
-            item: requirement.key.startsWith('item:') ? Number(requirement.key.slice(5)) : undefined });
-        visiting.delete(key);
-        if (keeping && heldReads === heldAt && stockReads.length - readsAt > 1) {
-            const row = { depth, requested, planning, completionFirst, plan: best, items: [...new Set(stockReads.slice(readsAt))] };
-            if (subtrees.has(node)) subtrees.get(node).push(row); else subtrees.set(node, [row]);
-        }
-        if (allocation) allocation.used = alternativeUse;
-        else { memo.set(memoKey, best); if (!planning) plans.set(key, best); }
-        return best;
     };
     const finiteProduction = key => {
         const node = byKey.get(key);
@@ -617,18 +295,14 @@ function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, w
     // The author's priority value: full benefit, before its ready delay.
     const fullValue = (wish, node) => wish.plan ? nonnegative(node.valueHours) * (1 - Math.min(1, nonnegative(node.progress)))
         * Number(wish.plan.successProbability ?? 1) : 0;
-    const nativeBackend = WishNetworkNative && !diagnostic && !detail && !captureReadyCraft
-        ? WishNetworkNative.createNativeBackend({
-            nodes, tripRows, trips, tripKey, travels, priceOf, unitEffort, nonnegative,
-            Valuation, adenaToHours, riskWeight, hourAdena, wallet, refillReserve
-        })
-        : null;
+    const nativeBackend = WishNetworkNative.createNativeBackend({
+        nodes, tripRows, trips, tripKey, travels, priceOf, unitEffort, nonnegative,
+        Valuation, adenaToHours, riskWeight, hourAdena, wallet, refillReserve
+    });
     const rootWish = key => {
         const node = byKey.get(key);
         if (!node || !NEEDS.includes(node.need)) throw new TypeError('invalid_wish_root');
-        const plan = nativeBackend
-            ? nativeBackend.solveStockless(key, finiteProduction(key), node.progressionPriority > 0, plans)
-            : solve(key, 0, 1, null, finiteProduction(key), node.progressionPriority > 0);
+        const plan = nativeBackend.solveStockless(key, finiteProduction(key), node.progressionPriority > 0, plans);
         plans.set(key, plan);
         const wish = { key, need: node.need, object: node.object, plan, supported: plan?.supported !== false, reserved: nonnegative(node.reserved),
             progressionPriority: nonnegative(node.progressionPriority), progressionFunding: !!node.progressionFunding,
@@ -644,28 +318,14 @@ function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, w
     // returned claims enter the caller's map only when it keeps the root.
     const allocate = (wish, used) => {
         const rootNode = byKey.get(wish.key);
-        let plan;
-        let outUsed;
-        if (nativeBackend) {
-            const res = nativeBackend.solveAllocated(
-                wish.key,
-                rootAmount(rootNode),
-                used,
-                stockFor,
-                finiteProduction(wish.key),
-                rootNode.progressionPriority > 0
-            );
-            if (res !== WishNetworkNative.FALLBACK) {
-                plan = res.plan;
-                outUsed = res.used;
-            }
-        }
-        if (outUsed === undefined) {
-            const allocation = { rootKey: wish.key, used: new Map(used) };
-            plan = solve(wish.key, 0, rootAmount(rootNode), allocation,
-                finiteProduction(wish.key), rootNode.progressionPriority > 0);
-            outUsed = allocation.used;
-        }
+        const { plan, used: outUsed } = nativeBackend.solveAllocated(
+            wish.key,
+            rootAmount(rootNode),
+            used,
+            stockFor,
+            finiteProduction(wish.key),
+            rootNode.progressionPriority > 0
+        );
         wish.progressionPriority = nonnegative(rootNode.progressionPriority);
         wish.progressionFunding = !!rootNode.progressionFunding;
         wish.plan = plan; wish.price = plan?.price ?? Infinity; wish.effort = plan?.effort ?? Infinity;
@@ -683,13 +343,33 @@ function createSolver({ nodes, hourAdena = 0, riskWeight = 1, stockFor = null, w
         return outUsed;
     };
     const takeReadyCraftProof = !captureReadyCraft ? null : (rootKey, nodeKey) => {
+        if (!stockFor || typeof rootKey !== 'string' || typeof nodeKey !== 'string' || !nodeKey.startsWith('item:')) return null;
         const requirements = plans.get(rootKey)?.requirements;
-        const proof = requirements?.length === 1 && requirements[0].key === nodeKey
-            ? requirements[0].plan?.readyCraftProof || null : null;
-        // No diagnostic properties survive in the returned network or card.
-        for (const plan of proofPlans || []) delete plan.readyCraftProof;
-        if (proofPlans) proofPlans.length = 0;
-        return proof;
+        if (requirements?.length !== 1 || requirements[0].key !== nodeKey) return null;
+        const plan = requirements[0].plan;
+        if (!plan || plan.kind !== 'craft' || !plan.executable || plan.awaitingIncoming || plan.requirements?.length) return null;
+        const outputId = Number(nodeKey.slice(5));
+        if (!Number.isSafeInteger(outputId) || outputId <= 0) return null;
+        const rawInputs = nativeBackend.rawInputsOf(plan);
+        if (!Array.isArray(rawInputs) || !rawInputs.length) return null;
+        const batches = Number(plan.batches || 0);
+        if (!Number.isSafeInteger(batches) || batches <= 0) return null;
+        const seen = new Set();
+        const proofInputs = [];
+        for (const row of rawInputs) {
+            if (typeof row?.key !== 'string' || !row.key.startsWith('item:')) return null;
+            const inputId = Number(row.key.slice(5));
+            if (!Number.isSafeInteger(inputId) || inputId <= 0 || seen.has(inputId)) return null;
+            seen.add(inputId);
+            const required = nonnegative(row.amount ?? 1) * (row.once ? 1 : batches);
+            if (!Number.isSafeInteger(required) || required <= 0) return null;
+            proofInputs.push([inputId, required]);
+        }
+        const outStock = stockFor(outputId, rootKey) || {};
+        return {
+            output: [outputId, nonnegative(outStock.owned), nonnegative(outStock.incoming)],
+            inputs: proofInputs
+        };
     };
     return { byKey, plans, finiteProduction, tripValue, tripEffort, rootWish, allocate, takeReadyCraftProof };
 }
@@ -785,7 +465,7 @@ class WishNetwork {
         // when a member's facts, market reads, decision sequence, leaf or focus move.
         const roll = kind => individual ? Tendency.roll(characterId, decisionSeq, kind)
             : Tendency.roll(actorKey, inputKey, kind);
-        const solver = createSolver({ nodes, hourAdena, riskWeight, stockFor, wallet, refillReserve, diagnostic, detail, trace, captureReadyCraft });
+        const solver = createSolver({ nodes, hourAdena, riskWeight, stockFor, wallet, refillReserve, captureReadyCraft });
         const { byKey, plans, finiteProduction, tripValue, tripEffort } = solver;
         const kept = wish => wish.valueHours > 0 && wish.plan
             && (!finiteProduction(wish.key) || wish.valueHours > wish.effort);
@@ -1131,7 +811,7 @@ class WishNetwork {
             focus, dormant, activity, demands, plans, decisionSeq,
             activityLeaf: individual && activity ? leafId(activity) : 0 };
         if (steps) { result.agenda = steps.agenda; result.later = steps.later; }
-        const selectedProof = captureReadyCraft ? solver.takeReadyCraftProof(activity?.rootKey, activity?.nodeKey) : null;
+        const selectedProof = captureReadyCraft && solver.takeReadyCraftProof ? solver.takeReadyCraftProof(activity?.rootKey, activity?.nodeKey) : null;
         let readyCraftProof = null;
         if (selectedProof && activity?.kind === 'craft' && activity.activity === 'crafting' && !activity.funding) {
             const root = byKey.get(activity.rootKey), paths = root?.paths, inputs = paths?.[0]?.grossRequirements || paths?.[0]?.requirements;

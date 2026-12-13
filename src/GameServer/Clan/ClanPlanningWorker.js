@@ -166,7 +166,6 @@ try {
     require('../Bot/Population/ColdCombatProfileNative').install(invoke('GameServer/Bot/Population/ColdCombatProfile'), { lockEnv: true });
     require('../Bot/AI/BotTargetMatchupNative').install(invoke('GameServer/Bot/AI/BotTargetMatchup'), { lockEnv: true });
     require('../Bot/AI/GearAcquisitionPlannerNative').install(invoke('GameServer/Bot/AI/GearAcquisitionPlanner'), { lockEnv: true });
-    require('../Bot/Economy/WishNetworkNative').lockEnvironment();
 } catch { /* optional native accelerator fallback */ }
 invoke('GameServer/Bot/Economy/MarketCounters').useTable(() => tables.rows('market'));
 invoke('GameServer/Bot/Population/RaidSupplyPolicy').useMarket(() => ({

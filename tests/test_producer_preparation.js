@@ -56,7 +56,7 @@ Object.assign(adapters, { 'GameServer/Bot/Economy/PersonalWarehouseIndex': { sal
 Object.assign(adapters, {
     'GameServer/Bot/Population/ColdOccupationSources': {
         craftLabour: state => ({ executor: state.phase === 'hot' ? 'hot' : 'cold', mpCapacity: 1000, mpPerHour: 120000 }),
-        exitValue: function* () { return 0; } },
+        exitValue: function* () { yield* []; return 0; } },
     'GameServer/Bot/Population/ColdKillRewards': { spoilerFor: () => false } });
 adapters['GameServer/Bot/Population/ColdCombatProfile'].profileFor = () => ({ maxMp: 1000 });
 // The farm path reads Planner.sourceFacts (its hunt rules are pinned in
@@ -64,6 +64,7 @@ adapters['GameServer/Bot/Population/ColdCombatProfile'].profileFor = () => ({ ma
 // the same reasons: raid, spoil skill, solo safety. As the planner does
 // with options.readyOnly, a refusal is only counted (options.counts), not returned.
 adapters['GameServer/Bot/AI/GearAcquisitionPlanner'].sourceFacts = function* (state, itemId, units, options) {
+    yield* [];
     const planner = adapters['GameServer/Bot/AI/GearAcquisitionPlanner'];
     const rows = planner.sourceIndexFor?.(options.spots)?.get(Number(itemId)) || [];
     const counted = fact => { options.counts?.set(fact.reason || 'ready', (options.counts.get(fact.reason || 'ready') || 0) + 1); return fact; };
@@ -84,6 +85,7 @@ const network = load('WishNetwork.js', name => {
     if (name === './EconomyDiagnostics') return { active: () => false };
     if (name === '../DecisionTrace') return require('../src/GameServer/Bot/DecisionTrace');
     if (name === './PurchaseFunding') return require('../src/GameServer/Bot/Economy/PurchaseFunding');
+    if (name === './WishNetworkNative') return require('../src/GameServer/Bot/Economy/WishNetworkNative');
     if (name === './WealthCraftPolicy') return require('../src/GameServer/Bot/Economy/WealthCraftPolicy');
     if (name === './CompactBytes') return require('../src/GameServer/Bot/Economy/CompactBytes');
     if (name === '../../../FailureLog') return require('../src/FailureLog');

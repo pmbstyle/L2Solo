@@ -91,7 +91,7 @@ jobs:
         env:
           L2NODE_DISABLE_NATIVE: '1'
           L2NODE_TEST_TIMEOUT_MS: 180000
-        run: npm test -- --only=rust_native_pipeline,wish_network,wish_native_facts
+        run: npm test -- --only=rust_native_pipeline
 
       - name: Run tests
         env:
