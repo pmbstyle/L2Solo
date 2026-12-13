@@ -20,6 +20,7 @@ const MIN_LEVEL = 20;
 // 21232-21235) are unspawned content in C4: reference templates with no spawn
 // anywhere in the pinned datapack, and no local template at all.
 const CHANCES = new Map([
+    [1144, 0.16], [1156, 0.53],
     [1208, 0.07], [1209, 0.08], [1210, 0.11], [1211, 0.11], [1213, 0.14],
     [1214, 0.19], [1215, 0.19], [1217, 0.24], [1218, 0.3], [1219, 0.3],
     [1221, 0.37], [1222, 0.46], [1223, 0.45], [1224, 0.5], [1225, 0.54],
