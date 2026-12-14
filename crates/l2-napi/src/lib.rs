@@ -5177,5 +5177,5 @@ pub fn hot_world_assign_lod_tier(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    16
+    17
 }
