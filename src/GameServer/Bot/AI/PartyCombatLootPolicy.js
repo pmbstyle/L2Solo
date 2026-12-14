@@ -2,75 +2,55 @@ const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const Awareness = invoke('GameServer/Bot/AI/PartyAwareness');
 const Effects = invoke('GameServer/Effects/EffectStore');
 const Aggro = invoke('GameServer/Npc/NpcAggro');
-const Retreat = invoke('GameServer/Bot/AI/BotRetreatPlanner');
 const World = invoke('GameServer/World/World');
 const RaidSafety = invoke('GameServer/Bot/AI/BotRaidSafety');
 
-const ATTACK_MARGIN = 100;
+const loadAddon = require('../../../NativeAddon').createRequiredLoader([
+    'botAiPlanTravelLootHazardClearance',
+    'botAiPlanTravelLootCheckGeometry'
+]);
 
-function position(actor) {
-    return {locX:actor.fetchLocX(),locY:actor.fetchLocY(),locZ:actor.fetchLocZ()};
-}
-function distance(a,b) { return Math.hypot(a.locX-b.locX,a.locY-b.locY); }
-function hp(actor) { return Number(actor.fetchHp?.() || 0) / Math.max(1,Number(actor.fetchMaxHp?.() || 1)); }
-
-function idleSupport(actor) {
-    return ['healer','buffer'].includes(Roles.inferRole(actor))
-        && (Roles.usesCasterWeaponCombat(actor) || !Roles.hasMeleeWeapon(actor));
-}
+const pos = (a) => ({ locX: a.fetchLocX(), locY: a.fetchLocY(), locZ: a.fetchLocZ() });
+const hp = (a) => Number(a.fetchHp?.() || 0) / Math.max(1, Number(a.fetchMaxHp?.() || 1));
+const idleSupport = (a) => ['healer', 'buffer'].includes(Roles.inferRole(a)) && (Roles.usesCasterWeaponCombat(a) || !Roles.hasMeleeWeapon(a));
 
 function hazardClearance(npc, actor, members, fallback) {
-    if (!npc.fetchStateAttack?.() || RaidSafety.isProtectedRaidEntity(npc)) return fallback;
-    const tank = members.find(member => member?.actor !== actor
-        && Number(member?.actor?.fetchId?.()) === Number(npc.fetchDestId?.())
-        && Roles.inferRole(member.actor) === 'tank')?.actor;
-    if (!tank || tank.isDead?.() || tank.fetchIsOnline?.() === false
-        || !npc.fetchCombatAttackRange || !npc.fetchCombatSkills) return fallback;
-    // A target id alone is not protection: a travelling pull is still unsafe.
-    const tankRange = Number(npc.fetchCombatAttackRange(tank));
-    const attackRange = Number(npc.fetchCombatAttackRange(actor));
-    if (!Number.isFinite(tankRange) || !Number.isFinite(attackRange)
-        || distance(position(npc),position(tank)) > tankRange + ATTACK_MARGIN) return fallback;
-    let reach = Math.max(50,attackRange);
-    for (const skill of npc.fetchCombatSkills()) {
-        if (skill.fetchTargetKind?.() !== 'enemy') continue;
-        const castRange = Number(npc.fetchSkillCastRange?.(skill,actor) ?? skill.fetchDistance?.());
-        if (!Number.isFinite(castRange)) return fallback;
-        // Include aura and target-centred splash, not just the melee swing.
-        reach = Math.max(reach,Math.max(0,castRange) + Math.max(0,Number(skill.fetchSemantic?.()?.radius) || 0));
-    }
-    return Math.max(reach + ATTACK_MARGIN,150);
-}
-
-function allowed(session, leaderSession, item, members) {
-    const actor=session?.actor, leader=leaderSession?.actor;
-    if (!actor || !leader || !item || !session.partyCompanion || session.plan !== 'following'
-        || !idleSupport(actor) || session.pvpDefense) return false;
-    // FollowingState grants this only after its healing/control/buff choices.
-    if (!invoke('GameServer/Bot/AI/PartyCompanionService').collectingGroundLoot(session) && Date.now()-Number(session.partyCombatLootReadyAt || 0)>1500) return false;
-    if (actor.state?.fetchHits?.() || actor.state?.fetchCasts?.()
-        || session.pendingSupportApproach || Number(session.pendingSupportCast?.expiresAt || 0)>Date.now()
-        || Effects.impairments(actor).disabled || Effects.impairments(actor).rooted || hp(actor)<0.7) return false;
-    if (members.some(member=>member?.actor?.isDead?.()
-        || hp(member.actor)<(Roles.inferRole(actor)==='healer'?0.7:0.45))) return false;
-    if (Roles.inferRole(actor)==='healer'
-        && invoke('GameServer/Bot/AI/BotSkillCapabilities').manaRechargeSkill(actor)
-        && members.some(member=>Roles.inferRole(member.actor)==='tank'
-            && Number(member.actor.fetchMp?.() || 0)/Math.max(1,Number(member.actor.fetchMaxMp?.() || 1))<0.2)) return false;
-    if (Awareness.recentIncomingNpc(session,1500)) return false;
-    const partyThreat=Awareness.findThreatTargetingPartyProjected(leaderSession);
-    if (partyThreat && partyThreat.type !== 'npc') return false;
-    const from=position(actor), to=position(item), anchor=position(leader);
-    if (distance(from,to)>500 || distance(to,anchor)>600 || distance(from,anchor)>600
-        || Math.abs(from.locZ-to.locZ)>64 || session.botStay && distance(from,to)>50) return false;
-    return !(World.fetchNpcsInRadius(from.locX,from.locY,distance(from,to)+Aggro.MAX_AGGRO_RADIUS+100) || []).some(npc => {
-        const clearance=Aggro.aggroRadius(npc)+100;
-        if (npc.isDead?.() || npc.state?.fetchDead?.() || !npc.fetchAttackable?.()) return false;
-        if (!npc.fetchHostile?.() && !npc.fetchDestId?.() && !npc.fetchStateAttack?.()) return false;
-        const p=position(npc);
-        if (Math.abs(p.locZ-from.locZ)>Aggro.MAX_AGGRO_Z_DIFFERENCE) return false;
-        return Retreat.distanceToSegment(p,from,to)<=hazardClearance(npc,actor,members,clearance);
+    const tank = npc.fetchStateAttack?.() && !RaidSafety.isProtectedRaidEntity(npc) && npc.fetchCombatAttackRange && npc.fetchCombatSkills
+        ? members.find((m) => m?.actor !== actor && Number(m?.actor?.fetchId?.()) === Number(npc.fetchDestId?.()) && Roles.inferRole(m.actor) === 'tank')?.actor : null;
+    const skillReaches = tank ? npc.fetchCombatSkills().filter((s) => s.fetchTargetKind?.() === 'enemy').map((s) => {
+        const cr = Number(npc.fetchSkillCastRange?.(s, actor) ?? s.fetchDistance?.());
+        return Number.isFinite(cr) ? Math.max(0, cr) + Math.max(0, Number(s.fetchSemantic?.()?.radius) || 0) : NaN;
+    }) : [];
+    return loadAddon().botAiPlanTravelLootHazardClearance({
+        stateAttack: !!npc.fetchStateAttack?.(), isRaid: !!RaidSafety.isProtectedRaidEntity(npc),
+        hasTank: !!tank, tankAlive: !!tank && !tank.isDead?.() && tank.fetchIsOnline?.() !== false,
+        tankX: Number(tank?.fetchLocX?.() || 0), tankY: Number(tank?.fetchLocY?.() || 0),
+        npcX: Number(npc.fetchLocX()), npcY: Number(npc.fetchLocY()),
+        tankRange: tank ? Number(npc.fetchCombatAttackRange(tank)) : undefined,
+        attackRange: tank ? Number(npc.fetchCombatAttackRange(actor)) : undefined,
+        skillReaches, fallback
     });
 }
 
-module.exports={allowed,idleSupport};
+function allowed(session, leaderSession, item, members) {
+    const actor = session?.actor, leader = leaderSession?.actor, addon = loadAddon();
+    if (!actor || !leader || !item || !session.partyCompanion || session.plan !== 'following' || !idleSupport(actor) || session.pvpDefense) return false;
+    if (!invoke('GameServer/Bot/AI/PartyCompanionService').collectingGroundLoot(session) && Date.now() - Number(session.partyCombatLootReadyAt || 0) > 1500) return false;
+    if (actor.state?.fetchHits?.() || actor.state?.fetchCasts?.() || session.pendingSupportApproach || Number(session.pendingSupportCast?.expiresAt || 0) > Date.now()
+        || Effects.impairments(actor).disabled || Effects.impairments(actor).rooted || hp(actor) < 0.7) return false;
+    if (members.some((m) => m?.actor?.isDead?.() || hp(m.actor) < (Roles.inferRole(actor) === 'healer' ? 0.7 : 0.45))) return false;
+    if (Roles.inferRole(actor) === 'healer' && invoke('GameServer/Bot/AI/BotSkillCapabilities').manaRechargeSkill(actor)
+        && members.some((m) => Roles.inferRole(m.actor) === 'tank' && Number(m.actor.fetchMp?.() || 0) / Math.max(1, Number(m.actor.fetchMaxMp?.() || 1)) < 0.2)) return false;
+    if (Awareness.recentIncomingNpc(session, 1500)) return false;
+    const threat = Awareness.findThreatTargetingPartyProjected(leaderSession);
+    if (threat && threat.type !== 'npc') return false;
+    const f = pos(actor), t = pos(item), a = pos(leader);
+    const geomBase = { fromX: f.locX, fromY: f.locY, fromZ: f.locZ, toX: t.locX, toY: t.locY, toZ: t.locZ, anchorX: a.locX, anchorY: a.locY, botStay: !!session.botStay };
+    if (!addon.botAiPlanTravelLootCheckGeometry({ ...geomBase, npcs: [] })) return false;
+    const npcs = (World.fetchNpcsInRadius(f.locX, f.locY, Math.hypot(f.locX - t.locX, f.locY - t.locY) + Aggro.MAX_AGGRO_RADIUS + 100) || [])
+        .filter((n) => !n.isDead?.() && !n.state?.fetchDead?.() && n.fetchAttackable?.() && (n.fetchHostile?.() || n.fetchDestId?.() || n.fetchStateAttack?.()) && Math.abs(n.fetchLocZ() - f.locZ) <= Aggro.MAX_AGGRO_Z_DIFFERENCE)
+        .map((n) => ({ x: n.fetchLocX(), y: n.fetchLocY(), clearance: hazardClearance(n, actor, members, Aggro.aggroRadius(n) + 100) }));
+    return addon.botAiPlanTravelLootCheckGeometry({ ...geomBase, npcs });
+}
+
+module.exports = { allowed, idleSupport };

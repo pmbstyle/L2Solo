@@ -10,37 +10,32 @@ const TownTransitPolicy = invoke('GameServer/Bot/AI/TownTransitPolicy');
 const Trace = invoke('GameServer/Bot/DecisionTrace');
 const Metrics = invoke('GameServer/Bot/Population/PopulationMetrics');
 
+const loadAddon = require('../../../NativeAddon').createRequiredLoader([
+    'botAiPlanTravelSpotParsePoint',
+    'botAiPlanTravelSpotCancelEval',
+    'botAiPlanTravelSpotArrivalSummary',
+    'botAiPlanTravelSpotEvalScrollComplete',
+    'botAiPlanTravelSpotEvalRecovery',
+    'botAiPlanTravelSpotEvalTick',
+    'botAiPlanTravelSpotStartPrecheck'
+]);
+
 const SOE_SKILL_ID = 2013;
 const SOE_CAST_MS = 20000;
 const TELEPORT_SETTLE_MS = 1200;
 const GATEKEEPER_INTERACTION_RADIUS = 300;
-const MOVE_RETRY_MS = 1000;
-
-function hasFiniteCoordinate(value) {
-    return value !== null
-        && value !== undefined
-        && String(value).trim() !== ''
-        && Number.isFinite(Number(value));
-}
-
-function active(session) {
-    return !!session?.spotRelocation;
-}
+const coordOrNaN = (v) => (v !== null && v !== undefined && String(v).trim() !== '' ? Number(v) : NaN);
+const parsePoint = (pt) => pt ? loadAddon().botAiPlanTravelSpotParsePoint(coordOrNaN(pt.locX), coordOrNaN(pt.locY), coordOrNaN(pt.locZ)) : null;
+const active = (session) => !!session?.spotRelocation;
+const botLocation = (bot) => ({ locX: bot.fetchLocX(), locY: bot.fetchLocY(), locZ: bot.fetchLocZ() });
 
 function partyReturnInCombat(session) {
-    const destination = session?.backgroundPartyReturn;
-    if (!destination || destination.partyId !== session.hotBackgroundPartyId
-        || destination.spotId !== session.spotRelocation?.spotId) return false;
+    const dest = session?.backgroundPartyReturn;
+    if (!dest || dest.partyId !== session.hotBackgroundPartyId || dest.spotId !== session.spotRelocation?.spotId) return false;
     const party = invoke('GameServer/Bot/Population/BackgroundPartyState').find(session.hotBackgroundPartyId);
-    if (require('../../Clan/ClanRaidExpedition').helper(party, session)) {
-        // A helper's return is independent of siblings still fighting. Native
-        // travel also checks this actor's PvP, swings and recent incoming hits.
-        return !!invoke('GameServer/Bot/AI/PartyAwareness').npcThreateningActor(session);
-    }
-    // Damage invalidates the victim's projection; autonomous siblings have
-    // their own cached views. Cast completion needs the current party threat.
-    const leader = invoke('GameServer/Bot/AI/HotBackgroundParty').partyLeader(session);
     const awareness = invoke('GameServer/Bot/AI/PartyAwareness');
+    if (require('../../Clan/ClanRaidExpedition').helper(party, session)) return !!awareness.npcThreateningActor(session);
+    const leader = invoke('GameServer/Bot/AI/HotBackgroundParty').partyLeader(session);
     const revival = invoke('GameServer/Bot/AI/PartyRevivalService');
     awareness.invalidateThreatProjection(leader);
     if (revival.partyCombatInProgress(leader)) return true;
@@ -50,48 +45,22 @@ function partyReturnInCombat(session) {
 }
 
 function cancel(session, bot, reason = 'cancelled') {
-    if (!session?.spotRelocation) return false;
-    if (session.spotRelocation.arrivalPending) return false;
+    const ev = loadAddon().botAiPlanTravelSpotCancelEval(!!session?.spotRelocation, !!session?.spotRelocation?.arrivalPending, String(reason));
+    if (!ev.ok) return false;
     const relocation = session.spotRelocation;
-    if (!['gatekeeper_route_unreachable', 'gatekeeper_route_timeout'].includes(reason)) delete session.townTravelRecovery;
+    if (ev.clearRecovery) delete session.townTravelRecovery;
     session.spotRelocation = undefined;
     bot?.state?.setCasts?.(false);
     TownNpcApproach.reset(session);
     CompanionNavigationRecovery.clear(session);
-    session.lastSpotRelocation = {
-        spotId: relocation.spotId,
-        method: relocation.method,
-        preserveSpot: relocation.preserveSpot === true,
-        reason,
-        at: Date.now()
-    };
+    session.lastSpotRelocation = { spotId: relocation.spotId, method: relocation.method, preserveSpot: relocation.preserveSpot === true, reason, at: Date.now() };
     return true;
-}
-
-function botLocation(bot) {
-    return { locX: bot.fetchLocX(), locY: bot.fetchLocY(), locZ: bot.fetchLocZ() };
-}
-
-function recordArrival(bot, spot, method, summary, recoveryReason = null) {
-    BotEventJournal.record({
-        botId: bot.fetchId(),
-        eventType: 'travel_complete',
-        summary,
-        weight: 2,
-        dedupeKey: `spot-travel:${bot.fetchId()}:${spot.id}`,
-        coalesceWindowMs: 30000,
-        meta: { spotId: spot.id, method, ...(recoveryReason ? { recoveryReason } : {}) }
-    });
 }
 
 function completeTeleport(session, bot, spot, relocation, method) {
     delete session.townTravelRecovery;
-    const TeleportTo = invoke('GameServer/Actor/Generics/TeleportTo');
-    TeleportTo(session, bot, relocation.destination);
+    invoke('GameServer/Actor/Generics/TeleportTo')(session, bot, relocation.destination);
     const arrivedSpot = SpotService.findById(spot.id) || spot;
-    // Quest/NPC destinations are transport waypoints, not hunting profiles.
-    // Assigning one as a spot throws after teleport dispatch and leaves the
-    // gatekeeper trip active, sending the courier back toward the old town.
     if (relocation.preserveSpot !== true) {
         SpotService.assignSpot(session, arrivedSpot);
         session.initialSpawnCoord = { ...arrivedSpot.center };
@@ -103,59 +72,37 @@ function completeTeleport(session, bot, spot, relocation, method) {
     setTimeout(() => {
         if (session.spotRelocation?.token !== relocation.token) return;
         session.spotRelocation = undefined;
-        session.lastSpotRelocation = {
-            spotId: arrivedSpot.id,
-            method,
-            ...(relocation.recoveryReason ? { recoveryReason: relocation.recoveryReason } : {}),
-            at: Date.now()
-        };
+        session.lastSpotRelocation = { spotId: arrivedSpot.id, method, ...(relocation.recoveryReason ? { recoveryReason: relocation.recoveryReason } : {}), at: Date.now() };
     }, TELEPORT_SETTLE_MS);
-    recordArrival(
-        bot,
-        arrivedSpot,
-        method,
-        method === 'clan_hall'
-            ? `${bot.fetchName?.() || 'Bot'} teleported from the clan hall to ${arrivedSpot.name || 'a hunting ground'}.`
-            : method === 'town_gatekeeper'
-            ? `${bot.fetchName?.() || 'Bot'} left ${relocation.gatekeeper?.town || 'town'} through ${relocation.gatekeeper?.name || 'the gatekeeper'} and reached ${arrivedSpot.name || 'a hunting ground'}.`
-            : `${bot.fetchName?.() || 'Bot'} reached ${arrivedSpot.name || 'a hunting ground'} via SoE and gatekeeper.`,
-        relocation.recoveryReason
-    );
+    const summary = loadAddon().botAiPlanTravelSpotArrivalSummary(method, String(bot.fetchName?.() || ''), String(arrivedSpot.name || ''), String(relocation.gatekeeper?.town || ''), String(relocation.gatekeeper?.name || ''));
+    BotEventJournal.record({ botId: bot.fetchId(), eventType: 'travel_complete', summary, weight: 2, dedupeKey: `spot-travel:${bot.fetchId()}:${arrivedSpot.id}`, coalesceWindowMs: 30000, meta: { spotId: arrivedSpot.id, method, ...(relocation.recoveryReason ? { recoveryReason: relocation.recoveryReason } : {}) } });
 }
 
 function startFromClanHall(session, bot, spot, destination) {
     const hall = require('../../ClanHall/Runtime').forActor(bot);
     const services = require('../../ClanHall/Services');
-    if (!hall || !services.near(bot, services.manager(hall)) || session.spotRelocation
-        || bot.isDead?.() || BotTownTravel.hasCombatThreat(session, bot)
-        || !spot || !destination
-        || !['locX', 'locY', 'locZ'].every(key => hasFiniteCoordinate(destination[key]))) return false;
-    completeTeleport(session, bot, spot, {
-        token: Symbol('clan-hall-departure'), spotId: spot.id, destination: { ...destination }, method: 'clan_hall'
-    }, 'clan_hall');
+    const pt = parsePoint(destination);
+    if (!hall || !services.near(bot, services.manager(hall)) || session.spotRelocation || bot.isDead?.() || BotTownTravel.hasCombatThreat(session, bot) || !spot || !pt) return false;
+    completeTeleport(session, bot, spot, { token: Symbol('clan-hall-departure'), spotId: spot.id, destination: pt, method: 'clan_hall' }, 'clan_hall');
     return true;
 }
 
 function start(session, bot, spot, targetLoc = null) {
     if (!session || !bot || !spot) return false;
-    if (session.spotRelocation) return session.spotRelocation.spotId === spot.id;
-    if (Number(session.townTravelRetryAt || 0) > Date.now()) return false;
-    const destination = targetLoc || spot.center;
-    if (!destination || !['locX', 'locY', 'locZ'].every((key) => hasFiniteCoordinate(destination[key]))) return false;
-    const townName = TownTransitPolicy.townAt(bot);
-    if (townName) {
+    const dest = parsePoint(targetLoc || spot.center);
+    const townName = dest ? TownTransitPolicy.townAt(bot) : null;
+    const check = loadAddon().botAiPlanTravelSpotStartPrecheck(!!session.spotRelocation, session.spotRelocation?.spotId === spot.id, Number(session.townTravelRetryAt || 0), Date.now(), !!dest, !!townName);
+    if (check === 'true') return true;
+    if (check === 'false') return false;
+    if (check === 'town') {
         const started = startViaTownGatekeeper(session, bot, spot, targetLoc, { townName });
         if (!started) {
-            // A settlement with no catalogued gatekeeper must not trap its
-            // residents forever either. Each cooldown is a fresh recovery cycle.
-            const escape = !bot.isDead?.() && !BotTownTravel.hasCombatThreat(session, bot)
-                && TownTransitPolicy.escapeAfterFailure(session, bot, `${townName}:missing_gatekeeper`, Symbol('missing-gatekeeper'));
+            const escape = !bot.isDead?.() && !BotTownTravel.hasCombatThreat(session, bot) && TownTransitPolicy.escapeAfterFailure(session, bot, `${townName}:missing_gatekeeper`, Symbol('missing-gatekeeper'));
             TownTransitPolicy.defer(session, bot, 'town_gatekeeper_unavailable');
-            if (escape) return startEmergencyScroll(session, bot, spot, destination);
+            if (escape) return startEmergencyScroll(session, bot, spot, dest);
         }
         return started;
     }
-
     return startScroll(session, bot, spot, targetLoc);
 }
 
@@ -165,82 +112,35 @@ function startViaEscape(session, bot, spot, targetLoc = null) {
     if (bot.isDead?.() || BotTownTravel.hasCombatThreat(session, bot) || bot.state.fetchCasts?.()) return false;
     const townName = TownTransitPolicy.townAt(bot);
     if (townName) return startViaTownGatekeeper(session, bot, spot, targetLoc, { townName, preserveSpot: true });
-    const town = invoke('GameServer/Bot/BotAI').getClosestTown(bot.fetchLocX(), bot.fetchLocY(), bot.fetchLocZ());
-    return startScroll(session, bot, spot, targetLoc, null, town);
+    return startScroll(session, bot, spot, targetLoc, null, invoke('GameServer/Bot/BotAI').getClosestTown(bot.fetchLocX(), bot.fetchLocY(), bot.fetchLocZ()));
 }
 
 function startScroll(session, bot, spot, targetLoc = null, recoveryReason = null, transitTown = null, preserveSpot = !!transitTown) {
     const token = Symbol('spot-relocation');
-    const destination = { ...(targetLoc || spot.center) };
-    if (!['locX', 'locY', 'locZ'].every((key) => hasFiniteCoordinate(destination[key]))) return false;
-    destination.locX = Number(destination.locX);
-    destination.locY = Number(destination.locY);
-    destination.locZ = Number(destination.locZ);
+    const destination = parsePoint(targetLoc || spot.center);
+    if (!destination) return false;
     bot.automation?.abortAll?.(bot);
-    session.spotRelocation = {
-        token,
-        spotId: spot.id,
-        destination,
-        startedAt: Date.now(),
-        completesAt: Date.now() + SOE_CAST_MS,
-        method: 'soe_gatekeeper',
-        preserveSpot,
-        ...(recoveryReason ? { recoveryReason } : {}),
-        ...((recoveryReason || transitTown) ? { castOrigin: botLocation(bot) } : {})
-    };
+    session.spotRelocation = { token, spotId: spot.id, destination, startedAt: Date.now(), completesAt: Date.now() + SOE_CAST_MS, method: 'soe_gatekeeper', preserveSpot, ...(recoveryReason ? { recoveryReason } : {}), ...((recoveryReason || transitTown) ? { castOrigin: botLocation(bot) } : {}) };
     bot.state.setCasts(true);
-    const skill = {
-        fetchSelfId: () => SOE_SKILL_ID,
-        fetchCalculatedHitTime: () => SOE_CAST_MS,
-        fetchReuseTime: () => 0
-    };
-    session.dataSendToMeAndOthers?.(ServerResponse.skillStarted(bot, bot.fetchId(), skill), bot);
-
+    session.dataSendToMeAndOthers?.(ServerResponse.skillStarted(bot, bot.fetchId(), { fetchSelfId: () => SOE_SKILL_ID, fetchCalculatedHitTime: () => SOE_CAST_MS, fetchReuseTime: () => 0 }), bot);
     setTimeout(() => {
         const relocation = session.spotRelocation;
         if (!relocation || relocation.token !== token) return;
-        if (bot.isDead?.()) {
-            cancel(session, bot, 'death');
-            return;
-        }
-        if (!bot.state.fetchCasts?.()) {
-            cancel(session, bot, 'cast_interrupted');
-            return;
-        }
-        if (BotTownTravel.hasCombatThreat(session, bot) || partyReturnInCombat(session)) {
-            cancel(session, bot, 'combat_interrupt');
-            return;
-        }
-        if (relocation.castOrigin && (Math.hypot(bot.fetchLocX() - relocation.castOrigin.locX,
-            bot.fetchLocY() - relocation.castOrigin.locY) > 16 || Math.abs(bot.fetchLocZ() - relocation.castOrigin.locZ) > 32)) {
-            cancel(session, bot, 'cast_moved');
-            return;
-        }
-
+        const ev = loadAddon().botAiPlanTravelSpotEvalScrollComplete({ dead: !!bot.isDead?.(), casts: !!bot.state.fetchCasts?.(), combatThreat: !!BotTownTravel.hasCombatThreat(session, bot), partyReturnCombat: partyReturnInCombat(session), hasOrigin: !!relocation.castOrigin, ox: Number(relocation.castOrigin?.locX || 0), oy: Number(relocation.castOrigin?.locY || 0), oz: Number(relocation.castOrigin?.locZ || 0), cx: Number(bot.fetchLocX()), cy: Number(bot.fetchLocY()), cz: Number(bot.fetchLocZ()), hasTransitTown: !!transitTown });
+        if (ev.action === 'cancel') { cancel(session, bot, ev.reason); return; }
         bot.state.setCasts(false);
-        if (transitTown) {
-            invoke('GameServer/Actor/Generics/TeleportTo')(session, bot, {
-                locX: transitTown.x, locY: transitTown.y, locZ: transitTown.z
-            });
+        if (ev.action === 'transit') {
+            invoke('GameServer/Actor/Generics/TeleportTo')(session, bot, { locX: transitTown.x, locY: transitTown.y, locZ: transitTown.z });
             session.spotRelocation = { ...relocation, arrivalPending: true };
             session.townRoutePlan = null;
             TownNpcApproach.reset(session);
             CompanionNavigationRecovery.clear(session);
-            setTimeout(() => {
-                if (session.spotRelocation?.token !== token) return;
-                session.spotRelocation = undefined;
-            }, TELEPORT_SETTLE_MS);
+            setTimeout(() => { if (session.spotRelocation?.token === token) session.spotRelocation = undefined; }, TELEPORT_SETTLE_MS);
             return;
         }
         completeTeleport(session, bot, spot, relocation, 'soe_gatekeeper');
     }, SOE_CAST_MS);
     return true;
-}
-
-// One recovery per way out of a town (its gatekeeper): a bot that cannot reach it is stuck
-// in the town whichever spot it is bound for, so a new spot keeps the failures counted.
-function recoveryKey(relocation) {
-    return `${relocation.gatekeeper.town}:${relocation.gatekeeper.npcSelfId}`;
 }
 
 function startEmergencyScroll(session, bot, spot, destination, preserveSpot = false) {
@@ -252,127 +152,59 @@ function startEmergencyScroll(session, bot, spot, destination, preserveSpot = fa
 }
 
 function recoverOrDefer(session, bot, reason = 'gatekeeper_route_timeout') {
-    const relocation = session?.spotRelocation;
-    if (!relocation || relocation.method !== 'town_gatekeeper' || relocation.arrivalPending) return false;
-    const approach = TownNpcApproach.planOpen(session, bot, relocation.gatekeeper, 'town_gatekeeper', { bodiesNear: TownNpcBodies.seenBy(bot) });
-    if (approach?.ready && !bot.isDead?.() && !BotTownTravel.hasCombatThreat(session, bot)) {
-        relocation.startedAt = Date.now();
-        return tick(session, bot);
-    }
-    const diagnostic = session.lastPathfinding;
-    // A timeout while queued is not evidence of impassable geometry. A
-    // completed usable path without physical progress can be a stuck executor.
-    const confirmed = !session.pendingPathRequest && !diagnostic?.error && (reason === 'gatekeeper_route_unreachable'
-        || (diagnostic?.routeUsable === true && !diagnostic.error
-            && diagnostic.at >= relocation.startedAt && !session.pendingPathRequest));
-    if (!confirmed) TownTransitPolicy.observeRecovery(session, bot, recoveryKey(relocation), true);
+    const reloc = session?.spotRelocation;
+    const approach = reloc?.method === 'town_gatekeeper' && !reloc.arrivalPending ? TownNpcApproach.planOpen(session, bot, reloc.gatekeeper, 'town_gatekeeper', { bodiesNear: TownNpcBodies.seenBy(bot) }) : null;
     const safe = !bot.isDead?.() && !BotTownTravel.hasCombatThreat(session, bot);
-    const escape = safe && confirmed && TownTransitPolicy.escapeAfterFailure(
-        session, bot, recoveryKey(relocation), relocation.token);
+    const diag = session.lastPathfinding;
+    const ev = loadAddon().botAiPlanTravelSpotEvalRecovery({ relocActive: !!reloc, isGatekeeper: reloc?.method === 'town_gatekeeper', arrivalPending: !!reloc?.arrivalPending, approachReady: !!approach?.ready, safe, pendingPathRequest: !!session.pendingPathRequest, diagError: !!diag?.error, diagRouteUsable: diag?.routeUsable === true, diagAt: diag?.at != null ? Number(diag.at) : NaN, startedAt: Number(reloc?.startedAt || 0), reason: String(reason), town: String(reloc?.gatekeeper?.town || ''), npcSelfId: String(reloc?.gatekeeper?.npcSelfId ?? '') });
+    if (ev.mode === 'none') return false;
+    if (ev.mode === 'resume') { reloc.startedAt = Date.now(); return tick(session, bot); }
+    if (ev.observeSuspended) TownTransitPolicy.observeRecovery(session, bot, ev.recoveryKey, true);
+    const escape = safe && ev.confirmed && TownTransitPolicy.escapeAfterFailure(session, bot, ev.recoveryKey, reloc.token);
     cancel(session, bot, reason);
     TownTransitPolicy.defer(session, bot, reason);
     Metrics.recordTownDepartureRouteFailure();
-    // The way to the gatekeeper is the town's, not the spot's: a failure marks no spot
-    // (another spot leaves by the same gatekeeper). It is retried after the cooldown, and
-    // a confirmed failure repeated while the body stays put ends in the Scroll of Escape.
-    if (Trace.on()) Trace.record({ kind: 'note', bot: Number(bot.fetchId?.()), name: 'town_departure_failed', reason,
-        town: String(relocation.gatekeeper.town), spot: String(relocation.spotId), outcome: escape ? 'escape' : 'retry' });
+    if (Trace.on()) Trace.record({ kind: 'note', bot: Number(bot.fetchId?.()), name: 'town_departure_failed', reason, town: String(reloc.gatekeeper.town), spot: String(reloc.spotId), outcome: escape ? 'escape' : 'retry' });
     if (!escape) return false;
-    const spot = SpotService.findById(relocation.spotId) || { id: relocation.spotId, center: relocation.destination };
-    return startEmergencyScroll(session, bot, spot, relocation.destination, relocation.preserveSpot);
+    return startEmergencyScroll(session, bot, SpotService.findById(reloc.spotId) || { id: reloc.spotId, center: reloc.destination }, reloc.destination, reloc.preserveSpot);
 }
 
 function startViaTownGatekeeper(session, bot, spot, targetLoc = null, options = {}) {
     if (!session || !bot || !spot) return false;
-    if (session.spotRelocation) return session.spotRelocation.spotId === spot.id;
-    if (Number(session.townTravelRetryAt || 0) > Date.now()) return false;
-
-    const destination = { ...(targetLoc || spot.center) };
-    if (!['locX', 'locY', 'locZ'].every((key) => hasFiniteCoordinate(destination[key]))) return false;
+    const destination = parsePoint(targetLoc || spot.center);
+    const pre = loadAddon().botAiPlanTravelSpotStartPrecheck(!!session.spotRelocation, session.spotRelocation?.spotId === spot.id, Number(session.townTravelRetryAt || 0), Date.now(), !!destination, true);
+    if (pre === 'true') return true;
+    if (pre === 'false') return false;
     const from = botLocation(bot);
-    const gatekeeper = options.townName
-        ? TownGatekeeperCatalog.targetForTown(options.townName, { from })
-        : TownGatekeeperCatalog.targetNear(from);
+    const gatekeeper = options.townName ? TownGatekeeperCatalog.targetForTown(options.townName, { from }) : TownGatekeeperCatalog.targetNear(from);
     if (!gatekeeper) return false;
-
     TownNpcApproach.reset(session);
     CompanionNavigationRecovery.clear(session);
-    session.spotRelocation = {
-        token: Symbol('town-gatekeeper-relocation'),
-        spotId: spot.id,
-        destination: {
-            locX: Number(destination.locX),
-            locY: Number(destination.locY),
-            locZ: Number(destination.locZ)
-        },
-        gatekeeper,
-        startedAt: Date.now(),
-        lastCommandAt: 0,
-        method: 'town_gatekeeper',
-        preserveSpot: options.preserveSpot === true
-    };
+    session.spotRelocation = { token: Symbol('town-gatekeeper-relocation'), spotId: spot.id, destination, gatekeeper, startedAt: Date.now(), lastCommandAt: 0, method: 'town_gatekeeper', preserveSpot: options.preserveSpot === true };
     tick(session, bot);
     return true;
 }
 
 function tick(session, bot) {
-    const relocation = session?.spotRelocation;
-    if (!relocation || relocation.method !== 'town_gatekeeper') return false;
-    if (relocation.arrivalPending) return true;
-    if (bot.isDead?.()) {
-        cancel(session, bot, 'death');
-        return false;
-    }
-    if (BotTownTravel.hasCombatThreat(session, bot)) {
-        cancel(session, bot, 'combat_interrupt');
-        return false;
-    }
-
-    TownTransitPolicy.observeRecovery(session, bot, recoveryKey(relocation));
-
-    const approach = TownNpcApproach.planOpen(session, bot, relocation.gatekeeper, 'town_gatekeeper', { bodiesNear: TownNpcBodies.seenBy(bot) });
-    const interacted = TownTransitPolicy.interact(relocation, bot, approach?.ready === true);
-    if (approach?.ready && !interacted) return true;
-    if (interacted) {
-        const spot = SpotService.findById(relocation.spotId) || {
-            id: relocation.spotId,
-            name: 'a hunting ground',
-            center: relocation.destination
-        };
-        completeTeleport(session, bot, spot, relocation, 'town_gatekeeper');
-        return true;
-    }
-
-    if (Date.now() - Number(relocation.lastCommandAt || 0) < MOVE_RETRY_MS) return true;
-    relocation.lastCommandAt = Date.now();
-    const navigation = CompanionNavigationRecovery.move(
-        session,
-        bot,
-        approach?.destination || relocation.gatekeeper,
-        'town_gatekeeper_departure',
-        {
-            targetActor: null,
-            arrivalRadius: approach?.arrivalRadius || GATEKEEPER_INTERACTION_RADIUS
-        }
-    );
-    if (navigation.reason === 'budget_deferred') TownTransitPolicy.observeRecovery(session, bot, recoveryKey(relocation), true);
-    if (navigation.status === 'exhausted') {
-        return recoverOrDefer(session, bot, 'gatekeeper_route_unreachable');
-    }
+    const reloc = session?.spotRelocation;
+    const addon = loadAddon();
+    const pre = addon.botAiPlanTravelSpotEvalTick({ hasReloc: !!reloc, isGatekeeper: reloc?.method === 'town_gatekeeper', arrivalPending: !!reloc?.arrivalPending, dead: !!bot.isDead?.(), combatThreat: !!BotTownTravel.hasCombatThreat(session, bot), approachReady: false, interacted: false, now: 0, lastCommandAt: 0 });
+    if (pre === 'none') return false;
+    if (pre === 'pending') return true;
+    if (pre === 'cancel_death') { cancel(session, bot, 'death'); return false; }
+    if (pre === 'cancel_combat') { cancel(session, bot, 'combat_interrupt'); return false; }
+    const key = `${reloc.gatekeeper.town}:${reloc.gatekeeper.npcSelfId}`;
+    TownTransitPolicy.observeRecovery(session, bot, key);
+    const approach = TownNpcApproach.planOpen(session, bot, reloc.gatekeeper, 'town_gatekeeper', { bodiesNear: TownNpcBodies.seenBy(bot) });
+    const interacted = TownTransitPolicy.interact(reloc, bot, approach?.ready === true);
+    const step = addon.botAiPlanTravelSpotEvalTick({ hasReloc: true, isGatekeeper: true, arrivalPending: false, dead: false, combatThreat: false, approachReady: approach?.ready === true, interacted: !!interacted, now: Date.now(), lastCommandAt: Number(reloc.lastCommandAt || 0) });
+    if (step === 'wait_interact' || step === 'wait_retry') return true;
+    if (step === 'complete') { completeTeleport(session, bot, SpotService.findById(reloc.spotId) || { id: reloc.spotId, name: 'a hunting ground', center: reloc.destination }, reloc, 'town_gatekeeper'); return true; }
+    reloc.lastCommandAt = Date.now();
+    const navigation = CompanionNavigationRecovery.move(session, bot, approach?.destination || reloc.gatekeeper, 'town_gatekeeper_departure', { targetActor: null, arrivalRadius: approach?.arrivalRadius || GATEKEEPER_INTERACTION_RADIUS });
+    if (navigation.reason === 'budget_deferred') TownTransitPolicy.observeRecovery(session, bot, key, true);
+    if (navigation.status === 'exhausted') return recoverOrDefer(session, bot, 'gatekeeper_route_unreachable');
     return true;
 }
 
-module.exports = {
-    GATEKEEPER_INTERACTION_RADIUS,
-    SOE_CAST_MS,
-    TELEPORT_SETTLE_MS,
-    active,
-    partyReturnInCombat,
-    cancel,
-    recoverOrDefer,
-    start,
-    startViaEscape,
-    startViaTownGatekeeper,
-    startFromClanHall,
-    tick
-};
+module.exports = { GATEKEEPER_INTERACTION_RADIUS, SOE_CAST_MS, TELEPORT_SETTLE_MS, active, partyReturnInCombat, cancel, recoverOrDefer, start, startViaEscape, startViaTownGatekeeper, startFromClanHall, tick };

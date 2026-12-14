@@ -1,9 +1,12 @@
 const fs = require('fs');
+const path = require('path');
+const { createRequire } = require('module');
 const vm = require('vm');
 const assert = require('assert');
+const spotFile = path.resolve(__dirname, '../src/GameServer/Bot/AI/SpotService.js');
 const spotModule = { exports: {} };
-vm.runInNewContext(fs.readFileSync('src/GameServer/Bot/AI/SpotService.js', 'utf8'), {
-    module: spotModule, invoke: () => ({}), require
+vm.runInNewContext(fs.readFileSync(spotFile, 'utf8'), {
+    module: spotModule, invoke: () => ({}), require: createRequire(spotFile)
 });
 const timers = [], teleports = [];
 let casts = false, threat = false;
@@ -27,9 +30,10 @@ const mocks = {
     'GameServer/Bot/BotAI': { getClosestTown: () => ({ name: 'Test', x: 0, y: 0, z: 0 }) },
     'GameServer/Actor/Generics/TeleportTo': (s, b, loc) => { teleports.push(loc.locX); b.x = loc.locX; }
 };
+const travelFile = path.resolve(__dirname, '../src/GameServer/Bot/AI/BotSpotTravel.js');
 const mod = { exports: {} };
-vm.runInNewContext(fs.readFileSync('src/GameServer/Bot/AI/BotSpotTravel.js', 'utf8'), {
-    module: mod, invoke: key => { assert(key in mocks, key); return mocks[key]; },
+vm.runInNewContext(fs.readFileSync(travelFile, 'utf8'), {
+    module: mod, require: createRequire(travelFile), invoke: key => { assert(key in mocks, key); return mocks[key]; },
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); }, Date, Symbol
 });
 const travel = mod.exports;

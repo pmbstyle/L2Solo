@@ -1,0 +1,7 @@
+[package]
+name = "l2-bot-ai-planning-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe zero-dependency bot AI spot table math, matchup/decision, party companion planning, clan/quest/buffs, social/dialogue memory, and travel/transit/competition kernels"
+
+[dependencies]
