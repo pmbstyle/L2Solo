@@ -336,7 +336,12 @@ fn finish_wish_eval(
     st.status = match root_plan {
         None => CandStatus::NoPath,
         Some((_, p)) => {
-            if value_hours > 0.0 && nonnegative(p.hours) < cand.horizon_hours {
+            let gate_horizon = if cand.has_null_horizon {
+                0.0
+            } else {
+                cand.horizon_hours
+            };
+            if value_hours > 0.0 && nonnegative(p.hours) < gate_horizon {
                 CandStatus::Evaluated
             } else if full_value_hours > 0.0 {
                 CandStatus::NotReady
@@ -619,6 +624,9 @@ pub fn admit_gear(
     }
     if path_trip_rows.len() != arena_paths.len() {
         return Err("path_trip_rows length mismatch");
+    }
+    if n_trip_keys > arena_paths.len() {
+        return Err("n_trip_keys exceeds arena_paths length");
     }
     for d in descs {
         if d.path_start
@@ -1644,15 +1652,47 @@ mod tests {
         }];
         let paths = vec![buy_path(1000.0, 1.0, hour_adena)];
         let path_trips = zero_trips(1);
-        let keys = vec![0, 0];
+        let keys = vec![0, 0, 0];
+        // `c_undef`: horizon = Infinity, valueHours = 20, delay = 10h -> readyBenefit = 10, 0 < Inf -> admitted!
         let mut c_undef = base_cand(1, 0, 0, 1, 0);
+        c_undef.value_hours = 20.0;
         c_undef.horizon_hours = f64::INFINITY;
         c_undef.has_null_horizon = false;
         c_undef.benefit_per_hour = 1.0;
+        // `c_null`: horizon = null -> JS `0 < null` is `0 < 0` = false -> NotReadyInHorizon!
         let mut c_null = base_cand(2, 0, 1, 1, 1);
+        c_null.value_hours = 20.0;
         c_null.horizon_hours = f64::INFINITY;
         c_null.has_null_horizon = true;
         c_null.benefit_per_hour = 1.0;
+        // Also verify `ready_benefit` directly matches JS `Number(null) === 0` (delay capped at 0).
+        assert_eq!(ready_benefit(20.0, 1.0, 0.0, 0.0, Some(10.0)), Some(20.0));
+        assert_eq!(ready_benefit(20.0, 1.0, f64::INFINITY, 0.0, Some(10.0)), Some(10.0));
+        // And `n_trip_keys > arena_paths.len()` is rejected upfront before allocating `trip_key_to_local`.
+        assert!(admit_gear(
+            &descs,
+            &paths,
+            &[],
+            &path_trips,
+            2,
+            &[c_undef],
+            &keys[..1],
+            &[],
+            &[],
+            &[],
+            AdmitParams {
+                hour_adena,
+                wallet: 0.0,
+                refill_reserve: 0.0,
+                has_stock_for: false,
+                luxury: false,
+                gear_roots_limit: 4,
+                gear_rounds_limit: 4,
+                max_nodes: 40,
+            },
+        )
+        .is_err());
+
         let outcome = admit_gear(
             &descs,
             &paths,
@@ -1660,7 +1700,7 @@ mod tests {
             &path_trips,
             0,
             &[c_undef, c_null],
-            &keys,
+            &keys[..2],
             &[],
             &[],
             &[],
@@ -1676,11 +1716,9 @@ mod tests {
             },
         )
         .expect("ok");
-        // JS `EconomicValuation.readyBenefit` defaults `undefined -> Infinity` (delay 10h exhausts
-        // valueHours 10 -> NotReady), while `null -> Number(null) = 0` caps lost delay at 0h (admitted).
         assert_eq!(outcome.admitted.len(), 1);
-        assert_eq!(outcome.admitted[0].cand_idx, 1);
+        assert_eq!(outcome.admitted[0].cand_idx, 0);
         assert_eq!(outcome.admitted[0].value_hours, 10.0);
-        assert_eq!(outcome.pending, vec![(0, PendingReason::NotReadyInHorizon)]);
+        assert_eq!(outcome.pending, vec![(1, PendingReason::NotReadyInHorizon)]);
     }
 }

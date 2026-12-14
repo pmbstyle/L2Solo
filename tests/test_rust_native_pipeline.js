@@ -1209,8 +1209,8 @@ function testLiveAdapters() {
         gear: [
             { candidate: { item: { selfId: 601 }, slot: 7 }, family: 'bad', keys: ['item:601'], node: { key: null, need: 'power', price: 1000, valueHours: 10, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } },
             { candidate: { item: { selfId: 601 }, slot: 5 }, family: 'prog', keys: ['item:601'], node: { key: 'power:601:5', need: 'power', price: 1000, valueHours: 10, progress: 0.5, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } },
-            { candidate: { item: { selfId: 601 }, slot: 6 }, family: 'nullh', keys: ['item:601'], node: { key: 'power:601:6', need: 'power', price: 1000, valueHours: 10, benefitPerHour: 1, horizonHours: null, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } },
-            { candidate: { item: { selfId: 601 }, slot: 8 }, family: 'undefh', keys: ['item:601'], node: { key: 'power:601:8', need: 'power', price: 1000, valueHours: 10, benefitPerHour: 1, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } }
+            { candidate: { item: { selfId: 601 }, slot: 6 }, family: 'nullh', keys: ['item:601'], node: { key: 'power:601:6', need: 'power', price: 1000, valueHours: 20, benefitPerHour: 1, horizonHours: null, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } },
+            { candidate: { item: { selfId: 601 }, slot: 8 }, family: 'undefh', keys: ['item:601'], node: { key: 'power:601:8', need: 'power', price: 1000, valueHours: 20, benefitPerHour: 1, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } }
         ],
         descriptors: edgeDescs,
         hourAdena: 100,
@@ -1219,12 +1219,27 @@ function testLiveAdapters() {
     });
     const edgeAdmitted = new Map(edgeRes.admitted.map(e => [e.witness.key, e.witness.valueHours]));
     assert.equal(edgeAdmitted.get('power:601:5'), 5, 'progress 0.5 halves remaining valueHours');
-    assert.equal(edgeAdmitted.get('power:601:6'), 10, 'horizonHours: null caps delay loss at 0h');
-    assert.equal(edgeAdmitted.has('power:601:8'), false, 'horizonHours: undefined uses Infinity and rejects on 10h delay');
+    assert.equal(edgeAdmitted.get('power:601:8'), 10, 'horizonHours: undefined uses Infinity and keeps ready value 20 - 10 = 10');
+    assert.equal(edgeAdmitted.has('power:601:6'), false, 'horizonHours: null matches JS 0 < null === false -> not_ready_in_horizon');
     assert.deepEqual(edgeRes.pending, [
         { key: null, reason: 'evaluation_limit' },
-        { key: 'power:601:8', reason: 'not_ready_in_horizon' }
+        { key: 'power:601:6', reason: 'not_ready_in_horizon' }
     ]);
+
+    // Negative control: `n_trip_keys > n_paths` is rejected upfront before allocating trip lookup vectors.
+    assert.throws(
+        () => wishAddon.wishAdmitGear(
+            new Int32Array([0, 0, 0, 1, 0, 0, 0, 0, 4, 4, 40]), new Float64Array(3),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0),
+            new Int32Array(0), new Float64Array(0), new Float64Array(0),
+            new Int32Array(8), new Float64Array(8)
+        ),
+        /n_trip_keys exceeds n_paths/
+    );
 
     // Regression: non-transitive / NaN progressionPriority across 16 candidates sorts safely without panicking.
     const nanGear = [];

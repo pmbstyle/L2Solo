@@ -502,6 +502,9 @@ pub fn wish_admit_gear(
     if n_cands > MAX_ARENA_CANDIDATES {
         return Err(Error::from_reason("n_cands exceeds MAX_ARENA_CANDIDATES"));
     }
+    if n_trip_keys > n_paths {
+        return Err(Error::from_reason("n_trip_keys exceeds n_paths"));
+    }
     if desc_i32.len() < n_descs.saturating_mul(3) || desc_f64.len() < n_descs {
         return Err(Error::from_reason("desc buffer too small"));
     }
