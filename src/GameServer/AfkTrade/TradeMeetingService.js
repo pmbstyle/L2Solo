@@ -382,7 +382,9 @@ function validatePrepared(entry, request) {
     return true;
 }
 async function prepareActors(token) {
-    const entry = staged.get(token), request = require('./TradeMeetingCodec').fromPages(entry.frames);
+    const entry = staged.get(token);
+    if (!entry || entry.cancelled) throw Error('trade_meeting_preparation_changed');
+    const request = require('./TradeMeetingCodec').fromPages(entry.frames);
     const bots = entry.actors.filter((_, side) => request.parties[side].phase !== 'player');
     if (!bots.length) return;
     if (!coordinator()?.requestMeetingPreparation) throw Error('trade_meeting_preparation_pending');
@@ -450,6 +452,7 @@ async function accept(id, characterId = null) {
         // DB persists the original token/sequences, so retry never invents
         // fresh consent after an acknowledgement or ordinary bot commit.
         if (entry.ready) await entry.ready;
+        if (staged.get(id) !== entry || entry.cancelled) throw Error('trade_meeting_preparation_changed');
         const request = require('./TradeMeetingCodec').fromPages(entry.frames);
         const result = await db().acceptTradeMeeting(request, entry.proofs ? {
             validatePreparation: () => validatePrepared(entry, request), freshPreparation: true
@@ -587,6 +590,7 @@ async function prepareTrade(characterId, store, itemId, amount, options = {}) {
             enchant: line.enchant || 0, count, price: line.price, needAdId: 0, needAdRevision: 0, adId: record.id, adRevision: record.revision, certificate: null })) };
     stage(request);
     const entry = staged.get(token);
+    if (!entry) throw Error('trade_meeting_preparation_changed');
     entry.ready = prepareActors(token).catch(async error => {
         invoke('GameServer/Bot/Economy/EconomyDiagnostics').count('meeting', 'prepare_failed', error?.message || 'error');
         if (error.message === 'trade_meeting_sale_changed' && error.saleFingerprint)
@@ -750,6 +754,7 @@ async function trade(characterId, store, itemId, amount, options) {
     // A lifecycle command may be waiting for this return on commandTail.
     // Release it before either independent worker preparation replies.
     const token = prepared.preparationId, entry = staged.get(token);
+    if (!entry?.ready || entry.cancelled) throw Error('trade_meeting_preparation_changed');
     // Preparation outlives the initiating command. Its acceptance has its
     // own bilateral proof and native transaction checks; the old command's
     // async-local write guard must not survive into that independent action.

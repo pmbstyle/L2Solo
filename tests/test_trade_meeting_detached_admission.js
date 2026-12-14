@@ -202,6 +202,45 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 10));
             'the board no longer lists the refused buy line');
         assert.equal(invoke('GameServer/Bot/Economy/ReadyTradeChoice').resolve(prepared, Afk.boardIndex(), ids[1]), null,
             'a seller plan prepared before the refusal cannot restart the same meeting');
+
+        // Regression (TON14/L2Solo#245): a concurrent board update discarding the
+        // staged preparation before trade() resumes must reject with
+        // trade_meeting_preparation_changed rather than throwing TypeError on
+        // undefined entry.ready, and buyer refusal classification must treat it
+        // as a non-fault refusal. Pair with positive controls on the same fixture.
+        const GearMarks = invoke('GameServer/Bot/AI/GearMarks');
+        assert.equal(GearMarks.buyRefusal(Error('trade_meeting_preparation_changed')), 'refused',
+            'cold/hot buyers classify trade_meeting_preparation_changed as a transient refusal');
+        assert.equal(GearMarks.buyRefusal(Error('unexpected_buy_invariant')), 'failed',
+            'positive control: unrecognized errors still classify as failed');
+
+        await Meetings.init();
+        const raceAd = await Database.fetchAfkTradeShop(ad.id);
+        Afk.refreshRecord(raceAd);
+        const holdGate = new Promise(() => {});
+        let bumpRevision = false;
+        Coordinator.requestMeetingPreparation = async () => {
+            if (bumpRevision) {
+                bumpRevision = false;
+                queueMicrotask(() => Afk.refreshRecord({ ...raceAd, revision: raceAd.revision + 1 }));
+            }
+            return holdGate;
+        };
+        const steady = await Meetings.trade(ids[0], { shopId: raceAd.id }, 1867, 1);
+        assert.equal(steady.pending, true, 'positive control: steady revision returns pending preparation');
+        assert.equal(steady.outcome, 'preparing');
+        Meetings.discard(steady.token);
+        assert.equal(Meetings.hasPreparation(ids[0]), false);
+
+        bumpRevision = true;
+        await assert.rejects(
+            Meetings.trade(ids[0], { shopId: raceAd.id }, 1867, 1),
+            error => !(error instanceof TypeError) && error.message === 'trade_meeting_preparation_changed',
+            'discarding the staged entry before trade() resumes must reject cleanly with trade_meeting_preparation_changed'
+        );
+        assert.equal(Meetings.hasPreparation(ids[0]), false, 'discarded preparation leaves buyer unstaged');
+        assert.equal(Meetings.hasPreparation(ids[1]), false, 'discarded preparation leaves seller unstaged');
+        assert.equal(Meetings.counters().pages, 0, 'discarded preparation leaks no staged pages');
         console.log('PASS detached trade meeting accepts fresh consent and refuses expired proof after original command ends');
     } finally {
         Meetings.reset(); Afk._resetForTests();

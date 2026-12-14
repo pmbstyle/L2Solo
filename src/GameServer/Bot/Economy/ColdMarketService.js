@@ -631,8 +631,8 @@ async function buyHere(state, plan, options = {}) {
         if (bought.pending) return result({ state: current, units, spent, pending: true, meetingId: bought.meetingId, preparation: bought.preparation || null });
         if (!bought.purchased) {
             if (bought.reason === 'trade_meeting_purchase_price_changed') priceRefused = true;
-            if (['offer_changed', 'trade_meeting_preparation_busy', 'trade_meeting_backpressure',
-                'trade_meeting_purchase_price_changed'].includes(bought.reason)) {
+            if (['offer_changed', 'trade_meeting_preparation_busy', 'trade_meeting_preparation_changed',
+                'trade_meeting_backpressure', 'trade_meeting_purchase_price_changed'].includes(bought.reason)) {
                 transientReason ||= bought.reason;
             }
             continue;

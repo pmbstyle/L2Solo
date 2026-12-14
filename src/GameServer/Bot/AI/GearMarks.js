@@ -69,7 +69,7 @@ const quoteRefused = reason => SELLER_REFUSALS.has(reason) || FUNDING_REFUSALS.h
 // session gone during the deal (AfkTradeService.admitBotTrade). They mark nothing.
 const BUY_REFUSALS = new Set(['trade_meeting_party_busy', 'trade_meeting_backpressure',
     'trade_meeting_point_changed', 'trade_meeting_authority_changed', 'trade_meeting_player_at_point', 'trade_meeting_required',
-    'trade_meeting_preparation_busy', 'trade_meeting_cancelled', 'economy_session_changed']);
+    'trade_meeting_preparation_busy', 'trade_meeting_preparation_changed', 'trade_meeting_cancelled', 'economy_session_changed']);
 // A store or board buy's error, hot and cold: 'funding' (FUNDING_REFUSALS), 'seller'
 // (SELLER_REFUSALS; both mark its quote), 'refused' (BUY_REFUSALS, or a named refusal of the
 // writer: writerRefused, Database.refused(error), passed in so no rule here reads the
