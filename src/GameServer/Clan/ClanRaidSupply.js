@@ -1,48 +1,56 @@
 'use strict';
 
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'clanRulesExtRaidSupplyMissing',
+    'clanRulesExtRaidSupplyValidateQuote',
+    'clanRulesExtRaidSupplyClaimDeltas',
+    'clanRulesExtRaidSupplyMarkerMeta',
+    'clanRulesExtRaidSupplyAdvanceDecision'
+]);
 const Supply = require('../Bot/Population/RaidSupplyPolicy');
 const Errands = require('../Bot/Population/CombinedErrandPolicy');
-const TIMEOUT_MS = 10 * 60 * 1000;
 
-// Only the selected clan roster receives an expiring personal purchase order.
-// Assessment uses the worker's book; this admission rechecks main's live quote.
 function reserve(state, objective, target, market, claimed, timestamp = Date.now()) {
+    const native = loadNative();
     const roster = objective?.fullRoster;
-    if (!roster || !target || !(target.target > 0)) return { ok: true, marker: null };
-    const missing = Math.max(0, target.target - Number(state.inventory?.[target.selfId]?.amount || 0));
-    if (!missing) return { ok: true, marker: null };
-    const cash = Supply.cash(state);
+    const missing = native.clanRulesExtRaidSupplyMissing(
+        Boolean(roster), Boolean(target), Number(target?.target), Number(state.inventory?.[target?.selfId]?.amount || 0)
+    );
+    if (missing == null) return { ok: true, marker: null };
+    const cash = Number(Supply.cash(state));
     const quote = market.planPurchase(state, target.selfId, missing, { purpose: 'raid_supply', money: cash, claimed });
-    if (!quote || quote.units < missing) return { ok: false, code: 'raid_supplies_unavailable' };
-    const budget = Supply.quoteBudget(quote, missing);
-    if (!Number.isFinite(budget.cashNeeded) || !(budget.priceCap > 0) || budget.cashNeeded > cash)
-        return { ok: false, code: 'raid_consumables_funds' };
-    for (const { line, count } of quote.lines || []) {
-        const key = `${line.recordId}:${line.lineId}`;
-        claimed.set(key, (claimed.get(key) || 0) + count);
-    }
+    const budget = quote && Number(quote.units) >= missing ? Supply.quoteBudget(quote, missing) : null;
+    const err = native.clanRulesExtRaidSupplyValidateQuote(
+        Boolean(quote), Number(quote?.units), missing, cash, Number(budget?.cashNeeded), Number(budget?.priceCap)
+    );
+    if (err) return { ok: false, code: err };
+    for (const { key, count } of native.clanRulesExtRaidSupplyClaimDeltas(
+        (quote.lines || []).map(({ line, count }) => ({ recordId: String(line.recordId), lineId: String(line.lineId), count: Number(count) }))
+    )) claimed.set(key, (claimed.get(key) || 0) + count);
+    const meta = native.clanRulesExtRaidSupplyMarkerMeta(String(roster.generation), Number(state.characterId), Number(timestamp));
     return { ok: true, marker: {
-        id: `clanraid_${roster.generation}_${state.characterId}`, owner: 'clan', clanId: objective.clanId,
-        goalKey: objective.clanGoalKey, generation: roster.generation, expiresAt: timestamp + TIMEOUT_MS,
+        id: meta.id, owner: 'clan', clanId: objective.clanId, goalKey: objective.clanGoalKey,
+        generation: roster.generation, expiresAt: meta.expiresAt,
         supply: { selfId: target.selfId, target: target.target, town: quote.town, ...budget }
     } };
 }
 
-// Called only on this member's existing cold lifecycle command. Travel,
-// arrival quotes, debit and the return trip keep their native owners.
 async function advance(state, life, market, timestamp = Date.now()) {
     const marker = Supply.held(state, timestamp);
-    if (marker?.owner !== 'clan' || state.stats?.travel || state.stats?.marketReturn
-        || ['traveling', 'shopping', 'dead'].includes(state.activity)) return state;
-    const s = marker.supply;
-    const missing = Math.max(0, s.target - Number(state.inventory?.[s.selfId]?.amount || 0));
-    if (!missing) {
-        const next = Errands.withPending(state, Errands.pending(state).filter(e => e.raidPreparationId !== marker.id));
+    const s = marker?.supply;
+    const decision = loadNative().clanRulesExtRaidSupplyAdvanceDecision(
+        marker?.owner == null ? undefined : String(marker.owner),
+        Boolean(state.stats?.travel), Boolean(state.stats?.marketReturn),
+        String(state.activity || ''), Number(s?.target), Number(state.inventory?.[s?.selfId]?.amount || 0), Number(timestamp)
+    );
+    if (decision.action === 'noop') return state;
+    if (decision.action === 'complete') {
+        const next = Errands.withPending(state, Errands.pending(state).filter((e) => e.raidPreparationId !== marker.id));
         return await life.upsertState({ ...next, activity: 'party_wait',
             stats: { ...next.stats, raidSupplyPreparation: null },
-            timing: { ...next.timing, nextResolveAt: timestamp + 1000 } }, 'clan_raid_supplied') || state;
+            timing: { ...next.timing, nextResolveAt: decision.nextResolveAt } }, 'clan_raid_supplied') || state;
     }
-    const result = await market.acquire(state, s.selfId, missing, { purpose: 'raid_supply',
+    const result = await market.acquire(state, s.selfId, decision.missing, { purpose: 'raid_supply',
         raidPreparationId: marker.id, towns: [s.town], maxPrice: s.priceCap, money: Supply.cash(state) });
     return result.state || state;
 }

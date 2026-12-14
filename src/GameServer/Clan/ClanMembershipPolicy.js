@@ -1,95 +1,111 @@
-// A plan serving another clan's goal than the bot's clan (clanId): membership drops it.
-function foreignGoal(state, plan, clanId = Number(state?.stats?.clanId || 0)) {
-    return Number(plan?.clanGoal?.clanId || 0) > 0 && Number(plan.clanGoal.clanId) !== clanId;
-}
+'use strict';
 
-// Membership is authoritative; joining keeps unrelated personal acquisition.
+const addon = require('../../NativeAddon').createRequiredLoader([
+    'clanMembershipReconcileState',
+    'clanMembershipActiveGoalKeys', 'clanMembershipActiveRaidGoalKeys',
+    'clanMembershipReconcileGoals', 'clanMembershipPreserveGoalInvalidation'
+])();
+
+const str = (v) => (typeof v === 'string' ? v : '');
+const foreignGoal = (state, plan, clanId = Number(state?.stats?.clanId || 0)) =>
+    Number(plan?.clanGoal?.clanId || 0) > 0 && Number(plan.clanGoal.clanId) !== clanId;
+
 function reconcileState(state, clanId = Number(state?.stats?.clanId || 0)) {
     const current = state.stats || {};
-    const foreign = foreignGoal(state, current.equipmentPlan, clanId);
-    const request = current.partyRequest;
-    const invalidRequest = Number(request?.clanId || 0) > 0 && Number(request.clanId) !== clanId;
-    const invalidObjective = current.clanPartyObjective && Number(current.clanPartyObjective.clanId) !== clanId;
-    if (Number(current.clanId || 0) === clanId && !foreign && !invalidRequest && !invalidObjective) return state;
+    const planClanId = Number(current.equipmentPlan?.clanGoal?.clanId || 0);
+    const requestClanId = Number(current.partyRequest?.clanId || 0);
+    const hasObjective = Boolean(current.clanPartyObjective);
+    const objectiveClanId = hasObjective ? Number(current.clanPartyObjective.clanId) : 0;
+    if (Number(current.clanId || 0) === clanId
+        && !(planClanId > 0 && planClanId !== clanId)
+        && !(requestClanId > 0 && requestClanId !== clanId)
+        && !(hasObjective && objectiveClanId !== clanId)) return state;
+    const d = addon.clanMembershipReconcileState({
+        activity: str(state.activity),
+        currentClanId: Number(current.clanId || 0),
+        targetClanId: clanId === null ? NaN : Number(clanId),
+        planClanId,
+        requestClanId,
+        hasObjective,
+        objectiveClanId,
+        travelReason: str(current.travel?.reason),
+        hasCraftShop: Boolean(current.craftShop),
+        hasCraftStation: Boolean(current.craftStationId)
+    });
+    if (!d.changed) return state;
     const stats = { ...current, clanId };
-    let activity = state.activity;
-    if (foreign) {
-        delete stats.equipmentPlan;
-        delete stats.craftReturn;
-        delete stats.clanMaterialDemand;
-        if (/^(equipment_craft|component_craft|dual_sword_combine)/.test(stats.travel?.reason || '')) {
-            delete stats.travel;
-            if (activity === 'traveling') activity = 'hunting';
-        }
-        if (activity === 'crafting' && !stats.craftShop && !stats.craftStationId) activity = 'hunting';
-    }
-    if (invalidRequest) delete stats.partyRequest;
-    if (invalidObjective) delete stats.clanPartyObjective;
-    return { ...state, activity, stats };
+    if (d.clearEquipmentPlan) delete stats.equipmentPlan;
+    if (d.clearCraftReturn) delete stats.craftReturn;
+    if (d.clearClanMaterialDemand) delete stats.clanMaterialDemand;
+    if (d.clearTravel) delete stats.travel;
+    if (d.clearPartyRequest) delete stats.partyRequest;
+    if (d.clearClanPartyObjective) delete stats.clanPartyObjective;
+    return { ...state, activity: d.nextActivity ?? state.activity, stats };
 }
 
-function reconcileParty(party) { return party; }
+const reconcileParty = (party) => party;
+const activeGoalKeys = (clanState = {}) => new Set(addon.clanMembershipActiveGoalKeys(
+    [clanState?.goal, clanState?.productionGoal].map((g) => ({
+        goalKey: g?.goalKey ? String(g.goalKey) : '', status: str(g?.status)
+    }))
+));
 
-function activeGoalKeys(clanState = {}) {
-    return new Set([clanState.goal, clanState.productionGoal].filter(goal => goal?.goalKey
-        && !['completed', 'cancelled', 'failed', 'abandoned'].includes(goal.status)).map(goal => goal.goalKey));
-}
-
-function activeRaidGoalKeys(parties = []) {
-    return new Set((parties || []).filter((party) => {
-        const objective = party?.stats?.objective;
-        const started = (objective?.sourceKind === 'raid' || objective?.raidBoss === true)
-            && (['preparing', 'ready'].includes(party?.stats?.raidPreparation?.status)
-                || party?.stats?.raidEncounter?.status === 'active');
-        const minPartySize = Math.max(2, Number(objective?.minPartySize) || 7);
-        return party?.status !== 'dissolved'
-            && started
-            && !['defeated', 'failed'].includes(party?.stats?.raidEncounter?.status)
-            && (party?.memberIds || []).length >= minPartySize
-            && objective?.clanGoalKey;
-    }).map((party) => party.stats.objective.clanGoalKey));
-}
+const activeRaidGoalKeys = (parties = []) => new Set(addon.clanMembershipActiveRaidGoalKeys(
+    (parties || []).map((p) => ({
+        status: str(p?.status), sourceKind: str(p?.stats?.objective?.sourceKind),
+        raidBoss: p?.stats?.objective?.raidBoss === true,
+        raidPrepStatus: str(p?.stats?.raidPreparation?.status),
+        raidEncounterStatus: str(p?.stats?.raidEncounter?.status),
+        minPartySize: Number(p?.stats?.objective?.minPartySize) || 7,
+        memberCount: Array.isArray(p?.memberIds) ? p.memberIds.length : 0,
+        clanGoalKey: p?.stats?.objective?.clanGoalKey ? String(p.stats.objective.clanGoalKey) : ''
+    }))
+));
 
 function reconcileGoals(state, keys) {
     const current = state.stats || {};
-    const stalePlan = current.equipmentPlan?.clanGoal?.goalKey
-        && !keys.has(current.equipmentPlan.clanGoal.goalKey);
-    const staleObjective = current.clanPartyObjective?.clanGoalKey && !keys.has(current.clanPartyObjective.clanGoalKey);
-    const staleRequest = current.partyRequest?.clanGoalKey && !keys.has(current.partyRequest.clanGoalKey);
-    if (!stalePlan && !staleObjective && !staleRequest) return state;
+    const d = addon.clanMembershipReconcileGoals({
+        activity: str(state.activity),
+        planGoalKey: current.equipmentPlan?.clanGoal?.goalKey ? String(current.equipmentPlan.clanGoal.goalKey) : '',
+        hasPlanClanGoal: Boolean(current.equipmentPlan?.clanGoal),
+        objectiveGoalKey: current.clanPartyObjective?.clanGoalKey ? String(current.clanPartyObjective.clanGoalKey) : '',
+        hasObjective: Boolean(current.clanPartyObjective),
+        requestGoalKey: current.partyRequest?.clanGoalKey ? String(current.partyRequest.clanGoalKey) : '',
+        hasRequest: Boolean(current.partyRequest),
+        travelReason: str(current.travel?.reason),
+        hasCraftShop: Boolean(current.craftShop),
+        hasCraftStation: Boolean(current.craftStationId),
+        hasPartyId: Boolean(state.partyId || state.party?.partyId)
+    }, Array.from(keys || []).filter(Boolean).map(String));
+    if (!d.changed) return state;
     const stats = { ...current };
-    let activity = state.activity;
-    if (stalePlan) {
-        delete stats.equipmentPlan;
-        delete stats.craftReturn;
-        if (/^(equipment_craft|component_craft|dual_sword_combine)/.test(stats.travel?.reason || '')) {
-            delete stats.travel;
-            if (activity === 'traveling') activity = 'hunting';
-        }
-        if (activity === 'crafting' && !stats.craftShop && !stats.craftStationId) activity = 'hunting';
-    }
-    if (staleObjective) delete stats.clanPartyObjective;
-    if (staleRequest) delete stats.partyRequest;
-    if (!stats.equipmentPlan?.clanGoal && !stats.clanPartyObjective) delete stats.clanMaterialDemand;
-    if (activity === 'party_wait' && !stats.partyRequest && !state.partyId && !state.party?.partyId) activity = 'hunting';
-    return { ...state, activity, stats };
+    if (d.clearEquipmentPlan) delete stats.equipmentPlan;
+    if (d.clearCraftReturn) delete stats.craftReturn;
+    if (d.clearTravel) delete stats.travel;
+    if (d.clearClanPartyObjective) delete stats.clanPartyObjective;
+    if (d.clearPartyRequest) delete stats.partyRequest;
+    if (d.clearClanMaterialDemand) delete stats.clanMaterialDemand;
+    return { ...state, activity: d.nextActivity ?? state.activity, stats };
 }
 
-// A delayed hot/cold save must not restore the plan cleared by a newer repair.
 function preserveGoalInvalidation(state, current = {}) {
-    if (Number(current.clanGoalInvalidationVersion || 0) <= Number(state.stats?.clanGoalInvalidationVersion || 0)) return state;
+    const curVer = Number(current.clanGoalInvalidationVersion || 0);
+    const stVer = Number(state.stats?.clanGoalInvalidationVersion || 0);
+    if (curVer <= stVer) return state;
+    const d = addon.clanMembershipPreserveGoalInvalidation(
+        curVer, stVer, str(state.stats?.travel?.reason), Boolean(current.equipmentPlan)
+    );
+    if (!d.apply) return state;
     const stats = { ...state.stats };
-    for (const key of ['clanGoalInvalidationVersion', 'equipmentPlan', 'craftReturn',
-        'clanMaterialDemand', 'clanPartyObjective', 'partyRequest']) {
+    for (const key of d.copyKeys) {
         if (Object.hasOwn(current, key)) stats[key] = current[key];
         else delete stats[key];
     }
-    if (/^(equipment_craft|component_craft|dual_sword_combine)/.test(stats.travel?.reason || '') && !stats.equipmentPlan) {
-        delete stats.travel;
-        return { ...state, activity: 'hunting', stats };
-    }
-    return { ...state, stats };
+    if (d.clearTravel) delete stats.travel;
+    return { ...state, activity: d.nextActivity ?? state.activity, stats };
 }
 
-module.exports = { foreignGoal, reconcileState, reconcileParty, activeGoalKeys, activeRaidGoalKeys,
-    reconcileGoals, preserveGoalInvalidation };
+module.exports = {
+    foreignGoal, reconcileState, reconcileParty, activeGoalKeys, activeRaidGoalKeys,
+    reconcileGoals, preserveGoalInvalidation
+};

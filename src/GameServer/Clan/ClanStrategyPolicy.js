@@ -1,234 +1,227 @@
 'use strict';
 
-const crypto = require('node:crypto');
-const Config = require('./ClanSimulationConfig');
-const Rules = require('./ClanRules');
-const Roles = require('./ClanSimulationPolicy');
-const Equipment = require('./ClanEquipmentPolicy');
-const Capabilities = require('./ClanCandidateCapabilities');
+const NativeAddon = require('../../NativeAddon');
+const loadNative = typeof NativeAddon?.createRequiredLoader === 'function' ? NativeAddon.createRequiredLoader([
+    'clanStrategyPolicyLabels', 'clanStrategyPolicyReasons', 'clanStrategyPolicySha256Hex24', 'clanStrategyPolicyUpgradeKey',
+    'clanStrategyPolicyTargetKey', 'clanStrategyPolicyTrialReady', 'clanStrategyPolicyLeader',
+    'clanStrategyPolicySummary', 'clanStrategyPolicySnapshot', 'clanStrategyPolicyProgress', 'clanStrategyPolicyShouldReview',
+    'clanStrategyPolicyFallbackIndex', 'clanStrategyPolicySpendingAllowed', 'clanStrategyPolicySelection'
+]) : null;
+let cachedAddon = null;
+const requireNative = () => { if (!loadNative) throw new Error('NativeAddon.createRequiredLoader is required'); return (cachedAddon ||= loadNative()); };
+const Config = require('./ClanSimulationConfig'), Roles = require('./ClanSimulationPolicy');
+const Equipment = require('./ClanEquipmentPolicy'), Capabilities = require('./ClanCandidateCapabilities');
 let AllianceRules = null, ItemTemplateIndex = null, ClanHallPolicy = null, ContributionPolicy = null, RaidFailurePolicy = null;
 
-const TRAITS = ['sociability', 'commitment', 'caution', 'ambition', 'assertiveness', 'empathy', 'resilience'];
-const REASONS = ['progression', 'readiness', 'leader_preference', 'member_welfare', 'opportunity', 'recovery', 'keep_course'];
-const LABELS = Object.freeze({ advance_clan: 'Develop the clan', equip_roster: 'Strengthen member equipment',
-    raid_preparation: 'Prepare a raid upgrade', recruit: 'Strengthen the roster', treasury: 'Build the treasury',
-    clan_hall: 'Secure a clan hall', maintain: 'Consolidate the clan' });
-const n = value => Math.max(0, Number(value) || 0);
-const id = member => Number(member.characterId ?? member.id);
-const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24);
-const upgradeKey = target => `${Number(target.memberId)}:${Number(target.itemId)}:${Number(target.slot)}`;
+const LABELS = Object.freeze(loadNative ? loadNative().clanStrategyPolicyLabels() : {
+    advance_clan: 'Develop the clan', equip_roster: 'Strengthen member equipment', raid_preparation: 'Prepare a raid upgrade',
+    recruit: 'Strengthen the roster', treasury: 'Build the treasury', clan_hall: 'Secure a clan hall', maintain: 'Consolidate the clan'
+});
+const REASONS = loadNative ? loadNative().clanStrategyPolicyReasons()
+    : ['progression', 'readiness', 'leader_preference', 'member_welfare', 'opportunity', 'recovery', 'keep_course'];
+const n = (value) => Math.max(0, Number(value) || 0);
+const id = (member) => Number(member.characterId ?? member.id);
+const optStr = (v) => (v === undefined || v === null ? undefined : String(v));
+const optNum = (v) => (v === undefined || v === null ? undefined : Number(v));
+const optJsonNum = (v) => (v === undefined ? undefined : v === null ? NaN : Number(v));
+const hash = (value) => requireNative().clanStrategyPolicySha256Hex24(JSON.stringify(value));
+const upgradeKey = (target) => requireNative().clanStrategyPolicyUpgradeKey(Number(target.memberId), Number(target.itemId), Number(target.slot));
+
 function targetKey(strategy) {
-    return hash([strategy.objective, strategy.target?.upgrades
-        ? strategy.target.upgrades.map(upgradeKey).sort() : strategy.target]);
-}
-function trialReady(clan) {
-    const level = (AllianceRules ||= require('./ClanAllianceRules')).BOT_LEVEL;
-    return clan.members.some(member => id(member) === Number(clan.leaderId) && member.level >= level)
-        && clan.members.filter(member => member.level >= level).length >= 4;
+    const t = strategy?.target;
+    return requireNative().clanStrategyPolicyTargetKey({
+        objective: optStr(strategy?.objective),
+        upgrades: t?.upgrades ? t.upgrades.map((u) => ({ memberId: Number(u.memberId), itemId: Number(u.itemId), slot: Number(u.slot) })) : undefined,
+        rawTargetJson: t?.upgrades ? undefined : (t === undefined ? 'null' : JSON.stringify(t)),
+        targetIsNull: t === undefined || t === null, targetLevel: optJsonNum(t?.level),
+        targetRoles: Array.isArray(t?.roles) ? t.roles.map(String) : undefined,
+        targetMembers: optJsonNum(t?.members), targetAdena: optJsonNum(t?.adena), targetHallId: optJsonNum(t?.hallId)
+    });
 }
 
-function active(clan) {
-    return Config.strategicManagementEnabled !== false && clan?.state?.mode === 'autonomous'
-        && clan.state.strategy?.version === 1 ? clan.state.strategy : null;
+function trialReady(clan) {
+    const level = (AllianceRules ||= require('./ClanAllianceRules')).BOT_LEVEL, members = clan.members || [];
+    return requireNative().clanStrategyPolicyTrialReady(
+        Number(clan.leaderId), Float64Array.from(members, (m) => id(m)), Float64Array.from(members, (m) => Number(m.level)), Number(level)
+    );
 }
+
+const active = (clan) => (Config.strategicManagementEnabled !== false
+    && clan?.state?.mode === 'autonomous'
+    && Number(clan?.state?.strategy?.version) === 1 ? clan.state.strategy : null);
+
+const packTraits = (t = {}) => ({
+    sociability: optNum(t.sociability), commitment: optNum(t.commitment), caution: optNum(t.caution),
+    ambition: optNum(t.ambition), assertiveness: optNum(t.assertiveness), empathy: optNum(t.empathy), resilience: optNum(t.resilience)
+});
 
 function leader(clan) {
-    const member = (clan.members || []).find(member => id(member) === Number(clan.leaderId));
-    const persona = member?.persona || {};
-    return { id: Number(clan.leaderId), drive: String(persona.primaryDrive || 'progression'),
-        traits: Object.fromEntries(TRAITS.map(key => [key, Math.round(Math.min(1, n(persona.traits?.[key] ?? 0.5)) * 10)])) };
+    const persona = (clan.members || []).find((m) => id(m) === Number(clan.leaderId))?.persona || {};
+    return requireNative().clanStrategyPolicyLeader(Number(clan.leaderId), optStr(persona.primaryDrive), packTraits(persona.traits || {}));
 }
 
 function equipped(member, target) {
-    const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
-    const catalog = invoke('GameServer/DataCache').items;
-    const Index = (ItemTemplateIndex ||= require('../Item/ItemTemplateIndex'));
-    return Equipment.targetFulfilled(member, { target }, Gear.equippedSlotsFor,
-        itemId => Index.findFinite(catalog, itemId));
+    const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner'), catalog = invoke('GameServer/DataCache').items;
+    return Equipment.targetFulfilled(member, { target }, Gear.equippedSlotsFor, (itemId) => (ItemTemplateIndex ||= require('../Item/ItemTemplateIndex')).findFinite(catalog, itemId));
 }
 
-const hallRows = inputs => {
-    const Policy = (ClanHallPolicy ||= require('../ClanHall/Policy'));
-    return (inputs.halls || []).map(hall => ({ ...Policy.definition(hall.id), ...hall }));
-};
+const hallRows = (inputs) => (inputs.halls || []).map((hall) => ({ ...(ClanHallPolicy ||= require('../ClanHall/Policy')).definition(hall.id), ...hall }));
 
-function summary(clan, inputs = {}) {
-    const members = clan.members || [];
-    const available = members.filter(member => member.phase === 'cold' && !member.partyId
-        && !member.stats?.playerPartyTakeover && !member.stats?.tradeMeeting);
-    const capable = (kind, pool = available) => pool.filter(member => Capabilities.contextualCapability(member, kind,
-        { beneficiaries: members })).length;
-    const wallet = (inputs.warehouse || []).filter(row => Number(row.selfId) === 57)
-        .reduce((sum, row) => sum + Math.max(0, n(row.amount) - n(row.reservedAmount)), 0);
-    const levels = members.map(member => n(member.level));
-    const hall = hallRows(inputs).find(row => Number(row.ownerId) === Number(clan.id));
+function packSummaryInput(clan, inputs = {}) {
+    const members = clan.members || [], halls = hallRows(inputs);
+    const hall = halls.find((row) => Number(row.ownerId) === Number(clan.id));
     const maintenance = hall ? (ClanHallPolicy ||= require('../ClanHall/Policy')).reserve(hall, hall.functions || {}) : 0;
-    return { leader: leader(clan), level: n(clan.level), members: members.length,
-        capacity: Rules.memberLimit(clan.level), available: available.length,
-        levels: levels.length ? [Math.min(...levels), Math.round(levels.reduce((a, b) => a + b, 0) / levels.length), Math.max(...levels)] : [0, 0, 0],
-        roles: Roles.roleCounts(members), ready: { tank: capable('tank'), healer: capable('healer'), buffer: capable('mainBuffer') },
-        capable: { tank: capable('tank', members), healer: capable('healer', members), buffer: capable('mainBuffer', members) },
-        wallet, maintenance, income: n(inputs.income), hallId: Number(hall?.id) || null,
-        failures: Object.values(clan.state?.raidFailures || {}).reduce((sum, failure) => sum + n(failure.consecutiveFailures), 0),
-        roster: members.map(member => [id(member), Number(member.classId), Math.floor(n(member.level) / 5),
-            Object.values(member.inventory || {}).filter(item => item.equipped).map(item => [Number(item.selfId), Number(item.slot)]).sort(),
-            member.stats?.equipmentPlan?.target?.selfId || 0]).sort((a, b) => a[0] - b[0]) };
+    const leaderMember = members.find((m) => id(m) === Number(clan.leaderId));
+    return {
+        halls,
+        summaryInput: {
+            clanLevelRaw: n(clan.level), clanCapacityLevel: typeof clan.level === 'number' ? clan.level : (clan.level <= 0 ? 0 : 4),
+            leaderId: Number(clan.leaderId), leaderDrive: optStr(leaderMember?.persona?.primaryDrive),
+            leaderTraits: packTraits(leaderMember?.persona?.traits || {}),
+            members: members.map((m) => ({
+                id: id(m), classId: Number(m.classId), level: n(m.level), role: Roles.rosterRole(m),
+                isAvailable: m.phase === 'cold' && !m.partyId && !m.stats?.playerPartyTakeover && !m.stats?.tradeMeeting,
+                capTank: Boolean(Capabilities.contextualCapability(m, 'tank', { beneficiaries: members })),
+                capHealer: Boolean(Capabilities.contextualCapability(m, 'healer', { beneficiaries: members })),
+                capBuffer: Boolean(Capabilities.contextualCapability(m, 'mainBuffer', { beneficiaries: members })),
+                equipped: Object.values(m.inventory || {}).filter((i) => i.equipped).map((i) => ({ selfId: Number(i.selfId), slot: Number(i.slot) })),
+                planTargetSelfId: Number(m.stats?.equipmentPlan?.target?.selfId || 0)
+            })),
+            warehouse: (inputs.warehouse || []).map((r) => ({ selfId: Number(r.selfId), name: optStr(r.name), amount: n(r.amount), reservedAmount: n(r.reservedAmount) })),
+            hallId: Number(hall?.id) || undefined, maintenance: Number(maintenance), income: n(inputs.income),
+            failureCounts: Object.values(clan.state?.raidFailures || {}).map((f) => n(f.consecutiveFailures))
+        }
+    };
 }
 
-function equipmentTargets(clan, inputs) {
-    const plans = inputs.plans || new Map((clan.members || []).map(member => [id(member), member.stats?.equipmentPlan]));
-    return [...plans].flatMap(([memberId, plan]) => {
-        const member = clan.members.find(member => id(member) === Number(memberId));
-        if (!member || !Equipment.isAcquisitionPlan(plan)
-            || equipped(member, { itemId: Number(plan.target?.selfId), slot: Number(plan.target?.slot) })) return [];
-        return [{ memberId: Number(memberId), itemId: Number(plan.target.selfId), slot: Number(plan.target.slot),
-            role: Roles.rosterRole(member), route: Equipment.routeFor(plan), cost: Math.ceil(n(plan.market?.price || plan.bridgeCost)),
-            effort: Math.ceil(n(plan.expectedEffort || plan.expectedKills)), sourceId: plan.next?.spotId || null,
-            raid: plan.next?.raidBoss === true }];
-    }).sort((a, b) => ({ healer: 0, tank: 1, buffer: 2 }[a.role] ?? 3) - ({ healer: 0, tank: 1, buffer: 2 }[b.role] ?? 3)
-        || a.effort - b.effort || a.memberId - b.memberId);
+const unpackSummary = (s) => ({
+    ...s, roles: Object.fromEntries(s.roles.map(({ key, count }) => [key, count])), hallId: s.hallId ?? null,
+    roster: s.roster.map((r) => [r.id, r.classId, r.levelBand, r.equipped.map((e) => [e.selfId, e.slot]), r.planTargetSelfId])
+});
+
+const summary = (clan, inputs = {}) => unpackSummary(requireNative().clanStrategyPolicySummary(packSummaryInput(clan, inputs).summaryInput));
+
+function unpackTarget(objective, t) {
+    const upg = () => (t.upgrades || []).map((u) => ({ ...u, sourceId: u.sourceId ?? null }));
+    if (objective === 'advance_clan') return { level: t.level };
+    if (objective === 'equip_roster') return { upgrades: upg() };
+    if (objective === 'raid_preparation') return { upgrades: upg(), sourceId: t.sourceId ?? null };
+    if (objective === 'recruit') return { roles: t.roles || [], members: t.members };
+    if (objective === 'treasury') return { adena: t.adena };
+    if (objective === 'clan_hall') return { hallId: t.hallId, adena: t.adena };
+    return {};
 }
 
 function snapshot(clan, inputs = {}) {
-    const state = summary(clan, inputs), candidates = [];
-    const add = (objective, target, benefit, cost = 0) => candidates.push({ id: objective, objective, target,
-        benefit, cost: Math.ceil(n(cost)), label: LABELS[objective] });
-    // The live level-five quest has its own bot duties and advances independently of economic objectives.
-    if (state.level < 3 || state.level === 3 && trialReady(clan)) {
-        add('advance_clan', { level: state.level + 1 }, 'More member capacity and clan progression',
-            state.level < 2 ? (ContributionPolicy ||= require('./ClanContributionPolicy')).scaledAdenaRequirement(state.level) : 0);
-    }
-    const targets = equipmentTargets(clan, inputs);
-    if (targets.length) add('equip_roster', { upgrades: targets.slice(0, 3) }, 'Improve the weakest equipped members',
-        targets.slice(0, 3).reduce((sum, row) => sum + row.cost, 0));
-    const raid = targets.find(row => row.raid);
-    if (raid) add('raid_preparation', { upgrades: [raid], sourceId: raid.sourceId }, 'Prepare a native raid route for a useful upgrade', raid.cost);
-    const missing = ['tank', 'healer', 'buffer'].filter(role => !state.capable[role]);
-    if (state.members < state.capacity) add('recruit', {
-        roles: missing, members: state.capacity
-    }, missing.length ? `Recruit capable ${missing.join(', ')}` : 'Build a larger stable core');
-    const reserve = Math.ceil(Math.max(100000 * Math.max(1, state.level), state.maintenance * 1.5,
-        state.income * (2 + state.leader.traits.caution / 5)) / 10000) * 10000;
-    if (state.wallet < reserve) add('treasury', { adena: reserve }, 'Fund a reserve before discretionary spending', reserve - state.wallet);
-    const HallPolicy = (ClanHallPolicy ||= require('../ClanHall/Policy'));
-    const members = clan.members || [];
-    const openHalls = !state.hallId && state.level >= 2 ? hallRows(inputs).filter(hall => !Number(hall.ownerId)) : [];
-    const memberTowns = openHalls.length ? members.map(HallPolicy.memberTown) : [];
-    const localShare = town => {
-        const name = String(town || '').toLowerCase();
-        if (!name || !memberTowns.length) return 0;
-        return memberTowns.filter(t => t === name).length / memberTowns.length;
-    };
-    const ambition = state.leader.traits.ambition / 10;
-    const preferredHallId = Number(inputs.preferredHallId) || 0;
-    const lots = openHalls
-        .map(hall => ({ hallId: Number(hall.id), grade: n(hall.grade), local: localShare(hall.town),
-            price: n(hall.minimumBid) + HallPolicy.reserve(hall, HallPolicy.desired(hall, members)) }))
-        .sort((a, b) => {
-            if (preferredHallId) {
-                const aPref = a.hallId === preferredHallId ? 1 : 0;
-                const bPref = b.hallId === preferredHallId ? 1 : 0;
-                if (aPref !== bPref) return bPref - aPref;
-            }
-            const aScore = (ambition * a.grade / 3 + a.local * 0.25) / Math.max(1, a.price);
-            const bScore = (ambition * b.grade / 3 + b.local * 0.25) / Math.max(1, b.price);
-            const diff = bScore - aScore;
-            if (Math.abs(diff) > 1e-12 * Math.max(aScore, bScore)) return diff;
-            return a.price - b.price
-                || HallPolicy.lotTieBreak(clan.id, a.hallId) - HallPolicy.lotTieBreak(clan.id, b.hallId)
-                || a.hallId - b.hallId;
+    const { halls, summaryInput } = packSummaryInput(clan, inputs), members = clan.members || [];
+    const plans = inputs.plans || new Map(members.map((m) => [id(m), m.stats?.equipmentPlan]));
+    const equipCandidates = [];
+    for (const [memberId, plan] of plans) {
+        const member = members.find((m) => id(m) === Number(memberId));
+        if (!member || !Equipment.isAcquisitionPlan(plan)) continue;
+        equipCandidates.push({
+            memberId: Number(memberId), itemId: Number(plan.target.selfId), slot: Number(plan.target.slot),
+            role: Roles.rosterRole(member), planStatus: String(plan.status || ''), planStrategy: String(plan.strategy || ''),
+            costRaw: n(plan.market?.price || plan.bridgeCost), effortRaw: n(plan.expectedEffort || plan.expectedKills),
+            sourceId: optStr(plan.next?.spotId), raid: plan.next?.raidBoss === true,
+            alreadyEquipped: Boolean(equipped(member, { itemId: Number(plan.target?.selfId), slot: Number(plan.target?.slot) }))
         });
-    if (lots.length) add('clan_hall', { hallId: lots[0].hallId, adena: lots[0].price },
-        'Acquire a residence with its maintenance reserve', lots[0].price);
-    if (!candidates.length) add('maintain', {}, 'Continue personal progress while preserving clan resources');
-    const { roster, wallet, ...compact } = state;
+    }
+    const HallPolicy = (ClanHallPolicy ||= require('../ClanHall/Policy'));
+    const openRaw = !summaryInput.hallId && summaryInput.clanLevelRaw >= 2 ? halls.filter((h) => !Number(h.ownerId)) : [];
     const current = active(clan);
-    // Raw revisions, coordinates, ordinary loot and transient party IDs do not
-    // invalidate a decision. Readiness uses bands; money uses the current target.
-    const moneyTarget = current?.target?.adena || reserve;
-    const key = hash({ leader: state.leader, level: state.level, roster, roles: state.roles,
-        ready: Object.fromEntries(Object.entries(state.ready).map(([key, value]) => [key, Math.min(2, value)])),
-        funds: Math.min(4, Math.floor(wallet / Math.max(1, moneyTarget) * 4)), hall: state.hallId,
-        lots: openHalls.map(hall => Number(hall.id)).sort((a, b) => a - b),
-        hallTarget: lots[0]?.hallId || null, failures: state.failures });
-    return { state, candidates, key, leaderKey: hash(state.leader), context: { ...compact, wallet: Math.round(wallet),
-        current: current ? { objective: current.objective, progress: current.progress, required: current.required } : null,
-        recent: (current?.history || []).slice(-3), options: candidates.map(({ id, target, benefit, cost }) => ({ id, target, benefit, cost })) } };
+    const out = requireNative().clanStrategyPolicySnapshot({
+        summaryInput, botLevel: Number((AllianceRules ||= require('./ClanAllianceRules')).BOT_LEVEL),
+        advanceAdenaCost: summaryInput.clanLevelRaw < 2 ? (ContributionPolicy ||= require('./ClanContributionPolicy')).scaledAdenaRequirement(clan.level) : 0,
+        equipCandidates,
+        openHalls: openRaw.map((h) => ({ hallId: Number(h.id), grade: n(h.grade), town: String(h.town || ''),
+            price: n(h.minimumBid) + HallPolicy.reserve(h, HallPolicy.desired(h, members)), tieBreak: HallPolicy.lotTieBreak(clan.id, h.id) })),
+        memberTowns: openRaw.length ? members.map(HallPolicy.memberTown) : [], preferredHallId: Number(inputs.preferredHallId) || 0,
+        hasActiveStrategy: Boolean(current), activeTargetAdena: optNum(current?.target?.adena)
+    });
+    const state = unpackSummary(out.state), compact = { ...state };
+    delete compact.roster;
+    const candidates = out.candidates.map((c) => ({
+        id: c.id, objective: c.objective, target: unpackTarget(c.objective, c.target), benefit: c.benefit, cost: c.cost, label: c.label
+    }));
+    return {
+        state, candidates, key: out.key, leaderKey: out.leaderKey,
+        context: {
+            ...compact, wallet: out.walletRounded,
+            current: current ? { objective: current.objective, progress: current.progress, required: current.required } : null,
+            recent: (current?.history || []).slice(-3),
+            options: candidates.map(({ id: cid, target, benefit, cost }) => ({ id: cid, target, benefit, cost }))
+        }
+    };
 }
 
 function progress(strategy, clan, inputs = {}) {
-    const s = summary(clan, inputs), target = strategy.target || {};
-    let done = 0, required = 1, unit = 'milestone';
-    switch (strategy.objective) {
-        case 'advance_clan': done = n(clan.level) >= target.level ? 1 : 0;
-        if (!done && n(clan.level) < 2) { required = (ContributionPolicy ||= require('./ClanContributionPolicy')).scaledAdenaRequirement(clan.level);
-            done = Math.min(required - 1, n(inputs.contributed)); unit = 'Adena contributed'; }
-            else if (!done && clan.state.goal?.plan?.kind === 'alliance_trial')
-                done = Math.min(0.95, n(clan.state.goal.progress) / Math.max(1, n(clan.state.goal.required)) * 0.95);
-            break;
-        case 'equip_roster': case 'raid_preparation': required = target.upgrades?.length || 1; unit = 'upgrades';
-            done = (target.upgrades || []).filter(row => equipped(clan.members.find(member => id(member) === row.memberId), row)).length; break;
-        case 'recruit': required = n(target.members); done = s.members; unit = 'members';
-            if ((target.roles || []).some(role => !s.capable[role])) done = Math.min(done, Math.max(0, required - 1)); break;
-        case 'treasury': done = s.wallet; required = n(target.adena); unit = 'Adena'; break;
-        case 'clan_hall': done = s.hallId ? 1 : Math.min(0.95, s.wallet / Math.max(1, n(target.adena))); break;
-        case 'maintain': break;
-    }
-    const complete = strategy.objective !== 'maintain' && done >= required;
-    const unavailable = (target.upgrades || []).some(row => !clan.members.some(member => id(member) === row.memberId))
-        || strategy.objective === 'advance_clan' && target.level === 4 && n(clan.level) === 3 && !trialReady(clan)
-        || strategy.objective === 'raid_preparation'
-            && (RaidFailurePolicy ||= require('./ClanRaidFailurePolicy')).blockedSpotIds(null, clan.state).has(target.sourceId)
-        || strategy.objective === 'clan_hall' && !s.hallId
-            && !(inputs.halls || []).some(row => Number(row.id) === target.hallId && !Number(row.ownerId));
-    return { progress: Math.min(done, required), required, unit, percent: Math.min(100, Math.floor(done / Math.max(1, required) * 100)),
-        status: complete ? 'completed' : unavailable ? 'blocked' : 'active' };
+    const target = strategy.target || {}, members = clan.members || [];
+    return requireNative().clanStrategyPolicyProgress({
+        objective: String(strategy.objective || ''), summaryInput: packSummaryInput(clan, inputs).summaryInput,
+        botLevel: Number((AllianceRules ||= require('./ClanAllianceRules')).BOT_LEVEL),
+        targetLevel: optNum(target.level), targetAdena: n(target.adena), targetMembers: n(target.members),
+        targetRoles: (target.roles || []).map(String), targetHallId: Number(target.hallId), targetSourceId: optStr(target.sourceId),
+        upgrades: (target.upgrades || []).map((row) => {
+            const member = members.find((m) => id(m) === row.memberId);
+            return { memberPresent: Boolean(member), equipped: Boolean(member && equipped(member, row)) };
+        }),
+        contributed: n(inputs.contributed),
+        scaledAdenaReq: strategy.objective === 'advance_clan' && n(clan.level) < 2
+            ? (ContributionPolicy ||= require('./ClanContributionPolicy')).scaledAdenaRequirement(clan.level) : 0,
+        goalIsAllianceTrial: clan.state?.goal?.plan?.kind === 'alliance_trial',
+        goalProgress: n(clan.state?.goal?.progress), goalRequired: n(clan.state?.goal?.required),
+        blockedSpotIds: strategy.objective === 'raid_preparation'
+            ? [...(RaidFailurePolicy ||= require('./ClanRaidFailurePolicy')).blockedSpotIds(null, clan.state)] : [],
+        openHallIds: (inputs.halls || []).filter((r) => !Number(r.ownerId)).map((r) => Number(r.id))
+    });
 }
 
-function shouldReview(strategy, snap, status, timestamp) {
-    if (!strategy) return true;
-    if (strategy.leaderKey !== snap.leaderKey) return true;
-    if (status.status !== 'active') return true;
-    if (strategy.retryAt > timestamp) return false;
-    if (strategy.lastDecisionFailed) return true;
-    if (strategy.status === 'blocked') return true;
-    if (strategy.executionBlockedAt && timestamp - strategy.executionBlockedAt >= Config.strategyRetryMs) return true;
-    const age = timestamp - n(strategy.selectedAt), stalled = timestamp - n(strategy.progressAt || strategy.selectedAt) >= Config.strategyStallMs;
-    if (age < Config.strategyMinHoldMs) return false;
-    // Ordinary quote, route and roster changes do not abandon accepted work.
-    return stalled && n(strategy.lastStallReviewAt) < n(strategy.progressAt || strategy.selectedAt) + Config.strategyStallMs;
-}
+const shouldReview = (strategy, snap, status, timestamp) => requireNative().clanStrategyPolicyShouldReview({
+    hasStrategy: Boolean(strategy),
+    strategyLeaderKey: strategy?.leaderKey === undefined ? undefined : String(strategy.leaderKey),
+    snapLeaderKey: snap?.leaderKey === undefined ? undefined : String(snap.leaderKey),
+    statusStatus: optStr(status?.status), retryAt: Number(strategy?.retryAt), lastDecisionFailed: Boolean(strategy?.lastDecisionFailed),
+    strategyStatus: optStr(strategy?.status), executionBlockedAt: strategy?.executionBlockedAt ? Number(strategy.executionBlockedAt) : 0,
+    selectedAt: n(strategy?.selectedAt), progressAt: strategy?.progressAt ? n(strategy.progressAt) : 0,
+    lastStallReviewAt: n(strategy?.lastStallReviewAt), timestamp: Number(timestamp),
+    strategyRetryMs: Number(Config.strategyRetryMs), strategyStallMs: Number(Config.strategyStallMs), strategyMinHoldMs: Number(Config.strategyMinHoldMs)
+});
 
 function fallback(snap) {
-    const traits = snap.state.leader.traits, drive = snap.state.leader.drive;
-    const scores = { advance_clan: 3 + traits.ambition / 3, equip_roster: 3 + traits.empathy / 3,
-        raid_preparation: 2 + traits.ambition / 3 - traits.caution / 4,
-        recruit: 2 + traits.sociability / 3, treasury: 1 + traits.caution / 3 + (drive === 'wealth' ? 3 : 0),
-        clan_hall: traits.ambition / 3, maintain: 0 };
-    return [...snap.candidates].sort((a, b) => scores[b.objective] - scores[a.objective] || a.id.localeCompare(b.id))[0]
-        || { id: 'maintain', objective: 'maintain', target: {}, label: LABELS.maintain };
+    const idx = requireNative().clanStrategyPolicyFallbackIndex(
+        String(snap.state.leader.drive || ''), packTraits(snap.state.leader.traits),
+        snap.candidates.map((c) => ({ id: String(c.id), objective: String(c.objective) }))
+    );
+    return idx !== null && idx !== undefined ? snap.candidates[idx] : { id: 'maintain', objective: 'maintain', target: {}, label: LABELS.maintain };
 }
 
-function spendingAllowed(clan, kind) {
-    const strategy = active(clan);
-    if (!strategy || strategy.status !== 'active') return true;
-    if (strategy.objective === 'treasury') return false;
-    if (strategy.objective === 'clan_hall') return ['hall', 'hall_upgrade'].includes(kind);
-    if (['equip_roster', 'raid_preparation'].includes(strategy.objective)) return kind === 'equipment';
-    if (strategy.objective === 'advance_clan') return kind === 'level';
-    return false;
-}
+const spendingAllowed = (clan, kind) => requireNative().clanStrategyPolicySpendingAllowed(
+    Config.strategicManagementEnabled !== false, optStr(clan?.state?.mode), optNum(clan?.state?.strategy?.version),
+    optStr(clan?.state?.strategy?.status), optStr(clan?.state?.strategy?.objective), String(kind)
+);
 
 function selection(clan, plans, original) {
-    const strategy = active(clan);
-    if (!strategy || !['equip_roster', 'raid_preparation'].includes(strategy.objective)) return original;
-    for (const target of strategy.target.upgrades || []) {
-        const member = clan.members.find(member => id(member) === target.memberId), plan = plans.get(target.memberId);
-        if (member && Equipment.isAcquisitionPlan(plan) && Number(plan.target.selfId) === target.itemId
-            && (strategy.objective !== 'raid_preparation' || plan.next?.spotId === strategy.target.sourceId)
-            && !equipped(member, target)) return { member, plan, selectedBy: 'clan_strategy' };
-    }
-    return null;
+    const strategy = active(clan), members = clan?.members || [];
+    const upgrades = strategy && ['equip_roster', 'raid_preparation'].includes(strategy.objective) ? (strategy.target?.upgrades || []) : [];
+    const res = requireNative().clanStrategyPolicySelection(
+        Config.strategicManagementEnabled !== false, optStr(clan?.state?.mode), optNum(strategy?.version), optStr(strategy?.objective),
+        optStr(strategy?.target?.sourceId), strategy?.target?.sourceId === null,
+        upgrades.map((target) => {
+            const member = members.find((m) => id(m) === target.memberId), plan = plans.get(target.memberId);
+            const planIsAcquisition = Boolean(member && Equipment.isAcquisitionPlan(plan));
+            const planTargetSelfId = Number(plan?.target?.selfId);
+            const spotMatch = strategy.objective !== 'raid_preparation' || plan?.next?.spotId === strategy.target?.sourceId;
+            return {
+                memberId: Number(target.memberId), targetItemId: Number(target.itemId), memberFound: Boolean(member),
+                planIsAcquisition, planTargetSelfId, planSpotId: optStr(plan?.next?.spotId), planSpotIsNull: plan?.next?.spotId === null,
+                alreadyEquipped: planIsAcquisition && planTargetSelfId === target.itemId && spotMatch ? Boolean(equipped(member, target)) : false
+            };
+        })
+    );
+    if (res.useOriginal) return original;
+    if (res.selectedMemberId === undefined || res.selectedMemberId === null) return null;
+    return { member: members.find((m) => id(m) === res.selectedMemberId), plan: plans.get(res.selectedMemberId), selectedBy: 'clan_strategy' };
 }
 
 module.exports = { LABELS, REASONS, active, leader, summary, snapshot, progress, shouldReview, fallback, spendingAllowed, selection,

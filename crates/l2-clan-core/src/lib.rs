@@ -4,13 +4,19 @@
 //! Zero external dependencies, zero `napi` dependencies, deterministic across
 //! main and worker threads.
 
+pub mod clan_rules_ext;
+pub mod contracts_config;
 pub mod contribution;
 pub mod equipment;
 pub mod goal;
 pub mod raid_failure;
+pub mod raid_ops;
+pub mod raid_policy;
+pub mod roster_demand;
 pub mod rules;
 pub mod simulation;
 pub mod social;
+pub mod strategy_equip;
 pub mod war;
 
 /// JS-compatible `Math.max(a, b)` that propagates `NaN` and preserves `+0.0 > -0.0`.
@@ -117,4 +123,27 @@ pub(crate) fn f64_cmp_desc(a: f64, b: f64) -> std::cmp::Ordering {
 #[inline]
 pub(crate) fn is_safe_integer(v: f64) -> bool {
     v.is_finite() && v.fract() == 0.0 && v.abs() <= 9_007_199_254_740_991.0
+}
+
+/// Exact ECMAScript `Math.round(x)` (ties toward `+Infinity`, exact at `0.5 - ulp` and `|x| >= 2^52`).
+#[inline]
+pub(crate) fn js_round(x: f64) -> f64 {
+    if !x.is_finite() || x == 0.0 {
+        return x;
+    }
+    let t = x.trunc();
+    let frac = x - t;
+    if x > 0.0 {
+        if frac >= 0.5 {
+            t + 1.0
+        } else {
+            t
+        }
+    } else if frac < -0.5 {
+        t - 1.0
+    } else if t == 0.0 {
+        -0.0
+    } else {
+        t
+    }
 }
