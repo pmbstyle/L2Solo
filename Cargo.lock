@@ -115,6 +115,7 @@ name = "l2-cold-world-core"
 version = "0.1.0"
 dependencies = [
  "l2-c4-rules-core",
+ "l2-matchup-core",
  "l2-world-data",
 ]
 

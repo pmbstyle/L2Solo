@@ -6,3 +6,4 @@ edition = "2021"
 [dependencies]
 l2-world-data = { path = "../l2-world-data" }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
+l2-matchup-core = { path = "../l2-matchup-core" }

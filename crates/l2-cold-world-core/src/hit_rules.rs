@@ -307,7 +307,7 @@ pub fn calc_magic_damage(
 
 /// Rolled melee hit (`HitRules.melee`).
 #[allow(clippy::too_many_arguments)]
-pub fn melee<R: ColdRng>(
+pub fn melee_inner<R: ColdRng>(
     attacker: &CombatView,
     defender: &CombatView,
     soulshot: bool,
@@ -315,6 +315,7 @@ pub fn melee<R: ColdRng>(
     bow: bool,
     modifier: f64,
     anger: f64,
+    use_spread_rng: bool,
     rng: &mut R,
 ) -> HitResult {
     let shield = roll_shield_use(defender.shield_rate, defender.dex, facing, bow, rng);
@@ -326,7 +327,7 @@ pub fn melee<R: ColdRng>(
             shield,
         };
     }
-    let spread = rng.next_f64();
+    let spread = if use_spread_rng { rng.next_f64() } else { 0.5 };
     let eff_anger = if critical { anger } else { 0.0 };
     let raw = calc_melee_damage(
         attacker.p_atk,
@@ -344,6 +345,20 @@ pub fn melee<R: ColdRng>(
         critical,
         shield,
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn melee<R: ColdRng>(
+    attacker: &CombatView,
+    defender: &CombatView,
+    soulshot: bool,
+    facing: bool,
+    bow: bool,
+    modifier: f64,
+    anger: f64,
+    rng: &mut R,
+) -> HitResult {
+    melee_inner(attacker, defender, soulshot, facing, bow, modifier, anger, true, rng)
 }
 
 /// Rolled physical skill hit (`HitRules.physicalSkill`).
@@ -708,4 +723,149 @@ pub fn absorbed_hp(percent: f64, hp_damage: f64, hp: f64, max_hp: f64) -> f64 {
     };
     let room = (max_hp - hp).max(0.0);
     room.min((percent / 100.0 * dealt).floor()).max(0.0)
+}
+
+/// C4 Death Link skill power scaling (`Formulas.calcDeathLinkPower`).
+#[inline]
+pub fn calc_death_link_power(power: f64, current_hp: f64, max_hp: f64) -> f64 {
+    let max = if max_hp.is_finite() { max_hp } else { 0.0 };
+    let cur = if current_hp.is_finite() { current_hp } else { 0.0 };
+    let hp_ratio = if max > 0.0 { cur / max } else { 1.0 };
+    let p = if power.is_finite() { power } else { 0.0 };
+    let d = 1.7165 - hp_ratio;
+    p * (d * d) * 0.577
+}
+
+/// C4 Fatal skill power scaling (`Formulas.calcFatalPower`).
+#[inline]
+pub fn calc_fatal_power(power: f64, current_hp: f64, max_hp: f64) -> f64 {
+    let max = if max_hp.is_finite() { max_hp } else { 0.0 };
+    let cur = if current_hp.is_finite() { current_hp } else { 0.0 };
+    let hp_ratio = if max > 0.0 {
+        (cur / max).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let p = if power.is_finite() { power } else { 0.0 };
+    p * 3.5 * (1.0 - hp_ratio)
+}
+
+/// C4 Lethal Strike percentage (`Formulas.calcLethalStrikeChance`).
+#[inline]
+pub fn calc_lethal_strike_chance(attacker_level: f64, target_level: f64, magic_level: f64) -> f64 {
+    let attacker = num_or(attacker_level, 1.0).max(1.0);
+    let target = num_or(target_level, 1.0).max(1.0);
+    let magic = if magic_level.is_finite() { magic_level } else { 0.0 };
+    if magic <= 0.0 {
+        return 2.0 * (attacker / target);
+    }
+    let delta = ((magic + attacker) / 2.0).floor() - 1.0 - target;
+    if delta >= -3.0 {
+        return 2.0 * (attacker / target);
+    }
+    if delta >= -9.0 {
+        return -3.0 * (2.0 / delta).trunc();
+    }
+    2.0 / 15.0
+}
+
+/// C4 Drain HP heal (`Formulas.calcDrainHeal`).
+#[inline]
+pub fn calc_drain_heal(damage: f64, target_hp: f64, absorb_part: f64, absorb_abs: f64) -> f64 {
+    let d = if damage.is_finite() { damage.max(0.0) } else { 0.0 };
+    let t = if target_hp.is_finite() { target_hp.max(0.0) } else { 0.0 };
+    let part = if absorb_part.is_finite() { absorb_part } else { 0.0 };
+    let abs = if absorb_abs.is_finite() { absorb_abs } else { 0.0 };
+    (abs + part * d.min(t)).max(0.0)
+}
+
+/// C4 Heal amount (`Formulas.calcHealAmount`).
+#[inline]
+pub fn calc_heal_amount(power: f64, spiritshot: bool, blessed_spiritshot: bool) -> f64 {
+    let mut amount = if power.is_finite() { power } else { 0.0 };
+    if blessed_spiritshot {
+        amount *= 1.5;
+    } else if spiritshot {
+        amount *= 1.3;
+    }
+    amount.max(0.0)
+}
+
+/// C4 Blow land chance in percent (`HitRules.blowLandChance`).
+#[inline]
+pub fn blow_land_chance(cond: u32, dex: f64, rate_mul: f64, behind: bool, front: bool) -> f64 {
+    if (cond & COND_BEHIND) != 0 && !behind {
+        return 0.0;
+    }
+    if (cond & COND_CRIT) == 0 {
+        return 100.0;
+    }
+    let base = if behind {
+        70.0
+    } else if front {
+        50.0
+    } else {
+        60.0
+    };
+    let d = num_or(dex, 20.0);
+    (base * (1.0 + (d - 20.0) / 100.0) * rate_mul).max(0.0)
+}
+
+/// C4 Blow land roll (`HitRules.blowLands`).
+#[inline]
+pub fn blow_lands<R: ColdRng>(
+    cond: u32,
+    dex: f64,
+    rate_mul: f64,
+    behind: bool,
+    front: bool,
+    rng: &mut R,
+) -> bool {
+    let chance = blow_land_chance(cond, dex, rate_mul, behind, front);
+    if chance <= 0.0 {
+        return false;
+    }
+    (cond & COND_CRIT) == 0 || chance >= rng.next_f64() * 100.0
+}
+
+/// C4 Lethal strike outcome (`HitRules.lethalStrike`): returns `Some(target_remaining_hp)` on proc.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn lethal_strike<R: ColdRng>(
+    source_formula: bool,
+    magic_level: f64,
+    kill_chance: f64,
+    half_kill_chance: f64,
+    attacker_level: f64,
+    target_level: f64,
+    target_hp: f64,
+    target_max_hp: f64,
+    guarded: bool,
+    rng: &mut R,
+) -> Option<f64> {
+    let max_hp = if target_max_hp.is_finite() { target_max_hp } else { 0.0 };
+    let hp = if target_hp.is_finite() { target_hp } else { 0.0 };
+    if max_hp <= 1.0 || hp <= 1.0 {
+        return None;
+    }
+    if source_formula {
+        if guarded {
+            return None;
+        }
+        let chance = calc_lethal_strike_chance(attacker_level, target_level, magic_level);
+        return if chance > rng.next_f64() * 100.0 {
+            Some(1.0)
+        } else {
+            None
+        };
+    }
+    let kc = if kill_chance.is_finite() { kill_chance } else { 0.0 };
+    if kc > 0.0 && kc >= rng.next_f64() * 100.0 {
+        return Some(1.0);
+    }
+    let hc = if half_kill_chance.is_finite() { half_kill_chance } else { 0.0 };
+    if hc > 0.0 && hc >= rng.next_f64() * 100.0 {
+        return Some((max_hp / 2.0).floor().max(1.0));
+    }
+    None
 }

@@ -7,6 +7,7 @@
 //! cold progression/drop/spoil rolls, C4 combat hit math, monster skill choice,
 //! and cold monster actions with bit-for-bit parity against the JS rules.
 
+pub mod fight_loop;
 pub mod hit_rules;
 pub mod mob_action;
 pub mod npc_choice;
