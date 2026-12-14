@@ -3656,6 +3656,394 @@ pub fn town_way_next_on_flat(
 }
 
 #[napi]
+pub struct NativePersistWorld {
+    cow: l2_persist_core::ChunkedCowState,
+    store: Option<l2_persist_core::AsyncWalStore>,
+    pending_ops: Vec<l2_persist_core::WalOp>,
+}
+
+#[napi]
+impl NativePersistWorld {
+    #[napi(constructor)]
+    pub fn new(dir: String, bot_count: f64, initial_adena: f64) -> Result<Self> {
+        let Some(count) = exact_u32(bot_count) else {
+            return Err(Error::from_reason(
+                "bot_count must be a positive 32-bit integer",
+            ));
+        };
+        if count == 0 || count > l2_persist_core::MAX_STREAM_BOTS {
+            return Err(Error::from_reason(
+                "bot_count must be in 1..=MAX_STREAM_BOTS",
+            ));
+        }
+        let Some(adena) = exact_u64(initial_adena) else {
+            return Err(Error::from_reason(
+                "initial_adena must be a safe non-negative integer",
+            ));
+        };
+        if adena > l2_economy_verified::MAX_ADENA {
+            return Err(Error::from_reason("initial_adena exceeds MAX_ADENA"));
+        }
+        let fallback: Vec<l2_persist_core::BotPersistRecord> = (0..count)
+            .map(|id| l2_persist_core::BotPersistRecord::new(id, 0, 1, adena))
+            .collect();
+        let path = std::path::Path::new(&dir);
+        let report = l2_persist_core::recover_dir(path, fallback)
+            .map_err(|e| Error::from_reason(format!("recover_dir failed: {e}")))?;
+        let mut cow = l2_persist_core::ChunkedCowState::from_bots(report.bots);
+        if report.has_base_snap && (report.delta_applied || report.replayed_batches > 0) {
+            cow.dirty_since_base.fill(true);
+        }
+        let base_opt = if report.has_base_snap {
+            Some(report.snapshot_seq)
+        } else {
+            None
+        };
+        let store = l2_persist_core::AsyncWalStore::open(path, report.last_seq, base_opt)
+            .map_err(|e| Error::from_reason(format!("AsyncWalStore::open failed: {e}")))?;
+        Ok(Self {
+            cow,
+            store: Some(store),
+            pending_ops: Vec::new(),
+        })
+    }
+
+    #[napi]
+    pub fn bot_count(&self) -> u32 {
+        self.cow.bot_count.min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn dirty_chunk_count(&self) -> u32 {
+        self.cow.dirty_chunk_count().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn pending_op_count(&self) -> u32 {
+        self.pending_ops.len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn is_faulted(&self) -> bool {
+        self.store.as_ref().is_none_or(|s| s.is_faulted())
+    }
+
+    #[napi]
+    pub fn durable_seq(&self) -> f64 {
+        self.store.as_ref().map_or(0.0, |s| s.durable_seq() as f64)
+    }
+
+    #[napi]
+    pub fn on_disk_base_seq(&self) -> Option<f64> {
+        self.store
+            .as_ref()
+            .and_then(|s| s.on_disk_base_seq())
+            .map(|v| v as f64)
+    }
+
+    #[napi]
+    pub fn total_adena_str(&self) -> String {
+        self.cow.total_adena().to_string()
+    }
+
+    #[napi]
+    pub fn transfer_adena(
+        &mut self,
+        from_bot_id: f64,
+        to_bot_id: f64,
+        amount: f64,
+    ) -> Result<bool> {
+        if self.is_faulted() {
+            return Err(Error::from_reason("persist store is closed or faulted"));
+        }
+        if self.pending_ops.len() >= l2_persist_core::MAX_OPS_PER_BATCH {
+            return Err(Error::from_reason("pending_ops exceeds MAX_OPS_PER_BATCH"));
+        }
+        let (Some(from_id), Some(to_id), Some(amt)) = (
+            exact_u32(from_bot_id),
+            exact_u32(to_bot_id),
+            exact_u64(amount),
+        ) else {
+            return Ok(false);
+        };
+        let op = l2_persist_core::WalOp::TransferAdena {
+            from_bot_id: from_id,
+            to_bot_id: to_id,
+            amount: amt,
+        };
+        if !self.cow.apply_op(&op) {
+            return Ok(false);
+        }
+        self.pending_ops.push(op);
+        Ok(true)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_vitals(
+        &mut self,
+        bot_id: f64,
+        hp: f64,
+        mp: f64,
+        x: f64,
+        y: f64,
+        z: f64,
+        deaths: f64,
+        spot_id: f64,
+    ) -> Result<bool> {
+        if self.is_faulted() {
+            return Err(Error::from_reason("persist store is closed or faulted"));
+        }
+        if self.pending_ops.len() >= l2_persist_core::MAX_OPS_PER_BATCH {
+            return Err(Error::from_reason("pending_ops exceeds MAX_OPS_PER_BATCH"));
+        }
+        let (Some(bot_id), Some(x), Some(y), Some(z), Some(deaths), Some(spot_id)) = (
+            exact_u32(bot_id),
+            exact_i32(x),
+            exact_i32(y),
+            exact_i32(z),
+            exact_u32(deaths),
+            exact_u16(spot_id),
+        ) else {
+            return Ok(false);
+        };
+        if !hp.is_finite()
+            || !mp.is_finite()
+            || hp < 0.0
+            || mp < 0.0
+            || hp > f32::MAX as f64
+            || mp > f32::MAX as f64
+        {
+            return Ok(false);
+        }
+        let op = l2_persist_core::WalOp::UpdateVitals {
+            bot_id,
+            hp: hp as f32,
+            mp: mp as f32,
+            x,
+            y,
+            z,
+            deaths,
+            spot_id,
+        };
+        if !self.cow.apply_op(&op) {
+            return Ok(false);
+        }
+        self.pending_ops.push(op);
+        Ok(true)
+    }
+
+    #[napi]
+    pub fn set_progress(
+        &mut self,
+        bot_id: f64,
+        class_id: f64,
+        level: f64,
+        exp: f64,
+        sp: f64,
+    ) -> Result<bool> {
+        if self.is_faulted() {
+            return Err(Error::from_reason("persist store is closed or faulted"));
+        }
+        if self.pending_ops.len() >= l2_persist_core::MAX_OPS_PER_BATCH {
+            return Err(Error::from_reason("pending_ops exceeds MAX_OPS_PER_BATCH"));
+        }
+        let (Some(bot_id), Some(class_id), Some(level), Some(exp), Some(sp)) = (
+            exact_u32(bot_id),
+            exact_u16(class_id),
+            exact_u16(level),
+            exact_u64(exp),
+            exact_u64(sp),
+        ) else {
+            return Ok(false);
+        };
+        let op = l2_persist_core::WalOp::SetProgress {
+            bot_id,
+            class_id,
+            level,
+            exp,
+            sp,
+        };
+        if !self.cow.apply_op(&op) {
+            return Ok(false);
+        }
+        self.pending_ops.push(op);
+        Ok(true)
+    }
+
+    #[napi]
+    pub fn set_item(&mut self, bot_id: f64, item_id: f64, count: f64) -> Result<bool> {
+        if self.is_faulted() {
+            return Err(Error::from_reason("persist store is closed or faulted"));
+        }
+        if self.pending_ops.len() >= l2_persist_core::MAX_OPS_PER_BATCH {
+            return Err(Error::from_reason("pending_ops exceeds MAX_OPS_PER_BATCH"));
+        }
+        let (Some(bot_id), Some(item_id), Some(count)) = (
+            exact_u32(bot_id),
+            exact_u32(item_id),
+            exact_u64(count),
+        ) else {
+            return Ok(false);
+        };
+        if item_id == l2_persist_core::ADENA_ITEM_ID && count > l2_economy_verified::MAX_ADENA {
+            return Ok(false);
+        }
+        let op = l2_persist_core::WalOp::SetItem {
+            bot_id,
+            item_id,
+            count,
+        };
+        if !self.cow.apply_op(&op) {
+            return Ok(false);
+        }
+        self.pending_ops.push(op);
+        Ok(true)
+    }
+
+    #[napi]
+    pub fn commit_batch(&mut self, tick: f64, wait_durable: bool) -> Result<f64> {
+        let Some(tick_u64) = exact_u64(tick) else {
+            return Err(Error::from_reason("tick must be a safe non-negative integer"));
+        };
+        let Some(store) = self.store.as_mut() else {
+            return Err(Error::from_reason("persist store is closed"));
+        };
+        if self.pending_ops.is_empty() {
+            return Ok(store.durable_seq() as f64);
+        }
+        if store.next_seq() > MAX_SAFE_INT {
+            return Err(Error::from_reason("WAL sequence exceeds JS safe integer range"));
+        }
+        let ops = std::mem::take(&mut self.pending_ops);
+        match store.enqueue_batch(tick_u64, ops) {
+            Ok((seq, rx)) => {
+                if wait_durable {
+                    rx.recv()
+                        .map_err(|_| Error::from_reason("wal commit failed or writer closed"))?;
+                }
+                Ok(seq as f64)
+            }
+            Err((e, returned_ops)) => {
+                self.pending_ops = returned_ops;
+                Err(Error::from_reason(format!("enqueue_batch failed: {e}")))
+            }
+        }
+    }
+
+    #[napi]
+    pub fn trigger_full_snapshot(&mut self, wait_complete: bool) -> Result<Vec<f64>> {
+        if !self.pending_ops.is_empty() {
+            return Err(Error::from_reason(
+                "commit pending ops before triggering a full snapshot",
+            ));
+        }
+        let Some(store) = self.store.as_mut() else {
+            return Err(Error::from_reason("persist store is closed"));
+        };
+        let chunks = self.cow.capture_full_cow();
+        let expected_seq = store.next_seq().saturating_sub(1);
+        let rx = store
+            .trigger_full_snapshot(self.cow.bot_count as u32, chunks)
+            .map_err(|e| Error::from_reason(format!("trigger_full_snapshot failed: {e}")))?;
+        self.cow.clear_dirty_after_full();
+        if wait_complete {
+            let (seq, bytes) = rx
+                .recv()
+                .map_err(|_| Error::from_reason("full snapshot failed or aborted"))?;
+            Ok(vec![seq as f64, bytes as f64])
+        } else {
+            Ok(vec![expected_seq as f64, 0.0])
+        }
+    }
+
+    #[napi]
+    pub fn trigger_delta_snapshot(&mut self, wait_complete: bool) -> Result<Vec<f64>> {
+        if !self.pending_ops.is_empty() {
+            return Err(Error::from_reason(
+                "commit pending ops before triggering a delta snapshot",
+            ));
+        }
+        let Some(store) = self.store.as_ref() else {
+            return Err(Error::from_reason("persist store is closed"));
+        };
+        let dirty = self.cow.capture_dirty_cow();
+        let expected_seq = store.next_seq().saturating_sub(1);
+        let rx = store
+            .trigger_delta_snapshot(self.cow.bot_count as u32, dirty)
+            .map_err(|e| Error::from_reason(format!("trigger_delta_snapshot failed: {e}")))?;
+        if wait_complete {
+            let (seq, bytes) = rx
+                .recv()
+                .map_err(|_| Error::from_reason("delta snapshot failed or aborted"))?;
+            Ok(vec![seq as f64, bytes as f64])
+        } else {
+            Ok(vec![expected_seq as f64, 0.0])
+        }
+    }
+
+    #[napi]
+    pub fn flush(&self) -> Result<bool> {
+        let Some(store) = self.store.as_ref() else {
+            return Err(Error::from_reason("persist store is closed"));
+        };
+        store
+            .flush()
+            .map_err(|e| Error::from_reason(format!("flush failed: {e}")))
+    }
+
+    #[napi]
+    pub fn get_bot(&self, bot_id: f64) -> Option<Vec<f64>> {
+        let id = exact_u32(bot_id)? as usize;
+        let b = self.cow.get(id)?;
+        Some(vec![
+            b.bot_id as f64,
+            b.class_id as f64,
+            b.level as f64,
+            b.spot_id as f64,
+            b.hp as f64,
+            b.mp as f64,
+            b.x as f64,
+            b.y as f64,
+            b.z as f64,
+            b.exp as f64,
+            b.sp as f64,
+            b.adena as f64,
+            b.deaths as f64,
+            b.revision as f64,
+            b.inventory.len() as f64,
+        ])
+    }
+
+    #[napi]
+    pub fn close(&mut self) {
+        if let Some(store) = self.store.take() {
+            store.shutdown();
+        }
+    }
+}
+
+#[napi]
+pub fn persist_recover_summary(dir: String) -> Result<Vec<f64>> {
+    let report = l2_persist_core::recover_dir(std::path::Path::new(&dir), Vec::new())
+        .map_err(|e| Error::from_reason(format!("recover_dir failed: {e}")))?;
+    Ok(vec![
+        if report.has_base_snap { 1.0 } else { 0.0 },
+        report.snapshot_seq as f64,
+        report.last_seq as f64,
+        if report.delta_applied { 1.0 } else { 0.0 },
+        report.replayed_batches as f64,
+        report.torn_tails_trimmed as f64,
+        report.bots.len() as f64,
+    ])
+}
+
+#[napi]
+pub fn persist_crc32(data: Buffer) -> u32 {
+    l2_persist_core::crc32_hash(&data)
+}
+
+#[napi]
 pub fn native_abi_version() -> u32 {
-    12
+    13
 }

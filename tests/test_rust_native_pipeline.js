@@ -30,7 +30,8 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'World', 'SpatialNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'SpotEvalNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWaysNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js')
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js'),
+        path.join(ROOT, 'src', 'PersistNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -59,7 +60,8 @@ async function runWorkerPurityCheck() {
         'SpatialNative.js',
         'SpotEvalNative.js',
         'TownWaysNative.js',
-        'TownWays.js'
+        'TownWays.js',
+        'PersistNative.js'
     ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
@@ -821,6 +823,73 @@ function testLiveAdapters() {
     tw.addTownSpur('gludio', true, 7301, false, 0, 0, 0, new Float64Array([1000, 500, 0, 1000, 0, 0]), 0, emptyF64);
     assert.equal(tw.serviceRoute('gludio', Number.NaN, 0, 0, 7301, 1000, 500, 0), null, 'NaN from coordinates must return null serviceRoute');
     assert.ok(tw.serviceRoute('gludio', 0, 0, 0, 7301, 1000, 500, 0), 'positive control: valid from coordinates return serviceRoute');
+
+    // Wave 8 PersistNative (l2-persist-core WAL + Chunked CoW snapshots + crash recovery).
+    const PersistNative = require('../src/PersistNative');
+    assert.equal(PersistNative.crc32(Buffer.from('123456789')), 0xCBF43926, 'IEEE CRC32 check vector');
+    assert.throws(() => PersistNative.openPersistWorld('', 10, 0), TypeError);
+    assert.throws(() => PersistNative.openPersistWorld(path.join(os.tmpdir(), 'unused-persist'), 0, 0), /bot_count/);
+    const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-persist-napi-'));
+    try {
+        const pw = PersistNative.openPersistWorld(persistDir, 300, 10000);
+        try {
+            assert.equal(pw.botCount(), 300);
+            assert.equal(pw.totalAdenaStr(), '3000000');
+            assert.equal(pw.transferAdena(0, 260, 2500), true);
+            assert.equal(pw.transferAdena(0, 1, 999999), false, 'overdraft must reject without mutating');
+            assert.equal(pw.transferAdena(Number.NaN, 1, 100), false, 'NaN bot id must reject');
+            assert.equal(pw.updateVitals(1, 850.5, 220, 1000, -2000, -3100, 2, 42), true);
+            assert.equal(pw.updateVitals(1, Number.NaN, 220, 1000, -2000, -3100, 2, 42), false, 'NaN hp must reject');
+            assert.throws(() => pw.triggerFullSnapshot(true), /commit pending ops/);
+            const seq1 = pw.commitBatch(1, true);
+            assert.equal(seq1, 1);
+            const [snapSeq, snapBytes] = pw.triggerFullSnapshot(true);
+            assert.equal(snapSeq, 1);
+            assert.ok(snapBytes > 44);
+            assert.equal(pw.dirtyChunkCount(), 0);
+            assert.equal(pw.setProgress(5, 12, 55, 987654321, 123456), true);
+            const seq2 = pw.commitBatch(2, true);
+            assert.equal(seq2, 2);
+            const [deltaSeq, deltaBytes] = pw.triggerDeltaSnapshot(true);
+            assert.equal(deltaSeq, 2);
+            assert.ok(deltaBytes > 44);
+            assert.equal(pw.transferAdena(260, 10, 1000), true);
+            assert.equal(pw.commitBatch(3, true), 3);
+            assert.equal(pw.totalAdenaStr(), '3000000', 'exact adena conservation');
+            assert.equal(pw.flush(), true);
+        } finally {
+            pw.close();
+        }
+        // Append a simulated torn SIGKILL tail to the active WAL segment.
+        const walFile = fs.readdirSync(persistDir).filter((f) => /^wal_\d+\.log$/.test(f)).sort().at(-1);
+        assert.ok(walFile, 'active WAL segment must exist');
+        fs.appendFileSync(path.join(persistDir, walFile), Buffer.from('L2WL\x01\x02\x03GARBAGE'));
+
+        const summary = PersistNative.recoverSummary(persistDir);
+        assert.deepEqual(summary, {
+            hasBaseSnap: true,
+            snapshotSeq: 1,
+            lastSeq: 3,
+            deltaApplied: true,
+            replayedBatches: 1,
+            tornTailsTrimmed: 1,
+            botCount: 300
+        });
+        const reopened = PersistNative.openPersistWorld(persistDir, 300, 0);
+        try {
+            assert.equal(reopened.totalAdenaStr(), '3000000');
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(0)).adena, 7500);
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(260)).adena, 11500);
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(10)).adena, 11000);
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(5)).level, 55);
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(1)).spotId, 42);
+            assert.equal(reopened.getBot(Number.NaN), null);
+        } finally {
+            reopened.close();
+        }
+    } finally {
+        fs.rmSync(persistDir, { recursive: true, force: true });
+    }
 }
 
 async function main() {

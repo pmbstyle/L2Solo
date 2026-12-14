@@ -89,6 +89,7 @@ dependencies = [
  "l2-economy-verified",
  "l2-geodata-core",
  "l2-matchup-core",
+ "l2-persist-core",
  "l2-planner-core",
  "l2-sim-clock",
  "l2-spatial-core",
@@ -99,6 +100,13 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+]
+
+[[package]]
+name = "l2-persist-core"
+version = "0.1.0"
+dependencies = [
+ "l2-economy-verified",
 ]
 
 [[package]]
