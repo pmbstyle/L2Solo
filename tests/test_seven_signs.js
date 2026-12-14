@@ -673,8 +673,7 @@ async function integration() {
     } finally {
         Event.stop(World);
         await Database.close();
-        for (const file of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, file));
-        fs.rmdirSync(directory);
+        fs.rmSync(directory, { recursive: true, force: true });
     }
 }
 
