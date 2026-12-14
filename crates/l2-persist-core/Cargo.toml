@@ -6,3 +6,6 @@ description = "Pure-safe zero-dependency Rust WAL + Chunked Copy-on-Write atomic
 
 [dependencies]
 l2-economy-verified = { path = "../l2-economy-verified" }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

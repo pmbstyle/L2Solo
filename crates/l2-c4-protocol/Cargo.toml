@@ -5,3 +5,6 @@ edition = "2021"
 description = "Pure-safe Lineage 2 Chronicle 4 wire codecs, framing, Blowfish-ECB, and C4 XOR cipher"
 
 [dependencies]
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

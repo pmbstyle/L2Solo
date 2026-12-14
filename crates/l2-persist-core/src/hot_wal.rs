@@ -672,15 +672,11 @@ fn open_hot_seg(dir: &Path, seg_id: u64) -> io::Result<File> {
     Ok(file)
 }
 
-pub fn write_world_token(dir: &Path, token: &str) -> io::Result<()> {
+pub fn encode_world_token_bytes(token: &str) -> Result<Vec<u8>, &'static str> {
     let bytes = token.as_bytes();
     if bytes.is_empty() || bytes.len() > MAX_WORLD_TOKEN_BYTES {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "world token length out of range",
-        ));
+        return Err("world token length out of range");
     }
-    fs::create_dir_all(dir)?;
     let mut buf = Vec::with_capacity(8 + bytes.len() + 4);
     buf.extend_from_slice(&WORLD_TOKEN_MAGIC);
     buf.extend_from_slice(&WORLD_TOKEN_VERSION.to_le_bytes());
@@ -688,6 +684,40 @@ pub fn write_world_token(dir: &Path, token: &str) -> io::Result<()> {
     buf.extend_from_slice(bytes);
     let crc = crc32_hash(&buf);
     buf.extend_from_slice(&crc.to_le_bytes());
+    Ok(buf)
+}
+
+pub fn parse_world_token_bytes(data: &[u8]) -> Option<String> {
+    if data.len() < 12 {
+        return None;
+    }
+    if data[0..4] != WORLD_TOKEN_MAGIC {
+        return None;
+    }
+    let ver = u16::from_le_bytes([data[4], data[5]]);
+    let len = u16::from_le_bytes([data[6], data[7]]) as usize;
+    if ver != WORLD_TOKEN_VERSION || len == 0 || len > MAX_WORLD_TOKEN_BYTES {
+        return None;
+    }
+    if data.len() != 8 + len + 4 {
+        return None;
+    }
+    let expected_crc = u32::from_le_bytes([
+        data[8 + len],
+        data[9 + len],
+        data[10 + len],
+        data[11 + len],
+    ]);
+    if crc32_hash(&data[..8 + len]) != expected_crc {
+        return None;
+    }
+    std::str::from_utf8(&data[8..8 + len]).ok().map(str::to_owned)
+}
+
+pub fn write_world_token(dir: &Path, token: &str) -> io::Result<()> {
+    let buf = encode_world_token_bytes(token)
+        .map_err(|msg| io::Error::new(io::ErrorKind::InvalidInput, msg))?;
+    fs::create_dir_all(dir)?;
 
     let target = dir.join(WORLD_TOKEN_FILE);
     let tmp = dir.join("world_token.meta.tmp");
@@ -711,33 +741,7 @@ pub fn read_world_token(dir: &Path) -> io::Result<Option<String>> {
         return Ok(None);
     }
     let data = fs::read(&path)?;
-    if data.len() < 12 {
-        return Ok(None);
-    }
-    if data[0..4] != WORLD_TOKEN_MAGIC {
-        return Ok(None);
-    }
-    let ver = u16::from_le_bytes([data[4], data[5]]);
-    let len = u16::from_le_bytes([data[6], data[7]]) as usize;
-    if ver != WORLD_TOKEN_VERSION || len == 0 || len > MAX_WORLD_TOKEN_BYTES {
-        return Ok(None);
-    }
-    if data.len() != 8 + len + 4 {
-        return Ok(None);
-    }
-    let expected_crc = u32::from_le_bytes([
-        data[8 + len],
-        data[9 + len],
-        data[10 + len],
-        data[11 + len],
-    ]);
-    if crc32_hash(&data[..8 + len]) != expected_crc {
-        return Ok(None);
-    }
-    match std::str::from_utf8(&data[8..8 + len]) {
-        Ok(s) => Ok(Some(s.to_owned())),
-        Err(_) => Ok(None),
-    }
+    Ok(parse_world_token_bytes(&data))
 }
 
 fn list_sorted_hot_segments(dir: &Path) -> io::Result<Vec<(u64, PathBuf)>> {

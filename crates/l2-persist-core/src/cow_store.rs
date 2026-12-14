@@ -292,16 +292,11 @@ fn temp_path_for(target: &Path) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// Streams chunk-by-chunk binary snapshot directly to a temp file + IEEE CRC32 trailer
-/// + `sync_all()` + atomic `rename` + parent dir sync.
-pub fn write_streaming_snapshot_v2(
-    target_path: &Path,
-    snapshot_seq: u64,
-    base_seq: u64,
+fn validate_streaming_snapshot_header(
     total_bots: u32,
     is_delta: bool,
     chunks: &[Arc<BotChunk>],
-) -> io::Result<usize> {
+) -> io::Result<()> {
     if total_bots == 0 || total_bots > MAX_STREAM_BOTS {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -314,37 +309,90 @@ pub fn write_streaming_snapshot_v2(
             "refusing to write empty delta snapshot",
         ));
     }
-    let tmp_path = temp_path_for(target_path);
+    Ok(())
+}
+
+fn write_streaming_snapshot_v2_into<W: Write>(
+    writer: W,
+    snapshot_seq: u64,
+    base_seq: u64,
+    total_bots: u32,
+    is_delta: bool,
+    chunks: &[Arc<BotChunk>],
+) -> io::Result<(W, usize)> {
+    validate_streaming_snapshot_header(total_bots, is_delta, chunks)?;
     let mut chunk_buf = Vec::with_capacity(32 * 1024);
+    let mut cw = CrcWriter::new(writer);
+    cw.write_all(&STREAM_SNAP_MAGIC)?;
+    cw.write_all(&SCHEMA_V2.to_le_bytes())?;
+    cw.write_all(&[if is_delta { 1 } else { 0 }, 0, 0, 0])?;
+    cw.write_all(&snapshot_seq.to_le_bytes())?;
+    cw.write_all(&base_seq.to_le_bytes())?;
+    cw.write_all(&total_bots.to_le_bytes())?;
+    cw.write_all(&(chunks.len() as u32).to_le_bytes())?;
+
+    for chunk in chunks {
+        chunk_buf.clear();
+        encode_bot_chunk(chunk.as_ref(), &mut chunk_buf)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        if chunk_buf.is_empty() || chunk_buf.len() > MAX_CHUNK_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "encoded chunk size out of bounds",
+            ));
+        }
+        cw.write_all(&(chunk_buf.len() as u32).to_le_bytes())?;
+        cw.write_all(&chunk_buf)?;
+    }
+    cw.finish_with_trailer()
+}
+
+/// Pure in-memory streaming V2 snapshot encoder (identical byte layout & CRC32 trailer
+/// to `write_streaming_snapshot_v2`, with zero disk I/O).
+pub fn encode_streaming_snapshot_v2_bytes(
+    snapshot_seq: u64,
+    base_seq: u64,
+    total_bots: u32,
+    is_delta: bool,
+    chunks: &[Arc<BotChunk>],
+) -> io::Result<Vec<u8>> {
+    let (buf, _) = write_streaming_snapshot_v2_into(
+        Vec::new(),
+        snapshot_seq,
+        base_seq,
+        total_bots,
+        is_delta,
+        chunks,
+    )?;
+    Ok(buf)
+}
+
+/// Streams chunk-by-chunk binary snapshot directly to a temp file + IEEE CRC32 trailer
+/// + `sync_all()` + atomic `rename` + parent dir sync.
+pub fn write_streaming_snapshot_v2(
+    target_path: &Path,
+    snapshot_seq: u64,
+    base_seq: u64,
+    total_bots: u32,
+    is_delta: bool,
+    chunks: &[Arc<BotChunk>],
+) -> io::Result<usize> {
+    validate_streaming_snapshot_header(total_bots, is_delta, chunks)?;
+    let tmp_path = temp_path_for(target_path);
     let total_bytes = {
         let file = OpenOptions::new()
             .create(true)
             .truncate(true)
             .write(true)
             .open(&tmp_path)?;
-        let mut cw = CrcWriter::new(BufWriter::with_capacity(64 * 1024, file));
-        cw.write_all(&STREAM_SNAP_MAGIC)?;
-        cw.write_all(&SCHEMA_V2.to_le_bytes())?;
-        cw.write_all(&[if is_delta { 1 } else { 0 }, 0, 0, 0])?;
-        cw.write_all(&snapshot_seq.to_le_bytes())?;
-        cw.write_all(&base_seq.to_le_bytes())?;
-        cw.write_all(&total_bots.to_le_bytes())?;
-        cw.write_all(&(chunks.len() as u32).to_le_bytes())?;
-
-        for chunk in chunks {
-            chunk_buf.clear();
-            encode_bot_chunk(chunk.as_ref(), &mut chunk_buf)
-                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-            if chunk_buf.is_empty() || chunk_buf.len() > MAX_CHUNK_BYTES {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "encoded chunk size out of bounds",
-                ));
-            }
-            cw.write_all(&(chunk_buf.len() as u32).to_le_bytes())?;
-            cw.write_all(&chunk_buf)?;
-        }
-        let (buf_writer, total_bytes) = cw.finish_with_trailer()?;
+        let (buf_writer, total_bytes) = write_streaming_snapshot_v2_into(
+            BufWriter::with_capacity(64 * 1024, file),
+            snapshot_seq,
+            base_seq,
+            total_bots,
+            is_delta,
+            chunks,
+        )?;
         let file = buf_writer
             .into_inner()
             .map_err(|e| e.into_error())?;
