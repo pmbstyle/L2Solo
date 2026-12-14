@@ -31,8 +31,9 @@ use l2_stat_core::{
     MAX_EFFECT_BLOCKS_PER_CALL, MAX_PASSIVES_PER_CALL, NUMBERS_PASS_OUT_LEN, NUM_STATS,
 };
 use l2_wish_core::{
-    CompiledWishGraph, PathKind, SolveError, SolvedTree, TripRow, WishNode, WishPath, WishReq,
-    MAX_NODES, MAX_SAFE_INT, MAX_TRIPS, MISSING_NODE,
+    admit_gear, AdmitCandidate, AdmitParams, ArenaDescriptor, CompiledWishGraph, PathKind,
+    SolveError, SolvedTree, TripRow, WishNode, WishPath, WishReq, MAX_ARENA_CANDIDATES,
+    MAX_ARENA_DESCRIPTORS, MAX_NODES, MAX_SAFE_INT, MAX_TRIPS, MISSING_NODE,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -455,6 +456,308 @@ impl NativeWishGraph {
         }
         Ok(status)
     }
+}
+
+/// Coarse-grained batch gear-admission solver for `WishProviders.admitGear`.
+/// Decodes shared item descriptors once and executes all admission rounds + shared-stock
+/// re-allocation inside pure-safe Rust (`l2-wish-core`), returning compact scalar witnesses.
+#[napi]
+#[allow(clippy::too_many_arguments)]
+pub fn wish_admit_gear(
+    counts: Int32Array,
+    params_f64: Float64Array,
+    desc_i32: Int32Array,
+    desc_f64: Float64Array,
+    path_i32: Int32Array,
+    path_f64: Float64Array,
+    req_i32: Int32Array,
+    req_f64: Float64Array,
+    trip_f64: Float64Array,
+    cand_i32: Int32Array,
+    cand_f64: Float64Array,
+    cand_keys_i32: Int32Array,
+    cand_stock_i32: Int32Array,
+    cand_stock_owned_f64: Float64Array,
+    cand_stock_incoming_f64: Float64Array,
+    mut out_i32: Int32Array,
+    mut out_f64: Float64Array,
+) -> Result<i32> {
+    if counts.len() < 11 || params_f64.len() < 3 {
+        return Err(Error::from_reason("wish_admit_gear header buffer too small"));
+    }
+    let n_descs = validate_nonneg_i32(counts[0], "n_descs")?;
+    let n_paths = validate_nonneg_i32(counts[1], "n_paths")?;
+    let n_reqs = validate_nonneg_i32(counts[2], "n_reqs")?;
+    let n_trips = validate_nonneg_i32(counts[3], "n_trips")?;
+    let n_cands = validate_nonneg_i32(counts[4], "n_cands")?;
+    let n_cand_keys = validate_nonneg_i32(counts[5], "n_cand_keys")?;
+    let n_cand_stock = validate_nonneg_i32(counts[6], "n_cand_stock")?;
+    let mode_flags = counts[7];
+    let gear_roots_limit = validate_nonneg_i32(counts[8], "gear_roots_limit")?;
+    let gear_rounds_limit = validate_nonneg_i32(counts[9], "gear_rounds_limit")?;
+    let max_nodes = validate_nonneg_i32(counts[10], "max_nodes")?;
+
+    if n_descs > MAX_ARENA_DESCRIPTORS {
+        return Err(Error::from_reason("n_descs exceeds MAX_ARENA_DESCRIPTORS"));
+    }
+    if n_cands > MAX_ARENA_CANDIDATES {
+        return Err(Error::from_reason("n_cands exceeds MAX_ARENA_CANDIDATES"));
+    }
+    if desc_i32.len() < n_descs.saturating_mul(3) || desc_f64.len() < n_descs {
+        return Err(Error::from_reason("desc buffer too small"));
+    }
+    if path_i32.len() < n_paths.saturating_mul(8) || path_f64.len() < n_paths.saturating_mul(13) {
+        return Err(Error::from_reason("path buffer too small"));
+    }
+    if req_i32.len() < n_reqs.saturating_mul(3) || req_f64.len() < n_reqs.saturating_mul(2) {
+        return Err(Error::from_reason("req buffer too small"));
+    }
+    if trip_f64.len() < n_trips.saturating_mul(2) {
+        return Err(Error::from_reason("trip buffer too small"));
+    }
+    if cand_i32.len() < n_cands.saturating_mul(9) || cand_f64.len() < n_cands.saturating_mul(7) {
+        return Err(Error::from_reason("cand buffer too small"));
+    }
+    if cand_keys_i32.len() < n_cand_keys {
+        return Err(Error::from_reason("cand_keys buffer too small"));
+    }
+    if cand_stock_i32.len() < n_cand_stock
+        || cand_stock_owned_f64.len() < n_cand_stock
+        || cand_stock_incoming_f64.len() < n_cand_stock
+    {
+        return Err(Error::from_reason("cand_stock buffer too small"));
+    }
+    if out_i32.len() < 5 {
+        return Err(Error::from_reason("out_i32 buffer too small"));
+    }
+
+    let mut descs = Vec::with_capacity(n_descs);
+    for i in 0..n_descs {
+        let b = i * 3;
+        let d_flags = desc_i32[b];
+        let path_start = validate_nonneg_i32(desc_i32[b + 1], "desc.path_start")?;
+        let path_len = validate_nonneg_i32(desc_i32[b + 2], "desc.path_len")?;
+        if path_start.checked_add(path_len).is_none_or(|e| e > n_paths) {
+            return Err(Error::from_reason("desc path range out of bounds"));
+        }
+        descs.push(ArenaDescriptor {
+            is_item: (d_flags & 1) != 0,
+            invalid: (d_flags & 2) != 0,
+            path_start,
+            path_len,
+            exit_or_price: desc_f64[i],
+        });
+    }
+
+    let mut paths = Vec::with_capacity(n_paths);
+    for i in 0..n_paths {
+        let bi = i * 8;
+        let bf = i * 13;
+        let flags = path_i32[bi + 1];
+        let trip_index = path_i32[bi + 2];
+        if trip_index < -1 || (trip_index >= 0 && (trip_index as usize) >= n_trips) {
+            return Err(Error::from_reason("trip_index out of bounds"));
+        }
+        let s_start = validate_nonneg_i32(path_i32[bi + 3], "stockless_req_start")?;
+        let s_len = validate_nonneg_i32(path_i32[bi + 4], "stockless_req_len")?;
+        if s_start.checked_add(s_len).is_none_or(|e| e > n_reqs) {
+            return Err(Error::from_reason("stockless req range out of bounds"));
+        }
+        let a_start = validate_nonneg_i32(path_i32[bi + 5], "alloc_req_start")?;
+        let a_len = validate_nonneg_i32(path_i32[bi + 6], "alloc_req_len")?;
+        if a_start.checked_add(a_len).is_none_or(|e| e > n_reqs) {
+            return Err(Error::from_reason("alloc req range out of bounds"));
+        }
+        let orig = path_i32[bi + 7];
+        let per_cmd_f = path_f64[bf + 8];
+        let per_command = if per_cmd_f.is_finite()
+            && per_cmd_f >= 1.0
+            && per_cmd_f <= MAX_SAFE_INT as f64
+            && per_cmd_f.fract() == 0.0
+        {
+            per_cmd_f as u64
+        } else {
+            1
+        };
+        paths.push(WishPath {
+            kind: PathKind::from_u8(path_i32[bi] as u8),
+            available: (flags & 1) != 0,
+            raw_available: (flags & 64) != 0,
+            executable: (flags & 2) != 0,
+            supported: (flags & 4) != 0,
+            quoted: (flags & 8) != 0,
+            repeatable: (flags & 16) != 0,
+            has_valuation: (flags & 32) != 0,
+            trip_index,
+            stockless_req_start: s_start,
+            stockless_req_len: s_len,
+            alloc_req_start: a_start,
+            alloc_req_len: a_len,
+            orig_path_index: if orig < 0 { u32::MAX } else { orig as u32 },
+            val_price: path_f64[bf],
+            val_effort: path_f64[bf + 1],
+            val_hours: path_f64[bf + 2],
+            unit_price: path_f64[bf + 3],
+            unit_hours: path_f64[bf + 4],
+            stockless_unit_effort: path_f64[bf + 5],
+            alloc_unit_effort: path_f64[bf + 6],
+            product_count: path_f64[bf + 7],
+            per_command,
+            available_units: path_f64[bf + 9],
+            batch_limit: path_f64[bf + 10],
+            acquisition_order: path_f64[bf + 11],
+            success_probability: path_f64[bf + 12],
+        });
+    }
+
+    let mut reqs = Vec::with_capacity(n_reqs);
+    for i in 0..n_reqs {
+        let bi = i * 3;
+        let bf = i * 2;
+        let child = req_i32[bi];
+        let child_node = if child < 0 {
+            MISSING_NODE
+        } else {
+            let c = child as usize;
+            if c >= n_descs {
+                return Err(Error::from_reason("req child_node out of bounds"));
+            }
+            c
+        };
+        let orig_index = validate_nonneg_i32(req_i32[bi + 2], "orig_index")? as u32;
+        reqs.push(WishReq {
+            child_node,
+            once: req_i32[bi + 1] != 0,
+            orig_index,
+            amount: req_f64[bf],
+            free_units: req_f64[bf + 1],
+        });
+    }
+
+    let mut trips = Vec::with_capacity(n_trips);
+    for i in 0..n_trips {
+        trips.push(TripRow {
+            fees: trip_f64[i * 2],
+            hours: trip_f64[i * 2 + 1],
+        });
+    }
+
+    let mut cands = Vec::with_capacity(n_cands);
+    for i in 0..n_cands {
+        let bi = i * 9;
+        let bf = i * 7;
+        let target_raw = cand_i32[bi + 1];
+        let target_desc_idx = if target_raw < 0 {
+            MISSING_NODE
+        } else {
+            let t = target_raw as usize;
+            if t >= n_descs {
+                return Err(Error::from_reason("cand target_desc_idx out of bounds"));
+            }
+            t
+        };
+        let keys_start = validate_nonneg_i32(cand_i32[bi + 2], "cand.keys_start")?;
+        let keys_len = validate_nonneg_i32(cand_i32[bi + 3], "cand.keys_len")?;
+        if keys_start.checked_add(keys_len).is_none_or(|e| e > n_cand_keys) {
+            return Err(Error::from_reason("cand keys range out of bounds"));
+        }
+        let key_lex_rank = validate_nonneg_i32(cand_i32[bi + 4], "cand.key_lex_rank")? as u32;
+        let key_locale_rank = validate_nonneg_i32(cand_i32[bi + 5], "cand.key_locale_rank")? as u32;
+        let c_flags = cand_i32[bi + 6];
+        let stock_start = validate_nonneg_i32(cand_i32[bi + 7], "cand.stock_start")?;
+        let stock_len = validate_nonneg_i32(cand_i32[bi + 8], "cand.stock_len")?;
+        if stock_start.checked_add(stock_len).is_none_or(|e| e > n_cand_stock) {
+            return Err(Error::from_reason("cand stock range out of bounds"));
+        }
+        cands.push(AdmitCandidate {
+            family_id: cand_i32[bi],
+            target_desc_idx,
+            keys_start,
+            keys_len,
+            key_lex_rank,
+            key_locale_rank,
+            first_weapon_grade: (c_flags & 1) != 0,
+            is_completion_key: (c_flags & 2) != 0,
+            invalid_node: (c_flags & 4) != 0,
+            has_node_price: (c_flags & 8) != 0,
+            stock_start,
+            stock_len,
+            node_price: cand_f64[bf],
+            value_hours: cand_f64[bf + 1],
+            progression_priority: cand_f64[bf + 2],
+            benefit_per_hour: cand_f64[bf + 3],
+            not_before_hours: cand_f64[bf + 4],
+            horizon_hours: cand_f64[bf + 5],
+            reserved: cand_f64[bf + 6],
+        });
+    }
+
+    let mut stock_owned = Vec::with_capacity(n_cand_stock);
+    let mut stock_incoming = Vec::with_capacity(n_cand_stock);
+    for i in 0..n_cand_stock {
+        stock_owned.push(validate_safe_u64(cand_stock_owned_f64[i], "cand_stock_owned")?);
+        stock_incoming.push(validate_safe_u64(
+            cand_stock_incoming_f64[i],
+            "cand_stock_incoming",
+        )?);
+    }
+
+    let outcome = admit_gear(
+        &descs,
+        &paths,
+        &reqs,
+        &trips,
+        &cands,
+        &cand_keys_i32[..n_cand_keys],
+        &cand_stock_i32[..n_cand_stock],
+        &stock_owned,
+        &stock_incoming,
+        AdmitParams {
+            hour_adena: params_f64[0],
+            wallet: params_f64[1],
+            refill_reserve: params_f64[2],
+            has_stock_for: (mode_flags & 1) != 0,
+            luxury: (mode_flags & 2) != 0,
+            gear_roots_limit,
+            gear_rounds_limit,
+            max_nodes,
+        },
+    )
+    .map_err(Error::from_reason)?;
+
+    let need_i32 = 5 + outcome.admitted.len() * 3 + outcome.pending.len() * 2;
+    let need_f64 = outcome.admitted.len() * 3;
+    if out_i32.len() < need_i32 || out_f64.len() < need_f64 {
+        out_i32[0] = need_i32 as i32;
+        out_i32[1] = need_f64 as i32;
+        return Ok(-1);
+    }
+
+    out_i32[0] = outcome.evaluations as i32;
+    out_i32[1] = outcome.rounds as i32;
+    out_i32[2] = outcome.gear_roots_dropped as i32;
+    out_i32[3] = outcome.admitted.len() as i32;
+    out_i32[4] = outcome.pending.len() as i32;
+
+    let mut ip = 5;
+    let mut fp = 0;
+    for w in &outcome.admitted {
+        out_i32[ip] = w.cand_idx as i32;
+        out_i32[ip + 1] = w.evaluations as i32;
+        out_i32[ip + 2] = (if w.supported { 1 } else { 0 }) | (if w.resolved { 2 } else { 0 });
+        ip += 3;
+        out_f64[fp] = w.price;
+        out_f64[fp + 1] = w.effort;
+        out_f64[fp + 2] = w.value_hours;
+        fp += 3;
+    }
+    for &(cand_idx, reason) in &outcome.pending {
+        out_i32[ip] = cand_idx as i32;
+        out_i32[ip + 1] = reason as i32;
+        ip += 2;
+    }
+
+    Ok(1)
 }
 
 const NPC_STATS_STRIDE: usize = 23;

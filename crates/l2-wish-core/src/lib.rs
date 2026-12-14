@@ -14,6 +14,9 @@ use l2_wish_verified::{
 };
 use std::cmp::Ordering;
 
+pub mod admit;
+pub use admit::*;
+
 pub const MAX_NODES: usize = 64;
 pub const MAX_TRIPS: usize = 256;
 pub const TRIP_MASK_WORDS: usize = 4;

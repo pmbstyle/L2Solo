@@ -1086,6 +1086,100 @@ function testLiveAdapters() {
     assert.equal(hw.removeEntity(10), true);
     assert.equal(hw.getEntity(10), null);
     assert.equal(hw.len(), 4);
+
+    // Wave 10A: coarse-grained native `wishAdmitGear` / `admitGearNative` batch admission,
+    // including shared-stock re-allocation, pending reasons, re-entrancy guard, and FFI bounds.
+    const WishNative = require('../src/GameServer/Bot/Economy/WishNetworkNative');
+    const Valuation = require('../src/GameServer/Bot/Economy/EconomicValuation');
+    const descMap = new Map([
+        ['item:10', { key: 'item:10', price: 50, paths: [{ kind: 'buy', price: 50, available: true, executable: false, availableUnits: 0, quoted: false }] }],
+        ['item:20', { key: 'item:20', price: 100, paths: [{ kind: 'craft', costHours: 0.01, quoted: true, grossRequirements: [{ key: 'item:10', amount: 1 }] }] }],
+        ['item:21', {
+            key: 'item:21',
+            price: 100,
+            paths: [
+                { kind: 'craft', costHours: 0.01, quoted: true, grossRequirements: [{ key: 'item:10', amount: 1 }] },
+                { kind: 'buy', price: 10000, available: true, executable: true, availableUnits: 5, quoted: true }
+            ]
+        }],
+        ['item:30', { key: 'item:30', price: 50000, paths: [{ kind: 'buy', price: 50000, available: true, executable: true, availableUnits: 1, quoted: true }] }],
+        ['item:99', { key: 'item:99', price: 1, paths: [{}, {}, {}, {}, {}] }]
+    ]);
+    const mkCand = (itemId, slot, family, keys, valueHours, extra = {}) => ({
+        candidate: { item: { selfId: itemId }, slot, firstWeaponGrade: Boolean(extra.firstWeaponGrade) },
+        family,
+        keys,
+        node: {
+            key: `power:${itemId}:${slot}`,
+            need: 'power',
+            object: { itemId, slot },
+            price: descMap.get(`item:${itemId}`)?.price ?? 0,
+            valueHours,
+            progressionPriority: extra.progressionPriority || 0,
+            benefitPerHour: extra.benefitPerHour || 0,
+            notBeforeHours: 0,
+            horizonHours: extra.horizonHours ?? 100,
+            paths: [{ requirements: [{ key: `item:${itemId}`, amount: 1 }] }]
+        }
+    });
+    let nestedChecked = false;
+    const admitRes = WishNative.admitGearNative({
+        gear: [
+            mkCand(20, 7, 'weapon', ['item:10', 'item:20'], 10),
+            mkCand(21, 5, 5, ['item:10', 'item:21'], 6),
+            mkCand(30, 6, 6, ['item:30'], 10, { benefitPerHour: 1, horizonHours: 10 }),
+            mkCand(99, 8, 8, ['item:99'], 10)
+        ],
+        descriptors: descMap,
+        hourAdena: 1000,
+        riskWeight: 1,
+        wallet: 20000,
+        refillReserve: 0,
+        luxury: false,
+        completionKey: null,
+        stockFor: (id) => {
+            if (!nestedChecked) {
+                nestedChecked = true;
+                // Synchronous re-entrancy inside `stockFor` must not corrupt outer scratch buffers.
+                const nested = WishNative.admitGearNative({
+                    gear: [mkCand(21, 5, 5, ['item:10', 'item:21'], 6)],
+                    descriptors: descMap,
+                    hourAdena: 1000,
+                    wallet: 20000,
+                    Valuation
+                });
+                assert.equal(nested.admitted.length, 1);
+            }
+            return id === 10 ? { owned: 1, incoming: 0 } : { owned: 0, incoming: 0 };
+        },
+        Valuation
+    });
+    assert.equal(nestedChecked, true, 'stockFor callback ran with synchronous nested admitGearNative');
+    assert.equal(admitRes.rounds, 2, 'shared material claim triggers round 2 re-evaluation');
+    assert.equal(admitRes.evaluations, 7, '4 initial + 1 round-2 + 2 shared-stock re-alloc evaluations');
+    assert.deepEqual(admitRes.admitted.map(e => [e.witness.key, e.witness.price]), [
+        ['power:20:7', 0],
+        ['power:21:5', 10000]
+    ]);
+    assert.deepEqual(admitRes.pending, [
+        { key: 'power:99:8', reason: 'evaluation_limit' },
+        { key: 'power:30:6', reason: 'not_ready_in_horizon' }
+    ]);
+    const wishAddon = WishNative.loadNativeAddon();
+    assert.throws(
+        () => wishAddon.wishAdmitGear(
+            new Int32Array(4), new Float64Array(3),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0),
+            new Int32Array(0), new Float64Array(0), new Float64Array(0),
+            new Int32Array(8), new Float64Array(8)
+        ),
+        /header buffer too small/
+    );
 }
 
 async function main() {
