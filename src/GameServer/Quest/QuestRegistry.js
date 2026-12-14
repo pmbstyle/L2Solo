@@ -20,6 +20,16 @@ function midQuestEntry(id) {
   };
 }
 
+function secondProfEntry(id) {
+  const reason = QuestNative.disabledReason(id);
+  return {
+    id,
+    nativeKind: "secondProf",
+    status: reason ? "disabled" : "active",
+    ...(reason ? { reason } : {}),
+  };
+}
+
 function moduleEntry([id, name]) {
   const reason = QuestNative.disabledReason(id);
   return {
@@ -37,39 +47,18 @@ const entries = [
   moduleEntry([350, "Q350_EnhanceYourWeapon"]),
   ...scriptedIds.filter((id) => id > 350).map(scriptedEntry),
   midQuestEntry(419),
+  secondProfEntry(420),
+  secondProfEntry(421),
   ...[
-    [420, "Q420_LittleWing"],
-    [421, "Q421_LittleWingsBigAdventure"],
     [501, "Q501_ProofOfClanAlliance"],
     [503, "Q503_PursuitOfClanAmbition"],
   ].map(moduleEntry),
   ...[267, 275, 276, 340, 363, 364, 327, 330, 333, 334, 378, 385, 422, 634, 635].map(midQuestEntry),
+  moduleEntry([1001, "Q1001_ThirdProfessionTrial"]),
   ...[
-    [1001, "Q1001_ThirdProfessionTrial"],
-    [211, "Q211_TrialOfChallenger"],
-    [212, "Q212_TrialOfDuty"],
-    [213, "Q213_TrialOfSeeker"],
-    [214, "Q214_TrialOfScholar"],
-    [224, "Q224_TestOfSagittarius"],
-    [228, "Q228_TestOfMagus"],
-    [229, "Q229_TestOfWitchcraft"],
-    [230, "Q230_TestOfSummoner"],
-    [217, "Q217_TestimonyOfTrust"],
-    [222, "Q222_TestOfDuelist"],
-    [220, "Q220_TestimonyOfGlory"],
-    [223, "Q223_TestOfChampion"],
-    [215, "Q215_TrialOfPilgrim"],
-    [233, "Q233_TestOfWarspirit"],
-    [232, "Q232_TestOfLord"],
-    [226, "Q226_TestOfHealer"],
-    [227, "Q227_TestOfReformer"],
-    [218, "Q218_TestimonyOfLife"],
-    [219, "Q219_TestimonyOfFate"],
-    [216, "Q216_TrialOfGuildsman"],
-    [221, "Q221_TestimonyOfProsperity"],
-    [225, "Q225_TestOfSearcher"],
-    [231, "Q231_TestOfMaestro"],
-  ].map(moduleEntry),
+    211, 212, 213, 214, 224, 228, 229, 230, 217, 222, 220, 223,
+    215, 233, 232, 226, 227, 218, 219, 216, 221, 225, 231,
+  ].map(secondProfEntry),
   ...QuestNative.exportBeginnerDefs().map((d) => ({
     id: d.id,
     nativeKind: "beginner",
@@ -111,6 +100,9 @@ function createQuestForEntry(entry) {
   }
   if (entry.nativeKind === "midQuest") {
     return require("./MidQuest").create(entry.id);
+  }
+  if (entry.nativeKind === "secondProf") {
+    return require("./SecondProfQuest").create(entry.id);
   }
   if (entry.nativeKind === "forestWatch") {
     return require("./ForestWatchQuests").create(entry.id);
