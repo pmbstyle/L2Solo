@@ -12,6 +12,7 @@ path = "src/lib.rs"
 [dependencies]
 napi = { version = "2", default-features = false, features = ["napi8"] }
 napi-derive = "2"
+l2-bot-policy-core = { path = "../l2-bot-policy-core" }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-clan-core = { path = "../l2-clan-core" }
 l2-wish-core = { path = "../l2-wish-core" }
