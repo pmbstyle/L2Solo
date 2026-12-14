@@ -472,7 +472,7 @@ pub fn safety_validate_config(
     epoch: &str,
     timeout_ms: f64,
 ) -> Option<&'static str> {
-    if !epoch_is_string || epoch.is_empty() || epoch.len() > SAFETY_MAX_EPOCH_LEN {
+    if !epoch_is_string || epoch.is_empty() || epoch.encode_utf16().count() > SAFETY_MAX_EPOCH_LEN {
         return Some("invalid_safety_epoch");
     }
     if !timeout_ms.is_finite() || timeout_ms <= 0.0 {
@@ -1383,6 +1383,12 @@ mod tests {
         assert_eq!(
             safety_validate_config(true, "ok", f64::NAN),
             Some("invalid_safety_timeout")
+        );
+        // 81 Cyrillic chars = 162 UTF-8 bytes, but 81 UTF-16 code units (<= 160)
+        assert_eq!(safety_validate_config(true, &"а".repeat(81), 50.0), None);
+        assert_eq!(
+            safety_validate_config(true, &"а".repeat(161), 50.0),
+            Some("invalid_safety_epoch")
         );
 
         let mut st = ColdSafetyState::new("epoch-1".to_owned(), "safety:uuid".to_owned(), 50.0)

@@ -742,6 +742,7 @@ pub struct JsTrafficNeighbor {
     pub loc_x: f64,
     pub loc_y: f64,
     pub loc_z: f64,
+    pub cell: String,
     pub at: f64,
     pub vx: f64,
     pub vy: f64,
@@ -754,6 +755,7 @@ pub struct JsSteerBegin {
     pub next_steer_at: f64,
     pub candidates_xy: Float64Array,
     pub wait_ms: f64,
+    pub spent_ms: f64,
 }
 
 #[napi(object)]
@@ -822,6 +824,7 @@ impl BotTownTrafficEngine {
                 loc_x: n.loc_x,
                 loc_y: n.loc_y,
                 loc_z: n.loc_z,
+                cell: n.cell,
                 at: n.at,
                 vx: n.vx,
                 vy: n.vy,
@@ -866,6 +869,7 @@ impl BotTownTrafficEngine {
             next_steer_at: res.next_steer_at,
             candidates_xy: Float64Array::new(res.candidates_xy),
             wait_ms: res.wait_ms,
+            spent_ms: res.spent_ms,
         }
     }
 

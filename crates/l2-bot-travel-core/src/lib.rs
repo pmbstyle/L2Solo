@@ -51,13 +51,18 @@ pub(crate) fn js_min(a: f64, b: f64) -> f64 {
 /// JS-compatible `Math.round(x)` (ties toward `+Infinity`).
 #[inline]
 pub(crate) fn js_round(x: f64) -> f64 {
-    if !x.is_finite() || x == 0.0 {
+    if !x.is_finite() || x == 0.0 || x.abs() >= 4_503_599_627_370_496.0 {
         return x;
     }
     if x < 0.0 && x >= -0.5 {
         return -0.0;
     }
-    (x + 0.5).floor()
+    let f = x.floor();
+    if x - f >= 0.5 {
+        f + 1.0
+    } else {
+        f
+    }
 }
 
 /// Canonical `u64` hash key matching JS SameValueZero (`-0.0 == +0.0`, canonical `NaN`).
@@ -99,5 +104,23 @@ pub(crate) fn f64_cmp_desc(a: f64, b: f64) -> std::cmp::Ordering {
             let nb = if b == 0.0 { 0.0 } else { b };
             nb.total_cmp(&na)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::js_round;
+
+    #[test]
+    fn js_round_ieee754_edge_cases() {
+        assert_eq!(js_round(0.49999999999999994), 0.0);
+        let neg_half = js_round(-0.5);
+        assert_eq!(neg_half, 0.0);
+        assert!(neg_half.is_sign_negative());
+        assert_eq!(js_round(-0.5000000000000001), -1.0);
+        assert_eq!(js_round(4_503_599_627_370_497.0), 4_503_599_627_370_497.0);
+        assert_eq!(js_round(4_503_599_627_370_495.5), 4_503_599_627_370_496.0);
+        assert_eq!(js_round(-1.5), -1.0);
+        assert!(js_round(f64::NAN).is_nan());
     }
 }

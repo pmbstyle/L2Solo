@@ -185,7 +185,7 @@ pub fn bot_spot_occ_occupied_spot_id(
 
 #[napi(object)]
 pub struct JsSpotPiece {
-    pub cell: String,
+    pub cell: Option<String>,
     pub low: Option<f64>,
     pub high: Option<f64>,
 }
@@ -302,6 +302,18 @@ pub struct JsNpcWeightsOut {
     pub total_count: f64,
 }
 
+#[napi(object)]
+pub struct JsNpcWeightEntryOut {
+    pub self_id: f64,
+    pub count: f64,
+}
+
+#[napi(object)]
+pub struct JsNpcWeightsSummaryOut {
+    pub total_count: f64,
+    pub entries: Vec<JsNpcWeightEntryOut>,
+}
+
 #[napi]
 pub struct BotSpotNpcWeights {
     inner: CoreSpotNpcWeights,
@@ -321,6 +333,18 @@ impl BotSpotNpcWeights {
     pub fn query(&self, npc_id: f64) -> JsNpcWeightsOut {
         let (count, total_count) = self.inner.query(npc_id);
         JsNpcWeightsOut { count, total_count }
+    }
+
+    #[napi]
+    pub fn summary(&self) -> JsNpcWeightsSummaryOut {
+        let (total_count, entries) = self.inner.entries();
+        JsNpcWeightsSummaryOut {
+            total_count,
+            entries: entries
+                .into_iter()
+                .map(|(self_id, count)| JsNpcWeightEntryOut { self_id, count })
+                .collect(),
+        }
     }
 }
 
@@ -422,8 +446,8 @@ pub fn bot_hunting_ground_has_exceptional_solo_readiness(
     spot_avg_level: Option<f64>,
     spot_max_level: Option<f64>,
     level: Option<f64>,
-    tags: Vec<String>,
-    identity: String,
+    deep_party: bool,
+    configured_grade: Option<u32>,
     equipped: Vec<JsGroundEquipItem>,
 ) -> bool {
     let eq: Vec<GroundEquipItem> = equipped
@@ -434,13 +458,13 @@ pub fn bot_hunting_ground_has_exceptional_solo_readiness(
             slot: i.slot,
         })
         .collect();
-    spot_index_ground::has_exceptional_solo_readiness(
+    spot_index_ground::has_exceptional_solo_readiness_with_facts(
         spot_min_level,
         spot_avg_level,
         spot_max_level,
         level,
-        &tags,
-        &identity,
+        deep_party,
+        configured_grade,
         &eq,
     )
 }
@@ -596,6 +620,12 @@ pub struct JsGearQuote {
 }
 
 #[napi(object)]
+pub struct JsGearQuoteIn {
+    pub town: Option<String>,
+    pub price: Option<f64>,
+}
+
+#[napi(object)]
 pub struct JsGearMark {
     pub key: f64,
     pub town: Option<String>,
@@ -695,13 +725,19 @@ pub fn bot_gear_marks_buy_refusal(code: Option<String>, writer_refused: bool) ->
 pub fn bot_gear_marks_with_mark(
     marks: Vec<JsGearMark>,
     key: Option<f64>,
-    quote: Option<JsGearQuote>,
+    quote: Option<JsGearQuoteIn>,
 ) -> Option<JsWithMarkOut> {
     let core_marks: Vec<GearMark> = marks.into_iter().map(GearMark::from).collect();
-    let core_quote = quote.map(|q| GearQuote {
-        town: q.town,
-        price: q.price,
-    });
+    let core_quote = match quote {
+        None => None,
+        Some(q) => {
+            let town = q.town?;
+            Some(GearQuote {
+                town,
+                price: q.price.unwrap_or(f64::NAN),
+            })
+        }
+    };
     spot_index_ground::gear_with_mark(&core_marks, key, core_quote.as_ref()).map(|out| {
         JsWithMarkOut {
             gear_marks: out.gear_marks.into_iter().map(JsGearMark::from).collect(),

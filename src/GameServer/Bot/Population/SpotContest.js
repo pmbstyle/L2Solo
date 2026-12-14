@@ -2,6 +2,7 @@
 const Visible = require('../../Social/VisibleStrength');
 const PeopleKnowledge = require('../../Social/PeopleKnowledge');
 const Config = require('./PopulationConfig');
+const PvpAggression = require('../../Social/PvpAggression');
 const TendencyRoll = require('../AI/TendencyRoll');
 const Situations = require('../Situations');
 const Trace = require('../DecisionTrace');
@@ -70,7 +71,7 @@ function packUnit(u) {
         revision: Number(u.state?.simulation?.revision || 0),
         karma: Number(u.state?.stats?.karma || 0),
         flagUntil: Number(u.state?.stats?.coldPvp?.flagUntil || 0),
-        members: (u.members || []).map(packMember)
+        members: u.hot ? [] : (u.members || []).map(packMember)
     };
 }
 
@@ -86,14 +87,23 @@ function packRel(r) {
 
 function contest({ spot, npcId, arriving, standing = [], untargeted = 0, at, step, memory, personaFor,
     ownSide = Visible.stateSide, capacityForSpot, pvp = false }) {
+    const peers = standing.filter(unit => Number(unit.npcId) === Number(npcId) && unit.key !== arriving.key);
+    const demand = arriving.hunters + peers.reduce((n, unit) => n + unit.hunters, 0);
     const { count, total } = spawnShare(spot, npcId);
     const spotCapacity = count && total ? Number(capacityForSpot(spot)) : undefined;
-    const unitAt = idx => (idx < 0 ? arriving : standing[idx]);
+    const { pressure } = spotCapacity !== undefined
+        ? addon.botSpotContestTargetPressure(count, total, spotCapacity, Number(demand), Number(untargeted))
+        : { pressure: 0 };
+    if (!(pressure > 1)) {
+        Situations.note('spot:arrival:checked');
+        return { action: 'coexist', pressure };
+    }
+    const unitAt = idx => (idx < 0 ? arriving : peers[idx]);
     const personas = new Map();
     const out = addon.botSpotContestRun(
         String(spot.id), Number(npcId), Number(untargeted), Number(at), Number(step), Boolean(pvp),
-        Config.pvpAggression == null ? 0.5 : Number(Config.pvpAggression),
-        count, total, spotCapacity, packUnit(arriving), standing.map(packUnit),
+        PvpAggression.normalize(Config.pvpAggression),
+        count, total, spotCapacity, packUnit(arriving), peers.map(packUnit),
         (aId, bId) => {
             const ab = memory.assess({ id: aId }, { id: bId }, {}, at);
             const ba = memory.assess({ id: bId }, { id: aId }, {}, at);
@@ -127,7 +137,7 @@ function contest({ spot, npcId, arriving, standing = [], untargeted = 0, at, ste
     const mapParticipant = p => ({ ...p, partyId: p.partyId ?? null });
     return {
         action: 'stay', pressure: out.pressure, reason: out.reason, displaced: out.displaced || [],
-        ...(out.peerIdx !== undefined ? { peer: standing[out.peerIdx] } : {}),
+        ...(out.peerIdx !== undefined ? { peer: peers[out.peerIdx] } : {}),
         ...(out.event ? { event: { ...out.event, spotId: spot.id, actor: mapParticipant(out.event.actor), peer: mapParticipant(out.event.peer) } } : {})
     };
 }

@@ -4,43 +4,37 @@ const { coldRestRegenPerTick, restRegenPerTick } = require('./ColdRest');
 const ColdSummonProfile = require('./ColdSummonProfile');
 
 const loadNative = require('../../../NativeAddon').createRequiredLoader([
-    'botColdClockOwn',
-    'botColdClockDoneAt',
-    'botColdClockSince',
     'botColdClockStep',
-    'botColdClockHandedAt',
-    'botColdClockFillVitals',
     'botColdClockPetHealHp',
-    'botColdClockSeatRise',
-    'botColdClockEnd'
+    'botColdClockSeatRise'
 ]);
 const addon = loadNative();
-const num = (v) => (v === undefined ? NaN : Number(v));
+const FIRST_STEP_MS = 60000;
 
 function own(state) {
-    return addon.botColdClockOwn(num(state?.timing?.lastResolvedAt), num(state?.stats?.huntedThrough));
+    return Math.max(Number(state?.timing?.lastResolvedAt) || 0, Number(state?.stats?.huntedThrough) || 0);
 }
 
 function doneAt(result) {
-    return addon.botColdClockDoneAt(num(result?.doneAt)) ?? null;
+    return Number(result?.doneAt) > 0 ? Math.ceil(Number(result.doneAt)) : null;
 }
 
 function since(state, timestamp) {
     if (state?.stats?.eventWait) return timestamp;
-    return addon.botColdClockSince(false, num(state?.timing?.lastResolvedAt), num(state?.stats?.huntedThrough), Number(timestamp));
+    return own(state) || timestamp - FIRST_STEP_MS;
 }
 
 function step(state, now) {
     return addon.botColdClockStep(
         Boolean(state?.stats?.eventWait),
-        num(state?.timing?.lastResolvedAt),
-        num(state?.stats?.huntedThrough),
-        num(now)
+        Number(state?.timing?.lastResolvedAt),
+        Number(state?.stats?.huntedThrough),
+        Number(now)
     );
 }
 
 function handedAt(state, at) {
-    return addon.botColdClockHandedAt(Number(at), num(state?.timing?.lastResolvedAt));
+    return Math.max(at, Number(state?.timing?.lastResolvedAt) || 0);
 }
 
 function rates(state, profile, at) {
@@ -56,17 +50,17 @@ function petHealed(stats, ms, profile) {
     if (!saved?.active || !(Number(saved.hp) > 0)) return stats;
     const summon = ColdSummonProfile.fullSummon(profile, saved);
     if (!(Number(summon.hp) < Number(summon.maxHp))) return stats;
-    const hp = addon.botColdClockPetHealHp(Number(summon.hp), Number(summon.maxHp), Number(summon.revHp || 0), Number(ms), Formulas.REGEN_TICK_MS);
+    const hp = addon.botColdClockPetHealHp(Number(summon.hp), Number(summon.maxHp), Number(summon.revHp || 0), Number(ms), Number(Formulas.REGEN_TICK_MS));
     return { ...stats, coldCombat: { ...stats.coldCombat, summon: { ...summon, hp } } };
 }
 
 function filled(vitals, ms, rate) {
-    const next = addon.botColdClockFillVitals(vitals.hp, vitals.maxHp, vitals.mp, vitals.maxMp, rate.hp, rate.mp, num(ms), Formulas.REGEN_TICK_MS);
-    return { ...vitals, hp: next.hp, mp: next.mp };
+    const ticks = Math.max(0, Number(ms) || 0) / Formulas.REGEN_TICK_MS;
+    return { ...vitals, hp: Math.min(vitals.maxHp, vitals.hp + rate.hp * ticks), mp: Math.min(vitals.maxMp, vitals.mp + rate.mp * ticks) };
 }
 
 function regen(body, ms, rate, profile) {
-    if (!(ms > 0)) return body;
+    if (!(Number(ms) > 0)) return body;
     return { vitals: filled(body.vitals, ms, rate), stats: petHealed(body.stats, ms, profile) };
 }
 
@@ -105,13 +99,13 @@ function applyRise(clock, r) {
 }
 
 function sit(clock, body, needMs, bound, state, roundRates, options = {}) {
-    const r = addon.botColdClockSeatRise(clock.at, clock.seatedMs, needMs, bound);
+    const r = addon.botColdClockSeatRise(Number(clock.at), Number(clock.seatedMs), Number(needMs), Number(bound));
     const rested = seated(state, body, r.sat, clock.at, roundRates.profile, options);
     return { body: { vitals: rested.vitals, stats: rested.stats }, ...applyRise(clock, r) };
 }
 
 function sitAll(clock, members, needMs, bound, ratesById, options = {}) {
-    const r = addon.botColdClockSeatRise(clock.at, clock.seatedMs, needMs, bound);
+    const r = addon.botColdClockSeatRise(Number(clock.at), Number(clock.seatedMs), Number(needMs), Number(bound));
     const rested = members.map((member) => {
         const memberRates = ratesById.get(member.characterId);
         if (!memberRates || !(Number(member.vitals?.hp) > 0)) return member;
@@ -122,7 +116,7 @@ function sitAll(clock, members, needMs, bound, ratesById, options = {}) {
 }
 
 function end(clock, bound) {
-    return addon.botColdClockEnd(clock.at, bound);
+    return Math.max(bound, clock.at);
 }
 
 module.exports = { own, doneAt, since, step, handedAt, rates, regen, seated, open, advance, advanceAll, sit, sitAll, end };

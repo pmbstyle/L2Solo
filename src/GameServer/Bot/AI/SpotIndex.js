@@ -9,12 +9,13 @@ const addon = require('../../../NativeAddon').createRequiredLoader([
 
 const tables = new WeakMap();
 const EMPTY = Object.freeze([]);
+const EMPTY_MAP = new Map();
 const weights = new WeakMap();
 
 const optNum = (v) => (v === null || v === undefined ? undefined : Number(v));
 const finiteOpt = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const toPiece = (p) => ({
-    cell: p?.cell === null || p?.cell === undefined ? '\0__none__' : String(p.cell),
+    cell: p?.cell === null || p?.cell === undefined ? undefined : String(p.cell),
     low: optNum(p?.low),
     high: optNum(p?.high)
 });
@@ -49,10 +50,14 @@ function ensureNative(spots) {
 }
 
 function tableFor(spots) {
-    const built = ensureNative(spots);
+    const built = indexFor(spots);
     if (!built.table) {
-        built.table = new Map();
-        for (const entry of built.native.idEntries()) built.table.set(entry.id, spots[entry.ordinal]);
+        built.table = new Map(spots.map((spot) => [String(spot.id), spot]));
+        for (const spot of spots) {
+            for (const piece of spot.joins || []) {
+                if (piece.id && !built.table.has(String(piece.id))) built.table.set(String(piece.id), spot);
+            }
+        }
     }
     return built.table;
 }
@@ -63,8 +68,8 @@ function piecesOf(spot) {
 }
 
 function covers(spot, cell, z) {
-    const cellStr = typeof cell === 'string' ? cell : '\0__non_str__';
-    return addon.botSpotIndexCovers(String(spot?.id ?? ''), toFloor(spot), toJoins(spot), cellStr, finiteOpt(z));
+    if (typeof cell !== 'string') return false;
+    return addon.botSpotIndexCovers(String(spot?.id ?? ''), toFloor(spot), toJoins(spot), cell, finiteOpt(z));
 }
 
 function spotAt(spots, cell, z) {
@@ -81,11 +86,7 @@ function strictTableFor(spots) {
 }
 
 function spotById(spots, spotId) {
-    if (!Array.isArray(spots)) return null;
-    const built = ensureNative(spots);
-    if (built.table) return built.table.get(String(spotId)) || null;
-    const ord = built.native.spotById(String(spotId));
-    return ord === undefined ? null : spots[ord] || null;
+    return Array.isArray(spots) ? tableFor(spots).get(String(spotId)) || null : null;
 }
 
 function ordinalFor(spots, spot) {
@@ -115,17 +116,20 @@ function npcWeights(spot, npcId) {
     const entries = spot.npcEntries || EMPTY;
     let built = weights.get(spot);
     if (!built || built.entries !== entries || built.length !== entries.length) {
-        built = {
-            entries,
-            length: entries.length,
-            native: new addon.BotSpotNpcWeights(entries.map((entry) => ({
+        if (!entries.length) {
+            built = { entries, length: 0, totalCount: 0, byNpc: EMPTY_MAP };
+        } else {
+            const summary = new addon.BotSpotNpcWeights(entries.map((entry) => ({
                 selfId: Number(entry.selfId),
                 count: Number(entry.count) || 0
-            })))
-        };
+            }))).summary();
+            const byNpc = new Map();
+            for (const item of summary.entries) byNpc.set(item.selfId, item.count);
+            built = { entries, length: entries.length, totalCount: summary.totalCount, byNpc };
+        }
         weights.set(spot, built);
     }
-    return built.native.query(Number(npcId));
+    return { count: built.byNpc.get(Number(npcId)) || 0, totalCount: built.totalCount };
 }
 
 module.exports = { tableFor, strictTableFor, spotById, ordinalFor, spotsForNpc, npcWeights, piecesOf, covers, spotAt };

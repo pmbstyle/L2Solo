@@ -26,8 +26,8 @@ const strOpt = (v) => (typeof v === 'string' ? v : undefined);
 const rawMarks = (stats) => Array.isArray(stats?.gearMarks)
     ? stats.gearMarks.map((row) => ({
         key: Number(row?.key),
-        town: row?.town === undefined ? undefined : String(row.town),
-        price: row?.price === undefined ? undefined : Number(row.price)
+        town: row?.town == null ? undefined : String(row.town),
+        price: row?.price == null ? undefined : Number(row.price)
     }))
     : [];
 
@@ -38,18 +38,34 @@ const errandKey = (errand) => addon.botGearMarksErrandKey(numOpt(errand?.itemId)
 const quoteOf = (payload) => addon.botGearMarksQuoteOf(strOpt(payload?.town), numOpt(payload?.price)) ?? null;
 
 function withMark(stats, key, dropped = null, quote = null) {
-    const q = quote ? { town: String(quote.town), price: Number(quote.price) } : undefined;
+    const q = quote ? {
+        town: quote.town == null ? undefined : String(quote.town),
+        price: quote.price == null ? undefined : Number(quote.price)
+    } : undefined;
     const out = addon.botGearMarksWithMark(rawMarks(stats), numOpt(key), q);
     if (!out) return undefined;
     for (const owner of out.droppedEvents) dropped?.(owner);
     return out.quote ? { gearMarks: out.gearMarks, quote: true } : { gearMarks: out.gearMarks };
 }
 
-const marked = (stats, key) => addon.botGearMarksMarked(rawMarks(stats), numOpt(key));
-const refused = (stats, offer) => addon.botGearMarksRefused(rawMarks(stats), Number(offer?.selfId), strOpt(offer?.town), Number(offer?.price));
-const forget = (stats) => addon.botGearMarksForget(rawMarks(stats));
-const forgetQuotes = (stats) => addon.botGearMarksForgetQuotes(rawMarks(stats));
-const keys = (stats) => addon.botGearMarksKeys(rawMarks(stats));
-const quotes = (stats) => addon.botGearMarksQuotes(rawMarks(stats)).map((q) => [q.key, q.town, q.price]);
+function marked(stats, key) {
+    if (!Array.isArray(stats?.gearMarks) || !stats.gearMarks.length) return false;
+    return addon.botGearMarksMarked(rawMarks(stats), numOpt(key));
+}
+function refused(stats, offer) {
+    if (!Array.isArray(stats?.gearMarks) || !stats.gearMarks.length) return false;
+    return addon.botGearMarksRefused(
+        rawMarks(stats),
+        offer?.selfId == null ? NaN : Number(offer.selfId),
+        strOpt(offer?.town),
+        offer?.price == null ? NaN : Number(offer.price)
+    );
+}
+const forget = (stats) => (!Array.isArray(stats?.gearMarks) || !stats.gearMarks.length ? {} : addon.botGearMarksForget(rawMarks(stats)));
+const forgetQuotes = (stats) => (!Array.isArray(stats?.gearMarks) || !stats.gearMarks.length ? {} : addon.botGearMarksForgetQuotes(rawMarks(stats)));
+const keys = (stats) => (!Array.isArray(stats?.gearMarks) || !stats.gearMarks.length ? [] : addon.botGearMarksKeys(rawMarks(stats)));
+const quotes = (stats) => (!Array.isArray(stats?.gearMarks) || !stats.gearMarks.length
+    ? []
+    : addon.botGearMarksQuotes(rawMarks(stats)).map((q) => [q.key, q.town, q.price]));
 
 module.exports = { MAX_MARKS, MAX_QUOTES, LIFETIME, QUOTE_LIFETIME, errandKey, withMark, quoteOf, sellerRefused, quoteRefused, buyRefusal, marked, refused, forget, forgetQuotes, keys, quotes };

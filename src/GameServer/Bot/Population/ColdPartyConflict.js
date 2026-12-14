@@ -9,7 +9,7 @@ const BotErrands = require('./BotErrands');
 const ColdClock = require('./ColdClock');
 const Config = require('./PopulationConfig');
 const { seeded } = require('../AI/TendencyRoll');
-const { coldPair } = require('../../Social/PvpAggression');
+const { coldPair, normalize: normalizeAggression } = require('../../Social/PvpAggression');
 const EnemyMet = require('./EnemyMet');
 const ColdPvpResolver = require('./ColdPvpResolver');
 const RelationshipContext = require('../../Social/RelationshipContext');
@@ -25,10 +25,11 @@ const loadNative = require('../../../NativeAddon').createRequiredLoader([
 ]);
 const addon = loadNative();
 const partyIdOf = state => state?.party?.partyId || state?.partyId || null;
-const packTraits = p => { const t = p?.traits || {}; return { sociability: t.sociability ?? undefined, commitment: t.commitment ?? undefined, caution: t.caution ?? undefined, ambition: t.ambition ?? undefined, assertiveness: t.assertiveness ?? undefined, empathy: t.empathy ?? undefined, resilience: t.resilience ?? undefined }; };
+const optNum = v => (v == null ? undefined : Number(v));
+const packTraits = p => { const t = p?.traits || {}; return { sociability: optNum(t.sociability), commitment: optNum(t.commitment), caution: optNum(t.caution), ambition: optNum(t.ambition), assertiveness: optNum(t.assertiveness), empathy: optNum(t.empathy), resilience: optNum(t.resilience) }; };
 const packRel = rel => { const f = rel?.effective || rel?.personal; return { ready: Boolean(rel?.ready), affinity: Number(f?.affinity || 0), trust: Number(f?.trust || 0), hostility: Number(f?.hostility || 0), affiliation: String(rel?.affiliation || 'stranger'), individualDisciplineStage: String(rel?.clanSocial?.individual?.discipline?.stage || '') }; };
 const coord = s => ({ x: Number(s.loc?.locX), y: Number(s.loc?.locY), z: Number(s.loc?.locZ) });
-const aggressionOf = () => (Config.pvpAggression == null ? 0.5 : Number(Config.pvpAggression));
+const aggressionOf = () => normalizeAggression(Config.pvpAggression);
 
 function reaction(state, principal, opponent, memory, personaFor, rng, now) {
     const tp = memory.assess({ id: state.characterId }, { id: principal.characterId }, {}, now);
@@ -88,7 +89,7 @@ async function apply({ event, life, owner, memory, parties, personaFor, particip
     }
     const selection = resume ? { roles: new Map(resume.roles), deescalated: false } : (() => {
         const sel = addon.botPartyConflictSelectRoles(
-            sides.map(side => ({ principalId: side.principal.characterId, partyLeaderId: side.party ? side.party.leaderId : undefined, memberIds: side.members.map(m => m.characterId) })),
+            sides.map(side => ({ principalId: Number(side.principal.characterId), partyLeaderId: optNum(side.party?.leaderId), memberIds: side.members.map(m => Number(m.characterId)) })),
             war,
             (sideIdx, memberId) => {
                 if (war) return [memory.assess({ id: memberId }, { id: sides[1 - sideIdx].principal.characterId }, {}, timestamp).war?.mutual === true];
@@ -97,8 +98,8 @@ async function apply({ event, life, owner, memory, parties, personaFor, particip
                 const to = memory.assess({ id: memberId }, { id: sides[1 - sideIdx].principal.characterId }, {}, timestamp);
                 const t = personaFor(state)?.traits || {}, tf = tp?.effective || tp?.personal, of = to?.effective || to?.personal;
                 return [
-                    t.sociability ?? undefined, t.commitment ?? undefined, t.caution ?? undefined, t.ambition ?? undefined,
-                    t.assertiveness ?? undefined, t.empathy ?? undefined, t.resilience ?? undefined,
+                    optNum(t.sociability), optNum(t.commitment), optNum(t.caution), optNum(t.ambition),
+                    optNum(t.assertiveness), optNum(t.empathy), optNum(t.resilience),
                     Boolean(tp?.ready), Number(tf?.affinity || 0), Number(tf?.trust || 0), Number(tf?.hostility || 0),
                     String(tp?.affiliation || 'stranger'), String(tp?.clanSocial?.individual?.discipline?.stage || ''),
                     Boolean(to?.ready), Number(of?.affinity || 0), Number(of?.trust || 0), Number(of?.hostility || 0),

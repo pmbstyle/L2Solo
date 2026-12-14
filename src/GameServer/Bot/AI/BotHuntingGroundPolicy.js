@@ -4,13 +4,13 @@ const Signs = require('../../Events/SevenSigns/Ground');
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botHuntingGroundDangerousSoloTags',
     'botHuntingGroundNameFacts',
-    'botHuntingGroundIsDangerous',
     'botHuntingGroundIsParty',
     'botHuntingGroundHasExceptionalSoloReadiness',
     'botHuntingGroundEvaluate'
 ])();
 
 const DANGEROUS_SOLO_TAGS = new Set(addon.botHuntingGroundDangerousSoloTags());
+const EMPTY = Object.freeze([]);
 const nameFactsBySpot = new WeakMap();
 
 const optFinite = (value) => {
@@ -25,8 +25,8 @@ const finiteNum = (value, fallback = 0) => {
 };
 
 function tagsFor(spot = {}, options = {}) {
-    if (Array.isArray(options.tags)) return options.tags.map(String);
-    return Array.isArray(spot.tags) ? spot.tags.map(String) : [];
+    if (Array.isArray(options.tags)) return options.tags;
+    return Array.isArray(spot.tags) ? spot.tags : EMPTY;
 }
 
 function nameFacts(spot = {}) {
@@ -63,19 +63,25 @@ function equippedItems(state = {}, options = {}) {
 }
 
 function hasExceptionalSoloReadiness(spot = {}, state = {}, options = {}) {
+    const facts = nameFacts(spot);
+    const deepParty = facts.deepParty || tagsFor(spot, options).some((tag) => {
+        const s = String(tag);
+        return s === 'catacomb' || s === 'deep_party';
+    });
     return addon.botHuntingGroundHasExceptionalSoloReadiness(
         optFinite(spot.minLevel),
         optFinite(spot.avgLevel),
         optFinite(spot.maxLevel),
         optFinite(options.level ?? state.level),
-        tagsFor(spot, options),
-        nameFacts(spot).identity,
+        deepParty,
+        facts.configuredGrade ?? undefined,
         equippedItems(state, options)
     );
 }
 
 function isDangerousSoloGround(spot = {}, options = {}) {
-    return addon.botHuntingGroundIsDangerous(tagsFor(spot, options), nameFacts(spot).identity);
+    if (tagsFor(spot, options).some((tag) => DANGEROUS_SOLO_TAGS.has(String(tag)))) return true;
+    return nameFacts(spot).dangerous;
 }
 
 function isParty(state = {}, options = {}) {
@@ -88,12 +94,13 @@ function isParty(state = {}, options = {}) {
 }
 
 function evaluate(spot = {}, state = {}, options = {}) {
-    const requiresParty = isDangerousSoloGround(spot, options);
+    const facts = nameFacts(spot);
+    const requiresParty = tagsFor(spot, options).some((tag) => DANGEROUS_SOLO_TAGS.has(String(tag))) || facts.dangerous;
     const grouped = isParty(state, options);
     const exceptionalSoloReady = requiresParty && !grouped
         ? hasExceptionalSoloReadiness(spot, state, options)
         : false;
-    const admission = Signs.verdict(nameFacts(spot).seal, state, options.capacityStates);
+    const admission = Signs.verdict(facts.seal, state, options.capacityStates);
     return addon.botHuntingGroundEvaluate(requiresParty, grouped, exceptionalSoloReady, admission === false);
 }
 

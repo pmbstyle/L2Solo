@@ -6,36 +6,35 @@ const loadNative = require('../../../NativeAddon').createRequiredLoader([
     'botPartyDialogueClearInFlight',
     'botPartyDialogueBeginRouter',
     'botPartyDialogueClearRouter',
-    'botPartyDialogueRecordDeliveredReply',
-    'botPartyDialogueSnapshot'
+    'botPartyDialogueRecordDeliveredReply'
 ]);
 const addon = loadNative();
 
 const MAX_RECENT_TURNS = 8;
 
 const actorId = (session) => session?.actor?.fetchId?.() || session?.accountId || null;
-const optNum = (v) => (v === undefined ? undefined : Number(v));
+const optNum = (v) => (v == null ? undefined : Number(v));
 const packId = (id) => (id == null ? undefined : (typeof id === 'number' ? { num: id } : { text: String(id) }));
 const unpackId = (p) => (!p ? null : (p.num !== undefined ? p.num : (p.text ?? null)));
 
 const packTurn = (t) => ({
-    role: t?.role === undefined ? undefined : String(t.role),
+    role: t?.role == null ? undefined : String(t.role),
     botId: packId(t?.botId),
     text: String(t?.text ?? ''),
-    channel: t?.channel === undefined ? undefined : String(t.channel),
+    channel: t?.channel == null ? undefined : String(t.channel),
     at: optNum(t?.at)
 });
 
 const unpackTurn = (t) => ({
-    role: t.role,
+    role: t.role ?? null,
     botId: unpackId(t.botId),
     text: t.text,
-    channel: t.channel,
-    at: t.at
+    channel: t.channel ?? null,
+    at: t.at ?? null
 });
 
 const packState = (s) => ({
-    version: s.version === undefined ? undefined : Number(s.version),
+    version: optNum(s.version),
     activeBotId: packId(s.activeBotId),
     activeSince: optNum(s.activeSince),
     inFlightBotId: packId(s.inFlightBotId),
@@ -50,19 +49,19 @@ const packState = (s) => ({
     recentTurns: Array.isArray(s.recentTurns) ? s.recentTurns.map(packTurn) : []
 });
 
-const unpackState = (o, includeTurnId = true) => ({
-    version: o.version,
+const unpackState = (o) => ({
+    version: o.version ?? null,
     activeBotId: unpackId(o.activeBotId),
-    activeSince: o.activeSince,
+    activeSince: o.activeSince ?? null,
     inFlightBotId: unpackId(o.inFlightBotId),
-    inFlightSince: o.inFlightSince,
+    inFlightSince: o.inFlightSince ?? null,
     lastExplicitBotId: unpackId(o.lastExplicitBotId),
-    lastExplicitAt: o.lastExplicitAt,
+    lastExplicitAt: o.lastExplicitAt ?? null,
     lastDeliveredBotId: unpackId(o.lastDeliveredBotId),
-    lastDeliveredAt: o.lastDeliveredAt,
-    ...(includeTurnId ? { lastDeliveredTurnId: o.lastDeliveredTurnId ?? null } : {}),
+    lastDeliveredAt: o.lastDeliveredAt ?? null,
+    lastDeliveredTurnId: o.lastDeliveredTurnId ?? null,
     spokespersonId: unpackId(o.spokespersonId),
-    routerInFlightAt: o.routerInFlightAt,
+    routerInFlightAt: o.routerInFlightAt ?? null,
     recentTurns: o.recentTurns.map(unpackTurn)
 });
 
@@ -129,7 +128,21 @@ function recordDeliveredReply(playerSession, botSession, text, details = {}) {
 
 function snapshot(playerSession) {
     const state = playerSession?.partyDialogueState;
-    return state ? unpackState(addon.botPartyDialogueSnapshot(packState(state)), false) : null;
+    if (!state) return null;
+    return {
+        version: state.version,
+        activeBotId: state.activeBotId,
+        activeSince: state.activeSince,
+        inFlightBotId: state.inFlightBotId,
+        inFlightSince: state.inFlightSince,
+        lastExplicitBotId: state.lastExplicitBotId,
+        lastExplicitAt: state.lastExplicitAt,
+        lastDeliveredBotId: state.lastDeliveredBotId,
+        lastDeliveredAt: state.lastDeliveredAt,
+        spokespersonId: state.spokespersonId,
+        routerInFlightAt: state.routerInFlightAt,
+        recentTurns: [...(state.recentTurns || [])]
+    };
 }
 
 function reset(playerSession) {

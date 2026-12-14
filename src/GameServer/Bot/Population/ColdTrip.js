@@ -73,10 +73,14 @@ function toTown(state, travel, timestamp = Date.now(), extraStats = {}) {
 }
 
 function spotPlan(state, to) {
-    const from = state.loc || {}, start = TravelRoutes.landingTown(from), points = TravelRoutes.teleportPoints();
+    const from = state.loc || {};
+    if (Karma.closesTowns(state.stats?.karma)) {
+        return { method: 'walk', durationMs: runMs(from, to), run: { from, startMs: 0 } };
+    }
+    const start = TravelRoutes.landingTown(from), points = TravelRoutes.teleportPoints();
     const res = addon.botColdTripSpotPlan(
         teleportTable(), n0(from.locX), n0(from.locY), n0(to?.locX), n0(to?.locY),
-        Karma.closesTowns(state.stats?.karma), n0(start?.locX), n0(start?.locY),
+        false, n0(start?.locX), n0(start?.locY),
         TravelRoutes.townKey(start) ?? undefined, TripPayment.SCROLL_CAST_MS
     );
     return { method: res.method, durationMs: res.durationMs, run: { from: res.teleportIndex >= 0 ? points[res.teleportIndex] : from, startMs: res.startMs } };
@@ -103,10 +107,13 @@ function positionAt(state, timestamp = Date.now()) {
     const travel = state?.stats?.travel;
     if (!travel) return state?.loc || null;
     const r = travel.run;
+    if (!r || timestamp < r.startAt) {
+        return timestamp >= Number(travel.arrivalAt) ? travel.to : travel.from || state.loc;
+    }
     const p = addon.botColdTripPositionAt(
-        Boolean(r), r ? Number(r.startAt) : NaN, r ? Number(r.endAt) : NaN, Number(travel.arrivalAt),
-        r ? Number(r.from.locX) : 0, r ? Number(r.from.locY) : 0, r ? Number(r.from.locZ) : 0,
-        r ? Number(r.to.locX) : 0, r ? Number(r.to.locY) : 0, r ? Number(r.to.locZ) : 0, Number(timestamp)
+        true, Number(r.startAt), Number(r.endAt), Number(travel.arrivalAt),
+        Number(r.from?.locX), Number(r.from?.locY), Number(r.from?.locZ),
+        Number(r.to?.locX), Number(r.to?.locY), Number(r.to?.locZ), Number(timestamp)
     );
     return p.mode === 0 ? travel.to : p.mode === 1 ? (travel.from || state.loc) : { locX: p.locX, locY: p.locY, locZ: p.locZ };
 }

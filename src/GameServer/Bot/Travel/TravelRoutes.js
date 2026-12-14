@@ -13,6 +13,7 @@ const addon = require('../../../NativeAddon').createRequiredLoader([
 
 const GATEKEEPER_TOWNS = Object.freeze(addon.botTravelRoutesGatekeeperTowns());
 const routeCache = new Map();
+const ROUTE_CACHE_LIMIT = 512;
 let cachedTeleportPoints = null;
 
 function route(fromKey, toKey) {
@@ -25,7 +26,10 @@ function route(fromKey, toKey) {
             value: Object.freeze(raw.steps.map((s) => Object.freeze({ ...s })))
         })
         : null;
-    routeCache.set(cacheKey, built);
+    if (built || (Object.hasOwn(TownRespawn.towns, from) && Object.hasOwn(TownRespawn.towns, to))) {
+        if (routeCache.size >= ROUTE_CACHE_LIMIT) routeCache.delete(routeCache.keys().next().value);
+        routeCache.set(cacheKey, built);
+    }
     return built;
 }
 

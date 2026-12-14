@@ -172,36 +172,45 @@ function select({
     const state = dialogueState || {};
     const previousId = state.lastDeliveredBotId ?? state.activeBotId ?? activeResponderId;
     const previousAt = Number(state.lastDeliveredAt || state.activeSince || activeResponderAt);
-    const isJoinRequest = invoke('GameServer/Bot/AI/PlayerPartyTakeover').isJoinRequest(text);
-    const out = addon.botPartyDialogueSelectRoute({
+    const packedCandidates = candidates.map((c) => ({
+        addrIdKey: addrIdKey(c),
+        idStr: String(c?.id),
+        idNum: Number(c?.id),
+        name: candidateName(c),
+        role: String(c?.role || ''),
+        puller: Boolean(c?.puller),
+        companion: Boolean(c?.companion),
+        selected: Boolean(c?.selected),
+        pendingInteraction: Boolean(c?.pendingInteraction),
+        hasPartyMembership: !!(
+            c?.session?.hotBackgroundPartyId ||
+            c?.source?.hotBackgroundPartyId ||
+            c?.source?.party?.partyId ||
+            c?.source?.coldLifeState?.party?.partyId
+        ),
+        distance: Number(c?.distance ?? Infinity)
+    }));
+    const routeInput = {
         text: String(text || ''),
         kind: kindNum,
         now: Number(now),
         allowSpokespersonFallback: allowSpokespersonFallback !== false,
-        isJoinRequest: Boolean(isJoinRequest),
+        isJoinRequest: false,
         spokespersonId: packOptId(state.spokespersonId),
         inFlightBotId: packOptId(state.inFlightBotId),
         previousId: packOptId(previousId),
         previousAt,
-        candidates: candidates.map((c) => ({
-            addrIdKey: addrIdKey(c),
-            idStr: String(c?.id),
-            idNum: Number(c?.id),
-            name: candidateName(c),
-            role: String(c?.role || ''),
-            puller: Boolean(c?.puller),
-            companion: Boolean(c?.companion),
-            selected: Boolean(c?.selected),
-            pendingInteraction: Boolean(c?.pendingInteraction),
-            hasPartyMembership: !!(
-                c?.session?.hotBackgroundPartyId ||
-                c?.source?.hotBackgroundPartyId ||
-                c?.source?.party?.partyId ||
-                c?.source?.coldLifeState?.party?.partyId
-            ),
-            distance: Number(c?.distance ?? Infinity)
-        }))
-    });
+        candidates: packedCandidates
+    };
+    let out = addon.botPartyDialogueSelectRoute(routeInput);
+    const hasPartyMember = packedCandidates.some((c) => c.hasPartyMembership);
+    const deterministicNameOrRole = out.reason.startsWith('explicit_')
+        || out.reason === 'party_spokesperson_ambiguous'
+        || out.reason.startsWith('role_');
+    if (hasPartyMember && !deterministicNameOrRole
+        && invoke('GameServer/Bot/AI/PlayerPartyTakeover').isJoinRequest(text)) {
+        out = addon.botPartyDialogueSelectRoute({ ...routeInput, isJoinRequest: true });
+    }
     const res = {
         candidate: out.candidateIndex !== undefined ? candidates[out.candidateIndex] : null,
         candidates,

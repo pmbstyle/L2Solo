@@ -957,7 +957,7 @@ pub struct DialogueTurn {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DialogueState {
-    pub version: Option<u32>,
+    pub version: Option<f64>,
     pub active_bot_id: Option<BotId>,
     pub active_since: Option<f64>,
     pub in_flight_bot_id: Option<BotId>,
@@ -981,7 +981,7 @@ impl Default for DialogueState {
 impl DialogueState {
     pub fn new() -> Self {
         Self {
-            version: Some(1),
+            version: Some(1.0),
             active_bot_id: None,
             active_since: Some(0.0),
             in_flight_bot_id: None,
@@ -1353,6 +1353,17 @@ mod tests {
 
         let snap = snapshot_state(&st);
         assert_eq!(snap.last_delivered_turn_id, None);
+    }
+
+    #[test]
+    fn dialogue_state_preserves_arbitrary_f64_version() {
+        let mut st = DialogueState::new();
+        st.version = Some(-1.5);
+        clear_router(&mut st);
+        assert_eq!(st.version, Some(-1.5));
+        st.version = Some(f64::NAN);
+        let snap = snapshot_state(&st);
+        assert!(snap.version.unwrap().is_nan());
     }
 
     #[test]

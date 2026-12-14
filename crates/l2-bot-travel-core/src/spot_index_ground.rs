@@ -300,7 +300,7 @@ impl BotSpotOccupancyIndex {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpotPiece {
-    pub cell: String,
+    pub cell: Option<String>,
     pub low: Option<f64>,
     pub high: Option<f64>,
 }
@@ -331,7 +331,7 @@ pub fn pieces_of(
     joins: &[SpotPiece],
 ) -> Vec<SpotPiece> {
     let own = floor.cloned().unwrap_or_else(|| SpotPiece {
-        cell: spot_id.to_string(),
+        cell: Some(spot_id.to_string()),
         low: None,
         high: None,
     });
@@ -350,7 +350,7 @@ pub fn covers(
 ) -> bool {
     let z_finite = z.filter(|v| v.is_finite());
     pieces_of(spot_id, floor, joins).into_iter().any(|piece| {
-        piece.cell == cell && z_finite.is_none_or(|zv| in_band(&piece, zv))
+        piece.cell.as_deref() == Some(cell) && z_finite.is_none_or(|zv| in_band(&piece, zv))
     })
 }
 
@@ -418,14 +418,16 @@ impl BotSpotIndex {
                 let join_pieces: Vec<SpotPiece> =
                     row.joins.iter().map(|j| j.piece.clone()).collect();
                 for piece in pieces_of(&row.id, row.floor.as_ref(), &join_pieces) {
-                    cells
-                        .entry(piece.cell.clone())
-                        .or_default()
-                        .push(CellSpotEntry {
-                            piece,
-                            spot_id: row.id.clone(),
-                            ordinal: ord,
-                        });
+                    if let Some(cell) = piece.cell.clone() {
+                        cells
+                            .entry(cell)
+                            .or_default()
+                            .push(CellSpotEntry {
+                                piece,
+                                spot_id: row.id.clone(),
+                                ordinal: ord,
+                            });
+                    }
                 }
             }
 
@@ -532,6 +534,16 @@ impl BotSpotNpcWeights {
             self.by_npc.get(&f64_key(npc_id)).copied().unwrap_or(0.0)
         };
         (count, self.total_count)
+    }
+
+    pub fn entries(&self) -> (f64, Vec<(f64, f64)>) {
+        let mut items: Vec<(f64, f64)> = self
+            .by_npc
+            .iter()
+            .map(|(&bits, &count)| (f64::from_bits(bits), count))
+            .collect();
+        items.sort_by(|a, b| crate::f64_cmp_asc(a.0, b.0));
+        (self.total_count, items)
     }
 }
 
@@ -705,13 +717,13 @@ fn finite_or(val: Option<f64>, fallback: f64) -> f64 {
     }
 }
 
-pub fn has_exceptional_solo_readiness(
+pub fn has_exceptional_solo_readiness_with_facts(
     spot_min_level: Option<f64>,
     spot_avg_level: Option<f64>,
     spot_max_level: Option<f64>,
     level_in: Option<f64>,
-    tags: &[String],
-    identity: &str,
+    deep_party: bool,
+    configured_grade: Option<u32>,
     equipped: &[GroundEquipItem],
 ) -> bool {
     let level = js_max(1.0, finite_or(level_in, 1.0));
@@ -719,13 +731,7 @@ pub fn has_exceptional_solo_readiness(
         1.0,
         finite_or(spot_max_level.or(spot_avg_level).or(spot_min_level), level),
     );
-    let names = ground_name_facts(identity);
-    let deep_party = tags
-        .iter()
-        .any(|tag| tag == "catacomb" || tag == "deep_party")
-        || names.deep_party;
-
-    let equipment_grade = if let Some(cfg_grade) = names.configured_grade {
+    let equipment_grade = if let Some(cfg_grade) = configured_grade {
         let minimum_level = js_max(1.0, finite_or(spot_min_level.or(spot_avg_level), level));
         if level < minimum_level {
             return false;
@@ -765,6 +771,31 @@ pub fn has_exceptional_solo_readiness(
         }
     }
     armor_count >= 4 && qualifying_armor >= 4
+}
+
+pub fn has_exceptional_solo_readiness(
+    spot_min_level: Option<f64>,
+    spot_avg_level: Option<f64>,
+    spot_max_level: Option<f64>,
+    level_in: Option<f64>,
+    tags: &[String],
+    identity: &str,
+    equipped: &[GroundEquipItem],
+) -> bool {
+    let names = ground_name_facts(identity);
+    let deep_party = tags
+        .iter()
+        .any(|tag| tag == "catacomb" || tag == "deep_party")
+        || names.deep_party;
+    has_exceptional_solo_readiness_with_facts(
+        spot_min_level,
+        spot_avg_level,
+        spot_max_level,
+        level_in,
+        deep_party,
+        names.configured_grade,
+        equipped,
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1365,6 +1396,7 @@ const BUY_REFUSALS: &[&str] = &[
     "trade_meeting_player_at_point",
     "trade_meeting_point_changed",
     "trade_meeting_preparation_busy",
+    "trade_meeting_preparation_changed",
     "trade_meeting_required",
 ];
 
@@ -1720,14 +1752,14 @@ mod tests {
                 id: "7_18".to_string(),
                 raid_boss: false,
                 floor: Some(SpotPiece {
-                    cell: "7_18".to_string(),
+                    cell: Some("7_18".to_string()),
                     low: None,
                     high: Some(-2000.0),
                 }),
                 joins: vec![SpotJoinIn {
                     id: Some("13_10".to_string()),
                     piece: SpotPiece {
-                        cell: "13_10".to_string(),
+                        cell: Some("13_10".to_string()),
                         low: None,
                         high: None,
                     },
@@ -1738,7 +1770,7 @@ mod tests {
                 id: "7_18_up".to_string(),
                 raid_boss: false,
                 floor: Some(SpotPiece {
-                    cell: "7_18".to_string(),
+                    cell: Some("7_18".to_string()),
                     low: Some(-2000.0),
                     high: None,
                 }),
@@ -1779,6 +1811,35 @@ mod tests {
         assert_eq!(weights.query(-0.0), (4.0, 13.0));
         assert_eq!(weights.query(1.0), (0.0, 13.0));
         assert_eq!(weights.query(f64::NAN), (0.0, 13.0));
+        let (total, entries) = weights.entries();
+        assert_eq!(total, 13.0);
+        assert_eq!(entries, vec![(0.0, 4.0), (1.0, 0.0)]);
+    }
+
+    #[test]
+    fn test_spot_piece_none_cell_never_matches_or_indexes() {
+        let missing_floor = SpotPiece {
+            cell: None,
+            low: Some(-1000.0),
+            high: Some(0.0),
+        };
+        let pieces = pieces_of("7_18", Some(&missing_floor), &[]);
+        assert_eq!(pieces.len(), 1);
+        assert_eq!(pieces[0].cell, None);
+        assert!(!covers("7_18", Some(&missing_floor), &[], "\0__none__", Some(-500.0)));
+        assert!(!covers("7_18", Some(&missing_floor), &[], "", Some(-500.0)));
+        assert!(!covers("7_18", Some(&missing_floor), &[], "7_18", Some(-500.0)));
+
+        let idx = BotSpotIndex::build(&[SpotIndexRowIn {
+            id: "7_18".to_string(),
+            raid_boss: false,
+            floor: Some(missing_floor),
+            joins: vec![],
+            npc_self_ids: vec![],
+        }]);
+        assert_eq!(idx.spot_at("\0__none__", Some(-500.0)), None);
+        assert_eq!(idx.spot_at("", Some(-500.0)), None);
+        assert_eq!(idx.spot_at("7_18", Some(-500.0)), None);
     }
 
     #[test]
@@ -1886,6 +1947,24 @@ mod tests {
             "Dark room",
             &kit("a"),
         ));
+        assert!(has_exceptional_solo_readiness_with_facts(
+            Some(40.0),
+            None,
+            Some(50.0),
+            Some(40.0),
+            false,
+            Some(2),
+            &kit("c"),
+        ));
+        assert!(!has_exceptional_solo_readiness_with_facts(
+            Some(40.0),
+            None,
+            Some(46.0),
+            Some(52.0),
+            true,
+            None,
+            &kit("a"),
+        ));
     }
 
     #[test]
@@ -1947,6 +2026,10 @@ mod tests {
         );
         assert_eq!(
             gear_buy_refusal(Some("trade_meeting_cancelled"), false),
+            "refused"
+        );
+        assert_eq!(
+            gear_buy_refusal(Some("trade_meeting_preparation_changed"), false),
             "refused"
         );
         assert_eq!(gear_buy_refusal(Some("boom"), true), "refused");

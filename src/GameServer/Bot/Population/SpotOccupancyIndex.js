@@ -66,9 +66,10 @@ class SpotOccupancyIndex {
     }
 
     removePlace(key, moved = true) {
+        if (typeof key !== 'string') return undefined;
         const { native, records } = providers.get(this);
         const record = records.get(key);
-        const removed = native.removePlace(String(key ?? ''), Boolean(moved));
+        const removed = native.removePlace(key, Boolean(moved));
         if (!removed) return undefined;
         records.delete(key);
         return { record: record || null, spotId: removed.spotId ?? null, get state() { return record?.source; } };
@@ -103,12 +104,6 @@ class SpotOccupancyIndex {
     }
 
     physicalCount(spotId, { excludeKeys = null, excludeKey = null, standingOnly = false } = {}) {
-        const { ownsSources, native } = providers.get(this);
-        if (ownsSources) {
-            const exKey = excludeKey === null || excludeKey === undefined ? undefined : String(excludeKey);
-            const exKeys = excludeKeys ? Array.from(excludeKeys, String) : undefined;
-            return native.physicalCount(truthyStr(spotId), exKey, exKeys, Boolean(standingOnly));
-        }
         let count = 0;
         for (const [key, state] of this.members(spotId, 'physical')) {
             if (!(standingOnly && state?.activity === 'traveling') && key !== excludeKey && !excludeKeys?.has(key)) count++;
@@ -117,7 +112,7 @@ class SpotOccupancyIndex {
     }
 
     physicalSize(spotId, excludeKey = null) {
-        const ex = excludeKey === null || excludeKey === undefined ? undefined : String(excludeKey);
+        const ex = typeof excludeKey === 'string' ? excludeKey : undefined;
         return providers.get(this).native.physicalSize(truthyStr(spotId), ex);
     }
 

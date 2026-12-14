@@ -37,11 +37,17 @@ class TownTraffic {
     }
 
     steer(session, actor, point, to, nearestPlayer, now = Date.now()) {
+        const dx = Number(to.locX) - Number(point.locX);
+        const dy = Number(to.locY) - Number(point.locY);
+        const steerAt = Number(session.townSteerAt || 0);
+        if (Number(nearestPlayer) > 1500 || Number(now) < steerAt || (dx * dx + dy * dy) < 10000) {
+            return null;
+        }
         const started = performance.now();
         const diag = Boolean(DiagnosticConfig.developerDiagnostics);
         const begin = this._native.steerBegin(
             Number(actor?.fetchId?.()), Number(actor?.fetchCollectiveRunSpd?.() || 120),
-            Number(session.townSteerAt || 0),
+            steerAt,
             Number(point.locX), Number(point.locY), Number(point.locZ),
             Number(to.locX), Number(to.locY),
             Number(nearestPlayer), Number(now), started, diag
@@ -58,7 +64,7 @@ class TownTraffic {
         const cands = begin.candidatesXy;
         try {
             for (let i = 0; i + 1 < cands.length; i += 2) {
-                if (performance.now() - started + this._native.getSpentMs() >= 1) break;
+                if (performance.now() - started + begin.spentMs >= 1) break;
                 const cx = cands[i], cy = cands[i + 1];
                 const cz = Geodata.getHeight(cx, cy, point.locZ);
                 if (Math.abs(cz - point.locZ) > 32) continue;

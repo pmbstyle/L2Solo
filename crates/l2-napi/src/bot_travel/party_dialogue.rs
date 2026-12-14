@@ -120,7 +120,7 @@ pub struct JsDialogueTurn {
 
 #[napi(object)]
 pub struct JsDialogueState {
-    pub version: Option<u32>,
+    pub version: Option<f64>,
     pub active_bot_id: Option<JsBotId>,
     pub active_since: Option<f64>,
     pub in_flight_bot_id: Option<JsBotId>,
@@ -150,7 +150,7 @@ pub struct JsBeginRouterOut {
 
 #[napi(object)]
 pub struct JsDialogueSnapshotOut {
-    pub version: Option<u32>,
+    pub version: Option<f64>,
     pub active_bot_id: Option<JsBotId>,
     pub active_since: Option<f64>,
     pub in_flight_bot_id: Option<JsBotId>,

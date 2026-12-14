@@ -84,13 +84,13 @@ function buildTextCard(persona) {
 }
 
 function normalize(row) {
-    const traits = parseJson(row?.traitsJson, {});
+    const traits = parseJson(row?.traitsJson, {}) || {};
     for (let i = 0; i < 7; i++) {
         const value = Number(traits[TRAITS[i]]);
         if (!Number.isFinite(value)) return null;
         rowBuf[i] = value;
     }
-    const inclinations = parseJson(row?.inclinationsJson, {});
+    const inclinations = parseJson(row?.inclinationsJson, {}) || {};
     for (let i = 0; i < 3; i++) {
         const raw = inclinations[INCLINATIONS[i]];
         rowBuf[7 + i] = raw === null || raw === undefined ? NaN : (Number(raw) || 0);
@@ -305,7 +305,7 @@ const BotPersona = {
             ]).then((rows) => {
                 const candidates = rows || [];
                 return candidates.reduce((chain, row) => chain.then((result) => (
-                    this.ensure({ characterId: row.characterId, stats: parseJson(row.statsJson, {}) })
+                    this.ensure({ characterId: row.characterId, stats: parseJson(row.statsJson, {}) || {} })
                         .then((persona) => ({
                             created: result.created + (persona ? 1 : 0),
                             failed: result.failed + (persona ? 0 : 1)

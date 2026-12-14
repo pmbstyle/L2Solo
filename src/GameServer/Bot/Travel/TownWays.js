@@ -237,7 +237,12 @@ function reachedOn(points, from, firstReach = ARRIVAL) {
 function next(points, from) {
     if (!Array.isArray(points) || points.length === 0 || !from) return null;
     const pt = addon.botTravelWaysNext(flattenPoints(points), Number(from.locX), Number(from.locY), Number(from.locZ));
-    return pt ? { locX: pt[0], locY: pt[1], locZ: pt[2] } : null;
+    if (!pt) return null;
+    for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        if (Number(p.locX) === pt[0] && Number(p.locY) === pt[1] && Number(p.locZ) === pt[2]) return p;
+    }
+    return { locX: pt[0], locY: pt[1], locZ: pt[2] };
 }
 
 function wayPoint(w, from, outward, inTown = false, to = null) {

@@ -4,7 +4,7 @@ const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
 const Metrics = invoke('GameServer/Bot/Population/PopulationMetrics');
 
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'BotFloorVisibilityCache', 'botFloorActivationPreCheck', 'botFloorActivationQuantizedKey',
+    'BotFloorVisibilityCache', 'botFloorActivationQuantizedKey',
     'botFloorActivationCacheGet', 'botFloorActivationCachePut'
 ])();
 const visibilityCache = new addon.BotFloorVisibilityCache();
@@ -18,19 +18,28 @@ function toDecision(res) {
 }
 
 function evaluateCandidate(state, context = {}, scan = {}) {
-    const isException = context.explicit === true || context.companion === true || context.combat === true
-        || Boolean(context.reason && context.reason !== 'near_player');
+    if (context.explicit === true || context.companion === true || context.combat === true
+        || Boolean(context.reason && context.reason !== 'near_player')) {
+        return { accepted: true, reason: 'gameplay_exception' };
+    }
     const playerLoc = context.playerLoc;
     const candidateLoc = context.candidateLoc || state?.stats?.craftShop?.loc || state?.loc || null;
     const px = coord(playerLoc, 'locX'), py = coord(playerLoc, 'locY'), pz = coord(playerLoc, 'locZ');
     const cx = coord(candidateLoc, 'locX'), cy = coord(candidateLoc, 'locY'), cz = coord(candidateLoc, 'locZ');
-
-    const pre = addon.botFloorActivationPreCheck(isException, px, py, pz, cx, cy, cz, Number(context.directZ ?? Config.activationFloorDirectZ));
-    if (pre.resolved) return toDecision(pre);
+    if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)
+        || !Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cz)) {
+        return { accepted: true, reason: 'missing_location' };
+    }
+    const deltaZ = Math.abs(cz - pz);
+    const distance = Math.hypot(cx - px, cy - py);
+    const directZ = Math.max(0, Number(context.directZ ?? Config.activationFloorDirectZ) || 1200);
+    if (deltaZ <= directZ) {
+        return { accepted: true, reason: 'near_height', deltaZ, distance };
+    }
 
     const geodata = context.geodata || GeodataEngine;
     if (geodata.hasGeo?.(candidateLoc.locX, candidateLoc.locY) !== true || geodata.hasGeo?.(playerLoc.locX, playerLoc.locY) !== true) {
-        return { accepted: true, reason: 'missing_geodata', deltaZ: pre.deltaZ, distance: pre.distance };
+        return { accepted: true, reason: 'missing_geodata', deltaZ, distance };
     }
 
     const timestamp = Number(context.now) || Date.now();
@@ -48,7 +57,7 @@ function evaluateCandidate(state, context = {}, scan = {}) {
     const checkLimit = Math.max(0, Number(context.geoCheckLimit ?? Config.activationFloorGeoChecksPerScan) || 0);
     if (Number(scan.geoChecks || 0) >= checkLimit) {
         if (Config.developerDiagnostics) scan.budgetDeferred = Number(scan.budgetDeferred || 0) + 1;
-        return { accepted: false, reason: 'geodata_budget', deltaZ: pre.deltaZ, distance: pre.distance };
+        return { accepted: false, reason: 'geodata_budget', deltaZ, distance };
     }
 
     scan.geoChecks = Number(scan.geoChecks || 0) + 1;
@@ -56,9 +65,9 @@ function evaluateCandidate(state, context = {}, scan = {}) {
     const rawCacheMs = Number(context.cacheMs ?? Config.activationFloorCacheMs);
     const rawCacheLimit = Number(context.cacheLimit ?? Config.activationFloorCacheLimit);
     if (!customCache) {
-        return toDecision(addon.botFloorActivationCachePut(visibilityCache, px, py, pz, cx, cy, cz, visible, pre.deltaZ, pre.distance, timestamp, rawCacheMs, rawCacheLimit));
+        return toDecision(addon.botFloorActivationCachePut(visibilityCache, px, py, pz, cx, cy, cz, visible, deltaZ, distance, timestamp, rawCacheMs, rawCacheLimit));
     }
-    const result = { accepted: visible, reason: visible ? 'visible_slope' : 'blocked_or_floor', deltaZ: pre.deltaZ, distance: pre.distance };
+    const result = { accepted: visible, reason: visible ? 'visible_slope' : 'blocked_or_floor', deltaZ, distance };
     customCache.set(customKey, { expiresAt: timestamp + Math.max(0, rawCacheMs || 0), result });
     if (customCache.size > Math.max(1, rawCacheLimit || 2048)) customCache.delete(customCache.keys().next().value);
     return result;

@@ -1463,7 +1463,7 @@ where
                 decision_rolls: rolls,
                 demand,
                 capacity: tp.capacity,
-                pressure: tp.pressure,
+                pressure: at_pressure,
                 actor: make_participant(unit, ab),
                 peer: make_participant(other, ba),
                 relationship: [ab.disposition.clone(), ba.disposition.clone()],
@@ -2896,7 +2896,7 @@ where
                 (false, b_idx, b, true, a_idx, a),
             ] {
                 let remembered = h.remembered_ids.contains(&p.character_id);
-                let at_war = if h.has_mutual_war && p.clan_id > 0.0 {
+                let at_war = if h.clan_id > 0.0 && p.clan_id > 0.0 {
                     at_war_fn(h.clan_id, p.clan_id)
                 } else {
                     false
@@ -3594,5 +3594,127 @@ mod tests {
         let player_hit = enemy_met_player(1.0, 2.0, 3.0, 0.2, "personal_grievance", |_| 0.0);
         assert_eq!(player_hit.unwrap().reason, "revenge");
         assert!(enemy_met_player(1.0, 2.0, 3.0, 0.0, "revenge", |_| 0.0).is_none());
+    }
+
+    #[test]
+    fn spot_contest_phase2_dispute_emits_post_displacement_pressure() {
+        let arriving = unit(1.0, "c", None, false);
+        let mut peer3 = unit(3.0, "d", None, false);
+        peer3.level = 30.0;
+        let standing = vec![unit(2.0, "d", None, false), peer3];
+        // Aggressive traits on standing peers so we can steer peer 2 to leave and peer 3 to dispute.
+        let aggressive = PersonaTraits {
+            sociability: 0.2,
+            commitment: 0.2,
+            caution: 0.1,
+            ambition: 0.9,
+            assertiveness: 0.95,
+            empathy: 0.1,
+            resilience: 0.8,
+        };
+        let mut rel = ready_stranger_rel(10.0, 20.0);
+        rel.personal = Some(FeelingRaw {
+            affinity: -30.0,
+            trust: -30.0,
+            hostility: 40.0,
+            fear: 0.0,
+        });
+        rel.effective = rel.personal;
+
+        let out = run_spot_contest(
+            "phase2-spot",
+            20001.0,
+            0.0,
+            1000.0,
+            11.0,
+            true,
+            1.0,
+            1.0,
+            1.0,
+            Some(1.0),
+            &arriving,
+            &standing,
+            |_, _| Some((rel.clone(), rel.clone())),
+            |_| aggressive,
+            |idx| {
+                let u = if idx < 0 {
+                    &arriving
+                } else {
+                    &standing[idx as usize]
+                };
+                compute_state_side(&u.members, 1000.0)
+            },
+            |_| 0.0,
+            |parts| {
+                // Make peer 2 avoid (low roll 0.0 on retreat check) and peer 3 skip retreat (0.99 on i=0) then contest/dispute (0.0 on i>=1).
+                if let [RollPart::Str("spot_contest_decision"), RollPart::Str(sub_key), RollPart::Num(i)] = parts {
+                    if sub_key.ends_with(":solo:3") && *i == 0.0 {
+                        return 0.99;
+                    }
+                    return 0.0;
+                }
+                0.0
+            },
+        );
+        assert_eq!(out.action, "stay");
+        assert_eq!(out.reason.as_deref(), Some("pvp"));
+        assert_eq!(out.pressure, 3.0);
+        assert_eq!(out.displaced, Some(vec![2.0]));
+        let evt = out.event.expect("phase-2 dispute must emit event");
+        assert_eq!(evt.pressure, 2.0);
+        assert_eq!(evt.actor.id, 3.0);
+    }
+
+    #[test]
+    fn enemy_met_mutual_war_triggers_even_when_has_mutual_war_false() {
+        let mut s1 = EnemyStateSpec {
+            character_id: 1.0,
+            phase: "cold".to_string(),
+            activity: "hunting".to_string(),
+            hp: 100.0,
+            has_spot_id: true,
+            has_travel: false,
+            has_wait: false,
+            has_supply_errand: false,
+            has_warehouse_workflow: false,
+            has_market_return: false,
+            pvp_expires_at: 0.0,
+            clan_id: 10.0,
+            party_id: None,
+            karma: 0.0,
+            flag_until: 0.0,
+            has_mutual_war: false,
+            remembered_ids: Vec::new(),
+        };
+        let mut s2 = s1.clone();
+        s2.character_id = 2.0;
+        s2.clan_id = 20.0;
+        s1.has_mutual_war = false;
+        s2.has_mutual_war = false;
+
+        let rel = RelationAssess {
+            ready: true,
+            revision: 1.0,
+            affiliation: Affiliation::Stranger,
+            source_clan_id: 10.0,
+            target_clan_id: 20.0,
+            war_mutual: true,
+            ..Default::default()
+        };
+        let (res, notes, _) = enemy_met_meet(
+            &[s1],
+            &[s2],
+            "spot",
+            1000.0,
+            7.0,
+            0.5,
+            |c1, c2| c1 == 10.0 && c2 == 20.0,
+            |_, _, _, _| rel.clone(),
+            |_, _| neutral_traits(),
+            |_| 0.0,
+        );
+        let found = res.expect("mutual war must trigger even when has_mutual_war is false");
+        assert_eq!(found.reason, "clan_war");
+        assert!(notes.contains(&"enemy_met:clan_war".to_string()));
     }
 }

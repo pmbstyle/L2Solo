@@ -5,7 +5,6 @@ const loadNative = require('../../../NativeAddon').createRequiredLoader([
     'botPersonaTypesCatalog',
     'botPersonaHash',
     'botPersonaRandom',
-    'botPersonaFamiliesOf',
     'botPersonaIsDwarf',
     'botPersonaInCircle',
     'botPersonaCandidates',
@@ -35,7 +34,7 @@ const countsBuf = new Float64Array(TYPE_IDS.length);
 
 const hash = (seed, salt = '') => addon.botPersonaHash(String(seed), String(salt));
 const random = (seed, salt = '') => addon.botPersonaRandom(String(seed), String(salt));
-const familiesOf = (classId) => addon.botPersonaFamiliesOf(Number(classId));
+const familiesOf = (classId) => CLASS_FAMILIES[Number(classId)] || [];
 const isDwarf = (classId) => addon.botPersonaIsDwarf(Number(classId));
 const inCircle = (typeId, classId) => addon.botPersonaInCircle(String(typeId), Number(classId));
 const candidates = (classId, drive = null) => addon.botPersonaCandidates(
@@ -52,7 +51,7 @@ function chooseType(classId, seed, counts = {}, total = 1, { drive = null, salt 
         Number(total),
         drive == null ? undefined : String(drive),
         String(salt)
-    );
+    ) ?? undefined;
 }
 
 const rollTraits = (typeId, seed, salt = '') => addon.botPersonaRollTraits(String(typeId), String(seed), String(salt));

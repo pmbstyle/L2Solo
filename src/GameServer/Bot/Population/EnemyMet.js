@@ -1,12 +1,11 @@
 'use strict';
 const Config = require('./PopulationConfig');
+const PvpAggression = require('../../Social/PvpAggression');
 const TendencyRoll = require('../AI/TendencyRoll');
 const Situations = require('../Situations');
 const Trace = require('../DecisionTrace');
 
 const loadNative = require('../../../NativeAddon').createRequiredLoader([
-    'botEnemyMetAvailable',
-    'botEnemyMetMayStart',
     'botEnemyMetPlayer',
     'botEnemyMetMeet',
     'botEnemyMetEventKey',
@@ -20,20 +19,21 @@ const partyIdOf = state => state?.party?.partyId || state?.partyId || null;
 const identity = state => ({ id: Number(state.characterId), clanId: Number(state.stats?.clanId || 0), partyId: partyIdOf(state) });
 
 function available(state, at) {
-    return addon.botEnemyMetAvailable(
-        String(state?.phase || ''), String(state?.activity || ''), Number(state?.vitals?.hp || 0),
-        Boolean(state?.spotId), Boolean(state?.stats?.travel), Boolean(state?.stats?.coldCompetition?.wait),
-        Boolean(state?.stats?.supplyErrand), Boolean(state?.stats?.warehouseWorkflow), Boolean(state?.stats?.marketReturn),
-        Number(state?.stats?.pvpEncounter?.expiresAt || 0), Number(at)
-    );
+    return state?.phase === 'cold' && (state.activity === 'hunting' || state.activity === 'grouped') && Number(state.vitals?.hp) > 0
+        && Boolean(state.spotId) && !state.stats?.travel && !state.stats?.coldCompetition?.wait
+        && !state.stats?.supplyErrand && !state.stats?.warehouseWorkflow && !state.stats?.marketReturn
+        && !(Number(state.stats?.pvpEncounter?.expiresAt || 0) > at);
 }
 
 function mayStart(state, wars) {
-    return addon.botEnemyMetMayStart(Number(state?.stats?.karma || 0), wars?.hasMutual?.(Number(state?.stats?.clanId || 0)) === true);
+    return wars?.hasMutual?.(Number(state?.stats?.clanId || 0)) === true || !(Number(state?.stats?.karma || 0) > 0);
 }
+
+const takesPart = (state, at) => state?.phase === 'hot' || available(state, at);
 
 function packBot(state, memory) {
     const id = Number(state.characterId), clanId = Number(state.stats?.clanId || 0), partyId = partyIdOf(state);
+    const ids = memory.views?.get(id)?.characterIds;
     return {
         characterId: id, phase: String(state.phase || ''), activity: String(state.activity || ''),
         hp: Number(state.vitals?.hp || 0), hasSpotId: Boolean(state.spotId),
@@ -43,17 +43,22 @@ function packBot(state, memory) {
         clanId, partyId: partyId ? String(partyId) : undefined,
         karma: Number(state.stats?.karma || 0), flagUntil: Number(state.stats?.coldPvp?.flagUntil || 0),
         hasMutualWar: memory.clanWars?.hasMutual?.(clanId) === true,
-        rememberedIds: Array.from(memory.views?.get(id)?.characterIds || [], Number)
+        rememberedIds: ids ? Array.from(ids, Number) : []
     };
 }
 
 function meet({ arriving = [], standing = [], spotId, at, step, memory, personaFor }) {
-    const pick = (isArr, idx) => (isArr ? arriving[idx] : standing[idx]);
+    if (!arriving.length || !standing.length) return null;
+    const eligibleArriving = arriving.filter(s => takesPart(s, at));
+    if (!eligibleArriving.length) return null;
+    const eligibleStanding = standing.filter(s => takesPart(s, at));
+    if (!eligibleStanding.length) return null;
+    const pick = (isArr, idx) => (isArr ? eligibleArriving[idx] : eligibleStanding[idx]);
     const wars = memory.clanWars;
     const out = addon.botEnemyMetMeet(
-        arriving.map(s => packBot(s, memory)), standing.map(s => packBot(s, memory)),
+        eligibleArriving.map(s => packBot(s, memory)), eligibleStanding.map(s => packBot(s, memory)),
         String(spotId), Number(at), Number(step),
-        Config.pvpAggression == null ? 0.5 : Number(Config.pvpAggression),
+        PvpAggression.normalize(Config.pvpAggression),
         wars ? (c1, c2) => wars.between?.(c1, c2)?.mutual === true : undefined,
         (hArr, hIdx, pArr, pIdx) => {
             const r = memory.assess(identity(pick(hArr, hIdx)), identity(pick(pArr, pIdx)), {}, at);

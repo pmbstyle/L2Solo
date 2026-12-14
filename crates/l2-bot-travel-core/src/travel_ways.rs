@@ -1581,6 +1581,13 @@ impl TownNavCache {
         }
     }
 
+    fn compact_lru(&mut self) {
+        if self.lru.len() > NAV_CACHE_LIMIT * 4 {
+            self.lru
+                .retain(|(k, g)| self.entries.get(k).map(|e| e.gen) == Some(*g));
+        }
+    }
+
     fn pop_oldest(&mut self, track: bool) {
         while let Some((key, gen)) = self.lru.pop_front() {
             if self.entries.get(&key).map(|e| e.gen) == Some(gen) {
@@ -1588,6 +1595,7 @@ impl TownNavCache {
                 break;
             }
         }
+        self.compact_lru();
     }
 
     pub fn remove(&mut self, key: &str, track: bool) -> bool {
@@ -1598,6 +1606,7 @@ impl TownNavCache {
         if track {
             self.evicted = self.evicted.saturating_add(1);
         }
+        self.compact_lru();
         true
     }
 
@@ -1631,6 +1640,7 @@ impl TownNavCache {
                 data: Arc::new(corridor),
             },
         );
+        self.compact_lru();
     }
 
     pub fn has_fresh(&self, key: &str, now_ms: f64) -> bool {
@@ -1695,11 +1705,7 @@ impl TownNavCache {
                     entry_mut.gen = new_gen;
                 }
                 self.lru.push_back((key.to_string(), new_gen));
-                if self.lru.len() > NAV_CACHE_LIMIT * 4 {
-                    self.lru.retain(|(k, g)| {
-                        self.entries.get(k).map(|e| e.gen) == Some(*g)
-                    });
-                }
+                self.compact_lru();
             }
         }
     }
@@ -1759,6 +1765,7 @@ pub struct TrafficActor {
     pub loc_x: f64,
     pub loc_y: f64,
     pub loc_z: f64,
+    pub cell: String,
     pub cell_x_key: u64,
     pub cell_y_key: u64,
     pub at: f64,
@@ -1773,6 +1780,7 @@ pub struct TrafficNeighbor {
     pub loc_x: f64,
     pub loc_y: f64,
     pub loc_z: f64,
+    pub cell: String,
     pub at: f64,
     pub vx: f64,
     pub vy: f64,
@@ -1787,6 +1795,7 @@ pub struct SteerBeginResult {
     pub next_steer_at: f64,
     pub candidates_xy: Vec<f64>,
     pub wait_ms: f64,
+    pub spent_ms: f64,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -1902,6 +1911,7 @@ impl TownTrafficEngine {
             loc_x: px,
             loc_y: py,
             loc_z: pz,
+            cell: format!("{}:{}", format_js_f64(cx), format_js_f64(cy)),
             cell_x_key: ckey.0,
             cell_y_key: ckey.1,
             at: now,
@@ -1959,6 +1969,7 @@ impl TownTrafficEngine {
                         loc_x: entry.loc_x,
                         loc_y: entry.loc_y,
                         loc_z: entry.loc_z,
+                        cell: entry.cell.clone(),
                         at: entry.at,
                         vx: entry.vx,
                         vy: entry.vy,
@@ -2001,6 +2012,7 @@ impl TownTrafficEngine {
                 next_steer_at: steer_at,
                 candidates_xy: Vec::new(),
                 wait_ms: 0.0,
+                spent_ms: self.spent_ms,
             };
         }
         let next_500 = now + 500.0;
@@ -2017,6 +2029,7 @@ impl TownTrafficEngine {
                 next_steer_at: next_500,
                 candidates_xy: Vec::new(),
                 wait_ms: 0.0,
+                spent_ms: self.spent_ms,
             };
         }
 
@@ -2045,6 +2058,7 @@ impl TownTrafficEngine {
                 next_steer_at: next_500,
                 candidates_xy: Vec::new(),
                 wait_ms: 0.0,
+                spent_ms: self.spent_ms,
             };
         };
         if id < blocker.id {
@@ -2053,6 +2067,7 @@ impl TownTrafficEngine {
                 next_steer_at: next_500,
                 candidates_xy: Vec::new(),
                 wait_ms: 0.0,
+                spent_ms: self.spent_ms,
             };
         }
 
@@ -2075,6 +2090,7 @@ impl TownTrafficEngine {
             next_steer_at: next_4000,
             candidates_xy,
             wait_ms: 350.0 + (id % 250.0),
+            spent_ms: self.spent_ms,
         }
     }
 
@@ -2235,6 +2251,14 @@ mod tests {
             .adapt_pinned(pin2, "bot:1", 5000.0, 0.0, 0.0, 500.0, 0.0, 0.0, 32.0)
             .unwrap();
         assert_eq!(rej.status, 2);
+
+        let mut overwrite_cache = TownNavCache::new();
+        for i in 0..2000 {
+            let c = build_cached_corridor(&path, false, &[], &[], Some([500.0, 0.0, 0.0])).unwrap();
+            overwrite_cache.store("same-key".to_string(), c, 1000.0 + i as f64, false);
+        }
+        assert!(overwrite_cache.lru.len() <= NAV_CACHE_LIMIT * 4);
+        assert_eq!(overwrite_cache.entries.len(), 1);
     }
 
     #[test]
@@ -2244,8 +2268,13 @@ mod tests {
         let res = t.steer_begin(20.0, 120.0, 0.0, 0.0, 0.0, 0.0, 400.0, 0.0, 100.0, 1000.0, 50.0, true);
         assert_eq!(res.status, 3);
         assert_eq!(res.candidates_xy.len(), 4);
+        assert_eq!(res.spent_ms, 0.0);
         t.steer_finish(1, 0.2, true);
         assert_eq!(t.stats().detours, 1);
+
+        let nbs_cell = t.neighbors(20.0, 0.0, 0.0, 0.0, 1000.0, false);
+        assert_eq!(nbs_cell.len(), 1);
+        assert_eq!(nbs_cell[0].cell, "0:0");
 
         // Dense cap
         for id in 0..3000 {

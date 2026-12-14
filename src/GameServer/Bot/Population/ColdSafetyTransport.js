@@ -93,6 +93,16 @@ class ColdSafetyTransport {
         if (hdr.action === 'refuse') { this.finish(pending, refused(hdr.reason)); return; }
 
         const [nowOk, ts] = this.readNow();
+        if (!nowOk || !Number.isFinite(ts)) {
+            this.state.failPending(pending.msgId);
+            this.finish(pending, refused('invalid_clock'));
+            return;
+        }
+        const timedOut = this.state.pulse(ts, true);
+        if (timedOut) {
+            this.finish(pending, refused(timedOut));
+            return;
+        }
         try {
             const valid = Protocol.validateEnvelope(message, 'worker', { workerEpoch: this.epoch });
             const raw = message?.payload?.results, totals = message?.payload?.safety;
@@ -102,7 +112,7 @@ class ColdSafetyTransport {
                 normalStatus: str(r?.normal?.status), normalReasonIsString: typeof r?.normal?.reason === 'string',
                 edgeId: str(r?.edgeId), repairKind: str(r?.kind), status: str(r?.status), reasonIsString: typeof r?.reason === 'string'
             })) : [];
-            const status = this.state.verifyAck(pending.msgId, nowOk, nowOk ? ts : NaN, valid.ok, Array.isArray(raw), packedResults,
+            const status = this.state.verifyAck(pending.msgId, nowOk, ts, valid.ok, Array.isArray(raw), packedResults,
                 Boolean(totals && typeof totals === 'object' && !Array.isArray(totals)),
                 { stateRepairs: num(totals?.stateRepairs), coverageRepairs: num(totals?.coverageRepairs), orphanRepairs: num(totals?.orphanRepairs) });
             if (status !== 'ok') { if (status !== 'none') this.finish(pending, refused(status)); return; }
