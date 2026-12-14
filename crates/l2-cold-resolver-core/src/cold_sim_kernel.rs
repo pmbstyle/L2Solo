@@ -634,7 +634,7 @@ impl KernelEngineCore {
         } else {
             2
         };
-        let maps = clamp_u32(max_atomic_party_size, pms, mb, clamp_u32(5.0, pms, mb, mb));
+        let maps = clamp_u32(max_atomic_party_size, pms, mb, 5);
         Self {
             max_batch: mb,
             max_in_flight: mif,
@@ -1148,17 +1148,19 @@ impl KernelEngineCore {
 
 #[inline]
 fn clamp_u32(val: f64, lo: u32, hi: u32, fallback: u32) -> u32 {
-    if !val.is_finite() || val == 0.0 {
-        return fallback.clamp(lo, hi);
-    }
-    let v = if val < lo as f64 {
-        lo
-    } else if val > hi as f64 {
-        hi
+    let raw = if val.is_nan() || val == 0.0 {
+        fallback as f64
     } else {
-        val as u32
+        val
     };
-    v.clamp(lo, hi)
+    let capped = if raw > hi as f64 {
+        hi
+    } else if raw < 0.0 {
+        0
+    } else {
+        raw as u32
+    };
+    capped.max(lo)
 }
 
 // ============================================================================
@@ -2535,5 +2537,33 @@ mod tests {
         );
         assert_eq!(stalled.len(), 1);
         assert_eq!(stalled[0].member_ids, vec![1.0, 2.0]);
+    }
+
+    #[test]
+    fn kernel_engine_clamps_without_panicking_when_max_batch_below_party_min_size() {
+        let small = KernelEngineCore::new(1.0, 1.0, 2000.0, 5000.0, 2.0, f64::NAN);
+        assert_eq!(small.max_batch, 1);
+        assert_eq!(small.party_min_size, 2);
+        assert_eq!(small.max_atomic_party_size, 2);
+
+        let small_explicit = KernelEngineCore::new(1.0, 1.0, 2000.0, 5000.0, 2.0, 5.0);
+        assert_eq!(small_explicit.max_atomic_party_size, 2);
+
+        // Positive controls when max_batch >= party_min_size
+        let normal_default = KernelEngineCore::new(64.0, 32.0, 2000.0, 5000.0, 2.0, f64::NAN);
+        assert_eq!(normal_default.max_atomic_party_size, 5);
+        let normal_custom = KernelEngineCore::new(64.0, 32.0, 2000.0, 5000.0, 2.0, 10.0);
+        assert_eq!(normal_custom.max_atomic_party_size, 10);
+        let mut normal_capped = KernelEngineCore::new(8.0, 32.0, 2000.0, 5000.0, 2.0, 20.0);
+        assert_eq!(normal_capped.max_atomic_party_size, 8);
+
+        // Infinity, signed zero, negative, and > u32::MAX JS parity controls
+        assert_eq!(normal_capped.set_max_in_flight(f64::INFINITY), 128);
+        assert_eq!(normal_capped.set_max_in_flight(f64::NEG_INFINITY), 1);
+        assert_eq!(normal_capped.set_max_in_flight(-0.0), 1);
+        assert_eq!(normal_capped.set_max_in_flight(1e20), 128);
+        assert_eq!(normal_capped.set_max_in_flight(-5.0), 1);
+        assert_eq!(clamp_u32(f64::INFINITY, 2, 1, 5), 2);
+        assert_eq!(clamp_u32(f64::NEG_INFINITY, 2, 1, 5), 2);
     }
 }
