@@ -1,11 +1,21 @@
+'use strict';
+
 const DiagnosticConfig = require('../Population/PopulationConfig');
-const PartyAddressResolver = invoke('GameServer/Bot/AI/PartyAddressResolver');
 const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'botPartyDialogueIsGroupAddress',
+    'botPartyDialogueIsContinuationMessage',
+    'botPartyDialogueRoleAddressMatches',
+    'botPartyDialogueEvalCandidates',
+    'botPartyDialogueSelectRoute',
+    'botPartyDialogueRecordMetric'
+]);
+const addon = loadNative();
 
 const PARTY_CHANNEL_KIND = 3;
 const ACTIVE_RESPONDER_TTL_MS = 5 * 60 * 1000;
 const HEARING_RADIUS = 1500;
-const routeMetrics = {
+const ZERO_METRICS = Object.freeze({
     messages: 0,
     deterministicRoutes: 0,
     routerInvocations: 0,
@@ -14,159 +24,131 @@ const routeMetrics = {
     unresolved: 0,
     dispatches: 0,
     multiDispatchViolations: 0
-};
+});
+let routeMetrics = { ...ZERO_METRICS };
 
-const ROLE_ALIASES = {
-    tank: ['tank', 'frontline', 'guard'],
-    healer: ['healer', 'medic', 'healing'],
-    buffer: ['buffer', 'support'],
-    puller: ['puller', 'pull'],
-    dps: ['dps', 'damage', 'dd'],
-    mage: ['mage', 'caster'],
-    archer: ['archer', 'ranged'],
-    dagger: ['dagger', 'rogue']
-};
-
-function actorId(actor) {
-    return actor && typeof actor.fetchId === 'function' ? actor.fetchId() : null;
-}
-
-function actorName(actor) {
-    return actor && typeof actor.fetchName === 'function' ? actor.fetchName() : '';
-}
-
-function distanceBetween(a, b) {
-    if (!a || !b) return Infinity;
-    const dx = Number(a.fetchLocX?.() || 0) - Number(b.fetchLocX?.() || 0);
-    const dy = Number(a.fetchLocY?.() || 0) - Number(b.fetchLocY?.() || 0);
-    const dz = Number(a.fetchLocZ?.() || 0) - Number(b.fetchLocZ?.() || 0);
-    return Math.sqrt((dx * dx) + (dy * dy) + (dz * dz));
-}
-
-function isOnline(session) {
+const actorId = (actor) => (actor && typeof actor.fetchId === 'function' ? actor.fetchId() : null);
+const actorName = (actor) => (actor && typeof actor.fetchName === 'function' ? actor.fetchName() : '');
+const isOnline = (session) => {
     const actor = session?.actor;
     if (!actor) return false;
     if (typeof actor.fetchIsOnline === 'function' && !actor.fetchIsOnline()) return false;
     if (typeof actor.isDead === 'function' && actor.isDead()) return false;
     return true;
-}
+};
+const roleFor = (session, actor) => String(
+    session?.partyRole ||
+    session?.role ||
+    session?.botStatus?.role ||
+    session?.roleDecision?.role ||
+    actor?.partyRole ||
+    actor?.role ||
+    BotRoles.inferRole(actor)
+).toLowerCase();
 
-function isCompanion(session, playerSession) {
-    return session?.partyCompanion === true && session.followPlayerSession === playerSession;
-}
+const isGroupAddress = (text) => addon.botPartyDialogueIsGroupAddress(String(text || ''));
+const isContinuationMessage = (text) => addon.botPartyDialogueIsContinuationMessage(String(text || ''));
 
-function isGroupAddress(text) {
-    return /\b(?:bot|bots|guys|party|team|help|everyone|everybody|anyone|somebody|someone|companions|members|all|each)\b/i.test(String(text || ''));
-}
-
-function isContinuationMessage(text) {
-    const value = String(text || '').trim().toLowerCase();
-    return /^(?:yes|yeah|yep|sure|no|nope|ok|okay|alright|right|exactly|do it|go ahead|continue|sounds good|got it|thanks|thank you|and then|what about|is (?:it|that)|are (?:they|those)|(?:what|which) (?:weapon|armor|item|skill|buff|price)|(?:can|could|would) you\b|but\b|and\b)/.test(value);
-}
-
-function roleFor(session, actor) {
-    return String(
-        session?.partyRole ||
-        session?.role ||
-        session?.botStatus?.role ||
-        session?.roleDecision?.role ||
-        actor?.partyRole ||
-        actor?.role ||
-        BotRoles.inferRole(actor)
-    ).toLowerCase();
-}
-
-function isPuller(session, role) {
-    return session?.partyPuller === true ||
-        session?.isPuller === true ||
-        session?.roleDecision?.decision === 'party_pull' ||
-        role === 'puller';
-}
-
-function roleAliasIsAddressed(text, alias) {
-    const value = String(text || '').trim();
-    const escaped = String(alias).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const atStart = new RegExp(`^(?:(?:hey|hi|yo|ok|okay|please)\\s+)?${escaped}\\b`, 'i');
-    const delimited = new RegExp(`(?:^|[,!:]\\s*)${escaped}\\s*[,!:]`, 'i');
-    return atStart.test(value) || delimited.test(value);
-}
-
-function roleAddressMatches(text, candidates) {
-    const requestedRoles = Object.entries(ROLE_ALIASES)
-        .filter(([, aliases]) => aliases.some((alias) => roleAliasIsAddressed(text, alias)))
-        .map(([role]) => role);
-    if (requestedRoles.length !== 1) return { status: requestedRoles.length > 1 ? 'ambiguous' : 'none', matches: [] };
-
-    const requested = requestedRoles[0];
-    const matches = candidates.filter((candidate) => (
-        requested === 'puller'
-            ? candidate.puller
-            : candidate.role === requested
-    ));
-    if (matches.length === 1) return { status: 'matched', matches, role: requested };
-    return { status: matches.length > 1 ? 'ambiguous' : 'none', matches, role: requested };
+function roleAddressMatches(text, candidates = []) {
+    const list = Array.isArray(candidates) ? candidates : [];
+    const out = addon.botPartyDialogueRoleAddressMatches(
+        String(text || ''),
+        list.map((c) => ({ role: String(c?.role || ''), puller: Boolean(c?.puller) }))
+    );
+    const result = { status: out.status, matches: out.matchIndices.map((idx) => list[idx]) };
+    if (out.role !== undefined) result.role = out.role;
+    return result;
 }
 
 function recordMetric(result, options = {}) {
     if (!DiagnosticConfig.developerDiagnostics) return;
-    const source = options.source || 'deterministic';
-    const dispatchCount = Math.max(0, Number(options.dispatchCount || 0));
-    if (source === 'deterministic') DiagnosticConfig.developerDiagnostics && (routeMetrics.messages += 1);
-    if (source === 'deterministic' && result?.candidate) DiagnosticConfig.developerDiagnostics && (routeMetrics.deterministicRoutes += 1);
-    if (source === 'llm_router') {
-        DiagnosticConfig.developerDiagnostics && (routeMetrics.routerInvocations += 1);
-        if (result?.route === 'bot' && result?.candidate) DiagnosticConfig.developerDiagnostics && (routeMetrics.routerBotRoutes += 1);
-    }
-    if (result?.route === 'clarify' || result?.reason === 'explicit_ambiguous' || result?.reason === 'role_ambiguous') {
-        DiagnosticConfig.developerDiagnostics && (routeMetrics.clarified += 1);
-    }
-    if (result?.status === 'none' || result?.reason === 'unresolved' || result?.route === 'none') DiagnosticConfig.developerDiagnostics && (routeMetrics.unresolved += 1);
-    DiagnosticConfig.developerDiagnostics && (routeMetrics.dispatches += dispatchCount);
-    if (dispatchCount > 1) DiagnosticConfig.developerDiagnostics && (routeMetrics.multiDispatchViolations += 1);
+    routeMetrics = addon.botPartyDialogueRecordMetric(
+        routeMetrics,
+        String(options?.source || 'deterministic'),
+        Number(options?.dispatchCount || 0),
+        Boolean(result?.candidate),
+        String(result?.route || ''),
+        String(result?.status || ''),
+        String(result?.reason || '')
+    );
 }
 
-function metrics() {
-    if (!DiagnosticConfig.developerDiagnostics) return { enabled: false };
-    return { ...routeMetrics };
-}
-
-function resetMetrics() {
-    Object.keys(routeMetrics).forEach((key) => { routeMetrics[key] = 0; });
-}
+const metrics = () => (DiagnosticConfig.developerDiagnostics ? { ...routeMetrics } : { enabled: false });
+const resetMetrics = () => { routeMetrics = { ...ZERO_METRICS }; };
 
 function buildCandidates({ sessions = [], playerSession, partyChannel = false, hearingRadius = HEARING_RADIUS } = {}) {
     const player = playerSession?.actor;
     const configuredPullerId = Number(playerSession?.partyCompanionSettings?.pullerId || 0);
-    return sessions
-        .filter((session) => isOnline(session))
-        .map((session) => {
-            const actor = session.actor;
-            const companion = isCompanion(session, playerSession);
-            const distance = distanceBetween(actor, player);
-            const role = roleFor(session, actor);
-            return {
-                session,
-                actor,
-                id: actorId(actor),
-                name: actorName(actor),
+    const online = sessions.filter(isOnline);
+    const meta = online.map((session) => {
+        const actor = session.actor;
+        const id = actorId(actor);
+        const companion = session?.partyCompanion === true && session.followPlayerSession === playerSession;
+        const roleLower = roleFor(session, actor);
+        return {
+            session,
+            actor,
+            id,
+            name: actorName(actor),
+            companion,
+            raw: {
+                ax: Number(actor.fetchLocX?.() || 0),
+                ay: Number(actor.fetchLocY?.() || 0),
+                az: Number(actor.fetchLocZ?.() || 0),
                 companion,
-                selected: typeof player?.fetchDestId === 'function' && player.fetchDestId() === actorId(actor),
-                distance,
-                role,
-                puller: isPuller(session, role) || Number(actorId(actor)) === configuredPullerId,
-                pendingInteraction: !!(
-                    session.activeTrade?.playerSession === playerSession ||
-                    session.activeNegotiation?.playerSession === playerSession
-                ),
-                eligible: partyChannel ? companion : distance <= hearingRadius
-            };
-        })
-        .filter((candidate) => candidate.eligible);
+                roleLower,
+                partyPullerFlag: session?.partyPuller === true ||
+                    session?.isPuller === true ||
+                    session?.roleDecision?.decision === 'party_pull',
+                idNum: Number(id)
+            }
+        };
+    });
+    const evaluated = addon.botPartyDialogueEvalCandidates(
+        Boolean(player),
+        Number(player?.fetchLocX?.() || 0),
+        Number(player?.fetchLocY?.() || 0),
+        Number(player?.fetchLocZ?.() || 0),
+        Boolean(partyChannel),
+        Number(hearingRadius),
+        configuredPullerId,
+        meta.map((m) => m.raw)
+    );
+    return evaluated.map((ev) => {
+        const entry = meta[ev.origIndex];
+        return {
+            session: entry.session,
+            actor: entry.actor,
+            id: entry.id,
+            name: entry.name,
+            companion: entry.companion,
+            selected: typeof player?.fetchDestId === 'function' && player.fetchDestId() === entry.id,
+            distance: ev.distance,
+            role: ev.role,
+            puller: ev.puller,
+            pendingInteraction: !!(
+                entry.session.activeTrade?.playerSession === playerSession ||
+                entry.session.activeNegotiation?.playerSession === playerSession
+            ),
+            eligible: true
+        };
+    });
 }
 
-function findById(candidates, id) {
-    if (id === undefined || id === null || id === '') return null;
-    return candidates.find((candidate) => String(candidate.id) === String(id)) || null;
+const packOptId = (id) => (id === undefined || id === null || id === '' ? undefined : String(id));
+
+function addrIdKey(candidate) {
+    const actor = candidate?.session?.actor || candidate?.actor;
+    const id = candidate?.id !== undefined && candidate?.id !== null
+        ? candidate.id
+        : (typeof actor?.fetchId === 'function' ? actor.fetchId() : (candidate?.name || actor?.fetchName?.() || ''));
+    return id === null ? 'null' : id === undefined ? 'undef' : `${typeof id}:${String(id)}`;
+}
+
+function candidateName(candidate) {
+    if (candidate?.name) return String(candidate.name);
+    const actor = candidate?.session?.actor || candidate?.actor;
+    return typeof actor?.fetchName === 'function' ? String(actor.fetchName() || '') : '';
 }
 
 function select({
@@ -182,132 +164,62 @@ function select({
     hearingRadius = HEARING_RADIUS,
     candidates: suppliedCandidates = null
 } = {}) {
-    const clanChannel = Number(kind) === 4;
-    const partyChannel = Number(kind) === PARTY_CHANNEL_KIND || clanChannel;
+    const kindNum = Number(kind);
+    const clanChannel = kindNum === 4;
+    const partyChannel = kindNum === PARTY_CHANNEL_KIND || clanChannel;
     // Clan callers supply an authoritative roster; never fall back to nearby/party bots.
     const candidates = suppliedCandidates || (clanChannel ? [] : buildCandidates({ sessions, playerSession, partyChannel, hearingRadius }));
-    const explicit = PartyAddressResolver.resolve(text, candidates);
-
-    if (explicit.status === 'matched') {
-        return {
-            candidate: explicit.candidate,
-            candidates,
-            status: 'matched',
-            reason: `explicit_${explicit.matchType}`,
-            matchType: explicit.matchType
-        };
-    }
-    if (explicit.status === 'ambiguous') {
-        if (partyChannel && allowSpokespersonFallback !== false) {
-            const fallback = findById(candidates, dialogueState?.spokespersonId) || candidates.find((candidate) => clanChannel || candidate.companion);
-            if (fallback) {
-                return {
-                    candidate: fallback,
-                    candidates,
-                    status: 'matched',
-                    reason: 'party_spokesperson_ambiguous',
-                    matchType: explicit.matchType,
-                    matches: explicit.matches
-                };
-            }
-        }
-        return {
-            candidate: null,
-            candidates,
-            status: 'ambiguous',
-            reason: 'explicit_ambiguous',
-            matchType: explicit.matchType,
-            matches: explicit.matches
-        };
-    }
-
-    const roleOwner = roleAddressMatches(text, candidates);
-    if (roleOwner.status === 'matched') {
-        return {
-            candidate: roleOwner.matches[0],
-            candidates,
-            status: 'matched',
-            reason: `role_${roleOwner.role}`,
-            matchType: 'role'
-        };
-    }
-    if (roleOwner.status === 'ambiguous') {
-        return {
-            candidate: null,
-            candidates,
-            status: 'ambiguous',
-            reason: 'role_ambiguous',
-            matchType: 'role',
-            matches: roleOwner.matches
-        };
-    }
-
-    // Joining an autonomous party is a server-owned action, so route it to
-    // an actual member of a nearby autonomous roster instead of whichever
-    // unrelated bot happens to appear first in the world-session list.
-    if (invoke('GameServer/Bot/AI/PlayerPartyTakeover').isJoinRequest(text)) {
-        const partyMembers = candidates
-            .filter((candidate) => !!(
-                candidate.session?.hotBackgroundPartyId ||
-                candidate.source?.hotBackgroundPartyId ||
-                candidate.source?.party?.partyId ||
-                candidate.source?.coldLifeState?.party?.partyId
-            ))
-            .sort((left, right) => Number(left.distance ?? Infinity) - Number(right.distance ?? Infinity) || left.id - right.id);
-        const candidate = partyMembers.find((entry) => entry.selected) || partyMembers[0] || null;
-        if (candidate) {
-            return {
-                candidate,
-                candidates,
-                status: 'matched',
-                reason: candidate.selected ? 'selected_party_member' : 'nearby_party_member',
-                matchType: 'party_join'
-            };
-        }
-    }
-
-    const pending = candidates.find((candidate) => candidate.pendingInteraction);
-    if (pending) {
-        return { candidate: pending, candidates, status: 'matched', reason: 'pending_interaction', matchType: null };
-    }
-
     const state = dialogueState || {};
-    const inFlight = findById(candidates, state.inFlightBotId);
-    if (inFlight) {
-        return { candidate: inFlight, candidates, status: 'matched', reason: 'in_flight', matchType: null };
-    }
-
     const previousId = state.lastDeliveredBotId ?? state.activeBotId ?? activeResponderId;
-    const previousAt = state.lastDeliveredAt || state.activeSince || activeResponderAt;
-    const activeAge = Number.isFinite(Number(previousAt))
-        ? now - Number(previousAt)
-        : Infinity;
-    const active = isContinuationMessage(text) && activeAge >= 0 && activeAge <= ACTIVE_RESPONDER_TTL_MS
-        ? findById(candidates, previousId)
-        : null;
-    if (active) {
-        return { candidate: active, candidates, status: 'matched', reason: 'active_responder', matchType: null };
+    const previousAt = Number(state.lastDeliveredAt || state.activeSince || activeResponderAt);
+    const packedCandidates = candidates.map((c) => ({
+        addrIdKey: addrIdKey(c),
+        idStr: String(c?.id),
+        idNum: Number(c?.id),
+        name: candidateName(c),
+        role: String(c?.role || ''),
+        puller: Boolean(c?.puller),
+        companion: Boolean(c?.companion),
+        selected: Boolean(c?.selected),
+        pendingInteraction: Boolean(c?.pendingInteraction),
+        hasPartyMembership: !!(
+            c?.session?.hotBackgroundPartyId ||
+            c?.source?.hotBackgroundPartyId ||
+            c?.source?.party?.partyId ||
+            c?.source?.coldLifeState?.party?.partyId
+        ),
+        distance: Number(c?.distance ?? Infinity)
+    }));
+    const routeInput = {
+        text: String(text || ''),
+        kind: kindNum,
+        now: Number(now),
+        allowSpokespersonFallback: allowSpokespersonFallback !== false,
+        isJoinRequest: false,
+        spokespersonId: packOptId(state.spokespersonId),
+        inFlightBotId: packOptId(state.inFlightBotId),
+        previousId: packOptId(previousId),
+        previousAt,
+        candidates: packedCandidates
+    };
+    let out = addon.botPartyDialogueSelectRoute(routeInput);
+    const hasPartyMember = packedCandidates.some((c) => c.hasPartyMembership);
+    const deterministicNameOrRole = out.reason.startsWith('explicit_')
+        || out.reason === 'party_spokesperson_ambiguous'
+        || out.reason.startsWith('role_');
+    if (hasPartyMember && !deterministicNameOrRole
+        && invoke('GameServer/Bot/AI/PlayerPartyTakeover').isJoinRequest(text)) {
+        out = addon.botPartyDialogueSelectRoute({ ...routeInput, isJoinRequest: true });
     }
-
-    const selected = candidates.find((candidate) => candidate.selected);
-    if (selected) {
-        return { candidate: selected, candidates, status: 'matched', reason: 'selected', matchType: null };
-    }
-
-    const spokesperson = findById(candidates, state.spokespersonId) || candidates.find((candidate) => clanChannel || candidate.companion);
-    if (partyChannel && spokesperson && allowSpokespersonFallback !== false) {
-        return { candidate: spokesperson, candidates, status: 'matched', reason: 'party_spokesperson', matchType: null };
-    }
-
-    if (partyChannel && allowSpokespersonFallback === false) {
-        return { candidate: null, candidates, status: 'needs_router', reason: 'party_ambiguous', matchType: null };
-    }
-
-    if (isGroupAddress(text) && candidates[0]) {
-        return { candidate: candidates[0], candidates, status: 'matched', reason: 'group_spokesperson', matchType: null };
-    }
-
-    return { candidate: null, candidates, status: 'none', reason: 'unresolved', matchType: null };
+    const res = {
+        candidate: out.candidateIndex !== undefined ? candidates[out.candidateIndex] : null,
+        candidates,
+        status: out.status,
+        reason: out.reason,
+        matchType: out.matchType ?? null
+    };
+    if (out.matchIndices !== undefined) res.matches = out.matchIndices.map((idx) => candidates[idx]);
+    return res;
 }
 
 module.exports = {

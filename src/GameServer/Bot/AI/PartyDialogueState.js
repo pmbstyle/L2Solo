@@ -1,131 +1,129 @@
+'use strict';
+
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'botPartyDialogueNewState',
+    'botPartyDialogueBeginRequest',
+    'botPartyDialogueClearInFlight',
+    'botPartyDialogueBeginRouter',
+    'botPartyDialogueClearRouter',
+    'botPartyDialogueRecordDeliveredReply'
+]);
+const addon = loadNative();
+
 const MAX_RECENT_TURNS = 8;
 
-function actorId(session) {
-    return session?.actor?.fetchId?.() || session?.accountId || null;
-}
+const actorId = (session) => session?.actor?.fetchId?.() || session?.accountId || null;
+const optNum = (v) => (v == null ? undefined : Number(v));
+const packId = (id) => (id == null ? undefined : (typeof id === 'number' ? { num: id } : { text: String(id) }));
+const unpackId = (p) => (!p ? null : (p.num !== undefined ? p.num : (p.text ?? null)));
+
+const packTurn = (t) => ({
+    role: t?.role == null ? undefined : String(t.role),
+    botId: packId(t?.botId),
+    text: String(t?.text ?? ''),
+    channel: t?.channel == null ? undefined : String(t.channel),
+    at: optNum(t?.at)
+});
+
+const unpackTurn = (t) => ({
+    role: t.role ?? null,
+    botId: unpackId(t.botId),
+    text: t.text,
+    channel: t.channel ?? null,
+    at: t.at ?? null
+});
+
+const packState = (s) => ({
+    version: optNum(s.version),
+    activeBotId: packId(s.activeBotId),
+    activeSince: optNum(s.activeSince),
+    inFlightBotId: packId(s.inFlightBotId),
+    inFlightSince: optNum(s.inFlightSince),
+    lastExplicitBotId: packId(s.lastExplicitBotId),
+    lastExplicitAt: optNum(s.lastExplicitAt),
+    lastDeliveredBotId: packId(s.lastDeliveredBotId),
+    lastDeliveredAt: optNum(s.lastDeliveredAt),
+    lastDeliveredTurnId: s.lastDeliveredTurnId == null ? undefined : String(s.lastDeliveredTurnId),
+    spokespersonId: packId(s.spokespersonId),
+    routerInFlightAt: optNum(s.routerInFlightAt),
+    recentTurns: Array.isArray(s.recentTurns) ? s.recentTurns.map(packTurn) : []
+});
+
+const unpackState = (o) => ({
+    version: o.version ?? null,
+    activeBotId: unpackId(o.activeBotId),
+    activeSince: o.activeSince ?? null,
+    inFlightBotId: unpackId(o.inFlightBotId),
+    inFlightSince: o.inFlightSince ?? null,
+    lastExplicitBotId: unpackId(o.lastExplicitBotId),
+    lastExplicitAt: o.lastExplicitAt ?? null,
+    lastDeliveredBotId: unpackId(o.lastDeliveredBotId),
+    lastDeliveredAt: o.lastDeliveredAt ?? null,
+    lastDeliveredTurnId: o.lastDeliveredTurnId ?? null,
+    spokespersonId: unpackId(o.spokespersonId),
+    routerInFlightAt: o.routerInFlightAt ?? null,
+    recentTurns: o.recentTurns.map(unpackTurn)
+});
 
 function ensure(playerSession) {
     if (!playerSession) return null;
     if (!playerSession.partyDialogueState || typeof playerSession.partyDialogueState !== 'object') {
-        playerSession.partyDialogueState = {
-            version: 1,
-            activeBotId: null,
-            activeSince: 0,
-            inFlightBotId: null,
-            inFlightSince: 0,
-            lastExplicitBotId: null,
-            lastExplicitAt: 0,
-            lastDeliveredBotId: null,
-            lastDeliveredAt: 0,
-            lastDeliveredTurnId: null,
-            spokespersonId: null,
-            routerInFlightAt: 0,
-            recentTurns: []
-        };
+        playerSession.partyDialogueState = unpackState(addon.botPartyDialogueNewState());
     }
     return playerSession.partyDialogueState;
 }
 
-function compactTurn(turn = {}) {
-    return {
-        role: turn.role === 'bot' ? 'bot' : 'player',
-        botId: turn.botId ?? null,
-        text: String(turn.text || '').replace(/\s+/g, ' ').trim().slice(0, 240),
-        channel: String(turn.channel || 'party_chat').slice(0, 32),
-        at: Number(turn.at || Date.now())
-    };
-}
-
-function pushTurn(state, turn) {
-    const compact = compactTurn(turn);
-    if (!compact.text) return;
-    state.recentTurns = [...(state.recentTurns || []), compact].slice(-MAX_RECENT_TURNS);
+function applyTransition(playerSession, state, out) {
+    Object.assign(state, unpackState(out.state));
+    if (out.responderAt !== undefined) {
+        playerSession.botDialogueResponderId = unpackId(out.responderId);
+        playerSession.botDialogueResponderAt = out.responderAt;
+    }
+    return state;
 }
 
 function beginRequest(playerSession, botSession, details = {}) {
     const state = ensure(playerSession);
     if (!state) return null;
-    const botId = actorId(botSession);
-    if (!botId) return state;
-
-    const at = Number(details.at || Date.now());
-    state.inFlightBotId = botId;
-    state.inFlightSince = at;
-    state.spokespersonId = details.spokespersonId ?? state.spokespersonId ?? null;
-    if (String(details.reason || '').startsWith('explicit_')) {
-        state.lastExplicitBotId = botId;
-        state.lastExplicitAt = at;
-    }
-    pushTurn(state, {
-        role: 'player',
-        botId,
-        text: details.text,
-        channel: details.channel,
-        at
-    });
-
-    // Keep the legacy fields in sync while callers migrate to the bounded
-    // state object. They are not used to claim a reply was delivered.
-    playerSession.botDialogueResponderId = botId;
-    playerSession.botDialogueResponderAt = at;
-    return state;
+    const out = addon.botPartyDialogueBeginRequest(
+        packState(state), packId(actorId(botSession)), String(details?.reason || ''),
+        String(details?.text || ''), String(details?.channel || 'party_chat'),
+        packId(details?.spokespersonId), Number(details?.at || Date.now())
+    );
+    return applyTransition(playerSession, state, out);
 }
 
 function clearInFlight(playerSession, botSession = null) {
     const state = ensure(playerSession);
     if (!state) return null;
-    const botId = botSession ? actorId(botSession) : null;
-    if (!botId || String(state.inFlightBotId) === String(botId)) {
-        state.inFlightBotId = null;
-        state.inFlightSince = 0;
-    }
-    return state;
+    const next = addon.botPartyDialogueClearInFlight(packState(state), packId(botSession ? actorId(botSession) : null));
+    return Object.assign(state, unpackState(next));
 }
 
 function beginRouter(playerSession, at = Date.now()) {
     const state = ensure(playerSession);
     if (!state) return false;
-    if (state.routerInFlightAt) return false;
-    state.routerInFlightAt = Number(at || Date.now());
+    const out = addon.botPartyDialogueBeginRouter(packState(state), Number(at || Date.now()));
+    if (!out.started) return false;
+    Object.assign(state, unpackState(out.state));
     return true;
 }
 
 function clearRouter(playerSession) {
     const state = ensure(playerSession);
     if (!state) return null;
-    state.routerInFlightAt = 0;
-    return state;
+    return Object.assign(state, unpackState(addon.botPartyDialogueClearRouter(packState(state))));
 }
 
 function recordDeliveredReply(playerSession, botSession, text, details = {}) {
     const state = ensure(playerSession);
     if (!state) return null;
-    const botId = actorId(botSession);
-    if (!botId || !String(text || '').trim()) return state;
-    const turnId = details.turnId || null;
-    const deliveryKey = `${botId}:${turnId || ''}:${String(text).trim()}`;
-    if (state.lastDeliveredTurnId === deliveryKey) return state;
-
-    const at = Number(details.at || Date.now());
-    if (!state.inFlightBotId || String(state.inFlightBotId) === String(botId)) {
-        state.inFlightBotId = null;
-        state.inFlightSince = 0;
-    }
-    state.activeBotId = botId;
-    state.activeSince = at;
-    state.lastDeliveredBotId = botId;
-    state.lastDeliveredAt = at;
-    state.lastDeliveredTurnId = deliveryKey;
-    pushTurn(state, {
-        role: 'bot',
-        botId,
-        text,
-        channel: details.channel,
-        at
-    });
-    playerSession.botDialogueResponderId = botId;
-    playerSession.botDialogueResponderAt = at;
-    return state;
+    const out = addon.botPartyDialogueRecordDeliveredReply(
+        packState(state), packId(actorId(botSession)), String(text || ''),
+        details?.turnId ? String(details.turnId) : undefined,
+        String(details?.channel || 'party_chat'), Number(details?.at || Date.now())
+    );
+    return applyTransition(playerSession, state, out);
 }
 
 function snapshot(playerSession) {

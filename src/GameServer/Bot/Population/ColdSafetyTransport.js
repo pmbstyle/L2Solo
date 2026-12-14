@@ -2,151 +2,137 @@
 const { randomUUID } = require('crypto');
 const Protocol = require('./ColdSimulationProtocol');
 
-const TYPES = { presence: 'worker_presence_request', repair: 'worker_repair_request' };
-const COVERAGE_STATUSES = new Set(['covered', 'deferred', 'ineligible', 'uncovered']);
-const REPAIR_STATUSES = new Set(['accepted', 'covered', 'deferred', 'stale', 'ineligible']);
-const refused = reason => ({ ok: false, results: [], reason });
-const version = value => Number.isSafeInteger(value) && value >= 0;
+const addon = require('../../../NativeAddon').createRequiredLoader(['botColdSafetyValidateConfig', 'BotColdSafetyState'])();
+const refused = (reason) => ({ ok: false, results: [], reason });
+const str = (v) => (typeof v === 'string' ? v : undefined);
+const num = (v) => (typeof v === 'number' ? v : NaN);
+const cpNum = (v) => (v === undefined || v === null ? 0 : (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) ? NaN : Number(v));
 
-// One bounded request on the captured Worker attachment. The existing
-// registry pulse owns its deadline; this adapter never creates a clock.
+function packCheckpoint(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const n = raw.simulation !== undefined;
+    return {
+        characterId: cpNum(raw.characterId), phase: str(raw.phase), activity: str(raw.activity),
+        simulationRevision: cpNum(n ? raw.simulation?.revision : raw.simulationRevision),
+        activityStartedAt: cpNum(n ? raw.timing?.activityStartedAt : raw.activityStartedAt),
+        nextResolveAt: cpNum(n ? raw.timing?.nextResolveAt : raw.nextResolveAt),
+        lastResolvedAt: cpNum(n ? raw.timing?.lastResolvedAt : raw.lastResolvedAt),
+        lastHotAt: cpNum(n ? raw.timing?.lastHotAt : raw.lastHotAt),
+        updatedAt: cpNum(raw.updatedAt)
+    };
+}
+
 class ColdSafetyTransport {
     constructor({ worker, epoch, post, isCurrent, onTotals, now, timeoutMs } = {}) {
-        if (!worker || typeof worker.on !== 'function'
-            || (typeof worker.off !== 'function' && typeof worker.removeListener !== 'function')) {
+        if (!worker || typeof worker.on !== 'function' || (typeof worker.off !== 'function' && typeof worker.removeListener !== 'function')) {
             throw new TypeError('invalid_safety_worker');
         }
-        if (typeof epoch !== 'string' || !epoch || epoch.length > 160) throw new TypeError('invalid_safety_epoch');
+        const cfgErr = addon.botColdSafetyValidateConfig(typeof epoch === 'string', str(epoch) || '', num(timeoutMs));
+        if (cfgErr === 'invalid_safety_epoch') throw new TypeError(cfgErr);
         for (const provider of [post, isCurrent, onTotals, now]) {
             if (typeof provider !== 'function') throw new TypeError('invalid_safety_provider');
         }
-        if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new TypeError('invalid_safety_timeout');
-        this.worker = worker;
-        this.epoch = epoch;
-        this.post = post;
-        this.isCurrent = isCurrent;
-        this.onTotals = onTotals;
-        this.now = now;
-        this.timeoutMs = timeoutMs;
-        this.requestPrefix = `safety:${randomUUID()}`;
-        this.sequence = 0;
-        this.pending = null;
-        this.disposed = false;
-        this.listener = message => this.accept(message);
+        if (cfgErr) throw new TypeError(cfgErr);
+        this.worker = worker; this.epoch = epoch; this.post = post;
+        this.isCurrent = isCurrent; this.onTotals = onTotals; this.now = now; this.timeoutMs = timeoutMs;
+        this.state = new addon.BotColdSafetyState(epoch, `safety:${randomUUID()}`, timeoutMs);
+        this.pending = null; this.disposed = false;
+        this.listener = (message) => this.accept(message);
         this.removeListener = (worker.off || worker.removeListener).bind(worker);
         worker.on('message', this.listener);
     }
 
     current() {
         if (this.disposed) return false;
-        try { return this.isCurrent(this.worker, this.epoch) === true; }
-        catch (_) { return false; }
+        try { return this.isCurrent(this.worker, this.epoch) === true; } catch { return false; }
     }
 
     finish(pending, result) {
         if (this.pending !== pending) return false;
-        this.pending = null;
-        pending.resolve(result);
-        return true;
+        this.pending = null; pending.resolve(result); return true;
+    }
+
+    readNow() {
+        try { const ts = this.now(); return [typeof ts === 'number', ts]; } catch { return [false, NaN]; }
     }
 
     request(kind, rows) {
-        if (this.disposed) return Promise.resolve(refused('disposed'));
-        if (!this.current()) {
-            if (this.pending) this.finish(this.pending, refused('stale'));
-            return Promise.resolve(refused('stale'));
-        }
-        if (this.pending) return Promise.resolve(refused('busy'));
-        if (!Object.hasOwn(TYPES, kind) || !Array.isArray(rows) || rows.length > Protocol.MAX_BATCH) {
-            return Promise.resolve(refused('invalid_request'));
-        }
-        const msgId = `${this.requestPrefix}:${++this.sequence}`;
-        const message = Protocol.envelope(TYPES[kind], this.epoch, { rows }, msgId);
+        const prep = this.state.prepareRequest(str(kind) || '', Array.isArray(rows), Array.isArray(rows) ? rows.length : 0, this.current());
+        if (prep.stalePending && this.pending) this.finish(this.pending, refused('stale'));
+        if (!prep.ok) return Promise.resolve(refused(prep.reason));
+
+        const message = Protocol.envelope(prep.wireType, this.epoch, { rows }, prep.msgId);
         const valid = Protocol.validateEnvelope(message, 'main', { workerEpoch: this.epoch });
         if (!valid.ok) return Promise.resolve(refused(valid.reason));
-        const expected = new Map();
-        for (const row of rows) {
-            const checkpoint = kind === 'presence' ? row : row?.checkpoint;
-            const id = checkpoint?.characterId;
-            if (!Number.isSafeInteger(id) || id <= 0 || expected.has(id)) return Promise.resolve(refused('invalid_rows'));
-            expected.set(id, { checkpoint: { ...checkpoint }, edgeId: row.edgeId, kind: row.kind });
-        }
-        let timestamp;
-        try { timestamp = this.now(); }
-        catch (_) { return Promise.resolve(refused('invalid_clock')); }
-        const deadline = timestamp + this.timeoutMs;
-        if (!Number.isFinite(timestamp) || !Number.isFinite(deadline)) return Promise.resolve(refused('invalid_clock'));
-        return new Promise(resolve => {
-            const pending = { kind, msgId, expected, deadline, resolve };
+
+        const packedRows = rows.map((row) => {
+            const cp = kind === 'presence' ? row : row?.checkpoint;
+            return { rawCharacterId: num(cp?.characterId), checkpoint: packCheckpoint(cp), edgeId: str(row?.edgeId), repairKind: str(row?.kind) };
+        });
+        const [nowOk, ts] = this.readNow();
+        const err = this.state.commitRequest(prep.msgId, kind, packedRows, nowOk, nowOk ? ts : NaN);
+        if (err) return Promise.resolve(refused(err));
+
+        return new Promise((resolve) => {
+            const pending = { msgId: prep.msgId, resolve };
             this.pending = pending;
             try {
-                const posted = this.post(message.type, message.payload, msgId);
-                if (posted !== msgId && posted !== true) this.finish(pending, refused('post_failed'));
-            } catch (_) { this.finish(pending, refused('post_failed')); }
+                const posted = this.post(message.type, message.payload, prep.msgId);
+                if (posted !== prep.msgId && posted !== true && this.state.checkPost(prep.msgId, false)) this.finish(pending, refused('post_failed'));
+            } catch {
+                if (this.state.checkPost(prep.msgId, false)) this.finish(pending, refused('post_failed'));
+            }
         });
-    }
-
-    exactResults(pending, results) {
-        if (!Array.isArray(results) || results.length !== pending.expected.size || results.length > Protocol.MAX_BATCH) return false;
-        const seen = new Set();
-        for (const result of results) {
-            const requested = pending.expected.get(result?.characterId);
-            if (!requested || seen.has(result.characterId)
-                || !version(result.workerVersion)
-                || !Protocol.sameSafetyCheckpoint(requested.checkpoint, result.checkpoint)
-                || (result.observedCheckpoint !== null && !Protocol.safetyCheckpoint(result.observedCheckpoint))) return false;
-            if (pending.kind === 'presence') {
-                if (!COVERAGE_STATUSES.has(result.normal?.status) || typeof result.normal.reason !== 'string') return false;
-            } else if (result.edgeId !== requested.edgeId || result.kind !== requested.kind
-                || !REPAIR_STATUSES.has(result.status) || typeof result.reason !== 'string') return false;
-            seen.add(result.characterId);
-        }
-        return true;
     }
 
     accept(message) {
         const pending = this.pending;
         if (!pending) return;
-        if (!this.current()) { this.finish(pending, refused('stale')); return; }
-        // The worker refused this request or its receipt: no receipt follows.
-        if (message?.type === 'fault' && message.workerEpoch === this.epoch
-            && message.payload?.msgId === pending.msgId) { this.finish(pending, refused('worker_refused')); return; }
-        if (message?.workerEpoch !== this.epoch || message.msgId !== pending.msgId
-            || message.type !== TYPES[pending.kind].replace('_request', '_ack')) return;
-        let timestamp;
-        try { timestamp = this.now(); }
-        catch (_) { this.finish(pending, refused('invalid_clock')); return; }
-        if (!Number.isFinite(timestamp)) { this.finish(pending, refused('invalid_clock')); return; }
-        if (timestamp >= pending.deadline) { this.finish(pending, refused('timeout')); return; }
+        const hdr = this.state.onMessageHeader(str(message?.type), str(message?.workerEpoch), str(message?.msgId), str(message?.payload?.msgId), this.current());
+        if (hdr.action === 'ignore') return;
+        if (hdr.action === 'refuse') { this.finish(pending, refused(hdr.reason)); return; }
+
+        const [nowOk, ts] = this.readNow();
+        if (!nowOk || !Number.isFinite(ts)) {
+            this.state.failPending(pending.msgId);
+            this.finish(pending, refused('invalid_clock'));
+            return;
+        }
+        const timedOut = this.state.pulse(ts, true);
+        if (timedOut) {
+            this.finish(pending, refused(timedOut));
+            return;
+        }
         try {
             const valid = Protocol.validateEnvelope(message, 'worker', { workerEpoch: this.epoch });
-            if (!valid.ok || !this.exactResults(pending, message.payload.results)) {
-                this.finish(pending, refused('invalid_ack'));
-                return;
-            }
-            const totals = message.payload.safety;
-            if (!totals || typeof totals !== 'object' || Array.isArray(totals)
-                || !['stateRepairs', 'coverageRepairs', 'orphanRepairs']
-                .every(key => Number.isSafeInteger(totals[key]) && totals[key] >= 0)) {
-                this.finish(pending, refused('invalid_ack'));
-                return;
-            }
+            const raw = message?.payload?.results, totals = message?.payload?.safety;
+            const packedResults = Array.isArray(raw) ? raw.map((r) => ({
+                characterId: num(r?.characterId), workerVersion: num(r?.workerVersion), checkpoint: packCheckpoint(r?.checkpoint),
+                observedIsNull: r?.observedCheckpoint === null, observedCheckpoint: packCheckpoint(r?.observedCheckpoint),
+                normalStatus: str(r?.normal?.status), normalReasonIsString: typeof r?.normal?.reason === 'string',
+                edgeId: str(r?.edgeId), repairKind: str(r?.kind), status: str(r?.status), reasonIsString: typeof r?.reason === 'string'
+            })) : [];
+            const status = this.state.verifyAck(pending.msgId, nowOk, ts, valid.ok, Array.isArray(raw), packedResults,
+                Boolean(totals && typeof totals === 'object' && !Array.isArray(totals)),
+                { stateRepairs: num(totals?.stateRepairs), coverageRepairs: num(totals?.coverageRepairs), orphanRepairs: num(totals?.orphanRepairs) });
+            if (status !== 'ok') { if (status !== 'none') this.finish(pending, refused(status)); return; }
             this.onTotals(this.epoch, totals);
-        } catch (_) { this.finish(pending, refused('invalid_ack')); return; }
-        this.finish(pending, { ok: true, results: message.payload.results });
+        } catch {
+            this.state.failPending(pending.msgId); this.finish(pending, refused('invalid_ack')); return;
+        }
+        if (this.state.completePending(pending.msgId)) this.finish(pending, { ok: true, results: message.payload.results });
     }
 
     pulse(timestamp) {
         if (!this.pending) return false;
-        if (!this.current()) return this.finish(this.pending, refused('stale'));
-        if (Number.isFinite(timestamp) && timestamp >= this.pending.deadline) return this.finish(this.pending, refused('timeout'));
-        return false;
+        const reason = this.state.pulse(num(timestamp), this.current());
+        return reason ? this.finish(this.pending, refused(reason)) : false;
     }
 
     dispose() {
         if (this.disposed) return;
         this.disposed = true;
-        if (this.pending) this.finish(this.pending, refused('disposed'));
+        if (this.state.dispose() && this.pending) this.finish(this.pending, refused('disposed'));
         this.removeListener('message', this.listener);
     }
 }

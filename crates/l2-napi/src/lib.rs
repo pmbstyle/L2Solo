@@ -54,6 +54,7 @@ pub mod bot_economy;
 pub mod bot_policy;
 pub mod cold_world;
 pub mod cold_fight;
+pub mod bot_travel;
 pub mod clan;
 pub mod bot_ops;
 pub mod persist_wal;

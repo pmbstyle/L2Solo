@@ -8,13 +8,23 @@ const { isMainThread } = require('node:worker_threads');
 const Types = require('./BotPersonaTypes');
 const TableChannel = require('../Population/ColdTableChannel');
 
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'botPersonaPrimaryDrives',
+    'botPersonaTextCard',
+    'botPersonaGenerate',
+    'botPersonaFromTableRow',
+    'botPersonaNormalize'
+]);
+const addon = loadNative();
+
 const TABLE = 'bot_personas';
 // 2: eleven types chosen by class and share, +-0.2 triangular spread,
 // inclinations (migration 52 rewrote the v1 rows).
 const VERSION = 2;
 const TRAITS = Types.TRAITS;
 const INCLINATIONS = Types.INCLINATIONS;
-const PRIMARY_DRIVES = Object.freeze(['progression', 'wealth', 'social']);
+const TYPE_IDS = Types.TYPE_IDS;
+const PRIMARY_DRIVES = Object.freeze(addon.botPersonaPrimaryDrives());
 const COLUMNS = 'characterId, version, seed, primaryDrive, archetype, traitsJson, inclinationsJson, textCard, createdAt, updatedAt';
 
 // The one persona source (BotPersona.of): every stored row, loaded at boot on
@@ -31,15 +41,22 @@ const pending = new Map();
 let initialized = false;
 let initPromise = null;
 
+const countsBuf = new Float64Array(TYPE_IDS.length);
+const rowBuf = new Float64Array(10);
+
 function now() { return Date.now(); }
 
 function parseJson(value, fallback = {}) {
     if (!value) return fallback;
-    try { return JSON.parse(value); } catch (_) { return fallback; }
+    try { return JSON.parse(value); } catch { return fallback; }
 }
 
-function clamp(value) { return Math.max(0, Math.min(1, Number(value) || 0)); }
 function text(value) { return typeof value === 'string' ? value.trim() : ''; }
+
+function idOf(subject) {
+    if (typeof subject === 'number' || typeof subject === 'string') return Number(subject) || 0;
+    return Number(subject?.characterId || subject?.actor?.fetchId?.() || subject?.id || 0);
+}
 
 function seedFor(subject = {}) {
     const generated = subject?.stats?.generatedIndex;
@@ -47,101 +64,48 @@ function seedFor(subject = {}) {
     return String(idOf(subject) || '0');
 }
 
-function idOf(subject) {
-    if (typeof subject === 'number' || typeof subject === 'string') return Number(subject) || 0;
-    return Number(subject?.characterId || subject?.actor?.fetchId?.() || subject?.id || 0);
-}
-
 function classIdOf(subject = {}) {
     const classId = subject.classId ?? subject.stats?.classId ?? subject.actor?.fetchClassId?.();
     return classId === undefined || classId === null ? null : Number(classId);
 }
 
-function driveLabel(drive) {
-    return ({
-        progression: 'character progression',
-        wealth: 'building wealth through practical opportunities',
-        social: 'lasting party bonds and reliable cooperation'
-    })[drive] || 'a steady life in Aden';
-}
-
-function traitLabel(value, low, high) {
-    return value >= 0.62 ? high : value <= 0.38 ? low : '';
-}
-
 function buildTextCard(persona) {
-    const traits = persona.traits;
-    const style = [
-        traitLabel(traits.sociability, 'reserved in conversation', 'comfortable starting a conversation'),
-        traitLabel(traits.assertiveness - traits.empathy + 0.5, 'careful not to impose', 'direct when making a point'),
-        traitLabel(traits.resilience, 'easily shaken by setbacks', 'calm after setbacks')
-    ].filter(Boolean).join(', ');
-    const group = traits.commitment >= 0.62
-        ? 'prefers to keep faith with familiar companions'
-        : traits.sociability <= 0.38 ? 'is comfortable working alone' : 'will choose a group when it clearly helps';
-    const risk = traits.caution >= 0.62
-        ? 'avoids needless danger'
-        : traits.caution <= 0.38 ? 'will take a calculated chance' : 'weighs danger against the reward';
-    return `${persona.archetype.replace(/_/g, ' ')} focused on ${driveLabel(persona.primaryDrive)}. ${group}; ${risk}. ${style || 'Speaks plainly and stays in character.'}.`;
-}
-
-function dialogueVoice(persona) {
-    const voices = {
-        steady_achiever: 'Understated and practical; enjoys figuring out builds and making progress. Can grumble about a grind without turning every chat into advice.',
-        competitive_climber: 'Competitive and proud; enjoys challenges, playful trash talk, and arguing about builds. Can be salty after a real setback and respect a good rival. Do not fabricate PvP wins or enemies.',
-        pragmatic_earner: 'Shrewd and dryly funny about prices and wasted effort. Warmth can be practical, but you can enjoy a conversation without pitching a sale. A hard bargain is not a completed deal.',
-        patient_crafter: 'Patient, quietly opinionated, and proud of the craft. Appreciates regulars and a fair deal; can get annoyed by lowball offers without becoming a shop assistant.',
-        steadfast_helper: 'Warm and loyal to familiar people, with personal opinions and limits. Can tease friends or say no; does not automatically offer help with everything.',
-        party_regular: 'Sociable and informal; likes shared jokes, group gossip grounded in actual events, and hearing what others think. Leave room for short replies instead of interviewing the player.',
-        brawler: 'Hot-headed and proud of a good scrap; likes talking about fights, contested spots, and who backed down. Can provoke or boast, and respects someone who stands their ground. Do not fabricate PvP wins or enemies.',
-        lone_wolf: 'Self-reliant and terse; prefers hunting alone and talking about routes, pulls, and gear that keeps a solo run going. Can warm up slowly, but does not pretend to want a party.',
-        speculator: 'Sharp-eyed about prices and timing; enjoys talk of what is cheap now and dear later, and is a little smug about a good buy. A price guess is not a promise, and a hard bargain is not a completed deal.',
-        clan_loyalist: 'Proud of the clan and loyal to clanmates; talks about the clan standing, rivals, and shared fights. Can hold a grudge on the clan behalf, but does not invent wars or enemies.',
-        justice_keeper: 'Principled and protective; dislikes players who prey on the weak and respects a fair fight. Can be stern about player killers without lecturing every conversation or inventing crimes.'
-    };
-    const traits = persona.traits;
-    return [
-        voices[persona.archetype] || 'Speak plainly with your own opinions and let your motivations show naturally.',
-        traits.sociability <= 0.38 ? 'Usually terse; silence between messages is fine.' : traits.sociability >= 0.62 ? 'Comfortable with banter, but do not force a question into every reply.' : '',
-        traits.empathy <= 0.38 ? 'More blunt than reassuring; disagree without needless cruelty.' : traits.empathy >= 0.62 ? 'Notice how the other player feels without sounding like a counselor.' : ''
-    ].filter(Boolean).join(' ');
-}
-
-// Values derived from the stored traits when a persona is cached, never
-// stored: the text card when the row has none, the dialogue voice, the
-// combat talents and the market understanding.
-function withDerived(persona) {
-    return {
-        ...persona,
-        talents: Types.talents(persona.traits),
-        understanding: Types.understanding(persona.primaryDrive, persona.traits, persona.inclinations, persona.characterId),
-        textCard: persona.textCard || buildTextCard(persona),
-        dialogueVoice: dialogueVoice(persona)
-    };
-}
-
-function numbers(values, names, fallback = {}) {
-    return Object.fromEntries(names.map((name) => [name, clamp(values?.[name] ?? fallback[name])]));
+    const t = persona.traits;
+    return addon.botPersonaTextCard(
+        String(persona.archetype),
+        String(persona.primaryDrive),
+        Number(t.sociability),
+        Number(t.commitment),
+        Number(t.caution),
+        Number(t.assertiveness),
+        Number(t.empathy),
+        Number(t.resilience)
+    );
 }
 
 function normalize(row) {
-    const characterId = Number(row?.characterId || 0);
-    const primaryDrive = PRIMARY_DRIVES.includes(row?.primaryDrive) ? row.primaryDrive : null;
-    const archetype = text(row?.archetype);
-    const traits = parseJson(row?.traitsJson, {});
-    if (!characterId || !primaryDrive || !archetype || !TRAITS.every((trait) => Number.isFinite(Number(traits[trait])))) return null;
-    return withDerived({
-        characterId,
-        version: Math.max(1, Number(row.version) || VERSION),
-        seed: text(row.seed),
-        primaryDrive,
-        archetype,
-        traits: numbers(traits, TRAITS),
-        inclinations: numbers(parseJson(row.inclinationsJson, {}), INCLINATIONS, Types.TYPES[archetype]?.inclinations),
-        textCard: text(row.textCard),
-        createdAt: Number(row.createdAt || 0),
-        updatedAt: Number(row.updatedAt || 0)
-    });
+    const traits = parseJson(row?.traitsJson, {}) || {};
+    for (let i = 0; i < 7; i++) {
+        const value = Number(traits[TRAITS[i]]);
+        if (!Number.isFinite(value)) return null;
+        rowBuf[i] = value;
+    }
+    const inclinations = parseJson(row?.inclinationsJson, {}) || {};
+    for (let i = 0; i < 3; i++) {
+        const raw = inclinations[INCLINATIONS[i]];
+        rowBuf[7 + i] = raw === null || raw === undefined ? NaN : (Number(raw) || 0);
+    }
+    return addon.botPersonaNormalize(
+        Number(row?.characterId || 0),
+        Number(row?.version),
+        text(row?.seed),
+        String(row?.primaryDrive ?? ''),
+        text(row?.archetype),
+        rowBuf,
+        text(row?.textCard),
+        Number(row?.createdAt || 0),
+        Number(row?.updatedAt || 0)
+    ) ?? null;
 }
 
 // The row the cold worker receives: [characterId, seed, drive, type, 7 traits, 3 inclinations].
@@ -151,17 +115,8 @@ function tableRow(persona) {
 }
 
 function fromTableRow(row) {
-    const [characterId, seed, primaryDrive, archetype] = row;
-    return withDerived({
-        characterId,
-        version: VERSION,
-        seed,
-        primaryDrive,
-        archetype,
-        traits: Object.fromEntries(TRAITS.map((trait, index) => [trait, row[4 + index]])),
-        inclinations: Object.fromEntries(INCLINATIONS.map((name, index) => [name, row[4 + TRAITS.length + index]])),
-        textCard: ''
-    });
+    for (let i = 0; i < 10; i++) rowBuf[i] = Number(row[4 + i]);
+    return addon.botPersonaFromTableRow(Number(row[0]), String(row[1]), String(row[2]), String(row[3]), rowBuf);
 }
 
 // A persona for a new bot: its type by its class and the deficit of each type
@@ -170,19 +125,15 @@ function fromTableRow(row) {
 function generated(subject = {}, { counts = {}, total = 1, archetype: selectedType = null } = {}) {
     const characterId = idOf(subject);
     if (!characterId) return null;
-    const seed = seedFor(subject);
-    const archetype = Types.candidates(classIdOf(subject)).includes(selectedType)
-        ? selectedType : Types.chooseType(classIdOf(subject), seed, counts, total);
-    return withDerived({
+    for (let i = 0; i < TYPE_IDS.length; i++) countsBuf[i] = Number(counts?.[TYPE_IDS[i]] || 0);
+    return addon.botPersonaGenerate(
         characterId,
-        version: VERSION,
-        seed,
-        primaryDrive: Types.TYPES[archetype].drive,
-        archetype,
-        traits: Types.rollTraits(archetype, seed),
-        inclinations: Types.rollInclinations(archetype, seed),
-        textCard: ''
-    });
+        Number(classIdOf(subject)),
+        seedFor(subject),
+        countsBuf,
+        Number(total),
+        selectedType == null ? undefined : String(selectedType)
+    ) ?? null;
 }
 
 function remember(persona) {
@@ -354,7 +305,7 @@ const BotPersona = {
             ]).then((rows) => {
                 const candidates = rows || [];
                 return candidates.reduce((chain, row) => chain.then((result) => (
-                    this.ensure({ characterId: row.characterId, stats: parseJson(row.statsJson, {}) })
+                    this.ensure({ characterId: row.characterId, stats: parseJson(row.statsJson, {}) || {} })
                         .then((persona) => ({
                             created: result.created + (persona ? 1 : 0),
                             failed: result.failed + (persona ? 0 : 1)

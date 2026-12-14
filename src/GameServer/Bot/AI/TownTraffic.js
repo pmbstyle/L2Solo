@@ -1,120 +1,90 @@
+'use strict';
+
+// Thin JS facade over `l2-bot-travel-core::travel_ways` (`BotTownTrafficEngine`).
 const DiagnosticConfig = require('../Population/PopulationConfig');
 const Corridor = invoke('GameServer/Geodata/TownPathCorridor');
 const Geodata = invoke('GameServer/Geodata/GeodataEngine');
 
-const CELL = 192;
+const addon = require('../../../NativeAddon').createRequiredLoader(['botTownTrafficCreate'])();
 const MAX_CANDIDATES = 48;
-const MAX_NEIGHBORS = 8;
-const MAX_ACTORS = 2048;
-const STALE_MS = 3500;
-const WINDOW_MS = 50;
-const BUDGET_MS = 1;
 
 class TownTraffic {
     constructor() {
-        this.cells = new Map();
-        this.actors = new Map();
-        this.windowAt = 0;
-        this.spentMs = 0;
-        this.metrics = { queries: 0, candidates: 0, maxCandidates: 0, detours: 0, yields: 0, deferred: 0, maxWorkMs: 0 };
+        this._native = addon.botTownTrafficCreate();
     }
 
+    get windowAt() { return this._native.getWindowAt(); }
+    set windowAt(v) { this._native.setWindowAt(Number(v)); }
+    get spentMs() { return this._native.getSpentMs(); }
+    set spentMs(v) { this._native.setSpentMs(Number(v)); }
+
     remove(id) {
-        const entry = this.actors.get(id);
-        if (!entry) return;
-        const cell = this.cells.get(entry.cell);
-        cell.delete(id);
-        if (!cell.size) this.cells.delete(entry.cell);
-        this.actors.delete(id);
+        this._native.remove(Number(id));
     }
 
     update(id, point, to = point, speed = 0, now = Date.now()) {
-        this.remove(id);
-        // At most four stale entries per update, with an independent hard cap.
-        for (let n = 0; n < 4 && this.actors.size; n++) {
-            const oldest = this.actors.values().next().value;
-            if (now - oldest.at <= STALE_MS && this.actors.size < MAX_ACTORS) break;
-            this.remove(oldest.id);
-        }
-        const cell = `${Math.floor(point.locX / CELL)}:${Math.floor(point.locY / CELL)}`;
-        const length = Corridor.distance(point, to) || 1;
-        const entry = { id, ...point, cell, at: now,
-            vx: (to.locX - point.locX) / length * speed, vy: (to.locY - point.locY) / length * speed };
-        if (!this.cells.has(cell)) this.cells.set(cell, new Map());
-        this.cells.get(cell).set(id, entry);
-        this.actors.set(id, entry);
+        this._native.update(
+            Number(id), Number(point.locX), Number(point.locY), Number(point.locZ),
+            Number(to.locX), Number(to.locY), Number(speed), Number(now)
+        );
     }
 
-    neighbors(id, point, now) {
-        const x = Math.floor(point.locX / CELL), y = Math.floor(point.locY / CELL);
-        const found = [];
-        let inspected = 0;
-        outer: for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-            const cell = this.cells.get(`${x + dx}:${y + dy}`);
-            if (!cell) continue;
-            for (const entry of cell.values()) {
-                if (++inspected > MAX_CANDIDATES) break outer;
-                if (entry.id === id || now - entry.at > STALE_MS || Math.abs(entry.locZ - point.locZ) > 48) continue;
-                const distance = Corridor.distance(point, entry);
-                if (distance < CELL) found.push({ ...entry, distance });
-            }
-        }
-        DiagnosticConfig.developerDiagnostics && (this.metrics.candidates += Math.min(inspected, MAX_CANDIDATES));
-        DiagnosticConfig.developerDiagnostics && (this.metrics.maxCandidates = Math.max(this.metrics.maxCandidates, Math.min(inspected, MAX_CANDIDATES)));
-        return found.sort((a, b) => a.distance - b.distance).slice(0, MAX_NEIGHBORS);
+    neighbors(id, point, now = Date.now()) {
+        return this._native.neighbors(
+            Number(id), Number(point.locX), Number(point.locY), Number(point.locZ),
+            Number(now), Boolean(DiagnosticConfig.developerDiagnostics)
+        );
     }
 
     steer(session, actor, point, to, nearestPlayer, now = Date.now()) {
-        if (nearestPlayer > 1500 || now < Number(session.townSteerAt || 0) || Corridor.distance(point, to) < 100) return null;
-        session.townSteerAt = now + 500;
+        const dx = Number(to.locX) - Number(point.locX);
+        const dy = Number(to.locY) - Number(point.locY);
+        const steerAt = Number(session.townSteerAt || 0);
+        if (Number(nearestPlayer) > 1500 || Number(now) < steerAt || (dx * dx + dy * dy) < 10000) {
+            return null;
+        }
         const started = performance.now();
-        if (started - this.windowAt >= WINDOW_MS) { this.windowAt = started; this.spentMs = 0; }
-        if (this.spentMs >= BUDGET_MS) { DiagnosticConfig.developerDiagnostics && (this.metrics.deferred++); return null; }
+        const diag = Boolean(DiagnosticConfig.developerDiagnostics);
+        const begin = this._native.steerBegin(
+            Number(actor?.fetchId?.()), Number(actor?.fetchCollectiveRunSpd?.() || 120),
+            steerAt,
+            Number(point.locX), Number(point.locY), Number(point.locZ),
+            Number(to.locX), Number(to.locY),
+            Number(nearestPlayer), Number(now), started, diag
+        );
+        if (begin.status === 0 || begin.status === 1) {
+            if (begin.status === 1) session.townSteerAt = begin.nextSteerAt;
+            return null;
+        }
+        session.townSteerAt = begin.nextSteerAt;
+        if (begin.status === 2) {
+            this._native.steerFinish(0, performance.now() - started, diag);
+            return null;
+        }
+        const cands = begin.candidatesXy;
         try {
-            DiagnosticConfig.developerDiagnostics && (this.metrics.queries++);
-            const id = Number(actor.fetchId());
-            const speed = actor.fetchCollectiveRunSpd() || 120;
-            const length = Corridor.distance(point, to);
-            const ux = (to.locX - point.locX) / length, uy = (to.locY - point.locY) / length;
-            const neighbors = this.neighbors(id, point, now);
-            const blocker = neighbors.find((other) => {
-                const dx = other.locX - point.locX, dy = other.locY - point.locY;
-                const ahead = dx * ux + dy * uy;
-                if (ahead < 0 || ahead > 170) return false;
-                const futureX = dx + (other.vx - ux * speed) * 0.7;
-                const futureY = dy + (other.vy - uy * speed) * 0.7;
-                return Math.abs(dx * uy - dy * ux) < 40
-                    && (Math.hypot(futureX, futureY) < 64 || other.distance < 72);
-            });
-            if (!blocker || id < blocker.id) return null;
-            // At most one course correction per four seconds per actor.
-            session.townSteerAt = now + 4000;
-            if (length <= 1000) {
-                for (const sign of [1, -1]) {
-                    if (performance.now() - started + this.spentMs >= BUDGET_MS) break;
-                    const ahead = Math.min(160, length * 0.6);
-                    const candidate = {
-                        locX: Math.round(point.locX + ux * ahead - uy * 64 * sign),
-                        locY: Math.round(point.locY + uy * ahead + ux * 64 * sign), locZ: point.locZ
-                    };
-                    candidate.locZ = Geodata.getHeight(candidate.locX, candidate.locY, candidate.locZ);
-                    if (Math.abs(candidate.locZ - point.locZ) > 32 || neighbors.some((n) => Corridor.distance(n, candidate) < 48)) continue;
-                    if (Corridor.clearSegment(point, candidate) && Corridor.clearSegment(candidate, to)) {
-                        DiagnosticConfig.developerDiagnostics && (this.metrics.detours++);
-                        return { point: candidate };
-                    }
+            for (let i = 0; i + 1 < cands.length; i += 2) {
+                if (performance.now() - started + begin.spentMs >= 1) break;
+                const cx = cands[i], cy = cands[i + 1];
+                const cz = Geodata.getHeight(cx, cy, point.locZ);
+                if (Math.abs(cz - point.locZ) > 32) continue;
+                const candidate = { locX: cx, locY: cy, locZ: cz };
+                if (Corridor.clearSegment(point, candidate) && Corridor.clearSegment(candidate, to)) {
+                    this._native.steerFinish(1, performance.now() - started, diag);
+                    return { point: candidate };
                 }
             }
-            DiagnosticConfig.developerDiagnostics && (this.metrics.yields++);
-            return { waitMs: 350 + id % 250 };
-        } finally {
-            const work = performance.now() - started;
-            this.spentMs += work;
-            DiagnosticConfig.developerDiagnostics && (this.metrics.maxWorkMs = Math.max(this.metrics.maxWorkMs, work));
+            this._native.steerFinish(2, performance.now() - started, diag);
+            return { waitMs: begin.waitMs };
+        } catch (error) {
+            this._native.steerFinish(0, performance.now() - started, diag);
+            throw error;
         }
     }
 
-    stats() { if (!DiagnosticConfig.developerDiagnostics) return { enabled: false }; return { ...this.metrics, actors: this.actors.size, cells: this.cells.size }; }
+    stats() {
+        return DiagnosticConfig.developerDiagnostics ? this._native.stats() : { enabled: false };
+    }
 }
 
 const traffic = new TownTraffic();
