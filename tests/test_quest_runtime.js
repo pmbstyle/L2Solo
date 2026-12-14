@@ -3,62 +3,64 @@ const assert = require("assert");
 require("../src/Global");
 
 const QuestService = invoke("GameServer/Quest/QuestService");
-const Q001 = require("../src/GameServer/Quest/quests/Q001_LettersOfLove");
-const Q002 = require("../src/GameServer/Quest/quests/Q002_WhatWomenWant");
-const Q003 = require("../src/GameServer/Quest/quests/Q003_WillTheSealBeBroken");
-const Q004 = require("../src/GameServer/Quest/quests/Q004_LongLiveThePaagrioLord");
-const Q005 = require("../src/GameServer/Quest/quests/Q005_MinersFavor");
-const Q006 = require("../src/GameServer/Quest/quests/Q006_StepIntoTheFuture");
-const Q007 = require("../src/GameServer/Quest/quests/Q007_ATripBegins");
-const Q008 = require("../src/GameServer/Quest/quests/Q008_AnAdventureBegins");
-const Q009 = require("../src/GameServer/Quest/quests/Q009_IntoTheCityOfHumans");
-const Q010 = require("../src/GameServer/Quest/quests/Q010_IntoTheWorld");
-const Q011 = require("../src/GameServer/Quest/quests/Q011_SecretMeetingWithKetraOrcs");
-const Q012 = require("../src/GameServer/Quest/quests/Q012_SecretMeetingWithVarkaSilenos");
-const Q013 = require("../src/GameServer/Quest/quests/Q013_ParcelDelivery");
-const Q014 = require("../src/GameServer/Quest/quests/Q014_WhereaboutsOfTheArchaeologist");
-const Q015 = require("../src/GameServer/Quest/quests/Q015_SweetWhispers");
-const Q016 = require("../src/GameServer/Quest/quests/Q016_TheComingDarkness");
-const Q017 = require("../src/GameServer/Quest/quests/Q017_LightAndDarkness");
-const Q018 = require("../src/GameServer/Quest/quests/Q018_MeetingWithTheGoldenRam");
-const Q019 = require("../src/GameServer/Quest/quests/Q019_GoToThePastureland");
-const Q031 = require("../src/GameServer/Quest/quests/Q031_SecretBuriedInTheSwamp");
-const Q032 = require("../src/GameServer/Quest/quests/Q032_AnObviousLie");
-const Q033 = require("../src/GameServer/Quest/quests/Q033_MakeAPairOfDressShoes");
-const Q034 = require("../src/GameServer/Quest/quests/Q034_InSearchOfCloth");
-const Q035 = require("../src/GameServer/Quest/quests/Q035_FindGlitteringJewelry");
-const Q036 = require("../src/GameServer/Quest/quests/Q036_MakeASewingKit");
-const Q037 = require("../src/GameServer/Quest/quests/Q037_MakeFormalWear");
-const Q042 = require("../src/GameServer/Quest/quests/Q042_HelpTheUncle");
-const Q043 = require("../src/GameServer/Quest/quests/Q043_HelpTheSister");
-const Q044 = require("../src/GameServer/Quest/quests/Q044_HelpTheSon");
-const Q045 = require("../src/GameServer/Quest/quests/Q045_ToTalkingIsland");
-const Q046 = require("../src/GameServer/Quest/quests/Q046_OnceMoreInTheArmsOfTheMotherTree");
-const Q047 = require("../src/GameServer/Quest/quests/Q047_IntoTheDarkForest");
-const Q048 = require("../src/GameServer/Quest/quests/Q048_ToTheImmortalPlateau");
-const Q049 = require("../src/GameServer/Quest/quests/Q049_TheRoadHome");
-const Q101 = require("../src/GameServer/Quest/quests/Q101_SwordOfSolidarity");
-const Q104 = require("../src/GameServer/Quest/quests/Q104_SpiritOfMirrors");
-const Q157 = require("../src/GameServer/Quest/quests/Q157_RecoverSmuggledGoods");
-const Q160 = require("../src/GameServer/Quest/quests/Q160_NerupasRequest");
-const Q401 = require("../src/GameServer/Quest/quests/Q401_PathToWarrior");
-const Q402 = require("../src/GameServer/Quest/quests/Q402_PathToKnight");
-const Q403 = require("../src/GameServer/Quest/quests/Q403_PathToRogue");
-const Q404 = require("../src/GameServer/Quest/quests/Q404_PathToWizard");
-const Q405 = require("../src/GameServer/Quest/quests/Q405_PathToCleric");
-const Q406 = require("../src/GameServer/Quest/quests/Q406_PathToElvenKnight");
-const Q407 = require("../src/GameServer/Quest/quests/Q407_PathToElvenScout");
-const Q408 = require("../src/GameServer/Quest/quests/Q408_PathToElvenWizard");
-const Q409 = require("../src/GameServer/Quest/quests/Q409_PathToElvenOracle");
-const Q410 = require("../src/GameServer/Quest/quests/Q410_PathToPalusKnight");
-const Q411 = require("../src/GameServer/Quest/quests/Q411_PathToAssassin");
-const Q412 = require("../src/GameServer/Quest/quests/Q412_PathToDarkWizard");
-const Q413 = require("../src/GameServer/Quest/quests/Q413_PathToShillienOracle");
-const Q414 = require("../src/GameServer/Quest/quests/Q414_PathToOrcRaider");
-const Q415 = require("../src/GameServer/Quest/quests/Q415_PathToOrcMonk");
-const Q416 = require("../src/GameServer/Quest/quests/Q416_PathToOrcShaman");
-const Q417 = require("../src/GameServer/Quest/quests/Q417_PathToScavenger");
-const Q418 = require("../src/GameServer/Quest/quests/Q418_PathToArtisan");
+const QuestRegistry = require("../src/GameServer/Quest/QuestRegistry");
+const QuestNative = require("../src/QuestNative");
+const Q001 = QuestRegistry.byId(1);
+const Q002 = QuestRegistry.byId(2);
+const Q003 = QuestRegistry.byId(3);
+const Q004 = QuestRegistry.byId(4);
+const Q005 = QuestRegistry.byId(5);
+const Q006 = QuestRegistry.byId(6);
+const Q007 = QuestRegistry.byId(7);
+const Q008 = QuestRegistry.byId(8);
+const Q009 = QuestRegistry.byId(9);
+const Q010 = QuestRegistry.byId(10);
+const Q011 = QuestRegistry.byId(11);
+const Q012 = QuestRegistry.byId(12);
+const Q013 = QuestRegistry.byId(13);
+const Q014 = QuestRegistry.byId(14);
+const Q015 = QuestRegistry.byId(15);
+const Q016 = QuestRegistry.byId(16);
+const Q017 = QuestRegistry.byId(17);
+const Q018 = QuestRegistry.byId(18);
+const Q019 = QuestRegistry.byId(19);
+const Q031 = QuestRegistry.byId(31);
+const Q032 = QuestRegistry.byId(32);
+const Q033 = QuestRegistry.byId(33);
+const Q034 = QuestRegistry.byId(34);
+const Q035 = QuestRegistry.byId(35);
+const Q036 = QuestRegistry.byId(36);
+const Q037 = QuestRegistry.byId(37);
+const Q042 = QuestRegistry.byId(42);
+const Q043 = QuestRegistry.byId(43);
+const Q044 = QuestRegistry.byId(44);
+const Q045 = QuestRegistry.byId(45);
+const Q046 = QuestRegistry.byId(46);
+const Q047 = QuestRegistry.byId(47);
+const Q048 = QuestRegistry.byId(48);
+const Q049 = QuestRegistry.byId(49);
+const Q101 = QuestRegistry.byId(101);
+const Q104 = QuestRegistry.byId(104);
+const Q157 = QuestRegistry.byId(157);
+const Q160 = QuestRegistry.byId(160);
+const Q401 = QuestRegistry.byId(401);
+const Q402 = QuestRegistry.byId(402);
+const Q403 = QuestRegistry.byId(403);
+const Q404 = QuestRegistry.byId(404);
+const Q405 = QuestRegistry.byId(405);
+const Q406 = QuestRegistry.byId(406);
+const Q407 = QuestRegistry.byId(407);
+const Q408 = QuestRegistry.byId(408);
+const Q409 = QuestRegistry.byId(409);
+const Q410 = QuestRegistry.byId(410);
+const Q411 = QuestRegistry.byId(411);
+const Q412 = QuestRegistry.byId(412);
+const Q413 = QuestRegistry.byId(413);
+const Q414 = QuestRegistry.byId(414);
+const Q415 = QuestRegistry.byId(415);
+const Q416 = QuestRegistry.byId(416);
+const Q417 = QuestRegistry.byId(417);
+const Q418 = QuestRegistry.byId(418);
 
 async function main() {
   assert.strictEqual(Q001.eventNpc("start"), 7048);
@@ -1243,7 +1245,37 @@ async function verifyPartyQuestAttribution() {
   }
 }
 
+function verifyScriptedQuestNativeBoundaries() {
+  assert.strictEqual(QuestNative.scriptedIds().length, 82);
+  assert.throws(() => QuestNative.scriptedMeta(999999), /unknown scripted quest id/);
+  assert.throws(() => QuestRegistry.byId(999999), /Unknown quest id/);
+  const rngCtx = {
+    status: "started",
+    level: 20,
+    race: 0,
+    classId: 0,
+    equippedWeaponId: 0,
+    formalCond: 0,
+    npcIsSpoil: false,
+    variables: [{ key: "cond", value: 2 }],
+    itemCounts: [],
+  };
+  assert.throws(
+    () => QuestNative.scriptedOnKill(401, rngCtx, 35, () => { throw new Error("SCRIPTED_RNG_BOOM"); }),
+    /SCRIPTED_RNG_BOOM/,
+    "thrown error inside JS rng callback must propagate across scripted N-API boundary",
+  );
+  assert.throws(
+    () => QuestNative.scriptedOnKill(401, rngCtx, 35, () => Number.NaN),
+    /non-finite/,
+    "NaN from JS rng callback must reject cleanly",
+  );
+  // Q104 Oak Wand (748) equips in two-handed slot 14 -> fetchEquippedWeapon must grant drop.
+  assert.strictEqual(QuestNative.scriptedMeta(104).needsEquippedWeapon, true);
+}
+
 main()
+  .then(() => verifyScriptedQuestNativeBoundaries())
   .then(() => console.log("quest runtime checks passed"))
   .catch((error) => {
     console.error(error);

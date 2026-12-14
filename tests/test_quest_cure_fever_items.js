@@ -4,7 +4,8 @@ const assert = require("assert");
 // Q151 Cure for Fever Disease uses the C4 items 703 Poison Sac and
 // 704 Fever Medicine (Lisvus Q151_CureForFeverDisease.java).
 const QuestService = invoke("GameServer/Quest/QuestService");
-const Q151 = require("../src/GameServer/Quest/quests/Q151_CureForFeverDisease");
+const QuestRegistry = require("../src/GameServer/Quest/QuestRegistry");
+const Q151 = QuestRegistry.byId(151);
 
 const calls = [];
 const originalGive = QuestService.giveItem;

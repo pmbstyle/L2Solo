@@ -11,8 +11,9 @@ use crate::json::{parse_json, JsonValue};
 
 pub const ADENA_ITEM_ID: i32 = 57;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum QuestStatus {
+    #[default]
     Created,
     Started,
     Completed,

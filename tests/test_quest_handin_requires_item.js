@@ -4,9 +4,10 @@ const assert = require("assert");
 // V24: a quest hand-in takes the item first and refuses, naming the item,
 // when the player does not hold it (the form of Q167 Dwarven Kinship).
 const QuestService = invoke("GameServer/Quest/QuestService");
-const Q151 = require("../src/GameServer/Quest/quests/Q151_CureForFeverDisease");
-const Q156 = require("../src/GameServer/Quest/quests/Q156_MillenniumLove");
-const Q163 = require("../src/GameServer/Quest/quests/Q163_LegacyOfThePoet");
+const QuestRegistry = require("../src/GameServer/Quest/QuestRegistry");
+const Q151 = QuestRegistry.byId(151);
+const Q156 = QuestRegistry.byId(156);
+const Q163 = QuestRegistry.byId(163);
 
 const originals = {
   give: QuestService.giveItem,

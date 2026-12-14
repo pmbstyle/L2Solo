@@ -58,8 +58,9 @@ async function main() {
     }
     assert.strictEqual(inventory.get(2375), 1);
     assert.strictEqual(state.state, 'created', 'quest is repeatable');
-    for (const [file, minimum] of [['Q042_HelpTheUncle',25],['Q043_HelpTheSister',26],['Q044_HelpTheSon',24]]) {
-        const baby = require(`../src/GameServer/Quest/quests/${file}`);
+    const QuestRegistry = require('../src/GameServer/Quest/QuestRegistry');
+    for (const [questId, minimum] of [[42, 25], [43, 26], [44, 24]]) {
+        const baby = QuestRegistry.byId(questId);
         state.state = 'created'; level = minimum - 1;
         assert.strictEqual(await baby.onEvent(state, 'start'), null);
         level = minimum;

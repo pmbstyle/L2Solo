@@ -998,3 +998,314 @@ pub fn quest_third_prof_on_event(
 pub fn quest_third_prof_on_kill(ctx: TrialCtxJs, target_npc_id: i32) -> QuestOutcomeJs {
     outcome_to_js(third_profession::on_kill(&trial_ctx_from_js(ctx), target_npc_id))
 }
+
+// =========================================================================
+// Scripted Quests (starter + profession trials)
+// =========================================================================
+
+use l2_quest_core::scripted::{
+    self, QuestAction as CoreQuestAction, ScriptedContext as CoreScriptedCtx,
+    ScriptedOutcome as CoreScriptedOutcome, TakeFail as CoreTakeFail,
+};
+
+#[napi(object)]
+pub struct IntVarEntryJs {
+    pub key: String,
+    pub value: i32,
+}
+
+#[napi(object)]
+pub struct ScriptedMetaJs {
+    pub id: i32,
+    pub name: String,
+    pub npcs: Vec<i32>,
+    pub start_npcs: Vec<i32>,
+    pub kill_npcs: Vec<i32>,
+    pub quest_items: Vec<i32>,
+    pub quest_spawns: Vec<i32>,
+    pub relevant_items: Vec<i32>,
+    pub var_keys: Vec<String>,
+    pub has_can_talk: bool,
+    pub has_on_kill: bool,
+    pub has_on_abort: bool,
+    pub needs_formal_cond: bool,
+    pub needs_equipped_weapon: bool,
+}
+
+#[napi(object)]
+pub struct ScriptedCtxJs {
+    pub status: String,
+    pub level: i32,
+    pub race: i32,
+    pub class_id: i32,
+    pub equipped_weapon_id: i32,
+    pub formal_cond: i32,
+    pub npc_is_spoil: bool,
+    pub variables: Vec<IntVarEntryJs>,
+    pub item_counts: Vec<ItemCountJs>,
+}
+
+#[napi(object)]
+pub struct ScriptedActionJs {
+    pub kind: String,
+    pub status: Option<String>,
+    pub key: Option<String>,
+    pub int_value: Option<i32>,
+    pub item_id: Option<i32>,
+    pub amount: Option<f64>,
+    pub explicit_amount: Option<bool>,
+    pub on_fail: Option<String>,
+    pub fail_html: Option<String>,
+    pub exp: Option<f64>,
+    pub sp: Option<f64>,
+    pub sound: Option<String>,
+    pub repeatable: Option<bool>,
+    pub npc_id: Option<i32>,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub z: Option<i32>,
+    pub quest_items: Option<Vec<i32>>,
+    pub target_class_id: Option<i32>,
+    pub fail_level_html: Option<String>,
+    pub fail_other_html: Option<String>,
+}
+
+#[napi(object)]
+pub struct ScriptedOutcomeJs {
+    pub actions: Vec<ScriptedActionJs>,
+    pub html: Option<String>,
+}
+
+fn empty_scripted_action(kind: &str) -> ScriptedActionJs {
+    ScriptedActionJs {
+        kind: kind.to_owned(),
+        status: None,
+        key: None,
+        int_value: None,
+        item_id: None,
+        amount: None,
+        explicit_amount: None,
+        on_fail: None,
+        fail_html: None,
+        exp: None,
+        sp: None,
+        sound: None,
+        repeatable: None,
+        npc_id: None,
+        x: None,
+        y: None,
+        z: None,
+        quest_items: None,
+        target_class_id: None,
+        fail_level_html: None,
+        fail_other_html: None,
+    }
+}
+
+fn scripted_ctx_from_js(ctx: ScriptedCtxJs) -> CoreScriptedCtx {
+    let mut variables = BTreeMap::new();
+    for entry in ctx.variables {
+        variables.insert(entry.key, entry.value);
+    }
+    CoreScriptedCtx {
+        status: QuestStatus::parse(&ctx.status),
+        level: ctx.level,
+        race: ctx.race,
+        class_id: ctx.class_id,
+        equipped_weapon_id: ctx.equipped_weapon_id,
+        formal_cond: ctx.formal_cond,
+        npc_is_spoil: ctx.npc_is_spoil,
+        variables,
+        item_counts: counts_to_map(ctx.item_counts),
+    }
+}
+
+fn scripted_outcome_to_js(outcome: CoreScriptedOutcome) -> ScriptedOutcomeJs {
+    let actions = outcome
+        .actions
+        .into_iter()
+        .map(|a| match a {
+            CoreQuestAction::SetState(st) => {
+                let mut js = empty_scripted_action("setState");
+                js.status = Some(st.as_str().to_owned());
+                js
+            }
+            CoreQuestAction::SetVar { key, value } => {
+                let mut js = empty_scripted_action("setVar");
+                js.key = Some(key.to_owned());
+                js.int_value = Some(value);
+                js
+            }
+            CoreQuestAction::TakeItem {
+                item_id,
+                amount,
+                explicit_amount,
+                on_fail,
+            } => {
+                let mut js = empty_scripted_action("takeItem");
+                js.item_id = Some(item_id);
+                js.amount = Some(amount as f64);
+                js.explicit_amount = Some(explicit_amount);
+                match on_fail {
+                    CoreTakeFail::Ignore => js.on_fail = Some("ignore".to_owned()),
+                    CoreTakeFail::AbortNone => js.on_fail = Some("abort_none".to_owned()),
+                    CoreTakeFail::AbortHtml(h) => {
+                        js.on_fail = Some("abort_html".to_owned());
+                        js.fail_html = Some(h);
+                    }
+                }
+                js
+            }
+            CoreQuestAction::GiveItem { item_id, amount } => {
+                let mut js = empty_scripted_action("giveItem");
+                js.item_id = Some(item_id);
+                js.amount = Some(amount as f64);
+                js
+            }
+            CoreQuestAction::RewardAdena(amount) => {
+                let mut js = empty_scripted_action("rewardAdena");
+                js.amount = Some(amount as f64);
+                js
+            }
+            CoreQuestAction::RewardExpSp { exp, sp } => {
+                let mut js = empty_scripted_action("rewardExpSp");
+                js.exp = Some(exp as f64);
+                js.sp = Some(sp as f64);
+                js
+            }
+            CoreQuestAction::PlaySound(sound) => {
+                let mut js = empty_scripted_action("playSound");
+                js.sound = Some(sound.to_owned());
+                js
+            }
+            CoreQuestAction::Exit { repeatable } => {
+                let mut js = empty_scripted_action("exit");
+                js.repeatable = Some(repeatable);
+                js
+            }
+            CoreQuestAction::AddSpawn(npc_id) => {
+                let mut js = empty_scripted_action("addSpawn");
+                js.npc_id = Some(npc_id);
+                js
+            }
+            CoreQuestAction::AddRadar { x, y, z } => {
+                let mut js = empty_scripted_action("addRadar");
+                js.x = Some(x);
+                js.y = Some(y);
+                js.z = Some(z);
+                js
+            }
+            CoreQuestAction::RemoveRadar { x, y, z } => {
+                let mut js = empty_scripted_action("removeRadar");
+                js.x = Some(x);
+                js.y = Some(y);
+                js.z = Some(z);
+                js
+            }
+            CoreQuestAction::Abandon { quest_items } => {
+                let mut js = empty_scripted_action("abandon");
+                js.quest_items = Some(quest_items);
+                js
+            }
+            CoreQuestAction::AwardFirstProfession {
+                target_class_id,
+                fail_level_html,
+                fail_other_html,
+            } => {
+                let mut js = empty_scripted_action("awardFirstProfession");
+                js.target_class_id = Some(target_class_id);
+                js.fail_level_html = fail_level_html;
+                js.fail_other_html = Some(fail_other_html);
+                js
+            }
+        })
+        .collect();
+    ScriptedOutcomeJs {
+        actions,
+        html: outcome.html,
+    }
+}
+
+#[napi]
+pub fn quest_scripted_ids() -> Vec<i32> {
+    scripted::all_ids()
+}
+
+#[napi]
+pub fn quest_scripted_meta(id: i32) -> napi::Result<ScriptedMetaJs> {
+    let Some(m) = scripted::meta(id) else {
+        return Err(napi::Error::from_reason(format!(
+            "unknown scripted quest id {id}"
+        )));
+    };
+    Ok(ScriptedMetaJs {
+        id: m.id,
+        name: m.name.to_owned(),
+        npcs: m.npcs.to_vec(),
+        start_npcs: m.start_npcs.to_vec(),
+        kill_npcs: m.kill_npcs.to_vec(),
+        quest_items: m.quest_items.to_vec(),
+        quest_spawns: m.quest_spawns.to_vec(),
+        relevant_items: m.relevant_items.to_vec(),
+        var_keys: m.var_keys.iter().map(|&k| k.to_owned()).collect(),
+        has_can_talk: m.has_can_talk,
+        has_on_kill: m.has_on_kill,
+        has_on_abort: m.has_on_abort,
+        needs_formal_cond: m.needs_formal_cond,
+        needs_equipped_weapon: m.needs_equipped_weapon,
+    })
+}
+
+#[napi]
+pub fn quest_scripted_event_npc(id: i32, event: String) -> Option<i32> {
+    scripted::event_npc(id, &event)
+}
+
+#[napi]
+pub fn quest_scripted_can_talk(id: i32, ctx: ScriptedCtxJs) -> bool {
+    scripted::can_talk(id, &scripted_ctx_from_js(ctx))
+}
+
+#[napi]
+pub fn quest_scripted_on_event(
+    id: i32,
+    ctx: ScriptedCtxJs,
+    event: String,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<ScriptedOutcomeJs> {
+    let core_ctx = scripted_ctx_from_js(ctx);
+    with_js_rng(&rng_fn, |mut rng| {
+        scripted_outcome_to_js(scripted::on_event(id, &core_ctx, &event, &mut rng))
+    })
+}
+
+#[napi]
+pub fn quest_scripted_on_talk(
+    id: i32,
+    ctx: ScriptedCtxJs,
+    npc_id: i32,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<ScriptedOutcomeJs> {
+    let core_ctx = scripted_ctx_from_js(ctx);
+    with_js_rng(&rng_fn, |mut rng| {
+        scripted_outcome_to_js(scripted::on_talk(id, &core_ctx, npc_id, &mut rng))
+    })
+}
+
+#[napi]
+pub fn quest_scripted_on_kill(
+    id: i32,
+    ctx: ScriptedCtxJs,
+    npc_id: i32,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<ScriptedOutcomeJs> {
+    let core_ctx = scripted_ctx_from_js(ctx);
+    with_js_rng(&rng_fn, |mut rng| {
+        scripted_outcome_to_js(scripted::on_kill(id, &core_ctx, npc_id, &mut rng))
+    })
+}
+
+#[napi]
+pub fn quest_scripted_on_abort(id: i32, ctx: ScriptedCtxJs) -> ScriptedOutcomeJs {
+    scripted_outcome_to_js(scripted::on_abort(id, &scripted_ctx_from_js(ctx)))
+}

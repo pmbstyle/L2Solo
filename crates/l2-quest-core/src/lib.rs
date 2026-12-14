@@ -19,4 +19,5 @@ pub mod json;
 pub mod low_level_defs;
 pub mod recipe_contract;
 pub mod registry;
+pub mod scripted;
 pub mod third_profession;

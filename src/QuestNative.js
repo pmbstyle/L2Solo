@@ -35,6 +35,14 @@ const REQUIRED_EXPORTS = [
     'questThirdProfOnTalk',
     'questThirdProfOnEvent',
     'questThirdProfOnKill',
+    'questScriptedIds',
+    'questScriptedMeta',
+    'questScriptedEventNpc',
+    'questScriptedCanTalk',
+    'questScriptedOnEvent',
+    'questScriptedOnTalk',
+    'questScriptedOnKill',
+    'questScriptedOnAbort',
 ];
 
 const requireAddon = NativeAddon.createRequiredLoader(REQUIRED_EXPORTS);
@@ -234,4 +242,15 @@ module.exports = {
     thirdProfOnTalk: (ctx, npcNames) => requireAddon().questThirdProfOnTalk(ctx, npcNames),
     thirdProfOnEvent: (ctx, event, npcNames) => requireAddon().questThirdProfOnEvent(ctx, String(event), npcNames),
     thirdProfOnKill: (ctx, targetNpcId) => requireAddon().questThirdProfOnKill(ctx, toExactIntOr(targetNpcId, -1)),
+    scriptedIds: () => requireAddon().questScriptedIds(),
+    scriptedMeta: (id) => requireAddon().questScriptedMeta(toExactIntOr(id, -1)),
+    scriptedEventNpc: (id, event) => requireAddon().questScriptedEventNpc(toExactIntOr(id, -1), String(event)),
+    scriptedCanTalk: (id, ctx) => requireAddon().questScriptedCanTalk(toExactIntOr(id, -1), ctx),
+    scriptedOnEvent: (id, ctx, event, rng) =>
+        requireAddon().questScriptedOnEvent(toExactIntOr(id, -1), ctx, String(event), rng),
+    scriptedOnTalk: (id, ctx, npcId, rng) =>
+        requireAddon().questScriptedOnTalk(toExactIntOr(id, -1), ctx, toExactIntOr(npcId, -1), rng),
+    scriptedOnKill: (id, ctx, npcId, rng) =>
+        requireAddon().questScriptedOnKill(toExactIntOr(id, -1), ctx, toExactIntOr(npcId, -1), rng),
+    scriptedOnAbort: (id, ctx) => requireAddon().questScriptedOnAbort(toExactIntOr(id, -1), ctx),
 };

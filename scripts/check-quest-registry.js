@@ -52,6 +52,9 @@ function auditQuestRegistry({ root = path.resolve(__dirname, "..") } = {}) {
         continue;
       }
       ids.add(entry.id);
+      if (entry.status === "disabled" && !String(entry.reason || "").trim()) {
+        errors.push(`disabled native entry missing reason: Q${entry.id} (${entry.nativeKind})`);
+      }
       if (entry.status === "active") {
         try {
           const quest = registry.createQuestForEntry(entry);
