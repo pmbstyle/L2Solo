@@ -159,6 +159,67 @@ assert.strictEqual(sweepAt(farSighted(), 900), true, 'a range-1000 NPC aggroes a
 assert.strictEqual(sweepAt(farSighted(), 1100), false, 'a range-1000 NPC does not see 1100');
 assert.strictEqual(sweepAt(hostileNpcAt(3000, 3000), 900), false, 'a 500 NPC does not see 900');
 
+// Live indexed World path (Rust NativeHotWorld.sweepAggro): verifies exact range,
+// Z-floor filtering, SilentMove + RaidBoss bypass, spawn grace, and stale actor cleanup.
+{
+    const savedNpc = World.npc;
+    const savedUser = World.user;
+    try {
+        const mobNear = Object.assign(hostileNpcAt(3000, 3000, 0), { fetchId: () => 88001, fetchSelfId: () => 7039 });
+        const mobOtherFloor = Object.assign(hostileNpcAt(3000, 3000, 900), { fetchId: () => 88002, fetchSelfId: () => 7039 });
+        const mobRaid = Object.assign(hostileNpcAt(3100, 3000, 0), { fetchId: () => 88003, fetchIsRaidBoss: () => true });
+        const mobGraced = Object.assign(hostileNpcAt(3050, 3000, 0), { fetchId: () => 88004 });
+        NpcAggro.armSpawnGrace(mobGraced, 50_000);
+        World.npc = { spawns: [mobNear, mobOtherFloor, mobRaid, mobGraced], grid: {} };
+        World.indexSpawnsInGrid();
+        assert.ok(World.npc.hotWorld, 'indexed world must expose native hotWorld');
+
+        const botNormal = actorAt(99001, 3200, 3000, 0);
+        const botSilent = actorAt(99002, 3200, 3000, 0);
+        botSilent.silentMoving = true;
+        World.user = {
+            sessions: [
+                { constructor: { name: 'BotSession' }, accountId: 'bot_native_1', actor: botNormal },
+                { constructor: { name: 'BotSession' }, accountId: 'bot_native_2', actor: botSilent }
+            ]
+        };
+
+        const hitBeforeGrace = NpcAggro.tickLiveActors(World, 55_000);
+        assert.strictEqual(hitBeforeGrace.includes(mobNear), true, 'normal mob aggros normal bot');
+        assert.strictEqual(hitBeforeGrace.includes(mobOtherFloor), false, 'Z-floor diff blocks aggro');
+        assert.strictEqual(hitBeforeGrace.includes(mobGraced), false, 'spawn grace blocks aggro');
+        assert.strictEqual(mobNear.target, botNormal, 'ordinary mob must ignore silent bot');
+        assert.strictEqual(mobRaid.combats, 2, 'raid boss engages both normal and silent bots');
+
+        // Remove second session (tests stale actor handle cleanup) and advance past spawn grace.
+        World.user.sessions = [World.user.sessions[0]];
+        const hitAfterGrace = NpcAggro.tickLiveActors(World, 60_000);
+        assert.strictEqual(hitAfterGrace.includes(mobGraced), true, 'graced mob engages after spawn grace expires');
+
+        // Dropping to 0 live sessions must purge all remaining actor handles from hotWorld.
+        World.user.sessions = [];
+        assert.deepStrictEqual(NpcAggro.tickLiveActors(World, 61_000), []);
+        assert.strictEqual(World.npc.nativeState.activeActorHandles, 0);
+        assert.strictEqual(World.npc.hotWorld.len(), 4, 'only the 4 hostile NPCs remain after 0-session cleanup');
+
+        // Monkey-patching world.fetchNpcsInRadius on an indexed world must still be honored.
+        let customScanCalls = 0;
+        const customWorld = {
+            npc: World.npc,
+            user: { sessions: [{ constructor: { name: 'BotSession' }, accountId: 'bot_patch', actor: botNormal }] },
+            fetchNpcsInRadius() {
+                customScanCalls += 1;
+                return [];
+            }
+        };
+        assert.deepStrictEqual(NpcAggro.tickLiveActors(customWorld, 62_000), []);
+        assert.strictEqual(customScanCalls, 1, 'custom fetchNpcsInRadius override must not be bypassed');
+    } finally {
+        World.npc = savedNpc;
+        World.user = savedUser;
+    }
+}
+
 GeodataEngine.hasLineOfSight = originalHasLineOfSight;
 
 console.log('NPC hot-bot aggro regression checks passed');

@@ -31,7 +31,8 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'SpotEvalNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWaysNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js'),
-        path.join(ROOT, 'src', 'PersistNative.js')
+        path.join(ROOT, 'src', 'PersistNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'World', 'HotWorldNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -61,7 +62,8 @@ async function runWorkerPurityCheck() {
         'SpotEvalNative.js',
         'TownWaysNative.js',
         'TownWays.js',
-        'PersistNative.js'
+        'PersistNative.js',
+        'HotWorldNative.js'
     ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
@@ -977,6 +979,113 @@ function testLiveAdapters() {
     } finally {
         fs.rmSync(pipeDir, { recursive: true, force: true });
     }
+
+    // Wave 9 HotWorldNative (l2-hot-world-core AoSoA-16 + Multi-Rate 32 Hz + batch aggro + flow steering).
+    const HotWorldNative = require('../src/GameServer/World/HotWorldNative');
+    const mrClock = HotWorldNative.createMultiRateClock(5_000);
+    assert.equal(mrClock.tick(), 0);
+    assert.equal(mrClock.advanceSteps(320), 320);
+    assert.equal(mrClock.nowMs(), 15_000, '320 steps at 32 Hz = exact 10,000 ms without drift');
+    assert.equal(HotWorldNative.isTierDue(0, HotWorldNative.TIER_IDLE_1HZ, 0), true);
+    assert.equal(HotWorldNative.isTierDue(1, HotWorldNative.TIER_IDLE_1HZ, 0), false);
+    assert.equal(HotWorldNative.periodFromTargetMs(32, 250), 8);
+    assert.equal(HotWorldNative.periodFromTargetMs(32, 62), 1, 'period must never exceed target_ms via floor truncation');
+    assert.equal(HotWorldNative.periodFromTargetMs(1500, 1), 1, 'non-divisible base_hz must not exceed target_ms');
+    const nearOverflowClock = HotWorldNative.createMultiRateClock(Math.floor((Number.MAX_SAFE_INTEGER - 31_250) / 1000));
+    assert.throws(() => nearOverflowClock.advanceSteps(100), /safe microsecond range/);
+    assert.equal(HotWorldNative.assignLodTier(3500, HotWorldNative.TIER_IDLE_1HZ, false, false, 3500, 4000, 3500, 6000, 9000), HotWorldNative.TIER_FULL_32HZ);
+    assert.equal(HotWorldNative.assignLodTier(3900, HotWorldNative.TIER_FULL_32HZ, false, false, 3500, 4000, 3500, 6000, 9000), HotWorldNative.TIER_FULL_32HZ);
+    assert.equal(HotWorldNative.assignLodTier(4001, HotWorldNative.TIER_FULL_32HZ, false, false, 3500, 4000, 3500, 6000, 9000), HotWorldNative.TIER_FAR_4HZ);
+    assert.equal(HotWorldNative.assignLodTier(7500, HotWorldNative.TIER_IDLE_1HZ, false, false, 3500, 4000, 3500, 6000, 9000), HotWorldNative.TIER_OUTER_2HZ);
+    assert.equal(HotWorldNative.assignLodTier(9500, HotWorldNative.TIER_IDLE_1HZ, false, false, 3500, 4000, 3500, 6000, 9000), HotWorldNative.TIER_IDLE_1HZ);
+    assert.equal(HotWorldNative.assignLodTier(50_000, HotWorldNative.TIER_IDLE_1HZ, false, false, 3500, 4000, 3500, 6000, Infinity), HotWorldNative.TIER_OUTER_2HZ, 'infinite keepHotRadius must stay outer instead of throwing');
+    assert.throws(() => HotWorldNative.isTierDue(0, 99, 0), /tier out of range/);
+    assert.throws(() => HotWorldNative.assignLodTier(100, 0, false, false, Number.NaN, 4000, 3500, 6000, 9000), /finite and non-negative/);
+
+    const hw = HotWorldNative.createHotWorld(1024);
+    assert.equal(hw.isEmpty(), true);
+    assert.throws(() => HotWorldNative.createHotWorld(0), /HotWorldEngine::new/);
+    assert.throws(() => HotWorldNative.createHotWorld(0.001), /HotWorldEngine::new/, 'tiny cell sizes that overflow i32 grid keys must reject');
+    const packedBatch = HotWorldNative.packEntitySpecs([
+        { entityId: 1, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_REAL_PLAYER, hp: 1000, maxHp: 1000, mp: 500, maxMp: 500, x: 0, y: 0, z: 0 },
+        { entityId: 10, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_BOT | HotWorldNative.FLAG_SEATED, hp: 400, maxHp: 1000, mp: 100, maxMp: 500, hpRegen: 20, mpRegen: 10, x: 100, y: 0, z: 0, moveSpeed: 200 },
+        { entityId: 11, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_BOT | HotWorldNative.FLAG_SILENT_MOVING, hp: 1000, maxHp: 1000, x: 200, y: 0, z: 0, moveSpeed: 200 },
+        { entityId: 100, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_NPC | HotWorldNative.FLAG_HOSTILE, hp: 1500, maxHp: 1500, x: 300, y: 0, z: 0, aggroRadius: 500 },
+        { entityId: 101, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_NPC | HotWorldNative.FLAG_HOSTILE | HotWorldNative.FLAG_RAID_BOSS, hp: 9000, maxHp: 9000, x: 350, y: 0, z: 0, aggroRadius: 500 }
+    ]);
+    assert.equal(hw.upsertEntitiesBatch(packedBatch), 5);
+    assert.equal(hw.len(), 5);
+    assert.equal(hw.isEmpty(), false);
+    assert.equal(hw.blockCount(), 1);
+    assert.equal(hw.realPlayerCount(), 1);
+
+    // Negative controls on batch length & invalid specs mid-batch (must reject atomically without mutating world).
+    assert.throws(() => hw.upsertEntitiesBatch(new Float64Array(5)), /multiple of 18/);
+    assert.throws(() => hw.upsertEntity(HotWorldNative.packEntitySpec({ entityId: 999, flags: 1 << 30 })), /invalid entity flags/);
+    const partialInvalidBatch = HotWorldNative.packEntitySpecs([
+        { entityId: 901, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_BOT, hp: 100, maxHp: 100, x: 0, y: 0, z: 0 },
+        { entityId: 902, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_BOT, hp: 100, maxHp: 100, x: 20_000_000, y: 0, z: 0 }
+    ]);
+    assert.throws(() => hw.upsertEntitiesBatch(partialInvalidBatch), /entity coordinates out of range/);
+    assert.equal(hw.len(), 5, 'invalid element mid-batch must not commit earlier valid element');
+    assert.equal(hw.getEntity(901), null);
+
+    // Multi-rate parity across 32 ticks: tier 0 and tier 5 must accumulate identical regen and travel distance.
+    const parityWorld = HotWorldNative.createHotWorld(1024);
+    parityWorld.upsertEntitiesBatch(HotWorldNative.packEntitySpecs([
+        { entityId: 1, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_BOT, hp: 0, maxHp: 1000, hpRegen: 32, x: 0, y: 0, z: 0, moveSpeed: 320, lodTier: HotWorldNative.TIER_FULL_32HZ },
+        { entityId: 2, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_BOT, hp: 0, maxHp: 1000, hpRegen: 32, x: 0, y: 0, z: 0, moveSpeed: 320, lodTier: HotWorldNative.TIER_IDLE_1HZ },
+        { entityId: 3, flags: HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_BOT | HotWorldNative.FLAG_SEATED, hp: 1, maxHp: 1000, mp: 1, maxMp: 500, cp: 1, maxCp: 300, hpRegen: 0, mpRegen: 0, cpRegen: 0, x: 0, y: 0, z: 0 }
+    ]));
+    parityWorld.setDestination(1, 1000, 0, 0, 320);
+    parityWorld.setDestination(2, 1000, 0, 0, 320);
+    for (let tick = 0; tick < 32; tick++) {
+        parityWorld.stepVitals(HotWorldNative.BASE_DT_SEC, true);
+        parityWorld.stepMovement(HotWorldNative.BASE_DT_SEC, true);
+        parityWorld.advanceTick();
+    }
+    const pTier0 = HotWorldNative.decodeEntitySnapshot(parityWorld.getEntity(1));
+    const pTier5 = HotWorldNative.decodeEntitySnapshot(parityWorld.getEntity(2));
+    assert.ok(Math.abs(pTier0.hp - 32) < 1e-3 && Math.abs(pTier5.hp - 32) < 1e-3, 'multi-rate regen must match across tiers');
+    assert.ok(Math.abs(pTier0.x - 320) < 1e-2 && Math.abs(pTier5.x - 320) < 1e-2, 'multi-rate movement must match across tiers');
+    // Extreme dt_sec on zero-regen seated entity must not NaN-heal to maxHp/maxMp/maxCp.
+    parityWorld.stepVitals(3.4028234663852886e38, false);
+    const seatedZero = HotWorldNative.decodeEntitySnapshot(parityWorld.getEntity(3));
+    assert.equal(seatedZero.hp, 1);
+    assert.equal(seatedZero.mp, 1);
+    assert.equal(seatedZero.cp, 1);
+
+    // AoSoA vitals regen (seated 1.5x) & movement interpolation.
+    const regenIds = hw.stepVitals(2.0, false);
+    assert.deepEqual(Array.from(regenIds), [10]);
+    assert.equal(HotWorldNative.decodeEntitySnapshot(hw.getEntity(10)).hp, 460);
+    assert.equal(hw.setDestination(10, 500, 0, 0, 200), true);
+    assert.deepEqual(Array.from(hw.stepMovement(1.0, false)), []);
+    assert.equal(HotWorldNative.decodeEntitySnapshot(hw.getEntity(10)).x, 300);
+    assert.deepEqual(Array.from(hw.stepMovement(1.0, false)), [10]);
+    assert.equal(HotWorldNative.decodeEntitySnapshot(hw.getEntity(10)).x, 500);
+
+    // Coarse-grained C4 aggro sweep: bot 11 is SilentMoving so only Raid Boss 101 aggros it.
+    const aggroPairs = HotWorldNative.decodeAggroPairs(hw.sweepAggro(10_000, 1200, 400, 250));
+    assert.ok(aggroPairs.some((p) => p.actorId === 10 && p.npcId === 100));
+    assert.ok(!aggroPairs.some((p) => p.actorId === 11 && p.npcId === 100), 'ordinary mob ignores silent moving bot');
+    assert.ok(aggroPairs.some((p) => p.actorId === 11 && p.npcId === 101), 'raid boss sees through silent move');
+
+    // Batch LOD evaluation & cache-isolated FlowField25D siege steering.
+    const lodRows = HotWorldNative.decodeLodResults(hw.evaluateLod(1500, 2000, 3500, 6000, 9000));
+    assert.equal(lodRows.length, 2);
+    assert.equal(lodRows.find((r) => r.entityId === 10).tier, HotWorldNative.TIER_FULL_32HZ);
+
+    const hwFlow = SpatialNative.createFlowField25D(4, 1, 1, new Uint8Array([15, 15, 15, 15]));
+    hwFlow.recompute(0, 3, 0);
+    hw.setPosition(10, 16, 16, -3000);
+    const steered = HotWorldNative.decodeFlowSteering(
+        hw.steerFromFlowField(hwFlow, 0, 0, 32, new Float64Array([-3000]), new Uint32Array([10]), 200)
+    );
+    assert.deepEqual(steered, [{ entityId: 10, nextX: 48, nextY: 16, nextZ: -3000, distToGoal: 3 }]);
+    assert.equal(hw.removeEntity(10), true);
+    assert.equal(hw.getEntity(10), null);
+    assert.equal(hw.len(), 4);
 }
 
 async function main() {

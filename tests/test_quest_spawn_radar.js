@@ -130,4 +130,25 @@ assert.strictEqual(bandits.flatMap((spawn) => spawn.coords).length, 9, 'Cat’s 
 assert.ok(bandits.flatMap((spawn) => spawn.coords).some((coord) =>
     coord.locX === -49201 && coord.locY === 147781 && coord.locZ === -2784 && coord.head === 14037));
 
+// Synthetic duplicate references on an indexed world must all be removed by despawnQuestNpc.
+{
+    const NpcObjectIndex = require('../src/GameServer/World/NpcObjectIndex');
+    const dup = {
+        spawnDefinition: null,
+        fetchId: () => 999123,
+        fetchLocX: () => 0,
+        fetchLocY: () => 0,
+        destructor: () => {}
+    };
+    const dupWorld = {
+        npc: { spawns: [dup, dup], grid: {} },
+        user: { sessions: [] },
+        removeNpcFromGrid: () => true
+    };
+    NpcObjectIndex.reset(dupWorld);
+    NpcObjectIndex.add(dupWorld, dup);
+    assert.strictEqual(SpawnNpcs.despawnQuestNpc(dupWorld, dup), true);
+    assert.strictEqual(dupWorld.npc.spawns.length, 0, 'duplicate synthetic dynamic spawns must both be purged');
+}
+
 console.log('quest spawn and radar checks passed');

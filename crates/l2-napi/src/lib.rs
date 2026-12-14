@@ -4063,7 +4063,618 @@ pub fn persist_crc32(data: Buffer) -> u32 {
     l2_persist_core::crc32_hash(&data)
 }
 
+// ============================================================================
+// Wave 9: Pure-safe AoSoA-16 hot-world simulation & Multi-Rate 32 Hz scheduler
+// ============================================================================
+
+const HOT_ENTITY_SPEC_STRIDE: usize = 18;
+
+fn checked_f32(v: f64) -> Option<f32> {
+    if !v.is_finite() || v.abs() > f32::MAX as f64 {
+        return None;
+    }
+    Some(v as f32)
+}
+
+fn decode_hot_entity_spec(slice: &[f64]) -> Result<l2_hot_world_core::EntitySpec> {
+    if slice.len() != HOT_ENTITY_SPEC_STRIDE {
+        return Err(Error::from_reason(
+            "entity spec must have exactly 18 Float64 elements",
+        ));
+    }
+    let Some(entity_id) = exact_u32(slice[0]) else {
+        return Err(Error::from_reason("entity_id must be an exact u32"));
+    };
+    let Some(flags) = exact_u32(slice[1]) else {
+        return Err(Error::from_reason("flags must be an exact u32"));
+    };
+    let Some(aggro_eligible_at_ms) = exact_u64(slice[16]) else {
+        return Err(Error::from_reason(
+            "aggro_eligible_at_ms must be a safe non-negative integer",
+        ));
+    };
+    let Some(lod_tier) = exact_u8(slice[17]) else {
+        return Err(Error::from_reason("lod_tier must be an exact u8"));
+    };
+    let (
+        Some(hp),
+        Some(max_hp),
+        Some(mp),
+        Some(max_mp),
+        Some(cp),
+        Some(max_cp),
+        Some(hp_regen),
+        Some(mp_regen),
+        Some(cp_regen),
+        Some(x),
+        Some(y),
+        Some(z),
+        Some(move_speed),
+        Some(aggro_radius),
+    ) = (
+        checked_f32(slice[2]),
+        checked_f32(slice[3]),
+        checked_f32(slice[4]),
+        checked_f32(slice[5]),
+        checked_f32(slice[6]),
+        checked_f32(slice[7]),
+        checked_f32(slice[8]),
+        checked_f32(slice[9]),
+        checked_f32(slice[10]),
+        checked_f32(slice[11]),
+        checked_f32(slice[12]),
+        checked_f32(slice[13]),
+        checked_f32(slice[14]),
+        checked_f32(slice[15]),
+    )
+    else {
+        return Err(Error::from_reason(
+            "entity numeric fields must be finite f32 values",
+        ));
+    };
+    Ok(l2_hot_world_core::EntitySpec {
+        entity_id,
+        flags,
+        hp,
+        max_hp,
+        mp,
+        max_mp,
+        cp,
+        max_cp,
+        hp_regen,
+        mp_regen,
+        cp_regen,
+        x,
+        y,
+        z,
+        move_speed,
+        aggro_radius,
+        aggro_eligible_at_ms,
+        lod_tier,
+    })
+}
+
+#[napi]
+pub struct NativeHotWorld {
+    inner: l2_hot_world_core::HotWorldEngine,
+}
+
+#[napi]
+impl NativeHotWorld {
+    #[napi(constructor)]
+    pub fn new(cell_size: f64) -> Result<Self> {
+        let inner = l2_hot_world_core::HotWorldEngine::new(cell_size)
+            .map_err(|e| Error::from_reason(format!("HotWorldEngine::new failed: {e}")))?;
+        Ok(Self { inner })
+    }
+
+    #[napi]
+    pub fn len(&self) -> u32 {
+        self.inner.len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    #[napi]
+    pub fn block_count(&self) -> u32 {
+        self.inner.block_count().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn real_player_count(&self) -> u32 {
+        self.inner.real_player_count().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn current_tick(&self) -> f64 {
+        self.inner.current_tick() as f64
+    }
+
+    #[napi]
+    pub fn advance_tick(&mut self) -> f64 {
+        self.inner.advance_tick() as f64
+    }
+
+    #[napi]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[napi]
+    pub fn upsert_entity(&mut self, spec: Float64Array) -> Result<bool> {
+        let parsed = decode_hot_entity_spec(spec.as_ref())?;
+        self.inner
+            .upsert_entity(parsed)
+            .map_err(|e| Error::from_reason(format!("upsert_entity failed: {e}")))
+    }
+
+    #[napi]
+    pub fn upsert_entities_batch(&mut self, packed: Float64Array) -> Result<u32> {
+        let slice = packed.as_ref();
+        #[allow(clippy::manual_is_multiple_of)]
+        if slice.len() % HOT_ENTITY_SPEC_STRIDE != 0 {
+            return Err(Error::from_reason(
+                "packed entities length must be a multiple of 18",
+            ));
+        }
+        let count = slice.len() / HOT_ENTITY_SPEC_STRIDE;
+        if count > l2_hot_world_core::MAX_HOT_ENTITIES {
+            return Err(Error::from_reason("batch exceeds MAX_HOT_ENTITIES"));
+        }
+        // Decode and atomically validate every spec in l2-hot-world-core before mutating world state.
+        let mut specs = Vec::with_capacity(count);
+        for i in 0..count {
+            let start = i * HOT_ENTITY_SPEC_STRIDE;
+            specs.push(decode_hot_entity_spec(
+                &slice[start..start + HOT_ENTITY_SPEC_STRIDE],
+            )?);
+        }
+        let applied = self
+            .inner
+            .upsert_entities_batch(&specs)
+            .map_err(|e| Error::from_reason(format!("upsert_entities_batch failed: {e}")))?;
+        Ok(applied.min(u32::MAX as usize) as u32)
+    }
+
+    #[napi]
+    pub fn remove_entity(&mut self, entity_id: f64) -> bool {
+        let Some(id) = exact_u32(entity_id) else {
+            return false;
+        };
+        self.inner.remove_entity(id)
+    }
+
+    #[napi]
+    pub fn get_entity(&self, entity_id: f64) -> Option<Vec<f64>> {
+        let id = exact_u32(entity_id)?;
+        let s = self.inner.get_entity(id)?;
+        Some(vec![
+            s.entity_id as f64,
+            s.flags as f64,
+            s.hp as f64,
+            s.max_hp as f64,
+            s.mp as f64,
+            s.max_mp as f64,
+            s.cp as f64,
+            s.max_cp as f64,
+            s.x as f64,
+            s.y as f64,
+            s.z as f64,
+            s.dest_x as f64,
+            s.dest_y as f64,
+            s.dest_z as f64,
+            s.move_speed as f64,
+            s.aggro_radius as f64,
+            s.lod_tier as f64,
+        ])
+    }
+
+    #[napi]
+    pub fn set_position(&mut self, entity_id: f64, x: f64, y: f64, z: f64) -> bool {
+        let (Some(id), Some(x), Some(y), Some(z)) = (
+            exact_u32(entity_id),
+            checked_f32(x),
+            checked_f32(y),
+            checked_f32(z),
+        ) else {
+            return false;
+        };
+        self.inner.set_position(id, x, y, z)
+    }
+
+    #[napi]
+    pub fn set_destination(
+        &mut self,
+        entity_id: f64,
+        dest_x: f64,
+        dest_y: f64,
+        dest_z: f64,
+        speed: f64,
+    ) -> bool {
+        let (Some(id), Some(dx), Some(dy), Some(dz), Some(spd)) = (
+            exact_u32(entity_id),
+            checked_f32(dest_x),
+            checked_f32(dest_y),
+            checked_f32(dest_z),
+            checked_f32(speed),
+        ) else {
+            return false;
+        };
+        self.inner.set_destination(id, dx, dy, dz, spd)
+    }
+
+    #[napi]
+    pub fn stop_movement(&mut self, entity_id: f64) -> bool {
+        let Some(id) = exact_u32(entity_id) else {
+            return false;
+        };
+        self.inner.stop_movement(id)
+    }
+
+    #[napi]
+    pub fn set_flags(&mut self, entity_id: f64, flags: f64) -> bool {
+        let (Some(id), Some(f)) = (exact_u32(entity_id), exact_u32(flags)) else {
+            return false;
+        };
+        self.inner.set_flags(id, f)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_vitals(
+        &mut self,
+        entity_id: f64,
+        hp: f64,
+        max_hp: f64,
+        mp: f64,
+        max_mp: f64,
+        cp: f64,
+        max_cp: f64,
+    ) -> bool {
+        let (Some(id), Some(hp), Some(mhp), Some(mp), Some(mmp), Some(cp), Some(mcp)) = (
+            exact_u32(entity_id),
+            checked_f32(hp),
+            checked_f32(max_hp),
+            checked_f32(mp),
+            checked_f32(max_mp),
+            checked_f32(cp),
+            checked_f32(max_cp),
+        ) else {
+            return false;
+        };
+        self.inner.set_vitals(id, hp, mhp, mp, mmp, cp, mcp)
+    }
+
+    #[napi]
+    pub fn set_regen(
+        &mut self,
+        entity_id: f64,
+        hp_regen: f64,
+        mp_regen: f64,
+        cp_regen: f64,
+    ) -> bool {
+        let (Some(id), Some(hr), Some(mr), Some(cr)) = (
+            exact_u32(entity_id),
+            checked_f32(hp_regen),
+            checked_f32(mp_regen),
+            checked_f32(cp_regen),
+        ) else {
+            return false;
+        };
+        self.inner.set_regen(id, hr, mr, cr)
+    }
+
+    #[napi]
+    pub fn set_aggro_state(
+        &mut self,
+        entity_id: f64,
+        aggro_radius: f64,
+        aggro_eligible_at_ms: f64,
+    ) -> bool {
+        let (Some(id), Some(r), Some(elig)) = (
+            exact_u32(entity_id),
+            checked_f32(aggro_radius),
+            exact_u64(aggro_eligible_at_ms),
+        ) else {
+            return false;
+        };
+        self.inner.set_aggro_state(id, r, elig)
+    }
+
+    #[napi]
+    pub fn step_vitals(&mut self, dt_sec: f64, respect_multi_rate: bool) -> Result<Vec<u32>> {
+        let Some(dt) = checked_f32(dt_sec) else {
+            return Err(Error::from_reason("dt_sec must be a finite f32"));
+        };
+        if dt < 0.0 {
+            return Err(Error::from_reason("dt_sec must be non-negative"));
+        }
+        Ok(self.inner.step_vitals(dt, respect_multi_rate))
+    }
+
+    #[napi]
+    pub fn step_movement(&mut self, dt_sec: f64, respect_multi_rate: bool) -> Result<Vec<u32>> {
+        let Some(dt) = checked_f32(dt_sec) else {
+            return Err(Error::from_reason("dt_sec must be a finite f32"));
+        };
+        if dt < 0.0 {
+            return Err(Error::from_reason("dt_sec must be non-negative"));
+        }
+        Ok(self.inner.step_movement(dt, respect_multi_rate))
+    }
+
+    #[napi]
+    pub fn sweep_aggro(
+        &mut self,
+        now_ms: f64,
+        scan_radius: f64,
+        max_z_diff: f64,
+        silent_guard_radius: f64,
+    ) -> Result<Vec<u32>> {
+        let Some(now) = exact_u64(now_ms) else {
+            return Err(Error::from_reason(
+                "now_ms must be a safe non-negative integer",
+            ));
+        };
+        let (Some(scan), Some(mz), Some(sg)) = (
+            checked_f32(scan_radius),
+            checked_f32(max_z_diff),
+            checked_f32(silent_guard_radius),
+        ) else {
+            return Err(Error::from_reason("aggro radii must be finite f32 values"));
+        };
+        if scan < 0.0 || mz < 0.0 || sg < 0.0 {
+            return Err(Error::from_reason("aggro radii must be non-negative"));
+        }
+        let pairs = self.inner.sweep_aggro(now, scan, mz, sg);
+        let mut flat = Vec::with_capacity(pairs.len() * 2);
+        for (a, n) in pairs {
+            flat.push(a);
+            flat.push(n);
+        }
+        Ok(flat)
+    }
+
+    #[napi]
+    pub fn evaluate_lod(
+        &mut self,
+        full_enter: f64,
+        full_exit: f64,
+        mid_radius: f64,
+        vis_radius: f64,
+        keep_hot_radius: f64,
+    ) -> Result<Vec<f64>> {
+        let (Some(fe), Some(fx), Some(mr), Some(vr), Some(kr)) = (
+            checked_f32(full_enter),
+            checked_f32(full_exit),
+            checked_f32(mid_radius),
+            checked_f32(vis_radius),
+            checked_f32(keep_hot_radius),
+        ) else {
+            return Err(Error::from_reason("LOD radii must be finite f32 values"));
+        };
+        let rows = self
+            .inner
+            .evaluate_lod(fe, fx, mr, vr, kr)
+            .map_err(|e| Error::from_reason(format!("evaluate_lod failed: {e}")))?;
+        let mut flat = Vec::with_capacity(rows.len() * 3);
+        for (id, tier, dist) in rows {
+            flat.push(id as f64);
+            flat.push(tier as f64);
+            flat.push(if dist.is_finite() { dist } else { -1.0 });
+        }
+        Ok(flat)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn steer_from_flow_field(
+        &mut self,
+        flow: &NativeFlowField25D,
+        origin_x: f64,
+        origin_y: f64,
+        cell_size: f64,
+        layer_zs: Float64Array,
+        entity_ids: Uint32Array,
+        speed_override: Option<f64>,
+    ) -> Result<Vec<f64>> {
+        let (Some(ox), Some(oy), Some(cs)) = (
+            checked_f32(origin_x),
+            checked_f32(origin_y),
+            checked_f32(cell_size),
+        ) else {
+            return Err(Error::from_reason(
+                "origin_x, origin_y, and cell_size must be finite f32 values",
+            ));
+        };
+        if layer_zs.len() != flow.inner.layers() {
+            return Err(Error::from_reason(
+                "layer_zs length must match flow layers",
+            ));
+        }
+        let mut zs = Vec::with_capacity(layer_zs.len());
+        for &z in layer_zs.as_ref() {
+            let Some(zf) = checked_f32(z) else {
+                return Err(Error::from_reason("layer_zs must contain finite f32 values"));
+            };
+            zs.push(zf);
+        }
+        let spd = match speed_override {
+            Some(v) => {
+                let Some(f) = checked_f32(v) else {
+                    return Err(Error::from_reason("speed_override must be a finite f32"));
+                };
+                Some(f)
+            }
+            None => None,
+        };
+        let rows = self
+            .inner
+            .steer_from_flow_field(&flow.inner, ox, oy, cs, &zs, entity_ids.as_ref(), spd)
+            .map_err(|e| Error::from_reason(format!("steer_from_flow_field failed: {e}")))?;
+        let mut flat = Vec::with_capacity(rows.len() * 5);
+        for (id, nx, ny, nz, d) in rows {
+            flat.push(id as f64);
+            flat.push(nx as f64);
+            flat.push(ny as f64);
+            flat.push(nz as f64);
+            flat.push(d as f64);
+        }
+        Ok(flat)
+    }
+
+    #[napi]
+    pub fn query_npcs_in_radius(&mut self, x: f64, y: f64, radius: f64) -> Result<Vec<u32>> {
+        if !x.is_finite() || !y.is_finite() || !radius.is_finite() || radius < 0.0 {
+            return Err(Error::from_reason(
+                "query_npcs_in_radius requires finite x, y and non-negative radius",
+            ));
+        }
+        Ok(self.inner.query_npcs_in_radius(x, y, radius))
+    }
+
+    #[napi]
+    pub fn query_actors_in_radius(&mut self, x: f64, y: f64, radius: f64) -> Result<Vec<u32>> {
+        if !x.is_finite() || !y.is_finite() || !radius.is_finite() || radius < 0.0 {
+            return Err(Error::from_reason(
+                "query_actors_in_radius requires finite x, y and non-negative radius",
+            ));
+        }
+        Ok(self.inner.query_actors_in_radius(x, y, radius))
+    }
+}
+
+#[napi]
+pub struct NativeMultiRateClock {
+    inner: l2_hot_world_core::MultiRateClock,
+}
+
+#[napi]
+impl NativeMultiRateClock {
+    #[napi(constructor)]
+    pub fn new(start_ms: f64) -> Result<Self> {
+        let Some(ms) = exact_u64(start_ms) else {
+            return Err(Error::from_reason(
+                "start_ms must be a safe non-negative integer",
+            ));
+        };
+        if ms > MAX_SAFE_INT / 1000 {
+            return Err(Error::from_reason(
+                "start_ms exceeds safe microsecond range",
+            ));
+        }
+        Ok(Self {
+            inner: l2_hot_world_core::MultiRateClock::new(ms),
+        })
+    }
+
+    #[napi]
+    pub fn tick(&self) -> f64 {
+        self.inner.tick() as f64
+    }
+
+    #[napi]
+    pub fn now_us(&self) -> f64 {
+        self.inner.now_us() as f64
+    }
+
+    #[napi]
+    pub fn now_ms(&self) -> f64 {
+        self.inner.now_ms() as f64
+    }
+
+    #[napi]
+    pub fn advance_steps(&mut self, steps: f64) -> Result<f64> {
+        let Some(n) = exact_u32(steps) else {
+            return Err(Error::from_reason("steps must be an exact u32"));
+        };
+        if n > 1_000_000 {
+            return Err(Error::from_reason("steps cap is 1_000_000 per call"));
+        }
+        let add_us = (n as u64).saturating_mul(l2_hot_world_core::BASE_DT_US);
+        let Some(next_us) = self.inner.now_us().checked_add(add_us) else {
+            return Err(Error::from_reason("clock microseconds overflow"));
+        };
+        if next_us > MAX_SAFE_INT {
+            return Err(Error::from_reason(
+                "advance_steps would exceed JS safe microsecond range",
+            ));
+        }
+        Ok(self.inner.advance_steps(n) as f64)
+    }
+}
+
+#[napi]
+pub fn hot_world_is_tier_due(tick: f64, tier: f64, phase: f64) -> Result<bool> {
+    let (Some(t), Some(tr), Some(ph)) = (exact_u64(tick), exact_u8(tier), exact_u8(phase)) else {
+        return Err(Error::from_reason(
+            "tick (safe u64), tier (u8), and phase (u8) must be exact integers",
+        ));
+    };
+    if (tr as usize) >= l2_hot_world_core::NUM_TIERS {
+        return Err(Error::from_reason("tier out of range (0..=5)"));
+    }
+    Ok(l2_hot_world_core::is_tier_due(t, tr, ph))
+}
+
+#[napi]
+pub fn hot_world_period_from_target_ms(base_hz: f64, target_ms: f64) -> Result<u32> {
+    let (Some(hz), Some(ms)) = (exact_u32(base_hz), exact_u32(target_ms)) else {
+        return Err(Error::from_reason(
+            "base_hz and target_ms must be exact u32 integers",
+        ));
+    };
+    Ok(l2_hot_world_core::period_from_target_ms(hz, ms))
+}
+
+#[napi]
+#[allow(clippy::too_many_arguments)]
+pub fn hot_world_assign_lod_tier(
+    nearest_dist: f64,
+    prev_tier: f64,
+    in_combat: bool,
+    promoted: bool,
+    full_enter: f64,
+    full_exit: f64,
+    mid_radius: f64,
+    vis_radius: f64,
+    keep_hot_radius: f64,
+) -> Result<u32> {
+    let Some(prev) = exact_u8(prev_tier) else {
+        return Err(Error::from_reason("prev_tier must be an exact u8"));
+    };
+    if !full_enter.is_finite()
+        || !full_exit.is_finite()
+        || !mid_radius.is_finite()
+        || !vis_radius.is_finite()
+        || keep_hot_radius.is_nan()
+        || full_enter < 0.0
+        || full_exit < 0.0
+        || mid_radius < 0.0
+        || vis_radius < 0.0
+        || keep_hot_radius < 0.0
+    {
+        return Err(Error::from_reason(
+            "LOD radii must be finite and non-negative (keep_hot_radius may be +Infinity)",
+        ));
+    }
+    Ok(l2_hot_world_core::assign_lod_tier(
+        nearest_dist,
+        prev,
+        in_combat,
+        promoted,
+        full_enter,
+        full_exit,
+        mid_radius,
+        vis_radius,
+        keep_hot_radius,
+    ) as u32)
+}
+
 #[napi]
 pub fn native_abi_version() -> u32 {
-    13
+    14
 }

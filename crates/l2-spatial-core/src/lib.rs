@@ -525,6 +525,21 @@ impl FlowField25D {
     }
 
     #[inline]
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    #[inline]
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    #[inline]
+    pub fn layers(&self) -> usize {
+        self.layers
+    }
+
+    #[inline]
     pub fn cell_index(&self, layer: usize, x: usize, y: usize) -> Option<usize> {
         if layer >= self.layers || x >= self.width || y >= self.height {
             return None;

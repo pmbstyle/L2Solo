@@ -38,6 +38,7 @@ function notifyNearby(world, npc, response = ServerResponse) {
 // those writes, the override mistake) and never leaves this module. Any other
 // row (a quest NPC's edited clone, a test literal) gets a template of its own.
 const sharedTemplates = new WeakMap();
+const mintedDynamicSpawns = new WeakSet();
 
 function isDeepFrozen(value) {
     if (value === null || typeof value !== 'object') return true;
@@ -56,6 +57,7 @@ function npcModel(row, coords) {
 function createNpc(world, npc, coords, spawnDefinition = null) {
     const instance = new Npc(world.npc.nextId++, npcModel(npc, coords));
     instance.spawnDefinition = spawnDefinition;
+    if (spawnDefinition === null) mintedDynamicSpawns.add(instance);
     instance.spawnOrigin = { locX: coords.locX, locY: coords.locY, locZ: coords.locZ };
     if (npc.template?.raidBoss === true) instance.raidInstanceId = `${Date.now()}:${instance.fetchId()}`;
     NpcAggro.armSpawnGrace(instance);
@@ -292,26 +294,38 @@ function despawnQuestNpc(world, npc, sourceSession = null) {
     const matches = (entry) => entry === npc || (hasObjectId && entry?.fetchId?.() === objectId);
     // Dynamic quest and siege spawns are appended after static world spawns, so
     // scanning backward checks the tail first without traversing 33k+ static entries.
-    let found = false;
+    let foundIdx = -1;
     for (let i = spawns.length - 1; i >= 0; i--) {
         if (matches(spawns[i])) {
-            found = true;
+            foundIdx = i;
             break;
         }
     }
-    if (!found) return false;
+    if (foundIdx < 0) return false;
+
+    const NpcObjectIndex = require('../NpcObjectIndex');
+    const fastUniqueDynamic = NpcObjectIndex.isIndexed(world)
+        && npc.spawnDefinition === null
+        && mintedDynamicSpawns.has(npc);
 
     clearQuestSpawn(npc);
     npc.destructor?.(sourceSession || { dataSendToMeAndOthers: () => {}, dataSendToMe: () => {} });
     NpcVisibility.deleteKnownNpc(world, sourceSession, objectId);
     world.removeNpcFromGrid(npc);
-    // Re-read world.npc.spawns in case destructor replaced the array, and splice
-    // backward in place to avoid allocating a full 33k+ copy while preserving
-    // spawn order and clearing any duplicate references.
+    // Re-read world.npc.spawns in case destructor replaced the array. For indexed
+    // dynamic quest/siege spawns minted uniquely by createNpc (monotonic IDs
+    // appended at the tail), splice the exact tail index in O(tail) instead of
+    // rescanning 33k+ static NPCs.
     const liveSpawns = world?.npc?.spawns;
     if (Array.isArray(liveSpawns)) {
-        for (let i = liveSpawns.length - 1; i >= 0; i--) {
-            if (matches(liveSpawns[i])) liveSpawns.splice(i, 1);
+        if (fastUniqueDynamic && liveSpawns === spawns && foundIdx < liveSpawns.length && liveSpawns[foundIdx] === npc) {
+            liveSpawns.splice(foundIdx, 1);
+            mintedDynamicSpawns.delete(npc);
+        } else {
+            for (let i = liveSpawns.length - 1; i >= 0; i--) {
+                if (matches(liveSpawns[i])) liveSpawns.splice(i, 1);
+            }
+            mintedDynamicSpawns.delete(npc);
         }
     }
     return true;
