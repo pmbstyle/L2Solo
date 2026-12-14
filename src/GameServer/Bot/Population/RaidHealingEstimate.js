@@ -28,7 +28,7 @@ function efficiency(skill, maxHp) {
 // native HoT families so a clan's extra supports never cause a Cartesian
 // product of spell choices; one best total per occupied-family mask survives.
 function capacity(healers, target, seconds, timestamp = Date.now()) {
-    if (!(seconds > 0) || !Number.isFinite(seconds) || !(target?.vitals?.maxHp > 0)) return 0;
+    if (!healers?.length || !(seconds > 0) || !Number.isFinite(seconds) || !(target?.vitals?.maxHp > 0)) return 0;
     const targetMaxHp = target.vitals.maxHp || 0;
     const packed = healers.map(({ state, profile }) => {
         const sources = Combat.fightSources(profile, timestamp).sources;

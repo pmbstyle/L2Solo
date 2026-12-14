@@ -99,6 +99,12 @@ const HotActivation = {
         return loadState.then((state) => {
             if (!state) return { ok: false, reason: 'missing_state' };
             const supply = require('./RaidSupplyPolicy'), reserved = LifeState.cachedState(state.characterId) || state;
+            if (reason !== 'castle_siege' && supply.siege(reserved)) return refused('siege_supply_reserved', reserved);
+            if (state.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting') return refused('party_meeting_trip', state);
+            if (playerInvitations.has(state.characterId) && !options.clanLeaderInvite) return { ok: false, reason: 'player_invite_pending', state };
+            if ((['remote_invite', 'party_invite'].includes(reason) || reason === 'clan_ambition') && state.party?.partyId) {
+                return { ok: false, reason: 'already_grouped', state };
+            }
             const pvpRuntime = invoke('GameServer/Bot/Population/PvpEncounterRuntime');
             const encounter = pvpRuntime.active(state), shownAt = Date.now();
             const gate = addon.botPopAoActivationPreGate({
@@ -176,12 +182,15 @@ const HotActivation = {
                     hasMammonReturn: Boolean(current.stats?.mammonReturn),
                     hasSiegeSupplyPrep: Boolean(current.stats?.siegeSupplyPreparation),
                     interruptBackgroundActivity: options.interruptBackgroundActivity === true,
-                    recoverOnActivation: Boolean(options.recoverOnActivation),
-                    readyOnActivation: Boolean(options.readyOnActivation),
+                    recoverOnActivation: options.recoverOnActivation === true,
+                    readyOnActivation: options.readyOnActivation === true,
                     forceNearPlayer: Boolean(options.forceNearPlayer)
                 });
-                if (!post.ok) throw Object.assign(Error(post.refusalReason),
-                    post.partyRefusal ? { partyRefusal: true } : { activationRefusal: post.refusalReason });
+                if (!post.ok) {
+                    if (post.refusalReason === 'in_transit') state = current;
+                    throw Object.assign(Error(post.refusalReason),
+                        post.partyRefusal ? { partyRefusal: true } : { activationRefusal: post.refusalReason });
+                }
                 const moved = current.spotId !== state.spotId
                     || ['locX', 'locY', 'locZ'].some(key => current.loc?.[key] !== state.loc?.[key]);
                 state = current;

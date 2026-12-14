@@ -1,8 +1,7 @@
 'use strict';
 
 const loadNative = require('../../../NativeAddon').createRequiredLoader([
-    'botPopRaidPrioTankScore', 'botPopRaidPrioDamageWindow', 'botPopRaidPrioDamageScore',
-    'botPopRaidPrioBuffBenefit', 'botPopRaidPrioHealerScore', 'botPopRaidPrioTargetScore'
+    'botPopRaidPrioDamageWindow', 'botPopRaidPrioTargetScore'
 ]);
 const addon = loadNative();
 const Combat = invoke('GameServer/Bot/Population/ColdCombatProfile');
@@ -45,7 +44,7 @@ function facts(state, role, timestamp = Date.now()) {
             weapon = item; weaponAttack = Number(item?.stats?.pAtk || 0) + Enchant.statBonus(adapter, 'pAtk');
         }
     }
-    if (role === 'tank') return { score: addon.botPopRaidPrioTankScore(armor, Number(state.vitals?.maxHp) || 0) };
+    if (role === 'tank') return { score: armor * Math.max(1, Number(state.vitals?.maxHp) || 0) };
     if (role === 'damage') {
         const template = Classes.firstClassRow(data.classTemplates || [], Number(state.stats?.classId || state.classId)) || {};
         const base = { ...template.base, ...template.stats, ...state.stats?.coldCombat?.base };
@@ -73,7 +72,8 @@ function facts(state, role, timestamp = Date.now()) {
         const attack = F.calcPAtk(Number(state.level), Number(base.str || 20), weaponAttack) * attackMul + attackAdd;
         // No shot stock still leaves real weapon damage; it must not collapse
         // every otherwise different DD to the same zero ordering hint.
-        return { score: addon.botPopRaidPrioDamageScore(Number(attack), win.cycle, stock, Number(purchasable), Number(shot.perAction)) };
+        const seconds = (stock + purchasable) * win.cycle / (1000 * Math.max(1, Number(shot.perAction)) * 1.3);
+        return { score: attack * 1000 / win.cycle * (0.5 + 0.5 * Math.min(1, seconds / 720)) };
     }
     const buffs = new Map();
     let efficiency = 0;
@@ -82,14 +82,15 @@ function facts(state, role, timestamp = Date.now()) {
         efficiency = Math.max(efficiency, Healing.efficiency(skill, Math.max(0, Number(state.vitals?.maxHp) || 0)));
         const semantic = Rules.resolveCached(skill), stats = semantic?.stats || {};
         if (!Capabilities.mainBuffSkill(skill)) continue;
-        const benefit = addon.botPopRaidPrioBuffBenefit(Number(stats.pAtkMul || 1), Number(stats.pDefMul || 1),
-            Number(stats.maxHpMul || 1), Number(stats.pAtkSpdMul || 1), Number(stats.pCritDamageMul || 1),
-            Number(stats.pCritRateMul || 1), Number(stats.pCritRateAdd || 0));
+        const benefit = ['pAtkMul', 'pDefMul', 'maxHpMul', 'pAtkSpdMul'].reduce((sum, key) =>
+            sum + Math.max(0, Number(stats[key] || 1) - 1) * 4, 0)
+            + Math.max(0, Number(stats.pCritDamageMul || 1) - 1) + Math.max(0, Number(stats.pCritRateMul || 1) - 1)
+            + Math.max(0, Number(stats.pCritRateAdd || 0)) / 100;
         if (!benefit) continue;
         const family = Buffs.family(semantic.effect, semantic.stackFamily);
         buffs.set(family, Math.max(buffs.get(family) || 0, benefit));
     }
-    return { score: addon.botPopRaidPrioHealerScore(Number(efficiency), Number(state.vitals?.maxMp) || 0), buffs };
+    return { score: efficiency * Math.max(0, Number(state.vitals?.maxMp) || 0) / 5000, buffs };
 }
 
 // Two linear scans favour complementary learned buffs over two copies of

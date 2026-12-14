@@ -9,6 +9,11 @@ const store = new (loadNative().BotPopCbReviewStore)(PROOF_ID);
 const listeners = new Set();
 const reservationListeners = new Set();
 let unsubscribeBoard = null, generation = 0, wake = null, relevantTree = null;
+let recruitmentCount = 0, proofWaiterCount = 0, leaderCount = 0, trackedCount = 0;
+const syncCounts = (c) => {
+    recruitmentCount = c.recruitmentCount; proofWaiterCount = c.proofWaiterCount;
+    leaderCount = c.leaderCount; trackedCount = c.trackedCount;
+};
 
 function emitChanged(clanId, cause) {
     for (const listener of listeners) {
@@ -60,18 +65,30 @@ function packDemand(demand = {}) {
         status: String(demand.status || ''),
         minLevel: Number(demand.minLevel) || 1,
         maxLevel: Number(demand.maxLevel) || 100,
-        recipeIds: [...(demand.source?.recipes || []), ...reqs.filter((r) => r.kind === 'craft').map((r) => Number(r.recipeId))],
+        recipeIds: [...Array.from(demand.source?.recipes || [], Number), ...reqs.filter((r) => r.kind === 'craft').map((r) => Number(r.recipeId))],
         sourceIds: reqs.filter((r) => r.kind === 'spoil').map((r) => String(r.spotId)),
         skillIds: demand.skillIds ? demand.skillIds.map(Number) : undefined
     };
+}
+
+function watchRecruitment(clanId, demand = {}) {
+    const res = store.watchRecruitment(Number(clanId), packDemand(demand));
+    syncCounts(res.counts);
+    return res.ok;
+}
+
+function unwatchRecruitment(clanId) {
+    const res = store.unwatchRecruitment(Number(clanId));
+    syncCounts(res.counts);
+    return res.ok;
 }
 
 function syncRecruitment(clan) {
     const id = Number(clan?.id);
     if (!(id > 0)) return;
     const demand = resolveWatchDemand(clan);
-    if (demand) store.watchRecruitment(id, packDemand(demand));
-    else store.unwatchRecruitment(id);
+    if (demand) watchRecruitment(id, demand);
+    else unwatchRecruitment(id);
 }
 
 function track(clan) {
@@ -92,14 +109,15 @@ function track(clan) {
     const level = Number(clan.level);
     const reqSp = ClanRules.LEVEL_REQUIREMENTS[level]?.sp;
     const demand = resolveWatchDemand(clan);
-    store.track({
+    syncCounts(store.track({
         clanId: id, level, mode: String(clan.state?.mode || ''), leaderId: Number(clan.leaderId),
         requiredSp: reqSp !== undefined ? Number(reqSp) : undefined, cashLevelGoal: cashLevelGoal(clan),
         wantedItemIds: wanted, watchDemand: demand ? packDemand(demand) : undefined
-    });
+    }));
 }
 
 function boardChanged(change) {
+    if (!proofWaiterCount) return;
     const hasSelfIds = Boolean(change.selfIds);
     const selfIds = hasSelfIds ? Float64Array.from(change.selfIds, Number) : new Float64Array(0);
     for (const id of store.boardChanged(Boolean(change.reset), change.ready === true, hasSelfIds, selfIds)) {
@@ -135,17 +153,20 @@ function commitCandidateInputs() {
 }
 
 const watchedCandidate = (classId, level, available, clanId) => (
-    available ? store.watchedCandidate(Number(classId), Number(level), true, Number(clanId)) : false
+    available && recruitmentCount > 0 ? store.watchedCandidate(Number(classId), Number(level), true, Number(clanId)) : false
 );
 
 function candidateInput(classId, level, available, clanId, skillId = null) {
-    if (!available) return;
-    if (skillId !== null) syncRelevantSkills();
+    if (!available || !recruitmentCount) return;
+    if (skillId !== null) {
+        if (!watchedCandidate(classId, level, true, clanId)) return;
+        syncRelevantSkills();
+    }
     store.candidateInput(Number(classId), Number(level), true, Number(clanId), skillId !== null ? Number(skillId) : undefined);
 }
 
 function recipeInput(classId, level, available, clanId, recipeId) {
-    if (!available) return;
+    if (!available || !recruitmentCount) return;
     store.recipeInput(Number(classId), Number(level), true, Number(clanId), Number(recipeId));
 }
 
@@ -230,21 +251,26 @@ function attach(connection) {
 function committedMember(previous = {}, state = {}) {
     const clanId = Number(state.stats?.clanId || 0);
     if (!(clanId > 0)) return;
-    const sourceIds = store.recruitmentSourceIds(clanId);
-    let backoffChanged = false;
-    if (sourceIds.length) {
-        const set = new Set(sourceIds);
-        const relevant = (v) => (v.stats?.clanHuntBackoffs || []).filter((row) => set.has(String(row.spotId)));
-        backoffChanged = JSON.stringify(relevant(previous)) !== JSON.stringify(relevant(state));
+    const levelUp = Number(state.level) > Number(previous.level);
+    const spUp = leaderCount > 0 && Number.isFinite(previous.sp) && Number.isFinite(state.sp) && previous.sp >= 0 && state.sp > previous.sp;
+    const prevB = recruitmentCount > 0 ? previous.stats?.clanHuntBackoffs : null;
+    const nextB = recruitmentCount > 0 ? state.stats?.clanHuntBackoffs : null;
+    const hasBackoff = prevB !== nextB && (Boolean(prevB?.length) || Boolean(nextB?.length));
+    const flippedItems = [];
+    const prevInv = previous.inventory, nextInv = state.inventory;
+    if (trackedCount > 0 && prevInv !== nextInv && (prevInv || nextInv)) {
+        if (prevInv) for (const k in prevInv) if (Number(prevInv[k]?.amount || 0) > 0 && !(Number(nextInv?.[k]?.amount || 0) > 0)) flippedItems.push(Number(k));
+        if (nextInv) for (const k in nextInv) if (Number(nextInv[k]?.amount || 0) > 0 && !(Number(prevInv?.[k]?.amount || 0) > 0)) flippedItems.push(Number(k));
     }
-    const itemFlipped = store.trackedItems(clanId).some((itemId) => (
-        (Number(previous.inventory?.[itemId]?.amount || 0) > 0) !== (Number(state.inventory?.[itemId]?.amount || 0) > 0)
-    ));
+    if (!levelUp && !spUp && !hasBackoff && !flippedItems.length) return;
+    const packB = (rows) => (rows || []).map((r) => ({ spotId: String(r?.spotId), json: String(JSON.stringify(r)) }));
     for (const ev of store.committedMemberApply(
         clanId, Number(state.characterId),
         Number.isFinite(previous.sp) ? previous.sp : Number.NaN,
         Number.isFinite(state.sp) ? state.sp : Number.NaN,
-        Number(previous.level), Number(state.level), backoffChanged, itemFlipped
+        Number(previous.level), Number(state.level),
+        hasBackoff ? packB(prevB) : [], hasBackoff ? packB(nextB) : [],
+        Float64Array.from(flippedItems)
     )) emitChanged(ev.clanId, ev.cause);
 }
 
@@ -261,24 +287,43 @@ async function start(_life, board, onWake) {
 function stop() {
     generation++; unsubscribeBoard?.(); unsubscribeBoard = null; wake = null;
     store.stop();
+    recruitmentCount = 0; proofWaiterCount = 0; leaderCount = 0; trackedCount = 0;
+}
+
+function candidateCheckpoint() {
+    const cp = store.candidateCheckpoint();
+    return {
+        candidates: cp.hasCandidates ? new Set(cp.candidates) : null,
+        reservations: cp.hasReservations ? new Map(cp.reservationIds.map((id, i) => [id, cp.reservationDeltas[i]])) : null
+    };
+}
+
+function restoreCandidateCheckpoint(cp) {
+    if (!cp) return store.restoreCandidateCheckpoint(undefined);
+    const hasCandidates = cp.candidates != null, hasReservations = cp.reservations != null;
+    store.restoreCandidateCheckpoint({
+        hasCandidates,
+        candidates: hasCandidates ? [...cp.candidates] : [],
+        hasReservations,
+        reservationIds: hasReservations ? [...cp.reservations.keys()] : [],
+        reservationDeltas: hasReservations ? [...cp.reservations.values()] : []
+    });
 }
 
 module.exports = {
-    changed, track, untrack: (clanId) => store.untrack(Number(clanId)),
-    untrackLeader: (clanId) => store.forgetLeader(Number(clanId)),
-    watchRecruitment: (clanId, demand = {}) => store.watchRecruitment(Number(clanId), packDemand(demand)),
-    unwatchRecruitment: (clanId) => store.unwatchRecruitment(Number(clanId)),
-    syncRecruitment, recruitmentCount: () => store.recruitmentCount(),
+    changed, track, untrack: (clanId) => syncCounts(store.untrack(Number(clanId))),
+    untrackLeader: (clanId) => syncCounts(store.forgetLeader(Number(clanId))),
+    watchRecruitment, unwatchRecruitment,
+    syncRecruitment, recruitmentCount: () => recruitmentCount,
     beginCandidateCommit: () => store.beginCandidateCommit(), commitCandidateInputs,
     discardCandidateCommit: () => store.discardCandidateCommit(),
-    candidateCheckpoint: () => store.candidateCheckpoint(),
-    restoreCandidateCheckpoint: (cp) => store.restoreCandidateCheckpoint(cp ?? undefined),
+    candidateCheckpoint, restoreCandidateCheckpoint,
     attach, isOperationReserved: (characterId) => store.isOperationReserved(Number(characterId)),
     clearReservations: () => store.clearReservations(),
     subscribeOperationReservations(listener) { reservationListeners.add(listener); return () => reservationListeners.delete(listener); },
     cashLevelGoal, leaderSpChanged,
     tracks: (clanId, selfId) => store.tracks(Number(clanId), Number(selfId)),
-    trackedItems: (clanId) => store.trackedItems(Number(clanId)),
+    trackedItems: (clanId) => new Set(store.trackedItems(Number(clanId))),
     committedMember, start, stop, drain: async (_database, limit = 64) => store.drain(Number(limit)),
     pending: () => store.pending(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }

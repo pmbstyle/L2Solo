@@ -16,9 +16,10 @@ const packHistory = (raw) => raw.map(([peerId, v]) => ({
     peerId, runs: Number(v?.runs || 0), lastGroupedAt: Number(v?.lastGroupedAt || 0)
 }));
 
-const affinity = (state, peers = []) => (
-    peers?.length ? addon.botPopAffinityScore(packHistory(rawHistoryEntries(state)), peers.map((p) => String(Number(p?.characterId)))) : 0
-);
+function affinity(state, peers = []) {
+    const raw = peers?.length ? rawHistoryEntries(state) : [];
+    return raw.length ? addon.botPopAffinityScore(packHistory(raw), peers.map((p) => String(Number(p?.characterId)))) : 0;
+}
 
 function recordRun(state, members, timestamp = Date.now()) {
     const raw = rawHistoryEntries(state);

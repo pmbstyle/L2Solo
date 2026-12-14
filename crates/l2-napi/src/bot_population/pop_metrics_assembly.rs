@@ -2,7 +2,7 @@
 //! `l2_bot_population_core::pop_metrics_assembly`.
 
 use l2_bot_population_core::pop_metrics_assembly::{
-    self as core, ConfigOverrideEntry, DurationStats, MetricsSafetyStore, PopulationConfigData,
+    self as core, ColdSafetySource, ConfigOverrideEntry, DurationStats, PopulationConfigData,
     PopulationCounters,
 };
 use napi_derive::napi;
@@ -684,86 +684,76 @@ pub struct JsPopMaColdSafetySource {
 }
 
 #[napi(object)]
+pub struct JsPopMaBeginEpochOut {
+    pub ok: bool,
+    pub source: Option<JsPopMaColdSafetySource>,
+}
+
+#[napi(object)]
 pub struct JsPopMaColdSafetyOutcome {
     pub recovered: f64,
     pub delta_state: f64,
     pub delta_queue: f64,
     pub delta_orphan: f64,
-    pub source: Option<JsPopMaColdSafetySource>,
 }
 
 #[napi]
-pub struct BotPopMaMetricsStore {
-    inner: MetricsSafetyStore,
-}
-
-impl Default for BotPopMaMetricsStore {
-    fn default() -> Self {
-        Self::new()
+pub fn bot_pop_ma_begin_cold_safety_epoch(
+    current_epoch: Option<String>,
+    epoch: String,
+) -> JsPopMaBeginEpochOut {
+    let out = core::begin_cold_safety_epoch(current_epoch.as_deref(), &epoch);
+    JsPopMaBeginEpochOut {
+        ok: out.ok,
+        source: out.source.map(|s| JsPopMaColdSafetySource {
+            epoch: s.epoch,
+            state_repairs: s.state_repairs,
+            coverage_repairs: s.coverage_repairs,
+            orphan_repairs: s.orphan_repairs,
+        }),
     }
 }
 
 #[napi]
-impl BotPopMaMetricsStore {
-    #[napi(constructor)]
-    pub fn new() -> Self {
-        Self {
-            inner: MetricsSafetyStore::new(),
-        }
-    }
+pub fn bot_pop_ma_clear_cold_safety_epoch(current_epoch: Option<String>, epoch: String) -> bool {
+    core::clear_cold_safety_epoch(current_epoch.as_deref(), &epoch)
+}
 
-    #[napi]
-    pub fn cold_safety_source(&self) -> Option<JsPopMaColdSafetySource> {
-        self.inner
-            .cold_safety_source()
-            .map(|s| JsPopMaColdSafetySource {
-                epoch: s.epoch.clone(),
-                state_repairs: s.state_repairs,
-                coverage_repairs: s.coverage_repairs,
-                orphan_repairs: s.orphan_repairs,
-            })
-    }
-
-    #[napi]
-    pub fn begin_cold_safety_epoch(&mut self, epoch: String) -> bool {
-        self.inner.begin_cold_safety_epoch(&epoch)
-    }
-
-    #[napi]
-    pub fn clear_cold_safety_epoch(&mut self, epoch: String) -> bool {
-        self.inner.clear_cold_safety_epoch(&epoch)
-    }
-
-    #[napi]
-    #[allow(clippy::too_many_arguments)]
-    pub fn record_cold_safety_totals(
-        &mut self,
-        epoch: String,
-        state_repairs: f64,
-        coverage_repairs: f64,
-        orphan_repairs: f64,
-        cur_missed: f64,
-        cur_state: f64,
-        cur_queue: f64,
-        cur_orphan: f64,
-    ) -> JsPopMaColdSafetyOutcome {
-        let out = self.inner.record_cold_safety_totals(
-            &epoch,
-            state_repairs,
-            coverage_repairs,
-            orphan_repairs,
-            cur_missed,
-            cur_state,
-            cur_queue,
-            cur_orphan,
-        );
-        JsPopMaColdSafetyOutcome {
-            recovered: out.recovered,
-            delta_state: out.delta_state,
-            delta_queue: out.delta_queue,
-            delta_orphan: out.delta_orphan,
-            source: self.cold_safety_source(),
-        }
+#[napi]
+#[allow(clippy::too_many_arguments)]
+pub fn bot_pop_ma_record_cold_safety_totals(
+    source: JsPopMaColdSafetySource,
+    epoch: String,
+    state_repairs: f64,
+    coverage_repairs: f64,
+    orphan_repairs: f64,
+    cur_missed: f64,
+    cur_state: f64,
+    cur_queue: f64,
+    cur_orphan: f64,
+) -> JsPopMaColdSafetyOutcome {
+    let mut core_source = ColdSafetySource {
+        epoch: source.epoch,
+        state_repairs: source.state_repairs,
+        coverage_repairs: source.coverage_repairs,
+        orphan_repairs: source.orphan_repairs,
+    };
+    let out = core::record_cold_safety_totals(
+        &mut core_source,
+        &epoch,
+        state_repairs,
+        coverage_repairs,
+        orphan_repairs,
+        cur_missed,
+        cur_state,
+        cur_queue,
+        cur_orphan,
+    );
+    JsPopMaColdSafetyOutcome {
+        recovered: out.recovered,
+        delta_state: out.delta_state,
+        delta_queue: out.delta_queue,
+        delta_orphan: out.delta_orphan,
     }
 }
 

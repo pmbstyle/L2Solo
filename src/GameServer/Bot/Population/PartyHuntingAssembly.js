@@ -32,13 +32,16 @@ function wait(members, spot, timestamp) {
 const gathered = (members, spot) => (members.length ? addon.botPopHuntAsmGathered(packMembers(members, spot, true)) : false);
 const meetingPending = (members) => (members.length ? addon.botPopHuntAsmMeetingPending(packMembers(members)) : false);
 
+const isGridSpotId = (id) => /^(-?\d+)_(-?\d+)(?::.+)?$/.test(id);
+
 function ready(party, members, spot) {
     const Roster = require('../../Clan/ClanRaidRoster');
     if (Roster.markerFor(party) && !Roster.held(party, spot)
-        && !Roster.exact(members.map((m) => Number(m.characterId)), Roster.markerFor(party).memberIds)) return false;
-    return addon.botPopHuntAsmReady(
-        String(spot?.id || ''), spot?.raidBoss === true, party?.spotId === spot?.id, packMembers(members, spot, true)
-    );
+        && !Roster.exact((members || []).map((m) => Number(m.characterId)), Roster.markerFor(party).memberIds)) return false;
+    const spotId = String(spot?.id || ''), raidBoss = spot?.raidBoss === true;
+    if (!isGridSpotId(spotId) && !raidBoss) return true;
+    if (!members?.length || party?.spotId !== spot?.id) return false;
+    return addon.botPopHuntAsmReady(spotId, raidBoss, true, packMembers(members, spot, true));
 }
 
 module.exports = { ready, nearby, gathered, meetingPending, wait, REASON };

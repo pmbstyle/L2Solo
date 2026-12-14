@@ -40,7 +40,7 @@ function recharge(caster, allies, at, inRange) {
 // Keep a stable pair of songs per musician. Score the full repertoire
 // before checking active effects so the next turn cannot add every runner-up.
 function music(skills, targets, mob) {
-    if (!skills.length) return skills;
+    if (!skills?.length) return skills;
     let physical = 0, casters = 0, mages = 0;
     for (const target of targets) {
         if (target.vitals.hp <= 0) continue;
@@ -48,13 +48,11 @@ function music(skills, targets, mob) {
         else physical++;
         if (Roles.isRole(target.profile, 'mage')) mages++;
     }
+    if (!physical && !casters) return [];
     const picked = addon.botPopHuntManaMusic(
         skills.map((skill) => String(Rules.resolveCached(skill)?.effect || '')),
         skills.map((skill) => Number(skill?.selfId)),
-        physical,
-        casters,
-        mages,
-        Boolean(mob?.undead)
+        physical, casters, mages, Boolean(mob?.undead)
     );
     return picked.map((index) => skills[index]);
 }

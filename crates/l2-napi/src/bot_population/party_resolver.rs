@@ -288,9 +288,9 @@ pub struct JsMemberFinalizeIn {
     pub initial_deaths: f64,
     pub level: f64,
     pub has_resolved_vitals: bool,
-    pub resolved_max_hp: f64,
+    pub resolved_max_hp: Option<f64>,
     pub resolved_hp_or: f64,
-    pub resolved_max_mp: f64,
+    pub resolved_max_mp: Option<f64>,
     pub resolved_mp_or: f64,
     pub fallback_hp: Option<f64>,
     pub fallback_max_hp: f64,
@@ -331,16 +331,15 @@ pub struct JsFinalizeRoundIn {
     pub mobs_killed: f64,
     pub raid_failed: bool,
     pub raid_defeated: bool,
-    pub outer_rng_roll: f64,
     pub members: Vec<JsMemberFinalizeIn>,
 }
 
 #[napi(object)]
 pub struct JsMemberFinalizeOut {
     pub hp: f64,
-    pub max_hp: f64,
+    pub max_hp: Option<f64>,
     pub mp: f64,
-    pub max_mp: f64,
+    pub max_mp: Option<f64>,
     pub activity: String,
     pub newly_dead: bool,
     pub death_count: f64,
@@ -370,7 +369,6 @@ pub struct JsFinalizeRoundOut {
     pub dissolved: bool,
     pub party_break_reason: Option<String>,
     pub party_rest_until: Option<f64>,
-    pub next_resolve_at: Option<f64>,
     pub party_hunt_weight: u32,
     pub unhuntable: bool,
 }
@@ -402,7 +400,6 @@ pub fn bot_pop_party_res_finalize_round(input: JsFinalizeRoundIn) -> JsFinalizeR
         mobs_killed: input.mobs_killed,
         raid_failed: input.raid_failed,
         raid_defeated: input.raid_defeated,
-        outer_rng_roll: input.outer_rng_roll,
         members: input
             .members
             .into_iter()
@@ -466,7 +463,6 @@ pub fn bot_pop_party_res_finalize_round(input: JsFinalizeRoundIn) -> JsFinalizeR
         dissolved: out.dissolved,
         party_break_reason: out.party_break_reason,
         party_rest_until: out.party_rest_until,
-        next_resolve_at: out.next_resolve_at,
         party_hunt_weight: out.party_hunt_weight,
         unhuntable: out.unhuntable,
     }

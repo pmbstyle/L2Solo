@@ -1,21 +1,8 @@
 #![forbid(unsafe_code)]
-//! Pure-safe Rust domain kernels for raid roster priority, party spot risk
-//! memory, conservative raid healing capacity estimation, and raid roster
-//! combination coverage.
+//! Pure-safe Rust domain kernels for raid roster priority, conservative
+//! raid healing capacity estimation, and raid roster combination coverage.
 
-use std::collections::{HashMap, HashSet};
-
-/// Normalizes `f64` bit patterns so `-0.0 == +0.0` and all `NaN`s share a key.
-#[inline]
-fn f64_key(v: f64) -> u64 {
-    if v.is_nan() {
-        f64::NAN.to_bits()
-    } else if v == 0.0 {
-        0.0_f64.to_bits()
-    } else {
-        v.to_bits()
-    }
-}
+use std::collections::HashMap;
 
 /// JS `Number(v) || 0` semantics: converts `NaN`, `-0.0`, `+0.0` to `0.0`.
 #[inline]
@@ -43,23 +30,6 @@ fn js_truthy(v: f64) -> bool {
     v != 0.0 && !v.is_nan()
 }
 
-#[inline]
-fn format_js_number(v: f64) -> String {
-    if v.is_nan() {
-        "NaN".to_string()
-    } else if v == 0.0 {
-        "0".to_string()
-    } else if v == f64::INFINITY {
-        "Infinity".to_string()
-    } else if v == f64::NEG_INFINITY {
-        "-Infinity".to_string()
-    } else if v.fract() == 0.0 && v.abs() < 9_007_199_254_740_992.0 {
-        format!("{}", v as i64)
-    } else {
-        format!("{v}")
-    }
-}
-
 // ---------------------------------------------------------------------------
 // 1. RaidRosterPriority kernels
 // ---------------------------------------------------------------------------
@@ -78,11 +48,6 @@ pub struct NpcCombatRow {
     pub p_atk: f64,
     pub atk_spd: f64,
     pub count: f64,
-}
-
-#[inline]
-pub fn raid_prio_tank_score(armor: f64, max_hp: f64) -> f64 {
-    armor * crate::js_max(1.0, num_or_zero(max_hp))
 }
 
 #[inline]
@@ -124,45 +89,6 @@ pub fn raid_prio_damage_window(
     }
 }
 
-#[inline]
-pub fn raid_prio_damage_score(
-    attack: f64,
-    cycle: f64,
-    stock: f64,
-    purchasable: f64,
-    per_action: f64,
-) -> f64 {
-    let per = crate::js_max(1.0, per_action);
-    let seconds = (stock + purchasable) * cycle / (1000.0 * per * 1.3);
-    attack * 1000.0 / cycle * (0.5 + 0.5 * crate::js_min(1.0, seconds / 720.0))
-}
-
-#[inline]
-pub fn raid_prio_buff_benefit(
-    p_atk_mul: f64,
-    p_def_mul: f64,
-    max_hp_mul: f64,
-    p_atk_spd_mul: f64,
-    p_crit_damage_mul: f64,
-    p_crit_rate_mul: f64,
-    p_crit_rate_add: f64,
-) -> f64 {
-    let muls = [p_atk_mul, p_def_mul, max_hp_mul, p_atk_spd_mul];
-    let mut benefit = 0.0;
-    for &m in &muls {
-        benefit += crate::js_max(0.0, num_or_default(m, 1.0) - 1.0) * 4.0;
-    }
-    benefit += crate::js_max(0.0, num_or_default(p_crit_damage_mul, 1.0) - 1.0);
-    benefit += crate::js_max(0.0, num_or_default(p_crit_rate_mul, 1.0) - 1.0);
-    benefit += crate::js_max(0.0, num_or_zero(p_crit_rate_add)) / 100.0;
-    benefit
-}
-
-#[inline]
-pub fn raid_prio_healer_score(efficiency: f64, max_mp: f64) -> f64 {
-    efficiency * crate::js_max(0.0, num_or_zero(max_mp)) / 5000.0
-}
-
 pub fn raid_prio_target_score(boss: &NpcCombatRow, guards: &[NpcCombatRow]) -> f64 {
     let mut durability = boss.max_hp * boss.p_def;
     let mut pressure = boss.p_atk * boss.atk_spd;
@@ -178,92 +104,7 @@ pub fn raid_prio_target_score(boss: &NpcCombatRow, guards: &[NpcCombatRow]) -> f
 }
 
 // ---------------------------------------------------------------------------
-// 2. PartySpotRiskPolicy kernels
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PartyRecordInputs {
-    pub fights: f64,
-    pub deaths: f64,
-    pub step_count: f64,
-    pub should_record: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PartyHotInputs {
-    pub fights: f64,
-    pub wins: f64,
-    pub deaths: f64,
-    pub total_deaths: f64,
-    pub total_fights: f64,
-}
-
-pub fn party_risk_roster_key(member_ids: &[f64]) -> String {
-    let mut seen = HashSet::with_capacity(member_ids.len());
-    let mut unique = Vec::with_capacity(member_ids.len());
-    for &id in member_ids {
-        let k = f64_key(id);
-        if seen.insert(k) {
-            unique.push(if id == 0.0 { 0.0 } else { id });
-        }
-    }
-    unique.sort_by(|&a, &b| crate::f64_cmp_asc(a, b));
-    let mut out = String::new();
-    for (idx, val) in unique.iter().enumerate() {
-        if idx > 0 {
-            out.push(',');
-        }
-        out.push_str(&format_js_number(*val));
-    }
-    out
-}
-
-#[inline]
-pub fn party_risk_record_inputs(
-    result_fights: f64,
-    result_deaths: f64,
-    party_deaths: f64,
-    prev_step_count: f64,
-) -> PartyRecordInputs {
-    let fights = num_or_zero(result_fights);
-    let deaths = crate::js_max(0.0, num_or_zero(result_deaths) - num_or_zero(party_deaths));
-    let step_count = prev_step_count + 1.0;
-    let should_record = js_truthy(fights) || js_truthy(deaths);
-    PartyRecordInputs {
-        fights,
-        deaths,
-        step_count,
-        should_record,
-    }
-}
-
-#[inline]
-pub fn party_risk_hot_inputs(
-    fights_raw: f64,
-    wins_raw: f64,
-    deaths_raw: f64,
-    prev_deaths: f64,
-    prev_fights: f64,
-) -> Option<PartyHotInputs> {
-    let fights = crate::js_max(0.0, fights_raw);
-    let wins = crate::js_max(0.0, num_or_zero(wins_raw));
-    let deaths = crate::js_max(0.0, num_or_zero(deaths_raw));
-    if !js_truthy(fights) && !js_truthy(deaths) {
-        return None;
-    }
-    let total_deaths = num_or_zero(prev_deaths) + deaths;
-    let total_fights = num_or_zero(prev_fights) + fights;
-    Some(PartyHotInputs {
-        fights,
-        wins,
-        deaths,
-        total_deaths,
-        total_fights,
-    })
-}
-
-// ---------------------------------------------------------------------------
-// 3. RaidHealingEstimate kernels
+// 2. RaidHealingEstimate kernels
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
@@ -390,7 +231,12 @@ fn calc_skill_hit_time(base_hit_time: f64, speed: f64, static_hit_time: bool) ->
     if static_hit_time {
         return base;
     }
-    let hit_time = (base / speed) * 333.0;
+    let eff_speed = if speed.is_finite() && speed > 0.0 {
+        speed
+    } else {
+        333.0
+    };
+    let hit_time = (base / eff_speed) * 333.0;
     if base >= 500.0 {
         crate::js_max(500.0, hit_time)
     } else {
@@ -509,7 +355,11 @@ pub fn raid_heal_capacity(
             if !sk.static_reuse {
                 reuse *= sk.reuse_mul;
                 reuse /= sk.reuse_div;
-                let spd = num_or_default(speed, 333.0);
+                let spd = if speed.is_finite() && speed > 0.0 {
+                    speed
+                } else {
+                    333.0
+                };
                 reuse *= 333.0 / spd;
             }
             reuse = crate::js_max(0.0, crate::js_round(reuse));
@@ -520,7 +370,7 @@ pub fn raid_heal_capacity(
             };
             let affordable = crate::js_min((mana / sk.spell.mp).floor(), max_casts);
             let casts_within = |gap: f64| -> f64 {
-                if horizon < cast_ms {
+                if horizon < cast_ms || !(gap > 0.0) || gap.is_nan() {
                     0.0
                 } else {
                     crate::js_min(affordable, 1.0 + ((horizon - cast_ms) / gap).floor())
@@ -716,30 +566,16 @@ pub fn raid_cov_step(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
-    fn tank_and_damage_scoring_parity() {
-        assert_eq!(raid_prio_tank_score(400.0, 0.0), 400.0);
-        assert_eq!(raid_prio_tank_score(400.0, f64::NAN), 400.0);
-        assert_eq!(raid_prio_tank_score(400.0, 2500.0), 1_000_000.0);
-
+    fn damage_window_and_target_score_parity() {
         let w = raid_prio_damage_window(450.0, false, 1500.0, 100.0, 2.0);
         assert!((w.cycle - (470_000.0 / 450.0)).abs() < 1e-9);
         assert!(w.required > 0.0 && w.missing == w.required - 100.0);
 
         let bow = raid_prio_damage_window(345.0, true, 1500.0, 5000.0, 1.0);
         assert!((bow.cycle - 3000.0).abs() < 1e-9);
-
-        let low = raid_prio_damage_score(500.0, 1000.0, 0.0, 0.0, 1.0);
-        let high = raid_prio_damage_score(500.0, 1000.0, 1000.0, 0.0, 1.0);
-        assert!(low > 0.0 && high > low);
-    }
-
-    #[test]
-    fn buff_benefit_and_target_score_parity() {
-        let b = raid_prio_buff_benefit(1.15, 1.0, 0.0, f64::NAN, 1.35, 1.3, 20.0);
-        let expected = 0.15 * 4.0 + 0.35 + 0.30 + 0.20;
-        assert!((b - expected).abs() < 1e-12);
 
         let boss = NpcCombatRow {
             max_hp: 10000.0,
@@ -759,28 +595,6 @@ mod tests {
         let dur = 10000.0 * 500.0 + 2000.0 * 200.0 * 2.0;
         let pres = 300.0 * 250.0 + 100.0 * 250.0 * 2.0;
         assert!((s - dur * pres).abs() < 1e-6);
-    }
-
-    #[test]
-    fn party_risk_roster_key_and_deltas() {
-        assert_eq!(party_risk_roster_key(&[3.0, 1.0, 2.0, 1.0]), "1,2,3");
-        assert_eq!(party_risk_roster_key(&[-0.0, 0.0, 5.0]), "0,5");
-        assert_eq!(party_risk_roster_key(&[f64::NAN, 2.0, f64::NAN]), "2,NaN");
-
-        let rec = party_risk_record_inputs(3.0, 27.0, 25.0, 4.0);
-        assert_eq!(rec.fights, 3.0);
-        assert_eq!(rec.deaths, 2.0);
-        assert_eq!(rec.step_count, 5.0);
-        assert!(rec.should_record);
-
-        let no_work = party_risk_record_inputs(0.0, 10.0, 10.0, 0.0);
-        assert!(!no_work.should_record);
-        assert_eq!(no_work.step_count, 1.0);
-
-        assert!(party_risk_hot_inputs(0.0, 0.0, 0.0, 1.0, 2.0).is_none());
-        let hot = party_risk_hot_inputs(1.0, 1.0, 0.0, 2.0, 10.0).unwrap();
-        assert_eq!(hot.total_deaths, 2.0);
-        assert_eq!(hot.total_fights, 11.0);
     }
 
     #[test]
@@ -862,6 +676,21 @@ mod tests {
         let cap_both = raid_heal_capacity(&[wealthy_a, wealthy_b.clone()], 2000.0, 7.0, 60.0);
         let cap_b = raid_heal_capacity(&[wealthy_b], 2000.0, 7.0, 60.0);
         assert_eq!(cap_both, cap_b);
+
+        // Zero or NaN castSpd/atkSpd must never poison DP states with NaN
+        assert_eq!(calc_skill_hit_time(0.0, 0.0, false), 0.0);
+        assert_eq!(calc_skill_hit_time(0.0, f64::NAN, false), 0.0);
+        assert_eq!(calc_skill_hit_time(1000.0, -5.0, false), (1000.0_f64 / 333.0) * 333.0);
+        let mut zero_spd_healer = healer(500.0, 7.0, chant, "party");
+        zero_spd_healer.cast_spd = 0.0;
+        zero_spd_healer.skills[0].hit_time = 0.0;
+        let cap_zero = raid_heal_capacity(&[zero_spd_healer.clone()], 2000.0, 7.0, 60.0);
+        assert!(cap_zero.is_finite() && cap_zero > 0.0);
+        zero_spd_healer.cast_spd = f64::NAN;
+        zero_spd_healer.atk_spd = f64::NAN;
+        zero_spd_healer.skills[0].is_spell = false;
+        let cap_nan = raid_heal_capacity(&[zero_spd_healer], 2000.0, 7.0, 60.0);
+        assert!(cap_nan.is_finite() && cap_nan > 0.0);
     }
 
     #[test]

@@ -40,7 +40,7 @@ function encode(accepted, baselineIdentity) {
 
 function decode(value, timestamp, maxCardBytes, characterId, baseline, baselineIdentity) {
     if (!Array.isArray(value) || value.length !== 2 || typeof value[1] !== 'string'
-        || typeof baselineIdentity !== 'string') return null;
+        || typeof baselineIdentity !== 'string' || !/^[a-f0-9]{64}$/.test(baselineIdentity)) return null;
     try {
         const compressed = addon.botPopEconRestartDecodeB64(numOrNan(value[0]), value[1]);
         if (compressed == null) return null;

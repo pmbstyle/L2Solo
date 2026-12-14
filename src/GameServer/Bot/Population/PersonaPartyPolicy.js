@@ -15,16 +15,22 @@ function baseScore(persona) {
 function backgroundIntent(state = {}) {
     const persona = BotPersona.of(state);
     if (!persona) return { accept: true, reason: 'no_persona', score: null, persona: null };
+    if (state.activity === 'party_wait' || state.stats?.partyRequest?.priority === 'required') {
+        return { accept: true, reason: 'goal_requires_party', score: 100, persona };
+    }
+    if (PartyRequestPlanner.seeksParty(state)) {
+        return { accept: true, reason: 'no_solo_ground', score: Math.round(baseScore(persona)), persona };
+    }
+    if (PartyRequestPlanner.seeksProgress(state)) {
+        return { accept: true, reason: PartyRequestPlanner.PARTY_PROGRESS, score: Math.round(baseScore(persona)), persona };
+    }
     const t = persona.traits, bond = Object.values(state.stats?.partyHistory || {}).some(e => Number(e?.runs || 0) >= 3);
     const seed2 = state.stats?.partyRequest?.requestedAt || state.spotId || state.updatedAt;
     const res = addon.botPopPersonaPtyBackgroundIntent({
         drive: String(persona.primaryDrive || ''),
         sociability: Number(t.sociability), commitment: Number(t.commitment), empathy: Number(t.empathy),
-        goalRequired: state.activity === 'party_wait' || state.stats?.partyRequest?.priority === 'required',
-        seeksParty: Boolean(PartyRequestPlanner.seeksParty(state)),
-        seeksProgress: Boolean(PartyRequestPlanner.seeksProgress(state)),
-        progressReason: PartyRequestPlanner.PARTY_PROGRESS,
-        establishedBond: bond,
+        goalRequired: false, seeksParty: false, seeksProgress: false,
+        progressReason: PartyRequestPlanner.PARTY_PROGRESS, establishedBond: bond,
         charIdPart: state.characterId == null ? undefined : String(state.characterId),
         seedPart: seed2 == null ? undefined : String(seed2)
     });

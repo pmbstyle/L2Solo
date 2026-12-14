@@ -23,9 +23,8 @@ function realPlayerSessions() {
 
 function available(id, topic, now) {
     if (cooldownUntil !== null && now < cooldownUntil) return false;
-    return store.available(Number(id), String(topic), Number(now),
-        Boolean(Reactions.snapshot(now).global), Boolean(Budget.canReply(id, now)),
-        Number(Config.globalChatTopicIntervalMs));
+    if (Reactions.snapshot(now).global || !Budget.canReply(id, now)) return false;
+    return store.available(Number(id), String(topic), Number(now), false, true, Number(Config.globalChatTopicIntervalMs));
 }
 
 const speakerAvailable = (id, now) =>
@@ -52,9 +51,8 @@ function offerReply(source, now = Date.now()) {
 function send(actor, topic, templates, now, source) {
     const id = Number(actor.fetchId());
     if (cooldownUntil !== null && now < cooldownUntil) return false;
-    const check = store.beginSend(id, String(topic), Number(now),
-        Boolean(Reactions.snapshot(now).global), Boolean(Budget.canReply(id, now)),
-        Number(Config.globalChatTopicIntervalMs));
+    if (Reactions.snapshot(now).global || !Budget.canReply(id, now)) return false;
+    const check = store.beginSend(id, String(topic), Number(now), false, true, Number(Config.globalChatTopicIntervalMs));
     if (!check.ok) return false;
     const players = realPlayerSessions();
     if (!players.length) return false;
@@ -92,10 +90,7 @@ function ambient(session, now) {
     if (Config.globalChatEnabled === false || !session) return false;
     const id = Number(session.actor?.fetchId() || session.characterId || 0);
     if (cooldownUntil !== null && now < cooldownUntil) return false;
-    const openNames = store.filterAmbientTopics(id, ['break', 'roads', 'patience', 'company'],
-        Number(now), Boolean(Reactions.snapshot(now).global), Boolean(Budget.canReply(id, now)),
-        Number(Config.globalChatTopicIntervalMs));
-    if (!openNames.length) return false;
+    if (Reactions.snapshot(now).global || !Budget.canReply(id, now)) return false;
     if (!session.actor) {
         if (!Reactions.canParticipate(session) || Reactions.isBusy(session, now) ||
             Math.random() >= Config.globalChatChance * Voice.initiation(session)) return false;
@@ -103,6 +98,9 @@ function ambient(session, now) {
         session.inConversation || session.actor.isDead?.() || session.actor.state?.fetchDead?.() ||
         !['resting', 'hunting'].includes(session.plan) || Reactions.isBusy(session, now)) return false;
     if (session.actor && Math.random() >= Math.min(1, 0.65 * Voice.initiation(session))) return false;
+    const openNames = store.filterAmbientTopics(id, ['break', 'roads', 'patience', 'company'],
+        Number(now), false, true, Number(Config.globalChatTopicIntervalMs));
+    if (!openNames.length) return false;
     const topics = openNames.map(topic => [topic, Speech.lines(`global.${topic}`)]);
     const [topic, lines] = Voice.pick(topics, ([topic]) => Voice.topicWeight(session, topic));
     return send(session.actor || { fetchId: () => id, fetchName: () => session.name }, topic, lines, now, session);

@@ -79,17 +79,16 @@ function restSeconds(state, missingHp, missingMp, options = {}) {
 }
 
 function estimateRestMs(state, vitals, options = {}) {
+    const maxHp = Number(vitals.maxHp || vitals.hp || 1), maxMp = Number(vitals.maxMp || vitals.mp || 1);
     const line = options.line || { hp: 1, mp: 1 }, regen = options.regen, requireMana = Boolean(requiresManaRecovery(state, options));
-    const res = addon.botPopRestEstimate(
-        Number(vitals.hp || 0), Number(vitals.maxHp || vitals.hp || 1),
-        Number(vitals.mp || 0), Number(vitals.maxMp || vitals.mp || 1),
-        Number(line.hp), Number(line.mp), Boolean(regen), Number(regen?.hp), Number(regen?.mp), requireMana
-    );
-    if (regen) return res.estimateMs;
+    if (regen) return addon.botPopRestEstimate(
+        Number(vitals.hp || 0), maxHp, Number(vitals.mp || 0), maxMp,
+        Number(line.hp), Number(line.mp), true, Number(regen.hp), Number(regen.mp), requireMana
+    ).estimateMs;
     const a = resolveRestArgs(state, options);
     return ColdCombatProfileNative.evalRestDecision(
         a.classId, a.level, a.conOpt, a.menOpt, a.hpMul, a.mpMul,
-        res.missingHp, res.missingMp, requireMana, a.profile, a.timestamp
+        line.hp * maxHp - Number(vitals.hp || 0), line.mp * maxMp - Number(vitals.mp || 0), requireMana, a.profile, a.timestamp
     ).estimateRestMs;
 }
 

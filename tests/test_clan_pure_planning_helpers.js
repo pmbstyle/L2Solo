@@ -74,10 +74,12 @@ try {
             const { parentPort, workerData } = require('node:worker_threads');
             const root = workerData.root;
             const addon = require(path.join(root, 'src/NativeAddon')).createRequiredLoader([])();
-            const StableOwnerSet = require(path.join(root, 'src/GameServer/Bot/Population/StableOwnerSet'));
-            const StepLateness = require(path.join(root, 'src/GameServer/Bot/Population/StepLateness'));
             const PlayerActivitySignal = require(path.join(root, 'src/GameServer/Bot/Population/PlayerActivitySignal'));
             const SpotRecords = require(path.join(root, 'src/GameServer/Bot/Population/SpotRecords'));
+            const PopulationConfig = require(path.join(root, 'src/GameServer/Bot/Population/PopulationConfig'));
+            const ColdNpcPlanningCatalog = require(path.join(root, 'src/GameServer/Bot/Population/ColdNpcPlanningCatalog'));
+            const ColdRaidEncounter = require(path.join(root, 'src/GameServer/Bot/Population/ColdRaidEncounter'));
+            const RaidRosterCoverage = require(path.join(root, 'src/GameServer/Bot/Population/RaidRosterCoverage'));
             const Monogram = require(path.join(root, 'src/GameServer/Clan/CrestGeneration/Monogram'));
 
             // Positive and negative controls across all 10 l2-bot-population-core submodules in a clean worker thread.
@@ -90,21 +92,30 @@ try {
             assert.equal(addon.botPopColdEconDecKindCode(undefined), 0);
             assert.equal(addon.botPopRestMidpointBand('1-19'), 10);
             assert.equal(addon.botPopRestMidpointBand('unknown'), 1);
-            assert.equal(typeof StableOwnerSet.StableOwnerSet, 'function');
-            assert.equal(typeof StepLateness.percentile, 'function');
             assert.equal(typeof PlayerActivitySignal.observe, 'function');
             assert.deepEqual(addon.botPopHuntManaMusic(['song_of_earth', 'dance_of_warrior'], [264, 271], 2, 0, 0, false), [1, 0]);
             assert.deepEqual(addon.botPopHuntManaMusic([], [], 0, 0, 0, false), []);
             const sweep = new addon.BotPopAoSafetySweep(30000, 10, 65536);
             assert.equal(sweep.isRunning(), false);
             assert.ok(addon.botPopMaConfigEnvKeys().length > 0);
-            assert.equal(addon.botPopPsRaidKeyFor(25001, 0), 'raid:25001');
-            assert.equal(addon.botPopPsRaidKeyFor(0, 0), null);
-            assert.equal(addon.botPopPartyRiskRosterKey([3, 1, 2]), '1,2,3');
-            assert.equal(addon.botPopPartyRiskRosterKey([]), '');
-            assert.equal(addon.botPopSpotProfEconomicHuntFits(40, 38, 40), true);
-            assert.equal(addon.botPopSpotProfEconomicHuntFits(40, 38, 70), false);
+            assert.equal(typeof PopulationConfig.maxPlayingPopulation, 'number');
+            const reg = new addon.BotPopPsJobRegistry(250);
+            reg.start(0);
+            const t1 = reg.armDeadline(4000);
+            const t2 = reg.armDeadline(2000);
+            assert.notEqual(t1, t2);
+            assert.equal(reg.popDueDeadline(2000), t2);
+            assert.equal(reg.popDueDeadline(2000), null);
+            assert.equal(reg.popDueDeadline(4000), t1);
+            assert.equal(ColdRaidEncounter.keyFor({ raidBossTemplateId: 25001 }), 'raid:25001');
+            assert.equal(ColdRaidEncounter.keyFor({}), null);
+            assert.ok(addon.botPopRaidHealEfficiency({ mp: 50, power: 200 }) > 0);
+            assert.equal(addon.botPopRaidHealEfficiency({ mp: 0, power: 200 }), 0);
+            assert.equal(RaidRosterCoverage.choose(5, 2), 10n);
+            const spotStore = new addon.BotPopSpotRecordsStore();
+            assert.equal(spotStore.repelledSpots(1, { look: { weapon: 0, armor: 0, glow: 0 }, people: 1 }), null);
             assert.equal(typeof SpotRecords.reader, 'function');
+            assert.equal(typeof ColdNpcPlanningCatalog.offers, 'function');
 
             const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|Global\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));
             assert.deepEqual(forbidden, [], 'worker-safe bot-population modules must load zero forbidden modules');

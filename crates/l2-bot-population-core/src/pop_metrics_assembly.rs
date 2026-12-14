@@ -1036,6 +1036,12 @@ pub struct ColdSafetyRecordOutcome {
     pub delta_orphan: f64,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct BeginColdSafetyEpochOutcome {
+    pub ok: bool,
+    pub source: Option<ColdSafetySource>,
+}
+
 #[inline]
 fn is_safe_int(v: f64) -> bool {
     v.is_finite() && v.fract() == 0.0 && v.abs() <= MAX_SAFE_INT_F64
@@ -1046,104 +1052,81 @@ fn is_nonneg_safe_int(v: f64) -> bool {
     v >= 0.0 && is_safe_int(v)
 }
 
-#[derive(Debug, Default)]
-pub struct MetricsSafetyStore {
-    cold_safety_source: Option<ColdSafetySource>,
+pub fn begin_cold_safety_epoch(
+    current_epoch: Option<&str>,
+    epoch: &str,
+) -> BeginColdSafetyEpochOutcome {
+    if epoch.is_empty() || epoch.encode_utf16().count() > 160 {
+        return BeginColdSafetyEpochOutcome {
+            ok: false,
+            source: None,
+        };
+    }
+    let source = if current_epoch != Some(epoch) {
+        Some(ColdSafetySource {
+            epoch: epoch.to_string(),
+            state_repairs: 0.0,
+            coverage_repairs: 0.0,
+            orphan_repairs: 0.0,
+        })
+    } else {
+        None
+    };
+    BeginColdSafetyEpochOutcome { ok: true, source }
 }
 
-impl MetricsSafetyStore {
-    pub fn new() -> Self {
-        Self::default()
+pub fn clear_cold_safety_epoch(current_epoch: Option<&str>, epoch: &str) -> bool {
+    current_epoch == Some(epoch)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn record_cold_safety_totals(
+    source: &mut ColdSafetySource,
+    epoch: &str,
+    state_repairs: f64,
+    coverage_repairs: f64,
+    orphan_repairs: f64,
+    cur_missed: f64,
+    cur_state: f64,
+    cur_queue: f64,
+    cur_orphan: f64,
+) -> ColdSafetyRecordOutcome {
+    let zero = ColdSafetyRecordOutcome {
+        recovered: 0.0,
+        delta_state: 0.0,
+        delta_queue: 0.0,
+        delta_orphan: 0.0,
+    };
+    if source.epoch != epoch {
+        return zero;
+    }
+    if !is_nonneg_safe_int(state_repairs)
+        || !is_nonneg_safe_int(coverage_repairs)
+        || !is_nonneg_safe_int(orphan_repairs)
+    {
+        return zero;
+    }
+    let d_state = crate::js_max(0.0, state_repairs - source.state_repairs);
+    let d_queue = crate::js_max(0.0, coverage_repairs - source.coverage_repairs);
+    let d_orphan = crate::js_max(0.0, orphan_repairs - source.orphan_repairs);
+    let recovered = d_state + d_queue + d_orphan;
+
+    if !is_safe_int(cur_missed + recovered)
+        || !is_safe_int(cur_state + d_state)
+        || !is_safe_int(cur_queue + d_queue)
+        || !is_safe_int(cur_orphan + d_orphan)
+    {
+        return zero;
     }
 
-    pub fn cold_safety_source(&self) -> Option<&ColdSafetySource> {
-        self.cold_safety_source.as_ref()
-    }
-
-    pub fn begin_cold_safety_epoch(&mut self, epoch: &str) -> bool {
-        if epoch.is_empty() || epoch.len() > 160 {
-            return false;
-        }
-        if self
-            .cold_safety_source
-            .as_ref()
-            .is_none_or(|s| s.epoch != epoch)
-        {
-            self.cold_safety_source = Some(ColdSafetySource {
-                epoch: epoch.to_string(),
-                state_repairs: 0.0,
-                coverage_repairs: 0.0,
-                orphan_repairs: 0.0,
-            });
-        }
-        true
-    }
-
-    pub fn clear_cold_safety_epoch(&mut self, epoch: &str) -> bool {
-        if self
-            .cold_safety_source
-            .as_ref()
-            .is_some_and(|s| s.epoch == epoch)
-        {
-            self.cold_safety_source = None;
-            true
-        } else {
-            false
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn record_cold_safety_totals(
-        &mut self,
-        epoch: &str,
-        state_repairs: f64,
-        coverage_repairs: f64,
-        orphan_repairs: f64,
-        cur_missed: f64,
-        cur_state: f64,
-        cur_queue: f64,
-        cur_orphan: f64,
-    ) -> ColdSafetyRecordOutcome {
-        let zero = ColdSafetyRecordOutcome {
-            recovered: 0.0,
-            delta_state: 0.0,
-            delta_queue: 0.0,
-            delta_orphan: 0.0,
-        };
-        let Some(source) = self.cold_safety_source.as_mut() else {
-            return zero;
-        };
-        if source.epoch != epoch {
-            return zero;
-        }
-        if !is_nonneg_safe_int(state_repairs)
-            || !is_nonneg_safe_int(coverage_repairs)
-            || !is_nonneg_safe_int(orphan_repairs)
-        {
-            return zero;
-        }
-        let d_state = (state_repairs - source.state_repairs).max(0.0);
-        let d_queue = (coverage_repairs - source.coverage_repairs).max(0.0);
-        let d_orphan = (orphan_repairs - source.orphan_repairs).max(0.0);
-        let recovered = d_state + d_queue + d_orphan;
-
-        if !is_safe_int(cur_missed + recovered)
-            || !is_safe_int(cur_state + d_state)
-            || !is_safe_int(cur_queue + d_queue)
-            || !is_safe_int(cur_orphan + d_orphan)
-        {
-            return zero;
-        }
-
-        source.state_repairs += d_state;
-        source.coverage_repairs += d_queue;
-        source.orphan_repairs += d_orphan;
-        ColdSafetyRecordOutcome {
-            recovered,
-            delta_state: d_state,
-            delta_queue: d_queue,
-            delta_orphan: d_orphan,
-        }
+    source.state_repairs += d_state;
+    source.coverage_repairs += d_queue;
+    source.orphan_repairs += d_orphan;
+    ColdSafetyRecordOutcome {
+        recovered,
+        delta_state: d_state,
+        delta_queue: d_queue,
+        delta_orphan: d_orphan,
     }
 }
 
@@ -1224,28 +1207,60 @@ mod tests {
     }
 
     #[test]
-    fn safety_store_enforces_epoch_and_safe_int_monotonic_deltas() {
-        let mut store = MetricsSafetyStore::new();
-        assert!(!store.begin_cold_safety_epoch(""));
-        assert!(store.begin_cold_safety_epoch("epoch-1"));
-        assert_eq!(store.cold_safety_source().unwrap().epoch, "epoch-1");
+    fn safety_transitions_enforce_utf16_epoch_and_stateless_monotonic_deltas() {
+        assert!(!begin_cold_safety_epoch(None, "").ok);
 
-        let out1 = store.record_cold_safety_totals("epoch-1", 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        // 100-char Cyrillic epoch: 200 UTF-8 bytes, 100 UTF-16 code units -> accepted
+        let cyrillic_100 = "э".repeat(100);
+        let cyr_begin = begin_cold_safety_epoch(None, &cyrillic_100);
+        assert!(cyr_begin.ok);
+        assert_eq!(cyr_begin.source.as_ref().unwrap().epoch, cyrillic_100);
+
+        // 161-char Cyrillic epoch -> rejected
+        let cyrillic_161 = "э".repeat(161);
+        assert!(!begin_cold_safety_epoch(None, &cyrillic_161).ok);
+
+        // Surrogate-pair emoji: 80 * 2 = 160 UTF-16 units accepted, 81 * 2 = 162 rejected
+        assert!(begin_cold_safety_epoch(None, &"😀".repeat(80)).ok);
+        assert!(!begin_cold_safety_epoch(None, &"😀".repeat(81)).ok);
+
+        // Begin same epoch preserves existing custom source (returns source: None)
+        let b1 = begin_cold_safety_epoch(None, "epoch-1");
+        assert!(b1.ok);
+        let mut source = b1.source.unwrap();
+        let b_same = begin_cold_safety_epoch(Some(&source.epoch), "epoch-1");
+        assert!(b_same.ok);
+        assert!(b_same.source.is_none());
+
+        let out1 = record_cold_safety_totals(&mut source, "epoch-1", 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         assert_eq!(out1.recovered, 3.0);
         assert_eq!(out1.delta_state, 2.0);
         assert_eq!(out1.delta_queue, 1.0);
+        assert_eq!(source.state_repairs, 2.0);
+        assert_eq!(source.coverage_repairs, 1.0);
 
-        // Wrong epoch rejected
-        let wrong = store.record_cold_safety_totals("epoch-2", 5.0, 5.0, 5.0, 3.0, 2.0, 1.0, 0.0);
+        // Wrong epoch rejected without mutating source
+        let wrong = record_cold_safety_totals(&mut source, "epoch-2", 5.0, 5.0, 5.0, 3.0, 2.0, 1.0, 0.0);
         assert_eq!(wrong.recovered, 0.0);
+        assert_eq!(source.state_repairs, 2.0);
 
         // Non-integer rejected
-        let non_int =
-            store.record_cold_safety_totals("epoch-1", 3.5, 1.0, 0.0, 3.0, 2.0, 1.0, 0.0);
+        let non_int = record_cold_safety_totals(&mut source, "epoch-1", 3.5, 1.0, 0.0, 3.0, 2.0, 1.0, 0.0);
         assert_eq!(non_int.recovered, 0.0);
 
-        assert!(store.clear_cold_safety_epoch("epoch-1"));
-        assert!(store.cold_safety_source().is_none());
+        // NaN on custom source field rejected (not suppressed to 0.0)
+        let mut bad_source = ColdSafetySource {
+            epoch: "epoch-1".to_string(),
+            state_repairs: f64::NAN,
+            coverage_repairs: 0.0,
+            orphan_repairs: 0.0,
+        };
+        let nan_out = record_cold_safety_totals(&mut bad_source, "epoch-1", 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        assert_eq!(nan_out.recovered, 0.0);
+
+        assert!(!clear_cold_safety_epoch(None, "epoch-1"));
+        assert!(!clear_cold_safety_epoch(Some("epoch-2"), "epoch-1"));
+        assert!(clear_cold_safety_epoch(Some("epoch-1"), "epoch-1"));
     }
 
 }

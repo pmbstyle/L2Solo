@@ -1,8 +1,8 @@
 //! `worker_threads`-safe Node-API bindings for `l2_bot_population_core::pop_party_support`.
 
 use l2_bot_population_core::pop_party_support::{
-    self, GlobalChatStore, HelpBotInput, HelpDutyEval, HelpPartyInput, HelpStore,
-    JobRegistryCore, RaidBeginInput, RaidEncounterStore, RaidParticipant, RaidRecord,
+    self, GlobalChatStore, HelpBotInput, HelpDutyEval, HelpStore, JobRegistryCore, RaidBeginInput,
+    RaidEncounterStore, RaidParticipant, RaidRecord,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -55,29 +55,6 @@ impl From<JsHelpBotInput> for HelpBotInput {
 }
 
 #[napi(object)]
-pub struct JsHelpPartyInput {
-    pub status: String,
-    pub member_count: u32,
-    pub party_max_size: f64,
-    pub has_clan_goal: bool,
-    pub has_travel: bool,
-    pub has_acquisition_clan_goal: bool,
-}
-
-impl From<JsHelpPartyInput> for HelpPartyInput {
-    fn from(v: JsHelpPartyInput) -> Self {
-        Self {
-            status: v.status,
-            member_count: v.member_count,
-            party_max_size: v.party_max_size,
-            has_clan_goal: v.has_clan_goal,
-            has_travel: v.has_travel,
-            has_acquisition_clan_goal: v.has_acquisition_clan_goal,
-        }
-    }
-}
-
-#[napi(object)]
 pub struct JsHelpDutyEval {
     pub clan_id: f64,
     pub clan_goal_key: String,
@@ -85,16 +62,14 @@ pub struct JsHelpDutyEval {
 }
 
 #[napi(object)]
-pub struct JsHelpDutyTarget {
-    pub clan_id: f64,
-    pub clan_goal_key: String,
-}
-
-#[napi(object)]
 pub struct JsHelpStoreCounts {
     pub pending_count: u32,
     pub duty_count: u32,
     pub any_due: bool,
+    pub pending_clan_ids: Vec<f64>,
+    pub requester_ids: Vec<f64>,
+    pub free_ids: Vec<f64>,
+    pub active_seqs: Vec<f64>,
 }
 
 impl From<pop_party_support::HelpStoreCounts> for JsHelpStoreCounts {
@@ -103,6 +78,10 @@ impl From<pop_party_support::HelpStoreCounts> for JsHelpStoreCounts {
             pending_count: c.pending_count,
             duty_count: c.duty_count,
             any_due: c.any_due,
+            pending_clan_ids: c.pending_clan_ids,
+            requester_ids: c.requester_ids,
+            free_ids: c.free_ids,
+            active_seqs: c.active_seqs,
         }
     }
 }
@@ -124,6 +103,8 @@ pub struct JsHelpDueEntry {
     pub seq: f64,
     pub character_id: f64,
     pub clan_id: f64,
+    pub expires_at: f64,
+    pub tries: u32,
     pub counts: JsHelpStoreCounts,
 }
 
@@ -146,20 +127,6 @@ pub fn bot_pop_ps_help_available(
     requesting_help: bool,
 ) -> bool {
     pop_party_support::is_help_available(&bot.into(), grouped, requesting_help)
-}
-
-#[napi]
-pub fn bot_pop_ps_help_open_party(party: JsHelpPartyInput) -> bool {
-    pop_party_support::is_open_help_party(&party.into())
-}
-
-#[napi]
-pub fn bot_pop_ps_help_safe_spot(
-    member_levels: Vec<f64>,
-    spot_min_level: f64,
-    spot_max_level: f64,
-) -> bool {
-    pop_party_support::safe_spot_levels(&member_levels, spot_min_level, spot_max_level)
 }
 
 #[napi]
@@ -199,18 +166,6 @@ impl BotPopPsHelpStore {
             added,
             counts: counts.into(),
         }
-    }
-
-    #[napi]
-    pub fn duty_targets(&self) -> Vec<JsHelpDutyTarget> {
-        self.inner
-            .duty_targets()
-            .into_iter()
-            .map(|t| JsHelpDutyTarget {
-                clan_id: t.clan_id,
-                clan_goal_key: t.clan_goal_key,
-            })
-            .collect()
     }
 
     #[napi]
@@ -254,11 +209,6 @@ impl BotPopPsHelpStore {
     }
 
     #[napi]
-    pub fn pending_clan_ids(&self) -> Vec<f64> {
-        self.inner.pending_clan_ids()
-    }
-
-    #[napi]
     pub fn begin_process_one(
         &mut self,
         now: f64,
@@ -273,6 +223,8 @@ impl BotPopPsHelpStore {
                 seq: e.seq,
                 character_id: e.character_id,
                 clan_id: e.clan_id,
+                expires_at: e.expires_at,
+                tries: e.tries,
                 counts: e.counts.into(),
             }),
             counts: counts.into(),
@@ -390,13 +342,13 @@ impl BotPopPsJobRegistry {
     }
 
     #[napi]
-    pub fn arm_deadline(&mut self, key: String, due_at: f64) -> f64 {
-        self.inner.arm_deadline(key, due_at)
+    pub fn arm_deadline(&mut self, due_at: f64) -> f64 {
+        self.inner.arm_deadline(due_at)
     }
 
     #[napi]
-    pub fn cancel_deadline(&mut self, key: String, expected_token_id: Option<f64>) -> bool {
-        self.inner.cancel_deadline(&key, expected_token_id)
+    pub fn cancel_deadline(&mut self, token_id: f64) -> bool {
+        self.inner.cancel_deadline(token_id)
     }
 
     #[napi]
@@ -613,11 +565,6 @@ pub struct JsRaidFailOut {
 pub struct JsRaidAckOut {
     pub key: String,
     pub committed: bool,
-}
-
-#[napi]
-pub fn bot_pop_ps_raid_key_for(spot_boss_template_id: f64, target_npc_id: f64) -> Option<String> {
-    pop_party_support::raid_key_for(spot_boss_template_id, target_npc_id)
 }
 
 #[napi]

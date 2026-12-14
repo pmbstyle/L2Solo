@@ -39,15 +39,18 @@ const idleResults = (members, nextResolveAt, extra = null) => members.map((state
     result: { patch: {}, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt, ...(extra || {}) }
 }));
 
-const dissolvedResult = (members, memberNextResolveAt, reason, partyStats, extra = null) => ({
-    ...(extra || {}),
-    memberResults: idleResults(members, memberNextResolveAt),
-    events: [],
-    nextResolveAt: null,
-    partyPatch: { status: 'dissolved', ...(extra?.omitPartyNextResolveAt ? {} : { nextResolveAt: null }),
-        stats: { ...partyStats, partyBreakReason: reason } },
-    debug: { reason, fights: 0, wins: 0 }
-});
+const dissolvedResult = (members, memberNextResolveAt, reason, partyStats, extra = null) => {
+    const { omitPartyNextResolveAt, ...rest } = extra || {};
+    return {
+        ...rest,
+        memberResults: idleResults(members, memberNextResolveAt),
+        events: [],
+        nextResolveAt: null,
+        partyPatch: { status: 'dissolved', ...(omitPartyNextResolveAt ? {} : { nextResolveAt: null }),
+            stats: { ...partyStats, partyBreakReason: reason } },
+        debug: { reason, fights: 0, wins: 0 }
+    };
+};
 
 const memberVitals = (state) => {
     const level = Number(state.level || 1), v = state.vitals || {};
@@ -306,14 +309,18 @@ const BackgroundPartyResolver = {
             ? previousRaid.participantIds : []);
         const raidComposition = raid ? (party.stats?.objective?.opportunisticRaid
             ? require('./OpportunisticRaidPolicy').composition(members) : ClanRaidPolicy.composition(members)) : null;
-        const assemblyMembers = raidCombatActive || admission?.held
-            ? members.filter((m) => !admission?.held || Number(m.vitals?.hp) > 0).map((m) => ({ ...m, activity: 'grouped' })) : members;
+        const understaffed = !admission?.held && party.stats?.objective?.clanGoalKey
+            && members.length < Math.max(2, Number(party.stats.objective.minPartySize) || 3);
+        const raidRosterIncomplete = raid && !admission?.held && !raidComposition.ready;
+        const assemblyReady = !(understaffed || raidRosterIncomplete) && Assembly.ready(party, raidCombatActive || admission?.held
+            ? members.filter((m) => !admission?.held || Number(m.vitals?.hp) > 0).map((m) => ({ ...m, activity: 'grouped' })) : members, spot);
         const assemblyGate = addon.botPopPartyResAssemblyGate(
             Boolean(raid), Boolean(admission?.held), Boolean(party.stats?.objective?.clanGoalKey),
             members.length >>> 0, Number(party.stats?.objective?.minPartySize || 0),
             Boolean(raidComposition?.ready), String(raidComposition?.reason || ''),
-            Boolean(Assembly.ready(party, assemblyMembers, spot)), Boolean(party.stats?.objective?.opportunisticRaid),
-            Boolean(require('../../RaidBoss/GrandBossRules').isGrandBoss(spot)), Number(party.stats?.objective?.expiresAt), Number(timestamp)
+            Boolean(assemblyReady), Boolean(party.stats?.objective?.opportunisticRaid),
+            assemblyReady && !party.stats?.objective?.opportunisticRaid && Boolean(require('../../RaidBoss/GrandBossRules').isGrandBoss(spot)),
+            Number(party.stats?.objective?.expiresAt), Number(timestamp)
         );
         if (assemblyGate.action === 'assembling') return assembling(party, members, spot, timestamp, assemblyGate.reason, assemblyGate.short);
         if (party.stats?.assemblyAt) (Situations ||= require('../Situations')).note('party:assembly:done');
@@ -534,7 +541,7 @@ const BackgroundPartyResolver = {
             partyFightsWon: Number(party.stats?.fightsWon || 0), partyDeaths: Number(party.stats?.deaths || 0),
             partyRests: Number(party.stats?.rests || 0), roundHasShare: round?.share != null,
             roundShareMobs: round?.share != null ? Number(round.shareMobs) : 0, mobsKilled: Number(mobsKilled),
-            raidFailed: Boolean(raidFailed), raidDefeated: Boolean(raidDefeated), outerRngRoll: 0,
+            raidFailed: Boolean(raidFailed), raidDefeated: Boolean(raidDefeated),
             members: rewards.map(({ state, items }, index) => {
                 const resolved = combatMembers[index] || state, isHelper = helperRecoveries.has(state.characterId);
                 const rv = resolved.vitals || memberVitals(state), fv = state.vitals || {};
@@ -542,8 +549,10 @@ const BackgroundPartyResolver = {
                 return {
                     characterId: Number(state.characterId), initialHp: Number(state.vitals?.hp),
                     initialDeaths: Number(state.stats?.deaths || 0), level: Number(state.level || 1),
-                    hasResolvedVitals: Boolean(resolved.vitals), resolvedMaxHp: Number(resolved.vitals?.maxHp || 0),
-                    resolvedHpOr: Number(resolved.vitals?.hp || 0), resolvedMaxMp: Number(resolved.vitals?.maxMp || 0),
+                    hasResolvedVitals: Boolean(resolved.vitals),
+                    resolvedMaxHp: resolved.vitals?.maxHp != null ? Number(resolved.vitals.maxHp) : undefined,
+                    resolvedHpOr: Number(resolved.vitals?.hp || 0),
+                    resolvedMaxMp: resolved.vitals?.maxMp != null ? Number(resolved.vitals.maxMp) : undefined,
                     resolvedMpOr: Number(resolved.vitals?.mp || 0), fallbackHp: fv.hp != null ? Number(fv.hp) : undefined,
                     fallbackMaxHp: Number(fv.maxHp || 0), fallbackHpOr: Number(fv.hp || 0),
                     fallbackMp: fv.mp != null ? Number(fv.mp) : undefined, fallbackMaxMp: Number(fv.maxMp || 0),

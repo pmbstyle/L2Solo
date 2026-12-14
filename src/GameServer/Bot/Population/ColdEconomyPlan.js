@@ -21,8 +21,7 @@ const PriceBelief = require('../Economy/PriceBelief');
 const Trace = require('../DecisionTrace');
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botPopColdEconPlanSellSigma', 'botPopColdEconPlanBuyBatch', 'botPopColdEconPlanSellWithdraw',
-    'botPopColdEconPlanBuyShopPolicy', 'botPopColdEconPlanUnprepared',
-    'botPopColdEconPlanCanActState', 'botPopColdEconPlanLearnRecipeReady'
+    'botPopColdEconPlanBuyShopPolicy', 'botPopColdEconPlanUnprepared', 'botPopColdEconPlanCanActState'
 ])();
 
 function acts(plan) {
@@ -73,15 +72,13 @@ function leafStart(state, economy, options = {}) {
 function* prepareNative(state, economy, options) {
     const wanted = state.stats?.shotRecipeDemand;
     const recipe = wanted && invoke('GameServer/Items/C4RecipeItems').resolveByRecipeId(Number(wanted.recipeId));
-    const learnId = state.phase === 'cold' && recipe && Shots.SHOT_RECIPE_ITEM_IDS.has(Number(recipe.recipeItemId))
-        ? addon.botPopColdEconPlanLearnRecipeReady(
-            'cold', typeof state.activity === 'string' ? state.activity : undefined,
-            Boolean(state.stats?.tradeMeeting), Boolean(state.incomingPending),
-            Number(recipe.recipeId), Number(recipe.recipeItemId), Number(wanted.itemId),
-            Number(state.inventory?.[wanted.itemId]?.amount || 0), true,
-            Boolean(invoke('GameServer/Bot/Economy/CraftEligibility').canCraft(state, recipe)))
-        : null;
-    if (learnId != null) return { learnRecipe: learnId, sell: [], withdraw: [], travel: null };
+    if (state.phase === 'cold' && !['dead', 'resting', 'traveling', 'crafting'].includes(state.activity)
+        && !state.stats?.tradeMeeting && !state.incomingPending
+        && recipe && Shots.SHOT_RECIPE_ITEM_IDS.has(Number(recipe.recipeItemId))
+        && Number(recipe.recipeItemId) === Number(wanted.itemId)
+        && Number(state.inventory?.[wanted.itemId]?.amount || 0) > 0
+        && invoke('GameServer/Bot/Economy/CraftEligibility').canCraft(state, recipe))
+        return { learnRecipe: Number(recipe.recipeId), sell: [], withdraw: [], travel: null };
 
     const canTrade = canAct(state, economy, options.now);
     const own = options.board?.ownerLines(Number(state.characterId)) || [];
@@ -129,7 +126,7 @@ function* prepareNative(state, economy, options) {
         }
         const built = addon.botPopColdEconPlanSellWithdraw(
             chosen, sale.listings.map(r => ({ selfId: Number(r.selfId), enchant: Number(r.enchant || 0) })),
-            own.map(l => ({ lineId: Number(l.lineId), storeType: Number(l.storeType), selfId: Number(l.selfId),
+            own.map(l => ({ storeType: Number(l.storeType), selfId: Number(l.selfId),
                 enchant: Number(l.enchant || 0), count: Number(l.count), price: Number(l.price),
                 town: typeof l.town === 'string' && l.town ? l.town : undefined, isShop: l.kind === 'shop' })),
             typeof shopTown === 'string' ? shopTown : undefined, Boolean(publishShop));
@@ -138,7 +135,8 @@ function* prepareNative(state, economy, options) {
             const sigma = sellSigma(listings[r.listingIdx], ctx);
             return [r.selfId, r.count, r.price, r.town, r.enchant, ...(sigma ? [sigma] : [])];
         });
-        plan = { sell, withdraw: built.withdraw, ...(built.showcaseChanged ? { shop: built.shop ?? null } : {}), travel: null, ...bidLimits };
+        plan = { sell, withdraw: built.withdrawIndices.map(i => own[i].lineId),
+            ...(built.showcaseChanged ? { shop: built.shop ?? null } : {}), travel: null, ...bidLimits };
     }
     let goal, money, recipeBidId = 0;
     {

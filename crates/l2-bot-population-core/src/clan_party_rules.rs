@@ -796,6 +796,18 @@ fn parse_js_number(raw: &str) -> f64 {
     if s == "-Infinity" {
         return f64::NEG_INFINITY;
     }
+    if s.bytes().any(|b| matches!(b, b'i' | b'I' | b'n' | b'N')) {
+        return f64::NAN;
+    }
+    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        return u64::from_str_radix(hex, 16).map_or(f64::NAN, |v| v as f64);
+    }
+    if let Some(bin) = s.strip_prefix("0b").or_else(|| s.strip_prefix("0B")) {
+        return u64::from_str_radix(bin, 2).map_or(f64::NAN, |v| v as f64);
+    }
+    if let Some(oct) = s.strip_prefix("0o").or_else(|| s.strip_prefix("0O")) {
+        return u64::from_str_radix(oct, 8).map_or(f64::NAN, |v| v as f64);
+    }
     s.parse::<f64>().unwrap_or(f64::NAN)
 }
 
@@ -837,8 +849,6 @@ pub fn intake_race_shares(weights: &[IntakeClassWeight]) -> [f64; 5] {
     for entry in weights {
         if let Some(race) = intake_race_of(entry.class_id) {
             shares[race] += entry.weight;
-        } else {
-            shares[0] += f64::NAN;
         }
         total += entry.weight;
     }
@@ -1445,6 +1455,19 @@ mod tests {
         assert!((shares[4] - 0.12).abs() < 1e-12);
         assert!(intake_parse_mix("bad:1").is_err());
         assert!(intake_parse_mix("humanFighter:0").is_err());
+        assert!(intake_parse_mix("humanFighter:inf").is_err());
+        assert!(intake_parse_mix("humanFighter:+inf").is_err());
+        assert!(intake_parse_mix("humanFighter:infinity").is_err());
+        assert!(intake_parse_mix("humanFighter:nan").is_err());
+        assert!(intake_parse_mix("humanFighter:Infinity").is_ok());
+
+        let with_unknown = vec![
+            IntakeClassWeight { class_id: 0, weight: 3.0 },
+            IntakeClassWeight { class_id: 999, weight: 1.0 },
+        ];
+        let shares_unknown = intake_race_shares(&with_unknown);
+        assert!((shares_unknown[0] - 0.75).abs() < 1e-12);
+        assert!(shares_unknown.iter().all(|s| !s.is_nan()));
 
         let idx = intake_pick_class(&[0, 10], &[30.0, 0.0], "42", 30.0, &mix).unwrap();
         assert!(idx < 2);

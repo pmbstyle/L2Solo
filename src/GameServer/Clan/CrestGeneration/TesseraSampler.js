@@ -9,6 +9,7 @@ const COLORS = 512;
 const VARIANTS = 4;
 const BATCH = 2 * VARIANTS;
 const STEPS = 16;
+const asF32 = (v) => (v instanceof Float32Array ? v : Float32Array.from(v));
 
 async function sampleCrests(ort, session, text, pooled, palette, monogram, monogramColor) {
     const native = loadNative();
@@ -18,9 +19,10 @@ async function sampleCrests(ort, session, text, pooled, palette, monogram, monog
         flatPalette[i * 3 + 1] = palette[i][1];
         flatPalette[i * 3 + 2] = palette[i][2];
     }
+    const textF32 = asF32(text), pooledF32 = asF32(pooled);
     const tokens = new BigInt64Array(BATCH * PIXELS);
-    const textBatch = new Float32Array(BATCH * text.length);
-    const pooledBatch = new Float32Array(BATCH * pooled.length);
+    const textBatch = new Float32Array(BATCH * textF32.length);
+    const pooledBatch = new Float32Array(BATCH * pooledF32.length);
     const remaining = new Float32Array(BATCH);
     const probabilities = new Float32Array(BATCH * PIXELS * COLORS);
     const unconditional = new Uint8Array(BATCH);
@@ -28,7 +30,7 @@ async function sampleCrests(ort, session, text, pooled, palette, monogram, monog
 
     const editablePixels = native.botPopCbTesseraInit(
         flatPalette, String(monogram || ''), String(monogramColor || 'gold'),
-        text, pooled, tokens, textBatch, pooledBatch, remaining, unconditional
+        textF32, pooledF32, tokens, textBatch, pooledBatch, remaining, unconditional
     );
     const feeds = {
         pixels: new ort.Tensor('int64', tokens, [BATCH, PIXELS]),
@@ -41,7 +43,7 @@ async function sampleCrests(ort, session, text, pooled, palette, monogram, monog
     for (let step = 1; step <= STEPS; step += 1) {
         const { logits } = await session.run(feeds);
         for (let i = 0; i < randoms.length; i += 1) randoms[i] = Math.random();
-        native.botPopCbTesseraStep(step, editablePixels, logits.data, tokens, remaining, probabilities, randoms);
+        native.botPopCbTesseraStep(step, editablePixels, asF32(logits.data), tokens, remaining, probabilities, randoms);
     }
     return native.botPopCbTesseraToBase64(tokens, flatPalette);
 }

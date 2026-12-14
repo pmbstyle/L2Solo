@@ -14,20 +14,18 @@ const PurchaseFunding = require('../Economy/PurchaseFunding');
 const EconomicValuation = require('../Economy/EconomicValuation');
 const Trace = require('../DecisionTrace');
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botPopColdEconDecKindCode', 'botPopColdEconDecKindFor', 'botPopColdEconDecCompactPack',
-    'botPopColdEconDecCapturePack', 'botPopColdEconDecCardWithShot', 'botPopColdEconDecSameEconomicOutput',
-    'botPopColdEconDecValidateCard', 'botPopColdEconDecWatch', 'botPopColdEconDecMaterials',
-    'botPopColdEconDecWish', 'botPopColdEconDecUrgency', 'botPopColdEconDecClan',
+    'botPopColdEconDecCompactPack', 'botPopColdEconDecCapturePack', 'botPopColdEconDecCardWithShot',
+    'botPopColdEconDecSameEconomicOutput', 'botPopColdEconDecValidateCard', 'botPopColdEconDecWatch',
+    'botPopColdEconDecMaterials', 'botPopColdEconDecWish', 'botPopColdEconDecClan',
     'botPopColdEconDecShotJson', 'botPopColdEconDecActivityJson', 'botPopColdEconDecPersonalUsefulness',
-    'botPopColdEconDecPreparedCardWorth', 'botPopColdEconDecUsefulnessVersion', 'botPopColdEconDecHeldFor',
-    'botPopColdEconDecProgressSince', 'botPopColdEconDecRemainingToOrder', 'botPopColdEconDecMaterialHunt',
-    'botPopColdEconDecOwnItemOk', 'botPopColdEconDecValidEcho', 'botPopColdEconDecAdvisoryPubHolds'
+    'botPopColdEconDecPreparedCardWorth', 'botPopColdEconDecUsefulnessVersion'
 ])();
 
+const kinds = [undefined, 'improvement', 'book', 'resale', 'shots', 'potions'];
 const SHOT_RECIPE_WATCH = 128 | 3;
-const kindCode = kind => addon.botPopColdEconDecKindCode(kind === undefined ? undefined : typeof kind === 'string' ? kind : '__other__');
-const kindFor = code => { const k = addon.botPopColdEconDecKindFor(typeof code === 'number' ? code : Number.NaN); return k == null ? undefined : k; };
-const numOrNan = v => (typeof v === 'number' ? v : Number.NaN);
+const watchCount = counts => ((counts >>> 6) & 3) | (((counts >>> 17) & 3) << 2);
+const kindCode = kind => { const code = kinds.indexOf(kind); return code < 0 ? 255 : code; };
+const kindFor = code => kinds[code === SHOT_RECIPE_WATCH ? 3 : code];
 
 class CompactActivity {
     constructor(leaf) {
@@ -96,7 +94,11 @@ class CompactDecision {
     get watch() { return addon.botPopColdEconDecWatch(new Uint8Array(this.data)).map(r => [r.itemId, r.amount, r.worth, r.kindCode]); }
     get materials() { return addon.botPopColdEconDecMaterials(new Uint8Array(this.data)).map(r => [r.itemId, r.amount]); }
     get wish() { const w = addon.botPopColdEconDecWish(new Uint8Array(this.data)); return w != null ? [w.kind, w.amount, w.price] : null; }
-    get urgency() { return addon.botPopColdEconDecUrgency(new Uint8Array(this.data)); }
+    get urgency() {
+        const counts = this.counts;
+        if (!(counts & 4096)) return 0;
+        return new DataView(this.data).getUint8(28 + (counts & 63) * 8 + watchCount(counts) * 21 + ((counts >>> 8) & 15) * 12) >>> 6;
+    }
     get clan() { const c = addon.botPopColdEconDecClan(new Uint8Array(this.data)); return c != null ? { horizonHours: c.horizonHours, huntPerHour: c.huntPerHour, plan: c.plan ?? null } : null; }
     get shot() { const s = addon.botPopColdEconDecShotJson(new Uint8Array(this.data), Boolean(this.stale || this.held)); return s != null ? JSON.parse(s) : null; }
 }
@@ -142,35 +144,32 @@ function echoHolds(state, echo) {
 }
 const buildWoken = state => !!((Number(state?.stats?.woken) || 0) & Situations.BITS.build);
 const validEcho = echo => Array.isArray(echo) && echo.length === 3
-    && addon.botPopColdEconDecValidEcho(numOrNan(echo[0]), numOrNan(echo[1]), echo[2] === null, typeof echo[2] === 'string' ? echo[2] : undefined);
+    && Number.isSafeInteger(echo[0]) && echo[0] >= 0 && Number.isSafeInteger(echo[1]) && echo[1] >= 0
+    && (echo[2] === null || typeof echo[2] === 'string' && echo[2].length <= 128);
 
 function heldFor(state, itemId) {
-    return addon.botPopColdEconDecHeldFor(Number(state?.inventory?.[itemId]?.amount || 0), Number(state?.acceptedIncoming?.[itemId] || 0));
+    return Math.max(0, Number(state?.inventory?.[itemId]?.amount || 0))
+        + Math.max(0, Number(state?.acceptedIncoming?.[itemId] || 0));
 }
 function progressSince(leaf, state, decided = state, itemId = leaf?.itemId) {
-    const id = Number(itemId), hasHeld = leaf?.heldAtDecision !== undefined && leaf?.heldAtDecision !== null;
-    return addon.botPopColdEconDecProgressSince(hasHeld, hasHeld ? Number(leaf.heldAtDecision) : 0,
-        Number(state?.inventory?.[id]?.amount || 0), Number(state?.acceptedIncoming?.[id] || 0),
-        Number(decided?.inventory?.[id]?.amount || 0), Number(decided?.acceptedIncoming?.[id] || 0));
+    const id = Number(itemId), baseline = Number(leaf?.heldAtDecision ?? heldFor(decided, id));
+    return Math.max(0, heldFor(state, id) - baseline);
 }
 function remainingToOrder(leaf, state, decided = state, itemId = leaf?.itemId) {
-    const id = Number(itemId), hasHeld = leaf?.heldAtDecision !== undefined && leaf?.heldAtDecision !== null;
-    return addon.botPopColdEconDecRemainingToOrder(Number(leaf?.amount), hasHeld, hasHeld ? Number(leaf.heldAtDecision) : 0,
-        Number(state?.inventory?.[id]?.amount || 0), Number(state?.acceptedIncoming?.[id] || 0),
-        Number(decided?.inventory?.[id]?.amount || 0), Number(decided?.acceptedIncoming?.[id] || 0));
+    return Math.max(0, Math.ceil(Number(leaf?.amount) || 0) - progressSince(leaf, state, decided, itemId));
 }
 function materialHunt(leaf) {
-    return addon.botPopColdEconDecMaterialHunt(typeof leaf?.activity === 'string' ? leaf.activity : undefined,
-        leaf?.funding === true, numOrNan(leaf?.itemId), numOrNan(leaf?.amount));
+    return leaf?.activity === 'hunting' && leaf.funding !== true
+        && Number.isSafeInteger(leaf.itemId) && leaf.itemId > 0 && Number.isFinite(leaf.amount) && leaf.amount > 0;
 }
 function heldAtDecisionOf(leaf, state) {
     const own = ownItem(leaf);
     return leaf?.heldAtDecision ?? (own === null ? undefined : heldFor(state, own));
 }
 function ownItem(leaf) {
-    return addon.botPopColdEconDecOwnItemOk(typeof leaf?.activity === 'string' ? leaf.activity : undefined,
-        leaf?.funding === true, numOrNan(leaf?.itemId), numOrNan(leaf?.amount),
-        typeof leaf?.improvement?.kind === 'string' ? leaf.improvement.kind : undefined) ? leaf.itemId : null;
+    return leaf?.activity === 'shopping' || materialHunt(leaf)
+        || leaf?.activity === 'improving' && ['luxury_exchange', 'crystallize'].includes(leaf.improvement?.kind)
+            && Number.isSafeInteger(leaf.itemId) && leaf.itemId > 0 ? leaf.itemId : null;
 }
 
 function capture(economy, state, seen = state) {
@@ -212,7 +211,7 @@ function capture(economy, state, seen = state) {
     const updatedAt = Number(state?.updatedAt || 0), riskWeight = Number(economy?.riskWeight) || 0;
     const buf = addon.botPopColdEconDecCapturePack({
         echoJsonLen: Buffer.byteLength(JSON.stringify(echo ?? null)), updatedAt, riskWeight, inputKey: String(economy?.inputKey || ''),
-        urgentKey: typeof urgent?.key === 'string' ? urgent.key : undefined, wishPresent: Boolean(wish),
+        urgentPresent: Boolean(urgent), urgentKey: typeof urgent?.key === 'string' ? urgent.key : undefined, wishPresent: Boolean(wish),
         wishKindPresent: wish?.object?.kind !== undefined,
         wishKind: typeof wish?.object?.kind === 'string' ? wish.object.kind : wish?.object?.kind === undefined ? undefined : '__other__',
         wishAmount: Number(wish?.object?.amount || 0), wishPrice: Number(wish?.price || 0),
@@ -392,9 +391,9 @@ function noteDropped(state, accepted) {
     if (Diagnostics.active() && unlanded(state, accepted)) Diagnostics.count('card', 'drop', 'commit_unlanded');
 }
 function advisoryPublicationHolds(state, advice, previous = null, carried = false) {
-    return addon.botPopColdEconDecAdvisoryPubHolds(advisoryMatches(state, advice, carried),
-        Number(previous?.baseline?.at), Number(advice?.baseline?.at), Number(state?.updatedAt || 0),
-        Number(advice?.card?.updatedAt), Number(state?.stats?.wishSections?.at));
+    return advisoryMatches(state, advice, carried) && !(Number(previous?.baseline?.at) > advice.baseline.at
+        || Number(state.updatedAt || 0) > advice.card.updatedAt
+            && Number(state.stats?.wishSections?.at) > advice.baseline.at);
 }
 function refusal(state, accepted, deps = {}, options = {}) {
     if (!accepted || !accepted.card) return 'no_card';

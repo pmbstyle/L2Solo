@@ -1,11 +1,11 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
-const addon = require('../../../NativeAddon').createRequiredLoader(['botPopPsRaidKeyFor', 'BotPopPsRaidEncounterStore'])();
+const addon = require('../../../NativeAddon').createRequiredLoader(['BotPopPsRaidEncounterStore'])();
 const working = new AsyncLocalStorage();
 const store = new addon.BotPopPsRaidEncounterStore();
 const payloads = new Map();
 const numOr = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
 const numOrNan = v => { const n = Number(v); return Number.isFinite(n) ? n : Number.NaN; };
-const pkey = (draftId, key) => `${draftId ?? '0'}:${key}`;
+const pkey = (draftId, key) => (draftId == null ? `m:${key}` : `d:${draftId}:${key}`);
 
 const packRecord = rec => (!rec ? undefined : {
     version: numOr(rec.version, 1) >>> 0, key: String(rec.key || ''),
@@ -49,7 +49,7 @@ function unpackRecord(rec, enc) {
     return out;
 }
 
-const keyFor = (spot = {}, targetNpcId = 0) => addon.botPopPsRaidKeyFor(numOr(spot.raidBossTemplateId, 0), numOr(targetNpcId, 0));
+const keyFor = (spot = {}, targetNpcId = 0) => { const id = numOr(spot?.raidBossTemplateId || targetNpcId, 0); return id > 0 ? `raid:${id}` : null; };
 
 function begin(party, spot, targetNpcId, timestamp = Date.now()) {
     const draftId = working.getStore();
@@ -64,7 +64,7 @@ function begin(party, spot, targetNpcId, timestamp = Date.now()) {
     const pk = pkey(draftId, out.record.key);
     if (out.payloadAction === 1) payloads.set(pk, auth?.encounter ? structuredClone(auth.encounter) : null);
     else if (out.payloadAction === 2) payloads.set(pk, snap?.encounter ? structuredClone(snap.encounter) : null);
-    else if (out.payloadAction === 3) payloads.delete(pk);
+    else if (out.payloadAction === 3) payloads.set(pk, null);
     return unpackRecord(out.record, payloads.get(pk));
 }
 
@@ -76,21 +76,20 @@ function record(party, shared, fight, timestamp = Date.now(), participantIds = [
         numOrNan(enc?.hp), numOrNan(enc?.mob?.maxHp), numOrNan(fight?.debug?.remainingHp),
         numOr(timestamp, 0), Array.from(participantIds || [], Number));
     if (out == null) return null;
-    if (out.mutatesPayload) {
-        if (out.clearPayload) payloads.delete(pk);
-        else payloads.set(pk, enc ? structuredClone(enc) : null);
-    }
-    return unpackRecord(out.record, payloads.get(pk));
+    if (out.mutatesPayload) payloads.set(pk, out.clearPayload || !enc ? null : structuredClone(enc));
+    return unpackRecord(out.record, payloads.has(pk) ? payloads.get(pk) : (shared.encounter ?? null));
 }
 
 function fail(party, shared, timestamp = Date.now(), reason = 'party_death') {
     if (!shared?.key) return null;
     const draftId = working.getStore(), pk = pkey(draftId, shared.key);
-    const prevEnc = payloads.get(pk) ?? shared.encounter ?? null;
+    const hadPayload = payloads.has(pk);
+    const prevEnc = hadPayload ? payloads.get(pk) : (shared.encounter ?? null);
     const out = store.fail(draftId, party?.partyId ? String(party.partyId) : undefined,
         packRecord(shared), numOrNan(prevEnc?.mob?.maxHp), numOr(timestamp, 0), String(reason));
     if (out == null) return null;
-    if (out.clearStoredPayload) payloads.delete(pk);
+    if (out.clearStoredPayload) payloads.set(pk, null);
+    else if (!hadPayload && out.failed.status === 'failed') payloads.set(pk, prevEnc ? structuredClone(prevEnc) : null);
     return unpackRecord(out.failed, prevEnc);
 }
 

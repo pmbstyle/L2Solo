@@ -6,16 +6,27 @@ const Composition = invoke('GameServer/Bot/Population/BackgroundPartyComposition
 const Spots = invoke('GameServer/Bot/Population/SpotProfiles');
 const Identity = invoke('GameServer/Bot/AI/BotServiceIdentity');
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'BotPopPsHelpStore', 'botPopPsHelpAvailable', 'botPopPsHelpOpenParty',
-    'botPopPsHelpSafeSpot', 'botPopPsHelpRankCandidates'
+    'BotPopPsHelpStore', 'botPopPsHelpAvailable', 'botPopPsHelpRankCandidates'
 ])();
 
 const TTL_MS = 10 * 60000;
 const MAX_TRIES = 16;
 const store = new addon.BotPopPsHelpStore();
 const pendingListeners = new Set();
+const duties = new Map();
 let counts = { pendingCount: 0, dutyCount: 0, anyDue: false };
-const sync = next => { counts = next; return next; };
+let pendingClans = new Set(), pendingRequesters = new Set(), pendingFreeIds = new Set();
+const sync = next => {
+    counts = next;
+    pendingClans = new Set(next.pendingClanIds);
+    pendingRequesters = new Set(next.requesterIds);
+    pendingFreeIds = new Set(next.freeIds);
+    if (duties.size) {
+        const active = new Set(next.activeSeqs);
+        for (const seq of duties.keys()) if (!active.has(seq)) duties.delete(seq);
+    }
+    return next;
+};
 const clanOf = state => Number(state?.stats?.clanId ?? state?.clanId ?? 0);
 
 const packBot = state => ({
@@ -32,11 +43,9 @@ const packBot = state => ({
 });
 const available = (state, grouped = false, requestingHelp = false) =>
     Boolean(state) && addon.botPopPsHelpAvailable(packBot(state), Boolean(grouped), Boolean(requestingHelp));
-const openHelpParty = party => Boolean(party) && addon.botPopPsHelpOpenParty({
-    status: String(party.status || ''), memberCount: (party.memberIds || []).length >>> 0,
-    partyMaxSize: Number(Config.partyMaxSize || 5), hasClanGoal: Boolean(party.stats?.objective?.clanGoalKey),
-    hasTravel: Boolean(party.stats?.travel), hasAcquisitionClanGoal: Boolean(party.stats?.acquisitionGoal?.clanGoal)
-});
+const openHelpParty = party => party?.status === 'active'
+    && party.memberIds.length < Number(Config.partyMaxSize || 5)
+    && !party.stats?.objective?.clanGoalKey && !party.stats?.travel && !party.stats?.acquisitionGoal?.clanGoal;
 function notify() {
     for (const listener of pendingListeners) {
         try { listener(); } catch (error) { invoke('FailureLog').note('clan.help_listener', error); }
@@ -58,7 +67,7 @@ function request(characterId, clanId, now = Date.now()) {
 function safeSpot(members, spotId, now, party = null) {
     const spot = Spots.findById(spotId);
     if (!spot || party && require('./PartySpotRiskPolicy').backoff(party, spotId, now)) return false;
-    return addon.botPopPsHelpSafeSpot(members.map(m => Number(m.level)), Number(spot.minLevel), Number(spot.maxLevel));
+    return members.every(m => Number(spot.minLevel) <= Number(m.level) && Number(spot.maxLevel) >= Number(m.level) - 4);
 }
 function dutyOf(requester, clanId) {
     const duty = require('./ClanPartyDuty').objective(requester) || Parties.find(requester?.party?.partyId)?.stats?.objective;
@@ -67,15 +76,26 @@ function dutyOf(requester, clanId) {
 function observe(characterId, state, now = Date.now()) {
     if (!counts.pendingCount) return false;
     const id = Number(characterId), clanId = clanOf(state);
-    const party = state ? Parties.find(state.party?.partyId || state.partyId) : null;
-    const rawDutyObj = state ? (require('./ClanPartyDuty').objective(state) || Parties.find(state?.party?.partyId)?.stats?.objective) : null;
-    const rawDuty = rawDutyObj?.clanGoalKey ? {
+    if (!pendingClans.has(clanId) && !pendingRequesters.has(id) && !pendingFreeIds.has(id)) return false;
+    const partyId = state ? (state.party?.partyId || state.partyId) : null;
+    const party = partyId && pendingClans.has(clanId) ? Parties.find(partyId) : null;
+    const rawDutyObj = state && pendingRequesters.has(id) ? dutyOf(state, clanId) : null;
+    const rawDuty = rawDutyObj ? {
         clanId: Number(rawDutyObj.clanId), clanGoalKey: String(rawDutyObj.clanGoalKey),
         eligible: Boolean(require('./ClanPartyRescue').eligible(state, rawDutyObj))
     } : undefined;
-    const dutyEvals = state && counts.dutyCount > 0 ? store.dutyTargets().map(t => ({
-        clanId: t.clanId, clanGoalKey: t.clanGoalKey, eligible: Boolean(require('./ClanPartyRescue').eligible(state, t))
-    })) : [];
+    const dutyEvals = [];
+    if (state && duties.size) {
+        const Rescue = require('./ClanPartyRescue');
+        const seen = new Set();
+        for (const d of duties.values()) {
+            const dk = `${d.clanId}:${d.clanGoalKey}`;
+            if (!seen.has(dk)) {
+                seen.add(dk);
+                dutyEvals.push({ clanId: Number(d.clanId), clanGoalKey: String(d.clanGoalKey), eligible: Boolean(Rescue.eligible(state, d)) });
+            }
+        }
+    }
     const out = store.observe(id, clanId, Number(now), state ? packBot(state) : undefined, openHelpParty(party), rawDuty, dutyEvals);
     sync(out.counts);
     if (out.woke) notify();
@@ -89,7 +109,7 @@ function observeParty(party, now = Date.now()) {
 }
 async function processOne(writers, now = Date.now()) {
     if (!counts.pendingCount) return null;
-    const listened = store.pendingClanIds().filter(listeners);
+    const listened = [...pendingClans].filter(listeners);
     const began = store.beginProcessOne(Number(now), listened, Config.clanChatEnabled !== false);
     sync(began.counts);
     if (began.entry == null) return null;
@@ -107,6 +127,7 @@ async function tryPlea(entry, { commit, create, release }, now) {
     const rows = await LifeState.statesByIds([entry.characterId, ...[...ids].filter(id => id !== entry.characterId)], { excludeReserved: true });
     const requester = rows.find(state => Number(state.characterId) === entry.characterId);
     const duty = dutyOf(requester, entry.clanId);
+    if (duty) duties.set(entry.seq, duty); else duties.delete(entry.seq);
     const Rescue = duty ? require('./ClanPartyRescue') : null;
     const freeIds = [];
     for (const id of ids) {
@@ -116,7 +137,11 @@ async function tryPlea(entry, { commit, create, release }, now) {
     }
     const readyStr = requester ? `${duty?.clanGoalKey || ''}:${duty ? Rescue.eligible(requester, duty) : available(requester, false, true)}` : undefined;
     sync(store.setPleaContext(entry.seq, duty?.clanGoalKey || undefined, duty ? Number(duty.clanId) : undefined, freeIds, readyStr));
-    if (duty) return Rescue.rescue({ requester, objective: duty, rows, entry, commit, create, release, listeners, now });
+    if (duty) {
+        const rescueEntry = { seq: entry.seq, characterId: entry.characterId, clanId: entry.clanId,
+            expiresAt: entry.expiresAt, tries: entry.tries, duty, free: new Set(freeIds), ready: readyStr ?? null };
+        return Rescue.rescue({ requester, objective: duty, rows, entry: rescueEntry, commit, create, release, listeners, now });
+    }
     if (!available(requester, false, true)) return null;
     const stillValid = members => listeners(entry.clanId) && members.every(state =>
         ClanService.findById(entry.clanId)?.members?.some(member => Number(member.id) === Number(state.characterId)));
@@ -155,4 +180,4 @@ async function tryPlea(entry, { commit, create, release }, now) {
 }
 module.exports = { request, processOne, observe, observeParty, hasDue: () => counts.anyDue,
     subscribePending(listener) { if (typeof listener !== 'function') throw new TypeError('invalid_party_help_listener'); pendingListeners.add(listener); return () => pendingListeners.delete(listener); },
-    reset() { sync(store.reset()); }, TTL_MS, MAX_TRIES };
+    reset() { duties.clear(); sync(store.reset()); }, TTL_MS, MAX_TRIES };

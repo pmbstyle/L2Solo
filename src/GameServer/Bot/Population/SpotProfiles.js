@@ -7,8 +7,7 @@ const SpotRiskPolicy = invoke('GameServer/Bot/Population/SpotRiskPolicy');
 const SpotSearch = invoke('GameServer/Bot/AI/SpotSearch');
 const { huntersOn } = require('./SpotOccupancyIndex');
 const loadNative = require('../../../NativeAddon').createRequiredLoader([
-    'botPopSpotProfMetrics',
-    'botPopSpotProfEconomicHuntFits'
+    'botPopSpotProfMetrics'
 ]);
 const addon = loadNative();
 
@@ -170,7 +169,7 @@ const SpotProfiles = {
                 && (!currentSpot || !Number.isFinite(Number(planned.minLevel)) || !Number.isFinite(Number(planned.maxLevel))
                     || SpotService.isSuitable(planned, targetLevel, options)
                     || invoke('GameServer/Bot/Economy/EquipmentIncomeRoute').economicHunt(state)
-                        && addon.botPopSpotProfEconomicHuntFits(Number(planned.avgLevel), Number(planned.minLevel), Number(state.level)));
+                        && Number(planned.avgLevel || planned.minLevel || 1) - state.level >= -15);
             // A gear objective may have several valid drop sources: the first allowed one, else the persisted route.
             const source = GearAcquisitionPlanner.bestSourceForPlan(state, plan, profiles,
                 { excludedSpotIds, timestamp, mode, matchupProfiles: routeOptions.matchupProfiles,

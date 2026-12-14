@@ -64,16 +64,6 @@ pub struct HelpBotInput {
     pub has_party: bool,
 }
 
-#[derive(Debug, Clone)]
-pub struct HelpPartyInput {
-    pub status: String,
-    pub member_count: u32,
-    pub party_max_size: f64,
-    pub has_clan_goal: bool,
-    pub has_travel: bool,
-    pub has_acquisition_clan_goal: bool,
-}
-
 pub fn is_help_available(bot: &HelpBotInput, grouped: bool, requesting_help: bool) -> bool {
     if bot.phase != "cold" || bot.is_static_service {
         return false;
@@ -102,31 +92,6 @@ pub fn is_help_available(bot: &HelpBotInput, grouped: bool, requesting_help: boo
         return false;
     }
     grouped || !bot.has_party
-}
-
-pub fn is_open_help_party(party: &HelpPartyInput) -> bool {
-    if party.status != "active" {
-        return false;
-    }
-    let max_size = if party.party_max_size != 0.0 && !party.party_max_size.is_nan() {
-        party.party_max_size
-    } else {
-        5.0
-    };
-    (party.member_count as f64) < max_size
-        && !party.has_clan_goal
-        && !party.has_travel
-        && !party.has_acquisition_clan_goal
-}
-
-pub fn safe_spot_levels(
-    member_levels: &[f64],
-    spot_min_level: f64,
-    spot_max_level: f64,
-) -> bool {
-    member_levels
-        .iter()
-        .all(|&lv| spot_min_level <= lv && spot_max_level >= lv - 4.0)
 }
 
 pub fn rank_help_candidates(
@@ -160,11 +125,15 @@ pub struct HelpEntry {
     pub ready: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct HelpStoreCounts {
     pub pending_count: u32,
     pub duty_count: u32,
     pub any_due: bool,
+    pub pending_clan_ids: Vec<f64>,
+    pub requester_ids: Vec<f64>,
+    pub free_ids: Vec<f64>,
+    pub active_seqs: Vec<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -178,6 +147,8 @@ pub struct HelpDueEntry {
     pub seq: f64,
     pub character_id: f64,
     pub clan_id: f64,
+    pub expires_at: f64,
+    pub tries: u32,
     pub counts: HelpStoreCounts,
 }
 
@@ -194,12 +165,6 @@ pub struct HelpDutyEval {
     pub eligible: bool,
 }
 
-#[derive(Debug, Clone)]
-pub struct HelpDutyTarget {
-    pub clan_id: f64,
-    pub clan_goal_key: String,
-}
-
 #[derive(Debug, Default)]
 pub struct HelpStore {
     next_seq: u64,
@@ -212,8 +177,25 @@ impl HelpStore {
     }
 
     pub fn counts(&self) -> HelpStoreCounts {
+        if self.pending.is_empty() {
+            return HelpStoreCounts {
+                pending_count: 0,
+                duty_count: 0,
+                any_due: false,
+                pending_clan_ids: Vec::new(),
+                requester_ids: Vec::new(),
+                free_ids: Vec::new(),
+                active_seqs: Vec::new(),
+            };
+        }
         let mut duty_count = 0u32;
         let mut any_due = false;
+        let mut seen_clans = HashSet::new();
+        let mut seen_free = HashSet::new();
+        let mut pending_clan_ids = Vec::new();
+        let mut requester_ids = Vec::with_capacity(self.pending.len());
+        let mut free_ids = Vec::new();
+        let mut active_seqs = Vec::with_capacity(self.pending.len());
         for entry in &self.pending {
             if entry.duty_key.is_some() {
                 duty_count += 1;
@@ -221,11 +203,25 @@ impl HelpStore {
             if entry.due {
                 any_due = true;
             }
+            if seen_clans.insert(f64_key(entry.clan_id)) {
+                pending_clan_ids.push(entry.clan_id);
+            }
+            requester_ids.push(entry.character_id);
+            active_seqs.push(entry.seq as f64);
+            for &fk in &entry.free {
+                if seen_free.insert(fk) {
+                    free_ids.push(f64::from_bits(fk));
+                }
+            }
         }
         HelpStoreCounts {
             pending_count: self.pending.len() as u32,
             duty_count,
             any_due,
+            pending_clan_ids,
+            requester_ids,
+            free_ids,
+            active_seqs,
         }
     }
 
@@ -261,23 +257,6 @@ impl HelpStore {
             ready: None,
         });
         (true, self.counts())
-    }
-
-    pub fn duty_targets(&self) -> Vec<HelpDutyTarget> {
-        let mut out = Vec::new();
-        for entry in &self.pending {
-            if let (Some(key), Some(cid)) = (&entry.duty_key, entry.duty_clan_id) {
-                if !out.iter().any(|t: &HelpDutyTarget| {
-                    f64_key(t.clan_id) == f64_key(cid) && t.clan_goal_key == *key
-                }) {
-                    out.push(HelpDutyTarget {
-                        clan_id: cid,
-                        clan_goal_key: key.clone(),
-                    });
-                }
-            }
-        }
-        out
     }
 
     pub fn observe(
@@ -364,18 +343,6 @@ impl HelpStore {
         }
     }
 
-    pub fn pending_clan_ids(&self) -> Vec<f64> {
-        let mut seen = HashSet::new();
-        let mut out = Vec::new();
-        for entry in &self.pending {
-            let k = f64_key(entry.clan_id);
-            if seen.insert(k) {
-                out.push(entry.clan_id);
-            }
-        }
-        out
-    }
-
     pub fn begin_process_one(
         &mut self,
         now: f64,
@@ -394,16 +361,24 @@ impl HelpStore {
         for entry in &mut self.pending {
             if entry.due {
                 entry.due = false;
-                picked = Some((entry.seq, entry.character_id, entry.clan_id));
+                picked = Some((
+                    entry.seq,
+                    entry.character_id,
+                    entry.clan_id,
+                    entry.expires_at,
+                    entry.tries,
+                ));
                 break;
             }
         }
         let counts = self.counts();
-        let due_entry = picked.map(|(seq, character_id, clan_id)| HelpDueEntry {
+        let due_entry = picked.map(|(seq, character_id, clan_id, expires_at, tries)| HelpDueEntry {
             seq: seq as f64,
             character_id,
             clan_id,
-            counts,
+            expires_at,
+            tries,
+            counts: counts.clone(),
         });
         (due_entry, counts)
     }
@@ -471,7 +446,6 @@ impl HelpStore {
 struct DeadlineHeapItem {
     due_at_bits: i64,
     token_id: u64,
-    key: String,
 }
 
 impl Ord for DeadlineHeapItem {
@@ -539,7 +513,7 @@ pub struct JobRegistryCore {
     jobs: Vec<JobRecord>,
     job_index: HashMap<String, usize>,
     next_token_id: u64,
-    deadline_tokens: HashMap<String, u64>,
+    live_tokens: HashSet<u64>,
     deadline_heap: BinaryHeap<DeadlineHeapItem>,
     pub metrics: RegistryMetrics,
 }
@@ -554,7 +528,7 @@ impl JobRegistryCore {
             jobs: Vec::new(),
             job_index: HashMap::new(),
             next_token_id: 0,
-            deadline_tokens: HashMap::new(),
+            live_tokens: HashSet::new(),
             deadline_heap: BinaryHeap::new(),
             metrics: RegistryMetrics::default(),
         }
@@ -615,48 +589,41 @@ impl JobRegistryCore {
 
     pub fn stop(&mut self) {
         self.started = false;
-        self.deadline_tokens.clear();
+        self.live_tokens.clear();
         self.deadline_heap.clear();
     }
 
-    pub fn arm_deadline(&mut self, key: String, due_at: f64) -> f64 {
+    pub fn arm_deadline(&mut self, due_at: f64) -> f64 {
         self.next_token_id += 1;
         let token_id = self.next_token_id;
-        self.deadline_tokens.insert(key.clone(), token_id);
+        self.live_tokens.insert(token_id);
         self.deadline_heap.push(DeadlineHeapItem {
             due_at_bits: due_at as i64,
             token_id,
-            key,
         });
         // Compact stale entries if heap grows well beyond active tokens.
-        if self.deadline_heap.len() > self.deadline_tokens.len() * 4 + 64 {
-            let active = &self.deadline_tokens;
+        if self.deadline_heap.len() > self.live_tokens.len() * 4 + 64 {
+            let active = &self.live_tokens;
             let kept: Vec<DeadlineHeapItem> = self
                 .deadline_heap
                 .drain()
-                .filter(|item| active.get(&item.key) == Some(&item.token_id))
+                .filter(|item| active.contains(&item.token_id))
                 .collect();
             self.deadline_heap = BinaryHeap::from(kept);
         }
         token_id as f64
     }
 
-    pub fn cancel_deadline(&mut self, key: &str, expected_token_id: Option<f64>) -> bool {
-        let Some(&active_id) = self.deadline_tokens.get(key) else {
+    pub fn cancel_deadline(&mut self, token_id: f64) -> bool {
+        if !token_id.is_finite() || token_id <= 0.0 || token_id.fract() != 0.0 {
             return false;
-        };
-        if let Some(exp) = expected_token_id {
-            if exp != active_id as f64 {
-                return false;
-            }
         }
-        self.deadline_tokens.remove(key);
-        true
+        self.live_tokens.remove(&(token_id as u64))
     }
 
     fn peek_active_deadline_due(&mut self) -> Option<i64> {
         while let Some(top) = self.deadline_heap.peek() {
-            if self.deadline_tokens.get(&top.key) == Some(&top.token_id) {
+            if self.live_tokens.contains(&top.token_id) {
                 return Some(top.due_at_bits);
             }
             self.deadline_heap.pop();
@@ -681,7 +648,7 @@ impl JobRegistryCore {
     pub fn pop_due_deadline(&mut self, now: f64) -> Option<f64> {
         let now_floor = now.floor();
         while let Some(top) = self.deadline_heap.peek() {
-            if self.deadline_tokens.get(&top.key) != Some(&top.token_id) {
+            if !self.live_tokens.contains(&top.token_id) {
                 self.deadline_heap.pop();
                 continue;
             }
@@ -689,7 +656,7 @@ impl JobRegistryCore {
                 return None;
             }
             let item = self.deadline_heap.pop()?;
-            self.deadline_tokens.remove(&item.key);
+            self.live_tokens.remove(&item.token_id);
             return Some(item.token_id as f64);
         }
         None
@@ -931,7 +898,7 @@ impl RaidEncounterStore {
             candidates.push((2, snap));
         }
         candidates.sort_by(|a, b| {
-            f64_cmp_desc(finite_or(b.1.updated_at, 0.0), finite_or(a.1.updated_at, 0.0))
+            f64_cmp_desc(finite_or(a.1.updated_at, 0.0), finite_or(b.1.updated_at, 0.0))
         });
 
         let persisted = candidates
@@ -1043,10 +1010,13 @@ impl RaidEncounterStore {
         }
 
         let next_hp = if won {
-            0.0
+            Some(0.0)
+        } else if encounter_hp.is_finite() {
+            Some(encounter_hp)
+        } else if debug_remaining_hp.is_finite() {
+            Some(debug_remaining_hp)
         } else {
-            let fallback_hp = finite_or(debug_remaining_hp, finite_or(current.hp.unwrap_or(0.0), 0.0));
-            finite_or(encounter_hp, fallback_hp)
+            current.hp.filter(|v| v.is_finite())
         };
 
         let cur_max_hp = finite_or(current.max_hp.unwrap_or(0.0), 0.0);
@@ -1091,7 +1061,7 @@ impl RaidEncounterStore {
             } else {
                 "active".to_string()
             },
-            hp: Some(next_hp),
+            hp: next_hp,
             has_max_hp: true,
             max_hp,
             participants: Some(participants),
@@ -1603,11 +1573,12 @@ mod tests {
         let mut reg = JobRegistryCore::new(250.0);
         reg.register("a", 1000.0, 0.0).unwrap();
         reg.register("b", 1000.0, 500.0).unwrap();
-        let tok1 = reg.arm_deadline("k1".to_string(), 1100.0);
-        let tok2 = reg.arm_deadline("k1".to_string(), 1200.0);
+        let tok1 = reg.arm_deadline(1100.0);
+        let tok2 = reg.arm_deadline(1200.0);
         assert_ne!(tok1, tok2);
-        // Old token cannot cancel replaced deadline.
-        assert!(!reg.cancel_deadline("k1", Some(tok1)));
+        // Cancel first token only; second deadline remains live.
+        assert!(reg.cancel_deadline(tok1));
+        assert!(!reg.cancel_deadline(tok1));
         assert!(reg.start(1000.0));
         assert_eq!(reg.begin_tick(1000.0, true), Some(false));
         assert_eq!(reg.collect_due_jobs(1000.0, true), vec!["a".to_string()]);
@@ -1621,6 +1592,124 @@ mod tests {
         let snap = reg.snapshot();
         assert_eq!(snap.jobs[0].completed, 0.0);
         assert!(!snap.jobs[0].in_flight);
+
+        // Two independent deadlines both fire at their exact due times without colliding.
+        let tok_late = reg.arm_deadline(5000.0);
+        let tok_early = reg.arm_deadline(3000.0);
+        assert_ne!(tok_late, tok_early);
+        assert_eq!(reg.begin_tick(2999.0, false), Some(false));
+        assert_eq!(reg.pop_due_deadline(2999.0), None);
+        assert_eq!(reg.begin_tick(3000.0, false), Some(true));
+        assert_eq!(reg.pop_due_deadline(3000.0), Some(tok_early));
+        assert_eq!(reg.pop_due_deadline(3000.0), None);
+        assert_eq!(reg.begin_tick(4999.0, false), Some(false));
+        assert_eq!(reg.begin_tick(5000.0, false), Some(true));
+        assert_eq!(reg.pop_due_deadline(5000.0), Some(tok_late));
+        assert_eq!(reg.pop_due_deadline(5000.0), None);
+    }
+
+    #[test]
+    fn raid_begin_picks_newest_updated_at_and_record_preserves_none_hp() {
+        let mk = |updated_at: f64, hp: Option<f64>| RaidRecord {
+            version: 1,
+            key: "raid:10372".to_string(),
+            boss_template_id: 10372.0,
+            raid_instance_id: None,
+            status: "active".to_string(),
+            hp,
+            has_max_hp: false,
+            max_hp: None,
+            participants: None,
+            combat_participant_ids: None,
+            revision: 1.0,
+            updated_at,
+            winner_party_id: None,
+            defeated_at: None,
+            external_engaged: false,
+            reset_at: None,
+            remaining_hp_ratio: None,
+            failure_reason: None,
+            failed_at: None,
+            has_failed_party_id: false,
+            failed_party_id: None,
+        };
+
+        // Case 1: authoritative is newer than party_snapshot.
+        let mut s1 = RaidEncounterStore::new();
+        let out1 = s1
+            .begin(
+                None,
+                &RaidBeginInput {
+                    boss_template_id: 10372.0,
+                    target_npc_id: 10372.0,
+                    instance_id: None,
+                    world_unavailable: false,
+                    external_engaged: false,
+                    timestamp: 1000.0,
+                    authoritative: Some(mk(500.0, Some(50000.0))),
+                    party_snapshot: Some(mk(200.0, Some(80000.0))),
+                },
+            )
+            .unwrap();
+        assert_eq!(out1.payload_action, 1);
+        assert_eq!(out1.record.updated_at, 500.0);
+        assert_eq!(out1.record.hp, Some(50000.0));
+
+        // Case 2: party_snapshot is newer than authoritative.
+        let mut s2 = RaidEncounterStore::new();
+        let out2 = s2
+            .begin(
+                None,
+                &RaidBeginInput {
+                    boss_template_id: 10372.0,
+                    target_npc_id: 10372.0,
+                    instance_id: None,
+                    world_unavailable: false,
+                    external_engaged: false,
+                    timestamp: 1000.0,
+                    authoritative: Some(mk(200.0, Some(80000.0))),
+                    party_snapshot: Some(mk(500.0, Some(50000.0))),
+                },
+            )
+            .unwrap();
+        assert_eq!(out2.payload_action, 2);
+        assert_eq!(out2.record.updated_at, 500.0);
+        assert_eq!(out2.record.hp, Some(50000.0));
+
+        // hp: None stays None when both encounter_hp and debug_remaining_hp are NaN.
+        let mut s3 = RaidEncounterStore::new();
+        let begun = s3
+            .begin(
+                None,
+                &RaidBeginInput {
+                    boss_template_id: 10372.0,
+                    target_npc_id: 10372.0,
+                    instance_id: None,
+                    world_unavailable: false,
+                    external_engaged: false,
+                    timestamp: 1000.0,
+                    authoritative: None,
+                    party_snapshot: None,
+                },
+            )
+            .unwrap()
+            .record;
+        assert_eq!(begun.hp, None);
+        let rec = s3
+            .record(
+                None,
+                "p1",
+                &begun,
+                false,
+                f64::NAN,
+                f64::NAN,
+                f64::NAN,
+                1001.0,
+                &[1.0],
+            )
+            .unwrap()
+            .record;
+        assert_eq!(rec.hp, None);
     }
 
     #[test]

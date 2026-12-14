@@ -21,6 +21,11 @@ class Registry {
         this.startedAt = 0;
     }
 
+    get metrics() {
+        const s = this._core.snapshot();
+        return { ticks: s.ticks, due: s.due, started: s.started, completed: s.completed, skipped: s.skipped, deferred: s.deferred, coalesced: s.coalesced, errors: s.errors };
+    }
+
     register(options = {}) {
         const name = String(options.name || '').trim();
         if (typeof options.run !== 'function') {
@@ -29,8 +34,10 @@ class Registry {
             if (this.jobs.has(name)) throw new Error(`background job already registered: ${name}`);
             throw new Error(`background job run callback is required: ${name}`);
         }
-        this._core.register(name, finiteNumber(options.intervalMs, this.tickMs), finiteNumber(options.offsetMs, 0));
-        this.jobs.set(name, { run: options.run, inFlight: false, completed: 0, promise: null });
+        const intervalMs = Math.max(this.tickMs, Math.floor(finiteNumber(options.intervalMs, this.tickMs)));
+        const offsetMs = Math.max(0, Math.floor(finiteNumber(options.offsetMs, 0)));
+        this._core.register(name, intervalMs, offsetMs);
+        this.jobs.set(name, { name, intervalMs, offsetMs, nextDueAt: 0, run: options.run, inFlight: false, completed: 0, promise: null });
         return this;
     }
 
@@ -38,6 +45,7 @@ class Registry {
         if (!this._core.start(finiteNumber(startedAt, this.now()))) return this;
         this.started = true;
         this.startedAt = this._core.startedAt();
+        for (const job of this.jobs.values()) job.nextDueAt = this.startedAt + job.offsetMs;
         this.tick(this.startedAt);
         if (!this.started) return this;
         this.timer = this.setInterval(() => this.tick(), this.tickMs);
@@ -59,7 +67,7 @@ class Registry {
             throw new TypeError('invalid_background_deadline');
         }
         this.cancelDeadline(key);
-        const tokenId = this._core.armDeadline(String(key), dueAt);
+        const tokenId = this._core.armDeadline(dueAt);
         const token = { key, dueAt, callback, tokenId };
         this.deadlineTokens.set(key, token);
         this.deadlineById.set(tokenId, token);
@@ -71,7 +79,7 @@ class Registry {
         if (!token || expected && token !== expected) return false;
         this.deadlineTokens.delete(key);
         this.deadlineById.delete(token.tokenId);
-        this._core.cancelDeadline(String(key), token.tokenId);
+        this._core.cancelDeadline(token.tokenId);
         return true;
     }
 
@@ -97,6 +105,9 @@ class Registry {
                 catch (error) { this._core.recordError(diag); this.onError('deadline', error); }
             }
         }
+        for (const job of this.jobs.values()) {
+            if (now >= job.nextDueAt) job.nextDueAt += (Math.floor((now - job.nextDueAt) / job.intervalMs) + 1) * job.intervalMs;
+        }
         for (const name of this._core.collectDueJobs(now, diag)) {
             const job = this.jobs.get(name);
             job.inFlight = true;
@@ -113,8 +124,8 @@ class Registry {
                     return result;
                 })
                 .catch((error) => {
-                    this._core.finishJob(name, 2, false, this.now(), Boolean(DiagnosticConfig.developerDiagnostics));
-                    this.onError(name, error);
+                    try { this.onError(name, error); }
+                    finally { this._core.finishJob(name, 2, false, this.now(), Boolean(DiagnosticConfig.developerDiagnostics)); }
                     return null;
                 })
                 .finally(() => { job.inFlight = false; job.promise = null; });

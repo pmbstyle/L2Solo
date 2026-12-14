@@ -82,6 +82,7 @@ pub struct JsCapturePackIn {
     pub updated_at: f64,
     pub risk_weight: f64,
     pub input_key: String,
+    pub urgent_present: bool,
     pub urgent_key: Option<String>,
     pub wish_present: bool,
     pub wish_kind_present: bool,
@@ -149,15 +150,6 @@ pub struct JsUsefulnessVersionOut {
 #[napi]
 pub fn bot_pop_cold_econ_dec_kind_code(kind: Option<String>) -> u32 {
     u32::from(cold_economy_ops::kind_code(kind.as_deref()))
-}
-
-#[napi]
-pub fn bot_pop_cold_econ_dec_kind_for(code: f64) -> Option<String> {
-    let c = cold_economy_ops::js_to_uint8(code);
-    if !code.is_finite() || code.fract() != 0.0 || code < 0.0 || code > 255.0 {
-        return None;
-    }
-    cold_economy_ops::kind_for(c).map(str::to_string)
 }
 
 #[napi]
@@ -262,6 +254,7 @@ pub fn bot_pop_cold_econ_dec_capture_pack(input: JsCapturePackIn) -> Uint8Array 
         updated_at: input.updated_at,
         risk_weight: input.risk_weight,
         input_key: &input.input_key,
+        urgent_present: input.urgent_present,
         urgent_key: input.urgent_key.as_deref(),
         wish_present: input.wish_present,
         wish_kind_present: input.wish_kind_present,
@@ -348,11 +341,6 @@ pub fn bot_pop_cold_econ_dec_wish(data: Uint8Array) -> Option<JsWishOut> {
 }
 
 #[napi]
-pub fn bot_pop_cold_econ_dec_urgency(data: Uint8Array) -> u32 {
-    cold_economy_ops::decode_urgency(data.as_ref())
-}
-
-#[napi]
 pub fn bot_pop_cold_econ_dec_clan(data: Uint8Array) -> Option<JsClanOut> {
     cold_economy_ops::decode_clan(data.as_ref()).map(|c| JsClanOut {
         horizon_hours: c.horizon_hours,
@@ -365,16 +353,20 @@ pub fn bot_pop_cold_econ_dec_clan(data: Uint8Array) -> Option<JsClanOut> {
 }
 
 #[napi]
-pub fn bot_pop_cold_econ_dec_shot_json(data: Uint8Array, stale_or_held: bool) -> Option<String> {
-    cold_economy_ops::decode_shot_json(data.as_ref(), stale_or_held)
+pub fn bot_pop_cold_econ_dec_shot_json(
+    data: Uint8Array,
+    stale_or_held: bool,
+) -> Result<Option<String>> {
+    cold_economy_ops::decode_shot_json(data.as_ref(), stale_or_held).map_err(Error::from_reason)
 }
 
 #[napi]
-pub fn bot_pop_cold_econ_dec_activity_json(data: Uint8Array) -> Option<JsActivityJsonOut> {
-    cold_economy_ops::decode_activity_json(data.as_ref()).map(|a| JsActivityJsonOut {
+pub fn bot_pop_cold_econ_dec_activity_json(data: Uint8Array) -> Result<Option<JsActivityJsonOut>> {
+    let act = cold_economy_ops::decode_activity_json(data.as_ref()).map_err(Error::from_reason)?;
+    Ok(act.map(|a| JsActivityJsonOut {
         json: a.json,
         weapon_bridge: a.weapon_bridge,
-    })
+    }))
 }
 
 #[napi]
@@ -435,107 +427,6 @@ pub fn bot_pop_cold_econ_dec_usefulness_version(
     }
 }
 
-#[napi]
-pub fn bot_pop_cold_econ_dec_held_for(bag_amount: f64, incoming_amount: f64) -> f64 {
-    cold_economy_ops::held_for(bag_amount, incoming_amount)
-}
-
-#[napi]
-pub fn bot_pop_cold_econ_dec_progress_since(
-    has_held_at_decision: bool,
-    held_at_decision: f64,
-    bag_amount: f64,
-    incoming_amount: f64,
-    decided_bag: f64,
-    decided_incoming: f64,
-) -> f64 {
-    cold_economy_ops::progress_since(
-        has_held_at_decision,
-        held_at_decision,
-        bag_amount,
-        incoming_amount,
-        decided_bag,
-        decided_incoming,
-    )
-}
-
-#[napi]
-pub fn bot_pop_cold_econ_dec_remaining_to_order(
-    leaf_amount: f64,
-    has_held_at_decision: bool,
-    held_at_decision: f64,
-    bag_amount: f64,
-    incoming_amount: f64,
-    decided_bag: f64,
-    decided_incoming: f64,
-) -> f64 {
-    cold_economy_ops::remaining_to_order(
-        leaf_amount,
-        has_held_at_decision,
-        held_at_decision,
-        bag_amount,
-        incoming_amount,
-        decided_bag,
-        decided_incoming,
-    )
-}
-
-#[napi]
-pub fn bot_pop_cold_econ_dec_material_hunt(
-    activity: Option<String>,
-    funding: bool,
-    item_id: f64,
-    amount: f64,
-) -> bool {
-    cold_economy_ops::material_hunt(activity.as_deref(), funding, item_id, amount)
-}
-
-#[napi]
-pub fn bot_pop_cold_econ_dec_own_item_ok(
-    activity: Option<String>,
-    funding: bool,
-    item_id: f64,
-    amount: f64,
-    improvement_kind: Option<String>,
-) -> bool {
-    cold_economy_ops::own_item_matches(
-        activity.as_deref(),
-        funding,
-        item_id,
-        amount,
-        improvement_kind.as_deref(),
-    )
-}
-
-#[napi]
-pub fn bot_pop_cold_econ_dec_valid_echo(
-    seq: f64,
-    leaf: f64,
-    focus_is_null: bool,
-    focus: Option<String>,
-) -> bool {
-    cold_economy_ops::valid_echo(seq, leaf, focus_is_null, focus.as_deref())
-}
-
-#[napi]
-pub fn bot_pop_cold_econ_dec_advisory_pub_holds(
-    matches: bool,
-    prev_baseline_at: f64,
-    advice_baseline_at: f64,
-    state_updated_at: f64,
-    card_updated_at: f64,
-    state_sections_at: f64,
-) -> bool {
-    cold_economy_ops::advisory_publication_holds(
-        matches,
-        prev_baseline_at,
-        advice_baseline_at,
-        state_updated_at,
-        card_updated_at,
-        state_sections_at,
-    )
-}
-
 // ---------------------------------------------------------------------------
 // 2. ColdEconomyPlan (`bot_pop_cold_econ_plan_*`)
 // ---------------------------------------------------------------------------
@@ -557,7 +448,6 @@ pub struct JsBuyBatchOut {
 
 #[napi(object)]
 pub struct JsOwnBoardLineIn {
-    pub line_id: f64,
     pub store_type: f64,
     pub self_id: f64,
     pub enchant: f64,
@@ -597,7 +487,7 @@ pub struct JsSellRowOut {
 #[napi(object)]
 pub struct JsSellWithdrawOut {
     pub sell: Vec<JsSellRowOut>,
-    pub withdraw: Vec<f64>,
+    pub withdraw_indices: Vec<u32>,
     pub showcase_rows: u32,
     pub showcase_changed: bool,
     pub shop: Option<String>,
@@ -668,7 +558,6 @@ pub fn bot_pop_cold_econ_plan_sell_withdraw(
     let own: Vec<OwnBoardLineIn> = own_lines
         .into_iter()
         .map(|l| OwnBoardLineIn {
-            line_id: l.line_id,
             store_type: l.store_type,
             self_id: l.self_id,
             enchant: l.enchant,
@@ -699,7 +588,7 @@ pub fn bot_pop_cold_econ_plan_sell_withdraw(
                 sigma: r.sigma,
             })
             .collect(),
-        withdraw: res.withdraw,
+        withdraw_indices: res.withdraw_indices,
         showcase_rows: res.showcase_rows,
         showcase_changed: res.showcase_changed,
         shop: res.shop,
@@ -756,44 +645,9 @@ pub fn bot_pop_cold_econ_plan_can_act_state(
     )
 }
 
-#[napi]
-#[allow(clippy::too_many_arguments)]
-pub fn bot_pop_cold_econ_plan_learn_recipe_ready(
-    phase: Option<String>,
-    activity: Option<String>,
-    trade_meeting: bool,
-    incoming_pending: bool,
-    recipe_id: f64,
-    recipe_item_id: f64,
-    wanted_item_id: f64,
-    inventory_amount: f64,
-    is_shot_recipe_item: bool,
-    can_craft: bool,
-) -> Option<f64> {
-    cold_economy_ops::plan_learn_recipe_ready(
-        phase.as_deref(),
-        activity.as_deref(),
-        trade_meeting,
-        incoming_pending,
-        recipe_id,
-        recipe_item_id,
-        wanted_item_id,
-        inventory_amount,
-        is_shot_recipe_item,
-        can_craft,
-    )
-}
-
 // ---------------------------------------------------------------------------
 // 3. ColdOccupationSources (`bot_pop_occ_src_*`)
 // ---------------------------------------------------------------------------
-
-#[napi(object)]
-pub struct JsCraftLabourOut {
-    pub executor: String,
-    pub mp_capacity: f64,
-    pub mp_per_hour: f64,
-}
 
 #[napi(object)]
 pub struct JsOwnerSellLineIn {
@@ -827,21 +681,6 @@ pub fn bot_pop_occ_src_validate_prepare(
 }
 
 #[napi]
-pub fn bot_pop_occ_src_craft_labour(
-    is_hot: bool,
-    stored_max_mp: f64,
-    profile_max_mp: f64,
-    mp_per_hour: f64,
-) -> JsCraftLabourOut {
-    let out = cold_economy_ops::craft_labour(is_hot, stored_max_mp, profile_max_mp, mp_per_hour);
-    JsCraftLabourOut {
-        executor: out.executor.to_string(),
-        mp_capacity: out.mp_capacity,
-        mp_per_hour: out.mp_per_hour,
-    }
-}
-
-#[napi]
 pub fn bot_pop_occ_src_is_unknown_clan_craft(
     status: Option<String>,
     strategy: Option<String>,
@@ -854,21 +693,6 @@ pub fn bot_pop_occ_src_is_unknown_clan_craft(
         clan_id,
         recipe_id,
     )
-}
-
-#[napi]
-pub fn bot_pop_occ_src_trip_cost(known: bool, hours: f64, fees: f64, hour_adena: f64) -> f64 {
-    cold_economy_ops::trip_cost(known, hours, fees, hour_adena)
-}
-
-#[napi]
-pub fn bot_pop_occ_src_stock_after_target(
-    free_amount: f64,
-    stock_item_id: f64,
-    id: f64,
-    stock_target: f64,
-) -> f64 {
-    cold_economy_ops::stock_after_target(free_amount, stock_item_id, id, stock_target)
 }
 
 #[napi]
@@ -906,11 +730,6 @@ pub fn bot_pop_occ_src_exit_stock_summary(
 }
 
 #[napi]
-pub fn bot_pop_occ_src_money_for_town(known: bool, fees: f64, owner_adena: f64) -> f64 {
-    cold_economy_ops::money_for_town(known, fees, owner_adena)
-}
-
-#[napi]
 pub fn bot_pop_occ_src_other_towns(
     here: Option<String>,
     board_lines: Vec<JsBoardTownLineIn>,
@@ -925,11 +744,6 @@ pub fn bot_pop_occ_src_other_towns(
         .map(|t| if t.is_empty() { None } else { Some(t) })
         .collect();
     cold_economy_ops::collect_other_towns(here.as_deref(), &board, &npc)
-}
-
-#[napi]
-pub fn bot_pop_occ_src_finalize_exit_value(value: f64) -> f64 {
-    cold_economy_ops::finalize_exit_value(value)
 }
 
 // ---------------------------------------------------------------------------

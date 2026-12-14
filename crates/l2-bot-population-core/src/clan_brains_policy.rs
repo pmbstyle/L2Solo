@@ -581,6 +581,7 @@ pub struct StallMemberIn {
     pub party_id: String,
     pub spot_id: String,
     pub has_objective: bool,
+    pub has_objective_goal_key: bool,
     pub objective_goal_key: String,
     pub objective_priority: String,
     pub objective_status: String,
@@ -689,6 +690,7 @@ pub fn goal_stall_assessment(input: &GoalStallInput) -> GoalStallOutput {
 
     let clan_required = assigned.iter().any(|m| {
         m.has_objective
+            && m.has_objective_goal_key
             && m.objective_goal_key == input.prev_goal_key
             && m.objective_priority == "required"
     });
@@ -1972,6 +1974,14 @@ pub struct WatchDemandInput {
     pub skill_ids: Option<Vec<f64>>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ReviewStoreCounts {
+    pub recruitment_count: u32,
+    pub proof_waiter_count: u32,
+    pub leader_count: u32,
+    pub tracked_count: u32,
+}
+
 pub struct ReviewStore {
     proof_id: u64,
     dirty_order: VecDeque<i64>,
@@ -2036,25 +2046,34 @@ impl ReviewStore {
         true
     }
 
-    pub fn forget_leader(&mut self, clan_id: f64) {
-        if !is_safe_pos_int(clan_id) {
-            return;
-        }
-        let id = clan_id as i64;
-        if let Some(leader_id) = self.clan_leaders.remove(&id) {
-            if self.leaders.get(&leader_id).map(|w| w.clan_id) == Some(id) {
-                self.leaders.remove(&leader_id);
-            }
+    pub fn counts(&self) -> ReviewStoreCounts {
+        ReviewStoreCounts {
+            recruitment_count: self.recruitment.len() as u32,
+            proof_waiter_count: self.proof_waiters_set.len() as u32,
+            leader_count: self.leaders.len() as u32,
+            tracked_count: self.clan_items_sets.values().filter(|s| !s.is_empty()).count() as u32,
         }
     }
 
-    pub fn unwatch_recruitment(&mut self, clan_id: f64) -> bool {
+    pub fn forget_leader(&mut self, clan_id: f64) -> ReviewStoreCounts {
+        if is_safe_pos_int(clan_id) {
+            let id = clan_id as i64;
+            if let Some(leader_id) = self.clan_leaders.remove(&id) {
+                if self.leaders.get(&leader_id).map(|w| w.clan_id) == Some(id) {
+                    self.leaders.remove(&leader_id);
+                }
+            }
+        }
+        self.counts()
+    }
+
+    pub fn unwatch_recruitment(&mut self, clan_id: f64) -> (bool, ReviewStoreCounts) {
         if !is_safe_pos_int(clan_id) {
-            return false;
+            return (false, self.counts());
         }
         let id = clan_id as i64;
         let Some(previous) = self.recruitment.remove(&id) else {
-            return false;
+            return (false, self.counts());
         };
         for class_id in previous.class_ids {
             if let Some(group) = self.recruitment_classes.get_mut(&class_id) {
@@ -2067,12 +2086,12 @@ impl ReviewStore {
         if let Some(ref mut committed) = self.committed_candidates {
             committed.retain(|&c| c != id);
         }
-        true
+        (true, self.counts())
     }
 
-    pub fn watch_recruitment(&mut self, clan_id: f64, demand: &WatchDemandInput) -> bool {
+    pub fn watch_recruitment(&mut self, clan_id: f64, demand: &WatchDemandInput) -> (bool, ReviewStoreCounts) {
         if !is_safe_pos_int(clan_id) {
-            return false;
+            return (false, self.counts());
         }
         let id = clan_id as i64;
         let mut class_ids: Vec<i64> = Vec::new();
@@ -2091,7 +2110,7 @@ impl ReviewStore {
             || matches!(demand.status.as_str(), "completed" | "fulfilled" | "cancelled")
             || self.recruitment.len() >= MAX_RECRUITMENT_CLANS
         {
-            return false;
+            return (false, self.counts());
         }
 
         let min_lvl = if demand.min_level.is_finite() && demand.min_level != 0.0 {
@@ -2139,10 +2158,10 @@ impl ReviewStore {
                 skill_ids,
             },
         );
-        true
+        (true, self.counts())
     }
 
-    pub fn untrack(&mut self, clan_id: f64) {
+    pub fn untrack(&mut self, clan_id: f64) -> ReviewStoreCounts {
         self.unwatch_recruitment(clan_id);
         self.forget_leader(clan_id);
         if is_safe_pos_int(clan_id) {
@@ -2156,11 +2175,12 @@ impl ReviewStore {
                 self.dirty_order.retain(|&d| d != id);
             }
         }
+        self.counts()
     }
 
-    pub fn track(&mut self, input: &TrackClanInput) {
+    pub fn track(&mut self, input: &TrackClanInput) -> ReviewStoreCounts {
         if !input.clan_id.is_finite() || input.clan_id <= 0.0 {
-            return;
+            return self.counts();
         }
         if let Some(ref demand) = input.watch_demand {
             self.watch_recruitment(input.clan_id, demand);
@@ -2206,6 +2226,7 @@ impl ReviewStore {
         }
         self.clan_items_order.insert(id, item_order);
         self.clan_items_sets.insert(id, item_set);
+        self.counts()
     }
 
     pub fn leader_sp_changed(&mut self, leader_id: f64, before_sp: f64, after_sp: f64) -> Option<f64> {
@@ -2581,12 +2602,36 @@ impl ReviewStore {
         after_sp: f64,
         prev_level: f64,
         after_level: f64,
-        backoff_changed: bool,
-        item_flipped: bool,
+        prev_backoffs: &[(String, String)],
+        next_backoffs: &[(String, String)],
+        flipped_item_ids: &[f64],
     ) -> Vec<(f64, String)> {
         if !is_safe_pos_int(clan_id) {
             return Vec::new();
         }
+        let cid_int = clan_id as i64;
+        let backoff_changed = if let Some(req) = self.recruitment.get(&cid_int) {
+            if req.source_ids.is_empty() {
+                false
+            } else {
+                let prev_rel: Vec<&str> = prev_backoffs
+                    .iter()
+                    .filter(|(spot, _)| req.source_ids.iter().any(|s| s == spot))
+                    .map(|(_, json)| json.as_str())
+                    .collect();
+                let next_rel: Vec<&str> = next_backoffs
+                    .iter()
+                    .filter(|(spot, _)| req.source_ids.iter().any(|s| s == spot))
+                    .map(|(_, json)| json.as_str())
+                    .collect();
+                prev_rel != next_rel
+            }
+        } else {
+            false
+        };
+        let item_flipped = flipped_item_ids
+            .iter()
+            .any(|&item_id| self.tracks(clan_id, item_id));
         let mut events = Vec::new();
         if backoff_changed && self.changed(clan_id, "recruitment_input") {
             events.push((clan_id, "recruitment_input".to_string()));
@@ -2949,5 +2994,116 @@ mod tests {
         assert_eq!(drained[0].1, vec!["leader_sp".to_string(), "recruitment_input".to_string()]);
         assert_eq!(drained[1].0, 20.0);
         assert_eq!(drained[1].1, vec!["board".to_string()]);
+    }
+
+    #[test]
+    fn stall_goal_key_and_expected_effort_and_monogram_negative_coords() {
+        // expected_effort: Some(0.0) (from null) stays 0.0, None falls back to expected_kills.
+        let mut plan = MemberPlanIn {
+            member_id: 1.0,
+            member_name: "A".to_string(),
+            level: 40.0,
+            has_level: true,
+            phase: "cold".to_string(),
+            role: "dps".to_string(),
+            has_plan: true,
+            is_acquisition: true,
+            priority: 100.0,
+            plan_priority: 400.0,
+            route_kind: "farm".to_string(),
+            target_self_id: 10.0,
+            target_name: "X".to_string(),
+            target_slot: 7.0,
+            grade: "d".to_string(),
+            plan_status: "active".to_string(),
+            expected_kills: 25.0,
+            expected_effort: Some(0.0),
+            party_need: "solo_ok".to_string(),
+            reason: String::new(),
+            party_need_reason: String::new(),
+            source: None,
+            market: None,
+        };
+        let c_null = ranked_candidates(1.0, &[plan.clone()], &PrevGoalRef::default(), 8.0);
+        assert_eq!(c_null[0].route.expected_effort, 0.0);
+        plan.expected_effort = None;
+        let c_undef = ranked_candidates(1.0, &[plan], &PrevGoalRef::default(), 8.0);
+        assert_eq!(c_undef[0].route.expected_effort, 25.0);
+
+        // empty goalKey must not match missing clanPartyObjective.clanGoalKey.
+        let stall = goal_stall_assessment(&GoalStallInput {
+            has_prev_goal: true,
+            prev_goal_type: "equipment".to_string(),
+            prev_goal_status: "executing".to_string(),
+            prev_goal_key: String::new(),
+            prev_goal_progress_at: 9900.0,
+            prev_goal_created_at: 9900.0,
+            prev_goal_updated_at: 9900.0,
+            prev_goal_assigned_member_ids: vec![1.0],
+            now: 10000.0,
+            hard_stall_ms: 600_000.0,
+            party_stall_ms: 1000.0,
+            members: vec![StallMemberIn {
+                member_id: 1.0,
+                party_id: String::new(),
+                spot_id: String::new(),
+                has_objective: true,
+                has_objective_goal_key: false,
+                objective_goal_key: String::new(),
+                objective_priority: "required".to_string(),
+                objective_status: "open".to_string(),
+                objective_last_matched_at: 0.0,
+            }],
+            current_candidate: Some(StallCurrentCandidateIn {
+                route_available: true,
+                party_need: "solo_ok".to_string(),
+                source_spot_id: String::new(),
+            }),
+        });
+        assert!(!stall.stalled);
+
+        // negative pixel coordinates are emitted by monogram_tokens for narrow grids.
+        let palette = test_palette();
+        let narrow = monogram_tokens("M", &palette, 8, 8, "gold");
+        assert!(narrow.iter().any(|&(pixel, _)| pixel < 0));
+
+        // committed_member_apply single-hop backoff & flipped_item_ids check.
+        let mut store = ReviewStore::new(1419.0);
+        store.track(&TrackClanInput {
+            clan_id: 10.0,
+            level: 0.0,
+            mode: "autonomous".to_string(),
+            leader_id: 101.0,
+            required_sp: Some(30000.0),
+            cash_level_goal: false,
+            wanted_item_ids: vec![1864.0],
+            watch_demand: Some(WatchDemandInput {
+                class_ids: vec![15.0],
+                status: "active".to_string(),
+                min_level: 1.0,
+                max_level: 80.0,
+                recipe_ids: vec![],
+                source_ids: vec!["spot:a".to_string()],
+                skill_ids: None,
+            }),
+        });
+        let evs = store.committed_member_apply(
+            10.0,
+            101.0,
+            100.0,
+            200.0,
+            10.0,
+            10.0,
+            &[],
+            &[("spot:a".to_string(), "{\"spotId\":\"spot:a\"}".to_string())],
+            &[1864.0],
+        );
+        assert_eq!(
+            evs,
+            vec![
+                (10.0, "recruitment_input".to_string()),
+                (10.0, "member_item".to_string())
+            ]
+        );
     }
 }

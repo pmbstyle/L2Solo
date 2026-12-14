@@ -1,11 +1,11 @@
 //! Thin, `worker_threads`-safe Node-API bindings for
-//! `l2_bot_population_core::route_spots_errands` (`BotRoute`, `SpotProfiles`,
+//! `l2_bot_population_core::route_spots_errands` (`SpotProfiles`,
 //! `SpotRecords`, `ColdNpcPlanningCatalog`).
 
 use l2_bot_population_core::route_spots_errands::{
     self, AckResult, ArrivedOutcome, ArrivedUnit, HolderLook, NoteTraceKind, NpcCatItemIn,
-    NpcCatOffer, NpcCatRawEntryIn, NpcCatRowIn, RecordGateIn, RecordMetaIn, RepelUnit, SpotRecord,
-    SpotRecordsStore, TripOccupationIn, VisibleLook,
+    NpcCatOffer, NpcCatRawEntryIn, NpcCatRowIn, RepelUnit, SpotRecord, SpotRecordsStore,
+    VisibleLook,
 };
 use napi_derive::napi;
 
@@ -49,7 +49,7 @@ pub struct JsBotPopSpotRecUnitIn {
 #[napi(object)]
 pub struct JsBotPopSpotRecRepelUnitIn {
     pub look: JsBotPopVisibleLook,
-    pub people: u32,
+    pub people: f64,
     pub caution: Option<f64>,
     pub assertiveness: Option<f64>,
 }
@@ -66,6 +66,21 @@ pub struct JsBotPopSpotRecNoteOut {
     pub trace_kind: u32,
     pub people: u32,
     pub contested: u32,
+    pub has_holds: bool,
+}
+
+#[napi(object)]
+pub struct JsBotPopSpotRecHeardOut {
+    pub noted: bool,
+    pub arriving_count: u32,
+    pub known: bool,
+}
+
+#[napi(object)]
+pub struct JsBotPopSpotRecAckOut {
+    pub count: u32,
+    pub arriving_count: u32,
+    pub heard_bot_ids: Vec<f64>,
 }
 
 #[inline]
@@ -166,16 +181,22 @@ impl BotPopSpotRecordsStore {
             },
             people: out.people,
             contested: out.contested,
+            has_holds: out.has_holds,
         }
     }
 
     #[napi]
-    pub fn heard(&mut self, bot_id: f64, proposal_id: Option<String>) -> bool {
-        self.inner.heard(bot_id, proposal_id.as_deref())
+    pub fn heard(&mut self, bot_id: f64, proposal_id: Option<String>) -> JsBotPopSpotRecHeardOut {
+        let out = self.inner.heard(bot_id, proposal_id.as_deref());
+        JsBotPopSpotRecHeardOut {
+            noted: out.noted,
+            arriving_count: out.arriving_count,
+            known: out.known,
+        }
     }
 
     #[napi]
-    pub fn acked(&mut self, results: Vec<JsBotPopSpotRecAckIn>) -> u32 {
+    pub fn acked(&mut self, results: Vec<JsBotPopSpotRecAckIn>) -> JsBotPopSpotRecAckOut {
         let core_results: Vec<AckResult> = results
             .into_iter()
             .map(|r| AckResult {
@@ -184,7 +205,12 @@ impl BotPopSpotRecordsStore {
                 proposal_id: r.proposal_id,
             })
             .collect();
-        self.inner.acked(&core_results)
+        let out = self.inner.acked(&core_results);
+        JsBotPopSpotRecAckOut {
+            count: out.count,
+            arriving_count: out.arriving_count,
+            heard_bot_ids: out.heard_bot_ids,
+        }
     }
 
     #[napi]
@@ -201,7 +227,7 @@ impl BotPopSpotRecordsStore {
             &own_spot_id,
             RepelUnit {
                 look: map_look_in(look),
-                people: 1,
+                people: 1.0,
                 caution,
                 assertiveness,
             },
@@ -429,179 +455,4 @@ pub fn bot_pop_spot_prof_metrics(
         },
         risk: m.risk,
     }
-}
-
-#[napi]
-pub fn bot_pop_spot_prof_economic_hunt_fits(
-    avg_level: f64,
-    min_level: f64,
-    state_level: f64,
-) -> bool {
-    route_spots_errands::economic_hunt_spot_fits(avg_level, min_level, state_level)
-}
-
-// ---------------------------------------------------------------------------
-// BotRoute (`bot_pop_route_*`)
-// ---------------------------------------------------------------------------
-
-#[napi(object)]
-pub struct JsBotPopRecordGateOut {
-    pub material_evacuation: bool,
-    pub should_skip: bool,
-}
-
-#[napi(object)]
-pub struct JsBotPopRecordMetaOut {
-    pub mode: String,
-    pub region_name: String,
-    pub reason: String,
-    pub cause: Option<String>,
-}
-
-#[napi]
-pub fn bot_pop_route_is_outleveled_ground(
-    max_level: f64,
-    avg_level: f64,
-    bot_level: f64,
-    deep_blue_gap: f64,
-) -> bool {
-    route_spots_errands::is_outleveled_ground(max_level, avg_level, bot_level, deep_blue_gap)
-}
-
-#[napi]
-pub fn bot_pop_route_occupation_holds(
-    leaf_activity: Option<String>,
-    ground_id: Option<String>,
-    is_excluded: bool,
-    empty_ground: Option<String>,
-    held_spot_id: Option<String>,
-    outleveled: bool,
-) -> bool {
-    route_spots_errands::occupation_holds(
-        leaf_activity.as_deref(),
-        ground_id.as_deref(),
-        is_excluded,
-        empty_ground.as_deref(),
-        held_spot_id.as_deref(),
-        outleveled,
-    )
-}
-
-#[napi]
-pub fn bot_pop_route_no_hunt_here(
-    ground_id: Option<String>,
-    is_excluded: bool,
-    empty_ground: Option<String>,
-) -> bool {
-    route_spots_errands::no_hunt_here(
-        ground_id.as_deref(),
-        is_excluded,
-        empty_ground.as_deref(),
-    )
-}
-
-#[napi]
-#[allow(clippy::too_many_arguments)]
-pub fn bot_pop_route_record_gate(
-    party_route: bool,
-    selected_id: String,
-    current_id: Option<String>,
-    party_spot_id: Option<String>,
-    repairing_party_position: bool,
-    chosen_material_route: bool,
-    is_craft_objective: bool,
-    shared_spot_id: Option<String>,
-) -> JsBotPopRecordGateOut {
-    let out = route_spots_errands::record_gate(&RecordGateIn {
-        party_route,
-        selected_id,
-        current_id,
-        party_spot_id,
-        repairing_party_position,
-        chosen_material_route,
-        is_craft_objective,
-        shared_spot_id,
-    });
-    JsBotPopRecordGateOut {
-        material_evacuation: out.material_evacuation,
-        should_skip: out.should_skip,
-    }
-}
-
-#[napi]
-pub fn bot_pop_route_record_meta(
-    party_route: bool,
-    selected_name: Option<String>,
-    state_region: Option<String>,
-    unsafe_ground: bool,
-    has_spot_backoff: bool,
-    active_equipment_plan: bool,
-    repairing_party_position: bool,
-) -> JsBotPopRecordMetaOut {
-    let out = route_spots_errands::record_meta(&RecordMetaIn {
-        party_route,
-        selected_name,
-        state_region,
-        unsafe_ground,
-        has_spot_backoff,
-        active_equipment_plan,
-        repairing_party_position,
-    });
-    JsBotPopRecordMetaOut {
-        mode: out.mode,
-        region_name: out.region_name,
-        reason: out.reason,
-        cause: out.cause,
-    }
-}
-
-#[napi]
-#[allow(clippy::too_many_arguments)]
-pub fn bot_pop_route_trip_occupation_holds(
-    held_occupation: Option<String>,
-    leaf_activity: Option<String>,
-    leaf_id: Option<String>,
-    ground_id: Option<String>,
-    ground_excluded: bool,
-    empty_ground: Option<String>,
-    held_spot_id: Option<String>,
-    ground_max_level: f64,
-    ground_avg_level: f64,
-    bot_level: f64,
-    deep_blue_gap: f64,
-) -> bool {
-    route_spots_errands::trip_occupation_holds(&TripOccupationIn {
-        held_occupation,
-        leaf_activity,
-        leaf_id,
-        ground_id,
-        ground_excluded,
-        empty_ground,
-        held_spot_id,
-        ground_max_level,
-        ground_avg_level,
-        bot_level,
-        deep_blue_gap,
-    })
-}
-
-#[napi]
-pub fn bot_pop_route_trip_should_ask_empty(
-    ground_id: Option<String>,
-    ground_excluded: bool,
-    empty_ground: Option<String>,
-    ground_max_level: f64,
-    ground_avg_level: f64,
-    bot_level: f64,
-    deep_blue_gap: f64,
-) -> bool {
-    route_spots_errands::trip_should_ask_empty(
-        ground_id.as_deref(),
-        ground_excluded,
-        empty_ground.as_deref(),
-        ground_max_level,
-        ground_avg_level,
-        bot_level,
-        deep_blue_gap,
-    )
 }

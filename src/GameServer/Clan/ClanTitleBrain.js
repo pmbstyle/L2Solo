@@ -48,7 +48,7 @@ function configured() {
     return Config.llmTitleManagementEnabled !== false && OpenRouterGateway.isConfigured(cfg) ? cfg : null;
 }
 
-async function resolveDecision(key, clan, snapshot, cfg) {
+async function resolveDecision(entry, key, clan, snapshot, cfg) {
     const diag = Boolean(DiagnosticConfig.developerDiagnostics);
     const startedAt = diag ? Date.now() : 0;
     let reservation = null;
@@ -64,7 +64,7 @@ async function resolveDecision(key, clan, snapshot, cfg) {
         });
         if (!admission.ok) {
             getStore().recordBudgetDenied(key, Date.now(), diag, diag ? Date.now() - startedAt : 0);
-            return { ok: false, retryable: true, code: admission.reason, inferenceDenied: true };
+            return (entry.result = { ok: false, retryable: true, code: admission.reason, inferenceDenied: true });
         }
         reservation = admission.reservation;
         BotInferenceBudget.markStarted(reservation);
@@ -84,14 +84,13 @@ async function resolveDecision(key, clan, snapshot, cfg) {
             key, Date.now(), diag, Boolean(result.ok), failCode,
             number(usage.promptTokens), number(usage.completionTokens), number(usage.cost), latency
         );
-        if (!result.ok) return { ok: false, retryable: true, code: failCode };
-        return {
+        return (entry.result = result.ok ? {
             ok: true, source: 'llm', assignments: result.data?.assignments || [],
             usage: result.usage || null, telemetry: result.telemetry || null, estimatedPromptTokens
-        };
+        } : { ok: false, retryable: true, code: failCode });
     } catch (error) {
         getStore().commitResolution(key, Date.now(), diag, false, 'clan_title_brain_exception', 0, 0, 0, diag ? Date.now() - startedAt : 0);
-        return { ok: false, retryable: true, code: 'clan_title_brain_exception', error: error.message };
+        return (entry.result = { ok: false, retryable: true, code: 'clan_title_brain_exception', error: error.message });
     } finally {
         BotInferenceBudget.settle(reservation, settledUsage);
     }
@@ -108,10 +107,7 @@ function choose(clan, snapshot, options = {}) {
 
     const entry = { result: null, promise: null };
     entries.set(pre.key, entry);
-    entry.promise = resolveDecision(pre.key, clan, snapshot, cfg).then((res) => {
-        entry.result = res;
-        return res;
-    });
+    entry.promise = resolveDecision(entry, pre.key, clan, snapshot, cfg);
     return { pending: true, key: pre.key, code: 'clan_title_llm_pending' };
 }
 

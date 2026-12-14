@@ -1,11 +1,11 @@
 //! Pure-safe Rust domain kernels for cold rest math, player activity signals,
-//! stable owner sets, party hunting assembly, step lateness histograms, and
-//! background party affinity history.
+//! party hunting assembly, and background party affinity history.
 //!
 //! Zero external dependencies, zero `napi` dependencies, deterministic across
 //! main and worker threads.
 
 use std::collections::{HashMap, HashSet};
+pub use crate::js_str_to_number;
 
 // ============================================================================
 // 1. ColdRest
@@ -19,31 +19,6 @@ pub struct RestEstimateResult {
     pub missing_hp: f64,
     pub missing_mp: f64,
     pub estimate_ms: f64,
-}
-
-/// Exact JS `Number(str)` parsing for level-band strings (`""` -> `0.0`,
-/// `"Infinity"`/`"+Infinity"`/`"-Infinity"`, invalid -> `NaN`).
-pub fn js_str_to_number(s: &str) -> f64 {
-    let t = s.trim();
-    if t.is_empty() {
-        return 0.0;
-    }
-    match t {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    if t.eq_ignore_ascii_case("inf")
-        || t.eq_ignore_ascii_case("+inf")
-        || t.eq_ignore_ascii_case("-inf")
-        || t.eq_ignore_ascii_case("infinity")
-        || t.eq_ignore_ascii_case("+infinity")
-        || t.eq_ignore_ascii_case("-infinity")
-        || t.eq_ignore_ascii_case("nan")
-    {
-        return f64::NAN;
-    }
-    t.parse::<f64>().unwrap_or(f64::NAN)
 }
 
 #[inline]
@@ -248,86 +223,7 @@ pub fn observe_player_activity(
 }
 
 // ============================================================================
-// 3. StableOwnerSet
-// ============================================================================
-
-pub const MAX_SAFE_INTEGER_F64: f64 = 9_007_199_254_740_991.0;
-
-#[inline]
-pub fn is_js_safe_integer(v: f64) -> bool {
-    v.is_finite() && v.fract() == 0.0 && v.abs() <= MAX_SAFE_INTEGER_F64
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct StableOwnerSet {
-    storage: Vec<f64>,
-}
-
-impl StableOwnerSet {
-    pub fn new() -> Self {
-        Self {
-            storage: Vec::with_capacity(4),
-        }
-    }
-
-    #[inline]
-    pub fn len(&self) -> usize {
-        self.storage.len()
-    }
-
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.storage.is_empty()
-    }
-
-    #[inline]
-    pub fn has(&self, value: f64) -> bool {
-        if value.is_nan() {
-            return false;
-        }
-        self.storage.iter().any(|&v| v == value)
-    }
-
-    /// Returns `true` if handled as a safe integer, `false` if caller must switch to JS `Set` fallback.
-    pub fn add(&mut self, value: f64) -> bool {
-        if !is_js_safe_integer(value) {
-            return false;
-        }
-        let norm = if value == 0.0 { 0.0 } else { value };
-        if !self.has(norm) {
-            self.storage.push(norm);
-        }
-        true
-    }
-
-    pub fn delete(&mut self, value: f64) -> bool {
-        if value.is_nan() {
-            return false;
-        }
-        if let Some(pos) = self.storage.iter().position(|&v| v == value) {
-            self.storage.remove(pos);
-            if self.storage.capacity() > 4 && self.storage.len() <= self.storage.capacity() / 4 {
-                self.storage
-                    .shrink_to((self.storage.capacity() / 2).max(4));
-            }
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn clear(&mut self) {
-        self.storage.clear();
-        self.storage.shrink_to(0);
-    }
-
-    pub fn values(&self) -> &[f64] {
-        &self.storage
-    }
-}
-
-// ============================================================================
-// 4. PartyHuntingAssembly
+// 3. PartyHuntingAssembly
 // ============================================================================
 
 pub const ASSEMBLY_REASON: &str = "party_assembly_timeout";
@@ -460,120 +356,7 @@ pub fn assembly_ready(
 }
 
 // ============================================================================
-// 5. StepLateness
-// ============================================================================
-
-pub const LATENESS_BOUNDS_MS: [f64; 10] = [
-    0.0, 100.0, 250.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 30000.0, 60000.0,
-];
-pub const LATENESS_BUCKETS: usize = LATENESS_BOUNDS_MS.len() + 1;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LatenessSummary {
-    pub steps: f64,
-    pub p50_ms: f64,
-    pub p99_ms: f64,
-    pub max_ms: f64,
-}
-
-#[inline]
-pub fn lateness_empty() -> Vec<f64> {
-    vec![0.0; LATENESS_BUCKETS]
-}
-
-pub fn lateness_bucket_of(late_ms: f64) -> u32 {
-    let ms = crate::js_max(0.0, js_truthy_f64_or(late_ms, 0.0));
-    for (idx, &bound) in LATENESS_BOUNDS_MS.iter().enumerate() {
-        if ms <= bound {
-            return idx as u32;
-        }
-    }
-    LATENESS_BOUNDS_MS.len() as u32
-}
-
-pub fn lateness_since(counts: Option<&[f64]>, earlier: Option<&[f64]>) -> Vec<f64> {
-    let owned_empty;
-    let now: &[f64] = match counts {
-        Some(c) => c,
-        None => {
-            owned_empty = lateness_empty();
-            &owned_empty
-        }
-    };
-    let valid_earlier = earlier.filter(|e| e.len() == now.len());
-    let mut delta = Vec::with_capacity(now.len());
-    let mut has_neg = false;
-    for (idx, &c) in now.iter().enumerate() {
-        let b = match valid_earlier {
-            Some(e) => e[idx],
-            None if idx < LATENESS_BUCKETS => 0.0,
-            None => f64::NAN,
-        };
-        let d = c - b;
-        if d < 0.0 {
-            has_neg = true;
-        }
-        delta.push(d);
-    }
-    if has_neg {
-        now.to_vec()
-    } else {
-        delta
-    }
-}
-
-pub fn lateness_add(into: &[f64], counts: Option<&[f64]>) -> Vec<f64> {
-    let Some(add_counts) = counts else {
-        return into.to_vec();
-    };
-    let len = into.len().max(add_counts.len());
-    let mut out = vec![0.0; len];
-    for (i, &v) in into.iter().enumerate() {
-        out[i] = v;
-    }
-    for (i, &c) in add_counts.iter().enumerate() {
-        let cur = js_truthy_f64_or(out[i], 0.0);
-        let inc = js_truthy_f64_or(c, 0.0);
-        out[i] = cur + inc;
-    }
-    out
-}
-
-pub fn lateness_percentile(counts: &[f64], ratio: f64) -> f64 {
-    let total: f64 = counts.iter().sum();
-    if total == 0.0 || total.is_nan() {
-        return 0.0;
-    }
-    let threshold = total * ratio;
-    let mut seen = 0.0;
-    for (idx, &c) in counts.iter().enumerate() {
-        seen += c;
-        if seen >= threshold {
-            return if idx < LATENESS_BOUNDS_MS.len() {
-                LATENESS_BOUNDS_MS[idx]
-            } else {
-                f64::INFINITY
-            };
-        }
-    }
-    f64::INFINITY
-}
-
-pub fn lateness_summary(counts: &[f64], max_ms: f64) -> LatenessSummary {
-    let max = crate::js_round(crate::js_max(0.0, js_truthy_f64_or(max_ms, 0.0)));
-    let steps: f64 = counts.iter().sum();
-    let p50_ms = crate::js_min(lateness_percentile(counts, 0.5), max);
-    let p99_ms = crate::js_min(lateness_percentile(counts, 0.99), max);
-    LatenessSummary {
-        steps,
-        p50_ms,
-        p99_ms,
-        max_ms: max,
-    }
-}
-
-// ============================================================================
-// 6. BackgroundPartyAffinity
+// 4. BackgroundPartyAffinity
 // ============================================================================
 
 pub const AFFINITY_HISTORY_LIMIT: usize = 16;
@@ -606,14 +389,9 @@ pub fn affinity_score(history: &[AffinityEntryInput], peer_keys: &[String]) -> f
     score
 }
 
+#[inline]
 fn format_js_number_key(v: f64) -> String {
-    if v == 0.0 {
-        return "0".to_string();
-    }
-    if v.is_finite() && v.fract() == 0.0 && v.abs() <= 9_007_199_254_740_991.0 {
-        return format!("{}", v as i64);
-    }
-    v.to_string()
+    crate::format_js_number(v)
 }
 
 fn js_array_index_key(s: &str) -> Option<u32> {
@@ -851,29 +629,6 @@ mod tests {
     }
 
     #[test]
-    fn stable_owner_set_preserves_order_and_safe_int_bounds() {
-        let mut s = StableOwnerSet::new();
-        assert!(s.add(10.0));
-        assert!(s.add(-0.0));
-        assert!(s.add(20.0));
-        assert!(s.add(10.0));
-        assert!(s.has(0.0));
-        assert!(s.has(-0.0));
-        assert_eq!(s.values(), &[10.0, 0.0, 20.0]);
-        assert!(s.values()[1].is_sign_positive());
-
-        assert!(s.delete(0.0));
-        assert!(!s.delete(0.0));
-        assert_eq!(s.values(), &[10.0, 20.0]);
-
-        assert!(!s.add(1.5));
-        assert!(!s.add(f64::NAN));
-        assert!(!s.add(MAX_SAFE_INTEGER_F64 + 1.0));
-        assert!(!s.has(f64::NAN));
-        assert!(!s.delete(f64::NAN));
-    }
-
-    #[test]
     fn party_hunting_assembly_checks() {
         assert!(!assembly_nearby(&[]));
         let a = mk_member(1.0, "cold", "grouped", true, Some((100.0, 100.0, -50.0)));
@@ -901,34 +656,13 @@ mod tests {
     }
 
     #[test]
-    fn step_lateness_buckets_and_percentiles() {
-        let mut counts = lateness_empty();
-        assert_eq!(counts.len(), 11);
-        counts[lateness_bucket_of(0.0) as usize] += 1.0;
-        counts[lateness_bucket_of(-10.0) as usize] += 1.0;
-        assert_eq!(counts[0], 2.0);
-        assert_eq!(lateness_bucket_of(1500.0), 5);
-        assert_eq!(lateness_bucket_of(999_999.0), 10);
-
-        let sum = lateness_summary(&[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], 1500.0);
-        assert_eq!(sum.steps, 2.0);
-        assert_eq!(sum.p50_ms, 0.0);
-        assert_eq!(sum.p99_ms, 1500.0);
-        assert_eq!(sum.max_ms, 1500.0);
-
-        assert_eq!(lateness_since(Some(&[5.0, 3.0]), Some(&[2.0, 1.0])), vec![3.0, 2.0]);
-        assert_eq!(lateness_since(Some(&[1.0, 3.0]), Some(&[2.0, 1.0])), vec![1.0, 3.0]);
-        assert_eq!(lateness_add(&[1.0, 2.0], Some(&[3.0, 4.0, 5.0])), vec![4.0, 6.0, 5.0]);
-        assert_eq!(lateness_percentile(&[0.0, 0.0], 0.5), 0.0);
-        assert_eq!(lateness_percentile(&[0.0; 11], 0.5), 0.0);
-        assert_eq!(
-            lateness_percentile(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], 0.5),
-            f64::INFINITY
-        );
-    }
-
-    #[test]
     fn background_party_affinity_pruning_and_ties() {
+        let inf_out = affinity_record_run(&[], 1.0, &[f64::INFINITY, f64::NEG_INFINITY], 100.0);
+        assert_eq!(inf_out.len(), 2);
+        assert!(inf_out.iter().any(|e| e.peer_id == "Infinity"));
+        assert!(inf_out.iter().any(|e| e.peer_id == "-Infinity"));
+        assert_eq!(format_js_number_key(f64::INFINITY), "Infinity");
+        assert_eq!(format_js_number_key(f64::NEG_INFINITY), "-Infinity");
         let out = affinity_record_run(&[], 1.0, &[1.0, 2.0, 0.0, f64::NAN], 100.0);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].peer_id, "2");

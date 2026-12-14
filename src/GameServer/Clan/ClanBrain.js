@@ -60,14 +60,14 @@ function buildResult(candidates, commit, extra = {}) {
         pending: false,
         source: commit.source,
         candidate,
-        candidateId: candidate?.id ?? commit.candidateId ?? null,
-        route: candidate?.route?.kind ?? commit.route ?? null,
+        candidateId: candidate?.id || commit.candidateId || null,
+        route: candidate?.route?.kind || commit.route || null,
         reasonCode: commit.reasonCode,
         ...extra
     };
 }
 
-async function resolveDecision(key, clan, candidateSnapshot, cfg, options = {}) {
+async function resolveDecision(entry, key, clan, candidateSnapshot, cfg, options = {}) {
     const diag = Boolean(DiagnosticConfig.developerDiagnostics);
     const startedAt = diag ? Date.now() : 0;
     const candidates = candidateSnapshot.candidates;
@@ -88,7 +88,7 @@ async function resolveDecision(key, clan, candidateSnapshot, cfg, options = {}) 
         });
         if (!admission.ok) {
             const commit = getStore().recordBudgetDenied(key, diag, stubs, detId, String(admission.reason || 'budget_denied'), diag ? Date.now() - startedAt : 0);
-            return buildResult(candidates, commit, { contextTelemetry: contextTelemetry(assembled), inferenceDenied: true });
+            return (entry.result = buildResult(candidates, commit, { contextTelemetry: contextTelemetry(assembled), inferenceDenied: true }));
         }
         reservation = admission.reservation;
         const result = await OpenRouterGateway.request({
@@ -110,14 +110,14 @@ async function resolveDecision(key, clan, candidateSnapshot, cfg, options = {}) 
             result.data?.reasonCode != null ? String(result.data.reasonCode) : undefined,
             stubs, detId, String(result.reason || result.telemetry?.outcome || 'llm_failed'), latency
         );
-        return buildResult(candidates, commit, {
+        return (entry.result = buildResult(candidates, commit, {
             ...(commit.source === 'llm' ? { usage: result.usage || null } : {}),
             llmTelemetry: result.telemetry || null,
             contextTelemetry: contextTelemetry(assembled)
-        });
+        }));
     } catch (error) {
         const commit = getStore().commitResolution(key, diag, false, undefined, undefined, undefined, stubs, detId, 'clan_brain_exception', diag ? Date.now() - startedAt : 0);
-        return buildResult(candidates, commit, { error: error.message });
+        return (entry.result = buildResult(candidates, commit, { error: error.message }));
     } finally {
         BotInferenceBudget.settle(reservation, settledUsage);
     }
@@ -143,10 +143,7 @@ function choose(clan, candidateSnapshot, options = {}) {
 
     const entry = { result: null, promise: null };
     entries.set(pre.key, entry);
-    entry.promise = resolveDecision(pre.key, clan, candidateSnapshot, cfg, options).then((res) => {
-        entry.result = res;
-        return res;
-    });
+    entry.promise = resolveDecision(entry, pre.key, clan, candidateSnapshot, cfg, options);
     return { pending: true, key: pre.key, reasonCode: 'clan_llm_pending' };
 }
 

@@ -43,6 +43,7 @@ function competitionNpcId(party, leader, spot, stateOf = cachedState) {
     if (!spot) spot = invoke('GameServer/Bot/Population/SpotProfiles').findById(party?.spotId || leader.spotId);
     const spawns = (spot?.npcEntries || []).filter(e => Number(e.selfId) > 0);
     if (!spawns.length) return planned;
+    if (planned && spawns.some(e => Number(e.selfId) === planned)) return planned;
     const level = Number(leader.level || 1);
     const { MIN_LEVEL_GAP, MAX_LEVEL_ADVANTAGE } = scorer ||= require('../AI/BotTargetScorer');
     return addon.botPopHuntTgtPickSpawn(

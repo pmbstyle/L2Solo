@@ -470,9 +470,9 @@ pub struct MemberFinalizeInput {
     pub initial_deaths: f64,
     pub level: f64,
     pub has_resolved_vitals: bool,
-    pub resolved_max_hp: f64,
+    pub resolved_max_hp: Option<f64>,
     pub resolved_hp_or: f64,
-    pub resolved_max_mp: f64,
+    pub resolved_max_mp: Option<f64>,
     pub resolved_mp_or: f64,
     pub fallback_hp: Option<f64>,
     pub fallback_max_hp: f64,
@@ -490,9 +490,9 @@ pub struct MemberFinalizeInput {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MemberFinalizeOutput {
     pub hp: f64,
-    pub max_hp: f64,
+    pub max_hp: Option<f64>,
     pub mp: f64,
-    pub max_mp: f64,
+    pub max_mp: Option<f64>,
     pub activity: String,
     pub newly_dead: bool,
     pub death_count: f64,
@@ -526,7 +526,6 @@ pub struct FinalizeRoundInput {
     pub mobs_killed: f64,
     pub raid_failed: bool,
     pub raid_defeated: bool,
-    pub outer_rng_roll: f64,
     pub members: Vec<MemberFinalizeInput>,
 }
 
@@ -552,7 +551,6 @@ pub struct FinalizeRoundOutput {
     pub dissolved: bool,
     pub party_break_reason: Option<String>,
     pub party_rest_until: Option<f64>,
-    pub next_resolve_at: Option<f64>,
     pub party_hunt_weight: u32,
     pub unhuntable: bool,
 }
@@ -569,13 +567,7 @@ pub fn finalize_round(input: &FinalizeRoundInput) -> FinalizeRoundOutput {
     sorted_ids.sort_by(|&a, &b| f64_cmp_asc(a, b));
     let party_roster = sorted_ids
         .into_iter()
-        .map(|id| {
-            if id == 0.0 {
-                "0".to_string()
-            } else {
-                format!("{id}")
-            }
-        })
+        .map(crate::format_js_number)
         .collect::<Vec<_>>()
         .join(",");
 
@@ -594,9 +586,9 @@ pub fn finalize_round(input: &FinalizeRoundInput) -> FinalizeRoundOutput {
         if m.is_helper_recovery {
             member_outputs.push(MemberFinalizeOutput {
                 hp: 0.0,
-                max_hp: 0.0,
+                max_hp: Some(0.0),
                 mp: 0.0,
-                max_mp: 0.0,
+                max_mp: Some(0.0),
                 activity: String::new(),
                 newly_dead: false,
                 death_count: m.initial_deaths,
@@ -623,7 +615,7 @@ pub fn finalize_round(input: &FinalizeRoundInput) -> FinalizeRoundOutput {
                 m.fallback_max_mp,
                 m.fallback_mp_or,
             );
-            (v.hp, v.max_hp, v.mp, v.max_mp)
+            (v.hp, Some(v.max_hp), v.mp, Some(v.max_mp))
         };
         let hp = js_max(0.0, raw_hp);
         let mp = js_max(0.0, raw_mp);
@@ -717,21 +709,6 @@ pub fn finalize_round(input: &FinalizeRoundInput) -> FinalizeRoundOutput {
     };
 
     let party_rest_until = input.rest_until.filter(|&v| v != 0.0 && !v.is_nan());
-    let next_resolve_at = if dissolved {
-        None
-    } else if let Some(ru) = party_rest_until {
-        Some(ru)
-    } else if input.raid {
-        Some(raid_next_resolve_at)
-    } else if ended_is_some {
-        Some(input.done_at)
-    } else {
-        Some(
-            input.done_at
-                + PARTY_RESOLVE_MIN_MS
-                + js_round(input.outer_rng_roll * PARTY_RESOLVE_SPREAD_MS),
-        )
-    };
 
     let unhuntable = !input.raid
         && input.attempted_fights == 0.0
@@ -758,7 +735,6 @@ pub fn finalize_round(input: &FinalizeRoundInput) -> FinalizeRoundOutput {
         dissolved,
         party_break_reason,
         party_rest_until,
-        next_resolve_at,
         party_hunt_weight: if input.wins >= 6.0 { 3 } else { 2 },
         unhuntable,
     }
@@ -937,7 +913,6 @@ mod tests {
             mobs_killed: 2.0,
             raid_failed: true,
             raid_defeated: false,
-            outer_rng_roll: 0.5,
             members: vec![
                 MemberFinalizeInput {
                     character_id: 20.0,
@@ -945,9 +920,9 @@ mod tests {
                     initial_deaths: 0.0,
                     level: 40.0,
                     has_resolved_vitals: true,
-                    resolved_max_hp: 1500.0,
+                    resolved_max_hp: Some(1500.0),
                     resolved_hp_or: 0.0,
-                    resolved_max_mp: 500.0,
+                    resolved_max_mp: Some(500.0),
                     resolved_mp_or: 100.0,
                     fallback_hp: None,
                     fallback_max_hp: 0.0,
@@ -967,9 +942,9 @@ mod tests {
                     initial_deaths: 1.0,
                     level: 40.0,
                     has_resolved_vitals: true,
-                    resolved_max_hp: 1500.0,
+                    resolved_max_hp: Some(1500.0),
                     resolved_hp_or: 1200.0,
-                    resolved_max_mp: 500.0,
+                    resolved_max_mp: Some(500.0),
                     resolved_mp_or: 400.0,
                     fallback_hp: None,
                     fallback_max_hp: 0.0,
@@ -993,7 +968,6 @@ mod tests {
         assert_eq!(out.resting, 0.0); // pending_fight is true
         assert!(out.dissolved);
         assert_eq!(out.party_break_reason.as_deref(), Some("raid_failed"));
-        assert_eq!(out.next_resolve_at, None);
         assert_eq!(out.cold_share_carry, Some(0.334));
         assert!((out.cohesion - 0.665).abs() < 1e-12);
         assert!((out.risk - 0.25).abs() < 1e-12);
@@ -1001,5 +975,86 @@ mod tests {
         assert!(out.member_outputs[0].newly_dead);
         assert_eq!(out.member_outputs[0].death_count, 1.0);
         assert!(out.member_outputs[0].clear_cold_combat);
+        assert_eq!(out.member_outputs[0].max_hp, Some(1500.0));
+    }
+
+    #[test]
+    fn finalize_round_preserves_missing_resolved_max_hp_and_infinity_roster() {
+        let out = finalize_round(&FinalizeRoundInput {
+            raid: false,
+            raid_action_bound: false,
+            combat_ms: 0.0,
+            timestamp: 100_000.0,
+            done_at: 100_000.0,
+            ended: None,
+            attempted_fights: 0.0,
+            avoided_reason: None,
+            fights: 0.0,
+            wins: 0.0,
+            losses: 0.0,
+            pending_fight: false,
+            rest_until: None,
+            party_cohesion: 0.65,
+            party_risk: 0.25,
+            party_fights_resolved: 0.0,
+            party_fights_won: 0.0,
+            party_deaths: 0.0,
+            party_rests: 0.0,
+            round_has_share: false,
+            round_share_mobs: 0.0,
+            mobs_killed: 0.0,
+            raid_failed: false,
+            raid_defeated: false,
+            members: vec![
+                MemberFinalizeInput {
+                    character_id: f64::INFINITY,
+                    initial_hp: 100.0,
+                    initial_deaths: 0.0,
+                    level: 10.0,
+                    has_resolved_vitals: true,
+                    resolved_max_hp: None,
+                    resolved_hp_or: 50.0,
+                    resolved_max_mp: None,
+                    resolved_mp_or: 20.0,
+                    fallback_hp: None,
+                    fallback_max_hp: 0.0,
+                    fallback_hp_or: 0.0,
+                    fallback_mp: None,
+                    fallback_max_mp: 0.0,
+                    fallback_mp_or: 0.0,
+                    needs_rest: false,
+                    is_helper_recovery: false,
+                    drops_rolled: 0.0,
+                    drops_awarded: 0.0,
+                    rng_roll: 0.0,
+                },
+                MemberFinalizeInput {
+                    character_id: f64::NEG_INFINITY,
+                    initial_hp: 100.0,
+                    initial_deaths: 0.0,
+                    level: 10.0,
+                    has_resolved_vitals: false,
+                    resolved_max_hp: None,
+                    resolved_hp_or: 0.0,
+                    resolved_max_mp: None,
+                    resolved_mp_or: 0.0,
+                    fallback_hp: Some(100.0),
+                    fallback_max_hp: 0.0,
+                    fallback_hp_or: 0.0,
+                    fallback_mp: Some(50.0),
+                    fallback_max_mp: 0.0,
+                    fallback_mp_or: 0.0,
+                    needs_rest: false,
+                    is_helper_recovery: false,
+                    drops_rolled: 0.0,
+                    drops_awarded: 0.0,
+                    rng_roll: 0.0,
+                },
+            ],
+        });
+        assert_eq!(out.party_roster, "-Infinity,Infinity");
+        assert_eq!(out.member_outputs[0].max_hp, None);
+        assert_eq!(out.member_outputs[0].max_mp, None);
+        assert_eq!(out.member_outputs[1].max_hp, Some(450.0));
     }
 }

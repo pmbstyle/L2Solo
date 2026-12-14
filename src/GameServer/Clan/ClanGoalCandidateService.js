@@ -61,7 +61,7 @@ function packMemberPlan(member, plan) {
         grade: String(plan?.grade || 'none'),
         planStatus: String(plan?.status || ''),
         expectedKills: number(plan?.expectedKills),
-        expectedEffort: plan?.expectedEffort !== undefined && plan?.expectedEffort !== null && Number.isFinite(Number(plan.expectedEffort))
+        expectedEffort: plan?.expectedEffort !== undefined && Number.isFinite(Number(plan.expectedEffort))
             ? Number(plan.expectedEffort) : undefined,
         partyNeed: String(plan?.partyNeed || (plan?.requiresParty ? 'required' : 'solo_ok')),
         reason: String(plan?.reason || ''),
@@ -105,6 +105,7 @@ function packStallMembers(clan) {
             partyId: String(m?.partyId || ''),
             spotId: String(m?.spotId || ''),
             hasObjective: Boolean(obj),
+            hasObjectiveGoalKey: typeof obj?.clanGoalKey === 'string',
             objectiveGoalKey: String(obj?.clanGoalKey || ''),
             objectivePriority: String(obj?.priority || ''),
             objectiveStatus: String(obj?.status || ''),
@@ -176,7 +177,8 @@ function goalStallAssessment(clan, previousGoal, candidates, options = {}) {
 }
 
 function rankedCandidates(clan, previousGoal, planning, limit = DEFAULT_LIMIT) {
-    const entries = (clan?.members || []).map((m) => packMemberPlan(m, planning?.plans?.get(memberId(m))));
+    const entries = (clan?.members || []).filter((m) => m?.phase === 'cold')
+        .map((m) => packMemberPlan(m, planning?.plans?.get(memberId(m))));
     return loadNative().botPopCbRankedCandidates(number(clan?.id), entries, packPrevGoal(previousGoal), number(limit, DEFAULT_LIMIT))
         .map(normalizeCandidate);
 }
@@ -205,7 +207,8 @@ async function snapshotFor(clan, previousGoal = null, options = {}) {
     const group = cacheGroups.get(clanId) || new Set();
     cacheGroups.set(clanId, group);
     const planning = await EquipmentService.planningForClan(clan, previousGoal, options);
-    const entries = (clan?.members || []).map((m) => packMemberPlan(m, planning.plans.get(memberId(m))));
+    const entries = (planning.economy ? (clan?.members || []) : (clan?.members || []).filter((m) => m?.phase === 'cold'))
+        .map((m) => packMemberPlan(m, planning.plans.get(memberId(m))));
     const wishes = (planning.economy?.network?.queue || []).map((w) => ({
         kind: String(w.object?.kind || ''),
         memberId: number(w.object?.memberId),

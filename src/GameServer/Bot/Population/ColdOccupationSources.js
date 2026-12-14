@@ -14,9 +14,8 @@ const OfferQuery = require('../Economy/OfferQuery');
 const ShotSalePolicy = require('../Economy/ProductionSalePolicy');
 const EconomicTrip = require('../Economy/EconomicTrip');
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botPopOccSrcValidatePrepare', 'botPopOccSrcCraftLabour', 'botPopOccSrcIsUnknownClanCraft',
-    'botPopOccSrcTripCost', 'botPopOccSrcStockAfterTarget', 'botPopOccSrcExitStockSummary',
-    'botPopOccSrcMoneyForTown', 'botPopOccSrcOtherTowns', 'botPopOccSrcFinalizeExitValue'
+    'botPopOccSrcValidatePrepare', 'botPopOccSrcIsUnknownClanCraft',
+    'botPopOccSrcExitStockSummary', 'botPopOccSrcOtherTowns'
 ])();
 const { QUOTE_DEPTH } = Price;
 const { regionalTown, details: tripDetails } = EconomicTrip;
@@ -90,7 +89,7 @@ function* exitValue(state, id, board = null) {
         if (Number(line.ownerId) === Number(state.characterId)) { yield 'quote'; continue; }
         value = Math.max(value, Number(line.price || 0)); yield 'quote';
     }
-    return addon.botPopOccSrcFinalizeExitValue(Number(value));
+    return Number.isFinite(value) ? Math.max(0, value) : NaN;
 }
 
 // Seated MP recovery per hour, one reader for the wish and the producer.
@@ -101,12 +100,11 @@ function mpPerHour(state) {
 
 // The native craft executor's facts, one reader for the wish and the producer.
 function craftLabour(state, timestamp = Date.now(), profile = null) {
-    const isHot = state.phase === 'hot', stored = Number(state.vitals?.maxMp);
-    const profMp = isHot || stored > 0 ? 0 : Number((profile ? profile()
+    if (state.phase === 'hot') return { executor: 'hot', mpCapacity: Infinity, mpPerHour: mpPerHour(state) };
+    const stored = Number(state.vitals?.maxMp);
+    const mpCapacity = stored > 0 ? stored : Number((profile ? profile()
         : invoke('GameServer/Bot/Population/ColdCombatProfile').profileFor(state, timestamp))?.maxMp);
-    const rate = mpPerHour(state);
-    const out = addon.botPopOccSrcCraftLabour(isHot, stored, profMp, Number(rate ?? 0));
-    return rate === undefined && !isHot ? { ...out, mpPerHour: undefined } : out;
+    return { executor: 'cold', mpCapacity, mpPerHour: mpPerHour(state) };
 }
 
 const noPlanSeen = new Set();
@@ -150,7 +148,7 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
     };
     const trip = town => {
         const r = routes[townOrdinal.get(town)];
-        return addon.botPopOccSrcTripCost(Boolean(r?.known), Number(r?.hours), Number(r?.fees), context.hourAdena);
+        return r?.known ? r.hours * context.hourAdena + r.fees : Infinity;
     };
     trip.details = town => routes[townOrdinal.get(town)] || { known: false, hours: NaN, fees: NaN };
     context.trip = trip;
@@ -159,8 +157,9 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
         if (targetItems && !targetItems.has(id)) { yield 'stock'; continue; }
         read(id);
         const value = yield* exitValue(state, id, board);
-        const free = invoke('GameServer/Bot/Economy/WealthCraftDecision').freeAmount(state, state.inventory[invKey], reserved);
-        ownStock.set(id, { count: addon.botPopOccSrcStockAfterTarget(Number(free), Number(stock?.itemId), id, Number(stock?.target || 0)), unitValue: value });
+        let amount = invoke('GameServer/Bot/Economy/WealthCraftDecision').freeAmount(state, state.inventory[invKey], reserved);
+        if (Number(stock?.itemId) === id) amount = Math.max(0, amount - Math.min(amount, Math.max(0, Number(stock.target || 0))));
+        ownStock.set(id, { count: amount, unitValue: value });
         yield 'stock';
     }
     const prepareExits = function* (owner, recipe) {
@@ -217,7 +216,7 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
         if (best?.whole && best.lines?.some(entry => entry.line.custodyPolicy === 1)) {
             const here = owner.activity === 'shopping' ? owner.currentRegion : null;
             const inspectDepth = Math.max(QUOTE_DEPTH, MAX_INSPECTED), allNpc = npc ? npcOffersFor(id) : EMPTY;
-            const otherTowns = addon.botPopOccSrcOtherTowns(here ?? undefined,
+            const otherTowns = addon.botPopOccSrcOtherTowns(typeof here === 'string' ? here : undefined,
                 (board.list(id, 1) || []).slice(0, inspectDepth).map(l => ({
                     custodyPolicy: Number(l.custodyPolicy), town: typeof l.town === 'string' ? l.town : undefined })),
                 allNpc.map(o => (typeof o.town === 'string' ? o.town : '')));
@@ -227,7 +226,10 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
                 const alt = OfferQuery.cheapestTown(board, id, {
                     amount, cost: trip, excludeOwner: owner.characterId, quoteDepth: inspectDepth,
                     towns: otherTowns, npcOffers: allNpc,
-                    moneyForTown: where => { const r = trip.details(where); return addon.botPopOccSrcMoneyForTown(Boolean(r?.known), Number(r?.fees), ownerAdena); },
+                    moneyForTown: where => {
+                        const r = trip.details(where);
+                        return r?.known && Number.isFinite(r.fees) && r.fees <= ownerAdena ? ownerAdena - r.fees : 0;
+                    },
                     accept: line => line.custodyPolicy !== 1 && !Number(line.enchant || 0) && OfferQuery.admits(line, owner),
                     countOf: line => OfferQuery.takeableUnits(line, owner)
                 });

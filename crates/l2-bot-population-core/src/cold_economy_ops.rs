@@ -1,7 +1,7 @@
 //! Pure-safe Rust kernels for `ColdEconomyDecision`, `ColdEconomyPlan`,
 //! `ColdOccupationSources`, and `EconomyRestartDecision`.
 
-use crate::{f64_cmp_asc, f64_cmp_desc, js_max, js_min, js_round};
+use crate::{f64_cmp_asc, f64_cmp_desc, js_max, js_round};
 use std::collections::{HashMap, HashSet};
 
 pub const MAX_SAFE_INT: u64 = (1u64 << 53) - 1;
@@ -443,6 +443,7 @@ pub struct CapturePackInput<'a> {
     pub updated_at: f64,
     pub risk_weight: f64,
     pub input_key: &'a str,
+    pub urgent_present: bool,
     pub urgent_key: Option<&'a str>,
     pub wish_present: bool,
     pub wish_kind_present: bool,
@@ -462,11 +463,14 @@ pub struct CapturePackInput<'a> {
 }
 
 pub fn capture_pack(input: &CapturePackInput<'_>) -> Vec<u8> {
-    let urgency: u8 = match input.urgent_key {
-        None => 0,
-        Some("stock:shots") => URGENCY_SHOTS,
-        Some("stock:potions") => URGENCY_POTIONS,
-        Some(_) => URGENCY_STAGE,
+    let urgency: u8 = if !input.urgent_present {
+        0
+    } else {
+        match input.urgent_key {
+            Some("stock:shots") => URGENCY_SHOTS,
+            Some("stock:potions") => URGENCY_POTIONS,
+            _ => URGENCY_STAGE,
+        }
     };
 
     let wish = if input.wish_present {
@@ -846,18 +850,28 @@ pub fn decode_clan(data: &[u8]) -> Option<ClanOut> {
     })
 }
 
-pub fn decode_shot_json(data: &[u8], stale_or_held: bool) -> Option<String> {
+pub fn decode_shot_json(data: &[u8], stale_or_held: bool) -> Result<Option<String>, String> {
     if stale_or_held {
-        return None;
+        return Ok(None);
     }
-    let counts = read_u32_le(data, 0)?;
+    let counts = read_u32_le(data, 0).ok_or_else(|| "invalid compact card header".to_string())?;
     if (counts & SHOT) == 0 {
-        return None;
+        return Ok(None);
     }
     let at = shot_offset(counts);
-    let len = usize::from(read_u16_le(data, at)?);
-    let slice = data.get(at + 2..at + 2 + len)?;
-    std::str::from_utf8(slice).ok().map(str::to_string)
+    let len = usize::from(
+        read_u16_le(data, at).ok_or_else(|| "invalid compact card shot length".to_string())?,
+    );
+    let end = at
+        .checked_add(2)
+        .and_then(|v| v.checked_add(len))
+        .ok_or_else(|| "invalid compact card shot range".to_string())?;
+    let slice = data
+        .get(at + 2..end)
+        .ok_or_else(|| "invalid compact card shot range".to_string())?;
+    let s = std::str::from_utf8(slice)
+        .map_err(|_| "invalid compact card shot UTF-8".to_string())?;
+    Ok(Some(s.to_string()))
 }
 
 #[derive(Debug, Clone)]
@@ -866,24 +880,33 @@ pub struct ActivityJsonOut {
     pub weapon_bridge: bool,
 }
 
-pub fn decode_activity_json(data: &[u8]) -> Option<ActivityJsonOut> {
-    let counts = read_u32_le(data, 0)?;
+pub fn decode_activity_json(data: &[u8]) -> Result<Option<ActivityJsonOut>, String> {
+    let counts = read_u32_le(data, 0).ok_or_else(|| "invalid compact card header".to_string())?;
     let mut at = shot_offset(counts);
     if (counts & SHOT) != 0 {
-        let len = usize::from(read_u16_le(data, at)?);
-        at += 2 + len;
+        let len = usize::from(
+            read_u16_le(data, at).ok_or_else(|| "invalid compact card shot length".to_string())?,
+        );
+        at = at
+            .checked_add(2 + len)
+            .ok_or_else(|| "invalid compact card shot range".to_string())?;
     }
-    if at >= data.len() {
-        return None;
+    if at > data.len() {
+        return Err("invalid compact card activity offset".to_string());
     }
-    let json = std::str::from_utf8(data.get(at..)?).ok()?.to_string();
-    Some(ActivityJsonOut {
+    if at == data.len() {
+        return Ok(None);
+    }
+    let json = std::str::from_utf8(&data[at..])
+        .map_err(|_| "invalid compact card activity UTF-8".to_string())?
+        .to_string();
+    Ok(Some(ActivityJsonOut {
         json,
         weapon_bridge: (counts & WEAPON_BRIDGE) != 0,
-    })
+    }))
 }
 
-/// Validates binary header bits, flags, and section ranges of a card buffer.
+/// Validates binary header bits, flags, section ranges, and UTF-8 payloads of a card buffer.
 pub fn validate_card_header_and_ranges(data: &[u8]) -> bool {
     if data.len() < 28 || data.len() > DECISION_MAX_BYTES {
         return false;
@@ -905,10 +928,14 @@ pub fn validate_card_header_and_ranges(data: &[u8]) -> bool {
         let Some(len) = read_u16_le(data, at) else {
             return false;
         };
-        at += 2 + usize::from(len);
-        if at > data.len() {
+        let end = at + 2 + usize::from(len);
+        if end > data.len() || std::str::from_utf8(&data[at + 2..end]).is_err() {
             return false;
         }
+        at = end;
+    }
+    if at < data.len() && std::str::from_utf8(&data[at..]).is_err() {
+        return false;
     }
     true
 }
@@ -1040,99 +1067,6 @@ pub fn usefulness_version(has_decision: bool, stale: bool, data: Option<&[u8]>) 
     UsefulnessVersion::Hash(hi * 2_097_152.0 + lo)
 }
 
-#[inline]
-pub fn held_for(bag_amount: f64, incoming_amount: f64) -> f64 {
-    js_max(0.0, bag_amount) + js_max(0.0, incoming_amount)
-}
-
-#[inline]
-pub fn progress_since(
-    has_held_at_decision: bool,
-    held_at_decision: f64,
-    bag_amount: f64,
-    incoming_amount: f64,
-    decided_bag: f64,
-    decided_incoming: f64,
-) -> f64 {
-    let baseline = if has_held_at_decision {
-        held_at_decision
-    } else {
-        held_for(decided_bag, decided_incoming)
-    };
-    js_max(0.0, held_for(bag_amount, incoming_amount) - baseline)
-}
-
-#[inline]
-pub fn remaining_to_order(
-    leaf_amount: f64,
-    has_held_at_decision: bool,
-    held_at_decision: f64,
-    bag_amount: f64,
-    incoming_amount: f64,
-    decided_bag: f64,
-    decided_incoming: f64,
-) -> f64 {
-    let want = if leaf_amount.is_nan() || leaf_amount == 0.0 {
-        0.0
-    } else {
-        leaf_amount.ceil()
-    };
-    let prog = progress_since(
-        has_held_at_decision,
-        held_at_decision,
-        bag_amount,
-        incoming_amount,
-        decided_bag,
-        decided_incoming,
-    );
-    js_max(0.0, want - prog)
-}
-
-#[inline]
-pub fn material_hunt(activity: Option<&str>, funding: bool, item_id: f64, amount: f64) -> bool {
-    activity == Some("hunting")
-        && !funding
-        && is_safe_pos_int(item_id)
-        && amount.is_finite()
-        && amount > 0.0
-}
-
-#[inline]
-pub fn own_item_matches(
-    activity: Option<&str>,
-    funding: bool,
-    item_id: f64,
-    amount: f64,
-    improvement_kind: Option<&str>,
-) -> bool {
-    activity == Some("shopping")
-        || material_hunt(activity, funding, item_id, amount)
-        || (activity == Some("improving")
-            && matches!(improvement_kind, Some("luxury_exchange" | "crystallize"))
-            && is_safe_pos_int(item_id))
-}
-
-#[inline]
-pub fn valid_echo(seq: f64, leaf: f64, focus_is_null: bool, focus: Option<&str>) -> bool {
-    is_safe_nonneg_int(seq)
-        && is_safe_nonneg_int(leaf)
-        && (focus_is_null || focus.is_some_and(|s| s.encode_utf16().count() <= 128))
-}
-
-#[inline]
-pub fn advisory_publication_holds(
-    matches: bool,
-    prev_baseline_at: f64,
-    advice_baseline_at: f64,
-    state_updated_at: f64,
-    card_updated_at: f64,
-    state_sections_at: f64,
-) -> bool {
-    matches
-        && !(prev_baseline_at > advice_baseline_at
-            || (state_updated_at > card_updated_at && state_sections_at > advice_baseline_at))
-}
-
 // ---------------------------------------------------------------------------
 // 2. ColdEconomyPlan (`cold_econ_plan_*`)
 // ---------------------------------------------------------------------------
@@ -1210,7 +1144,6 @@ pub fn buy_batch(buy_wants: f64, rows: &[BuyBatchRowIn]) -> BuyBatchOut {
 
 #[derive(Debug, Clone)]
 pub struct OwnBoardLineIn {
-    pub line_id: f64,
     pub store_type: f64,
     pub self_id: f64,
     pub enchant: f64,
@@ -1244,7 +1177,7 @@ pub struct SellRowOut {
 #[derive(Debug, Clone)]
 pub struct SellWithdrawOut {
     pub sell: Vec<SellRowOut>,
-    pub withdraw: Vec<f64>,
+    pub withdraw_indices: Vec<u32>,
     pub showcase_rows: u32,
     pub showcase_changed: bool,
     pub shop: Option<String>,
@@ -1259,6 +1192,7 @@ pub fn build_sell_and_withdraw(
 ) -> SellWithdrawOut {
     let mut sell = Vec::new();
     let mut showcase_rows: u32 = 0;
+    let mut pushed_showcase_rows: u32 = 0;
     let mut showcase_changed = false;
     let sell_type = 1.0;
 
@@ -1303,6 +1237,9 @@ pub fn build_sell_and_withdraw(
         }
         if let Some(town) = town_opt.filter(|t| !t.is_empty()) {
             if showcase || !unchanged {
+                if showcase {
+                    pushed_showcase_rows += 1;
+                }
                 sell.push(SellRowOut {
                     listing_idx: at as u32,
                     self_id: row.self_id,
@@ -1315,8 +1252,8 @@ pub fn build_sell_and_withdraw(
             }
         }
     }
-    if !showcase_changed && showcase_rows > 0 {
-        let drop_n = (showcase_rows as usize).min(sell.len());
+    if !showcase_changed && pushed_showcase_rows > 0 {
+        let drop_n = (pushed_showcase_rows as usize).min(sell.len());
         sell.drain(0..drop_n);
     }
 
@@ -1324,19 +1261,20 @@ pub fn build_sell_and_withdraw(
         .iter()
         .map(|&(id, enc)| (f64_key(id), f64_key(norm_zero(enc))))
         .collect();
-    let withdraw: Vec<f64> = own_lines
+    let withdraw_indices: Vec<u32> = own_lines
         .iter()
-        .filter(|line| {
+        .enumerate()
+        .filter(|(_, line)| {
             line.store_type == sell_type
                 && !listed.contains(&(f64_key(line.self_id), f64_key(norm_zero(line.enchant))))
         })
         .take(8)
-        .map(|line| line.line_id)
+        .map(|(idx, _)| idx as u32)
         .collect();
 
     SellWithdrawOut {
         sell,
-        withdraw,
+        withdraw_indices,
         showcase_rows,
         showcase_changed,
         shop: if showcase_changed {
@@ -1426,37 +1364,6 @@ pub fn plan_can_act_state(
         && !incoming_pending
 }
 
-#[inline]
-pub fn plan_learn_recipe_ready(
-    phase: Option<&str>,
-    activity: Option<&str>,
-    trade_meeting: bool,
-    incoming_pending: bool,
-    recipe_id: f64,
-    recipe_item_id: f64,
-    wanted_item_id: f64,
-    inventory_amount: f64,
-    is_shot_recipe_item: bool,
-    can_craft: bool,
-) -> Option<f64> {
-    if phase == Some("cold")
-        && !matches!(
-            activity,
-            Some("dead" | "resting" | "traveling" | "crafting")
-        )
-        && !trade_meeting
-        && !incoming_pending
-        && is_shot_recipe_item
-        && recipe_item_id == wanted_item_id
-        && inventory_amount > 0.0
-        && can_craft
-    {
-        Some(recipe_id)
-    } else {
-        None
-    }
-}
-
 // ---------------------------------------------------------------------------
 // 3. ColdOccupationSources (`occ_src_*`)
 // ---------------------------------------------------------------------------
@@ -1480,40 +1387,6 @@ pub fn validate_prepare_inputs(
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct CraftLabourOut {
-    pub executor: &'static str,
-    pub mp_capacity: f64,
-    pub mp_per_hour: f64,
-}
-
-#[inline]
-pub fn craft_labour(
-    is_hot: bool,
-    stored_max_mp: f64,
-    profile_max_mp: f64,
-    mp_per_hour: f64,
-) -> CraftLabourOut {
-    if is_hot {
-        CraftLabourOut {
-            executor: "hot",
-            mp_capacity: f64::INFINITY,
-            mp_per_hour,
-        }
-    } else {
-        let mp_capacity = if stored_max_mp > 0.0 {
-            stored_max_mp
-        } else {
-            profile_max_mp
-        };
-        CraftLabourOut {
-            executor: "cold",
-            mp_capacity,
-            mp_per_hour,
-        }
-    }
-}
-
 #[inline]
 pub fn is_unknown_clan_craft_plan(
     status: Option<&str>,
@@ -1529,26 +1402,6 @@ pub fn is_unknown_clan_craft_plan(
         && !clan_id.is_nan()
         && recipe_id != 0.0
         && !recipe_id.is_nan()
-}
-
-#[inline]
-pub fn trip_cost(known: bool, hours: f64, fees: f64, hour_adena: f64) -> f64 {
-    if known {
-        hours * hour_adena + fees
-    } else {
-        f64::INFINITY
-    }
-}
-
-#[inline]
-pub fn stock_after_target(free_amount: f64, stock_item_id: f64, id: f64, stock_target: f64) -> f64 {
-    if stock_item_id == id {
-        let clamped_target = js_max(0.0, stock_target);
-        let kept = js_min(free_amount, clamped_target);
-        js_max(0.0, free_amount - kept)
-    } else {
-        free_amount
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -1611,16 +1464,6 @@ pub fn exit_stock_summary(
     }
 }
 
-#[inline]
-pub fn money_for_town(known: bool, fees: f64, owner_adena: f64) -> f64 {
-    let cap = js_max(0.0, owner_adena);
-    if known && fees.is_finite() && fees <= cap {
-        cap - fees
-    } else {
-        0.0
-    }
-}
-
 pub fn collect_other_towns(
     here: Option<&str>,
     board_towns: &[(f64, Option<String>)],
@@ -1645,15 +1488,6 @@ pub fn collect_other_towns(
         }
     }
     out
-}
-
-#[inline]
-pub fn finalize_exit_value(value: f64) -> f64 {
-    if value.is_finite() {
-        js_max(0.0, value)
-    } else {
-        f64::NAN
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1753,11 +1587,21 @@ pub fn restart_pack_plain(
     Some(plain)
 }
 
-/// Checks byte length of `{"wishAdvisory":[9,"<b64>"]}` <= `RESTART_MAX_BYTES`.
+#[inline]
+const fn decimal_digits(mut n: u32) -> usize {
+    let mut d = 1;
+    while n >= 10 {
+        n /= 10;
+        d += 1;
+    }
+    d
+}
+
+/// Checks byte length of `{"wishAdvisory":[<RESTART_VERSION>,"<b64>"]}` <= `RESTART_MAX_BYTES`.
 #[inline]
 pub fn restart_wire_fits(b64: &str) -> bool {
-    // Prefix `{"wishAdvisory":[9,"` (20) + suffix `"]}` (3) = 23 bytes; ASCII base64 is 1 byte/char.
-    23 + b64.len() <= RESTART_MAX_BYTES
+    const OVERHEAD: usize = br#"{"wishAdvisory":[,""]}"#.len() + decimal_digits(RESTART_VERSION);
+    OVERHEAD + b64.len() <= RESTART_MAX_BYTES
 }
 
 pub fn restart_decode_b64(version: f64, b64: &str) -> Option<Vec<u8>> {
@@ -2081,6 +1925,7 @@ mod tests {
             updated_at: 12345.0,
             risk_weight: 0.25,
             input_key: "key_1",
+            urgent_present: true,
             urgent_key: Some("stock:shots"),
             wish_present: true,
             wish_kind_present: true,
@@ -2122,7 +1967,7 @@ mod tests {
         assert_eq!(mats[0].amount, 7.0);
         let clan = decode_clan(&data).unwrap();
         assert_eq!(clan.plan.unwrap().item_id, 79.0);
-        let act = decode_activity_json(&data).unwrap();
+        let act = decode_activity_json(&data).unwrap().unwrap();
         assert!(act.weapon_bridge);
         assert_eq!(act.json.as_bytes(), activity);
 
@@ -2137,15 +1982,63 @@ mod tests {
         // Add shot and then strip shot, preserving WEAPON_BRIDGE bit
         let with_shot = card_with_shot(&data, 12, Some(r#"{"craft":1}"#), 80).unwrap();
         assert_eq!(
-            decode_shot_json(&with_shot, false).as_deref(),
+            decode_shot_json(&with_shot, false).unwrap().as_deref(),
             Some(r#"{"craft":1}"#)
         );
-        assert_eq!(decode_shot_json(&with_shot, true), None);
-        assert!(decode_activity_json(&with_shot).unwrap().weapon_bridge);
+        assert_eq!(decode_shot_json(&with_shot, true), Ok(None));
+        assert!(decode_activity_json(&with_shot).unwrap().unwrap().weapon_bridge);
 
         let stripped = card_with_shot(&with_shot, 12, None, 80).unwrap();
         assert_eq!(same_economic_output(&data, &stripped), Some(true));
         assert_eq!(same_economic_output(&data, &with_shot), Some(false));
+        assert_eq!(decode_shot_json(&stripped, false), Ok(None));
+
+        // Corrupt UTF-8 in activity and shot slices is rejected by decoders and validator
+        let mut bad_act = stripped.clone();
+        *bad_act.last_mut().unwrap() = 0xFF;
+        assert!(!validate_card_header_and_ranges(&bad_act));
+        assert!(decode_activity_json(&bad_act).is_err());
+
+        let mut bad_shot = with_shot.clone();
+        let shot_at = shot_offset(u32::from_le_bytes([
+            bad_shot[0],
+            bad_shot[1],
+            bad_shot[2],
+            bad_shot[3],
+        ]));
+        bad_shot[shot_at + 2] = 0xFF;
+        assert!(!validate_card_header_and_ranges(&bad_shot));
+        assert!(decode_shot_json(&bad_shot, false).is_err());
+
+        // Truncated/out-of-bounds card throws Err rather than Ok(None); absent activity returns Ok(None)
+        let trunc = &with_shot[..shot_at + 3];
+        assert!(decode_shot_json(trunc, false).is_err());
+        assert!(decode_activity_json(trunc).is_err());
+        let empty_act = capture_pack(&CapturePackInput {
+            echo_json_len: 12,
+            updated_at: 12345.0,
+            risk_weight: 0.0,
+            input_key: "key_empty",
+            urgent_present: true,
+            urgent_key: None,
+            wish_present: false,
+            wish_kind_present: false,
+            wish_kind: None,
+            wish_amount: 0.0,
+            wish_price: 0.0,
+            projection_pairs: &[],
+            demand_pairs: &[],
+            watch_list: &[],
+            missing_pairs: &[],
+            filled_pairs: &[],
+            clan: None,
+            shot_json: None,
+            activity_bytes: &[],
+            weapon_bridge: false,
+            max_shot_payload_bytes: 80,
+        });
+        assert_eq!(decode_urgency(&empty_act), u32::from(URGENCY_STAGE));
+        assert!(decode_activity_json(&empty_act).unwrap().is_none());
 
         // Usefulness version is deterministic and returns None/Null appropriately
         assert_eq!(usefulness_version(false, false, None), UsefulnessVersion::Null);
@@ -2179,7 +2072,6 @@ mod tests {
         // Unchanged existing shop lines for both showcase items
         let own = vec![
             OwnBoardLineIn {
-                line_id: 10.0,
                 store_type: 1.0,
                 self_id: 1864.0,
                 enchant: 0.0,
@@ -2189,7 +2081,6 @@ mod tests {
                 is_shop: true,
             },
             OwnBoardLineIn {
-                line_id: 11.0,
                 store_type: 1.0,
                 self_id: 1865.0,
                 enchant: 0.0,
@@ -2199,7 +2090,6 @@ mod tests {
                 is_shop: true,
             },
             OwnBoardLineIn {
-                line_id: 12.0,
                 store_type: 1.0,
                 self_id: 9999.0,
                 enchant: 0.0,
@@ -2220,7 +2110,84 @@ mod tests {
         assert_eq!(res.showcase_rows, 2);
         assert!(res.sell.is_empty());
         assert_eq!(res.shop, None);
-        assert_eq!(res.withdraw, vec![12.0]);
+        assert_eq!(res.withdraw_indices, vec![2]);
+
+        // Showcase with no shop_town (town_opt = None) never drains non-showcase rows
+        let no_town_listings = vec![
+            SellListingIn {
+                self_id: 1864.0,
+                enchant: 0.0,
+                count: 5.0,
+                price: 100.0,
+                chosen_town: None,
+                sigma: 0.0,
+            },
+            SellListingIn {
+                self_id: 1865.0,
+                enchant: 0.0,
+                count: 2.0,
+                price: 200.0,
+                chosen_town: None,
+                sigma: 0.0,
+            },
+            SellListingIn {
+                self_id: 1866.0,
+                enchant: 0.0,
+                count: 1.0,
+                price: 300.0,
+                chosen_town: None,
+                sigma: 0.0,
+            },
+            SellListingIn {
+                self_id: 1867.0,
+                enchant: 0.0,
+                count: 3.0,
+                price: 400.0,
+                chosen_town: Some("Dion".to_string()),
+                sigma: 0.0,
+            },
+        ];
+        let no_town_own = vec![
+            OwnBoardLineIn {
+                store_type: 1.0,
+                self_id: 1864.0,
+                enchant: 0.0,
+                count: 5.0,
+                price: 100.0,
+                town: None,
+                is_shop: true,
+            },
+            OwnBoardLineIn {
+                store_type: 1.0,
+                self_id: 1865.0,
+                enchant: 0.0,
+                count: 2.0,
+                price: 200.0,
+                town: None,
+                is_shop: true,
+            },
+            OwnBoardLineIn {
+                store_type: 1.0,
+                self_id: 1866.0,
+                enchant: 0.0,
+                count: 1.0,
+                price: 300.0,
+                town: None,
+                is_shop: true,
+            },
+        ];
+        let no_town_res = build_sell_and_withdraw(
+            &no_town_listings,
+            &[(1864.0, 0.0), (1865.0, 0.0), (1866.0, 0.0), (1867.0, 0.0)],
+            &no_town_own,
+            None,
+            true,
+        );
+        assert!(!no_town_res.showcase_changed);
+        assert_eq!(no_town_res.showcase_rows, 3);
+        assert_eq!(no_town_res.sell.len(), 1);
+        assert_eq!(no_town_res.sell[0].listing_idx, 3);
+        assert_eq!(no_town_res.sell[0].town, "Dion");
 
         let batch = buy_batch(
             2.0,
@@ -2289,5 +2256,7 @@ mod tests {
         // Wrong characterId or timestamp < baseline_at is rejected
         assert!(restart_unpack_plain(&plain, 2000.0, 800.0, 900002.0, 1000.0, identity).is_none());
         assert!(restart_unpack_plain(&plain, 999.0, 800.0, 900001.0, 1000.0, identity).is_none());
+        assert!(restart_wire_fits(&"A".repeat(RESTART_MAX_BYTES - 23)));
+        assert!(!restart_wire_fits(&"A".repeat(RESTART_MAX_BYTES - 22)));
     }
 }

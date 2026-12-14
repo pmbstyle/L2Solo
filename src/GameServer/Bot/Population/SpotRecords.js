@@ -20,20 +20,17 @@
 const Visible = require('../../Social/VisibleStrength');
 const Trace = require('../DecisionTrace');
 const Situations = require('../Situations');
-const loadNative = require('../../../NativeAddon').createRequiredLoader([
-    'BotPopSpotRecordsStore',
-    'botPopSpotRecArrived',
-    'botPopSpotRecRepels'
-]);
-const addon = loadNative();
-const store = new addon.BotPopSpotRecordsStore();
-// Contested arrivals before a spot is held.
-const HELD = 5;
-// The share of the room at or under which an arrival clears the spot's record.
-const CLEAR = 0.8;
+const addon = require('../../../NativeAddon').createRequiredLoader(['BotPopSpotRecordsStore', 'botPopSpotRecArrived', 'botPopSpotRecRepels'])();
+const store = new addon.BotPopSpotRecordsStore(), heardKnown = new Set();
+let arrivingCount = 0, hasHolds = false;
+// Contested arrivals before a spot is held, and the room share at or under which an arrival clears it.
+const HELD = 5, CLEAR = 0.8;
 
 const packLook = (l) => ({ weapon: Number(l?.weapon ?? 0), glow: Number(l?.glow ?? 0), body: Number(l?.body ?? 0) });
-const packUnit = (u) => ({ memberCount: (u?.members?.length || 0) >>> 0, memberLooks: (u?.members || []).map((m) => packLook(Visible.stateLook(m))) });
+const packUnit = (u, members = Array.from(u?.members || [])) => ({
+    memberCount: (u?.members?.length ?? members.length) >>> 0,
+    memberLooks: members.map((m) => packLook(Visible.stateLook(m)))
+});
 const packRecord = (r) => (r ? {
     contested: Number(r.contested || 0),
     holder: r.holder ? { look: packLook(r.holder.look), people: (r.holder.people || 0) >>> 0 } : undefined,
@@ -44,38 +41,48 @@ const optNum = (v) => (v == null ? undefined : Number(v));
 function arrived(record, pressure, units) {
     if (pressure <= CLEAR) return null;
     if (!(pressure > 1)) return record;
-    return addon.botPopSpotRecArrived(packRecord(record), Number(pressure), (units || []).map(packUnit)) ?? null;
+    return addon.botPopSpotRecArrived(packRecord(record), Number(pressure), Array.from(units || [], packUnit)) ?? null;
 }
 
 function repels(record, unit) {
     if (!(record?.contested >= HELD)) return false;
     return addon.botPopSpotRecRepels(packRecord(record), {
-        look: packLook(unit.look), people: (unit.people || 0) >>> 0,
+        look: packLook(unit.look), people: typeof unit?.people === 'number' ? unit.people : Number(unit?.people),
         caution: optNum(unit.traits?.caution), assertiveness: optNum(unit.traits?.assertiveness)
     });
 }
 
 function note(spotId, pressure, units) {
     const id = String(spotId);
-    const res = store.note(id, Number(pressure), pressure > 1 ? (units || []).map(packUnit) : []);
+    const res = store.note(id, Number(pressure), pressure > 1 ? Array.from(units || [], packUnit) : []);
+    hasHolds = res.hasHolds;
     if (res.traceKind === 1 && Trace.on()) Trace.record({ kind: 'raise', name: 'spot_reputation', reason: 'held', spot: id, people: res.people });
     else if (res.traceKind === 2 && Trace.on()) Trace.record({ kind: 'raise', name: 'spot_reputation', reason: 'cleared', spot: id, contested: res.contested });
 }
 
 function heard(botId, proposalId = null) {
-    if (store.heard(Number(botId), proposalId ? String(proposalId) : undefined)) Situations.note('spot:heard');
+    const id = Number(botId);
+    const res = store.heard(id, proposalId ? String(proposalId) : undefined);
+    arrivingCount = res.arrivingCount;
+    if (res.known) heardKnown.add(id);
+    if (res.noted) Situations.note('spot:heard');
 }
 
 function acked(results) {
-    if (!results?.length) return;
-    const count = store.acked(results.map((r) => ({
+    if (!arrivingCount || !results) return;
+    const items = Array.from(results, (r) => ({
         characterId: Number(r?.characterId), ok: Boolean(r?.ok),
         proposalId: r?.proposalId ? String(r.proposalId) : undefined
-    })));
-    for (let i = 0; i < count; i++) Situations.note('spot:heard');
+    }));
+    if (!items.length) return;
+    const res = store.acked(items);
+    arrivingCount = res.arrivingCount;
+    for (const id of res.heardBotIds) heardKnown.add(id);
+    for (let i = 0; i < res.count; i++) Situations.note('spot:heard');
 }
 
 function reader(state, persona) {
+    if (!hasHolds || !heardKnown.has(Number(state.characterId))) return null;
     const blocked = store.repelledSpots(Number(state.characterId), String(state.spotId ?? ''),
         packLook(Visible.stateLook(state)), optNum(persona?.traits?.caution), optNum(persona?.traits?.assertiveness));
     if (blocked == null) return null;
@@ -83,5 +90,5 @@ function reader(state, persona) {
     return (spotId) => set.has(String(spotId));
 }
 
-function clear() { store.clear(); }
+function clear() { store.clear(); arrivingCount = 0; hasHolds = false; heardKnown.clear(); }
 module.exports = { arrived, repels, note, heard, acked, reader, clear, HELD, CLEAR };

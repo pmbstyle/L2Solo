@@ -408,15 +408,15 @@ pub const SAFETY_PAGE_LIMIT: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SafetyCheckpoint {
-    pub character_id: i64,
-    pub phase: String,
-    pub activity: String,
-    pub simulation_revision: i64,
-    pub activity_started_at: i64,
-    pub next_resolve_at: i64,
-    pub last_resolved_at: i64,
-    pub last_hot_at: i64,
-    pub updated_at: i64,
+    pub character_id: Option<i64>,
+    pub phase: Option<String>,
+    pub activity: Option<String>,
+    pub simulation_revision: Option<i64>,
+    pub activity_started_at: Option<i64>,
+    pub next_resolve_at: Option<i64>,
+    pub last_resolved_at: Option<i64>,
+    pub last_hot_at: Option<i64>,
+    pub updated_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -540,9 +540,14 @@ pub struct ReviewCandidate {
 pub struct ReviewAction {
     pub row_index: usize,
     pub kind: EdgeKind,
-    pub edge_id: String,
     pub expected_worker_version: i64,
     pub checkpoint: SafetyCheckpoint,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FinishPageOutcome {
+    pub deltas: Option<[f64; 3]>,
+    pub next_at: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -560,6 +565,7 @@ pub struct SafetySweepMachine {
     retry_ms: f64,
     budget_ms: f64,
     page_bytes: f64,
+    instance_id: String,
     running: bool,
     generation: u64,
     next_at: Option<f64>,
@@ -568,8 +574,21 @@ pub struct SafetySweepMachine {
     cycle: Option<SweepCycle>,
 }
 
+#[inline]
+fn json_content_bytes(text: &str) -> f64 {
+    let mut bytes = 0usize;
+    for ch in text.chars() {
+        bytes += match ch {
+            '"' | '\\' | '\u{0008}' | '\t' | '\n' | '\u{000c}' | '\r' => 2,
+            c if (c as u32) < 0x20 => 6,
+            c => c.len_utf8(),
+        };
+    }
+    bytes as f64
+}
+
 impl SafetySweepMachine {
-    pub fn new(retry_ms: f64, budget_ms: f64, page_bytes: f64) -> Self {
+    pub fn new(retry_ms: f64, budget_ms: f64, page_bytes: f64, instance_id: String) -> Self {
         let retry_ms = if retry_ms.is_nan() || retry_ms == 0.0 {
             1000.0
         } else {
@@ -589,6 +608,7 @@ impl SafetySweepMachine {
             retry_ms,
             budget_ms,
             page_bytes,
+            instance_id,
             running: false,
             generation: 0,
             next_at: None,
@@ -821,12 +841,14 @@ impl SafetySweepMachine {
         true
     }
 
-    pub fn end_request(&mut self, cycle_gen: u64, active: bool, registry_started: bool) {
+    pub fn end_request(&mut self, cycle_gen: u64, active: bool, registry_started: bool) -> bool {
         if self.is_current(cycle_gen, active, registry_started) {
             if let Some(ref mut c) = self.cycle {
                 c.waiting = false;
             }
+            return true;
         }
+        false
     }
 
     pub fn on_request_ok(
@@ -904,38 +926,6 @@ impl SafetySweepMachine {
         self.cycle.as_ref().map_or(0, |c| c.review_index)
     }
 
-    fn edge_identity(
-        cycle: &mut SweepCycle,
-        next_seq: &mut u64,
-        kind: EdgeKind,
-        checkpoint: &SafetyCheckpoint,
-        worker_version: i64,
-    ) -> String {
-        let epoch = cycle.worker_epoch.as_deref().unwrap_or("");
-        if let Some(prev) = cycle.edge_identities.get(&checkpoint.character_id) {
-            if prev.kind == kind
-                && prev.epoch == epoch
-                && prev.worker_version == worker_version
-                && prev.checkpoint == *checkpoint
-            {
-                return prev.id.clone();
-            }
-        }
-        *next_seq += 1;
-        let id = format!("sweep:{}:{}:{}", cycle.generation, checkpoint.character_id, *next_seq);
-        cycle.edge_identities.insert(
-            checkpoint.character_id,
-            EdgeIdentity {
-                id: id.clone(),
-                kind,
-                checkpoint: checkpoint.clone(),
-                epoch: epoch.to_string(),
-                worker_version,
-            },
-        );
-        id
-    }
-
     pub fn review_batch(
         &mut self,
         cycle_gen: u64,
@@ -946,84 +936,102 @@ impl SafetySweepMachine {
         if !self.is_current(cycle_gen, active, registry_started) {
             return None;
         }
-        let next_seq = &mut self.next_edge_seq;
-        let cycle = self.cycle.as_mut()?;
+        let cycle = self.cycle.as_ref()?;
         let mut actions = Vec::new();
         for cand in candidates {
             let Some(ref cp) = cand.checkpoint else {
                 continue;
             };
-            if cp.phase != "cold" {
+            let Some(char_id) = cp.character_id else {
+                continue;
+            };
+            if cp.phase.as_deref() != Some("cold") {
                 continue;
             }
-            let Some(receipt) = cycle.receipts.get(&cp.character_id).cloned() else {
+            let Some(receipt) = cycle.receipts.get(&char_id) else {
                 continue;
             };
             if receipt.checkpoint != *cp || receipt.worker_version < 0 {
                 continue;
             }
-            match receipt.uncovered {
-                UncoveredKind::LocalCoverageMissing => {
-                    let edge_id = Self::edge_identity(
-                        cycle,
-                        next_seq,
-                        EdgeKind::Orphan,
-                        cp,
-                        receipt.worker_version,
-                    );
-                    actions.push(ReviewAction {
-                        row_index: cand.row_index,
-                        kind: EdgeKind::Orphan,
-                        edge_id,
-                        expected_worker_version: receipt.worker_version,
-                        checkpoint: cp.clone(),
-                    });
-                }
-                UncoveredKind::MissingState => {
-                    let edge_id = Self::edge_identity(
-                        cycle,
-                        next_seq,
-                        EdgeKind::State,
-                        cp,
-                        receipt.worker_version,
-                    );
-                    actions.push(ReviewAction {
-                        row_index: cand.row_index,
-                        kind: EdgeKind::State,
-                        edge_id,
-                        expected_worker_version: receipt.worker_version,
-                        checkpoint: cp.clone(),
-                    });
-                }
-                UncoveredKind::None => {}
-            }
-        }
-        if actions.is_empty() {
-            cycle.review_index = cycle.page_len;
-            cycle.phase = SweepPhase::Repair;
+            let kind = match receipt.uncovered {
+                UncoveredKind::LocalCoverageMissing => EdgeKind::Orphan,
+                UncoveredKind::MissingState => EdgeKind::State,
+                UncoveredKind::None => continue,
+            };
+            actions.push(ReviewAction {
+                row_index: cand.row_index,
+                kind,
+                expected_worker_version: receipt.worker_version,
+                checkpoint: cp.clone(),
+            });
         }
         Some(actions)
     }
 
-    pub fn try_append_edge(
+    #[allow(clippy::too_many_arguments)]
+    pub fn commit_review_edge(
         &mut self,
         cycle_gen: u64,
         active: bool,
         registry_started: bool,
-        byte_size: f64,
+        kind: EdgeKind,
+        checkpoint: &SafetyCheckpoint,
+        worker_version: i64,
+        base_edge_bytes: f64,
         diag: bool,
-    ) -> bool {
+    ) -> Option<String> {
         if !self.is_current(cycle_gen, active, registry_started) {
-            return false;
+            return None;
         }
-        let base_bytes = self.cycle.as_ref().map_or(0.0, |c| c.base_bytes);
-        if !byte_size.is_finite() || base_bytes + byte_size > self.page_bytes {
+        let char_id = checkpoint.character_id?;
+        let cycle = self.cycle.as_mut()?;
+        let epoch = cycle.worker_epoch.as_deref().unwrap_or("");
+        let reused = cycle.edge_identities.get(&char_id).and_then(|prev| {
+            if prev.kind == kind
+                && prev.epoch == epoch
+                && prev.worker_version == worker_version
+                && prev.checkpoint == *checkpoint
+            {
+                Some(prev.id.clone())
+            } else {
+                None
+            }
+        });
+        let (id, is_new) = match reused {
+            Some(existing) => (existing, false),
+            None => (
+                format!(
+                    "sweep:{}:{}:{}:{}",
+                    self.instance_id,
+                    cycle.generation,
+                    char_id,
+                    self.next_edge_seq + 1
+                ),
+                true,
+            ),
+        };
+        let total_size = base_edge_bytes + 12.0 + json_content_bytes(&id);
+        if !total_size.is_finite() || cycle.base_bytes + total_size > self.page_bytes {
             if diag {
                 self.metrics.deferred += 1;
             }
-            return false;
+            return None;
         }
-        true
+        if is_new {
+            self.next_edge_seq += 1;
+            cycle.edge_identities.insert(
+                char_id,
+                EdgeIdentity {
+                    id: id.clone(),
+                    kind,
+                    checkpoint: checkpoint.clone(),
+                    epoch: epoch.to_string(),
+                    worker_version,
+                },
+            );
+        }
+        Some(id)
     }
 
     pub fn end_review_slice(
@@ -1076,7 +1084,7 @@ impl SafetySweepMachine {
         registry_started: bool,
         totals: [f64; 3],
         diag: bool,
-    ) -> Option<Option<[f64; 3]>> {
+    ) -> Option<FinishPageOutcome> {
         if !self.is_current(cycle_gen, active, registry_started) {
             return None;
         }
@@ -1099,14 +1107,18 @@ impl SafetySweepMachine {
                 (false, None, 0.0)
             }
         };
-        if done {
+        let next_at = if done {
             if diag {
                 self.metrics.completed_cycles += 1;
             }
-            self.next_at = Some(started_at + SAFETY_INTERVAL_MS);
+            let next = started_at + SAFETY_INTERVAL_MS;
+            self.next_at = Some(next);
             self.cycle = None;
-        }
-        Some(deltas)
+            Some(next)
+        } else {
+            None
+        };
+        Some(FinishPageOutcome { deltas, next_at })
     }
 
     pub fn snapshot(&self) -> SweepSnapshot {
@@ -1198,15 +1210,15 @@ mod tests {
 
     fn cp(id: i64, phase: &str) -> SafetyCheckpoint {
         SafetyCheckpoint {
-            character_id: id,
-            phase: phase.to_string(),
-            activity: "resting".to_string(),
-            simulation_revision: 1,
-            activity_started_at: 10,
-            next_resolve_at: 5000,
-            last_resolved_at: 50,
-            last_hot_at: 0,
-            updated_at: 100,
+            character_id: Some(id),
+            phase: Some(phase.to_string()),
+            activity: Some("resting".to_string()),
+            simulation_revision: Some(1),
+            activity_started_at: Some(10),
+            next_resolve_at: Some(5000),
+            last_resolved_at: Some(50),
+            last_hot_at: Some(0),
+            updated_at: Some(100),
         }
     }
 
@@ -1281,7 +1293,7 @@ mod tests {
 
     #[test]
     fn test_safety_sweep_full_cycle_and_edge_identity_reuse() {
-        let mut sweep = SafetySweepMachine::new(1000.0, 12.0, 240.0 * 1024.0);
+        let mut sweep = SafetySweepMachine::new(1000.0, 12.0, 240.0 * 1024.0, "uuid-1".to_string());
         assert!(!sweep.is_running());
         assert!(sweep.start(100.0));
         assert!(!sweep.start(100.0));
@@ -1342,33 +1354,119 @@ mod tests {
         assert_eq!(actions1[0].kind, EdgeKind::Orphan);
         assert_eq!(actions1[1].kind, EdgeKind::State);
 
-        // Re-running review_batch on same worker version/checkpoint reuses edge_id
-        let actions2 = sweep.review_batch(gen, true, true, &cands).unwrap();
-        assert_eq!(actions1[0].edge_id, actions2[0].edge_id);
-        assert_eq!(actions1[1].edge_id, actions2[1].edge_id);
+        // review_batch does NOT mint edge_identities prematurely
+        assert!(sweep.cycle.as_ref().unwrap().edge_identities.is_empty());
 
-        // Oversized edge is deferred
-        assert!(!sweep.try_append_edge(gen, true, true, 240.0 * 1024.0, true));
+        // Oversized edge is deferred and NOT stored in edge_identities
+        assert!(sweep
+            .commit_review_edge(
+                gen,
+                true,
+                true,
+                EdgeKind::Orphan,
+                &actions1[0].checkpoint,
+                actions1[0].expected_worker_version,
+                240.0 * 1024.0,
+                true,
+            )
+            .is_none());
         assert_eq!(sweep.metrics().deferred, 1);
+        assert!(sweep.cycle.as_ref().unwrap().edge_identities.is_empty());
 
-        // Normal edge succeeds
-        assert!(sweep.try_append_edge(gen, true, true, 128.0, true));
+        // Normal commit mints edge_id prefixed with instance_id and reuses on retry
+        let id0_a = sweep
+            .commit_review_edge(
+                gen,
+                true,
+                true,
+                EdgeKind::Orphan,
+                &actions1[0].checkpoint,
+                actions1[0].expected_worker_version,
+                128.0,
+                true,
+            )
+            .unwrap();
+        assert!(id0_a.starts_with("sweep:uuid-1:"));
+        let id0_b = sweep
+            .commit_review_edge(
+                gen,
+                true,
+                true,
+                EdgeKind::Orphan,
+                &actions1[0].checkpoint,
+                actions1[0].expected_worker_version,
+                128.0,
+                true,
+            )
+            .unwrap();
+        assert_eq!(id0_a, id0_b);
+
+        let id1 = sweep
+            .commit_review_edge(
+                gen,
+                true,
+                true,
+                EdgeKind::State,
+                &actions1[1].checkpoint,
+                actions1[1].expected_worker_version,
+                128.0,
+                true,
+            )
+            .unwrap();
+        assert!(id1.starts_with("sweep:uuid-1:"));
+        assert_ne!(id0_a, id1);
+
         assert!(sweep.end_review_slice(gen, true, true, 2));
         assert_eq!(sweep.step_phase(gen, true, true), Some("repair"));
 
-        // Finish page computes deltas and clears cycle
-        let deltas = sweep
+        // Finish page computes deltas, next_at, and clears cycle
+        let finished = sweep
             .finish_page(gen, true, true, [2.0, 2.0, 4.0], true)
-            .unwrap()
             .unwrap();
-        assert_eq!(deltas, [1.0, 0.0, 1.0]);
+        assert_eq!(finished.deltas, Some([1.0, 0.0, 1.0]));
+        assert_eq!(finished.next_at, Some(100.0 + 2.0 * SAFETY_INTERVAL_MS));
         assert_eq!(sweep.metrics().completed_cycles, 1);
         assert!(sweep.snapshot().cursor.is_none());
     }
 
     #[test]
+    fn test_safety_sweep_unique_instance_ids_across_restarts() {
+        let setup = |instance_id: &str| {
+            let mut sweep = SafetySweepMachine::new(1000.0, 12.0, 240.0 * 1024.0, instance_id.to_string());
+            sweep.start(0.0);
+            let gen = match sweep.pulse_begin(SAFETY_INTERVAL_MS, true, true, false, [0.0; 3]) {
+                PulseBeginOutcome::Admit { generation, .. } => generation,
+                _ => panic!("expected admit"),
+            };
+            sweep.on_page_read(gen, true, true, 1, 1.0, Some(1.0), true, false);
+            sweep.on_probe(gen, true, true, 0, false);
+            sweep.on_presence_reply(
+                gen,
+                true,
+                true,
+                "epoch-1".to_string(),
+                300.0,
+                vec![PresenceReceipt {
+                    character_id: 1,
+                    checkpoint: cp(1, "cold"),
+                    worker_version: 5,
+                    uncovered: UncoveredKind::LocalCoverageMissing,
+                }],
+            );
+            sweep
+                .commit_review_edge(gen, true, true, EdgeKind::Orphan, &cp(1, "cold"), 5, 100.0, false)
+                .unwrap()
+        };
+        let id_a = setup("inst-a");
+        let id_b = setup("inst-b");
+        assert_ne!(id_a, id_b);
+        assert!(id_a.starts_with("sweep:inst-a:"));
+        assert!(id_b.starts_with("sweep:inst-b:"));
+    }
+
+    #[test]
     fn test_safety_sweep_generation_fencing_on_stop() {
-        let mut sweep = SafetySweepMachine::new(0.0, 0.0, 0.0);
+        let mut sweep = SafetySweepMachine::new(0.0, 0.0, 0.0, "inst-stop".to_string());
         assert!(sweep.start(0.0));
         let gen = match sweep.pulse_begin(SAFETY_INTERVAL_MS, true, true, false, [0.0; 3]) {
             PulseBeginOutcome::Admit { generation, .. } => generation,

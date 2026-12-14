@@ -93,7 +93,7 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
         strategyHallId: strategy?.objective === 'clan_hall' ? Number(strategy.target.hallId) : undefined,
         memberHorizons: Float64Array.from(horizons),
         memberRestFractions: Float64Array.from(memberContexts, c => Number(c.hunt?.restFraction || 0)),
-        memberTowns: members.map(HallPolicy.memberTown), halls: openHalls
+        memberTowns: members.map(m => String(HallPolicy.memberTown(m) || '')), halls: openHalls
     }) : null;
     if (hallEval) for (const h of hallEval.halls) hallValues.set(h.hallId, { valueHours: h.valueHours, maintenance: h.maintenance });
     const chosenMeta = hallEval?.chosenHallId != null ? hallEval.halls.find(h => h.hallId === hallEval.chosenHallId) : null;

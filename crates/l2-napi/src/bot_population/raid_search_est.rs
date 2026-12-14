@@ -2,11 +2,8 @@
 //! `l2_bot_population_core::raid_search_est`.
 
 use l2_bot_population_core::raid_search_est::{
-    party_risk_hot_inputs, party_risk_record_inputs, party_risk_roster_key, raid_cov_choose,
-    raid_cov_combination, raid_cov_step, raid_heal_capacity, raid_heal_efficiency,
-    raid_prio_buff_benefit, raid_prio_damage_score, raid_prio_damage_window,
-    raid_prio_healer_score, raid_prio_tank_score, raid_prio_target_score, HealSpellInput,
-    HealerInput, HealerSkillInput, NpcCombatRow,
+    raid_cov_step, raid_heal_capacity, raid_heal_efficiency, raid_prio_damage_window,
+    raid_prio_target_score, HealSpellInput, HealerInput, HealerSkillInput, NpcCombatRow,
 };
 use napi::bindgen_prelude::BigInt;
 use napi_derive::napi;
@@ -32,11 +29,6 @@ pub struct JsNpcCombatRowIn {
 }
 
 #[napi]
-pub fn bot_pop_raid_prio_tank_score(armor: f64, max_hp: f64) -> f64 {
-    raid_prio_tank_score(armor, max_hp)
-}
-
-#[napi]
 pub fn bot_pop_raid_prio_damage_window(
     speed: f64,
     is_bow: bool,
@@ -50,43 +42,6 @@ pub fn bot_pop_raid_prio_damage_window(
         required: w.required,
         missing: w.missing,
     }
-}
-
-#[napi]
-pub fn bot_pop_raid_prio_damage_score(
-    attack: f64,
-    cycle: f64,
-    stock: f64,
-    purchasable: f64,
-    per_action: f64,
-) -> f64 {
-    raid_prio_damage_score(attack, cycle, stock, purchasable, per_action)
-}
-
-#[napi]
-pub fn bot_pop_raid_prio_buff_benefit(
-    p_atk_mul: f64,
-    p_def_mul: f64,
-    max_hp_mul: f64,
-    p_atk_spd_mul: f64,
-    p_crit_damage_mul: f64,
-    p_crit_rate_mul: f64,
-    p_crit_rate_add: f64,
-) -> f64 {
-    raid_prio_buff_benefit(
-        p_atk_mul,
-        p_def_mul,
-        max_hp_mul,
-        p_atk_spd_mul,
-        p_crit_damage_mul,
-        p_crit_rate_mul,
-        p_crit_rate_add,
-    )
-}
-
-#[napi]
-pub fn bot_pop_raid_prio_healer_score(efficiency: f64, max_mp: f64) -> f64 {
-    raid_prio_healer_score(efficiency, max_mp)
 }
 
 #[napi]
@@ -107,68 +62,7 @@ pub fn bot_pop_raid_prio_target_score(
 }
 
 // ---------------------------------------------------------------------------
-// 2. PartySpotRiskPolicy
-// ---------------------------------------------------------------------------
-
-#[napi(object)]
-pub struct JsPartyRecordInputsOut {
-    pub fights: f64,
-    pub deaths: f64,
-    pub step_count: f64,
-    pub should_record: bool,
-}
-
-#[napi(object)]
-pub struct JsPartyHotInputsOut {
-    pub fights: f64,
-    pub wins: f64,
-    pub deaths: f64,
-    pub total_deaths: f64,
-    pub total_fights: f64,
-}
-
-#[napi]
-pub fn bot_pop_party_risk_roster_key(member_ids: Vec<f64>) -> String {
-    party_risk_roster_key(&member_ids)
-}
-
-#[napi]
-pub fn bot_pop_party_risk_record_inputs(
-    result_fights: f64,
-    result_deaths: f64,
-    party_deaths: f64,
-    prev_step_count: f64,
-) -> JsPartyRecordInputsOut {
-    let out = party_risk_record_inputs(result_fights, result_deaths, party_deaths, prev_step_count);
-    JsPartyRecordInputsOut {
-        fights: out.fights,
-        deaths: out.deaths,
-        step_count: out.step_count,
-        should_record: out.should_record,
-    }
-}
-
-#[napi]
-pub fn bot_pop_party_risk_hot_inputs(
-    fights_raw: f64,
-    wins_raw: f64,
-    deaths_raw: f64,
-    prev_deaths: f64,
-    prev_fights: f64,
-) -> Option<JsPartyHotInputsOut> {
-    party_risk_hot_inputs(fights_raw, wins_raw, deaths_raw, prev_deaths, prev_fights).map(|out| {
-        JsPartyHotInputsOut {
-            fights: out.fights,
-            wins: out.wins,
-            deaths: out.deaths,
-            total_deaths: out.total_deaths,
-            total_fights: out.total_fights,
-        }
-    })
-}
-
-// ---------------------------------------------------------------------------
-// 3. RaidHealingEstimate
+// 2. RaidHealingEstimate
 // ---------------------------------------------------------------------------
 
 #[napi(object)]
@@ -278,7 +172,7 @@ pub fn bot_pop_raid_heal_capacity(
 }
 
 // ---------------------------------------------------------------------------
-// 4. RaidRosterCoverage
+// 3. RaidRosterCoverage
 // ---------------------------------------------------------------------------
 
 #[napi(object)]
@@ -292,22 +186,6 @@ pub struct JsCoverageStepOut {
 }
 
 #[napi]
-pub fn bot_pop_raid_cov_choose(n: f64, k: f64) -> BigInt {
-    let n_i = if n.is_finite() { n.trunc() as i64 } else { 0 };
-    let k_i = if k.is_finite() { k.trunc() as i64 } else { 0 };
-    BigInt::from(raid_cov_choose(n_i, k_i))
-}
-
-#[napi]
-pub fn bot_pop_raid_cov_combination(n: f64, k: f64, rank: BigInt) -> Vec<u32> {
-    let n_i = if n.is_finite() { n.trunc() as i64 } else { 0 };
-    let k_i = if k.is_finite() { k.trunc() as i64 } else { 0 };
-    let (sign, rank_val, _) = rank.get_u128();
-    let eff_rank = if sign { 0 } else { rank_val };
-    raid_cov_combination(n_i, k_i, eff_rank)
-}
-
-#[napi]
 pub fn bot_pop_raid_cov_step(
     diagonal: BigInt,
     within: BigInt,
@@ -316,8 +194,11 @@ pub fn bot_pop_raid_cov_step(
     healers_len: u32,
     damage_len: u32,
 ) -> Option<JsCoverageStepOut> {
-    let (d_sign, d_val, _) = diagonal.get_u128();
-    let (w_sign, w_val, _) = within.get_u128();
+    let (d_sign, d_val, d_lossless) = diagonal.get_u128();
+    let (w_sign, w_val, w_lossless) = within.get_u128();
+    if !d_lossless || !w_lossless {
+        return None;
+    }
     let turn_u = if turn.is_finite() && turn >= 0.0 {
         turn.trunc() as u64
     } else {

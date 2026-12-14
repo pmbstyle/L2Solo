@@ -4,9 +4,9 @@
 use l2_bot_population_core::clan_brains_policy::{
     self as core, BrainCandidateStub, CandidateFingerprintInput, CandidateMarketIn,
     CandidateOut, CandidateSourceIn, ClanBrainStore, FpEquippedItem, FpMember, GoalStallInput,
-    GoalStallOutput, MemberPlanIn, NetworkWishIn, PrevGoalRef, ReviewStore, SnapshotAssembleInput,
-    StallCurrentCandidateIn, StallMemberIn, TitleBrainStore, TrackClanInput, WatchDemandInput,
-    TESSERA_BATCH, TESSERA_COLORS, TESSERA_PIXELS,
+    GoalStallOutput, MemberPlanIn, NetworkWishIn, PrevGoalRef, ReviewStore, ReviewStoreCounts,
+    SnapshotAssembleInput, StallCurrentCandidateIn, StallMemberIn, TitleBrainStore, TrackClanInput,
+    WatchDemandInput, TESSERA_BATCH, TESSERA_COLORS, TESSERA_PIXELS,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -37,7 +37,7 @@ pub fn bot_pop_cb_monogram_tokens(
     width: i32,
     height: i32,
     color: Option<String>,
-) -> Uint32Array {
+) -> Int32Array {
     let pairs = core::monogram_tokens(
         &letter,
         palette_rgb.as_ref(),
@@ -47,12 +47,10 @@ pub fn bot_pop_cb_monogram_tokens(
     );
     let mut flat = Vec::with_capacity(pairs.len() * 2);
     for (pixel, token) in pairs {
-        if pixel >= 0 {
-            flat.push(pixel as u32);
-            flat.push(token);
-        }
+        flat.push(pixel);
+        flat.push(i32::try_from(token).unwrap_or(i32::MAX));
     }
-    Uint32Array::new(flat)
+    Int32Array::new(flat)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -206,6 +204,7 @@ pub struct JsStallMemberIn {
     pub party_id: String,
     pub spot_id: String,
     pub has_objective: bool,
+    pub has_objective_goal_key: bool,
     pub objective_goal_key: String,
     pub objective_priority: String,
     pub objective_status: String,
@@ -277,6 +276,7 @@ fn map_stall_members(members: Vec<JsStallMemberIn>) -> Vec<StallMemberIn> {
             party_id: m.party_id,
             spot_id: m.spot_id,
             has_objective: m.has_objective,
+            has_objective_goal_key: m.has_objective_goal_key,
             objective_goal_key: m.objective_goal_key,
             objective_priority: m.objective_priority,
             objective_status: m.objective_status,
@@ -1092,6 +1092,37 @@ pub struct JsCommittedMemberEvent {
 }
 
 #[napi(object)]
+pub struct JsBackoffRowIn {
+    pub spot_id: String,
+    pub json: String,
+}
+
+#[napi(object)]
+pub struct JsReviewStoreCounts {
+    pub recruitment_count: u32,
+    pub proof_waiter_count: u32,
+    pub leader_count: u32,
+    pub tracked_count: u32,
+}
+
+impl From<ReviewStoreCounts> for JsReviewStoreCounts {
+    fn from(c: ReviewStoreCounts) -> Self {
+        Self {
+            recruitment_count: c.recruitment_count,
+            proof_waiter_count: c.proof_waiter_count,
+            leader_count: c.leader_count,
+            tracked_count: c.tracked_count,
+        }
+    }
+}
+
+#[napi(object)]
+pub struct JsReviewWatchOut {
+    pub ok: bool,
+    pub counts: JsReviewStoreCounts,
+}
+
+#[napi(object)]
 pub struct JsDrainedClanEvent {
     pub clan_id: f64,
     pub causes: Vec<String>,
@@ -1134,27 +1165,29 @@ impl BotPopCbReviewStore {
     }
 
     #[napi]
-    pub fn forget_leader(&mut self, clan_id: f64) {
-        self.inner.forget_leader(clan_id);
+    pub fn forget_leader(&mut self, clan_id: f64) -> JsReviewStoreCounts {
+        self.inner.forget_leader(clan_id).into()
     }
 
     #[napi]
-    pub fn untrack(&mut self, clan_id: f64) {
-        self.inner.untrack(clan_id);
+    pub fn untrack(&mut self, clan_id: f64) -> JsReviewStoreCounts {
+        self.inner.untrack(clan_id).into()
     }
 
     #[napi]
-    pub fn track(&mut self, input: JsTrackClanInput) {
-        self.inner.track(&TrackClanInput {
-            clan_id: input.clan_id,
-            level: input.level,
-            mode: input.mode,
-            leader_id: input.leader_id,
-            required_sp: input.required_sp,
-            cash_level_goal: input.cash_level_goal,
-            wanted_item_ids: input.wanted_item_ids,
-            watch_demand: input.watch_demand.map(map_watch_demand),
-        });
+    pub fn track(&mut self, input: JsTrackClanInput) -> JsReviewStoreCounts {
+        self.inner
+            .track(&TrackClanInput {
+                clan_id: input.clan_id,
+                level: input.level,
+                mode: input.mode,
+                leader_id: input.leader_id,
+                required_sp: input.required_sp,
+                cash_level_goal: input.cash_level_goal,
+                wanted_item_ids: input.wanted_item_ids,
+                watch_demand: input.watch_demand.map(map_watch_demand),
+            })
+            .into()
     }
 
     #[napi]
@@ -1185,19 +1218,23 @@ impl BotPopCbReviewStore {
     }
 
     #[napi]
-    pub fn recruitment_source_ids(&self, clan_id: f64) -> Vec<String> {
-        self.inner.recruitment_source_ids(clan_id)
+    pub fn watch_recruitment(&mut self, clan_id: f64, demand: JsWatchDemandInput) -> JsReviewWatchOut {
+        let (ok, counts) = self
+            .inner
+            .watch_recruitment(clan_id, &map_watch_demand(demand));
+        JsReviewWatchOut {
+            ok,
+            counts: counts.into(),
+        }
     }
 
     #[napi]
-    pub fn watch_recruitment(&mut self, clan_id: f64, demand: JsWatchDemandInput) -> bool {
-        self.inner
-            .watch_recruitment(clan_id, &map_watch_demand(demand))
-    }
-
-    #[napi]
-    pub fn unwatch_recruitment(&mut self, clan_id: f64) -> bool {
-        self.inner.unwatch_recruitment(clan_id)
+    pub fn unwatch_recruitment(&mut self, clan_id: f64) -> JsReviewWatchOut {
+        let (ok, counts) = self.inner.unwatch_recruitment(clan_id);
+        JsReviewWatchOut {
+            ok,
+            counts: counts.into(),
+        }
     }
 
     #[napi]
@@ -1339,9 +1376,18 @@ impl BotPopCbReviewStore {
         after_sp: f64,
         prev_level: f64,
         after_level: f64,
-        backoff_changed: bool,
-        item_flipped: bool,
+        prev_backoffs: Vec<JsBackoffRowIn>,
+        next_backoffs: Vec<JsBackoffRowIn>,
+        flipped_item_ids: Float64Array,
     ) -> Vec<JsCommittedMemberEvent> {
+        let prev_b: Vec<(String, String)> = prev_backoffs
+            .into_iter()
+            .map(|r| (r.spot_id, r.json))
+            .collect();
+        let next_b: Vec<(String, String)> = next_backoffs
+            .into_iter()
+            .map(|r| (r.spot_id, r.json))
+            .collect();
         self.inner
             .committed_member_apply(
                 clan_id,
@@ -1350,8 +1396,9 @@ impl BotPopCbReviewStore {
                 after_sp,
                 prev_level,
                 after_level,
-                backoff_changed,
-                item_flipped,
+                &prev_b,
+                &next_b,
+                flipped_item_ids.as_ref(),
             )
             .into_iter()
             .map(|(clan_id, cause)| JsCommittedMemberEvent { clan_id, cause })

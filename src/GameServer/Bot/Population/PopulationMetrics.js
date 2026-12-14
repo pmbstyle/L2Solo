@@ -7,13 +7,14 @@ const RealClock = require('../../../RealClock');
 const loadNative = require('../../../NativeAddon').createRequiredLoader([
     'botPopMaEmptyCounters',
     'botPopMaMetricsSnapshot',
-    'BotPopMaMetricsStore'
+    'botPopMaBeginColdSafetyEpoch',
+    'botPopMaClearColdSafetyEpoch',
+    'botPopMaRecordColdSafetyTotals'
 ]);
 
 const DELAY_RESOLUTION_MS = 5;
 const LAG_WINDOW = 3;
 const native = loadNative();
-const safetyStore = new native.BotPopMaMetricsStore();
 
 function now() {
     return RealClock.now();
@@ -79,24 +80,35 @@ const PopulationMetrics = {
     },
 
     beginColdSafetyEpoch(epoch) {
-        if (!Config.developerDiagnostics || typeof epoch !== 'string' || !epoch || epoch.length > 160) return false;
-        const ok = safetyStore.beginColdSafetyEpoch(epoch);
-        this.coldSafetySource = safetyStore.coldSafetySource();
-        return ok;
+        if (!Config.developerDiagnostics || typeof epoch !== 'string') return false;
+        const curEpoch = this.coldSafetySource && typeof this.coldSafetySource === 'object'
+            && typeof this.coldSafetySource.epoch === 'string' ? this.coldSafetySource.epoch : undefined;
+        const res = native.botPopMaBeginColdSafetyEpoch(curEpoch, epoch);
+        if (!res.ok) return false;
+        if (res.source) this.coldSafetySource = res.source;
+        return true;
     },
 
     clearColdSafetyEpoch(epoch) {
-        if (typeof epoch !== 'string') return false;
-        const ok = safetyStore.clearColdSafetyEpoch(epoch);
-        this.coldSafetySource = safetyStore.coldSafetySource();
-        return ok;
+        if (typeof epoch !== 'string' || !this.coldSafetySource || typeof this.coldSafetySource !== 'object'
+            || typeof this.coldSafetySource.epoch !== 'string') return false;
+        if (!native.botPopMaClearColdSafetyEpoch(this.coldSafetySource.epoch, epoch)) return false;
+        this.coldSafetySource = null;
+        return true;
     },
 
     recordColdSafetyTotals(epoch, totals) {
-        if (!Config.developerDiagnostics || !this.coldSafetySource || typeof epoch !== 'string'
-            || !totals || typeof totals !== 'object' || Array.isArray(totals)) return 0;
+        const source = this.coldSafetySource;
+        if (!Config.developerDiagnostics || !source || typeof source !== 'object' || typeof source.epoch !== 'string'
+            || typeof epoch !== 'string' || !totals || typeof totals !== 'object' || Array.isArray(totals)) return 0;
         const num = (v) => (typeof v === 'number' ? v : Number.NaN);
-        const out = safetyStore.recordColdSafetyTotals(
+        const out = native.botPopMaRecordColdSafetyTotals(
+            {
+                epoch: source.epoch,
+                stateRepairs: num(source.stateRepairs),
+                coverageRepairs: num(source.coverageRepairs),
+                orphanRepairs: num(source.orphanRepairs)
+            },
             epoch,
             num(totals.stateRepairs),
             num(totals.coverageRepairs),
@@ -106,8 +118,10 @@ const PopulationMetrics = {
             num(this.counters.coldSafetyQueueRepairs),
             num(this.counters.coldSafetyOrphanRepairs)
         );
-        if (out.source !== undefined) this.coldSafetySource = out.source;
         if (out.recovered > 0) {
+            source.stateRepairs += out.deltaState;
+            source.coverageRepairs += out.deltaQueue;
+            source.orphanRepairs += out.deltaOrphan;
             this.counters.coldSafetyStateRepairs += out.deltaState;
             this.counters.coldSafetyQueueRepairs += out.deltaQueue;
             this.counters.coldSafetyOrphanRepairs += out.deltaOrphan;

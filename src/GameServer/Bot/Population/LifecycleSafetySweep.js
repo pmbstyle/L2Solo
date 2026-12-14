@@ -1,5 +1,6 @@
 const DiagnosticConfig = require('./PopulationConfig');
 const { performance } = require('perf_hooks');
+const { randomUUID } = require('crypto');
 const Protocol = require('./ColdSimulationProtocol');
 const { PAGE_BYTES } = require('./ColdMessagePages');
 const addon = require('../../../NativeAddon').createRequiredLoader(['BotPopAoSafetySweep'])();
@@ -14,32 +15,34 @@ class LifecycleSafetySweep {
             if (typeof options.cold?.[key] !== 'function') throw new TypeError(`lifecycle safety requires cold.${key}`);
         }
         Object.assign(this, options);
-        this._native = new addon.BotPopAoSafetySweep(
-            options.retryMs === undefined ? Number.NaN : Number(options.retryMs),
-            options.budgetMs === undefined ? Number.NaN : Number(options.budgetMs),
-            PAGE_BYTES
-        );
+        this.retryMs = Math.max(50, Number(options.retryMs) || 1000);
+        this.budgetMs = Math.max(1, Number(options.budgetMs) || 12);
+        this._native = new addon.BotPopAoSafetySweep(this.retryMs, this.budgetMs, PAGE_BYTES, randomUUID());
         this.inFlight = null;
+        this._running = false; this._hasCycle = false; this._waiting = false; this._nextAt = 0; this._retryAt = 0;
         this._page = null; this._coldRows = null; this._edges = null; this._repairIndex = 0; this._worker = null;
     }
 
-    get running() { return this._native.isRunning(); }
+    get running() { return this._running; }
     get metrics() { return this._native.metrics(); }
     _active() { return Boolean(this.active()); }
     _reg() { return Boolean(this.registry?.started); }
 
     start(registry) {
-        if (this._native.isRunning()) return false;
+        if (this._running) return false;
         if (!registry?.started || typeof registry.subscribeTicks !== 'function' || !this.active()) return false;
         this.registry = registry;
-        this._native.start(Number(this.now()));
+        const now = Number(this.now());
+        this._native.start(now);
+        this._running = true; this._nextAt = now + INTERVAL_MS;
         try { this.unsubscribe = registry.subscribeTicks(timestamp => this.pulse(timestamp)); }
-        catch (error) { this._native.rollbackStart(); throw error; }
+        catch (error) { this._native.rollbackStart(); this._running = false; throw error; }
         return true;
     }
 
     stop() {
-        if (!this._native.stop()) return false;
+        if (!this._running || !this._native.stop()) return false;
+        this._running = false; this._hasCycle = false; this._waiting = false; this._retryAt = 0;
         this.unsubscribe?.(); this.unsubscribe = null;
         this.cold.cancel();
         this._page = null; this._coldRows = null; this._edges = null; this._worker = null;
@@ -63,18 +66,26 @@ class LifecycleSafetySweep {
     }
 
     pulse(timestamp = this.now()) {
-        if (!this._native.isRunning()) return;
+        if (!this._running) return;
         const active = this._active(), reg = this._reg();
         if (!active || !reg) { this.stop(); return; }
         this.cold.poll(timestamp);
-        const gate = this._native.pulseBegin(Number(timestamp), active, reg, this.inFlight !== null, this.repairTotals?.() || [0, 0, 0]);
-        if (gate.action !== 'admit') return;
+        if (this.inFlight || this._waiting || timestamp < this._retryAt) return;
+        if (!this._hasCycle && timestamp < this._nextAt) return;
+        const gate = this._native.pulseBegin(Number(timestamp), active, reg, false, this.repairTotals?.() || [0, 0, 0]);
+        if (gate.action !== 'admit') {
+            if (gate.action === 'stop') { this._running = false; this._hasCycle = false; this._waiting = false; this._retryAt = 0; }
+            return;
+        }
+        this._hasCycle = true;
         const lease = this.admit();
         if (!lease) return;
         const cycleGen = gate.generation, started = performance.now(), token = {};
         this.inFlight = token;
         Promise.resolve().then(() => this.step(cycleGen, started + gate.budgetMs)).catch(error => {
-            if (this._native.onStepError(cycleGen, this._active(), this._reg(), Number(this.now()), Boolean(DiagnosticConfig.developerDiagnostics))) {
+            const now = Number(this.now());
+            if (this._native.onStepError(cycleGen, this._active(), this._reg(), now, Boolean(DiagnosticConfig.developerDiagnostics))) {
+                this._retryAt = now + this.retryMs;
                 this.onError(error);
             }
         }).finally(() => {
@@ -133,26 +144,28 @@ class LifecycleSafetySweep {
             if (!this.workerCurrent(this._worker)) { this._native.resetToProbe(cycleGen, active, reg); return; }
             if (performance.now() >= deadline) return;
             const startIdx = this._native.reviewIndex(cycleGen, active, reg), candidates = [];
-            for (let i = startIdx; i < this._page.rows.length; i++) {
-                const cp = this.eligible(this._page.rows[i]);
-                if (cp && cp.phase === 'cold') candidates.push({ rowIndex: i, checkpoint: cp });
+            let scanEnd = startIdx;
+            for (; scanEnd < this._page.rows.length && performance.now() < deadline; scanEnd++) {
+                const cp = this.eligible(this._page.rows[scanEnd]);
+                if (cp && cp.phase === 'cold') candidates.push({ rowIndex: scanEnd, checkpoint: cp });
             }
-            const actions = this._native.reviewBatch(cycleGen, active, reg, candidates) || [];
-            if (!actions.length) return;
-            let nextIdx = this._page.rows.length;
+            const actions = candidates.length ? (this._native.reviewBatch(cycleGen, active, reg, candidates) || []) : [];
+            let nextIdx = scanEnd;
             for (let i = 0; i < actions.length; i++) {
-                if (performance.now() >= deadline) { nextIdx = actions[i].rowIndex; break; }
                 const act = actions[i];
-                let edge = { edgeId: act.edgeId, kind: act.kind, checkpoint: act.checkpoint, expectedWorkerVersion: act.expectedWorkerVersion };
+                if (performance.now() >= deadline) { nextIdx = act.rowIndex; break; }
+                let edge = { kind: act.kind, checkpoint: act.checkpoint, expectedWorkerVersion: act.expectedWorkerVersion };
                 if (act.kind === 'state') {
                     if (!this.cold.canRepair(act.checkpoint)) { this._native.recordDeferred(cycleGen, this._active(), this._reg(), diag); continue; }
                     const projected = this.cold.projection(act.checkpoint.characterId, act.checkpoint);
                     if (!projected?.entry) { this._native.recordDeferred(cycleGen, this._active(), this._reg(), diag); continue; }
                     edge = { ...edge, entry: projected.entry };
                 }
-                if (this._native.tryAppendEdge(cycleGen, this._active(), this._reg(), Number(Protocol.byteLength([edge]) - 2), diag)) {
-                    this._edges.push(edge);
-                }
+                const edgeId = this._native.commitReviewEdge(
+                    cycleGen, this._active(), this._reg(), act.kind, act.checkpoint,
+                    act.expectedWorkerVersion, Number(Protocol.byteLength([edge]) - 2), diag
+                );
+                if (edgeId != null) this._edges.push({ edgeId, ...edge });
             }
             this._native.endReviewSlice(cycleGen, this._active(), this._reg(), nextIdx);
             return;
@@ -182,26 +195,33 @@ class LifecycleSafetySweep {
 
     request(cycleGen, kind, rows, worker, accepted) {
         this._worker = worker;
-        this._native.beginRequest(cycleGen, this._active(), this._reg(), String(worker.epoch));
+        if (this._native.beginRequest(cycleGen, this._active(), this._reg(), String(worker.epoch))) this._waiting = true;
         let requested;
         try {
             requested = this.current(cycleGen) && this.workerCurrent(worker)
                 ? this.cold.request(kind, rows, worker) : { ok: false, results: [] };
         } catch (error) { requested = Promise.reject(error); }
         Promise.resolve(requested).then(reply => {
-            const out = this._native.onRequestOk(cycleGen, this._active(), this._reg(), this.workerCurrent(worker), Boolean(reply?.ok), Number(this.now()));
+            const workerMatches = this.workerCurrent(worker), replyOk = Boolean(reply?.ok);
+            const retryNow = (!workerMatches || !replyOk) ? Number(this.now()) : 0;
+            const out = this._native.onRequestOk(cycleGen, this._active(), this._reg(), workerMatches, replyOk, retryNow);
             if (out === 'accepted') accepted(reply);
+            else if (out === 'retry') this._retryAt = retryNow + this.retryMs;
         }).catch(error => {
-            if (this._native.onRequestError(cycleGen, this._active(), this._reg(), Number(this.now()), Boolean(DiagnosticConfig.developerDiagnostics))) {
+            const retryNow = Number(this.now());
+            if (this._native.onRequestError(cycleGen, this._active(), this._reg(), retryNow, Boolean(DiagnosticConfig.developerDiagnostics))) {
+                this._retryAt = retryNow + this.retryMs;
                 this.onError(error);
             }
-        }).finally(() => { this._native.endRequest(cycleGen, this._active(), this._reg()); });
+        }).finally(() => { if (this._native.endRequest(cycleGen, this._active(), this._reg())) this._waiting = false; });
     }
 
     finishPage(cycleGen) {
         const res = this._native.finishPage(cycleGen, this._active(), this._reg(), this.repairTotals?.() || [0, 0, 0], Boolean(DiagnosticConfig.developerDiagnostics));
         if (res == null) return;
         if (res.done) {
+            this._hasCycle = false; this._waiting = false; this._retryAt = 0;
+            if (res.nextAt != null) this._nextAt = res.nextAt;
             this.onFinished?.(res.deltas);
             this._page = null; this._coldRows = null; this._edges = null;
         } else {

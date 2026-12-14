@@ -7,6 +7,9 @@ use l2_bot_population_core::pop_activation_occ::{
     SafetyCheckpoint, SafetySweepMachine, UncoveredKind,
 };
 use napi_derive::napi;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_SWEEP_INSTANCE_ID: AtomicU64 = AtomicU64::new(1);
 
 // ============================================================================
 // 1. HotActivation Bindings
@@ -202,6 +205,11 @@ pub fn bot_pop_ao_activation_post_gate(input: JsActivationPostGateIn) -> JsActiv
 // ============================================================================
 
 #[inline]
+fn opt_f64_to_i64(v: Option<f64>) -> Option<i64> {
+    v.filter(|x| x.is_finite()).map(|x| x as i64)
+}
+
+#[inline]
 fn f64_to_i64(v: f64) -> i64 {
     if v.is_finite() {
         v as i64
@@ -222,42 +230,42 @@ fn f64_to_gen(v: f64) -> u64 {
 #[napi(object)]
 #[derive(Clone)]
 pub struct JsSafetyCheckpoint {
-    pub character_id: f64,
-    pub phase: String,
-    pub activity: String,
-    pub simulation_revision: f64,
-    pub activity_started_at: f64,
-    pub next_resolve_at: f64,
-    pub last_resolved_at: f64,
-    pub last_hot_at: f64,
-    pub updated_at: f64,
+    pub character_id: Option<f64>,
+    pub phase: Option<String>,
+    pub activity: Option<String>,
+    pub simulation_revision: Option<f64>,
+    pub activity_started_at: Option<f64>,
+    pub next_resolve_at: Option<f64>,
+    pub last_resolved_at: Option<f64>,
+    pub last_hot_at: Option<f64>,
+    pub updated_at: Option<f64>,
 }
 
 fn to_core_checkpoint(c: JsSafetyCheckpoint) -> SafetyCheckpoint {
     SafetyCheckpoint {
-        character_id: f64_to_i64(c.character_id),
+        character_id: opt_f64_to_i64(c.character_id),
         phase: c.phase,
         activity: c.activity,
-        simulation_revision: f64_to_i64(c.simulation_revision),
-        activity_started_at: f64_to_i64(c.activity_started_at),
-        next_resolve_at: f64_to_i64(c.next_resolve_at),
-        last_resolved_at: f64_to_i64(c.last_resolved_at),
-        last_hot_at: f64_to_i64(c.last_hot_at),
-        updated_at: f64_to_i64(c.updated_at),
+        simulation_revision: opt_f64_to_i64(c.simulation_revision),
+        activity_started_at: opt_f64_to_i64(c.activity_started_at),
+        next_resolve_at: opt_f64_to_i64(c.next_resolve_at),
+        last_resolved_at: opt_f64_to_i64(c.last_resolved_at),
+        last_hot_at: opt_f64_to_i64(c.last_hot_at),
+        updated_at: opt_f64_to_i64(c.updated_at),
     }
 }
 
 fn to_js_checkpoint(c: SafetyCheckpoint) -> JsSafetyCheckpoint {
     JsSafetyCheckpoint {
-        character_id: c.character_id as f64,
+        character_id: c.character_id.map(|v| v as f64),
         phase: c.phase,
         activity: c.activity,
-        simulation_revision: c.simulation_revision as f64,
-        activity_started_at: c.activity_started_at as f64,
-        next_resolve_at: c.next_resolve_at as f64,
-        last_resolved_at: c.last_resolved_at as f64,
-        last_hot_at: c.last_hot_at as f64,
-        updated_at: c.updated_at as f64,
+        simulation_revision: c.simulation_revision.map(|v| v as f64),
+        activity_started_at: c.activity_started_at.map(|v| v as f64),
+        next_resolve_at: c.next_resolve_at.map(|v| v as f64),
+        last_resolved_at: c.last_resolved_at.map(|v| v as f64),
+        last_hot_at: c.last_hot_at.map(|v| v as f64),
+        updated_at: c.updated_at.map(|v| v as f64),
     }
 }
 
@@ -302,7 +310,6 @@ pub struct JsReviewCandidateIn {
 pub struct JsReviewActionOut {
     pub row_index: u32,
     pub kind: String,
-    pub edge_id: String,
     pub expected_worker_version: f64,
     pub checkpoint: JsSafetyCheckpoint,
 }
@@ -311,6 +318,7 @@ pub struct JsReviewActionOut {
 pub struct JsFinishPageOut {
     pub done: bool,
     pub deltas: Option<Vec<f64>>,
+    pub next_at: Option<f64>,
 }
 
 #[napi(object)]
@@ -331,9 +339,22 @@ pub struct BotPopAoSafetySweep {
 #[napi]
 impl BotPopAoSafetySweep {
     #[napi(constructor)]
-    pub fn new(retry_ms: f64, budget_ms: f64, page_bytes: f64) -> Self {
+    pub fn new(
+        retry_ms: f64,
+        budget_ms: f64,
+        page_bytes: f64,
+        instance_id: Option<String>,
+    ) -> Self {
+        let inst = instance_id
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                format!(
+                    "napi-{}",
+                    NEXT_SWEEP_INSTANCE_ID.fetch_add(1, Ordering::Relaxed)
+                )
+            });
         Self {
-            inner: SafetySweepMachine::new(retry_ms, budget_ms, page_bytes),
+            inner: SafetySweepMachine::new(retry_ms, budget_ms, page_bytes, inst),
         }
     }
 
@@ -529,9 +550,9 @@ impl BotPopAoSafetySweep {
     }
 
     #[napi]
-    pub fn end_request(&mut self, cycle_gen: f64, active: bool, registry_started: bool) {
+    pub fn end_request(&mut self, cycle_gen: f64, active: bool, registry_started: bool) -> bool {
         self.inner
-            .end_request(f64_to_gen(cycle_gen), active, registry_started);
+            .end_request(f64_to_gen(cycle_gen), active, registry_started)
     }
 
     #[napi]
@@ -641,7 +662,6 @@ impl BotPopAoSafetySweep {
                             EdgeKind::State => "state",
                         }
                         .to_string(),
-                        edge_id: a.edge_id,
                         expected_worker_version: a.expected_worker_version as f64,
                         checkpoint: to_js_checkpoint(a.checkpoint),
                     })
@@ -650,19 +670,32 @@ impl BotPopAoSafetySweep {
     }
 
     #[napi]
-    pub fn try_append_edge(
+    #[allow(clippy::too_many_arguments)]
+    pub fn commit_review_edge(
         &mut self,
         cycle_gen: f64,
         active: bool,
         registry_started: bool,
-        byte_size: f64,
+        kind: String,
+        checkpoint: JsSafetyCheckpoint,
+        expected_worker_version: f64,
+        base_edge_bytes: f64,
         diag: bool,
-    ) -> bool {
-        self.inner.try_append_edge(
+    ) -> Option<String> {
+        let edge_kind = match kind.as_str() {
+            "state" => EdgeKind::State,
+            "orphan" => EdgeKind::Orphan,
+            _ => return None,
+        };
+        let core_cp = to_core_checkpoint(checkpoint);
+        self.inner.commit_review_edge(
             f64_to_gen(cycle_gen),
             active,
             registry_started,
-            byte_size,
+            edge_kind,
+            &core_cp,
+            f64_to_i64(expected_worker_version),
+            base_edge_bytes,
             diag,
         )
     }
@@ -733,9 +766,10 @@ impl BotPopAoSafetySweep {
                 arr,
                 diag,
             )
-            .map(|deltas| JsFinishPageOut {
-                done: deltas.is_some(),
-                deltas: deltas.map(|d| d.to_vec()),
+            .map(|out| JsFinishPageOut {
+                done: out.deltas.is_some(),
+                deltas: out.deltas.map(|d| d.to_vec()),
+                next_at: out.next_at,
             })
     }
 
@@ -760,5 +794,40 @@ impl BotPopAoSafetySweep {
                 errors: s.metrics.errors as f64,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn js_safety_checkpoint_preserves_none_and_non_finite_without_minus_one() {
+        let js_in = JsSafetyCheckpoint {
+            character_id: Some(42.0),
+            phase: Some("cold".to_string()),
+            activity: Some("hunting".to_string()),
+            simulation_revision: Some(f64::NAN),
+            activity_started_at: None,
+            next_resolve_at: Some(f64::INFINITY),
+            last_resolved_at: Some(0.0),
+            last_hot_at: Some(123.0),
+            updated_at: Some(456.0),
+        };
+        let core_cp = to_core_checkpoint(js_in);
+        assert_eq!(core_cp.character_id, Some(42));
+        assert_eq!(core_cp.simulation_revision, None);
+        assert_eq!(core_cp.activity_started_at, None);
+        assert_eq!(core_cp.next_resolve_at, None);
+        assert_eq!(core_cp.last_resolved_at, Some(0));
+
+        let js_out = to_js_checkpoint(core_cp);
+        assert_eq!(js_out.character_id, Some(42.0));
+        assert_eq!(js_out.simulation_revision, None);
+        assert_eq!(js_out.activity_started_at, None);
+        assert_eq!(js_out.next_resolve_at, None);
+        assert_eq!(js_out.last_resolved_at, Some(0.0));
+        assert_eq!(js_out.last_hot_at, Some(123.0));
+        assert_eq!(js_out.updated_at, Some(456.0));
     }
 }

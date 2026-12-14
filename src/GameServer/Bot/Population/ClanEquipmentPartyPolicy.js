@@ -41,7 +41,9 @@ function abandonedRaid(party) {
     );
 }
 function allowed(member, objective) {
-    const isRaid = isRaidObj(objective), level = isRaid || applies(objective) ? sourceLevel(objective) : 0;
+    const isRaid = isRaidObj(objective);
+    if (!isRaid && !applies(objective)) return true;
+    const level = sourceLevel(objective);
     return addon.botPopClanEqPtyAllowed(
         packMember(member), String(objective?.spotId), objective?.clanOperation == null ? undefined : String(objective.clanOperation),
         Number(objective?.clanId), isRaid, level, maxRaidLvl(objective, level), Config.operationMaxTargetLevelGap
@@ -61,10 +63,10 @@ function spoilSourceAllowed(providers, source) {
 }
 function needsReview(party, members) {
     const objective = party?.stats?.objective, enc = party?.stats?.raidEncounter;
-    if (enc?.status === 'failed' || abandonedRaid(party)) return true;
+    if (enc?.status === 'failed') return true;
     const isRaid = isRaidObj(objective), level = members.length && (isRaid || applies(objective)) ? sourceLevel(objective) : 0;
     return addon.botPopClanEqPtyNeedsReview({
-        raidFailed: false,
+        raidFailed: enc?.status === 'failed',
         raidActiveOrPrep: ['preparing', 'ready'].includes(party?.stats?.raidPreparation?.status) || enc?.status === 'active',
         partySpotId: String(party?.spotId || ''), objSpotId: String(objective?.spotId),
         objClanOp: objective?.clanOperation == null ? undefined : String(objective.clanOperation),

@@ -12,7 +12,7 @@ const CLASS_NAMES = Object.freeze({ humanFighter: 0, humanMystic: 10, elfFighter
 const DEFAULT_MIX = 'humanFighter:18,humanMystic:4,elfFighter:16,elfMystic:6,darkFighter:17,darkMystic:6,orcFighter:16,orcMystic:5,dwarf:12';
 
 const parseMix = text => new Map(addon.botPopIntakeParseMix(String(text || '')).map(e => [e.classId, e.weight]));
-const packWeights = weights => [...weights.entries()].map(([classId, weight]) => ({ classId: Number(classId) >>> 0, weight: Number(weight) }));
+const packWeights = weights => [...weights].map(([classId, weight]) => ({ classId: Number(classId) >>> 0, weight: Number(weight) }));
 
 let mixText = null, mix = null;
 function classWeights(text = Config.classMix) {

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
-//! Pure-safe Rust domain kernels for L2Solo bot routing (`BotRoute`), hunting
-//! spot profile metrics (`SpotProfiles`), spot contest reputation (`SpotRecords`),
-//! and cold NPC planning catalog indexing (`ColdNpcPlanningCatalog`).
+//! Pure-safe Rust domain kernels for L2Solo hunting spot profile metrics
+//! (`SpotProfiles`), spot contest reputation (`SpotRecords`), and cold NPC
+//! planning catalog indexing (`ColdNpcPlanningCatalog`).
 //!
 //! Zero external dependencies, zero `napi` dependencies, deterministic across
 //! platforms, and safe for `worker_threads` (per-isolate store instances).
@@ -71,7 +71,7 @@ pub struct ArrivedUnit {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RepelUnit {
     pub look: VisibleLook,
-    pub people: u32,
+    pub people: f64,
     pub caution: Option<f64>,
     pub assertiveness: Option<f64>,
 }
@@ -95,6 +95,21 @@ pub struct NoteOutcome {
     pub trace_kind: NoteTraceKind,
     pub people: u32,
     pub contested: u32,
+    pub has_holds: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeardOutcome {
+    pub noted: bool,
+    pub arriving_count: u32,
+    pub known: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AckOutcome {
+    pub count: u32,
+    pub arriving_count: u32,
+    pub heard_bot_ids: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -205,11 +220,12 @@ pub fn repels(record: Option<&SpotRecord>, unit: RepelUnit) -> bool {
         return false;
     }
     let looks = compare_looks(unit.look, rec.holder.look);
-    if looks < 0.0 || rec.holder.people > unit.people {
+    let holder_people = rec.holder.people as f64;
+    if looks < 0.0 || holder_people > unit.people {
         return true;
     }
     looks == 0.0
-        && rec.holder.people == unit.people
+        && holder_people == unit.people
         && normalized_trait(unit.caution) > normalized_trait(unit.assertiveness)
 }
 
@@ -226,6 +242,14 @@ impl SpotRecordsStore {
         Self::default()
     }
 
+    pub fn has_holds(&self) -> bool {
+        self.records.values().any(|r| r.held_seq.is_some())
+    }
+
+    pub fn arriving_count(&self) -> u32 {
+        self.arriving.len() as u32
+    }
+
     pub fn note(&mut self, spot_id: &str, pressure: f64, units: &[ArrivedUnit]) -> NoteOutcome {
         let prev = self.records.get(spot_id).copied();
         match arrived(prev.as_ref(), pressure, units) {
@@ -233,15 +257,18 @@ impl SpotRecordsStore {
                 trace_kind: NoteTraceKind::None,
                 people: 0,
                 contested: 0,
+                has_holds: self.has_holds(),
             },
             ArrivedOutcome::Clear => {
                 self.records.remove(spot_id);
+                let has_holds = self.has_holds();
                 if let Some(old) = prev {
                     if old.contested >= SPOT_RECORD_HELD {
                         return NoteOutcome {
                             trace_kind: NoteTraceKind::Cleared,
                             people: 0,
                             contested: old.contested,
+                            has_holds,
                         };
                     }
                 }
@@ -249,6 +276,7 @@ impl SpotRecordsStore {
                     trace_kind: NoteTraceKind::None,
                     people: 0,
                     contested: 0,
+                    has_holds,
                 }
             }
             ArrivedOutcome::Updated(mut next) => {
@@ -264,40 +292,65 @@ impl SpotRecordsStore {
                     trace_kind,
                     people,
                     contested: 0,
+                    has_holds: self.has_holds(),
                 }
             }
         }
     }
 
-    fn hear(&mut self, bot_id: f64) -> bool {
+    fn hear(&mut self, bot_id: f64) -> (bool, bool) {
         self.heard_at.insert(f64_key(bot_id), self.holds);
-        self.records.values().any(|r| r.held_seq.is_some())
+        (self.has_holds(), self.holds > 0)
     }
 
-    pub fn heard(&mut self, bot_id: f64, proposal_id: Option<&str>) -> bool {
+    pub fn heard(&mut self, bot_id: f64, proposal_id: Option<&str>) -> HeardOutcome {
         if let Some(pid) = proposal_id.filter(|s| !s.is_empty()) {
             self.arriving.insert(f64_key(bot_id), pid.to_string());
-            false
+            HeardOutcome {
+                noted: false,
+                arriving_count: self.arriving_count(),
+                known: false,
+            }
         } else {
-            self.hear(bot_id)
+            let (noted, known) = self.hear(bot_id);
+            HeardOutcome {
+                noted,
+                arriving_count: self.arriving_count(),
+                known,
+            }
         }
     }
 
-    pub fn acked(&mut self, results: &[AckResult]) -> u32 {
+    pub fn acked(&mut self, results: &[AckResult]) -> AckOutcome {
         if self.arriving.is_empty() {
-            return 0;
+            return AckOutcome {
+                count: 0,
+                arriving_count: 0,
+                heard_bot_ids: Vec::new(),
+            };
         }
         let mut heard_notes = 0u32;
+        let mut heard_bot_ids = Vec::new();
         for res in results {
             let key = f64_key(res.character_id);
             let Some(expected) = self.arriving.remove(&key) else {
                 continue;
             };
-            if res.ok && res.proposal_id.as_deref() == Some(expected.as_str()) && self.hear(res.character_id) {
-                heard_notes += 1;
+            if res.ok && res.proposal_id.as_deref() == Some(expected.as_str()) {
+                let (noted, known) = self.hear(res.character_id);
+                if known {
+                    heard_bot_ids.push(res.character_id);
+                }
+                if noted {
+                    heard_notes += 1;
+                }
             }
         }
-        heard_notes
+        AckOutcome {
+            count: heard_notes,
+            arriving_count: self.arriving_count(),
+            heard_bot_ids,
+        }
     }
 
     /// Returns `None` if this bot has not heard of any holds or no records exist;
@@ -588,234 +641,6 @@ pub fn spot_profile_metrics(
     }
 }
 
-#[inline]
-pub fn economic_hunt_spot_fits(avg_level: f64, min_level: f64, state_level: f64) -> bool {
-    let spot_level = js_or(avg_level, js_or(min_level, 1.0));
-    spot_level - state_level >= -15.0
-}
-
-// ===========================================================================
-// BotRoute
-// ===========================================================================
-
-#[inline]
-fn positive_level(value: f64) -> Option<f64> {
-    if value.is_finite() && value > 0.0 {
-        Some(value)
-    } else {
-        None
-    }
-}
-
-pub fn is_outleveled_ground(max_level: f64, avg_level: f64, bot_level: f64, deep_blue_gap: f64) -> bool {
-    let spot_level = positive_level(max_level).or_else(|| positive_level(avg_level));
-    let bot = positive_level(bot_level);
-    matches!((spot_level, bot), (Some(s), Some(b)) if (b - s) > deep_blue_gap)
-}
-
-pub fn occupation_holds(
-    leaf_activity: Option<&str>,
-    ground_id: Option<&str>,
-    is_excluded: bool,
-    empty_ground: Option<&str>,
-    held_spot_id: Option<&str>,
-    outleveled: bool,
-) -> bool {
-    if !matches!(leaf_activity, Some(a) if !a.is_empty() && a != "hunting") {
-        return false;
-    }
-    let Some(gid) = ground_id else {
-        return false;
-    };
-    if is_excluded {
-        return false;
-    }
-    if let Some(hid) = held_spot_id {
-        if hid != gid && (empty_ground.unwrap_or("") == gid || outleveled) {
-            return false;
-        }
-    }
-    true
-}
-
-#[inline]
-pub fn no_hunt_here(ground_id: Option<&str>, is_excluded: bool, empty_ground: Option<&str>) -> bool {
-    let Some(gid) = ground_id else {
-        return true;
-    };
-    is_excluded || empty_ground.unwrap_or("") == gid
-}
-
-#[inline]
-pub fn solo_economic_level_fits(avg_level: f64, min_level: f64, state_level: f64) -> bool {
-    let spot_level = js_or(avg_level, js_or(min_level, 1.0));
-    let bot_level = js_or(state_level, 1.0);
-    spot_level >= bot_level - 15.0
-}
-
-#[inline]
-pub fn farms_plan(
-    clan_owned: bool,
-    leaf_activity: Option<&str>,
-    leaf_funding: bool,
-    leaf_item_id: f64,
-    leaf_root_item: f64,
-    plan_target_self_id: f64,
-) -> bool {
-    if clan_owned {
-        return true;
-    }
-    leaf_activity == Some("hunting")
-        && !leaf_funding
-        && leaf_item_id > 0.0
-        && leaf_root_item == plan_target_self_id
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecordGateIn {
-    pub party_route: bool,
-    pub selected_id: String,
-    pub current_id: Option<String>,
-    pub party_spot_id: Option<String>,
-    pub repairing_party_position: bool,
-    pub chosen_material_route: bool,
-    pub is_craft_objective: bool,
-    pub shared_spot_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RecordGateOut {
-    pub material_evacuation: bool,
-    pub should_skip: bool,
-}
-
-pub fn record_gate(input: &RecordGateIn) -> RecordGateOut {
-    let material_evacuation = input.party_route
-        && !input.chosen_material_route
-        && input.is_craft_objective
-        && input.shared_spot_id.as_deref() != Some(input.selected_id.as_str());
-    let party_spot_matches =
-        !input.party_route || input.party_spot_id.as_deref().unwrap_or("") == input.selected_id.as_str();
-    let should_skip = input.current_id.as_deref().unwrap_or("") == input.selected_id.as_str()
-        && !input.repairing_party_position
-        && !input.chosen_material_route
-        && !material_evacuation
-        && party_spot_matches;
-    RecordGateOut {
-        material_evacuation,
-        should_skip,
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecordMetaIn {
-    pub party_route: bool,
-    pub selected_name: Option<String>,
-    pub state_region: Option<String>,
-    pub unsafe_ground: bool,
-    pub has_spot_backoff: bool,
-    pub active_equipment_plan: bool,
-    pub repairing_party_position: bool,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecordMetaOut {
-    pub mode: String,
-    pub region_name: String,
-    pub reason: String,
-    pub cause: Option<String>,
-}
-
-pub fn record_meta(input: &RecordMetaIn) -> RecordMetaOut {
-    let mode = if input.party_route { "party" } else { "solo" }.to_string();
-    let region_name = input
-        .selected_name
-        .as_deref()
-        .filter(|s| !s.is_empty())
-        .or_else(|| input.state_region.as_deref().filter(|s| !s.is_empty()))
-        .unwrap_or("Hunting Ground")
-        .to_string();
-    let reason = if input.party_route {
-        "party_spot_replan"
-    } else if input.unsafe_ground {
-        "unsafe_ground_evacuation"
-    } else if input.has_spot_backoff {
-        "death_pressure_replan"
-    } else if input.active_equipment_plan {
-        "equipment_source_replan"
-    } else {
-        "level_replan"
-    }
-    .to_string();
-    let cause = if input.has_spot_backoff {
-        Some("death_pressure".to_string())
-    } else if input.repairing_party_position {
-        Some("position_mismatch".to_string())
-    } else {
-        None
-    };
-    RecordMetaOut {
-        mode,
-        region_name,
-        reason,
-        cause,
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct TripOccupationIn {
-    pub held_occupation: Option<String>,
-    pub leaf_activity: Option<String>,
-    pub leaf_id: Option<String>,
-    pub ground_id: Option<String>,
-    pub ground_excluded: bool,
-    pub empty_ground: Option<String>,
-    pub held_spot_id: Option<String>,
-    pub ground_max_level: f64,
-    pub ground_avg_level: f64,
-    pub bot_level: f64,
-    pub deep_blue_gap: f64,
-}
-
-pub fn trip_occupation_holds(input: &TripOccupationIn) -> bool {
-    let occupation_consumed = matches!(
-        (&input.held_occupation, &input.leaf_activity, &input.leaf_id),
-        (Some(held), Some(act), Some(lid))
-            if !held.is_empty() && !act.is_empty() && held == &format!("{act}:{lid}")
-    );
-    if occupation_consumed {
-        return false;
-    }
-    let outleveled = is_outleveled_ground(
-        input.ground_max_level,
-        input.ground_avg_level,
-        input.bot_level,
-        input.deep_blue_gap,
-    );
-    occupation_holds(
-        input.leaf_activity.as_deref(),
-        input.ground_id.as_deref(),
-        input.ground_excluded,
-        input.empty_ground.as_deref(),
-        input.held_spot_id.as_deref(),
-        outleveled,
-    )
-}
-
-#[inline]
-pub fn trip_should_ask_empty(
-    ground_id: Option<&str>,
-    ground_excluded: bool,
-    empty_ground: Option<&str>,
-    ground_max_level: f64,
-    ground_avg_level: f64,
-    bot_level: f64,
-    deep_blue_gap: f64,
-) -> bool {
-    no_hunt_here(ground_id, ground_excluded, empty_ground)
-        || is_outleveled_ground(ground_max_level, ground_avg_level, bot_level, deep_blue_gap)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -842,7 +667,7 @@ mod tests {
         assert_eq!(rec.holder.look, look(2.0, 0.0, 2.0));
         assert!(!repels(Some(&rec), RepelUnit {
             look: look(0.0, 0.0, 0.0),
-            people: 1,
+            people: 1.0,
             caution: Some(0.9),
             assertiveness: Some(0.1),
         }));
@@ -851,36 +676,50 @@ mod tests {
         // Weaker gear repelled even with assertive persona
         assert!(repels(Some(&rec), RepelUnit {
             look: look(1.0, 0.0, 1.0),
-            people: 1,
+            people: 1.0,
             caution: Some(0.1),
             assertiveness: Some(0.9),
         }));
         // Equal gear + equal people: cautious repelled, assertive stays
         assert!(repels(Some(&rec), RepelUnit {
             look: look(2.0, 0.0, 2.0),
-            people: 1,
+            people: 1.0,
             caution: Some(0.8),
             assertiveness: Some(0.2),
         }));
         assert!(!repels(Some(&rec), RepelUnit {
             look: look(2.0, 0.0, 2.0),
-            people: 1,
+            people: 1.0,
             caution: Some(0.1),
             assertiveness: Some(0.9),
         }));
         // Missing traits default to 0.5 each -> not repelled
         assert!(!repels(Some(&rec), RepelUnit {
             look: look(2.0, 0.0, 2.0),
-            people: 1,
+            people: 1.0,
             caution: None,
             assertiveness: None,
         }));
         // NaN traits fall back to 0.0
         assert!(repels(Some(&rec), RepelUnit {
             look: look(2.0, 0.0, 2.0),
-            people: 1,
+            people: 1.0,
             caution: Some(0.2),
             assertiveness: Some(f64::NAN),
+        }));
+        // NaN unit.people does NOT coerce to 0 -> holder.people > NaN is false
+        assert!(!repels(Some(&rec), RepelUnit {
+            look: look(2.0, 0.0, 2.0),
+            people: f64::NAN,
+            caution: Some(0.9),
+            assertiveness: Some(0.1),
+        }));
+        // Stronger look still repels even with NaN people
+        assert!(repels(Some(&rec), RepelUnit {
+            look: look(1.0, 0.0, 1.0),
+            people: f64::NAN,
+            caution: Some(0.1),
+            assertiveness: Some(0.9),
         }));
     }
 
@@ -891,35 +730,51 @@ mod tests {
             member_count: 1,
             member_looks: vec![look(2.0, 0.0, 2.0)],
         };
-        assert!(!store.heard(101.0, None));
+        let h0 = store.heard(101.0, None);
+        assert!(!h0.noted);
+        assert!(!h0.known);
+        assert_eq!(h0.arriving_count, 0);
+        assert!(!store.has_holds());
         for n in 1..=SPOT_RECORD_HELD {
             let out = store.note("best", 1.5, std::slice::from_ref(&holder));
             assert_eq!(out.trace_kind, if n == SPOT_RECORD_HELD { NoteTraceKind::Held } else { NoteTraceKind::None });
+            assert_eq!(out.has_holds, n >= SPOT_RECORD_HELD);
         }
+        assert!(store.has_holds());
         // Bot heard before hold -> repelled list empty
         let self_unit = RepelUnit {
             look: look(1.0, 0.0, 1.0),
-            people: 1,
+            people: 1.0,
             caution: Some(0.8),
             assertiveness: Some(0.2),
         };
         assert_eq!(store.repelled_spots(101.0, "home", self_unit), None);
 
         // Far bot registers proposal, rejected ack does not hear, matching ack hears
-        assert!(!store.heard(101.0, Some("step-1")));
-        assert_eq!(store.acked(&[AckResult {
+        let h1 = store.heard(101.0, Some("step-1"));
+        assert!(!h1.noted);
+        assert!(!h1.known);
+        assert_eq!(h1.arriving_count, 1);
+        let ack1 = store.acked(&[AckResult {
             character_id: 101.0,
             ok: false,
             proposal_id: Some("step-1".into()),
-        }]), 0);
+        }]);
+        assert_eq!(ack1.count, 0);
+        assert_eq!(ack1.arriving_count, 0);
+        assert!(ack1.heard_bot_ids.is_empty());
         assert_eq!(store.repelled_spots(101.0, "home", self_unit), None);
 
-        assert!(!store.heard(101.0, Some("step-2")));
-        assert_eq!(store.acked(&[AckResult {
+        let h2 = store.heard(101.0, Some("step-2"));
+        assert_eq!(h2.arriving_count, 1);
+        let ack2 = store.acked(&[AckResult {
             character_id: 101.0,
             ok: true,
             proposal_id: Some("step-2".into()),
-        }]), 1);
+        }]);
+        assert_eq!(ack2.count, 1);
+        assert_eq!(ack2.arriving_count, 0);
+        assert_eq!(ack2.heard_bot_ids, vec![101.0]);
         assert_eq!(store.repelled_spots(101.0, "home", self_unit), Some(vec!["best".to_string()]));
         // Standing on the spot keeps it
         assert_eq!(store.repelled_spots(101.0, "best", self_unit), Some(vec![]));
@@ -928,6 +783,7 @@ mod tests {
         let cleared = store.note("best", 0.7, &[holder]);
         assert_eq!(cleared.trace_kind, NoteTraceKind::Cleared);
         assert_eq!(cleared.contested, SPOT_RECORD_HELD);
+        assert!(!cleared.has_holds);
         assert_eq!(store.repelled_spots(101.0, "home", self_unit), None);
     }
 
@@ -1000,113 +856,6 @@ mod tests {
     }
 
     #[test]
-    fn bot_route_gates_and_meta_parity() {
-        assert!(is_outleveled_ground(10.0, 8.0, 20.0, 9.0));
-        assert!(!is_outleveled_ground(10.0, 8.0, 19.0, 9.0));
-        assert!(!is_outleveled_ground(f64::NAN, 0.0, 20.0, 9.0));
-
-        assert!(occupation_holds(Some("shopping"), Some("s1"), false, Some("s1"), Some("s1"), true));
-        assert!(!occupation_holds(Some("shopping"), Some("s1"), false, Some("s1"), Some("s2"), false));
-        assert!(!occupation_holds(Some("hunting"), Some("s1"), false, None, None, false));
-        assert!(occupation_holds(Some("selling"), Some("s1"), false, None, Some("s2"), false));
-
-        assert!(no_hunt_here(None, false, None));
-        assert!(no_hunt_here(Some("s1"), true, None));
-        assert!(no_hunt_here(Some(""), false, None));
-        assert!(!no_hunt_here(Some("s1"), false, Some("s2")));
-
-        assert!(farms_plan(false, Some("hunting"), false, 45.0, 45.0, 45.0));
-        assert!(!farms_plan(false, Some("hunting"), true, 45.0, 45.0, 45.0));
-        assert!(farms_plan(true, None, false, f64::NAN, f64::NAN, f64::NAN));
-
-        let gate = record_gate(&RecordGateIn {
-            party_route: true,
-            selected_id: "s1".into(),
-            current_id: Some("s1".into()),
-            party_spot_id: Some("s1".into()),
-            repairing_party_position: false,
-            chosen_material_route: false,
-            is_craft_objective: true,
-            shared_spot_id: Some("s2".into()),
-        });
-        assert!(gate.material_evacuation);
-        assert!(!gate.should_skip);
-
-        let meta = record_meta(&RecordMetaIn {
-            party_route: false,
-            selected_name: None,
-            state_region: Some("Dion".into()),
-            unsafe_ground: false,
-            has_spot_backoff: true,
-            active_equipment_plan: true,
-            repairing_party_position: false,
-        });
-        assert_eq!(meta.mode, "solo");
-        assert_eq!(meta.region_name, "Dion");
-        assert_eq!(meta.reason, "death_pressure_replan");
-        assert_eq!(meta.cause.as_deref(), Some("death_pressure"));
-
-        let party_meta = record_meta(&RecordMetaIn {
-            party_route: true,
-            selected_name: Some("Cruma".into()),
-            state_region: Some("Dion".into()),
-            unsafe_ground: true,
-            has_spot_backoff: false,
-            active_equipment_plan: false,
-            repairing_party_position: true,
-        });
-        assert_eq!(party_meta.mode, "party");
-        assert_eq!(party_meta.region_name, "Cruma");
-        assert_eq!(party_meta.reason, "party_spot_replan");
-        assert_eq!(party_meta.cause.as_deref(), Some("position_mismatch"));
-
-        let skip_gate = record_gate(&RecordGateIn {
-            party_route: false,
-            selected_id: "s1".into(),
-            current_id: Some("s1".into()),
-            party_spot_id: None,
-            repairing_party_position: false,
-            chosen_material_route: false,
-            is_craft_objective: false,
-            shared_spot_id: None,
-        });
-        assert!(!skip_gate.material_evacuation);
-        assert!(skip_gate.should_skip);
-
-        assert!(trip_occupation_holds(&TripOccupationIn {
-            held_occupation: Some("shopping:1".into()),
-            leaf_activity: Some("shopping".into()),
-            leaf_id: Some("2".into()),
-            ground_id: Some("s1".into()),
-            ground_excluded: false,
-            empty_ground: None,
-            held_spot_id: Some("s2".into()),
-            ground_max_level: 20.0,
-            ground_avg_level: 18.0,
-            bot_level: 20.0,
-            deep_blue_gap: 9.0,
-        }));
-        assert!(!trip_occupation_holds(&TripOccupationIn {
-            held_occupation: Some("shopping:2".into()),
-            leaf_activity: Some("shopping".into()),
-            leaf_id: Some("2".into()),
-            ground_id: Some("s1".into()),
-            ground_excluded: false,
-            empty_ground: None,
-            held_spot_id: Some("s2".into()),
-            ground_max_level: 20.0,
-            ground_avg_level: 18.0,
-            bot_level: 20.0,
-            deep_blue_gap: 9.0,
-        }));
-        assert!(trip_should_ask_empty(Some("s1"), false, None, 5.0, 5.0, 20.0, 9.0));
-        assert!(!trip_should_ask_empty(Some("s1"), false, Some("s2"), 15.0, 15.0, 20.0, 9.0));
-        assert!(economic_hunt_spot_fits(0.0, 10.0, 25.0));
-        assert!(!economic_hunt_spot_fits(0.0, 9.0, 25.0));
-        assert!(!economic_hunt_spot_fits(10.0, 10.0, f64::NAN));
-    }
-
-    #[test]
     fn visible_look_mixed_and_store_clear() {
         assert_eq!(compare_looks(look(3.0, 0.0, 1.0), look(1.0, 0.0, 3.0)), 0.0);
         assert_eq!(compare_looks(look(2.0, 2.0, 2.0), look(2.0, 1.0, 2.0)), 1.0);
@@ -1118,8 +867,12 @@ mod tests {
         for _ in 0..SPOT_RECORD_HELD {
             store.note("s1", 1.5, std::slice::from_ref(&u));
         }
-        assert!(store.heard(1.0, None));
+        let h = store.heard(1.0, None);
+        assert!(h.noted && h.known);
+        assert!(store.has_holds());
         store.clear();
-        assert!(!store.heard(1.0, None));
+        assert!(!store.has_holds());
+        let h2 = store.heard(1.0, None);
+        assert!(!h2.noted && !h2.known);
     }
 }

@@ -29,7 +29,12 @@ function claim({ one, all, write, row: getRow, now, settleAgreement }, request) 
         return { ok: false, reason: 'party_changed' };
     }
     const ids = party ? JSON.parse(party.memberIdsJson || '[]').map(Number) : [id];
+    if (!ids.includes(id)) return { ok: false, reason: 'party_changed' };
+    if (request.expectedMembers && (ids.length !== request.expectedMembers.length || ids.some(m => !request.expectedMembers.includes(m)))) {
+        return { ok: false, reason: 'party_changed' };
+    }
     const rows = ids.map(getRow);
+    if (rows.some(row => !row)) return { ok: false, reason: 'party_changed' };
     const partyStats = party ? JSON.parse(party.statsJson || '{}') : {};
     const plan = addon.botPopLeaderClaimPlan({
         characterId: id, timestamp: Number(timestamp), hasParty: Boolean(party),
@@ -94,10 +99,11 @@ function claim({ one, all, write, row: getRow, now, settleAgreement }, request) 
             stats.leaderId = null;
         }
         const columns = SavedStats.statsColumns(stats);
+        const phase = mp.active ? 'hot' : mp.released && checkpoint && !checkpoint.active ? 'cold' : row.phase;
         write(`UPDATE bot_life_state SET phase=?,activity=?,partyId=?,spotId=?,nextResolveAt=?,statsJson=?,mindJson=?,
             updatedAt=?,simulationRevision=simulationRevision+1 WHERE characterId=?`,
-        [mp.phase, activity, mp.clearPartyId ? null : row.partyId, spotId,
-            mp.nextResolveAt ?? null, columns.statsJson, columns.mindJson, timestamp, row.characterId]);
+        [phase, activity, mp.clearPartyId ? null : row.partyId, spotId,
+            mp.active ? null : row.nextResolveAt || timestamp + 1000, columns.statsJson, columns.mindJson, timestamp, row.characterId]);
         changedIds.add(Number(row.characterId));
     }
     const operations = all("SELECT operationId FROM clan_operation_members WHERE characterId=? AND status='active'", [id]);

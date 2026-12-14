@@ -7,20 +7,18 @@ const loadNative = require('../../../NativeAddon').createRequiredLoader([
 
 const HOT_HYSTERESIS = 1400;
 
-function packOverrides(source) {
+function packOverrides(source, defaults) {
     if (!source || typeof source !== 'object') return [];
     const out = [];
-    const keys = Object.keys(source);
-    for (let i = 0; i < keys.length; i++) {
-        const key = keys[i];
-        const value = source[key];
-        if (value === undefined) continue;
+    for (const [key, value] of Object.entries(source)) {
+        if (!Object.prototype.hasOwnProperty.call(defaults, key) || value === undefined) continue;
+        const kind = typeof defaults[key];
         out.push({
             key,
             isNullOrEmpty: value === null || value === '',
-            boolVal: typeof value === 'boolean' ? value : undefined,
-            numVal: value === null || value === '' ? undefined : Number(value),
-            strVal: value === null ? undefined : String(value)
+            boolVal: kind === 'boolean' && (typeof value === 'boolean' || typeof value === 'number') ? Boolean(value) : undefined,
+            numVal: kind === 'number' && value !== null && value !== '' ? Number(value) : undefined,
+            strVal: value === null ? undefined : (typeof value === 'string' ? value : kind === 'string' ? String(value) : undefined)
         });
     }
     return out;
@@ -45,10 +43,13 @@ function packEnv(bindings) {
 
 const native = loadNative();
 const envBindings = native.botPopMaConfigEnvKeys();
-const { config: PopulationConfig, defaults } = native.botPopMaConfigResolve(
-    packOverrides(global.options?.default?.BotPopulation),
-    packEnv(envBindings)
-);
+const base = native.botPopMaConfigResolve([], []);
+const defaults = base.defaults;
+const fileEntries = packOverrides(global.options?.default?.BotPopulation, defaults);
+const envEntries = packEnv(envBindings);
+const PopulationConfig = fileEntries.length || envEntries.length
+    ? native.botPopMaConfigResolve(fileEntries, envEntries).config
+    : base.config;
 
 Object.defineProperty(PopulationConfig, 'workerResourceLimits', {
     value: (heapKey, youngKey) => ({
