@@ -15,6 +15,7 @@ napi-derive = "2"
 l2-bot-ai-core = { path = "../l2-bot-ai-core" }
 l2-bot-economy-core = { path = "../l2-bot-economy-core" }
 l2-bot-policy-core = { path = "../l2-bot-policy-core" }
+l2-bot-population-core = { path = "../l2-bot-population-core" }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-clan-core = { path = "../l2-clan-core" }
 l2-wish-core = { path = "../l2-wish-core" }
