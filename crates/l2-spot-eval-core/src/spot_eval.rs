@@ -68,9 +68,14 @@ pub struct BotCombatSpec {
     pub is_bow: bool,
     pub is_mage: bool,
     pub shot_mode: u8,
+    pub use_soulshot: bool,
+    pub use_spiritshot: bool,
+    pub use_blessed: bool,
     pub shots_per_hit: f64,
     pub weapon_vuln_idx: u8,
     pub reflect_dam: f64,
+    pub reach: f64,
+    pub absorb_dam: f64,
     pub potion_heal: f64,
     pub potion_threshold_ratio: f64,
     pub potion_cooldown_s: f64,
@@ -93,6 +98,9 @@ pub struct MobSpec {
     pub melee_ms: f64,
     pub is_bow: bool,
     pub undead: bool,
+    pub melee_only: bool,
+    pub atk_radius: f64,
+    pub run_spd: f64,
     pub vuln: [f64; NUM_VULNS],
     pub spell_share: f64,
     pub spell_power: f64,
@@ -299,9 +307,25 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
     } else {
         1.0
     };
-    let use_soulshot = !bot.is_mage && bot.shot_mode >= SHOT_PLAIN;
-    let use_spiritshot = bot.shot_mode == SHOT_PLAIN;
-    let use_blessed = bot.shot_mode == SHOT_BLESSED;
+    let use_soulshot = bot.use_soulshot;
+    let use_spiritshot = bot.use_spiritshot;
+    let use_blessed = bot.use_blessed;
+    let absorb_ratio = if !bot.is_mage && !bot.is_bow {
+        finite_clamp(bot.absorb_dam, 0.0, 100.0, 0.0) / 100.0
+    } else {
+        0.0
+    };
+    let opening_s = if mob.melee_only
+        && bot.reach.is_finite()
+        && mob.atk_radius.is_finite()
+        && bot.reach > mob.atk_radius
+        && mob.run_spd.is_finite()
+        && mob.run_spd > 0.0
+    {
+        ((bot.reach - mob.atk_radius) / mob.run_spd).min(30.0)
+    } else {
+        0.0
+    };
 
     // Precompute normal weapon hit expected damage.
     let normal_hit_chance = expected_hit_chance(bot.accuracy, mob.evasion);
@@ -436,6 +460,7 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
         *hp = mob_max_hp;
     }
     let mut bot_hp = max_hp;
+    let mut min_bot_hp = max_hp;
     let mut bot_mp = max_mp;
     let mut elapsed_s = 0.0f64;
     let mut total_taken = 0.0f64;
@@ -572,14 +597,23 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
                 if drain > 0.0 && dealt > 0.0 {
                     bot_hp = (bot_hp + dealt * drain).min(max_hp);
                 }
-            } else if bot.is_mage && soonest_magic_wait.is_finite() && soonest_magic_wait > 0.0 {
-                // Nuker waits for its next affordable spell reuse instead of walking in to staff-melee.
+            } else if bot.is_mage
+                && soonest_magic_wait.is_finite()
+                && soonest_magic_wait > 0.0
+                && !(bot_mp >= normal_mp && normal_dmg > 0.0 && mob_hps[primary_idx] <= normal_dmg * 2.0)
+            {
+                // Nuker waits for its next affordable spell reuse instead of walking in to staff-melee,
+                // except when the target is already low enough to finish cleanly with a staff swing.
                 step_dt = soonest_magic_wait.min(10.0);
             } else if bot_mp >= normal_mp && normal_dmg > 0.0 {
                 step_dt = normal_swing_s;
                 bot_mp = (bot_mp - normal_mp).max(0.0);
                 total_shots += normal_shots;
-                mob_hps[primary_idx] = (mob_hps[primary_idx] - normal_dmg).max(0.0);
+                let dealt = normal_dmg.min(mob_hps[primary_idx]);
+                mob_hps[primary_idx] -= dealt;
+                if absorb_ratio > 0.0 && dealt > 0.0 {
+                    bot_hp = (bot_hp + dealt * absorb_ratio).min(max_hp);
+                }
             } else if normal_dmg > 0.0
                 && normal_mp > 0.0
                 && bot_mp < normal_mp
@@ -614,10 +648,11 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
         let living_after = mob_hps.iter().take(pull).filter(|&&hp| hp > 0.0).count();
         let active_mobs = 0.5 * (living as f64 + living_after as f64);
 
-        // Mob retaliation over step_dt.
-        if active_mobs > 0.0 {
+        // Mob retaliation over step_dt (accounting for ranged opening distance against melee-only mobs).
+        let retal_dt = ((elapsed_s + step_dt) - opening_s).clamp(0.0, step_dt);
+        if active_mobs > 0.0 && retal_dt > 0.0 {
             if pet_tanks && pet_hp > 0.0 {
-                let inc_pet = (mob_phys_dps_pet + mob_spell_dps_pet) * active_mobs * step_dt;
+                let inc_pet = (mob_phys_dps_pet + mob_spell_dps_pet) * active_mobs * retal_dt;
                 if inc_pet <= pet_hp {
                     pet_hp -= inc_pet;
                 } else {
@@ -627,19 +662,22 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
                         ((inc_pet - pet_hp) / inc_pet.max(1e-9)).clamp(0.0, 1.0)
                     };
                     pet_hp = 0.0;
-                    let phys_spill = finite_nonneg(mob_phys_dps_bot * active_mobs * step_dt * overflow_ratio);
-                    let spell_spill = finite_nonneg(mob_spell_dps_bot * active_mobs * step_dt * overflow_ratio);
+                    let phys_spill = finite_nonneg(mob_phys_dps_bot * active_mobs * retal_dt * overflow_ratio);
+                    let spell_spill = finite_nonneg(mob_spell_dps_bot * active_mobs * retal_dt * overflow_ratio);
                     total_taken += phys_spill + spell_spill;
                     total_spell_taken += spell_spill;
                     bot_hp -= phys_spill + spell_spill;
                 }
             } else {
-                let phys_in = finite_nonneg(mob_phys_dps_bot * active_mobs * step_dt);
-                let spell_in = finite_nonneg(mob_spell_dps_bot * active_mobs * step_dt);
+                let phys_in = finite_nonneg(mob_phys_dps_bot * active_mobs * retal_dt);
+                let spell_in = finite_nonneg(mob_spell_dps_bot * active_mobs * retal_dt);
                 total_taken += phys_in + spell_in;
                 total_spell_taken += spell_in;
                 bot_hp -= phys_in + spell_in;
             }
+        }
+        if bot_hp < min_bot_hp {
+            min_bot_hp = bot_hp;
         }
 
         elapsed_s += step_dt;
@@ -723,10 +761,21 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
         0.0
     };
 
+    // Analytical tail death risk for dangerous fights whose worst in-fight HP drop
+    // approaches lethal territory under C4 crit/miss/consecutive-fight variance.
+    let hp_drop_ratio = ((max_hp - min_bot_hp) / max_hp).clamp(0.0, 1.0);
+    let deaths_per_hour = if hp_drop_ratio > 0.45 {
+        let excess = (hp_drop_ratio - 0.45) / 0.55;
+        let p_death_per_kill = (0.08 * excess * excess).min(0.5);
+        kph * p_death_per_kill
+    } else {
+        0.0
+    };
+
     FightEvalResult {
         kph,
         busy_share,
-        deaths_per_hour: 0.0,
+        deaths_per_hour,
         fight_s: fight_s / pull_f,
         rest_s: rest_s / pull_f,
         taken_per_kill: total_taken / pull_f,
@@ -980,9 +1029,14 @@ mod tests {
             is_bow: false,
             is_mage: false,
             shot_mode,
+            use_soulshot: shot_mode >= SHOT_PLAIN,
+            use_spiritshot: false,
+            use_blessed: false,
             shots_per_hit: 2.0,
             weapon_vuln_idx: 0,
             reflect_dam: 0.0,
+            reach: 40.0,
+            absorb_dam: 0.0,
             potion_heal: 250.0,
             potion_threshold_ratio: 0.55,
             potion_cooldown_s: 15.0,
@@ -1006,6 +1060,9 @@ mod tests {
             melee_ms: 1400.0,
             is_bow: false,
             undead: false,
+            melee_only: true,
+            atk_radius: 40.0,
+            run_spd: 120.0,
             vuln: [1.0; NUM_VULNS],
             spell_share: 0.0,
             spell_power: 0.0,
@@ -1038,6 +1095,9 @@ mod tests {
     fn mage_nuker_and_blessed_spiritshots_beat_plain_and_sit_for_mana() {
         let mut mage = fighter_bot(SHOT_PLAIN);
         mage.is_mage = true;
+        mage.use_soulshot = false;
+        mage.use_spiritshot = true;
+        mage.use_blessed = false;
         mage.sits_for_mana = true;
         mage.max_hp = 950.0;
         mage.max_mp = 1100.0;
@@ -1066,6 +1126,8 @@ mod tests {
         let plain = simulate_expected_fight(&mage, &mob);
         let mut blessed_mage = mage.clone();
         blessed_mage.shot_mode = SHOT_BLESSED;
+        blessed_mage.use_spiritshot = false;
+        blessed_mage.use_blessed = true;
         let blessed = simulate_expected_fight(&blessed_mage, &mob);
 
         assert!(plain.survived && blessed.survived);
@@ -1162,5 +1224,144 @@ mod tests {
             1.0,
         );
         assert!(spot.kph > rb.kph && spot.kph < ra.kph);
+    }
+
+    #[test]
+    fn mage_staff_finish_checks_mp_and_avoids_spurious_death() {
+        let mut mage = fighter_bot(SHOT_NONE);
+        mage.is_mage = true;
+        mage.use_soulshot = false;
+        mage.sits_for_mana = true;
+        mage.max_hp = 1200.0;
+        mage.max_mp = 40.0;
+        mage.mp_regen_stand_per_s = 0.0;
+        mage.normal_swing_ms = 700.0;
+        mage.attacker = basic_view(200.0, 220.0, 260.0, 220.0);
+        mage.defender = mage.attacker;
+        mage.skills.push(SimSkill {
+            magic: true,
+            blow: false,
+            area: false,
+            undead_only: false,
+            rolls_magic_level: false,
+            vuln_idx: 0,
+            power: 60.0,
+            mp_cost: 20.0,
+            cast_ms: 1000.0,
+            reuse_ms: 5000.0,
+            skill_crit_rate: 0.0,
+            blow_land_chance: 1.0,
+            magic_level: 40.0,
+            level_depend: 0.0,
+            drain_ratio: 0.0,
+            shots_per_cast: 0.0,
+        });
+        let mut mob = level40_mob(1);
+        mob.max_hp = 350.0;
+        mob.attacker.p_atk = 40.0;
+        mob.defender.m_def = 300.0;
+        mob.defender.p_def = 150.0;
+
+        // With free staff swing (`normal_mp_per_swing = 0`), low-HP target finishes via staff faster than waiting 5s.
+        let staff_finish = simulate_expected_fight(&mage, &mob);
+        assert!(staff_finish.survived);
+        assert!(staff_finish.fight_s < 4.0, "mage should finish low-HP mob with staff instead of waiting 5s reuse, got {}", staff_finish.fight_s);
+
+        // When normal swing requires more MP than remaining bot_mp, must wait for affordable spell instead of failing.
+        let mut high_swing_mp = mage.clone();
+        high_swing_mp.normal_mp_per_swing = 100.0;
+        let waited = simulate_expected_fight(&high_swing_mp, &mob);
+        assert!(waited.survived, "mage without normal-swing MP must wait for spell reuse, not abort");
+        assert!(waited.fight_s >= 5.0, "expected waited fight >= 5s, got {}", waited.fight_s);
+    }
+
+    #[test]
+    fn explicit_shot_kinds_opening_distance_vamp_and_death_risk() {
+        // 1. Soulshot fighter with magic skill must not get spiritshot magic boost.
+        let mut de_fighter = fighter_bot(SHOT_PLAIN);
+        de_fighter.use_soulshot = true;
+        de_fighter.use_spiritshot = false;
+        de_fighter.use_blessed = false;
+        de_fighter.skills.push(SimSkill {
+            magic: true,
+            blow: false,
+            area: false,
+            undead_only: false,
+            rolls_magic_level: false,
+            vuln_idx: 0,
+            power: 50.0,
+            mp_cost: 20.0,
+            cast_ms: 1200.0,
+            reuse_ms: 1000.0,
+            skill_crit_rate: 0.0,
+            blow_land_chance: 1.0,
+            magic_level: 40.0,
+            level_depend: 0.0,
+            drain_ratio: 0.0,
+            shots_per_cast: 0.0,
+        });
+        let mut de_with_sps = de_fighter.clone();
+        de_with_sps.use_spiritshot = true;
+        de_with_sps.skills[0].shots_per_cast = 2.0;
+        let mob = level40_mob(1);
+        let r_ss = simulate_expected_fight(&de_fighter, &mob);
+        let r_sps = simulate_expected_fight(&de_with_sps, &mob);
+        assert!(r_ss.survived && r_sps.survived);
+        assert!(r_sps.fight_s <= r_ss.fight_s, "explicit spiritshot flag strictly controls magic boost");
+
+        // 2. In-loop ranged opening lets a fragile archer survive a melee-only mob with less damage & potions.
+        let mut archer = fighter_bot(SHOT_PLAIN);
+        archer.is_bow = true;
+        archer.reach = 900.0;
+        archer.max_hp = 600.0;
+        archer.potion_heal = 0.0;
+        let mut tough_melee = level40_mob(1);
+        tough_melee.melee_only = true;
+        tough_melee.atk_radius = 40.0;
+        tough_melee.run_spd = 140.0;
+        tough_melee.attacker.p_atk = 360.0;
+        let kited = simulate_expected_fight(&archer, &tough_melee);
+        let mut point_blank = archer.clone();
+        point_blank.reach = 40.0;
+        let un_kited = simulate_expected_fight(&point_blank, &tough_melee);
+        assert!(kited.survived, "ranged opening must allow fragile archer to survive melee mob");
+        assert!(kited.taken_per_kill < un_kited.taken_per_kill);
+
+        // 3. Vampiric Rage heals melee fighters in-loop and is excluded for bows.
+        let mut melee_bare = fighter_bot(SHOT_NONE);
+        melee_bare.potion_heal = 0.0;
+        melee_bare.absorb_dam = 0.0;
+        let mut melee_vamp = melee_bare.clone();
+        melee_vamp.absorb_dam = 9.0;
+        let r_bare = simulate_expected_fight(&melee_bare, &mob);
+        let r_vamp = simulate_expected_fight(&melee_vamp, &mob);
+        assert!(r_vamp.hp_lost_per_kill < r_bare.hp_lost_per_kill, "vampiric rage reduces melee hp_lost");
+
+        let mut bow_bare = melee_bare.clone();
+        bow_bare.is_bow = true;
+        let mut bow_vamp = bow_bare.clone();
+        bow_vamp.absorb_dam = 9.0;
+        assert_eq!(
+            simulate_expected_fight(&bow_bare, &mob).hp_lost_per_kill,
+            simulate_expected_fight(&bow_vamp, &mob).hp_lost_per_kill,
+            "vampiric rage must not apply to bow attacks"
+        );
+
+        // 4. High-pressure near-lethal fight produces non-zero analytical deaths_per_hour while safe fight is 0.
+        let safe = simulate_expected_fight(&fighter_bot(SHOT_PLAIN), &mob);
+        assert_eq!(safe.deaths_per_hour, 0.0);
+        let mut risky_bot = fighter_bot(SHOT_NONE);
+        risky_bot.max_hp = 900.0;
+        risky_bot.potion_heal = 0.0;
+        let mut risky_mob = level40_mob(1);
+        risky_mob.attacker.p_atk = 220.0;
+        let risky = simulate_expected_fight(&risky_bot, &risky_mob);
+        assert!(
+            risky.survived && risky.deaths_per_hour > 0.0,
+            "dangerous fight must report non-zero death risk: survived={}, hp_lost={}, deaths={}",
+            risky.survived,
+            risky.hp_lost_per_kill,
+            risky.deaths_per_hour
+        );
     }
 }

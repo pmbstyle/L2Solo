@@ -3176,6 +3176,19 @@ fn decode_bot_spec(
         return Err(Error::from_reason("pet_f64 must be empty or have length >= 33"));
     };
 
+    let is_mage = (flags & 4) != 0;
+    let (use_soulshot, use_spiritshot, use_blessed) = if (flags & 32) != 0 {
+        ((flags & 64) != 0, (flags & 128) != 0, (flags & 256) != 0)
+    } else {
+        (
+            !is_mage && shot_mode >= l2_spot_eval_core::SHOT_PLAIN,
+            is_mage && shot_mode == l2_spot_eval_core::SHOT_PLAIN,
+            is_mage && shot_mode == l2_spot_eval_core::SHOT_BLESSED,
+        )
+    };
+    let reach = bot_f64.get(45).copied().unwrap_or(40.0);
+    let absorb_dam = bot_f64.get(46).copied().unwrap_or(0.0);
+
     Ok(l2_spot_eval_core::BotCombatSpec {
         attacker: decode_combat_view(&bot_f64[0..12]),
         defender: decode_combat_view(&bot_f64[12..24]),
@@ -3192,11 +3205,16 @@ fn decode_bot_spec(
         mp_regen_sit_per_s: bot_f64[34],
         sits_for_mana: (flags & 1) != 0,
         is_bow: (flags & 2) != 0,
-        is_mage: (flags & 4) != 0,
+        is_mage,
         shot_mode,
+        use_soulshot,
+        use_spiritshot,
+        use_blessed,
         shots_per_hit: bot_f64[36],
         weapon_vuln_idx,
         reflect_dam: bot_f64[38],
+        reach,
+        absorb_dam,
         undead_damage_mul: bot_f64[39],
         potion_heal: bot_f64[40],
         potion_threshold_ratio: bot_f64[41],
@@ -3235,6 +3253,9 @@ fn decode_mob_spec(mob_f64: &[f64]) -> Result<l2_spot_eval_core::MobSpec> {
         melee_ms: mob_f64[38],
         is_bow: (mf & 1) != 0,
         undead: (mf & 2) != 0,
+        melee_only: (mf & 4) != 0,
+        atk_radius: mob_f64.get(51).copied().unwrap_or(40.0),
+        run_spd: mob_f64.get(52).copied().unwrap_or(0.0),
         spell_share: mob_f64[40],
         spell_power: mob_f64[41],
         spell_cast_ms: mob_f64[42],
@@ -4676,5 +4697,5 @@ pub fn hot_world_assign_lod_tier(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    14
+    15
 }

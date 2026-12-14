@@ -5,22 +5,17 @@ const Rewards = require('../Economy/SpotRewardExpectation');
 const SpotIndex = require('./SpotIndex');
 const DiagnosticConfig = require('../Population/PopulationConfig');
 const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
+const NativeEval = require('./SpotValueNativeEvaluator');
 
-// The world spot table: what an hour of solo
-// hunting on a spot gives a bot of a role and level, with shots or without.
-// scripts/generate-spot-table.js measures it offline with the author's cold
-// combat and writes data/Bots/spot-table.json; main loads that file once on
-// first use and the cold and clan workers attach its rows (sharedDescriptor).
-// A lookup is O(1).
-//
-// Per spot, role and shots the file keeps one row measured at a reference
-// level; per role and spot level band a curve says how each value changes
-// with the bot's level over the spot's level. Kills are capped by what the
-// spot's monster count allows. Values are at rate x1; the server's rates are
-// applied here. Reward amounts/chances come from NPC groups; the measured
-// drop-rate response is retained only for physical bag growth.
+// The world spot table: what an hour of solo hunting on a spot gives a bot of a
+// role and level, with shots or without. By default it evaluates spots live on
+// demand in Rust (`l2-spot-eval-core` via `SpotValueNativeEvaluator` +
+// `l2-matchup-core`) over the compact spot composition catalog
+// (`data/Bots/spot-reward-npcs.json`), with zero baked 20 MB table file and
+// zero 34 MB SharedArrayBuffer. Unit tests may still pass synthetic JSON
+// fixtures via `useFile(customPath)`.
 const DEFAULT_FILE = path.resolve(__dirname, '../../../../data/Bots/spot-table.json');
-const REWARD_FILE = path.resolve(__dirname, '../../../../data/Bots/spot-reward-npcs.json');
+const REWARD_FILE = NativeEval.REWARD_CATALOG_FILE;
 let offlineSpots = null;
 
 function offlineRewardSpot(spotId) {
@@ -31,7 +26,8 @@ function offlineRewardSpot(spotId) {
 }
 
 let table = null;
-let file = DEFAULT_FILE;
+let customFile = null;
+let testOverrides = null;
 const bestRows = new Map();
 const incomeRows = new Map();
 const incomeBases = new Map();
@@ -133,6 +129,7 @@ function dropRows() {
         table.spotRewardEntries.fill(undefined);
         table.spotLiveEntries.fill(undefined);
         table.spotCatalogVersion = catalogVersion;
+        if (table.bestExpByKit) table.bestExpByKit.clear();
     }
 }
 
@@ -398,10 +395,111 @@ function describe(raw) {
         rows: { buffer: rows.buffer, layout: rows.layout } };
 }
 
+function serializeOverrides(overrides) {
+    if (!overrides) return null;
+    return {
+        onlySpots: overrides.onlySpots ? [...overrides.onlySpots] : null,
+        potionsPerKill: overrides.potionsPerKill ?? null
+    };
+}
+
+function deserializeOverrides(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const onlySpots = Array.isArray(raw.onlySpots) && raw.onlySpots.length
+        ? new Set(raw.onlySpots.map(String))
+        : null;
+    const potionsPerKill = raw.potionsPerKill !== null && raw.potionsPerKill !== undefined
+        && Number.isFinite(Number(raw.potionsPerKill))
+        ? Number(raw.potionsPerKill)
+        : null;
+    if (!onlySpots && potionsPerKill === null) return null;
+    return { onlySpots, potionsPerKill };
+}
+
 function validDescriptor(d) {
+    if (d?.version === 2 && d.mode === 'native') return true;
     return d?.version === 1 && d.rows?.buffer instanceof SharedArrayBuffer && d.rows.layout
         && d.rows.buffer.byteLength === rowBytes(d.rows.layout) && Array.isArray(d.roles) && Array.isArray(d.spots)
         && Array.isArray(d.rowFields) && Array.isArray(d.gaps) && Array.isArray(d.curves) && d.header?.inputs;
+}
+
+function loadNativeTable() {
+    const catalog = NativeEval.loadCatalog();
+    const roleList = NativeEval.roles();
+    const roleClasses = NativeEval.roleClasses();
+    const roleIndex = new Map(roleList.map((role, index) => [role, index]));
+    for (const [alias, line] of Object.entries(NativeEval.ROLE_LINES)) {
+        if (roleIndex.has(line)) roleIndex.set(alias, roleIndex.get(line));
+    }
+    const onlySpots = testOverrides?.onlySpots || null;
+    const spotRecs = onlySpots
+        ? catalog.spots.filter((rec) => onlySpots.has(rec.id))
+        : catalog.spots;
+    const spotCount = spotRecs.length;
+    const spots = new Array(spotCount);
+    const spotLevels = new Float64Array(spotCount);
+    const spotIndex = new Map();
+    const spotsByLevel = new Map();
+    for (let i = 0; i < spotCount; i++) {
+        const rec = spotRecs[i];
+        spots[i] = [rec.id, rec.avgLevel, rec.density];
+        spotLevels[i] = rec.avgLevel;
+        spotIndex.set(rec.id, i);
+        if (!rec.soloExcluded) {
+            let bucket = spotsByLevel.get(rec.avgLevel);
+            if (!bucket) {
+                bucket = [];
+                spotsByLevel.set(rec.avgLevel, bucket);
+            }
+            bucket.push(i);
+        }
+    }
+    return {
+        native: true,
+        header: {
+            schema: 2,
+            mode: 'native',
+            revision: 'native-rust',
+            inputs: {
+                geodata: catalog.geodata,
+                bandLevels: NativeEval.BAND_LEVELS,
+                maxLevel: NativeEval.MAX_LEVEL,
+                roleLines: NativeEval.ROLE_LINES,
+                roleClasses
+            }
+        },
+        roles: roleList,
+        roleIndex,
+        spotIndex,
+        spots,
+        spotRecs,
+        spotLevels,
+        spotsByLevel,
+        bestExpByKit: new Map(),
+        shotsSlots: new Int32Array([0, 1, 2]),
+        shotsCount: 3,
+        bandLevels: NativeEval.BAND_LEVELS,
+        maxLevel: NativeEval.MAX_LEVEL,
+        kitSurface: null,
+        maxBand: 0,
+        spotCatalogVersion: -1,
+        spotRewardEntries: Array.from({ length: spotCount }),
+        spotLiveEntries: Array.from({ length: spotCount })
+    };
+}
+
+function liveSpotAt(t, s) {
+    if (t.spotCatalogVersion !== catalogVersion) {
+        t.spotCatalogVersion = catalogVersion;
+        t.spotRewardEntries.fill(undefined);
+        t.spotLiveEntries.fill(undefined);
+    }
+    let live = t.spotLiveEntries[s];
+    if (live === undefined) {
+        live = SpotIndex.spotById(rewardSpots, t.spots[s][0]) || null;
+        t.spotLiveEntries[s] = live;
+    }
+    return live;
 }
 
 const PROD_CACHE_BITS = 15;
@@ -410,8 +508,12 @@ const PROD_CACHE_SHIFT = 32 - PROD_CACHE_BITS;
 
 function load() {
     if (table) return table;
+    if (!customFile && !shared) {
+        table = loadNativeTable();
+        return table;
+    }
     if (!shared) {
-        const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const raw = JSON.parse(fs.readFileSync(customFile, 'utf8'));
         shared = describe(raw);
     }
     const d = shared;
@@ -508,15 +610,30 @@ function load() {
 }
 
 // The table for a worker (main: ColdSimulationCoordinator, ClanPlanningCoordinator).
+// In default live Rust mode this returns a tiny metadata descriptor (~40 bytes)
+// with zero SharedArrayBuffer allocation.
 function sharedDescriptor() {
-    load();
+    const t = load();
+    if (t.native) {
+        return { version: 2, mode: 'native', overrides: serializeOverrides(testOverrides) };
+    }
     return shared;
 }
 
 // A worker takes main's table (workerData.spotTable) at boot, before its first read.
 function attachShared(descriptor) {
     if (!validDescriptor(descriptor)) throw new Error('Invalid shared spot table descriptor');
+    if (descriptor.version === 2 && descriptor.mode === 'native') {
+        customFile = null;
+        shared = null;
+        table = null;
+        testOverrides = deserializeOverrides(descriptor.overrides);
+        NativeEval.clearCaches();
+        dropRows();
+        return;
+    }
     if (shared?.rows.buffer === descriptor.rows.buffer) return;
+    customFile = null;
     shared = descriptor;
     table = null;
     dropRows();
@@ -1059,8 +1176,16 @@ function combatInto(out, t, s, r, cellBase, botLevel) {
     return true;
 }
 
-// known: the spot's combatInto() state for these arguments when the caller read it.
+// known: the spot's combatInto() or NativeEval combat state for these arguments when the caller read it.
 function computeValueResolved(t, rates, s, r, level, shots, skill, known = undefined) {
+    if (t.native) {
+        const botLevel = NativeEval.normalizeLevel(level, t.maxLevel);
+        if (botLevel === null) return null;
+        const spotRec = t.spotRecs[s];
+        const liveSpot = liveSpotAt(t, s);
+        const combat = known || NativeEval.combatForSpot(spotRec, liveSpot, t.roles[r], botLevel, shots, catalogVersion);
+        return NativeEval.valueFromCombat(combat, spotRec, liveSpot, botLevel, rates, skill, testOverrides);
+    }
     const botLevel = Math.min(t.maxLevel, Number(level));
     let c = known;
     if (c === undefined) {
@@ -1140,6 +1265,14 @@ function kills(spotId, role, level, shots = true) {
     refreshCatalog(ProgressionRates.profile());
     const s = spotSlot(t, spotId), r = roleSlot(t, role);
     if (s === undefined || r === undefined) return null;
+    if (t.native) {
+        const botLevel = NativeEval.normalizeLevel(level, t.maxLevel);
+        if (botLevel === null) return null;
+        const combat = NativeEval.combatForSpot(
+            t.spotRecs[s], liveSpotAt(t, s), t.roles[r], botLevel, shots, catalogVersion
+        );
+        return combat ? combat.kills : null;
+    }
     const shotSlot = t.shotsSlots[shotKey(shots)];
     if (shotSlot < 0) return null;
     return combatInto(killsScratch, t, s, r, r * t.shotsCount + shotSlot, Math.min(t.maxLevel, Number(level)))
@@ -1160,7 +1293,20 @@ function cycle(spotId, role, level, shots = true, rewardOptions = {}) {
     refreshCatalog(rates);
     refreshValueMemo(t, rates);
     const s = spotSlot(t, spotId), r = roleSlot(t, role);
-    if (s === undefined || r === undefined || t.f.fight < 0) return null;
+    if (s === undefined || r === undefined) return null;
+    if (t.native) {
+        const botLevel = NativeEval.normalizeLevel(level, t.maxLevel);
+        if (botLevel === null) return null;
+        const spotRec = t.spotRecs[s];
+        const liveSpot = liveSpotAt(t, s);
+        const combat = NativeEval.combatForSpot(spotRec, liveSpot, t.roles[r], botLevel, shots, catalogVersion);
+        if (!combat) return null;
+        const skill = rewardOptions.spoilSkillLevel ?? roleSpoilLevel(role, botLevel);
+        const slot = memoValueResolved(t, rates, s, r, spotId, role, botLevel, shots, skill, combat);
+        if (memoFlags[slot] & NO_ROW) return null;
+        return NativeEval.cycleFromCombat(combat, rowAt(slot), spotRec);
+    }
+    if (t.f.fight < 0) return null;
     const shotSlot = t.shotsSlots[shotKey(shots)];
     if (shotSlot < 0) return null;
     const c = newCombatState();
@@ -1211,11 +1357,15 @@ function spotLevel(spotId) {
 
 // The level the table measured the spot at for the role: where the role
 // hunts it in the author's combat.
-function referenceLevel(spotId, role, shots = true) {
+function referenceLevel(spotId, role, shots = true, evalLevel = null) {
     const t = load();
+    refreshCatalog(ProgressionRates.profile());
     const s = spotSlot(t, spotId);
     const r = roleSlot(t, role);
     if (s === undefined || r === undefined) return null;
+    if (t.native) {
+        return NativeEval.referenceLevel(t.spotRecs[s], liveSpotAt(t, s), t.roles[r], shots, catalogVersion, evalLevel);
+    }
     const shotSlot = t.shotsSlots[shotKey(shots)];
     if (shotSlot < 0) return null;
     const rowIdx = tableRowIndex(t, s, r * t.shotsCount + shotSlot);
@@ -1237,37 +1387,75 @@ function best(role, level, shots = true, metric = 'exp') {
     const key = `${role}:${level}:${shotKey(shots)}:${metric}`;
     if (bestRows.has(key)) { DiagnosticConfig.developerDiagnostics && (stats.bestHits += 1); return bestRows.get(key); }
     DiagnosticConfig.developerDiagnostics && (stats.bestMisses += 1);
-    // The table's combat part of each spot is read once; exp needs no rewards,
-    // so only the income metric prices every row, and only the winner's full
-    // row is priced for exp. It bypasses the per-bot memo.
     const r = roleSlot(t, role);
     const shotSlot = t.shotsSlots[shotKey(shots)];
     let bestIndex = -1, bestHeld = 0, bestRow = null;
     if (r !== undefined && shotSlot >= 0) {
-        const cellBase = r * t.shotsCount + shotSlot;
-        const botLevel = Math.min(t.maxLevel, Number(level));
+        const botLevel = t.native ? NativeEval.normalizeLevel(level, t.maxLevel) : Math.min(t.maxLevel, Number(level));
         const isIncome = metric === 'income';
-        const skill = isIncome ? roleSpoilLevel(role, level) : 0;
-        const numbers = t.rows.numbers, expField = t.f.exp, expRate = rates.exp;
-        const spotLevels = t.spotLevels, spotMinGaps = t.spotMinGaps, spotCount = spotLevels.length;
+        const skill = isIncome && botLevel !== null ? roleSpoilLevel(role, botLevel) : 0;
+        const spotLevels = t.spotLevels, spotCount = spotLevels.length;
         const deepBlue = ProgressionRates.DEEP_BLUE_LEVEL_GAP;
-        const c = newCombatState();
-        for (let s = 0; s < spotCount; s++) {
-            const spotLevel = spotLevels[s];
-            const gap = botLevel - spotLevel;
-            if (gap > deepBlue || !(gap >= spotMinGaps[s])) continue;
-            if (!combatInto(c, t, s, r, cellBase, botLevel)) continue;
-            if (isIncome) {
-                const row = computeValueResolved(t, rates, s, r, level, shots, skill, c);
-                if (!row) continue;
-                const held = (row.adena + row.loot) * fullShare(t, s, c.production, c.kills);
-                if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; bestRow = row; }
+        if (t.native && botLevel !== null) {
+            const line = t.roles[r];
+            const kitKey = !isIncome ? NativeEval.kitKeyFor(line, botLevel) : null;
+            const expKitCacheKey = kitKey ? `${kitKey}:${botLevel}:${shotKey(shots)}` : null;
+            if (expKitCacheKey && t.bestExpByKit.has(expKitCacheKey)) {
+                bestIndex = t.bestExpByKit.get(expKitCacheKey);
             } else {
-                const expRatio = ratioInterp(c.curve.exp, c.rIdx, c.rFrac, c.gIdx, c.gFrac);
-                const gapFactor = killGapFactorAt(t, c.rowIdx, botLevel, spotLevel, c.mask);
-                const exp = c.kills * (numbers[c.numBase + expField] * expRatio * gapFactor) * expRate;
-                const held = exp * fullShare(t, s, c.production, c.kills);
-                if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; }
+                const minSpotLvl = Math.max(1, Math.floor(botLevel - deepBlue));
+                const maxSpotLvl = Math.ceil(botLevel + 4);
+                for (let lvl = maxSpotLvl; lvl >= minSpotLvl; lvl--) {
+                    const bucket = t.spotsByLevel.get(lvl);
+                    if (!bucket) continue;
+                    const gap = botLevel - lvl;
+                    if (gap > deepBlue || gap < -4) continue;
+                    for (let bi = 0; bi < bucket.length; bi++) {
+                        const s = bucket[bi];
+                        const spotRec = t.spotRecs[s];
+                        const liveSpot = liveSpotAt(t, s);
+                        if (!isIncome && bestIndex >= 0
+                            && NativeEval.expUpperBound(spotRec, liveSpot, line, botLevel, shots, rates.exp) <= bestHeld) {
+                            continue;
+                        }
+                        const combat = NativeEval.combatForSpot(spotRec, liveSpot, line, botLevel, shots, catalogVersion);
+                        if (!combat) continue;
+                        if (isIncome) {
+                            const inc = NativeEval.incomeFromCombat(combat, spotRec, liveSpot, botLevel, rates, skill, testOverrides);
+                            if (!inc) continue;
+                            const held = inc.money * fullShare(t, s, combat.production, inc.kills);
+                            if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; }
+                        } else {
+                            const exp = combat.kills * combat.expPerKill * rates.exp;
+                            const held = exp * fullShare(t, s, combat.production, combat.kills);
+                            if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; }
+                        }
+                    }
+                }
+                if (expKitCacheKey) t.bestExpByKit.set(expKitCacheKey, bestIndex);
+            }
+        } else if (!t.native) {
+            const cellBase = r * t.shotsCount + shotSlot;
+            const numbers = t.rows.numbers, expField = t.f.exp, expRate = rates.exp;
+            const spotMinGaps = t.spotMinGaps;
+            const c = newCombatState();
+            for (let s = 0; s < spotCount; s++) {
+                const spotLevel = spotLevels[s];
+                const gap = botLevel - spotLevel;
+                if (gap > deepBlue || !(gap >= spotMinGaps[s])) continue;
+                if (!combatInto(c, t, s, r, cellBase, botLevel)) continue;
+                if (isIncome) {
+                    const row = computeValueResolved(t, rates, s, r, level, shots, skill, c);
+                    if (!row) continue;
+                    const held = (row.adena + row.loot) * fullShare(t, s, c.production, c.kills);
+                    if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; bestRow = row; }
+                } else {
+                    const expRatio = ratioInterp(c.curve.exp, c.rIdx, c.rFrac, c.gIdx, c.gFrac);
+                    const gapFactor = killGapFactorAt(t, c.rowIdx, botLevel, spotLevel, c.mask);
+                    const exp = c.kills * (numbers[c.numBase + expField] * expRatio * gapFactor) * expRate;
+                    const held = exp * fullShare(t, s, c.production, c.kills);
+                    if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; }
+                }
             }
         }
     }
@@ -1342,8 +1530,10 @@ function rankedSpotValues(role, level, costs = { shots: 0, potions: 0 }, minGap 
 // a narrower minGap filters its rows, so the readers share one basis.
 const BASIS_MIN_GAP = -15;
 function rankIncome(t, rates, role, level, costs, minGap, shots, skill) {
+    const lvlNum = t.native ? NativeEval.normalizeLevel(level, t.maxLevel) : Number(level);
+    if (lvlNum === null || !Number.isFinite(lvlNum)) return [];
     const basisGap = Math.min(minGap, BASIS_MIN_GAP);
-    const basisKey = `${role}:${level}:${basisGap}:${shotKey(shots)}:${skill}`;
+    const basisKey = `${role}:${lvlNum}:${basisGap}:${shotKey(shots)}:${skill}`;
     let basis = incomeBases.get(basisKey);
     if (basis) {
         incomeBases.delete(basisKey); incomeBases.set(basisKey, basis);
@@ -1358,24 +1548,50 @@ function rankIncome(t, rates, role, level, costs, minGap, shots, skill) {
         const r = roleSlot(t, role);
         const shotSlot = t.shotsSlots[shotKey(shots)];
         if (r !== undefined && shotSlot >= 0) {
-            const cellBase = r * t.shotsCount + shotSlot;
-            const botLevel = Math.min(t.maxLevel, Number(level));
+            const botLevel = Math.min(t.maxLevel, lvlNum);
             const spots = t.spots, spotLevels = t.spotLevels;
-            const c = newCombatState();
-            for (let index = 0; index < spots.length; index++) {
-                const diff = spotLevels[index] - level;
-                if (diff < basisGap || diff > 8) continue;
-                // One combat read per spot: the row's (on a memo miss) and its share's.
-                if (!combatInto(c, t, index, r, cellBase, botLevel)) continue;
-                const slot = memoValueResolved(t, rates, index, r, spots[index][0], role, level, shots, skill, c);
-                if (memoFlags[slot] & NO_ROW) continue;
-                const at = slot * ROW_NUMBERS;
-                indexes[count] = index;
-                values[count * 3] = memoNumbers[at + ADENA] + memoNumbers[at + LOOT];
-                values[count * 3 + 1] = memoNumbers[at + SHOTS];
-                values[count * 3 + 2] = memoNumbers[at + POTIONS];
-                shares[count] = fullShare(t, index, c.production, memoNumbers[at]);
-                count++;
+            if (t.native) {
+                const line = t.roles[r];
+                const deepBlue = ProgressionRates.DEEP_BLUE_LEVEL_GAP;
+                const minSpotLvl = Math.max(1, Math.ceil(Math.max(lvlNum + basisGap, botLevel - deepBlue)));
+                const maxSpotLvl = Math.floor(Math.min(lvlNum + 8, botLevel + 4));
+                for (let lvl = minSpotLvl; lvl <= maxSpotLvl; lvl++) {
+                    const bucket = t.spotsByLevel.get(lvl);
+                    if (!bucket) continue;
+                    for (let bi = 0; bi < bucket.length; bi++) {
+                        const index = bucket[bi];
+                        const spotRec = t.spotRecs[index];
+                        const liveSpot = liveSpotAt(t, index);
+                        const combat = NativeEval.combatForSpot(spotRec, liveSpot, line, botLevel, shots, catalogVersion);
+                        if (!combat) continue;
+                        const inc = NativeEval.incomeFromCombat(combat, spotRec, liveSpot, botLevel, rates, skill, testOverrides);
+                        if (!inc) continue;
+                        indexes[count] = index;
+                        values[count * 3] = inc.money;
+                        values[count * 3 + 1] = inc.shots;
+                        values[count * 3 + 2] = inc.potions;
+                        shares[count] = fullShare(t, index, combat.production, inc.kills);
+                        count++;
+                    }
+                }
+            } else {
+                const cellBase = r * t.shotsCount + shotSlot;
+                const c = newCombatState();
+                for (let index = 0; index < spots.length; index++) {
+                    const diff = spotLevels[index] - lvlNum;
+                    if (diff < basisGap || diff > 8) continue;
+                    // One combat read per spot: the row's (on a memo miss) and its share's.
+                    if (!combatInto(c, t, index, r, cellBase, botLevel)) continue;
+                    const slot = memoValueResolved(t, rates, index, r, spots[index][0], role, lvlNum, shots, skill, c);
+                    if (memoFlags[slot] & NO_ROW) continue;
+                    const at = slot * ROW_NUMBERS;
+                    indexes[count] = index;
+                    values[count * 3] = memoNumbers[at + ADENA] + memoNumbers[at + LOOT];
+                    values[count * 3 + 1] = memoNumbers[at + SHOTS];
+                    values[count * 3 + 2] = memoNumbers[at + POTIONS];
+                    shares[count] = fullShare(t, index, c.production, memoNumbers[at]);
+                    count++;
+                }
             }
         }
         basis = { indexes: indexes.slice(0, count), values: values.slice(0, count * 3), shares: shares.slice(0, count) };
@@ -1391,13 +1607,13 @@ function rankIncome(t, rates, role, level, costs, minGap, shots, skill) {
     // combat/reward rows. Preserve every candidate, the exact prices and ties.
     const rows = [];
     for (let index = 0; index < basis.indexes.length; index++) {
-        if (t.spots[basis.indexes[index]][1] - level < minGap) continue;
+        if (t.spots[basis.indexes[index]][1] - lvlNum < minGap) continue;
         const income = basis.values[index * 3] - basis.values[index * 3 + 1] * costs.shots
             - basis.values[index * 3 + 2] * costs.potions;
         if (income > 0) rows.push({ index: basis.indexes[index], income, held: income * basis.shares[index] });
     }
     rows.sort((a, b) => b.held - a.held
-        || Math.abs(t.spots[a.index][1] - level) - Math.abs(t.spots[b.index][1] - level)
+        || Math.abs(t.spots[a.index][1] - lvlNum) - Math.abs(t.spots[b.index][1] - lvlNum)
         || String(t.spots[a.index][0]).localeCompare(String(t.spots[b.index][0])));
     return rows.slice(0, 64);
 }
@@ -1407,7 +1623,8 @@ function rankIncome(t, rates, role, level, costs, minGap, shots, skill) {
 // value (SpotEconomics.create, crowded).
 function fullShare(t, s, production, kills) {
     if (!(production > 0 && kills > 0)) return 1;
-    spotMetaAt(t, s);
+    if (t.native) liveSpotAt(t, s);
+    else spotMetaAt(t, s);
     const spot = t.spotLiveEntries[s] || { density: t.spots[s][2] };
     return huntShare(production, (LevelingRoutes ||= invoke('GameServer/Bot/AI/LevelingRoutes')).roomForSpot(spot), kills); // lazy: cycle LevelingRoutes' chain loads the combat profiles
 }
@@ -1415,6 +1632,10 @@ let LevelingRoutes = null;
 
 function roles() {
     return load().roles;
+}
+
+function spotIds() {
+    return load().spots.map((spot) => spot[0]);
 }
 
 // The kit surface of a table key at a level: { fight, taken }
@@ -1440,15 +1661,28 @@ function revision() {
     return tableRevision;
 }
 
-// Tests: read another file, or the default one again.
-function useFile(next = DEFAULT_FILE) {
-    file = next;
+// Tests: read a custom JSON fixture file, or reset to live Rust SpotEval mode.
+function useFile(next = null) {
+    customFile = !next || path.resolve(next) === path.resolve(DEFAULT_FILE) ? null : next;
+    testOverrides = null;
     table = null;
     shared = null;
+    NativeEval.clearCaches();
     tableRevision++;
     bestRows.clear();
     clearValueMemo();
     clearIncomeBases();
 }
 
-module.exports = { value, kills, cycle, production, huntShare, geodataProfile, kitSurface, roleClass, lineClass, roleFor, roleSpoilLevel, spotLevel, outleveled, referenceLevel, roles, revision, best, rankedIncome, rankedSpotIds, rankedSpotValues, useFile, useSpots, expGapFactor, cacheStats, sharedDescriptor, attachShared, DEFAULT_FILE };
+// Tests: constrain active spots or override per-kill potion consumption in live
+// Rust mode without cloning a baked JSON table to disk. Cleared by `useFile()`.
+function setTestOverrides(overrides = null) {
+    testOverrides = deserializeOverrides(overrides);
+    table = null;
+    tableRevision++;
+    bestRows.clear();
+    clearValueMemo();
+    clearIncomeBases();
+}
+
+module.exports = { value, kills, cycle, production, huntShare, geodataProfile, kitSurface, roleClass, lineClass, roleFor, roleSpoilLevel, spotLevel, outleveled, referenceLevel, roles, spotIds, revision, best, rankedIncome, rankedSpotIds, rankedSpotValues, useFile, useSpots, setTestOverrides, expGapFactor, cacheStats, sharedDescriptor, attachShared, DEFAULT_FILE };

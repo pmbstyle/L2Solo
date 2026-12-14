@@ -447,7 +447,7 @@ async function run() {
             assert.equal(same.plan.rates, first.plan.rates, 'unchanged bag preserves plan.rates identity');
 
             // Pass 1: non-liquidated inventory grows while PIECE_FACTS.foundation stays unchanged.
-            const heavy1State = published(same, { inventory: { ...native.inventory, 104: { selfId: 104, amount: 3 } } });
+            const heavy1State = published(same, { inventory: { ...native.inventory, 104: { selfId: 104, amount: 1 } } });
             before = counts();
             const heavy1 = woken(heavy1State);
             const fresh1 = Economy.basics({ ...heavy1State, characterId: 990029 }, { timestamp: T });
@@ -462,7 +462,7 @@ async function run() {
             assert.equal(heavy1.stock('shots').target, fresh1.stock('shots').target, 'kept foundation shot target matches fresh foundation');
 
             // Pass 2: a 2nd chained kept build retains bagRow and recomputes bagHours again.
-            const heavy2State = published(heavy1, { inventory: { ...native.inventory, 104: { selfId: 104, amount: 5 } } });
+            const heavy2State = published(heavy1, { inventory: { ...native.inventory, 104: { selfId: 104, amount: 2 } } });
             before = counts();
             const heavy2 = woken(heavy2State);
             const fresh2 = Economy.basics({ ...heavy2State, characterId: 990029 }, { timestamp: T });
@@ -476,47 +476,54 @@ async function run() {
             // Chained kept build across a caster shotId switch (2509 [shotsPay: false] -> 3947 [shotsPay: true]):
             // Pass 1 persists updated bagRow.shotUse so Pass 2 over the identical 3947 state keeps
             // bagHours, shot target, and strict plan.rates/bagRow identity without reverting.
-            const caster = {
-                ...base, characterId: 990030, phase: 'hot', level: 5, adena: 200000,
-                inventory: {
-                    176: { selfId: 176, amount: 1, equipped: true, equippedCount: 1, slot: 7 },
-                    2509: { selfId: 2509, amount: 2000 },
-                    1060: { selfId: 1060, amount: 500 },
-                    104: { selfId: 104, amount: 4 }
-                },
-                stats: { ...base.stats, classId: 10, exp: Data.experience[4] + 1 }
-            };
-            const casterPub = (from, extra = {}) => ({ ...caster, ...extra,
-                stats: { ...caster.stats, ...from.statsPacket } });
-            const casterHeld = Economy.forState(caster, { timestamp: T });
-            const casterFirst = woken(casterPub(casterHeld));
-            assert.equal(casterFirst.plan.rates.shotId, 2509, 'fixture: caster starts on Spiritshot NG');
-            assert.equal(casterFirst.plan.rates.shotsPay, false, 'fixture: Spiritshot NG does not pay at level 5');
-            assert.equal(casterFirst.plan.bagRow.shotUse, 0, 'fixture: initial bagRow.shotUse is zero');
-            const blessedInv = {
-                176: caster.inventory[176],
-                3947: { selfId: 3947, amount: 2000 },
-                1060: caster.inventory[1060],
-                104: caster.inventory[104]
-            };
-            before = counts();
-            const switched1 = woken(casterPub(casterFirst, { inventory: blessedInv }));
-            assert.equal(delta(before, 'context:foundation:kept'), 1, 'shotId switch keeps foundation');
-            assert.equal(switched1.plan.hunt, casterFirst.plan.hunt, 'shotId switch keeps plan.hunt');
-            assert.equal(switched1.plan.rates.shotId, 3947, 'pass 1 switches rates.shotId to Blessed Spiritshot NG');
-            assert.equal(switched1.plan.rates.shotsPay, true, 'pass 1 enables shotsPay for Blessed Spiritshot NG');
-            assert(switched1.plan.rates.bagHours < casterFirst.plan.rates.bagHours, 'pass 1 shrinks bagHours for active shot load');
-            assert(switched1.stock('shots').target > 0, 'pass 1 computes positive shot target');
-            assert(switched1.plan.bagRow.shotUse > 0, 'pass 1 persists updated bagRow.shotUse');
-            assert.equal(casterFirst.plan.bagRow.shotUse, 0, 'held bagRow is never mutated');
-            before = counts();
-            const switched2 = woken(casterPub(switched1, { inventory: blessedInv }));
-            assert.equal(delta(before, 'context:foundation:kept'), 1, 'chained identical 3947 build keeps foundation');
-            assert.equal(switched2.plan.hunt, casterFirst.plan.hunt, 'chained 3947 build keeps plan.hunt');
-            assert.equal(switched2.plan.rates.bagHours, switched1.plan.rates.bagHours, 'pass 2 keeps updated bagHours without reverting');
-            assert.equal(switched2.stock('shots').target, switched1.stock('shots').target, 'pass 2 keeps updated shot target');
-            assert.equal(switched2.plan.rates, switched1.plan.rates, 'pass 2 preserves strict plan.rates identity');
-            assert.equal(switched2.plan.bagRow, switched1.plan.bagRow, 'pass 2 preserves strict plan.bagRow identity');
+            const spiritItem = Data.items.find(row => Number(row.selfId) === 2509);
+            const origSpiritPrice = spiritItem.template.price;
+            spiritItem.template.price = 120;
+            try {
+                const caster = {
+                    ...base, characterId: 990030, phase: 'hot', level: 5, adena: 200000,
+                    inventory: {
+                        176: { selfId: 176, amount: 1, equipped: true, equippedCount: 1, slot: 7 },
+                        2509: { selfId: 2509, amount: 2000 },
+                        1060: { selfId: 1060, amount: 500 },
+                        104: { selfId: 104, amount: 4 }
+                    },
+                    stats: { ...base.stats, classId: 10, exp: Data.experience[4] + 1 }
+                };
+                const casterPub = (from, extra = {}) => ({ ...caster, ...extra,
+                    stats: { ...caster.stats, ...from.statsPacket } });
+                const casterHeld = Economy.forState(caster, { timestamp: T });
+                const casterFirst = woken(casterPub(casterHeld));
+                assert.equal(casterFirst.plan.rates.shotId, 2509, 'fixture: caster starts on Spiritshot NG');
+                assert.equal(casterFirst.plan.rates.shotsPay, false, 'fixture: Spiritshot NG does not pay at elevated price');
+                assert.equal(casterFirst.plan.bagRow.shotUse, 0, 'fixture: initial bagRow.shotUse is zero');
+                const blessedInv = {
+                    176: caster.inventory[176],
+                    3947: { selfId: 3947, amount: 2000 },
+                    1060: caster.inventory[1060],
+                    104: caster.inventory[104]
+                };
+                before = counts();
+                const switched1 = woken(casterPub(casterFirst, { inventory: blessedInv }));
+                assert.equal(delta(before, 'context:foundation:kept'), 1, 'shotId switch keeps foundation');
+                assert.equal(switched1.plan.hunt, casterFirst.plan.hunt, 'shotId switch keeps plan.hunt');
+                assert.equal(switched1.plan.rates.shotId, 3947, 'pass 1 switches rates.shotId to Blessed Spiritshot NG');
+                assert.equal(switched1.plan.rates.shotsPay, true, 'pass 1 enables shotsPay for Blessed Spiritshot NG');
+                assert(switched1.plan.rates.bagHours < casterFirst.plan.rates.bagHours, 'pass 1 shrinks bagHours for active shot load');
+                assert(switched1.stock('shots').target > 0, 'pass 1 computes positive shot target');
+                assert(switched1.plan.bagRow.shotUse > 0, 'pass 1 persists updated bagRow.shotUse');
+                assert.equal(casterFirst.plan.bagRow.shotUse, 0, 'held bagRow is never mutated');
+                before = counts();
+                const switched2 = woken(casterPub(switched1, { inventory: blessedInv }));
+                assert.equal(delta(before, 'context:foundation:kept'), 1, 'chained identical 3947 build keeps foundation');
+                assert.equal(switched2.plan.hunt, casterFirst.plan.hunt, 'chained 3947 build keeps plan.hunt');
+                assert.equal(switched2.plan.rates.bagHours, switched1.plan.rates.bagHours, 'pass 2 keeps updated bagHours without reverting');
+                assert.equal(switched2.stock('shots').target, switched1.stock('shots').target, 'pass 2 keeps updated shot target');
+                assert.equal(switched2.plan.rates, switched1.plan.rates, 'pass 2 preserves strict plan.rates identity');
+                assert.equal(switched2.plan.bagRow, switched1.plan.bagRow, 'pass 2 preserves strict plan.bagRow identity');
+            } finally {
+                spiritItem.template.price = origSpiritPrice;
+            }
         } finally {
             Config.developerDiagnostics = diagnosticsBefore;
             Economy.forget(990028);

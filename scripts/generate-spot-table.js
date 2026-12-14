@@ -1062,11 +1062,34 @@ function gitRevision() {
     }
 }
 
-function rewardCatalog(profiles) {
-    return { schema: 1, seed: CATALOGUE_SEED, periodMode: CATALOGUE_PERIODS,
-        rows: profiles.filter(spot => !spot.raidBoss).map(spot => [spot.id,
-            (spot.npcEntries || []).map(entry => [Number(entry.selfId), Math.max(1, Number(entry.count) || 1)]),
-            Number(spot.rewards?.adenaMin || 0), Number(spot.rewards?.adenaMax || 0)]) };
+function rewardCatalog(profiles, geodata = null) {
+    return {
+        schema: 1,
+        seed: CATALOGUE_SEED,
+        periodMode: CATALOGUE_PERIODS,
+        geodata: geodata || null,
+        rows: profiles.filter(spot => !spot.raidBoss).map(spot => {
+            const entries = (spot.npcEntries || []).map(entry => {
+                const base = [Number(entry.selfId), Math.max(1, Number(entry.count) || 1)];
+                const pulls = Array.isArray(entry.pulls) ? entry.pulls : null;
+                if (pulls && pulls.length && !(pulls.length === 1 && Number(pulls[0][0]) === 1)) {
+                    base.push(pulls.map(([sz, share]) => [Number(sz), Math.round(Number(share) * 1000) / 1000]));
+                }
+                return base;
+            });
+            const soloExcluded = Array.isArray(spot.tags)
+                && (spot.tags.includes('catacomb') || spot.tags.includes('party_required')) ? 1 : 0;
+            const row = [
+                spot.id,
+                entries,
+                Number(spot.rewards?.adenaMin || 0),
+                Number(spot.rewards?.adenaMax || 0),
+                Math.max(0, Math.round(Number(spot.spawnArea) || 0))
+            ];
+            if (soloExcluded) row.push(1);
+            return row;
+        })
+    };
 }
 
 function hashGearLadders(filePath) {
@@ -1126,7 +1149,7 @@ function simulationInputs() {
     }
     return [gitRevision(), worktreeDigest, process.version,
         hashGearLadders(path.join(root, 'data/Bots/hunt/gear.json')),
-        ...['config/default.ini', 'data/Bots/spot-table.json', 'scripts/geodata-release.json']
+        ...['config/default.ini', 'data/Bots/spot-reward-npcs.json', 'scripts/geodata-release.json']
             .map(file => {
                 const full = path.join(root, file);
                 return fs.existsSync(full) ? digest(fs.readFileSync(full)) : null;
@@ -1306,7 +1329,7 @@ async function main() {
         const text = `${JSON.stringify(table)}\n`;
         fs.writeFileSync(options.out, text);
         if (options.out === path.join(root, 'data', 'Bots', 'spot-table.json')) fs.writeFileSync(
-            path.join(root, 'data', 'Bots', 'spot-reward-npcs.json'), `${JSON.stringify(rewardCatalog(spots))}\n`);
+            path.join(root, 'data', 'Bots', 'spot-reward-npcs.json'), `${JSON.stringify(rewardCatalog(spots, catalogue.geodata))}\n`);
         process.stderr.write(`wrote ${path.relative(root, options.out)}: ${spots.length} spots, ${table.header.counts.huntableRows} huntable rows, `
             + `${curveCount} curves, ${(text.length / 1024).toFixed(0)} KB, ${Math.round((Date.now() - started) / 1000)} s\n`);
     } finally {

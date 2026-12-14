@@ -32,11 +32,11 @@ async function main() {
     // One available authored camp, using the persisted native NPC mix and
     // a published coordinate belonging to the same native cell. No world spawn.
     // T43 table: at '-5_26' (lower loot after the Mobius spawns) a two-hour shot stock no longer pays; '4_22' is a level-23 camp where it does.
-    const id = '4_22', table = require('../data/Bots/spot-table.json');
-    const index = table.spots.findIndex(row => row[0] === id);
+    const id = '4_22', Table = invoke('GameServer/Bot/AI/SpotValueTable');
     const source = require('../data/Bots/spot-reward-npcs.json').rows.find(row => row[0] === id);
-    assert(index >= 0 && source);
-    const declared = { id, avgLevel: table.spots[index][1], density: table.spots[index][2],
+    const spotLevel = Table.spotLevel(id);
+    assert(source && spotLevel > 0);
+    const declared = { id, avgLevel: spotLevel, density: source[1].reduce((sum, [, count]) => sum + count, 0),
         npcEntries: source[1].map(([selfId, count]) => ({ selfId, count })),
         npcSelfIds: source[1].map(([selfId]) => selfId), tags: [], tagsAuthoritative: true };
     const locations = source[1].flatMap(([selfId]) => invoke('GameServer/Knowledge/SpawnCatalog')
@@ -51,12 +51,8 @@ async function main() {
         SpotProfiles.ensure(), id);
     assert(spot && !spot.raidBoss, 'the member uses an actual ordinary hunting spot');
     assert.deepStrictEqual(spot.npcEntries, declared.npcEntries, 'the native profile preserves the persisted NPC mix');
-    const Table = invoke('GameServer/Bot/AI/SpotValueTable');
     const originalValues = [false, true].map(shots => Table.value(id, 'dps', 25, shots));
-    const sourceFile = require('node:path').join(process.env.L2NODE_CONFIG_FILE, '..', 'one-shot-spot.json');
-    require('node:fs').writeFileSync(sourceFile, JSON.stringify({ ...table,
-        spots: [table.spots[index]], rows: [table.rows[index]] }));
-    Table.useFile(sourceFile); Economy.reset();
+    Table.setTestOverrides({ onlySpots: [id] }); Economy.reset();
     for (const [at, shots] of [false, true].entries()) assert.deepStrictEqual(Table.value(id, 'dps', 25, shots), originalValues[at]);
     async function member(id, cash) {
         const account = `gear_stock_${id}`;

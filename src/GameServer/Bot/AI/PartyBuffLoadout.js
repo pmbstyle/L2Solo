@@ -104,9 +104,12 @@ function useful(actor, skill, context = {}) {
 // cooldown must not change the desired set, so MP/busy state is excluded here.
 function build(members, providers, context, api) {
     const actors=members.map(m=>m.actor).filter(a=>a && !a.isDead?.() && !a.state?.fetchDead?.());
-    const partyActors=new Set(actors),SummonControl=invoke('GameServer/Npc/SummonControl');
+    const partyActors=new Set(actors);
+    const activeSummon=typeof api?.activeSummon==='function'
+        ? api.activeSummon
+        : (a=>invoke('GameServer/Npc/SummonControl').activeSummon(a));
     for(const actor of actors) {
-        const summon=SummonControl.activeSummon(actor);
+        const summon=activeSummon(actor);
         if(summon)partyActors.add(summon);
     }
     const skills=providers.filter(p=>p && !p.isDead?.() && !p.state?.fetchDead?.())

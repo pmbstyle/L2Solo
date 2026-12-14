@@ -27,6 +27,15 @@ const runCheck = (strict = true, extraArgs = []) => spawnSync(
     { encoding: 'utf8', env: strict ? process.env : offCi }
 );
 
+function validSpotRewardCatalog() {
+    return {
+        schema: 1,
+        rows: [
+            ['0_0', [[20001, 3, [[1, 0.8], [2, 0.2]]]], 10, 40, 36000000]
+        ]
+    };
+}
+
 function validSpotTable() {
     return {
         header: {
@@ -79,11 +88,11 @@ async function main() {
         // 1. Committed repository tables pass strict structural verification.
         const repoResult = checkTables(path.join(__dirname, '..'), true);
         assert.deepStrictEqual(repoResult.errors, [], `committed repo tables must pass: ${repoResult.errors.join('; ')}`);
-        assert(repoResult.fresh.includes('data/Bots/spot-table.json'), 'spot-table.json is valid');
+        assert(repoResult.fresh.includes('data/Bots/spot-reward-npcs.json'), 'spot-reward-npcs.json is valid');
         assert(repoResult.fresh.includes('data/Bots/town-ways.json'), 'town-ways.json is valid');
 
         // 2. Missing required runtime tables fail under --strict and warn locally off-CI.
-        put('data/Bots/spot-table.json', validSpotTable());
+        put('data/Bots/spot-reward-npcs.json', validSpotRewardCatalog());
         let res = runCheck(true);
         assert.strictEqual(res.status, 1, 'missing town-ways.json fails under --strict');
         assert.match(res.stderr, /error: Bot table data\/Bots\/town-ways\.json is missing/);
@@ -91,7 +100,7 @@ async function main() {
         assert.strictEqual(res.status, 0, 'missing town-ways.json warns off CI');
         assert.match(res.stderr, /warning: Bot table data\/Bots\/town-ways\.json is missing/);
 
-        // 3. Valid spot-table + town-ways pass even when source files change (no source-hash coupling).
+        // 3. Valid spot-reward-npcs + town-ways pass even when source files change (no source-hash coupling).
         put('data/Bots/town-ways.json', validTownWays());
         put('src/GameServer/Formulas.js', '// edited combat formula\n');
         put('data/Npcs/Rewards/rewards.json', '{"edited":true}\n');
@@ -99,13 +108,29 @@ async function main() {
         assert.strictEqual(res.status, 0, `valid tables must pass after source edits: ${res.stderr}`);
         assert.match(res.stdout, /2 valid tables/);
 
-        // 4. Optional offline hunt tables are checked structurally when present, without blocking on source edits.
+        // 3b. Corrupt spot-reward-npcs structure fails immediately (negative controls paired with positive control above).
+        const badCatalog = validSpotRewardCatalog();
+        badCatalog.rows[0][1][0][1] = 0;
+        put('data/Bots/spot-reward-npcs.json', badCatalog);
+        res = runCheck(true);
+        assert.strictEqual(res.status, 1, 'non-positive NPC count in spot-reward-npcs must fail');
+        assert.match(res.stderr, /malformed NPC entry at spot '0_0'/);
+
+        const badArea = validSpotRewardCatalog();
+        badArea.rows[0][4] = -10;
+        put('data/Bots/spot-reward-npcs.json', badArea);
+        res = runCheck(true);
+        assert.strictEqual(res.status, 1, 'negative spawnArea in spot-reward-npcs must fail');
+        assert.match(res.stderr, /malformed spawnArea at spot '0_0'/);
+        put('data/Bots/spot-reward-npcs.json', validSpotRewardCatalog());
+
+        // 4. Optional offline hunt tables and optional spot-table.json are checked structurally when present.
         put('data/Bots/hunt/mobs.json', { header: { schema: 1, generator: 'scripts/hunt-tables/build.js', revision: 'abc1234' }, mobs: [] });
         res = runCheck(true);
         assert.strictEqual(res.status, 0, `valid hunt table passes: ${res.stderr}`);
         assert.match(res.stdout, /3 valid tables/);
 
-        // 5. Corrupt spot-table structure fails immediately (negative controls paired with positive control above).
+        // 5. Corrupt optional spot-table structure fails immediately when present.
         const brokenSpot = validSpotTable();
         brokenSpot.rows[0][0][2] = -5;
         put('data/Bots/spot-table.json', brokenSpot);
@@ -269,7 +294,8 @@ async function main() {
         }
         assert.strictEqual(workerResult.restoredS, expectedKits.s, 'kitPrice cache must invalidate cleanly when DataCache.items is restored');
         // Numerical parity for C/B/A/S weapon anchors under pinned default.ini x1 (tolerance <= 5%, expected exact match).
-        const expectedAnchors = { c: 2290001, b: 13100000, a: 27000001, s: 152617088 };
+        // S-grade baseline calibrated to canonical live Rust C4 evaluator (attackerView/defenderView + shot-kind + in-loop opening/vamp).
+        const expectedAnchors = { c: 2290001, b: 13100000, a: 27000001, s: 165401745 };
         for (const [grade, expected] of Object.entries(expectedAnchors)) {
             const actual = workerResult.anchors[grade];
             const relErr = Math.abs(actual - expected) / expected;

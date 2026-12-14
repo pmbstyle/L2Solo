@@ -14,9 +14,9 @@ const huntTables = ['mobs', 'spots', 'classes', 'gear', 'sources', 'henna', 'rot
 
 function plan(fresh) {
     const missing = name => !fresh.includes('data/Bots/' + name + '.json');
-    const spot = missing('spot-table');
+    const spot = missing('spot-reward-npcs');
     // A new reward catalogue invalidates every hunt fingerprint. Defer all
-    // measurements until then, keeping a resumed spot run's gear file intact.
+    // measurements until then, keeping a resumed build's gear file intact.
     const needed = spot ? ['classes', 'gear'] : huntTables;
     return { spot, ways: missing('town-ways'), hunt: needed.filter(name => missing('hunt/' + name)) };
 }
@@ -67,16 +67,16 @@ async function main() {
     if (jobs === 1) await measure(first.hunt, 1);
     await Promise.all([routes && ways(routes), jobs > 1 && measure(first.hunt, jobs - routes)]);
     if (first.spot) {
-        await run('generate-spot-table.js', '--jobs=' + jobs, '--resume=tmp/spot-cache');
+        await run('generate-spot-reward-catalog.js');
         const freshAfter = checkTables(root).fresh;
         const rebuiltSet = new Set([
-            'data/Bots/spot-table.json',
+            'data/Bots/spot-reward-npcs.json',
             'data/Bots/town-ways.json',
             'data/Bots/hunt/classes.json',
             'data/Bots/hunt/gear.json'
         ]);
         const after = plan(force ? freshAfter.filter(file => rebuiltSet.has(file)) : freshAfter);
-        if (after.spot) throw Error('Spot table still invalid after generation');
+        if (after.spot) throw Error('Spot reward catalog still invalid after generation');
         await measure(after.hunt, jobs);
     }
     await run('check-tables.js', '--strict');

@@ -284,14 +284,14 @@ assert.equal(snapshot.items[1341]?.name, 'Bone Arrow', 'the arrows ride in items
 
         // inputs.js builds the header: the stamp of a built x1 snapshot holds
         // the files the extract read through fs, not only its modules.
-        const built = childProcess.spawnSync(process.execPath, ['scripts/economy-model/inputs.js', '--preset', 'x1', '--out', path.join(scratch, 'built')], { cwd: Boot.root, encoding: 'utf8', maxBuffer: 1 << 28 });
+        const built = childProcess.spawnSync(process.execPath, ['scripts/economy-model/inputs.js', '--preset', 'x1', '--lines', '2,12,55', '--levels', '25-35', '--out', path.join(scratch, 'built')], { cwd: Boot.root, encoding: 'utf8', maxBuffer: 1 << 28 });
         assert.equal(built.status, 0, built.stderr);
         const header = JSON.parse(fs.readFileSync(path.join(scratch, 'built', fs.readdirSync(path.join(scratch, 'built')).find(name => name.startsWith('inputs-x1-'))), 'utf8')).header;
         for (const file of ['config/default.ini', 'data/ExtractableItems/extractable_items.csv', 'data/Bots/hunt/gear.json', 'scripts/economy-model/inputs.js'])
             assert.ok(header.sourceFiles.includes(file), `the stamp holds ${file}`);
         assert.ok(Boot.stampMatches(header), 'a fresh header matches the live data');
         // The source gaps read data/Bots/hunt/sources.json, an input of no snapshot: no preset's stamp of one run holds it, whatever the order.
-        const two = childProcess.spawnSync(process.execPath, ['scripts/economy-model/inputs.js', '--preset', 'x10,x50', '--out', path.join(scratch, 'two')], { cwd: Boot.root, encoding: 'utf8', maxBuffer: 1 << 28 });
+        const two = childProcess.spawnSync(process.execPath, ['scripts/economy-model/inputs.js', '--preset', 'x10,x50', '--lines', '2,12,55', '--levels', '25-35', '--out', path.join(scratch, 'two')], { cwd: Boot.root, encoding: 'utf8', maxBuffer: 1 << 28 });
         assert.equal(two.status, 0, two.stderr);
         const stamps = fs.readdirSync(path.join(scratch, 'two')).map(name => JSON.parse(fs.readFileSync(path.join(scratch, 'two', name), 'utf8')).header.sourceFiles);
         assert.equal(stamps.length, 2);

@@ -13,7 +13,7 @@ async function main() {
     const gear = ['classes', 'gear'].map(name => 'data/Bots/hunt/' + name + '.json');
     assert.deepEqual(plan([]), { spot: true, ways: true, hunt: ['classes', 'gear'] });
     assert.deepEqual(plan(gear).hunt, [], 'resuming a spot build keeps its gear file');
-    const base = ['data/Bots/spot-table.json', 'data/Bots/town-ways.json'];
+    const base = ['data/Bots/spot-reward-npcs.json', 'data/Bots/town-ways.json'];
     const all = plan(base).hunt;
     assert.equal(all.length, 9, 'new reward catalogue invalidates all hunt tables');
     assert.deepEqual(plan([...base, ...gear]).hunt, ['mobs', 'spots', 'sources', 'henna', 'rotation', 'corrections', 'ceilings']);

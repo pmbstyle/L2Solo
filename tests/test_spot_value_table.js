@@ -294,44 +294,38 @@ try {
     }
 }
 
-// ---------------------------------------------------------------- the committed table
-const raw = JSON.parse(fs.readFileSync(Table.DEFAULT_FILE, 'utf8'));
-assert.strictEqual(raw.rows.length, raw.spots.length, 'one row set per spot');
-assert(raw.rows.every((rows) => rows.length === raw.roles.length * raw.shots.length), 'every spot has a row per role and shots');
-assert(raw.rows.flat().every((row) => row === null || row.length === raw.rowFields.length), 'every row has every field');
-assert.strictEqual(raw.rows.flat().filter(Boolean).length, raw.header.counts.huntableRows, 'header counts the huntable rows');
-assert(raw.roles.every((role) => Object.keys(raw.curves[role] || {}).length > 0), 'every role has curves');
-assert.strictEqual(raw.header.inputs.rate, 'x1', 'the file is at rate x1');
+// ---------------------------------------------------------------- the live native Rust spot evaluator
+Table.useFile();
+const nativeRoles = Table.roles();
+const nativeSpotIds = Table.spotIds();
+assert(nativeRoles.length >= 30, `native evaluator exposes every class line (${nativeRoles.length})`);
+assert(nativeSpotIds.length > 1500, `native evaluator loads the full spot composition catalog (${nativeSpotIds.length})`);
 // The kit's bag hours read every row's new slots and drop load an hour: the
-// reader gives a finite stacks >= 0 (or null, unknown) and a finite load >= 0 on
-// every built row at its reference level.
+// live evaluator gives a finite stacks >= 0 and a finite load >= 0 across
+// representative spots, roles and shot modes.
 {
-    const minGap = raw.rowFields.indexOf('minGap'), refGap = raw.rowFields.indexOf('refGap');
     const bad = [];
-    raw.rows.forEach((rows, s) => rows.forEach((row, index) => {
-        if (!row) return;
-        const [spotId, spotLevel] = raw.spots[s], shots = raw.shots[index % raw.shots.length];
-        const role = raw.roles[Math.floor(index / raw.shots.length)];
-        const level = Math.max(1, Math.ceil(spotLevel + row[refGap >= 0 ? refGap : minGap]));
-        const value = Table.value(spotId, role, level, shots === 2 ? 2 : shots === 1);
-        if (!value) return;
-        const finite = number => Number.isFinite(number) && number >= 0;
-        if (!(value.stacks === null || finite(value.stacks)) || !finite(value.load)) bad.push(`${spotId} ${role} ${level} ${shots}`);
-    }));
-    assert.deepStrictEqual(bad.slice(0, 10), [], `every built row reads a bag forecast (${bad.length} do not)`);
+    const sampleSpots = nativeSpotIds.filter((_, i) => i % 50 === 0);
+    const sampleRoles = ['2', '8', '12', '14', '16', '24', '52', '55'];
+    for (const spotId of sampleSpots) {
+        const spotLevel = Table.spotLevel(spotId);
+        if (!spotLevel) continue;
+        const level = Math.min(78, Math.max(1, Math.ceil(spotLevel + 4)));
+        for (const role of sampleRoles) {
+            for (const shots of [false, true, 2]) {
+                const value = Table.value(spotId, role, level, shots);
+                if (!value) continue;
+                const finite = number => Number.isFinite(number) && number >= 0;
+                if (!(value.stacks === null || finite(value.stacks)) || !finite(value.load)) {
+                    bad.push(`${spotId} ${role} ${level} ${shots}`);
+                }
+            }
+        }
+    }
+    assert.deepStrictEqual(bad.slice(0, 10), [], `every live row reads a bag forecast (${bad.length} do not)`);
 }
-// The reader applies the C4 exp level-gap penalty; the measured curves must not carry it too
-// (T43: a table measured with it read (5/6)^6 = 0.33 at gap 12 against the reference gap;
-// the gaps now end at the deep-blue gap, so the farthest one is read).
-raw.roles.forEach((role) => {
-    const ref = raw.gaps.indexOf(raw.header.inputs.refGap), far = raw.gaps.length - 1;
-    const ratios = Object.values(raw.curves[role]).map((curve) => curve.exp)
-        .filter((exp) => exp && exp[far] != null && exp[ref] > 0).map((exp) => exp[far] / exp[ref]).sort((a, b) => a - b);
-    const median = ratios[Math.floor(ratios.length / 2)];
-    assert(median > 0.8, `${role}: exp per kill at gap ${raw.gaps[far]} keeps the reference level's exp (median ${median})`);
-});
 
-// A few spots of the committed table (rate x1). Bearded Keltir fields (level 2): every role hunts it;
+// A few spots of the live native evaluator (rate x1). Bearded Keltir fields (level 2): every role hunts it;
 // a dps kills more with shots, more at a higher level, and never more than the spot allows.
 Table.useFile();
 const keltirNpc = DataCache.npcs.find(npc => npc.template?.name === 'Bearded Keltir' && Number(npc.template?.level) === 1);
@@ -342,18 +336,17 @@ const keltirCap = Table.cycle('-15_42', 'dps', 5, true)?.cap;
 assert(keltir && keltir.kills > 100 && keltir.kills <= keltirCap && keltir.exp > 0 && keltir.adena > 0, 'a low field gives a dps kills, exp and adena');
 assert(Table.value('-15_42', 'dps', 5, false).kills <= keltir.kills, 'shots do not slow a dps');
 assert(Table.value('-15_42', 'dps', 12, true).kills >= keltir.kills, 'a higher dps kills at least as fast');
-assert(raw.roles.every((role) => Table.value('-15_42', role, 8, true)), 'every role hunts the newbie field');
-// Spot 11_6 (level 43 since T123's level mix): the dps row was measured refGap (six) levels up; far below
-// the spot there is no solo hunt. (7_34's pack is judged as one pull since T100: no solo row there.)
-assert.strictEqual(raw.header.inputs.refGap, 6);
+assert(nativeRoles.every((role) => Table.value('-15_42', role, 8, true)), 'every role hunts the newbie field');
+// Spot 11_6 (level 43 since T123's level mix): reference level is spotLevel + 6; far below
+// the spot there is no solo hunt.
 assert.strictEqual(Table.referenceLevel('11_6', 'dps'), Table.spotLevel('11_6') + 6);
 assert(Table.value('11_6', 'dps', 50).exp > Table.value('-15_42', 'dps', 8).exp * 5, 'higher spots give much more exp');
 assert.strictEqual(Table.value('11_6', 'dps', 30), null, 'no solo hunt far below the spot\'s level');
 // Seven Signs catacombs are not solo hunting grounds in the author's rules.
-assert(raw.roles.every((role) => Table.value('8_23:catacomb_of_the_heretics', role, 50) === null), 'catacombs: no solo row');
+assert(nativeRoles.every((role) => Table.value('8_23:catacomb_of_the_heretics', role, 50) === null), 'catacombs: no solo row');
 useRate('x10');
 const keltirX10 = Table.value('-15_42', 'dps', 5, true);
-near(keltirX10.exp, keltir.exp * 10, 'the committed table scales exp with the rate');
+near(keltirX10.exp, keltir.exp * 10, 'the live native evaluator scales exp with the rate');
 useRate('x1');
 // Spot -18_35 (level 13): at gap 8 the gate opens to every spawn and the walk
 // to the next mob falls to nothing (cap 3600000); the bot still kills, at
@@ -790,13 +783,10 @@ useRate('x1');
     }
 }
 (async () => {
-    // A worker reads main's table (the cold and clan workers): the same
-    // answers with no file of its own to read.
-    const os = require('os');
+    // A worker evaluates live native Rust spots via the tiny native descriptor
+    // (zero 34 MB SharedArrayBuffer) and matches main bit-for-bit.
     const { Worker } = require('worker_threads');
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'spot-table-')), 'shared.json');
-    fs.copyFileSync(Table.DEFAULT_FILE, file);
-    Table.useFile(file);
+    Table.useFile();
     const spotIds = Table.rankedSpotIds('dps', 24, { shots: 0, potions: 0 }).slice(0, 3).concat(['-15_42', '11_6']);
     const roles = Table.roles();
     const ask = (T) => spotIds.flatMap(spotId => roles.slice(0, 6).flatMap(role => [8, 24, 50].map(level => ({
@@ -804,23 +794,93 @@ useRate('x1');
         production: T.production(spotId, role, level, true) }))));
     const expected = JSON.parse(JSON.stringify(ask(Table)));
     const spotTable = Table.sharedDescriptor();
-    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    assert.strictEqual(spotTable.version, 2, 'live native descriptor uses version 2');
+    assert.strictEqual(spotTable.mode, 'native', 'live native descriptor runs in native mode');
+    assert.strictEqual(spotTable.buffer, undefined, 'live native descriptor carries zero SharedArrayBuffer');
     const code = `
         const { parentPort, workerData } = require('worker_threads');
         require(${JSON.stringify(path.join(__dirname, '../src/Global'))});
         invoke('GameServer/DataCache').init({ validate: false });
         const Table = invoke('GameServer/Bot/AI/SpotValueTable');
-        Table.useFile(workerData.file);
         Table.attachShared(workerData.spotTable);
         const spotIds = workerData.spotIds, roles = Table.roles();
         parentPort.postMessage(JSON.stringify((${ask.toString()})(Table)));`;
     const answers = await new Promise((resolve, reject) => {
-        const worker = new Worker(code, { eval: true, workerData: { spotTable, file, spotIds } });
+        const worker = new Worker(code, { eval: true, workerData: { spotTable, spotIds } });
         worker.once('message', resolve);
         worker.once('error', reject);
     });
-    assert(expected.some(row => row.value) && expected.some(row => row.cycle?.cap > 0), 'the sample reads rows and their gates');
-    assert.deepStrictEqual(JSON.parse(answers), expected, 'the worker answers as main from the shared rows');
+    assert(expected.some(row => row.value) && expected.some(row => row.cycle?.cap > 0), 'the sample reads live native rows and their gates');
+    assert.deepStrictEqual(JSON.parse(answers), expected, 'the worker matches main bit-for-bit in live native mode');
+
+    // Legacy custom-fixture SharedArrayBuffer attachment remains exact when a test loads a custom file.
+    const fixtureFile = path.join(__dirname, 'fixtures', 'spot_table.json');
+    Table.useFile(fixtureFile);
+    const legacyDesc = Table.sharedDescriptor();
+    assert(legacyDesc.rows?.buffer instanceof SharedArrayBuffer, 'custom fixture descriptor preserves SharedArrayBuffer sharing');
+    const legacyExpected = JSON.parse(JSON.stringify(Table.value('S', 'dps', 24, true)));
+    const legacyCode = `
+        const { parentPort, workerData } = require('worker_threads');
+        require(${JSON.stringify(path.join(__dirname, '../src/Global'))});
+        invoke('GameServer/DataCache').init({ validate: false });
+        const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+        Table.attachShared(workerData.legacyDesc);
+        parentPort.postMessage(JSON.stringify(Table.value('S', 'dps', 24, true)));`;
+    const legacyAnswer = await new Promise((resolve, reject) => {
+        const worker = new Worker(legacyCode, { eval: true, workerData: { legacyDesc } });
+        worker.once('message', resolve);
+        worker.once('error', reject);
+    });
+    assert.deepStrictEqual(JSON.parse(legacyAnswer), legacyExpected, 'the worker matches main for shared custom fixture rows');
     Table.useFile();
-})().then(() => console.log('Spot value table lookups, curves, caps, rates and the committed table passed'),
+
+    // Regression checks: string/invalid/fractional level handling, Paladin Sacrifice exclusion,
+    // and setTestOverrides propagation across sharedDescriptor() -> attachShared() in a worker.
+    const strRank = Table.rankedSpotIds('dps', '24', { shots: 0, potions: 0 });
+    const numRank = Table.rankedSpotIds('dps', 24, { shots: 0, potions: 0 });
+    assert(strRank.length > 0 && strRank.length === numRank.length, 'string level must not poison incomeBases cache');
+    assert.deepStrictEqual(strRank, numRank, 'string and numeric level rankings must match identically');
+    assert.strictEqual(Table.value('-15_42', 'dps', NaN, true), null, 'NaN level returns null from value()');
+    assert.strictEqual(Table.kills('-15_42', 'dps', NaN, true), null, 'NaN level returns null from kills()');
+    assert.strictEqual(Table.best('dps', 0, true, 'exp'), null, 'non-positive level returns null from best()');
+    assert.deepStrictEqual(Table.rankedSpotIds('dps', -5, { shots: 0, potions: 0 }), [], 'negative level returns empty ranking');
+    const fracVal = Table.value('5_25', 'dps', 20.6, true);
+    const intVal = Table.value('5_25', 'dps', 21, true);
+    assert.strictEqual(Boolean(fracVal), Boolean(intVal), 'fractional level rounds consistently in value()');
+    assert.strictEqual(
+        Table.rankedSpotIds('dps', 20.6, { shots: 0, potions: 0 }, -4).includes('5_25'),
+        Table.rankedSpotIds('dps', 21, { shots: 0, potions: 0 }, -4).includes('5_25'),
+        'fractional level rounds consistently in rankedSpotIds()'
+    );
+
+    const pal60 = Table.cycle('11_-12', '5', 60, true);
+    const pal70 = Table.cycle('7_-8', '5', 70, true);
+    assert(pal60 && pal60.rest > 0, 'Paladin Lv 60 must retain positive rest time (HP-draining Sacrifice excluded)');
+    assert(pal70 && pal70.rest > 0, 'Paladin Lv 70 must retain positive rest time (HP-draining Sacrifice excluded)');
+
+    Table.setTestOverrides({ potionsPerKill: 0.75 });
+    try {
+        const overrideDesc = Table.sharedDescriptor();
+        assert.strictEqual(overrideDesc.overrides?.potionsPerKill, 0.75, 'sharedDescriptor propagates test overrides');
+        const mainOverrideRow = Table.value('-15_42', 'dps', 8, true);
+        assert(mainOverrideRow && Math.abs(mainOverrideRow.potions - mainOverrideRow.kills * 0.75) < 1e-6,
+            'main applies potionsPerKill override');
+        const overrideCode = `
+            const { parentPort, workerData } = require('worker_threads');
+            require(${JSON.stringify(path.join(__dirname, '../src/Global'))});
+            invoke('GameServer/DataCache').init({ validate: false });
+            const Table = invoke('GameServer/Bot/AI/SpotValueTable');
+            Table.attachShared(workerData.overrideDesc);
+            parentPort.postMessage(JSON.stringify(Table.value('-15_42', 'dps', 8, true)));`;
+        const workerOverrideRow = JSON.parse(await new Promise((resolve, reject) => {
+            const worker = new Worker(overrideCode, { eval: true, workerData: { overrideDesc } });
+            worker.once('message', resolve);
+            worker.once('error', reject);
+        }));
+        assert.deepStrictEqual(workerOverrideRow, JSON.parse(JSON.stringify(mainOverrideRow)),
+            'worker inherits setTestOverrides via sharedDescriptor() -> attachShared()');
+    } finally {
+        Table.setTestOverrides(null);
+    }
+})().then(() => console.log('Spot value table lookups, curves, caps, rates and live native evaluation passed'),
     (error) => { console.error(error); process.exit(1); });
