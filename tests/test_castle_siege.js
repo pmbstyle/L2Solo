@@ -1655,7 +1655,6 @@ async function verifySiegeActivation(Director, member, clan, siege) {
 
 function verifyRemoteSiegeTravel(Travel, actor) {
     const { profileFor } = require('../src/GameServer/Siege/BotSiegeProfiles');
-    const roads = require('../data/World/castle_siege_roads.json');
     const towns = require('../src/GameServer/World/TownRespawn').towns;
     const teleports = require('../src/GameServer/World/C4GatekeeperTeleports');
     const xyz = point => [point.locX, point.locY, point.locZ];
@@ -1671,14 +1670,15 @@ function verifyRemoteSiegeTravel(Travel, actor) {
     assert.deepEqual(hop, { npcId: 7177, point: teleports.destination(7177, 47) },
         'a clan farther away can take a legal teleport to the start of a walking road');
 
-    for (const castle of CASTLES.filter(castle => roads[castle.id])) {
+    for (const castle of CASTLES.filter(castle => Travel.staticRoads(castle.id).length)) {
         const profile = profileFor(castle.id);
         Barriers.setClosed(castle.id, new Set(castle.doors.map(door => door.id)));
         try {
-            const origins = Object.entries(roads[castle.id]);
-            if (castle.id === 3) origins.push(['floran_village', [...roads.floran_to_dion, ...roads[3].dion_town]]);
-            for (const [key, rows] of origins) {
-                let from = towns[key] || point(rows[0]);
+            const origins = Travel.staticRoads(castle.id).map(r => [r.key, r.waypoints]);
+            const dionWaypoints = origins.find(([k]) => k === 'dion_town')?.[1] || [];
+            if (castle.id === 3) origins.push(['floran_village', [...Travel.floranToDion.waypoints, ...dionWaypoints]]);
+            for (const [key, waypoints] of origins) {
+                let from = towns[key] || waypoints[0];
                 const session = castle.id === 2 && key === 'giran_town'
                     ? { siegeTravel: { hop: { npcId: 7080, point: directTeleport }, gate: {}, until: Infinity } } : {};
                 const traveller = { session: actor.session, fetchClanId: () => actor.fetchClanId(), fetchId: () => actor.fetchId(),
@@ -1701,7 +1701,7 @@ function verifyRemoteSiegeTravel(Travel, actor) {
                         }
                         from = to;
                     } };
-                let remaining = rows.length + 3;
+                let remaining = waypoints.length + 3;
                 while (Travel.returnToCamp(session, traveller, profile.camp, {}, profile)) {
                     assert(--remaining > 0 && session.siegeMarch, 'the march uses a walking road with a reachable next leg');
                     session.siegeMarch.retryAt = 0;

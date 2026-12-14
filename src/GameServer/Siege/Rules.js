@@ -1,7 +1,12 @@
-const gludio = require('../../../data/World/gludio_siege.json');
-const catalog = require('../../../data/World/c4_castle_sieges.json');
+const NativeAddon = require('../../NativeAddon');
 const services = require('../../../data/World/c4_castle_services.json');
 const { isBotAccount } = require('../AfkTrade/BoardRules');
+const requireSiegeAddon = NativeAddon.createRequiredLoader(['siegeGludioDefinition', 'siegeCastleCatalog']);
+const normZone = z => (z.areas ? { areas: z.areas } : z.points ? { bounds: z.bounds, points: z.points } : z.bounds);
+const normCastle = c => ({ ...c, battlefield: normZone(c.battlefield), castleGrounds: normZone(c.castleGrounds) });
+const gludioRaw = requireSiegeAddon().siegeGludioDefinition();
+const gludio = { ...normCastle(gludioRaw), headquartersField: normZone(gludioRaw.headquartersField), noHeadquarters: normZone(gludioRaw.noHeadquarters) };
+const catalog = (() => { const raw = requireSiegeAddon().siegeCastleCatalog(); return { ...raw, castles: raw.castles.map(normCastle) }; })();
 const residenceFor = id => services.castles.find(entry => entry.id === id);
 const taxRegions = new Map(Object.entries(services.taxRegions)
     .flatMap(([castleId, cells]) => cells.map(cell => [cell, Number(castleId)])));

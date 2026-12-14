@@ -1,0 +1,14 @@
+#![forbid(unsafe_code)]
+//! Pure-safe, zero-dependency Lineage 2 Chronicle 4 castle siege profiles,
+//! state machines, and tactical planners.
+
+pub mod attack_plan;
+pub mod catalog_data;
+pub mod manor;
+pub mod manor_data;
+pub mod profiles;
+pub mod profiles_data;
+pub mod readiness;
+pub mod rules;
+pub mod travel;
+pub mod travel_data;

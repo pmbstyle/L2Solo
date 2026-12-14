@@ -26,6 +26,7 @@ l2-planner-core = { path = "../l2-planner-core" }
 l2-geodata-core = { path = "../l2-geodata-core" }
 l2-economy-verified = { path = "../l2-economy-verified" }
 l2-sim-clock = { path = "../l2-sim-clock" }
+l2-siege-core = { path = "../l2-siege-core" }
 l2-skills-core = { path = "../l2-skills-core" }
 l2-spatial-core = { path = "../l2-spatial-core" }
 l2-spot-eval-core = { path = "../l2-spot-eval-core" }
