@@ -59,31 +59,17 @@ function allowsStep(from, to) {
     return grounded(to) && line(from, to);
 }
 
-// Explore neighbouring posts from the commander's floor. A dais or a corner
-// may have only one exit even when there is room for several parties nearby.
-function* nearbyFieldPosts(center, field, step) {
-    const posts = [center];
-    const seen = new Set([`${center.locX},${center.locY}`]);
-    for (const from of posts) {
-        for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
-            const locX = from.locX + dx, locY = from.locY + dy;
-            const key = `${locX},${locY}`;
-            if (seen.has(key) || Math.hypot(locX - center.locX, locY - center.locY) > 448) continue;
-            const point = { locX, locY, locZ: Geo.getHeight(locX, locY, from.locZ) };
-            if (Math.abs(point.locZ - from.locZ) > 64 || Math.abs(point.locZ - center.locZ) > 192
-                || !contains(point, field) || !allowsStep(from, point) || !line(point, from)) continue;
-            seen.add(key);
-            posts.push(point);
-            if (step >= 48 || (locX - center.locX) % 48 === 0 && (locY - center.locY) % 48 === 0) yield point;
-        }
-    }
+// Explore neighbouring posts from the commander's floor in one native Rust BFS call.
+// A dais or a corner may have only one exit even when there is room for several parties nearby.
+function nearbyFieldPosts(center, field, step) {
+    return Geo.findNearbyFieldPosts(center, field, step);
 }
 
 function fieldPost(formation, session, center, preferred, siege) {
     const field = siege.definition.battlefield;
     const doors = Barriers.closedMask(siege.definition.id);
     if (!formation.center || distance(center, formation.center) > 24 || formation.doors !== doors) {
-        Object.assign(formation, { center, doors, posts: new Map(), nearby: null, fine: null });
+        Object.assign(formation, { center, doors, posts: new Map(), nearby: null, fine: null, fineIndex: 0 });
     }
     const wanted = preferred || center;
     const last = formation.posts.get(session);
@@ -98,7 +84,7 @@ function fieldPost(formation, session, center, preferred, siege) {
             && allowsStep(center, floor) && line(floor, center)) point = floor;
     }
     if (!point) {
-        formation.nearby ??= [...nearbyFieldPosts(formation.center, field, 56)];
+        formation.nearby ??= nearbyFieldPosts(formation.center, field, 56);
         let best = Infinity;
         for (const candidate of formation.nearby) {
             const score = distance(candidate, wanted);
@@ -110,11 +96,14 @@ function fieldPost(formation, session, center, preferred, siege) {
         // A one-cell stair entrance can fall between coarse samples. Walk the
         // native grid only as far as the next free post, shared by the clan.
         if (!point) {
-            formation.fine ??= nearbyFieldPosts(formation.center, field, 16);
-            let next;
-            while (!(next = formation.fine.next()).done) {
-                formation.nearby.push(next.value);
-                if (vacant(next.value)) { point = next.value; break; }
+            if (!formation.fine) {
+                formation.fine = nearbyFieldPosts(formation.center, field, 16);
+                formation.fineIndex = 0;
+            }
+            while (formation.fineIndex < formation.fine.length) {
+                const candidate = formation.fine[formation.fineIndex++];
+                formation.nearby.push(candidate);
+                if (vacant(candidate)) { point = candidate; break; }
             }
         }
     }

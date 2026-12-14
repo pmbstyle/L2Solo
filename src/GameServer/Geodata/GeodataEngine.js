@@ -358,6 +358,11 @@ const GeodataEngine = {
         return GeodataEngineNative.findPathSteps(this, startX, startY, startZ, endX, endY, endZ, maxNodes, options);
     },
 
+    // Coarse-grained native BFS siege field-post flood-fill (zero per-step FFI hops).
+    findNearbyFieldPosts(center, field, step, maxRadius = 448, maxVisited = 16384) {
+        return GeodataEngineNative.findNearbyFieldPosts(this, center, field, step, maxRadius, maxVisited);
+    },
+
     buildOffsetIndex(buffer, index = new Int32Array(256 * 256)) {
         let offset = 0;
         let blockCount = 0;

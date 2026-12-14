@@ -285,16 +285,35 @@ function clearQuestSpawn(npc) {
 }
 
 function despawnQuestNpc(world, npc, sourceSession = null) {
-    if (!world?.npc?.spawns || !npc) return false;
+    const spawns = world?.npc?.spawns;
+    if (!Array.isArray(spawns) || !npc) return false;
     const objectId = npc.fetchId?.();
-    if (!world.npc.spawns.some((entry) => entry.fetchId?.() === objectId)) return false;
+    const hasObjectId = objectId !== undefined;
+    const matches = (entry) => entry === npc || (hasObjectId && entry?.fetchId?.() === objectId);
+    // Dynamic quest and siege spawns are appended after static world spawns, so
+    // scanning backward checks the tail first without traversing 33k+ static entries.
+    let found = false;
+    for (let i = spawns.length - 1; i >= 0; i--) {
+        if (matches(spawns[i])) {
+            found = true;
+            break;
+        }
+    }
+    if (!found) return false;
 
     clearQuestSpawn(npc);
     npc.destructor?.(sourceSession || { dataSendToMeAndOthers: () => {}, dataSendToMe: () => {} });
     NpcVisibility.deleteKnownNpc(world, sourceSession, objectId);
     world.removeNpcFromGrid(npc);
-    const index = world.npc.spawns.indexOf(npc);
-    if (index >= 0) world.npc.spawns.splice(index, 1);
+    // Re-read world.npc.spawns in case destructor replaced the array, and splice
+    // backward in place to avoid allocating a full 33k+ copy while preserving
+    // spawn order and clearing any duplicate references.
+    const liveSpawns = world?.npc?.spawns;
+    if (Array.isArray(liveSpawns)) {
+        for (let i = liveSpawns.length - 1; i >= 0; i--) {
+            if (matches(liveSpawns[i])) liveSpawns.splice(i, 1);
+        }
+    }
     return true;
 }
 

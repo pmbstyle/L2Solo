@@ -83,9 +83,86 @@ function npcGridChecks() {
         'a radius search finds every NPC within the visibility radius, across cell borders');
 }
 
+function numericGridMirrorChecks() {
+    World.fetchNpcsInRadius = savedScan;
+    const movable = (id, locX, locY) => ({
+        id,
+        locX,
+        locY,
+        fetchId() { return this.id; },
+        fetchLocX() { return this.locX; },
+        fetchLocY() { return this.locY; }
+    });
+
+    // Positive control: indexSpawnsInGrid + addNpcToGrid uses numeric gridByCode mirror.
+    const a = movable(940001, 100, 100);
+    const b = movable(940002, 5990, 100);
+    const far = movable(940003, 15000, 15000);
+    World.npc = { spawns: [a, b, far], grid: {} };
+    World.indexSpawnsInGrid();
+    assert.strictEqual(World.npc.gridMirror, World.npc.grid);
+    assert.ok(World.npc.gridByCode instanceof Map);
+    assert.deepStrictEqual(new Set(World.fetchNpcsInRadius(100, 100, 6000)), new Set([a, b]));
+    assert.deepStrictEqual(World.fetchNpcsInRadius(100, 100, -1), []);
+    assert.deepStrictEqual(World.fetchNpcsInRadius(100, 100, Number.NaN), []);
+    assert.deepStrictEqual(World.fetchNpcsInRadius(Number.NaN, 100, 1000), []);
+    assert.deepStrictEqual(World.fetchNpcsInRadius(100, Infinity, 1000), []);
+    assert.deepStrictEqual(new Set(World.fetchNpcsInRadius(100, 100, Infinity)), new Set([a, b]));
+
+    // Moving an NPC tracked in gridKeys without gridCodes must still prune empty source sector from gridByCode.
+    const migrant = movable(940004, 100, 100);
+    const preKeys = new WeakMap([[migrant, '0_0']]);
+    World.npc = { spawns: [migrant], grid: { '0_0': [migrant] }, gridKeys: preKeys };
+    migrant.locX = 7000;
+    World.addNpcToGrid(migrant);
+    assert.strictEqual(World.npc.grid['0_0'], undefined);
+    assert.strictEqual(World.npc.gridByCode.has((0 + 32768) * 65536 + (0 + 32768)), false,
+        'empty moved-from sector must be deleted from gridByCode even without prior gridCodes');
+    assert.deepStrictEqual(World.fetchNpcsInRadius(7000, 100, 500), [migrant]);
+
+    // Pre-existing sector added directly to World.npc.grid after mirror init must sync into gridByCode.
+    const manualExisting = movable(940005, 13000, 100);
+    const addedLater = movable(940006, 13100, 100);
+    World.npc.grid['2_0'] = [manualExisting];
+    World.addNpcToGrid(addedLater);
+    assert.deepStrictEqual(new Set(World.fetchNpcsInRadius(13050, 100, 500)), new Set([manualExisting, addedLater]));
+
+    // Non-canonical keys ('1_', '01_0') must not overwrite canonical '1_0' during rebuild.
+    const realNpc = movable(940007, 7000, 100);
+    const ghostA = movable(940008, 7000, 100);
+    const ghostB = movable(940009, 7000, 100);
+    const freshNpc = movable(940010, 100, 100);
+    World.npc = {
+        spawns: [realNpc, freshNpc],
+        grid: { '1_0': [realNpc], '1_': [ghostA], '01_0': [ghostB] }
+    };
+    World.addNpcToGrid(freshNpc);
+    assert.deepStrictEqual(World.fetchNpcsInRadius(7000, 100, 500), [realNpc],
+        'non-canonical keys must never clobber canonical gridByCode cells');
+
+    // Missing gridByCode while gridMirror === grid must safely rebuild without throwing.
+    delete World.npc.gridByCode;
+    const recovered = movable(940011, 100, 200);
+    World.addNpcToGrid(recovered);
+    assert.ok(World.npc.gridByCode instanceof Map);
+    assert.ok(World.fetchNpcsInRadius(100, 200, 500).includes(recovered));
+
+    // Swap-pop removal keeps remaining sector entries intact and cleans up empty cells.
+    assert.strictEqual(World.removeNpcFromGrid(freshNpc), true);
+    assert.strictEqual(World.fetchNpcsInRadius(100, 100, 500).includes(freshNpc), false);
+    assert.strictEqual(World.fetchNpcsInRadius(100, 200, 500).includes(recovered), true);
+
+    // Out-of-int16-cell-range coordinates (> 32767 cells) fall back to string-keyed lookup cleanly.
+    const edgeCoord = 32768 * 6000 + 100;
+    const farEdge = movable(940012, edgeCoord, 100);
+    World.addNpcToGrid(farEdge);
+    assert.deepStrictEqual(World.fetchNpcsInRadius(edgeCoord, 100, 500), [farEdge]);
+}
+
 try {
     spotIdChecks();
     npcGridChecks();
+    numericGridMirrorChecks();
     console.log('World grid checks passed');
 } finally {
     World.fetchNpcsInRadius = savedScan;

@@ -66,6 +66,7 @@ name = "l2-geodata-core"
 version = "0.1.0"
 dependencies = [
  "l2-geodata-verified",
+ "l2-spatial-core",
 ]
 
 [[package]]
@@ -90,6 +91,7 @@ dependencies = [
  "l2-matchup-core",
  "l2-planner-core",
  "l2-sim-clock",
+ "l2-spatial-core",
  "l2-stat-core",
  "l2-wish-core",
  "l2-wish-verified",
@@ -112,6 +114,10 @@ version = "0.1.0"
 
 [[package]]
 name = "l2-sim-clock"
+version = "0.1.0"
+
+[[package]]
+name = "l2-spatial-core"
 version = "0.1.0"
 
 [[package]]

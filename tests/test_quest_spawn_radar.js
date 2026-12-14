@@ -64,6 +64,55 @@ assert.strictEqual(SpawnNpcs.despawnQuestNpc(world, questNpc), true);
 assert.strictEqual(world.npc.spawns.length, 0, 'despawn must remove the temporary NPC');
 assert.strictEqual(nearby.sent.at(-1)[0], 0x12, 'despawn must clean the object from known clients');
 
+// Regression checks for despawnQuestNpc: order preservation, objectId fallback,
+// duplicate removal, re-entrant spawns replacement in destructor, and undefined id isolation.
+{
+    const mkNpc = (id, onDestroy) => ({
+        fetchId: id === undefined ? undefined : () => id,
+        fetchLocX: () => 0,
+        fetchLocY: () => 0,
+        destructor: onDestroy || (() => {})
+    });
+
+    // 1. Order preservation on removal from middle/tail.
+    const a = mkNpc(1), b = mkNpc(2), c = mkNpc(3), d = mkNpc(4);
+    const wOrder = { npc: { spawns: [a, b, c, d] }, user: { sessions: [] }, removeNpcFromGrid() {} };
+    assert.strictEqual(SpawnNpcs.despawnQuestNpc(wOrder, c), true);
+    assert.deepStrictEqual(wOrder.npc.spawns, [a, b, d], 'despawn must preserve spawn list order');
+
+    // 2. objectId-only fallback must remove the matching entry so a second call is false.
+    let destroyCount = 0;
+    const orig = mkNpc(4242);
+    const wrapper = mkNpc(4242, () => { destroyCount += 1; });
+    const wId = { npc: { spawns: [a, orig] }, user: { sessions: [] }, removeNpcFromGrid() {} };
+    assert.strictEqual(SpawnNpcs.despawnQuestNpc(wId, wrapper), true);
+    assert.strictEqual(SpawnNpcs.despawnQuestNpc(wId, wrapper), false);
+    assert.deepStrictEqual(wId.npc.spawns, [a]);
+    assert.strictEqual(destroyCount, 1);
+
+    // 3. Duplicate references must all be cleared in one call.
+    const dup = mkNpc(5151);
+    const wDup = { npc: { spawns: [dup, b, dup] }, user: { sessions: [] }, removeNpcFromGrid() {} };
+    assert.strictEqual(SpawnNpcs.despawnQuestNpc(wDup, dup), true);
+    assert.deepStrictEqual(wDup.npc.spawns, [b]);
+
+    // 4. Re-entrant destructor replacing world.npc.spawns must still remove from the live array.
+    const wReplace = { npc: { spawns: [] }, user: { sessions: [] }, removeNpcFromGrid() {} };
+    const reentrant = mkNpc(6161, () => { wReplace.npc.spawns = [...wReplace.npc.spawns]; });
+    wReplace.npc.spawns = [a, reentrant, b];
+    assert.strictEqual(SpawnNpcs.despawnQuestNpc(wReplace, reentrant), true);
+    assert.deepStrictEqual(wReplace.npc.spawns, [a, b]);
+
+    // 5. Bare mock with undefined objectId must not match other bare mocks.
+    const bareA = { destructor() {} };
+    const bareB = { destructor() {} };
+    const wBare = { npc: { spawns: [bareA] }, user: { sessions: [] }, removeNpcFromGrid() {} };
+    assert.strictEqual(SpawnNpcs.despawnQuestNpc(wBare, bareB), false);
+    assert.deepStrictEqual(wBare.npc.spawns, [bareA]);
+    assert.strictEqual(SpawnNpcs.despawnQuestNpc(wBare, bareA), true);
+    assert.deepStrictEqual(wBare.npc.spawns, []);
+}
+
 const radarSession = { sent: [], dataSendToMe(packet) { this.sent.push(packet); } };
 assert.strictEqual(QuestService.addRadar(radarSession, -16760, 78268, -3480), true);
 assert.strictEqual(radarSession.sent.length, 2, 'a waypoint requires the C4 arm and marker packets');

@@ -5,3 +5,4 @@ edition = "2021"
 
 [dependencies]
 l2-geodata-verified = { path = "../l2-geodata-verified" }
+l2-spatial-core = { path = "../l2-spatial-core" }
