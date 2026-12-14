@@ -180,6 +180,7 @@ dependencies = [
  "l2-spatial-core",
  "l2-spot-eval-core",
  "l2-stat-core",
+ "l2-trade-core",
  "l2-wish-core",
  "l2-wish-verified",
  "l2-world-data",
@@ -249,6 +250,10 @@ dependencies = [
 
 [[package]]
 name = "l2-stat-verified"
+version = "0.1.0"
+
+[[package]]
+name = "l2-trade-core"
 version = "0.1.0"
 
 [[package]]
