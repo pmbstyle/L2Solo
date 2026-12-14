@@ -9076,7 +9076,7 @@ const Database = {
             return Promise.reject(new Error('invalid clan warehouse deposit'));
         }
         let totalFee = 0;
-        if (feePerSlot) {
+        if (feePerSlot !== 0) {
             if (!Number.isSafeInteger(feePerSlot) || feePerSlot < 0) {
                 return Promise.reject(new Error('invalid clan warehouse deposit fee'));
             }

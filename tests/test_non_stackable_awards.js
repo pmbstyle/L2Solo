@@ -59,8 +59,11 @@ const original = { userInfo: Response.userInfo, npc: World.npc };
         assert.equal(charged, 0, 'a rejected equipment basket never takes payment');
         assert.equal(awards, 0, 'a rejected equipment basket schedules no item creation');
 
+        await Award(session, 57, 30);
         const movedId = swords[0].fetchId();
         const stored = await Warehouse.deposit(session, [{ objectId: movedId, amount: 1 }]);
+        assert.equal(session.actor.backpack.fetchItems().filter(item => item.fetchSelfId() === 57).length, 0,
+            'exact 30-Adena deposit fee removes the spent Adena stack from the live bag');
         assert(!session.actor.backpack.fetchItems().some(item => item.fetchId() === movedId), 'the deposited object leaves the bag');
         assert.equal(session.actor.backpack.fetchItems().filter(item => item.fetchSelfId() === 1).length, 2);
         assert.equal(stored.length, 1);

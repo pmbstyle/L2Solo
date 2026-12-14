@@ -140,7 +140,14 @@ impl SimRng {
         if high_exclusive <= low {
             return low;
         }
-        low + (self.next_u64() % (high_exclusive - low))
+        let span = high_exclusive - low;
+        let threshold = span.wrapping_neg() % span;
+        loop {
+            let v = self.next_u64();
+            if v >= threshold {
+                return low + (v % span);
+            }
+        }
     }
 }
 
@@ -331,11 +338,29 @@ impl TimingWheel {
     pub fn next_deadline_ms(&self) -> Option<u64> {
         let mut best: Option<u64> = self.overflow.keys().next().map(|&(d, _)| d);
         if self.near_count > 0 {
-            for &deadline in self.live_deadlines.values() {
-                best = Some(match best {
-                    Some(cur) => cur.min(deadline),
-                    None => deadline,
-                });
+            let start_slot = Self::slot_index(self.now_ms);
+            for offset in 0..WHEEL_SLOTS {
+                let slot = (start_slot + offset) & WHEEL_MASK;
+                let bucket = &self.near_buckets[slot];
+                if bucket.is_empty() {
+                    continue;
+                }
+                let mut slot_min: Option<u64> = None;
+                for &(id, _) in bucket {
+                    if let Some(&deadline) = self.live_deadlines.get(&id) {
+                        slot_min = Some(match slot_min {
+                            Some(cur) => cur.min(deadline),
+                            None => deadline,
+                        });
+                    }
+                }
+                if let Some(d) = slot_min {
+                    best = Some(match best {
+                        Some(cur) => cur.min(d),
+                        None => d,
+                    });
+                    break;
+                }
             }
         }
         best

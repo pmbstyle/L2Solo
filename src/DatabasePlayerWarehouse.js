@@ -52,8 +52,9 @@ function create({ one, all, write, inTransaction, withCharacterFlush, itemMass =
     }
 
     function computeDepositFee(slotCount, feePerSlot) {
-        if (!feePerSlot || slotCount <= 0) return 0;
+        if (feePerSlot === 0) return 0;
         if (!Number.isSafeInteger(feePerSlot) || feePerSlot < 0) throw Error('invalid warehouse deposit fee');
+        if (slotCount <= 0) return 0;
         if (feePerSlot === EconomyNative.WAREHOUSE_DEPOSIT_FEE_PER_SLOT) {
             const fee = EconomyNative.warehouseDepositFee(slotCount);
             if (fee === null) throw Error('warehouse deposit fee overflow');

@@ -2695,6 +2695,9 @@ impl NativeSimClock {
         use l2_sim_clock::SimClock;
         let dt = exact_u64(dt_ms)
             .ok_or_else(|| Error::from_reason("dt_ms must be a safe non-negative integer"))?;
+        if self.inner.now_ms().checked_add(dt).is_none_or(|next| next > MAX_SAFE_INT) {
+            return Err(Error::from_reason("clock advance exceeds JS safe integer range"));
+        }
         self.inner.advance_tick(dt);
         Ok(self.inner.now_ms() as f64)
     }
@@ -2771,6 +2774,9 @@ impl NativeTimingWheel {
             .ok_or_else(|| Error::from_reason("delay_ms must be a safe non-negative integer"))?;
         let tok = exact_u64(token)
             .ok_or_else(|| Error::from_reason("token must be a safe non-negative integer"))?;
+        if self.inner.now_ms().checked_add(delay).is_none_or(|d| d > MAX_SAFE_INT) {
+            return Err(Error::from_reason("timer deadline exceeds JS safe integer range"));
+        }
         Ok(self.inner.schedule(delay, tok) as f64)
     }
 

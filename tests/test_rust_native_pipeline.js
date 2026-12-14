@@ -572,6 +572,8 @@ function testLiveAdapters() {
         'safe enchant below safeLevel always succeeds without breaking');
     assert.equal(EconomyNative.applyEnchant(20, 3, 20, true, false), null, 'at maxEnchant must reject');
     assert.equal(EconomyNative.applyEnchant(-1, 3, 20, true, false), null, 'negative enchant must reject');
+    assert.equal(EconomyNative.applyEnchant(10, 3, Number.NaN, true, false), null, 'NaN maxLevel must reject instead of unlimited');
+    assert.deepEqual(EconomyNative.applyEnchant(10, 3, undefined, true, false), { level: 11, broken: false });
 
     assert.equal(EconomyNative.siegeMassTeleporterDelayMs(false), 30_000);
     assert.equal(EconomyNative.siegeMassTeleporterDelayMs(true), 480_000);
@@ -586,6 +588,9 @@ function testLiveAdapters() {
     assert.equal(clock.nowMs(), 2_000);
     assert.throws(() => clock.advanceTick(-1), /safe non-negative integer/);
     assert.throws(() => clock.setNowMs(Number.NaN), /safe non-negative integer/);
+    const nearMaxClock = EconomyNative.createSimClock(Number.MAX_SAFE_INTEGER - 2);
+    assert.throws(() => nearMaxClock.advanceTick(5), /JS safe integer range/);
+    assert.equal(nearMaxClock.nowMs(), Number.MAX_SAFE_INTEGER - 2);
 
     const rngA = EconomyNative.createSimRng(42, 0);
     const rngB = EconomyNative.createSimRng(42, 0);
@@ -597,24 +602,38 @@ function testLiveAdapters() {
 
     const wheel = EconomyNative.createTimingWheel(100);
     assert.equal(wheel.nowMs(), 100);
+    const tImmediate = wheel.schedule(0, 99);
+    assert.equal(wheel.nextDeadlineMs(), 100);
+    assert.deepEqual(wheel.advanceTo(50), [], 'advancing to past timestamp is a safe no-op');
+    assert.deepEqual(wheel.advanceTo(100), [99], 'zero-delay timer fires immediately at current timestamp');
+    assert.ok(tImmediate > 0);
     const tLate = wheel.schedule(1_000_000, 101);
+    const tPromoteCancel = wheel.schedule(70_000, 102);
     const tEarlyB = wheel.schedule(50, 202);
     const tEarlyA = wheel.schedule(50, 201);
     const tCanceled = wheel.schedule(40, 203);
-    assert.equal(wheel.pendingCount(), 4);
+    assert.equal(wheel.pendingCount(), 5);
     assert.equal(wheel.nextDeadlineMs(), 140);
     assert.equal(wheel.cancel(tCanceled), true);
     assert.equal(wheel.cancel(tCanceled), false);
-    assert.equal(wheel.pendingCount(), 3);
+    assert.equal(wheel.pendingCount(), 4);
     assert.equal(wheel.nextDeadlineMs(), 150);
     assert.deepEqual(wheel.advanceTo(149), []);
     assert.deepEqual(wheel.advanceTo(150), [202, 201], 'same-deadline timers fire in ascending timer_id order');
+    assert.equal(wheel.pendingCount(), 2);
+    assert.equal(wheel.nextDeadlineMs(), 70_100);
+    // Advance across WHEEL_SPAN_MS boundary so tPromoteCancel promotes into near wheel, then cancel it cleanly.
+    assert.deepEqual(wheel.advanceTo(66_000), []);
+    assert.equal(wheel.cancel(tPromoteCancel), true, 'canceling promoted overflow timer succeeds');
     assert.equal(wheel.pendingCount(), 1);
     assert.equal(wheel.nextDeadlineMs(), 1_000_100);
     assert.deepEqual(wheel.advanceTo(1_000_100), [101], 'overflow BTreeMap timers fire cleanly at exact deadline');
     assert.equal(wheel.pendingCount(), 0);
     assert.equal(wheel.nextDeadlineMs(), null);
     assert.ok(tLate > 0 && tEarlyA > tEarlyB);
+    const maxWheel = EconomyNative.createTimingWheel(Number.MAX_SAFE_INTEGER - 5);
+    assert.throws(() => maxWheel.schedule(10, 42), /JS safe integer range/);
+    assert.equal(maxWheel.pendingCount(), 0);
 }
 
 async function main() {

@@ -83,8 +83,13 @@ function assertInventory(session, expected) {
         assert(saved.every(row => row.amount === 33));
 
         // Use real native requests, rather than only the transfer SQL helper.
+        const depositDyes = session.actor.backpack.fetchItems().slice();
+        const adenaTemplate = Data.items.find(item => item.selfId === 57);
+        await Database.setItem(9621, { selfId: 57, name: 'Adena', amount: 120 });
+        const adenaRow = (await Database.fetchItems(9621)).find(row => row.selfId === 57);
+        session.actor.backpack.items.push(new Item(adenaRow.id, { ...utils.crushOb(adenaTemplate), amount: 120 }));
         session.activeWarehouse = { type: 'personal', mode: 'deposit' };
-        await Deposit(session, transferPacket(session.actor.backpack.fetchItems(), 20));
+        await Deposit(session, transferPacket(depositDyes, 20));
         assertInventory(session, new Map(selected.map(id => [id, 13])));
         const stored = await Warehouse.list(session);
         assert.equal(stored.length, 4);

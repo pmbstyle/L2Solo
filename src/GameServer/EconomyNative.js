@@ -76,11 +76,11 @@ function warehouseWithdraw(state, itemCount) {
     return { invAdena: out[0], whAdena: out[1], invItem: out[2], whItem: out[3] };
 }
 
-function applyEnchant(level, safeLevel, maxLevel, success, blessed) {
+function applyEnchant(level, safeLevel, maxLevel = 0, success = false, blessed = false) {
     const out = loadAddon().ecoApplyEnchant(
         Number(level),
         Number(safeLevel),
-        Number(maxLevel || 0),
+        maxLevel === null ? 0 : Number(maxLevel),
         success === true,
         blessed === true
     );
