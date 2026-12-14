@@ -156,6 +156,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "l2-items-core"
+version = "0.1.0"
+
+[[package]]
 name = "l2-matchup-core"
 version = "0.1.0"
 dependencies = [
@@ -176,6 +180,7 @@ dependencies = [
  "l2-economy-verified",
  "l2-geodata-core",
  "l2-hot-world-core",
+ "l2-items-core",
  "l2-matchup-core",
  "l2-net-tokio",
  "l2-persist-core",

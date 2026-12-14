@@ -24,6 +24,7 @@ members = [
     "crates/l2-c4-protocol",
     "crates/l2-net-tokio",
     "crates/l2-hot-world-core",
+    "crates/l2-items-core",
     "crates/l2-world-data",
     "crates/l2-cold-world-core",
     "crates/l2-quest-core",

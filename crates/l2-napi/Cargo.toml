@@ -30,6 +30,7 @@ l2-persist-core = { path = "../l2-persist-core" }
 l2-c4-protocol = { path = "../l2-c4-protocol" }
 l2-net-tokio = { path = "../l2-net-tokio" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }
+l2-items-core = { path = "../l2-items-core" }
 l2-world-data = { path = "../l2-world-data" }
 l2-cold-world-core = { path = "../l2-cold-world-core" }
 l2-quest-core = { path = "../l2-quest-core" }

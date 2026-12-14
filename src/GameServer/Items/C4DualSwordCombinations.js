@@ -1,156 +1,29 @@
 const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
 const DataCache = invoke('GameServer/DataCache');
+const NativeAddon = require('../../NativeAddon');
 
-const RECIPE_ID_OFFSET = 900000;
+const requireItemsAddon = NativeAddon.createRequiredLoader(['itemsDualSwordsCatalog']);
 
-const STATIONS = Object.freeze({
-    pushkin: Object.freeze({
-        id: 'blacksmith_pushkin',
-        npcId: 7300,
-        npcName: 'Pushkin',
-        townName: 'Giran',
-        regionName: 'Giran',
-        loc: Object.freeze({ locX: 77458, locY: 148169, locZ: -3592 })
-    }),
-    wilbert: Object.freeze({
-        id: 'blacksmith_wilbert',
-        npcId: 7846,
-        npcName: 'Wilbert',
-        townName: 'Aden',
-        regionName: 'Aden',
-        loc: Object.freeze({ locX: 150608, locY: 28510, locZ: -2247 })
-    }),
-    helton: Object.freeze({
-        id: 'blacksmith_helton',
-        npcId: 7678,
-        npcName: 'Helton',
-        townName: 'Oren',
-        regionName: 'Oren',
-        loc: Object.freeze({ locX: 83684, locY: 55631, locZ: -1509 })
-    })
-});
-
-// Lisvus C4 multisell 1001, 78461001 (Wilbert), and 76781001 (Helton).
-// Wilbert's list repeats product 2601, but its blades match product 2605.
-// L2Solo's exchanges require only the two weapon inputs and are shared with bot progression.
-// The A/S entries are from the C4 Blacksmith of Mammon exchanges. Item 5704 has no exchange listing.
-const COMBINATIONS = Object.freeze([
-    [2516, 123, 123, 'pushkin'],
-    [2517, 123, 69, 'pushkin'],
-    [2518, 123, 125, 'pushkin'],
-    [2519, 123, 126, 'pushkin'],
-    [2520, 123, 128, 'pushkin'],
-    [2521, 123, 127, 'pushkin'],
-    [2522, 123, 130, 'pushkin'],
-    [2523, 123, 129, 'pushkin'],
-    [2524, 123, 2499, 'pushkin'],
-    [2525, 69, 69, 'pushkin'],
-    [2526, 69, 125, 'pushkin'],
-    [2527, 69, 126, 'pushkin'],
-    [2528, 69, 128, 'pushkin'],
-    [2529, 69, 127, 'pushkin'],
-    [2530, 69, 130, 'pushkin'],
-    [2531, 69, 129, 'pushkin'],
-    [2532, 69, 2499, 'pushkin'],
-    [2533, 125, 125, 'pushkin'],
-    [2534, 125, 126, 'pushkin'],
-    [2535, 125, 128, 'pushkin'],
-    [2536, 125, 127, 'pushkin'],
-    [2537, 125, 130, 'pushkin'],
-    [2538, 125, 129, 'pushkin'],
-    [2539, 125, 2499, 'pushkin'],
-    [2540, 126, 126, 'pushkin'],
-    [2541, 126, 128, 'pushkin'],
-    [2542, 126, 127, 'pushkin'],
-    [2543, 126, 130, 'pushkin'],
-    [2544, 126, 129, 'pushkin'],
-    [2545, 126, 2499, 'pushkin'],
-    [2546, 128, 128, 'pushkin'],
-    [2547, 128, 127, 'pushkin'],
-    [2548, 128, 130, 'pushkin'],
-    [2549, 128, 129, 'pushkin'],
-    [2550, 128, 2499, 'pushkin'],
-    [2551, 127, 127, 'pushkin'],
-    [2552, 127, 130, 'pushkin'],
-    [2553, 127, 129, 'pushkin'],
-    [2554, 127, 2499, 'pushkin'],
-    [2555, 130, 130, 'pushkin'],
-    [2556, 130, 129, 'pushkin'],
-    [2557, 130, 2499, 'pushkin'],
-    [2558, 129, 129, 'pushkin'],
-    [2559, 129, 2499, 'pushkin'],
-    [2560, 2499, 2499, 'pushkin'],
-    [2561, 72, 72, 'pushkin'],
-    [2562, 72, 73, 'pushkin'],
-    [2563, 72, 74, 'pushkin'],
-    [2564, 72, 131, 'pushkin'],
-    [2565, 72, 133, 'pushkin'],
-    [2572, 73, 73, 'pushkin'],
-    [2573, 73, 74, 'pushkin'],
-    [2574, 73, 131, 'pushkin'],
-    [2575, 73, 133, 'pushkin'],
-    [2582, 74, 74, 'pushkin'],
-    [2583, 74, 131, 'pushkin'],
-    [2584, 74, 133, 'pushkin'],
-    [2591, 131, 131, 'pushkin'],
-    [2592, 131, 133, 'pushkin'],
-    [2599, 133, 133, 'pushkin'],
-    [2576, 73, 75, 'wilbert'],
-    [2579, 73, 134, 'wilbert'],
-    [2580, 73, 77, 'wilbert'],
-    [2585, 74, 75, 'wilbert'],
-    [2588, 74, 134, 'wilbert'],
-    [2589, 74, 77, 'wilbert'],
-    [2593, 131, 75, 'wilbert'],
-    [2596, 131, 134, 'wilbert'],
-    [2597, 131, 77, 'wilbert'],
-    [2600, 133, 75, 'wilbert'],
-    [2603, 133, 134, 'wilbert'],
-    [2604, 133, 77, 'wilbert'],
-    [2606, 75, 75, 'wilbert'],
-    [2609, 75, 134, 'wilbert'],
-    [2610, 75, 77, 'wilbert'],
-    [2621, 134, 134, 'wilbert'],
-    [2622, 134, 77, 'wilbert'],
-    [2624, 77, 77, 'wilbert'],
-    [2581, 73, 135, 'wilbert'],
-    [2590, 74, 135, 'wilbert'],
-    [2598, 131, 135, 'wilbert'],
-    [2605, 133, 135, 'wilbert'],
-    [2611, 75, 135, 'wilbert'],
-    [2623, 134, 135, 'wilbert'],
-    [2625, 77, 135, 'wilbert'],
-    [2626, 135, 135, 'wilbert'],
-    [2566, 72, 75, 'helton'],
-    [2567, 72, 132, 'helton'],
-    [2568, 72, 76, 'helton'],
-    [2569, 72, 134, 'helton'],
-    [2570, 72, 77, 'helton'],
-    [2577, 73, 132, 'helton'],
-    [2578, 73, 76, 'helton'],
-    [2586, 74, 132, 'helton'],
-    [2587, 74, 76, 'helton'],
-    [2594, 131, 132, 'helton'],
-    [2595, 131, 76, 'helton'],
-    [2601, 133, 132, 'helton'],
-    [2602, 133, 76, 'helton'],
-    [2571, 72, 135, 'helton'],
-    [2607, 75, 132, 'helton'],
-    [2608, 75, 76, 'helton'],
-    [2612, 132, 132, 'helton'],
-    [2613, 132, 76, 'helton'],
-    [2614, 132, 134, 'helton'],
-    [2615, 132, 77, 'helton'],
-    [2617, 76, 76, 'helton'],
-    [2618, 76, 134, 'helton'],
-    [2619, 76, 77, 'helton'],
-    [2616, 132, 135, 'helton'],
-    [2620, 76, 135, 'helton'],
-    [5233, 142, 142, 'pushkin'],
-    [5705, 142, 79, 'pushkin'],
-    [5706, 79, 79, 'pushkin'],
-    [6580, 80, 2500, 'pushkin']
-]);
+let cachedCatalog = null;
+function catalog() {
+    if (cachedCatalog) return cachedCatalog;
+    const raw = requireItemsAddon().itemsDualSwordsCatalog();
+    const STATIONS = {};
+    for (const s of raw.stations) {
+        STATIONS[s.key] = Object.freeze({
+            id: s.id,
+            npcId: s.npcId,
+            npcName: s.npcName,
+            townName: s.townName,
+            regionName: s.regionName,
+            loc: Object.freeze({ locX: s.locX, locY: s.locY, locZ: s.locZ })
+        });
+    }
+    Object.freeze(STATIONS);
+    const COMBINATIONS = Object.freeze(raw.combinations.map((c) => [c.productId, c.leftId, c.rightId, c.stationKey]));
+    cachedCatalog = { RECIPE_ID_OFFSET: raw.recipeIdOffset, STATIONS, COMBINATIONS };
+    return cachedCatalog;
+}
 
 let itemSource = null;
 let recipes = [];
@@ -166,6 +39,7 @@ function aggregateMaterials(leftId, rightId) {
 function loadRecipes() {
     if (itemSource === DataCache.items) return recipes;
     itemSource = DataCache.items;
+    const { COMBINATIONS, RECIPE_ID_OFFSET, STATIONS } = catalog();
     const items = ItemTemplateIndex.lastIndex(DataCache.items || [], loadRecipes);
     recipes = COMBINATIONS.flatMap(([productId, leftId, rightId, stationKey]) => {
         const product = items.get(Number(productId));
@@ -206,9 +80,9 @@ function isCombination(recipe) {
 }
 
 module.exports = {
-    COMBINATIONS,
-    RECIPE_ID_OFFSET,
-    STATIONS,
+    get COMBINATIONS() { return catalog().COMBINATIONS; },
+    get RECIPE_ID_OFFSET() { return catalog().RECIPE_ID_OFFSET; },
+    get STATIONS() { return catalog().STATIONS; },
     isCombination,
     loadRecipes,
     resolveByProductId,
