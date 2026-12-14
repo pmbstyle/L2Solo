@@ -9,6 +9,7 @@ members = [
     "crates/l2-matchup-core",
     "crates/l2-stat-verified",
     "crates/l2-stat-core",
+    "crates/l2-trade-core",
     "crates/l2-planner-verified",
     "crates/l2-planner-core",
     "crates/l2-geodata-verified",

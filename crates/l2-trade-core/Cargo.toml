@@ -1,0 +1,7 @@
+[package]
+name = "l2-trade-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe zero-dependency Lineage 2 Chronicle 4 AFK trade board and meeting core"
+
+[dependencies]
