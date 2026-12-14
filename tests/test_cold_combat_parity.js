@@ -441,4 +441,28 @@ assert.strictEqual(focused.mCritRate, plainSorcerer.mCritRate, 'a physical criti
 const unarmed = ColdCombatProfile.profileFor({ ...sorcerer, inventory: {} }, TS);
 assert.strictEqual(unarmed.mCritRate, 8, 'no weapon: the base 8 per mille');
 
+// Monkey-patching ColdClassPolicy.select (used by offline fight diagnostics)
+// must be observed by resolveFight and produce identical outcomes to the default Rust fast path.
+{
+    const ColdClassPolicy = invoke('GameServer/Bot/Population/ColdClassPolicy');
+    assert.strictEqual(ColdClassPolicy.select, ColdClassPolicy.DEFAULT_SELECT);
+    const baseline = soloOutcome(gladiator, 573, 1);
+    let intercepted = 0;
+    const origSelect = ColdClassPolicy.select;
+    ColdClassPolicy.select = (profile, context) => {
+        if (!context?.prepare) intercepted += 1;
+        return origSelect(profile, context);
+    };
+    let hooked;
+    try {
+        hooked = soloOutcome(gladiator, 573, 1);
+    } finally {
+        ColdClassPolicy.select = origSelect;
+    }
+    assert.ok(intercepted > 0, 'monkey-patched ColdClassPolicy.select must fire during solo fights');
+    assert.deepStrictEqual(hooked, baseline, 'hooked ColdClassPolicy.select path must match native Rust fast path');
+    assert.strictEqual(ColdClassPolicy.select, ColdClassPolicy.DEFAULT_SELECT, 'restoring select re-engages native fast path');
+    assert.deepStrictEqual(soloOutcome(gladiator, 573, 1), baseline);
+}
+
 console.log('test_cold_combat_parity passed');

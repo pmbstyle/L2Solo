@@ -1751,7 +1751,7 @@ function packSoloConfig(bundle, fighter, mob, mobFight, timestamp, fightLimitMs,
     ci.set([maxActions | 0, cached.roleCode | 0, cached.weaponMask | 0, cached.weaponVulnIdx | 0, (mobFight.npcId || 0) | 0,
         (mobWpnIdx | (aiCode << 8) | (expAi << 16)) | 0,
         ((bow ? 1 : 0) | (cached.usesCasterWeapon ? 2 : 0) | (modeData.sitsForMana ? 4 : 0) | (modeData.isServitor ? 8 : 0)
-        | (bundle.hasSummonSkills ? 16 : 0) | (bundle.hasPetHealSkills ? 32 : 0) | (bundle.hasMusicSkills ? 64 : 0)
+        | (bundle.hasSummonSkills ? 16 : 0) | (bundle.hasPetHealSkills ? 32 : 0) | (bundle.hasMusicSkills || ColdClassPolicy.select !== ColdClassPolicy.DEFAULT_SELECT ? 64 : 0)
         | (bundle.petTankBinds ? 128 : 0) | (crystalRule && crystalRule.maxStage <= 10 ? 256 : 0) | (mobBow ? 512 : 0)
         | (mob.boss === true || mob.raidBossMaxHp != null ? 1024 : 0) | (mob.undead === true ? 2048 : 0)
         | (mob.raidBossMaxHp != null ? 4096 : 0) | (mobFight.hasSkills ? 8192 : 0)) | 0, 0, 0, 0, 0, 0, 0, 0]);

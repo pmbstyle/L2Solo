@@ -212,4 +212,4 @@ function coldFightProfile(profile) {
         petTankBinds: PetTankRule.binds(profile)
     };
 }
-module.exports={select,soloAttackScores,actorFor,coldFightProfile};
+module.exports={select,DEFAULT_SELECT:select,soloAttackScores,actorFor,coldFightProfile};
