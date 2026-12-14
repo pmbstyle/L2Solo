@@ -147,7 +147,7 @@ function main() {
                 ...buffActor,
                 effects: [{
                     key: 'might', id: 1068, level: 1, effectType: 'buff', toggle: false,
-                    dispellable: true, expiresAt: 5000, stackFamily: 'might', stackOrder: 1,
+                    dispellable: true, expiresAt: 1000000, stackFamily: 'might', stackOrder: 1,
                     regHp: 0, runSpdAdd: 0, pAtkMul: 1.08, pDefMul: 1, pAtkSpdMul: 1, castSpdMul: 1, mAtkMul: 1
                 }]
             }, [mightSkill], 100, 1000), false);
