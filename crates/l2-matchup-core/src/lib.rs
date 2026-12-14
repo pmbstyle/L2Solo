@@ -18,6 +18,8 @@ use l2_c4_rules_core::{
 use l2_combat_verified::{clamp_hit_chance_permille, whole_pull};
 use std::collections::HashMap;
 
+pub mod skill_selector;
+
 pub const MIN_EFFICIENCY: f64 = 0.15;
 pub const SOLO_GATE_MARGIN: f64 = 1.0;
 pub const FIGHT_MARGIN_SECONDS: f64 = 60.0;

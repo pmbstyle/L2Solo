@@ -105,4 +105,46 @@ assert.notStrictEqual(BotCombatUtility.select(hotArcher(200), { ...target, fetch
 assert.notStrictEqual(BotCombatUtility.select(hotArcher(200), target, 'archer', { skillPriorities: { 19: 10 } }), null,
     'a player-set skill priority is not overruled by the price');
 
+// Native selector edge cases: SkillModel own-method override bypasses cache,
+// NaN maxHp does not falsely trip actorHpPercentAtMost, and negative cold time
+// blocks unset cooldowns consistently with skillReadyInMs.
+{
+    const Skill = invoke('GameServer/Model/Skill');
+    const sLow = new Skill({ selfId: 3, name: 'Power Strike', level: 1, passive: false, spell: false,
+        mp: 5, hp: 0, power: 25, distance: 40, hitTime: 1080, reuse: 3000, buff: 0 });
+    const sHigh = new Skill({ selfId: 3, name: 'Power Strike', level: 9, passive: false, spell: false,
+        mp: 5, hp: 0, power: 150, distance: 40, hitTime: 1080, reuse: 3000, buff: 0 });
+    const skills = [sLow, sHigh];
+    const fighter = {
+        fetchClassId: () => 0, fetchLevel: () => 10, fetchHp: () => 500, fetchMaxHp: () => 500,
+        fetchMp: () => 500, fetchMaxMp: () => 500, fetchLocX: () => 0, fetchLocY: () => 0,
+        skillset: { skills, fetchSkills: () => skills, fetchSkill: id => skills.find(s => s.fetchSelfId() === id) },
+        backpack: { fetchTotalWeaponKind: () => 'Weapon.Sword', fetchEquippedArmors: () => [] }
+    };
+    const dummyTarget = { fetchId: () => 99, fetchHp: () => 5000, fetchLocX: () => 30, fetchLocY: () => 0 };
+    assert.strictEqual(BotCombatUtility.select(fighter, dummyTarget, 'dps', { pvp: true })?.skill, sHigh,
+        'cached SkillModel set picks higher power skill');
+    sLow.fetchPower = () => 9999;
+    assert.strictEqual(BotCombatUtility.select(fighter, dummyTarget, 'dps', { pvp: true })?.skill, sLow,
+        'own-method override on SkillModel must bypass compiled set cache');
+    delete sLow.fetchPower;
+
+    const hpGated = {
+        selfId: 1159, fetchSelfId: () => 1159, fetchName: () => 'CDL', fetchConsumedMp: () => 20, fetchPassive: () => false,
+        fetchSemantic: () => ({ condition: { actorHpPercentAtMost: 30 } }), fetchSkillType: () => C4SkillRules.DEATH_LINK,
+        fetchTargetKind: () => 'enemy', fetchDistance: () => 600, fetchPower: () => 80, fetchSpell: () => true, fetchHitTime: () => 1500
+    };
+    const nanMaxActor = {
+        fetchClassId: () => 12, fetchLevel: () => 55, fetchHp: () => 500, fetchMaxHp: () => undefined,
+        fetchMp: () => 500, fetchMaxMp: () => 500, fetchLocX: () => 0, fetchLocY: () => 0,
+        skillset: { skills: [hpGated] }, backpack: { fetchTotalWeaponKind: () => '', fetchEquippedArmors: () => [] }
+    };
+    assert.strictEqual(BotCombatUtility.evaluate(nanMaxActor, dummyTarget, hpGated, 'mage', { pvp: true })?.skill.fetchSelfId(), 1159,
+        'undefined/NaN maxHp must not falsely reject actorHpPercentAtMost');
+
+    assert.strictEqual(ColdClassPolicy.select(hawkeye, { hp: hawkeye.maxHp, mp: hawkeye.maxMp,
+        cooldowns: {}, time: -500, mob, mobHp: mob.maxHp }), null,
+        'negative cold timestamp treats unset cooldown 0 as still cooling down');
+}
+
 console.log('test_bot_mana_price passed');

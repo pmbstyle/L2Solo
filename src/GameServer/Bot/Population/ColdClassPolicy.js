@@ -1,12 +1,12 @@
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const SkillRankIndex = require('../../Skills/SkillRankIndex');
-const Utility = invoke('GameServer/Bot/AI/BotCombatUtility');
-const ClassPolicy = invoke('GameServer/Bot/AI/BotClassPolicy');
+const WeaponMask = invoke('GameServer/Skills/WeaponMask');
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const SkillModel = invoke('GameServer/Model/Skill');
 const DataCache = invoke('GameServer/DataCache');
 const Formulas = invoke('GameServer/Formulas');
 const ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile');
+const NativeSelector = require('../AI/BotCombatUtilityNative');
 const { coldRestRegenPerTick, restMpPerTick } = require('./ColdRest');
 
 // A cold fight has no pathfinding geometry. Reuse class/skill validity and
@@ -16,7 +16,6 @@ const { coldRestRegenPerTick, restMpPerTick } = require('./ColdRest');
 // skill record, are shared by record content across fights and bots.
 const adapters = new WeakMap();
 const skillModels = new Map();
-const activeServitor = Object.freeze({ isDead: () => false });
 // The content key (JSON) cost the worker ~1.4 % of its time, and a kit's
 // records are the same objects fight after fight (the kit store keeps the
 // saved list). recordModels: record -> its model last time; modelFields:
@@ -62,11 +61,18 @@ function contentModel(record) {
     if (values.every(primitive)) modelFields.set(skill,{keys,values});
     return skill;
 }
+function finiteNum(value, fallback = 0) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+}
 function adapter(profile) {
     if (adapters.has(profile)) return adapters.get(profile);
     const state={};
     const skills=(profile.skills||[]).map(skillModel);
     let seatedMp=null,seatedHp=null;
+    const seatedMpPerMs = () => seatedMp??=restMpPerTick({classId:profile.classId,level:profile.level},{profile})/Formulas.REGEN_TICK_MS;
+    const seatedHpPerMs = () => seatedHp??=coldRestRegenPerTick({classId:profile.classId,level:profile.level},{profile}).hp/Formulas.REGEN_TICK_MS;
+    const normalAttackMs = ColdCombatProfile.normalAttackMs(profile);
     // The numbers BotCombatUtility's MP price reads: the cold normal
     // attack time and the rate the cold rest (resolveRest) refills MP at.
     const actor={
@@ -77,9 +83,9 @@ function adapter(profile) {
         fixedProfile:true,
         fetchClassId:()=>profile.classId,fetchLevel:()=>profile.level,
         fetchPAtk:()=>profile.pAtk,fetchMAtk:()=>profile.mAtk,fetchAtkSpd:()=>profile.atkSpd,fetchCastSpd:()=>profile.castSpd,
-        fetchNormalAttackMs:()=>ColdCombatProfile.normalAttackMs(profile),
-        fetchSeatedMpPerMs:()=>seatedMp??=restMpPerTick({classId:profile.classId,level:profile.level},{profile})/Formulas.REGEN_TICK_MS,
-        fetchSeatedHpPerMs:()=>seatedHp??=coldRestRegenPerTick({classId:profile.classId,level:profile.level},{profile}).hp/Formulas.REGEN_TICK_MS,
+        fetchNormalAttackMs:()=>normalAttackMs,
+        fetchSeatedMpPerMs:seatedMpPerMs,
+        fetchSeatedHpPerMs:seatedHpPerMs,
         fetchHp:()=>state.hp,fetchMaxHp:()=>profile.maxHp,
         fetchHealReceivedMultiplier:()=>ColdCombatProfile.statMultiplier(profile,'gainHpMul',state.time),
         fetchMp:()=>state.mp,fetchMaxMp:()=>profile.maxMp,
@@ -90,23 +96,52 @@ function adapter(profile) {
         backpack:{fetchTotalWeaponKind:()=>profile.equipment?.weaponKind||'',
             fetchEquippedArmors:()=>profile.equipment?.shieldPDef>0?[{fetchKind:()=> 'Armor.Shield'}]:[]}
     };
-    const result={actor,state,policies:new Map()};adapters.set(profile,result);return result;
+
+    const nativeSet = NativeSelector.compileSkillSet(skills);
+    const n = skills.length;
+    const skillSelfIds = new Int32Array(n);
+    const skillIsSpell = new Uint8Array(n);
+    const coldRecords = new Array(n);
+    for (let i = 0; i < n; i++) {
+        const sk = skills[i];
+        skillSelfIds[i] = Number(sk.fetchSelfId()) | 0;
+        skillIsSpell[i] = sk.fetchSpell() === true ? 1 : 0;
+        coldRecords[i] = sk.coldRecord;
+    }
+    const role = Roles.combatRoleFor(actor);
+    const weaponKind = profile.equipment?.weaponKind || '';
+    const weaponVulnIdx = NativeSelector.weaponVulnIdxOf(weaponKind);
+    const result = {
+        actor,
+        state,
+        profile,
+        nativeSet,
+        skillSelfIds,
+        skillIsSpell,
+        coldRecords,
+        hasChargePrep: nativeSet.hasChargePrep,
+        neededVulnsMask: nativeSet.neededVulnsMask(weaponVulnIdx),
+        role,
+        roleCode: NativeSelector.roleCodeOf(role),
+        weaponMask: WeaponMask.weaponMaskFor(actor) | 0,
+        weaponVulnIdx,
+        usesCasterWeapon: Roles.usesCasterWeaponCombat(actor),
+        normalAttackMs: Math.max(1, finiteNum(normalAttackMs, 1)),
+        seatedMpPerMs,
+        pAtk: finiteNum(profile.pAtk, 0),
+        mAtk: finiteNum(profile.mAtk, 0),
+        atkSpd: Math.max(1, finiteNum(profile.atkSpd, 0)),
+        castSpd: Math.max(1, finiteNum(profile.castSpd, 0)),
+        maxHp: finiteNum(profile.maxHp, 0),
+        maxMp: finiteNum(profile.maxMp, 0),
+        modeData: new Map()
+    };
+    adapters.set(profile, result);
+    return result;
 }
 // mobHp: the mob's HP now (the MP price caps damage at it), else its max HP.
-function select(profile,{hp,mp,cooldowns,time,charges=0,mob,mobHp=null,party=false,hunt=false,pvp=false,prepare=false,summon=null}) {
-    const cached=adapter(profile);Object.assign(cached.state,{hp,mp,cooldowns,time,charges});
-    cached.actor.summon = summon?.active && !(Number(summon.hp) <= 0) ? activeServitor : null;
-    const mode=ClassPolicy.modeFor(cached.actor,{party,pvp});
-    if(!cached.policies.has(mode))cached.policies.set(mode,{mode,classProfile:ClassPolicy.profileFor(cached.actor,{mode})});
-    const policy=cached.policies.get(mode),role=Roles.combatRoleFor(cached.actor);
-    const target=mob?{fetchHp:()=>mobHp??mob.maxHp,fetchPDef:()=>mob.pDef,fetchMDef:()=>mob.mDef,
-        fetchUndead:()=>mob.undead===true,matchupTarget:mob}:null;
-    const fight={...policy,raid:mob?.raidBossMaxHp!=null};
-    if (hunt && party && !pvp && !fight.raid && role === 'mage') fight.huntTargets = Math.max(1, Number(mob?.pull) || 1);
-    if(prepare)return Utility.selectChargePlan(cached.actor,role,fight,target)?.skill.coldRecord||null;
-    const selected=Utility.select(cached.actor,target,role,fight);
-    return selected?{skill:selected.skill.coldRecord,magic:selected.skill.fetchSpell()===true,
-        reasons:selected.reasons,score:selected.score}:null;
+function select(profile, options) {
+    return NativeSelector.selectCold(adapter(profile), options);
 }
 // Compile full-health solo priorities once per hunting profile, on the scale
 // the matchup adds a target's resistance on (BotTargetMatchup.soloChannels:
@@ -114,22 +149,8 @@ function select(profile,{hp,mp,cooldowns,time,charges=0,mob,mobHp=null,party=fal
 // rate at full HP and MP (BotCombatUtility.manaPrice), cast after cast:
 // a skill's reuse bounds its rate, so the fight's channel is the skill the bot
 // keeps casting, not a long-reuse opener. Transient planning data.
-const NEUTRAL_TARGET = Object.freeze({ fetchHp: () => 1e12, fetchPDef: () => 1000, fetchMDef: () => 1000,
-    fetchUndead: () => true, matchupTarget: { vulnerabilities: {}, undead: true } });
 function soloAttackScores(profile, { summon = false } = {}) {
-    const cached = adapter(profile);
-    Object.assign(cached.state, { hp: profile.maxHp, mp: profile.maxMp, cooldowns: {}, time: 0, charges: 0 });
-    cached.actor.summon = summon ? activeServitor : null;
-    const policy = { mode: 'solo_pve', classProfile: ClassPolicy.profileFor(cached.actor, { mode: 'solo_pve' }),
-        matchupTarget: NEUTRAL_TARGET.matchupTarget };
-    const role = Roles.combatRoleFor(cached.actor);
-    const context = Utility.priceContext(cached.actor, NEUTRAL_TARGET, policy);
-    return Object.fromEntries(cached.actor.skillset.skills.map(skill => {
-        const verdict = Utility.evaluate(cached.actor, NEUTRAL_TARGET, skill, role, policy);
-        const recast = verdict && Math.max(0, Number(skill.fetchReuseTime?.()) - Utility.skillHitMs(context, skill)) || 0;
-        const rate = verdict && Utility.manaPrice(context, verdict, verdict.cost, recast)?.rate;
-        return rate > 0 && [skill.fetchSelfId(), 180 * Math.log2(rate)];
-    }).filter(Boolean));
+    return NativeSelector.soloAttackScoresCold(adapter(profile), summon === true);
 }
 // The profile as the hot actor the shared bot rules read (SoloSelfHeal), at
 // the fight's HP, MP, reuse and time.
