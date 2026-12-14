@@ -100,7 +100,9 @@ const REQUIRED_EXPORTS = [
     'c4EncodeQuestList',
     'c4EncodeRelationChanged',
     'c4EncodeShortcutInit',
-    'c4EncodeSkillsList'
+    'c4EncodeSkillsList',
+    'c4EncodeDoorInfo',
+    'c4EncodeDoorStatusUpdate'
 ];
 
 const requireAddon = NativeAddon.createRequiredLoader(REQUIRED_EXPORTS);
@@ -511,5 +513,11 @@ module.exports = {
     encodeQuestList: (entries) => requireAddon().c4EncodeQuestList(entries),
     encodeRelationChanged: (actorId, relation, autoAttackable, karma, pvpFlag) => requireAddon().c4EncodeRelationChanged(num(actorId), num(relation), num(autoAttackable), num(karma), num(pvpFlag)),
     encodeShortcutInit: (entries) => requireAddon().c4EncodeShortcutInit(entries),
-    encodeSkillsList: (entries) => requireAddon().c4EncodeSkillsList(entries)
+    encodeSkillsList: (entries) => requireAddon().c4EncodeSkillsList(entries),
+    encodeDoorInfo: (objectId, doorId, includeState, open, maxHp, hp) => requireAddon().c4EncodeDoorInfo(
+        num(objectId), num(doorId), Boolean(includeState), Boolean(open), num(maxHp), num(hp)
+    ),
+    encodeDoorStatusUpdate: (objectId, open, damage, attackable, doorId, maxHp, hp) => requireAddon().c4EncodeDoorStatusUpdate(
+        num(objectId), Boolean(open), num(damage), Boolean(attackable), num(doorId), num(maxHp), num(hp)
+    )
 };

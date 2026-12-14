@@ -1120,6 +1120,7 @@ const tests = [
     'tests/test_town_guard_pk.js',
     'tests/test_town_respawn.js',
     'tests/test_tcp_packet_framing.js',
+    'tests/test_tokio_tcp_server.js',
     'tests/test_world_observer_pk.js',
     'tests/test_world_observer_filters.js',
       'tests/test_world_observer_leaderboards.js',
