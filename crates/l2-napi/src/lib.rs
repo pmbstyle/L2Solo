@@ -15,6 +15,10 @@ use l2_geodata_core::{
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, OnceLock, RwLock, Weak};
 use l2_matchup_core::{
+    skill_selector::{
+        calc_mana_price_rate, calc_policy_adjustment, select_turn_ephemeral,
+        CompiledCombatSkillSet, MAX_COMBAT_SKILLS,
+    },
     AttackerProfile, BotAttackSkill, CombatView, CompiledProfileSet, MobDamageSkill, NpcCatalog,
     NpcRecord, PetSustain, SpotCatalog, SpotRecord, MAX_PROFILES_PER_SET, MAX_SKILLS_PER_NPC,
     MAX_SKILLS_PER_PROFILE, NUM_BONUSES, NUM_VULNS,
@@ -5176,6 +5180,199 @@ pub fn hot_world_assign_lod_tier(
 }
 
 #[napi]
+pub struct NativeCombatSkillSet {
+    inner: CompiledCombatSkillSet,
+}
+
+#[napi]
+impl NativeCombatSkillSet {
+    #[napi(constructor)]
+    pub fn new(skill_i32: Int32Array, skill_f64: Float64Array, count: u32) -> Result<Self> {
+        let n = count as usize;
+        if n > MAX_COMBAT_SKILLS {
+            return Err(Error::new(
+                Status::InvalidArg,
+                "skill count exceeds MAX_COMBAT_SKILLS",
+            ));
+        }
+        let inner = CompiledCombatSkillSet::compile(&skill_i32, &skill_f64, n)
+            .map_err(|msg| Error::new(Status::InvalidArg, msg))?;
+        Ok(Self { inner })
+    }
+
+    #[napi(getter)]
+    pub fn len(&self) -> u32 {
+        self.inner.len() as u32
+    }
+
+    #[napi(getter)]
+    pub fn has_charge_prep(&self) -> bool {
+        self.inner.has_charge_prep()
+    }
+
+    #[napi(getter)]
+    pub fn has_rear_required(&self) -> bool {
+        self.inner.has_rear_required()
+    }
+
+    #[napi(getter)]
+    pub fn has_item_consume(&self) -> bool {
+        self.inner.has_item_consume()
+    }
+
+    #[napi(getter)]
+    pub fn has_aura(&self) -> bool {
+        self.inner.has_aura()
+    }
+
+    #[napi]
+    pub fn needed_vulns_mask(&self, weapon_vuln_idx: u32) -> u32 {
+        let wv = if weapon_vuln_idx <= 3 {
+            weapon_vuln_idx as u8
+        } else {
+            0
+        };
+        self.inner.needed_vulns_mask(wv) as u32
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn select_turn(
+        &self,
+        ctx_i32: Int32Array,
+        ctx_f64: Float64Array,
+        target_vulns: Float64Array,
+        dyn_flags: Uint8Array,
+        priority_adj: Float64Array,
+        mut out_i32: Int32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<()> {
+        self.inner
+            .select_turn(
+                &ctx_i32,
+                &ctx_f64,
+                &target_vulns,
+                &dyn_flags,
+                &priority_adj,
+                &mut out_i32,
+                &mut out_f64,
+            )
+            .map_err(|msg| Error::new(Status::InvalidArg, msg))
+    }
+
+    #[napi]
+    pub fn solo_attack_scores(
+        &self,
+        ctx_i32: Int32Array,
+        ctx_f64: Float64Array,
+        mut out_scores: Float64Array,
+    ) -> Result<()> {
+        self.inner
+            .solo_attack_scores(&ctx_i32, &ctx_f64, &mut out_scores)
+            .map_err(|msg| Error::new(Status::InvalidArg, msg))
+    }
+}
+
+#[napi]
+#[allow(clippy::too_many_arguments)]
+pub fn select_combat_skills_ephemeral(
+    skill_i32: Int32Array,
+    skill_f64: Float64Array,
+    count: u32,
+    ctx_i32: Int32Array,
+    ctx_f64: Float64Array,
+    target_vulns: Float64Array,
+    dyn_flags: Uint8Array,
+    priority_adj: Float64Array,
+    mut out_i32: Int32Array,
+    mut out_f64: Float64Array,
+) -> Result<()> {
+    let n = count as usize;
+    if n > MAX_COMBAT_SKILLS {
+        return Err(Error::new(
+            Status::InvalidArg,
+            "skill count exceeds MAX_COMBAT_SKILLS",
+        ));
+    }
+    select_turn_ephemeral(
+        &skill_i32,
+        &skill_f64,
+        n,
+        &ctx_i32,
+        &ctx_f64,
+        &target_vulns,
+        &dyn_flags,
+        &priority_adj,
+        &mut out_i32,
+        &mut out_f64,
+    )
+    .map_err(|msg| Error::new(Status::InvalidArg, msg))
+}
+
+#[napi]
+pub fn combat_policy_adjustment(
+    base_power: f64,
+    range: f64,
+    cost: f64,
+    max_mp: f64,
+    priority: f64,
+    stance_code: i32,
+    defensive_reserve_ratio: f64,
+) -> i32 {
+    calc_policy_adjustment(
+        base_power,
+        range,
+        cost,
+        max_mp,
+        priority,
+        stance_code,
+        defensive_reserve_ratio,
+    )
+}
+
+#[napi]
+#[allow(clippy::too_many_arguments)]
+pub fn combat_mana_price_rate(
+    spell: bool,
+    is_blow: bool,
+    hits_area: bool,
+    hit_time_ms: f64,
+    power: f64,
+    effectiveness: f64,
+    total_mp: f64,
+    extra_ms: f64,
+    p_atk: f64,
+    p_def: f64,
+    m_atk: f64,
+    m_def: f64,
+    target_hp: f64,
+    atk_spd: f64,
+    cast_spd: f64,
+    hunt_targets: f64,
+    rest_ms_per_mp: f64,
+) -> f64 {
+    calc_mana_price_rate(
+        spell,
+        is_blow,
+        hits_area,
+        hit_time_ms,
+        power,
+        effectiveness,
+        total_mp,
+        extra_ms,
+        p_atk,
+        p_def,
+        m_atk,
+        m_def,
+        target_hp,
+        atk_spd,
+        cast_spd,
+        hunt_targets,
+        rest_ms_per_mp,
+    )
+}
+
+#[napi]
 pub fn native_abi_version() -> u32 {
-    17
+    18
 }

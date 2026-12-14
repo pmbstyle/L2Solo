@@ -23,6 +23,7 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Economy', 'WishNetworkNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Population', 'ColdCombatProfileNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'BotTargetMatchupNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'BotCombatUtilityNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'GearAcquisitionPlannerNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Geodata', 'GeodataEngineNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'C4RulesNative.js'),
@@ -54,6 +55,7 @@ async function runWorkerPurityCheck() {
         'WishNetworkNative.js',
         'ColdCombatProfileNative.js',
         'BotTargetMatchupNative.js',
+        'BotCombatUtilityNative.js',
         'GearAcquisitionPlannerNative.js',
         'GeodataEngineNative.js',
         'C4RulesNative.js',
@@ -1289,6 +1291,24 @@ function testLiveAdapters() {
         () => WishNative.admitGearNative({ gear: new Array(513), descriptors: edgeDescs, Valuation }),
         RangeError
     );
+
+    // Wave 10B: NativeCombatSkillSet + combatPolicyAdjustment + combatManaPriceRate.
+    const liveAddon = NativeAddon.requireAddon([
+        'NativeCombatSkillSet',
+        'selectCombatSkillsEphemeral',
+        'combatPolicyAdjustment',
+        'combatManaPriceRate'
+    ]);
+    assert.throws(
+        () => new liveAddon.NativeCombatSkillSet(new Int32Array(0), new Float64Array(0), 257),
+        /MAX_COMBAT_SKILLS/,
+        'NativeCombatSkillSet must reject skill counts exceeding MAX_COMBAT_SKILLS'
+    );
+    assert.equal(liveAddon.combatPolicyAdjustment(400, 40, 10, 100, 0, 1, 0.10), 10);
+    assert.equal(liveAddon.combatPolicyAdjustment(100, 600, 10, 100, 999, 3, 0.10), 68);
+    assert.equal(liveAddon.combatManaPriceRate(true, false, false, 1500, 100, 1, 30, 0, 100, 100, 900, 0, 5000, 300, 333, 0, 0), 0);
+    const positiveRate = liveAddon.combatManaPriceRate(true, false, false, 1500, 100, 1, 30, 0, 100, 100, 900, 300, 5000, 300, 333, 0, 0);
+    assert.ok(Number.isFinite(positiveRate) && positiveRate > 0.5, `expected positive mana price rate, got ${positiveRate}`);
 }
 
 async function main() {

@@ -18,6 +18,9 @@ function record(session, actor, target, skill, status, detail, now = Date.now())
         if (state.failures.size > LIMIT) state.failures.delete(state.failures.keys().next().value);
     } else state.failures.delete(id);
 }
+function hasFailures(actor) {
+    return (actors.get(actor)?.failures.size || 0) > 0;
+}
 function blocked(actor, target, skill, now = Date.now()) {
     return (actors.get(actor)?.failures.get(key(actor, target, skill)) || 0) > now;
 }
@@ -30,4 +33,4 @@ function effective(outcome = {}) {
 function result(session, actor, target, skill, outcome = {}) {
     record(session,actor,target,skill,effective(outcome)?'effective':'ineffective',outcome.skillType || null);
 }
-module.exports = { record, result, effective, blocked, RETRY_MS };
+module.exports = { record, result, effective, blocked, hasFailures, RETRY_MS };
