@@ -1,8 +1,6 @@
 //! Thin, `worker_threads`-safe Node-API bindings for
 //! `l2_bot_party_core::hot_tactics_pvp`.
 
-use std::collections::HashMap;
-
 use l2_bot_party_core::hot_tactics_pvp::{
     self as core, AvailCatalogItem, AvailDecideInput, AvailRankEntry, HotLodEvaluateInput,
     HotLodPlayerRef, HotLodTelemetry, OverlayMergeInput, OverlayPriorityRaw, PersonalGearSlotInput,
@@ -105,7 +103,8 @@ impl From<core::HotLodCounters> for JsHotLodCounters {
 }
 
 #[napi(object)]
-pub struct JsHotLodSubsystemStats {
+pub struct JsHotLodSubsystemEntry {
+    pub name: String,
     pub count: u32,
     pub avg_ms: f64,
     pub p95_ms: f64,
@@ -119,7 +118,7 @@ pub struct JsHotLodSnapshot {
     pub delta: JsHotLodCounters,
     pub tick: JsHotLodStats,
     pub status: JsHotLodStats,
-    pub subsystems: HashMap<String, JsHotLodSubsystemStats>,
+    pub subsystems: Vec<JsHotLodSubsystemEntry>,
 }
 
 #[napi]
@@ -143,13 +142,13 @@ pub fn bot_hot_lod_constants() -> JsHotLodConstants {
 pub fn bot_hot_lod_promote_state(
     promoted_until: f64,
     last_promotion_reason: Option<String>,
-    reason: String,
+    reason: Option<String>,
     now: f64,
 ) -> JsHotLodPromoteResult {
     let r = core::hot_lod_promote_state(
         promoted_until,
         last_promotion_reason.as_deref(),
-        &reason,
+        reason.as_deref(),
         now,
     );
     JsHotLodPromoteResult {
@@ -205,31 +204,6 @@ pub fn bot_hot_lod_evaluate_tier(input: JsHotLodEvaluateInput) -> JsHotLodEvalua
         high_risk: out.high_risk,
         held_promotion: out.held_promotion,
     }
-}
-
-#[napi]
-pub fn bot_hot_lod_tick_interval(
-    tier: String,
-    high_risk: bool,
-    nearest_player_distance: f64,
-    rand_unit: f64,
-) -> f64 {
-    core::hot_lod_tick_interval(&tier, high_risk, nearest_player_distance, rand_unit)
-}
-
-#[napi]
-pub fn bot_hot_lod_should_refresh_status(
-    tier: String,
-    has_bot_status: bool,
-    last_status_at: f64,
-    now: f64,
-) -> bool {
-    core::hot_lod_should_refresh_status(&tier, has_bot_status, last_status_at, now)
-}
-
-#[napi]
-pub fn bot_hot_lod_budget_exceeded(tier: String, tick_started_at: f64, now: f64) -> bool {
-    core::hot_lod_budget_exceeded(&tier, tick_started_at, now)
 }
 
 #[napi]
@@ -293,17 +267,13 @@ impl BotHotLodTelemetry {
         let (counters, delta, tick, status, subs) = self.inner.snapshot();
         let subsystems = subs
             .into_iter()
-            .map(|(k, v)| {
-                (
-                    k,
-                    JsHotLodSubsystemStats {
-                        count: v.count,
-                        avg_ms: v.avg_ms,
-                        p95_ms: v.p95_ms,
-                        max_ms: v.max_ms,
-                        items: v.items,
-                    },
-                )
+            .map(|(name, v)| JsHotLodSubsystemEntry {
+                name,
+                count: v.count,
+                avg_ms: v.avg_ms,
+                p95_ms: v.p95_ms,
+                max_ms: v.max_ms,
+                items: v.items,
             })
             .collect();
         JsHotLodSnapshot {
@@ -602,6 +572,7 @@ pub fn bot_revenge_meet_outcome(started: bool, has_pending: bool) -> String {
 pub fn bot_revenge_player_seen_gate(
     has_session: bool,
     is_bot: bool,
+    has_player: bool,
     same_actor: bool,
     target_is_bot: bool,
     current_stay: Option<f64>,
@@ -612,6 +583,7 @@ pub fn bot_revenge_player_seen_gate(
     core::revenge_player_seen_gate(
         has_session,
         is_bot,
+        has_player,
         same_actor,
         target_is_bot,
         current_stay,
@@ -1399,13 +1371,4 @@ pub fn bot_personal_gear_eval_priority(
 #[napi]
 pub fn bot_personal_gear_prep_eligible(is_personal: bool, level: f64) -> bool {
     core::personal_gear_prep_eligible(is_personal, level)
-}
-
-#[napi]
-pub fn bot_personal_gear_allows_c_grade(
-    is_adventurer: bool,
-    level: f64,
-    is_personal: bool,
-) -> bool {
-    core::personal_gear_allows_c_grade(is_adventurer, level, is_personal)
 }

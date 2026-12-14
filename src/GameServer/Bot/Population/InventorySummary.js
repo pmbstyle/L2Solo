@@ -1,10 +1,8 @@
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botInvSummaryCompletePlan', 'botInvSummaryMergeBagChange',
-    'botInvSummaryCanPack', 'botInvSummaryUnpackMeta'
+    'botInvSummaryCompletePlan', 'botInvSummaryMergeBagChange'
 ])();
-const optStr = value => (value == null ? undefined : String(value));
 
 function completeInstances(item = {}) {
     if (item.stackable === true) return item;
@@ -104,8 +102,7 @@ function fieldsOf(selfId) {
 function packItem(item) {
     if (!item || typeof item !== 'object' || (item.t !== undefined && Object.hasOwn(item, 't'))) return item;
     const fields = fieldsOf(Number(item.selfId));
-    if (!addon.botInvSummaryCanPack(false, optStr(item.name), optStr(item.kind), optStr(item.rank),
-        optStr(fields?.name), optStr(fields?.kind), optStr(fields?.rank))) return item;
+    if (!fields || item.name !== fields.name || item.kind !== fields.kind || item.rank !== fields.rank) return item;
     const rest = {};
     for (const key in item) if (key !== 'name' && key !== 'kind' && key !== 'rank') rest[key] = item[key];
     rest.t = 1;
@@ -117,11 +114,9 @@ function unpackItem(item) {
     const rest = {};
     for (const key in item) if (key !== 't') rest[key] = item[key];
     const fields = fieldsOf(Number(item.selfId));
-    const meta = addon.botInvSummaryUnpackMeta(Number(item.selfId),
-        optStr(fields?.name), optStr(fields?.kind), optStr(fields?.rank));
-    rest.name = meta.name;
-    rest.kind = meta.kind;
-    rest.rank = meta.rank;
+    rest.name = fields ? fields.name : `Item ${item.selfId}`;
+    rest.kind = fields ? fields.kind : '';
+    rest.rank = fields ? fields.rank : 'none';
     return rest;
 }
 

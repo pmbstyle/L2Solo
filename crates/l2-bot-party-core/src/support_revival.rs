@@ -754,6 +754,42 @@ pub fn support_plan_constants() -> SupportPlanConstants {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct SupportSkillFilterIn {
+    pub passive: bool,
+    pub skill_type: Option<String>,
+    pub consumed_hp: f64,
+    pub effect_type: Option<String>,
+    pub effect: Option<String>,
+    pub semantic_target: Option<String>,
+}
+
+pub fn support_plan_filter_skills(
+    skills: &[SupportSkillFilterIn],
+    excluded_effects: &[String],
+) -> Vec<u32> {
+    let excluded_norm: Vec<String> = excluded_effects
+        .iter()
+        .map(|s| buff_normalize(s))
+        .collect();
+    skills
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            support_plan_is_support_skill(
+                s.passive,
+                s.skill_type.as_deref(),
+                s.consumed_hp,
+                s.effect_type.as_deref(),
+                s.effect.as_deref(),
+                s.semantic_target.as_deref(),
+                &excluded_norm,
+            )
+            .then_some(i as u32)
+        })
+        .collect()
+}
+
 pub fn support_plan_is_support_skill(
     passive: bool,
     skill_type: Option<&str>,
@@ -1052,12 +1088,13 @@ pub fn support_plan_buff_capacity(effects: &[SupportEffectEntry]) -> SupportBuff
     SupportBuffCapacity { allowed, used }
 }
 
-pub fn support_plan_has_buff_capacity(
+fn has_buff_capacity_with_cap(
     skill_effect: Option<&str>,
     skill_effect_type: Option<&str>,
     skill_toggle: bool,
     skill_stack_family: Option<&str>,
     effects: &[SupportEffectEntry],
+    cap: SupportBuffCapacity,
 ) -> bool {
     let eff_type = skill_effect_type.unwrap_or("buff");
     if !is_counted_buff(eff_type, skill_toggle, skill_stack_family) {
@@ -1072,8 +1109,55 @@ pub fn support_plan_has_buff_capacity(
     if reuses {
         return true;
     }
-    let cap = support_plan_buff_capacity(effects);
     cap.used < cap.allowed
+}
+
+pub fn support_plan_has_buff_capacity(
+    skill_effect: Option<&str>,
+    skill_effect_type: Option<&str>,
+    skill_toggle: bool,
+    skill_stack_family: Option<&str>,
+    effects: &[SupportEffectEntry],
+) -> bool {
+    has_buff_capacity_with_cap(
+        skill_effect,
+        skill_effect_type,
+        skill_toggle,
+        skill_stack_family,
+        effects,
+        support_plan_buff_capacity(effects),
+    )
+}
+
+#[derive(Debug, Clone)]
+pub struct SupportSkillBatchIn {
+    pub meta: SupportSkillMeta,
+    pub effect_type: Option<String>,
+    pub toggle: bool,
+}
+
+pub fn support_plan_eval_batch(
+    targets: &[Vec<SupportEffectEntry>],
+    skills: &[SupportSkillBatchIn],
+    now: f64,
+) -> Vec<u32> {
+    let mut out = Vec::with_capacity(targets.len() * skills.len());
+    for effs in targets {
+        let cap = support_plan_buff_capacity(effs);
+        for sk in skills {
+            let needs = support_plan_needs_skill(&sk.meta, effs, now);
+            let has_cap = has_buff_capacity_with_cap(
+                sk.meta.effect.as_deref(),
+                sk.effect_type.as_deref(),
+                sk.toggle,
+                sk.meta.stack_family.as_deref(),
+                effs,
+                cap,
+            );
+            out.push((u32::from(needs)) | (u32::from(has_cap) << 1));
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone)]
@@ -1641,7 +1725,7 @@ mod tests {
             expires_at: 121_000.0,
             stat_keys: vec!["mDefMul".to_string()],
         };
-        assert!(!support_plan_needs_skill(&song, &[matching_song], 1000.0));
+        assert!(!support_plan_needs_skill(&song, std::slice::from_ref(&matching_song), 1000.0));
 
         // Action compare: music last + healer MP preservation
         let buffer = SupportActionKey {
@@ -1669,5 +1753,49 @@ mod tests {
             support_plan_pick_best_action(&[healer, buffer], false),
             Some(1)
         );
+
+        // Batch skill filtering respects excluded normalized effects & periodic/hp exclusions
+        let filtered = support_plan_filter_skills(
+            &[
+                SupportSkillFilterIn {
+                    passive: false,
+                    skill_type: Some("buff".to_string()),
+                    consumed_hp: 0.0,
+                    effect_type: Some("buff".to_string()),
+                    effect: Some("might".to_string()),
+                    semantic_target: Some("friendly".to_string()),
+                },
+                SupportSkillFilterIn {
+                    passive: false,
+                    skill_type: Some("hot".to_string()),
+                    consumed_hp: 0.0,
+                    effect_type: Some("buff".to_string()),
+                    effect: Some("might".to_string()),
+                    semantic_target: Some("friendly".to_string()),
+                },
+                SupportSkillFilterIn {
+                    passive: false,
+                    skill_type: Some("buff".to_string()),
+                    consumed_hp: 0.0,
+                    effect_type: Some("buff".to_string()),
+                    effect: Some("wind_walk".to_string()),
+                    semantic_target: Some("party".to_string()),
+                },
+            ],
+            &["wind_walk".to_string()],
+        );
+        assert_eq!(filtered, vec![0]);
+
+        // Batch eval returns bitmask (bit 0 = needs, bit 1 = has_capacity)
+        let batch_flags = support_plan_eval_batch(
+            &[vec![matching_song]],
+            &[SupportSkillBatchIn {
+                meta: song,
+                effect_type: Some("buff".to_string()),
+                toggle: false,
+            }],
+            1000.0,
+        );
+        assert_eq!(batch_flags, vec![2]);
     }
 }

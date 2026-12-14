@@ -143,12 +143,13 @@ function choose(leader, field, spots, options, price = Ground.price(options.capa
 }
 
 function formation(members, requested, spots, timestamp) {
-    const ok = addon.botSevenSignsHuntFormationGate(String(requested?.priority || ''), String(requested?.reason || ''), members.map((m) => ({
+    const training = requested?.reason === LEVELING;
+    if (requested?.priority !== 'preferred'
+        || (!training && !['party_progress', 'no_solo_ground'].includes(requested.reason))) return null;
+    if (training && !addon.botSevenSignsHuntFormationGate(requested.priority, requested.reason, members.map((m) => ({
         isPartyCasterSupport: Roles.isPartyCasterSupport(m), isTank: Roles.isTank(m),
         isMage: Roles.isRole(m, 'mage'), isArcher: Roles.isRole(m, 'archer'), isHealer: Roles.isHealer(m)
-    })));
-    if (!ok) return null;
-    const training = requested.reason === LEVELING;
+    })))) return null;
     const price = training ? Ground.trainingPrice(members) : Ground.price(members);
     if (!price) return null;
     const leader = require('./BackgroundPartyComposition').chooseLeader(members);

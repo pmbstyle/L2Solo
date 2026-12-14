@@ -31,8 +31,8 @@ const RAID_HEALER_HOLD_RANGE = 700;
 const RAID_RECHARGE_MP_RESERVE = 0.35;
 
 const ratio = (value, max) => Number(value || 0) / Math.max(1, Number(max || 1));
-const point = (actor) => ({ locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() });
-const pt3 = (actor) => ({ locX: Number(actor.fetchLocX()), locY: Number(actor.fetchLocY()), locZ: Number(actor.fetchLocZ?.() || 0) });
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const pt3 = (p) => ({ locX: num(p?.fetchLocX?.() ?? p?.locX), locY: num(p?.fetchLocY?.() ?? p?.locY), locZ: num(p?.fetchLocZ?.() ?? p?.locZ) });
 
 function mainRaidTank(members, party) {
     const Expedition = require('../../Clan/ClanRaidExpedition');
@@ -142,11 +142,10 @@ function combatRaidBuffs(session, owner, members, Generics, now, {
             const underAtk = underAttackIds ? underAttackIds.has(Number(s.actor.fetchId?.() || 0)) : (s === session && underAttack);
             const p = s.pendingSupportCast;
             return {
-                actorId: Number(s.actor.fetchId?.() || 0), role, isMusicFighter: Boolean(Roles.isPartyMusicFighter(s.actor)),
+                role, isMusicFighter: Boolean(Roles.isPartyMusicFighter(s.actor)),
                 isPlayerLeader: s === playerLeader, mp, maxMp, casts: Boolean(s.actor.state.fetchCasts?.()),
                 hasPendingSupport: Boolean(p), pendingHasExpiresAt: p?.expiresAt !== undefined, pendingExpiresAt: Number(p?.expiresAt || 0),
-                canCast: Boolean(Restrictions.canCast(s.actor)), needsRebuff: Boolean(s.hotRaidNeedsRebuff),
-                rebuffUntil: Number(s.hotRaidRebuffUntil || 0), underAttackById: Boolean(underAtk),
+                canCast: Boolean(Restrictions.canCast(s.actor)), underAttackById: Boolean(underAtk),
                 anchorHasIncomingHeal: needsRescue && role === 'healer' && !underAtk && ratio(mp, maxMp) >= 0.5
                     ? RaidHealQueue.incoming(members.filter((m) => m !== s), raidAnchor, now).length > 0 : false
             };
@@ -241,17 +240,18 @@ function rechargeParty(session, bot, Generics, { owner, members, anchor, anchorH
     if (session.pendingPathRequest || bot.state.fetchTowards?.()) return session.lastDecision?.action === 'raid_recharge_approach';
     if (now - (session.lastRaidRechargeApproachAt ?? -Infinity) < RAID_RECHARGE_APPROACH_RETRY_MS) return false;
 
-    const from = point(bot), anchorPoint = point(anchor), healRange = raidHealingRange(bot);
+    const from = pt3(bot), anchorPoint = pt3(anchor), healRange = raidHealingRange(bot);
     for (const { actor } of candidates) {
         if (canCastHere(actor)) continue;
-        const target = point(actor);
+        const target = pt3(actor);
         const to = addon.botPartyRaidCombatRechargeApproachGoals(from, anchorPoint, target, Number(skill.fetchDistance()), healRange, CAST_RANGE_MARGIN)
             .find((g) => Geodata.canWalkStraight(g.locX, g.locY, g.locZ, target.locX, target.locY, target.locZ));
         if (!to) continue;
         Tactics.stop(session, bot);
         posture(session, bot, false);
         bot.moveTo({ from, to, routeGuard: (route, { complete }) =>
-            addon.botPartyRaidCombatRechargeRouteGuard(anchorReady(), point(anchor), point(bot), healRange, Boolean(complete), route) });
+            addon.botPartyRaidCombatRechargeRouteGuard(anchorReady(), pt3(anchor), pt3(bot), healRange, Boolean(complete),
+                (Array.isArray(route) ? route : []).map(pt3)) });
         session.lastRaidRechargeApproachAt = now;
         session.lastDecision = { action: 'raid_recharge_approach', targetId: actor.fetchId(), skillId, partyId, at: now };
         return true;
@@ -268,12 +268,10 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
     if (bot.state.fetchCasts?.() && !Restrictions.canCast(bot)) bot.attack?.abortCast?.(session, bot);
     if (bot.state.fetchCasts?.()) return true;
     const role = Roles.inferRole(bot), isRaidTank = session === raidTank;
-    const aggression = isRaidTank ? SkillCapabilities.aggressionSkill(bot) : null;
-    const aggressionUsable = Boolean(aggression && ClassTactics.usable(bot, aggression, 0.08));
     const phase = addon.botPartyRaidCombatTickPhase(isRaidTank, Boolean(raidTank && Threats.alive(raidTank.actor)),
         Number(raidPlan.boss.fetchDestId?.() || 0), raidTank ? Number(raidTank.actor.fetchId()) : NaN, Number(bot.fetchId()),
         Number(owner.raidOpenedBossId || 0), Number(raidPlan.boss.fetchId()), Boolean(raidPlan.focusMinion),
-        Boolean(aggression), aggressionUsable, aggressionUsable ? canAttemptRaidAction(owner, raidPlan.boss, aggression, now) : false);
+        false, false, false);
     if (phase.bossHeldByTank) owner.raidOpenedBossId = raidPlan.boss.fetchId();
 
     const liveRaidNpcs = [raidPlan.boss, ...raidPlan.minions].filter(Threats.alive);
@@ -328,11 +326,14 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
     }, now)) return true;
 
     const combatTarget = phase.combatTargetIsBoss ? raidPlan.boss : raidPlan.focusMinion;
-    if (phase.shouldTauntBoss) {
-        rememberRaidAction(owner, raidPlan.boss, aggression, now, RAID_AGGRESSION_RETRY_MS);
-        castRaidSkill(session, bot, raidPlan.boss, aggression, Generics);
-        session.lastDecision = { action: 'raid_taunt_boss', targetId: raidPlan.boss.fetchId(), skillId: aggression.fetchSelfId(), partyId, at: now };
-        return true;
+    if (isRaidTank && Number(raidPlan.boss.fetchDestId?.() || 0) !== Number(bot.fetchId())) {
+        const aggression = SkillCapabilities.aggressionSkill(bot);
+        if (aggression && ClassTactics.usable(bot, aggression, 0.08) && canAttemptRaidAction(owner, raidPlan.boss, aggression, now)) {
+            rememberRaidAction(owner, raidPlan.boss, aggression, now, RAID_AGGRESSION_RETRY_MS);
+            castRaidSkill(session, bot, raidPlan.boss, aggression, Generics);
+            session.lastDecision = { action: 'raid_taunt_boss', targetId: raidPlan.boss.fetchId(), skillId: aggression.fetchSelfId(), partyId, at: now };
+            return true;
+        }
     }
     const canAttempt = (raidTarget, skill) => canAttemptRaidAction(owner, raidTarget, skill, now)
         && (role !== 'healer' || Threats.distance(bot, raidTarget) <= Number(skill.fetchDistance?.() || 0));
@@ -363,14 +364,20 @@ function tick(session, bot, Generics, AI, context, now = Date.now()) {
         const wounded = anchorIn && ratio(anchorHp, anchorMaxHp) < (supportAnchor === raidTank ? PartyHeal.RAID_TANK_HEAL_BELOW : PartyHeal.HEAL_BELOW);
         const needsRoute = Boolean(wounded && SkillCapabilities.healSkills(bot).some((s) => s.fetchTargetKind() === 'friendly' && Tactics.usable(bot, s))
             && Automation.needsGeodataApproach(session, bot, supportAnchor.actor));
+        const distToAnchor = supportAnchor ? Threats.distance(bot, supportAnchor.actor) : 0;
+        const holdRange = wounded ? raidHealingRange(bot) : RAID_HEALER_HOLD_RANGE;
+        const canMove = Boolean(Restrictions.canMove(bot)), towards = Boolean(bot.state.fetchTowards?.());
+        const approaching = Boolean(supportAnchor && (distToAnchor > holdRange || needsRoute) && canMove);
+        const seated = Boolean(bot.state.fetchSeated()), mp = Number(bot.fetchMp()), maxMp = Number(bot.fetchMaxMp());
+        const checkRec = !approaching && !wounded && !attackers.length && !towards && ratio(mp, maxMp) < (seated ? 0.98 : 0.9);
+        const nearOk = checkRec && near.every((s) => Threats.distance(bot, s.actor) <= 900);
         const healer = addon.botPartyRaidCombatTickHealer(Boolean(supportAnchor), anchorIn, supportAnchor === raidTank,
-            anchorHp, anchorMaxHp, PartyHeal.RAID_TANK_HEAL_BELOW, PartyHeal.HEAL_BELOW, raidHealingRange(bot),
-            supportAnchor ? Threats.distance(bot, supportAnchor.actor) : 0, needsRoute, Boolean(Restrictions.canMove(bot)),
-            Boolean(bot.state.fetchTowards?.()), attackers.length > 0, Boolean(Awareness.underDirectNpcAttack(session)),
-            near.every((s) => Threats.distance(bot, s.actor) <= 900), Number(bot.fetchMp()), Number(bot.fetchMaxMp()), Boolean(bot.state.fetchSeated()));
+            anchorHp, anchorMaxHp, PartyHeal.RAID_TANK_HEAL_BELOW, PartyHeal.HEAL_BELOW, holdRange,
+            distToAnchor, needsRoute, canMove, towards, attackers.length > 0,
+            nearOk ? Boolean(Awareness.underDirectNpcAttack(session)) : false, nearOk, mp, maxMp, seated);
         if (healer.mode === 'approach') {
             posture(session, bot, false);
-            if (!bot.state.fetchTowards?.()) { Tactics.stop(session, bot); bot.moveTo({ from: point(bot), to: point(supportAnchor.actor), targetActor: supportAnchor.actor }); }
+            if (!towards) { Tactics.stop(session, bot); bot.moveTo({ from: pt3(bot), to: pt3(supportAnchor.actor), targetActor: supportAnchor.actor }); }
             session.lastDecision = { action: 'raid_heal_approach', targetId: supportAnchor.actor.fetchId(), partyId, at: now };
             return true;
         }

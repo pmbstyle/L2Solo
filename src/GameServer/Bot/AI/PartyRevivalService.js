@@ -159,7 +159,7 @@ function resurrectionSkill(actor) {
         Number(actor.fetchMp?.() || 0),
         skills.map((s) => ({ canUse: actor.canUseSkill?.(s) !== false, consumedMp: Number(s.fetchConsumedMp?.() || 0), power: Number(s.fetchPower?.() || 0) }))
     );
-    return idx !== undefined && idx !== null ? skills[idx] : null;
+    return idx != null ? skills[idx] : null;
 }
 
 const anyLivingThreat = (leaderSession) => {
@@ -197,17 +197,13 @@ function combatResurrectionAllowed(leaderSession) {
 }
 
 function safeCombatProvider(session, leaderSession, skill) {
-    const actor = session.actor;
-    const role = String(invoke('GameServer/Bot/AI/BotRoles').inferRole(actor) || '');
-    const underAttack = Boolean(invoke('GameServer/Bot/AI/PartyAwareness').underDirectNpcAttack(session));
-    const lowHp = role === 'healer'
-        ? partySessions(leaderSession).filter(isAlive).some((s) => s.actor.fetchHp() / Math.max(1, s.actor.fetchMaxHp()) < 0.7)
-        : false;
-    return addon.botPartyRevivalSafeCombatProvider(
-        role, Number(actor.fetchHp()), Number(actor.fetchMaxHp()),
-        Number(actor.fetchMp()), Number(actor.fetchMaxMp()), Number(skill.fetchConsumedMp?.() || 0),
-        underAttack, lowHp
-    );
+    const actor = session.actor, role = String(invoke('GameServer/Bot/AI/BotRoles').inferRole(actor) || '');
+    const hp = Number(actor.fetchHp()), maxHp = Number(actor.fetchMaxHp());
+    const mp = Number(actor.fetchMp()), maxMp = Number(actor.fetchMaxMp()), cmp = Number(skill.fetchConsumedMp?.() || 0);
+    if (!addon.botPartyRevivalSafeCombatProvider(role, hp, maxHp, mp, maxMp, cmp, false, false)) return false;
+    if (invoke('GameServer/Bot/AI/PartyAwareness').underDirectNpcAttack(session)) return false;
+    return role !== 'healer' || !partySessions(leaderSession)
+        .some((s) => isAlive(s) && s.actor.fetchHp() / Math.max(1, s.actor.fetchMaxHp()) < 0.7);
 }
 
 function resurrectionScrollSkill() {
@@ -334,7 +330,7 @@ function tick(session, leaderSession, Generics) {
         .filter((s) => !raidBoss || !invoke('GameServer/RaidBoss/RaidCurse').isAboveRaidThreshold(s.actor, raidBoss));
     const eligibleTargets = rescueTargets.filter((t) => eligibleProviders.some((p) => withinReviveApproach(p.actor, t.actor) && !recentlyFailed(leaderSession, p, t, now)));
     const targetIdx = addon.botPartyRevivalPickTarget(eligibleTargets.map((t) => ({ isLeader: t === leaderSession, actorId: Number(t.actor.fetchId()) })));
-    if (targetIdx === undefined || targetIdx === null) return { handled: false, dead };
+    if (targetIdx == null) return { handled: false, dead };
     const targetSession = eligibleTargets[targetIdx];
 
     const providers = eligibleProviders

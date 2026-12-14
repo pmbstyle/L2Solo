@@ -5,7 +5,7 @@ const addon = require('../../../NativeAddon').createRequiredLoader([
     'botPersonalGearIsMarketOnlyTier', 'botPersonalGearBaselineParams', 'botPersonalGearEvaluateGaps',
     'botPersonalGearNeedsBGradeReassess', 'botPersonalGearAcquisitionRank',
     'botPersonalGearGapSlotLookup', 'botPersonalGearEvalPriority',
-    'botPersonalGearPrepEligible', 'botPersonalGearAllowsCGrade'
+    'botPersonalGearPrepEligible'
 ])();
 const Data = invoke('GameServer/DataCache');
 const Index = invoke('GameServer/Item/ItemTemplateIndex');
@@ -96,7 +96,7 @@ function acquisitionRankFor(state = {}, assessment = null) {
 
 function gapFor(slot, assessment) {
     const hit = addon.botPersonalGearGapSlotLookup(Number(slot), [...assessment.gaps.keys()]);
-    return hit === undefined ? null : assessment.gaps.get(hit) || null;
+    return hit == null ? null : assessment.gaps.get(hit) || null;
 }
 
 function priority(item, slot, assessment) {
@@ -115,9 +115,8 @@ const preparing = (state, assessment) => (
     addon.botPersonalGearPrepEligible(personal(state), levelNum(state)) && !(assessment || assess(state)).required
 );
 const preparation = (state, assessment) => (preparing(state, assessment) ? futureState(state) : null);
-const allowsCGradeAcquisition = (state) => adventurer(state) && addon.botPersonalGearAllowsCGrade(
-    true, Number(state.level), Number(state.level) >= 40 ? false : personal(state)
-);
+const allowsCGradeAcquisition = (state) => adventurer(state)
+    && (Number(state?.level) >= 40 || !invoke('GameServer/Clan/ClanSupplyPolicy').hasWarehouse(state));
 
 function futureState(state) {
     const exp = Number(Data.experience[PREPARED_LEVEL - 1]);

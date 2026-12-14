@@ -1,36 +1,34 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botPvpRiskSameClan', 'botPvpRiskSameParty', 'botPvpRiskIsCombatAlly',
-    'botPvpRiskEvaluate', 'botPvpRiskRatio', 'botPvpRiskCombatStrength',
-    'botPvpRiskDefenseDecision'
+    'botPvpRiskEvaluate', 'botPvpRiskCombatStrength', 'botPvpRiskDefenseDecision'
 ])();
 const Config = require('../Population/PopulationConfig');
 const Aggression = require('../../Social/PvpAggression');
 const Visible = require('../../Social/VisibleStrength');
 
 const actorId = (actor) => Number(actor?.fetchId?.()) || 0;
-const sameClan = (a, b) => addon.botPvpRiskSameClan(Number(a?.fetchClanId?.()) || 0, Number(b?.fetchClanId?.()) || 0);
+const ratio = (value, max, fallback = 1) => (max > 0 ? Math.max(0, Math.min(1, Number(value || 0) / max)) : fallback);
+
+function sameClan(a, b) {
+    const aClan = Number(a?.fetchClanId?.()) || 0, bClan = Number(b?.fetchClanId?.()) || 0;
+    return aClan > 0 && aClan === bClan;
+}
 
 function sameParty(aSession, bSession) {
     if (!aSession || !bSession) return false;
     const aLeader = aSession.partyCompanion === true ? aSession.followPlayerSession : aSession;
     const bLeader = bSession.partyCompanion === true ? bSession.followPlayerSession : bSession;
-    const aParty = aSession.coldLifeState?.party?.partyId;
-    const bParty = bSession.coldLifeState?.party?.partyId;
-    return addon.botPvpRiskSameParty(
-        true, Boolean(aLeader && aLeader === bLeader),
-        Boolean(aSession.partyCompanion), Boolean(bSession.partyCompanion),
-        aParty ? String(aParty) : null, bParty ? String(bParty) : null
-    );
+    if (aLeader && aLeader === bLeader) return true;
+    if (aSession.partyCompanion || bSession.partyCompanion) return false;
+    const aParty = aSession.coldLifeState?.party?.partyId, bParty = bSession.coldLifeState?.party?.partyId;
+    return Boolean(aParty && aParty !== 'forming' && aParty === bParty);
 }
 
 function isCombatAlly(botSession, otherSession, threat) {
-    const bot = botSession?.actor, other = otherSession?.actor, valid = Boolean(bot && other);
-    return addon.botPvpRiskIsCombatAlly(
-        valid, valid && other === bot, actorId(other), actorId(threat),
-        valid && Boolean(other.fetchIsOnline?.()), valid && Boolean(other.state?.fetchDead?.()),
-        valid && (sameClan(bot, other) || sameParty(botSession, otherSession)),
-        valid ? Number(otherSession.currentTargetId || other.fetchDestId?.() || 0) : 0
-    );
+    const bot = botSession?.actor, other = otherSession?.actor, threatId = actorId(threat);
+    if (!bot || !other || other === bot || actorId(other) === threatId) return false;
+    if (!other.fetchIsOnline?.() || other.state?.fetchDead?.()) return false;
+    if (sameClan(bot, other) || sameParty(botSession, otherSession)) return true;
+    return Number(otherSession.currentTargetId || other.fetchDestId?.() || 0) === threatId;
 }
 
 function evaluate(context = {}) {
@@ -57,9 +55,7 @@ function combatStrength(actor, { includeSummon = true } = {}) {
     const hp = Number(actor?.fetchHp?.() || 0), maxHp = Number(actor?.fetchMaxHp?.());
     const mp = Number(actor?.fetchMp?.() || 0), maxMp = Number(actor?.fetchMaxMp?.());
     const cp = Number(actor?.fetchCp?.() || 0), maxCp = Number(actor?.fetchMaxCp?.());
-    const hpRatio = addon.botPvpRiskRatio(hp, maxHp, 1);
-    const mpRatio = addon.botPvpRiskRatio(mp, maxMp, 1);
-    const cpRatio = addon.botPvpRiskRatio(cp, maxCp, 0);
+    const hpRatio = ratio(hp, maxHp), mpRatio = ratio(mp, maxMp), cpRatio = ratio(cp, maxCp, 0);
     const manaDependent = invoke('GameServer/Bot/AI/BotRoles').shouldRestForMana(actor);
     const Potions = invoke('GameServer/Bot/AI/HealingPotionStock');
     const potionStock = (actor?.backpack?.fetchItems?.() || []).reduce((sum, item) => {
@@ -95,9 +91,9 @@ function opponentsOf(session, threats) {
 function condition(actor) {
     const maxCp = Number(actor?.fetchMaxCp?.() || 0);
     return Visible.condition(
-        addon.botPvpRiskRatio(Number(actor?.fetchHp?.() || 0), Number(actor?.fetchMaxHp?.()), 1),
-        addon.botPvpRiskRatio(Number(actor?.fetchCp?.() || 0), maxCp, 0),
-        addon.botPvpRiskRatio(Number(actor?.fetchMp?.() || 0), Number(actor?.fetchMaxMp?.()), 1),
+        ratio(actor?.fetchHp?.(), actor?.fetchMaxHp?.()),
+        ratio(actor?.fetchCp?.(), maxCp, 0),
+        ratio(actor?.fetchMp?.(), actor?.fetchMaxMp?.()),
         invoke('GameServer/Bot/AI/BotRoles').shouldRestForMana(actor), maxCp > 0
     );
 }

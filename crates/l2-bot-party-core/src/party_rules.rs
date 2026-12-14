@@ -938,9 +938,9 @@ pub fn goal_joint(
     }
 
     if selected_goal.is_none() {
-        selected_goal = goals
-            .iter()
-            .find(|g| g.spot_id.as_deref() == previous_spot_id)
+        selected_goal = previous_spot_id
+            .filter(|prev| !prev.is_empty())
+            .and_then(|prev| goals.iter().find(|g| g.spot_id.as_deref() == Some(prev)))
             .cloned()
             .or_else(|| goals.first().cloned());
     }
@@ -1584,7 +1584,7 @@ fn pick_from_slice<E>(
     rng_fn: &mut dyn FnMut() -> Result<f64, E>,
 ) -> Result<usize, E> {
     let roll = rng_fn()?;
-    let idx = ((roll * (rows.len() as f64)).floor() as usize).min(rows.len() - 1);
+    let idx = ((roll * (rows.len() as f64)).floor() as usize).min(rows.len().saturating_sub(1));
     Ok(rows[idx])
 }
 
@@ -1602,6 +1602,13 @@ pub fn agree_select_recipient<E>(
     need_scores_fn: &mut dyn FnMut(&[usize]) -> Result<Vec<f64>, E>,
     rng_fn: &mut dyn FnMut() -> Result<f64, E>,
 ) -> Result<RecipientSelection, E> {
+    if copies_len == 0 {
+        return Ok(RecipientSelection {
+            recipient_idx: None,
+            next_cursor: cursor_in,
+            refused: true,
+        });
+    }
     let fitting_indices: Vec<usize> = (0..copies_len)
         .filter(|&i| fitting.get(i).copied().unwrap_or(false))
         .collect();
@@ -1670,7 +1677,10 @@ pub fn agree_select_recipient<E>(
 /// for finite `fee >= 999500`.
 fn format_millions_kk(fee: f64) -> String {
     let x = fee / 1_000_000.0;
-    if !(0.9..1.0e15).contains(&x) || !x.is_finite() {
+    if !x.is_finite() {
+        return format!("{}kk", js_num_to_string(x));
+    }
+    if !(0.9..1.0e15).contains(&x) {
         let s = format!("{x:.1}");
         return format!("{}kk", s.strip_suffix(".0").unwrap_or(&s));
     }
@@ -1960,6 +1970,45 @@ mod tests {
         assert!(goal_verdict_free(true, None));
         assert!(goal_verdict_free(false, Some("raid")));
         assert!(!goal_verdict_free(false, Some("party")));
+
+        // previous_spot_id=None must NOT match g.spot_id=None (must pick goals[0]).
+        let joint_res = goal_joint(
+            vec![
+                GoalDeclarationInput {
+                    character_id: 1.0,
+                    wish_focus_0: None,
+                    request_spot_id: Some("spot_a".to_string()),
+                    plan_next_spot_id: None,
+                    state_spot_id: None,
+                    request_npc_id: 0.0,
+                    plan_next_npc_id: 0.0,
+                    request_item_id: 0.0,
+                    plan_next_item_id: 0.0,
+                    request_reason: None,
+                    plan_status: None,
+                },
+                GoalDeclarationInput {
+                    character_id: 2.0,
+                    wish_focus_0: None,
+                    request_spot_id: None,
+                    plan_next_spot_id: None,
+                    state_spot_id: None,
+                    request_npc_id: 0.0,
+                    plan_next_npc_id: 0.0,
+                    request_item_id: 0.0,
+                    plan_next_item_id: 0.0,
+                    request_reason: None,
+                    plan_status: None,
+                },
+            ],
+            None,
+            false,
+            None,
+            None,
+        );
+        let obj = joint_res.objective.unwrap();
+        assert_eq!(obj.character_id, Some(1.0));
+        assert_eq!(obj.spot_id, Some("spot_a".to_string()));
     }
 
     #[test]
@@ -2085,6 +2134,7 @@ mod tests {
         assert_eq!(agree_fee_text(1_150_000.0), "1.1kk");
         assert_eq!(agree_fee_text(1_250_000.0), "1.3kk");
         assert_eq!(agree_fee_text(2_000_000.0), "2kk");
+        assert_eq!(agree_fee_text(f64::INFINITY), "Infinitykk");
 
         assert_eq!(
             agree_formation_text(
@@ -2173,5 +2223,24 @@ mod tests {
         .unwrap();
         assert_eq!(r3.recipient_idx, Some(1));
         assert_eq!(rng_calls.get(), 0);
+
+        // copies_len == 0 safely refuses without modulo by zero
+        let r4 = agree_select_recipient(
+            "turn",
+            Some("spoiler"),
+            false,
+            false,
+            0,
+            None,
+            None,
+            &[],
+            3,
+            &mut no_scores,
+            &mut rng,
+        )
+        .unwrap();
+        assert_eq!(r4.recipient_idx, None);
+        assert_eq!(r4.next_cursor, 3);
+        assert!(r4.refused);
     }
 }

@@ -2,8 +2,8 @@
 //! `l2_bot_party_core::bot_status_brain`.
 
 use l2_bot_party_core::bot_status_brain::{
-    self as core, AmbientCandidateInput, AmbientConfigInput, AmbientEligibleInput,
-    AmbientMoodInput, AmbientSnapshotFormatInput, ContextItemInput, DecisionSummaryInput,
+    self as core, AmbientCandidateInput, AmbientEligibleInput,
+    AmbientMoodInput, ContextItemInput, DecisionSummaryInput,
     GroundLookPostInput, GroundLookPreInput, GroundLookPreVerdict, HuntingBranchInput,
     HuntingBranchVerdict, OccupationVal, ReadyLookInput, SeqValue, StatusClassifyInput,
     StatusSummaryActionScore, StatusSummaryAmbient, StatusSummaryBuild, StatusSummaryInference,
@@ -129,16 +129,6 @@ pub struct JsStatusSummaryInput {
     pub path_town: bool,
     pub buffs_refresh: bool,
     pub blockers: Vec<String>,
-}
-
-#[napi]
-pub fn bot_status_ratio(value: f64, max: f64) -> f64 {
-    core::bot_status_ratio(value, max)
-}
-
-#[napi]
-pub fn bot_status_distance_xy(ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
-    core::bot_status_distance_xy(ax, ay, bx, by)
 }
 
 #[napi]
@@ -625,24 +615,6 @@ pub struct JsAmbientConstants {
 }
 
 #[napi(object)]
-pub struct JsAmbientConfigInput {
-    pub ambient_scenes_enabled_raw: Option<String>,
-    pub ambient_scene_cooldown_ms: f64,
-    pub ambient_pair_cooldown_ms: f64,
-    pub ambient_scene_ttl_ms: f64,
-    pub ambient_state_ttl_ms: f64,
-}
-
-#[napi(object)]
-pub struct JsAmbientConfigOutput {
-    pub enabled: bool,
-    pub scene_cooldown_ms: f64,
-    pub pair_cooldown_ms: f64,
-    pub scene_ttl_ms: f64,
-    pub state_ttl_ms: f64,
-}
-
-#[napi(object)]
 pub struct JsAmbientMoodInput {
     pub has_actor: bool,
     pub dead: bool,
@@ -665,26 +637,6 @@ pub struct JsAmbientMoodOutput {
     pub mood: String,
     pub intent: String,
     pub reason: String,
-}
-
-#[napi(object)]
-pub struct JsAmbientSnapshotFormatInput {
-    pub mood: Option<String>,
-    pub intent: Option<String>,
-    pub reason: Option<String>,
-    pub updated_at: f64,
-    pub last_scene_at: f64,
-    pub now: f64,
-    pub scene_cooldown_ms: f64,
-}
-
-#[napi(object)]
-pub struct JsAmbientSnapshotFormatOutput {
-    pub mood: String,
-    pub intent: String,
-    pub reason: String,
-    pub updated_at: f64,
-    pub cooldown_remaining_ms: f64,
 }
 
 #[napi(object)]
@@ -736,31 +688,8 @@ pub fn bot_ambient_constants() -> JsAmbientConstants {
 }
 
 #[napi]
-pub fn bot_ambient_config(input: JsAmbientConfigInput) -> JsAmbientConfigOutput {
-    let out = core::bot_ambient_config(&AmbientConfigInput {
-        ambient_scenes_enabled_raw: input.ambient_scenes_enabled_raw,
-        ambient_scene_cooldown_ms: input.ambient_scene_cooldown_ms,
-        ambient_pair_cooldown_ms: input.ambient_pair_cooldown_ms,
-        ambient_scene_ttl_ms: input.ambient_scene_ttl_ms,
-        ambient_state_ttl_ms: input.ambient_state_ttl_ms,
-    });
-    JsAmbientConfigOutput {
-        enabled: out.enabled,
-        scene_cooldown_ms: out.scene_cooldown_ms,
-        pair_cooldown_ms: out.pair_cooldown_ms,
-        scene_ttl_ms: out.scene_ttl_ms,
-        state_ttl_ms: out.state_ttl_ms,
-    }
-}
-
-#[napi]
 pub fn bot_ambient_clean(value: String, max_chars: u32) -> String {
     core::bot_ambient_clean(&value, max_chars)
-}
-
-#[napi]
-pub fn bot_ambient_pair_key(a_id: f64, b_id: f64) -> String {
-    core::bot_ambient_pair_key(a_id, b_id)
 }
 
 #[napi]
@@ -785,28 +714,6 @@ pub fn bot_ambient_derive_mood(input: JsAmbientMoodInput) -> JsAmbientMoodOutput
         mood: out.mood,
         intent: out.intent,
         reason: out.reason,
-    }
-}
-
-#[napi]
-pub fn bot_ambient_snapshot_meta(
-    input: JsAmbientSnapshotFormatInput,
-) -> JsAmbientSnapshotFormatOutput {
-    let out = core::bot_ambient_snapshot_meta(&AmbientSnapshotFormatInput {
-        mood: input.mood,
-        intent: input.intent,
-        reason: input.reason,
-        updated_at: input.updated_at,
-        last_scene_at: input.last_scene_at,
-        now: input.now,
-        scene_cooldown_ms: input.scene_cooldown_ms,
-    });
-    JsAmbientSnapshotFormatOutput {
-        mood: out.mood,
-        intent: out.intent,
-        reason: out.reason,
-        updated_at: out.updated_at,
-        cooldown_remaining_ms: out.cooldown_remaining_ms,
     }
 }
 
@@ -845,18 +752,4 @@ pub fn bot_ambient_eligible(input: JsAmbientEligibleInput) -> JsAmbientEligibleO
         distance: out.distance,
         retry_after_ms: out.retry_after_ms,
     }
-}
-
-#[napi]
-pub fn bot_ambient_scene_expired(expires_at: f64, now: f64) -> bool {
-    core::bot_ambient_scene_expired(expires_at, now)
-}
-
-#[napi]
-pub fn bot_ambient_expired_pair_indices(
-    timestamps: Vec<f64>,
-    now: f64,
-    pair_cooldown_ms: f64,
-) -> Vec<u32> {
-    core::bot_ambient_expired_pair_indices(&timestamps, now, pair_cooldown_ms)
 }

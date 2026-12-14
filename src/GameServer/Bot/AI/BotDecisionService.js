@@ -43,10 +43,16 @@ function readyLook(actor) {
 
 function groundLook(session, spot) {
     const stats = DecisionEvents.statsFor(session);
+    const noTargetTicks = Number(session.noTargetTicks || 0);
+    if (noTargetTicks < 3) {
+        session.groundLookedAt = null;
+        if (stats.emptyGround != null) DecisionEvents.replaceStats(session, { ...stats, emptyGround: null });
+        return '';
+    }
     const pre = addon.botDecisionSvcGroundLookPre({
-        noTargetTicks: Number(session.noTargetTicks || 0),
+        noTargetTicks,
         hasEmptyGround: stats.emptyGround != null,
-        spotId: spot?.id !== undefined && spot?.id !== null ? String(spot.id) : undefined,
+        spotId: spot?.id ? String(spot.id) : undefined,
         hasActor: Boolean(session.actor),
         hasHotBgParty: Boolean(session.hotBackgroundPartyId),
         hasFollowPlayer: Boolean(session.followPlayerSession),
@@ -55,12 +61,7 @@ function groundLook(session, spot) {
         groundLookedAt: session.groundLookedAt !== undefined && session.groundLookedAt !== null ? String(session.groundLookedAt) : undefined,
         emptyGround: stats.emptyGround != null ? String(stats.emptyGround) : undefined
     });
-    if (pre === 'reset_skip') {
-        session.groundLookedAt = null;
-        if (stats.emptyGround != null) DecisionEvents.replaceStats(session, { ...stats, emptyGround: null });
-        return '';
-    }
-    if (pre === 'skip') return '';
+    if (pre === 'skip' || pre === 'reset_skip') return '';
     session.groundLookedAt = spot.id;
     const Matchup = invoke('GameServer/Bot/AI/BotTargetMatchup'), actor = session.actor, options = { soloSafety: true };
     if (!Matchup.admitsNone(Matchup.spotShares(Matchup.actorProfiles([actor]), spot, options))) {

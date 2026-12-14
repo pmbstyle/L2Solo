@@ -54,8 +54,10 @@ function addTo(bag, items) {
         const tpl = itemTemplate(item.selfId);
         return {
             key, selfId: Number(item.selfId), amount: Number(item.amount || 0), sourceMobLevel: Number(item.sourceMobLevel || 0),
-            kind: String(item.kind || ''), rank: String(item.rank || ''), stackable: itemStackable(item.selfId, item),
-            slot: Number(tpl?.etc?.slot || 0), name: item.name ? String(item.name) : (inventory[key]?.name ? '' : itemName(item.selfId)), origIndex
+            kind: String(item.kind || ''), fallbackKind: String(tpl?.template?.kind || ''),
+            rank: String(item.rank || ''), fallbackRank: String(tpl?.etc?.rank || ''),
+            stackable: itemStackable(item.selfId, item), slot: Number(tpl?.etc?.slot || 0),
+            name: item.name ? String(item.name) : '', fallbackName: itemName(item.selfId), origIndex
         };
     }));
     for (const u of updates) {

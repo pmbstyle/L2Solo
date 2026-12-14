@@ -76,10 +76,13 @@ pub struct JsRoundLootIncomingAddItemIn {
     pub amount: f64,
     pub source_mob_level: f64,
     pub kind: String,
+    pub fallback_kind: Option<String>,
     pub rank: String,
+    pub fallback_rank: Option<String>,
     pub stackable: bool,
     pub slot: f64,
     pub name: String,
+    pub fallback_name: Option<String>,
     pub orig_index: u32,
 }
 
@@ -121,10 +124,13 @@ pub fn bot_round_loot_add_plan(
             amount: i.amount,
             source_mob_level: i.source_mob_level,
             kind: i.kind,
+            fallback_kind: i.fallback_kind.unwrap_or_default(),
             rank: i.rank,
+            fallback_rank: i.fallback_rank.unwrap_or_default(),
             stackable: i.stackable,
             slot: i.slot,
             name: i.name,
+            fallback_name: i.fallback_name.unwrap_or_default(),
             orig_index: i.orig_index,
         })
         .collect();
@@ -325,11 +331,6 @@ pub fn bot_survival_floor_state_inventory(
     }
 }
 
-#[napi]
-pub fn bot_survival_floor_cast_cost(mp: f64, stat_mul: f64, equip_mul: f64) -> f64 {
-    party_loot_pvp::cast_cost(mp, stat_mul, equip_mul)
-}
-
 #[napi(object)]
 pub struct JsBagMarksOut {
     pub weight: u32,
@@ -353,11 +354,6 @@ pub fn bot_survival_floor_bag_marks(
 // ============================================================================
 // 3. PartyLootAllocator N-API exports (`bot_party_loot_*`)
 // ============================================================================
-
-#[napi]
-pub fn bot_party_loot_equipment_drop(kind: String) -> bool {
-    party_loot_pvp::is_equipment_drop(&kind)
-}
 
 #[napi]
 pub fn bot_party_loot_slot_priority(slot: f64) -> u32 {
@@ -916,7 +912,7 @@ pub struct JsPvpPickTurnIn {
     pub step_expires_at: f64,
     pub side0_principal_id: f64,
     pub side1_principal_id: f64,
-    pub mutual_war_matrix: Vec<bool>,
+    pub mutual_war_matrix: Option<Vec<bool>>,
     pub aggression: f64,
 }
 
@@ -925,6 +921,7 @@ pub struct JsPvpPickTurnOut {
     pub kind: String,
     pub outcome: Option<String>,
     pub losing_side: Option<u32>,
+    pub stop_time: Option<f64>,
     pub attacker_idx: Option<u32>,
     pub target_idx: Option<u32>,
     pub opponent_indices: Option<Vec<u32>>,
@@ -955,16 +952,18 @@ pub fn bot_cold_pvp_pick_turn(input: JsPvpPickTurnIn) -> JsPvpPickTurnOut {
         input.step_expires_at,
         input.side0_principal_id,
         input.side1_principal_id,
-        &input.mutual_war_matrix,
+        input.mutual_war_matrix.as_deref(),
         input.aggression,
     ) {
         PvpTurnOutcome::Stop {
             outcome,
             losing_side,
+            stop_time,
         } => JsPvpPickTurnOut {
             kind: "stop".to_string(),
             outcome: Some(outcome.to_string()),
             losing_side,
+            stop_time,
             attacker_idx: None,
             target_idx: None,
             opponent_indices: None,
@@ -977,6 +976,7 @@ pub fn bot_cold_pvp_pick_turn(input: JsPvpPickTurnIn) -> JsPvpPickTurnOut {
             kind: "act".to_string(),
             outcome: None,
             losing_side: None,
+            stop_time: None,
             attacker_idx: Some(attacker_idx),
             target_idx: Some(target_idx),
             opponent_indices: Some(opponent_indices),

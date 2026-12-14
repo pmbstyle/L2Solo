@@ -65,8 +65,11 @@ function mapSkills(actor) {
 }
 
 function selfAction(actor, { role = BotRoles.inferRole(actor), activeMobs = 0, target = null, raidBoss = false } = {}) {
+    if (role !== 'tank' && role !== 'dps' && !raidBoss) return null;
     const hasUd = Boolean(learned(actor, 110));
-    const anchored = !target || ((role === 'tank' || (raidBoss && hasUd))
+    const isTank = role === 'tank' || (raidBoss && hasUd);
+    if (!isTank && role !== 'dps') return null;
+    const anchored = !target || (isTank
         ? AttackRange.isWithinRange(actor, target, AttackRange.fetchNormalAttackRange(actor))
         : false);
     const candidates = addon.botPartyClassTacticsSelfActionCandidates(
@@ -107,10 +110,12 @@ const tankControlAction = (actor, threats, options = {}) => tankMassAggroAction(
 function supportCrowdControl(actor, threats, { primaryTargetId = null, selfDefense = false, raid = false, canAttempt = null } = {}) {
     const role = BotRoles.inferRole(actor);
     if (raid) {
+        const eligibleAdds = threats.filter((t) => Intent.alive(t) && !crowdControlled(t) && !EffectStore.impairments(t).rooted);
+        if (!eligibleAdds.length) return null;
         const { raw, mapped } = mapSkills(actor);
         const plan = addon.botPartyClassTacticsRaidCcPlan(String(role || ''), hasEquippedShield(actor), String(SkillRules.EFFECT), mapped);
         const skills = plan.skillIndices.map((i) => raw[i]).filter((s) => usable(actor, s, plan.reserveRatio));
-        const eligibleAdds = threats.filter((t) => Intent.alive(t) && !crowdControlled(t) && !EffectStore.impairments(t).rooted);
+        if (!skills.length) return null;
         const order = addon.botPartyClassTacticsSortRaidAdds(
             primaryTargetId === null || primaryTargetId === undefined ? undefined : Number(primaryTargetId),
             eligibleAdds.map((t) => Number(t.fetchId()))
@@ -125,6 +130,7 @@ function supportCrowdControl(actor, threats, { primaryTargetId = null, selfDefen
         }
         return null;
     }
+    if (!['mage', 'healer', 'buffer'].includes(role) || threats.length < (selfDefense ? 1 : 2)) return null;
     const plan = addon.botPartyClassTacticsNonRaidCcPlan(
         String(role || ''), threats.length, Boolean(selfDefense), Number(actor.fetchMp?.() || 0), Number(actor.fetchMaxMp?.() || 1)
     );
@@ -138,13 +144,15 @@ function supportCrowdControl(actor, threats, { primaryTargetId = null, selfDefen
 }
 
 function raidDebuffAction(actor, targets, { primaryTargetId = null, canAttempt = null } = {}) {
+    const aliveTargets = targets.filter(Intent.alive);
+    if (!aliveTargets.length) return null;
     const role = BotRoles.inferRole(actor);
     const { raw, mapped } = mapSkills(actor);
     const plan = addon.botPartyClassTacticsRaidDebuffPlan(
         String(role || ''), String(SkillRules.EFFECT), String(SkillRules.CANCEL), String(SkillRules.BANE), mapped
     );
     const skills = plan.skillIndices.map((i) => raw[i]).filter((s) => usable(actor, s, plan.reserveRatio));
-    for (const target of targets.filter(Intent.alive)) {
+    for (const target of aliveTargets) {
         for (const skill of skills) {
             if (!Intent.debuffUseful(actor, target, skill, { primary: Number(target.fetchId?.()) === Number(primaryTargetId || 0) })) continue;
             if (canAttempt && !canAttempt(target, skill)) continue;

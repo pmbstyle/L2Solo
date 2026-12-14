@@ -89,12 +89,17 @@ function allows(session, target, now = Date.now()) {
 function flushPending(session, now = Date.now()) {
     const pending = session?.pendingPvpProvocation;
     if (!pending) return false;
+    if (pending.expiresAt <= now || session.pvpDefense || session.pvpRevenge
+        || !['hunting', 'following', 'resting'].includes(session.plan)) {
+        delete session.pendingPvpProvocation;
+        return false;
+    }
     const okElig = eligible(session, pending.target);
     const dist = okElig ? Number(Threats.distance(session.actor, pending.target)) : Infinity;
     const hasThreats = okElig && dist <= NOTICE_RADIUS ? Threats.context(session, now).threats.length > 0 : false;
     if (addon.botRevengePendingPrecheck(
-        Number(pending.expiresAt), Number(now), Boolean(session.pvpDefense), Boolean(session.pvpRevenge),
-        String(session.plan || ''), okElig, dist, NOTICE_RADIUS, hasThreats
+        Number(pending.expiresAt), Number(now), false, false,
+        String(session.plan), okElig, dist, NOTICE_RADIUS, hasThreats
     ) === 'clear') {
         delete session.pendingPvpProvocation;
         return false;
@@ -188,12 +193,12 @@ function fromSpot(command, now = Date.now()) {
 
 function playerSeen(bot, player, now = Date.now()) {
     const session = bot?.session;
-    const stay = Number(session?.nearSpot?.seq || 0), playerId = Number(player?.fetchId?.() || 0);
+    if (!session || !isBotSession(session) || !player || player === bot || isBotSession(player.session)) return null;
+    const stay = Number(session.nearSpot?.seq || 0), playerId = Number(player.fetchId());
     const gate = addon.botRevengePlayerSeenGate(
-        Boolean(session), isBotSession(session), Boolean(player && player === bot),
-        Boolean(player && isBotSession(player.session)),
-        session?.playersMet ? Number(session.playersMet.stay) : undefined, stay,
-        Boolean(session?.playersMet?.ids?.has(playerId)), Number(session?.playersMet?.ids?.size || 0)
+        true, true, true, false, false,
+        session.playersMet ? Number(session.playersMet.stay) : undefined, stay,
+        Boolean(session.playersMet?.ids?.has(playerId)), Number(session.playersMet?.ids?.size || 0)
     );
     if (gate === 'skip') return null;
     if (gate === 'capped') { Situations.note('enemy_met:player_capped'); return null; }

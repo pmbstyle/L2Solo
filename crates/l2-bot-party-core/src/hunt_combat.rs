@@ -31,14 +31,7 @@ fn js_to_fixed_2(x: f64) -> String {
             "Infinity".to_string()
         };
     }
-    let sign = if x < 0.0 { "-" } else { "" };
-    let cents = js_round(x.abs() * 100.0);
-    if cents.is_finite() && cents < 1e15 {
-        let int_cents = cents as u64;
-        format!("{sign}{}.{:02}", int_cents / 100, int_cents % 100)
-    } else {
-        format!("{x:.2}")
-    }
+    format!("{:.2}", if x == 0.0 { 0.0 } else { x })
 }
 
 #[inline]
@@ -513,11 +506,14 @@ impl PullPack {
         self.cells.len()
     }
 
-    pub fn pack_pull(&self, target: &PullRecord) -> f64 {
+    pub fn pack_pull(&self, target: &PullRecord, skip_index: Option<usize>) -> f64 {
         let minions = match self.groups.get(&target.group_key) {
             Some(group_indices) => {
                 let mut count = 0u32;
                 for &idx in group_indices {
+                    if skip_index == Some(idx) {
+                        continue;
+                    }
                     let npc = &self.records[idx];
                     if npc.id_key != target.id_key
                         && (npc.leader_key == target.group_key || npc.id_key == target.group_key)
@@ -549,6 +545,9 @@ impl PullPack {
                     seen_len += 1;
                     if let Some(indices) = self.cells.get(&ckey) {
                         for &idx in indices {
+                            if skip_index == Some(idx) {
+                                continue;
+                            }
                             let npc = &self.records[idx];
                             if npc.minion {
                                 continue;
@@ -584,7 +583,7 @@ impl PullPack {
             pull_size(
                 target,
                 &self.records,
-                None,
+                skip_index,
                 self.assist_z,
                 self.aggro_z,
                 minions,
@@ -1156,6 +1155,137 @@ pub fn efficiency_scores(rows: &[EffRowIn], key: &str, timestamp: f64) -> Vec<(S
             (row.spot_id.clone(), score)
         })
         .collect()
+}
+
+#[derive(Clone, Debug)]
+pub struct RecordRoundInput<'a> {
+    pub prior: &'a [EffRowIn],
+    pub class_id: &'a str,
+    pub level: f64,
+    pub has_party_id: bool,
+    pub route_mode: Option<&'a str>,
+    pub activity: Option<&'a str>,
+    pub rate_exp: f64,
+    pub rate_adena: f64,
+    pub rate_drop: f64,
+    pub rate_spoil: f64,
+    pub equipped: Vec<String>,
+    pub spot_id: Option<&'a str>,
+    pub cycle_ms: f64,
+    pub exp: f64,
+    pub adena: f64,
+    pub kills: f64,
+    pub party_roster: Option<&'a str>,
+    pub loot_amounts: &'a [f64],
+    pub loot_prices: &'a [f64],
+    pub before_amounts: &'a [f64],
+    pub after_amounts: &'a [f64],
+    pub consumable_prices: &'a [f64],
+    pub purchase_at: f64,
+    pub purchase_price: f64,
+    pub clock_at: f64,
+    pub clock_cycle_ms: f64,
+    pub clock_on_spot: f64,
+    pub clock_total: f64,
+    pub hot_at: f64,
+    pub started_at: f64,
+    pub timestamp: f64,
+    pub in_party: bool,
+    pub has_prev_stay: bool,
+    pub prev_stay_spot_id: Option<&'a str>,
+    pub prev_stay_kills: f64,
+    pub prev_stay_net: f64,
+    pub prev_stay_ms: f64,
+    pub prev_stay_judged: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordRoundOutput {
+    pub hunt_clock: HuntClockOut,
+    pub next: Option<EffRowOut>,
+    pub kept_indices: Vec<u32>,
+    pub stay: Option<StayOut>,
+}
+
+pub fn record_round(mut input: RecordRoundInput<'_>) -> RecordRoundOutput {
+    let hunt_clock = next_clock(
+        input.clock_at,
+        input.clock_cycle_ms,
+        input.clock_on_spot,
+        input.clock_total,
+        input.hot_at,
+        input.timestamp,
+        input.cycle_ms,
+        input.started_at,
+    );
+    let loot = loot_value(input.loot_amounts, input.loot_prices);
+    let costs = consumed_cost(
+        input.before_amounts,
+        input.after_amounts,
+        input.consumable_prices,
+    ) + buff_purchase_cost(
+        input.purchase_at,
+        input.purchase_price,
+        input.clock_at,
+        input.timestamp,
+    );
+    let situation = situation_of(None, input.has_party_id, input.route_mode, input.activity);
+    let opposite_situation = if situation == "solo" { "party" } else { "solo" };
+    let key = efficiency_signature(
+        input.class_id,
+        input.level,
+        situation,
+        input.rate_exp,
+        input.rate_adena,
+        input.rate_drop,
+        input.rate_spoil,
+        &mut input.equipped,
+    );
+    let opposite = efficiency_signature(
+        input.class_id,
+        input.level,
+        opposite_situation,
+        input.rate_exp,
+        input.rate_adena,
+        input.rate_drop,
+        input.rate_spoil,
+        &mut input.equipped,
+    );
+    let record_out = record_efficiency(
+        input.prior,
+        &key,
+        &opposite,
+        input.spot_id.unwrap_or(""),
+        input.cycle_ms,
+        input.exp,
+        input.adena,
+        loot,
+        costs,
+        input.kills,
+        input.party_roster,
+        input.timestamp,
+    );
+    let stay = stay_of(
+        input.in_party,
+        input.spot_id,
+        input.kills,
+        input.adena,
+        loot,
+        costs,
+        input.cycle_ms,
+        input.prev_stay_spot_id,
+        input.prev_stay_kills,
+        input.prev_stay_net,
+        input.prev_stay_ms,
+        input.prev_stay_judged,
+        input.has_prev_stay,
+    );
+    RecordRoundOutput {
+        hunt_clock,
+        next: record_out.next,
+        kept_indices: record_out.kept_indices,
+        stay,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1784,7 +1914,8 @@ mod tests {
 
         let pack = PullPack::new(records.clone(), 600.0, 400.0);
         assert_eq!(pack.cells_count(), 2);
-        assert_eq!(pack.pack_pull(&ant), 2.0);
+        assert_eq!(pack.pack_pull(&ant, Some(0)), 2.0);
+        assert_eq!(pack.pack_pull(&ant, None), 2.0);
 
         let mut joiners = HashMap::new();
         joiners.insert(f64_key(20.0), 2.0);
@@ -1944,5 +2075,96 @@ mod tests {
             model.kept_from_baseline(base_income, &ref_num, 15.0, 10.0),
             1.0
         );
+    }
+
+    #[test]
+    fn test_pull_pack_without_id_skips_skip_index() {
+        let a = pull_mob(0.0, 10.0, "ant", 300.0, true);
+        let b = pull_mob(100.0, 10.0, "ant", 300.0, true);
+        let records = vec![a.clone(), b];
+        let pack = PullPack::new(records, 600.0, 400.0);
+        // Without id_key, passing skip_index = Some(0) must skip index 0 itself.
+        assert_eq!(pack.pack_pull(&a, Some(0)), 2.0);
+        // Fallback path when target.help_radius > pack.reach must also skip index 0.
+        let mut far_reach_a = a;
+        far_reach_a.help_radius = 1000.0;
+        assert_eq!(pack.pack_pull(&far_reach_a, Some(0)), 2.0);
+    }
+
+    #[test]
+    fn test_hunt_efficiency_nan_null_costs_and_record_round() {
+        let mut eq = vec!["1:0".to_string()];
+        let sig = efficiency_signature("9", 35.0, "solo", 1.0, 1.0, 1.0, 1.0, &mut eq);
+        let legacy_row = EffRowIn {
+            spot_id: "field".to_string(),
+            signature: sig,
+            at: 1000.0,
+            samples: 1.0,
+            exp: 100.0,
+            cycle_ms: 60000.0,
+            adena: 500.0,
+            loot: 0.0,
+            costs: f64::NAN,
+            kills: 2.0,
+            party_roster: Some("\0null".to_string()),
+        };
+        let out = record_round(RecordRoundInput {
+            prior: &[legacy_row],
+            class_id: "9",
+            level: 35.0,
+            has_party_id: false,
+            route_mode: None,
+            activity: None,
+            rate_exp: 1.0,
+            rate_adena: 1.0,
+            rate_drop: 1.0,
+            rate_spoil: 1.0,
+            equipped: vec!["1:0".to_string()],
+            spot_id: Some("field"),
+            cycle_ms: 60000.0,
+            exp: 100.0,
+            adena: 600.0,
+            kills: 2.0,
+            party_roster: Some("\0null"),
+            loot_amounts: &[10.0],
+            loot_prices: &[5.0],
+            before_amounts: &[20.0],
+            after_amounts: &[10.0],
+            consumable_prices: &[4.0],
+            purchase_at: 1500.0,
+            purchase_price: 10.0,
+            clock_at: 1000.0,
+            clock_cycle_ms: 60000.0,
+            clock_on_spot: 0.0,
+            clock_total: 0.0,
+            hot_at: 0.0,
+            started_at: 0.0,
+            timestamp: 61000.0,
+            in_party: false,
+            has_prev_stay: false,
+            prev_stay_spot_id: None,
+            prev_stay_kills: 0.0,
+            prev_stay_net: 0.0,
+            prev_stay_ms: 0.0,
+            prev_stay_judged: false,
+        });
+        let next = out.next.unwrap();
+        // costs = 10 * 4 + 10 = 50; prior costs was NaN (null), so mix must take 50.0 directly, NOT 12.5!
+        assert_eq!(next.costs, 50.0);
+        assert_eq!(next.samples, 2);
+        let stay = out.stay.unwrap();
+        assert_eq!(stay.spot_id.as_deref(), Some("field"));
+        assert_eq!(stay.net, 600.0 + 50.0 - 50.0);
+        assert!(on_spot_share(out.hunt_clock.on_spot, out.hunt_clock.total) > 0.99);
+    }
+
+    #[test]
+    fn test_js_to_fixed_2_v8_tie_rounding() {
+        assert_eq!(js_to_fixed_2(0.615), "0.61");
+        assert_eq!(js_to_fixed_2(-0.0), "0.00");
+        assert_eq!(js_to_fixed_2(0.005), "0.01");
+        assert_eq!(js_to_fixed_2(1.005), "1.00");
+        assert_eq!(js_to_fixed_2(1.255), "1.25");
+        assert_eq!(js_to_fixed_2(f64::NAN), "NaN");
     }
 }

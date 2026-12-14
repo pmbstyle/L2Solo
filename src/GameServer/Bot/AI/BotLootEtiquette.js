@@ -16,7 +16,7 @@ const C = addon.botLootEtiquetteConstants();
 const actorName = (s) => s?.actor?.fetchName?.() || s?.accountId || 'unknown';
 const requestList = (s) => (s.pendingLootRequests ||= []);
 const reqSnap = (list) => list.map((r) => ({
-    botId: Number(r.botId), selfId: Number(r.selfId), expiresAt: Number(r.expiresAt), fulfilled: !!r.fulfilled
+    botId: Number(r.botId), selfId: Math.trunc(Number(r.selfId)) || 0, expiresAt: Number(r.expiresAt), fulfilled: !!r.fulfilled
 }));
 
 function cleanup(session) {
@@ -121,12 +121,14 @@ const BotLootEtiquette = {
     observeDrop(playerSession, npc, selfId, amount) {
         const isBot = playerSession && (playerSession.constructor.name === 'BotSession'
             || (playerSession.accountId && String(playerSession.accountId).startsWith('bot_')));
-        if (!playerSession?.actor || isBot || !npc || selfId === C.adenaId) return;
+        const itemSelfId = Number(selfId);
+        if (!playerSession?.actor || isBot || !npc || !Number.isFinite(itemSelfId) || itemSelfId === C.adenaId) return;
+        const cleanId = Math.trunc(itemSelfId);
 
-        DataCache.fetchItemFromSelfId(selfId, (itemDetails) => {
+        DataCache.fetchItemFromSelfId(cleanId, (itemDetails) => {
             const t = itemDetails.template || {};
             const info = addon.botLootEtiquetteItemInfo(
-                selfId, t.name ? String(t.name) : null, t.kind ? String(t.kind) : null,
+                cleanId, t.name ? String(t.name) : null, t.kind ? String(t.kind) : null,
                 Number(t.price || 0), itemDetails.etc?.rank ? String(itemDetails.etc.rank) : null,
                 Number(itemDetails.stats?.pAtk || 0), Number(itemDetails.stats?.mAtk || 0),
                 !!itemDetails.etc?.stackable, !!itemDetails.etc?.consumable
@@ -174,7 +176,7 @@ const BotLootEtiquette = {
         const idx = addon.botLootEtiquetteMatchTradeRequest(
             reqSnap(playerSession.pendingLootRequests),
             Number(botSession.actor.fetchId()),
-            movedItems.map((m) => ({ selfId: Number(m.selfId), count: Number(m.count) })),
+            movedItems.map((m) => ({ selfId: Math.trunc(Number(m.selfId)) || 0, count: Number(m.count) })),
             Date.now()
         );
         if (idx === null || idx === undefined) return null;

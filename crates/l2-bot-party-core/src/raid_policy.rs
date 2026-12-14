@@ -333,7 +333,7 @@ pub fn attack(input: &AttackIn) -> AttackOut {
     let acc = js_num_or_zero(input.p_accur);
     let eva = js_num_or_zero(input.target_evasion);
     let raw_chance = (80.0 + 2.0 * (acc - eva)) * 10.0;
-    let hit_chance = raw_chance.min(980.0).max(200.0) / 1000.0;
+    let hit_chance = js_max(js_min(raw_chance, 980.0), 200.0) / 1000.0;
     let mut landed = 0u32;
     for i in 0..20 {
         if ((i as f64) + 0.5) / 20.0 < hit_chance {
@@ -341,11 +341,11 @@ pub fn attack(input: &AttackIn) -> AttackOut {
         }
     }
     let crit_raw = js_num_or_zero(input.p_critical);
-    let crit_rate = (crit_raw / 1000.0).max(0.0).min(1.0);
+    let crit_rate = js_min(js_max(crit_raw / 1000.0, 0.0), 1.0);
     let crit_mul = if input.crit_damage_mul.is_nan() || input.crit_damage_mul == 0.0 {
         1.0
     } else {
-        input.crit_damage_mul.max(0.0)
+        js_max(input.crit_damage_mul, 0.0)
     };
     let crit_add = js_num_or_zero(input.crit_damage_add);
     let dmg = input.p_atk * if input.charged { 2.0 } else { 1.0 };
@@ -457,7 +457,7 @@ pub fn damage_estimate_eval(
                 0.0
             } else {
                 let dps = g.total_weighted_dps * 0.65;
-                g.max_hp * g.count / dps.max(1.0)
+                g.max_hp * g.count / js_max(dps, 1.0)
             };
             add_seconds += d;
             durations.push(d);
@@ -474,7 +474,7 @@ pub fn damage_estimate_eval(
         } else {
             seconds = boss_seconds + add_seconds;
             for _ in 0..4 {
-                seconds = boss_seconds + add_seconds * (seconds / 300.0).ceil().max(1.0);
+                seconds = boss_seconds + add_seconds * js_max((seconds / 300.0).ceil(), 1.0);
             }
         }
     }
@@ -513,18 +513,16 @@ pub struct FighterDefenseIn {
 #[derive(Debug, Clone, Copy)]
 pub struct ShotPlanIn {
     pub id: f64,
-    pub self_id: f64,
+    pub self_id: Option<f64>,
     pub stock: f64,
     pub per_action: f64,
     pub reserve_rate: f64,
-    pub charged: bool,
-    pub uses_shots: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShotPlanOut {
     pub id: f64,
-    pub self_id: f64,
+    pub self_id: Option<f64>,
     pub stock: f64,
     pub required: f64,
     pub per_action: f64,
@@ -542,7 +540,6 @@ pub struct PreSupplyOut {
     pub tank_required_hp: f64,
     pub skill_pressure: f64,
     pub healing_required: f64,
-    pub shot_plans: Vec<ShotPlanOut>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -552,15 +549,12 @@ pub fn assess_pre_supply(
     seconds: f64,
     add_seconds: f64,
     max_fight_seconds: f64,
-    reserve: f64,
-    fund_supplies: bool,
     boss_p_atk: f64,
     boss_m_atk: f64,
     boss_incoming: f64,
     add_incoming: f64,
     fighters: &[FighterDefenseIn],
     skills: &[BossSkillIn],
-    shot_plans_in: &[ShotPlanIn],
 ) -> PreSupplyOut {
     let mut reasons: Vec<&'static str> = Vec::new();
     let mut unchecked: Vec<&'static str> = Vec::new();
@@ -589,7 +583,6 @@ pub fn assess_pre_supply(
             tank_required_hp: 0.0,
             skill_pressure: 0.0,
             healing_required: 0.0,
-            shot_plans: Vec::new(),
         };
     }
 
@@ -612,7 +605,6 @@ pub fn assess_pre_supply(
             tank_required_hp: 0.0,
             skill_pressure: 0.0,
             healing_required: 0.0,
-            shot_plans: Vec::new(),
         };
     };
     if tank.max_hp < tank_required_hp {
@@ -654,9 +646,10 @@ pub fn assess_pre_supply(
             }
             total += burst;
         }
-        let denom = 3.0_f64
-            .max(sk.reuse_ms / 1000.0)
-            .max(sk.hit_time_ms / 1000.0 + 1.0);
+        let denom = js_max(
+            js_max(3.0, sk.reuse_ms / 1000.0),
+            sk.hit_time_ms / 1000.0 + 1.0,
+        );
         skill_pressure += total / denom;
     }
 
@@ -673,7 +666,6 @@ pub fn assess_pre_supply(
             tank_required_hp,
             skill_pressure,
             healing_required: 0.0,
-            shot_plans: Vec::new(),
         };
     }
 
@@ -691,7 +683,6 @@ pub fn assess_pre_supply(
             tank_required_hp,
             skill_pressure,
             healing_required: 0.0,
-            shot_plans: Vec::new(),
         };
     }
 
@@ -709,32 +700,11 @@ pub fn assess_pre_supply(
             tank_required_hp,
             skill_pressure,
             healing_required: 0.0,
-            shot_plans: Vec::new(),
         };
     }
 
-    let mut shot_plans = Vec::new();
-    for sp in shot_plans_in {
-        if sp.charged && sp.uses_shots {
-            let required = (sp.reserve_rate * seconds * sp.per_action * reserve).ceil();
-            shot_plans.push(ShotPlanOut {
-                id: sp.id,
-                self_id: sp.self_id,
-                stock: sp.stock,
-                required,
-                per_action: sp.per_action,
-            });
-        }
-    }
-    if shot_plans
-        .iter()
-        .any(|s| s.per_action == 0.0 || s.per_action.is_nan() || (!fund_supplies && s.stock < s.required))
-    {
-        push_reason(&mut reasons, "raid_shot_reserve");
-    }
-
-    let healing_required = (boss_incoming.max(skill_pressure) * seconds
-        + add_incoming * add_seconds * (seconds / 300.0).ceil().max(1.0))
+    let healing_required = (js_max(boss_incoming, skill_pressure) * seconds
+        + add_incoming * add_seconds * js_max((seconds / 300.0).ceil(), 1.0))
         * 1.25;
 
     PreSupplyOut {
@@ -748,8 +718,30 @@ pub fn assess_pre_supply(
         tank_required_hp,
         skill_pressure,
         healing_required,
-        shot_plans,
     }
+}
+
+pub fn assess_shot_plans(
+    seconds: f64,
+    reserve: f64,
+    fund_supplies: bool,
+    shot_plans_in: &[ShotPlanIn],
+) -> (Vec<ShotPlanOut>, bool) {
+    let mut shot_plans = Vec::with_capacity(shot_plans_in.len());
+    for sp in shot_plans_in {
+        let required = (sp.reserve_rate * seconds * sp.per_action * reserve).ceil();
+        shot_plans.push(ShotPlanOut {
+            id: sp.id,
+            self_id: sp.self_id,
+            stock: sp.stock,
+            required,
+            per_action: sp.per_action,
+        });
+    }
+    let shot_reserve_failed = shot_plans
+        .iter()
+        .any(|s| s.per_action == 0.0 || s.per_action.is_nan() || (!fund_supplies && s.stock < s.required));
+    (shot_plans, shot_reserve_failed)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1684,13 +1676,13 @@ pub fn level_shortlist(levels: &[f64], limit: usize) -> Vec<usize> {
     if limit == 0 || levels.is_empty() {
         return Vec::new();
     }
-    let mut cohort_idx: HashMap<i64, usize> = HashMap::new();
+    let mut cohort_idx: HashMap<Option<i64>, usize> = HashMap::new();
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for (idx, &lvl) in levels.iter().enumerate() {
         let key = if lvl.is_finite() {
-            (lvl / 3.0).floor() as i64
+            Some((lvl / 3.0).floor() as i64)
         } else {
-            0
+            None
         };
         if let Some(&g) = cohort_idx.get(&key) {
             groups[g].push(idx);
@@ -1962,8 +1954,6 @@ mod tests {
             120.0,
             20.0,
             720.0,
-            1.3,
-            false,
             500.0,
             400.0,
             100.0,
@@ -1976,19 +1966,56 @@ mod tests {
                 hit_time_ms: 1500.0,
                 is_area: true,
             }],
-            &[ShotPlanIn {
-                id: 1.0,
-                self_id: 1463.0,
-                stock: 10.0,
-                per_action: 2.0,
-                reserve_rate: 1.0,
-                charged: true,
-                uses_shots: true,
-            }],
         );
         assert!(!pre.early_return);
-        assert!(pre.reasons.contains(&"raid_shot_reserve"));
-        assert!(pre.shot_plans[0].required > 10.0);
+        let (shot_plans, shot_reserve_failed) = assess_shot_plans(
+            pre.seconds,
+            1.3,
+            false,
+            &[
+                ShotPlanIn {
+                    id: 1.0,
+                    self_id: Some(1463.0),
+                    stock: 10.0,
+                    per_action: 2.0,
+                    reserve_rate: 1.0,
+                },
+                ShotPlanIn {
+                    id: 2.0,
+                    self_id: None,
+                    stock: 0.0,
+                    per_action: 0.0,
+                    reserve_rate: 1.0,
+                },
+            ],
+        );
+        assert!(shot_reserve_failed);
+        assert!(shot_plans[0].required > 10.0);
+        assert_eq!(shot_plans[1].self_id, None);
+
+        // NaN parity: js_max propagates NaN on skill reuse/hit_time and boss_incoming
+        let nan_pre = assess_pre_supply(
+            200.0,
+            10.0,
+            120.0,
+            20.0,
+            720.0,
+            500.0,
+            400.0,
+            f64::NAN,
+            0.0,
+            &fighters,
+            &[BossSkillIn {
+                is_spell: false,
+                power: 50.0,
+                reuse_ms: f64::NAN,
+                hit_time_ms: 1000.0,
+                is_area: false,
+            }],
+        );
+        assert!(!nan_pre.early_return);
+        assert!(nan_pre.skill_pressure.is_nan());
+        assert!(nan_pre.healing_required.is_nan());
     }
 
     #[test]
@@ -2033,6 +2060,8 @@ mod tests {
         // 21 & 22 share cohort 7, 30 & 31 share cohort 10, 40 is cohort 13 -> round-robin yields [0, 2, 4, 1].
         let selected = level_shortlist(&[21.0, 22.0, 30.0, 31.0, 40.0], 4);
         assert_eq!(selected, vec![0, 2, 4, 1]);
+        assert_eq!(level_shortlist(&[21.0, 22.0, 30.0], usize::MAX), vec![0, 2, 1]);
+        assert_eq!(level_shortlist(&[21.0, 22.0], 0), Vec::<usize>::new());
 
         let ranked = rank_indices_desc_score_asc_id(&[3.0, 1.0, 2.0, 4.0], &[10.0, f64::NAN, 10.0, 20.0]);
         // 20.0 (idx 3), then 10.0 tie broken by id asc (idx 2 id=2 before idx 0 id=3), then NaN last (idx 1)
@@ -2040,8 +2069,8 @@ mod tests {
 
         // Missing core tank in assess_pre_supply fails closed instead of panicking
         let no_tank = assess_pre_supply(
-            200.0, 10.0, 120.0, 20.0, 720.0, 1.3, false, 500.0, 400.0, 100.0, 20.0,
-            &[], &[], &[],
+            200.0, 10.0, 120.0, 20.0, 720.0, 500.0, 400.0, 100.0, 20.0,
+            &[], &[],
         );
         assert!(no_tank.early_return);
         assert_eq!(no_tank.reasons, vec!["raid_profile_invalid"]);

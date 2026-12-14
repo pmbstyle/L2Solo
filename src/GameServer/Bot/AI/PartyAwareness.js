@@ -1,9 +1,7 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botPartyAwareWithinCombatHeight', 'botPartyAwareWithinDefenseRange', 'botPartyAwarePlayerScanReach',
-    'botPartyAwarePlayerInMemberRadius', 'botPartyAwareRecentIncomingValid', 'botPartyAwareFilterAttackingNpcs',
-    'botPartyAwareHasDirectAttacker', 'botPartyAwareFindThreateningNpc', 'botPartyAwarePickRaidThreat',
-    'botPartyAwarePickNpcThreat', 'botPartyAwareOptionsKey', 'botPartyAwareMaxAgeMs',
-    'botPartyAwareCachedThreatUsable', 'botPartyAwareLeaderNpcTargetValid', 'botPartyAwareLeaderPlayerTargetValid'
+    'botPartyAwarePlayerScanReach', 'botPartyAwarePlayerInMemberRadius',
+    'botPartyAwarePickRaidThreat', 'botPartyAwarePickNpcThreat',
+    'botPartyAwareLeaderNpcTargetValid', 'botPartyAwareLeaderPlayerTargetValid'
 ])();
 
 const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
@@ -19,9 +17,10 @@ const threatProjections = new WeakMap();
 const world = () => invoke('GameServer/World/World');
 const actorId = (actor) => (actor && typeof actor.fetchId === 'function' ? actor.fetchId() : null);
 const loc2 = (actor) => ({ locX: Number(actor.fetchLocX() || 0), locY: Number(actor.fetchLocY() || 0) });
-const xOf = (a) => Number(a?.fetchLocX?.() || 0);
-const yOf = (a) => Number(a?.fetchLocY?.() || 0);
-const zOf = (a) => Number(a?.fetchLocZ?.() || 0);
+const num = (v) => (typeof v === 'number' ? v : Number(v));
+const xOf = (a) => num(a?.fetchLocX?.());
+const yOf = (a) => num(a?.fetchLocY?.());
+const zOf = (a) => num(a?.fetchLocZ?.());
 
 const isOnlineActor = (actor) => !!actor && actor.fetchIsOnline && actor.fetchIsOnline() && !actor.state?.fetchDead?.();
 
@@ -74,12 +73,15 @@ function isCombatAlly(leaderSession, target, targetSession = target?.session) {
     return !!owner && Commands.commanderFor(owner) === Commands.commanderFor(otherOwner);
 }
 
-const withinCombatHeight = (actor, target) => addon.botPartyAwareWithinCombatHeight(zOf(actor), zOf(target));
+const withinCombatHeight = (actor, target) => Math.abs(Number(actor?.fetchLocZ?.() || 0) - Number(target?.fetchLocZ?.() || 0)) <= 1200;
 
 function withinPartyDefenseRange(leaderSession, actor, observer) {
     const center = observer?.actor || invoke('GameServer/Bot/AI/ClanCommandParty').commanderFor(leaderSession)?.actor;
-    return Boolean(center && actor) && addon.botPartyAwareWithinDefenseRange(
-        true, true, actor === center, Boolean(observer), xOf(center), yOf(center), zOf(center), xOf(actor), yOf(actor), zOf(actor));
+    if (!center || !actor) return false;
+    if (actor === center) return true;
+    const dx = Number(actor.fetchLocX?.() || 0) - Number(center.fetchLocX?.() || 0);
+    const dy = Number(actor.fetchLocY?.() || 0) - Number(center.fetchLocY?.() || 0);
+    return Math.hypot(dx, dy) <= 2500 && (!observer || withinCombatHeight(center, actor));
 }
 
 function defenseMembers(leaderSession, observer) {
@@ -115,29 +117,27 @@ function playerTargetingMembers(members, memberIds, radius, leaderSession) {
     })[0] || null;
 }
 
+const liveAttackableNpc = (npc) => npc.fetchAttackable?.() === true && npc.isDead?.() !== true && npc.state?.fetchDead?.() !== true;
+const directlyAttacking = (npc, actor, id = Number(actorId(actor) || 0)) =>
+    liveAttackableNpc(npc) && Number(npc.fetchDestId?.() || 0) === id && withinCombatHeight(actor, npc);
+
 function recentIncomingNpc(session, npcRadius = 2500) {
     const threatId = session?.incomingThreatId, threatAt = Number(session?.incomingThreatAt || 0);
-    if (!threatId || !session?.actor) return null;
-    const now = Date.now();
-    const npc = now - threatAt <= 5000 ? NpcObjectIndex.find(world(), threatId) : null;
-    if (!npc) return null;
-    return addon.botPartyAwareRecentIncomingValid(true, true, now, threatAt, true, Boolean(npc.fetchAttackable?.()),
-        Boolean(npc.isDead?.()), xOf(session.actor), yOf(session.actor), zOf(session.actor),
-        xOf(npc), yOf(npc), zOf(npc), Number(npcRadius)) ? npc : null;
+    if (!threatId || Date.now() - threatAt > 5000 || !session?.actor) return null;
+    const npc = NpcObjectIndex.find(world(), threatId);
+    if (!npc || !npc.fetchAttackable?.() || npc.isDead?.() || !withinCombatHeight(session.actor, npc)) return null;
+    const dx = Number(npc.fetchLocX?.() || 0) - Number(session.actor.fetchLocX?.() || 0);
+    const dy = Number(npc.fetchLocY?.() || 0) - Number(session.actor.fetchLocY?.() || 0);
+    return Math.hypot(dx, dy) <= npcRadius ? npc : null;
 }
-
-const packNpcAttack = (npc) => ({
-    attackable: npc.fetchAttackable?.() === true, dead: npc.isDead?.() === true, stateDead: npc.state?.fetchDead?.() === true,
-    destId: Number(npc.fetchDestId?.() || 0), locX: xOf(npc), locY: yOf(npc), locZ: zOf(npc)
-});
 
 function npcsAttackingActor(actor, radius, near = null) {
     const id = Number(actorId(actor) || 0);
     if (!actor || !id) return [];
     const locX = actor.fetchLocX(), locY = actor.fetchLocY();
-    const list = near || (world().fetchNpcsInRadius?.(locX, locY, radius) || []);
-    return list.length ? addon.botPartyAwareFilterAttackingNpcs(
-        id, Number(locX), Number(locY), zOf(actor), Number(radius), Boolean(near), list.map(packNpcAttack)).map((i) => list[i]) : [];
+    const list = near ? near.filter((npc) => Math.hypot(xOf(npc) - locX, yOf(npc) - locY) <= radius)
+        : (world().fetchNpcsInRadius?.(locX, locY, radius) || []);
+    return list.filter((npc) => directlyAttacking(npc, actor, id));
 }
 
 function npcThreateningActor(session, npcRadius = 2500, scan = null) {
@@ -149,22 +149,16 @@ function npcThreateningActor(session, npcRadius = 2500, scan = null) {
     if (!id) return null;
     const near = world().fetchNpcsInRadius?.(actor.fetchLocX(), actor.fetchLocY(), npcRadius) || [];
     if (scan) scan.near = near;
-    const idx = addon.botPartyAwareFindThreateningNpc(id, zOf(actor), near.map((npc) => {
-        const attackable = npc.fetchAttackable?.() === true, dead = npc.isDead?.() === true, stateDead = npc.state?.fetchDead?.() === true;
-        const destId = Number(npc.fetchDestId?.() || 0);
-        return {
-            attackable, dead, stateDead, destId,
-            hating: attackable && !dead && !stateDead && destId !== id ? Number(npc.getHating?.(actor) || 0) : 0, locZ: zOf(npc)
-        };
-    }));
-    return idx != null ? near[idx] : null;
+    return near.find((npc) => liveAttackableNpc(npc) && withinCombatHeight(actor, npc)
+        && (Number(npc.fetchDestId?.() || 0) === id || Number(npc.getHating?.(actor) || 0) > 0)) || null;
 }
 
 function underDirectNpcAttack(session, npcRadius = 2500) {
     if (!session?.actor) return false;
     if (recentIncomingNpc(session, npcRadius)) return true;
-    const near = world().fetchNpcsInRadius?.(session.actor.fetchLocX(), session.actor.fetchLocY(), npcRadius) || [];
-    return addon.botPartyAwareHasDirectAttacker(Number(actorId(session.actor) || 0), zOf(session.actor), near.map(packNpcAttack));
+    const actor = session.actor, id = Number(actorId(actor) || 0);
+    return (world().fetchNpcsInRadius?.(actor.fetchLocX(), actor.fetchLocY(), npcRadius) || [])
+        .some((npc) => directlyAttacking(npc, actor, id));
 }
 
 const isControlledRaidMinion = (leaderSession, npc) => !BotRaidSafety.isRaidBoss(npc)
@@ -192,30 +186,33 @@ function findThreatTargetingParty(leaderSession, options = {}) {
     const npcRadius = options.npcRadius || NPC_THREAT_RADIUS, playerRadius = options.playerRadius || 1800;
     const nearbyNpcs = npcsTargetingMembers(members, npcRadius, memberIds)
         .filter((npc) => withinPartyDefenseRange(leaderSession, npc, options.observer));
-    BotRaidSafety.syncPlayerPartyRaid(leaderSession);
-    const packedNpcs = nearbyNpcs.map((npc) => {
-        const protectedRaid = Boolean(BotRaidSafety.isProtectedRaidEntity(npc));
-        const engagedRaid = Boolean(BotRaidSafety.isEngagedPlayerPartyRaidTarget(leaderSession, npc));
-        const isRaidBoss = Boolean(BotRaidSafety.isRaidBoss(npc));
-        return {
-            id: Number(actorId(npc) || 0), destId: Number(npc.fetchDestId?.() || 0), protectedRaid, engagedRaid, isRaidBoss,
-            disabled: engagedRaid && !isRaidBoss ? Boolean(EffectStore.impairments(npc).disabled) : false,
-            attackable: npc.fetchAttackable?.() === true, dead: Boolean(npc.isDead?.())
-        };
-    });
-
-    const raidIdx = addon.botPartyAwarePickRaidThreat(packedNpcs);
-    if (raidIdx != null) {
-        const raidThreat = nearbyNpcs[raidIdx];
-        return { type: 'raid', actor: raidThreat, targetId: raidThreat.fetchDestId?.(), source: 'raid_entity_targeting_party' };
+    let packedNpcs;
+    if (nearbyNpcs.length) {
+        BotRaidSafety.syncPlayerPartyRaid(leaderSession);
+        packedNpcs = nearbyNpcs.map((npc) => {
+            const protectedRaid = Boolean(BotRaidSafety.isProtectedRaidEntity(npc));
+            const engagedRaid = Boolean(BotRaidSafety.isEngagedPlayerPartyRaidTarget(leaderSession, npc));
+            const isRaidBoss = Boolean(BotRaidSafety.isRaidBoss(npc));
+            return {
+                id: Number(actorId(npc) || 0), destId: Number(npc.fetchDestId?.() || 0), protectedRaid, engagedRaid, isRaidBoss,
+                disabled: engagedRaid && !isRaidBoss ? Boolean(EffectStore.impairments(npc).disabled) : false,
+                attackable: npc.fetchAttackable?.() === true, dead: Boolean(npc.isDead?.())
+            };
+        });
+        const raidIdx = addon.botPartyAwarePickRaidThreat(packedNpcs);
+        if (raidIdx != null) {
+            const raidThreat = nearbyNpcs[raidIdx];
+            return { type: 'raid', actor: raidThreat, targetId: raidThreat.fetchDestId?.(), source: 'raid_entity_targeting_party' };
+        }
     }
     const recentThreat = recentIncomingNpcThreat(leaderSession, memberSessions, npcRadius, options.observer);
     if (recentThreat) return recentThreat;
-
-    const npcIdx = addon.botPartyAwarePickNpcThreat(Number(leaderSession?.partyPullState?.pullerId || 0),
-        memberSessions.map((s) => ({ actorId: Number(actorId(s.actor) || 0), role: String(BotRoles.inferRole(s.actor) || ''), isLeader: s === leaderSession })),
-        packedNpcs);
-    if (npcIdx != null) return { type: 'npc', actor: nearbyNpcs[npcIdx], targetId: nearbyNpcs[npcIdx].fetchDestId() };
+    if (nearbyNpcs.length) {
+        const npcIdx = addon.botPartyAwarePickNpcThreat(Number(leaderSession?.partyPullState?.pullerId || 0),
+            memberSessions.map((s) => ({ actorId: Number(actorId(s.actor) || 0), role: String(BotRoles.inferRole(s.actor) || ''), isLeader: s === leaderSession })),
+            packedNpcs);
+        if (npcIdx != null) return { type: 'npc', actor: nearbyNpcs[npcIdx], targetId: nearbyNpcs[npcIdx].fetchDestId() };
+    }
 
     const playerThreatSession = playerTargetingMembers(members, memberIds, playerRadius, leaderSession);
     return playerThreatSession?.actor
@@ -232,21 +229,27 @@ function recordProjectionSubsystem(name, durationMs, items = 0) {
     try { invoke('GameServer/Bot/AI/HotActorLodPolicy').recordSubsystem(name, durationMs, items); } catch { /* optional telemetry */ }
 }
 
+function cachedThreatUsable(entry, now, maxAgeMs, currentWorld, optionsKey) {
+    if (!entry || now - entry.createdAt > maxAgeMs || entry.optionsKey !== optionsKey) return false;
+    if (entry.npcRegistry !== currentWorld.npc || entry.npcRadiusReader !== currentWorld.fetchNpcsInRadius) return false;
+    if (entry.npcThreatRevision !== Number(currentWorld.npc?.threatRevision || 0)
+        || entry.userRevision !== Number(currentWorld.user?.revision || 0)) return false;
+    const actor = entry.threat?.actor;
+    if (!actor) return true;
+    if (actor.isDead?.() === true || actor.state?.fetchDead?.() === true) return false;
+    return entry.threat.source === 'recent_incoming_hit'
+        || Number(entry.threat.targetId || 0) === Number(actor.fetchDestId?.() || 0);
+}
+
 function findThreatTargetingPartyProjected(leaderSession, options = {}) {
     const leader = projectionLeader(leaderSession);
     if (!leader || typeof leader !== 'object') return null;
 
-    const maxAgeMs = addon.botPartyAwareMaxAgeMs(options.maxAgeMs !== undefined && options.maxAgeMs !== null ? Number(options.maxAgeMs) : undefined);
+    const maxAgeMs = Math.max(0, Number(options.maxAgeMs ?? THREAT_PROJECTION_MAX_AGE_MS) || 0);
     const now = Date.now(), currentWorld = world();
-    const optionsKey = addon.botPartyAwareOptionsKey(Number(options.npcRadius || 0), Number(options.playerRadius || 0));
-    const cached = threatProjections.get(leader), actor = cached?.threat?.actor;
-    if (maxAgeMs > 0 && cached && addon.botPartyAwareCachedThreatUsable(
-        true, now, Number(cached.createdAt), maxAgeMs, cached.optionsKey === optionsKey,
-        cached.npcRegistry === currentWorld.npc, cached.npcRadiusReader === currentWorld.fetchNpcsInRadius,
-        Number(cached.npcThreatRevision), Number(currentWorld.npc?.threatRevision || 0),
-        Number(cached.userRevision), Number(currentWorld.user?.revision || 0), Boolean(actor),
-        Boolean(actor?.isDead?.() === true), Boolean(actor?.state?.fetchDead?.() === true),
-        cached.threat?.source === 'recent_incoming_hit', Number(cached.threat?.targetId || 0), Number(actor?.fetchDestId?.() || 0))) {
+    const optionsKey = `${Number(options.npcRadius || NPC_THREAT_RADIUS)}:${Number(options.playerRadius || 1800)}`;
+    const cached = threatProjections.get(leader);
+    if (maxAgeMs > 0 && cachedThreatUsable(cached, now, maxAgeMs, currentWorld, optionsKey)) {
         recordProjectionSubsystem('partyThreatCacheHit', 0, 1);
         return cached.threat;
     }

@@ -9,20 +9,17 @@ const Diagnostics = require('../Economy/EconomyDiagnostics');
 const StaticMerchantPricing = invoke('GameServer/Bot/Economy/StaticMerchantPricing');
 const { SERVER_STARTED_AT } = require('../Population/Uptime');
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botHuntEffSituationOf', 'botHuntEffSignature', 'botHuntEffLootValue',
-    'botHuntEffNetIncome', 'botHuntEffConsumedCost', 'botHuntEffRecord',
-    'botHuntEffNextClock', 'botHuntEffOnSpotShare', 'botHuntEffStayOf',
-    'botHuntEffDisappoints', 'botHuntEffBuffPurchaseCost',
+    'botHuntEffSignature', 'botHuntEffRecord', 'botHuntEffRecordRound',
     'botHuntEffSampledRows', 'botHuntEffScores', 'botHuntEffBestIncome'
 ])();
 
-const MAX_SPOTS = 8;
-const MAX_AGE_MS = 6 * 60 * 60 * 1000;
-const STAY_KILLS = 50;
-const FIT_CHECKS = 32;
+const MAX_SPOTS = 8, MAX_AGE_MS = 6 * 60 * 60 * 1000, HOUR_MS = 60 * 60 * 1000, STAY_KILLS = 50, NOISE_Z = 2, FIT_CHECKS = 32;
+const EMPTY_F64 = new Float64Array(0);
 const numFinite = (v) => (typeof v === 'number' ? v : NaN);
 const levelOf = (state) => Number(state.fetchLevel?.() || state.level || state.stats?.level || 1);
 const botPrice = (id) => Math.max(0, Number(StaticMerchantPricing.botBuyPrice(id)) || 0);
+const itemBuyPrice = (selfId) => (Number(selfId) === 57 ? 1
+    : NpcSellRules.npcBuyPrice(Number(ItemTemplateIndex.find(DataCache.items, selfId)?.template?.price || 0)));
 
 const packEffRows = (rows) => rows.map((r) => ({
     spotId: r.spotId ? String(r.spotId) : '',
@@ -33,48 +30,44 @@ const packEffRows = (rows) => rows.map((r) => ({
     cycleMs: numFinite(r.cycleMs),
     adena: numFinite(r.adena),
     loot: numFinite(r.loot),
-    costs: Number(r.costs),
+    costs: numFinite(r.costs),
     kills: numFinite(r.kills),
     partyRosterIsNull: r.partyRoster === null,
     partyRoster: typeof r.partyRoster === 'string' ? r.partyRoster : undefined
 }));
 
-function situationOf(state, mode) {
-    return addon.botHuntEffSituationOf(
-        mode ? String(mode) : undefined,
-        Boolean(state.party?.partyId),
-        typeof state.stats?.routeMode === 'string' ? state.stats.routeMode : undefined,
-        typeof state.activity === 'string' ? state.activity : undefined
-    );
-}
+const formatEffRow = (n) => ({
+    spotId: n.spotId, signature: n.signature, at: n.at, samples: n.samples, exp: n.exp, cycleMs: n.cycleMs,
+    adena: n.adena, loot: n.loot, costs: n.costs, kills: n.kills,
+    partyRoster: n.partyRosterIsNull ? null : (n.partyRoster ?? null), source: n.source
+});
 
-function signature(state, mode) {
+function equippedList(state) {
     const inventory = state.inventory || {};
     const items = Array.isArray(inventory) ? inventory : Object.values(inventory);
     const equipped = [];
-    for (const item of items) {
-        if (item.equipped || Number(item.equippedCount) > 0) equipped.push(`${item.selfId}:${item.enchant || 0}`);
-    }
+    for (const item of items) if (item.equipped || Number(item.equippedCount) > 0) equipped.push(`${item.selfId}:${item.enchant || 0}`);
+    return equipped;
+}
+
+function situationOf(state, mode) {
+    const grouped = mode ? ['party', 'duo', 'party_pve'].includes(mode)
+        : Boolean(state.party?.partyId || ['party', 'duo'].includes(state.stats?.routeMode) || state.activity === 'grouped');
+    return grouped ? 'party' : 'solo';
+}
+
+function signature(state, mode) {
     const rates = Rates.profile(), classId = Roles.classIdOf(state);
     return addon.botHuntEffSignature(
-        classId == null ? '' : String(classId),
-        levelOf(state),
-        situationOf(state, mode),
-        Number(rates.exp), Number(rates.adena), Number(rates.drop), Number(rates.spoil),
-        equipped
+        classId == null ? '' : String(classId), levelOf(state), situationOf(state, mode),
+        Number(rates.exp), Number(rates.adena), Number(rates.drop), Number(rates.spoil), equippedList(state)
     );
 }
 
 function lootValue(items = []) {
-    if (!items.length) return 0;
-    const amounts = new Float64Array(items.length), prices = new Float64Array(items.length);
-    for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        amounts[i] = Number(item.amount || 0);
-        prices[i] = Number(item.selfId) === 57 ? 1
-            : NpcSellRules.npcBuyPrice(Number(ItemTemplateIndex.find(DataCache.items, item.selfId)?.template?.price || 0));
-    }
-    return addon.botHuntEffLootValue(amounts, prices);
+    let value = 0;
+    for (const item of items) value += Math.max(0, Number(item.amount || 0)) * itemBuyPrice(item.selfId);
+    return value;
 }
 
 function consumablePrices(state, price = botPrice) {
@@ -83,81 +76,43 @@ function consumablePrices(state, price = botPrice) {
     return { shots: Math.max(0, Number(price(shots.selfId)) || 0), potions: Math.max(0, Number(price(potion.selfId)) || 0) };
 }
 
-const netIncome = (row, costs) => addon.botHuntEffNetIncome(
-    Number(row.adena || 0), Number(row.loot || 0), Number(row.shots || 0), Number(row.potions || 0),
-    Number(costs.shots), Number(costs.potions)
-);
+const netIncome = (row, costs) => Number(row.adena || 0) + Number(row.loot || 0)
+    - Number(row.shots || 0) * costs.shots - Number(row.potions || 0) * costs.potions;
 
 function consumedCost(state, after) {
     if (!after) return 0;
     const Shots = invoke('GameServer/Inventory/ShotStock');
     const ids = [...Shots.combatShotIds(Shots.planForState(state)), ...invoke('GameServer/Bot/AI/HealingPotionStock').POTION_IDS];
-    const beforeArr = new Float64Array(ids.length), afterArr = new Float64Array(ids.length), priceArr = new Float64Array(ids.length);
-    for (let i = 0; i < ids.length; i++) {
-        const id = ids[i];
-        beforeArr[i] = Number(state.inventory?.[id]?.amount || 0);
-        afterArr[i] = Number(after[id]?.amount || 0);
-        priceArr[i] = botPrice(id);
-    }
-    return addon.botHuntEffConsumedCost(beforeArr, afterArr, priceArr);
+    let total = 0;
+    for (const id of ids) total += Math.max(0, Number(state.inventory?.[id]?.amount || 0) - Number(after[id]?.amount || 0)) * botPrice(id);
+    return total;
 }
 
 function record(state, { spotId, cycleMs, exp = 0, adena = 0, loot = 0, costs = 0, kills = 0, partyRoster = null, timestamp = Date.now() }) {
     const prior = Array.isArray(state.stats?.huntEfficiency) ? state.stats.huntEfficiency : [];
-    const key = signature(state);
-    const opposite = signature(state, situationOf(state) === 'solo' ? 'party' : 'solo');
     const res = addon.botHuntEffRecord(
-        packEffRows(prior), key, opposite, spotId ? String(spotId) : '',
-        Number(cycleMs), numFinite(exp), Number(adena), Number(loot), Number(costs), Number(kills),
+        packEffRows(prior), signature(state), signature(state, situationOf(state) === 'solo' ? 'party' : 'solo'),
+        spotId ? String(spotId) : '', Number(cycleMs), numFinite(exp), Number(adena), Number(loot), Number(costs), Number(kills),
         partyRoster === null, typeof partyRoster === 'string' ? partyRoster : undefined, Number(timestamp)
     );
     const kept = res.keptIndices.map((i) => prior[i]);
-    if (!res.next) return kept;
-    const n = res.next;
-    return [{
-        spotId: n.spotId, signature: n.signature, at: n.at, samples: n.samples, exp: n.exp, cycleMs: n.cycleMs,
-        adena: n.adena, loot: n.loot, costs: n.costs, kills: n.kills,
-        partyRoster: n.partyRosterIsNull ? null : (n.partyRoster ?? null), source: n.source
-    }, ...kept];
-}
-
-function nextClock(state, timestamp, cycleMs, startedAt) {
-    const clock = state.stats?.huntClock;
-    const c = addon.botHuntEffNextClock(
-        Number(clock?.at || 0), Number(clock?.cycleMs || 0), Number(clock?.onSpot || 0), Number(clock?.total || 0),
-        Number(state.timing?.lastHotAt || 0), Number(timestamp), Number(cycleMs), Number(startedAt)
-    );
-    return { at: c.at, cycleMs: c.cycleMs, onSpot: c.onSpot, total: c.total };
+    return res.next ? [formatEffRow(res.next), ...kept] : kept;
 }
 
 function onSpotShare(state) {
-    const clock = state?.stats?.huntClock;
-    return addon.botHuntEffOnSpotShare(Number(clock?.onSpot || 0), Number(clock?.total || 0));
+    const total = Number(state?.stats?.huntClock?.total || 0);
+    return !(total > 0) ? 1 : Math.max(0, Math.min(1, Number(state.stats.huntClock.onSpot || 0) / total));
 }
 
-function stayOf(state, round) {
-    const stay = state.stats?.stay;
-    const res = addon.botHuntEffStayOf(
-        Boolean(state.party?.partyId || state.partyId),
-        round.spotId == null ? undefined : String(round.spotId),
-        Number(round.kills), Number(round.adena), Number(round.loot), Number(round.costs), Number(round.cycleMs),
-        typeof stay?.spotId === 'string' ? stay.spotId : undefined,
-        Number(stay?.kills || 0), Number(stay?.net || 0), Number(stay?.ms || 0), stay?.judged === true, Boolean(stay)
-    );
-    return res ? { spotId: res.spotId ?? null, kills: res.kills, net: res.net, ms: res.ms, judged: res.judged } : null;
+function disappoints(stay, earning) {
+    if (!stay || stay.judged || !(stay.kills >= STAY_KILLS) || !(stay.ms > 0)) return false;
+    if (!earning?.spotId || String(earning.spotId) !== stay.spotId || !(earning.expected > 0)) return false;
+    return stay.net / stay.ms * HOUR_MS < earning.expected * (1 - NOISE_Z / Math.sqrt(stay.kills));
 }
-
-const disappoints = (stay, earning) => addon.botHuntEffDisappoints(
-    Boolean(stay), Boolean(stay?.judged), Number(stay?.kills), Number(stay?.ms), Number(stay?.net),
-    typeof stay?.spotId === 'string' ? stay.spotId : undefined,
-    earning?.spotId ? String(earning.spotId) : undefined, Number(earning?.expected)
-);
 
 function buffPurchaseCost(state, timestamp) {
-    const purchase = state.stats?.lastBuffServicePurchase;
-    return addon.botHuntEffBuffPurchaseCost(
-        Number(purchase?.at || 0), Number(purchase?.price || 0), Number(state.stats?.huntClock?.at || 0), Number(timestamp)
-    );
+    const purchase = state.stats?.lastBuffServicePurchase, at = Number(purchase?.at || 0);
+    return at > Number(state.stats?.huntClock?.at || 0) && at <= timestamp ? Math.max(0, Number(purchase?.price || 0)) : 0;
 }
 
 function recordRound(state, result, { spotId, exp = 0, timestamp = Date.now(), startedAt = SERVER_STARTED_AT } = {}) {
@@ -169,14 +124,66 @@ function recordRound(state, result, { spotId, exp = 0, timestamp = Date.now(), s
         lossHours: losses > 0 ? Valuation.liveDeathHours(invoke('GameServer/Bot/Economy/EconomyContext').basics(state, { timestamp }).deathHours) : 0,
         risky: !!state.stats?.pvpIntent, persona: invoke('GameServer/Bot/AI/BotPersona').of(state), knowledgeEnabled: Learning.knowledgeEnabled() });
     if (!(Number(debug.combatMs) > 0 || Number(debug.fights) > 0)) return life;
-    const cycleMs = Math.max(0, Number(result.nextResolveAt || 0) - timestamp);
-    const huntClock = nextClock(state, timestamp, cycleMs, startedAt);
-    const round = { spotId: spotId || debug.spotId, cycleMs, exp, timestamp,
-        adena: Number(result.materialize?.adena || 0), loot: lootValue(result.materialize?.items || []),
-        costs: consumedCost(state, result.patch?.inventory) + buffPurchaseCost(state, timestamp),
-        kills: Number(debug.wins || 0), partyRoster: debug.partyRoster || null,
-        share: onSpotShare({ stats: { huntClock } }) };
-    return { ...life, huntEfficiency: record(state, round), huntClock, stay: stayOf(state, round) };
+    const items = result.materialize?.items || [], afterInv = result.patch?.inventory;
+    let lootAmounts = EMPTY_F64, lootPrices = EMPTY_F64;
+    if (items.length) {
+        lootAmounts = new Float64Array(items.length);
+        lootPrices = new Float64Array(items.length);
+        for (let i = 0; i < items.length; i++) { lootAmounts[i] = Number(items[i].amount || 0); lootPrices[i] = itemBuyPrice(items[i].selfId); }
+    }
+    let beforeAmounts = EMPTY_F64, afterAmounts = EMPTY_F64, consumablePricesArr = EMPTY_F64;
+    if (afterInv) {
+        const Shots = invoke('GameServer/Inventory/ShotStock');
+        const ids = [...Shots.combatShotIds(Shots.planForState(state)), ...invoke('GameServer/Bot/AI/HealingPotionStock').POTION_IDS];
+        beforeAmounts = new Float64Array(ids.length);
+        afterAmounts = new Float64Array(ids.length);
+        consumablePricesArr = new Float64Array(ids.length);
+        for (let i = 0; i < ids.length; i++) {
+            beforeAmounts[i] = Number(state.inventory?.[ids[i]]?.amount || 0);
+            afterAmounts[i] = Number(afterInv[ids[i]]?.amount || 0);
+            consumablePricesArr[i] = botPrice(ids[i]);
+        }
+    }
+    const prior = Array.isArray(state.stats?.huntEfficiency) ? state.stats.huntEfficiency : [];
+    const rates = Rates.profile(), classId = Roles.classIdOf(state), roundSpotId = spotId || debug.spotId;
+    const clock = state.stats?.huntClock, purchase = state.stats?.lastBuffServicePurchase, stay = state.stats?.stay;
+    const out = addon.botHuntEffRecordRound({
+        prior: packEffRows(prior),
+        classId: classId == null ? '' : String(classId),
+        level: levelOf(state),
+        hasPartyId: Boolean(state.party?.partyId),
+        routeMode: typeof state.stats?.routeMode === 'string' ? state.stats.routeMode : undefined,
+        activity: typeof state.activity === 'string' ? state.activity : undefined,
+        rateExp: Number(rates.exp), rateAdena: Number(rates.adena), rateDrop: Number(rates.drop), rateSpoil: Number(rates.spoil),
+        equipped: equippedList(state),
+        spotId: roundSpotId == null ? undefined : String(roundSpotId),
+        cycleMs: Math.max(0, Number(result.nextResolveAt || 0) - timestamp),
+        exp: numFinite(exp),
+        adena: Number(result.materialize?.adena || 0),
+        kills: Number(debug.wins || 0),
+        partyRosterIsNull: !debug.partyRoster,
+        partyRoster: debug.partyRoster ? String(debug.partyRoster) : undefined,
+        lootAmounts, lootPrices, beforeAmounts, afterAmounts, consumablePrices: consumablePricesArr,
+        purchaseAt: Number(purchase?.at || 0), purchasePrice: Number(purchase?.price || 0),
+        clockAt: Number(clock?.at || 0), clockCycleMs: Number(clock?.cycleMs || 0),
+        clockOnSpot: Number(clock?.onSpot || 0), clockTotal: Number(clock?.total || 0),
+        hotAt: Number(state.timing?.lastHotAt || 0), startedAt: Number(startedAt), timestamp: Number(timestamp),
+        inParty: Boolean(state.party?.partyId || state.partyId),
+        hasPrevStay: Boolean(stay),
+        prevStaySpotId: typeof stay?.spotId === 'string' ? stay.spotId : undefined,
+        prevStayKills: Number(stay?.kills || 0), prevStayNet: Number(stay?.net || 0),
+        prevStayMs: Number(stay?.ms || 0), prevStayJudged: stay?.judged === true
+    });
+    const kept = out.keptIndices.map((i) => prior[i]);
+    const huntEfficiency = out.next ? [formatEffRow(out.next), ...kept] : kept;
+    const c = out.huntClock;
+    const s = out.stay;
+    return {
+        ...life,
+        huntEfficiency,
+        huntClock: { at: c.at, cycleMs: c.cycleMs, onSpot: c.onSpot, total: c.total },
+        stay: s ? { spotId: s.spotId ?? null, kills: s.kills, net: s.net, ms: s.ms, judged: s.judged } : null
+    };
 }
 
 function sampledRows(state, timestamp, mode) {

@@ -17,7 +17,7 @@ const Healing = require('./RaidHealingEstimate');
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botRaidAssessStagingLocation', 'botRaidAssessAttack', 'botRaidAssessTankArmor',
     'botRaidAssessEquipmentFailures', 'botRaidAssessDamageEstimateEval',
-    'botRaidAssessHorizonFits', 'botRaidAssessPreSupply', 'botRaidAssessFinalize'
+    'botRaidAssessHorizonFits', 'botRaidAssessPreSupply', 'botRaidAssessShotPlans', 'botRaidAssessFinalize'
 ])();
 
 const id = s => Number(s?.characterId ?? s?.id);
@@ -216,20 +216,13 @@ function assessment(members, spot, { timestamp = Date.now(), maxFightSeconds = 7
         .filter(s => [Rules.DAMAGE, Rules.DAMAGE_EFFECT, Rules.DRAIN].includes(s.fetchSkillType()) && s.fetchPower() > 0);
     const pre = addon.botRaidAssessPreSupply({
         grossDps: Number(grossDps), regen: Number(regen), seconds: Number(seconds), addSeconds: Number(addSeconds),
-        maxFightSeconds: Number(maxFightSeconds), reserve: Number(reserve), fundSupplies: Boolean(fundSupplies),
-        bossPAtk: Number(boss.pAtk), bossMAtk: Number(boss.mAtk), bossIncoming, addIncoming,
+        maxFightSeconds: Number(maxFightSeconds), bossPAtk: Number(boss.pAtk), bossMAtk: Number(boss.mAtk),
+        bossIncoming, addIncoming,
         fighters: coreFighters.map(f => ({ pDef: Number(f.profile.pDef), mDef: Number(f.profile.mDef),
             maxHp: Number(f.profile.maxHp), isCore: true, isTank: f === tank })),
         skills: offense.map(sk => ({ isSpell: Boolean(sk.fetchSpell()), power: Number(sk.fetchPower()),
             reuseMs: Number(sk.fetchReuseTime()), hitTimeMs: Number(sk.fetchHitTime()),
-            isArea: ['aura', 'area', 'front_area'].includes(sk.fetchSemantic().sourceTarget) })),
-        shotPlans: attacks.map(a => {
-            const charged = a.fighter.charged !== false, usesShots = a.usesShots !== false;
-            const plan = charged && usesShots ? Shots.planForState(a.fighter.state) : null;
-            return { id: id(a.fighter.state), selfId: Number(plan?.selfId || 0),
-                stock: plan ? Number(a.fighter.state.inventory?.[plan.selfId]?.amount || 0) + Shots.beginnerAmount(a.fighter.state, plan) : 0,
-                perAction: Number(plan?.perAction || 0), reserveRate: Number(a.reserveRate ?? a.rate), charged, usesShots };
-        })
+            isArea: ['aura', 'area', 'front_area'].includes(sk.fetchSemantic().sourceTarget) }))
     });
     const defense = { tankId: id(tank.state), pDef: tank.profile.pDef, maxHp: tank.profile.maxHp,
         requiredHp: pre.tankRequiredHp, bossDps: bossIncoming, guardDps: addIncoming };
@@ -238,14 +231,23 @@ function assessment(members, spot, { timestamp = Date.now(), maxFightSeconds = 7
             unchecked: pre.unchecked, grossDps: pre.grossDps, regen: pre.regen,
             ...(pre.includeSeconds ? { seconds: pre.seconds } : {}), defense };
     }
+    const shotRes = addon.botRaidAssessShotPlans(pre.seconds, Number(reserve), Boolean(fundSupplies),
+        attacks.filter(a => a.fighter.charged !== false && a.usesShots !== false).map(a => {
+            const f = a.fighter, plan = Shots.planForState(f.state);
+            return { id: id(f.state), selfId: plan.selfId ?? undefined,
+                stock: Number(f.state.inventory?.[plan.selfId]?.amount || 0) + Shots.beginnerAmount(f.state, plan),
+                perAction: Number(plan.perAction), reserveRate: Number(a.reserveRate ?? a.rate) };
+        }));
+    const shotPlans = shotRes.shotPlans.map(s => ({ ...s, selfId: s.selfId ?? null }));
+    const reasons = shotRes.shotReserveFailed ? [...pre.reasons, 'raid_shot_reserve'] : pre.reasons;
     const healing = Healing.capacity(coreFighters.filter(f => f.role === 'healer'),
         { ...tank.state, vitals: { ...tank.state.vitals, maxHp: tank.profile.maxHp } }, seconds, prep.at);
-    const supplies = fundSupplies ? Supply.supplies(members, pre.shotPlans, timestamp) : null;
-    const fin = addon.botRaidAssessFinalize(pre.reasons, Number(healing), pre.healingRequired,
+    const supplies = fundSupplies ? Supply.supplies(members, shotPlans, timestamp) : null;
+    const fin = addon.botRaidAssessFinalize(reasons, Number(healing), pre.healingRequired,
         supplies ? supplies.map(s => ({ available: Number(s.available), missing: Number(s.missing),
             cash: Number(s.cash), reserveCostOrCost: Number(s.reserveCost ?? s.cost) })) : undefined);
     return { ready: fin.ready, reason: fin.reason, reasons: fin.reasons, unchecked: pre.unchecked,
-        seconds: pre.seconds, grossDps: pre.grossDps, regen: pre.regen, shotPlans: pre.shotPlans,
+        seconds: pre.seconds, grossDps: pre.grossDps, regen: pre.regen, shotPlans,
         healing, healingRequired: pre.healingRequired, defense, ...(supplies ? { supplies } : {}),
         ...(fin.ready ? { kits: members.map(s => [id(s), Combat.kitEvents(s).join(':')]) } : {}) };
 }

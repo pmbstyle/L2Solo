@@ -1,8 +1,7 @@
 'use strict';
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botTargetScorerPowerRatio',
-    'botTargetScorerScore',
-    'botTargetScorerRankIndices'
+    'botTargetScorerScore'
 ])();
 
 const MAX_LEVEL_ADVANTAGE = 8;
@@ -11,6 +10,10 @@ const MAX_VERTICAL_GAP = 1200;
 const MIN_SOLO_POWER_RATIO = 0.72;
 
 const roleCode = (r) => (!r ? 0 : r === 'mage' ? 1 : 2);
+const number = (value, fallback = 0) => {
+    const result = Number(value);
+    return Number.isFinite(result) ? result : fallback;
+};
 
 function powerRatio(context = {}) {
     return addon.botTargetScorerPowerRatio(
@@ -36,6 +39,22 @@ function score(context = {}) {
         const reason = tm.reason || 'target_resistance';
         return { eligible: false, score: -Infinity, reason, reasons: [reason] };
     }
+    const botLevel = Math.max(1, number(context.botLevel, 1));
+    const npcLevel = Math.max(1, number(context.npcLevel, botLevel));
+    const levelGap = npcLevel - botLevel;
+    const verticalGap = Math.max(0, number(context.verticalGap, 0));
+    const survivalKnown = Boolean(tm && Number.isFinite(tm.survivalRatio));
+    if (!context.incomingThreat && levelGap > MAX_LEVEL_ADVANTAGE) {
+        return { eligible: false, score: -Infinity, reason: 'level_too_high', reasons: ['level_too_high'] };
+    }
+    const minLevelGap = context.allowTrivialTargets && survivalKnown ? 1 - botLevel
+        : Math.max(-15, number(context.minLevelGap, MIN_LEVEL_GAP));
+    if (!context.incomingThreat && levelGap < minLevelGap) {
+        return { eligible: false, score: -Infinity, reason: 'level_too_low', reasons: ['level_too_low'] };
+    }
+    if (verticalGap > MAX_VERTICAL_GAP) {
+        return { eligible: false, score: -Infinity, reason: 'vertical_gap', reasons: ['vertical_gap'] };
+    }
     const flags = (context.incomingThreat ? 16 : 0)
         | (tm ? 32 : 0)
         | (tm?.eligible !== false ? 64 : 0)
@@ -49,10 +68,10 @@ function score(context = {}) {
         tm ? Number(tm.penalty) : 0,
         tm ? Number(tm.efficiency) : 0,
         typeof tm?.survivalRatio === 'number' ? tm.survivalRatio : NaN,
-        Number(context.botLevel),
-        Number(context.npcLevel),
+        botLevel,
+        npcLevel,
         Number(context.distance),
-        Number(context.verticalGap),
+        verticalGap,
         Number(context.minLevelGap),
         context.currentSpotId && context.npcSpotId ? (context.currentSpotId === context.npcSpotId ? 1 : -1) : 0,
         Number(context.socialAllies),
@@ -76,15 +95,9 @@ function score(context = {}) {
 }
 
 function rank(candidates) {
-    if (!Array.isArray(candidates) || !candidates.length) return [];
-    const eligibles = new Array(candidates.length);
-    const scores = new Float64Array(candidates.length);
-    for (let i = 0; i < candidates.length; i++) {
-        const ev = candidates[i]?.evaluation;
-        eligibles[i] = Boolean(ev?.eligible);
-        scores[i] = ev ? Number(ev.score) : NaN;
-    }
-    return addon.botTargetScorerRankIndices(eligibles, scores).map((i) => candidates[i]);
+    return (candidates || [])
+        .filter((candidate) => candidate?.evaluation?.eligible && candidate.evaluation.score > 0)
+        .sort((a, b) => b.evaluation.score - a.evaluation.score);
 }
 
 module.exports = { MAX_LEVEL_ADVANTAGE, MIN_LEVEL_GAP, MAX_VERTICAL_GAP, MIN_SOLO_POWER_RATIO, powerRatio, rank, score };

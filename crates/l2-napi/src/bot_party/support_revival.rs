@@ -4,7 +4,7 @@
 use l2_bot_party_core::support_revival::{
     self as core, EncounterContextFlags, EncounterContextSeenAt, ResurrectSkillCandidate,
     RevivalProviderCandidate, RevivalTargetCandidate, SoloSelfHealCandidate, SupportActionKey,
-    SupportEffectEntry, SupportSkillMeta,
+    SupportEffectEntry, SupportSkillBatchIn, SupportSkillFilterIn, SupportSkillMeta,
 };
 use napi_derive::napi;
 
@@ -46,21 +46,6 @@ fn to_core_heal_candidates(items: &[JsSoloSelfHealCandidate]) -> Vec<SoloSelfHea
             ready_in_ms: c.ready_in_ms,
         })
         .collect()
-}
-
-#[napi]
-pub fn bot_solo_self_heal_is_self_heal(
-    skill_type: Option<String>,
-    semantic_target: Option<String>,
-    target_kind: Option<String>,
-    periodic: bool,
-) -> bool {
-    core::solo_self_heal_is_self_heal(
-        skill_type.as_deref(),
-        semantic_target.as_deref(),
-        target_kind.as_deref(),
-        periodic,
-    )
 }
 
 #[napi]
@@ -625,9 +610,13 @@ pub struct JsSupportEffectEntry {
 }
 
 #[napi(object)]
-pub struct JsSupportBuffCapacity {
-    pub allowed: i32,
-    pub used: i32,
+pub struct JsSupportSkillFilterIn {
+    pub passive: bool,
+    pub skill_type: Option<String>,
+    pub consumed_hp: f64,
+    pub effect_type: Option<String>,
+    pub effect: Option<String>,
+    pub semantic_target: Option<String>,
 }
 
 #[napi(object)]
@@ -636,6 +625,20 @@ pub struct JsSupportSkillMeta {
     pub level: f64,
     pub duration_ms: f64,
     pub effect: Option<String>,
+    pub stack_family: Option<String>,
+    pub stack_order: f64,
+    pub is_dance: bool,
+    pub stat_keys: Vec<String>,
+}
+
+#[napi(object)]
+pub struct JsSupportSkillBatchIn {
+    pub self_id: f64,
+    pub level: f64,
+    pub duration_ms: f64,
+    pub effect: Option<String>,
+    pub effect_type: Option<String>,
+    pub toggle: bool,
     pub stack_family: Option<String>,
     pub stack_order: f64,
     pub is_dance: bool,
@@ -700,71 +703,22 @@ pub fn bot_support_plan_constants() -> JsSupportPlanConstants {
 }
 
 #[napi]
-#[allow(clippy::too_many_arguments)]
-pub fn bot_support_plan_is_support_skill(
-    passive: bool,
-    skill_type: Option<String>,
-    consumed_hp: f64,
-    effect_type: Option<String>,
-    effect: Option<String>,
-    semantic_target: Option<String>,
+pub fn bot_support_plan_filter_skills(
+    skills: Vec<JsSupportSkillFilterIn>,
     excluded_effects: Vec<String>,
-) -> bool {
-    core::support_plan_is_support_skill(
-        passive,
-        skill_type.as_deref(),
-        consumed_hp,
-        effect_type.as_deref(),
-        effect.as_deref(),
-        semantic_target.as_deref(),
-        &excluded_effects,
-    )
-}
-
-#[napi]
-pub fn bot_support_plan_party_aura_radius(
-    semantic_target: Option<String>,
-    target_kind: Option<String>,
-    radius: f64,
-) -> Option<f64> {
-    core::support_plan_party_aura_radius(
-        semantic_target.as_deref(),
-        target_kind.as_deref(),
-        radius,
-    )
-}
-
-#[napi]
-#[allow(clippy::too_many_arguments)]
-pub fn bot_support_plan_party_aura_can_reach(
-    semantic_target: Option<String>,
-    target_kind: Option<String>,
-    radius: f64,
-    px: Option<f64>,
-    py: Option<f64>,
-    tx: Option<f64>,
-    ty: Option<f64>,
-) -> bool {
-    core::support_plan_party_aura_can_reach(
-        semantic_target.as_deref(),
-        target_kind.as_deref(),
-        radius,
-        px,
-        py,
-        tx,
-        ty,
-    )
-}
-
-#[napi]
-pub fn bot_support_plan_in_caster_aura_range(
-    radius: f64,
-    px: Option<f64>,
-    py: Option<f64>,
-    tx: Option<f64>,
-    ty: Option<f64>,
-) -> bool {
-    core::support_plan_in_caster_aura_range(radius, px, py, tx, ty)
+) -> Vec<u32> {
+    let mapped: Vec<SupportSkillFilterIn> = skills
+        .into_iter()
+        .map(|s| SupportSkillFilterIn {
+            passive: s.passive,
+            skill_type: s.skill_type,
+            consumed_hp: s.consumed_hp,
+            effect_type: s.effect_type,
+            effect: s.effect,
+            semantic_target: s.semantic_target,
+        })
+        .collect();
+    core::support_plan_filter_skills(&mapped, &excluded_effects)
 }
 
 #[napi]
@@ -845,38 +799,11 @@ pub fn bot_support_plan_situational_useful(
 }
 
 #[napi]
-pub fn bot_support_plan_needs_role_check(effect: Option<String>) -> bool {
-    core::support_plan_needs_role_check(effect.as_deref())
-}
-
-#[napi]
 pub fn bot_support_plan_individual_role_allowed(
     effect: Option<String>,
     role: String,
 ) -> bool {
     core::support_plan_individual_role_allowed(effect.as_deref(), &role)
-}
-
-#[napi]
-pub fn bot_support_plan_is_party_music(is_dance: bool, effect: Option<String>) -> bool {
-    core::support_plan_is_party_music(is_dance, effect.as_deref())
-}
-
-#[napi]
-pub fn bot_support_plan_refresh_threshold_ms(duration_ms: f64) -> f64 {
-    core::support_plan_refresh_threshold_ms(duration_ms)
-}
-
-#[napi]
-pub fn bot_support_plan_buff_capacity(
-    effects: Vec<JsSupportEffectEntry>,
-) -> JsSupportBuffCapacity {
-    let effs = to_core_effects(effects);
-    let cap = core::support_plan_buff_capacity(&effs);
-    JsSupportBuffCapacity {
-        allowed: cap.allowed,
-        used: cap.used,
-    }
 }
 
 #[napi]
@@ -918,8 +845,31 @@ pub fn bot_support_plan_needs_skill(
 }
 
 #[napi]
-pub fn bot_support_plan_support_key(stat_keys: Vec<String>, effect: Option<String>) -> String {
-    core::support_plan_support_key(&stat_keys, effect.as_deref())
+pub fn bot_support_plan_eval_batch(
+    targets: Vec<Vec<JsSupportEffectEntry>>,
+    skills: Vec<JsSupportSkillBatchIn>,
+    now: f64,
+) -> Vec<u32> {
+    let mapped_targets: Vec<Vec<SupportEffectEntry>> =
+        targets.into_iter().map(to_core_effects).collect();
+    let mapped_skills: Vec<SupportSkillBatchIn> = skills
+        .into_iter()
+        .map(|s| SupportSkillBatchIn {
+            meta: SupportSkillMeta {
+                self_id: s.self_id,
+                level: s.level,
+                duration_ms: s.duration_ms,
+                effect: s.effect,
+                stack_family: s.stack_family,
+                stack_order: s.stack_order,
+                is_dance: s.is_dance,
+                stat_keys: s.stat_keys,
+            },
+            effect_type: s.effect_type,
+            toggle: s.toggle,
+        })
+        .collect();
+    core::support_plan_eval_batch(&mapped_targets, &mapped_skills, now)
 }
 
 #[napi]

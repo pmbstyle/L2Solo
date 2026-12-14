@@ -129,19 +129,14 @@ function deferredWishPlan(previousPlan, replanContext, state, timestamp = Date.n
 function withBridgeInputPreparation(state, previous, next, timestamp = Date.now()) {
     if (!next?.weaponBridge || !['active', 'deferred'].includes(next.status)) return next;
     const retained = previous?.recipeId || previous?.exchange || previous?.combine ? previous : previous?.inputPreparation;
-    if (!retained?.target?.selfId) return next;
+    if (!retained?.target?.selfId || retained.reason === 'cancelled' || previous?.reason === 'cancelled'
+        || GearAcquisitionPlanner.isClanOwnedPlan(retained)) return next;
     const Data = invoke('GameServer/DataCache'), Index = invoke('GameServer/Item/ItemTemplateIndex');
     const target = Index.find(Data.items, Number(retained.combine?.resultId || retained.target.selfId));
     const bridge = Index.find(Data.items, Number(next.combine?.resultId || next.target?.selfId));
     if (!target || !bridge || !addon.botGearSelectBridgePrepEligible(
-        true,
-        strOpt(next.status),
-        Boolean(retained?.target?.selfId),
-        strOpt(retained?.reason),
-        strOpt(previous?.reason),
-        GearAcquisitionPlanner.isClanOwnedPlan(retained),
-        strOpt(target.etc?.rank),
-        strOpt(bridge.etc?.rank)
+        true, strOpt(next.status), true, strOpt(retained.reason), strOpt(previous?.reason),
+        false, strOpt(target.etc?.rank), strOpt(bridge.etc?.rank)
     ) || !GearAcquisitionPlanner.considerable(target, state)
         || GearAcquisitionPlanner.equipmentTargetFulfilled(state, retained)) return next;
     const inputPreparation = deferredWishPlan({
@@ -176,31 +171,31 @@ function withMarketCraftPreparation(state, previous, next, timestamp = Date.now(
 }
 
 function withRetainedCraftPreparation(state, previous, next, timestamp = Date.now()) {
-    const retained = hasInputProject(previous) ? previous : previous?.inputPreparation;
-    const mode = addon.botGearSelectRetainedPrepMode({
-        hasNext: Boolean(next),
-        nextStatus: strOpt(next?.status),
-        nextHasInputPreparation: Boolean(next?.inputPreparation),
-        prevSelfId: Number(previous?.target?.selfId),
-        prevSlot: Number(previous?.target?.slot),
-        nextSelfId: Number(next?.target?.selfId),
-        nextSlot: Number(next?.target?.slot),
-        retainedHasInputProject: hasInputProject(retained),
-        retainedIsClanOwned: retained ? GearAcquisitionPlanner.isClanOwnedPlan(retained) : false,
-        retainedSelfId: Number(retained?.target?.selfId),
-        retainedSlot: Number(retained?.target?.slot),
-        retainedTargetTruthy: Boolean(retained?.target?.selfId),
-        retainedReason: strOpt(retained?.reason),
-        prevReason: strOpt(previous?.reason),
-        retainedFulfilled: false,
-        retainedStrategy: strOpt(retained?.strategy),
-        retainedStatus: strOpt(retained?.status)
-    });
-    if (mode === 'merge_terminal') {
+    if (!next) return next;
+    if (['complete', 'blocked'].includes(next.status)) {
+        if (!previous?.inputPreparation && !next.inputPreparation) return next;
         const merged = rebuildChain(collectChain(next.inputPreparation).nodes, previous?.inputPreparation);
         return merged ? uniqueCraftProjects({ ...next, inputPreparation: merged }) : next;
     }
-    if (mode === 'dedup_next') return uniqueCraftProjects(next);
+    if (!['active', 'deferred', 'component_ready', 'ready_to_craft'].includes(next.status)) return next;
+    if (next.inputPreparation) return uniqueCraftProjects(next);
+    const retained = hasInputProject(previous) ? previous : previous?.inputPreparation;
+    const canWrap = hasInputProject(retained) && Number(retained.target?.selfId) > 0
+        && retained.reason !== 'cancelled' && previous?.reason !== 'cancelled';
+    if (!canWrap && !(Number(previous?.target?.selfId) > 0 && Number(previous?.target?.selfId) === Number(next.target?.selfId))) {
+        return next;
+    }
+    const mode = addon.botGearSelectRetainedPrepMode({
+        hasNext: true, nextStatus: strOpt(next.status), nextHasInputPreparation: false,
+        prevSelfId: Number(previous?.target?.selfId), prevSlot: Number(previous?.target?.slot),
+        nextSelfId: Number(next.target?.selfId), nextSlot: Number(next.target?.slot),
+        retainedHasInputProject: canWrap,
+        retainedIsClanOwned: canWrap ? GearAcquisitionPlanner.isClanOwnedPlan(retained) : false,
+        retainedSelfId: Number(retained?.target?.selfId), retainedSlot: Number(retained?.target?.slot),
+        retainedTargetTruthy: Boolean(retained?.target?.selfId),
+        retainedReason: strOpt(retained?.reason), prevReason: strOpt(previous?.reason),
+        retainedFulfilled: false, retainedStrategy: strOpt(retained?.strategy), retainedStatus: strOpt(retained?.status)
+    });
     if (mode === 'reuse_older') {
         const older = withoutRetainedTarget(previous?.inputPreparation, next.target);
         return uniqueCraftProjects(older ? { ...next, inputPreparation: older } : next);
@@ -221,36 +216,29 @@ function shouldResumeStoredStage(usable, economy) {
     const network = economy?.network;
     if (!network) return false;
     const activity = network.activity;
+    if (activity === null) return true;
+    if (!activity || String(activity.rootKey || '').startsWith('stock:') || activity.weaponBridge) return false;
     const focusKey = network.focus?.[0];
-    const Network = focusKey ? invoke('GameServer/Bot/Economy/WishNetwork') : null;
-    const focusWish = focusKey ? (network.queue || []).find((wish) => wish.key === focusKey) : null;
-    const focusTarget = focusKey ? Number(focusWish?.object?.itemId || Network.rootItem(focusKey)) : 0;
-    const focusSlot = focusKey ? Number(focusWish?.object?.slot || Network.rootSlot(focusKey)) : 0;
-    const focusPlan = focusWish?.plan || (focusKey ? network.plans?.get?.(focusKey) : null);
+    if (!focusKey) return false;
+    const Network = invoke('GameServer/Bot/Economy/WishNetwork');
+    const focusWish = (network.queue || []).find((wish) => wish.key === focusKey);
+    const focusTarget = Number(focusWish?.object?.itemId || Network.rootItem(focusKey));
+    const focusSlot = Number(focusWish?.object?.slot || Network.rootSlot(focusKey));
+    const focusPlan = focusWish?.plan || network.plans?.get?.(focusKey);
+    if (!focusPlan?.awaitingIncoming || focusPlan.executable) return false;
     const itemKey = focusTarget > 0 ? `item:${focusTarget}` : null;
-    const stageKind = !focusPlan ? undefined : (
-        focusPlan.kind
+    const stageKind = focusPlan.kind
         || focusPlan.requirements?.find((row) => row?.key === itemKey)?.plan?.kind
         || focusPlan.requirements?.[0]?.plan?.kind
-        || (itemKey ? network.plans?.get?.(itemKey)?.kind : undefined)
-    );
+        || (itemKey ? network.plans?.get?.(itemKey)?.kind : undefined);
     return addon.botGearSelectShouldResumeStoredStage({
-        hasNetwork: true,
-        activityIsNull: activity === null,
-        hasActivity: Boolean(activity),
-        rootKeyStartsWithStock: String(activity?.rootKey || '').startsWith('stock:'),
-        activityWeaponBridge: Boolean(activity?.weaponBridge),
-        hasFocusKey: Boolean(focusKey),
-        focusTarget,
-        usableSelfId: Number(usable.target?.selfId),
-        focusSlot,
-        usableSlot: Number(usable.target?.slot),
-        hasFocusWish: Boolean(focusWish),
-        focusWishFunded: Boolean(focusWish?.funded),
+        hasNetwork: true, activityIsNull: false, hasActivity: true,
+        rootKeyStartsWithStock: false, activityWeaponBridge: false, hasFocusKey: true,
+        focusTarget, usableSelfId: Number(usable.target?.selfId),
+        focusSlot, usableSlot: Number(usable.target?.slot),
+        hasFocusWish: Boolean(focusWish), focusWishFunded: Boolean(focusWish?.funded),
         focusCost: Number(network.focus?.[2] || 0),
-        awaitingIncoming: Boolean(focusPlan?.awaitingIncoming),
-        executable: Boolean(focusPlan?.executable),
-        stageKind: strOpt(stageKind)
+        awaitingIncoming: true, executable: false, stageKind: strOpt(stageKind)
     });
 }
 

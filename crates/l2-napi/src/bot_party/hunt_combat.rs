@@ -2,8 +2,8 @@
 //! Thin, `worker_threads`-safe Node-API bindings for `l2_bot_party_core::hunt_combat`.
 
 use l2_bot_party_core::hunt_combat::{
-    self, CycleRowIn, EffRowIn, HuntCycleModel, KitNumbers, KitSurface, MinionGroupSpec,
-    PowerRatioInput, PullPack, PullRecord, TargetRole, TargetScoreInput,
+    self, CycleRowIn, EffRowIn, EffRowOut, HuntCycleModel, KitNumbers, KitSurface, MinionGroupSpec,
+    PowerRatioInput, PullPack, PullRecord, RecordRoundInput, TargetRole, TargetScoreInput,
 };
 use napi::bindgen_prelude::{Float64Array, Result};
 use napi_derive::napi;
@@ -141,11 +141,6 @@ pub fn bot_target_scorer_score(
     }
 }
 
-#[napi]
-pub fn bot_target_scorer_rank_indices(eligibles: Vec<bool>, scores: Float64Array) -> Vec<u32> {
-    hunt_combat::target_rank_indices(&eligibles, scores.as_ref())
-}
-
 // ============================================================================
 // 2. BotPullEstimate
 // ============================================================================
@@ -242,9 +237,9 @@ impl BotPullEstPack {
     }
 
     #[napi]
-    pub fn pack_pull(&self, target: JsPullRecordIn) -> f64 {
+    pub fn pack_pull(&self, target: JsPullRecordIn, skip_index: Option<u32>) -> f64 {
         let t: PullRecord = target.into();
-        self.inner.pack_pull(&t)
+        self.inner.pack_pull(&t, skip_index.map(|i| i as usize))
     }
 }
 
@@ -330,51 +325,9 @@ pub fn bot_pull_est_annotate_spot(
     .collect()
 }
 
-#[napi]
-pub fn bot_pull_est_pack_factor(k: f64, area_share: f64) -> f64 {
-    hunt_combat::pack_factor(k, area_share)
-}
-
-#[napi]
-pub fn bot_pull_est_pack_of(pack: f64, pull: f64) -> f64 {
-    hunt_combat::pack_of(pack, pull)
-}
-
-#[napi]
-pub fn bot_pull_est_pulls_of_mean(mean: f64) -> Vec<Vec<f64>> {
-    hunt_combat::pulls_of_mean(mean)
-        .into_iter()
-        .map(|(s, p)| vec![s, p])
-        .collect()
-}
-
-#[napi]
-pub fn bot_pull_est_roll_pulls(sizes: Float64Array, shares: Float64Array, needle_unit: f64) -> f64 {
-    let sz = sizes.as_ref();
-    let sh = shares.as_ref();
-    let pairs: Vec<(f64, f64)> = sz.iter().copied().zip(sh.iter().copied()).collect();
-    hunt_combat::roll_pulls(&pairs, needle_unit)
-}
-
 // ============================================================================
 // 3. BotHuntEfficiency
 // ============================================================================
-
-#[napi]
-pub fn bot_hunt_eff_situation_of(
-    mode: Option<String>,
-    has_party_id: bool,
-    route_mode: Option<String>,
-    activity: Option<String>,
-) -> String {
-    hunt_combat::situation_of(
-        mode.as_deref(),
-        has_party_id,
-        route_mode.as_deref(),
-        activity.as_deref(),
-    )
-    .to_string()
-}
 
 #[allow(clippy::too_many_arguments)]
 #[napi]
@@ -398,32 +351,6 @@ pub fn bot_hunt_eff_signature(
         rate_spoil,
         &mut equipped,
     )
-}
-
-#[napi]
-pub fn bot_hunt_eff_loot_value(amounts: Float64Array, unit_prices: Float64Array) -> f64 {
-    hunt_combat::loot_value(amounts.as_ref(), unit_prices.as_ref())
-}
-
-#[napi]
-pub fn bot_hunt_eff_net_income(
-    adena: f64,
-    loot: f64,
-    shots: f64,
-    potions: f64,
-    cost_shots: f64,
-    cost_potions: f64,
-) -> f64 {
-    hunt_combat::net_income(adena, loot, shots, potions, cost_shots, cost_potions)
-}
-
-#[napi]
-pub fn bot_hunt_eff_consumed_cost(
-    before: Float64Array,
-    after: Float64Array,
-    prices: Float64Array,
-) -> f64 {
-    hunt_combat::consumed_cost(before.as_ref(), after.as_ref(), prices.as_ref())
 }
 
 #[napi(object)]
@@ -491,6 +418,29 @@ pub struct JsRecordEffOut {
     pub kept_indices: Vec<u32>,
 }
 
+fn map_eff_row_out(n: EffRowOut) -> JsEffRowOut {
+    let (is_null, raw_roster) = match n.party_roster {
+        Some(ref s) if s == "\0null" => (true, None),
+        Some(s) => (false, Some(s.strip_prefix("s:").unwrap_or(&s).to_string())),
+        None => (false, None),
+    };
+    JsEffRowOut {
+        spot_id: n.spot_id,
+        signature: n.signature,
+        at: n.at,
+        samples: n.samples,
+        exp: n.exp,
+        cycle_ms: n.cycle_ms,
+        adena: n.adena,
+        loot: n.loot,
+        costs: n.costs,
+        kills: n.kills,
+        party_roster_is_null: is_null,
+        party_roster: raw_roster,
+        source: n.source.to_string(),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 #[napi]
 pub fn bot_hunt_eff_record(
@@ -525,28 +475,7 @@ pub fn bot_hunt_eff_record(
         timestamp,
     );
     JsRecordEffOut {
-        next: out.next.map(|n| {
-            let (is_null, raw_roster) = match n.party_roster {
-                Some(ref s) if s == "\0null" => (true, None),
-                Some(s) => (false, Some(s.strip_prefix("s:").unwrap_or(&s).to_string())),
-                None => (false, None),
-            };
-            JsEffRowOut {
-                spot_id: n.spot_id,
-                signature: n.signature,
-                at: n.at,
-                samples: n.samples,
-                exp: n.exp,
-                cycle_ms: n.cycle_ms,
-                adena: n.adena,
-                loot: n.loot,
-                costs: n.costs,
-                kills: n.kills,
-                party_roster_is_null: is_null,
-                party_roster: raw_roster,
-                source: n.source.to_string(),
-            }
-        }),
+        next: out.next.map(map_eff_row_out),
         kept_indices: out.kept_indices,
     }
 }
@@ -559,41 +488,6 @@ pub struct JsHuntClockOut {
     pub total: f64,
 }
 
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_hunt_eff_next_clock(
-    clock_at: f64,
-    clock_cycle_ms: f64,
-    clock_on_spot: f64,
-    clock_total: f64,
-    hot_at: f64,
-    timestamp: f64,
-    cycle_ms: f64,
-    started_at: f64,
-) -> JsHuntClockOut {
-    let c = hunt_combat::next_clock(
-        clock_at,
-        clock_cycle_ms,
-        clock_on_spot,
-        clock_total,
-        hot_at,
-        timestamp,
-        cycle_ms,
-        started_at,
-    );
-    JsHuntClockOut {
-        at: c.at,
-        cycle_ms: c.cycle_ms,
-        on_spot: c.on_spot,
-        total: c.total,
-    }
-}
-
-#[napi]
-pub fn bot_hunt_eff_on_spot_share(clock_on_spot: f64, clock_total: f64) -> f64 {
-    hunt_combat::on_spot_share(clock_on_spot, clock_total)
-}
-
 #[napi(object)]
 pub struct JsStayOut {
     pub spot_id: Option<String>,
@@ -603,79 +497,118 @@ pub struct JsStayOut {
     pub judged: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_hunt_eff_stay_of(
-    in_party: bool,
-    round_spot_id: Option<String>,
-    round_kills: f64,
-    round_adena: f64,
-    round_loot: f64,
-    round_costs: f64,
-    round_cycle_ms: f64,
-    prev_spot_id: Option<String>,
-    prev_kills: f64,
-    prev_net: f64,
-    prev_ms: f64,
-    prev_judged: bool,
-    has_prev_stay: bool,
-) -> Option<JsStayOut> {
-    hunt_combat::stay_of(
-        in_party,
-        round_spot_id.as_deref(),
-        round_kills,
-        round_adena,
-        round_loot,
-        round_costs,
-        round_cycle_ms,
-        prev_spot_id.as_deref(),
-        prev_kills,
-        prev_net,
-        prev_ms,
-        prev_judged,
-        has_prev_stay,
-    )
-    .map(|s| JsStayOut {
-        spot_id: s.spot_id,
-        kills: s.kills,
-        net: s.net,
-        ms: s.ms,
-        judged: s.judged,
-    })
+#[napi(object)]
+pub struct JsRecordRoundIn {
+    pub prior: Vec<JsEffRowIn>,
+    pub class_id: String,
+    pub level: f64,
+    pub has_party_id: bool,
+    pub route_mode: Option<String>,
+    pub activity: Option<String>,
+    pub rate_exp: f64,
+    pub rate_adena: f64,
+    pub rate_drop: f64,
+    pub rate_spoil: f64,
+    pub equipped: Vec<String>,
+    pub spot_id: Option<String>,
+    pub cycle_ms: f64,
+    pub exp: f64,
+    pub adena: f64,
+    pub kills: f64,
+    pub party_roster_is_null: bool,
+    pub party_roster: Option<String>,
+    pub loot_amounts: Float64Array,
+    pub loot_prices: Float64Array,
+    pub before_amounts: Float64Array,
+    pub after_amounts: Float64Array,
+    pub consumable_prices: Float64Array,
+    pub purchase_at: f64,
+    pub purchase_price: f64,
+    pub clock_at: f64,
+    pub clock_cycle_ms: f64,
+    pub clock_on_spot: f64,
+    pub clock_total: f64,
+    pub hot_at: f64,
+    pub started_at: f64,
+    pub timestamp: f64,
+    pub in_party: bool,
+    pub has_prev_stay: bool,
+    pub prev_stay_spot_id: Option<String>,
+    pub prev_stay_kills: f64,
+    pub prev_stay_net: f64,
+    pub prev_stay_ms: f64,
+    pub prev_stay_judged: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_hunt_eff_disappoints(
-    has_stay: bool,
-    stay_judged: bool,
-    stay_kills: f64,
-    stay_ms: f64,
-    stay_net: f64,
-    stay_spot_id: Option<String>,
-    earning_spot_id: Option<String>,
-    earning_expected: f64,
-) -> bool {
-    hunt_combat::disappoints(
-        has_stay,
-        stay_judged,
-        stay_kills,
-        stay_ms,
-        stay_net,
-        stay_spot_id.as_deref(),
-        earning_spot_id.as_deref(),
-        earning_expected,
-    )
+#[napi(object)]
+pub struct JsRecordRoundOut {
+    pub hunt_clock: JsHuntClockOut,
+    pub next: Option<JsEffRowOut>,
+    pub kept_indices: Vec<u32>,
+    pub stay: Option<JsStayOut>,
 }
 
 #[napi]
-pub fn bot_hunt_eff_buff_purchase_cost(
-    purchase_at: f64,
-    purchase_price: f64,
-    clock_at: f64,
-    timestamp: f64,
-) -> f64 {
-    hunt_combat::buff_purchase_cost(purchase_at, purchase_price, clock_at, timestamp)
+pub fn bot_hunt_eff_record_round(input: JsRecordRoundIn) -> JsRecordRoundOut {
+    let core_prior = decode_eff_rows(input.prior);
+    let encoded_roster = encode_roster_opt(input.party_roster_is_null, input.party_roster);
+    let out = hunt_combat::record_round(RecordRoundInput {
+        prior: &core_prior,
+        class_id: &input.class_id,
+        level: input.level,
+        has_party_id: input.has_party_id,
+        route_mode: input.route_mode.as_deref(),
+        activity: input.activity.as_deref(),
+        rate_exp: input.rate_exp,
+        rate_adena: input.rate_adena,
+        rate_drop: input.rate_drop,
+        rate_spoil: input.rate_spoil,
+        equipped: input.equipped,
+        spot_id: input.spot_id.as_deref(),
+        cycle_ms: input.cycle_ms,
+        exp: input.exp,
+        adena: input.adena,
+        kills: input.kills,
+        party_roster: encoded_roster.as_deref(),
+        loot_amounts: input.loot_amounts.as_ref(),
+        loot_prices: input.loot_prices.as_ref(),
+        before_amounts: input.before_amounts.as_ref(),
+        after_amounts: input.after_amounts.as_ref(),
+        consumable_prices: input.consumable_prices.as_ref(),
+        purchase_at: input.purchase_at,
+        purchase_price: input.purchase_price,
+        clock_at: input.clock_at,
+        clock_cycle_ms: input.clock_cycle_ms,
+        clock_on_spot: input.clock_on_spot,
+        clock_total: input.clock_total,
+        hot_at: input.hot_at,
+        started_at: input.started_at,
+        timestamp: input.timestamp,
+        in_party: input.in_party,
+        has_prev_stay: input.has_prev_stay,
+        prev_stay_spot_id: input.prev_stay_spot_id.as_deref(),
+        prev_stay_kills: input.prev_stay_kills,
+        prev_stay_net: input.prev_stay_net,
+        prev_stay_ms: input.prev_stay_ms,
+        prev_stay_judged: input.prev_stay_judged,
+    });
+    JsRecordRoundOut {
+        hunt_clock: JsHuntClockOut {
+            at: out.hunt_clock.at,
+            cycle_ms: out.hunt_clock.cycle_ms,
+            on_spot: out.hunt_clock.on_spot,
+            total: out.hunt_clock.total,
+        },
+        next: out.next.map(map_eff_row_out),
+        kept_indices: out.kept_indices,
+        stay: out.stay.map(|s| JsStayOut {
+            spot_id: s.spot_id,
+            kills: s.kills,
+            net: s.net,
+            ms: s.ms,
+            judged: s.judged,
+        }),
+    }
 }
 
 #[napi]

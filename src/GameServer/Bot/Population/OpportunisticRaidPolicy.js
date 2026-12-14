@@ -17,7 +17,8 @@ const { prepared, tankArmor, equipmentFailures, damageEstimate } = Forecast;
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botRaidPolicyLevelAllowed', 'botRaidPolicyIsCriminal', 'botRaidPolicyRole',
     'botRaidPolicyCandidatePower', 'botRaidPolicyIsAvailable', 'botRaidPolicyCompatOk',
-    'botRaidPolicyShortlistHealers', 'botRaidPolicyComposition', 'botRaidPolicySelectReplacements',
+    'botRaidPolicyHasUniversalRaidBuffs', 'botRaidPolicyShortlistHealers',
+    'botRaidPolicyComposition', 'botRaidPolicySelectReplacements',
     'botRaidPolicyRepairDeferred', 'botRaidPolicyLevelShortlist', 'botRaidPolicyRankIndices',
     'botRaidPolicyPullAdmission'
 ])();
@@ -83,15 +84,16 @@ function candidatePower(s) {
 }
 
 function available(s, timestamp = Date.now(), preparationId = null) {
-    if (!s?.accountName) return false;
+    if (!s?.accountName || s.phase !== 'cold' || !(Number(s.level) >= 20)
+        || !['hunting', 'resting', 'party_wait'].includes(s.activity)
+        || s.party?.partyId || s.partyId || !(Number(s.vitals?.hp) > 0)) return false;
     const rawCid = Number(s.classId ?? s.stats?.classId);
+    const classId = Number.isInteger(rawCid) && rawCid >= 0 && rawCid <= 0x7fffffff ? rawCid : -1;
     const held = Supply.held(s, timestamp);
     return addon.botRaidPolicyIsAvailable({
-        hasAccountName: true, phase: String(s.phase || ''), level: Number(s.level),
-        classId: Number.isInteger(rawCid) ? rawCid : -1, activity: String(s.activity || ''),
-        hasParty: Boolean(s.party?.partyId || s.partyId), hp: Number(s.vitals?.hp),
-        hasSiege: Boolean(Supply.siege(s, timestamp)), hasHeld: Boolean(held),
-        heldMatchesPrep: Boolean(held && held.id === preparationId), criminal: criminal(s),
+        hasAccountName: true, phase: s.phase, level: Number(s.level), classId, activity: s.activity,
+        hasParty: false, hp: Number(s.vitals.hp), hasSiege: Boolean(Supply.siege(s, timestamp)),
+        hasHeld: Boolean(held), heldMatchesPrep: Boolean(held && held.id === preparationId), criminal: criminal(s),
         hasBlocker: Boolean(s.stats?.travel || s.stats?.tradeMeeting || s.stats?.supplyErrand
             || s.stats?.warehouseWorkflow || s.stats?.pvpEncounter || s.stats?.pveEncounter
             || s.stats?.clanPartyObjective || s.stats?.playerPartyTakeover),
@@ -121,8 +123,18 @@ function compatible(a, b, assess, timestamp) {
 function shortlistHealers(pool, kept, limit) {
     if (!(limit > 0)) return [];
     const filtered = (pool || []).filter(Boolean);
+    if (!filtered.length) return [];
     const lim = Number.isFinite(limit) ? Math.min(filtered.length, Math.ceil(limit)) : filtered.length;
-    const indices = addon.botRaidPolicyShortlistHealers(filtered.map(memberMeta), (kept || []).filter(Boolean).map(memberMeta), lim);
+    const keptMetas = (kept || []).filter(Boolean).map(memberMeta);
+    if (keptMetas.length && addon.botRaidPolicyHasUniversalRaidBuffs(keptMetas)) {
+        const out = [], seen = new Set();
+        for (const h of filtered) {
+            const sid = id(h);
+            if (!seen.has(sid)) { seen.add(sid); out.push(h); if (out.length >= lim) break; }
+        }
+        return out;
+    }
+    const indices = addon.botRaidPolicyShortlistHealers(filtered.map(memberMeta), keptMetas, lim);
     return Array.from(indices, i => filtered[i]);
 }
 
@@ -150,7 +162,9 @@ function composition(members) {
 }
 
 function* levelShortlist(ranked, limit) {
-    const indices = addon.botRaidPolicyLevelShortlist(ranked.map(s => Number(s.level)), Math.max(0, Math.floor(Number(limit) || 0)));
+    const n = Number(limit);
+    const lim = n > 0 ? (Number.isFinite(n) ? Math.min(ranked.length, Math.ceil(n)) : ranked.length) : 0;
+    const indices = lim && ranked.length ? addon.botRaidPolicyLevelShortlist(ranked.map(s => Number(s.level)), lim) : [];
     const selected = [];
     for (const idx of indices) { selected.push(ranked[idx]); yield; }
     return selected;
@@ -244,23 +258,27 @@ function* candidateSteps(candidates, cooldowns, tankCursor, timestamp, coverage 
             }
         }
         const freshCount = proposals.length;
-        const healerMetas = healers.map(memberMeta), damageMetas = damage.map(memberMeta);
-        for (const ids of deferred) {
-            const members = [];
-            for (const key of ids) { members.push(byId.get(key)); yield; }
-            if (members.length === 9 && members.every(Boolean)) {
-                pick(members);
-            } else if (members[0] && role(members[0]) === 'tank' && hasAggression(members[0])) {
-                const picks = addon.botRaidPolicyRepairDeferred(
-                    members.map(m => (m ? { present: true, ...memberMeta(m) } : { present: false, id: 0, level: 0, hasAggression: false, clanId: 0, buffMask4: 0 })),
-                    healerMetas, damageMetas, Array.from(seen)
-                );
-                if (picks) {
-                    const pools = [members, [], healers, damage];
-                    pick(picks.map(p => pools[p.source][p.index]));
+        if (deferred.length) {
+            let healerMetas, damageMetas;
+            for (const ids of deferred) {
+                const members = [];
+                for (const key of ids) { members.push(byId.get(key)); yield; }
+                if (members.length === 9 && members.every(Boolean)) {
+                    pick(members);
+                } else if (members[0] && role(members[0]) === 'tank' && hasAggression(members[0])) {
+                    healerMetas ||= healers.map(memberMeta);
+                    damageMetas ||= damage.map(memberMeta);
+                    const picks = addon.botRaidPolicyRepairDeferred(
+                        members.map(m => (m ? { present: true, ...memberMeta(m) } : { present: false, id: 0, level: 0, hasAggression: false, clanId: 0, buffMask4: 0 })),
+                        healerMetas, damageMetas, Array.from(seen)
+                    );
+                    if (picks) {
+                        const pools = [members, [], healers, damage];
+                        pick(picks.map(p => pools[p.source][p.index]));
+                    }
                 }
+                if (proposals.length === 8) break;
             }
-            if (proposals.length === 8) break;
         }
         const draining = drainOnly || proposals.length > freshCount;
         let examined = 0;
@@ -374,12 +392,10 @@ function assessment(members, spot, options = {}) {
 // Re-read after the worker fences, before publishing any native actors. A new
 // weapon needs a fresh forecast; a changed stock never inherits old readiness.
 function pullAdmission(members, objective) {
-    const metas = members.map(memberMeta);
-    if (!addon.botRaidPolicyComposition(metas).ready || members.some(criminal)) return 'raid_composition_or_pk';
-    if (members.some(s => !levelAllowed(s, objective.sourceLevel, objective))) return 'raid_level';
+    if (members.some(criminal)) return 'raid_composition_or_pk';
     const kits = objective.assessment?.kits, shotPlans = objective.assessment?.shotPlans;
-    return addon.botRaidPolicyPullAdmission(members.map((s, i) => {
-        const meta = metas[i];
+    return addon.botRaidPolicyPullAdmission(members.map(s => {
+        const meta = memberMeta(s);
         const kitMatches = kits?.find(([key]) => key === meta.id)?.[1] === Combat.kitEvents(s).join(':');
         let shotMatchesAndStocked = true;
         if (meta.role !== 'healer') {
@@ -388,7 +404,7 @@ function pullAdmission(members, objective) {
             shotMatchesAndStocked = Boolean(expected && plan.selfId === expected.selfId && plan.perAction === expected.perAction
                 && Number(s.inventory?.[plan.selfId]?.amount || 0) + Shots.beginnerAmount(s, plan) >= expected.required);
         }
-        return { meta, isCriminal: false, levelAllowed: true, kitMatches, shotMatchesAndStocked };
+        return { meta, isCriminal: false, levelAllowed: levelAllowed(s, objective.sourceLevel, objective), kitMatches, shotMatchesAndStocked };
     })) ?? null;
 }
 

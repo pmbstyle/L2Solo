@@ -5,13 +5,15 @@ const DataCache = invoke('GameServer/DataCache');
 const RoundLoot = require('./RoundLoot');
 const GearAcquisitionPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botPartyLootEquipmentDrop',
     'botPartyLootRecipientScore',
     'botPartyLootDecideDrop'
 ])();
 
 const templateFor = (item = {}) => ItemTemplateIndex.find(DataCache.items, item.selfId) || null;
-const equipmentDrop = (item = {}) => addon.botPartyLootEquipmentDrop(String(item.kind || templateFor(item)?.template?.kind || ''));
+const equipmentDrop = (item = {}) => {
+    const kind = String(item.kind || templateFor(item)?.template?.kind || '');
+    return kind.startsWith('Weapon.') || kind.startsWith('Armor.');
+};
 const projectedInventory = (state = {}, projected = new Map()) => projected.get(Number(state.characterId)) || { ...(state.inventory || {}) };
 
 function inventoryTemplates(inventory = {}) {
@@ -62,14 +64,21 @@ function transferGearDrops(memberResults = [], { bags = [], takes = () => true }
     let refused = 0;
 
     for (const { sourceIndex, source, item } of copies.flatMap((source, sourceIndex) => source.result.materialize.items.map((item) => ({ sourceIndex, source, item })))) {
+        if (!equipmentDrop(item)) {
+            if (fits(source.state, item)) addProjectedItem(source.state, item, projected);
+            else {
+                const at = source.result.materialize.items.indexOf(item);
+                if (at >= 0) source.result.materialize.items.splice(at, 1);
+                refused += 1;
+            }
+            continue;
+        }
         const candidates = [];
-        if (equipmentDrop(item)) {
-            for (let idx = 0; idx < copies.length; idx++) {
-                const entry = copies[idx];
-                const score = recipientScore(entry.state, item, projected);
-                if (Number.isFinite(score) && fits(entry.state, item)) {
-                    candidates.push({ memberIndex: idx, characterId: Number(entry.state.characterId), score });
-                }
+        for (let idx = 0; idx < copies.length; idx++) {
+            const entry = copies[idx];
+            const score = recipientScore(entry.state, item, projected);
+            if (Number.isFinite(score) && fits(entry.state, item)) {
+                candidates.push({ memberIndex: idx, characterId: Number(entry.state.characterId), score });
             }
         }
         const decision = addon.botPartyLootDecideDrop(candidates, sourceIndex, candidates.length ? false : fits(source.state, item));

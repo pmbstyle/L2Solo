@@ -1,5 +1,5 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botRaidSafetyConstants', 'botRaidSafetyIsRaidBoss', 'botRaidSafetyIsRaidMinion',
+    'botRaidSafetyConstants',
     'botRaidSafetyIsValidClanRaidObjective', 'botRaidSafetyIsPlayerLeader',
     'botRaidSafetyBelongsToRaid', 'botRaidSafetyIsOpenerReady', 'botRaidSafetySelectOpener',
     'botRaidSafetyCheckRecentHit', 'botRaidSafetyPartyActivity',
@@ -25,19 +25,15 @@ const templateId = (target) => {
     return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-function isRaidBoss(target) {
-    return addon.botRaidSafetyIsRaidBoss(
-        target?.fetchIsRaidBoss?.() === true, target?.model?.raidBoss === true, target?.template?.raidBoss === true,
-        String(target?.fetchKind?.() || ''), String(target?.template?.kind || ''), String(target?.model?.template?.kind || '')
-    );
-}
+const isRaidBoss = (target) => target?.fetchIsRaidBoss?.() === true
+    || target?.model?.raidBoss === true || target?.template?.raidBoss === true
+    || String(target?.fetchKind?.() || '').toLowerCase() === 'boss'
+    || String(target?.template?.kind || '').toLowerCase() === 'boss'
+    || String(target?.model?.template?.kind || '').toLowerCase() === 'boss';
 
-function isRaidMinion(target) {
-    return addon.botRaidSafetyIsRaidMinion(
-        Number(target?.minionBossObjectId || 0), Number(target?.minionBossTemplateId || 0),
-        RAID_MINION_TEMPLATE_IDS.has(templateId(target))
-    );
-}
+const isRaidMinion = (target) => Number(target?.minionBossObjectId || 0) > 0
+    || Number(target?.minionBossTemplateId || 0) > 0
+    || RAID_MINION_TEMPLATE_IDS.has(templateId(target));
 
 const isProtectedRaidEntity = (target) => isRaidBoss(target) || isRaidMinion(target);
 

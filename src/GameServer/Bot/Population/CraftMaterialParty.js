@@ -1,6 +1,6 @@
 'use strict';
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botCraftPartyConstants', 'botCraftPartyIsObjective', 'botCraftPartyMergeSortCamps',
+    'botCraftPartyConstants', 'botCraftPartyMergeSortCamps',
     'botCraftPartyReviewKey', 'botCraftPartyEvalMaterial', 'botCraftPartyRemaining',
     'botCraftPartySupplyPauseEligible', 'botCraftPartyTargetNpc',
     'botCraftPartyDepartureAttempts', 'botCraftPartyJointStatus', 'botCraftPartySelectCoreIndices'
@@ -11,7 +11,7 @@ const sources = new WeakMap();
 const positive = value => Math.max(0, Number(value) || 0);
 const optNum = value => (value == null ? undefined : Number(value));
 const optStr = value => (value == null ? undefined : String(value));
-const isObjective = objective => addon.botCraftPartyIsObjective(objective?.materialParty === true, Boolean(objective?.clanGoalKey));
+const isObjective = objective => objective?.materialParty === true && !objective.clanGoalKey;
 const requestOf = state => (isObjective(state.stats?.partyRequest) ? state.stats.partyRequest : null);
 
 function partySpoiler(members) {
@@ -163,14 +163,17 @@ function remaining(state, goal, inventory = state.inventory) {
 function supplyPause(state, plan, { economy } = {}) {
     const held = requestOf(state);
     const step = economy?.network?.activity?.rootKey || '';
-    if (!held || !step.startsWith('stock:') || !plan?.recipeId) return null;
+    if (!held || !['open', 'closed'].includes(held.status) || !step.startsWith('stock:')
+        || state.partyId || state.party?.partyId || state.activity === 'dead'
+        || !plan?.recipeId || plan.clanGoal || plan.levelingRecovery
+        || !['active', 'deferred', 'blocked'].includes(plan.status) || !plan.target) return null;
     const rem = remaining({ ...state, stats: { ...state.stats, equipmentPlan: plan } }, held);
     if (!(rem > 0)) return null;
     const incoming = positive(economy?.stockFor?.(held.itemId, `power:${held.targetId}:${plan.target.slot}`)?.incoming);
     return addon.botCraftPartySupplyPauseEligible({
-        heldStatus: optStr(held.status), stepRootKey: step, hasParty: Boolean(state.partyId || state.party?.partyId),
-        activity: optStr(state.activity), hasRecipe: Boolean(plan.recipeId), hasClanGoal: Boolean(plan.clanGoal),
-        levelingRecovery: Boolean(plan.levelingRecovery), planStatus: optStr(plan.status),
+        heldStatus: held.status, stepRootKey: step, hasParty: false,
+        activity: optStr(state.activity), hasRecipe: true, hasClanGoal: false,
+        levelingRecovery: false, planStatus: plan.status,
         remaining: rem, incoming, requiredTotal: Number(held.requiredTotal),
         owned: Number(state.inventory?.[held.itemId]?.amount)
     }) ? { ...held, status: 'closed', suspendedFor: step } : null;
@@ -230,16 +233,16 @@ function selectMembers(candidates, { minSize = 2, maxSize = MAX_MEMBERS, levelRa
     const Progression = invoke('GameServer/Bot/AI/PersonalGearProgression');
     const eligibleList = candidates.filter(state => state?.characterId && !state.stats?.coldCompetition?.wait
         && Progression.adventurer(state) && !closed(state));
-    const coreIdx = addon.botCraftPartySelectCoreIndices(eligibleList.map(state => ({
+    const { coreIndices, dedupedIndices } = addon.botCraftPartySelectCoreIndices(eligibleList.map(state => ({
         characterId: Number(state.characterId), eligible: true,
         isOpenMaterial: requestOf(state)?.status === 'open',
         spotId: optStr(requestOf(state)?.spotId), level: Number(state.level)
     })), Number(levelRange), Number(maxSize));
-    if (!coreIdx.length) return [];
-    const deduped = [...new Map(eligibleList.map(state => [Number(state.characterId), state])).values()];
-    const core = coreIdx.map(i => eligibleList[i]);
+    if (!coreIndices.length) return [];
+    const core = coreIndices.map(i => eligibleList[i]);
     const spotId = requestOf(core[0]).spotId;
-    const supports = deduped.filter(state => Composition.supportRole(state, requestOf(state) || state.stats?.clanPartyObjective));
+    const supports = dedupedIndices.map(i => eligibleList[i])
+        .filter(state => Composition.supportRole(state, requestOf(state) || state.stats?.clanPartyObjective));
     const recruits = Composition.selectRecruits(core, supports, { maxSize: Math.min(MAX_MEMBERS, maxSize), levelRange, timestamp });
     const members = [...core, ...recruits];
     if (members.length < minSize) return [];

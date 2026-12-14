@@ -47,6 +47,12 @@ const MIGHT_CHECK = new Set([
     'dance_of_warrior', 'dance_of_fire', 'dance_of_fury', 'dance_of_inspiration',
     'song_of_hunter', 'dance_of_light', 'prophecy_of_fire', 'prophecy_of_wind'
 ]);
+const SHORTCUT_KEYS = new Set([
+    'decrease_weight', 'kiss_of_eva', 'berserker_spirit',
+    'dance_of_mystic', 'dance_of_concentration', 'wild_magic'
+]);
+const SHORTCUT_EFFECTS = new Set(['dance_of_shadow', 'touch_of_life', 'prophecy_of_water', 'dance_of_siren']);
+const CASTER_SKIP_PHYS = new Set(['might', 'haste', 'focus', 'death_whisper', 'guidance', 'vampiric_rage']);
 
 function useful(actor, skill, context = {}) {
     const rawEffect = String(skill.fetchSemantic?.()?.effect || '');
@@ -55,17 +61,21 @@ function useful(actor, skill, context = {}) {
     if (!canTarget(actor, key)) return false;
     const tag = situational[key];
     if (tag && context[tag] !== true) return false;
+    const role = String(Roles.inferRole(actor) || '');
     const roleClassId = Roles.roleClassId(actor);
     const hasWeapon = [49, 50, 51, 52].includes(roleClassId) && Boolean(actor.backpack?.fetchEquippedWeapon?.());
+    const hasMeleeWeapon = hasWeapon ? Boolean(Roles.hasMeleeWeapon(actor)) : false;
+    const usesCasterWeaponCombat = Boolean(Roles.usesCasterWeaponCombat(actor));
+    const caster = usesCasterWeaponCombat || (hasWeapon && !hasMeleeWeapon);
     const mightCheck = MIGHT_CHECK.has(key) || MIGHT_CHECK.has(effect);
-    const classMight = mightCheck ? ClassPolicy.buffUseful(actor, 'might') : null;
-    const classKey = !mightCheck && key !== 'berserker_spirit' ? ClassPolicy.buffUseful(actor, key) : null;
+    const skipPolicy = SHORTCUT_KEYS.has(key) || SHORTCUT_EFFECTS.has(effect)
+        || (CASTER_SKIP_PHYS.has(key) && (role === 'healer' || role === 'buffer') && caster);
+    const classMight = mightCheck && !caster ? ClassPolicy.buffUseful(actor, 'might') : null;
+    const classKey = !mightCheck && !skipPolicy ? ClassPolicy.buffUseful(actor, key) : null;
     return addon.botPartyBuffIsUseful({
-        effectRaw: rawEffect, canTargetOk: true, contextTags: tag ? [tag] : [],
-        role: String(Roles.inferRole(actor) || ''),
+        effectRaw: rawEffect, canTargetOk: true, contextTags: tag ? [tag] : [], role,
         roleClassId: Number.isInteger(roleClassId) ? roleClassId : undefined,
-        usesCasterWeaponCombat: Boolean(Roles.usesCasterWeaponCombat(actor)),
-        hasEquippedWeapon: hasWeapon, hasMeleeWeapon: hasWeapon ? Boolean(Roles.hasMeleeWeapon(actor)) : false,
+        usesCasterWeaponCombat, hasEquippedWeapon: hasWeapon, hasMeleeWeapon,
         classPolicyMight: typeof classMight === 'boolean' ? classMight : undefined,
         classPolicyKey: typeof classKey === 'boolean' ? classKey : undefined
     });
@@ -99,6 +109,7 @@ function build(members, providers, context, api) {
         return idx;
     };
     actors.forEach(init);
+    const partyActorCount = actorList.length;
 
     const skills = providers.filter((p) => p && !p.isDead?.() && !p.state?.fetchDead?.())
         .flatMap((provider) => api.skills(provider).map((skill) => ({ provider, skill, aura: api.recipients(members, provider, skill) })));
@@ -132,7 +143,7 @@ function build(members, providers, context, api) {
     }));
     const groupRanks = new Map([...distinctGroups].sort((a, b) => a.localeCompare(b)).map((g, i) => [g, i]));
     const out = addon.botPartyBuffBuild(
-        actors.length, actorInputs, skillRefs,
+        partyActorCount, actorInputs, skillRefs,
         rawCandidates.map((c, idx) => ({
             skillIdx: idx, groupIdx: 0, isAura: c.isAura, effectRaw: c.effectRaw, stackFamily: c.stackFamily,
             groupLocaleRank: groupRanks.get(c.group) || 0, stackOrder: c.stackOrder, level: c.level,

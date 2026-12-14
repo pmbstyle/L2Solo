@@ -1,7 +1,5 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botAmbientConstants', 'botAmbientConfig', 'botAmbientClean', 'botAmbientPairKey',
-    'botAmbientDeriveMood', 'botAmbientSnapshotMeta', 'botAmbientEligible',
-    'botAmbientSceneExpired', 'botAmbientExpiredPairIndices'
+    'botAmbientConstants', 'botAmbientClean', 'botAmbientDeriveMood', 'botAmbientEligible'
 ])();
 const BotConversation = invoke('GameServer/Bot/AI/BotConversation');
 const BotEventJournal = invoke('GameServer/Bot/AI/BotEventJournal');
@@ -17,16 +15,18 @@ const activeScenes = new Map();
 const pairLastSceneAt = new Map();
 
 const numOrNan = (v) => (v === undefined ? Number.NaN : (Number.isFinite(Number(v)) ? Number(v) : Number.NaN));
+const numOr = (v, fb) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const cfgBool = (v) => (v === undefined || v === null || v === '' ? true : typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase()));
 const config = () => options.default?.BotPopulation || {};
 const resolvedConfig = () => {
     const c = config();
-    return addon.botAmbientConfig({
-        ambientScenesEnabledRaw: c.ambientScenesEnabled === undefined || c.ambientScenesEnabled === null || c.ambientScenesEnabled === '' ? undefined : String(c.ambientScenesEnabled),
-        ambientSceneCooldownMs: numOrNan(c.ambientSceneCooldownMs),
-        ambientPairCooldownMs: numOrNan(c.ambientPairCooldownMs),
-        ambientSceneTtlMs: numOrNan(c.ambientSceneTtlMs),
-        ambientStateTtlMs: numOrNan(c.ambientStateTtlMs)
-    });
+    return {
+        enabled: cfgBool(c.ambientScenesEnabled),
+        sceneCooldownMs: Math.max(30000, numOr(c.ambientSceneCooldownMs, DEFAULT_SCENE_COOLDOWN_MS)),
+        pairCooldownMs: Math.max(30000, numOr(c.ambientPairCooldownMs, DEFAULT_PAIR_COOLDOWN_MS)),
+        sceneTtlMs: Math.max(2500, numOr(c.ambientSceneTtlMs, DEFAULT_SCENE_TTL_MS)),
+        stateTtlMs: Math.max(1000, numOr(c.ambientStateTtlMs, DEFAULT_STATE_TTL_MS))
+    };
 };
 const enabled = () => resolvedConfig().enabled;
 const actorId = (session) => { const n = Number(session?.actor?.fetchId?.()); return Number.isFinite(n) ? n : 0; };
@@ -34,7 +34,7 @@ const actorName = (session) => session?.actor?.fetchName?.() || session?.name ||
 const isOnline = (session) => Boolean(session?.actor) && (typeof session.actor.fetchIsOnline !== 'function' || session.actor.fetchIsOnline() !== false);
 const isBotSession = (session) => Boolean(session?.actor) && (session.accountId ? String(session.accountId).startsWith('bot_') : session.constructor?.name === 'BotSession' || session.botSession === true);
 const personaFor = (session) => BotPersona.of(session?.persona ? session : actorId(session));
-const pairKey = (first, second) => addon.botAmbientPairKey(actorId(first), actorId(second));
+const pairKey = (first, second) => { const a = actorId(first), b = actorId(second); return a <= b ? `${a}:${b}` : `${b}:${a}`; };
 
 function deriveMood(session) {
     const actor = session?.actor;
@@ -74,29 +74,25 @@ function snapshot(session, now = Date.now()) {
     const previous = session?.ambientState;
     const current = !previous || now - Number(previous.updatedAt || 0) >= cfg.stateTtlMs ? refresh(session, now) : previous;
     const scene = session?.ambientScene;
-    const meta = addon.botAmbientSnapshotMeta({
-        mood: current?.mood ? String(current.mood) : undefined,
-        intent: current?.intent ? String(current.intent) : undefined,
-        reason: current?.reason ? String(current.reason) : undefined,
-        updatedAt: Number(current?.updatedAt || 0), lastSceneAt: Number(session?.ambientLastSceneAt || 0),
-        now: Number(now), sceneCooldownMs: cfg.sceneCooldownMs
-    });
     return {
-        ...meta,
+        mood: MOODS.includes(current?.mood) ? current.mood : 'calm',
+        intent: current?.intent || 'keep_ready',
+        reason: current?.reason || 'stable_state',
+        updatedAt: Number(current?.updatedAt || now),
+        cooldownRemainingMs: Math.max(0, Number(session?.ambientLastSceneAt || 0) + cfg.sceneCooldownMs - now),
         scene: scene ? { id: scene.id, topic: scene.topic, participants: [...scene.participants], startedAt: scene.startedAt, expiresAt: scene.expiresAt } : null
     };
 }
 
 function prunePairHistory(now, pairCooldownMs) {
-    if (pairLastSceneAt.size === 0) return;
-    const keys = [...pairLastSceneAt.keys()];
-    const times = [...pairLastSceneAt.values()];
-    for (const idx of addon.botAmbientExpiredPairIndices(times, Number(now), pairCooldownMs)) pairLastSceneAt.delete(keys[idx]);
+    for (const [key, at] of pairLastSceneAt.entries()) {
+        if (now - at >= pairCooldownMs) pairLastSceneAt.delete(key);
+    }
 }
 
 function expireSceneIfNeeded(session, now) {
     const scene = session?.ambientScene;
-    if (scene && addon.botAmbientSceneExpired(Number(scene.expiresAt || 0), Number(now))) finish(scene, 'ttl_expired', now);
+    if (scene && Number(scene.expiresAt || 0) <= now) finish(scene, 'ttl_expired', now);
 }
 
 const packCandidate = (s) => {
@@ -117,8 +113,19 @@ function eligible(initiator, responder, now = Date.now()) {
     prunePairHistory(now, cfg.pairCooldownMs);
     expireSceneIfNeeded(initiator, now);
     expireSceneIfNeeded(responder, now);
+    if (!isBotSession(initiator) || !isBotSession(responder)) return { ok: false, reason: 'bot_only_scene' };
+    if (!isOnline(initiator) || !isOnline(responder)) return { ok: false, reason: 'offline' };
+    if (initiator === responder) return { ok: false, reason: 'same_session' };
+    if (initiator.partyCompanion || responder.partyCompanion) return { ok: false, reason: 'player_companion' };
+    if (initiator.plan !== 'resting' || responder.plan !== 'resting') return { ok: false, reason: 'not_resting' };
+    if (initiator.inConversation || responder.inConversation || initiator.ambientScene || responder.ambientScene) {
+        return { ok: false, reason: 'scene_active' };
+    }
+    if (initiator.activeTrade || responder.activeTrade || initiator.activeNegotiation || responder.activeNegotiation) {
+        return { ok: false, reason: 'commerce_active' };
+    }
     const res = addon.botAmbientEligible({
-        enabled: cfg.enabled, sameSession: initiator === responder,
+        enabled: true, sameSession: false,
         initiator: packCandidate(initiator), responder: packCandidate(responder),
         conversationRange: BotConversation.CONVERSATION_RANGE,
         pairLastSceneAt: pairLastSceneAt.get(pairKey(initiator, responder)) || 0,

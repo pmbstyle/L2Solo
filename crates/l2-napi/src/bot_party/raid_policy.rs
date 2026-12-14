@@ -291,21 +291,25 @@ pub struct JsFighterDefenseIn {
 #[napi(object)]
 pub struct JsShotPlanIn {
     pub id: f64,
-    pub self_id: f64,
+    pub self_id: Option<f64>,
     pub stock: f64,
     pub per_action: f64,
     pub reserve_rate: f64,
-    pub charged: bool,
-    pub uses_shots: bool,
 }
 
 #[napi(object)]
 pub struct JsShotPlanOut {
     pub id: f64,
-    pub self_id: f64,
+    pub self_id: Option<f64>,
     pub stock: f64,
     pub required: f64,
     pub per_action: f64,
+}
+
+#[napi(object)]
+pub struct JsAssessShotPlansOut {
+    pub shot_plans: Vec<JsShotPlanOut>,
+    pub shot_reserve_failed: bool,
 }
 
 #[napi(object)]
@@ -315,15 +319,12 @@ pub struct JsAssessPreSupplyIn {
     pub seconds: f64,
     pub add_seconds: f64,
     pub max_fight_seconds: f64,
-    pub reserve: f64,
-    pub fund_supplies: bool,
     pub boss_p_atk: f64,
     pub boss_m_atk: f64,
     pub boss_incoming: f64,
     pub add_incoming: f64,
     pub fighters: Vec<JsFighterDefenseIn>,
     pub skills: Vec<JsBossSkillIn>,
-    pub shot_plans: Vec<JsShotPlanIn>,
 }
 
 #[napi(object)]
@@ -337,7 +338,6 @@ pub struct JsPreSupplyOut {
     pub regen: f64,
     pub tank_required_hp: f64,
     pub healing_required: f64,
-    pub shot_plans: Vec<JsShotPlanOut>,
 }
 
 #[napi(object)]
@@ -500,34 +500,18 @@ pub fn bot_raid_assess_pre_supply(input: JsAssessPreSupplyIn) -> JsPreSupplyOut 
             is_area: s.is_area,
         })
         .collect();
-    let shots: Vec<ShotPlanIn> = input
-        .shot_plans
-        .into_iter()
-        .map(|s| ShotPlanIn {
-            id: s.id,
-            self_id: s.self_id,
-            stock: s.stock,
-            per_action: s.per_action,
-            reserve_rate: s.reserve_rate,
-            charged: s.charged,
-            uses_shots: s.uses_shots,
-        })
-        .collect();
     let out = raid_policy::assess_pre_supply(
         input.gross_dps,
         input.regen,
         input.seconds,
         input.add_seconds,
         input.max_fight_seconds,
-        input.reserve,
-        input.fund_supplies,
         input.boss_p_atk,
         input.boss_m_atk,
         input.boss_incoming,
         input.add_incoming,
         &fighters,
         &skills,
-        &shots,
     );
     JsPreSupplyOut {
         early_return: out.early_return,
@@ -539,8 +523,30 @@ pub fn bot_raid_assess_pre_supply(input: JsAssessPreSupplyIn) -> JsPreSupplyOut 
         regen: out.regen,
         tank_required_hp: out.tank_required_hp,
         healing_required: out.healing_required,
-        shot_plans: out
-            .shot_plans
+    }
+}
+
+#[napi]
+pub fn bot_raid_assess_shot_plans(
+    seconds: f64,
+    reserve: f64,
+    fund_supplies: bool,
+    shot_plans: Vec<JsShotPlanIn>,
+) -> JsAssessShotPlansOut {
+    let shots: Vec<ShotPlanIn> = shot_plans
+        .into_iter()
+        .map(|s| ShotPlanIn {
+            id: s.id,
+            self_id: s.self_id,
+            stock: s.stock,
+            per_action: s.per_action,
+            reserve_rate: s.reserve_rate,
+        })
+        .collect();
+    let (plans, shot_reserve_failed) =
+        raid_policy::assess_shot_plans(seconds, reserve, fund_supplies, &shots);
+    JsAssessShotPlansOut {
+        shot_plans: plans
             .into_iter()
             .map(|p| JsShotPlanOut {
                 id: p.id,
@@ -550,6 +556,7 @@ pub fn bot_raid_assess_pre_supply(input: JsAssessPreSupplyIn) -> JsPreSupplyOut 
                 per_action: p.per_action,
             })
             .collect(),
+        shot_reserve_failed,
     }
 }
 

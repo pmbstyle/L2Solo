@@ -65,7 +65,7 @@ function joint(party, members, { context = null } = {}) {
     const memberGoals = res.memberGoals.map((g, i) => mapGoal(g, members[i].spotId));
     const objective = res.keepPrevious ? previous : res.objective ? { ...previous,
         ...(res.objective.characterId !== undefined ? { characterId: res.objective.characterId, wish: res.objective.wish ?? null, need: res.objective.need } : {}),
-        spotId: res.objective.spotId, npcId: res.objective.npcId ?? null, itemId: res.objective.itemId ?? null,
+        spotId: res.objective.spotId ?? null, npcId: res.objective.npcId ?? null, itemId: res.objective.itemId ?? null,
         status: res.objective.status, priority: res.objective.priority, objectiveKey: res.objective.objectiveKey } : previous;
     return { objective, memberGoals, ...(context?.statsPacket || {}) };
 }

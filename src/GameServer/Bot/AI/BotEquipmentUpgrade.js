@@ -1,5 +1,4 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botEquipUpgradeCanApplyNow',
     'botEquipUpgradeScoreItem',
     'botEquipUpgradeFindBest',
     'botEquipUpgradeListSafeLoadouts',
@@ -120,23 +119,12 @@ function findBestUpgrades(session) {
 }
 
 function canApplyNow(session, options = {}) {
+    if (session?.playerAutopilot && (!session.autopilotPermissions?.changeEquipment || session.characterLeaving)) return false;
+    const isBot = Boolean(session && (session.constructor?.name === 'BotSession' || String(session.accountId || '').startsWith('bot_')));
+    if (!options.force && !isBot) return false;
     const actor = session?.actor;
-    if (!actor?.backpack) return false;
-    return addon.botEquipUpgradeCanApplyNow({
-        hasSession: Boolean(session),
-        playerAutopilot: Boolean(session.playerAutopilot),
-        canChangeEquipment: Boolean(session.autopilotPermissions?.changeEquipment),
-        characterLeaving: Boolean(session.characterLeaving),
-        force: Boolean(options.force),
-        constructorName: typeof session.constructor?.name === 'string' ? session.constructor.name : undefined,
-        accountId: String(session.accountId || ''),
-        hasBackpack: true,
-        isDead: Boolean(actor.isDead?.()),
-        hasHits: Boolean(actor.state?.fetchHits?.()),
-        hasCasts: Boolean(actor.state?.fetchCasts?.()),
-        lastCheckAt: session.lastEquipmentUpgradeCheckAt ? Number(session.lastEquipmentUpgradeCheckAt) : undefined,
-        nowMs: Date.now()
-    });
+    if (!actor?.backpack || actor.isDead?.() || actor.state?.fetchHits?.() || actor.state?.fetchCasts?.()) return false;
+    return Boolean(options.force || !session.lastEquipmentUpgradeCheckAt || Date.now() - session.lastEquipmentUpgradeCheckAt >= 5000);
 }
 
 function refreshAfterEquipment(session, upgrades) {

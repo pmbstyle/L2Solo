@@ -42,6 +42,8 @@ pub fn js_round(x: f64) -> f64 {
 /// Strict total order for `f64` ascending (`NaN` sorts last).
 #[inline]
 pub fn f64_cmp_asc(a: f64, b: f64) -> Ordering {
+    let a = if a == 0.0 { 0.0 } else { a };
+    let b = if b == 0.0 { 0.0 } else { b };
     match (a.is_nan(), b.is_nan()) {
         (true, true) => Ordering::Equal,
         (true, false) => Ordering::Greater,
@@ -53,6 +55,8 @@ pub fn f64_cmp_asc(a: f64, b: f64) -> Ordering {
 /// Strict total order for `f64` descending (`NaN` sorts last).
 #[inline]
 pub fn f64_cmp_desc(a: f64, b: f64) -> Ordering {
+    let a = if a == 0.0 { 0.0 } else { a };
+    let b = if b == 0.0 { 0.0 } else { b };
     match (a.is_nan(), b.is_nan()) {
         (true, true) => Ordering::Equal,
         (true, false) => Ordering::Greater,
@@ -94,5 +98,26 @@ pub fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
         hi
     } else {
         x
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn f64_cmp_normalizes_neg_zero_and_sorts_nan_last() {
+        assert_eq!(f64_cmp_asc(-0.0, 0.0), Ordering::Equal);
+        assert_eq!(f64_cmp_asc(0.0, -0.0), Ordering::Equal);
+        assert_eq!(f64_cmp_desc(-0.0, 0.0), Ordering::Equal);
+        assert_eq!(f64_cmp_desc(0.0, -0.0), Ordering::Equal);
+
+        let mut asc = [(0.0, 2usize), (-0.0, 1usize), (f64::NAN, 0usize)];
+        asc.sort_by(|a, b| f64_cmp_asc(a.0, b.0).then_with(|| a.1.cmp(&b.1)));
+        assert_eq!(asc.iter().map(|x| x.1).collect::<Vec<_>>(), vec![1, 2, 0]);
+
+        let mut desc = [(0.0, 2usize), (-0.0, 1usize), (f64::NAN, 0usize)];
+        desc.sort_by(|a, b| f64_cmp_desc(a.0, b.0).then_with(|| a.1.cmp(&b.1)));
+        assert_eq!(desc.iter().map(|x| x.1).collect::<Vec<_>>(), vec![1, 2, 0]);
     }
 }

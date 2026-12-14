@@ -64,11 +64,11 @@ pub struct HotLodPromoteResult {
 pub fn hot_lod_promote_state(
     promoted_until: f64,
     last_promotion_reason: Option<&str>,
-    reason: &str,
+    reason: Option<&str>,
     now: f64,
 ) -> HotLodPromoteResult {
     let was_promoted = promoted_until > now;
-    let changed_reason = last_promotion_reason != Some(reason);
+    let changed_reason = last_promotion_reason != reason;
     let target_until = now + LOD_PROMOTION_HOLD_MS;
     let next_until = if promoted_until.is_nan() || target_until.is_nan() {
         f64::NAN
@@ -686,10 +686,20 @@ pub fn revenge_provocation_templates(reason: &str) -> Vec<&'static str> {
 }
 
 pub fn revenge_sanitize_name(raw: &str) -> String {
-    raw.chars()
-        .filter(|&c| !('\x00'..='\x1f').contains(&c))
-        .take(REVENGE_MAX_TARGET_NAME_LEN)
-        .collect()
+    let mut out = String::new();
+    let mut utf16_len = 0usize;
+    for c in raw.chars() {
+        if ('\x00'..='\x1f').contains(&c) {
+            continue;
+        }
+        let cu = c.len_utf16();
+        if utf16_len + cu > REVENGE_MAX_TARGET_NAME_LEN {
+            break;
+        }
+        out.push(c);
+        utf16_len += cu;
+    }
+    out
 }
 
 pub fn revenge_meet_outcome(started: bool, has_pending: bool) -> &'static str {
@@ -706,6 +716,7 @@ pub fn revenge_meet_outcome(started: bool, has_pending: bool) -> &'static str {
 pub fn revenge_player_seen_gate(
     has_session: bool,
     is_bot: bool,
+    has_player: bool,
     same_actor: bool,
     target_is_bot: bool,
     current_stay: Option<f64>,
@@ -713,7 +724,7 @@ pub fn revenge_player_seen_gate(
     already_judged: bool,
     judged_count: u32,
 ) -> &'static str {
-    if !has_session || !is_bot || same_actor || target_is_bot {
+    if !has_session || !is_bot || !has_player || same_actor || target_is_bot {
         return "skip";
     }
     let same_stay = current_stay == Some(stay);
@@ -1939,6 +1950,26 @@ mod tests {
     }
 
     #[test]
+    fn test_hot_lod_subsystem_insertion_order_and_promote_reason() {
+        let mut tel = HotLodTelemetry::new();
+        tel.record_subsystem("zebra", 1.0, 1.0);
+        tel.record_subsystem("alpha", 2.0, 1.0);
+        tel.record_subsystem("zebra", 3.0, 2.0);
+        tel.record_subsystem("middle", 4.0, 1.0);
+        let (_, _, _, _, subs) = tel.snapshot();
+        let names: Vec<&str> = subs.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(names, vec!["zebra", "alpha", "middle"]);
+
+        let p_null = hot_lod_promote_state(0.0, None, None, 1000.0);
+        assert_eq!(p_null.promoted_until, 1000.0 + LOD_PROMOTION_HOLD_MS);
+        assert!(p_null.count_increment);
+        let p_same_null = hot_lod_promote_state(9000.0, None, None, 1000.0);
+        assert!(!p_same_null.count_increment);
+        let p_str = hot_lod_promote_state(9000.0, Some("a"), Some("b"), 1000.0);
+        assert!(p_str.count_increment);
+    }
+
+    #[test]
     fn test_revenge_rules() {
         assert!(revenge_still_wanted("revenge", 0.5, 0.2, false));
         assert!(!revenge_still_wanted("revenge", 0.5, f64::NAN, false));
@@ -1965,13 +1996,26 @@ mod tests {
             Some("initiator")
         ));
         assert_eq!(revenge_sanitize_name("Foo\x00\x1fBar"), "FooBar");
+        // UTF-16 24-code-unit truncation (matching JS String.prototype.slice(0, 24)).
+        let emojis = "😀".repeat(15); // 15 * 2 = 30 UTF-16 units
+        let sanitized_emojis = revenge_sanitize_name(&emojis);
+        assert_eq!(sanitized_emojis.encode_utf16().count(), 24);
+        assert_eq!(sanitized_emojis.chars().count(), 12);
+        // 23 ASCII chars + 1 supplementary emoji (2 UTF-16 units) -> stops before exceeding 24.
+        let boundary = format!("{}😀", "a".repeat(23));
+        let sanitized_boundary = revenge_sanitize_name(&boundary);
+        assert_eq!(sanitized_boundary.encode_utf16().count(), 23);
         assert_eq!(revenge_meet_gate(true, true, f64::NAN, 900.0, "revenge", false), Some("too_far"));
         assert_eq!(
-            revenge_player_seen_gate(true, true, false, false, Some(1.0), 2.0, false, 32),
+            revenge_player_seen_gate(true, true, false, false, false, Some(1.0), 2.0, false, 0),
+            "skip"
+        );
+        assert_eq!(
+            revenge_player_seen_gate(true, true, true, false, false, Some(1.0), 2.0, false, 32),
             "reset_and_add"
         );
         assert_eq!(
-            revenge_player_seen_gate(true, true, false, false, Some(2.0), 2.0, false, 32),
+            revenge_player_seen_gate(true, true, true, false, false, Some(2.0), 2.0, false, 32),
             "capped"
         );
     }

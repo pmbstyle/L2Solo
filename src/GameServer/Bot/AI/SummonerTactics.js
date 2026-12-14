@@ -57,7 +57,7 @@ function summonSkill(actor) {
         candidates.map((s) => skillDesc(s, actor.canUseSkill?.(s) !== false)),
         Number(actor.fetchMp?.() || 0), C4SkillRules.SUMMON
     );
-    return idx !== undefined ? candidates[idx] : null;
+    return idx != null ? candidates[idx] : null;
 }
 
 function raisePet(session, actor, Generics) {
@@ -77,7 +77,7 @@ function corpseSummonSkill(actor, target = null) {
         candidates.map((s) => skillDesc(s, actor.canUseSkill?.(s) !== false)),
         Number(actor.fetchMp?.() || 0), C4SkillRules.SUMMON
     );
-    return idx !== undefined ? candidates[idx] : null;
+    return idx != null ? candidates[idx] : null;
 }
 
 function rememberNecromancerTarget(session, actor, target) {
@@ -116,7 +116,7 @@ function selectPetBuff(actor, summon) {
         stackFamily: String(e?.stackFamily || ''), stackOrder: Number(e?.stackOrder)
     }));
     const idx = addon.botSummonerTacticsSelectPetBuff(mapped, effects, Number(actor.fetchMp?.() || 0));
-    return idx !== undefined ? candidates[idx] : null;
+    return idx != null ? candidates[idx] : null;
 }
 
 function cast(session, actor, summon, skill, Generics, reason) {

@@ -1,7 +1,6 @@
 const { isMainThread } = require('node:worker_threads');
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botHealingPotionConstants',
-    'botHealingPotionUseThreshold',
     'botHealingPotionPurchaseId',
     'botHealingPotionKeptAmounts',
     'botHealingPotionLocalNpcPrice',
@@ -35,9 +34,11 @@ const {
 const POTION_BY_ID = new Map(POTIONS.map((p, idx) => [p.selfId, { potion: p, idx }]));
 const detailsFor = (selfId) => POTION_BY_ID.get(Number(selfId))?.potion || null;
 const roleFor = (value) => (typeof value === 'string' ? value : BotRoles.inferRole(value));
-const useThreshold = (value) => addon.botHealingPotionUseThreshold(
-    roleFor(value), Boolean(typeof value !== 'string' && BotRoles.shouldRestForMana(value))
-);
+function useThreshold(value) {
+    const role = roleFor(value);
+    return BotRoles.isRanged(role) || role === 'healer' || (typeof value !== 'string' && BotRoles.shouldRestForMana(value))
+        ? RANGED_USE_HP_RATIO : MELEE_USE_HP_RATIO;
+}
 
 function targetAmountFor(value) {
     const Economy = invoke('GameServer/Bot/Economy/EconomyContext');
@@ -156,18 +157,55 @@ function targetAlive(target) {
     return Number(target.fetchHp?.() ?? target.hp ?? 1) > 0;
 }
 
+function heldPotionCounts(inventory) {
+    const counts = [0, 0, 0, 0, 0];
+    if (!inventory) return counts;
+    let seen = 0;
+    if (Array.isArray(inventory)) {
+        for (let i = 0; i < inventory.length; i++) {
+            const item = inventory[i], entry = POTION_BY_ID.get(Number(item?.selfId));
+            if (entry && !(seen & (1 << entry.idx))) {
+                seen |= 1 << entry.idx;
+                counts[entry.idx] = Math.max(0, Number(item.amount || 0));
+            }
+        }
+        return counts;
+    }
+    for (const key in inventory) {
+        if (!Object.hasOwn(inventory, key)) continue;
+        const item = inventory[key], entry = POTION_BY_ID.get(Number(item?.selfId));
+        if (entry && !(seen & (1 << entry.idx))) {
+            seen |= 1 << entry.idx;
+            counts[entry.idx] = Math.max(0, Number(item.amount || 0));
+        }
+    }
+    return counts;
+}
+
 function selectPotion(inventory, hp, maxHp, roleOrActor, options = {}) {
-    const role = roleFor(roleOrActor);
-    const shouldRest = Boolean(typeof roleOrActor !== 'string' && BotRoles.shouldRestForMana(roleOrActor));
+    const safeMaxHp = Math.max(1, Number(maxHp || hp || 1));
+    const safeHp = Math.max(0, Number(hp || 0));
+    const hpRatio = safeHp / safeMaxHp;
+    let role = '', shouldRest = false;
+    if (!options.dangerMoment) {
+        if (options.pvp) {
+            if (hpRatio > DESIRED_HP_RATIO) return null;
+        } else {
+            if (hpRatio > MELEE_USE_HP_RATIO) return null;
+            role = roleFor(roleOrActor);
+            if (BotRoles.isRanged(role) || role === 'healer') {
+                if (hpRatio > RANGED_USE_HP_RATIO) return null;
+            } else {
+                shouldRest = Boolean(typeof roleOrActor !== 'string' && BotRoles.shouldRestForMana(roleOrActor));
+                if (hpRatio > (shouldRest ? RANGED_USE_HP_RATIO : MELEE_USE_HP_RATIO)) return null;
+            }
+        }
+    }
+    const counts = heldPotionCounts(inventory);
+    if (!(counts[0] > 0 || counts[1] > 0 || counts[2] > 0 || counts[3] > 0 || counts[4] > 0)) return null;
     const idx = addon.botHealingPotionSelectPotion(
-        POTION_IDS.map((id) => amountInInventory(inventory, id)),
-        Number(hp || 0),
-        Number(maxHp || hp || 1),
-        role,
-        shouldRest,
-        Boolean(options.dangerMoment),
-        Boolean(options.pvp),
-        Boolean(options.activeHot)
+        counts, safeHp, safeMaxHp, role, shouldRest,
+        Boolean(options.dangerMoment), Boolean(options.pvp), Boolean(options.activeHot)
     );
     return idx === undefined || idx === null ? null : POTIONS[idx];
 }

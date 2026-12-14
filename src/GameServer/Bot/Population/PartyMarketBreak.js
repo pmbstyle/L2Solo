@@ -1,8 +1,7 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botPartyBreakFloorNeed', 'botPartyBreakIsFloorReason', 'botPartyBreakCleanupFree',
-    'botPartyBreakShouldStripStartedTrip', 'botPartyBreakClanDuty', 'botPartyBreakHeld',
     'botPartyBreakPendingIndexes', 'botPartyBreakCanMeet', 'botPartyBreakDepartureUntil',
-    'botPartyBreakSameObjective', 'botPartyBreakTraceCommit', 'botPartyBreakReady'
+    'botPartyBreakSameObjective', 'botPartyBreakTraceCommit'
 ])();
 const SurvivalFloor = require('./SurvivalFloor');
 const BotErrands = require('./BotErrands');
@@ -36,11 +35,11 @@ const cleanupFree = state => addon.botPartyBreakCleanupFree({
     activity: strOrUndef(state?.activity)
 });
 const heldCleanup = state => (cleanupFree(state) ? state.stats?.cleanupDue || null : null);
-const withoutStartedTrip = (before, resolved) => (addon.botPartyBreakShouldStripStartedTrip(strOrUndef(before?.activity), strOrUndef(resolved?.activity))
-    ? { ...resolved, activity: before.activity, stats: { ...(resolved.stats || {}), travel: null } } : resolved);
+const withoutStartedTrip = (before, resolved) => (before.activity === 'traveling' || resolved.activity !== 'traveling'
+    ? resolved : { ...resolved, activity: before.activity, stats: { ...(resolved.stats || {}), travel: null } });
 const cleanupGoal = need => invoke('GameServer/Bot/Goals/NeedsEvaluator').cleanupGoal(need);
-const clanDuty = party => addon.botPartyBreakClanDuty(strOrUndef(party?.stats?.objective?.priority), Boolean(party?.stats?.objective?.clanGoalKey));
-const held = (token, now) => addon.botPartyBreakHeld(Number(token?.until), Number(now));
+const clanDuty = party => party?.stats?.objective?.priority === 'required' && !!party?.stats?.objective?.clanGoalKey;
+const held = (token, now) => Number(token?.until) > now;
 const sameTicket = (a, b) => String(a.partyId) === String(b.partyId) && a.startedAt === b.startedAt;
 
 function pending(party, now = Date.now(), stateFor = () => null) {
@@ -56,21 +55,24 @@ function pending(party, now = Date.now(), stateFor = () => null) {
 }
 
 function canMeet(party, member, members, now, meetingId = null, stateFor = () => null) {
-    if (party?.status !== 'active') return false;
-    const obj = party.stats?.objective, id = Number(member?.characterId), roster = party.memberIds || [];
+    const obj = party?.stats?.objective, id = Number(member?.characterId), roster = party?.memberIds || [];
+    if (party?.status !== 'active' || Number(party.leaderId) === id
+        || obj?.priority === 'required' || obj?.clanGoalKey || obj?.raidBoss || obj?.opportunisticRaid
+        || ['raid', 'war'].includes(obj?.sourceKind) || require('./CraftMaterialParty').isObjective(obj)
+        || party.stats?.forming || party.stats?.travel || party.stats?.warOperation || party.stats?.raidEncounter || party.stats?.pendingRecruits
+        || party.stats?.agreement?.help?.status === 'funded' || !roster.includes(id) || (members || []).length !== roster.length
+        || pending(party, now, stateFor).length > 0) return false;
     const { roleForState } = require('./BackgroundPartyComposition');
     return addon.botPartyBreakCanMeet({
-        partyStatus: strOrUndef(party.status), leaderId: Number(party.leaderId), memberId: id,
+        partyStatus: party.status, leaderId: Number(party.leaderId), memberId: id,
         memberRole: roleForState(member), objectivePriority: strOrUndef(obj?.priority),
-        hasClanGoalKey: Boolean(obj?.clanGoalKey), hasRaidBoss: Boolean(obj?.raidBoss),
-        hasOpportunisticRaid: Boolean(obj?.opportunisticRaid), objectiveSourceKind: strOrUndef(obj?.sourceKind),
-        isMaterialObjective: Boolean(require('./CraftMaterialParty').isObjective(obj)),
-        hasForming: Boolean(party.stats?.forming), hasTravel: Boolean(party.stats?.travel),
-        hasWarOperation: Boolean(party.stats?.warOperation), hasRaidEncounter: Boolean(party.stats?.raidEncounter),
-        hasPendingRecruits: Boolean(party.stats?.pendingRecruits), helpStatus: strOrUndef(party.stats?.agreement?.help?.status),
-        hasPendingAbsence: pending(party, now, stateFor).length > 0, memberInRoster: roster.includes(id),
-        rosterLen: roster.length, partyMinSize: Number(invoke('GameServer/Bot/Population/PopulationConfig').partyMinSize),
-        members: (members || []).map(s => ({ exists: Boolean(s), characterId: Number(s?.characterId),
+        hasClanGoalKey: false, hasRaidBoss: false, hasOpportunisticRaid: false,
+        objectiveSourceKind: strOrUndef(obj?.sourceKind), isMaterialObjective: false,
+        hasForming: false, hasTravel: false, hasWarOperation: false, hasRaidEncounter: false,
+        hasPendingRecruits: false, helpStatus: strOrUndef(party.stats?.agreement?.help?.status),
+        hasPendingAbsence: false, memberInRoster: true, rosterLen: roster.length,
+        partyMinSize: Number(invoke('GameServer/Bot/Population/PopulationConfig').partyMinSize),
+        members: members.map(s => ({ exists: Boolean(s), characterId: Number(s?.characterId),
             samePartyId: Boolean(s) && (s.party?.partyId || s.partyId) === party.partyId,
             phase: strOrUndef(s?.phase), hp: Number(s?.vitals?.hp ?? s?.hp), activity: strOrUndef(s?.activity),
             hasTravel: Boolean(s?.stats?.travel), hasPvpEncounter: Boolean(s?.stats?.pvpEncounter),
@@ -129,10 +131,8 @@ function stats(party, departed) {
     const token = departed?.stats?.partyMarketReturn;
     return token ? { marketAbsences: { ...party.stats?.marketAbsences, [departed.characterId]: token } } : {};
 }
-const ready = state => addon.botPartyBreakReady({
-    hasPartyMarketReturn: Boolean(state?.stats?.partyMarketReturn), hasPartyId: Boolean(state?.party?.partyId || state?.partyId),
-    hasTravel: Boolean(state?.stats?.travel), hasMarketReturn: Boolean(state?.stats?.marketReturn), activity: strOrUndef(state?.activity)
-});
+const ready = state => !!state?.stats?.partyMarketReturn && !state.party?.partyId && !state.partyId
+    && !state.stats?.travel && !state.stats?.marketReturn && ['hunting', 'party_wait', 'grouped'].includes(state.activity);
 
 module.exports = { bagNeed, bagFact, cleanupDecision, applyClear, cleanupFree, heldCleanup, withoutStartedTrip, clanDuty, held, pending,
     goal, departure, canMeet, meetingDeparture, sameObjective, traceCommitted, stats, ready, FLOOR_REASONS };

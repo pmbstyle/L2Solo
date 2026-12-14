@@ -1,10 +1,7 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botPartyPullResolvePuller', 'botPartyPullPauseEval', 'botPartyPullAttackRange',
-    'botPartyPullActorCanEngage', 'botPartyPullTargetDelivered', 'botPartyPullTravellingAway',
-    'botPartyPullPartyReferenceLevel', 'botPartyPullSocialRadius', 'botPartyPullScoreTarget',
-    'botPartyPullRankCandidates', 'botPartyPullRankByDistance', 'botPartyPullShouldAbandon',
-    'botPartyPullKeepMove', 'botPartyPullIsUnreachable', 'botPartyPullEvalPhaseStep',
-    'botPartyPullEvalCurrent'
+    'botPartyPullResolvePuller', 'botPartyPullPauseEval', 'botPartyPullScoreTarget',
+    'botPartyPullScoreAndRankTargets', 'botPartyPullKeepMove', 'botPartyPullIsUnreachable',
+    'botPartyPullEvalPhaseStep'
 ])();
 
 const { speech: botText } = require('./BotSpeechLanguage');
@@ -45,7 +42,7 @@ function resolvePuller(leaderSession, settings) {
     if (!companions.length) return null;
     const res = addon.botPartyPullResolvePuller('bot', true, Number(settings.pullerId || 0),
         companions.map((m) => ({ role: String(BotRoles.inferRole(m.actor) || ''), actorId: Number(m.actor.fetchId()) })));
-    if (res.kind !== 'bot' || res.companionIndex === undefined) return null;
+    if (res.kind !== 'bot' || res.companionIndex == null) return null;
     const selected = companions[res.companionIndex];
     return { session: selected, actor: selected.actor, kind: 'bot' };
 }
@@ -71,8 +68,8 @@ function clearFinishedTarget(leaderSession) {
     const state = pullState(leaderSession);
     if (!state.targetId) return null;
     const npc = npcById(state.targetId);
-    if (!npc || addon.botPartyPullShouldAbandon(true, Boolean(npc.isDead?.()), Boolean(BotRaidSafety.isProtectedRaidEntity(npc)),
-        xOf(leaderSession.actor), yOf(leaderSession.actor), zOf(leaderSession.actor), xOf(npc), yOf(npc), zOf(npc))) {
+    if (!npc || npc.isDead?.() || BotRaidSafety.isProtectedRaidEntity(npc)
+        || Math.hypot(xOf(leaderSession.actor) - xOf(npc), yOf(leaderSession.actor) - yOf(npc), zOf(leaderSession.actor) - zOf(npc)) > 5000) {
         leaderSession.partyPullState = {};
         return null;
     }
@@ -142,7 +139,7 @@ function pauseReason(leaderSession, puller) {
         Number(recovery?.expiresAt || 0), now, combatActive, puller?.actor?.state?.fetchSeated?.() === true,
         seatedCount, members.length, false);
     if (prePause.clearRecovery) delete leaderSession.partyRecoveryCast;
-    if (prePause.reason !== undefined) return prePause.reason;
+    if (prePause.reason != null) return prePause.reason;
     return BotSupportPlanner.hasPendingAction(supportMembers(leaderSession, puller), supportProviders(leaderSession))
         ? 'party_buffing' : null;
 }
@@ -156,15 +153,14 @@ function cancel(leaderSession) {
 const cancelForRevival = (leaderSession) => cancel(leaderSession);
 
 function attackRange(actor, target) {
-    const role = BotRoles.inferRole(actor);
-    return addon.botPartyPullAttackRange(String(role || ''), Number(BotCombatUtility.select(actor, target, role, { priceMana: false })?.range));
+    const role = BotRoles.inferRole(actor), base = role === 'archer' ? 700 : 250;
+    const skillRange = Number(BotCombatUtility.select(actor, target, role, { priceMana: false })?.range);
+    return Number.isFinite(skillRange) ? Math.max(base, skillRange) : base;
 }
 
 function actorCanEngage(actor, target) {
-    if (!actor || !target || BotRaidSafety.isProtectedRaidEntity(target)) return false;
-    const role = BotRoles.inferRole(actor);
-    return addon.botPartyPullActorCanEngage(true, true, false, xOf(actor), yOf(actor), xOf(target), yOf(target),
-        String(role || ''), Number(BotCombatUtility.select(actor, target, role, { priceMana: false })?.range));
+    return Boolean(actor && target && !BotRaidSafety.isProtectedRaidEntity(target)
+        && Math.hypot(xOf(actor) - xOf(target), yOf(actor) - yOf(target)) <= attackRange(actor, target));
 }
 
 const canDeliverPull = (actor, target) => actorCanEngage(actor, target);
@@ -176,17 +172,13 @@ function targetIsEngageable(leaderSession, target, puller, { includePuller = fal
         .some((actor) => canDeliverPull(actor, target));
 }
 
-function targetDeliveredToCamp(leaderSession, target) {
-    return Boolean(leaderSession?.actor && target)
-        && addon.botPartyPullTargetDelivered(true, true, xOf(leaderSession.actor), yOf(leaderSession.actor), xOf(target), yOf(target));
-}
+const targetDeliveredToCamp = (leaderSession, target) => Boolean(leaderSession?.actor && target
+    && Math.hypot(xOf(leaderSession.actor) - xOf(target), yOf(leaderSession.actor) - yOf(target)) <= 350);
 
-function travellingPullerAwayFromCamp(leaderSession, pulling) {
-    return Boolean(pulling?.puller?.actor && leaderSession?.actor)
-        && addon.botPartyPullTravellingAway(pulling?.enabled === true, pulling.puller?.kind === 'bot',
-            String(pulling.phase || ''), true, xOf(pulling.puller.actor), yOf(pulling.puller.actor),
-            xOf(leaderSession.actor), yOf(leaderSession.actor));
-}
+const travellingPullerAwayFromCamp = (leaderSession, pulling) => Boolean(pulling?.enabled === true
+    && pulling.puller?.kind === 'bot' && ['approach', 'aggro', 'return'].includes(pulling.phase)
+    && pulling.puller?.actor && leaderSession?.actor
+    && Math.hypot(xOf(pulling.puller.actor) - xOf(leaderSession.actor), yOf(pulling.puller.actor) - yOf(leaderSession.actor)) > 180);
 
 function hasDeadPartyMember(leaderSession) {
     return PartyAwareness.partySessions(leaderSession, { includeDead: true }).some((m) => m.actor?.isDead?.() === true);
@@ -204,47 +196,62 @@ function rejectTarget(leaderSession, target) {
 }
 
 function partyReferenceLevel(leaderSession) {
-    return addon.botPartyPullPartyReferenceLevel(
-        PartyAwareness.partyActors(leaderSession).map((a) => Number(a.fetchLevel?.() || 0)),
-        Number(leaderSession?.actor?.fetchLevel?.() || 0)
-    );
+    const levels = PartyAwareness.partyActors(leaderSession).map((a) => Number(a.fetchLevel?.() || 0)).filter((l) => l > 0).sort((a, b) => a - b);
+    return levels.length ? levels[Math.floor((levels.length - 1) / 2)] : (Number(leaderSession?.actor?.fetchLevel?.() || 0) || 1);
+}
+
+function packCrowd(npc) {
+    const radius = Math.max(320, Math.max(0, Number(npc.fetchClanHelpRadius?.()) || 0), Number(NpcAggro.MAX_AGGRO_RADIUS));
+    const pack = SpotService.idlePack(World.fetchNpcsInRadius(npc.fetchLocX(), npc.fetchLocY(), radius));
+    return {
+        socialAllies: Number(SpotService.livePull(npc, pack) - 1),
+        records: pack.records.map((r) => ({ id: Number(r.id || 0), x: Number(r.x), y: Number(r.y) }))
+    };
 }
 
 function scorePullTarget(bot, leaderSession, npc) {
     const referenceLevel = partyReferenceLevel(leaderSession);
-    const radius = addon.botPartyPullSocialRadius(Number(npc.fetchClanHelpRadius?.() || 0), Number(NpcAggro.MAX_AGGRO_RADIUS));
-    const pack = SpotService.idlePack(World.fetchNpcsInRadius(npc.fetchLocX(), npc.fetchLocY(), radius));
+    const { socialAllies, records } = packCrowd(npc);
     const res = addon.botPartyPullScoreTarget(
-        referenceLevel, Number(npc.fetchLevel?.() || 0), Number(SpotService.livePull(npc, pack) - 1),
+        referenceLevel, Number(npc.fetchLevel?.() || 0), socialAllies,
         Number(npc.fetchId?.() || 0), xOf(npc), yOf(npc), xOf(leaderSession.actor), yOf(leaderSession.actor),
-        xOf(bot), yOf(bot), pack.records.map((r) => ({ id: Number(r.id || 0), x: Number(r.x), y: Number(r.y) }))
+        xOf(bot), yOf(bot), records
     );
     return { target: npc, score: res.score, reasons: res.reasons };
 }
 
-function freeMonsters(bot) {
-    const raw = World.fetchNpcsInRadius(bot.fetchLocX(), bot.fetchLocY(), PULL_SEARCH_RADIUS)
+function freeCandidates(bot) {
+    return World.fetchNpcsInRadius(bot.fetchLocX(), bot.fetchLocY(), PULL_SEARCH_RADIUS)
         .filter((npc) => !BotRaidSafety.isProtectedRaidEntity(npc) && npc.fetchAttackable?.() && !npc.isDead?.() && !npc.fetchDestId?.());
-    return raw.length <= 1 ? raw
-        : addon.botPartyPullRankByDistance(xOf(bot), yOf(bot), zOf(bot), raw.map(pt3), undefined).map((i) => raw[i]);
 }
 
 function nearestFreeMonster(bot, leaderSession) {
     const now = Date.now();
-    const candidates = freeMonsters(bot).filter((npc) => rejectedTargetUntil(leaderSession, npc.fetchId()) <= now)
-        .map((npc) => scorePullTarget(bot, leaderSession, npc));
-    const ranked = addon.botPartyPullRankCandidates(xOf(bot), yOf(bot), zOf(bot),
-        candidates.map((c) => ({ score: Number(c.score), ...pt3(c.target) }))).map((i) => candidates[i]);
+    const candidates = freeCandidates(bot).filter((npc) => rejectedTargetUntil(leaderSession, npc.fetchId()) <= now);
+    if (!candidates.length) return HuntingVisibility.select(leaderSession, 'pull', bot, [], (c) => c.target).candidate;
+    const referenceLevel = partyReferenceLevel(leaderSession);
+    const ranked = addon.botPartyPullScoreAndRankTargets(
+        referenceLevel, xOf(leaderSession.actor), yOf(leaderSession.actor), xOf(bot), yOf(bot), zOf(bot),
+        candidates.map((npc) => {
+            const { socialAllies, records } = packCrowd(npc);
+            return {
+                rawTargetLevel: Number(npc.fetchLevel?.() || 0), socialAllies,
+                targetId: Number(npc.fetchId?.() || 0), ...pt3(npc), crowdRecords: records
+            };
+        })
+    ).map((r) => ({ target: candidates[r.index], score: r.score, reasons: r.reasons }));
     return HuntingVisibility.select(leaderSession, 'pull', bot, ranked, (c) => c.target).candidate;
 }
 
 function incomingMobOnPuller(bot) {
-    const botId = Number(bot.fetchId());
-    const candidates = (World.npc?.spawns || []).filter((npc) =>
-        !BotRaidSafety.isProtectedRaidEntity(npc) && npc.fetchAttackable?.() && !npc.isDead?.() && Number(npc.fetchDestId?.()) === botId);
-    if (!candidates.length) return null;
-    const indices = addon.botPartyPullRankByDistance(xOf(bot), yOf(bot), zOf(bot), candidates.map(pt3), 5000);
-    return indices.length ? candidates[indices[0]] : null;
+    const botId = Number(bot.fetchId()), bx = xOf(bot), by = yOf(bot), bz = zOf(bot);
+    let best = null, bestDist = Infinity;
+    for (const npc of World.npc?.spawns || []) {
+        if (BotRaidSafety.isProtectedRaidEntity(npc) || !npc.fetchAttackable?.() || npc.isDead?.() || Number(npc.fetchDestId?.()) !== botId) continue;
+        const d = Math.hypot(bx - xOf(npc), by - yOf(npc), bz - zOf(npc));
+        if (d <= 5000 && d < bestDist) { bestDist = d; best = npc; }
+    }
+    return best;
 }
 
 function moveTo(session, bot, state, phase, target) {
@@ -336,7 +343,7 @@ function tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, s
         const selection = nearestFreeMonster(bot, leaderSession);
         target = selection?.target || null;
         if (!target) {
-            if (freeMonsters(bot).some((npc) => rejectedTargetUntil(leaderSession, npc.fetchId()) > Date.now())) {
+            if (freeCandidates(bot).some((npc) => rejectedTargetUntil(leaderSession, npc.fetchId()) > Date.now())) {
                 leaderSession.partyPullSearchRetryAt = Date.now() + PULL_ROUTE_SEARCH_COOLDOWN_MS;
                 BotPartyChat.announce(session, { priority: 'coordination', dedupeMs: 30000, key: `pull-no-route:${session.actor.fetchId()}`, templates: [
                     botText("I can't find a safe route to the nearby mobs. Holding here."),
@@ -414,12 +421,11 @@ function current(leaderSession, settings) {
     if (!puller) return { enabled: false, puller: null, target: null, paused: null };
     const target = clearFinishedTarget(leaderSession);
     const state = pullState(leaderSession);
-    const engageable = addon.botPartyPullEvalCurrent(Boolean(puller.actor), Boolean(leaderSession?.actor),
-        puller.actor ? xOf(puller.actor) : 0, puller.actor ? yOf(puller.actor) : 0,
-        leaderSession?.actor ? xOf(leaderSession.actor) : 0, leaderSession?.actor ? yOf(leaderSession.actor) : 0,
-        Boolean(target), target ? xOf(target) : 0, target ? yOf(target) : 0,
-        String(state.source || ''), String(state.phase || ''),
-        state.source === 'bot' ? false : targetIsEngageable(leaderSession, target, puller));
+    const engageable = state.source === 'bot'
+        ? (state.phase === 'engage' || (state.phase === 'return'
+            && Math.hypot(xOf(puller.actor) - xOf(leaderSession.actor), yOf(puller.actor) - yOf(leaderSession.actor)) <= 180
+            && targetDeliveredToCamp(leaderSession, target)))
+        : targetIsEngageable(leaderSession, target, puller);
     return {
         enabled: true, puller, target, paused: pauseReason(leaderSession, puller), engageable,
         phase: state.phase || null, selectionScore: state.selectionScore ?? null, selectionReasons: state.selectionReasons || []

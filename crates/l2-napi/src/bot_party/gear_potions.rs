@@ -4,7 +4,7 @@ use l2_bot_ops_core::bot_roles::{
     self, ArmorViewRow, StopgapWeaponRow,
 };
 use l2_bot_party_core::gear_potions::{
-    self, ArmorCandidate, CanApplyInput, DeferredWishInput, EquipContext, EquipItem, EquipPolicy,
+    self, ArmorCandidate, DeferredWishInput, EquipContext, EquipItem, EquipPolicy,
     PlanKeyInput, PlanNodeMeta, ResumeStoredStageInput, RetainedPrepInput, SelectEvalPhaseInput,
     StopgapCandidate,
 };
@@ -139,23 +139,6 @@ fn to_opt_i64(v: Option<f64>) -> Option<i64> {
 // ===========================================================================
 
 #[napi(object)]
-pub struct JsCanApplyInput {
-    pub has_session: bool,
-    pub player_autopilot: bool,
-    pub can_change_equipment: bool,
-    pub character_leaving: bool,
-    pub force: bool,
-    pub constructor_name: Option<String>,
-    pub account_id: Option<String>,
-    pub has_backpack: bool,
-    pub is_dead: bool,
-    pub has_hits: bool,
-    pub has_casts: bool,
-    pub last_check_at: Option<f64>,
-    pub now_ms: f64,
-}
-
-#[napi(object)]
 pub struct JsEquipItemInput {
     pub id: f64,
     pub self_id: f64,
@@ -270,25 +253,6 @@ pub struct JsSafeCandidateResult {
     pub slot: Option<i32>,
     pub score: Option<f64>,
     pub reason: Option<String>,
-}
-
-#[napi]
-pub fn bot_equip_upgrade_can_apply_now(input: JsCanApplyInput) -> bool {
-    gear_potions::can_apply_now(&CanApplyInput {
-        has_session: input.has_session,
-        player_autopilot: input.player_autopilot,
-        can_change_equipment: input.can_change_equipment,
-        character_leaving: input.character_leaving,
-        force: input.force,
-        constructor_name: input.constructor_name.unwrap_or_default(),
-        account_id: input.account_id.unwrap_or_default(),
-        has_backpack: input.has_backpack,
-        is_dead: input.is_dead,
-        has_hits: input.has_hits,
-        has_casts: input.has_casts,
-        last_check_at: input.last_check_at.unwrap_or(0.0),
-        now_ms: input.now_ms,
-    })
 }
 
 #[napi]
@@ -898,11 +862,6 @@ pub fn bot_healing_potion_constants() -> JsPotionConstants {
         hot_tick_ms: gear_potions::HOT_TICK_MS,
         hot_ms: gear_potions::HOT_MS,
     }
-}
-
-#[napi]
-pub fn bot_healing_potion_use_threshold(role: Option<String>, should_rest_for_mana: bool) -> f64 {
-    gear_potions::use_threshold(role.as_deref().unwrap_or(""), should_rest_for_mana)
 }
 
 #[napi]

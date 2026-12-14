@@ -1,7 +1,6 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botHotLodConstants', 'botHotLodPromoteState', 'botHotLodMatchPlayerContext',
-    'botHotLodEvaluateTier', 'botHotLodTickInterval', 'botHotLodShouldRefreshStatus',
-    'botHotLodBudgetExceeded', 'botHotLodTelemetryCreate'
+    'botHotLodEvaluateTier', 'botHotLodTelemetryCreate'
 ])();
 const Config = require('../Population/PopulationConfig');
 const { hasPlayerClient } = require('../Population/PlayerActivitySignal');
@@ -13,7 +12,8 @@ const {
     fullEnterRadius: FULL_ENTER_RADIUS, fullExitRadius: FULL_EXIT_RADIUS,
     promotionHoldMs: PROMOTION_HOLD_MS, playerThreatHoldMs: PLAYER_THREAT_HOLD_MS,
     fullAmbientTickMs: FULL_AMBIENT_TICK_MS, farVisibleTickMs: FAR_VISIBLE_TICK_MS,
-    preloadTickMs: PRELOAD_TICK_MS, farVisibleTickBudgetMs: FAR_VISIBLE_TICK_BUDGET_MS
+    preloadTickMs: PRELOAD_TICK_MS, farVisibleStatusMs: FAR_VISIBLE_STATUS_MS,
+    fullStatusMs: FULL_STATUS_MS, farVisibleTickBudgetMs: FAR_VISIBLE_TICK_BUDGET_MS
 } = C;
 const telemetry = addon.botHotLodTelemetryCreate();
 
@@ -38,8 +38,8 @@ function promote(session, reason = 'player_interaction', now = Date.now()) {
     const state = stateFor(session);
     const res = addon.botHotLodPromoteState(
         Number(state.promotedUntil || 0),
-        state.lastPromotionReason ?? undefined,
-        String(reason),
+        state.lastPromotionReason != null ? String(state.lastPromotionReason) : undefined,
+        reason != null ? String(reason) : undefined,
         Number(now)
     );
     state.promotedUntil = res.promotedUntil;
@@ -106,7 +106,7 @@ function evaluate(session, sessions = [], now = Date.now()) {
         combat,
         autopilotPermissions: Boolean(session.autopilotPermissions),
         promotedUntil: Number(state.promotedUntil || 0),
-        lastPromotionReason: state.lastPromotionReason ?? undefined,
+        lastPromotionReason: state.lastPromotionReason != null ? String(state.lastPromotionReason) : undefined,
         prevTier: String(state.tier || 'preload'),
         nearestDistance,
         clientVisibilityRadius: CLIENT_VISIBILITY_RADIUS,
@@ -131,17 +131,14 @@ function evaluate(session, sessions = [], now = Date.now()) {
 function nextTickDelay(session, context, random = Math.random) {
     if (!context || context.tier === 'preload') return PRELOAD_TICK_MS;
     if (context.tier === 'visible') return FAR_VISIBLE_TICK_MS;
-    const dist = context.nearestPlayerDistance === undefined ? Number.NaN : Number(context.nearestPlayerDistance);
-    const rand = context.highRisk || dist <= 1200 ? random() : 0;
-    return addon.botHotLodTickInterval(String(context.tier || ''), Boolean(context.highRisk), dist, rand);
+    if (context.highRisk || context.nearestPlayerDistance <= 1200) return 1000 + random() * 200;
+    return FULL_AMBIENT_TICK_MS;
 }
 
 function shouldRefreshStatus(session, context, now = Date.now()) {
     if (!session || context?.tier === 'preload') return false;
-    if (!session.botStatus) return true;
-    return addon.botHotLodShouldRefreshStatus(
-        String(context?.tier || ''), true, Number(stateFor(session).lastStatusAt || 0), Number(now)
-    );
+    const interval = context?.tier === 'visible' ? FAR_VISIBLE_STATUS_MS : FULL_STATUS_MS;
+    return !session.botStatus || now - Number(stateFor(session).lastStatusAt || 0) >= interval;
 }
 
 function recordStatusRefresh(session, durationMs, now = Date.now()) {
@@ -150,8 +147,7 @@ function recordStatusRefresh(session, durationMs, now = Date.now()) {
 }
 
 function budgetExceeded(context, tickStartedAt, now = Date.now()) {
-    return context?.tier === 'visible'
-        && addon.botHotLodBudgetExceeded('visible', Number(tickStartedAt), Number(now));
+    return context?.tier === 'visible' && now - tickStartedAt >= FAR_VISIBLE_TICK_BUDGET_MS;
 }
 
 function recordDeferral() {
@@ -183,6 +179,7 @@ function snapshot(sessions = []) {
         population[tier] = Number(population[tier] || 0) + 1;
     });
     const snap = telemetry.snapshot();
+    const subsystems = Object.fromEntries(snap.subsystems.map(({ name, ...rest }) => [name, rest]));
     return {
         constants: {
             visibilityRadius: CLIENT_VISIBILITY_RADIUS,
@@ -195,7 +192,8 @@ function snapshot(sessions = []) {
             farVisibleTickBudgetMs: FAR_VISIBLE_TICK_BUDGET_MS
         },
         population,
-        ...snap
+        ...snap,
+        subsystems
     };
 }
 

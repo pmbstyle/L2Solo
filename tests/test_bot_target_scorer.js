@@ -205,8 +205,7 @@ assert.equal(BotTargetScorer.score({ ...holyHealer,
             assert.equal(BotTargetScorer.score({ attackable: true, botLevel: 20, npcLevel: 20 }).eligible, true);
             assert.equal(BotTargetScorer.score({ attackable: false, botLevel: 20, npcLevel: 20 }).eligible, false);
             assert.equal(addon.botPartyBuffFamily('chant_of_battle', undefined), 'might');
-            assert.equal(addon.botRestPolicyPetRested(true, false, 0.99), true);
-            assert.equal(addon.botRestPolicyPetRested(true, false, 0.5), false);
+            assert.equal(addon.botPartyBuffFamily('custom_buff', undefined), 'custom_buff');
             assert.equal(typeof BotPvpRisk.evaluate, 'function');
             assert.equal(addon.botPartyRevivalDistance3D(0, 0, 0, 300, 400, 0), 500);
             assert.equal(addon.botPartyAwareWithinCombatHeight(0, 100), true);
@@ -214,14 +213,18 @@ assert.equal(BotTargetScorer.score({ ...holyHealer,
             assert.equal(addon.botCompanionNavSameTarget(10, 20, 0, 10, 20, 0, 32), true);
             assert.equal(addon.botCompanionNavSameTarget(10, 20, 0, 999, 20, 0, 32), false);
             assert.equal(typeof CompNav.sameTarget, 'function');
-            assert.equal(addon.botStatusRatio(50, 100), 0.5);
             assert.equal(addon.botAmbientClean('  a   b  ', 10), 'a b');
+            assert.equal(addon.botAmbientClean('   ', 10), '');
             assert.equal(addon.botPolicyOverlayExpiresInSec(10000, 4000), 6);
             assert.equal(addon.botPolicyOverlayExpiresInSec(4000, 10000), 0);
             assert.equal(typeof PolicyOverlay.normalizeStance, 'function');
-            assert.equal(addon.botCraftPartyIsObjective(true, false), true);
-            assert.equal(addon.botCraftPartyIsObjective(false, false), false);
+            const lod = new addon.BotHotLodTelemetry();
+            lod.recordSubsystem('zeta', 1, 1);
+            lod.recordSubsystem('alpha', 2, 1);
+            assert.deepEqual(lod.snapshot(1000).subsystems.map((s) => s.name), ['zeta', 'alpha']);
             assert.equal(CraftParty.isObjective({ materialParty: true }), true);
+            assert.equal(CraftParty.isObjective({ materialParty: true, clanGoalKey: 'g1' }), false);
+            assert.equal(CraftParty.supplyPause({ partyId: null }, { status: 'active' }, {}, () => ({})), null);
             assert.equal(typeof InvSummary.completeInstances, 'function');
 
             const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|Global\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));

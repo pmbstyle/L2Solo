@@ -1,18 +1,12 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'botSupportPlanConstants',
-    'botSupportPlanIsSupportSkill',
-    'botSupportPlanPartyAuraRadius',
-    'botSupportPlanPartyAuraCanReach',
-    'botSupportPlanInCasterAuraRange',
+    'botSupportPlanFilterSkills',
     'botSupportPlanEvalEncounterContext',
     'botSupportPlanSituationalUseful',
-    'botSupportPlanNeedsRoleCheck',
     'botSupportPlanIndividualRoleAllowed',
-    'botSupportPlanIsPartyMusic',
-    'botSupportPlanBuffCapacity',
     'botSupportPlanHasBuffCapacity',
     'botSupportPlanNeedsSkill',
-    'botSupportPlanSupportKey',
+    'botSupportPlanEvalBatch',
     'botSupportPlanCanStartCast',
     'botSupportPlanEvalReservation',
     'botSupportPlanActionCompare',
@@ -53,21 +47,23 @@ const canCast = (actor, skill) => Intent.usable(actor, skill);
 const invalidatePartyActionCache = () => { supportPlanRevision += 1; };
 
 function supportSkills(actor) {
-    const skills = actor?.skillset?.fetchSkills?.() || actor?.skillset?.skills || [];
-    const excluded = (HotBotPolicyOverlay.get(actor?.session)?.buffPolicy?.excluded || []).map(String);
-    return skills.filter((skill) => {
-        if (!skill) return false;
-        const sem = skill.fetchSemantic?.();
-        return addon.botSupportPlanIsSupportSkill(
-            Boolean(skill.fetchPassive?.()),
-            skill.fetchSkillType?.() ? String(skill.fetchSkillType()) : undefined,
-            Number(skill.fetchConsumedHp?.() || 0),
-            sem?.effectType ? String(sem.effectType) : undefined,
-            sem?.effect ? String(sem.effect) : undefined,
-            sem?.target ? String(sem.target) : undefined,
-            excluded
-        );
+    const raw = (actor?.skillset?.fetchSkills?.() || actor?.skillset?.skills || []).filter((skill) => {
+        if (!skill || skill.fetchPassive?.()) return false;
+        return skill.fetchSemantic?.()?.effectType === 'buff';
     });
+    if (!raw.length) return [];
+    const excluded = (HotBotPolicyOverlay.get(actor?.session)?.buffPolicy?.excluded || []).map(String);
+    return addon.botSupportPlanFilterSkills(raw.map((skill) => {
+        const sem = skill.fetchSemantic?.();
+        return {
+            passive: false,
+            skillType: skill.fetchSkillType?.() ? String(skill.fetchSkillType()) : undefined,
+            consumedHp: Number(skill.fetchConsumedHp?.() || 0),
+            effectType: 'buff',
+            effect: sem?.effect ? String(sem.effect) : undefined,
+            semanticTarget: sem?.target ? String(sem.target) : undefined
+        };
+    }), excluded).map((i) => raw[i]);
 }
 
 function actorPoint(actor) {
@@ -92,30 +88,24 @@ function isCasterCentredSupportAura(skill) {
 }
 
 function partyAuraRadius(skill) {
-    const sem = skill?.fetchSemantic?.() || {};
-    return addon.botSupportPlanPartyAuraRadius(
-        sem.target ? String(sem.target) : undefined,
-        skill?.fetchTargetKind?.() ? String(skill.fetchTargetKind()) : undefined,
-        Number(sem.radius || 0)
-    ) ?? null;
+    if (!isPartyAura(skill)) return null;
+    return Math.max(0, Number(skill?.fetchSemantic?.()?.radius) || 0);
 }
 
 function partyAuraCanReach(provider, target, skill) {
-    const sem = skill?.fetchSemantic?.() || {};
-    const p = actorPoint(provider), t = actorPoint(target);
-    return addon.botSupportPlanPartyAuraCanReach(
-        sem.target ? String(sem.target) : undefined,
-        skill?.fetchTargetKind?.() ? String(skill.fetchTargetKind()) : undefined,
-        Number(sem.radius || 0),
-        p?.locX, p?.locY, t?.locX, t?.locY
-    );
+    const radius = partyAuraRadius(skill);
+    if (radius === null || radius <= 0) return true;
+    const d = distance2d(provider, target);
+    return d === null || d <= radius;
 }
 
 function inSupportRange(provider, target, skill) {
     if (isPartyAura(skill)) return partyAuraCanReach(provider, target, skill);
     if (isCasterCentredSupportAura(skill)) {
-        const p = actorPoint(provider), t = actorPoint(target);
-        return addon.botSupportPlanInCasterAuraRange(Number(skill?.fetchSemantic?.()?.radius || 0), p?.locX, p?.locY, t?.locX, t?.locY);
+        const radius = Math.max(0, Number(skill?.fetchSemantic?.()?.radius) || 0);
+        if (radius <= 0) return true;
+        const d = distance2d(provider, target);
+        return d === null || d <= radius;
     }
     return Intent.inRange(provider, target, skill);
 }
@@ -207,7 +197,7 @@ function createPlanningContext(members = [], options = {}) {
     return {
         preferGroupBuffs: options.preferGroupBuffs ?? raidBuffPreference(members),
         allowAttackInterrupt: options.allowAttackInterrupt === true,
-        effects: new Map(), effectEntries: new Map(), capacity: new Map(),
+        effects: new Map(), effectEntries: new Map(), skillEval: new Map(), canStartCast: new Map(),
         providerSkills: new Map(), auraRecipients: new Map(), auraCapacity: new Map()
     };
 }
@@ -245,16 +235,17 @@ function isUsefulForTarget(target, skill, provider = null, context = {}, plannin
     const effect = normalizedEffect(sem.effect);
     const classUseful = ClassPolicy.buffUseful(target, effect);
     if (classUseful !== null) return classUseful;
-    return !addon.botSupportPlanNeedsRoleCheck(effect)
-        || addon.botSupportPlanIndividualRoleAllowed(effect, String(BotRoles.inferRole(target) || ''));
+    return addon.botSupportPlanIndividualRoleAllowed(effect, String(BotRoles.inferRole(target) || ''));
 }
 
 function isPartyMusic(skill) {
-    const sem = skill?.fetchSemantic?.() || {};
-    return addon.botSupportPlanIsPartyMusic(sem.isDance === true, sem.effect ? String(sem.effect) : undefined);
+    const sem = skill?.fetchSemantic?.() || {}, effect = normalizedEffect(sem.effect);
+    return sem.isDance === true || effect.startsWith('song_') || effect.startsWith('dance_');
 }
 
 function hasSupportBuffCapacity(target, skill, planning = null) {
+    const cached = planning?.skillEval?.get(target)?.get(skill);
+    if (cached !== undefined) return (cached & 2) !== 0;
     const sem = skill?.fetchSemantic?.() || {};
     return addon.botSupportPlanHasBuffCapacity(
         sem.effect ? String(sem.effect) : undefined,
@@ -313,35 +304,45 @@ function canPlanSupportAction(target, provider, skill, members, planning = null)
     return canPlan;
 }
 
-function needsSkill(target, skill, planning = null) {
+const skillMeta = (skill) => {
     const sem = skill?.fetchSemantic?.() || {};
-    const rawDur = skill?.fetchBuffTime?.() ?? sem.durationMs ?? 0;
-    return addon.botSupportPlanNeedsSkill({
+    return {
         selfId: Number(skill?.fetchSelfId?.() || 0),
         level: Number(skill?.fetchLevel?.() || 1),
-        durationMs: Number(rawDur),
+        durationMs: Number(skill?.fetchBuffTime?.() ?? sem.durationMs ?? 0),
         effect: sem.effect ? String(sem.effect) : undefined,
         stackFamily: sem.stackFamily ? String(sem.stackFamily) : undefined,
         stackOrder: Number(sem.stackOrder) || 0,
         isDance: sem.isDance === true,
         statKeys: Object.keys(sem.stats || {})
-    }, planningEffectEntries(target, planning), Date.now());
+    };
+};
+
+function needsSkill(target, skill, planning = null) {
+    const cached = planning?.skillEval?.get(target)?.get(skill);
+    if (cached !== undefined) return (cached & 1) !== 0;
+    return addon.botSupportPlanNeedsSkill(skillMeta(skill), planningEffectEntries(target, planning), Date.now());
 }
 
 function canStartSupportCast(action, planning = null) {
     const actor = action?.provider;
     if (!canCast(actor, action?.skill) || actor?.canUseSkill?.(action?.skill) === false) return false;
-    const silenced = planningEffects(actor, planning).some((e) => e.type === 'debuff' && (e.key === 'silence' || e.category === 'silence'));
-    return addon.botSupportPlanCanStartCast(
-        true, true, Number(actor?.fetchMp?.() || 0), Number(actor?.fetchMaxMp?.() || 0), silenced,
-        Boolean(actor?.state?.fetchTowards?.()), Boolean(actor?.state?.fetchHits?.()), Boolean(actor?.state?.fetchCasts?.()),
-        planning?.allowAttackInterrupt === true
-    );
+    let actorOk = planning?.canStartCast?.get(actor);
+    if (actorOk === undefined) {
+        const silenced = planningEffects(actor, planning).some((e) => e.type === 'debuff' && (e.key === 'silence' || e.category === 'silence'));
+        actorOk = addon.botSupportPlanCanStartCast(
+            true, true, Number(actor?.fetchMp?.() || 0), Number(actor?.fetchMaxMp?.() || 0), silenced,
+            Boolean(actor?.state?.fetchTowards?.()), Boolean(actor?.state?.fetchHits?.()), Boolean(actor?.state?.fetchCasts?.()),
+            planning?.allowAttackInterrupt === true
+        );
+        planning?.canStartCast?.set(actor, actorOk);
+    }
+    return actorOk;
 }
 
 function supportKey(skill) {
     const sem = skill?.fetchSemantic?.() || {};
-    return addon.botSupportPlanSupportKey(Object.keys(sem.stats || {}), sem.effect ? String(sem.effect) : undefined);
+    return [...new Set([...Object.keys(sem.stats || {}), sem.effect].filter(Boolean))].sort().join('|');
 }
 
 const isReserved = (target, skill) => Number(target?.supportReservations?.[supportKey(skill)]?.expiresAt || 0) > Date.now();
@@ -358,10 +359,9 @@ function reserve(action) {
 }
 
 function mapActionKey(a) {
-    const sem = a.skill?.fetchSemantic?.() || {};
     return {
         isPartyTarget: a.skill?.fetchTargetKind?.() === 'party',
-        isPartyMusic: addon.botSupportPlanIsPartyMusic(sem.isDance === true, sem.effect ? String(sem.effect) : undefined),
+        isPartyMusic: isPartyMusic(a.skill),
         puller: Boolean(a.puller),
         leader: Boolean(a.leader),
         skillLevel: Number(a.skill?.fetchLevel?.() || 1),
@@ -372,6 +372,38 @@ function mapActionKey(a) {
 }
 
 const actionCompare = (a, b) => addon.botSupportPlanActionCompare(mapActionKey(a), mapActionKey(b), false);
+
+function prewarmSkillEvals(members, providers, eligibleSkills, planning) {
+    const targetSet = new Set(), skillSet = new Set();
+    for (const m of members) if (Intent.alive(m?.actor)) targetSet.add(m.actor);
+    for (const provider of providers) {
+        for (const { skill } of eligibleSkills.get(provider) || []) {
+            if (!skillSet.has(skill)) skillSet.add(skill);
+            for (const r of partyAuraRecipients(members, provider, skill, planning)) targetSet.add(r);
+        }
+    }
+    const targets = [...targetSet], skills = [...skillSet];
+    if (!targets.length || !skills.length) return;
+    const flags = addon.botSupportPlanEvalBatch(
+        targets.map((t) => planningEffectEntries(t, planning)),
+        skills.map((s) => {
+            const sem = s?.fetchSemantic?.() || {};
+            return {
+                ...skillMeta(s),
+                effectType: sem.effectType ? String(sem.effectType) : undefined,
+                toggle: sem.toggle === true
+            };
+        }),
+        Date.now()
+    );
+    const sLen = skills.length;
+    for (let ti = 0; ti < targets.length; ti++) {
+        let map = planning.skillEval.get(targets[ti]);
+        if (!map) planning.skillEval.set(targets[ti], map = new Map());
+        const base = ti * sLen;
+        for (let si = 0; si < sLen; si++) map.set(skills[si], flags[base + si]);
+    }
+}
 
 function allActions(members, providers, respectReservations = true, planning = createPlanningContext(members)) {
     const context = cachedEncounterContext(members);
@@ -398,6 +430,7 @@ function allActions(members, providers, respectReservations = true, planning = c
         }
         eligibleSkills.set(provider, eligible);
     });
+    prewarmSkillEvals(members, providers, eligibleSkills, planning);
     return members.filter((m) => Intent.alive(m?.actor))
         .flatMap((m) => providers.flatMap((provider) => eligibleSkills.get(provider)
             .filter(({ skill, recipients }) => recipients.has(m.actor)
@@ -568,7 +601,7 @@ function nextAction(caster, members, providers = members.map((m) => m.actor).fil
         const eligible = allActions(members, providers, true, planning)
             .filter((a) => actionAllowed(a, options) && canStartSupportCast(a, planning));
         const idx = addon.botSupportPlanPickBestAction(eligible.map(mapActionKey), options.partyMusicLast === true);
-        next = idx !== undefined && idx !== null ? eligible[idx] : null;
+        next = idx != null ? eligible[idx] : null;
         if (cacheOwner) partyActionCache.set(cacheOwner, { key: cacheKey, revision: supportPlanRevision, at: now, action: next });
     }
     if (!next || (caster && next.provider !== caster)) return null;
@@ -585,7 +618,7 @@ function nextAction(caster, members, providers = members.map((m) => m.actor).fil
 function rebuffRequest(target, providers) {
     const candidates = allActions([{ actor: target, leader: true }], providers, false);
     const idx = addon.botSupportPlanPickBestAction(candidates.map(mapActionKey), false);
-    const candidate = idx !== undefined && idx !== null ? candidates[idx] : null;
+    const candidate = idx != null ? candidates[idx] : null;
     return candidate ? { provider: candidate.provider, effect: candidate.skill.fetchSemantic().effect, skill: candidate.skill } : null;
 }
 

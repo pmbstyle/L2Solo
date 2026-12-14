@@ -1,5 +1,5 @@
 const loadNative = require('../../../NativeAddon').createRequiredLoader([
-    'botPartyCompRoleForState', 'botPartyCompSupportRole', 'botPartyCompRoleCoverage',
+    'botPartyCompSupportRole', 'botPartyCompRoleCoverage',
     'botPartyCompChooseLeader', 'botPartyCompSelectMembers', 'botPartyCompSelectRecruits'
 ]);
 const addon = loadNative();
@@ -11,7 +11,11 @@ const explicitRole = (state) => {
     const role = state?.party?.role || state?.stats?.role;
     return role ? String(role) : undefined;
 };
-const roleForState = (state) => addon.botPartyCompRoleForState(BotRoles.isSpoiler(state), explicitRole(state));
+const roleForState = (state) => {
+    if (BotRoles.isSpoiler(state)) return 'spoiler';
+    const role = state?.party?.role || state?.stats?.role;
+    return role === 'crafter' ? 'dps' : role ? String(role) : 'dps';
+};
 const supportRole = (state, objective) => addon.botPartyCompSupportRole(Boolean(objective), BotRoles.isSpoiler(state), explicitRole(state)) ?? null;
 
 function roleCoverage(states) {

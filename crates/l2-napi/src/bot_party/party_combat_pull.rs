@@ -2,9 +2,9 @@
 //! `l2_bot_party_core::party_combat_pull`.
 
 use l2_bot_party_core::party_combat_pull::{
-    self as core, AwareMember, AwareNpcAttack, AwareNpcThreatCheck, AwarePartyNpc, Point2, Point3,
-    PullCompanion, PullCrowdRecord, PullRankCandidate, RaidBuffMember, RaidClaimEntry,
-    RaidPickupMember, RaidPickupTarget, RaidTankCandidate, RechargeCandidate,
+    self as core, AwareMember, AwarePartyNpc, Point2, Point3, PullBatchCandidateIn,
+    PullCompanion, PullCrowdRecord, RaidBuffMember, RaidClaimEntry, RaidPickupMember,
+    RaidPickupTarget, RaidTankCandidate, RechargeCandidate,
 };
 use napi_derive::napi;
 
@@ -120,90 +120,6 @@ pub fn bot_party_pull_pause_eval(
     }
 }
 
-#[napi]
-pub fn bot_party_pull_attack_range(role: String, skill_range: f64) -> f64 {
-    core::pull_attack_range(&role, skill_range)
-}
-
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_party_pull_actor_can_engage(
-    has_actor: bool,
-    has_target: bool,
-    protected_raid: bool,
-    actor_x: f64,
-    actor_y: f64,
-    target_x: f64,
-    target_y: f64,
-    role: String,
-    skill_range: f64,
-) -> bool {
-    core::actor_can_engage(
-        has_actor,
-        has_target,
-        protected_raid,
-        actor_x,
-        actor_y,
-        target_x,
-        target_y,
-        &role,
-        skill_range,
-    )
-}
-
-#[napi]
-pub fn bot_party_pull_target_delivered(
-    has_leader: bool,
-    has_target: bool,
-    leader_x: f64,
-    leader_y: f64,
-    target_x: f64,
-    target_y: f64,
-) -> bool {
-    core::target_delivered_to_camp(
-        has_leader,
-        has_target,
-        leader_x,
-        leader_y,
-        target_x,
-        target_y,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_party_pull_travelling_away(
-    enabled: bool,
-    puller_is_bot: bool,
-    phase: String,
-    has_leader: bool,
-    puller_x: f64,
-    puller_y: f64,
-    leader_x: f64,
-    leader_y: f64,
-) -> bool {
-    core::travelling_puller_away_from_camp(
-        enabled,
-        puller_is_bot,
-        &phase,
-        has_leader,
-        puller_x,
-        puller_y,
-        leader_x,
-        leader_y,
-    )
-}
-
-#[napi]
-pub fn bot_party_pull_party_reference_level(levels: Vec<f64>, leader_level: f64) -> f64 {
-    core::party_reference_level(&levels, leader_level)
-}
-
-#[napi]
-pub fn bot_party_pull_social_radius(help_radius: f64, max_aggro_radius: f64) -> f64 {
-    core::pull_social_radius(help_radius, max_aggro_radius)
-}
-
 #[napi(object)]
 pub struct JsPullCrowdRecordIn {
     pub id: f64,
@@ -260,68 +176,69 @@ pub fn bot_party_pull_score_target(
 }
 
 #[napi(object)]
-pub struct JsPullRankCandidateIn {
-    pub score: f64,
+pub struct JsPullBatchCandidateIn {
+    pub raw_target_level: f64,
+    pub social_allies: f64,
+    pub target_id: f64,
     pub loc_x: f64,
     pub loc_y: f64,
     pub loc_z: f64,
+    pub crowd_records: Vec<JsPullCrowdRecordIn>,
+}
+
+#[napi(object)]
+pub struct JsPullBatchRankedOut {
+    pub index: u32,
+    pub score: f64,
+    pub reasons: Vec<String>,
 }
 
 #[napi]
-pub fn bot_party_pull_rank_candidates(
-    bot_x: f64,
-    bot_y: f64,
-    bot_z: f64,
-    candidates: Vec<JsPullRankCandidateIn>,
-) -> Vec<u32> {
-    let cands: Vec<PullRankCandidate> = candidates
-        .into_iter()
-        .map(|c| PullRankCandidate {
-            score: c.score,
-            x: c.loc_x,
-            y: c.loc_y,
-            z: c.loc_z,
-        })
-        .collect();
-    core::rank_pull_candidates(bot_x, bot_y, bot_z, &cands)
-}
-
-#[napi]
-pub fn bot_party_pull_rank_by_distance(
-    bot_x: f64,
-    bot_y: f64,
-    bot_z: f64,
-    points: Vec<JsPoint3>,
-    max_distance: Option<f64>,
-) -> Vec<u32> {
-    let pts: Vec<Point3> = points.into_iter().map(Into::into).collect();
-    core::rank_points_by_distance(bot_x, bot_y, bot_z, &pts, max_distance)
-}
-
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_party_pull_should_abandon(
-    has_npc: bool,
-    is_dead: bool,
-    is_protected: bool,
+pub fn bot_party_pull_score_and_rank_targets(
+    reference_level: f64,
     leader_x: f64,
     leader_y: f64,
-    leader_z: f64,
-    npc_x: f64,
-    npc_y: f64,
-    npc_z: f64,
-) -> bool {
-    core::should_abandon_pull_target(
-        has_npc,
-        is_dead,
-        is_protected,
+    bot_x: f64,
+    bot_y: f64,
+    bot_z: f64,
+    candidates: Vec<JsPullBatchCandidateIn>,
+) -> Vec<JsPullBatchRankedOut> {
+    let cands: Vec<PullBatchCandidateIn> = candidates
+        .into_iter()
+        .map(|c| PullBatchCandidateIn {
+            raw_target_level: c.raw_target_level,
+            social_allies: c.social_allies,
+            target_id: c.target_id,
+            loc_x: c.loc_x,
+            loc_y: c.loc_y,
+            loc_z: c.loc_z,
+            crowd_records: c
+                .crowd_records
+                .into_iter()
+                .map(|r| PullCrowdRecord {
+                    id: r.id,
+                    x: r.x,
+                    y: r.y,
+                })
+                .collect(),
+        })
+        .collect();
+    core::score_and_rank_pull_targets(
+        reference_level,
         leader_x,
         leader_y,
-        leader_z,
-        npc_x,
-        npc_y,
-        npc_z,
+        bot_x,
+        bot_y,
+        bot_z,
+        &cands,
     )
+    .into_iter()
+    .map(|r| JsPullBatchRankedOut {
+        index: r.index,
+        score: r.score,
+        reasons: r.reasons,
+    })
+    .collect()
 }
 
 #[napi(object)]
@@ -438,38 +355,6 @@ pub fn bot_party_pull_eval_phase_step(
         next_phase: out.next_phase,
         clear_move: out.clear_move,
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_party_pull_eval_current(
-    has_puller_actor: bool,
-    has_leader_actor: bool,
-    puller_x: f64,
-    puller_y: f64,
-    leader_x: f64,
-    leader_y: f64,
-    has_target: bool,
-    target_x: f64,
-    target_y: f64,
-    source: String,
-    phase: String,
-    companion_engageable: bool,
-) -> bool {
-    core::eval_pull_current_engageable(
-        has_puller_actor,
-        has_leader_actor,
-        puller_x,
-        puller_y,
-        leader_x,
-        leader_y,
-        has_target,
-        target_x,
-        target_y,
-        &source,
-        &phase,
-        companion_engageable,
-    )
 }
 
 // ============================================================================
@@ -646,7 +531,6 @@ pub fn bot_party_raid_combat_in_ally_range(
 
 #[napi(object)]
 pub struct JsRaidBuffMemberIn {
-    pub actor_id: f64,
     pub role: String,
     pub is_music_fighter: bool,
     pub is_player_leader: bool,
@@ -657,21 +541,14 @@ pub struct JsRaidBuffMemberIn {
     pub pending_has_expires_at: bool,
     pub pending_expires_at: f64,
     pub can_cast: bool,
-    pub needs_rebuff: bool,
-    pub rebuff_until: f64,
     pub under_attack_by_id: bool,
     pub anchor_has_incoming_heal: bool,
 }
 
 #[napi(object)]
 pub struct JsRaidBuffPlanOut {
-    pub heal_below: f64,
     pub recovery_support_indices: Vec<u32>,
-    pub support_indices: Vec<u32>,
     pub clear_pending_indices: Vec<u32>,
-    pub clear_rebuff_by_time_indices: Vec<u32>,
-    pub check_rebuff_indices: Vec<u32>,
-    pub assigned_rebuff_until: Vec<f64>,
     pub ready_provider_indices: Vec<u32>,
     pub regular_ready_indices: Vec<u32>,
     pub music_ready_indices: Vec<u32>,
@@ -699,7 +576,6 @@ pub fn bot_party_raid_combat_eval_buffs(
     let m_refs: Vec<RaidBuffMember<'_>> = members
         .iter()
         .map(|m| RaidBuffMember {
-            actor_id: m.actor_id,
             role: &m.role,
             is_music_fighter: m.is_music_fighter,
             is_player_leader: m.is_player_leader,
@@ -710,8 +586,6 @@ pub fn bot_party_raid_combat_eval_buffs(
             pending_has_expires_at: m.pending_has_expires_at,
             pending_expires_at: m.pending_expires_at,
             can_cast: m.can_cast,
-            needs_rebuff: m.needs_rebuff,
-            rebuff_until: m.rebuff_until,
             under_attack_by_id: m.under_attack_by_id,
             anchor_has_incoming_heal: m.anchor_has_incoming_heal,
         })
@@ -734,13 +608,8 @@ pub fn bot_party_raid_combat_eval_buffs(
         &m_refs,
     );
     JsRaidBuffPlanOut {
-        heal_below: out.heal_below,
         recovery_support_indices: out.recovery_support_indices,
-        support_indices: out.support_indices,
         clear_pending_indices: out.clear_pending_indices,
-        clear_rebuff_by_time_indices: out.clear_rebuff_by_time_indices,
-        check_rebuff_indices: out.check_rebuff_indices,
-        assigned_rebuff_until: out.assigned_rebuff_until,
         ready_provider_indices: out.ready_provider_indices,
         regular_ready_indices: out.regular_ready_indices,
         music_ready_indices: out.music_ready_indices,
@@ -934,34 +803,6 @@ pub fn bot_party_aware_within_combat_height(actor_z: f64, target_z: f64) -> bool
     core::within_combat_height(actor_z, target_z)
 }
 
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_party_aware_within_defense_range(
-    has_center: bool,
-    has_actor: bool,
-    same_actor: bool,
-    has_observer: bool,
-    center_x: f64,
-    center_y: f64,
-    center_z: f64,
-    actor_x: f64,
-    actor_y: f64,
-    actor_z: f64,
-) -> bool {
-    core::within_party_defense_range(
-        has_center,
-        has_actor,
-        same_actor,
-        has_observer,
-        center_x,
-        center_y,
-        center_z,
-        actor_x,
-        actor_y,
-        actor_z,
-    )
-}
-
 #[napi]
 pub fn bot_party_aware_player_scan_reach(
     center_x: f64,
@@ -993,137 +834,6 @@ pub fn bot_party_aware_player_in_member_radius(
         })
         .collect();
     core::player_in_member_radius(actor_x, actor_y, radius, &pts)
-}
-
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_party_aware_recent_incoming_valid(
-    has_threat_id: bool,
-    has_actor: bool,
-    now: f64,
-    threat_at: f64,
-    npc_exists: bool,
-    npc_attackable: bool,
-    npc_dead: bool,
-    actor_x: f64,
-    actor_y: f64,
-    actor_z: f64,
-    npc_x: f64,
-    npc_y: f64,
-    npc_z: f64,
-    npc_radius: f64,
-) -> bool {
-    core::recent_incoming_valid(
-        has_threat_id,
-        has_actor,
-        now,
-        threat_at,
-        npc_exists,
-        npc_attackable,
-        npc_dead,
-        actor_x,
-        actor_y,
-        actor_z,
-        npc_x,
-        npc_y,
-        npc_z,
-        npc_radius,
-    )
-}
-
-#[napi(object)]
-pub struct JsAwareNpcAttackIn {
-    pub attackable: bool,
-    pub dead: bool,
-    pub state_dead: bool,
-    pub dest_id: f64,
-    pub loc_x: f64,
-    pub loc_y: f64,
-    pub loc_z: f64,
-}
-
-#[napi]
-pub fn bot_party_aware_filter_attacking_npcs(
-    actor_id: f64,
-    actor_x: f64,
-    actor_y: f64,
-    actor_z: f64,
-    radius: f64,
-    check_radius: bool,
-    npcs: Vec<JsAwareNpcAttackIn>,
-) -> Vec<u32> {
-    let items: Vec<AwareNpcAttack> = npcs
-        .into_iter()
-        .map(|n| AwareNpcAttack {
-            attackable: n.attackable,
-            dead: n.dead,
-            state_dead: n.state_dead,
-            dest_id: n.dest_id,
-            x: n.loc_x,
-            y: n.loc_y,
-            z: n.loc_z,
-        })
-        .collect();
-    core::filter_attacking_npcs(
-        actor_id,
-        actor_x,
-        actor_y,
-        actor_z,
-        radius,
-        check_radius,
-        &items,
-    )
-}
-
-#[napi]
-pub fn bot_party_aware_has_direct_attacker(
-    actor_id: f64,
-    actor_z: f64,
-    npcs: Vec<JsAwareNpcAttackIn>,
-) -> bool {
-    let items: Vec<AwareNpcAttack> = npcs
-        .into_iter()
-        .map(|n| AwareNpcAttack {
-            attackable: n.attackable,
-            dead: n.dead,
-            state_dead: n.state_dead,
-            dest_id: n.dest_id,
-            x: n.loc_x,
-            y: n.loc_y,
-            z: n.loc_z,
-        })
-        .collect();
-    core::has_direct_attacker(actor_id, actor_z, &items)
-}
-
-#[napi(object)]
-pub struct JsAwareNpcThreatCheckIn {
-    pub attackable: bool,
-    pub dead: bool,
-    pub state_dead: bool,
-    pub dest_id: f64,
-    pub hating: f64,
-    pub loc_z: f64,
-}
-
-#[napi]
-pub fn bot_party_aware_find_threatening_npc(
-    actor_id: f64,
-    actor_z: f64,
-    npcs: Vec<JsAwareNpcThreatCheckIn>,
-) -> Option<u32> {
-    let items: Vec<AwareNpcThreatCheck> = npcs
-        .into_iter()
-        .map(|n| AwareNpcThreatCheck {
-            attackable: n.attackable,
-            dead: n.dead,
-            state_dead: n.state_dead,
-            dest_id: n.dest_id,
-            hating: n.hating,
-            z: n.loc_z,
-        })
-        .collect();
-    core::find_threatening_npc(actor_id, actor_z, &items)
 }
 
 #[napi(object)]
@@ -1191,58 +901,6 @@ pub fn bot_party_aware_pick_npc_threat(
         })
         .collect();
     core::pick_npc_threat(puller_id, &m_refs, &items)
-}
-
-#[napi]
-pub fn bot_party_aware_options_key(npc_radius: f64, player_radius: f64) -> String {
-    core::awareness_options_key(npc_radius, player_radius)
-}
-
-#[napi]
-pub fn bot_party_aware_max_age_ms(opt_max_age: Option<f64>) -> f64 {
-    core::awareness_max_age_ms(opt_max_age)
-}
-
-#[allow(clippy::too_many_arguments)]
-#[napi]
-pub fn bot_party_aware_cached_threat_usable(
-    has_entry: bool,
-    now: f64,
-    created_at: f64,
-    max_age_ms: f64,
-    options_key_matches: bool,
-    same_npc_registry: bool,
-    same_npc_radius_reader: bool,
-    entry_npc_threat_rev: f64,
-    world_npc_threat_rev: f64,
-    entry_user_rev: f64,
-    world_user_rev: f64,
-    has_actor: bool,
-    actor_dead: bool,
-    actor_state_dead: bool,
-    is_recent_incoming_source: bool,
-    projected_target_id: f64,
-    current_target_id: f64,
-) -> bool {
-    core::cached_threat_usable(
-        has_entry,
-        now,
-        created_at,
-        max_age_ms,
-        options_key_matches,
-        same_npc_registry,
-        same_npc_radius_reader,
-        entry_npc_threat_rev,
-        world_npc_threat_rev,
-        entry_user_rev,
-        world_user_rev,
-        has_actor,
-        actor_dead,
-        actor_state_dead,
-        is_recent_incoming_source,
-        projected_target_id,
-        current_target_id,
-    )
 }
 
 #[napi]

@@ -490,6 +490,36 @@ pub fn progress_compare_params(input: &CompareParamsInput) -> CompareParamsOutpu
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProgressCompareEvalInput {
+    pub solo: Option<ProgressEvalRoute>,
+    pub party: Option<ProgressEvalRoute>,
+    pub remaining: f64,
+    pub solo_item_hours: Option<f64>,
+    pub party_item_hours: Option<f64>,
+    pub delivery_hours: Option<f64>,
+    pub lean: f64,
+    pub params: CompareParamsInput,
+}
+
+pub fn progress_compare_evaluate(input: &ProgressCompareEvalInput) -> ProgressEvalOutput {
+    let p = progress_compare_params(&input.params);
+    progress_evaluate(&ProgressEvalInput {
+        solo: input.solo.clone(),
+        party: input.party.clone(),
+        remaining: input.remaining,
+        cash: p.cash,
+        spendable: p.spendable,
+        fee: p.fee,
+        reward_fee: p.reward_fee,
+        solo_item_hours: input.solo_item_hours,
+        party_item_hours: input.party_item_hours,
+        delivery_hours: input.delivery_hours,
+        assembly_hours: p.assembly_hours,
+        lean: input.lean,
+    })
+}
+
 // ===========================================================================
 // 2. PartyRequestPlanner (`bot_party_req_*`)
 // ===========================================================================
@@ -1346,7 +1376,7 @@ pub fn activation_place_resolve_plan(input: &ResolvePlanInput) -> ResolvePlanOut
             None
         }
     } else if raid || (on_spot && !input.around_lead) {
-        if raid || input.finite_source {
+        if input.finite_source {
             Some("spot".to_string())
         } else {
             None
@@ -1403,6 +1433,31 @@ pub struct CampRow {
     pub forecast_known: bool,
 }
 
+fn ascii_locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let mut ia = a.chars();
+    let mut ib = b.chars();
+    loop {
+        match (ia.next(), ib.next()) {
+            (Some(ca), Some(cb)) => {
+                let la = ca.to_ascii_lowercase();
+                let lb = cb.to_ascii_lowercase();
+                if la != lb {
+                    return la.cmp(&lb);
+                }
+            }
+            (None, None) => break,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+        }
+    }
+    for (ca, cb) in a.chars().zip(b.chars()) {
+        if ca != cb {
+            return cb.cmp(&ca);
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
 pub fn craft_party_merge_sort_camps(
     existing: &[CampRow],
     incoming: &[CampRow],
@@ -1423,7 +1478,7 @@ pub fn craft_party_merge_sort_camps(
         b.forecast_known
             .cmp(&a.forecast_known)
             .then_with(|| crate::f64_cmp_desc(a.rate, b.rate))
-            .then_with(|| a.spot_id.cmp(&b.spot_id))
+            .then_with(|| ascii_locale_cmp(&a.spot_id, &b.spot_id))
     });
     list.truncate(max_camps as usize);
     list
@@ -1704,11 +1759,17 @@ pub struct SelectCoreCandidate {
     pub level: f64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectCoreOutput {
+    pub core_indices: Vec<u32>,
+    pub deduped_indices: Vec<u32>,
+}
+
 pub fn craft_party_select_core_indices(
     candidates: &[SelectCoreCandidate],
     level_range: f64,
     max_size: f64,
-) -> Vec<u32> {
+) -> SelectCoreOutput {
     // Deduplicate eligible candidates preserving first-seen Map insertion order
     // while overwriting with latest matching state (exact JS Map semantics).
     let mut deduped: Vec<(usize, &SelectCoreCandidate)> = Vec::new();
@@ -1728,7 +1789,12 @@ pub fn craft_party_select_core_indices(
     }
     let anchor = match deduped.iter().find(|(_, c)| c.is_open_material) {
         Some((_, c)) => *c,
-        None => return Vec::new(),
+        None => {
+            return SelectCoreOutput {
+                core_indices: Vec::new(),
+                deduped_indices: Vec::new(),
+            }
+        }
     };
     let cap = crate::js_min(f64::from(MAX_CORE), max_size);
     let cap_n = if cap.is_nan() || cap <= 0.0 {
@@ -1736,7 +1802,8 @@ pub fn craft_party_select_core_indices(
     } else {
         cap.floor() as usize
     };
-    deduped
+    let deduped_indices: Vec<u32> = deduped.iter().map(|(idx, _)| *idx as u32).collect();
+    let core_indices: Vec<u32> = deduped
         .into_iter()
         .filter(|(_, c)| {
             c.is_open_material
@@ -1745,7 +1812,11 @@ pub fn craft_party_select_core_indices(
         })
         .take(cap_n)
         .map(|(idx, _)| idx as u32)
-        .collect()
+        .collect();
+    SelectCoreOutput {
+        core_indices,
+        deduped_indices,
+    }
 }
 
 // ===========================================================================
@@ -2051,6 +2122,38 @@ mod tests {
         helper_pay.delivery_hours = Some(2.0);
         let pay_out = progress_evaluate(&helper_pay);
         assert_eq!(pay_out.party_hours, Some(12.0));
+
+        let combined = progress_compare_evaluate(&ProgressCompareEvalInput {
+            solo: Some(route(100.0, 1000.0, 0.0)),
+            party: Some(route(200.0, 1200.0, 0.0)),
+            remaining: 1000.0,
+            solo_item_hours: None,
+            party_item_hours: None,
+            delivery_hours: None,
+            lean: 1.0,
+            params: CompareParamsInput {
+                adena: 1000.0,
+                refill_reserve: 200.0,
+                has_material_goal: false,
+                material_cash: None,
+                afford_kind: None,
+                afford_at: 0.0,
+                help_status: None,
+                help_payer_id: 0.0,
+                state_id: 1.0,
+                help_fee: 0.0,
+                help_remaining: None,
+                has_helpers: false,
+                helpers_count: 0.0,
+                state_is_helper: false,
+                peers_len: 1.0,
+                has_party: true,
+                party_travel_hours: 0.0,
+                first_step_hours: 0.25,
+            },
+        });
+        assert!(combined.accept);
+        assert_eq!(combined.reason, "party_sooner");
     }
 
     #[test]
@@ -2147,6 +2250,39 @@ mod tests {
             &[Some(from)],
             50.0
         ));
+
+        // Raid placement without a finite source must not recover to "spot".
+        let raid_plan_base = ResolvePlanInput {
+            fixed: false,
+            summoned: false,
+            has_road_from: false,
+            road_from_landing: false,
+            in_start_town: false,
+            road_dist_from_start: 0.0,
+            raid: true,
+            on_held_spot: false,
+            group: false,
+            around_lead: false,
+            finite_source: false,
+            finite_road_from: false,
+            has_placement_radius_opt: false,
+            placement_radius_opt: 0.0,
+            min_player_distance: 200.0,
+            config_placement_radius: 600.0,
+        };
+        assert_eq!(
+            activation_place_resolve_plan(&raid_plan_base).recovery_kind,
+            None
+        );
+        assert_eq!(
+            activation_place_resolve_plan(&ResolvePlanInput {
+                finite_source: true,
+                ..raid_plan_base
+            })
+            .recovery_kind
+            .as_deref(),
+            Some("spot")
+        );
     }
 
     #[test]
@@ -2198,6 +2334,53 @@ mod tests {
             attempts: 0.0,
         });
         assert!(key > 0);
+
+        // ASCII case-insensitive primary + lowercase-before-uppercase secondary spot sort.
+        let tie_rows: Vec<CampRow> = ["Ab", "aB", "Spot_b", "spot_a", "A", "a"]
+            .into_iter()
+            .map(|spot_id| CampRow {
+                spot_id: spot_id.to_string(),
+                npc_id: 1.0,
+                item_id: 10.0,
+                source_kind: "drop".to_string(),
+                rate: 0.5,
+                npc_level: 60.0,
+                forecast_known: true,
+            })
+            .collect();
+        let sorted = craft_party_merge_sort_camps(&tie_rows, &[], 10);
+        let spot_ids: Vec<&str> = sorted.iter().map(|r| r.spot_id.as_str()).collect();
+        assert_eq!(spot_ids, vec!["a", "A", "aB", "Ab", "spot_a", "Spot_b"]);
+
+        let sel = craft_party_select_core_indices(
+            &[
+                SelectCoreCandidate {
+                    character_id: 1.0,
+                    eligible: true,
+                    is_open_material: true,
+                    spot_id: Some("s1".to_string()),
+                    level: 55.0,
+                },
+                SelectCoreCandidate {
+                    character_id: 2.0,
+                    eligible: true,
+                    is_open_material: false,
+                    spot_id: None,
+                    level: 56.0,
+                },
+                SelectCoreCandidate {
+                    character_id: 1.0,
+                    eligible: true,
+                    is_open_material: true,
+                    spot_id: Some("s1".to_string()),
+                    level: 57.0,
+                },
+            ],
+            4.0,
+            5.0,
+        );
+        assert_eq!(sel.core_indices, vec![2]);
+        assert_eq!(sel.deduped_indices, vec![2, 1]);
     }
 
     #[test]

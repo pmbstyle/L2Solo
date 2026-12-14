@@ -9,7 +9,6 @@ const addon = require('../../../NativeAddon').createRequiredLoader([
     'botSurvivalFloorLoadLimit',
     'botSurvivalFloorEvaluate',
     'botSurvivalFloorStateInventory',
-    'botSurvivalFloorCastCost',
     'botSurvivalFloorBagMarks'
 ])();
 const { firstWeightStep: FIRST_WEIGHT_STEP, soloBagSlots: SOLO_BAG_SLOTS } = addon.botSurvivalFloorConstants();
@@ -62,7 +61,7 @@ function stateCastCosts(state, profile, timestamp) {
     }).map((skill) => {
         const stat = skill.spell ? 'magicalMpConsumeMul' : 'physicalMpConsumeMul';
         const equipment = skill.spell ? 'magicalMpConsumeRateMul' : 'physicalMpConsumeRateMul';
-        return addon.botSurvivalFloorCastCost(Number(skill.mp || 0), multiplier(stat), multiplier(equipment));
+        return Math.max(0, Math.floor(Number(skill.mp || 0) * multiplier(stat) * multiplier(equipment) + 1e-9));
     });
 }
 

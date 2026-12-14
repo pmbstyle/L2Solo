@@ -1,8 +1,7 @@
 'use strict';
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botActivationPlaceConstants', 'botActivationPlaceFloorStep', 'botActivationPlaceFloorAccept',
-    'botActivationPlaceRoadSteps', 'botActivationPlaceRallyIndices', 'botActivationPlaceMobAnchors',
-    'botActivationPlaceRingCandidates', 'botActivationPlaceSamplePoint', 'botActivationPlacePlayerInRange',
+    'botActivationPlaceConstants', 'botActivationPlaceRoadSteps', 'botActivationPlaceRallyIndices',
+    'botActivationPlaceMobAnchors', 'botActivationPlaceRingCandidates',
     'botActivationPlaceResolvePlan', 'botActivationPlaceGroupValid'
 ])();
 const C = addon.botActivationPlaceConstants();
@@ -39,14 +38,18 @@ function floor(loc, above, below = C.floorBelow) {
     const locX = Math.round(valid.locX), locY = Math.round(valid.locY), locZ = valid.locZ;
     let cell = Geo.getCellData(locX, locY, locZ);
     if (!Geo.hasGeo(locX, locY)) return null;
-    const probe = addon.botActivationPlaceFloorStep(locX, locY, locZ, Number(above), Number(below), Number(cell.z));
-    if (probe.needsUnder) {
-        const under = Geo.getCellData(locX, locY, probe.underZ);
-        cell = under.z <= locZ + above && under.z >= locZ - below ? under : Geo.getCellData(locX, locY, probe.fallbackZ);
+    if (cell.z > locZ + above) {
+        const under = Geo.getCellData(locX, locY, 2 * locZ - cell.z);
+        cell = under.z <= locZ + above && under.z >= locZ - below ? under : Geo.getCellData(locX, locY, locZ - below / 2);
     }
-    return addon.botActivationPlaceFloorAccept(locZ, Number(above), Number(below), Number(cell.z), Number(cell.nswe))
+    return cell.nswe && Number.isFinite(cell.z) && cell.z <= locZ + above && cell.z >= locZ - below
         ? { locX, locY, locZ: cell.z } : null;
 }
+
+const samplePoint = (anchor, minRadius, maxRadius) => {
+    const angle = Math.random() * Math.PI * 2, radius = minRadius + Math.random() * (maxRadius - minRadius);
+    return { locX: Math.round(anchor.locX + Math.cos(angle) * radius), locY: Math.round(anchor.locY + Math.sin(angle) * radius), locZ: anchor.locZ };
+};
 
 const connected = (from, to) => Geo.canWalkStraight(from.locX, from.locY, from.locZ, to.locX, to.locY, to.locZ)
     && Geo.canWalkStraight(to.locX, to.locY, to.locZ, from.locX, from.locY, from.locZ);
@@ -73,8 +76,10 @@ function roadStepBack(loc, from) {
 }
 
 function spotRally(spot, loc, stands) {
+    const from = toLoc(loc);
+    if (!from) return null;
     const valid = (spot.arrivalPoints || []).filter(p => toLoc(p));
-    const points = addon.botActivationPlaceRallyIndices(valid.map(toLoc), toLoc(loc)).map(i => valid[i]);
+    const points = valid.length ? addon.botActivationPlaceRallyIndices(valid.map(toLoc), from).map(i => valid[i]) : [];
     if (spot.raidBoss !== true && spot.center) points.push(spot.center);
     for (const point of points) {
         const rally = stands(point);
@@ -89,7 +94,7 @@ const onHeldSpot = (state, spot) => !!spot && spot.raidBoss !== true
 function huntedMobs(state, spot) {
     const npcId = PartyHuntingTarget.competitionNpcId(null, state, spot);
     if (!npcId) return [];
-    const from = toLoc(state.loc), mobs = [];
+    const from = { locX: Number(state.loc.locX), locY: Number(state.loc.locY), locZ: Number(state.loc.locZ) }, mobs = [];
     for (const npc of invoke('GameServer/World/World').fetchNpcsInRadius(from.locX, from.locY, C.mobScan)) {
         if (Number(npc.fetchSelfId?.()) !== npcId || npc.isDead?.()) continue;
         const loc = { locX: npc.fetchLocX(), locY: npc.fetchLocY(), locZ: npc.fetchLocZ() };
@@ -152,7 +157,10 @@ function resolve(state, options = {}) {
     });
     const playerLoc = player ? toLoc(player) : null;
     const acceptable = (point, from) => {
-        if (playerLoc && !addon.botActivationPlacePlayerInRange(point, playerLoc, plan.nearest, Number(Config.activationRadius))) return null;
+        if (playerLoc) {
+            const dist = distance(point, playerLoc);
+            if (dist < plan.nearest || dist > Config.activationRadius) return null;
+        }
         const loc = ground(point, C.floorBelow);
         if (!loc || (raid && !SpotService.containsLocation(savedSpot, loc)) || !connected(from, loc)) return null;
         return { loc, spot: physicalSpot(loc) };
@@ -161,7 +169,7 @@ function resolve(state, options = {}) {
     for (let i = 0; mobs.length && i < Config.activationPlacementAttempts; i++) {
         const mob = floor(mobs[i % mobs.length], C.placeAbove);
         if (!mob) continue;
-        const placement = acceptable(addon.botActivationPlaceSamplePoint(mob, Math.random(), Math.random(), C.mobNear, C.mobFar), mob);
+        const placement = acceptable(samplePoint(mob, C.mobNear, C.mobFar), mob);
         if (placement && SpotService.containsLocation(savedSpot, placement.loc) && !crowded(placement.loc)) {
             return { loc: placement.loc, spot: savedSpot };
         }
@@ -178,7 +186,7 @@ function resolve(state, options = {}) {
             if (placement) return placement;
         }
         for (let i = 0; i < Config.activationPlacementAttempts; i++) {
-            const placement = acceptable(addon.botActivationPlaceSamplePoint(anchor, Math.random(), Math.random(), 0, plan.placementRadius), anchor);
+            const placement = acceptable(samplePoint(anchor, 0, plan.placementRadius), anchor);
             if (placement) return placement;
         }
         return acceptable(anchor, anchor);

@@ -1,26 +1,26 @@
 'use strict';
 
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botSoloSelfHealIsSelfHeal',
     'botSoloSelfHealAmount',
     'botSoloSelfHealPace',
     'botSoloSelfHealPickInFight',
     'botSoloSelfHealPickBetweenFights'
 ])();
+const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
 const EffectStats = invoke('GameServer/Effects/EffectStats');
 const Utility = invoke('GameServer/Bot/AI/BotCombatUtility');
 const RestPolicy = invoke('GameServer/Bot/AI/RestPolicy');
 const PetHealRule = invoke('GameServer/Bot/AI/PetHealRule');
 
+const INSTANT = new Set([C4SkillRules.HEAL, C4SkillRules.HEAL_PERCENT, C4SkillRules.HEAL_STATIC, C4SkillRules.HEAL_HOT]);
+const PERIODIC = new Set([C4SkillRules.HOT, C4SkillRules.HEAL_HOT]);
+const ON_SELF = new Set(['self', 'friendly', 'party', 'ally']);
 const lists = new WeakMap();
 
 function selfHeal(semantic, targetKind, periodic) {
-    return addon.botSoloSelfHealIsSelfHeal(
-        semantic?.skillType ? String(semantic.skillType) : undefined,
-        semantic?.target ? String(semantic.target) : undefined,
-        targetKind ? String(targetKind) : undefined,
-        Boolean(periodic)
-    );
+    const type = semantic?.skillType;
+    return (INSTANT.has(type) || (Boolean(periodic) && PERIODIC.has(type)))
+        && ON_SELF.has(semantic?.target || targetKind);
 }
 
 function healAmount(actor, skill, semantic, periodic) {
@@ -93,7 +93,7 @@ function inFight(actor, { mobHp, dealtPerMs, takenPerMs }) {
         Number(mobHp), Number(dealtPerMs), Number(takenPerMs),
         false, mapHeals(actor, list, false)
     );
-    return idx !== undefined && idx !== null ? list[idx].skill : null;
+    return idx != null ? list[idx].skill : null;
 }
 
 function betweenFights(actor, { wait = false } = {}) {

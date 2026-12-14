@@ -141,38 +141,6 @@ pub fn bot_raid_safety_constants() -> JsRaidSafetyConstants {
 }
 
 #[napi]
-pub fn bot_raid_safety_is_raid_boss(
-    fetch_is_raid_boss: bool,
-    model_raid_boss: bool,
-    template_raid_boss: bool,
-    kind: String,
-    template_kind: String,
-    model_template_kind: String,
-) -> bool {
-    core::is_raid_boss(
-        fetch_is_raid_boss,
-        model_raid_boss,
-        template_raid_boss,
-        &kind,
-        &template_kind,
-        &model_template_kind,
-    )
-}
-
-#[napi]
-pub fn bot_raid_safety_is_raid_minion(
-    minion_boss_object_id: f64,
-    minion_boss_template_id: f64,
-    in_minion_template_set: bool,
-) -> bool {
-    core::is_raid_minion(
-        minion_boss_object_id,
-        minion_boss_template_id,
-        in_minion_template_set,
-    )
-}
-
-#[napi]
 pub fn bot_raid_safety_is_valid_clan_raid_objective(
     party_status: String,
     encounter_status: String,

@@ -1,10 +1,8 @@
 'use strict';
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botPartyReqSeeksParty', 'botPartyReqSeeksProgress', 'botPartyReqMeetsAtSpot',
-    'botPartyReqMeetingKey', 'botPartyReqIsClosed', 'botPartyReqFormingSkips',
-    'botPartyReqLimitsForObjective', 'botPartyReqObjectiveSpot', 'botPartyReqObjectiveForPlan',
+    'botPartyReqMeetingKey', 'botPartyReqLimitsForObjective', 'botPartyReqObjectiveForPlan',
     'botPartyReqProgressAskKey', 'botPartyReqEligible', 'botPartyReqFinalizeRequest',
-    'botPartyReqSelectStateObjective', 'botPartyReqTraceCommit'
+    'botPartyReqTraceCommit'
 ])();
 const Config = invoke('GameServer/Bot/Population/PopulationConfig');
 const Material = require('./CraftMaterialParty');
@@ -26,8 +24,7 @@ function supportWithoutGround(state, spots, earning = state?.stats?.earning, pla
         invoke('GameServer/Bot/AI/LevelingRoutes').targetLevelForState(state, { mode: 'solo' }));
 }
 
-const seeksParty = state => addon.botPartyReqSeeksParty(
-    optStr(state?.stats?.partyRequest?.status), optStr(state?.stats?.partyRequest?.reason));
+const seeksParty = state => state?.stats?.partyRequest?.status === 'open' && state.stats.partyRequest.reason === NO_SOLO_GROUND;
 
 function seekObjective(state, previous, { spots, timestamp, economy = null, plan }) {
     if (state?.party?.partyId || !supportWithoutGround(state, spots, economy?.statsPacket?.earning || state?.stats?.earning, plan)) return null;
@@ -79,8 +76,8 @@ function progressObjective(state, { spots, timestamp, economy = null, memo = nul
         spotId, npcId: null, itemId: null, targetId: null };
 }
 
-const seeksProgress = state => addon.botPartyReqSeeksProgress(
-    optStr(state?.stats?.partyRequest?.status), optStr(state?.stats?.partyRequest?.reason), Dungeon.LEVELING);
+const seeksProgress = state => state?.stats?.partyRequest?.status === 'open'
+    && (state.stats.partyRequest.reason === PARTY_PROGRESS || state.stats.partyRequest.reason === Dungeon.LEVELING);
 
 function meetingKey(objective, level, spots) {
     if (objective?.status !== 'open' || (objective.reason !== NO_SOLO_GROUND && objective.reason !== PARTY_PROGRESS)) return null;
@@ -91,14 +88,13 @@ function meetingKey(objective, level, spots) {
         optStr(region), Number(level), Number(range)) ?? null;
 }
 
-const meetsAtSpot = objective => addon.botPartyReqMeetsAtSpot(
-    optStr(objective?.reason), optStr(objective?.kind), Dungeon.LEVELING);
+const MEETING_REASONS = new Set(['shared_target', NO_SOLO_GROUND, PARTY_PROGRESS, Dungeon.LEVELING]);
+const meetsAtSpot = objective => MEETING_REASONS.has(objective?.reason) || objective?.kind === 'shared_target';
 
-const closed = state => addon.botPartyReqIsClosed(optStr(state?.stats?.partyRequest?.status));
+const closed = state => state?.stats?.partyRequest?.status === 'closed';
 
-const formingSkips = state => addon.botPartyReqFormingSkips(
-    optStr(state?.stats?.equipmentPlan?.strategy),
-    Boolean(invoke('GameServer/Bot/AI/BotServiceIdentity').isStaticService(state)));
+const formingSkips = state => state?.stats?.equipmentPlan?.strategy === 'market'
+    || invoke('GameServer/Bot/AI/BotServiceIdentity').isStaticService(state);
 
 function limitsForObjective(objective = null, defaults = {}) {
     const fullRosterCapacity = !objective?.opportunisticRaid && objective?.fullRoster
@@ -119,9 +115,9 @@ function limitsForObjective(objective = null, defaults = {}) {
     return { maxSize: res.maxSize, minSize: res.minSize, levelRange };
 }
 
-const objectiveSpot = (state, objective = null) => addon.botPartyReqObjectiveSpot(
-    optStr(objective?.spotId), optStr(state?.stats?.equipmentPlan?.status),
-    optStr(state?.stats?.equipmentPlan?.next?.spotId), optStr(state?.spotId)) ?? null;
+const objectiveSpot = (state, objective = null) => objective?.spotId
+    || (state?.stats?.equipmentPlan?.status === 'active' ? state.stats.equipmentPlan.next?.spotId : null)
+    || state?.spotId || null;
 
 function partyObjectiveForPlan(plan) {
     if (!plan) return null;
@@ -199,16 +195,15 @@ function partyRequestForPlan(state, plan, timestamp = Date.now(), options = {}) 
 }
 
 function partyObjectiveForState(state) {
-    const request = state?.stats?.partyRequest;
-    const clanObjective = clanPartyObjectiveForState(state);
-    const kind = addon.botPartyReqSelectStateObjective(
-        closed(state), Boolean(state?.stats?.equipmentPlan?.levelingRecovery),
-        optStr(clanObjective?.status), optStr(clanObjective?.clanGoalKey),
-        optStr(request?.status), optStr(request?.clanGoalKey));
-    if (kind === 'merged') return { ...request, ...clanObjective, requestedAt: request.requestedAt || clanObjective.requestedAt };
-    if (kind === 'clan') return clanObjective;
-    if (kind === 'request') return request;
-    return null;
+    if (closed(state) || state?.stats?.equipmentPlan?.levelingRecovery) return null;
+    const request = state?.stats?.partyRequest, clanObjective = clanPartyObjectiveForState(state);
+    if (clanObjective?.status === 'open') {
+        if (request?.status === 'open' && String(request.clanGoalKey || '') === String(clanObjective.clanGoalKey || '')) {
+            return { ...request, ...clanObjective, requestedAt: request.requestedAt || clanObjective.requestedAt };
+        }
+        return clanObjective;
+    }
+    return request?.status === 'open' ? request : null;
 }
 
 function memberObjective(state) {
@@ -217,8 +212,10 @@ function memberObjective(state) {
     return partyObjectiveForPlan(state?.stats?.equipmentPlan) || clanPartyObjectiveForState(state);
 }
 
+const openKey = request => (request?.status === 'open' ? `${request.objectiveKey || ''}@${Number(request.requestedAt) || 0}` : null);
 function traceCommitted(previous, next) {
     const was = previous?.stats?.partyRequest, now = next?.stats?.partyRequest;
+    if (openKey(was) === openKey(now)) return;
     const res = addon.botPartyReqTraceCommit({
         prevStatus: optStr(was?.status), prevObjectiveKey: optStr(was?.objectiveKey), prevRequestedAt: Number(was?.requestedAt),
         nowStatus: optStr(now?.status), nowObjectiveKey: optStr(now?.objectiveKey), nowRequestedAt: Number(now?.requestedAt),

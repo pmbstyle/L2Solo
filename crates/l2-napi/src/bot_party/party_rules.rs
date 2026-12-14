@@ -98,11 +98,6 @@ fn to_core_candidates(items: Vec<JsCompCandidate>) -> Vec<CompCandidate> {
 }
 
 #[napi]
-pub fn bot_party_comp_role_for_state(is_spoiler: bool, explicit_role: Option<String>) -> String {
-    party_rules::comp_role_for_state(is_spoiler, explicit_role.as_deref())
-}
-
-#[napi]
 pub fn bot_party_comp_support_role(
     has_objective: bool,
     is_spoiler: bool,
@@ -502,15 +497,6 @@ pub struct JsTraceCommitResult {
     pub trace_after: bool,
 }
 
-#[napi(object)]
-pub struct JsBreakReadyInput {
-    pub has_party_market_return: bool,
-    pub has_party_id: bool,
-    pub has_travel: bool,
-    pub has_market_return: bool,
-    pub activity: Option<String>,
-}
-
 #[napi]
 pub fn bot_party_break_floor_need(action: Option<String>, reason: Option<String>) -> Option<String> {
     party_rules::break_floor_need_reason(action.as_deref(), reason.as_deref())
@@ -532,27 +518,6 @@ pub fn bot_party_break_cleanup_free(input: JsCleanupFreeInput) -> bool {
         input.busy_with_market_return,
         input.activity.as_deref(),
     )
-}
-
-#[napi]
-pub fn bot_party_break_should_strip_started_trip(
-    before_activity: Option<String>,
-    resolved_activity: Option<String>,
-) -> bool {
-    party_rules::break_should_strip_started_trip(
-        before_activity.as_deref(),
-        resolved_activity.as_deref(),
-    )
-}
-
-#[napi]
-pub fn bot_party_break_clan_duty(priority: Option<String>, has_clan_goal_key: bool) -> bool {
-    party_rules::break_clan_duty(priority.as_deref(), has_clan_goal_key)
-}
-
-#[napi]
-pub fn bot_party_break_held(until: f64, now: f64) -> bool {
-    party_rules::break_held(until, now)
 }
 
 #[napi]
@@ -663,17 +628,6 @@ pub fn bot_party_break_trace_commit(input: JsTraceCommitInput) -> JsTraceCommitR
     }
 }
 
-#[napi]
-pub fn bot_party_break_ready(input: JsBreakReadyInput) -> bool {
-    party_rules::break_ready(
-        input.has_party_market_return,
-        input.has_party_id,
-        input.has_travel,
-        input.has_market_return,
-        input.activity.as_deref(),
-    )
-}
-
 // ---------------------------------------------------------------------------
 // 4. ConstPartyActivity (`bot_const_party_*`)
 // ---------------------------------------------------------------------------
@@ -759,21 +713,20 @@ fn shift_js_value(env: &Env, value: JsUnknown, elapsed: f64, depth: usize) -> Re
         return Ok(value);
     }
     let obj = value.coerce_to_object()?;
-    let keys = obj.get_property_names()?;
-    let len = keys.get_array_length()?;
+    let keys = napi::JsObject::keys(&obj)?;
     let mut out = env.create_object()?;
-    for idx in 0..len {
-        let key_js = keys.get_element::<JsUnknown>(idx)?.coerce_to_string()?;
-        let key_utf8 = key_js.into_utf8()?;
-        let key = key_utf8.as_str()?;
-        let item: JsUnknown = obj.get_named_property(key)?;
-        if party_rules::const_party_is_clock_field(key) && item.get_type()? == ValueType::Number {
+    for key in keys {
+        if !obj.has_own_property(&key)? {
+            continue;
+        }
+        let item: JsUnknown = obj.get_named_property(&key)?;
+        if party_rules::const_party_is_clock_field(&key) && item.get_type()? == ValueType::Number {
             let num = item.coerce_to_number()?.get_double()?;
             let shifted = party_rules::const_party_shift_clock(num, elapsed);
-            out.set_named_property(key, shifted)?;
+            out.set_named_property(&key, shifted)?;
         } else {
             let shifted = shift_js_value(env, item, elapsed, depth + 1)?;
-            out.set_named_property(key, shifted)?;
+            out.set_named_property(&key, shifted)?;
         }
     }
     Ok(out.into_unknown())

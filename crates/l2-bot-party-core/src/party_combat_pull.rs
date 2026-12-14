@@ -462,6 +462,69 @@ pub fn rank_pull_candidates(
     indices.into_iter().map(|x| x.0).collect()
 }
 
+#[derive(Clone, Debug)]
+pub struct PullBatchCandidateIn {
+    pub raw_target_level: f64,
+    pub social_allies: f64,
+    pub target_id: f64,
+    pub loc_x: f64,
+    pub loc_y: f64,
+    pub loc_z: f64,
+    pub crowd_records: Vec<PullCrowdRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PullBatchRankedOut {
+    pub index: u32,
+    pub score: f64,
+    pub reasons: Vec<String>,
+}
+
+pub fn score_and_rank_pull_targets(
+    reference_level: f64,
+    leader_x: f64,
+    leader_y: f64,
+    bot_x: f64,
+    bot_y: f64,
+    bot_z: f64,
+    candidates: &[PullBatchCandidateIn],
+) -> Vec<PullBatchRankedOut> {
+    let mut items: Vec<(u32, f64, f64, Vec<String>)> = candidates
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let scored = score_pull_target(
+                reference_level,
+                c.raw_target_level,
+                c.social_allies,
+                c.target_id,
+                c.loc_x,
+                c.loc_y,
+                leader_x,
+                leader_y,
+                bot_x,
+                bot_y,
+                &c.crowd_records,
+            );
+            (
+                i as u32,
+                scored.score,
+                dist3d(bot_x, bot_y, bot_z, c.loc_x, c.loc_y, c.loc_z),
+                scored.reasons,
+            )
+        })
+        .collect();
+    items.sort_by(|a, b| f64_cmp_desc(a.1, b.1).then_with(|| f64_cmp_asc(a.2, b.2)));
+    items
+        .into_iter()
+        .map(|(index, score, _, reasons)| PullBatchRankedOut {
+            index,
+            score,
+            reasons,
+        })
+        .collect()
+}
+
 pub fn rank_points_by_distance(
     bot_x: f64,
     bot_y: f64,
@@ -965,7 +1028,6 @@ pub fn in_ally_cast_range(
 
 #[derive(Clone, Debug)]
 pub struct RaidBuffMember<'a> {
-    pub actor_id: f64,
     pub role: &'a str,
     pub is_music_fighter: bool,
     pub is_player_leader: bool,
@@ -976,21 +1038,14 @@ pub struct RaidBuffMember<'a> {
     pub pending_has_expires_at: bool,
     pub pending_expires_at: f64,
     pub can_cast: bool,
-    pub needs_rebuff: bool,
-    pub rebuff_until: f64,
     pub under_attack_by_id: bool,
     pub anchor_has_incoming_heal: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RaidBuffPlanOut {
-    pub heal_below: f64,
     pub recovery_support_indices: Vec<u32>,
-    pub support_indices: Vec<u32>,
     pub clear_pending_indices: Vec<u32>,
-    pub clear_rebuff_by_time_indices: Vec<u32>,
-    pub check_rebuff_indices: Vec<u32>,
-    pub assigned_rebuff_until: Vec<f64>,
     pub ready_provider_indices: Vec<u32>,
     pub regular_ready_indices: Vec<u32>,
     pub music_ready_indices: Vec<u32>,
@@ -1023,39 +1078,13 @@ pub fn eval_raid_buff_plan(
     });
 
     let mut recovery_support_indices = Vec::new();
-    let mut support_indices = Vec::new();
     let mut clear_pending_indices = Vec::new();
-    let mut clear_rebuff_by_time_indices = Vec::new();
-    let mut check_rebuff_indices = Vec::new();
-    let mut assigned_rebuff_until = Vec::new();
     let mut ready_provider_indices = Vec::new();
     let mut regular_ready_indices = Vec::new();
     let mut music_ready_indices = Vec::new();
 
     for (idx, m) in members.iter().enumerate() {
         let idx_u32 = idx as u32;
-        if m.has_pending_support
-            && m.pending_has_expires_at
-            && clean_zero_nan(m.pending_expires_at) <= now
-            && !m.casts
-        {
-            clear_pending_indices.push(idx_u32);
-        }
-
-        if m.needs_rebuff {
-            let until = if !m.rebuff_until.is_nan() && m.rebuff_until != 0.0 {
-                m.rebuff_until
-            } else {
-                now + RAID_RECOVERY_BUFF_WAIT_MS
-            };
-            if now >= until {
-                clear_rebuff_by_time_indices.push(idx_u32);
-            } else {
-                check_rebuff_indices.push(idx_u32);
-                assigned_rebuff_until.push(until);
-            }
-        }
-
         let mp_ratio = ratio(m.mp, m.max_mp);
         let in_recovery_support = if has_regular_providers {
             true
@@ -1093,9 +1122,13 @@ pub fn eval_raid_buff_plan(
         };
 
         if in_support {
-            support_indices.push(idx_u32);
-            let pending_active = m.has_pending_support
-                && !(m.pending_has_expires_at && clean_zero_nan(m.pending_expires_at) <= now);
+            let pending_expired = m.has_pending_support
+                && m.pending_has_expires_at
+                && clean_zero_nan(m.pending_expires_at) <= now;
+            if pending_expired && !m.casts {
+                clear_pending_indices.push(idx_u32);
+            }
+            let pending_active = m.has_pending_support && !pending_expired;
             let is_ready = !m.casts && !pending_active && m.can_cast;
             if is_ready {
                 ready_provider_indices.push(idx_u32);
@@ -1110,13 +1143,8 @@ pub fn eval_raid_buff_plan(
     }
 
     RaidBuffPlanOut {
-        heal_below,
         recovery_support_indices,
-        support_indices,
         clear_pending_indices,
-        clear_rebuff_by_time_indices,
-        check_rebuff_indices,
-        assigned_rebuff_until,
         ready_provider_indices,
         regular_ready_indices,
         music_ready_indices,
@@ -1965,5 +1993,85 @@ mod tests {
         assert_eq!(awareness_options_key(0.0, f64::NAN), "1500:1800");
         assert_eq!(awareness_max_age_ms(None), 150.0);
         assert_eq!(awareness_max_age_ms(Some(-5.0)), 0.0);
+    }
+
+    #[test]
+    fn eval_raid_buff_plan_never_clears_excluded_members_pending_cast() {
+        let base = RaidBuffMember {
+            role: "buffer",
+            is_music_fighter: false,
+            is_player_leader: false,
+            mp: 900.0,
+            max_mp: 1000.0,
+            casts: false,
+            has_pending_support: true,
+            pending_has_expires_at: true,
+            pending_expires_at: 500.0, // expired vs now=1000
+            can_cast: true,
+            under_attack_by_id: false,
+            anchor_has_incoming_heal: false,
+        };
+        let members = vec![
+            // 0: tank (excluded) - expired pending MUST NOT be cleared
+            RaidBuffMember { role: "tank", ..base.clone() },
+            // 1: playerLeader (excluded) - expired pending MUST NOT be cleared
+            RaidBuffMember { is_player_leader: true, ..base.clone() },
+            // 2: healer with low MP (ineligible) - expired pending MUST NOT be cleared
+            RaidBuffMember { role: "healer", mp: 100.0, ..base.clone() },
+            // 3: healer under attack (ineligible) - expired pending MUST NOT be cleared
+            RaidBuffMember { role: "healer", under_attack_by_id: true, ..base.clone() },
+            // 4: eligible buffer currently casting - MUST NOT be cleared
+            RaidBuffMember { casts: true, ..base.clone() },
+            // 5: eligible buffer not casting with expired pending - MUST be cleared & ready
+            base,
+        ];
+        let out = eval_raid_buff_plan(
+            1000.0, false, true, "tank", true, 1000.0, 1000.0, None,
+            0.7, 0.75, 0.4, Some(5), false, true, &members,
+        );
+        assert_eq!(out.clear_pending_indices, vec![5]);
+        assert_eq!(out.ready_provider_indices, vec![5]);
+        assert_eq!(out.regular_ready_indices, vec![5]);
+        // Ineligible healers (2, 3) are excluded from support; only low-MP (2) is excluded from recovery_support
+        assert_eq!(out.recovery_support_indices, vec![3, 4, 5]);
+    }
+
+    #[test]
+    fn pull_batch_scores_and_ranks_all_candidates() {
+        let ranked = score_and_rank_pull_targets(
+            42.0,
+            700.0,
+            1000.0,
+            400.0,
+            1000.0,
+            0.0,
+            &[
+                PullBatchCandidateIn {
+                    raw_target_level: 44.0,
+                    social_allies: 1.0,
+                    target_id: 100.0,
+                    loc_x: 1000.0,
+                    loc_y: 1000.0,
+                    loc_z: 0.0,
+                    crowd_records: vec![
+                        PullCrowdRecord { id: 100.0, x: 1000.0, y: 1000.0 },
+                        PullCrowdRecord { id: 101.0, x: 1100.0, y: 1000.0 },
+                    ],
+                },
+                PullBatchCandidateIn {
+                    raw_target_level: 42.0,
+                    social_allies: 0.0,
+                    target_id: 200.0,
+                    loc_x: 700.0,
+                    loc_y: 1000.0,
+                    loc_z: 0.0,
+                    crowd_records: vec![PullCrowdRecord { id: 200.0, x: 700.0, y: 1000.0 }],
+                },
+            ],
+        );
+        assert_eq!(ranked.len(), 2);
+        assert_eq!(ranked[0].index, 1);
+        assert_eq!(ranked[1].index, 0);
+        assert_eq!(ranked[1].score, 380.0);
     }
 }

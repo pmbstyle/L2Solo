@@ -97,7 +97,7 @@ function native({ one, all, write, row: getRow, now }) {
     function restoreRow(row, timestamp, groupId) {
         const session = marker(row), saved = session.saved;
         const plan = addon.botConstPartyRestorePlan(
-            String(saved.activity), Number(saved.at), Number(saved.nextResolveAt || 0),
+            saved.activity != null ? String(saved.activity) : '', Number(saved.at), Number(saved.nextResolveAt || 0),
             Number(saved.activityStartedAt || 0), Boolean(groupId), timestamp
         );
         const stats = SavedStats.merge(row.statsJson, row.mindJson);

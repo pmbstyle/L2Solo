@@ -148,10 +148,13 @@ pub struct RoundLootIncomingAddItem {
     pub amount: f64,
     pub source_mob_level: f64,
     pub kind: String,
+    pub fallback_kind: String,
     pub rank: String,
+    pub fallback_rank: String,
     pub stackable: bool,
     pub slot: f64,
     pub name: String,
+    pub fallback_name: String,
     pub orig_index: u32,
 }
 
@@ -198,8 +201,10 @@ pub fn round_loot_add_plan(
             });
         let kind = if !item.kind.is_empty() {
             item.kind.clone()
-        } else {
+        } else if !prev.kind.is_empty() {
             prev.kind.clone()
+        } else {
+            item.fallback_kind.clone()
         };
         let protected_starter_loot = if item.source_mob_level > 0.0
             && item.source_mob_level <= 5.0
@@ -218,13 +223,17 @@ pub fn round_loot_add_plan(
             item.rank.clone()
         } else if !prev.rank.is_empty() {
             prev.rank.clone()
+        } else if !item.fallback_rank.is_empty() {
+            item.fallback_rank.clone()
         } else {
             "none".to_string()
         };
         let name = if !item.name.is_empty() {
             item.name.clone()
-        } else {
+        } else if !prev.name.is_empty() {
             prev.name.clone()
+        } else {
+            item.fallback_name.clone()
         };
         let slot = if prev.slot != 0.0 && !prev.slot.is_nan() {
             prev.slot
@@ -438,7 +447,7 @@ pub fn weight_penalty_grade(load: f64, max_load: f64) -> u32 {
         return 4;
     }
     const SCALE: u64 = 3_000_000_000_000_000;
-    let scaled_load = ((ratio * (SCALE as f64)).round().max(0.0) as u64).min(SCALE - 1);
+    let scaled_load = (js_max(0.0, js_round(ratio * (SCALE as f64))) as u64).min(SCALE - 1);
     weight_penalty_grade_u64(scaled_load, SCALE)
 }
 
@@ -731,6 +740,14 @@ pub fn seven_signs_objective_key(level: f64, default_level_range: f64) -> String
     let band = (level / width).floor();
     if band.is_nan() {
         "dungeon:NaN".to_string()
+    } else if band == 0.0 {
+        "dungeon:0".to_string()
+    } else if band.is_infinite() {
+        if band.is_sign_positive() {
+            "dungeon:Infinity".to_string()
+        } else {
+            "dungeon:-Infinity".to_string()
+        }
     } else {
         format!("dungeon:{}", band)
     }
@@ -1324,11 +1341,12 @@ pub struct PvpTurnFighter {
     pub caution: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PvpTurnOutcome {
     Stop {
         outcome: &'static str,
         losing_side: Option<u32>,
+        stop_time: Option<f64>,
     },
     Act {
         attacker_idx: u32,
@@ -1348,13 +1366,14 @@ pub fn cold_pvp_pick_turn(
     step_expires_at: f64,
     side0_principal_id: f64,
     side1_principal_id: f64,
-    mutual_war_matrix: &[bool],
+    mutual_war_matrix: Option<&[bool]>,
     aggression: f64,
 ) -> PvpTurnOutcome {
     if actions >= action_budget {
         return PvpTurnOutcome::Stop {
             outcome: "disengaged",
             losing_side: None,
+            stop_time: None,
         };
     }
     let mut next_idx: Option<usize> = None;
@@ -1380,6 +1399,7 @@ pub fn cold_pvp_pick_turn(
         return PvpTurnOutcome::Stop {
             outcome: "disengaged",
             losing_side: None,
+            stop_time: None,
         };
     };
     let next = &fighters[attacker_idx];
@@ -1387,6 +1407,7 @@ pub fn cold_pvp_pick_turn(
         return PvpTurnOutcome::Stop {
             outcome: "disengaged",
             losing_side: None,
+            stop_time: None,
         };
     }
 
@@ -1404,8 +1425,7 @@ pub fn cold_pvp_pick_turn(
             continue;
         }
         let mutual = mutual_war_matrix
-            .get(attacker_idx * n + idx)
-            .copied()
+            .and_then(|m| m.get(attacker_idx * n + idx).copied())
             .unwrap_or(true);
         if !mutual {
             continue;
@@ -1425,6 +1445,7 @@ pub fn cold_pvp_pick_turn(
         return PvpTurnOutcome::Stop {
             outcome: "defeated",
             losing_side: Some(1 - next.side),
+            stop_time: Some(next.ready_at),
         };
     };
 
@@ -1435,6 +1456,7 @@ pub fn cold_pvp_pick_turn(
         return PvpTurnOutcome::Stop {
             outcome: "retreated",
             losing_side: Some(next.side),
+            stop_time: Some(next.ready_at),
         };
     }
 
@@ -1593,9 +1615,10 @@ pub fn cold_pvp_apply_hit(input: &PvpApplyHitInput) -> PvpApplyHitOutput {
     let (target_cp, target_hp_dmg) = pvp_shield_damage(input.target_cp, hit_damage);
     let target_hp = js_max(0.0, input.target_hp - target_hp_dmg);
 
+    let target_damaged = target_hp < input.target_hp;
     let mut attacker_last_victim_id = input.attacker_last_victim_id;
     let mut attacker_last_victim_at = input.attacker_last_victim_at;
-    if target_hp < input.target_hp {
+    if target_damaged {
         attacker_last_victim_id = input.target_id;
         attacker_last_victim_at = at;
     }
@@ -1613,6 +1636,12 @@ pub fn cold_pvp_apply_hit(input: &PvpApplyHitInput) -> PvpApplyHitOutput {
     let mut help_events = Vec::new();
     let mut kills = Vec::new();
     let mut losing_side: Option<u32> = None;
+
+    let effective_attacker_rescued_id = if target_hp_dmg > 0.0 && target_damaged {
+        None
+    } else {
+        input.attacker_rescued_id
+    };
 
     let checks = [
         (
@@ -1637,7 +1666,7 @@ pub fn cold_pvp_apply_hit(input: &PvpApplyHitInput) -> PvpApplyHitOutput {
             attacker_flagged,
             attacker_last_victim_at,
             input.attacker_side_other_alive,
-            input.attacker_rescued_id,
+            effective_attacker_rescued_id,
             input.attacker_rescued_hp,
             input.attacker_rescued_max_hp,
             input.target_idx,
@@ -1967,10 +1996,13 @@ mod tests {
                     amount: 100.0,
                     source_mob_level: 3.0,
                     kind: "Other.Adena".to_string(),
+                    fallback_kind: String::new(),
                     rank: "none".to_string(),
+                    fallback_rank: String::new(),
                     stackable: true,
                     slot: 0.0,
                     name: "Adena".to_string(),
+                    fallback_name: "Adena".to_string(),
                     orig_index: 0,
                 },
                 RoundLootIncomingAddItem {
@@ -1979,10 +2011,13 @@ mod tests {
                     amount: 2.0,
                     source_mob_level: 3.0,
                     kind: "Weapon.Sword".to_string(),
+                    fallback_kind: String::new(),
                     rank: "none".to_string(),
+                    fallback_rank: String::new(),
                     stackable: false,
                     slot: 7.0,
                     name: "Short Sword".to_string(),
+                    fallback_name: "Short Sword".to_string(),
                     orig_index: 1,
                 },
                 RoundLootIncomingAddItem {
@@ -1990,11 +2025,14 @@ mod tests {
                     self_id: 1864.0,
                     amount: 5.0,
                     source_mob_level: 3.0,
-                    kind: "Other.Material".to_string(),
-                    rank: "none".to_string(),
+                    kind: String::new(),
+                    fallback_kind: "Other.Material".to_string(),
+                    rank: String::new(),
+                    fallback_rank: "none".to_string(),
                     stackable: true,
                     slot: 0.0,
-                    name: "Stem".to_string(),
+                    name: String::new(),
+                    fallback_name: "Stem".to_string(),
                     orig_index: 2,
                 },
             ],
@@ -2003,7 +2041,51 @@ mod tests {
         assert_eq!(added[0].key, "1");
         assert_eq!(added[0].starter_mob_loot_amount, 2.0);
         assert_eq!(added[1].key, "1864");
+        assert_eq!(added[1].kind, "Other.Material");
+        assert_eq!(added[1].name, "Stem");
         assert_eq!(added[1].starter_mob_loot_amount, 0.0);
+
+        // Same-batch duplicate selfId preserves first item's custom name/kind/rank when second omits them.
+        let batch_dup = round_loot_add_plan(
+            &[],
+            &[
+                RoundLootIncomingAddItem {
+                    key: "10".to_string(),
+                    self_id: 10.0,
+                    amount: 1.0,
+                    source_mob_level: 0.0,
+                    kind: "Weapon.Dagger".to_string(),
+                    fallback_kind: "Weapon.Sword".to_string(),
+                    rank: "d".to_string(),
+                    fallback_rank: "none".to_string(),
+                    stackable: false,
+                    slot: 7.0,
+                    name: "Custom Dagger".to_string(),
+                    fallback_name: "Dagger".to_string(),
+                    orig_index: 0,
+                },
+                RoundLootIncomingAddItem {
+                    key: "10".to_string(),
+                    self_id: 10.0,
+                    amount: 1.0,
+                    source_mob_level: 0.0,
+                    kind: String::new(),
+                    fallback_kind: "Weapon.Sword".to_string(),
+                    rank: String::new(),
+                    fallback_rank: "none".to_string(),
+                    stackable: false,
+                    slot: 7.0,
+                    name: String::new(),
+                    fallback_name: "Dagger".to_string(),
+                    orig_index: 1,
+                },
+            ],
+        );
+        assert_eq!(batch_dup.len(), 1);
+        assert_eq!(batch_dup[0].amount, 2.0);
+        assert_eq!(batch_dup[0].name, "Custom Dagger");
+        assert_eq!(batch_dup[0].kind, "Weapon.Dagger");
+        assert_eq!(batch_dup[0].rank, "d");
 
         let removed = round_loot_remove_from(
             &[RoundLootRemoveRowIn {
@@ -2223,7 +2305,7 @@ mod tests {
             0.0,
             10.0,
             20.0,
-            &[true, true, true, true],
+            Some(&[true, true, true, true]),
             0.5,
         );
         assert_eq!(
@@ -2234,6 +2316,93 @@ mod tests {
                 opponent_indices: vec![0]
             }
         );
+
+        let turn_none_matrix = cold_pvp_pick_turn(
+            &[
+                PvpTurnFighter {
+                    id: 10.0,
+                    side: 0,
+                    hp: 100.0,
+                    max_hp: 1000.0,
+                    ready_at: 250.0,
+                    caution: 0.5,
+                },
+                PvpTurnFighter {
+                    id: 20.0,
+                    side: 1,
+                    hp: 1000.0,
+                    max_hp: 1000.0,
+                    ready_at: 500.0,
+                    caution: 0.0,
+                },
+            ],
+            1,
+            256,
+            30_000.0,
+            1_000_000.0,
+            false,
+            false,
+            0.0,
+            10.0,
+            20.0,
+            None,
+            0.5,
+        );
+        assert_eq!(
+            turn_none_matrix,
+            PvpTurnOutcome::Stop {
+                outcome: "retreated",
+                losing_side: Some(0),
+                stop_time: Some(250.0),
+            }
+        );
+
+        // Reflect-death suppresses attacker_rescued when target took HP damage.
+        let reflect_kill = cold_pvp_apply_hit(&PvpApplyHitInput {
+            timestamp: 1_000_000.0,
+            time: 0.0,
+            delay: 500.0,
+            raw_damage: 100.0,
+            has_skill: false,
+            target_reflect_dam: 50.0,
+            attacker_bow: false,
+            war: false,
+            has_step: false,
+            attacker_idx: 1,
+            attacker_side: 1,
+            attacker_hp: 40.0,
+            attacker_cp: 0.0,
+            attacker_karma: 0.0,
+            attacker_flagged: false,
+            attacker_flag_until: 0.0,
+            attacker_last_victim_id: 99.0,
+            attacker_last_victim_at: 999_000.0,
+            target_idx: 0,
+            target_id: 10.0,
+            target_side: 0,
+            target_hp: 500.0,
+            target_max_hp: 1000.0,
+            target_cp: 0.0,
+            target_karma: 0.0,
+            target_flagged: false,
+            target_last_victim_id: 0.0,
+            target_last_victim_at: 0.0,
+            mutual_war: false,
+            target_side_other_alive: false,
+            attacker_side_other_alive: false,
+            target_rescued_id: None,
+            target_rescued_hp: 0.0,
+            target_rescued_max_hp: 0.0,
+            attacker_rescued_id: Some(99.0),
+            attacker_rescued_hp: 100.0,
+            attacker_rescued_max_hp: 1000.0,
+        });
+        assert_eq!(reflect_kill.attacker_hp, 0.0);
+        assert!(reflect_kill.help_events.is_empty());
+
+        // -0.0 normalization in seven_signs_objective_key
+        assert_eq!(seven_signs_objective_key(-0.0, 4.0), "dungeon:0");
+        assert_eq!(seven_signs_objective_key(10.0, -1.0), "dungeon:Infinity");
 
         let hit = cold_pvp_apply_hit(&PvpApplyHitInput {
             timestamp: 1_000_000.0,

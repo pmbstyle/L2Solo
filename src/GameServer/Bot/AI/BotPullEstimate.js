@@ -5,11 +5,7 @@ const addon = require('../../../NativeAddon').createRequiredLoader([
     'botPullEstLiveMinions',
     'BotPullEstPack',
     'botPullEstMinionJoiners',
-    'botPullEstAnnotateSpot',
-    'botPullEstPackFactor',
-    'botPullEstPackOf',
-    'botPullEstPullsOfMean',
-    'botPullEstRollPulls'
+    'botPullEstAnnotateSpot'
 ])();
 
 const idKey = (v) => (v === undefined ? undefined : v === null ? 'null' : `${typeof v}:${String(v)}`);
@@ -64,15 +60,17 @@ function liveMinions(target, records) {
 }
 
 function packIndex(records, rules) {
+    const recordIndex = new Map();
+    records.forEach((r, i) => recordIndex.set(r, i));
     const native = new addon.BotPullEstPack(
         records.map((r) => packRec(r, rules?.aggroRadius)),
         Number(rules?.assistZ),
         Number(rules?.aggroZ)
     );
-    return { reach: native.reach, cells: { size: native.cellsCount() }, records, rules, _native: native };
+    return { reach: native.reach, cells: { size: native.cellsCount() }, records, rules, _native: native, _recordIndex: recordIndex };
 }
 
-const packPull = (target, pack) => pack._native.packPull(packRec(target, pack.rules?.aggroRadius));
+const packPull = (target, pack) => pack._native.packPull(packRec(target, pack.rules?.aggroRadius), pack._recordIndex?.get(target));
 
 function minionJoiners(groupsByBoss) {
     if (!groupsByBoss) return new Map();
@@ -113,7 +111,10 @@ function annotate(spots, rules, joiners = new Map()) {
     return { entries, pulls };
 }
 
-const packFactor = (k, areaShare = 0) => addon.botPullEstPackFactor(Number(k), Number(areaShare));
+function packFactor(k, areaShare = 0) {
+    const share = Math.max(0, Math.min(1, Number(areaShare) || 0));
+    return ((k + 1) / 2) * (1 - share) + k * share;
+}
 
 function pullView(target, k, areaShare = 0) {
     if (!(k > 1)) return target;
@@ -127,11 +128,14 @@ function repack(view, areaShare = 0) {
     return pack === view.pack ? view : { ...view, pAtk: view.unitPAtk * pack, pack };
 }
 
-const packOf = (view) => addon.botPullEstPackOf(Number(view?.pack), Number(view?.pull));
+const packOf = (view) => (view?.pack > 0 ? view.pack : view?.pull > 1 ? packFactor(view.pull) : 1);
 
 function pullsOf(entry) {
     if (Array.isArray(entry?.pulls) && entry.pulls.length) return entry.pulls;
-    return addon.botPullEstPullsOfMean(Number(entry?.pull));
+    const mean = Number(entry?.pull) || 1;
+    if (!(mean > 1)) return [[1, 1]];
+    const whole = Math.floor(mean), part = mean - whole;
+    return part > 0 ? [[whole, 1 - part], [whole + 1, part]] : [[whole, 1]];
 }
 
 function rollPulls(pulls, rng) {
@@ -139,9 +143,9 @@ function rollPulls(pulls, rng) {
     let total = 0;
     for (let i = 0; i < pulls.length; i++) total += pulls[i][1];
     if (!(total > 0)) return pulls[0]?.[0] || 1;
-    const sizes = new Float64Array(pulls.length), shares = new Float64Array(pulls.length);
-    for (let i = 0; i < pulls.length; i++) { sizes[i] = pulls[i][0]; shares[i] = pulls[i][1]; }
-    return addon.botPullEstRollPulls(sizes, shares, Number(rng()));
+    let needle = rng() * total;
+    for (let i = 0; i < pulls.length; i++) if ((needle -= pulls[i][1]) < 0) return pulls[i][0];
+    return pulls[pulls.length - 1]?.[0] || 1;
 }
 
 module.exports = { record, pullSize, liveMinions, packIndex, packPull, minionJoiners, annotate, packFactor, pullView, repack, packOf, pullsOf, rollPulls };

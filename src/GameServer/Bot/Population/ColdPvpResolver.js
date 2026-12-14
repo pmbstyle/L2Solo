@@ -24,6 +24,7 @@ const { clearGap: CLEAR_GAP, maxActions: MAX_ACTIONS, maxDurationMs: MAX_DURATIO
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const clan = (state) => Number(state.stats?.clanId || state.clanId || 0);
 const normAggression = (v) => (v === undefined || v === null || String(v).trim() === '' ? 0.5 : Number(v));
+const optNum = (v) => (v == null ? undefined : (n => (Number.isFinite(n) ? n : undefined))(Number(v)));
 
 function allowed(sides, war = false) {
     const pack = (side) => side.members.map((s) => {
@@ -84,9 +85,12 @@ function resolve({ sides, roles, timestamp, rng, personaFor, step = null, openin
         if (blocked) return { started: false, reason: blocked };
     }
     const n = fighters.length;
-    const mutualWarMatrix = new Array(n * n).fill(true);
-    if (war) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        mutualWarMatrix[i * n + j] = Boolean(wars?.between(clan(fighters[i].state), clan(fighters[j].state)).mutual);
+    let mutualWarMatrix;
+    if (war) {
+        mutualWarMatrix = new Array(n * n);
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+            mutualWarMatrix[i * n + j] = Boolean(wars?.between(clan(fighters[i].state), clan(fighters[j].state)).mutual);
+        }
     }
     const { windowMs, actionBudget } = addon.botColdPvpWindowBudget(Boolean(step), Number(step?.until ?? 0), Number(step?.expiresAt ?? 0),
         timestamp, step?.maxActions == null ? undefined : Number(step.maxActions));
@@ -94,16 +98,20 @@ function resolve({ sides, roles, timestamp, rng, personaFor, step = null, openin
     const incidents = new Map(), help = new Map(), opponentAid = new Map();
     const incident = (victim, attacker, killed = false) => {
         const k = `${victim.id}:${attacker.id}`;
-        incidents.set(k, { sourceId: victim.id, targetId: attacker.id, targetName: attacker.state.name, killed: killed || incidents.get(k)?.killed || false });
+        incidents.set(k, { sourceId: victim.id, targetId: attacker.id, targetName: String(attacker.state.name || ''), killed: killed || incidents.get(k)?.killed || false });
+    };
+    const turnFighters = fighters.map((f) => ({ id: f.id, side: f.side, hp: f.vitals.hp, maxHp: f.vitals.maxHp, readyAt: f.readyAt, caution: f.caution }));
+    const turnInput = {
+        fighters: turnFighters, actions: 0, actionBudget, windowMs, timestamp, hasStep: Boolean(step),
+        stepResuming: Boolean(step?.resuming), stepExpiresAt: Number(step?.expiresAt ?? 0),
+        side0PrincipalId: sides[0].principal.characterId, side1PrincipalId: sides[1].principal.characterId,
+        mutualWarMatrix, aggression: agg
     };
     while (actions < actionBudget) {
-        const turn = addon.botColdPvpPickTurn({
-            fighters: fighters.map((f) => ({ id: f.id, side: f.side, hp: f.vitals.hp, maxHp: f.vitals.maxHp, readyAt: f.readyAt, caution: f.caution })),
-            actions, actionBudget, windowMs, timestamp, hasStep: Boolean(step), stepResuming: Boolean(step?.resuming),
-            stepExpiresAt: Number(step?.expiresAt ?? 0), side0PrincipalId: sides[0].principal.characterId,
-            side1PrincipalId: sides[1].principal.characterId, mutualWarMatrix, aggression: agg
-        });
-        if (turn.kind === 'stop') { outcome = turn.outcome; losingSide = turn.losingSide ?? null; break; }
+        for (let i = 0; i < n; i++) { turnFighters[i].hp = fighters[i].vitals.hp; turnFighters[i].readyAt = fighters[i].readyAt; }
+        turnInput.actions = actions;
+        const turn = addon.botColdPvpPickTurn(turnInput);
+        if (turn.kind === 'stop') { if (turn.stopTime != null) time = turn.stopTime; outcome = turn.outcome; losingSide = turn.losingSide ?? null; break; }
         const next = fighters[turn.attackerIdx], target = fighters[turn.targetIdx];
         const opponents = turn.opponentIndices.map((i) => fighters[i]);
         time = next.readyAt;
@@ -147,7 +155,7 @@ function resolve({ sides, roles, timestamp, rng, personaFor, step = null, openin
                 targetIdx: turn.targetIdx, targetId: target.id, targetSide: target.side, targetHp: target.vitals.hp,
                 targetMaxHp: target.vitals.maxHp, targetCp: target.cp, targetKarma: Number(target.state.stats?.karma || 0),
                 targetFlagged: target.flagged, targetLastVictimId: target.lastVictimId, targetLastVictimAt: target.lastVictimAt,
-                mutualWar: Boolean(wars?.between(clan(next.state), clan(target.state)).mutual),
+                mutualWar: war ? mutualWarMatrix[turn.attackerIdx * n + turn.targetIdx] : Boolean(wars?.between(clan(next.state), clan(target.state)).mutual),
                 targetSideOtherAlive: fighters.some((f, idx) => idx !== turn.targetIdx && f.side === target.side && f.vitals.hp > 0),
                 attackerSideOtherAlive: fighters.some((f, idx) => idx !== turn.attackerIdx && f.side === next.side && f.vitals.hp > 0),
                 targetRescuedId: targetRescued ? targetRescued.id : undefined, targetRescuedHp: targetRescued?.vitals.hp || 0,
@@ -177,10 +185,10 @@ function resolve({ sides, roles, timestamp, rng, personaFor, step = null, openin
         fighters: fighters.map((f) => ({
             id: f.id, hp: f.vitals.hp, cp: f.cp, readyAt: f.readyAt, flagged: f.flagged, flagUntil: f.flagUntil,
             lastVictimId: f.lastVictimId, lastVictimAt: f.lastVictimAt, charges: f.charges,
-            chargeExpiresAt: f.chargeExpiresAt ?? undefined, priorDeaths: Number(f.state.stats?.deaths || 0),
+            chargeExpiresAt: optNum(f.chargeExpiresAt), priorDeaths: Number(f.state.stats?.deaths || 0),
             priorEnemies: (f.state.stats?.pvpEnemies || []).map((e) => ({
                 id: Number(e.id), name: String(e.name || ''), attacks: Number(e.attacks || 0), kills: Number(e.kills || 0),
-                lastAttackAt: e.lastAttackAt ?? undefined, lastSeenAt: Number(e.lastSeenAt || 0), lastKillAt: e.lastKillAt ?? undefined
+                lastAttackAt: optNum(e.lastAttackAt), lastSeenAt: Number(e.lastSeenAt || 0), lastKillAt: optNum(e.lastKillAt)
             }))
         }))
     });

@@ -1,8 +1,7 @@
 'use strict';
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botPartyProgressLevelHours', 'botPartyProgressEvaluate', 'botPartyProgressLean',
-    'botPartyProgressPartyKills', 'botPartyProgressRosterKey', 'botPartyProgressRemainingExp',
-    'botPartyProgressItemHours', 'botPartyProgressCompareParams'
+    'botPartyProgressEvaluate', 'botPartyProgressPartyKills',
+    'botPartyProgressItemHours', 'botPartyProgressCompareEvaluate'
 ])();
 const BuffPolicy = invoke('GameServer/Bot/Economy/BuffServicePolicy');
 const Network = invoke('GameServer/Bot/Economy/WishNetwork');
@@ -20,39 +19,39 @@ const GOAL_HOURS_LIMIT = 2048;
 const positive = value => Math.max(0, Number(value) || 0);
 const optNum = value => (value == null ? undefined : Number(value));
 const optStr = value => (value ? String(value) : undefined);
-const rosterKey = members => addon.botPartyProgressRosterKey(members.map(member => Number(member.characterId)));
+const rosterKey = members => members.map(member => Number(member.characterId)).sort((a, b) => a - b).join(',');
 const adventurer = state => invoke('GameServer/Bot/AI/PersonalGearProgression').adventurer(state);
 const soloState = state => ({ ...state, activity: 'hunting', partyId: null,
     party: { ...state.party, partyId: null }, stats: { ...state.stats, backgroundPartyId: null, routeMode: 'solo' } });
 const toEvalRoute = route => (route ? { exp: Number(route.exp), income: Number(route.income),
     riskHours: Number(route.riskHours), travelHours: Number(route.travelHours),
     spotId: optStr(route.spotId), buffPrice: Number(route.buffPrice) } : undefined);
+const formatEval = out => ({ accept: out.accept, reason: out.reason, soloIncome: out.soloIncome ?? null,
+    partyIncome: out.partyIncome ?? null, soloHours: out.soloHours ?? null, partyHours: out.partyHours ?? null,
+    fee: out.fee, soloSpotId: out.soloSpotId ?? null, soloBuffPrice: out.soloBuffPrice });
 
-const levelHours = (route, remaining) => addon.botPartyProgressLevelHours(
-    Boolean(route), Number(route?.exp), Number(route?.riskHours), Number(remaining)) ?? null;
+const levelHours = (route, remaining) => (!(remaining > 0) ? 0 : !(route?.exp > 0) ? null : remaining / route.exp * (1 + positive(route.riskHours)));
 
 function evaluate({ solo, party, remaining = 0, cash = null, spendable = 0, fee = 0, rewardFee = 0,
     soloItemHours = null, partyItemHours = null, deliveryHours = partyItemHours, assemblyHours = 0, lean = 1 } = {}) {
-    const out = addon.botPartyProgressEvaluate({
+    return formatEval(addon.botPartyProgressEvaluate({
         solo: toEvalRoute(solo), party: toEvalRoute(party), remaining: Number(remaining),
         cash: optNum(cash), spendable: Number(spendable), fee: Number(fee), rewardFee: Number(rewardFee),
         soloItemHours: optNum(soloItemHours), partyItemHours: optNum(partyItemHours),
         deliveryHours: optNum(deliveryHours), assemblyHours: Number(assemblyHours), lean: Number(lean)
-    });
-    return { accept: out.accept, reason: out.reason, soloIncome: out.soloIncome ?? null,
-        partyIncome: out.partyIncome ?? null, soloHours: out.soloHours ?? null, partyHours: out.partyHours ?? null,
-        fee: out.fee, soloSpotId: out.soloSpotId ?? null, soloBuffPrice: out.soloBuffPrice };
+    }));
 }
 
-const partyLean = state => addon.botPartyProgressLean(
-    Number(invoke('GameServer/Bot/AI/BotPersona').of(state)?.traits?.sociability));
+const partyLean = state => {
+    const sociability = Number(invoke('GameServer/Bot/AI/BotPersona').of(state)?.traits?.sociability);
+    return 1.5 - (Number.isFinite(sociability) ? sociability : 0.5);
+};
 
 function remainingExp(state) {
     const level = Math.floor(Number(state.level) || 1);
-    const cap = invoke('GameServer/Progression/ProgressionCap').effectiveLevelCap();
-    const table = level >= cap ? null : invoke('GameServer/DataCache').experience;
-    return addon.botPartyProgressRemainingExp(Number(state.level), Number(cap),
-        optNum(table?.[level]), Number(state.stats?.exp ?? state.exp));
+    if (level >= invoke('GameServer/Progression/ProgressionCap').effectiveLevelCap()) return 0;
+    const table = invoke('GameServer/DataCache').experience;
+    return Math.max(0, Number(table?.[level]) - positive(state.stats?.exp ?? state.exp)) || 0;
 }
 
 const partners = new Map();
@@ -340,26 +339,28 @@ function compare(state, peers, options = {}) {
     const help = options.party?.stats?.agreement?.help || options.objective?.helpDeal;
     const helpers = help?.status === 'funded' && Array.isArray(help.helperIds)
         ? help.helperIds.filter(helperId => members.some(member => Number(member.characterId) === Number(helperId))) : null;
-    const params = addon.botPartyProgressCompareParams({
-        adena: Number(state.adena), refillReserve: Number(Packet.refillReserve(state.stats?.money)),
-        hasMaterialGoal: Boolean(materialGoal), materialCash: optNum(materialGoal?.materialCash),
-        affordKind: optStr(afford?.kind), affordAt: Number(afford?.at),
-        helpStatus: optStr(help?.status), helpPayerId: Number(help?.payerId), stateId: id,
-        helpFee: Number(help?.fee), helpRemaining: optNum(help?.remaining),
-        hasHelpers: Boolean(helpers), helpersCount: helpers ? helpers.length : 0,
-        stateIsHelper: Boolean(helpers?.some(helperId => Number(helperId) === id)),
-        peersLen: peers.length, hasParty: Boolean(options.party),
-        partyTravelHours: Number(party?.travelHours), firstStepHours: firstStepHours()
-    });
     const partyItemHours = aim.final ? itemHours(state, prepared.spot, party?.kills, goal, members, agreement) : null;
     const soloItemHours = soloGoalHours(state, aim, prepared.spots, prepared.timestamp);
     const payerState = members.find(member => Number(member.characterId) === Number(help?.payerId));
     const deliveryGoal = materialParty ? Material.needs(members, options.objective, agreement)
         .find(row => row.characterId === Number(help?.payerId)) : options.objective;
     const deliveryHours = payerState ? itemHours(payerState, prepared.spot, party?.kills, deliveryGoal, members, agreement) : null;
-    const answer = evaluate({ solo, party, remaining: remainingExp(state), cash: params.cash ?? null,
-        spendable: params.spendable, fee: params.fee, soloItemHours, partyItemHours,
-        deliveryHours, rewardFee: params.rewardFee, lean: partyLean(state), assemblyHours: params.assemblyHours });
+    const answer = formatEval(addon.botPartyProgressCompareEvaluate({
+        solo: toEvalRoute(solo), party: toEvalRoute(party), remaining: remainingExp(state),
+        soloItemHours: optNum(soloItemHours), partyItemHours: optNum(partyItemHours),
+        deliveryHours: optNum(deliveryHours), lean: partyLean(state),
+        params: {
+            adena: Number(state.adena), refillReserve: Number(Packet.refillReserve(state.stats?.money)),
+            hasMaterialGoal: Boolean(materialGoal), materialCash: optNum(materialGoal?.materialCash),
+            affordKind: optStr(afford?.kind), affordAt: Number(afford?.at),
+            helpStatus: optStr(help?.status), helpPayerId: Number(help?.payerId), stateId: id,
+            helpFee: Number(help?.fee), helpRemaining: optNum(help?.remaining),
+            hasHelpers: Boolean(helpers), helpersCount: helpers ? helpers.length : 0,
+            stateIsHelper: Boolean(helpers?.some(helperId => Number(helperId) === id)),
+            peersLen: peers.length, hasParty: Boolean(options.party),
+            partyTravelHours: Number(party?.travelHours), firstStepHours: firstStepHours()
+        }
+    }));
     return { ...answer, at: prepared.timestamp, soloSource: solo?.source || null, partySource: party?.source || null };
 }
 

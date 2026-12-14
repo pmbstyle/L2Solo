@@ -1,5 +1,5 @@
 const addon = require('../../../NativeAddon').createRequiredLoader([
-    'botStatusRatio', 'botStatusDistanceXy', 'botStatusDecisionSummary', 'botStatusClassify', 'botStatusSummarize'
+    'botStatusDecisionSummary', 'botStatusClassify', 'botStatusSummarize'
 ])();
 const ActorQueries = require('../../World/ActorSpatialQueries');
 const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
@@ -20,8 +20,8 @@ const BotTargetScorer = invoke('GameServer/Bot/AI/BotTargetScorer');
 const BotRaidSafety = invoke('GameServer/Bot/AI/BotRaidSafety');
 const NpcObjectIndex = require('../../World/NpcObjectIndex');
 
-const ratio = (value, max) => addon.botStatusRatio(Number(value), Number(max));
-const distance2d = (a, b) => (!a || !b ? null : addon.botStatusDistanceXy(Number(a.locX), Number(a.locY), Number(b.locX), Number(b.locY)));
+const ratio = (value, max) => (!max ? 0 : Math.max(0, Math.min(1, value / max)));
+const distance2d = (a, b) => (!a || !b ? null : Math.hypot(a.locX - b.locX, a.locY - b.locY));
 const actorLocation = (actor) => (!actor ? null : { locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() });
 
 function actorSummary(actor, fromActor) {

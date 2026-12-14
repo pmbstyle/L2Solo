@@ -5,8 +5,8 @@ use l2_bot_party_core::pop_planning_ext::{
     self, AskGoalKeyPart, BagChangeInput, CampRow, CompareParamsInput, CompleteInstanceInput,
     CompleteInstancesInput, CraftEvalMaterialInput, CraftRemainingInput, CraftReviewKeyInput,
     FinalizeRequestInput, GeoLoc, ItemHoursInput, LimitsInput, PartyCycleInput, PlanObjectiveInput,
-    ProgressAskKeyInput, ProgressEvalInput, ProgressEvalRoute, ReqTraceCommitInput,
-    ResolvePlanInput, SelectCoreCandidate, SupplyPauseCheckInput,
+    ProgressAskKeyInput, ProgressCompareEvalInput, ProgressEvalInput, ProgressEvalRoute,
+    ReqTraceCommitInput, ResolvePlanInput, SelectCoreCandidate, SupplyPauseCheckInput,
 };
 use napi_derive::napi;
 
@@ -100,13 +100,15 @@ pub struct JsCompareParamsInput {
 }
 
 #[napi(object)]
-pub struct JsCompareParamsOutput {
-    pub spendable: f64,
-    pub cash: Option<f64>,
-    pub payer: bool,
-    pub fee: f64,
-    pub reward_fee: f64,
-    pub assembly_hours: f64,
+pub struct JsProgressCompareEvalInput {
+    pub solo: Option<JsProgressEvalRoute>,
+    pub party: Option<JsProgressEvalRoute>,
+    pub remaining: f64,
+    pub solo_item_hours: Option<f64>,
+    pub party_item_hours: Option<f64>,
+    pub delivery_hours: Option<f64>,
+    pub lean: f64,
+    pub params: JsCompareParamsInput,
 }
 
 fn to_core_eval_route(r: JsProgressEvalRoute) -> ProgressEvalRoute {
@@ -120,37 +122,7 @@ fn to_core_eval_route(r: JsProgressEvalRoute) -> ProgressEvalRoute {
     }
 }
 
-#[napi]
-pub fn bot_party_progress_lean(sociability: f64) -> f64 {
-    pop_planning_ext::progress_lean(sociability)
-}
-
-#[napi]
-pub fn bot_party_progress_level_hours(
-    has_route: bool,
-    exp: f64,
-    risk_hours: f64,
-    remaining: f64,
-) -> Option<f64> {
-    pop_planning_ext::progress_level_hours(has_route, exp, risk_hours, remaining)
-}
-
-#[napi]
-pub fn bot_party_progress_evaluate(input: JsProgressEvalInput) -> JsProgressEvalOutput {
-    let res = pop_planning_ext::progress_evaluate(&ProgressEvalInput {
-        solo: input.solo.map(to_core_eval_route),
-        party: input.party.map(to_core_eval_route),
-        remaining: input.remaining,
-        cash: input.cash,
-        spendable: input.spendable,
-        fee: input.fee,
-        reward_fee: input.reward_fee,
-        solo_item_hours: input.solo_item_hours,
-        party_item_hours: input.party_item_hours,
-        delivery_hours: input.delivery_hours,
-        assembly_hours: input.assembly_hours,
-        lean: input.lean,
-    });
+fn from_core_eval_output(res: pop_planning_ext::ProgressEvalOutput) -> JsProgressEvalOutput {
     JsProgressEvalOutput {
         accept: res.accept,
         reason: res.reason,
@@ -165,6 +137,24 @@ pub fn bot_party_progress_evaluate(input: JsProgressEvalInput) -> JsProgressEval
 }
 
 #[napi]
+pub fn bot_party_progress_evaluate(input: JsProgressEvalInput) -> JsProgressEvalOutput {
+    from_core_eval_output(pop_planning_ext::progress_evaluate(&ProgressEvalInput {
+        solo: input.solo.map(to_core_eval_route),
+        party: input.party.map(to_core_eval_route),
+        remaining: input.remaining,
+        cash: input.cash,
+        spendable: input.spendable,
+        fee: input.fee,
+        reward_fee: input.reward_fee,
+        solo_item_hours: input.solo_item_hours,
+        party_item_hours: input.party_item_hours,
+        delivery_hours: input.delivery_hours,
+        assembly_hours: input.assembly_hours,
+        lean: input.lean,
+    }))
+}
+
+#[napi]
 pub fn bot_party_progress_party_kills(cycles: Vec<JsPartyCycleInput>) -> f64 {
     let core: Vec<PartyCycleInput> = cycles
         .into_iter()
@@ -176,21 +166,6 @@ pub fn bot_party_progress_party_kills(cycles: Vec<JsPartyCycleInput>) -> f64 {
         })
         .collect();
     pop_planning_ext::progress_party_kills(&core)
-}
-
-#[napi]
-pub fn bot_party_progress_roster_key(ids: Vec<f64>) -> String {
-    pop_planning_ext::progress_roster_key(&ids)
-}
-
-#[napi]
-pub fn bot_party_progress_remaining_exp(
-    level: f64,
-    effective_cap: f64,
-    table_exp_at_level: Option<f64>,
-    current_exp: f64,
-) -> f64 {
-    pop_planning_ext::progress_remaining_exp(level, effective_cap, table_exp_at_level, current_exp)
 }
 
 #[napi]
@@ -212,35 +187,41 @@ pub fn bot_party_progress_item_hours(input: JsItemHoursInput) -> Option<f64> {
 }
 
 #[napi]
-pub fn bot_party_progress_compare_params(input: JsCompareParamsInput) -> JsCompareParamsOutput {
-    let res = pop_planning_ext::progress_compare_params(&CompareParamsInput {
-        adena: input.adena,
-        refill_reserve: input.refill_reserve,
-        has_material_goal: input.has_material_goal,
-        material_cash: input.material_cash,
-        afford_kind: input.afford_kind,
-        afford_at: input.afford_at,
-        help_status: input.help_status,
-        help_payer_id: input.help_payer_id,
-        state_id: input.state_id,
-        help_fee: input.help_fee,
-        help_remaining: input.help_remaining,
-        has_helpers: input.has_helpers,
-        helpers_count: input.helpers_count,
-        state_is_helper: input.state_is_helper,
-        peers_len: input.peers_len,
-        has_party: input.has_party,
-        party_travel_hours: input.party_travel_hours,
-        first_step_hours: input.first_step_hours,
-    });
-    JsCompareParamsOutput {
-        spendable: res.spendable,
-        cash: res.cash,
-        payer: res.payer,
-        fee: res.fee,
-        reward_fee: res.reward_fee,
-        assembly_hours: res.assembly_hours,
-    }
+pub fn bot_party_progress_compare_evaluate(
+    input: JsProgressCompareEvalInput,
+) -> JsProgressEvalOutput {
+    let p = input.params;
+    from_core_eval_output(pop_planning_ext::progress_compare_evaluate(
+        &ProgressCompareEvalInput {
+            solo: input.solo.map(to_core_eval_route),
+            party: input.party.map(to_core_eval_route),
+            remaining: input.remaining,
+            solo_item_hours: input.solo_item_hours,
+            party_item_hours: input.party_item_hours,
+            delivery_hours: input.delivery_hours,
+            lean: input.lean,
+            params: CompareParamsInput {
+                adena: p.adena,
+                refill_reserve: p.refill_reserve,
+                has_material_goal: p.has_material_goal,
+                material_cash: p.material_cash,
+                afford_kind: p.afford_kind,
+                afford_at: p.afford_at,
+                help_status: p.help_status,
+                help_payer_id: p.help_payer_id,
+                state_id: p.state_id,
+                help_fee: p.help_fee,
+                help_remaining: p.help_remaining,
+                has_helpers: p.has_helpers,
+                helpers_count: p.helpers_count,
+                state_is_helper: p.state_is_helper,
+                peers_len: p.peers_len,
+                has_party: p.has_party,
+                party_travel_hours: p.party_travel_hours,
+                first_step_hours: p.first_step_hours,
+            },
+        },
+    ))
 }
 
 // ===========================================================================
@@ -399,29 +380,6 @@ fn to_core_goal_part(g: JsAskGoalKeyPart) -> AskGoalKeyPart {
 }
 
 #[napi]
-pub fn bot_party_req_seeks_party(status: Option<String>, reason: Option<String>) -> bool {
-    pop_planning_ext::req_seeks_party(status.as_deref(), reason.as_deref())
-}
-
-#[napi]
-pub fn bot_party_req_seeks_progress(
-    status: Option<String>,
-    reason: Option<String>,
-    dungeon_leveling: String,
-) -> bool {
-    pop_planning_ext::req_seeks_progress(status.as_deref(), reason.as_deref(), &dungeon_leveling)
-}
-
-#[napi]
-pub fn bot_party_req_meets_at_spot(
-    reason: Option<String>,
-    kind: Option<String>,
-    dungeon_leveling: String,
-) -> bool {
-    pop_planning_ext::req_meets_at_spot(reason.as_deref(), kind.as_deref(), &dungeon_leveling)
-}
-
-#[napi]
 pub fn bot_party_req_meeting_key(
     status: Option<String>,
     reason: Option<String>,
@@ -436,16 +394,6 @@ pub fn bot_party_req_meeting_key(
         level,
         range,
     )
-}
-
-#[napi]
-pub fn bot_party_req_is_closed(status: Option<String>) -> bool {
-    pop_planning_ext::req_is_closed(status.as_deref())
-}
-
-#[napi]
-pub fn bot_party_req_forming_skips(strategy: Option<String>, is_static_service: bool) -> bool {
-    pop_planning_ext::req_forming_skips(strategy.as_deref(), is_static_service)
 }
 
 #[napi]
@@ -469,21 +417,6 @@ pub fn bot_party_req_limits_for_objective(input: JsReqLimitsInput) -> JsReqLimit
         min_size: res.min_size,
         level_range: res.level_range,
     }
-}
-
-#[napi]
-pub fn bot_party_req_objective_spot(
-    obj_spot_id: Option<String>,
-    plan_status: Option<String>,
-    plan_next_spot_id: Option<String>,
-    state_spot_id: Option<String>,
-) -> Option<String> {
-    pop_planning_ext::req_objective_spot(
-        obj_spot_id.as_deref(),
-        plan_status.as_deref(),
-        plan_next_spot_id.as_deref(),
-        state_spot_id.as_deref(),
-    )
 }
 
 #[napi]
@@ -586,26 +519,6 @@ pub fn bot_party_req_finalize_request(input: JsFinalizeRequestInput) -> JsFinali
 }
 
 #[napi]
-pub fn bot_party_req_select_state_objective(
-    is_closed: bool,
-    leveling_recovery: bool,
-    clan_status: Option<String>,
-    clan_goal_key: Option<String>,
-    req_status: Option<String>,
-    req_clan_goal_key: Option<String>,
-) -> String {
-    pop_planning_ext::req_select_state_objective(
-        is_closed,
-        leveling_recovery,
-        clan_status.as_deref(),
-        clan_goal_key.as_deref(),
-        req_status.as_deref(),
-        req_clan_goal_key.as_deref(),
-    )
-    .to_string()
-}
-
-#[napi]
 pub fn bot_party_req_trace_commit(input: JsReqTraceCommitInput) -> JsReqTraceCommitOutput {
     let res = pop_planning_ext::req_trace_commit(&ReqTraceCommitInput {
         prev_status: input.prev_status,
@@ -658,15 +571,6 @@ pub struct JsActivationConstants {
     pub road_above: f64,
     pub cell_step: f64,
     pub spot_rallies: u32,
-}
-
-#[napi(object)]
-pub struct JsFloorStepDecision {
-    pub loc_x: f64,
-    pub loc_y: f64,
-    pub needs_under: bool,
-    pub under_z: f64,
-    pub fallback_z: f64,
 }
 
 #[napi(object)]
@@ -739,36 +643,6 @@ pub fn bot_activation_place_constants() -> JsActivationConstants {
 }
 
 #[napi]
-pub fn bot_activation_place_floor_step(
-    loc_x: f64,
-    loc_y: f64,
-    loc_z: f64,
-    above: f64,
-    below: f64,
-    cell_z: f64,
-) -> JsFloorStepDecision {
-    let d = pop_planning_ext::activation_place_floor_step(loc_x, loc_y, loc_z, above, below, cell_z);
-    JsFloorStepDecision {
-        loc_x: d.loc_x,
-        loc_y: d.loc_y,
-        needs_under: d.needs_under,
-        under_z: d.under_z,
-        fallback_z: d.fallback_z,
-    }
-}
-
-#[napi]
-pub fn bot_activation_place_floor_accept(
-    loc_z: f64,
-    above: f64,
-    below: f64,
-    cell_z: f64,
-    cell_nswe: f64,
-) -> bool {
-    pop_planning_ext::activation_place_floor_accept(loc_z, above, below, cell_z, cell_nswe)
-}
-
-#[napi]
 pub fn bot_activation_place_road_steps(loc: JsGeoLoc, from: JsGeoLoc) -> Vec<JsGeoLoc> {
     pop_planning_ext::activation_place_road_steps(to_core_loc(loc), to_core_loc(from))
         .into_iter()
@@ -807,38 +681,6 @@ pub fn bot_activation_place_ring_candidates(
     .into_iter()
     .map(from_core_loc)
     .collect()
-}
-
-#[napi]
-pub fn bot_activation_place_sample_point(
-    anchor: JsGeoLoc,
-    r_angle: f64,
-    r_radius: f64,
-    min_radius: f64,
-    max_radius: f64,
-) -> JsGeoLoc {
-    from_core_loc(pop_planning_ext::activation_place_sample_point(
-        to_core_loc(anchor),
-        r_angle,
-        r_radius,
-        min_radius,
-        max_radius,
-    ))
-}
-
-#[napi]
-pub fn bot_activation_place_player_in_range(
-    point: JsGeoLoc,
-    player: JsGeoLoc,
-    nearest: f64,
-    max_radius: f64,
-) -> bool {
-    pop_planning_ext::activation_place_player_in_range(
-        to_core_loc(point),
-        to_core_loc(player),
-        nearest,
-        max_radius,
-    )
 }
 
 #[napi]
@@ -991,6 +833,12 @@ pub struct JsSelectCoreCandidate {
     pub level: f64,
 }
 
+#[napi(object)]
+pub struct JsSelectCoreOutput {
+    pub core_indices: Vec<u32>,
+    pub deduped_indices: Vec<u32>,
+}
+
 fn to_core_camp(c: JsCampRow) -> CampRow {
     CampRow {
         spot_id: c.spot_id,
@@ -1023,11 +871,6 @@ pub fn bot_craft_party_constants() -> JsCraftPartyConstants {
         max_core: pop_planning_ext::MAX_CORE,
         max_members: pop_planning_ext::MAX_MEMBERS,
     }
-}
-
-#[napi]
-pub fn bot_craft_party_is_objective(material_party: bool, has_clan_goal_key: bool) -> bool {
-    pop_planning_ext::craft_party_is_objective(material_party, has_clan_goal_key)
 }
 
 #[napi]
@@ -1162,7 +1005,7 @@ pub fn bot_craft_party_select_core_indices(
     candidates: Vec<JsSelectCoreCandidate>,
     level_range: f64,
     max_size: f64,
-) -> Vec<u32> {
+) -> JsSelectCoreOutput {
     let core: Vec<SelectCoreCandidate> = candidates
         .into_iter()
         .map(|c| SelectCoreCandidate {
@@ -1173,7 +1016,11 @@ pub fn bot_craft_party_select_core_indices(
             level: c.level,
         })
         .collect();
-    pop_planning_ext::craft_party_select_core_indices(&core, level_range, max_size)
+    let res = pop_planning_ext::craft_party_select_core_indices(&core, level_range, max_size);
+    JsSelectCoreOutput {
+        core_indices: res.core_indices,
+        deduped_indices: res.deduped_indices,
+    }
 }
 
 // ===========================================================================
@@ -1223,13 +1070,6 @@ pub struct JsBagChangeOutput {
     pub include_changed: bool,
     pub changed_item_ids: Vec<f64>,
     pub removed_item_ids: Vec<f64>,
-}
-
-#[napi(object)]
-pub struct JsUnpackedItemMeta {
-    pub name: String,
-    pub kind: String,
-    pub rank: String,
 }
 
 #[napi]
@@ -1289,46 +1129,5 @@ pub fn bot_inv_summary_merge_bag_change(
         include_changed: res.include_changed,
         changed_item_ids: res.changed_item_ids,
         removed_item_ids: res.removed_item_ids,
-    }
-}
-
-#[napi]
-pub fn bot_inv_summary_can_pack(
-    has_t: bool,
-    item_name: Option<String>,
-    item_kind: Option<String>,
-    item_rank: Option<String>,
-    tpl_name: Option<String>,
-    tpl_kind: Option<String>,
-    tpl_rank: Option<String>,
-) -> bool {
-    pop_planning_ext::inv_summary_can_pack(
-        has_t,
-        item_name.as_deref(),
-        item_kind.as_deref(),
-        item_rank.as_deref(),
-        tpl_name.as_deref(),
-        tpl_kind.as_deref(),
-        tpl_rank.as_deref(),
-    )
-}
-
-#[napi]
-pub fn bot_inv_summary_unpack_meta(
-    self_id: f64,
-    tpl_name: Option<String>,
-    tpl_kind: Option<String>,
-    tpl_rank: Option<String>,
-) -> JsUnpackedItemMeta {
-    let res = pop_planning_ext::inv_summary_unpack_meta(
-        self_id,
-        tpl_name.as_deref(),
-        tpl_kind.as_deref(),
-        tpl_rank.as_deref(),
-    );
-    JsUnpackedItemMeta {
-        name: res.name,
-        kind: res.kind,
-        rank: res.rank,
     }
 }
