@@ -84,6 +84,9 @@ function isNamedItem(item = {}) {
 let catalogSource = null;
 let catalogSize = -1;
 let gearCatalog = [];
+let catalogById = new Map();
+let catalogByRank = new Map();
+let catalogAllByRank = new Map();
 
 function allItems() {
     const items = DataCache.items || [];
@@ -96,6 +99,35 @@ function allItems() {
                 return (kind.startsWith('Weapon.') || kind.startsWith('Armor.')) && isNamedItem(item);
             })
             .map((item) => Object.freeze(flattenItem(item))));
+        const byId = new Map();
+        const byRank = new Map();
+        const allByRank = new Map();
+        for (let i = 0; i < gearCatalog.length; i++) {
+            const item = gearCatalog[i];
+            byId.set(item.selfId, item);
+            let allBucket = allByRank.get(item.rank);
+            if (!allBucket) {
+                allBucket = [];
+                allByRank.set(item.rank, allBucket);
+            }
+            allBucket.push(item);
+            if (RANK_ORDER.indexOf(item.rank) >= 0 && notQuestOddity(item)) {
+                let bucket = byRank.get(item.rank);
+                if (!bucket) {
+                    bucket = [];
+                    byRank.set(item.rank, bucket);
+                }
+                bucket.push(item);
+            }
+        }
+        for (const bucket of byRank.values()) {
+            bucket.sort((a, b) => a.price - b.price || a.selfId - b.selfId);
+            Object.freeze(bucket);
+        }
+        for (const bucket of allByRank.values()) Object.freeze(bucket);
+        catalogById = byId;
+        catalogByRank = byRank;
+        catalogAllByRank = allByRank;
     }
     return gearCatalog;
 }
@@ -163,10 +195,6 @@ function wishKitsFor(items, revision, classId, role, Planner, Sources) {
     return wishKits.get(key);
 }
 
-function validRank(item, rank) {
-    return RANK_ORDER.indexOf(item.rank) >= 0 && item.rank === rank;
-}
-
 function notQuestOddity(item) {
     return item.price > 0 && item.pAtk < 1000 && item.mAtk < 1000;
 }
@@ -180,11 +208,10 @@ function priceCapFor(rank, level) {
 }
 
 function candidatesFor(rank, predicate) {
-    return allItems()
-        .filter((item) => validRank(item, rank))
-        .filter(notQuestOddity)
-        .filter(predicate)
-        .sort((a, b) => a.price - b.price || a.selfId - b.selfId);
+    allItems();
+    const bucket = catalogByRank.get(rank);
+    if (!bucket) return [];
+    return bucket.filter(predicate);
 }
 
 function choose(rank, level, predicate, score) {
@@ -408,11 +435,11 @@ function buildPlan(classId, level, role) {
     }
 
     const armor = buildArmor(rank, level, style);
-    const catalog = allItems();
-    const byId = new Map(catalog.map(item => [item.selfId,item]));
-    const baseline = armor.map(item => byId.get(item.selfId)).filter(Boolean);
+    allItems();
+    const baseline = armor.map(item => catalogById.get(item.selfId)).filter(Boolean);
     const kind = BotEquipmentCompatibility.armorKindFor(role, classId);
-    const available = catalog.filter(item => item.rank === rank && item.price > 0
+    const rankItems = catalogAllByRank.get(rank) || [];
+    const available = rankItems.filter(item => item.price > 0
         && (item.kind === kind || item.kind === 'Armor.Wear') && item.price <= priceCapFor(rank,level));
     plan.push(...ArmorPolicy.optimize(baseline,available,{ role, classId,
         budget: baseline.reduce((sum,item) => sum + item.price,0) }).map(item => itemEntry(item,item.slot)));

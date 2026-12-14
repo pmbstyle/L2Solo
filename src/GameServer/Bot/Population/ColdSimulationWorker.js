@@ -2678,7 +2678,11 @@ async function handle(message) {
     case 'init':
         RecomputeGeneration.configure(payload.recomputeGeneration);
         // The bot price anchors, on the spot catalogue main sent before init.
-        invoke('GameServer/Bot/Economy/PriceAnchor').warmup();
+        {
+            const Anchor = invoke('GameServer/Bot/Economy/PriceAnchor');
+            if (payload.priceAnchor) Anchor.importSnapshot(payload.priceAnchor);
+            Anchor.warmup();
+        }
         startKernel(payload.config || {});
         send('ready', {
             phase: 'running',

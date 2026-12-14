@@ -128,7 +128,7 @@ async function seed({ classId, level, adena, items = [], stats = {} }) {
     // 5. A hunter arriving in Giran with part of its target D soulshots, above its one-hour
     // line (no trip of its own), tops them up at the crafter's line and leaves with its target.
     const Economy = invoke('GameServer/Bot/Economy/EconomyContext');
-    let topped = await seed({ classId: 0, level: 25, adena: hunterAdena,
+    let topped = await seed({ classId: 0, level: 35, adena: hunterAdena,
         items: [{ selfId: 129, name: 'Sword of Revolution', amount: 1, equipped: true, slot: 7 }] });
     const toppedSteps = require('../src/GameServer/Bot/Economy/EconomicTrip').prepare(topped);
     do next = toppedSteps.next(); while (!next.done);

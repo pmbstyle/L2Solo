@@ -90,6 +90,7 @@ function useContext(next) {
     if (next.progressionRate === undefined) delete process.env.L2NODE_PROGRESSION_RATE;
     else process.env.L2NODE_PROGRESSION_RATE = next.progressionRate;
     ProgressionRates.reset();
+    if (next.priceAnchor) invoke('GameServer/Bot/Economy/PriceAnchor').importSnapshot(next.priceAnchor);
     fixedOffers = nextFixed;
     npcOffers = nextNpc;
     context = next;

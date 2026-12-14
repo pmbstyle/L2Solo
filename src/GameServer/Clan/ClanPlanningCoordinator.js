@@ -430,8 +430,9 @@ async function context() {
     const settings = [...Object.values(general), progression.contentCap, progressionRate].join('|');
     const held = planningContext;
     if (held?.staticMarket !== built || held.fixed !== fixed || held.recipes !== recipes || held.settings !== settings) {
+        const priceAnchor = invoke('GameServer/Bot/Economy/PriceAnchor').exportSnapshot();
         planningContext = { staticMarket: built, fixed, recipes, settings, value: { revision: ++planningContextRevision, ...built,
-            fixedOffers: fixed.map(offerRow), recipes, general, progression, progressionRate } };
+            fixedOffers: fixed.map(offerRow), recipes, general, progression, progressionRate, priceAnchor } };
     }
     return planningContext.value;
 }

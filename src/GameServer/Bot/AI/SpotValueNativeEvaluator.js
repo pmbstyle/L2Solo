@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const SpotEvalNative = require('./SpotEvalNative');
+const BotTargetMatchupNative = require('./BotTargetMatchupNative');
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 
 const REWARD_CATALOG_FILE = path.resolve(__dirname, '../../../../data/Bots/spot-reward-npcs.json');
@@ -23,12 +24,13 @@ const REF_GAP = 6;
 const BAND_LEVELS = 2;
 const MIN_EVAL_GAP = -4;
 const START_TS = 1_750_000_000_000;
-const MAX_BOT_BUNDLES = 2560;
+const MAX_BOT_BUNDLES = 48;
+const MAX_COMBAT_CACHE = 4096;
 const MAX_SPOT_DROP_STREAMS = 512;
 const STACK_HORIZON_HOURS = 2;
-const MAX_REWARD_CACHE = 32768;
+const MAX_REWARD_CACHE = 4096;
+const UNKNOWN_NPC_SENTINEL = 0xFFFFFFFF;
 const POTION_COOLDOWN_S = 14;
-const DESIRED_HP_RATIO = 0.65;
 const LESSER_HEAL_POTION_ID = 1060;
 const LESSER_HEAL_POTION_HEAL = 112;
 const HEAL_POTION_ID = 1061;
@@ -99,6 +101,7 @@ function mods() {
         Potions: invoke('GameServer/Bot/AI/HealingPotionStock'),
         RestPolicy: invoke('GameServer/Bot/AI/RestPolicy'),
         TargetMatchup: invoke('GameServer/Bot/AI/BotTargetMatchup'),
+        Pull: invoke('GameServer/Bot/AI/BotPullEstimate'),
         PetTankRule: invoke('GameServer/Bot/AI/PetTankRule'),
         HitRules: invoke('GameServer/Combat/HitRules'),
         NpcSkills: invoke('GameServer/Npc/NpcSkills'),
@@ -193,15 +196,21 @@ let dataSignatureSkillsLen = -1;
 
 let catalogData = null;
 const kitKeyCache = new Map();
-const kitKeyToId = new Map();
+const bundleKeyToId = new Map();
 let nextKitId = 1;
 const botBundles = new Map();
+const combatCache = new Map();
+let combatCacheCatVer = -1;
 const mobSpecs = new Map();
 const npcDropStreams = new Map();
 const rewardCache = new Map();
 let rewardCacheRev = -1;
-const liveSpotMeta = new WeakMap();
+let liveSpotMeta = new WeakMap();
 let nextLiveSpotId = 1;
+
+let evalScratchBusy = false;
+const combatOutF64 = new Float64Array(15);
+let combatMixOutF64 = new Float64Array(128);
 
 function normalizeLevel(level, maxLevel = MAX_LEVEL) {
     const num = Number(level);
@@ -209,18 +218,19 @@ function normalizeLevel(level, maxLevel = MAX_LEVEL) {
     return Math.min(maxLevel, Math.max(1, Math.round(num)));
 }
 
-function kitIdFor(kitKey) {
-    let id = kitKeyToId.get(kitKey);
+function bundleIdFor(bundleKey) {
+    let id = bundleKeyToId.get(bundleKey);
     if (id === undefined) {
-        if (nextKitId > 65535) {
-            kitKeyToId.clear();
+        if (nextKitId > 1_000_000) {
+            bundleKeyToId.clear();
             kitKeyCache.clear();
             botBundles.clear();
+            combatCache.clear();
             nextKitId = 1;
             if (evalEngine) evalEngine.clearCache();
         }
         id = nextKitId++;
-        kitKeyToId.set(kitKey, id);
+        bundleKeyToId.set(bundleKey, id);
     }
     return id;
 }
@@ -232,13 +242,17 @@ function getEngine() {
 
 function clearCaches() {
     kitKeyCache.clear();
-    kitKeyToId.clear();
+    bundleKeyToId.clear();
     nextKitId = 1;
     botBundles.clear();
+    combatCache.clear();
+    combatCacheCatVer = -1;
     mobSpecs.clear();
     npcDropStreams.clear();
     rewardCache.clear();
     rewardCacheRev = -1;
+    liveSpotMeta = new WeakMap();
+    nextLiveSpotId = 1;
     if (evalEngine) evalEngine.clearCache();
 }
 
@@ -296,17 +310,16 @@ function loadCatalog() {
             const selfId = Number(rawEntry[0]);
             const count = Math.max(1, Number(rawEntry[1]) || 1);
             const pulls = Array.isArray(rawEntry[2]) && rawEntry[2].length ? rawEntry[2] : undefined;
-            const pullsKey = pulls ? pulls.map((p) => `${p[0]}:${p[1]}`).join(',') : '';
             const npc = ItemTemplateIndex.find(DataCache.npcs, selfId);
             const lvl = Number(npc?.template?.level || 1);
             sumLvl += lvl * count;
             density += count;
-            npcEntries[j] = pulls ? { selfId, count, pulls, pullsKey } : { selfId, count, pullsKey: '' };
+            npcEntries[j] = pulls ? { selfId, count, pulls } : { selfId, count };
         }
         const avgLevel = density > 0
             ? Math.max(1, Math.round(Math.round((sumLvl / density) * 10) / 10))
             : 1;
-            const rec = {
+        const rec = {
             index: i,
             id,
             avgLevel,
@@ -314,6 +327,7 @@ function loadCatalog() {
             spawnArea,
             soloExcluded,
             npcEntries,
+            packedEntries: null,
             rewards: { adenaMin, adenaMax },
             mobAccur: null,
             mobEvasion: null,
@@ -471,21 +485,10 @@ function getMobSpec(selfId) {
         meleeOnly,
         exp: rewardExp,
         sp: rewardSp,
-        baseSpec,
-        bufsByPull: new Map()
+        baseBuf: SpotEvalNative.packMobSpec(baseSpec)
     };
     mobSpecs.set(id, record);
     return record;
-}
-
-function mobBufForPull(mobRec, pullSize) {
-    const pull = Math.max(1, Math.min(32, Math.round(Number(pullSize) || 1)));
-    let buf = mobRec.bufsByPull.get(pull);
-    if (!buf) {
-        buf = SpotEvalNative.packMobSpec(pull === 1 ? mobRec.baseSpec : { ...mobRec.baseSpec, pullSize: pull });
-        mobRec.bufsByPull.set(pull, buf);
-    }
-    return buf;
 }
 
 function getNpcDropStreams(selfId) {
@@ -692,7 +695,15 @@ function buildBotBundle(role, botLevel, shotMode) {
     const kitKey = future !== null && future !== undefined ? `${classId}>${future}` : `${classId}`;
     const bundleKey = `${kitKey}|${botLevel}|${shotMode}`;
     const existing = botBundles.get(bundleKey);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined) {
+        if (!existing.unsupported && existing.matchupEpoch !== BotTargetMatchupNative.getMatchupCatalogState().epoch) {
+            botBundles.delete(bundleKey);
+        } else {
+            botBundles.delete(bundleKey);
+            botBundles.set(bundleKey, existing);
+            return existing;
+        }
+    }
 
     const state = HuntCycle.referenceState(classId, botLevel, { line: lineSecond });
     let plan = null;
@@ -747,12 +758,10 @@ function buildBotBundle(role, botLevel, shotMode) {
         state.vitals = { hp: prof.maxHp, maxHp: prof.maxHp, mp: prof.maxMp, maxMp: prof.maxMp };
     }
 
-    // Single-fight expected sim starts at full HP, while consecutive cold fights
-    // enter around DESIRED_HP_RATIO (0.65) and drink at useThreshold (0.35/0.25).
-    // Map that consecutive-fight HP headroom onto the full-HP starting bar.
-    const headroom = Math.max(0.15, DESIRED_HP_RATIO - Potions.useThreshold(prof));
-    const potionThresholdRatio = Math.min(0.85, 1.0 - headroom);
-    const mProfiles = TargetMatchup.coldProfiles(prof, state, START_TS, { shot: shotSupply });
+    // RestPolicy rests solo bots back to 95% HP and drinks potions only at the
+    // real C4 survival threshold (Potions.useThreshold: 0.35 / 0.25).
+    const potionThresholdRatio = Math.max(0.1, Math.min(0.60, Number(Potions.useThreshold(prof)) || 0.35));
+    const mProfiles = TargetMatchup.buildReferenceProfiles(prof, state, START_TS, { shot: shotSupply });
 
     const seatedRegen = ColdRest.coldRestRegenPerTick(state, { profile: prof, timestamp: START_TS });
     const standingRegen = ColdRest.coldRestRegenPerTick(state, { profile: prof, standing: true, timestamp: START_TS });
@@ -800,11 +809,7 @@ function buildBotBundle(role, botLevel, shotMode) {
             const castS = Math.max(0.25, castMs / 1000);
             const isHot = sem.skillType === 'hot' || sem.skillType === 'healHot';
             const hotDurationS = isHot ? Math.max(0, Number(sem.durationMs ?? rawSkill?.buffTime) || 0) / 1000 : 0;
-            const mpRegenRate = sitsForMana ? mpRegenSitPerS : mpRegenStandPerS;
-            const mpRestS = mp > 0 ? (mpRegenRate > 0 ? mp / mpRegenRate : Infinity) : 0;
-            const sustainedCycleS = Math.max(0.25, Math.max(castS, reuseS, hotDurationS)) + mpRestS;
-            const sustainedRate = netAmount / sustainedCycleS;
-            if (netAmount > 0 && reuseS <= 30 && sustainedRate > hpRegenSitPerS) {
+            if (netAmount > 0 && reuseS <= 30) {
                 selfHeal = { amount: netAmount, mp, castS, reuseS, hotDurationS };
             }
         }
@@ -904,17 +909,12 @@ function buildBotBundle(role, botLevel, shotMode) {
 
     const normalSwingMs = ColdCombatProfile.normalAttackMs(prof, START_TS);
     const reach = Number(ColdCombatProfile.attackReach(prof)) || 40;
-    // Fighters that never sit for MP sustain active skills only from standing MP
-    // regen across fights (~30s horizon) rather than dumping a full maxMp bar every kill.
-    const effectiveFightMp = (!isMage && !sitsForMana)
-        ? Math.min(Number(prof.maxMp) || 0, Math.max(0, mpRegenStandPerS * 30))
-        : Number(prof.maxMp) || 0;
     const botBuf = SpotEvalNative.packBotSpec({
         attacker: atkView,
         defender: defView,
         level: botLevel,
         maxHp: prof.maxHp,
-        maxMp: effectiveFightMp,
+        maxMp: Number(prof.maxMp) || 0,
         accuracy: prof.accur,
         evasion: prof.evasion,
         normalSwingMs,
@@ -973,39 +973,48 @@ function buildBotBundle(role, botLevel, shotMode) {
         }
     }
 
+    const matchupState = BotTargetMatchupNative.getMatchupCatalogState();
+    const compiledSet = matchupState.compileProfiles(mProfiles);
+    if (!compiledSet) {
+        const unsupported = { unsupported: true };
+        storeBotBundle(bundleKey, unsupported);
+        return unsupported;
+    }
+    const runSpd = Number(prof.runSpd) || 125;
+    const kitId = bundleIdFor(bundleKey);
+    const skillsBuf = SpotEvalNative.packSkills(skills);
+    const extraBuf = new Float64Array([
+        uptimeShare,
+        runSpd,
+        hpRegenMovePerS,
+        mpRegenMovePerS,
+        selfHeal ? selfHeal.amount : 0,
+        selfHeal ? selfHeal.mp : 0,
+        selfHeal ? selfHeal.castS : 0,
+        selfHeal ? selfHeal.reuseS : 0,
+        selfHeal ? selfHeal.hotDurationS : 0
+    ]);
+    getEngine().registerBotKit(kitId, botBuf, skillsBuf, petBuf, extraBuf);
+
     const bundle = {
         unsupported: false,
         classId,
         kitKey,
-        kitId: kitIdFor(kitKey),
+        kitId,
         level: botLevel,
         shotMode,
-        maxHp: Math.max(1, Number(prof.maxHp) || 1),
-        isMage,
-        sitsForMana,
-        hpRegenSitPerS,
-        mpRegenSitPerS,
-        hpRegenStandPerS,
-        mpRegenStandPerS,
-        hpRegenMovePerS,
-        mpRegenMovePerS,
-        selfHeal,
         uptimeShare,
         minActionS,
         maxPhysNumPerS,
         maxMagNumPerS,
-        potionHeal,
-        mProfiles,
+        compiledSet,
+        matchupEpoch: matchupState.epoch,
         botBuf,
-        skillsBuf: SpotEvalNative.packSkills(skills),
+        skillsBuf,
         petBuf,
-        runSpd: Number(prof.runSpd) || 125,
-        reach,
-        singlePullVerdicts: new Map(),
-        multiPullVerdicts: new Map(),
-        fightRes: new Map(),
-        combatBySpot: new Map(),
-        combatCatVer: -1
+        extraBuf,
+        runSpd,
+        reach
     };
     storeBotBundle(bundleKey, bundle);
     return bundle;
@@ -1029,261 +1038,140 @@ function isSpotSoloExcluded(spotRec, liveSpot) {
     return false;
 }
 
-function effectiveEntries(spotRec, liveSpot) {
-    if (liveSpot && Array.isArray(liveSpot.npcEntries) && liveSpot.npcEntries.length) {
-        return liveSpot.npcEntries;
+function packEntries(entries) {
+    const { Pull } = mods();
+    const n = entries.length;
+    const selfIds = new Uint32Array(n);
+    const counts = new Float64Array(n);
+    const productions = new Float64Array(n);
+    const pullStarts = new Uint32Array(n);
+    const pullLens = new Uint32Array(n);
+    const pullLists = new Array(n);
+    let totalPulls = 0;
+    for (let i = 0; i < n; i++) {
+        const e = entries[i];
+        const sid = Number(e?.selfId);
+        selfIds[i] = Number.isInteger(sid) && sid >= 0 && sid < UNKNOWN_NPC_SENTINEL
+            ? sid
+            : UNKNOWN_NPC_SENTINEL;
+        counts[i] = Math.max(1, Number(e?.count) || 1);
+        productions[i] = Number.isFinite(e?.production) ? e.production : NaN;
+        const pulls = Pull.pullsOf(e);
+        pullLists[i] = pulls;
+        pullStarts[i] = totalPulls;
+        pullLens[i] = pulls.length;
+        totalPulls += pulls.length;
     }
-    return spotRec.npcEntries;
+    const pullSizes = new Uint32Array(totalPulls);
+    const pullParts = new Float64Array(totalPulls);
+    let off = 0;
+    for (let i = 0; i < n; i++) {
+        const pulls = pullLists[i];
+        for (let p = 0; p < pulls.length; p++) {
+            pullSizes[off] = Math.max(1, Math.min(32, Math.round(Number(pulls[p][0]) || 1)));
+            pullParts[off] = Number(pulls[p][1]);
+            off++;
+        }
+    }
+    return { selfIds, counts, productions, pullStarts, pullLens, pullSizes, pullParts };
 }
 
-function cachedFightEval(engine, bundle, botLevel, shotMode, mobRec, pullSize) {
-    const fKey = mobRec.selfId * 64 + pullSize;
-    let rawRes = bundle.fightRes.get(fKey);
-    if (rawRes === undefined) {
-        const mobBuf = mobBufForPull(mobRec, pullSize);
-        rawRes = engine.getOrEvalFight(
-            bundle.kitId, botLevel, shotMode, mobRec.selfId, pullSize,
-            bundle.botBuf, bundle.skillsBuf, bundle.petBuf, mobBuf
-        );
-        bundle.fightRes.set(fKey, rawRes);
+function packedEntriesFor(spotRec, liveSpot) {
+    if (liveSpot && Array.isArray(liveSpot.npcEntries) && liveSpot.npcEntries.length) {
+        const meta = liveMetaFor(liveSpot);
+        if (!meta.packedEntries) meta.packedEntries = packEntries(liveSpot.npcEntries);
+        return meta.packedEntries;
     }
-    return rawRes;
+    if (!spotRec.packedEntries) spotRec.packedEntries = packEntries(spotRec.npcEntries);
+    return spotRec.packedEntries;
 }
 
 function computeSpotCombatUncached(spotRec, liveSpot, bundle, botLevel, shotMode) {
-    const { TargetMatchup, MobExperience } = mods();
+    const packed = packedEntriesFor(spotRec, liveSpot);
+    if (!packed.selfIds.length) return null;
 
-    const entries = effectiveEntries(spotRec, liveSpot);
-    if (!entries.length) return null;
-
-    const verdicts = new Array(entries.length);
-    let knownAny = false;
-    let admittedAny = false;
-    let totalEntryCount = 0;
-    let admittedEntryCount = 0;
-    for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i];
-        const pullsKey = entry.pullsKey !== undefined
-            ? entry.pullsKey
-            : (entry.pulls?.length ? entry.pulls.map((p) => `${p[0]}:${p[1]}`).join(',') : '');
-        let verdict;
-        if (!pullsKey) {
-            if (bundle.singlePullVerdicts.has(entry.selfId)) {
-                verdict = bundle.singlePullVerdicts.get(entry.selfId);
-            } else {
-                verdict = TargetMatchup.speciesPulls(bundle.mProfiles, entry, { soloSafety: true });
-                bundle.singlePullVerdicts.set(entry.selfId, verdict);
-            }
-        } else {
-            const mKey = `${entry.selfId}|${pullsKey}`;
-            if (bundle.multiPullVerdicts.has(mKey)) {
-                verdict = bundle.multiPullVerdicts.get(mKey);
-            } else {
-                verdict = TargetMatchup.speciesPulls(bundle.mProfiles, entry, { soloSafety: true });
-                bundle.multiPullVerdicts.set(mKey, verdict);
-            }
-        }
-        verdicts[i] = verdict;
-        const count = Math.max(1, Number(entry.count) || 1);
-        totalEntryCount += count;
-        if (verdict) {
-            knownAny = true;
-            if (verdict.share > 0) {
-                admittedAny = true;
-                admittedEntryCount += count * verdict.share;
-            }
-        }
-    }
-    if (knownAny && !admittedAny) return null;
-
+    const matchupState = BotTargetMatchupNative.getMatchupCatalogState();
     const engine = getEngine();
-    const killMixPairs = [];
-    let totalWeight = 0;
-    let fatalWeight = 0;
-    let weightedPull = 0;
-    let weightedFightS = 0;
-    let weightedRestS = 0;
-    let weightedTaken = 0;
-    let weightedSpellTaken = 0;
-    let weightedExpPerKill = 0;
-    let weightedSpPerKill = 0;
-    let weightedHpLost = 0;
-    let weightedMpLost = 0;
-    let weightedDeathsPerKill = 0;
-    let weightedShotsPerKill = 0;
-    let weightedPotionsPerKill = 0;
-    let productionSum = 0;
-    let hasProduction = false;
-
-    const accumulateFight = (mobRec, rawSize, w) => {
-        const rawRes = cachedFightEval(engine, bundle, botLevel, shotMode, mobRec, rawSize);
-        if (rawRes[15] === 0 || !(rawRes[0] > 0)) {
-            if (rawRes[2] > 0) fatalWeight += w;
-            return 0;
-        }
-        let fightS = rawRes[3];
-        let restS = rawRes[4];
-        const taken = rawRes[5];
-        const spellTaken = rawRes[6];
-        let hpLost = rawRes[7];
-        let mpLost = rawRes[8];
-
-        // Between-fight self-heal when net healing HP beats seated HP regen
-        // (accounts for cast time, reuse, HoT duration, and MP recovery).
-        if (bundle.selfHeal && hpLost > 0) {
-            const casts = hpLost / bundle.selfHeal.amount;
-            const firstCastS = Math.max(bundle.selfHeal.castS, bundle.selfHeal.hotDurationS);
-            const repeatS = Math.max(bundle.selfHeal.castS, bundle.selfHeal.reuseS, bundle.selfHeal.hotDurationS);
-            const healTimeS = casts <= 1
-                ? casts * firstCastS
-                : firstCastS + (casts - 1) * repeatS;
-            const healMp = casts * bundle.selfHeal.mp;
-            const netMpNeed = mpLost + healMp;
-            let mpRestAfterHeal = 0;
-            if (netMpNeed > 0) {
-                if (bundle.sitsForMana) {
-                    mpRestAfterHeal = bundle.mpRegenSitPerS > 0 ? netMpNeed / bundle.mpRegenSitPerS : Infinity;
-                } else {
-                    const freeStandMp = bundle.mpRegenStandPerS * (fightS + healTimeS);
-                    const deficit = Math.max(0, netMpNeed - freeStandMp);
-                    mpRestAfterHeal = deficit > 0
-                        ? (bundle.mpRegenSitPerS > 0 ? deficit / bundle.mpRegenSitPerS : Infinity)
-                        : 0;
-                }
-            }
-            if (healTimeS + mpRestAfterHeal < restS) {
-                fightS += healTimeS;
-                restS = mpRestAfterHeal;
-                mpLost = netMpNeed;
-                hpLost = 0;
-            }
-        }
-
-        const gapFac = MobExperience.gapFactor(botLevel - mobRec.level);
-        totalWeight += w;
-        weightedPull += w * rawSize;
-        weightedFightS += w * fightS;
-        weightedRestS += w * restS;
-        weightedTaken += w * taken;
-        weightedSpellTaken += w * spellTaken;
-        weightedExpPerKill += w * mobRec.exp * gapFac;
-        weightedSpPerKill += w * mobRec.sp * gapFac;
-        weightedHpLost += w * hpLost;
-        weightedMpLost += w * mpLost;
-        weightedDeathsPerKill += w * (rawRes[2] / rawRes[0]);
-        weightedShotsPerKill += w * rawRes[9];
-        weightedPotionsPerKill += w * rawRes[10];
-        return w;
-    };
-
-    for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i];
-        const verdict = verdicts[i];
-        const share = knownAny ? (verdict?.share ?? 0) : 1;
-        if (!(share > 0)) continue;
-        const count = Math.max(1, Number(entry.count) || 1);
-        const mobRec = getMobSpec(entry.selfId);
-        if (!mobRec) continue;
-
-        if (Number.isFinite(entry.production)) {
-            hasProduction = true;
-            productionSum += entry.production * share;
-        }
-
-        const allowedPulls = verdict?.allowed?.length ? verdict.allowed : null;
-        let entryWeight = 0;
-        if (allowedPulls) {
-            for (let p = 0; p < allowedPulls.length; p++) {
-                const rawSize = Math.max(1, Math.min(32, Math.round(Number(allowedPulls[p][0]) || 1)));
-                const pullPart = Number(allowedPulls[p][1]);
-                const w = count * pullPart;
-                if (w > 0) entryWeight += accumulateFight(mobRec, rawSize, w);
-            }
-        } else {
-            const w = count * share;
-            if (w > 0) entryWeight += accumulateFight(mobRec, 1, w);
-        }
-
-        if (entryWeight > 0) {
-            killMixPairs.push(mobRec.selfId, entryWeight);
+    if (!engine.hasBotKit(bundle.kitId)) {
+        engine.registerBotKit(bundle.kitId, bundle.botBuf, bundle.skillsBuf, bundle.petBuf, bundle.extraBuf);
+    }
+    for (let i = 0; i < packed.selfIds.length; i++) {
+        const sid = packed.selfIds[i];
+        if (sid === UNKNOWN_NPC_SENTINEL) continue;
+        matchupState.ensureNpc(sid);
+        if (!engine.hasMob(sid)) {
+            const mobRec = getMobSpec(sid);
+            if (mobRec) engine.registerMob(sid, mobRec.baseBuf, mobRec.exp, mobRec.sp);
         }
     }
 
-    if (!(totalWeight > 0)) return null;
-
-    const avgPull = Math.max(1, weightedPull / totalWeight);
-    const baseDensity = Number(liveSpot?.density) || spotRec.density || 1;
-    const admittedDensity = knownAny && totalEntryCount > 0
-        ? baseDensity * admittedEntryCount / totalEntryCount
-        : baseDensity;
+    const density = Number(liveSpot?.density) || spotRec.density || 1;
     const spawnArea = Number(liveSpot?.spawnArea) || spotRec.spawnArea || (SPOT_CELL_SIZE * SPOT_CELL_SIZE);
-    const walkMs = soloWalkMs(admittedDensity, bundle.runSpd, spawnArea, bundle.reach);
-    const walkPerKillS = (walkMs / 1000) / avgPull;
-    const fightCapKph = (3600000 / Math.max(1, walkMs)) * avgPull;
-    const production = hasProduction && productionSum > 0 ? productionSum : null;
-    const cap = production !== null ? Math.min(fightCapKph, production) : fightCapKph;
 
-    const fightS = (weightedFightS / totalWeight) + walkPerKillS;
-    const hpLostPerKill = Math.max(0, (weightedHpLost / totalWeight) - bundle.hpRegenMovePerS * walkPerKillS);
-    const mpLostPerKill = Math.max(0, (weightedMpLost / totalWeight) - bundle.mpRegenMovePerS * walkPerKillS);
-    // Natural moving regeneration during inter-kill walks offsets post-fight seated recovery.
-    const rawRestS = weightedRestS / totalWeight;
-    const walkHpSavedS = bundle.hpRegenSitPerS > 0 ? (bundle.hpRegenMovePerS * walkPerKillS) / bundle.hpRegenSitPerS : 0;
-    const walkMpSavedS = bundle.sitsForMana && bundle.mpRegenSitPerS > 0
-        ? (bundle.mpRegenMovePerS * walkPerKillS) / bundle.mpRegenSitPerS
-        : walkHpSavedS;
-    const restS = Math.max(0, rawRestS - Math.min(walkHpSavedS, walkMpSavedS));
-    const cycleS = Math.max(0.1, fightS + restS);
-    const rawKph = (3600 / cycleS) * bundle.uptimeShare;
-    const kills = Math.min(rawKph, cap);
-    if (!(kills > 0)) return null;
+    const useLocal = evalScratchBusy;
+    if (!useLocal) evalScratchBusy = true;
+    try {
+        const outF64 = useLocal ? new Float64Array(15) : combatOutF64;
+        let mixBuf = useLocal ? new Float64Array(Math.max(16, packed.selfIds.length * 2)) : combatMixOutF64;
+        let pairCount = engine.evalSpotCombat(
+            matchupState.cat, bundle.compiledSet,
+            bundle.kitId, botLevel, shotMode,
+            density, spawnArea,
+            packed.selfIds, packed.counts, packed.productions,
+            packed.pullStarts, packed.pullLens, packed.pullSizes, packed.pullParts,
+            outF64, mixBuf
+        );
+        if (pairCount < 0) {
+            const needed = Math.max(mixBuf.length * 2, Math.ceil(outF64[0]) || 16);
+            mixBuf = new Float64Array(needed);
+            if (!useLocal) combatMixOutF64 = mixBuf;
+            pairCount = engine.evalSpotCombat(
+                matchupState.cat, bundle.compiledSet,
+                bundle.kitId, botLevel, shotMode,
+                density, spawnArea,
+                packed.selfIds, packed.counts, packed.productions,
+                packed.pullStarts, packed.pullLens, packed.pullSizes, packed.pullParts,
+                outF64, mixBuf
+            );
+        }
+        if (pairCount <= 0) return null;
 
-    const busyShare = Math.min(1, kills * (fightS + restS) / 3600);
+        const mixLen = pairCount * 2;
+        const killMix = new Float64Array(mixLen);
+        let mixSig = '';
+        for (let i = 0; i < mixLen; i += 2) {
+            const sid = mixBuf[i];
+            const share = mixBuf[i + 1];
+            killMix[i] = sid;
+            killMix[i + 1] = share;
+            mixSig += (i ? ',' : '') + sid + ':' + Math.round(share * 1e4);
+        }
 
-    // Normalize killMix shares for Rewards.mixSpot and drop-stream packing.
-    const killMix = new Float64Array(killMixPairs.length);
-    let mixSig = '';
-    for (let i = 0; i < killMixPairs.length; i += 2) {
-        const share = killMixPairs[i + 1] / totalWeight;
-        killMix[i] = killMixPairs[i];
-        killMix[i + 1] = share;
-        mixSig += (i ? ',' : '') + killMixPairs[i] + ':' + Math.round(share * 1e4);
+        return {
+            spotId: spotRec.id,
+            kills: outF64[0],
+            expPerKill: outF64[1],
+            spPerKill: outF64[2],
+            deathsPerKill: outF64[3],
+            shotsPerKill: outF64[4],
+            potionsPerKill: outF64[5],
+            fight: outF64[6],
+            rest: outF64[7],
+            takenPerKill: outF64[8],
+            spellTakenPerKill: outF64[9],
+            hpLostPerKill: outF64[10],
+            mpLostPerKill: outF64[11],
+            cap: outF64[12],
+            busyShare: outF64[13],
+            production: Number.isFinite(outF64[14]) ? outF64[14] : null,
+            killMix,
+            mixSig,
+            dropStreamsRateKey: '',
+            dropStreamsBuf: null
+        };
+    } finally {
+        if (!useLocal) evalScratchBusy = false;
     }
-
-    let potionsPerKill = weightedPotionsPerKill / totalWeight;
-    // Single-fight expected simulation starts each kill at full HP; in
-    // consecutive C4 fights starting near the rest threshold, sustained damage
-    // exceeding 8% of maxHp per kill occasionally crosses the potion line.
-    if (potionsPerKill === 0 && bundle.potionHeal > 0 && hpLostPerKill > bundle.maxHp * 0.08) {
-        potionsPerKill = (hpLostPerKill - bundle.maxHp * 0.08) / (bundle.potionHeal * 4);
-    }
-
-    const fatalDeathRisk = fatalWeight > 0 ? fatalWeight / (totalWeight + fatalWeight) : 0;
-
-    return {
-        spotId: spotRec.id,
-        kills,
-        cap,
-        production,
-        pull: avgPull,
-        fight: fightS,
-        rest: restS,
-        busy: fightS + restS,
-        busyShare,
-        deathsPerKill: (weightedDeathsPerKill / totalWeight) + fatalDeathRisk,
-        expPerKill: weightedExpPerKill / totalWeight,
-        spPerKill: weightedSpPerKill / totalWeight,
-        shotsPerKill: weightedShotsPerKill / totalWeight,
-        potionsPerKill,
-        takenPerKill: weightedTaken / totalWeight,
-        spellTakenPerKill: weightedSpellTaken / totalWeight,
-        hpLostPerKill,
-        mpLostPerKill,
-        killMix,
-        mixSig,
-        dropStreamsRateKey: '',
-        dropStreamsBuf: null
-    };
 }
 
 function buildCombinedDropStreams(killMix, dropRate, spoilRate, dbFactor) {
@@ -1391,7 +1279,8 @@ function liveMetaFor(liveSpot) {
             id: nextLiveSpotId++,
             entriesRef: entries,
             entriesLen: len,
-            upper: null
+            upper: null,
+            packedEntries: null
         };
         liveSpotMeta.set(liveSpot, meta);
     }
@@ -1409,14 +1298,10 @@ function expUpperBound(spotRec, liveSpot, role, level, shots, expRate) {
     if (!bundle || bundle.unsupported) return 0;
 
     let upper;
-    let density;
-    let spawnArea;
     if (liveSpot && Array.isArray(liveSpot.npcEntries) && liveSpot.npcEntries.length) {
         const meta = liveMetaFor(liveSpot);
         if (!meta.upper) meta.upper = computeUpperStats(liveSpot.npcEntries);
         upper = meta.upper;
-        density = Number(liveSpot.density) || spotRec.density || 1;
-        spawnArea = Number(liveSpot.spawnArea) || spotRec.spawnArea || (SPOT_CELL_SIZE * SPOT_CELL_SIZE);
     } else {
         if (spotRec.maxMobExp < 0) {
             const st = computeUpperStats(spotRec.npcEntries);
@@ -1428,9 +1313,9 @@ function expUpperBound(spotRec, liveSpot, role, level, shots, expRate) {
             spotRec.maxPull = st.maxPull;
         }
         upper = spotRec;
-        density = spotRec.density || 1;
-        spawnArea = spotRec.spawnArea || (SPOT_CELL_SIZE * SPOT_CELL_SIZE);
     }
+    const density = Number(liveSpot?.density) || spotRec.density || 1;
+    const spawnArea = Number(liveSpot?.spawnArea) || spotRec.spawnArea || (SPOT_CELL_SIZE * SPOT_CELL_SIZE);
     if (!(upper.maxMobExp > 0)) return 0;
     const { MobExperience } = mods();
     const maxGapFac = MobExperience.gapFactor(botLevel - upper.maxMobLevel);
@@ -1461,15 +1346,25 @@ function combatForSpot(spotRec, liveSpot, role, level, shots, catalogVersion) {
     }
     const bundle = buildBotBundle(line, botLevel, shotMode);
     if (!bundle || bundle.unsupported) return null;
-    if (bundle.combatCatVer !== catalogVersion) {
-        bundle.combatBySpot.clear();
-        bundle.combatCatVer = catalogVersion;
+    if (combatCacheCatVer !== catalogVersion) {
+        combatCache.clear();
+        combatCacheCatVer = catalogVersion;
     }
-    const idx = spotRec.index;
-    if (bundle.combatBySpot.has(idx)) return bundle.combatBySpot.get(idx);
+    const liveId = liveSpot ? liveMetaFor(liveSpot).id : 0;
+    const cKey = `${liveId}|${spotRec.index}|${bundle.kitId}`;
+    if (combatCache.has(cKey)) {
+        const hit = combatCache.get(cKey);
+        combatCache.delete(cKey);
+        combatCache.set(cKey, hit);
+        return hit;
+    }
 
     const computed = computeSpotCombatUncached(spotRec, liveSpot, bundle, botLevel, shotMode);
-    bundle.combatBySpot.set(idx, computed);
+    if (combatCache.size >= MAX_COMBAT_CACHE) {
+        const oldest = combatCache.keys().next().value;
+        if (oldest !== undefined) combatCache.delete(oldest);
+    }
+    combatCache.set(cKey, computed);
     return computed;
 }
 
@@ -1484,10 +1379,18 @@ function rewardsForCombat(combat, spotRec, liveSpot, botLevel, rates, spoilSkill
     }
     const liveId = liveSpot ? liveMetaFor(liveSpot).id : 0;
     const cacheKey = `${liveId}|${spotRec.index}|${combat.mixSig}|${botLevel}|${spoilSkillLevel}`;
-    if (rewardCache.has(cacheKey)) return rewardCache.get(cacheKey);
+    if (rewardCache.has(cacheKey)) {
+        const hit = rewardCache.get(cacheKey);
+        rewardCache.delete(cacheKey);
+        rewardCache.set(cacheKey, hit);
+        return hit;
+    }
     const killSpot = Rewards.mixSpot(baseSpot, combat.killMix);
     const res = killSpot ? Rewards.value(killSpot, botLevel, { spoilSkillLevel }) : null;
-    if (rewardCache.size >= MAX_REWARD_CACHE) rewardCache.clear();
+    if (rewardCache.size >= MAX_REWARD_CACHE) {
+        const oldest = rewardCache.keys().next().value;
+        if (oldest !== undefined) rewardCache.delete(oldest);
+    }
     rewardCache.set(cacheKey, res);
     return res;
 }
@@ -1582,8 +1485,9 @@ function referenceLevel(spotRec, liveSpot, role, shots, catalogVersion, evalLeve
     const line = resolveLine(role);
     if (!line || !spotRec || isSpotSoloExcluded(spotRec, liveSpot)) return null;
     const shotMode = shots === 2 ? 2 : shots ? 1 : 0;
-    if (Number.isFinite(evalLevel)) {
-        const lvl = Math.min(MAX_LEVEL, Math.max(1, Math.round(evalLevel)));
+    if (evalLevel !== null && evalLevel !== undefined) {
+        const lvl = normalizeLevel(evalLevel);
+        if (lvl === null) return null;
         return combatForSpot(spotRec, liveSpot, line, lvl, shotMode, catalogVersion) ? lvl : null;
     }
     const { ProgressionRates } = mods();

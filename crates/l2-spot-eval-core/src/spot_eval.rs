@@ -1,6 +1,7 @@
 use l2_matchup_core::{
     calc_magic_success_rate, expected_hit_chance, expected_magic_skill, expected_melee,
-    expected_physical_skill, melee_reflection_damage, CombatView, NUM_VULNS,
+    expected_physical_skill, melee_reflection_damage, CombatView, CompiledProfileSet, NpcCatalog,
+    NUM_VULNS,
 };
 use std::collections::HashMap;
 
@@ -461,7 +462,15 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
     }
     let mut bot_hp = max_hp;
     let mut min_bot_hp = max_hp;
-    let mut bot_mp = max_mp;
+    // Melee fighters that do not sit for MP cannot sustain full-bar skill dumps
+    // every single short fight; start them from 0 MP so active skills fire only
+    // as standing MP regen earns them over the fight.
+    let start_mp = if !bot.is_mage && !bot.sits_for_mana && !bot.is_bow {
+        0.0
+    } else {
+        max_mp
+    };
+    let mut bot_mp = start_mp;
     let mut elapsed_s = 0.0f64;
     let mut total_taken = 0.0f64;
     let mut total_spell_taken = 0.0f64;
@@ -644,8 +653,12 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
             }
         }
 
-        // Count mobs still alive after the strike (approximate average living count over step).
+        // Count mobs still alive after the strike; a killing blow ends the fight
+        // immediately with no post-death retaliation or recovery swing (BackgroundResolver.js).
         let living_after = mob_hps.iter().take(pull).filter(|&&hp| hp > 0.0).count();
+        if living_after == 0 {
+            break;
+        }
         let active_mobs = 0.5 * (living as f64 + living_after as f64);
 
         // Mob retaliation over step_dt (accounting for ranged opening distance against melee-only mobs).
@@ -693,7 +706,7 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
                 taken_per_kill: total_taken,
                 spell_taken_per_kill: total_spell_taken,
                 hp_lost_per_kill: max_hp,
-                mp_lost_per_kill: (max_mp - bot_mp).max(0.0),
+                mp_lost_per_kill: (start_mp - bot_mp).max(0.0),
                 shots_per_kill: total_shots,
                 potions_per_kill: total_potions,
                 survived: false,
@@ -729,7 +742,7 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
     let pull_f = pull as f64;
     let fight_s = elapsed_s.max(0.1);
     let hp_lost = (max_hp - bot_hp).max(0.0);
-    let mp_lost = (max_mp - bot_mp).max(0.0);
+    let mp_lost = (start_mp - bot_mp).max(0.0);
     let hp_rest_s = if hp_lost > 0.0 && sit_hp_regen > 0.0 {
         hp_lost / sit_hp_regen
     } else {
@@ -987,6 +1000,452 @@ impl SpotEvalCache {
         self.insert(key, result);
         result
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SelfHealSpec {
+    pub amount: f64,
+    pub mp: f64,
+    pub cast_s: f64,
+    pub reuse_s: f64,
+    pub hot_duration_s: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct BotKitSpec {
+    pub bot: BotCombatSpec,
+    pub uptime_share: f64,
+    pub run_spd: f64,
+    pub hp_regen_move_per_s: f64,
+    pub mp_regen_move_per_s: f64,
+    pub self_heal: Option<SelfHealSpec>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct MobCatalogRecord {
+    pub spec: MobSpec,
+    pub exp: f64,
+    pub sp: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct SpotCombatOut {
+    pub kills: f64,
+    pub exp_per_kill: f64,
+    pub sp_per_kill: f64,
+    pub deaths_per_kill: f64,
+    pub shots_per_kill: f64,
+    pub potions_per_kill: f64,
+    pub fight_s: f64,
+    pub rest_s: f64,
+    pub taken_per_kill: f64,
+    pub spell_taken_per_kill: f64,
+    pub hp_lost_per_kill: f64,
+    pub mp_lost_per_kill: f64,
+    pub cap: f64,
+    pub busy_share: f64,
+    pub production: f64, // f64::NAN when absent
+    pub kill_mix: Vec<(u32, f64)>,
+}
+
+#[inline]
+fn solo_walk_ms(density: f64, run_spd: f64, spawn_area: f64, reach: f64) -> f64 {
+    let effective_area = if spawn_area.is_finite() && spawn_area > 0.0 {
+        spawn_area
+    } else {
+        6000.0 * 6000.0
+    };
+    let d = if density.is_finite() && density > 1.0 {
+        density
+    } else {
+        1.0
+    };
+    let r = if reach.is_finite() && reach > 0.0 {
+        reach
+    } else {
+        0.0
+    };
+    let spd = if run_spd.is_finite() && run_spd > 1.0 {
+        run_spd
+    } else {
+        1.0
+    };
+    let spacing = (effective_area.sqrt() / (2.0 * d.sqrt()) - r).max(0.0);
+    // Exact JS `Math.round(x)` for non-negative values (`floor(x + 0.5)`).
+    (spacing / spd * 1000.0 + 0.5).floor()
+}
+
+#[inline]
+fn mob_exp_gap_factor(bot_level: u16, mob_level: f64) -> f64 {
+    let diff = bot_level as f64 - mob_level;
+    if diff > 5.0 {
+        (5.0_f64 / 6.0_f64).powf(diff - 5.0)
+    } else {
+        1.0
+    }
+}
+
+/// Evaluates an entire spot's solo combat metrics directly in-process over
+/// `l2-matchup-core` (`NpcCatalog` + `CompiledProfileSet`) and `SpotEvalCache`,
+/// eliminating per-species `speciesPulls` and per-mob `getOrEvalFight` FFI crossings.
+#[allow(clippy::too_many_arguments)]
+pub fn eval_spot_combat_in_process(
+    cache: &mut SpotEvalCache,
+    npc_cat: &NpcCatalog,
+    profiles: &mut CompiledProfileSet,
+    kit_id: u32,
+    kit: &BotKitSpec,
+    bot_level: u16,
+    shot_mode: u8,
+    mobs: &HashMap<u32, MobCatalogRecord>,
+    density: f64,
+    spawn_area: f64,
+    entry_self_ids: &[u32],
+    entry_counts: &[f64],
+    entry_productions: &[f64],
+    pull_starts: &[u32],
+    pull_lens: &[u32],
+    pull_sizes: &[u32],
+    pull_parts: &[f64],
+) -> Option<SpotCombatOut> {
+    let n_entries = entry_self_ids.len();
+    if n_entries == 0 {
+        return None;
+    }
+
+    let mut entry_known = vec![false; n_entries];
+    let mut entry_share = vec![0.0_f64; n_entries];
+    let mut allowed_ranges: Vec<(usize, usize)> = Vec::with_capacity(n_entries);
+    let mut allowed_pulls: Vec<(u16, f64)> = Vec::with_capacity(n_entries * 2);
+
+    let mut known_any = false;
+    let mut admitted_any = false;
+    let mut total_entry_count = 0.0_f64;
+    let mut admitted_entry_count = 0.0_f64;
+    let empty_profiles = profiles.is_empty();
+
+    for i in 0..n_entries {
+        let self_id = entry_self_ids[i];
+        let count = if entry_counts[i].is_finite() && entry_counts[i] > 1.0 {
+            entry_counts[i]
+        } else {
+            1.0
+        };
+        total_entry_count += count;
+        let p_start = pull_starts[i] as usize;
+        let p_len = pull_lens[i] as usize;
+        let a_start = allowed_pulls.len();
+        let mut e_known = false;
+        let mut e_share = 0.0_f64;
+
+        if p_len > 0 && p_start.saturating_add(p_len) <= pull_sizes.len() {
+            for p_off in 0..p_len {
+                let idx = p_start + p_off;
+                let raw_size = pull_sizes[idx].clamp(1, MAX_PULL_SIZE as u32) as u16;
+                let part = pull_parts[idx];
+                if empty_profiles {
+                    e_known = true;
+                    e_share += part;
+                    allowed_pulls.push((raw_size, part));
+                } else {
+                    let v = profiles.npc_verdict(npc_cat, self_id, raw_size as u64, true, 0);
+                    if v.known {
+                        e_known = true;
+                        if v.can_hunt {
+                            e_share += part;
+                            allowed_pulls.push((raw_size, part));
+                        }
+                    }
+                }
+            }
+        }
+        allowed_ranges.push((a_start, allowed_pulls.len()));
+        entry_known[i] = e_known;
+        entry_share[i] = e_share;
+        if e_known {
+            known_any = true;
+            if e_share > 0.0 {
+                admitted_any = true;
+                admitted_entry_count += count * e_share;
+            }
+        }
+    }
+
+    if known_any && !admitted_any {
+        return None;
+    }
+
+    let mut kill_mix_raw: Vec<(u32, f64)> = Vec::with_capacity(n_entries);
+    let mut total_weight = 0.0_f64;
+    let mut fatal_weight = 0.0_f64;
+    let mut weighted_pull = 0.0_f64;
+    let mut weighted_fight_s = 0.0_f64;
+    let mut weighted_rest_s = 0.0_f64;
+    let mut weighted_taken = 0.0_f64;
+    let mut weighted_spell_taken = 0.0_f64;
+    let mut weighted_exp_per_kill = 0.0_f64;
+    let mut weighted_sp_per_kill = 0.0_f64;
+    let mut weighted_hp_lost = 0.0_f64;
+    let mut weighted_mp_lost = 0.0_f64;
+    let mut weighted_deaths_per_kill = 0.0_f64;
+    let mut weighted_shots_per_kill = 0.0_f64;
+    let mut weighted_potions_per_kill = 0.0_f64;
+    let mut production_sum = 0.0_f64;
+    let mut has_production = false;
+
+    for i in 0..n_entries {
+        let share = if known_any {
+            if entry_known[i] { entry_share[i] } else { 0.0 }
+        } else {
+            1.0
+        };
+        if !(share > 0.0) {
+            continue;
+        }
+        let self_id = entry_self_ids[i];
+        let Some(mob_rec) = mobs.get(&self_id) else {
+            continue;
+        };
+        let count = if entry_counts[i].is_finite() && entry_counts[i] > 1.0 {
+            entry_counts[i]
+        } else {
+            1.0
+        };
+        if entry_productions[i].is_finite() {
+            has_production = true;
+            production_sum += entry_productions[i] * share;
+        }
+
+        let (a_start, a_end) = allowed_ranges[i];
+        let mut entry_weight = 0.0_f64;
+
+        let mut eval_one = |raw_size: u16, w: f64| {
+            if !(w > 0.0) {
+                return;
+            }
+            let key = EvalCacheKey {
+                class_line: kit_id,
+                level: bot_level,
+                shot_mode,
+                npc_id: self_id,
+                pull_size: raw_size,
+            };
+            let mut mob_spec = mob_rec.spec;
+            mob_spec.pull_size = raw_size;
+            let raw = cache.get_or_eval(key, &kit.bot, &mob_spec);
+            if !raw.survived || !(raw.kph > 0.0) {
+                if raw.deaths_per_hour > 0.0 {
+                    fatal_weight += w;
+                }
+                return;
+            }
+            let mut fight_s = raw.fight_s;
+            let mut rest_s = raw.rest_s;
+            let mut hp_lost = raw.hp_lost_per_kill;
+            let mut mp_lost = raw.mp_lost_per_kill;
+
+            if let Some(sh) = kit.self_heal {
+                if hp_lost > 0.0 && sh.amount > 0.0 {
+                    let sit_hp = kit.bot.hp_regen_sit_per_s;
+                    let sit_mp = kit.bot.mp_regen_sit_per_s;
+                    let stand_mp = kit.bot.mp_regen_stand_per_s;
+                    let first_cast_s = sh.cast_s.max(sh.hot_duration_s);
+                    let repeat_s = sh.cast_s.max(sh.reuse_s).max(sh.hot_duration_s);
+                    let heal_time_for = |casts: f64| -> f64 {
+                        if casts <= 0.0 {
+                            0.0
+                        } else if casts <= 1.0 {
+                            casts * first_cast_s
+                        } else {
+                            first_cast_s + (casts - 1.0) * repeat_s
+                        }
+                    };
+                    // When the fight ended at full MP (e.g. a Paladin swinging without offensive casts),
+                    // standing MP regen during combat is available to pay for between-fight heals.
+                    let unused_combat_mp = if mp_lost == 0.0 {
+                        stand_mp * fight_s
+                    } else {
+                        0.0
+                    };
+                    let eval_split = |casts: f64| -> (f64, f64, f64, f64) {
+                        let h_time = heal_time_for(casts);
+                        let rem_hp = (hp_lost - casts * sh.amount).max(0.0);
+                        let hp_rest = if rem_hp > 0.0 {
+                            if sit_hp > 0.0 {
+                                rem_hp / sit_hp
+                            } else {
+                                f64::INFINITY
+                            }
+                        } else {
+                            0.0
+                        };
+                        let total_mp = mp_lost + casts * sh.mp;
+                        let free_mp = unused_combat_mp + stand_mp * h_time;
+                        let mp_deficit = (total_mp - free_mp).max(0.0);
+                        let mp_rest = if mp_deficit > 0.0 {
+                            if sit_mp > 0.0 {
+                                mp_deficit / sit_mp
+                            } else {
+                                f64::INFINITY
+                            }
+                        } else {
+                            0.0
+                        };
+                        (h_time, hp_rest.max(mp_rest), rem_hp, mp_deficit)
+                    };
+
+                    let mut best_total = rest_s;
+                    let mut best_choice: Option<(f64, f64, f64, f64)> = None;
+
+                    let full_casts = hp_lost / sh.amount;
+                    let cand_full = eval_split(full_casts);
+                    if cand_full.0 + cand_full.1 < best_total {
+                        best_total = cand_full.0 + cand_full.1;
+                        best_choice = Some(cand_full);
+                    }
+
+                    // Parallel seated HP + MP equilibrium: cast just enough heals so seated HP and MP finish together.
+                    if sit_hp > 0.0 && sit_mp > 0.0 {
+                        let net_mp_per_cast = (sh.mp - first_cast_s * stand_mp).max(0.0);
+                        let ratio = net_mp_per_cast / sh.amount;
+                        let denom = sit_mp + sit_hp * ratio;
+                        if denom > 0.0 {
+                            let max_t = hp_lost / sit_hp;
+                            let t_eq = ((mp_lost + hp_lost * ratio - unused_combat_mp) / denom)
+                                .clamp(0.0, max_t);
+                            let eq_casts =
+                                ((hp_lost - t_eq * sit_hp) / sh.amount).clamp(0.0, full_casts);
+                            if eq_casts > 0.0 {
+                                let cand_eq = eval_split(eq_casts);
+                                if cand_eq.0 + cand_eq.1 < best_total {
+                                    best_choice = Some(cand_eq);
+                                }
+                            }
+                        }
+                    }
+
+                    if let Some((h_time, new_rest, rem_hp, new_mp)) = best_choice {
+                        fight_s += h_time;
+                        rest_s = new_rest;
+                        hp_lost = rem_hp;
+                        mp_lost = new_mp;
+                    }
+                }
+            }
+
+            let gap_fac = mob_exp_gap_factor(bot_level, mob_rec.spec.level);
+            total_weight += w;
+            entry_weight += w;
+            weighted_pull += w * (raw_size as f64);
+            weighted_fight_s += w * fight_s;
+            weighted_rest_s += w * rest_s;
+            weighted_taken += w * raw.taken_per_kill;
+            weighted_spell_taken += w * raw.spell_taken_per_kill;
+            weighted_exp_per_kill += w * mob_rec.exp * gap_fac;
+            weighted_sp_per_kill += w * mob_rec.sp * gap_fac;
+            weighted_hp_lost += w * hp_lost;
+            weighted_mp_lost += w * mp_lost;
+            weighted_deaths_per_kill += w * (raw.deaths_per_hour / raw.kph);
+            weighted_shots_per_kill += w * raw.shots_per_kill;
+            weighted_potions_per_kill += w * raw.potions_per_kill;
+        };
+
+        if a_end > a_start {
+            for &(raw_size, pull_part) in &allowed_pulls[a_start..a_end] {
+                eval_one(raw_size, count * pull_part);
+            }
+        } else {
+            eval_one(1, count * share);
+        }
+
+        if entry_weight > 0.0 {
+            kill_mix_raw.push((self_id, entry_weight));
+        }
+    }
+
+    if !(total_weight > 0.0) {
+        return None;
+    }
+
+    let avg_pull = (weighted_pull / total_weight).max(1.0);
+    let base_density = if density.is_finite() && density > 0.0 {
+        density
+    } else {
+        1.0
+    };
+    let admitted_density = if known_any && total_entry_count > 0.0 {
+        base_density * admitted_entry_count / total_entry_count
+    } else {
+        base_density
+    };
+    let walk_ms = solo_walk_ms(admitted_density, kit.run_spd, spawn_area, kit.bot.reach);
+    let walk_per_kill_s = (walk_ms / 1000.0) / avg_pull;
+    let fight_cap_kph = (3_600_000.0 / walk_ms.max(1.0)) * avg_pull;
+    let production = if has_production && production_sum > 0.0 {
+        production_sum
+    } else {
+        f64::NAN
+    };
+    let cap = if production.is_finite() {
+        fight_cap_kph.min(production)
+    } else {
+        fight_cap_kph
+    };
+
+    let fight_s = (weighted_fight_s / total_weight) + walk_per_kill_s;
+    let hp_lost_per_kill = ((weighted_hp_lost / total_weight) - kit.hp_regen_move_per_s * walk_per_kill_s).max(0.0);
+    let mp_lost_per_kill = ((weighted_mp_lost / total_weight) - kit.mp_regen_move_per_s * walk_per_kill_s).max(0.0);
+    let raw_rest_s = weighted_rest_s / total_weight;
+    let walk_hp_saved_s = if kit.bot.hp_regen_sit_per_s > 0.0 {
+        (kit.hp_regen_move_per_s * walk_per_kill_s) / kit.bot.hp_regen_sit_per_s
+    } else {
+        0.0
+    };
+    let walk_mp_saved_s = if kit.bot.sits_for_mana && kit.bot.mp_regen_sit_per_s > 0.0 {
+        (kit.mp_regen_move_per_s * walk_per_kill_s) / kit.bot.mp_regen_sit_per_s
+    } else {
+        walk_hp_saved_s
+    };
+    let rest_s = (raw_rest_s - walk_hp_saved_s.min(walk_mp_saved_s)).max(0.0);
+    let cycle_s = (fight_s + rest_s).max(0.1);
+    let raw_kph = (3600.0 / cycle_s) * kit.uptime_share;
+    let kills = raw_kph.min(cap);
+    if !(kills > 0.0) {
+        return None;
+    }
+
+    let busy_share = (kills * (fight_s + rest_s) / 3600.0).min(1.0);
+    let fatal_deaths_per_kill = if fatal_weight > 0.0 {
+        fatal_weight / (total_weight + fatal_weight)
+    } else {
+        0.0
+    };
+    let deaths_per_kill = (weighted_deaths_per_kill / total_weight) + fatal_deaths_per_kill;
+    let potions_per_kill = weighted_potions_per_kill / total_weight;
+
+    let kill_mix: Vec<(u32, f64)> = kill_mix_raw
+        .into_iter()
+        .map(|(sid, w)| (sid, w / total_weight))
+        .collect();
+
+    Some(SpotCombatOut {
+        kills,
+        exp_per_kill: weighted_exp_per_kill / total_weight,
+        sp_per_kill: weighted_sp_per_kill / total_weight,
+        deaths_per_kill,
+        shots_per_kill: weighted_shots_per_kill / total_weight,
+        potions_per_kill,
+        fight_s,
+        rest_s,
+        taken_per_kill: weighted_taken / total_weight,
+        spell_taken_per_kill: weighted_spell_taken / total_weight,
+        hp_lost_per_kill,
+        mp_lost_per_kill,
+        cap,
+        busy_share,
+        production,
+        kill_mix,
+    })
 }
 
 #[cfg(test)]

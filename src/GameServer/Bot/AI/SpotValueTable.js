@@ -634,6 +634,7 @@ function attachShared(descriptor) {
     }
     if (shared?.rows.buffer === descriptor.rows.buffer) return;
     customFile = null;
+    testOverrides = null;
     shared = descriptor;
     table = null;
     dropRows();
@@ -676,7 +677,8 @@ function value(spotId, role, level, shots = true, rewardOptions = {}) {
     const t = load(), rates = ProgressionRates.profile();
     refreshCatalog(rates);
     refreshValueMemo(t, rates);
-    const skill = rewardOptions.spoilSkillLevel ?? roleSpoilLevel(role, level);
+    const spoilLevel = t.native ? (NativeEval.normalizeLevel(level, t.maxLevel) ?? level) : level;
+    const skill = rewardOptions.spoilSkillLevel ?? roleSpoilLevel(role, spoilLevel);
     // Callers own the result: a fresh row.
     return rowAt(memoValue(t, rates, spotId, role, level, shots, skill));
 }
@@ -1389,9 +1391,9 @@ function best(role, level, shots = true, metric = 'exp') {
     DiagnosticConfig.developerDiagnostics && (stats.bestMisses += 1);
     const r = roleSlot(t, role);
     const shotSlot = t.shotsSlots[shotKey(shots)];
+    const botLevel = t.native ? NativeEval.normalizeLevel(level, t.maxLevel) : Math.min(t.maxLevel, Number(level));
     let bestIndex = -1, bestHeld = 0, bestRow = null;
     if (r !== undefined && shotSlot >= 0) {
-        const botLevel = t.native ? NativeEval.normalizeLevel(level, t.maxLevel) : Math.min(t.maxLevel, Number(level));
         const isIncome = metric === 'income';
         const skill = isIncome && botLevel !== null ? roleSpoilLevel(role, botLevel) : 0;
         const spotLevels = t.spotLevels, spotCount = spotLevels.length;
@@ -1460,7 +1462,8 @@ function best(role, level, shots = true, metric = 'exp') {
         }
     }
     const spotId = bestIndex < 0 ? null : t.spots[bestIndex][0];
-    const result = bestIndex < 0 ? null : { ...(bestRow || computeValueResolved(t, rates, bestIndex, r, level, shots, roleSpoilLevel(role, level))), spotId };
+    const spoilLevel = botLevel ?? level;
+    const result = bestIndex < 0 ? null : { ...(bestRow || computeValueResolved(t, rates, bestIndex, r, level, shots, roleSpoilLevel(role, spoilLevel))), spotId };
     bestRows.set(key, result);
     return result;
 }
@@ -1685,4 +1688,12 @@ function setTestOverrides(overrides = null) {
     clearIncomeBases();
 }
 
-module.exports = { value, kills, cycle, production, huntShare, geodataProfile, kitSurface, roleClass, lineClass, roleFor, roleSpoilLevel, spotLevel, outleveled, referenceLevel, roles, spotIds, revision, best, rankedIncome, rankedSpotIds, rankedSpotValues, useFile, useSpots, setTestOverrides, expGapFactor, cacheStats, sharedDescriptor, attachShared, DEFAULT_FILE };
+function isDefaultLive() {
+    return !customFile && !shared && !testOverrides && load().native === true;
+}
+
+function activeSpots() {
+    return spotSource() || EMPTY_SPOTS;
+}
+
+module.exports = { value, kills, cycle, production, huntShare, geodataProfile, kitSurface, roleClass, lineClass, roleFor, roleSpoilLevel, spotLevel, outleveled, referenceLevel, roles, spotIds, revision, best, rankedIncome, rankedSpotIds, rankedSpotValues, useFile, useSpots, setTestOverrides, isDefaultLive, activeSpots, expGapFactor, cacheStats, sharedDescriptor, attachShared, DEFAULT_FILE };
