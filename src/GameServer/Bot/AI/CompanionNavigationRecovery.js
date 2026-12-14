@@ -1,64 +1,38 @@
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botCompanionNavConstants', 'botCompanionNavSameTarget',
+    'botCompanionNavTargetKey', 'botCompanionNavNormalizeHead',
+    'botCompanionNavPlanMove'
+])();
 const ActorQueries = require('../../World/ActorSpatialQueries');
 const NpcObjectIndex = require('../../World/NpcObjectIndex');
-const MAX_ROUTE_FAILURES = 3;
-const BASE_RETRY_DELAY_MS = 1000;
-const MAX_RETRY_DELAY_MS = 5000;
-const TARGET_TOLERANCE = 96;
-const DEFAULT_ARRIVAL_RADIUS = 240;
-const INITIAL_ERRAND_PATH_MAX_NODES = 30000;
-const RECOVERY_ERRAND_PATH_MAX_NODES = 120000;
+
+const C = addon.botCompanionNavConstants();
 const targetActorCache = new WeakMap();
-const TRANSIENT_ERRORS = new Set(['QUEUE_FULL', 'PATH_TIMEOUT', 'PATH_PREEMPTED', 'WORKER_EXIT', 'POOL_SHUTDOWN']);
 
-function pointOf(actor) {
-    return {
-        locX: Number(actor?.fetchLocX?.() ?? actor?.locX ?? 0),
-        locY: Number(actor?.fetchLocY?.() ?? actor?.locY ?? 0),
-        locZ: Number(actor?.fetchLocZ?.() ?? actor?.locZ ?? 0)
-    };
-}
+const rawPoint = (p) => ({ locX: Number(p?.locX), locY: Number(p?.locY), locZ: Number(p?.locZ) });
+const pointOf = (actor) => ({
+    locX: Number(actor?.fetchLocX?.() ?? actor?.locX ?? 0),
+    locY: Number(actor?.fetchLocY?.() ?? actor?.locY ?? 0),
+    locZ: Number(actor?.fetchLocZ?.() ?? actor?.locZ ?? 0)
+});
 
-function sameTarget(first, second, tolerance = TARGET_TOLERANCE) {
+function sameTarget(first, second, tolerance = C.targetTolerance) {
     if (!first || !second) return false;
-    return Math.abs(Number(first?.locX) - Number(second?.locX)) <= tolerance &&
-        Math.abs(Number(first?.locY) - Number(second?.locY)) <= tolerance &&
-        Math.abs(Number(first?.locZ) - Number(second?.locZ)) <= tolerance;
+    return addon.botCompanionNavSameTarget(
+        Number(first.locX), Number(first.locY), Number(first.locZ),
+        Number(second.locX), Number(second.locY), Number(second.locZ), Number(tolerance)
+    );
 }
 
 function targetKey(kind, target) {
-    return [
-        String(kind || 'companion'),
-        Number(target?.actorId || 0),
-        Math.round(Number(target?.locX || 0)),
-        Math.round(Number(target?.locY || 0)),
-        Math.round(Number(target?.locZ || 0))
-    ].join(':');
-}
-
-function recoveryState(session, kind, target) {
-    const key = targetKey(kind, target);
-    if (session.companionNavigationRecovery?.key !== key) {
-        session.companionNavigationRecovery = {
-            key,
-            failures: 0,
-            lastFailureAt: 0,
-            retryAt: 0,
-            lastAttemptAt: 0
-        };
-    }
-    return session.companionNavigationRecovery;
+    return addon.botCompanionNavTargetKey(
+        kind ? String(kind) : 'companion', Number(target?.actorId || 0),
+        Number(target?.locX || 0), Number(target?.locY || 0), Number(target?.locZ || 0)
+    );
 }
 
 function clear(session) {
     if (session) delete session.companionNavigationRecovery;
-}
-
-function failedDiagnostic(session, target, state) {
-    const diagnostic = session?.lastPathfinding;
-    const at = Number(diagnostic?.at || 0);
-    if (diagnostic?.routeUsable !== false || !at || at <= Number(state.lastFailureAt || 0)) return null;
-    if (!sameTarget(diagnostic.requestedTo, target)) return null;
-    return diagnostic;
 }
 
 function resolveTargetActor(target) {
@@ -69,99 +43,74 @@ function resolveTargetActor(target) {
     if (Number(cached?.fetchId?.() || 0) === actorId
         && (!ActorQueries.native(World) || cached.fetchKind
             || World.registeredActorById(actorId)?.actor === cached)
-        && cached.fetchIsOnline?.() !== false
-        && cached.isDead?.() !== true) return cached;
+        && cached.fetchIsOnline?.() !== false && cached.isDead?.() !== true) return cached;
     targetActorCache.delete(target);
-
-    const userActor = ActorQueries.byId(World, actorId)?.actor || null;
-    const actor = userActor || NpcObjectIndex.find(World, actorId);
+    const actor = ActorQueries.byId(World, actorId)?.actor || NpcObjectIndex.find(World, actorId);
     if (actor) targetActorCache.set(target, actor);
     return actor;
 }
 
 function refreshTarget(target, targetActor = resolveTargetActor(target)) {
-    const actor = targetActor;
-    if (!actor) return target;
-    target.locX = Number(actor.fetchLocX());
-    target.locY = Number(actor.fetchLocY());
-    target.locZ = Number(actor.fetchLocZ());
-    const head = Number(actor.fetchHead?.());
-    if (Number.isFinite(head)) target.head = ((head % 65536) + 65536) % 65536;
+    if (!targetActor) return target;
+    target.locX = Number(targetActor.fetchLocX());
+    target.locY = Number(targetActor.fetchLocY());
+    target.locZ = Number(targetActor.fetchLocZ());
+    const head = addon.botCompanionNavNormalizeHead(Number(targetActor.fetchHead?.()));
+    if (head != null) target.head = head;
     return target;
 }
 
 function move(session, bot, target, kind, options = {}) {
-    const targetActor = options.targetActor === undefined
-        ? resolveTargetActor(target)
-        : options.targetActor;
+    const targetActor = options.targetActor === undefined ? resolveTargetActor(target) : options.targetActor;
     refreshTarget(target, targetActor);
-    const now = Date.now();
-    const state = recoveryState(session, kind, target);
-    const failure = failedDiagnostic(session, target, state);
-
-    if (failure) {
-        state.lastFailureAt = Number(failure.at);
-        if (TRANSIENT_ERRORS.has(failure.error)) {
-            state.retryAt = now + BASE_RETRY_DELAY_MS + Math.abs(Number(bot?.fetchId?.() || 0) % 1000);
-            return { status: 'waiting', failures: state.failures, retryAt: state.retryAt, reason: 'budget_deferred' };
-        }
-        state.failures += 1;
-        state.retryAt = now + Math.min(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * state.failures);
-        // A failed town waypoint can be the sticky plan that caused the empty
-        // route. Let the next bounded attempt ask TownPathfinder for a fresh
-        // waypoint instead of replaying the same dead end.
-        session.townRoutePlan = null;
-    }
-
-    if (state.failures >= MAX_ROUTE_FAILURES) {
-        return {
-            status: 'exhausted',
-            failures: state.failures,
-            diagnostic: failure || session.lastPathfinding || null
-        };
-    }
-
-    if (state.retryAt > now) {
-        return { status: 'waiting', failures: state.failures, retryAt: state.retryAt };
-    }
-
-    const pendingTarget = session.pendingPathRequest?.requestedTo;
-    // A completed/cancelled executor may leave its goal behind. The goal is
-    // intent, not evidence that a timer still advances the actor.
-    const movingToTarget = sameTarget(pendingTarget, target) ||
-        !!session.moveTimer;
-    if (movingToTarget || bot.state?.inMotion?.() || bot.state?.fetchTowards?.()) {
-        return { status: 'moving', failures: state.failures };
-    }
-
-    const forceRepath = state.failures > 0;
-    const moveData = {
-        from: pointOf(bot),
-        to: { ...target },
-        arrivalRadius: Math.max(0, Number(options.arrivalRadius ?? DEFAULT_ARRIVAL_RADIUS)),
-        pathMaxNodes: state.failures > 0
-            ? RECOVERY_ERRAND_PATH_MAX_NODES
-            : INITIAL_ERRAND_PATH_MAX_NODES,
-        targetActor,
-        ...(forceRepath ? { forceRepath: true } : {})
+    const prev = session.companionNavigationRecovery;
+    const diag = session?.lastPathfinding;
+    const pending = session.pendingPathRequest?.requestedTo;
+    const plan = addon.botCompanionNavPlanMove({
+        kind: kind ? String(kind) : 'companion',
+        targetActorId: Number(target?.actorId || 0),
+        target: rawPoint(target),
+        prevKey: prev?.key !== undefined ? String(prev.key) : undefined,
+        prevFailures: Math.max(0, Math.trunc(Number(prev?.failures || 0))) || 0,
+        prevLastFailureAt: Number(prev?.lastFailureAt || 0),
+        prevRetryAt: Number(prev?.retryAt || 0),
+        prevLastAttemptAt: Number(prev?.lastAttemptAt || 0),
+        now: Date.now(),
+        botId: Number(bot?.fetchId?.() || 0),
+        diagRouteUsable: typeof diag?.routeUsable === 'boolean' ? diag.routeUsable : undefined,
+        diagAt: Number(diag?.at || 0),
+        diagRequestedTo: diag?.requestedTo && target ? rawPoint(diag.requestedTo) : undefined,
+        diagError: diag?.error !== undefined && diag?.error !== null ? String(diag.error) : '',
+        pendingRequestedTo: pending && target ? rawPoint(pending) : undefined,
+        hasMoveTimer: Boolean(session.moveTimer),
+        botInMotion: Boolean(bot.state?.inMotion?.()),
+        botTowards: Boolean(bot.state?.fetchTowards?.()),
+        rawArrivalRadius: Number(options.arrivalRadius ?? C.defaultArrivalRadius)
+    });
+    session.companionNavigationRecovery = {
+        key: plan.key, failures: plan.failures, lastFailureAt: plan.lastFailureAt,
+        retryAt: plan.retryAt, lastAttemptAt: plan.lastAttemptAt
     };
-    state.lastAttemptAt = now;
-    bot.moveTo(moveData);
-    return { status: 'started', failures: state.failures, forceRepath };
+    if (plan.clearTownRoutePlan) session.townRoutePlan = null;
+    if (plan.status === 'waiting') {
+        return plan.reason
+            ? { status: 'waiting', failures: plan.failures, retryAt: plan.retryAt, reason: plan.reason }
+            : { status: 'waiting', failures: plan.failures, retryAt: plan.retryAt };
+    }
+    if (plan.status === 'exhausted') {
+        return { status: 'exhausted', failures: plan.failures, diagnostic: (plan.usedCurrentFailureAsDiagnostic ? diag : session.lastPathfinding) || null };
+    }
+    if (plan.status === 'moving') return { status: 'moving', failures: plan.failures };
+    bot.moveTo({
+        from: pointOf(bot), to: { ...target }, arrivalRadius: plan.arrivalRadius, pathMaxNodes: plan.pathMaxNodes,
+        targetActor, ...(plan.forceRepath ? { forceRepath: true } : {})
+    });
+    return { status: 'started', failures: plan.failures, forceRepath: plan.forceRepath };
 }
 
 module.exports = {
-    BASE_RETRY_DELAY_MS,
-    MAX_RETRY_DELAY_MS,
-    MAX_ROUTE_FAILURES,
-    DEFAULT_ARRIVAL_RADIUS,
-    INITIAL_ERRAND_PATH_MAX_NODES,
-    RECOVERY_ERRAND_PATH_MAX_NODES,
-    TARGET_TOLERANCE,
-    clear,
-    move,
-    refreshTarget,
-    resolveTargetActor,
-    sameTarget,
-    targetKey
+    BASE_RETRY_DELAY_MS: C.baseRetryDelayMs, MAX_RETRY_DELAY_MS: C.maxRetryDelayMs,
+    MAX_ROUTE_FAILURES: C.maxRouteFailures, DEFAULT_ARRIVAL_RADIUS: C.defaultArrivalRadius,
+    INITIAL_ERRAND_PATH_MAX_NODES: C.initialErrandPathMaxNodes, RECOVERY_ERRAND_PATH_MAX_NODES: C.recoveryErrandPathMaxNodes,
+    TARGET_TOLERANCE: C.targetTolerance, clear, move, refreshTarget, resolveTargetActor, sameTarget, targetKey
 };

@@ -2,20 +2,17 @@
 
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const InventorySummary = require('./InventorySummary');
-const PickupCapacity = require('../../Inventory/PickupCapacity');
 const DataCache = invoke('GameServer/DataCache');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botRoundLootKeep',
+    'botRoundLootAddPlan',
+    'botRoundLootRemoveFrom'
+])();
 
-// A far bot's loot in its bag, one rule for the round that picks it up (its running
-// bag, BackgroundResolver.resolveSolo) and the step that keeps it (BotLifeState.prepareResolve).
-// Both threads. Adena is the wallet's, not a stack here: the caller adds it.
-
-function itemTemplate(selfId) {
-    return ItemTemplateIndex.find(DataCache.items, selfId) || null;
-}
-
-function itemName(selfId, fallback = '') {
-    return itemTemplate(selfId)?.template?.name || fallback || `Item ${selfId}`;
-}
+// A far bot's loot in its bag, one rule for the round that picks it up and the step that keeps it.
+// Adena is the wallet's, not a stack here: the caller adds it.
+const itemTemplate = (selfId) => ItemTemplateIndex.find(DataCache.items, selfId) || null;
+const itemName = (selfId, fallback = '') => itemTemplate(selfId)?.template?.name || fallback || `Item ${selfId}`;
 
 function itemStackable(selfId, item = {}) {
     const template = itemTemplate(selfId);
@@ -24,96 +21,81 @@ function itemStackable(selfId, item = {}) {
     return item.stackable === true;
 }
 
-// C4 pickup (PickupCapacity.refusal, the rule a body near a player picks up by) on a far
-// round's running bag, solo (BackgroundResolver.resolveSolo) and party
-// (BackgroundPartyResolver): a drop past the bag's slots (limit, InventoryLimits.forState)
-// or carrying load (maxLoad, the fight profile's) stays on the ground. Returns
-// { kept, refused }: the drops picked up, in order, and how many stayed.
 function keep(bag, loot, limit, maxLoad) {
+    if (!loot?.length) return { kept: [], refused: 0 };
     const counts = invoke('GameServer/Bot/Population/SurvivalFloor').stateInventory({ inventory: bag || {} }, DataCache.items);
-    const kept = [];
-    let refused = 0;
-    for (const item of loot || []) {
-        const drop = { stackable: itemStackable(item.selfId, item), amount: Number(item.amount || 0),
-            mass: Math.max(0, Number(itemTemplate(item.selfId)?.template?.mass ?? item.mass ?? 0)) };
-        const has = Number(bag?.[item.selfId]?.amount) > 0 || kept.some(other => Number(other.selfId) === Number(item.selfId));
-        if (PickupCapacity.refusal({ ...counts, limit, maxLoad, held: has }, drop)) {
-            refused += 1;
-            continue;
-        }
-        counts.slots += drop.stackable ? Number(!has) : drop.amount;
-        counts.load += drop.mass * drop.amount;
-        kept.push(item);
-    }
-    return { kept, refused };
+    const res = addon.botRoundLootKeep(counts.slots, counts.load, Number(limit), Number(maxLoad), loot.map(item => ({
+        selfId: Number(item.selfId),
+        stackable: itemStackable(item.selfId, item),
+        amount: Number(item.amount || 0),
+        mass: Math.max(0, Number(itemTemplate(item.selfId)?.template?.mass ?? item.mass ?? 0)),
+        initiallyHeld: Number(bag?.[item.selfId]?.amount) > 0
+    })));
+    return { kept: res.keptIndices.map(i => loot[i]), refused: res.refused };
 }
 
-// The bag with the drops added (a new object; the stacks it changes are new too).
 function addTo(bag, items) {
     const inventory = { ...(bag || {}) };
-    for (const item of items || []) {
-        if (Number(item.selfId) === 57) continue;
+    if (!items?.length) return inventory;
+    const seen = new Set();
+    const existing = [];
+    for (const item of items) {
         const key = String(item.selfId);
-        const previous = inventory[key] || {};
-        const template = itemTemplate(item.selfId);
-        const amount = Number(item.amount || 0);
-        const kind = item.kind || previous.kind || template?.template?.kind || '';
-        const protectedStarterLoot = Number(item.sourceMobLevel || 0) > 0
-            && Number(item.sourceMobLevel) <= 5
-            && !String(kind).startsWith('Other.Material')
-            ? amount
-            : 0;
-        const nextAmount = Number(previous.amount || 0) + amount;
-        const starterMobLootAmount = Math.min(
-            nextAmount,
-            Number(previous.starterMobLootAmount || 0) + protectedStarterLoot
-        );
-        // Loot adds to the stack the bag holds: its worn copies, instances and
-        // reserves stay (a looted second dagger must not unequip the first).
-        const acquired = {
-            ...previous,
-            selfId: item.selfId,
-            name: item.name || previous.name || itemName(item.selfId),
-            amount: nextAmount,
-            kind,
-            rank: item.rank || previous.rank || template?.etc?.rank || 'none',
-            stackable: itemStackable(item.selfId, item),
-            slot: Number(previous.slot || template?.etc?.slot || 0),
-            ...(starterMobLootAmount > 0 ? { starterMobLootAmount } : {})
+        if (Number(item.selfId) === 57 || seen.has(key) || !inventory[key]) continue;
+        seen.add(key);
+        const prev = inventory[key];
+        existing.push({
+            key, amount: Number(prev.amount || 0), starterMobLootAmount: Number(prev.starterMobLootAmount || 0),
+            kind: String(prev.kind || ''), rank: String(prev.rank || ''), slot: Number(prev.slot || 0), name: String(prev.name || '')
+        });
+    }
+    const updates = addon.botRoundLootAddPlan(existing, items.map((item, origIndex) => {
+        const key = String(item.selfId);
+        const tpl = itemTemplate(item.selfId);
+        return {
+            key, selfId: Number(item.selfId), amount: Number(item.amount || 0), sourceMobLevel: Number(item.sourceMobLevel || 0),
+            kind: String(item.kind || ''), rank: String(item.rank || ''), stackable: itemStackable(item.selfId, item),
+            slot: Number(tpl?.etc?.slot || 0), name: item.name ? String(item.name) : (inventory[key]?.name ? '' : itemName(item.selfId)), origIndex
         };
-        // Loot grows the bag without replacing its physical copies or worn
-        // slots. New gear gets anonymous +0 copies until the native sync.
+    }));
+    for (const u of updates) {
+        const prev = inventory[u.key] || {};
+        const acquired = {
+            ...prev, selfId: items[u.itemIndex].selfId, name: u.name, amount: u.amount, kind: u.kind,
+            rank: u.rank, stackable: u.stackable, slot: u.slot,
+            ...(u.starterMobLootAmount > 0 ? { starterMobLootAmount: u.starterMobLootAmount } : {})
+        };
         if (acquired.stackable) delete acquired.instances;
-        else acquired.instances = previous.instances || [];
-        inventory[key] = InventorySummary.completeInstances(acquired);
+        else acquired.instances = prev.instances || [];
+        inventory[u.key] = InventorySummary.completeInstances(acquired);
     }
     return inventory;
 }
 
-// The bag with items taken out (a new object; the stacks it changes are new too): each
-// { selfId, enchant, count, objectIds? } leaves by its named copies, else by unworn copies
-// of its enchant, up to count; a stack loses count. An emptied stack stays at amount 0, as
-// every bag edit leaves it: the physical sync deletes its rows by it, and the summary and
-// slot counts skip it. Worn copies never leave.
 function removeFrom(bag, items) {
     const inventory = { ...(bag || {}) };
-    for (const item of items || []) {
-        const key = String(item.selfId), row = inventory[key];
-        if (!row) continue;
-        let count = Math.max(0, Number(item.count) || 0);
-        if (Array.isArray(row.instances) && row.instances.length) {
-            const named = item.objectIds?.length ? new Set(item.objectIds.map(Number)) : null;
-            const instances = row.instances.filter(instance => {
-                if (count <= 0 || instance.equipped || Number(instance.enchant || 0) !== Number(item.enchant || 0)
-                    || named && !named.has(Number(instance.id))) return true;
-                count -= 1;
-                return false;
-            });
-            inventory[key] = { ...row, amount: Number(row.amount || 0) - (row.instances.length - instances.length), instances };
-            continue;
-        }
-        inventory[key] = { ...row, amount: Number(row.amount || 0) - Math.min(count, Math.max(0, Number(row.amount || 0)
-            - Number(row.equippedCount ?? (row.equipped ? 1 : 0)))) };
+    if (!items?.length) return inventory;
+    const seen = new Set();
+    const existing = [];
+    for (const item of items) {
+        const key = String(item.selfId);
+        const row = inventory[key];
+        if (!row || seen.has(key)) continue;
+        seen.add(key);
+        existing.push({
+            key, amount: Number(row.amount || 0), equippedCount: Number(row.equippedCount ?? (row.equipped ? 1 : 0)),
+            instances: Array.isArray(row.instances)
+                ? row.instances.map(inst => ({ id: Number(inst.id), equipped: Boolean(inst.equipped), enchant: Number(inst.enchant || 0) }))
+                : []
+        });
+    }
+    const updates = addon.botRoundLootRemoveFrom(existing, items.map(item => ({
+        key: String(item.selfId), count: Number(item.count) || 0, enchant: Number(item.enchant || 0),
+        objectIds: item.objectIds?.length ? item.objectIds.map(Number) : []
+    })));
+    for (const u of updates) {
+        const row = inventory[u.key];
+        inventory[u.key] = { ...row, amount: u.amount, ...(u.keptInstanceIndices ? { instances: u.keptInstanceIndices.map(i => row.instances[i]) } : {}) };
     }
     return inventory;
 }

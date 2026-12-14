@@ -1,33 +1,38 @@
 'use strict';
 
-const GearLifecycle = require('./GearLifecycle');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botPersonalGearConstants', 'botPersonalGearIsAdventurer', 'botPersonalGearIsCGradeHelmet',
+    'botPersonalGearIsMarketOnlyTier', 'botPersonalGearBaselineParams', 'botPersonalGearEvaluateGaps',
+    'botPersonalGearNeedsBGradeReassess', 'botPersonalGearAcquisitionRank',
+    'botPersonalGearGapSlotLookup', 'botPersonalGearEvalPriority',
+    'botPersonalGearPrepEligible', 'botPersonalGearAllowsCGrade'
+])();
 const Data = invoke('GameServer/DataCache');
 const Index = invoke('GameServer/Item/ItemTemplateIndex');
 const StarterItemCatalog = require('../../Knowledge/StarterItemCatalog');
 const { GRADES: RANKS } = invoke('GameServer/Bot/AI/GearGradeRule');
-function adventurer(state = {}) {
-    return !state.stats?.craftStationId
-        && !(state.activity === 'crafting' && state.stats?.craftShop
-            && Number(state.stats?.generatedIndex) >= 10000);
-}
-function personal(state = {}) {
-    return adventurer(state) && !invoke('GameServer/Clan/ClanSupplyPolicy').hasWarehouse(state);
-}
 
-// A milestone describes a usable kit, not a particular shopping list. The
-// shared wish solver still compares buying, earning cash, drops and crafting.
+const { preparedLevel: PREPARED_LEVEL } = addon.botPersonalGearConstants();
+
+const adventurer = (state = {}) => addon.botPersonalGearIsAdventurer(
+    Boolean(state.stats?.craftStationId),
+    state.activity ? String(state.activity) : undefined,
+    Boolean(state.stats?.craftShop),
+    Number(state.stats?.generatedIndex)
+);
+
+const personal = (state = {}) => adventurer(state) && !invoke('GameServer/Clan/ClanSupplyPolicy').hasWarehouse(state);
+const isCGradeHelmet = (item) => addon.botPersonalGearIsCGradeHelmet(item?.etc?.rank ? String(item.etc.rank) : undefined, Number(item?.etc?.slot));
+const levelNum = (state) => (state?.level === undefined ? Number.NaN : Number(state.level));
+
 function assess(state = {}, minimumRank = null) {
-    // Clan custody changes where surplus goes, not the member's need for a
-    // working kit. Its own wallet and native sources still fund equipment.
     if (!adventurer(state)) return { required: false, gaps: new Map() };
     const Planner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
     const Gear = invoke('GameServer/Bot/AI/BotGear');
     const Compatibility = invoke('GameServer/Bot/AI/BotEquipmentCompatibility');
     const classId = Number(state.stats?.classId ?? state.classId ?? 0), role = Planner.roleFor(state);
-    const level = Math.max(1, Number(state.level) || 1);
-    // Both read only: the shared plan of the band, the equipped starter ids per
-    // newbie table object (a reload replaces it; none edits it in place).
-    const baseline = Gear.planFor({ classId, level: minimumRank === 3 ? 52 : level < 20 ? 10 : level < 40 ? 20 : 40 }, { shared: true });
+    const params = addon.botPersonalGearBaselineParams(Number(state.level) || 1, minimumRank ?? undefined);
+    const baseline = Gear.planFor({ classId, level: params.baselineLevel }, { shared: true });
     const starters = StarterItemCatalog.snapshotIds(Data.newbieItems, assess, true);
     const equipped = new Map();
     for (const row of Object.values(state.inventory || {})) {
@@ -35,10 +40,8 @@ function assess(state = {}, minimumRank = null) {
         if (!item || !Planner.equipmentCandidate(item, state, role)) continue;
         for (const slot of Planner.equippedSlotsFor(row, item.etc?.slot)) equipped.set(slot, item);
     }
-    const weapon = equipped.get(7) || equipped.get(14);
-    const twoHanded = !!equipped.get(14);
-    const rank = minimumRank ?? (level >= 40 ? 2 : level >= 20 ? 1 : 0);
-    const gaps = new Map();
+    const weapon = equipped.get(7) || equipped.get(14), twoHanded = !!equipped.get(14);
+    const entries = [];
     for (const entry of baseline.items) {
         const slot = Number(entry.slot);
         if (slot === 8 && twoHanded) continue;
@@ -46,107 +49,89 @@ function assess(state = {}, minimumRank = null) {
             : equipped.get(slot) || ([10, 11].includes(slot) ? equipped.get(15) : null);
         if (slot === 15 && !current && equipped.has(10) && equipped.has(11)) {
             const chest = equipped.get(10), legs = equipped.get(11);
-            current = { selfId: chest.selfId, starterKit: starters.has(Number(chest.selfId)) || starters.has(Number(legs.selfId)),
-                etc: { slot: 15, rank: RANKS[Math.min(RANKS.indexOf(chest.etc?.rank || 'none'),
-                    RANKS.indexOf(legs.etc?.rank || 'none'))], mp: Number(chest.etc?.mp || 0) + Number(legs.etc?.mp || 0) },
-                stats: { pDef: Number(chest.stats?.pDef || 0) + Number(legs.stats?.pDef || 0) } };
+            current = {
+                selfId: chest.selfId,
+                starterKit: starters.has(Number(chest.selfId)) || starters.has(Number(legs.selfId)),
+                etc: {
+                    slot: 15,
+                    rank: RANKS[Math.min(RANKS.indexOf(chest.etc?.rank || 'none'), RANKS.indexOf(legs.etc?.rank || 'none'))],
+                    mp: Number(chest.etc?.mp || 0) + Number(legs.etc?.mp || 0)
+                },
+                stats: { pDef: Number(chest.stats?.pDef || 0) + Number(legs.stats?.pDef || 0) }
+            };
         }
         const reference = Index.find(Data.items, entry.selfId);
-        const minScore = level < 20 && reference ? Planner.itemScore(reference, role, classId) : 0;
-        const empty = !current;
-        // A usable NG weapon still owes its first D upgrade from level 20.
-        // Keep that attainable floor when the bot reaches C+; the common
-        // solver may buy D now or close it directly with a ready higher grade.
-        const missedWeaponGrade = level >= 20 && Compatibility.isWeaponSlot(slot)
-            && (!current || RANKS.indexOf(current.etc?.rank || 'none') < 1);
-        const requiredRank = missedWeaponGrade ? 1 : rank;
-        const inadequate = current && (RANKS.indexOf(current.etc?.rank || 'none') < requiredRank
-            || level < 20 && (current.starterKit || starters.has(Number(current.selfId))
-                || Planner.itemScore(current, role, classId) < minScore));
-        // From C expertise, finish the working weapon and armour before
-        // jewellery. Empty jewellery does not outrank an under-grade weapon.
-        const priority = level >= 40 && slot === 6 ? 0 : missedWeaponGrade ? 3 : level >= 40
-            ? GearLifecycle.slotPriority(slot)
-            : empty ? Compatibility.isWeaponSlot(slot) ? 3 : 2 : 1;
-        if (empty || inadequate) gaps.set(slot, { slot, rank: requiredRank, minScore,
-            priority });
+        const minScore = params.level < 20 && reference ? Planner.itemScore(reference, role, classId) : 0;
+        const starter = Boolean(current && (current.starterKit || starters.has(Number(current.selfId))));
+        const currentScore = current && params.level < 20 && !starter ? Planner.itemScore(current, role, classId) : 0;
+        entries.push({
+            slot,
+            empty: !current,
+            currentRank: current?.etc?.rank ? String(current.etc.rank) : undefined,
+            currentStarter: starter,
+            currentScore,
+            minScore
+        });
     }
-    // C helmets have no Luxury exchange. Keep the opportunity without
-    // holding the working kit, earning routes or higher grades behind it.
-    return { required: [...gaps.values()].some(gap => gap.priority > 0), gaps, starters, role, classId, rank };
+    const evaluated = addon.botPersonalGearEvaluateGaps(params.level, params.rank, twoHanded, entries);
+    const gaps = new Map(evaluated.gaps.map((g) => [g.slot, g]));
+    return { required: evaluated.required, gaps, starters, role, classId, rank: params.rank };
 }
 
-// A caller that already holds the plain assessment (or this one) passes it:
-// the gear loops ask per item, the assessment is per bot.
-function acquisitionAssessment(state = {}, current = assess(state)) {
-    return current.required || Number(state.level) < 52 ? current : assess(state, 3);
-}
-function marketOnly(state, item, assessment = null) {
-    return Number(item?.etc?.slot) > 0 && RANKS.indexOf(item.etc.rank) >= 4 && (assessment || acquisitionAssessment(state)).required;
-}
+const acquisitionAssessment = (state = {}, current = assess(state)) => (
+    addon.botPersonalGearNeedsBGradeReassess(Boolean(current.required), Number(state.level)) ? assess(state, 3) : current
+);
 
-function isCGradeHelmet(item) {
-    return item?.etc?.rank === 'c' && Number(item.etc.slot) === 6;
-}
+const marketOnly = (state, item, assessment = null) => (
+    addon.botPersonalGearIsMarketOnlyTier(Number(item?.etc?.slot), item?.etc?.rank ? String(item.etc.rank) : undefined)
+    && Boolean((assessment || acquisitionAssessment(state)).required)
+);
 
-// Expertise permits wearing higher grades, but acquisition first closes every
-// usable C slot. Already worn higher-grade pieces also satisfy that milestone.
 function acquisitionRankFor(state = {}, assessment = null) {
     const rank = invoke('GameServer/Bot/AI/GearAcquisitionPlanner').gradeForLevel(state.level);
-    // The assessment can only lower the ceiling to its own rank, which is the
-    // level's grade up to C: at or under C the level's grade is the answer.
     if (!assessment && RANKS.indexOf(rank) <= 2) return rank;
-    const current = assessment || assess(state);
-    return current.required && RANKS.indexOf(rank) > (current.rank || 2) ? RANKS[current.rank || 2] : rank;
+    const cur = assessment || assess(state);
+    return addon.botPersonalGearAcquisitionRank(String(rank), Boolean(cur.required), cur.rank ?? undefined);
 }
 
 function gapFor(slot, assessment) {
-    return assessment.gaps.get(Number(slot))
-        || (GearLifecycle.slotPriority(slot) === 3 ? assessment.gaps.get(7) || assessment.gaps.get(14)
-            : Number(slot) === 15 ? assessment.gaps.get(10) || assessment.gaps.get(11)
-            : [10, 11].includes(Number(slot)) ? assessment.gaps.get(15) : null);
+    const hit = addon.botPersonalGearGapSlotLookup(Number(slot), [...assessment.gaps.keys()]);
+    return hit === undefined ? null : assessment.gaps.get(hit) || null;
 }
+
 function priority(item, slot, assessment) {
     const gap = gapFor(slot, assessment);
     if (!gap) return 0;
-    const Planner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
-    if (RANKS.indexOf(item.etc?.rank || 'none') < gap.rank) return 0;
-    if (gap.rank === 0 && (assessment.starters.has(Number(item.selfId))
-        || Planner.itemScore(item, assessment.role, assessment.classId) < gap.minScore)) return 0;
-    return gap.priority;
+    const isStarter = assessment.starters.has(Number(item.selfId));
+    const score = gap.rank === 0 && !isStarter
+        ? invoke('GameServer/Bot/AI/GearAcquisitionPlanner').itemScore(item, assessment.role, assessment.classId)
+        : 0;
+    return addon.botPersonalGearEvalPriority(
+        item.etc?.rank ? String(item.etc.rank) : undefined, isStarter, score, gap.rank, gap.minScore, gap.priority
+    );
 }
 
-// Preparation changes the acquisition ceiling, never the wear/expertise rule.
-// The future bag is short lived and uses the same class, paired-slot and armor
-// selection as a physical inventory reconciliation at PREPARED_LEVEL; its
-// grade is the lifted ceiling, read without building that bag.
-const PREPARED_LEVEL = 40;
-function preparing(state, assessment) {
-    if (!personal(state) || state.level < 20 || state.level >= PREPARED_LEVEL) return false;
-    return !(assessment || assess(state)).required;
-}
-function preparation(state, assessment) {
-    return preparing(state, assessment) ? futureState(state) : null;
-}
-// Warehouse custody does not remove the member's own C acquisition sources.
-// Early preparation keeps its existing personal-owner boundary.
-function allowsCGradeAcquisition(state) {
-    return adventurer(state) && (Number(state.level) >= 40 || personal(state));
-}
+const preparing = (state, assessment) => (
+    addon.botPersonalGearPrepEligible(personal(state), levelNum(state)) && !(assessment || assess(state)).required
+);
+const preparation = (state, assessment) => (preparing(state, assessment) ? futureState(state) : null);
+const allowsCGradeAcquisition = (state) => adventurer(state) && addon.botPersonalGearAllowsCGrade(
+    true, Number(state.level), Number(state.level) >= 40 ? false : personal(state)
+);
+
 function futureState(state) {
     const exp = Number(Data.experience[PREPARED_LEVEL - 1]);
     const next = { ...state, level: PREPARED_LEVEL, exp, stats: { ...state.stats, exp } };
     next.inventory = invoke('GameServer/Bot/AI/GearAcquisitionPlanner').equipInventoryUpgrades(next, state.inventory);
     return next;
 }
+
 function preparedAmounts(state) {
-    if (!personal(state) || state.level < 20 || state.level >= PREPARED_LEVEL) return {};
-    if (!Object.values(state.inventory || {}).some(row => Number(row.amount) > 0
-        && Index.find(Data.items, row.selfId)?.etc?.rank === 'c')) return {};
+    if (!addon.botPersonalGearPrepEligible(personal(state), levelNum(state))) return {};
+    if (!Object.values(state.inventory || {}).some((row) => Number(row.amount) > 0 && Index.find(Data.items, row.selfId)?.etc?.rank === 'c')) return {};
     const reserved = {};
     for (const row of Object.values(futureState(state).inventory)) {
-        if (Index.find(Data.items, row.selfId)?.etc?.rank === 'c' && row.equippedCount > 0)
-            reserved[row.selfId] = Number(row.equippedCount);
+        if (Index.find(Data.items, row.selfId)?.etc?.rank === 'c' && row.equippedCount > 0) reserved[row.selfId] = Number(row.equippedCount);
     }
     return reserved;
 }

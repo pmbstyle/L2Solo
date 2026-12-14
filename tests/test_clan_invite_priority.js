@@ -27,6 +27,7 @@ const context = {
     invoke: name => { assert.ok(dependencies[name], name); return dependencies[name]; },
     require: name => {
         if (name === './BotSpeechLanguage') return { speech: text => text };
+        if (name === '../../../NativeAddon') return require('../src/NativeAddon');
         assert.equal(name, '../../Social/PlayerPartyRelationship');
         return { combine: () => ({ memory, reason: relationshipReason }) };
     }

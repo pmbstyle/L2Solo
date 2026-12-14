@@ -1,100 +1,61 @@
-// Temporary policy written by an authorized player through the hot dialogue
-// tool layer.  This is deliberately session-local: persona and social memory
-// are durable, while pull overrides, combat preferences, and skill weights
-// must disappear when the hot session ends or the party relationship changes.
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botPolicyOverlayConstants', 'botPolicyOverlayCanRestorePull',
+    'botPolicyOverlayNormalizePriorities', 'botPolicyOverlayNormalizeStance',
+    'botPolicyOverlayNormalizeBuffPolicy',
+    'botPolicyOverlayMerge', 'botPolicyOverlayExpiresInSec'
+])();
 
-const DEFAULT_TTL_MS = 15 * 60 * 1000;
-const MIN_TTL_MS = 5 * 1000;
-const MAX_TTL_MS = 30 * 60 * 1000;
-const MAX_SKILL_PRIORITIES = 12;
-const MAX_SKILL_WEIGHT = 50;
-const MAX_BUFF_POLICIES = 24;
-const STANCES = new Set(['balanced', 'aggressive', 'defensive', 'ranged']);
+const C = addon.botPolicyOverlayConstants();
+const {
+    defaultTtlMs: DEFAULT_TTL_MS,
+    maxSkillWeight: MAX_SKILL_WEIGHT,
+    maxBuffPolicies: MAX_BUFF_POLICIES,
+    stances: STANCES
+} = C;
 
-function now() {
-    return Date.now();
-}
-
-function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-}
-
-function ttl(value) {
-    const requested = Number(value);
-    if (!Number.isFinite(requested)) return DEFAULT_TTL_MS;
-    return clamp(Math.floor(requested), MIN_TTL_MS, MAX_TTL_MS);
-}
+const now = () => Date.now();
+const pullValue = (value) => Number(value || 0) || null;
+const priorityEntries = (value) => (!value || typeof value !== 'object'
+    ? []
+    : Object.entries(value).map(([skillId, weight]) => ({ skillId: Number(skillId), weight: Number(weight) || 0 })));
+const priorityObject = (entries) => {
+    const out = {};
+    for (const e of entries) out[e.skillId] = e.weight;
+    return out;
+};
 
 function partyCompanionService() {
-    try { return invoke('GameServer/Bot/AI/PartyCompanionService'); } catch (_) { return null; }
-}
-
-function pullValue(value) {
-    return Number(value || 0) || null;
+    try { return invoke('GameServer/Bot/AI/PartyCompanionService'); } catch { return null; }
 }
 
 function restorePullPolicy(session, overlay) {
-    const leader = overlay?.ownerSession;
-    const restore = overlay?.pullRestore;
-    const applied = overlay?.pullApplied;
+    const leader = overlay?.ownerSession, restore = overlay?.pullRestore, applied = overlay?.pullApplied;
     const service = partyCompanionService();
     if (!leader || !restore || !applied || !service?.getSettings || !service?.updateSettings) return;
-
     const current = service.getSettings(leader);
-    if (String(current?.pullMode || 'auto') !== String(applied.mode || 'auto') ||
-        pullValue(current?.pullerId) !== pullValue(applied.pullerId)) {
-        // Another authoritative party action changed the policy. Do not
-        // overwrite that newer decision while cleaning up this overlay.
-        return;
-    }
-
-    service.updateSettings(leader, {
-        pullMode: restore.pullMode || 'auto',
-        pullerId: pullValue(restore.pullerId)
-    });
+    if (!addon.botPolicyOverlayCanRestorePull(
+        current?.pullMode ? String(current.pullMode) : undefined,
+        Number(current?.pullerId || 0),
+        applied.mode ? String(applied.mode) : undefined,
+        Number(applied.pullerId || 0)
+    )) return;
+    service.updateSettings(leader, { pullMode: restore.pullMode || 'auto', pullerId: pullValue(restore.pullerId) });
     service.refreshPanel?.(leader);
 }
 
-function normalizePriorities(value) {
-    if (!value || typeof value !== 'object') return {};
-    return Object.entries(value)
-        .map(([skillId, weight]) => [Number(skillId), clamp(Number(weight) || 0, -MAX_SKILL_WEIGHT, MAX_SKILL_WEIGHT)])
-        .filter(([skillId, weight]) => skillId > 0 && weight !== 0)
-        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]) || a[0] - b[0])
-        .slice(0, MAX_SKILL_PRIORITIES)
-        .reduce((result, [skillId, weight]) => {
-            result[String(skillId)] = weight;
-            return result;
-        }, {});
-}
+const normalizePriorities = (value) => (!value || typeof value !== 'object'
+    ? {}
+    : priorityObject(addon.botPolicyOverlayNormalizePriorities(priorityEntries(value))));
 
-function normalizeStance(value) {
-    const stance = String(value || '').toLowerCase();
-    return STANCES.has(stance) ? stance : null;
-}
-
-function normalizeBuffTypes(value) {
-    if (!Array.isArray(value)) return [];
-    return [...new Set(value.map((entry) => String(entry || '').trim().toLowerCase().replace(/\s+/g, '_')))]
-        .filter(Boolean)
-        .slice(0, MAX_BUFF_POLICIES);
-}
+const normalizeStance = (value) => addon.botPolicyOverlayNormalizeStance(value ? String(value) : undefined) ?? null;
 
 function normalizeBuffPolicy(value) {
-    if (!value || typeof value !== 'object') return { excluded: [], allowed: [] };
-    return {
-        excluded: normalizeBuffTypes(value.excluded),
-        allowed: normalizeBuffTypes(value.allowed)
-    };
-}
-
-function normalizePull(value) {
-    if (!value || typeof value !== 'object') return null;
-    const permission = ['allow', 'deny'].includes(value.permission) ? value.permission : null;
-    const mode = ['auto', 'leader', 'bot', 'off'].includes(value.mode) ? value.mode : null;
-    const pullerId = Number(value.pullerId || 0) || null;
-    if (!permission && !mode && !pullerId) return null;
-    return { permission, mode, pullerId };
+    const ok = Boolean(value && typeof value === 'object');
+    return addon.botPolicyOverlayNormalizeBuffPolicy(
+        ok,
+        ok && Array.isArray(value.excluded) ? value.excluded.map((e) => String(e || '')) : undefined,
+        ok && Array.isArray(value.allowed) ? value.allowed.map((e) => String(e || '')) : undefined
+    );
 }
 
 function prune(session) {
@@ -106,44 +67,63 @@ function prune(session) {
     return null;
 }
 
-function get(session) {
-    return prune(session);
-}
+const get = (session) => prune(session);
 
 function set(session, patch = {}, context = {}) {
     if (!session) return null;
-
+    const currentNow = now();
     const previous = prune(session) || {};
+    const rawBuff = patch.buffPolicy ?? previous.buffPolicy;
+    const okBuff = Boolean(rawBuff && typeof rawBuff === 'object');
+    const rawPull = patch.pull ?? previous.pull;
+    const okPull = Boolean(rawPull && typeof rawPull === 'object');
+    const rawStance = patch.combatStance ?? previous.combatStance;
+    const merged = addon.botPolicyOverlayMerge({
+        now: currentNow,
+        rawReason: String(context.reason || patch.reason || previous.reason || 'player_request'),
+        previousCreatedAt: Number(previous.createdAt || 0),
+        requestedTtlMs: Number(patch.ttlMs ?? context.ttlMs ?? (previous.expiresAt ? previous.expiresAt - currentNow : DEFAULT_TTL_MS)),
+        skillPriorities: priorityEntries(patch.skillPriorities ?? previous.skillPriorities),
+        clearSkillPriorities: patch.skillPriorities === null,
+        combatStance: rawStance ? String(rawStance) : undefined,
+        clearCombatStance: patch.combatStance === null,
+        hasBuffPolicy: okBuff,
+        buffExcluded: okBuff && Array.isArray(rawBuff.excluded) ? rawBuff.excluded.map((e) => String(e || '')) : undefined,
+        buffAllowed: okBuff && Array.isArray(rawBuff.allowed) ? rawBuff.allowed.map((e) => String(e || '')) : undefined,
+        clearBuffPolicy: patch.buffPolicy === null,
+        hasPull: okPull,
+        pullPermission: okPull && typeof rawPull.permission === 'string' ? rawPull.permission : undefined,
+        pullMode: okPull && typeof rawPull.mode === 'string' ? rawPull.mode : undefined,
+        pullerId: okPull ? Number(rawPull.pullerId || 0) : 0,
+        clearPull: patch.pull === null,
+        hasPatchPull: patch.pull !== undefined,
+        prevPullAppliedMode: previous.pullApplied?.mode ? String(previous.pullApplied.mode) : undefined,
+        prevPullAppliedPullerId: previous.pullApplied?.pullerId ? Number(previous.pullApplied.pullerId) : undefined
+    });
     const updated = {
         ...previous,
         ownerId: Number(context.ownerId || previous.ownerId || 0) || null,
         ownerName: context.ownerName || previous.ownerName || null,
         ownerSession: context.ownerSession || previous.ownerSession || null,
         pullRestore: context.pullRestore || previous.pullRestore || null,
-        reason: String(context.reason || patch.reason || previous.reason || 'player_request').slice(0, 160),
-        createdAt: Number(previous.createdAt || now()),
-        updatedAt: now(),
-        expiresAt: now() + ttl(patch.ttlMs ?? context.ttlMs ?? (previous.expiresAt ? previous.expiresAt - now() : DEFAULT_TTL_MS)),
-        skillPriorities: normalizePriorities(patch.skillPriorities ?? previous.skillPriorities),
-        combatStance: normalizeStance(patch.combatStance ?? previous.combatStance),
-        buffPolicy: normalizeBuffPolicy(patch.buffPolicy ?? previous.buffPolicy),
-        pull: normalizePull(patch.pull ?? previous.pull)
+        reason: merged.reason,
+        createdAt: merged.createdAt,
+        updatedAt: merged.updatedAt,
+        expiresAt: merged.expiresAt,
+        skillPriorities: priorityObject(merged.skillPriorities),
+        combatStance: merged.combatStance ?? null,
+        buffPolicy: merged.buffPolicy,
+        pull: merged.pull ? {
+            permission: merged.pull.permission ?? null,
+            mode: merged.pull.mode ?? null,
+            pullerId: merged.pull.pullerId ?? null
+        } : null
     };
-
-    if (patch.pull !== undefined) {
-        updated.pullApplied = updated.pull
-            ? { mode: updated.pull.mode || 'auto', pullerId: pullValue(updated.pull.pullerId) }
-            : null;
-    } else if (previous.pullApplied) {
-        updated.pullApplied = { ...previous.pullApplied };
+    if (merged.pullApplied) {
+        updated.pullApplied = { mode: merged.pullApplied.mode, pullerId: merged.pullApplied.pullerId ?? null };
+    } else if (patch.pull !== undefined) {
+        updated.pullApplied = null;
     }
-
-    // An explicitly cleared field must not be resurrected by the old object.
-    if (patch.skillPriorities === null) updated.skillPriorities = {};
-    if (patch.combatStance === null) updated.combatStance = null;
-    if (patch.buffPolicy === null) updated.buffPolicy = { excluded: [], allowed: [] };
-    if (patch.pull === null) updated.pull = null;
-
     session.hotPolicyOverlay = updated;
     return { ...updated, skillPriorities: { ...updated.skillPriorities }, pull: updated.pull && { ...updated.pull } };
 }
@@ -155,17 +135,9 @@ function clear(session) {
     return true;
 }
 
-function clearForDeath(session) {
-    return clear(session);
-}
-
-function clearForCold(session) {
-    return clear(session);
-}
-
-function clearForPartyDetach(session) {
-    return clear(session);
-}
+const clearForDeath = (session) => clear(session);
+const clearForCold = (session) => clear(session);
+const clearForPartyDetach = (session) => clear(session);
 
 function combatPolicy(session) {
     const overlay = get(session);
@@ -186,7 +158,7 @@ function status(session) {
         createdAt: overlay.createdAt,
         updatedAt: overlay.updatedAt,
         expiresAt: overlay.expiresAt,
-        expiresInSec: Math.max(0, Math.ceil((overlay.expiresAt - now()) / 1000)),
+        expiresInSec: addon.botPolicyOverlayExpiresInSec(Number(overlay.expiresAt), now()),
         pull: overlay.pull ? { ...overlay.pull } : null,
         combatStance: overlay.combatStance || null,
         buffPolicy: {
@@ -198,19 +170,7 @@ function status(session) {
 }
 
 module.exports = {
-    DEFAULT_TTL_MS,
-    MAX_SKILL_WEIGHT,
-    MAX_BUFF_POLICIES,
-    STANCES: [...STANCES],
-    clear,
-    clearForCold,
-    clearForDeath,
-    clearForPartyDetach,
-    combatPolicy,
-    get,
-    normalizePriorities,
-    normalizeStance,
-    normalizeBuffPolicy,
-    set,
-    status
+    DEFAULT_TTL_MS, MAX_SKILL_WEIGHT, MAX_BUFF_POLICIES, STANCES,
+    clear, clearForCold, clearForDeath, clearForPartyDetach,
+    combatPolicy, get, normalizePriorities, normalizeStance, normalizeBuffPolicy, set, status
 };

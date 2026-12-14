@@ -1,3 +1,12 @@
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botPartyPullResolvePuller', 'botPartyPullPauseEval', 'botPartyPullAttackRange',
+    'botPartyPullActorCanEngage', 'botPartyPullTargetDelivered', 'botPartyPullTravellingAway',
+    'botPartyPullPartyReferenceLevel', 'botPartyPullSocialRadius', 'botPartyPullScoreTarget',
+    'botPartyPullRankCandidates', 'botPartyPullRankByDistance', 'botPartyPullShouldAbandon',
+    'botPartyPullKeepMove', 'botPartyPullIsUnreachable', 'botPartyPullEvalPhaseStep',
+    'botPartyPullEvalCurrent'
+])();
+
 const { speech: botText } = require('./BotSpeechLanguage');
 const World = invoke('GameServer/World/World');
 const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
@@ -13,115 +22,57 @@ const NpcAggro = invoke('GameServer/Npc/NpcAggro');
 const SpotService = invoke('GameServer/Bot/AI/SpotService');
 
 const PULL_SEARCH_RADIUS = 2200;
-const PULL_CONTACT_DISTANCE = 260;
-const PULL_RETURN_DISTANCE = 180;
 const PULL_AGGRO_TIMEOUT_MS = 8000;
-const PULL_MOVE_TARGET_DRIFT = 200;
-const PULL_ABANDON_DISTANCE = 5000;
-// This is a delivery radius, not the exact native hit range.  Once an
-// incoming mob is this close to a melee companion, releasing the shared
-// target lets the normal combat action close the final few steps instead of
-// holding the entire party for coordinate-perfect overlap.
-const PULL_DELIVERY_MELEE_DISTANCE = 250;
-const PULL_DELIVERY_CAMP_DISTANCE = 350;
 const PULL_UNREACHABLE_RETRY_MS = 30000;
 const PULL_ROUTE_SEARCH_BATCH = 5;
 const PULL_ROUTE_SEARCH_COOLDOWN_MS = 5000;
-const PULL_SOCIAL_RISK_RADIUS = 320;
 
-function point(actor) {
-    return {
-        locX: actor.fetchLocX(),
-        locY: actor.fetchLocY(),
-        locZ: actor.fetchLocZ()
-    };
-}
-
-function distance(a, b) {
-    const dx = a.locX - b.locX;
-    const dy = a.locY - b.locY;
-    const dz = (a.locZ || 0) - (b.locZ || 0);
-    return Math.sqrt((dx * dx) + (dy * dy) + (dz * dz));
-}
-
-function distance2d(a, b) {
-    const dx = a.locX - b.locX;
-    const dy = a.locY - b.locY;
-    return Math.sqrt((dx * dx) + (dy * dy));
-}
+const point = (actor) => ({ locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() });
+const pt3 = (actor) => ({ locX: Number(actor.fetchLocX()), locY: Number(actor.fetchLocY()), locZ: Number(actor.fetchLocZ() || 0) });
+const xOf = (a) => Number(a.fetchLocX());
+const yOf = (a) => Number(a.fetchLocY());
+const zOf = (a) => Number(a.fetchLocZ() || 0);
+const devDiag = () => invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true;
 
 function enabled(settings) {
     return settings?.pullMode === 'bot' || settings?.pullMode === 'leader';
 }
 
-function pullerRank(actor) {
-    const role = BotRoles.inferRole(actor);
-    if (role === 'tank') return 0;
-    if (role === 'dagger') return 1;
-    if (role === 'dps') return 2;
-    return Number.MAX_SAFE_INTEGER;
-}
-
 function resolvePuller(leaderSession, settings) {
     if (!enabled(settings) || !leaderSession?.actor) return null;
-    if (settings.pullMode === 'leader') {
-        return { session: leaderSession, actor: leaderSession.actor, kind: 'leader' };
-    }
-
-    const companions = PartyAwareness.partySessions(leaderSession)
-        .filter((memberSession) => memberSession !== leaderSession)
-        .filter((memberSession) => pullerRank(memberSession.actor) < Number.MAX_SAFE_INTEGER)
-        .sort((a, b) => (
-            pullerRank(a.actor) - pullerRank(b.actor) ||
-            Number(a.actor.fetchId()) - Number(b.actor.fetchId())
-        ));
-    if (companions.length === 0) return null;
-
-    const assignedId = Number(settings.pullerId || 0);
-    const assigned = assignedId
-        ? companions.find((memberSession) => Number(memberSession.actor.fetchId()) === assignedId)
-        : companions[0];
-    // A player-selected puller is an explicit order.  Do not silently hand it
-    // to another melee companion when that bot leaves or dies.
-    if (!assigned) return null;
-    const selected = assigned;
+    if (settings.pullMode === 'leader') return { session: leaderSession, actor: leaderSession.actor, kind: 'leader' };
+    const companions = PartyAwareness.partySessions(leaderSession).filter((m) => m !== leaderSession);
+    if (!companions.length) return null;
+    const res = addon.botPartyPullResolvePuller('bot', true, Number(settings.pullerId || 0),
+        companions.map((m) => ({ role: String(BotRoles.inferRole(m.actor) || ''), actorId: Number(m.actor.fetchId()) })));
+    if (res.kind !== 'bot' || res.companionIndex === undefined) return null;
+    const selected = companions[res.companionIndex];
     return { session: selected, actor: selected.actor, kind: 'bot' };
 }
 
 function pullState(leaderSession) {
-    if (!leaderSession.partyPullState) leaderSession.partyPullState = {};
-    return leaderSession.partyPullState;
+    return leaderSession.partyPullState || (leaderSession.partyPullState = {});
 }
 
 function traceEncounter(leaderSession, event, details = {}) {
-    if (!(invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true)) return;
+    if (!devDiag()) return;
     const state = pullState(leaderSession);
     const fields = Object.entries({
         leader: leaderSession?.actor?.fetchName?.() || leaderSession?.actor?.fetchId?.(),
-        encounter: state.encounterId,
-        event,
-        phase: state.phase,
-        target: state.targetId,
-        ...details
-    }).filter(([, value]) => value !== null && value !== undefined)
-        .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join(',') : value}`)
-        .join(' ');
+        encounter: state.encounterId, event, phase: state.phase, target: state.targetId, ...details
+    }).filter(([, v]) => v !== null && v !== undefined)
+        .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(',') : v}`).join(' ');
     console.info('PartyEncounter :: %s', fields);
 }
 
-function npcById(id) {
-    if (!id) return null;
-    return NpcObjectIndex.find(World, Number(id));
-}
+const npcById = (id) => (id ? NpcObjectIndex.find(World, Number(id)) : null);
 
 function clearFinishedTarget(leaderSession) {
     const state = pullState(leaderSession);
-    const npc = npcById(state.targetId);
     if (!state.targetId) return null;
-    // The leader can relocate (teleport, town respawn, zone transfer) while a
-    // pull target remains alive in the old region. Do not let that orphaned
-    // id keep the party in combat or make a bot attack a despawned entity.
-    if (!npc || npc.isDead?.() || BotRaidSafety.isProtectedRaidEntity(npc) || distance(point(leaderSession.actor), point(npc)) > PULL_ABANDON_DISTANCE) {
+    const npc = npcById(state.targetId);
+    if (!npc || addon.botPartyPullShouldAbandon(true, Boolean(npc.isDead?.()), Boolean(BotRaidSafety.isProtectedRaidEntity(npc)),
+        xOf(leaderSession.actor), yOf(leaderSession.actor), zOf(leaderSession.actor), xOf(npc), yOf(npc), zOf(npc))) {
         leaderSession.partyPullState = {};
         return null;
     }
@@ -131,23 +82,13 @@ function clearFinishedTarget(leaderSession) {
 function beginTarget(leaderSession, puller, target, source, selection = null) {
     const state = pullState(leaderSession);
     if (Number(state.targetId) === Number(target.fetchId())) return state;
-
     leaderSession.partyPullState = {
-        targetId: target.fetchId(),
-        pullerId: puller?.actor?.fetchId?.() || null,
-        source,
-        phase: source === 'bot' ? 'approach' : 'return',
-        startedAt: Date.now(),
-        announced: false,
+        targetId: target.fetchId(), pullerId: puller?.actor?.fetchId?.() || null, source,
+        phase: source === 'bot' ? 'approach' : 'return', startedAt: Date.now(), announced: false,
         encounterId: `${leaderSession.actor.fetchId()}:${target.fetchId()}:${Date.now()}`,
-        selectionScore: selection?.score ?? null,
-        selectionReasons: selection?.reasons || []
+        selectionScore: selection?.score ?? null, selectionReasons: selection?.reasons || []
     };
-    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) traceEncounter(leaderSession, selection?.event || 'selected', {
-        source,
-        score: selection?.score,
-        reasons: selection?.reasons || []
-    });
+    if (devDiag()) traceEncounter(leaderSession, selection?.event || 'selected', { source, score: selection?.score, reasons: selection?.reasons || [] });
     return leaderSession.partyPullState;
 }
 
@@ -158,10 +99,11 @@ function beginRaid(leaderSession, raid) {
         return;
     }
     cancel(leaderSession);
-    leaderSession.partyPullState = { raidBossId: raid.bossId, targetId: raid.bossId,
-        pullerId: raid.mainTankId, type: 'raid', phase: raid.phase,
-        origin: raid.pullOrigin, startedAt: raid.selectedAt };
-    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) traceEncounter(leaderSession, 'raid_pull');
+    leaderSession.partyPullState = {
+        raidBossId: raid.bossId, targetId: raid.bossId, pullerId: raid.mainTankId,
+        type: 'raid', phase: raid.phase, origin: raid.pullOrigin, startedAt: raid.selectedAt
+    };
+    if (devDiag()) traceEncounter(leaderSession, 'raid_pull');
 }
 
 function observeLeaderTarget(leaderSession, settings, targetId) {
@@ -175,59 +117,34 @@ function observeLeaderTarget(leaderSession, settings, targetId) {
 }
 
 function supportMembers(leaderSession, puller) {
-    return PartyAwareness.partySessions(leaderSession).map((memberSession) => ({
-        actor: memberSession.actor,
-        leader: memberSession === leaderSession,
-        puller: memberSession.actor === puller?.actor
+    return PartyAwareness.partySessions(leaderSession).map((m) => ({
+        actor: m.actor, leader: m === leaderSession, puller: m.actor === puller?.actor
     }));
 }
 
-// The human leader is a recipient, not an autonomous provider.  They may
-// know support skills, but only companion sessions run the support AI.
 function supportProviders(leaderSession) {
-    return PartyAwareness.partySessions(leaderSession)
-        .filter((memberSession) => memberSession !== leaderSession)
-        .map((memberSession) => memberSession.actor)
-        .filter(Boolean);
+    return PartyAwareness.partySessions(leaderSession).filter((m) => m !== leaderSession).map((m) => m.actor).filter(Boolean);
 }
 
 function pauseReason(leaderSession, puller) {
     const state = pullState(leaderSession);
-    if (invoke('GameServer/Bot/AI/PartyCompanionService').regroupActive(leaderSession)) return 'party_regrouping';
-    if (leaderSession?.actor?.isDead?.()) return 'party_revival';
+    const hasRegroup = invoke('GameServer/Bot/AI/PartyCompanionService').regroupActive(leaderSession);
+    const leaderDead = Boolean(leaderSession?.actor?.isDead?.());
     const recovery = leaderSession?.partyRecoveryCast;
-    if (Number(recovery?.expiresAt || 0) > Date.now()) return 'party_recharging';
-    if (recovery) delete leaderSession.partyRecoveryCast;
-    // Do not select a new target while the camp is already handling an add.
-    // The current shared pull target is the sole exception: it remains the
-    // party's intended fight from first aggro until it dies.
-    const combat = PartyCombatState.combatState(leaderSession, {
-        ignoreTravellingPuller: true,
-        ignoreTargetIds: state.targetId ? [state.targetId] : []
-    });
-    if (combat.active) return 'party_under_attack';
-
-    const members = PartyAwareness.partySessions(leaderSession);
-    const seatedMembers = members.filter((memberSession) => (
-        memberSession.actor?.state?.fetchSeated?.() === true
-    ));
-    const pullerIsSeated = puller?.actor?.state?.fetchSeated?.() === true;
-    // A single support companion may sit briefly without halting the camp.
-    // Stop only when the designated puller is regenerating or a material
-    // fraction of the whole party is seated at the same time. Plans and low
-    // HP/MP are intentionally not signals here: both can outlive the action.
-    if (pullerIsSeated || (members.length > 0 && seatedMembers.length / members.length > 0.4)) {
-        return 'party_recovering';
-    }
-
-    const membersForSupport = supportMembers(leaderSession, puller);
-    if (BotSupportPlanner.hasPendingAction(
-        membersForSupport,
-        supportProviders(leaderSession)
-    )) {
-        return 'party_buffing';
-    }
-    return null;
+    const now = Date.now();
+    const skipRest = hasRegroup || leaderDead || Number(recovery?.expiresAt || 0) > now;
+    const combatActive = !skipRest && PartyCombatState.combatState(leaderSession, {
+        ignoreTravellingPuller: true, ignoreTargetIds: state.targetId ? [state.targetId] : []
+    }).active;
+    const members = !skipRest && !combatActive ? PartyAwareness.partySessions(leaderSession) : [];
+    const seatedCount = members.filter((m) => m.actor?.state?.fetchSeated?.() === true).length;
+    const prePause = addon.botPartyPullPauseEval(hasRegroup, leaderDead, Boolean(recovery),
+        Number(recovery?.expiresAt || 0), now, combatActive, puller?.actor?.state?.fetchSeated?.() === true,
+        seatedCount, members.length, false);
+    if (prePause.clearRecovery) delete leaderSession.partyRecoveryCast;
+    if (prePause.reason !== undefined) return prePause.reason;
+    return BotSupportPlanner.hasPendingAction(supportMembers(leaderSession, puller), supportProviders(leaderSession))
+        ? 'party_buffing' : null;
 }
 
 function cancel(leaderSession) {
@@ -236,215 +153,130 @@ function cancel(leaderSession) {
     return true;
 }
 
-function cancelForRevival(leaderSession) {
-    return cancel(leaderSession);
-}
+const cancelForRevival = (leaderSession) => cancel(leaderSession);
 
 function attackRange(actor, target) {
     const role = BotRoles.inferRole(actor);
-    // The reach of a usable skill, not whether its MP pays now (its MP price).
-    const combat = BotCombatUtility.select(actor, target, role, { priceMana: false });
-    const skillRange = Number(combat?.range);
-    // This predicate decides whether normal combat may begin, rather than
-    // whether its first selected skill can land in place.  A melee skill may
-    // have a native 40-50 range, but once the mob reaches the delivery radius
-    // BotAI.executeCombat will close that final distance itself.  Otherwise a
-    // ready Power Strike can make the party hold a successfully delivered mob
-    // forever. Preserve longer spell/archer ranges for actual ranged combat.
-    const baselineRange = role === 'archer' ? 700 : PULL_DELIVERY_MELEE_DISTANCE;
-    return Number.isFinite(skillRange) ? Math.max(baselineRange, skillRange) : baselineRange;
+    return addon.botPartyPullAttackRange(String(role || ''), Number(BotCombatUtility.select(actor, target, role, { priceMana: false })?.range));
 }
 
 function actorCanEngage(actor, target) {
-    // Combat ranges are horizontal.  World/map Z may temporarily differ while
-    // a mob is traversing a slope, and treating that as distance made a mob at
-    // the camp remain permanently "not delivered".
-    return !!actor && !!target && !BotRaidSafety.isProtectedRaidEntity(target)
-        && distance2d(point(actor), point(target)) <= attackRange(actor, target);
+    if (!actor || !target || BotRaidSafety.isProtectedRaidEntity(target)) return false;
+    const role = BotRoles.inferRole(actor);
+    return addon.botPartyPullActorCanEngage(true, true, false, xOf(actor), yOf(actor), xOf(target), yOf(target),
+        String(role || ''), Number(BotCombatUtility.select(actor, target, role, { priceMana: false })?.range));
 }
 
-function canDeliverPull(actor, target) {
-    // Support roles use only their basic attack once the target is delivered,
-    // but they still need to release a player-led pull when they are the only
-    // companions in range.
-    return actorCanEngage(actor, target);
-}
+const canDeliverPull = (actor, target) => actorCanEngage(actor, target);
 
 function targetIsEngageable(leaderSession, target, puller, { includePuller = false } = {}) {
     if (!target) return false;
     return PartyAwareness.partyActors(leaderSession)
-        // A leader pull has no return phase to synchronize. Release only when
-        // a companion can actually strike the player-designated target.
         .filter((actor) => actor !== leaderSession.actor && (includePuller || actor !== puller?.actor))
         .some((actor) => canDeliverPull(actor, target));
 }
 
 function targetDeliveredToCamp(leaderSession, target) {
-    return !!leaderSession?.actor && !!target &&
-        distance2d(point(leaderSession.actor), point(target)) <= PULL_DELIVERY_CAMP_DISTANCE;
+    return Boolean(leaderSession?.actor && target)
+        && addon.botPartyPullTargetDelivered(true, true, xOf(leaderSession.actor), yOf(leaderSession.actor), xOf(target), yOf(target));
 }
 
 function travellingPullerAwayFromCamp(leaderSession, pulling) {
-    return pulling?.enabled === true &&
-        pulling.puller?.kind === 'bot' &&
-        ['approach', 'aggro', 'return'].includes(pulling.phase) &&
-        !!leaderSession?.actor &&
-        distance2d(point(pulling.puller.actor), point(leaderSession.actor)) > PULL_RETURN_DISTANCE;
+    return Boolean(pulling?.puller?.actor && leaderSession?.actor)
+        && addon.botPartyPullTravellingAway(pulling?.enabled === true, pulling.puller?.kind === 'bot',
+            String(pulling.phase || ''), true, xOf(pulling.puller.actor), yOf(pulling.puller.actor),
+            xOf(leaderSession.actor), yOf(leaderSession.actor));
 }
 
 function hasDeadPartyMember(leaderSession) {
-    return PartyAwareness.partySessions(leaderSession, { includeDead: true })
-        .some(memberSession => memberSession.actor?.isDead?.() === true);
+    return PartyAwareness.partySessions(leaderSession, { includeDead: true }).some((m) => m.actor?.isDead?.() === true);
 }
 
-function rejectedTargetUntil(leaderSession, targetId) {
-    return Number(leaderSession.partyPullRejectedTargets?.[targetId] || 0);
-}
+const rejectedTargetUntil = (leaderSession, targetId) => Number(leaderSession.partyPullRejectedTargets?.[targetId] || 0);
 
 function rejectTarget(leaderSession, target) {
     const now = Date.now();
     const rejected = leaderSession.partyPullRejectedTargets || {};
-    Object.keys(rejected).forEach((targetId) => {
-        if (Number(rejected[targetId]) <= now) delete rejected[targetId];
-    });
+    Object.keys(rejected).forEach((id) => { if (Number(rejected[id]) <= now) delete rejected[id]; });
     rejected[target.fetchId()] = now + PULL_UNREACHABLE_RETRY_MS;
     leaderSession.partyPullRejectedTargets = rejected;
     leaderSession.partyPullState = {};
 }
 
 function partyReferenceLevel(leaderSession) {
-    const levels = PartyAwareness.partyActors(leaderSession)
-        .map((actor) => Number(actor.fetchLevel?.() || 0))
-        .filter((level) => level > 0)
-        .sort((a, b) => a - b);
-    if (levels.length === 0) return Number(leaderSession?.actor?.fetchLevel?.() || 1);
-    return levels[Math.floor((levels.length - 1) / 2)];
-}
-
-// The live idle mobs that come with the target, by the one pull rule of hot
-// and cold bots (BotPullEstimate), and the crowd standing at the target.
-function socialRisk(target) {
-    const helpRadius = Math.max(0, Number(target.fetchClanHelpRadius?.()) || 0);
-    const radius = Math.max(PULL_SOCIAL_RISK_RADIUS, helpRadius, NpcAggro.MAX_AGGRO_RADIUS);
-    const nearby = World.fetchNpcsInRadius(target.fetchLocX(), target.fetchLocY(), radius);
-    const pack = SpotService.idlePack(nearby);
-    const socialAllies = SpotService.livePull(target, pack) - 1;
-    const crowd = pack.records.filter((npc) => npc.id !== target.fetchId()
-        && distance2d(point(target), { locX: npc.x, locY: npc.y }) <= PULL_SOCIAL_RISK_RADIUS).length;
-    return { socialAllies, crowd };
+    return addon.botPartyPullPartyReferenceLevel(
+        PartyAwareness.partyActors(leaderSession).map((a) => Number(a.fetchLevel?.() || 0)),
+        Number(leaderSession?.actor?.fetchLevel?.() || 0)
+    );
 }
 
 function scorePullTarget(bot, leaderSession, npc) {
     const referenceLevel = partyReferenceLevel(leaderSession);
-    const targetLevel = Number(npc.fetchLevel?.() || referenceLevel);
-    const levelGap = Math.abs(targetLevel - referenceLevel);
-    const risk = socialRisk(npc);
-    const campDistance = distance2d(point(leaderSession.actor), point(npc));
-    const approachDistance = distance2d(point(bot), point(npc));
-    const score = Math.round(1000 - levelGap * 110 - risk.socialAllies * 240 - risk.crowd * 60 - campDistance / 6 - approachDistance / 12);
-    const reasons = [
-        `level_gap:${levelGap}`,
-        `social:${risk.socialAllies}`,
-        `crowd:${risk.crowd}`,
-        `camp:${Math.round(campDistance)}`
-    ];
-    return { target: npc, score, reasons };
+    const radius = addon.botPartyPullSocialRadius(Number(npc.fetchClanHelpRadius?.() || 0), Number(NpcAggro.MAX_AGGRO_RADIUS));
+    const pack = SpotService.idlePack(World.fetchNpcsInRadius(npc.fetchLocX(), npc.fetchLocY(), radius));
+    const res = addon.botPartyPullScoreTarget(
+        referenceLevel, Number(npc.fetchLevel?.() || 0), Number(SpotService.livePull(npc, pack) - 1),
+        Number(npc.fetchId?.() || 0), xOf(npc), yOf(npc), xOf(leaderSession.actor), yOf(leaderSession.actor),
+        xOf(bot), yOf(bot), pack.records.map((r) => ({ id: Number(r.id || 0), x: Number(r.x), y: Number(r.y) }))
+    );
+    return { target: npc, score: res.score, reasons: res.reasons };
 }
 
 function freeMonsters(bot) {
-    return World.fetchNpcsInRadius(bot.fetchLocX(), bot.fetchLocY(), PULL_SEARCH_RADIUS)
-        .filter((npc) => !BotRaidSafety.isProtectedRaidEntity(npc))
-        .filter((npc) => npc.fetchAttackable?.() && !npc.isDead?.())
-        .filter((npc) => !npc.fetchDestId?.())
-        .sort((a, b) => distance(point(bot), point(a)) - distance(point(bot), point(b)));
+    const raw = World.fetchNpcsInRadius(bot.fetchLocX(), bot.fetchLocY(), PULL_SEARCH_RADIUS)
+        .filter((npc) => !BotRaidSafety.isProtectedRaidEntity(npc) && npc.fetchAttackable?.() && !npc.isDead?.() && !npc.fetchDestId?.());
+    return raw.length <= 1 ? raw
+        : addon.botPartyPullRankByDistance(xOf(bot), yOf(bot), zOf(bot), raw.map(pt3), undefined).map((i) => raw[i]);
 }
 
 function nearestFreeMonster(bot, leaderSession) {
     const now = Date.now();
-    const ranked = freeMonsters(bot)
-        .filter((npc) => rejectedTargetUntil(leaderSession, npc.fetchId()) <= now)
-        .map((npc) => scorePullTarget(bot, leaderSession, npc))
-        .sort((a, b) => b.score - a.score || distance(point(bot), point(a.target)) - distance(point(bot), point(b.target)));
-    return HuntingVisibility.select(leaderSession, 'pull', bot, ranked, candidate => candidate.target).candidate;
+    const candidates = freeMonsters(bot).filter((npc) => rejectedTargetUntil(leaderSession, npc.fetchId()) <= now)
+        .map((npc) => scorePullTarget(bot, leaderSession, npc));
+    const ranked = addon.botPartyPullRankCandidates(xOf(bot), yOf(bot), zOf(bot),
+        candidates.map((c) => ({ score: Number(c.score), ...pt3(c.target) }))).map((i) => candidates[i]);
+    return HuntingVisibility.select(leaderSession, 'pull', bot, ranked, (c) => c.target).candidate;
 }
 
 function incomingMobOnPuller(bot) {
-    return (World.npc?.spawns || [])
-        .filter((npc) => !BotRaidSafety.isProtectedRaidEntity(npc))
-        .filter((npc) => npc.fetchAttackable?.() && !npc.isDead?.())
-        .filter((npc) => Number(npc.fetchDestId?.()) === Number(bot.fetchId()))
-        .filter((npc) => distance(point(bot), point(npc)) <= PULL_ABANDON_DISTANCE)
-        .sort((a, b) => distance(point(bot), point(a)) - distance(point(bot), point(b)))[0] || null;
-}
-
-function announceNoReachableTargets(session) {
-    return BotPartyChat.announce(session, {
-        priority: 'coordination',
-        dedupeMs: 30000,
-        key: `pull-no-route:${session.actor.fetchId()}`,
-        templates: [
-            botText("I can't find a safe route to the nearby mobs. Holding here."),
-            botText("No reachable pull target from here. Waiting for a better route.")
-        ]
-    });
-}
-
-function shouldKeepPullMove(session, bot, state, phase, target) {
-    if (!state?.moveTarget || state.movePhase !== phase) return false;
-    if (!(session.moveTimer || bot.state?.fetchTowards?.())) return false;
-    // Follow-state samples are intentionally coarse and can report a moving
-    // puller as "stuck" between path waypoints.  Replanning from that stale
-    // sample aborts the current route and makes the client snap backwards.
-    // Pull movement is server-stepped, so retain it until it stops or the
-    // target has materially moved.
-    if (session.stuckTicks) {
-        session.stuckTicks = 0;
-        session.lastStuckSampleAt = Date.now();
-    }
-    // The leader can cover more than the normal target-drift threshold while
-    // a puller is returning. Replanning mid-route aborts the server movement
-    // after the client has already rendered it, which looks like a snap back.
-    // Finish the active return leg, then take a fresh formation target.
-    if (phase === 'return') return true;
-    return distance(state.moveTarget, point(target)) <= PULL_MOVE_TARGET_DRIFT;
+    const botId = Number(bot.fetchId());
+    const candidates = (World.npc?.spawns || []).filter((npc) =>
+        !BotRaidSafety.isProtectedRaidEntity(npc) && npc.fetchAttackable?.() && !npc.isDead?.() && Number(npc.fetchDestId?.()) === botId);
+    if (!candidates.length) return null;
+    const indices = addon.botPartyPullRankByDistance(xOf(bot), yOf(bot), zOf(bot), candidates.map(pt3), 5000);
+    return indices.length ? candidates[indices[0]] : null;
 }
 
 function moveTo(session, bot, state, phase, target) {
-    if (shouldKeepPullMove(session, bot, state, phase, target)) {
-        return { started: false, unreachable: false };
+    const km = addon.botPartyPullKeepMove(Boolean(state?.moveTarget), state?.movePhase ? String(state.movePhase) : undefined,
+        String(phase || ''), Boolean(session.moveTimer || bot.state?.fetchTowards?.()), Boolean(session.stuckTicks),
+        Number(state?.moveTarget?.locX || 0), Number(state?.moveTarget?.locY || 0), Number(state?.moveTarget?.locZ || 0),
+        xOf(target), yOf(target), zOf(target));
+    if (km.resetStuck) {
+        session.stuckTicks = 0;
+        session.lastStuckSampleAt = Date.now();
     }
-    // FollowingState leaves active pull movement to this coordinator. A new
-    // route is only needed after the old one stopped or its target drifted.
+    if (km.keep) return { started: false, unreachable: false };
     state.movePhase = phase;
     state.moveTarget = point(target);
-    const previousDiagnostics = session.lastPathfinding;
-    if (phase === 'approach') {
-        bot.moveTo({ from: point(bot), to: point(target), previewOnly: true });
-    }
-    const diagnostics = session.lastPathfinding;
-    const requestedDistance = distance(point(bot), point(target));
-    const unreachable = phase === 'approach' &&
-        requestedDistance > PULL_CONTACT_DISTANCE &&
-        diagnostics && diagnostics !== previousDiagnostics &&
-        diagnostics?.lowLodWarp !== true &&
-        diagnostics?.routeUsable === false;
-    if (!unreachable) {
-        bot.moveTo({ from: point(bot), to: point(target) });
-    }
+    const prevDiag = session.lastPathfinding;
+    if (phase === 'approach') bot.moveTo({ from: point(bot), to: point(target), previewOnly: true });
+    const diag = session.lastPathfinding;
+    const unreachable = addon.botPartyPullIsUnreachable(String(phase || ''), xOf(bot), yOf(bot), zOf(bot),
+        xOf(target), yOf(target), zOf(target), Boolean(diag && diag !== prevDiag), diag?.lowLodWarp === true, diag?.routeUsable === false);
+    if (!unreachable) bot.moveTo({ from: point(bot), to: point(target) });
     return { started: true, unreachable };
 }
 
-function clearPullMove(state) {
-    delete state.movePhase;
-    delete state.moveTarget;
-}
+const clearPullMove = (state) => { delete state.movePhase; delete state.moveTarget; };
+const aggroActionInFlight = (bot) => !!(bot.state?.fetchTowards?.() || bot.state?.fetchHits?.() || bot.state?.fetchCasts?.());
 
-function aggroActionInFlight(bot) {
-    return !!(
-        bot.state?.fetchTowards?.() ||
-        bot.state?.fetchHits?.() ||
-        bot.state?.fetchCasts?.()
-    );
+function abortOpeningCast(session, bot) {
+    bot.attack?.abortCast?.(session, bot);
+    bot.attack?.clearTimers?.();
+    bot.state?.setHits?.(false);
+    bot.state?.setCasts?.(false);
+    bot.automation?.abortAll?.(bot);
 }
 
 function tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, searchAttempts = 0) {
@@ -453,78 +285,39 @@ function tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, s
 
     let target = clearFinishedTarget(leaderSession);
     let state = pullState(leaderSession);
-    // Any mob that has already committed to the travelling puller is a valid
-    // delivery. Adopt it and return immediately instead of treating its aggro
-    // as a reason to freeze beside the original target.
-    const incoming = ['approach', 'aggro'].includes(state.phase)
-        ? incomingMobOnPuller(bot)
-        : null;
+    const incoming = ['approach', 'aggro'].includes(state.phase) ? incomingMobOnPuller(bot) : null;
     if (incoming) {
-        const switchedTarget = Number(incoming.fetchId()) !== Number(target?.fetchId?.());
-        if (switchedTarget) {
+        if (Number(incoming.fetchId()) !== Number(target?.fetchId?.())) {
             beginTarget(leaderSession, puller, incoming, 'bot', { event: 'adopted_incoming_add', reasons: ['already_targeting_puller'] });
             state = pullState(leaderSession);
             target = incoming;
         }
-        bot.attack?.abortCast?.(session, bot);
-        bot.attack?.clearTimers?.();
-        bot.state?.setHits?.(false);
-        bot.state?.setCasts?.(false);
-        bot.automation?.abortAll?.(bot);
+        abortOpeningCast(session, bot);
         clearPullMove(state);
         state.phase = 'return';
         if (!state.announced) {
             state.announced = true;
-            BotPartyChat.announce(session, {
-                priority: 'coordination',
-                key: `pull-aggro:${incoming.fetchId()}`,
-                templates: [
-                    botText("{0} is on me. Bringing it back.", incoming.fetchName()),
-                    botText("Got aggro from {0} — returning to camp.", incoming.fetchName())
-                ]
-            });
+            BotPartyChat.announce(session, { priority: 'coordination', key: `pull-aggro:${incoming.fetchId()}`, templates: [
+                botText("{0} is on me. Bringing it back.", incoming.fetchName()),
+                botText("Got aggro from {0} — returning to camp.", incoming.fetchName())
+            ] });
         }
     }
-    // A native basic attack repeats until explicitly stopped. Once the
-    // opening hit has transferred aggro to the puller, returning to camp must
-    // win over an unrelated add pause; otherwise the tank keeps auto-attacking
-    // at the pull spot while the rest of the party handles the add.
-    const aggroConfirmed = state.phase === 'aggro' && target &&
-        Number(target.fetchDestId?.()) === Number(bot.fetchId());
-    if (aggroConfirmed) {
+    if (state.phase === 'aggro' && target && Number(target.fetchDestId?.()) === Number(bot.fetchId())) {
         bot.attack?.clearTimers?.();
         bot.state?.setHits?.(false);
         clearPullMove(state);
         state.phase = 'return';
-        if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) traceEncounter(leaderSession, 'aggro_confirmed');
+        if (devDiag()) traceEncounter(leaderSession, 'aggro_confirmed');
     }
 
-    // Recovery/add pauses may cancel an approach or an unconfirmed opening
-    // hit, but must never interrupt a confirmed return leg.
     const pause = state.phase === 'return' ? null : pauseReason(leaderSession, puller);
     if (pause) {
-        // A rest/buff pause can happen while the puller is still travelling
-        // towards an untouched mob.  Stop that movement immediately instead
-        // of letting its existing automation carry it out of the group.
-        if (state.phase === 'approach') {
-            bot.automation?.abortAll?.(bot);
-            clearPullMove(state);
-        }
-        // An aggro request has not landed yet, so it must not finish while the
-        // party is paused.  Once it has landed, preserve the shared target and
-        // let the party resume its return/engage flow after recovery.
-        if (state.phase === 'aggro') {
-            const target = npcById(state.targetId);
-            const aggroConfirmed = Number(target?.fetchDestId?.()) === Number(bot.fetchId());
-            if (!aggroConfirmed) {
-                bot.attack?.abortCast?.(session, bot);
-                bot.attack?.clearTimers?.();
-                bot.state?.setHits?.(false);
-                bot.state?.setCasts?.(false);
-                bot.automation?.abortAll?.(bot);
-                state.phase = 'approach';
-                state.aggroRequestedAt = undefined;
-            }
+        if (state.phase === 'approach') { bot.automation?.abortAll?.(bot); clearPullMove(state); }
+        if (state.phase === 'aggro' && Number(npcById(state.targetId)?.fetchDestId?.()) !== Number(bot.fetchId())) {
+            abortOpeningCast(session, bot);
+            state.phase = 'approach';
+            state.aggroRequestedAt = undefined;
         }
         return { handled: true, puller, paused: pause };
     }
@@ -538,24 +331,17 @@ function tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, s
     }
 
     if (!target) {
-        // Do not let the puller win the scheduler race immediately after a
-        // resurrection. The next revival target must be selected before the
-        // party starts another encounter, while an already active encounter is
-        // still allowed to finish normally.
-        if (hasDeadPartyMember(leaderSession)) {
-            return { handled: true, puller, action: 'party_revival' };
-        }
-        if (Number(leaderSession.partyPullSearchRetryAt || 0) > Date.now()) {
-            return { handled: true, puller, action: 'route_search_cooldown' };
-        }
+        if (hasDeadPartyMember(leaderSession)) return { handled: true, puller, action: 'party_revival' };
+        if (Number(leaderSession.partyPullSearchRetryAt || 0) > Date.now()) return { handled: true, puller, action: 'route_search_cooldown' };
         const selection = nearestFreeMonster(bot, leaderSession);
         target = selection?.target || null;
         if (!target) {
-            const rejectedNearby = freeMonsters(bot)
-                .some((npc) => rejectedTargetUntil(leaderSession, npc.fetchId()) > Date.now());
-            if (rejectedNearby) {
+            if (freeMonsters(bot).some((npc) => rejectedTargetUntil(leaderSession, npc.fetchId()) > Date.now())) {
                 leaderSession.partyPullSearchRetryAt = Date.now() + PULL_ROUTE_SEARCH_COOLDOWN_MS;
-                announceNoReachableTargets(session);
+                BotPartyChat.announce(session, { priority: 'coordination', dedupeMs: 30000, key: `pull-no-route:${session.actor.fetchId()}`, templates: [
+                    botText("I can't find a safe route to the nearby mobs. Holding here."),
+                    botText("No reachable pull target from here. Waiting for a better route.")
+                ] });
                 return { handled: true, puller, action: 'no_reachable_targets' };
             }
             return { handled: true, puller, idle: true };
@@ -565,99 +351,61 @@ function tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, s
         state = pullState(leaderSession);
     }
 
-    if (state.phase === 'approach') {
-        if (distance(point(bot), point(target)) > PULL_CONTACT_DISTANCE) {
-            const movement = moveTo(session, bot, state, 'approach', target);
-            if (movement.unreachable) {
-                bot.automation?.abortAll?.(bot);
-                rejectTarget(leaderSession, target);
-                if (searchAttempts + 1 < PULL_ROUTE_SEARCH_BATCH) {
-                    return tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, searchAttempts + 1);
-                }
-                return { handled: true, puller, action: 'searching_reachable_target', target };
-            }
-            return { handled: true, puller, action: 'approach', target };
-        }
+    const step = addon.botPartyPullEvalPhaseStep(String(state.phase || ''), xOf(bot), yOf(bot), zOf(bot),
+        xOf(target), yOf(target), zOf(target), xOf(leaderSession.actor), yOf(leaderSession.actor), zOf(leaderSession.actor),
+        Number(target.fetchDestId?.()) === Number(bot.fetchId()), aggroActionInFlight(bot),
+        Number(state.aggroRequestedAt || 0), Date.now());
 
-        // The approach movement has its own scheduled action. Stop it before
-        // starting the native attack; otherwise its later completion can race
-        // the cast and the return move would cancel the hit before it lands.
+    if (step.outcome === 'approach_move') {
+        if (moveTo(session, bot, state, 'approach', target).unreachable) {
+            bot.automation?.abortAll?.(bot);
+            rejectTarget(leaderSession, target);
+            if (searchAttempts + 1 < PULL_ROUTE_SEARCH_BATCH) {
+                return tickBotPuller(session, bot, leaderSession, settings, Generics, BotAI, searchAttempts + 1);
+            }
+            return { handled: true, puller, action: 'searching_reachable_target', target };
+        }
+        return { handled: true, puller, action: 'approach', target };
+    }
+    if (step.outcome === 'approach_attack') {
         bot.automation?.abortAll?.(bot);
         clearPullMove(state);
         bot.select({ id: target.fetchId() });
-        // The opening pull hit favors a reliable instant attack over damage or
-        // taunt. A failed/cooldown skill must not delay the mob starting to
-        // chase the puller.
         BotAI.executeCombat(session, bot, target, Generics, { basicAttackOnly: true });
-        // AttackExec schedules the native hit asynchronously. Do
-        // not issue moveTo yet: MoveTo aborts automation and would cancel the
-        // very hit that is supposed to put the mob into combat.
-        state.phase = 'aggro';
+        state.phase = step.nextPhase;
         state.aggroRequestedAt = Date.now();
-        if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) traceEncounter(leaderSession, 'aggro_requested');
+        if (devDiag()) traceEncounter(leaderSession, 'aggro_requested');
         if (!state.announced) {
             state.announced = true;
-            BotPartyChat.announce(session, {
-                priority: 'coordination',
-                key: `pull:${target.fetchId()}`,
-                templates: [
-                    botText("Pulling {0} to camp.", target.fetchName()),
-                    botText("Bringing {0} back — hold camp.", target.fetchName())
-                ]
-            });
+            BotPartyChat.announce(session, { priority: 'coordination', key: `pull:${target.fetchId()}`, templates: [
+                botText("Pulling {0} to camp.", target.fetchName()),
+                botText("Bringing {0} back — hold camp.", target.fetchName())
+            ] });
         }
         return { handled: true, puller, action: 'aggro', target };
     }
-
-    if (state.phase === 'aggro') {
-        const aggroConfirmed = Number(target.fetchDestId?.()) === Number(bot.fetchId());
-        const waitingForHit = Date.now() - Number(state.aggroRequestedAt || 0) < PULL_AGGRO_TIMEOUT_MS;
-        if (!aggroConfirmed && (aggroActionInFlight(bot) || waitingForHit)) {
-            return { handled: true, puller, action: 'wait_for_aggro', target };
-        }
-        if (!aggroConfirmed) {
-            // An interrupted/missed attempt must not make the puller abandon
-            // the mob. Re-enter approach and issue a new native attack.
-            state.phase = 'approach';
-            clearPullMove(state);
-            return { handled: true, puller, action: 'retry_aggro', target };
-        }
+    if (step.outcome === 'aggro_wait') return { handled: true, puller, action: 'wait_for_aggro', target };
+    if (step.outcome === 'aggro_retry') { state.phase = step.nextPhase; clearPullMove(state); return { handled: true, puller, action: 'retry_aggro', target }; }
+    if (step.outcome === 'aggro_confirmed_return_move' || step.outcome === 'aggro_confirmed_deliver') {
         state.phase = 'return';
-        if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) traceEncounter(leaderSession, 'aggro_confirmed');
+        if (devDiag()) traceEncounter(leaderSession, 'aggro_confirmed');
     }
-
-    if (state.phase === 'return' && distance(point(bot), point(leaderSession.actor)) > PULL_RETURN_DISTANCE) {
+    if (step.outcome === 'aggro_confirmed_return_move' || step.outcome === 'return_move') {
         moveTo(session, bot, state, 'return', leaderSession.actor);
         return { handled: true, puller, action: 'return', target };
     }
-
-    if (state.phase === 'return') {
-        // The puller is back at the camp. The mob is now delivered even when
-        // melee formation offsets put every companion just outside its first
-        // attack radius; normal assist movement can finish the engagement.
+    if (step.outcome === 'aggro_confirmed_deliver' || step.outcome === 'return_deliver') {
         clearPullMove(state);
-        state.phase = 'engage';
-        if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) traceEncounter(leaderSession, 'delivered', {
-            durationMs: Date.now() - Number(state.startedAt || Date.now())
-        });
+        state.phase = step.nextPhase;
+        if (devDiag()) traceEncounter(leaderSession, 'delivered', { durationMs: Date.now() - Number(state.startedAt || Date.now()) });
         return { handled: false, puller, target };
     }
-
-    if (state.phase === 'engage') {
-        // The shared target has been delivered. Fall through to the ordinary
-        // party combat logic on every subsequent tick so the puller keeps
-        // attacking and holding aggro until the mob dies.
-        return { handled: false, puller, target };
-    }
-
-    return { handled: true, puller, action: 'wait_for_mob', target };
+    return step.outcome === 'engage' ? { handled: false, puller, target } : { handled: true, puller, action: 'wait_for_mob', target };
 }
 
 function current(leaderSession, settings) {
     const group = leaderSession?.clanCommandParty;
     if (group?.active) return current(group.commander, invoke('GameServer/Bot/AI/PartyCompanionService').getSettings(group.commander));
-    // Raid combat owns this state. Ordinary pull inspection must neither
-    // discard its protected target nor recreate the encounter on every tick.
     if (leaderSession?.partyPullState?.type === 'raid'
         && Number(leaderSession.partyRaidEngagement?.bossId) === Number(leaderSession.partyPullState.raidBossId)) {
         return { enabled: false, puller: null, target: null, paused: null };
@@ -666,49 +414,21 @@ function current(leaderSession, settings) {
     if (!puller) return { enabled: false, puller: null, target: null, paused: null };
     const target = clearFinishedTarget(leaderSession);
     const state = pullState(leaderSession);
-    // Keep the formation around the leader until an aggroed mob itself reaches
-    // the camp. Once it is there, the party must attack immediately rather
-    // than wait for the puller to complete a separate return tick: otherwise
-    // the delivered mob can hit the leader before anyone reacts.
-    const pullerBackAtCamp = puller.actor && leaderSession?.actor &&
-        distance2d(point(puller.actor), point(leaderSession.actor)) <= PULL_RETURN_DISTANCE;
-    const engageable = state.source === 'bot'
-        ? state.phase === 'engage' || (
-            state.phase === 'return' &&
-            pullerBackAtCamp &&
-            targetDeliveredToCamp(leaderSession, target)
-        )
-        : targetIsEngageable(leaderSession, target, puller);
+    const engageable = addon.botPartyPullEvalCurrent(Boolean(puller.actor), Boolean(leaderSession?.actor),
+        puller.actor ? xOf(puller.actor) : 0, puller.actor ? yOf(puller.actor) : 0,
+        leaderSession?.actor ? xOf(leaderSession.actor) : 0, leaderSession?.actor ? yOf(leaderSession.actor) : 0,
+        Boolean(target), target ? xOf(target) : 0, target ? yOf(target) : 0,
+        String(state.source || ''), String(state.phase || ''),
+        state.source === 'bot' ? false : targetIsEngageable(leaderSession, target, puller));
     return {
-        enabled: true,
-        puller,
-        target,
-        paused: pauseReason(leaderSession, puller),
-        engageable,
-        phase: state.phase || null,
-        selectionScore: state.selectionScore ?? null,
-        selectionReasons: state.selectionReasons || []
+        enabled: true, puller, target, paused: pauseReason(leaderSession, puller), engageable,
+        phase: state.phase || null, selectionScore: state.selectionScore ?? null, selectionReasons: state.selectionReasons || []
     };
 }
 
 module.exports = {
-    beginRaid,
-    enabled,
-    resolvePuller,
-    supportMembers,
-    supportProviders,
-    observeLeaderTarget,
-    tickBotPuller,
-    current,
-    targetIsEngageable,
-    targetDeliveredToCamp,
-    travellingPullerAwayFromCamp,
-    actorCanEngage,
-    canDeliverPull,
-    hasDeadPartyMember,
-    attackRange,
-    scorePullTarget,
-    cancelForRevival,
-    cancel,
-    PULL_AGGRO_TIMEOUT_MS
+    beginRaid, enabled, resolvePuller, supportMembers, supportProviders, observeLeaderTarget,
+    tickBotPuller, current, targetIsEngageable, targetDeliveredToCamp, travellingPullerAwayFromCamp,
+    actorCanEngage, canDeliverPull, hasDeadPartyMember, attackRange, scorePullTarget,
+    cancelForRevival, cancel, PULL_AGGRO_TIMEOUT_MS
 };

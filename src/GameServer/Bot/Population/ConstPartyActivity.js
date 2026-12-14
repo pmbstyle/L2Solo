@@ -1,17 +1,13 @@
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'botConstPartyConstants', 'botConstPartyShiftValue',
+    'botConstPartyPausePartyDecision', 'botConstPartyRestorePlan',
+    'botConstPartyPartyResumeDue'
+]);
+const addon = loadNative();
+const CONSTS = addon.botConstPartyConstants();
 const SavedStats = require('../SavedStats');
 
-// Only activity state is rewound. Inventory, experience, skills, vitals and
-// native economy revisions earned with the player always keep their new values.
-const FIELDS = ['travel', 'pvpEncounter', 'coldCompetition', 'partyRequest',
-    'backgroundPartyId', 'leaderId', 'marketStore', 'supplyErrand', 'mammonReturn', 'restUntil'];
-const CLOCKS = new Set(['at', 'startedAt', 'startAt', 'endAt', 'arrivalAt', 'until',
-    'expiresAt', 'nextResolveAt', 'formedAt', 'restUntil']);
-function shift(value, elapsed) {
-    if (Array.isArray(value)) return value.map(item => shift(item, elapsed));
-    if (!value || typeof value !== 'object') return value;
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
-        CLOCKS.has(key) && typeof item === 'number' && item > 0 ? Math.ceil(item + elapsed) : shift(item, elapsed)]));
-}
+const shift = (value, elapsed) => addon.botConstPartyShiftValue(value, Number(elapsed));
 function object(text) { return typeof text === 'string' ? JSON.parse(text || '{}') : text || {}; }
 function marker(row) { return object(row?.statsJson).constPartySession; }
 function capture(row, timestamp, activity) {
@@ -19,7 +15,7 @@ function capture(row, timestamp, activity) {
     return { activity: activity || row.activity, currentRegion: row.currentRegion, spotId: row.spotId,
         locX: row.locX, locY: row.locY, locZ: row.locZ, partyId: row.partyId,
         activityStartedAt: row.activityStartedAt, nextResolveAt: row.nextResolveAt,
-        fields: Object.fromEntries(FIELDS.filter(key => Object.hasOwn(stats, key)).map(key => [key, stats[key]])),
+        fields: Object.fromEntries(CONSTS.fields.filter(key => Object.hasOwn(stats, key)).map(key => [key, stats[key]])),
         at: timestamp };
 }
 
@@ -28,8 +24,7 @@ function capture(row, timestamp, activity) {
 function native({ one, all, write, row: getRow, now }) {
     function savePaused(row, session, timestamp) {
         const stats = SavedStats.merge(row.statsJson, row.mindJson);
-        for (const key of ['travel', 'pvpEncounter', 'coldCompetition', 'partyRequest', 'backgroundPartyId']) delete stats[key];
-        delete stats.playerPartyTakeover;
+        for (const key of CONSTS.pauseClearKeys) delete stats[key];
         stats.leaderId = session.active ? session.playerId : null;
         stats.constPartySession = session;
         const columns = SavedStats.statsColumns(stats);
@@ -58,10 +53,13 @@ function native({ one, all, write, row: getRow, now }) {
         const takeoverId = Number(takeover?.playerId) === playerId ? takeover.partyId : null;
         let party = selected.partyId || takeoverId
             ? one('SELECT * FROM bot_background_parties WHERE partyId=?', [selected.partyId || takeoverId]) : null;
-        const previousTakeover = !selected.partyId && party?.status === 'player_taken_over'
-            && Number(object(party.statsJson).playerTakeover?.playerId) === playerId;
-        if (!selected.partyId && !previousTakeover) party = null;
-        if (party && !previousTakeover && !['active', 'hot'].includes(party.status)) return { ok: false, reason: 'party_transition_pending' };
+        const decision = addon.botConstPartyPausePartyDecision(
+            Boolean(selected.partyId), Boolean(party), party?.status ? String(party.status) : undefined,
+            Number(object(party?.statsJson).playerTakeover?.playerId), playerId
+        );
+        if (decision.rejectReason) return { ok: false, reason: decision.rejectReason };
+        if (!decision.useParty) party = null;
+        const previousTakeover = decision.previousTakeover;
         const ids = party ? object(party.memberIdsJson) : [id];
         if (!Array.isArray(ids) || !ids.includes(id)) return { ok: false, reason: 'party_changed' };
         const rows = ids.map(getRow);
@@ -90,7 +88,6 @@ function native({ one, all, write, row: getRow, now }) {
             const pausedAt = previousTakeover ? Number(stats.playerTakeover?.at || timestamp) : timestamp;
             delete stats.playerTakeover;
             stats.constPartyPause = { at: pausedAt, nextResolveAt: party.nextResolveAt };
-            // The bots leave play for the player's constant party: the party's end while it waits.
             stats.partyBreakReason = 'player_const_party';
             write(`UPDATE bot_background_parties SET status='const_paused',nextResolveAt=NULL,
                 statsJson=?,updatedAt=?,revision=revision+1 WHERE partyId=?`, [JSON.stringify(stats), timestamp, party.partyId]);
@@ -98,30 +95,25 @@ function native({ one, all, write, row: getRow, now }) {
         return { ok: true, rows: ids.map(getRow), party: party && one('SELECT * FROM bot_background_parties WHERE partyId=?', [party.partyId]) };
     }
     function restoreRow(row, timestamp, groupId) {
-        const session = marker(row), saved = session.saved, elapsed = Math.max(0, timestamp - saved.at);
+        const session = marker(row), saved = session.saved;
+        const plan = addon.botConstPartyRestorePlan(
+            String(saved.activity), Number(saved.at), Number(saved.nextResolveAt || 0),
+            Number(saved.activityStartedAt || 0), Boolean(groupId), timestamp
+        );
         const stats = SavedStats.merge(row.statsJson, row.mindJson);
-        for (const key of FIELDS) delete stats[key];
-        const fields = shift(saved.fields, elapsed);
-        // Combat opponents can die or leave while the bot is with a player.
-        // Resume its hunting/PK/raid goal without replaying a stale encounter.
-        delete fields.pvpEncounter;
-        delete fields.coldCompetition;
+        for (const key of CONSTS.fields) delete stats[key];
+        const fields = shift(saved.fields, plan.elapsed);
+        for (const key of CONSTS.restoreShiftedDeleteKeys) delete fields[key];
         Object.assign(stats, fields);
-        delete stats.constPartySession;
-        delete stats.playerPartyTakeover;
-        // A cancelled deal cannot regain custody, a receipt or its old escrow.
-        delete stats.tradeMeeting;
-        const due = saved.nextResolveAt ? Math.ceil(Math.max(timestamp + 1000, saved.nextResolveAt + elapsed)) : timestamp + 1000;
-        const activity = saved.activity === 'following' || (!groupId && saved.activity === 'grouped') ? 'hunting' : saved.activity;
-        if (!groupId) { delete stats.backgroundPartyId; delete stats.leaderId; }
+        for (const key of CONSTS.restoreDeleteKeys) delete stats[key];
+        if (plan.clearPartyLinks) { delete stats.backgroundPartyId; delete stats.leaderId; }
         const columns = SavedStats.statsColumns(stats);
         write(`UPDATE bot_life_state SET phase='cold',activity=?,partyId=?,currentRegion=?,spotId=?,
             locX=?,locY=?,locZ=?,activityStartedAt=?,nextResolveAt=?,lastResolvedAt=?,
             statsJson=?,mindJson=?,updatedAt=?,simulationRevision=simulationRevision+1 WHERE characterId=?`,
-        [activity, groupId, saved.currentRegion ?? null, saved.spotId ?? null, saved.locX, saved.locY, saved.locZ,
-            saved.activityStartedAt ? Math.round(saved.activityStartedAt + elapsed) : timestamp, due, timestamp,
+        [plan.activity, groupId, saved.currentRegion ?? null, saved.spotId ?? null, saved.locX, saved.locY, saved.locZ,
+            plan.activityStartedAt, plan.due, timestamp,
             columns.statsJson, columns.mindJson, timestamp, row.characterId]);
-        // Activation reads the character table as well as the lifecycle row.
         write('UPDATE characters SET locX=?,locY=?,locZ=? WHERE id=?', [saved.locX, saved.locY, saved.locZ, row.characterId]);
     }
     function release(request) {
@@ -140,13 +132,13 @@ function native({ one, all, write, row: getRow, now }) {
         for (const row of rows) restoreRow(row, timestamp, groupId);
         if (groupId) {
             const stats = object(party.statsJson), pause = stats.constPartyPause;
-            const elapsed = Math.max(0, timestamp - pause.at);
+            const resume = addon.botConstPartyPartyResumeDue(Number(pause.at), Number(pause.nextResolveAt || 0), timestamp);
             delete stats.constPartyPause;
-            const resumed = shift(stats, elapsed);
+            const resumed = shift(stats, resume.elapsed);
             resumed.hotLifecycle = null;
             write(`UPDATE bot_background_parties SET status='active',nextResolveAt=?,statsJson=?,
                 updatedAt=?,revision=revision+1 WHERE partyId=?`,
-            [Math.ceil(Math.max(timestamp + 1000, Number(pause.nextResolveAt || pause.at) + elapsed)), JSON.stringify(resumed), timestamp, groupId]);
+            [resume.nextResolveAt, JSON.stringify(resumed), timestamp, groupId]);
         } else if (party?.status === 'const_paused') {
             write("UPDATE bot_background_parties SET status='dissolved',updatedAt=?,revision=revision+1 WHERE partyId=?", [timestamp, party.partyId]);
         }

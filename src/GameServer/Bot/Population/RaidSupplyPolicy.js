@@ -4,31 +4,31 @@ const Funding = require('../Economy/PurchaseFunding');
 const OfferQuery = require('../Economy/OfferQuery');
 const OfferOrder = require('../Economy/OfferOrder');
 const { isMainThread } = require('node:worker_threads');
+
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botRaidSupplyActiveExpiry', 'botRaidSupplyHeldActive', 'botRaidSupplyWaitForSiege',
+    'botRaidSupplyNonNegativeCost', 'botRaidSupplyQuoteBudget', 'botRaidSupplyPlanRow',
+    'botRaidSupplyFinalizeRow', 'botRaidSupplyPurchaseBudget'
+])();
+
 let marketSource = null;
+const strictNum = v => (typeof v === 'number' ? v : Number.NaN);
+const parseTs = v => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : Number.NaN);
 
-function finiteNonNegative(value) {
-    const num = Number(value);
-    return Number.isFinite(num) && num > 0 ? num : 0;
-}
-
-function nonNegativeCost(value) {
-    const num = Number(value);
-    return Number.isNaN(num) || num <= 0 ? 0 : num;
-}
-
-function finiteTimestamp(value) {
-    if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
-    if (typeof value === 'string' && value.trim() !== '') {
-        const num = Number(value);
-        return Number.isFinite(num) ? num : NaN;
-    }
-    return NaN;
-}
-
-function activeExpiry(value, now) {
-    if (!value?.id || typeof now !== 'number' || !Number.isFinite(now)) return false;
-    const expiresAt = finiteTimestamp(value.expiresAt);
-    return Number.isFinite(expiresAt) && expiresAt > now;
+function packPurchase(purchase) {
+    return {
+        hasPurchase: Boolean(purchase),
+        units: Number(purchase?.units),
+        npc: Number(purchase?.npc),
+        npcPrice: Number(purchase?.npcPrice),
+        linePrices: Array.from(purchase?.lines || [], e => Number(e?.price)),
+        cost: Number(purchase?.cost),
+        hasCost: purchase?.cost != null,
+        landed: Number(purchase?.landed),
+        hasLanded: purchase?.landed != null,
+        tripField: parseTs(purchase?.trip),
+        hasTripField: purchase?.trip !== undefined
+    };
 }
 
 // Main reads the live book; the simulation thread supplies its existing mirror.
@@ -50,8 +50,8 @@ function quote(state, selfId, amount, { timestamp = Date.now(), money = Infinity
         || OfferOrder.purchaseTrip(state, sources.findSpot || (() => null), timestamp);
     return OfferQuery.cheapestTown(sources.board, selfId, { amount, money, claimed, requireRepeatable: true,
         moneyForTown: town => {
-            const fare = nonNegativeCost(trip(town));
-            return fare === Infinity ? 0 : Math.max(0, nonNegativeCost(money) - fare);
+            const fare = addon.botRaidSupplyNonNegativeCost(Number(trip(town)));
+            return fare === Infinity ? 0 : Math.max(0, addon.botRaidSupplyNonNegativeCost(Number(money)) - fare);
         },
         excludeOwner: state?.characterId, npcOffers: sources.npcOffersFor?.(selfId) || [], cost: trip,
         accept: line => ['shop', 'sell_ad'].includes(line.kind) });
@@ -60,40 +60,31 @@ function quote(state, selfId, amount, { timestamp = Date.now(), money = Infinity
 // Public stock is not reserved during a trip. The same quote already carries
 // its town's repeatable price and route, so no extra market/route read is needed.
 function quoteBudget(purchase, amount, trip) {
-    const reservePrice = finiteNonNegative(purchase?.npcPrice);
-    const units = nonNegativeCost(amount);
-    const baseCost = nonNegativeCost(purchase?.cost);
-    let rawTrip = trip;
-    if (rawTrip === undefined) {
-        const ownTrip = typeof purchase?.trip === 'number' ? purchase.trip
-            : typeof purchase?.trip === 'string' && purchase.trip.trim() !== '' ? Number(purchase.trip) : NaN;
-        if (!Number.isNaN(ownTrip)) rawTrip = ownTrip;
-        else if (Number(purchase?.landed) === Infinity) rawTrip = Infinity;
-        else if (purchase?.landed != null && purchase?.cost != null) {
-            const landed = Number(purchase.landed), cost = Number(purchase.cost);
-            rawTrip = Number.isFinite(landed) && Number.isFinite(cost) ? landed - Math.max(0, cost) : 0;
-        }
-    }
-    const tripCost = nonNegativeCost(rawTrip);
-    const reserveCost = units > 0 && reservePrice > 0 ? units * reservePrice : 0;
-    return { priceCap: Math.max(OfferQuery.topPrice(purchase), reservePrice),
-        cashNeeded: Math.max(baseCost, reserveCost) + tripCost };
+    return addon.botRaidSupplyQuoteBudget({
+        ...packPurchase(purchase),
+        amount: Number(amount),
+        argTrip: trip === undefined ? undefined : Number(trip)
+    });
 }
 
 function held(state, now = Date.now()) {
     const value = state?.stats?.raidSupplyPreparation;
-    if (value?.owner === 'clan') {
-        const objective = state.stats?.clanPartyObjective, roster = objective?.fullRoster;
-        if (Number(value.clanId) !== Number(state.clanId ?? state.stats?.clanId)
-            || objective?.clanGoalKey !== value.goalKey || roster?.generation !== value.generation
-            || !roster?.memberIds?.includes(Number(state.characterId))) return null;
-    }
-    return activeExpiry(value, now) ? value : null;
+    if (!value?.id) return null;
+    const isClan = value.owner === 'clan';
+    const objective = isClan ? state.stats?.clanPartyObjective : null;
+    const roster = objective?.fullRoster;
+    return addon.botRaidSupplyHeldActive(
+        true, isClan, Number(value.clanId), Number(state.clanId ?? state.stats?.clanId),
+        objective?.clanGoalKey === value.goalKey, roster?.generation === value.generation,
+        Boolean(roster?.memberIds?.includes(Number(state.characterId))),
+        parseTs(value.expiresAt), strictNum(now)
+    ) ? value : null;
 }
 
 function siege(state, now = Date.now()) {
     const value = state?.stats?.siegeSupplyPreparation;
-    return activeExpiry(value, now) ? value : null;
+    if (!value?.id) return null;
+    return addon.botRaidSupplyActiveExpiry(true, parseTs(value.expiresAt), strictNum(now)) ? value : null;
 }
 
 function occupation(state, now = Date.now()) {
@@ -102,9 +93,11 @@ function occupation(state, now = Date.now()) {
 
 function waitForSiegeSupplies(state, now) {
     const assignment = siege(state, now);
-    if (!assignment || ['traveling', 'dead'].includes(state.activity) || !(state.vitals?.hp > 0)) return null;
+    if (!assignment) return null;
+    const nextResolveAt = addon.botRaidSupplyWaitForSiege(parseTs(assignment.expiresAt), String(state.activity || ''), Number(state.vitals?.hp));
+    if (nextResolveAt === null || nextResolveAt === undefined) return null;
     return { patch: {}, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-        nextResolveAt: Number(assignment.expiresAt), eventWait: 'siege_supply_preparing',
+        nextResolveAt, eventWait: 'siege_supply_preparing',
         debug: { reason: 'siege_supply_preparing', fights: 0, wins: 0 } };
 }
 
@@ -116,20 +109,14 @@ function supplies(members, shotPlans, timestamp = Date.now()) {
     return shotPlans.map(plan => {
         const state = members.find(s => s.characterId === plan.id);
         const shot = Shots.planForState(state);
-        const required = nonNegativeCost(plan.required);
-        const stock = finiteNonNegative(plan.stock);
-        const target = Math.max(0, required - finiteNonNegative(Shots.beginnerAmount(state, shot)));
-        const missing = Math.max(0, required - stock);
-        const purchase = missing > 0 && Number.isFinite(missing)
-            ? quote(state, plan.selfId, missing, { timestamp, claimed, sources }) : null;
+        const planned = addon.botRaidSupplyPlanRow(Number(plan.required), Number(plan.stock), Number(Shots.beginnerAmount(state, shot)));
+        const purchase = planned.needsQuote ? quote(state, plan.selfId, planned.missing, { timestamp, claimed, sources }) : null;
         for (const { line, count } of purchase?.lines || []) {
             const key = `${line.recordId}:${line.lineId}`;
             claimed.set(key, (claimed.get(key) || 0) + count);
         }
-        return { id: plan.id, selfId: plan.selfId, target, missing,
-            available: finiteNonNegative(purchase?.units), price: OfferQuery.topPrice(purchase), cost: nonNegativeCost(purchase?.landed),
-            reserveCost: purchase ? quoteBudget(purchase, missing).cashNeeded : 0,
-            cash: finiteNonNegative(cash(state)) };
+        const fin = addon.botRaidSupplyFinalizeRow({ ...packPurchase(purchase), missing: planned.missing, cash: Number(cash(state)) });
+        return { id: plan.id, selfId: plan.selfId, target: planned.target, missing: planned.missing, ...fin };
     });
 }
 
@@ -139,13 +126,11 @@ function purchaseBudget(state, terms, now = Date.now()) {
     if (!terms?.raidPreparationId) return null;
     const prep = held(state, now), supply = prep?.supply;
     if (prep?.id !== terms.raidPreparationId || Number(supply?.selfId) !== Number(terms.itemId)) return 0;
-    const target = finiteNonNegative(supply.target);
-    const heldAmount = nonNegativeCost(state.inventory?.[supply.selfId]?.amount);
-    const missing = Math.max(0, target - heldAmount);
-    const priceCap = finiteNonNegative(supply.priceCap);
-    const spendable = Math.max(0, finiteNonNegative(Funding.budget(state))
-        - nonNegativeCost(Funding.clanCredit(state)) - nonNegativeCost(Funding.operatingReserve(state)));
-    return Math.min(spendable, missing * priceCap);
+    return addon.botRaidSupplyPurchaseBudget(
+        true, true, Number(supply.target), Number(state.inventory?.[supply.selfId]?.amount),
+        Number(supply.priceCap), Number(Funding.budget(state)),
+        Number(Funding.clanCredit(state)), Number(Funding.operatingReserve(state))
+    );
 }
 
 module.exports = { held, siege, occupation, waitForSiegeSupplies, cash, quote, quoteBudget, supplies, purchaseBudget,

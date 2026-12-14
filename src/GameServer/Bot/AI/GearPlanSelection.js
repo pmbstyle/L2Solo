@@ -1,180 +1,211 @@
-// One re-plan of a bot's gear plan: failure check and cooldowns, weapon or
-// armour bridge, source availability, replacement or a fresh plan, the craft
-// that is nearly ready, then finalization. The cold worker, the main-thread
-// resolve and the party requirement refresh all use it; `planningOptions`
-// carries what differs between them: the offers (the worker's NPC catalogue,
-// live offers on the main thread) and the bot's own buy-order escrow.
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botGearSelectHasInputProject',
+    'botGearSelectUniqueCraftProjects',
+    'botGearSelectWithoutRetainedTarget',
+    'botGearSelectShouldResumeStoredStage',
+    'botGearSelectDeferredWishDecision',
+    'botGearSelectBridgePrepEligible',
+    'botGearSelectMarketPrepEligible',
+    'botGearSelectRetainedPrepMode',
+    'botGearSelectPlanKey',
+    'botGearSelectEvalPhase',
+    'botGearSelectFinalizeRouteDecision'
+])();
 const GearAcquisitionPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
 const OfferOrder = invoke('GameServer/Bot/Economy/OfferOrder');
 const SpotIndex = invoke('GameServer/Bot/AI/SpotIndex');
 const SpotRiskPolicy = invoke('GameServer/Bot/Population/SpotRiskPolicy');
-const { GRADES } = invoke('GameServer/Bot/AI/GearGradeRule');
-const { fnv1a32 } = require('../Fnv1a');
+
+const strOpt = (v) => (typeof v === 'string' ? v : undefined);
+const keyStr = (v) => (v === undefined || v === null ? '' : String(v));
 
 function hasInputProject(plan) {
-    return !!(plan?.recipeId || plan?.exchange?.kind === 'luxury_exchange' || plan?.combine);
+    return addon.botGearSelectHasInputProject(
+        Boolean(plan?.recipeId),
+        strOpt(plan?.exchange?.kind),
+        Boolean(plan?.combine)
+    );
 }
 
-function deferredWishPlan(previousPlan, replanContext, state, timestamp = Date.now()) {
-    const plan = { ...previousPlan, status: 'deferred', strategy: 'none', next: null, reason: 'wish_focus' };
-    const pausedInputs = previousPlan?.status === 'deferred' && previousPlan.reason === 'wish_focus' && plan.heldInputs;
-    if (state && !previousPlan?.clanGoal?.clanId && plan.target?.selfId) {
-        const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
-        const preparing = state.stats?.shotCraft?.preparing;
-        const productionInputs = Number(preparing?.gearTarget) === Number(plan.target.selfId)
-            && preparing.gearInputs && Number(preparing.at) + 30 * 60 * 1000 > timestamp ? preparing.gearInputs : null;
-        if (!pausedInputs || productionInputs) {
-            delete plan.heldInputs;
-            const Warehouse = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');
-            const warehouse = Warehouse.ready() && Warehouse.hasItems(state)
-                ? Object.values(Warehouse.inventory(state)) : [];
-            // Pausing a personal recipe transfers its banked inputs along with
-            // the bag reserve, so an alternative goal cannot sell the stash.
-            const pooled = hasInputProject(plan)
-                ? { ...state, inventory: require('../Economy/CraftWarehousePolicy').available(state, warehouse).combined } : state;
-            const collected = Disposition.collectedEquipmentInputs(pooled, plan);
-            plan.heldInputs = productionInputs
-                ? Disposition.capDeferredInputs({ ...plan, heldInputs: productionInputs }, collected) : collected;
-        }
-    }
-    delete plan.economyInputKey;
-    // Consume the native recovery wake/expiry once, retaining the inactive
-    // target and its historical stamps for a later acquisition decision.
-    if (previousPlan?.recoveryTargets || replanContext.recoveryTargets?.length) plan.recoveryTargets = replanContext.recoveryTargets;
-    if (previousPlan?.levelingRecovery && !replanContext.levelingRecovery) delete plan.levelingRecovery;
-    return uniqueCraftProjects(plan);
-}
-
-// Old persisted plans may already contain the same project several times.
-// A captured quantity is a snapshot, not a new stack: preserve the largest
-// observed amount per item while removing duplicate target/slot entries.
-function uniqueCraftProjects(plan) {
-    if (!plan?.inputPreparation) return plan;
-    const nodes = [], identities = new Map(), seen = new Set();
-    let changed = false, row = plan;
+function collectChain(head) {
+    const nodes = [], seen = new Set();
+    let row = head;
     for (; row && !seen.has(row); row = row.inputPreparation) {
         seen.add(row);
-        const id = Number(row.target?.selfId), slot = Number(row.target?.slot);
-        const craft = hasInputProject(row) && (['craft', 'luxury_exchange'].includes(row.strategy)
-            || row.status === 'deferred' && row.reason === 'wish_focus');
-        const key = craft && id > 0 && slot > 0 ? `${id}:${slot}` : null;
-        if (key && identities.has(key)) {
-            changed = true;
-            const index = identities.get(key), first = nodes[index];
-            if (row.heldInputs) {
-                const held = { ...(first.heldInputs || {}) };
-                for (const [itemId, amount] of Object.entries(row.heldInputs))
-                    held[itemId] = Math.max(Number(held[itemId] || 0), Number(amount || 0));
-                nodes[index] = { ...first, heldInputs: held };
-            }
-            continue;
-        }
-        if (key) identities.set(key, nodes.length);
         nodes.push(row);
     }
-    if (row) changed = true;
-    if (!changed) return plan;
-    let result = null;
+    return { nodes, hadCycle: Boolean(row) };
+}
+
+function rebuildChain(nodes, tail = null) {
+    let result = tail;
     for (let i = nodes.length - 1; i >= 0; i--) {
         const rest = { ...nodes[i] };
         delete rest.inputPreparation;
         result = result ? { ...rest, inputPreparation: result } : rest;
     }
     return result;
+}
+
+function uniqueCraftProjects(plan) {
+    if (!plan?.inputPreparation) return plan;
+    const { nodes, hadCycle } = collectChain(plan);
+    const meta = nodes.map((row) => ({
+        selfId: Number(row.target?.selfId),
+        slot: Number(row.target?.slot),
+        hasRecipeId: Boolean(row.recipeId),
+        exchangeKind: strOpt(row.exchange?.kind),
+        hasCombine: Boolean(row.combine),
+        strategy: strOpt(row.strategy),
+        status: strOpt(row.status),
+        reason: strOpt(row.reason),
+        heldInputs: row.heldInputs
+            ? Object.entries(row.heldInputs).map(([key, amount]) => ({ key, amount: Number(amount || 0) }))
+            : undefined
+    }));
+    const res = addon.botGearSelectUniqueCraftProjects(meta, hadCycle);
+    if (!res.changed) return plan;
+    const kept = res.kept.map((k) => {
+        const node = nodes[k.origIndex];
+        if (!k.mergedHeld) return node;
+        return { ...node, heldInputs: Object.fromEntries(k.mergedHeld.map((e) => [e.key, e.amount])) };
+    });
+    return rebuildChain(kept);
+}
+
+function withoutRetainedTarget(head, target) {
+    if (!head) return null;
+    const { nodes } = collectChain(head);
+    const keptIndices = addon.botGearSelectWithoutRetainedTarget(
+        nodes.map((row) => ({ selfId: Number(row.target?.selfId), slot: Number(row.target?.slot) })),
+        Number(target?.selfId),
+        Number(target?.slot)
+    );
+    return rebuildChain(keptIndices.map((i) => nodes[i]));
+}
+
+function deferredWishPlan(previousPlan, replanContext, state, timestamp = Date.now()) {
+    const plan = { ...previousPlan, status: 'deferred', strategy: 'none', next: null, reason: 'wish_focus' };
+    const preparing = state?.stats?.shotCraft?.preparing;
+    const decision = addon.botGearSelectDeferredWishDecision({
+        prevStatus: strOpt(previousPlan?.status),
+        prevReason: strOpt(previousPlan?.reason),
+        hasHeldInputs: Boolean(plan.heldInputs),
+        hasState: Boolean(state),
+        hasClanGoalId: Boolean(previousPlan?.clanGoal?.clanId),
+        planTargetSelfId: Number(plan.target?.selfId),
+        planTargetTruthy: Boolean(plan.target?.selfId),
+        preparingGearTarget: Number(preparing?.gearTarget),
+        hasPreparingGearInputs: Boolean(preparing?.gearInputs),
+        preparingAt: Number(preparing?.at),
+        timestamp: Number(timestamp),
+        hasRecipeId: Boolean(plan.recipeId),
+        exchangeKind: strOpt(plan.exchange?.kind),
+        hasCombine: Boolean(plan.combine),
+        prevHasRecoveryTargets: Boolean(previousPlan?.recoveryTargets),
+        replanHasRecoveryTargets: Boolean(replanContext.recoveryTargets?.length),
+        prevHasLevelingRecovery: Boolean(previousPlan?.levelingRecovery),
+        replanHasLevelingRecovery: Boolean(replanContext.levelingRecovery)
+    });
+    if (decision.shouldRefreshHeld) {
+        const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
+        const Warehouse = invoke('GameServer/Bot/Economy/PersonalWarehouseIndex');
+        delete plan.heldInputs;
+        const warehouse = Warehouse.ready() && Warehouse.hasItems(state) ? Object.values(Warehouse.inventory(state)) : [];
+        const pooled = decision.shouldPoolWarehouse
+            ? { ...state, inventory: require('../Economy/CraftWarehousePolicy').available(state, warehouse).combined }
+            : state;
+        const collected = Disposition.collectedEquipmentInputs(pooled, plan);
+        plan.heldInputs = decision.hasProductionInputs
+            ? Disposition.capDeferredInputs({ ...plan, heldInputs: preparing.gearInputs }, collected)
+            : collected;
+    }
+    delete plan.economyInputKey;
+    if (decision.keepRecoveryTargets) plan.recoveryTargets = replanContext.recoveryTargets;
+    if (decision.deleteLevelingRecovery) delete plan.levelingRecovery;
+    return uniqueCraftProjects(plan);
 }
 
 function withBridgeInputPreparation(state, previous, next, timestamp = Date.now()) {
     if (!next?.weaponBridge || !['active', 'deferred'].includes(next.status)) return next;
     const retained = previous?.recipeId || previous?.exchange || previous?.combine ? previous : previous?.inputPreparation;
-    if (!retained?.target?.selfId || retained.reason === 'cancelled' || previous?.reason === 'cancelled'
-        || GearAcquisitionPlanner.isClanOwnedPlan(retained)) return next;
+    if (!retained?.target?.selfId) return next;
     const Data = invoke('GameServer/DataCache'), Index = invoke('GameServer/Item/ItemTemplateIndex');
     const target = Index.find(Data.items, Number(retained.combine?.resultId || retained.target.selfId));
     const bridge = Index.find(Data.items, Number(next.combine?.resultId || next.target?.selfId));
-    const ranks = GRADES;
-    if (!target || !bridge || ranks.indexOf(target.etc?.rank) < 2
-        || ranks.indexOf(target.etc?.rank) <= ranks.indexOf(bridge.etc?.rank)
-        || !GearAcquisitionPlanner.considerable(target, state)
+    if (!target || !bridge || !addon.botGearSelectBridgePrepEligible(
+        true,
+        strOpt(next.status),
+        Boolean(retained?.target?.selfId),
+        strOpt(retained?.reason),
+        strOpt(previous?.reason),
+        GearAcquisitionPlanner.isClanOwnedPlan(retained),
+        strOpt(target.etc?.rank),
+        strOpt(bridge.etc?.rank)
+    ) || !GearAcquisitionPlanner.considerable(target, state)
         || GearAcquisitionPlanner.equipmentTargetFulfilled(state, retained)) return next;
     const inputPreparation = deferredWishPlan({
         target: retained.target, exchange: retained.exchange, recipeId: retained.recipeId,
         materials: retained.materials, combine: retained.combine, heldInputs: retained.heldInputs,
         inputPreparation: withoutRetainedTarget(retained.inputPreparation, next.target),
-        status: retained.status, reason: retained.reason }, {}, state, timestamp);
+        status: retained.status, reason: retained.reason
+    }, {}, state, timestamp);
     const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
     const proposed = { ...state, stats: { ...state.stats, equipmentPlan: { ...next, inputPreparation } } };
-    if (!Object.keys(Disposition.retainedEquipmentAmounts(proposed)).length) return next;
-    return { ...next, inputPreparation };
+    return Object.keys(Disposition.retainedEquipmentAmounts(proposed)).length ? { ...next, inputPreparation } : next;
 }
 
-// A market offer is tentative until its purchase commits. Keep the collected
-// craft inputs protected if the offer disappears or the bot has to retry.
 function withMarketCraftPreparation(state, previous, next, timestamp = Date.now()) {
     if (next?.strategy !== 'market' || next.status !== 'active') return next;
     const retained = hasInputProject(previous) && (['craft', 'luxury_exchange'].includes(previous.strategy)
         || previous.status === 'deferred' || previous.strategy === 'market' && previous.materials?.length)
         ? previous : previous?.inputPreparation;
-    if (!hasInputProject(retained) || retained.reason === 'cancelled' || previous?.reason === 'cancelled') return next;
-    if (GearAcquisitionPlanner.isClanOwnedPlan(retained)
-        || !sameTarget(retained.target, next.target)) return next;
-    const inputPreparation = deferredWishPlan(retained, {}, state, timestamp);
-    return { ...next, inputPreparation };
+    if (!addon.botGearSelectMarketPrepEligible(
+        strOpt(next.strategy),
+        strOpt(next.status),
+        hasInputProject(retained),
+        strOpt(retained?.reason),
+        strOpt(previous?.reason),
+        GearAcquisitionPlanner.isClanOwnedPlan(retained),
+        Number(retained?.target?.selfId),
+        Number(retained?.target?.slot),
+        Number(next.target?.selfId),
+        Number(next.target?.slot)
+    )) return next;
+    return { ...next, inputPreparation: deferredWishPlan(retained, {}, state, timestamp) };
 }
 
-function sameTarget(a, b) {
-    const id = Number(a?.selfId), other = Number(b?.selfId);
-    if (!(id > 0) || id !== other) return false;
-    const slot = Number(a?.slot), otherSlot = Number(b?.slot);
-    return !(slot > 0 && otherSlot > 0) || slot === otherSlot;
-}
-
-function withoutRetainedTarget(head, target) {
-    if (!head) return null;
-    const nodes = [], seen = new Set();
-    for (let row = head; row && !seen.has(row); row = row.inputPreparation) {
-        seen.add(row);
-        if (!sameTarget(row.target, target)) nodes.push(row);
-    }
-    let result = null;
-    for (let i = nodes.length - 1; i >= 0; i--) {
-        const rest = { ...nodes[i] };
-        delete rest.inputPreparation;
-        result = result ? { ...rest, inputPreparation: result } : rest;
-    }
-    return result;
-}
-
-// Retained projects form a chain; each keeps only its own captured inputs.
 function withRetainedCraftPreparation(state, previous, next, timestamp = Date.now()) {
-    if (!next) return next;
-    // A completed or blocked current objective does not cancel the older
-    // projects behind it; keep their captured stock and standing needs.
-    if (['complete', 'blocked'].includes(next.status)) {
-        let retained = previous?.inputPreparation;
-        const nodes = [], seen = new Set();
-        for (let row = next.inputPreparation; row && !seen.has(row); row = row.inputPreparation) {
-            seen.add(row); nodes.push(row);
-        }
-        for (let i = nodes.length - 1; i >= 0; i--) {
-            const rest = { ...nodes[i] };
-            delete rest.inputPreparation;
-            retained = retained ? { ...rest, inputPreparation: retained } : rest;
-        }
-        return retained ? uniqueCraftProjects({ ...next, inputPreparation: retained }) : next;
+    const retained = hasInputProject(previous) ? previous : previous?.inputPreparation;
+    const mode = addon.botGearSelectRetainedPrepMode({
+        hasNext: Boolean(next),
+        nextStatus: strOpt(next?.status),
+        nextHasInputPreparation: Boolean(next?.inputPreparation),
+        prevSelfId: Number(previous?.target?.selfId),
+        prevSlot: Number(previous?.target?.slot),
+        nextSelfId: Number(next?.target?.selfId),
+        nextSlot: Number(next?.target?.slot),
+        retainedHasInputProject: hasInputProject(retained),
+        retainedIsClanOwned: retained ? GearAcquisitionPlanner.isClanOwnedPlan(retained) : false,
+        retainedSelfId: Number(retained?.target?.selfId),
+        retainedSlot: Number(retained?.target?.slot),
+        retainedTargetTruthy: Boolean(retained?.target?.selfId),
+        retainedReason: strOpt(retained?.reason),
+        prevReason: strOpt(previous?.reason),
+        retainedFulfilled: false,
+        retainedStrategy: strOpt(retained?.strategy),
+        retainedStatus: strOpt(retained?.status)
+    });
+    if (mode === 'merge_terminal') {
+        const merged = rebuildChain(collectChain(next.inputPreparation).nodes, previous?.inputPreparation);
+        return merged ? uniqueCraftProjects({ ...next, inputPreparation: merged }) : next;
     }
-    if (!['active', 'deferred', 'component_ready', 'ready_to_craft'].includes(next.status)) return next;
-    if (next.inputPreparation) return uniqueCraftProjects(next);
-    if (sameTarget(previous?.target, next.target)) {
+    if (mode === 'dedup_next') return uniqueCraftProjects(next);
+    if (mode === 'reuse_older') {
         const older = withoutRetainedTarget(previous?.inputPreparation, next.target);
         return uniqueCraftProjects(older ? { ...next, inputPreparation: older } : next);
     }
-    const retained = hasInputProject(previous) ? previous : previous?.inputPreparation;
-    if (!hasInputProject(retained) || GearAcquisitionPlanner.isClanOwnedPlan(retained)
-        || sameTarget(retained.target, next.target)
-        || !Number(retained.target?.selfId) || retained.reason === 'cancelled' || previous?.reason === 'cancelled'
-        || GearAcquisitionPlanner.equipmentTargetFulfilled(state, retained)) return next;
-    if (!['craft', 'luxury_exchange', 'market'].includes(retained.strategy)
-        && !(retained.status === 'deferred' && retained.reason === 'wish_focus')) return next;
+    if (mode !== 'wrap_retained' || GearAcquisitionPlanner.equipmentTargetFulfilled(state, retained)) return next;
     const inputPreparation = deferredWishPlan({
         target: retained.target, recipeId: retained.recipeId, exchange: retained.exchange, combine: retained.combine,
         crystalPreparation: retained.crystalPreparation, materials: retained.materials,
@@ -186,40 +217,41 @@ function withRetainedCraftPreparation(state, previous, next, timestamp = Date.no
     return uniqueCraftProjects(usable?.status === 'active' && hasInputProject(usable) ? { ...next, inputPreparation } : next);
 }
 
-const RESUMABLE_STAGE_KINDS = new Set(['craft', 'luxury_exchange', 'crystallize', 'mammon_unseal']);
-
-function stagePlanKind(focusPlan, focusTarget, network) {
-    if (!focusPlan) return null;
-    if (focusPlan.kind) return focusPlan.kind;
-    const itemKey = focusTarget > 0 ? `item:${focusTarget}` : null;
-    const child = focusPlan.requirements?.find(row => row?.key === itemKey)?.plan
-        || focusPlan.requirements?.[0]?.plan
-        || (itemKey ? network.plans?.get?.(itemKey) : null);
-    return child?.kind || null;
-}
-
 function shouldResumeStoredStage(usable, economy) {
     const network = economy?.network;
     if (!network) return false;
     const activity = network.activity;
-    if (activity === null) return true;
-    // Never interrupt survival stock errands or an emergency weapon bridge.
-    if (!activity || String(activity.rootKey || '').startsWith('stock:') || activity.weaponBridge) return false;
     const focusKey = network.focus?.[0];
-    if (!focusKey) return false;
-    const Network = invoke('GameServer/Bot/Economy/WishNetwork');
-    const focusWish = (network.queue || []).find(wish => wish.key === focusKey);
-    const focusTarget = Number(focusWish?.object?.itemId || Network.rootItem(focusKey));
-    const focusSlot = Number(focusWish?.object?.slot || Network.rootSlot(focusKey));
-    if (!(focusTarget > 0) || Number(usable.target?.selfId) !== focusTarget) return false;
-    if (focusSlot > 0 && Number(usable.target?.slot) > 0 && Number(usable.target?.slot) !== focusSlot) return false;
-    // Positive-price focus wishes must be funded in the money queue; zero-price
-    // focus wishes (inputs already banked and tripFees === 0) are omitted from
-    // moneyQueue because they require no cash.
-    if (focusWish ? !focusWish.funded : Number(network.focus?.[2] || 0) > 0) return false;
-    const focusPlan = focusWish?.plan || network.plans?.get?.(focusKey);
-    if (!focusPlan?.awaitingIncoming || focusPlan.executable) return false;
-    return RESUMABLE_STAGE_KINDS.has(stagePlanKind(focusPlan, focusTarget, network));
+    const Network = focusKey ? invoke('GameServer/Bot/Economy/WishNetwork') : null;
+    const focusWish = focusKey ? (network.queue || []).find((wish) => wish.key === focusKey) : null;
+    const focusTarget = focusKey ? Number(focusWish?.object?.itemId || Network.rootItem(focusKey)) : 0;
+    const focusSlot = focusKey ? Number(focusWish?.object?.slot || Network.rootSlot(focusKey)) : 0;
+    const focusPlan = focusWish?.plan || (focusKey ? network.plans?.get?.(focusKey) : null);
+    const itemKey = focusTarget > 0 ? `item:${focusTarget}` : null;
+    const stageKind = !focusPlan ? undefined : (
+        focusPlan.kind
+        || focusPlan.requirements?.find((row) => row?.key === itemKey)?.plan?.kind
+        || focusPlan.requirements?.[0]?.plan?.kind
+        || (itemKey ? network.plans?.get?.(itemKey)?.kind : undefined)
+    );
+    return addon.botGearSelectShouldResumeStoredStage({
+        hasNetwork: true,
+        activityIsNull: activity === null,
+        hasActivity: Boolean(activity),
+        rootKeyStartsWithStock: String(activity?.rootKey || '').startsWith('stock:'),
+        activityWeaponBridge: Boolean(activity?.weaponBridge),
+        hasFocusKey: Boolean(focusKey),
+        focusTarget,
+        usableSelfId: Number(usable.target?.selfId),
+        focusSlot,
+        usableSlot: Number(usable.target?.slot),
+        hasFocusWish: Boolean(focusWish),
+        focusWishFunded: Boolean(focusWish?.funded),
+        focusCost: Number(network.focus?.[2] || 0),
+        awaitingIncoming: Boolean(focusPlan?.awaitingIncoming),
+        executable: Boolean(focusPlan?.executable),
+        stageKind: strOpt(stageKind)
+    });
 }
 
 function deferredAcquisitionPlan(state, previous, economy, replanContext = {}, timestamp = Date.now()) {
@@ -233,50 +265,30 @@ function deferredAcquisitionPlan(state, previous, economy, replanContext = {}, t
             delete resumed.reason;
             const ready = require('../Economy/CraftWarehousePolicy').stage(
                 { ...state, stats: { ...state.stats, equipmentPlan: resumed } }, Object.values(Warehouse.inventory(state)));
-            // Stored inputs are advisory incoming stock, not a physical
-            // executable leaf. With no competing action (or when the focus wish
-            // itself is waiting on those stored inputs), resume their owner
-            // so the ordinary warehouse trip can collect the ready stage.
             if (ready?.requests.length) return resumed;
         }
     }
     if (hasInputProject(usable) && usable.status === 'active' || paused.inputPreparation) return paused;
-    // A completed piece releases its old plan before the next review. Even
-    // when shots win that review, bank the collected inputs of the next
-    // concrete equipment choice instead of exposing them as market surplus.
-    const keys = new Set([
-        ...(economy.network?.queue || []).map(row => row.key),
-        ...(economy.projection?.roots || [])
-    ]);
+    const keys = new Set([...(economy.network?.queue || []).map((row) => row.key), ...(economy.projection?.roots || [])]);
     const Providers = invoke('GameServer/Bot/Economy/WishProviders');
     const owned = economy.board?.ownerLines?.(Number(state.characterId)) || [];
-    const stockState = owned.length
-        ? invoke('GameServer/Bot/Economy/MarketListingPolicy').ownSaleInputs(state, owned).state : state;
+    const stockState = owned.length ? invoke('GameServer/Bot/Economy/MarketListingPolicy').ownSaleInputs(state, owned).state : state;
     for (const key of keys) {
         if (!/^power:\d+:\d+$/.test(key)) continue;
         const candidate = Providers.personalCraftPlan(state, economy, { wishKey: key });
         if (!candidate || candidate.clanGoal || GearAcquisitionPlanner.equipmentTargetFulfilled(state, candidate)) continue;
         const project = deferredWishPlan(candidate, replanContext, stockState, timestamp);
-        if (Object.values(project.heldInputs || {}).some(amount => amount > 0)) return project;
+        if (Object.values(project.heldInputs || {}).some((amount) => amount > 0)) return project;
     }
     return paused;
 }
 
-// The plan's review with the route's verdict on its source (withRoutedSource).
 function selectAcquisitionPlan(state, previousPlan, options = {}) {
     const selection = select(state, previousPlan, options);
     return { ...selection, acquisitionPlan: withRoutedSource(state, selection.acquisitionPlan,
         options.spots || [], options.timestamp ?? Date.now()) };
 }
 
-// The route's verdict on an active plan's source, judged with the plan and held with it
-// until its next review: routedSpotId names the source spot when the solo route's source
-// test takes it (GearAcquisitionPlanner.isPlanSourceViableForState over the catalogue: an
-// eligible source, the voluntary hunt band, the solo source reader), absent when it
-// refuses it. It is the outgrown fact's input (DecisionSections.routedSourceOf, how far
-// the bot has outgrown the source: source_stalled), not where the bot goes: that is the
-// route's own choice (BotRoute.huntSpot). A verdict names its spot: one carried onto
-// another source is none.
 function withRoutedSource(state, plan, spots, timestamp) {
     const spotId = plan?.status === 'active' && plan.next?.spotId != null
         && GearAcquisitionPlanner.isPlanSourceViableForState(state, plan, { spots, timestamp }) ? String(plan.next.spotId) : undefined;
@@ -298,59 +310,52 @@ function select(state, previousPlan, { spots = [], timestamp = Date.now(), plann
         acquisitionPlan: withRetainedCraftPreparation(state, previousPlan, { ...preparedAcquisition,
             ...(previousPlan?.clanGoal && Number(previousPlan.target?.selfId) === Number(preparedAcquisition.target?.selfId)
                 ? { clanGoal: previousPlan.clanGoal } : {}) }, timestamp), replanContext: {}, reusablePartyRequest: false, economy };
-    const chosen = economy.network.queue.find(wish => wish.key === economy.network.activity?.rootKey)
-        || economy.network.queue.find(wish => wish.key === economy.network.focus?.[0]);
+    const chosen = economy.network.queue.find((wish) => wish.key === economy.network.activity?.rootKey)
+        || economy.network.queue.find((wish) => wish.key === economy.network.focus?.[0]);
     const wishTargetId = chosen?.object?.slot ? chosen.object.itemId : null;
     const activity = economy.network.activity;
     const activeGear = wishTargetId && activity?.rootKey === chosen.key
         && ['hunting', 'shopping', 'crafting'].includes(activity.activity) && !activity.funding;
     if (!activeGear && !GearAcquisitionPlanner.isClanOwnedPlan(previousPlan)) {
-        // Acquisition metadata remains resumable, but cannot override the
-        // common engine's book, social, sale or production activity.
         const replanContext = preparedReplanContext || GearAcquisitionPlanner.replanContextFor(state, previousPlan, timestamp);
-        const acquisitionPlan = deferredAcquisitionPlan(state, previousPlan, economy, replanContext, timestamp);
-        return { acquisitionPlan, replanContext, reusablePartyRequest: false, economy };
+        return { acquisitionPlan: deferredAcquisitionPlan(state, previousPlan, economy, replanContext, timestamp),
+            replanContext, reusablePartyRequest: false, economy };
     }
-    // The selected item's native funding gate reads the packet made by this
-    // same review, including the bot's own funded buy-order escrow.
     state = { ...state, stats: { ...state.stats, ...economy.statsPacket } };
-    const bag = Object.values(state.inventory || {}).filter(row => row.equipped || row.equippedCount)
-        .map(row => [row.selfId, row.enchant, row.slot].join(':')).sort().join(',');
-    const materials = (previousPlan?.materials || []).map(row => [row.selfId,
-        Math.min(row.amount, Number(state.inventory?.[row.selfId]?.amount || 0))].join(':')).join(',');
     const replanContext = preparedReplanContext || GearAcquisitionPlanner.replanContextFor(state, previousPlan, timestamp);
-    const key = [state.level, state.stats?.classId, bag, materials, wishTargetId,
-        chosen?.funded, activity?.key, previousPlan?.status, previousPlan?.acquisitionProgress?.failures,
-        previousPlan?.target?.selfId, state.stats?.partyRequest?.status,
-        state.stats?.clanEquipmentOrder?.revision, JSON.stringify(replanContext)].join('|');
-    // The open party request carries the hash of the key its plan was chosen
-    // under (PartyRequestPlanner): while the bot waits, the plan is kept until
-    // one of those inputs moves (level, kit, plan materials, the wish and its
-    // funding, the plan's status, failures and replan context).
-    const planKey = fnv1a32(key);
+    const { key, planKey } = addon.botGearSelectPlanKey({
+        level: keyStr(state.level),
+        classId: keyStr(state.stats?.classId),
+        bagRows: Object.values(state.inventory || {}).filter((row) => row.equipped || row.equippedCount)
+            .map((row) => [row.selfId, row.enchant, row.slot].join(':')),
+        materials: (previousPlan?.materials || []).map((row) => ({
+            selfId: keyStr(row.selfId), reqAmount: Number(row.amount), invAmount: Number(state.inventory?.[row.selfId]?.amount || 0)
+        })),
+        wishTargetId: keyStr(wishTargetId),
+        chosenFunded: keyStr(chosen?.funded),
+        activityKey: keyStr(activity?.key),
+        prevStatus: keyStr(previousPlan?.status),
+        prevFailures: keyStr(previousPlan?.acquisitionProgress?.failures),
+        prevTargetSelfId: keyStr(previousPlan?.target?.selfId),
+        partyRequestStatus: keyStr(state.stats?.partyRequest?.status),
+        clanOrderRevision: keyStr(state.stats?.clanEquipmentOrder?.revision),
+        replanContextJson: JSON.stringify(replanContext)
+    });
     const held = economy.gearPlanMemo;
     if (held?.key === key && held.spots === spots && replanContext.routeCurrent
         && !replanContext.failure && !replanContext.invalidSource
         && GearAcquisitionPlanner.isPlanSourceViableForState(state, previousPlan, { spots, timestamp })) {
-        // A transport copy retains the current native progress/claims; only
-        // the expensive choice is cached, never a stale whole state.
         return { ...held.result, replanContext,
             acquisitionPlan: GearAcquisitionPlanner.finalizePlan(state, previousPlan,
                 previousPlan || held.result.acquisitionPlan, replanContext, timestamp), economy };
     }
     const excludedSpotIds = SpotRiskPolicy.excludedSpotIdsForStates([state], timestamp);
-    // Equal-price towns are ranked from the bot's hunting ground, for every caller.
     const origin = OfferOrder.farmingOrigin(state, (spotId) => SpotIndex.spotById(spots, spotId));
-    const planOptions = { ...planningOptions, excludedSpotIds, origin, wishTargetId, wishSlot: Number(chosen?.object?.slot) };
-    const clanRaidPlan = GearAcquisitionPlanner.isClanOwnedPlan(previousPlan)
-        && previousPlan?.next?.sourceKind === 'raid';
-    if (clanRaidPlan) planOptions.allowRaidSources = true;
+    const clanRaidPlan = GearAcquisitionPlanner.isClanOwnedPlan(previousPlan) && previousPlan?.next?.sourceKind === 'raid';
+    const planOptions = { ...planningOptions, excludedSpotIds, origin, wishTargetId, wishSlot: Number(chosen?.object?.slot),
+        ...(clanRaidPlan ? { allowRaidSources: true } : {}) };
     const bridge = !GearAcquisitionPlanner.combatReadiness(state).hasWeapon
         ? GearAcquisitionPlanner.npcEquipmentBridgePlan(state, planOptions) : null;
-    // The bridge is taken unless the held clan plan stands against it (clanPlanKeptAgainst:
-    // a weapon bridge beats the lock, an armour bridge does not). A taken bridge lifts the
-    // lock, so a craft one step from done (personal or clan) is still finished first
-    // (shouldFinishPreviousPlan): our choice, not C4.
     const weaponBridgePlan = bridge && !GearAcquisitionPlanner.clanPlanKeptAgainst(
         state.stats?.equipmentPlan === previousPlan ? state : { ...state, stats: { ...state.stats, equipmentPlan: previousPlan } },
         bridge) ? bridge : null;
@@ -360,77 +365,53 @@ function select(state, previousPlan, { spots = [], timestamp = Date.now(), plann
         ? GearAcquisitionPlanner.fundedMarketPlanForTarget(state, previousPlan.target?.selfId, planOptions) : null;
     const availabilitySource = !replanContext.failure && previousPlan?.status === 'active'
         && ['direct_drop', 'craft'].includes(previousPlan.strategy)
-        ? GearAcquisitionPlanner.bestSourceForPlan(state, previousPlan, spots, {
-            excludedSpotIds, allowRaidSources: clanRaidPlan
-        })
+        ? GearAcquisitionPlanner.bestSourceForPlan(state, previousPlan, spots, { excludedSpotIds, allowRaidSources: clanRaidPlan }) : null;
+    const phase = addon.botGearSelectEvalPhase({
+        hasWeaponBridge: Boolean(weaponBridgePlan),
+        clanGoalLocked,
+        hasFinishedOffer: Boolean(finishedOffer),
+        hasAvailabilitySource: Boolean(availabilitySource),
+        availSpotId: String(availabilitySource?.spotId || ''),
+        prevNextSpotId: String(previousPlan?.next?.spotId || ''),
+        availNpcId: Number(availabilitySource?.npcId || 0),
+        prevNextNpcId: Number(previousPlan?.next?.npcId || 0),
+        prevStatus: strOpt(previousPlan?.status),
+        prevStrategy: strOpt(previousPlan?.strategy),
+        hasParty: Boolean(state.party?.partyId),
+        prevHasNext: Boolean(previousPlan?.next),
+        routeCurrent: Boolean(replanContext.routeCurrent),
+        hasFailure: Boolean(replanContext.failure),
+        partyRequestStatus: strOpt(state.stats?.partyRequest?.status),
+        partyRequestPlanKey: Number(state.stats?.partyRequest?.planKey),
+        planKey
+    });
+    const availabilityPlan = phase.availabilityMode === 'bridge' ? weaponBridgePlan
+        : phase.availabilityMode === 'finished_offer' ? finishedOffer
+        : phase.availabilityMode === 'blocked_replacement' ? GearAcquisitionPlanner.replacementPlanFor(state, previousPlan, spots, { ...replanContext, ...planOptions })
+        : phase.availabilityMode === 'retarget' ? GearAcquisitionPlanner.retargetPlanSource(state, previousPlan, availabilitySource)
+        : phase.availabilityMode === 'active_replacement' ? GearAcquisitionPlanner.replacementPlanFor(state, previousPlan, spots, { ...replanContext, ...planOptions, finishedOfferChecked: previousPlan.strategy === 'craft' })
         : null;
-    const availabilityRouteChanged = availabilitySource && (
-        String(availabilitySource.spotId || '') !== String(previousPlan?.next?.spotId || '')
-        || Number(availabilitySource.npcId || 0) !== Number(previousPlan?.next?.npcId || 0)
-    );
-    const availabilityPlan = weaponBridgePlan || finishedOffer || (previousPlan?.status === 'blocked' && !clanGoalLocked
-        ? GearAcquisitionPlanner.replacementPlanFor(state, previousPlan, spots, {
-            ...replanContext,
-            ...planOptions
-        })
-        : availabilityRouteChanged
-            ? GearAcquisitionPlanner.retargetPlanSource(state, previousPlan, availabilitySource)
-            : previousPlan?.status === 'active'
-            && ['direct_drop', 'craft'].includes(previousPlan.strategy)
-            && !clanGoalLocked
-                ? GearAcquisitionPlanner.replacementPlanFor(state, previousPlan, spots, {
-                    ...replanContext,
-                    ...planOptions,
-                    finishedOfferChecked: previousPlan.strategy === 'craft'
-                })
-                : null);
-    const reusablePartyRequest = !weaponBridgePlan
-        && !state.party?.partyId
-        && previousPlan?.next
-        && !!availabilitySource
-        && replanContext.routeCurrent
-        && !replanContext.failure
-        && state.stats?.partyRequest?.status === 'open'
-        && Number(state.stats.partyRequest.planKey) === planKey
-        && !(previousPlan.strategy === 'craft' ? finishedOffer
-            : GearAcquisitionPlanner.fundedMarketPlanForTarget(state, previousPlan.target?.selfId, planOptions));
-    const upgradedPlan = availabilityPlan || (
-        reusablePartyRequest || clanGoalLocked
-            ? previousPlan
-            : GearAcquisitionPlanner.planFor(state, { spots, ...replanContext, ...planOptions })
-    );
+    const reusablePartyRequest = phase.reusableBase && !(phase.needMarketCheckForReusable
+        && GearAcquisitionPlanner.fundedMarketPlanForTarget(state, previousPlan.target?.selfId, planOptions));
+    const upgradedPlan = availabilityPlan || (reusablePartyRequest || clanGoalLocked
+        ? previousPlan : GearAcquisitionPlanner.planFor(state, { spots, ...replanContext, ...planOptions }));
     const previousRefresh = previousPlan?.recipeId && !reusablePartyRequest && !clanGoalLocked
-        ? GearAcquisitionPlanner.planFor(state, {
-            spots,
-            recipeId: previousPlan.recipeId,
-            ...replanContext,
-            ...planOptions
-        })
-        : null;
+        ? GearAcquisitionPlanner.planFor(state, { spots, recipeId: previousPlan.recipeId, ...replanContext, ...planOptions }) : null;
     const rawPlan = GearAcquisitionPlanner.shouldFinishPreviousPlan(previousPlan, previousRefresh)
-        ? { ...previousRefresh, finishBeforeUpgrade: true }
-        : upgradedPlan;
-    const canFinalizeLockedRoute = clanGoalLocked && availabilityRouteChanged;
-    const finalizationContext = weaponBridgePlan
-        ? { ...replanContext, allowClanGoalReplan: true }
-        : canFinalizeLockedRoute
-        ? { ...replanContext, allowClanGoalReplan: true }
-        : replanContext;
-    const preservePreviousPlan = !weaponBridgePlan
-        && (reusablePartyRequest || (clanGoalLocked && !canFinalizeLockedRoute));
-    const finalizedPlan = preservePreviousPlan
-        ? previousPlan
-        : GearAcquisitionPlanner.finalizePlan(state, previousPlan, rawPlan, finalizationContext, timestamp);
+        ? { ...previousRefresh, finishBeforeUpgrade: true } : upgradedPlan;
+    const fin = addon.botGearSelectFinalizeRouteDecision(Boolean(weaponBridgePlan), clanGoalLocked, phase.availabilityRouteChanged, reusablePartyRequest);
+    const finalizedPlan = fin.preservePreviousPlan ? previousPlan : GearAcquisitionPlanner.finalizePlan(
+        state, previousPlan, rawPlan, fin.allowClanGoalReplan ? { ...replanContext, allowClanGoalReplan: true } : replanContext, timestamp);
     const retainedInputs = previousPlan?.crystalPreparation && ['complete', 'blocked'].includes(finalizedPlan.status)
         && !GearAcquisitionPlanner.equipmentTargetFulfilled(state, previousPlan)
         && GearAcquisitionPlanner.acquisitionTargetAllowed(state, previousPlan)
-        && (previousPlan.materials || []).some(row => Number(state.inventory?.[row.selfId]?.amount || 0) > 0);
-    const acquisitionPlan = retainedInputs ? deferredWishPlan(previousPlan, replanContext, state, timestamp) : withRetainedCraftPreparation(state, previousPlan, withMarketCraftPreparation(state, previousPlan, withBridgeInputPreparation(state, previousPlan, {
-        ...finalizedPlan,
-        ...(finalizedPlan.target?.selfId === wishTargetId ? { target: { ...finalizedPlan.target, slot: Number(chosen.object.slot) } } : {})
-    }, timestamp), timestamp), timestamp);
-    const result = { acquisitionPlan: { ...acquisitionPlan },
-        replanContext, reusablePartyRequest, planKey };
+        && (previousPlan.materials || []).some((row) => Number(state.inventory?.[row.selfId]?.amount || 0) > 0);
+    const acquisitionPlan = retainedInputs ? deferredWishPlan(previousPlan, replanContext, state, timestamp)
+        : withRetainedCraftPreparation(state, previousPlan, withMarketCraftPreparation(state, previousPlan, withBridgeInputPreparation(state, previousPlan, {
+            ...finalizedPlan,
+            ...(finalizedPlan.target?.selfId === wishTargetId ? { target: { ...finalizedPlan.target, slot: Number(chosen.object.slot) } } : {})
+        }, timestamp), timestamp), timestamp);
+    const result = { acquisitionPlan: { ...acquisitionPlan }, replanContext, reusablePartyRequest, planKey };
     economy.gearPlanMemo = { key, spots, result };
     return { ...result, economy };
 }

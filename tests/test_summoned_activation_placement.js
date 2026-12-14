@@ -24,6 +24,10 @@ const dependencies = {
 const math = Object.create(Math);
 math.random = () => 0.75;
 const context = { module: { exports: {} }, Math: math,
+    require: name => {
+        if (name === '../../../NativeAddon') return require('../src/NativeAddon');
+        throw new Error(name);
+    },
     invoke: name => { assert.ok(dependencies[name], name); return dependencies[name]; } };
 vm.runInNewContext(fs.readFileSync(target, 'utf8'), context, { filename: target });
 const placement = context.module.exports;
