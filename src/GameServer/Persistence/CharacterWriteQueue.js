@@ -1,185 +1,291 @@
+'use strict';
+
+// Hot character write coalescing + non-blocking Rust `l2-persist-core` O_APPEND WAL.
+// Rust (`NativeHotCharacterJournal`) owns pending/in-flight coalescing, failure merge,
+// LSN watermark tracking, and background `fdatasync` WAL durability; this module only
+// schedules timers and coordinates SQLite CQRS projection batches.
+
 const Database = invoke('Database');
 const FailureLog = invoke('FailureLog');
+const PersistNative = require('../../PersistNative');
 
-const FLUSH_INTERVAL_MS = 750;
-const pending = new Map();
-// Snapshots are field patches. The latest one per character handed to a
-// database write that has not settled yet (restore merges into it).
-const queued = new Map();
-let timer = null;
+const WAL_COMMIT_INTERVAL_MS = 50;
+const SQLITE_FLUSH_INTERVAL_MS = 2500;
+
+const journal = PersistNative.createHotCharacterJournal();
+// Live handles to snapshots/watermarks currently waiting inside Database's SQLite queue
+// so `applyInJob` and `drainSyncInTransaction` clear both fields and watermarks in place.
+const inQueueStates = new Map();
+let walTimer = null;
+let flushTimer = null;
 let flushing = Promise.resolve();
 
-function stateFor(characterId) {
-    const id = Number(characterId || 0);
-    if (!id) return null;
-    if (!pending.has(id)) pending.set(id, { character: {}, items: {} });
-    return pending.get(id);
-}
-
 function schedule() {
-    if (timer) return;
-    timer = setTimeout(() => {
-        timer = null;
-        // A per-character failure is already counted where it settled.
-        flushAll().catch((error) => { if (!error.failed) FailureLog.note('db.buffered_character_flush', error); });
-    }, FLUSH_INTERVAL_MS);
-    timer.unref?.();
-}
-
-function merge(characterId, fields) {
-    const state = stateFor(characterId);
-    if (!state) return;
-    Object.assign(state.character, fields);
-    schedule();
-}
-
-function queueItemAmount(characterId, id, amount) {
-    const state = stateFor(characterId);
-    if (!state || !id) return;
-    state.items[id] = { id: Number(id), amount: Number(amount), delete: Number(amount) <= 0 };
-    schedule();
-}
-
-function take(characterId) {
-    const id = Number(characterId || 0);
-    const state = pending.get(id);
-    if (!state) return null;
-    pending.delete(id);
-    return state;
-}
-
-function databaseReady() {
-    return Database.isReady();
-}
-
-// A failed write puts its snapshots back: under a newer snapshot already
-// queued behind it, or into pending (fields merged since then win), where the
-// flush timer retries them.
-function restore(entries) {
-    let requeued = false;
-    for (const [id, state] of entries) {
-        const later = queued.get(id);
-        const target = later && later !== state ? later : pending.get(id);
-        if (!target) {
-            pending.set(id, state);
-            requeued = true;
-            continue;
-        }
-        target.character = { ...state.character, ...target.character };
-        target.items = { ...state.items, ...target.items };
-        if (target === pending.get(id)) requeued = true;
+    if (!walTimer && journal.isWalAttached()) {
+        walTimer = setTimeout(() => {
+            walTimer = null;
+            commitWal(false);
+            if (journal.walDirtyCount() > 0 && journal.isWalAttached() && !journal.isWalFaulted()) {
+                schedule();
+            }
+        }, WAL_COMMIT_INTERVAL_MS);
+        walTimer.unref?.();
     }
-    if (requeued) schedule();
+    if (!flushTimer) {
+        flushTimer = setTimeout(() => {
+            flushTimer = null;
+            flushAll().catch((error) => { if (!error.failed) FailureLog.note('db.buffered_character_flush', error); });
+        }, SQLITE_FLUSH_INTERVAL_MS);
+        flushTimer.unref?.();
+    }
 }
 
-// A bad value (a null or NaN in a NOT NULL column, a value SQLite cannot
-// bind) fails the same way on every retry: its snapshot is dropped and
-// counted, so the character's next transaction is not refused forever. Any
-// other fault (busy, I/O) may pass: the snapshot goes back for the next tick.
+function commitWal(waitDurable = false) {
+    if (!journal.isWalAttached() || journal.isWalFaulted()) return 0;
+    try {
+        return journal.commitWal(!!waitDurable);
+    } catch (error) {
+        FailureLog.note('db.hot_wal_commit', error);
+        return 0;
+    }
+}
+
 function valueFault(error) {
     return error instanceof TypeError || (Number(error?.errcode) & 0xff) === 19; // SQLITE_CONSTRAINT
 }
 
-function settle(failed) {
-    const retry = [];
-    for (const [entry, error] of failed) {
+function classifyFailures(failed) {
+    const retryIds = [];
+    for (const [id, error] of failed) {
         if (valueFault(error)) {
             FailureLog.note('db.buffered_character_dropped', error);
             continue;
         }
         FailureLog.note('db.buffered_character_retry', error);
-        retry.push(entry);
+        retryIds.push(id);
     }
-    if (retry.length) restore(retry);
+    return retryIds;
 }
 
-// The returned write rejects when it fails; the shared chain does not, so one
-// failure does not block the flushes and dependent work queued after it.
-function write(entries, apply) {
-    const result = flushing.then(apply)
-        .catch((error) => {
-            settle(error.failed || entries.map((entry) => [entry, error]));
-            throw error;
-        })
-        .finally(() => {
-            for (const [id, state] of entries) {
-                if (queued.get(id) === state) queued.delete(id);
-            }
+function clearLiveHandle(handle) {
+    if (!handle) return;
+    handle.state.character = {};
+    handle.state.items = {};
+    handle.env.lastWalSeq = 0;
+    handle.env.firstWalSeq = 0;
+    if (handle.walSeqs) handle.walSeqs[handle.index] = 0;
+    if (handle.singleMeta) handle.singleMeta.walSeq = 0;
+}
+
+function clearAllQueuedStates() {
+    for (const liveByChar of inQueueStates.values()) {
+        for (const handle of liveByChar.values()) clearLiveHandle(handle);
+    }
+    inQueueStates.clear();
+}
+
+function runFlush(flushId, execute) {
+    const result = flushing.then(() => {
+        const envelopes = journal.snapshotFlush(flushId);
+        if (!envelopes.length) {
+            journal.finishFlush(flushId, []);
+            return [];
+        }
+        const walSeqs = envelopes.map((env) => env.lastWalSeq);
+        const liveByChar = new Map();
+        envelopes.forEach((env, index) => {
+            liveByChar.set(env.characterId, { state: env.state, env, walSeqs, index, singleMeta: null });
         });
-    for (const [id, state] of entries) queued.set(id, state);
+        inQueueStates.set(flushId, liveByChar);
+        let committedGlobalSeq = 0;
+        const resolveSafeGlobalSeq = () => {
+            committedGlobalSeq = journal.safeGlobalSeqForFlush(flushId);
+            return committedGlobalSeq;
+        };
+        const resetCommittedGlobalSeq = () => {
+            committedGlobalSeq = 0;
+        };
+        return Promise.resolve(execute(envelopes, walSeqs, liveByChar, resolveSafeGlobalSeq, resetCommittedGlobalSeq)).then((value) => {
+            inQueueStates.delete(flushId);
+            journal.finishFlush(flushId, []);
+            if (committedGlobalSeq > 0 && journal.isWalAttached() && !journal.isWalFaulted()) {
+                try { journal.compactWal(committedGlobalSeq, false); } catch (_) { /* next flush retries */ }
+            }
+            return value;
+        }, (error) => {
+            inQueueStates.delete(flushId);
+            const failed = error.failed || envelopes.map((env) => [env.characterId, error]);
+            const retryIds = classifyFailures(failed);
+            if (journal.finishFlush(flushId, retryIds)) schedule();
+            throw error;
+        });
+    });
     flushing = result.catch(() => null);
     return result;
 }
 
+function isEmptyState(state) {
+    return !state || (Object.keys(state.character || {}).length === 0 && Object.keys(state.items || {}).length === 0);
+}
+
+function applyOne(env, handle = null) {
+    if (isEmptyState(env.state)) {
+        return Promise.resolve({ characterId: env.characterId, fields: 0, items: 0 });
+    }
+    if (env.lastWalSeq > 0) {
+        const meta = { walSeq: env.lastWalSeq };
+        if (handle) handle.singleMeta = meta;
+        return Database.applyBufferedCharacterState(env.characterId, env.state, meta);
+    }
+    return Database.applyBufferedCharacterState(env.characterId, env.state);
+}
+
+async function applyEach(envelopes, liveByChar) {
+    const results = await Promise.allSettled(envelopes.map((env) => applyOne(env, liveByChar?.get(env.characterId))));
+    const failed = [];
+    results.forEach((res, idx) => {
+        if (res.status === 'rejected') failed.push([envelopes[idx].characterId, res.reason]);
+    });
+    if (!failed.length) return results.map((res) => res.value);
+    const first = failed[0][1];
+    throw Object.assign(new Error(`buffered write failed for ${failed.length} of ${envelopes.length} characters: ${first?.message || first}`), { failed });
+}
+
 function flushCharacter(characterId) {
-    if (!databaseReady()) {
+    if (!Database.isReady()) {
         schedule();
         return flushing;
     }
     const id = Number(characterId || 0);
-    const state = take(id);
-    // The character's snapshot is still being written: wait for it, then
-    // write a snapshot it may have put back on failure, before the caller's
-    // dependent work (which would otherwise be overwritten by the retry).
-    if (!state) return queued.has(id) ? flushing.then(() => flushCharacter(id)) : flushing;
-    return write([[id, state]], () => Database.applyBufferedCharacterState(id, state));
+    const flushId = journal.takeCharacter(id);
+    if (flushId === null) return journal.hasInFlight(id) ? flushing.then(() => flushCharacter(id)) : flushing;
+    return runFlush(flushId, ([env], _walSeqs, liveByChar) => applyOne(env, liveByChar.get(env.characterId)));
 }
 
 function flushAll() {
-    if (!databaseReady()) {
+    if (!Database.isReady()) {
         schedule();
         return flushing;
     }
-    const entries = [...pending.keys()]
-        .map((id) => [id, take(id)])
-        .filter(([, state]) => state);
-    if (!entries.length) return flushing;
-    return write(entries, () => Database.applyBufferedCharacterStates(entries).catch(() => applyEach(entries)));
+    const flushId = journal.takeAll();
+    if (flushId === null) return flushing;
+    return runFlush(flushId, (envelopes, walSeqs, liveByChar, getSafeGlobalWalSeq, resetCommittedGlobalSeq) => {
+        const entries = envelopes.map((env) => [env.characterId, env.state]);
+        const hasWal = walSeqs.some((seq) => seq > 0);
+        const batchCall = hasWal
+            ? Database.applyBufferedCharacterStates(entries, { getSafeGlobalWalSeq, walSeqs })
+            : Database.applyBufferedCharacterStates(entries);
+        return batchCall.catch(() => {
+            resetCommittedGlobalSeq();
+            return applyEach(envelopes, liveByChar);
+        });
+    });
 }
 
-// A failed batch rolls back every character in it: each one is written alone
-// then, so one bad snapshot does not hold back the others. Rejects with the
-// failed entries (`failed: [[entry, error], ...]`) when any is left.
-async function applyEach(entries) {
-    const results = await Promise.allSettled(entries.map(([id, state]) => Database.applyBufferedCharacterState(id, state)));
-    const failed = [];
-    results.forEach((result, index) => { if (result.status === 'rejected') failed.push([entries[index], result.reason]); });
-    if (!failed.length) return results.map((result) => result.value);
-    const first = failed[0][1];
-    throw Object.assign(new Error(`buffered write failed for ${failed.length} of ${entries.length} characters: ${first?.message || first}`), { failed });
-}
-
-// The job of a transaction behind Database.withCharacterFlush first writes the
-// character's snapshot merged up to that moment (apply, synchronous), so a value
-// buffered while the transaction waited in the DB queue cannot land after it. A
-// flush taken while the job waited and queued behind it is written here too and
-// emptied, so it does not write its older values afterwards either.
 function applyInJob(characterId, apply) {
     const id = Number(characterId || 0);
-    const waiting = queued.get(id), state = take(id);
-    if (!waiting && !state) return;
-    const merged = { character: { ...waiting?.character, ...state?.character }, items: { ...waiting?.items, ...state?.items } };
-    if (waiting) { waiting.character = {}; waiting.items = {}; }
-    try { apply(merged); }
-    catch (error) {
-        settle([[[id, merged], error]]);
+    const env = journal.takeForJob(id);
+    if (!env) return;
+    for (const liveByChar of inQueueStates.values()) {
+        clearLiveHandle(liveByChar.get(id));
+    }
+    try {
+        apply(env.state, env.lastWalSeq);
+    } catch (error) {
+        const retryIds = classifyFailures([[id, error]]);
+        if (retryIds.length && journal.restoreJobDelta(id, env.state, env.firstWalSeq, env.lastWalSeq)) schedule();
         throw error;
     }
 }
 
-function pendingCount() {
-    return pending.size;
+function drainSyncInTransaction(applyBatch, applySingle) {
+    if (walTimer) { clearTimeout(walTimer); walTimer = null; }
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    clearAllQueuedStates();
+    const { deltas, maxWalSeq } = journal.drainAllForClose();
+    if (!deltas.length) return 0;
+    try {
+        applyBatch(deltas, maxWalSeq);
+        return maxWalSeq;
+    } catch (_) {
+        const failed = [];
+        for (const env of deltas) {
+            try {
+                applySingle(env);
+            } catch (error) {
+                failed.push([env.characterId, error]);
+            }
+        }
+        if (failed.length) classifyFailures(failed);
+        return 0;
+    }
 }
 
-Database.registerCharacterWriteFlush?.(flushCharacter, applyInJob);
+function attachWal(dir, worldToken, startSeq = 0) {
+    journal.attachWal(dir, worldToken, startSeq);
+    if (journal.walDirtyCount() > 0) schedule();
+}
+
+function detachWal(compactThroughSeq = null, clearState = true) {
+    if (walTimer) { clearTimeout(walTimer); walTimer = null; }
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    if (clearState) {
+        clearAllQueuedStates();
+        journal.clearPending();
+    }
+    journal.detachWal(compactThroughSeq === null || compactThroughSeq === undefined ? undefined : compactThroughSeq);
+}
+
+Database.registerCharacterWriteFlush?.(flushCharacter, applyInJob, {
+    attachWal,
+    detachWal,
+    drainSyncInTransaction,
+    hasUnsavedWork: () => journal.pendingCount() > 0 || journal.inFlightCount() > 0,
+    pendingCount: () => journal.pendingCount()
+});
 
 module.exports = {
-    itemAmount: queueItemAmount,
-    experience(characterId, level, exp, sp) { merge(characterId, { level, exp, sp }); },
-    location(characterId, coords = {}) { merge(characterId, { locX: coords.locX, locY: coords.locY, locZ: coords.locZ, head: coords.head ?? -1 }); },
-    vitals(characterId, hp, maxHp, mp, maxMp) { merge(characterId, { hp, maxHp, mp, maxMp }); },
-    karma(characterId, pvp, pk, karma) { merge(characterId, { pvp, pk, karma }); },
+    itemAmount(characterId, id, amount) {
+        if (!Number(characterId) || !Number(id)) return;
+        const normalized = (amount === null || amount === undefined || amount === '') ? null : Number(amount);
+        journal.recordItemAmount(Number(characterId), Number(id), normalized);
+        schedule();
+    },
+    experience(characterId, level, exp, sp) {
+        if (!Number(characterId)) return;
+        journal.recordExperience(Number(characterId), level, exp, sp);
+        schedule();
+    },
+    location(characterId, coords = {}) {
+        if (!Number(characterId)) return;
+        journal.recordLocation(Number(characterId), coords.locX, coords.locY, coords.locZ, coords.head ?? -1);
+        schedule();
+    },
+    vitals(characterId, hp, maxHp, mp, maxMp) {
+        if (!Number(characterId)) return;
+        journal.recordVitals(Number(characterId), hp, maxHp, mp, maxMp);
+        schedule();
+    },
+    karma(characterId, pvp, pk, karma) {
+        if (!Number(characterId)) return;
+        journal.recordKarma(Number(characterId), pvp, pk, karma);
+        schedule();
+    },
+    commitWal,
+    attachWal,
+    detachWal,
+    walStatus() {
+        return {
+            attached: journal.isWalAttached(),
+            faulted: journal.isWalFaulted(),
+            durableSeq: journal.durableSeq(),
+            nextSeq: journal.nextWalSeq(),
+            pending: journal.pendingCount(),
+            inFlight: journal.inFlightCount(),
+            walDirty: journal.walDirtyCount()
+        };
+    },
     flushCharacter,
     flushAll,
-    pendingCount
+    pendingCount: () => journal.pendingCount()
 };

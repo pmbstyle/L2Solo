@@ -7,7 +7,9 @@ const NativeAddon = require('./NativeAddon');
 
 const REQUIRED_EXPORTS = Object.freeze([
     'NativePersistWorld',
+    'NativeHotCharacterJournal',
     'persistRecoverSummary',
+    'persistRecoverHotWal',
     'persistCrc32'
 ]);
 
@@ -60,6 +62,22 @@ function decodeBotRecord(raw) {
     };
 }
 
+function createHotCharacterJournal() {
+    const Addon = loadAddon();
+    return new Addon.NativeHotCharacterJournal();
+}
+
+function recoverHotWal(dir, expectedWorldToken, globalProjectedSeq = 0, charWatermarksFlat = [], readOnly = false) {
+    if (typeof dir !== 'string' || !dir.length) {
+        throw new TypeError('dir must be a non-empty string');
+    }
+    if (typeof expectedWorldToken !== 'string' || !expectedWorldToken.length) {
+        throw new TypeError('expectedWorldToken must be a non-empty string');
+    }
+    const Addon = loadAddon();
+    return Addon.persistRecoverHotWal(dir, expectedWorldToken, globalProjectedSeq, charWatermarksFlat, !!readOnly);
+}
+
 function crc32(buffer) {
     const Addon = loadAddon();
     const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
@@ -70,5 +88,7 @@ module.exports = {
     openPersistWorld,
     recoverSummary,
     decodeBotRecord,
+    createHotCharacterJournal,
+    recoverHotWal,
     crc32
 };

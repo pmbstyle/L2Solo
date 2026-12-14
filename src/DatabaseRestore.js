@@ -35,6 +35,10 @@ function removeDatabaseFiles(file) {
     for (const suffix of ['', '-wal', '-shm', '-journal']) fs.rmSync(file + suffix, { force: true });
 }
 
+function removePersistDir(worldPath) {
+    fs.rmSync(`${worldPath}.persist`, { recursive: true, force: true });
+}
+
 // One integrity rule for a stopped SQLite file: read-only open,
 // quick_check must answer exactly "ok", the handle closes on every path.
 // Each caller passes its own failure (error text and type); a native SQLite
@@ -107,6 +111,7 @@ function rollback(worldPath, marker) {
         publish(worldPath, marker);
     }
     restoreFile(worldPath, marker.id, marker.hadWorld);
+    removePersistDir(worldPath);
     restoreFile(marker.historyPath, marker.id, marker.hadHistory);
     publish(worldPath, { ...marker, phase: 'rolled_back' });
     cleanup(worldPath, marker);
@@ -144,6 +149,7 @@ function install(worldPath, historyPath, id, hasHistory) {
         publish(worldPath, marker);
         published = true;
         fs.renameSync(files(worldPath, id).next, worldPath);
+        removePersistDir(worldPath);
         flushDirectory(path.dirname(worldPath));
         if (hasHistory) fs.renameSync(files(historyPath, id).next, historyPath);
         else removeDatabaseFiles(historyPath);

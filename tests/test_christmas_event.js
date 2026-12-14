@@ -529,8 +529,7 @@ async function main() {
 }
 
 main().then(() => {
-    for (const file of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, file));
-    fs.rmdirSync(directory);
+    fs.rmSync(directory, { recursive: true, force: true });
 }).catch(error => {
     console.error(error);
     process.exitCode = 1;

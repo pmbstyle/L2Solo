@@ -833,6 +833,20 @@ function testLiveAdapters() {
     // Wave 8 PersistNative (l2-persist-core WAL + Chunked CoW snapshots + crash recovery).
     const PersistNative = require('../src/PersistNative');
     assert.equal(PersistNative.crc32(Buffer.from('123456789')), 0xCBF43926, 'IEEE CRC32 check vector');
+    assert.throws(() => PersistNative.recoverHotWal('', 'tok'), TypeError);
+    assert.throws(() => PersistNative.recoverHotWal(path.join(os.tmpdir(), 'unused-hot'), ''), TypeError);
+    assert.throws(() => loaded1.persistRecoverHotWal(path.join(os.tmpdir(), 'unused-hot'), 'tok', 0, [1], true), /even length/);
+    const hotJournal = PersistNative.createHotCharacterJournal();
+    assert.equal(hotJournal.isWalAttached(), false);
+    assert.equal(hotJournal.pendingCount(), 0);
+    hotJournal.recordExperience(42, 20, 1234, 567);
+    hotJournal.recordItemAmount(42, 100, 5);
+    assert.equal(hotJournal.pendingCount(), 1);
+    const hotFid = hotJournal.takeCharacter(42);
+    assert.ok(hotFid >= 1);
+    assert.equal(hotJournal.snapshotFlush(hotFid)[0].state.character.level, 20);
+    hotJournal.finishFlush(hotFid, []);
+    assert.equal(hotJournal.pendingCount(), 0);
     assert.throws(() => PersistNative.openPersistWorld('', 10, 0), TypeError);
     assert.throws(() => new loaded1.NativePersistWorld('', 10, 0), /non-empty path/);
     assert.throws(() => loaded1.persistRecoverSummary(''), /non-empty path/);

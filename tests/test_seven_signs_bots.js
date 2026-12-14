@@ -927,7 +927,7 @@ async function main() {
         });
         const priest = find(8085);
         const pos = { locX: priest.fetchLocX(), locY: priest.fetchLocY(), locZ: priest.fetchLocZ() };
-        async function create(account, name) {
+        const create = async (account, name) => {
             await Database.createAccount(account, 'test');
             await Database.createCharacter(account, { name, race: 0, classId: 2, maxHp: 300, maxMp: 120,
                 sex: 0, face: 0, hair: 0, hairColor: 0, ...pos });
@@ -935,7 +935,7 @@ async function main() {
             await Database.updateCharacterExperience(character.id, 40, Number(Data.experience[39]), 100);
             await Database.setItem(character.id, { selfId: 6361, name: Event.item(6361).template.name, amount: 100 });
             return character;
-        }
+        };
         const cold = await create('bot_signs_cold', 'SignsCold');
         const hot = await create('bot_signs_hot', 'SignsHot');
         const id = Number(cold.id);
@@ -1009,8 +1009,7 @@ async function main() {
         Event.stop(World);
         await worker.stop();
         await Database.close();
-        for (const name of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, name));
-        fs.rmdirSync(directory);
+        fs.rmSync(directory, { recursive: true, force: true });
     }
 }
 

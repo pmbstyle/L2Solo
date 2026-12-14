@@ -15,7 +15,9 @@
 pub mod codec;
 pub mod cow_store;
 pub mod crc32;
+pub mod hot_wal;
 
 pub use codec::*;
 pub use cow_store::*;
 pub use crc32::*;
+pub use hot_wal::*;

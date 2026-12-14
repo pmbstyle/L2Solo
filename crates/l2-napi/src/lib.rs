@@ -46,6 +46,7 @@ use napi_derive::napi;
 
 mod world_data;
 pub use world_data::{clear_shared_world_data, try_attach_shared_world_data, NativeWorldData};
+pub mod persist_wal;
 
 fn map_solve_err(err: SolveError) -> Error {
     match err {
@@ -5772,5 +5773,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    21
+    22
 }
