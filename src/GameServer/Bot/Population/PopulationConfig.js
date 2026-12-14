@@ -16,7 +16,7 @@ function packOverrides(source, defaults) {
         out.push({
             key,
             isNullOrEmpty: value === null || value === '',
-            boolVal: kind === 'boolean' && (typeof value === 'boolean' || typeof value === 'number') ? Boolean(value) : undefined,
+            boolVal: kind === 'boolean' && (typeof value === 'boolean' || value === 0 || value === 1) ? Boolean(value) : undefined,
             numVal: kind === 'number' && value !== null && value !== '' ? Number(value) : undefined,
             strVal: value === null ? undefined : (typeof value === 'string' ? value : kind === 'string' ? String(value) : undefined)
         });

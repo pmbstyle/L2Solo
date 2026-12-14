@@ -79,8 +79,9 @@ function observe(characterId, state, now = Date.now()) {
     if (!pendingClans.has(clanId) && !pendingRequesters.has(id) && !pendingFreeIds.has(id)) return false;
     const partyId = state ? (state.party?.partyId || state.partyId) : null;
     const party = partyId && pendingClans.has(clanId) ? Parties.find(partyId) : null;
-    const rawDutyObj = state && pendingRequesters.has(id) ? dutyOf(state, clanId) : null;
-    const rawDuty = rawDutyObj ? {
+    const rawDutyObj = state && pendingRequesters.has(id)
+        ? (require('./ClanPartyDuty').objective(state) || Parties.find(state?.party?.partyId)?.stats?.objective) : null;
+    const rawDuty = rawDutyObj?.clanGoalKey ? {
         clanId: Number(rawDutyObj.clanId), clanGoalKey: String(rawDutyObj.clanGoalKey),
         eligible: Boolean(require('./ClanPartyRescue').eligible(state, rawDutyObj))
     } : undefined;

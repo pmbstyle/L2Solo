@@ -27,10 +27,13 @@ let arrivingCount = 0, hasHolds = false;
 const HELD = 5, CLEAR = 0.8;
 
 const packLook = (l) => ({ weapon: Number(l?.weapon ?? 0), glow: Number(l?.glow ?? 0), body: Number(l?.body ?? 0) });
-const packUnit = (u, members = Array.from(u?.members || [])) => ({
-    memberCount: (u?.members?.length ?? members.length) >>> 0,
-    memberLooks: members.map((m) => packLook(Visible.stateLook(m)))
-});
+const packUnit = (u) => {
+    const members = Array.from(u?.members || []);
+    return {
+        memberCount: (u?.members?.length ?? members.length) >>> 0,
+        memberLooks: members.map((m) => packLook(Visible.stateLook(m)))
+    };
+};
 const packRecord = (r) => (r ? {
     contested: Number(r.contested || 0),
     holder: r.holder ? { look: packLook(r.holder.look), people: (r.holder.people || 0) >>> 0 } : undefined,

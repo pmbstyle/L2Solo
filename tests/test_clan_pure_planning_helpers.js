@@ -114,6 +114,8 @@ try {
             assert.equal(RaidRosterCoverage.choose(5, 2), 10n);
             const spotStore = new addon.BotPopSpotRecordsStore();
             assert.equal(spotStore.repelledSpots(1, '', { weapon: 0, glow: 0, body: 0 }), null);
+            assert.equal(SpotRecords.arrived(null, 2, [{ members: [] }, { members: [] }]).contested, 1);
+            assert.equal(SpotRecords.arrived({ contested: 5 }, 0.5, []), null);
             assert.equal(typeof SpotRecords.reader, 'function');
             assert.equal(typeof ColdNpcPlanningCatalog.createLookup, 'function');
 

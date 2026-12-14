@@ -39,7 +39,7 @@ function changed(clanId, cause = 'clan_input') {
 }
 
 function leaderSpChanged(leaderId, beforeSp, afterSp) {
-    if (!Number.isFinite(beforeSp) || !Number.isFinite(afterSp) || beforeSp < 0) return false;
+    if (!leaderCount || !Number.isFinite(beforeSp) || !Number.isFinite(afterSp) || beforeSp < 0) return false;
     const clanId = store.leaderSpChanged(Number(leaderId), beforeSp, afterSp);
     if (clanId == null) return false;
     emitChanged(clanId, 'leader_sp');
