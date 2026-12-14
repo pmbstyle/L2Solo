@@ -106,15 +106,12 @@ function publicPrice(id, buyer, context) {
     return Math.exp(mu);
 }
 
-// E1: an SoE plus the actual missing one-hour kit, not a wallet percentage.
-// The kit at its NPC list price (survivalPrice), the price the reserve holds it at.
+// E1: full-bag consumable refill reserve at its NPC list price (KitRule.kitReader).
 // The Scroll of Escape is no part of it.
-function kitReserve(buyer, context) {
+function kitReserve(context) {
     return ['shots', 'potions'].reduce((sum, kind) => {
         const stock = context.stock(kind);
-        const held = Number(buyer.inventory?.[stock.itemId]?.amount || 0);
-        // Whole units since 080f085b: the survival stock is ceil(use per hour).
-        return sum + Math.max(0, Math.ceil(stock.usePerHour) - held) * stock.survivalPrice;
+        return sum + Number(stock.refill || 0) * stock.survivalPrice;
     }, 0);
 }
 
@@ -179,7 +176,7 @@ function purchaseFor(buyer) {
     assert.strictEqual(goal.target.amount, 1, 'this gear purchase needs one physical copy');
     assert(economy.network.queue.some((wish) => wish.key === goal.plan.wishKey && wish.funded),
         'a native shopping leaf comes from the funded queue');
-    const reserve = kitReserve(buyer, economy);
+    const reserve = kitReserve(economy);
     close(economy.refillReserve, reserve, 'one-hour survival reserve');
     assert.strictEqual(Packet.refillReserve(economy.statsPacket.money), Math.round(reserve), 'native saved reserve rounding');
     const funded = { ...buyer, stats: { ...buyer.stats, ...economy.statsPacket } };
@@ -235,7 +232,7 @@ function materialQuote(buyer, amount) {
     const before = structuredClone(buyer);
     assert.strictEqual(buyer.stats.money, undefined);
     const basics = Economy.basics(buyer);
-    const reserve = kitReserve(buyer, basics);
+    const reserve = kitReserve(basics);
     const budget = Math.max(0, buyer.adena - reserve);
     close(Funding.spendable(buyer, 0, { upperBound: true }), budget, 'no-packet quote prefilter keeps the real kit');
     const quote = OfferQuery.cheapestTown(board, 2068, {

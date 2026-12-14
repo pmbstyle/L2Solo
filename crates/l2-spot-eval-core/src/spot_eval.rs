@@ -1430,7 +1430,27 @@ pub fn eval_spot_combat_in_process(
         0.0
     };
     let deaths_per_kill = (weighted_deaths_per_kill / total_weight) + fatal_deaths_per_kill;
-    let potions_per_kill = weighted_potions_per_kill / total_weight;
+    // Account for consecutive-fight HP chaining across a solo rest cycle (RestPolicy: 0.95 -> 0.35):
+    // single-fight simulation starts at full HP, so spots with significant net HP drain per kill
+    // (> 8% maxHp past any gap between the 0.35 solo rest threshold and the role's potion trigger)
+    // still trigger healing potions on the final kill before sitting.
+    let pot_ratio = finite_clamp(kit.bot.potion_threshold_ratio, 0.0, 0.99, 0.0);
+    let chain_margin = (0.35 - pot_ratio).max(0.0) + 0.08;
+    let chain_potions_per_kill = if pot_ratio > 0.0
+        && kit.bot.potion_heal > 0.0
+        && kit.bot.max_hp > 0.0
+        && hp_lost_per_kill >= 0.35 * kit.bot.potion_heal
+    {
+        let hp_lost_ratio = hp_lost_per_kill / kit.bot.max_hp;
+        if hp_lost_ratio > chain_margin {
+            ((hp_lost_ratio - chain_margin) * (0.25 / 0.60)).min(1.0)
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    let potions_per_kill = (weighted_potions_per_kill / total_weight).max(chain_potions_per_kill);
 
     let kill_mix: Vec<(u32, f64)> = kill_mix_raw
         .into_iter()
@@ -1900,5 +1920,88 @@ mod tests {
             no_skill.combat_mp_surplus_per_kill,
             expected_surplus
         );
+    }
+
+    #[test]
+    fn chain_kill_potion_demand_triggers_above_margin_and_stays_zero_below() {
+        let mut cache = SpotEvalCache::new(64);
+        let npc_cat = NpcCatalog::new();
+        let mut profiles = CompiledProfileSet::new(Vec::new(), None).expect("empty");
+        let mut bot = fighter_bot(SHOT_NONE);
+        bot.potion_threshold_ratio = 0.35;
+        bot.potion_heal = 336.0;
+        let kit = BotKitSpec {
+            bot,
+            uptime_share: 1.0,
+            run_spd: 120.0,
+            hp_regen_move_per_s: 2.0,
+            mp_regen_move_per_s: 1.0,
+            self_heal: None,
+        };
+        let mut easy_mob = level40_mob(1);
+        easy_mob.npc_id = 1;
+        easy_mob.max_hp = 300.0;
+        easy_mob.attacker.p_atk = 40.0;
+        let mut hard_mob = level40_mob(1);
+        hard_mob.npc_id = 2;
+        hard_mob.max_hp = 2400.0;
+        hard_mob.attacker.p_atk = 220.0;
+
+        let mut mobs = HashMap::new();
+        mobs.insert(1, MobCatalogRecord { spec: easy_mob, exp: 500.0, sp: 50.0 });
+        mobs.insert(2, MobCatalogRecord { spec: hard_mob, exp: 3000.0, sp: 250.0 });
+
+        let easy_out = eval_spot_combat_in_process(
+            &mut cache, &npc_cat, &mut profiles, 1, &kit, 40, SHOT_NONE, &mobs,
+            10.0, 36_000_000.0, &[1], &[10.0], &[f64::NAN], &[0], &[0], &[], &[],
+        ).expect("easy spot");
+        let hard_out = eval_spot_combat_in_process(
+            &mut cache, &npc_cat, &mut profiles, 1, &kit, 40, SHOT_NONE, &mobs,
+            10.0, 36_000_000.0, &[2], &[10.0], &[f64::NAN], &[0], &[0], &[], &[],
+        ).expect("hard spot");
+        assert_eq!(easy_out.potions_per_kill, 0.0, "easy spot must predict 0 potions/kill");
+        assert!(
+            hard_out.potions_per_kill > 0.01 && hard_out.potions_per_kill < 0.5,
+            "hard spot with >8% net HP drain must predict realistic chain-kill potion demand, got {}",
+            hard_out.potions_per_kill
+        );
+
+        // Disabled potion threshold (0.0) on the same hard mob must stay strictly 0.0.
+        let mut disabled_kit = kit.clone();
+        disabled_kit.bot.potion_threshold_ratio = 0.0;
+        let disabled_out = eval_spot_combat_in_process(
+            &mut cache, &npc_cat, &mut profiles, 3, &disabled_kit, 40, SHOT_NONE, &mobs,
+            10.0, 36_000_000.0, &[2], &[10.0], &[f64::NAN], &[0], &[0], &[], &[],
+        ).expect("disabled potion spot");
+        assert_eq!(disabled_out.potions_per_kill, 0.0, "potion_threshold_ratio=0 must disable chain potions");
+
+        // Starter Lv 1 bot losing ~10 HP when a Lesser Healing Potion heals 112 HP must not trigger chain potions.
+        let mut starter_bot = fighter_bot(SHOT_NONE);
+        starter_bot.level = 1.0;
+        starter_bot.max_hp = 80.0;
+        starter_bot.potion_heal = 112.0;
+        starter_bot.potion_threshold_ratio = 0.35;
+        starter_bot.attacker = basic_view(25.0, 10.0, 60.0, 40.0);
+        starter_bot.defender = starter_bot.attacker;
+        let starter_kit = BotKitSpec {
+            bot: starter_bot,
+            uptime_share: 1.0,
+            run_spd: 115.0,
+            hp_regen_move_per_s: 0.5,
+            mp_regen_move_per_s: 0.5,
+            self_heal: None,
+        };
+        let mut gremlin = level40_mob(1);
+        gremlin.npc_id = 3;
+        gremlin.level = 1.0;
+        gremlin.max_hp = 45.0;
+        gremlin.attacker = basic_view(12.0, 5.0, 40.0, 30.0);
+        gremlin.defender = gremlin.attacker;
+        mobs.insert(3, MobCatalogRecord { spec: gremlin, exp: 35.0, sp: 2.0 });
+        let starter_out = eval_spot_combat_in_process(
+            &mut cache, &npc_cat, &mut profiles, 2, &starter_kit, 1, SHOT_NONE, &mobs,
+            10.0, 36_000_000.0, &[3], &[10.0], &[f64::NAN], &[0], &[0], &[], &[],
+        ).expect("starter spot");
+        assert_eq!(starter_out.potions_per_kill, 0.0, "starter spot losing <35% of a potion heal must predict 0 potions/kill");
     }
 }
