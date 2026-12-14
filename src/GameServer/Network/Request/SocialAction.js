@@ -1,14 +1,10 @@
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function socialAction(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD(); // Action Id
-
-    consume(session, {
-        actionId: packet.data[0]
-    });
+    const [actionId] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
+    consume(session, { actionId });
 }
 
 function consume(session, data) {

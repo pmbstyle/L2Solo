@@ -1,5 +1,5 @@
 const ServerResponse = invoke('GameServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const Database       = invoke('Database');
 
 // C4 shortcut bar: 10 pages x 12 slots (0..119); kinds 1=Item, 2=Skill, 3=Action, 4=Macro, 5=Recipe.
@@ -8,19 +8,13 @@ const SHORTCUT_KINDS = new Set([1, 2, 3, 4, 5]);
 
 function addShortcut(session, buffer) {
     if (!Buffer.isBuffer(buffer) || buffer.length < 17) return;
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // Kind
-        .readD()  // Slot
-        .readD()  // Id
-        .readD(); // ?
+    const [kind, slot, id, unknown] = C4ProtocolNative.decodeFields(buffer, 'dddd').ints;
 
     return consume(session, {
-           kind: packet.data[0],
-           slot: packet.data[1],
-             id: packet.data[2],
-        unknown: packet.data[3],
+        kind,
+        slot,
+        id,
+        unknown
     });
 }
 

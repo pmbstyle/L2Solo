@@ -1,14 +1,14 @@
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 const BotManager = invoke('GameServer/Bot/BotManager');
 const BotTradeService = invoke('GameServer/Bot/BotTradeService');
 
 function tradeRequest(session, buffer) {
-    const packet = new ReceivePacket(buffer);
+    const [targetId] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
 
-    packet.readD(); // target object id
-
-    const targetSession = BotManager.findSessionById(packet.data[0]);
+    const targetSession = BotManager.findSessionById(targetId);
     const result = BotTradeService.startPlayerTrade(session, targetSession);
 
     if (!result.ok) {

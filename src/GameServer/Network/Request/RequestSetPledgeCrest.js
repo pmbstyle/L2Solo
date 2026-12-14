@@ -1,38 +1,37 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ServerResponse = invoke('GameServer/Network/Response');
 
 function requestSetPledgeCrest(session, buffer) {
     const actorName = session?.actor?.fetchName?.() || session?.accountId || 'unknown';
-    if (!buffer || buffer.length < 5) {
+    const parsed = Buffer.isBuffer(buffer)
+        ? C4ProtocolNative.decodeSetPledgeCrest(buffer, ClanService.SMALL_CREST_MAX_BYTES)
+        : { status: 'truncated_header', length: 0, data: null };
+    if (parsed.status === 'truncated_header') {
         utils.infoWarn('ClanCrest', 'upload rejected actor=%s reason=truncated_header packetBytes=%d',
             actorName, buffer?.length || 0);
         session.dataSendToMe(ServerResponse.actionFailed());
         return Promise.resolve({ ok: false, code: 'truncated_header' });
     }
-
-    const packet = new ReceivePacket(buffer);
-
-    packet.readD();
-    const length = Number(packet.data[0]) || 0;
-    if (length < 0 || length > ClanService.SMALL_CREST_MAX_BYTES) {
+    const length = parsed.length;
+    if (parsed.status === 'invalid_size') {
         utils.infoWarn('ClanCrest', 'upload rejected actor=%s reason=invalid_size bytes=%d packetBytes=%d',
             actorName, length, buffer.length);
         session.dataSendToMe(ServerResponse.actionFailed());
         return Promise.resolve({ ok: false, code: 'invalid_size' });
     }
-    if (buffer.length < 5 + length) {
+    if (parsed.status === 'truncated_data') {
         utils.infoWarn('ClanCrest', 'upload rejected actor=%s reason=truncated_data bytes=%d packetBytes=%d',
             actorName, length, buffer.length);
         session.dataSendToMe(ServerResponse.actionFailed());
         return Promise.resolve({ ok: false, code: 'truncated_data' });
     }
 
-    packet.readB(length);
+    const crestData = parsed.data;
     utils.infoSuccess('ClanCrest', 'upload actor=%s bytes=%d packetBytes=%d signature=%s',
-        actorName, length, buffer.length, packet.data[1]?.toString('ascii', 0, 4) || '');
+        actorName, length, buffer.length, crestData?.toString('ascii', 0, 4) || '');
 
-    return ClanService.setSmallCrest(session.actor, packet.data[1]).then((result) => {
+    return ClanService.setSmallCrest(session.actor, crestData).then((result) => {
         if (!result.ok) {
             utils.infoWarn('ClanCrest', 'upload rejected actor=%s reason=%s bytes=%d',
                 actorName, result.code || 'not_allowed', length);

@@ -1,5 +1,5 @@
 const ServerResponse = invoke('GameServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ShotStock      = invoke('GameServer/Inventory/ShotStock');
 
 function autoSoulShot(session, buffer) {
@@ -7,13 +7,7 @@ function autoSoulShot(session, buffer) {
         return;
     }
 
-    const packet = new ReceivePacket(buffer);
-    packet
-        .readH() // Extended request id (0x05)
-        .readD() // Item id
-        .readD(); // 1 = on, 0 = off
-
-    const [requestId, selfId, enabled] = packet.data;
+    const [requestId, selfId, enabled] = C4ProtocolNative.decodeFields(buffer, 'hdd').ints;
     if (requestId !== 5 || session.actor.isDead?.() || ![0, 1].includes(enabled)) {
         return;
     }

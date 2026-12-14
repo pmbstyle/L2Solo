@@ -1,18 +1,13 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const RECIPE_BOOK_SKILLS = new Map([[1321, true], [1322, false]]);
 
 function skillUse(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // Skill Id
-        .readD()  // Ctrl
-        .readC(); // Shift
+    const [selfId, ctrl, shift] = C4ProtocolNative.decodeFields(buffer, 'ddc').ints;
 
     consume(session, {
-        selfId: packet.data[0],
-          ctrl: packet.data[1],
-         shift: packet.data[2],
+        selfId,
+        ctrl,
+        shift
     });
 }
 

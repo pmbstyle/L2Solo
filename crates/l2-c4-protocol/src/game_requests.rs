@@ -1,0 +1,1125 @@
+//! Pure-safe Lineage 2 Chronicle 4 inbound GameServer request packet decoders.
+//!
+//! Provides:
+//! 1. Single-pass schema decoder (`decode_fields`) for all fixed-layout C4 request opcodes
+//!    (`c` = u8, `h` = i16 LE, `d` = i32 LE, `s` = NUL-terminated UTF-16LE string).
+//! 2. Specialized bounds-validated decoders for every variable-length and conditional C4
+//!    request (`Speak`, `Purchase`, `Sell`, `WarehouseDeposit`/`Withdraw`, `PrivateStore*`,
+//!    `RecipeShopListSet`, `Macro`, `RequestPledgeCrest`, `RequestSetPledgeCrest`,
+//!    `RequestPledgePower`, `ClanWar`).
+//! 3. Canonical typed `GameRequest` enum + `decode_game_request(buf)` covering all C4
+//!    GameServer inbound opcodes for direct use in pure-Rust server loops.
+
+use std::fmt;
+
+use crate::wire::{PacketReader, WireError};
+
+pub const MAX_WAREHOUSE_LINES: usize = 100;
+pub const MAX_RECIPE_SHOP_ENTRIES: usize = 100;
+pub const MAX_INVENTORY_CAPACITY: usize = 148;
+pub const MAX_PRIVATE_STORE_ROWS: usize = 100;
+pub const MAX_MACRO_COMMANDS: usize = 12;
+const MIN_MAKE_MACRO_BYTES: usize = 13;
+const MIN_MACRO_COMMAND_BYTES: usize = 9;
+const MAX_CLAN_WAR_NAME_UTF16: usize = 16;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RequestDecodeError {
+    Wire(WireError),
+    InvalidSpec(u8),
+    InvalidCount(i32),
+    InvalidLength { expected: usize, actual: usize },
+    UnknownOpcode(u8),
+}
+
+impl From<WireError> for RequestDecodeError {
+    fn from(value: WireError) -> Self {
+        Self::Wire(value)
+    }
+}
+
+impl fmt::Display for RequestDecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            RequestDecodeError::Wire(ref err) => write!(f, "{err}"),
+            RequestDecodeError::InvalidSpec(b) => write!(f, "unsupported field spec byte 0x{b:02x}"),
+            RequestDecodeError::InvalidCount(c) => write!(f, "invalid item count {c}"),
+            RequestDecodeError::InvalidLength { expected, actual } => {
+                write!(f, "invalid packet length {actual} (expected {expected})")
+            }
+            RequestDecodeError::UnknownOpcode(op) => {
+                write!(f, "unknown GameServer request opcode 0x{op:02x}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for RequestDecodeError {}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecodedFields {
+    pub ints: Vec<i32>,
+    pub strings: Vec<String>,
+    pub end_offset: usize,
+}
+
+/// Decodes a sequence of C4 wire fields starting at offset `1` (immediately after the opcode byte).
+///
+/// Spec characters:
+/// - `'c'`: unsigned 8-bit integer (`u8` widened to `i32`, appended to `ints`)
+/// - `'h'`: signed 16-bit LE integer (`i16` widened to `i32`, appended to `ints`)
+/// - `'d'`: signed 32-bit LE integer (`i32`, appended to `ints`)
+/// - `'s'`: NUL-terminated UTF-16LE string (appended to `strings`)
+pub fn decode_fields(buf: &[u8], spec: &str) -> Result<DecodedFields, RequestDecodeError> {
+    let mut reader = PacketReader::new_from_offset(buf, 1);
+    let mut ints = Vec::new();
+    let mut strings = Vec::new();
+    for &b in spec.as_bytes() {
+        match b {
+            b'c' => ints.push(i32::from(reader.read_c()?)),
+            b'h' => ints.push(i32::from(reader.read_h()?)),
+            b'd' => ints.push(reader.read_d()?),
+            b's' => strings.push(reader.read_s()?),
+            other => return Err(RequestDecodeError::InvalidSpec(other)),
+        }
+    }
+    Ok(DecodedFields {
+        ints,
+        strings,
+        end_offset: reader.offset(),
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpeakRequest {
+    pub text: String,
+    pub kind: i32,
+    pub target: Option<String>,
+}
+
+/// Decodes `Say2` / `Speak` (0x38): `text (S)`, `kind (D)`, and if `kind == 2` (Tell) `target (S)`.
+pub fn decode_speak(buf: &[u8]) -> Result<SpeakRequest, RequestDecodeError> {
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let text = r.read_s()?;
+    let kind = r.read_d()?;
+    let target = if kind == 2 { Some(r.read_s()?) } else { None };
+    Ok(SpeakRequest { text, kind, target })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PurchaseRequest {
+    pub list_id: i32,
+    /// Flat `(self_id, amount)` pairs (`len == count * 2`).
+    pub items_flat: Vec<i32>,
+}
+
+/// Decodes `RequestBuyItem` / `Purchase` (0x1F) with exact packet length enforcement (`9 + count * 8`).
+/// Returns `Ok(None)` when header/count/length validation fails (matching `Purchase.js`).
+pub fn decode_purchase(buf: &[u8], max_count: usize) -> Result<Option<PurchaseRequest>, RequestDecodeError> {
+    if buf.len() < 9 {
+        return Ok(None);
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let list_id = r.read_d()?;
+    let count_raw = r.read_d()?;
+    if count_raw < 1 || (count_raw as usize) > max_count {
+        return Ok(None);
+    }
+    let count = count_raw as usize;
+    let expected = match count.checked_mul(8).and_then(|n| n.checked_add(9)) {
+        Some(v) => v,
+        None => return Ok(None),
+    };
+    if buf.len() != expected {
+        return Ok(None);
+    }
+    let mut items_flat = Vec::with_capacity(count * 2);
+    for _ in 0..count {
+        items_flat.push(r.read_d()?);
+        items_flat.push(r.read_d()?);
+    }
+    Ok(Some(PurchaseRequest { list_id, items_flat }))
+}
+
+/// Decodes `RequestSellItem` / `Sell` (0x1E) with exact packet length enforcement (`9 + count * 12`).
+/// Returns `Ok(None)` when header/count/length validation fails (matching `Sell.js`).
+/// On success returns flat `(object_id, self_id, amount)` triples (`len == count * 3`).
+pub fn decode_sell(buf: &[u8], max_count: usize) -> Result<Option<Vec<i32>>, RequestDecodeError> {
+    if buf.len() < 9 {
+        return Ok(None);
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let _list_id = r.read_d()?;
+    let count_raw = r.read_d()?;
+    if count_raw < 1 || (count_raw as usize) > max_count {
+        return Ok(None);
+    }
+    let count = count_raw as usize;
+    let expected = match count.checked_mul(12).and_then(|n| n.checked_add(9)) {
+        Some(v) => v,
+        None => return Ok(None),
+    };
+    if buf.len() != expected {
+        return Ok(None);
+    }
+    let mut triples = Vec::with_capacity(count * 3);
+    for _ in 0..count {
+        triples.push(r.read_d()?);
+        triples.push(r.read_d()?);
+        triples.push(r.read_d()?);
+    }
+    Ok(Some(triples))
+}
+
+/// Decodes `SendWareHouseDepositList` (0x31) / `SendWareHouseWithDrawList` (0x32) item lines.
+/// Enforces `0 <= count <= 100` and exact `buf.len() == 5 + count * 8`.
+/// Returns flat `(object_id, amount)` pairs (`len == count * 2`), or `None` if malformed.
+pub fn decode_warehouse_lines(buf: &[u8]) -> Option<Vec<i32>> {
+    if buf.len() < 5 {
+        return None;
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let count_raw = r.read_d().ok()?;
+    if count_raw < 0 || (count_raw as usize) > MAX_WAREHOUSE_LINES {
+        return None;
+    }
+    let count = count_raw as usize;
+    let expected = count.checked_mul(8)?.checked_add(5)?;
+    if buf.len() != expected {
+        return None;
+    }
+    let mut pairs = Vec::with_capacity(count * 2);
+    for _ in 0..count {
+        pairs.push(r.read_d().ok()?);
+        pairs.push(r.read_d().ok()?);
+    }
+    Some(pairs)
+}
+
+/// Decodes `RequestPrivateStoreBuy` (0x79) rows starting at offset 9:
+/// `count` rows of `(object_id: i32, amount: i32, price: i32)` -> flat `Vec<i32>` of length `count * 3`.
+pub fn decode_private_store_buy_rows(buf: &[u8], count: usize) -> Result<Vec<i32>, RequestDecodeError> {
+    let needed = count
+        .checked_mul(12)
+        .and_then(|n| n.checked_add(9))
+        .ok_or(RequestDecodeError::InvalidCount(count.min(i32::MAX as usize) as i32))?;
+    if buf.len() < needed {
+        return Err(RequestDecodeError::InvalidLength {
+            expected: needed,
+            actual: buf.len(),
+        });
+    }
+    let mut r = PacketReader::new_from_offset(buf, 9);
+    let mut out = Vec::with_capacity(count * 3);
+    for _ in 0..count {
+        out.push(r.read_d()?);
+        out.push(r.read_d()?);
+        out.push(r.read_d()?);
+    }
+    Ok(out)
+}
+
+/// Decodes `RequestPrivateStoreSell` (0x96) rows starting at offset 9:
+/// `count` rows of `(object_id: D, self_id: D, _unk1: H, _unk2: H, amount: D, price: D)` ->
+/// flat `(object_id, self_id, amount, price)` quads (`len == count * 4`).
+pub fn decode_private_store_sell_rows(buf: &[u8], count: usize) -> Result<Vec<i32>, RequestDecodeError> {
+    let needed = count
+        .checked_mul(20)
+        .and_then(|n| n.checked_add(9))
+        .ok_or(RequestDecodeError::InvalidCount(count.min(i32::MAX as usize) as i32))?;
+    if buf.len() < needed {
+        return Err(RequestDecodeError::InvalidLength {
+            expected: needed,
+            actual: buf.len(),
+        });
+    }
+    let mut r = PacketReader::new_from_offset(buf, 9);
+    let mut out = Vec::with_capacity(count * 4);
+    for _ in 0..count {
+        let object_id = r.read_d()?;
+        let self_id = r.read_d()?;
+        let _unk1 = r.read_h()?;
+        let _unk2 = r.read_h()?;
+        let amount = r.read_d()?;
+        let price = r.read_d()?;
+        out.push(object_id);
+        out.push(self_id);
+        out.push(amount);
+        out.push(price);
+    }
+    Ok(out)
+}
+
+/// Decodes `SetPrivateStoreListBuy` (0x91) rows starting at offset 5:
+/// `count` rows of `(self_id: D, enchant: H, _unk: H, count: D, price: D)` ->
+/// flat `(self_id, enchant, count, price)` quads (`len == count * 4`).
+pub fn decode_private_store_list_buy_rows(buf: &[u8], count: usize) -> Result<Vec<i32>, RequestDecodeError> {
+    let needed = count
+        .checked_mul(16)
+        .and_then(|n| n.checked_add(5))
+        .ok_or(RequestDecodeError::InvalidCount(count.min(i32::MAX as usize) as i32))?;
+    if buf.len() < needed {
+        return Err(RequestDecodeError::InvalidLength {
+            expected: needed,
+            actual: buf.len(),
+        });
+    }
+    let mut r = PacketReader::new_from_offset(buf, 5);
+    let mut out = Vec::with_capacity(count * 4);
+    for _ in 0..count {
+        let self_id = r.read_d()?;
+        let enchant = i32::from(r.read_h()?);
+        let _unk = r.read_h()?;
+        let qty = r.read_d()?;
+        let price = r.read_d()?;
+        out.push(self_id);
+        out.push(enchant);
+        out.push(qty);
+        out.push(price);
+    }
+    Ok(out)
+}
+
+/// Decodes `SetPrivateStoreListSell` (0x74) rows starting at offset 9:
+/// `count` rows of `(object_id: D, count: D, price: D)` -> flat triples (`len == count * 3`).
+pub fn decode_private_store_list_sell_rows(buf: &[u8], count: usize) -> Result<Vec<i32>, RequestDecodeError> {
+    decode_private_store_buy_rows(buf, count)
+}
+
+/// Decodes `RequestRecipeShopListSet` (0xB2) with exact length `5 + count * 8` and `0 <= count <= 100`.
+/// Returns flat `(recipe_id, price)` pairs (`len == count * 2`), or `None` if malformed.
+pub fn decode_recipe_shop_list_set(buf: &[u8]) -> Option<Vec<i32>> {
+    if buf.len() < 5 {
+        return None;
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let count_raw = r.read_d().ok()?;
+    if count_raw < 0 || (count_raw as usize) > MAX_RECIPE_SHOP_ENTRIES {
+        return None;
+    }
+    let count = count_raw as usize;
+    let expected = count.checked_mul(8)?.checked_add(5)?;
+    if buf.len() != expected {
+        return None;
+    }
+    let mut pairs = Vec::with_capacity(count * 2);
+    for _ in 0..count {
+        pairs.push(r.read_d().ok()?);
+        pairs.push(r.read_d().ok()?);
+    }
+    Some(pairs)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MacroCommandInput {
+    pub entry: u8,
+    pub cmd_type: u8,
+    pub d1: i32,
+    pub d2: u8,
+    pub command: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MacroMakeRequest {
+    pub id: i32,
+    pub name: String,
+    pub descr: String,
+    pub acronym: String,
+    pub icon: u8,
+    pub commands: Vec<MacroCommandInput>,
+}
+
+/// Decodes `RequestMakeMacro` (0xC1) matching `Macro.js::readMacro`.
+/// Returns `Ok(None)` on truncated framing or `count > 12`, and `Err(Wire(UnterminatedString))`
+/// when any UTF-16LE string lacks its terminator.
+pub fn decode_macro_make(buf: &[u8]) -> Result<Option<MacroMakeRequest>, RequestDecodeError> {
+    if buf.len() < MIN_MAKE_MACRO_BYTES {
+        return Ok(None);
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let id = r.read_d()?;
+    let name = r.read_s()?;
+    let descr = r.read_s()?;
+    let acronym = r.read_s()?;
+    if r.offset() + 2 > buf.len() {
+        return Ok(None);
+    }
+    let icon = r.read_c()?;
+    let count = usize::from(r.read_c()?);
+    if count > MAX_MACRO_COMMANDS {
+        return Ok(None);
+    }
+    let mut commands = Vec::with_capacity(count);
+    for _ in 0..count {
+        if r.offset() + MIN_MACRO_COMMAND_BYTES > buf.len() {
+            return Ok(None);
+        }
+        let entry = r.read_c()?;
+        let cmd_type = r.read_c()?;
+        let d1 = r.read_d()?;
+        let d2 = r.read_c()?;
+        let command = r.read_s()?;
+        commands.push(MacroCommandInput {
+            entry,
+            cmd_type,
+            d1,
+            d2,
+            command,
+        });
+    }
+    Ok(Some(MacroMakeRequest {
+        id,
+        name,
+        descr,
+        acronym,
+        icon,
+        commands,
+    }))
+}
+
+/// Decodes `RequestPledgeCrest` (0x68): `crest_id (D)` + optional `clan_id (D)` when `buf.len() >= 9`.
+pub fn decode_pledge_crest(buf: &[u8]) -> Result<(i32, i32), RequestDecodeError> {
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let crest_id = r.read_d()?;
+    let clan_id = if buf.len() >= 9 { r.read_d()? } else { 0 };
+    Ok((crest_id, clan_id))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SetPledgeCrestOutcome {
+    TruncatedHeader,
+    InvalidSize(i32),
+    TruncatedData(i32),
+    Valid { length: i32, data: Vec<u8> },
+}
+
+/// Decodes `RequestSetPledgeCrest` (0x53) matching `RequestSetPledgeCrest.js` rejection reasons.
+pub fn decode_set_pledge_crest(buf: &[u8], max_bytes: usize) -> SetPledgeCrestOutcome {
+    if buf.len() < 5 {
+        return SetPledgeCrestOutcome::TruncatedHeader;
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let Ok(length) = r.read_d() else {
+        return SetPledgeCrestOutcome::TruncatedHeader;
+    };
+    if length < 0 || (length as usize) > max_bytes {
+        return SetPledgeCrestOutcome::InvalidSize(length);
+    }
+    let len_usize = length as usize;
+    if buf.len() < 5 + len_usize {
+        return SetPledgeCrestOutcome::TruncatedData(length);
+    }
+    let Ok(bytes) = r.read_b(len_usize) else {
+        return SetPledgeCrestOutcome::TruncatedData(length);
+    };
+    SetPledgeCrestOutcome::Valid {
+        length,
+        data: bytes.to_vec(),
+    }
+}
+
+/// Decodes `RequestPledgePower` (0xC0): `member_id (D)`, `action (D)`, and when `action == 3`,
+/// `privileges (D)`. Returns `Ok(None)` when packet is truncated (matching `RequestPledgePower.js`).
+pub fn decode_pledge_power(buf: &[u8]) -> Result<Option<(i32, i32, i32)>, RequestDecodeError> {
+    if buf.len() < 9 {
+        return Ok(None);
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let member_id = r.read_d()?;
+    let action = r.read_d()?;
+    let privileges = if action == 3 {
+        if buf.len() < 13 {
+            return Ok(None);
+        }
+        r.read_d()?
+    } else {
+        0
+    };
+    Ok(Some((member_id, action, privileges)))
+}
+
+/// Decodes `RequestStartPledgeWar` (0x4D) / `RequestStopPledgeWar` (0x4F):
+/// reads a NUL-terminated UTF-16LE clan name and verifies `offset == buf.len()` and
+/// UTF-16 code unit length `<= 16`. Returns `Err(Wire(UnterminatedString))` when unterminated.
+pub fn decode_clan_war_name(buf: &[u8]) -> Result<Option<String>, RequestDecodeError> {
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let name = r.read_s()?;
+    if r.offset() != buf.len() || name.encode_utf16().count() > MAX_CLAN_WAR_NAME_UTF16 {
+        return Ok(None);
+    }
+    Ok(Some(name))
+}
+
+/// Canonical typed pure-Rust representation of L2 C4 inbound GameServer requests.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GameRequest {
+    ProtocolVersion { protocol: i32 },
+    MoveToLocation { dst_x: i32, dst_y: i32, dst_z: i32, src_x: i32, src_y: i32, src_z: i32 },
+    EnterWorld,
+    Action { id: i32, loc_x: i32, loc_y: i32, loc_z: i32, action_id: u8 },
+    AuthLogin { username: String, key2: i32, key1: i32 },
+    Logout,
+    Attack { id: i32, loc_x: i32, loc_y: i32, loc_z: i32, action_id: u8 },
+    CreateNewChar { name: String, race: i32, sex: i32, class_id: i32, hair: i32, hair_color: i32, face: i32 },
+    CharDelete { slot: i32 },
+    CharSelected { slot: i32 },
+    EnterCharCreation,
+    ItemsList,
+    UnequipItem { slot: i32 },
+    DropItem { id: i32, count: i32, loc_x: i32, loc_y: i32, loc_z: i32 },
+    UseItem { id: i32 },
+    TradeRequest { target_id: i32 },
+    AddTradeItem { trade_id: i32, object_id: i32, count: i32 },
+    TradeDone { response: i32 },
+    SocialAction { action_id: i32 },
+    ChangeWaitType { wait_type: i32 },
+    Sell { items_flat: Option<Vec<i32>> },
+    Purchase(Option<PurchaseRequest>),
+    HtmlLink { link: String },
+    RequestJoinPledge { target_id: i32 },
+    RequestAnswerJoinPledge { answer: i32 },
+    RequestWithdrawalPledge,
+    RequestOustPledgeMember { name: String },
+    AskForTeamUp { name: String, distribution: i32 },
+    AnswerForTeamUp { answer: i32 },
+    DismissParty,
+    OustPartyMember { name: String },
+    SkillUse { skill_id: i32, ctrl: i32, shift: u8 },
+    Appeared,
+    WarehouseDeposit { pairs_flat: Option<Vec<i32>> },
+    WarehouseWithdraw { pairs_flat: Option<Vec<i32>> },
+    AddShortcut { kind: i32, slot: i32, id: i32, unknown: i32 },
+    RemoveShortcut { slot: i32 },
+    StopMove { loc_x: i32, loc_y: i32, loc_z: i32, head: i32 },
+    DestCancel { unselect_mode: i16 },
+    Speak(SpeakRequest),
+    RequestPledgeMemberList,
+    SkillsList,
+    ActionUse { action_id: i32, ctrl: i32, shift: u8 },
+    Restart,
+    ValidatePosition { loc_x: i32, loc_y: i32, loc_z: i32, head: i32, vehicle_id: i32 },
+    StartRotating,
+    FinishRotating,
+    ClanWarDeclare { name: Option<String> },
+    ClanWarWithdraw { name: Option<String> },
+    RequestSetPledgeCrest(SetPledgeCrestOutcome),
+    RequestGiveNickName { name: String, title: String },
+    ShowBoard,
+    EnchantItem { object_id: i32 },
+    TrashItem { id: i32, count: i32 },
+    QuestList,
+    QuestAbort { quest_id: i32 },
+    RequestPledgeInfo { clan_id: i32 },
+    RequestPledgeCrest { crest_id: i32, clan_id: i32 },
+    RestartPoint { location: i32 },
+    CrystallizeItem { object_id: i32, count: i32 },
+    PrivateStoreManageSell,
+    PrivateStoreListSell { parsed: Option<(bool, Vec<i32>)> },
+    PrivateStoreQuitSell,
+    PrivateStoreTitle { store_type: u8, title: String },
+    PrivateStoreBuy { parsed: Option<(i32, Vec<i32>)> },
+    PetRename { name: String },
+    PetUseItem { object_id: i32 },
+    PetDepositItem { object_id: i32, amount: i32 },
+    PetWithdrawItem { object_id: i32, amount: i32 },
+    PrivateStoreManageBuy,
+    PrivateStoreListBuy { rows_flat: Option<Vec<i32>> },
+    PrivateStoreQuitBuy,
+    PrivateStoreSell { parsed: Option<(i32, Vec<i32>)> },
+    RequestSkillCoolTime,
+    UserCommand { command: i32 },
+    MultiSellChoose { list_id: i32, entry_id: i32, amount: i32 },
+    RecipeBookOpen { book_type: i32 },
+    RecipeItemMakeInfo { recipe_id: i32 },
+    RecipeItemMakeSelf { recipe_id: i32 },
+    RecipeShopManageList,
+    RecipeShopMessageSet { title: String },
+    RecipeShopListSet { pairs_flat: Option<Vec<i32>> },
+    RecipeShopManageQuit,
+    RecipeShopMakeInfo { crafter_id: i32, recipe_id: i32 },
+    RecipeShopMakeItem { crafter_id: i32, recipe_id: i32, unknown: i32 },
+    RecipeShopManagePrev,
+    Recommend { target_id: i32 },
+    HennaList,
+    HennaItemInfo { symbol_id: i32 },
+    HennaEquip { symbol_id: i32 },
+    RequestPledgePower { parsed: Option<(i32, i32, i32)> },
+    MacroMake(Option<MacroMakeRequest>),
+    MacroDelete { macro_id: i32 },
+    RequestSsqStatus { page: u8 },
+    ShowMap,
+    ExtendedAutoSoulShot { item_id: i32, enabled: i32 },
+    ExtendedOther { sub_opcode: i16 },
+}
+
+/// Decodes a raw decrypted C4 GameServer inbound packet buffer (starting with opcode byte at `[0]`).
+pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError> {
+    let &opcode = buf.first().ok_or(RequestDecodeError::Wire(WireError::UnexpectedEof {
+        offset: 0,
+        needed: 1,
+    }))?;
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    match opcode {
+        0x00 => Ok(GameRequest::ProtocolVersion { protocol: r.read_d()? }),
+        0x01 => Ok(GameRequest::MoveToLocation {
+            dst_x: r.read_d()?,
+            dst_y: r.read_d()?,
+            dst_z: r.read_d()?,
+            src_x: r.read_d()?,
+            src_y: r.read_d()?,
+            src_z: r.read_d()?,
+        }),
+        0x03 => Ok(GameRequest::EnterWorld),
+        0x04 => Ok(GameRequest::Action {
+            id: r.read_d()?,
+            loc_x: r.read_d()?,
+            loc_y: r.read_d()?,
+            loc_z: r.read_d()?,
+            action_id: r.read_c()?,
+        }),
+        0x08 => Ok(GameRequest::AuthLogin {
+            username: r.read_s()?,
+            key2: r.read_d()?,
+            key1: r.read_d()?,
+        }),
+        0x09 => Ok(GameRequest::Logout),
+        0x0a => Ok(GameRequest::Attack {
+            id: r.read_d()?,
+            loc_x: r.read_d()?,
+            loc_y: r.read_d()?,
+            loc_z: r.read_d()?,
+            action_id: r.read_c()?,
+        }),
+        0x0b => {
+            let name = r.read_s()?;
+            let race = r.read_d()?;
+            let sex = r.read_d()?;
+            let class_id = r.read_d()?;
+            for _ in 0..6 {
+                let _ = r.read_d()?;
+            }
+            let hair = r.read_d()?;
+            let hair_color = r.read_d()?;
+            let face = r.read_d()?;
+            Ok(GameRequest::CreateNewChar {
+                name,
+                race,
+                sex,
+                class_id,
+                hair,
+                hair_color,
+                face,
+            })
+        }
+        0x0c => Ok(GameRequest::CharDelete { slot: r.read_d()? }),
+        0x0d => Ok(GameRequest::CharSelected { slot: r.read_d()? }),
+        0x0e => Ok(GameRequest::EnterCharCreation),
+        0x0f => Ok(GameRequest::ItemsList),
+        0x11 => Ok(GameRequest::UnequipItem { slot: r.read_d()? }),
+        0x12 => Ok(GameRequest::DropItem {
+            id: r.read_d()?,
+            count: r.read_d()?,
+            loc_x: r.read_d()?,
+            loc_y: r.read_d()?,
+            loc_z: r.read_d()?,
+        }),
+        0x14 => Ok(GameRequest::UseItem { id: r.read_d()? }),
+        0x15 => Ok(GameRequest::TradeRequest { target_id: r.read_d()? }),
+        0x16 => Ok(GameRequest::AddTradeItem {
+            trade_id: r.read_d()?,
+            object_id: r.read_d()?,
+            count: r.read_d()?,
+        }),
+        0x17 => Ok(GameRequest::TradeDone { response: r.read_d()? }),
+        0x1b => Ok(GameRequest::SocialAction { action_id: r.read_d()? }),
+        0x1d => Ok(GameRequest::ChangeWaitType { wait_type: r.read_d()? }),
+        0x1e => Ok(GameRequest::Sell {
+            items_flat: decode_sell(buf, MAX_INVENTORY_CAPACITY)?,
+        }),
+        0x1f => Ok(GameRequest::Purchase(decode_purchase(
+            buf,
+            MAX_INVENTORY_CAPACITY,
+        )?)),
+        0x21 => Ok(GameRequest::HtmlLink { link: r.read_s()? }),
+        0x24 => Ok(GameRequest::RequestJoinPledge { target_id: r.read_d()? }),
+        0x25 => Ok(GameRequest::RequestAnswerJoinPledge { answer: r.read_d()? }),
+        0x26 => Ok(GameRequest::RequestWithdrawalPledge),
+        0x27 => Ok(GameRequest::RequestOustPledgeMember { name: r.read_s()? }),
+        0x29 => Ok(GameRequest::AskForTeamUp {
+            name: r.read_s()?,
+            distribution: r.read_d()?,
+        }),
+        0x2a => Ok(GameRequest::AnswerForTeamUp { answer: r.read_d()? }),
+        0x2b => Ok(GameRequest::DismissParty),
+        0x2c => Ok(GameRequest::OustPartyMember { name: r.read_s()? }),
+        0x2f => Ok(GameRequest::SkillUse {
+            skill_id: r.read_d()?,
+            ctrl: r.read_d()?,
+            shift: r.read_c()?,
+        }),
+        0x30 => Ok(GameRequest::Appeared),
+        0x31 => Ok(GameRequest::WarehouseDeposit {
+            pairs_flat: decode_warehouse_lines(buf),
+        }),
+        0x32 => Ok(GameRequest::WarehouseWithdraw {
+            pairs_flat: decode_warehouse_lines(buf),
+        }),
+        0x33 => Ok(GameRequest::AddShortcut {
+            kind: r.read_d()?,
+            slot: r.read_d()?,
+            id: r.read_d()?,
+            unknown: r.read_d()?,
+        }),
+        0x35 => Ok(GameRequest::RemoveShortcut { slot: r.read_d()? }),
+        0x36 => Ok(GameRequest::StopMove {
+            loc_x: r.read_d()?,
+            loc_y: r.read_d()?,
+            loc_z: r.read_d()?,
+            head: r.read_d()?,
+        }),
+        0x37 => Ok(GameRequest::DestCancel { unselect_mode: r.read_h()? }),
+        0x38 => Ok(GameRequest::Speak(decode_speak(buf)?)),
+        0x3c => Ok(GameRequest::RequestPledgeMemberList),
+        0x3f => Ok(GameRequest::SkillsList),
+        0x45 => Ok(GameRequest::ActionUse {
+            action_id: r.read_d()?,
+            ctrl: r.read_d()?,
+            shift: r.read_c()?,
+        }),
+        0x46 => Ok(GameRequest::Restart),
+        0x48 => Ok(GameRequest::ValidatePosition {
+            loc_x: r.read_d()?,
+            loc_y: r.read_d()?,
+            loc_z: r.read_d()?,
+            head: r.read_d()?,
+            vehicle_id: r.read_d()?,
+        }),
+        0x4a => Ok(GameRequest::StartRotating),
+        0x4b => Ok(GameRequest::FinishRotating),
+        0x4d => Ok(GameRequest::ClanWarDeclare {
+            name: decode_clan_war_name(buf)?,
+        }),
+        0x4f => Ok(GameRequest::ClanWarWithdraw {
+            name: decode_clan_war_name(buf)?,
+        }),
+        0x53 => Ok(GameRequest::RequestSetPledgeCrest(decode_set_pledge_crest(buf, 256))),
+        0x55 => Ok(GameRequest::RequestGiveNickName {
+            name: r.read_s()?,
+            title: r.read_s()?,
+        }),
+        0x57 => Ok(GameRequest::ShowBoard),
+        0x58 => Ok(GameRequest::EnchantItem { object_id: r.read_d()? }),
+        0x59 => Ok(GameRequest::TrashItem {
+            id: r.read_d()?,
+            count: r.read_d()?,
+        }),
+        0x63 => Ok(GameRequest::QuestList),
+        0x64 => Ok(GameRequest::QuestAbort { quest_id: r.read_d()? }),
+        0x66 => Ok(GameRequest::RequestPledgeInfo { clan_id: r.read_d()? }),
+        0x68 => {
+            let (crest_id, clan_id) = decode_pledge_crest(buf)?;
+            Ok(GameRequest::RequestPledgeCrest { crest_id, clan_id })
+        }
+        0x6d => Ok(GameRequest::RestartPoint { location: r.read_d()? }),
+        0x72 => Ok(GameRequest::CrystallizeItem {
+            object_id: r.read_d()?,
+            count: r.read_d()?,
+        }),
+        0x73 => Ok(GameRequest::PrivateStoreManageSell),
+        0x74 => {
+            let parsed = if buf.len() >= 9 {
+                let package_sale = r.read_d()? == 1;
+                let count_raw = r.read_d()?;
+                if count_raw >= 0 && (count_raw as usize) <= MAX_PRIVATE_STORE_ROWS {
+                    decode_private_store_list_sell_rows(buf, count_raw as usize)
+                        .ok()
+                        .map(|rows| (package_sale, rows))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            Ok(GameRequest::PrivateStoreListSell { parsed })
+        }
+        0x76 => Ok(GameRequest::PrivateStoreQuitSell),
+        0x77 => Ok(GameRequest::PrivateStoreTitle {
+            store_type: 1,
+            title: r.read_s()?,
+        }),
+        0x79 => {
+            let parsed = if buf.len() >= 9 {
+                let merchant_id = r.read_d()?;
+                let count_raw = r.read_d()?;
+                if count_raw >= 1 && (count_raw as usize) <= MAX_PRIVATE_STORE_ROWS {
+                    decode_private_store_buy_rows(buf, count_raw as usize)
+                        .ok()
+                        .map(|rows| (merchant_id, rows))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            Ok(GameRequest::PrivateStoreBuy { parsed })
+        }
+        0x89 => Ok(GameRequest::PetRename { name: r.read_s()? }),
+        0x8a => Ok(GameRequest::PetUseItem { object_id: r.read_d()? }),
+        0x8b => Ok(GameRequest::PetDepositItem {
+            object_id: r.read_d()?,
+            amount: r.read_d()?,
+        }),
+        0x8c => Ok(GameRequest::PetWithdrawItem {
+            object_id: r.read_d()?,
+            amount: r.read_d()?,
+        }),
+        0x90 => Ok(GameRequest::PrivateStoreManageBuy),
+        0x91 => {
+            let rows_flat = if buf.len() >= 5 {
+                let count_raw = r.read_d()?;
+                if count_raw >= 0 && (count_raw as usize) <= MAX_PRIVATE_STORE_ROWS {
+                    decode_private_store_list_buy_rows(buf, count_raw as usize).ok()
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            Ok(GameRequest::PrivateStoreListBuy { rows_flat })
+        }
+        0x93 => Ok(GameRequest::PrivateStoreQuitBuy),
+        0x94 => Ok(GameRequest::PrivateStoreTitle {
+            store_type: 3,
+            title: r.read_s()?,
+        }),
+        0x96 => {
+            let parsed = if buf.len() >= 9 {
+                let merchant_id = r.read_d()?;
+                let count_raw = r.read_d()?;
+                if count_raw >= 1 && (count_raw as usize) <= MAX_PRIVATE_STORE_ROWS {
+                    decode_private_store_sell_rows(buf, count_raw as usize)
+                        .ok()
+                        .map(|rows| (merchant_id, rows))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            Ok(GameRequest::PrivateStoreSell { parsed })
+        }
+        0x9d => Ok(GameRequest::RequestSkillCoolTime),
+        0xa7 => Ok(GameRequest::MultiSellChoose {
+            list_id: r.read_d()?,
+            entry_id: r.read_d()?,
+            amount: r.read_d()?,
+        }),
+        0xaa => Ok(GameRequest::UserCommand { command: r.read_d()? }),
+        0xac => Ok(GameRequest::RecipeBookOpen { book_type: r.read_d()? }),
+        0xae => Ok(GameRequest::RecipeItemMakeInfo { recipe_id: r.read_d()? }),
+        0xaf => Ok(GameRequest::RecipeItemMakeSelf { recipe_id: r.read_d()? }),
+        0xb0 => Ok(GameRequest::RecipeShopManageList),
+        0xb1 => Ok(GameRequest::RecipeShopMessageSet { title: r.read_s()? }),
+        0xb2 => Ok(GameRequest::RecipeShopListSet {
+            pairs_flat: decode_recipe_shop_list_set(buf),
+        }),
+        0xb3 => Ok(GameRequest::RecipeShopManageQuit),
+        0xb5 => Ok(GameRequest::RecipeShopMakeInfo {
+            crafter_id: r.read_d()?,
+            recipe_id: r.read_d()?,
+        }),
+        0xb6 => Ok(GameRequest::RecipeShopMakeItem {
+            crafter_id: r.read_d()?,
+            recipe_id: r.read_d()?,
+            unknown: r.read_d()?,
+        }),
+        0xb7 => Ok(GameRequest::RecipeShopManagePrev),
+        0xb9 => Ok(GameRequest::Recommend { target_id: r.read_d()? }),
+        0xba => Ok(GameRequest::HennaList),
+        0xbb => Ok(GameRequest::HennaItemInfo { symbol_id: r.read_d()? }),
+        0xbc => Ok(GameRequest::HennaEquip { symbol_id: r.read_d()? }),
+        0xc0 => Ok(GameRequest::RequestPledgePower {
+            parsed: decode_pledge_power(buf)?,
+        }),
+        0xc1 => Ok(GameRequest::MacroMake(decode_macro_make(buf)?)),
+        0xc2 => Ok(GameRequest::MacroDelete { macro_id: r.read_d()? }),
+        0xc7 => Ok(GameRequest::RequestSsqStatus { page: r.read_c()? }),
+        0xcd => Ok(GameRequest::ShowMap),
+        0xd0 => {
+            let sub = r.read_h()?;
+            if sub == 5 {
+                Ok(GameRequest::ExtendedAutoSoulShot {
+                    item_id: r.read_d()?,
+                    enabled: r.read_d()?,
+                })
+            } else {
+                Ok(GameRequest::ExtendedOther { sub_opcode: sub })
+            }
+        }
+        other => Err(RequestDecodeError::UnknownOpcode(other)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wire::PacketWriter;
+
+    #[test]
+    fn decode_fields_and_typed_requests_roundtrip() {
+        let mut w = PacketWriter::new(0x04);
+        w.write_d(20001).write_d(83400).write_d(148600).write_d(-3400).write_c(1);
+        let raw = w.finish(false);
+        let f = decode_fields(&raw, "ddddc").unwrap();
+        assert_eq!(f.ints, vec![20001, 83400, 148600, -3400, 1]);
+        assert!(f.strings.is_empty());
+        assert_eq!(
+            decode_game_request(&raw).unwrap(),
+            GameRequest::Action {
+                id: 20001,
+                loc_x: 83400,
+                loc_y: 148600,
+                loc_z: -3400,
+                action_id: 1,
+            }
+        );
+
+        let mut speak = PacketWriter::new(0x38);
+        speak.write_s("hello").write_d(2).write_s("TargetChar");
+        let speak_raw = speak.finish(false);
+        assert_eq!(
+            decode_speak(&speak_raw).unwrap(),
+            SpeakRequest {
+                text: "hello".to_string(),
+                kind: 2,
+                target: Some("TargetChar".to_string()),
+            }
+        );
+
+        // Unterminated string returns exact offset.
+        let bad = [0x38u8, b'a', 0, b'b', 0];
+        assert_eq!(
+            decode_speak(&bad),
+            Err(RequestDecodeError::Wire(WireError::UnterminatedString { offset: 1 }))
+        );
+    }
+
+    #[test]
+    fn variable_length_decoders_enforce_exact_bounds() {
+        // WarehouseDeposit: exact length 5 + 2*8 = 21
+        let mut wh = vec![0x31u8];
+        wh.extend_from_slice(&2i32.to_le_bytes());
+        wh.extend_from_slice(&1001i32.to_le_bytes());
+        wh.extend_from_slice(&50i32.to_le_bytes());
+        wh.extend_from_slice(&1002i32.to_le_bytes());
+        wh.extend_from_slice(&99i32.to_le_bytes());
+        assert_eq!(decode_warehouse_lines(&wh), Some(vec![1001, 50, 1002, 99]));
+        wh.push(0); // extra trailing byte must reject
+        assert_eq!(decode_warehouse_lines(&wh), None);
+
+        // MacroMake roundtrip
+        let mut mw = PacketWriter::new(0xc1);
+        mw.write_d(0)
+            .write_s("Heal")
+            .write_s("Self heal")
+            .write_s("HL")
+            .write_c(3)
+            .write_c(1)
+            .write_c(1)
+            .write_c(3)
+            .write_d(1216)
+            .write_c(0)
+            .write_s("/useskill Self Heal");
+        let mraw = mw.finish(false);
+        let parsed = decode_macro_make(&mraw).unwrap().unwrap();
+        assert_eq!(parsed.name, "Heal");
+        assert_eq!(parsed.commands.len(), 1);
+        assert_eq!(parsed.commands[0].command, "/useskill Self Heal");
+
+        // ClanWar exact length check
+        let mut cw = vec![0x4du8];
+        for cu in "Alpha".encode_utf16() {
+            cw.extend_from_slice(&cu.to_le_bytes());
+        }
+        cw.extend_from_slice(&[0, 0]);
+        assert_eq!(decode_clan_war_name(&cw).unwrap(), Some("Alpha".to_string()));
+        cw.push(0); // trailing garbage rejected
+        assert_eq!(decode_clan_war_name(&cw).unwrap(), None);
+
+        // PledgePower action 3 vs action 1
+        let mut pp = vec![0xc0u8];
+        pp.extend_from_slice(&55i32.to_le_bytes());
+        pp.extend_from_slice(&3i32.to_le_bytes());
+        assert_eq!(decode_pledge_power(&pp).unwrap(), None); // missing privileges
+        pp.extend_from_slice(&0x1ffi32.to_le_bytes());
+        assert_eq!(decode_pledge_power(&pp).unwrap(), Some((55, 3, 0x1ff)));
+
+        // SetPledgeCrest outcomes
+        assert_eq!(decode_set_pledge_crest(&[0x53, 0, 0], 256), SetPledgeCrestOutcome::TruncatedHeader);
+        let mut bad_sz = vec![0x53u8];
+        bad_sz.extend_from_slice(&500i32.to_le_bytes());
+        assert_eq!(decode_set_pledge_crest(&bad_sz, 256), SetPledgeCrestOutcome::InvalidSize(500));
+        let mut ok_crest = vec![0x53u8];
+        ok_crest.extend_from_slice(&4i32.to_le_bytes());
+        ok_crest.extend_from_slice(b"DDS ");
+        assert_eq!(
+            decode_set_pledge_crest(&ok_crest, 256),
+            SetPledgeCrestOutcome::Valid {
+                length: 4,
+                data: b"DDS ".to_vec()
+            }
+        );
+
+        // Purchase & Sell exact length, trailing byte rejection, and 148-slot cap.
+        let mut pur = vec![0x1fu8];
+        pur.extend_from_slice(&77i32.to_le_bytes());
+        pur.extend_from_slice(&148i32.to_le_bytes());
+        for i in 0..148i32 {
+            pur.extend_from_slice(&(1000 + i).to_le_bytes());
+            pur.extend_from_slice(&2i32.to_le_bytes());
+        }
+        let parsed_pur = decode_purchase(&pur, MAX_INVENTORY_CAPACITY).unwrap().unwrap();
+        assert_eq!(parsed_pur.list_id, 77);
+        assert_eq!(parsed_pur.items_flat.len(), 296);
+        assert_eq!(
+            decode_game_request(&pur).unwrap(),
+            GameRequest::Purchase(Some(parsed_pur))
+        );
+        pur.push(0);
+        assert_eq!(decode_purchase(&pur, MAX_INVENTORY_CAPACITY).unwrap(), None);
+        assert_eq!(decode_game_request(&pur).unwrap(), GameRequest::Purchase(None));
+
+        let mut sell_pkt = vec![0x1eu8];
+        sell_pkt.extend_from_slice(&9i32.to_le_bytes());
+        sell_pkt.extend_from_slice(&1i32.to_le_bytes());
+        sell_pkt.extend_from_slice(&501i32.to_le_bytes());
+        sell_pkt.extend_from_slice(&17i32.to_le_bytes());
+        sell_pkt.extend_from_slice(&3i32.to_le_bytes());
+        assert_eq!(
+            decode_sell(&sell_pkt, MAX_INVENTORY_CAPACITY).unwrap(),
+            Some(vec![501, 17, 3])
+        );
+        assert_eq!(
+            decode_game_request(&[0x1e, 0, 0]).unwrap(),
+            GameRequest::Sell { items_flat: None }
+        );
+        assert_eq!(
+            decode_game_request(&[0x31, 0, 0]).unwrap(),
+            GameRequest::WarehouseDeposit { pairs_flat: None }
+        );
+
+        // PrivateStoreListBuy (signed i16 enchant), PrivateStoreSell (2 skipped h), PrivateStoreBuy/ListSell.
+        let mut ps_lb = vec![0x91u8];
+        ps_lb.extend_from_slice(&1i32.to_le_bytes());
+        ps_lb.extend_from_slice(&1864i32.to_le_bytes());
+        ps_lb.extend_from_slice(&(-32768i16).to_le_bytes());
+        ps_lb.extend_from_slice(&99i16.to_le_bytes());
+        ps_lb.extend_from_slice(&4i32.to_le_bytes());
+        ps_lb.extend_from_slice(&500i32.to_le_bytes());
+        assert_eq!(
+            decode_private_store_list_buy_rows(&ps_lb, 1).unwrap(),
+            vec![1864, -32768, 4, 500]
+        );
+        assert_eq!(
+            decode_game_request(&ps_lb).unwrap(),
+            GameRequest::PrivateStoreListBuy {
+                rows_flat: Some(vec![1864, -32768, 4, 500])
+            }
+        );
+
+        let mut ps_sell = vec![0x96u8];
+        ps_sell.extend_from_slice(&88i32.to_le_bytes());
+        ps_sell.extend_from_slice(&1i32.to_le_bytes());
+        ps_sell.extend_from_slice(&701i32.to_le_bytes());
+        ps_sell.extend_from_slice(&129i32.to_le_bytes());
+        ps_sell.extend_from_slice(&7i16.to_le_bytes());
+        ps_sell.extend_from_slice(&8i16.to_le_bytes());
+        ps_sell.extend_from_slice(&2i32.to_le_bytes());
+        ps_sell.extend_from_slice(&900i32.to_le_bytes());
+        assert_eq!(
+            decode_private_store_sell_rows(&ps_sell, 1).unwrap(),
+            vec![701, 129, 2, 900]
+        );
+        assert_eq!(
+            decode_game_request(&ps_sell).unwrap(),
+            GameRequest::PrivateStoreSell {
+                parsed: Some((88, vec![701, 129, 2, 900]))
+            }
+        );
+
+        let mut ps_buy = vec![0x79u8];
+        ps_buy.extend_from_slice(&44i32.to_le_bytes());
+        ps_buy.extend_from_slice(&1i32.to_le_bytes());
+        ps_buy.extend_from_slice(&301i32.to_le_bytes());
+        ps_buy.extend_from_slice(&5i32.to_le_bytes());
+        ps_buy.extend_from_slice(&777i32.to_le_bytes());
+        assert_eq!(
+            decode_private_store_buy_rows(&ps_buy, 1).unwrap(),
+            vec![301, 5, 777]
+        );
+        assert_eq!(
+            decode_game_request(&ps_buy).unwrap(),
+            GameRequest::PrivateStoreBuy {
+                parsed: Some((44, vec![301, 5, 777]))
+            }
+        );
+        let mut ps_ls = ps_buy.clone();
+        ps_ls[0] = 0x74;
+        ps_ls[1..5].copy_from_slice(&1i32.to_le_bytes());
+        assert_eq!(
+            decode_game_request(&ps_ls).unwrap(),
+            GameRequest::PrivateStoreListSell {
+                parsed: Some((true, vec![301, 5, 777]))
+            }
+        );
+
+        // RecipeShopListSet & PledgeCrest (5B vs 9B) & PetInventory & all 13 no-payload opcodes.
+        let mut rsl = vec![0xb2u8];
+        rsl.extend_from_slice(&1i32.to_le_bytes());
+        rsl.extend_from_slice(&50i32.to_le_bytes());
+        rsl.extend_from_slice(&1200i32.to_le_bytes());
+        assert_eq!(decode_recipe_shop_list_set(&rsl), Some(vec![50, 1200]));
+
+        let mut pc5 = vec![0x68u8];
+        pc5.extend_from_slice(&123i32.to_le_bytes());
+        assert_eq!(decode_pledge_crest(&pc5).unwrap(), (123, 0));
+        pc5.extend_from_slice(&456i32.to_le_bytes());
+        assert_eq!(decode_pledge_crest(&pc5).unwrap(), (123, 456));
+
+        let mut pet_ren = PacketWriter::new(0x89);
+        pet_ren.write_s("Wolfy");
+        assert_eq!(
+            decode_game_request(&pet_ren.finish(false)).unwrap(),
+            GameRequest::PetRename {
+                name: "Wolfy".to_string()
+            }
+        );
+        assert_eq!(
+            decode_game_request(&[0x8a, 5, 0, 0, 0]).unwrap(),
+            GameRequest::PetUseItem { object_id: 5 }
+        );
+        assert_eq!(
+            decode_game_request(&[0x8b, 5, 0, 0, 0, 9, 0, 0, 0]).unwrap(),
+            GameRequest::PetDepositItem {
+                object_id: 5,
+                amount: 9
+            }
+        );
+        assert_eq!(
+            decode_game_request(&[0x8c, 5, 0, 0, 0, 2, 0, 0, 0]).unwrap(),
+            GameRequest::PetWithdrawItem {
+                object_id: 5,
+                amount: 2
+            }
+        );
+
+        for op in [
+            0x4a, 0x4b, 0x57, 0x73, 0x76, 0x90, 0x93, 0x9d, 0xb0, 0xb3, 0xb7, 0xba, 0xcd,
+        ] {
+            assert!(
+                decode_game_request(&[op]).is_ok(),
+                "registered no-payload opcode 0x{op:02x} must decode cleanly"
+            );
+        }
+    }
+}

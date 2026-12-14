@@ -1,5 +1,5 @@
 const { speech: botText } = require('../../Bot/AI/BotSpeechLanguage');
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 const BotTradeService = invoke('GameServer/Bot/BotTradeService');
 const BotSocialMemory = invoke('GameServer/Bot/AI/BotSocialMemory');
@@ -16,12 +16,10 @@ function sessionName(session) {
 }
 
 async function tradeDone(session, buffer) {
-    const packet = new ReceivePacket(buffer);
+    const [response] = C4ProtocolNative.decodeFields(buffer, 'd').ints; // 1 = confirmed, 0 = cancelled
     const playerName = sessionName(session);
 
-    packet.readD(); // 1 = confirmed, 0 = cancelled
-
-    if (packet.data[0] !== 1) {
+    if (response !== 1) {
         if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info("TradeDone :: %s cancelled native bot trade", playerName);
         BotTradeService.cancel(session, 'cancelled', false);
         session.dataSendToMe(ServerResponse.tradeDone(false));

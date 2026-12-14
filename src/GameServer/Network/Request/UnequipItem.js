@@ -1,6 +1,6 @@
 const InventoryMutationQueue = require('../../Inventory/InventoryMutationQueue');
 const ServerResponse = invoke('GameServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function isBlocked(session) {
     const actor = session?.actor;
@@ -20,14 +20,9 @@ function unequipItem(session, buffer) {
         return;
     }
 
-    const packet = new ReceivePacket(buffer);
+    const [slot] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
 
-    packet
-        .readD(); // Gear Slot
-
-    consume(session, {
-        slot: packet.data[0]
-    });
+    consume(session, { slot });
 }
 
 function consume(session, data) {

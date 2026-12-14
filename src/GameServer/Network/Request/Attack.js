@@ -1,22 +1,15 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function attack(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // Id
-        .readD()  // Source X
-        .readD()  // Source Y
-        .readD()  // Source Z
-        .readC(); // Action Id (Shift or not)
+    const [id, locX, locY, locZ, actionId] = C4ProtocolNative.decodeFields(buffer, 'ddddc').ints;
 
     consume(session, {
-              id: packet.data[0],
-            locX: packet.data[1],
-            locY: packet.data[2],
-            locZ: packet.data[3],
-        actionId: packet.data[4],
-            ctrl: true
+        id,
+        locX,
+        locY,
+        locZ,
+        actionId,
+        ctrl: true
     });
 }
 

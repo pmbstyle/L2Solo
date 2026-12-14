@@ -3,7 +3,7 @@ const ClassProgression = invoke('GameServer/ClassProgression');
 const ServerResponse = invoke('GameServer/Network/Response');
 const Shared         = invoke('GameServer/Network/Shared');
 const DataCache      = invoke('GameServer/DataCache');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const Database       = invoke('Database');
 const ShotStock      = invoke('GameServer/Inventory/ShotStock');
 
@@ -39,31 +39,16 @@ function validateCreateRequest(data) {
 }
 
 function createNewChar(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readS()  // Name
-        .readD()  // Race
-        .readD()  // Sex
-        .readD()  // Class ID
-        .readD()  // Int (constant 0?)
-        .readD()  // Str (constant 0?)
-        .readD()  // Con (constant 0?)
-        .readD()  // Men (constant 0?)
-        .readD()  // Dex (constant 0?)
-        .readD()  // Wit (constant 0?)
-        .readD()  // Hair
-        .readD()  // Hair Color
-        .readD(); // Face
+    const decoded = C4ProtocolNative.decodeFields(buffer, 'sdddddddddddd');
 
     return consume(session, {
-             name: packet.data[ 0],
-             race: packet.data[ 1],
-              sex: packet.data[ 2],
-          classId: packet.data[ 3],
-             hair: packet.data[10],
-        hairColor: packet.data[11],
-             face: packet.data[12],
+        name: decoded.strings[0],
+        race: decoded.ints[0],
+        sex: decoded.ints[1],
+        classId: decoded.ints[2],
+        hair: decoded.ints[9],
+        hairColor: decoded.ints[10],
+        face: decoded.ints[11]
     });
 }
 

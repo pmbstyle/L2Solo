@@ -1,4 +1,4 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 const PrivateStoreLimits = invoke('GameServer/PrivateStoreLimits');
 const PrivateStoreTrade = invoke('GameServer/PrivateStoreTrade');
@@ -65,10 +65,9 @@ function privateStoreBuy(session, buffer) {
         sendActionFailed();
         return Promise.resolve();
     }
-    const packet = new ReceivePacket(buffer);
-    packet.readD().readD();
-    const merchantId = Number(packet.data[0]);
-    const count = Number(packet.data[1]);
+    const header = C4ProtocolNative.decodeFields(buffer, 'dd').ints;
+    const merchantId = header[0];
+    const count = header[1];
     const buyerId = parseSafeInt(actor?.fetchId?.());
     const trade = session.activeMerchantTrade;
     const store = trade?.store;
@@ -83,13 +82,13 @@ function privateStoreBuy(session, buffer) {
         return Promise.resolve();
     }
 
+    const flatRows = C4ProtocolNative.decodePrivateStoreBuyRows(buffer, count);
     const rows = [];
-    for (let index = 0; index < count; index += 1) {
-        packet.readD().readD().readD();
+    for (let index = 0; index < flatRows.length; index += 3) {
         rows.push({
-            objectId: Number(packet.data[2 + index * 3]),
-            amount: Number(packet.data[3 + index * 3]),
-            price: Number(packet.data[4 + index * 3])
+            objectId: flatRows[index],
+            amount: flatRows[index + 1],
+            price: flatRows[index + 2]
         });
     }
 

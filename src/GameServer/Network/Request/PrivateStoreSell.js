@@ -1,4 +1,4 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 const Sell = invoke('GameServer/Network/Request/Sell');
 const BeginnerShots = require('../../Items/C4BeginnerShots');
@@ -45,10 +45,9 @@ function privateStoreSell(session, buffer) {
         sendActionFailed();
         return Promise.resolve();
     }
-    const packet = new ReceivePacket(buffer);
-    packet.readD().readD();
-    const merchantId = Number(packet.data[0]);
-    const count = Number(packet.data[1]);
+    const header = C4ProtocolNative.decodeFields(buffer, 'dd').ints;
+    const merchantId = header[0];
+    const count = header[1];
     const trade = session.activeMerchantTrade;
     const store = trade?.store;
 
@@ -59,14 +58,14 @@ function privateStoreSell(session, buffer) {
         return Promise.resolve();
     }
 
+    const flatRows = C4ProtocolNative.decodePrivateStoreSellRows(buffer, count);
     const list = [];
     const seenObjectIds = new Set();
-    for (let i = 0; i < count; i++) {
-        packet.readD().readD().readH().readH().readD().readD();
-        const objectId = Number(packet.data[2 + (i * 6)]);
-        const selfId = Number(packet.data[3 + (i * 6)]);
-        const amount = Number(packet.data[6 + (i * 6)]);
-        const price = Number(packet.data[7 + (i * 6)]);
+    for (let i = 0; i < flatRows.length; i += 4) {
+        const objectId = flatRows[i];
+        const selfId = flatRows[i + 1];
+        const amount = flatRows[i + 2];
+        const price = flatRows[i + 3];
         if (!Number.isSafeInteger(objectId) || objectId < 1 || seenObjectIds.has(objectId)
             || !Number.isSafeInteger(selfId) || selfId < 1
             || !Number.isSafeInteger(amount) || amount < 1

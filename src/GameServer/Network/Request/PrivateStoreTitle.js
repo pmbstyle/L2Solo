@@ -1,3 +1,9 @@
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const PrivateStore = invoke('GameServer/PrivateStore');
-module.exports = (type) => (session, buffer) => { const packet = new ReceivePacket(buffer); packet.readS(); if (!PrivateStore.setTitle(session, type, packet.data[0])) session?.dataSendToMe?.(invoke('GameServer/Network/Response').actionFailed()); };
+
+module.exports = (type) => (session, buffer) => {
+    const [title] = C4ProtocolNative.decodeFields(buffer, 's').strings;
+    if (!PrivateStore.setTitle(session, type, title)) session?.dataSendToMe?.(invoke('GameServer/Network/Response').actionFailed());
+};

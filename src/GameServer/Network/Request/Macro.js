@@ -1,4 +1,4 @@
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 const Database       = invoke('Database');
 
@@ -9,8 +9,6 @@ const MAX_DESCRIPTION_LENGTH = 32;
 const MAX_ACRONYM_LENGTH = 4;
 const MAX_COMMAND_LENGTH = 255;
 const COMMAND_TYPES = new Set([1, 3, 4]);
-const MIN_MAKE_MACRO_BYTES = 13; // opcode(1) + id(4) + 3 empty UCS2 strings(6) + icon(1) + count(1)
-const MIN_COMMAND_BYTES = 9;     // entry(1) + type(1) + d1(4) + d2(1) + empty UCS2 string(2)
 
 function sendMacros(session, macros) {
     const revision = (session.macroRevision || 0) + 1;
@@ -19,24 +17,7 @@ function sendMacros(session, macros) {
 }
 
 function readMacro(buffer) {
-    if (!Buffer.isBuffer(buffer) || buffer.length < MIN_MAKE_MACRO_BYTES) return null;
-    const packet = new ReceivePacket(buffer);
-    packet.readD().readS().readS().readS();
-    if (packet.offset + 2 > buffer.length) return null;
-    packet.readC().readC();
-    const [id, name, descr, acronym, icon, count] = packet.data;
-
-    if (count > MAX_COMMANDS) return null;
-
-    const commands = [];
-    for (let index = 0; index < count; index++) {
-        if (packet.offset + MIN_COMMAND_BYTES > buffer.length) return null;
-        packet.readC().readC().readD().readC().readS();
-        const [entry, type, d1, d2, command] = packet.data.slice(-5);
-        commands.push({ entry, type, d1, d2, command });
-    }
-
-    return { id, name, descr, acronym, icon, commands };
+    return C4ProtocolNative.decodeMacroMake(buffer);
 }
 
 function validMacro(macro) {
@@ -81,9 +62,7 @@ function remove(session, buffer) {
     if (buffer.length < 5) return;
     const actor = session?.actor;
     if (!actor) return;
-    const packet = new ReceivePacket(buffer);
-    packet.readD();
-    const macroId = packet.data[0];
+    const macroId = C4ProtocolNative.decodeFields(buffer, 'd').ints[0];
     if (!Number.isInteger(macroId) || macroId < 0) return;
     const characterId = actor.fetchId();
 

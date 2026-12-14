@@ -1,16 +1,12 @@
 const World         = invoke('GameServer/World/World');
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function askForTeamUp(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readS()  // Name
-        .readD(); // Distribution
+    const decoded = C4ProtocolNative.decodeFields(buffer, 'sd');
 
     consume(session, {
-                name: packet.data[0],
-        distribution: packet.data[1],
+        name: decoded.strings[0],
+        distribution: decoded.ints[0]
     });
 }
 

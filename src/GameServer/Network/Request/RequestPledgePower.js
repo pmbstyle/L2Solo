@@ -1,4 +1,4 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ServerResponse = invoke('GameServer/Network/Response');
 
@@ -21,29 +21,13 @@ function isLiveActorSession(session, actor) {
 
 function requestPledgePower(session, buffer) {
     if (!session?.actor || session.characterLeaving) return Promise.resolve({ ok: false, code: 'no_actor' });
-    if (!Buffer.isBuffer(buffer) || buffer.length < 9) {
+    const decoded = C4ProtocolNative.decodePledgePower(buffer);
+    if (!decoded) {
         session.dataSendToMe?.(ServerResponse.actionFailed());
         return Promise.resolve({ ok: false, code: 'malformed_packet' });
     }
-    const packet = new ReceivePacket(buffer);
 
-    packet
-        .readD()
-        .readD();
-
-    if (packet.data[1] === 3) {
-        if (buffer.length < 13) {
-            session.dataSendToMe?.(ServerResponse.actionFailed());
-            return Promise.resolve({ ok: false, code: 'malformed_packet' });
-        }
-        packet.readD();
-    }
-
-    return consume(session, {
-        memberId: packet.data[0],
-        action: packet.data[1],
-        privileges: packet.data[2] ?? 0
-    });
+    return consume(session, decoded);
 }
 
 function consume(session, data) {

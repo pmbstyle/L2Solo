@@ -1,15 +1,10 @@
 const World         = invoke('GameServer/World/World');
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function answerForTeamUp(session, buffer) {
-    const packet = new ReceivePacket(buffer);
+    const [id] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
 
-    packet
-        .readD(); // Id
-
-    consume(session, {
-        id: packet.data[0],
-    });
+    consume(session, { id });
 }
 
 function consume(session, data) {

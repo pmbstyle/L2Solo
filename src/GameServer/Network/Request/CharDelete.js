@@ -1,17 +1,12 @@
 const Shared        = invoke('GameServer/Network/Shared');
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const Database      = invoke('Database');
 
 function charDelete(session, buffer) {
     if (!Buffer.isBuffer(buffer) || buffer.length < 5) return;
-    const packet = new ReceivePacket(buffer);
+    const [characterSlot] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
 
-    packet
-        .readD(); // Character Slot
-
-    return consume(session, {
-        characterSlot: packet.data[0]
-    });
+    return consume(session, { characterSlot });
 }
 
 function consume(session, data) {

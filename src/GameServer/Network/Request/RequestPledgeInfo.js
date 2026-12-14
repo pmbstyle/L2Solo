@@ -1,13 +1,13 @@
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ServerResponse = invoke('GameServer/Network/Response');
 
 function requestPledgeInfo(session, buffer) {
-    const packet = new ReceivePacket(buffer);
+    const [clanId] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
 
-    packet.readD();
-
-    const clan = ClanService.findById(packet.data[0]);
+    const clan = ClanService.findById(clanId);
     if (!clan) {
         session.dataSendToMe(ServerResponse.actionFailed());
         return;

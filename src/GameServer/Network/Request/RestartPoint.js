@@ -1,15 +1,9 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 
 function restartPoint(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD(); // Restart point
-
-    consume(session, {
-        location: packet.data[0]
-    });
+    const [location] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
+    consume(session, { location });
 }
 
 function consume(session, data) {

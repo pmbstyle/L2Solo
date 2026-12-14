@@ -1,31 +1,23 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const playerMoveDestination = invoke('GameServer/Geodata/PlayerMoveDestination');
 
 function moveToLocation(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // Destination X
-        .readD()  // Destination Y
-        .readD()  // Destination Z
-        .readD()  // Source X
-        .readD()  // Source Y
-        .readD(); // Source Z
+    const [dstX, dstY, dstZ, srcX, srcY, srcZ] = C4ProtocolNative.decodeFields(buffer, 'dddddd').ints;
 
     consume(session, {
         from: {
-            locX: packet.data[3],
-            locY: packet.data[4],
-            locZ: packet.data[5],
+            locX: srcX,
+            locY: srcY,
+            locZ: srcZ
         },
         to: {
-            locX: packet.data[0],
-            locY: packet.data[1],
+            locX: dstX,
+            locY: dstY,
             // C4 sends the clicked floor Z, while movement destinations use
             // actor Z. Match Lisvus MoveBackwardToLocation's collisionHeight
             // correction here, at the client boundary, so server-generated
             // routes and the already-correct source Z are not raised again.
-            locZ: Math.trunc(packet.data[2] + session.actor.fetchSize()),
+            locZ: Math.trunc(dstZ + session.actor.fetchSize())
         }
     });
 }

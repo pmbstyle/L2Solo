@@ -1,7 +1,7 @@
 'use strict';
 
 const Shared         = invoke('GameServer/Network/Shared');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const AccountName    = invoke('AccountName');
 
 function authLogin(session, buffer) {
@@ -12,30 +12,28 @@ function authLogin(session, buffer) {
         return dropSession(session, new Error('invalid login packet buffer'));
     }
 
-    const packet = new ReceivePacket(buffer);
+    let decoded;
     try {
-        packet
-            .readS()  // Username
-            .readD()  // Session Key (last)
-            .readD(); // Session Key (first)
+        decoded = C4ProtocolNative.decodeFields(buffer, 'sdd');
     } catch (error) {
         return dropSession(session, error);
     }
 
-    const username = AccountName.resolve(packet.data[0]);
+    const rawUsername = decoded.strings[0];
+    const username = AccountName.resolve(rawUsername);
 
     // The client may hand over the same garbage the login server refused to
     // accept. An unusable name has no account, so drop the connection.
     if (!username) {
         return dropSession(session, new Error(
-            `unusable account name in login packet: ${JSON.stringify(packet.data[0])}`
+            `unusable account name in login packet: ${JSON.stringify(rawUsername)}`
         ));
     }
 
     return consume(session, {
         username: username,
-        key2: packet.data[1],
-        key1: packet.data[2],
+        key2: decoded.ints[0],
+        key1: decoded.ints[1]
     });
 }
 

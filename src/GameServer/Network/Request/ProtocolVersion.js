@@ -1,15 +1,11 @@
+'use strict';
+
 const ServerResponse = invoke('GameServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function protocolVersion(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD(); // Protocol Version
-
-    consume(session, {
-        protocolVersion: packet.data[0]
-    });
+    const [version] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
+    consume(session, { protocolVersion: version });
 }
 
 function consume(session, data) {

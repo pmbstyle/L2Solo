@@ -1,4 +1,4 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 
 function openRecipeBook(session, dwarven) {
@@ -24,9 +24,8 @@ function recipeBookOpen(session, buffer) {
         session?.dataSendToMe?.(ServerResponse.actionFailed());
         return;
     }
-    const packet = new ReceivePacket(buffer);
-    packet.readD();
-    openRecipeBook(session, Number(packet.data[0]) === 0);
+    const [bookType] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
+    openRecipeBook(session, bookType === 0);
 }
 
 recipeBookOpen.open = openRecipeBook;

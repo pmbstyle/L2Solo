@@ -1,5 +1,5 @@
 const ServerResponse = invoke('GameServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const PopulationConfig = invoke('GameServer/Bot/Population/PopulationConfig');
 
 const BOT_COMMAND_ALIASES = Object.freeze({
@@ -28,20 +28,11 @@ function logPlayerChat(session, data) {
 }
 
 function speak(session, buffer) {
-    let packet = new ReceivePacket(buffer);
-
-    packet
-        .readS()  // Text
-        .readD(); // Kind
-
-    if (packet.data[1] === 2) {
-        packet.readS(); // Target name for private tell
-    }
-
+    const decoded = C4ProtocolNative.decodeSpeak(buffer);
     return consume(session, {
-        text: packet.data[0],
-        kind: packet.data[1],
-        target: packet.data[2],
+        text: decoded.text,
+        kind: decoded.kind,
+        target: decoded.target
     });
 }
 
