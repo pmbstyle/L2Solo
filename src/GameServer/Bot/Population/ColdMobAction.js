@@ -1,141 +1,140 @@
 'use strict';
 
-// A cold monster's side of a fight (combat core): its skills and the
-// state of its fight, its weapon hit time, one rolled action on a fighter
-// (coldMobAction: BackgroundResolver's solo, party and raid fights) and the
-// expected damage of its actions (actionMix: the solo gate
-// BotTargetMatchup.soloSurvival and the offline hunt model), both over the
-// same choice (NpcCombatChoice), cast times and hit rules (HitRules), so the
-// gate judges the fight the bot meets.
+// Cold monster combat core backed by Rust `l2-cold-world-core` over shared
+// `Arc<StaticWorldData>` (zero per-worker `SkillModel` caches).
 const Formulas = invoke('GameServer/Formulas');
 const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
-const NpcSkills = invoke('GameServer/Npc/NpcSkills');
 const NpcCombatChoice = invoke('GameServer/Npc/NpcCombatChoice');
 const HitRules = invoke('GameServer/Combat/HitRules');
 const CombatantView = invoke('GameServer/Combat/CombatantView');
 const Pull = invoke('GameServer/Bot/AI/BotPullEstimate');
 const Profile = invoke('GameServer/Bot/Population/ColdCombatProfile');
+const WorldDataNative = invoke('GameServer/WorldDataNative');
 const Diagnostics = require('../Economy/EconomyDiagnostics');
 
-// The cold adapter of HitRules.targetModifier for a monster's hit on a
-// fighter ({ profile }: a fighter or a bare holder): the fighter's weaknesses
-// at the hit's time. A bot is no monster race and never undead: no bonus term.
+const { VULN_STAT_LIST, VULN_INDEX, CHOICE_AI_CODE, RESIST_STAT_CODE } = WorldDataNative;
+const AI_NAMES = Object.freeze(['fighter', 'mage', 'balanced', 'archer']);
+const KIND_NAMES = Object.freeze(['hard_control', 'sleep', 'root', 'mute', 'debuff', 'damage', 'buff']);
+const BUFF_MUL = Object.freeze([['pAtkMul', 'pAtk'], ['pDefMul', 'pDef'], ['mAtkMul', 'mAtk'],
+    ['mDefMul', 'mDef'], ['pAtkSpdMul', 'atkSpd'], ['castSpdMul', 'castSpd'], ['mCritRateMul', 'mCritRate']]);
+const BUFF_ADD = Object.freeze([['pEvasionRateAdd', 'evasion'], ['pAccuracyCombatAdd', 'accur'], ['reflectDam', 'reflectDam']]);
+
+let scratchBusy = false;
+const mixParams = new Float64Array(34), mixFlags = new Uint32Array(4), mixOut = new Float64Array(8);
+const actParams = new Float64Array(41), actFlags = new Uint32Array(5), vulnsBuf = new Float64Array(9);
+const ctrlParams = new Float64Array(10), ctrlFlags = new Uint32Array(2), resistOut = [0, 1, NaN];
+const EMPTY_U32 = new Uint32Array(0), EMPTY_F64 = new Float64Array(0), EMPTY_STR = Object.freeze([]);
+const NATIVE_MATH_RANDOM = Math.random;
+const customRng = rng => (typeof rng === 'function' && rng !== NATIVE_MATH_RANDOM ? rng : null);
+const knownNum = v => (v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : NaN);
+
+function writeView(buf, off, v) {
+    buf[off] = v.pAtk; buf[off + 1] = v.pAtkRnd; buf[off + 2] = v.mAtk; buf[off + 3] = v.pDef;
+    buf[off + 4] = v.mDef; buf[off + 5] = v.critRate; buf[off + 6] = v.critDamageMul;
+    buf[off + 7] = v.critDamageAdd; buf[off + 8] = v.mCritRate; buf[off + 9] = v.dex;
+    buf[off + 10] = v.shieldPDef; buf[off + 11] = v.shieldRate;
+}
+
+function packCommonMob(p, v, mob, attacker, target, at, hasSkills, bow, wpnIdx) {
+    const profile = target.profile;
+    writeView(p, 0, attacker);
+    writeView(p, 12, Profile.defenderView(profile, at, target));
+    const sources = Profile.hitSources(target, at);
+    if (!hasSkills) {
+        v.fill(1);
+        if (wpnIdx > 0) v[wpnIdx - 1] = Profile.statMultiplier(profile, VULN_STAT_LIST[wpnIdx - 1], at, sources);
+    } else {
+        for (let i = 0; i < 9; i++) v[i] = Profile.statMultiplier(profile, VULN_STAT_LIST[i], at, sources);
+    }
+    p[24] = knownNum(mob.accur); p[25] = knownNum(profile.evasion);
+    p[26] = Number(profile.maxHp) || 0; p[27] = Number(profile.level) || 1;
+    p[28] = bow ? 0 : Profile.hitStatAdd(target, 'reflectDam', at);
+    p[29] = Number(mob.level) || 1; p[30] = Pull.packOf(mob);
+    p[31] = Number(mob.atkSpd) || 0; p[32] = Number(mob.castSpd) || 0;
+    return sources;
+}
+
 function mobHitModifier(mob, target, at, { magic = false, skill = false, trait = '' } = {}) {
     return HitRules.targetModifier({ magic, skill, trait, weaponKind: String(mob?.weaponKind || '') },
         stat => Profile.statMultiplier(target.profile, stat, at, Profile.hitSources(target, at)), () => 1);
 }
 
-// The cold monster's fight beside its HP: MP (and the fight time it was
-// last regenerated to, regenMp), its skills' reuse, the self buffs it holds,
-// its last debuff, its AI type (NpcCombatChoice).
-const mobSkillLists = new Map();
-function coldMobSkills(mob) {
-    const id = Number(mob?.selfId) || 0;
-    if (!mobSkillLists.has(id)) mobSkillLists.set(id, id ? NpcSkills.combatSkillsFor({ fetchSelfId: () => id }) : []);
-    return mobSkillLists.get(id);
-}
-// saved: coldMobFightSave of the fight's last slice (its times relative to
-// that slice's end, as the encounter's other timers). held: per impairment,
-// characterId -> the time this monster's control on that fighter ends.
-const MOB_IMPAIRMENTS = { hard_control: 'disabled', sleep: 'disabled', root: 'rooted', mute: 'silenced' };
-// heldUntil: the time a bot's stun on this monster ends; dots: the bot's
-// damage over time on it (landOnMob); dotBy: the caster of its last tick.
 function coldMobFight(mob, saved = null) {
-    const { skills, aiType } = mobChoice(mob);
-    return { skills, mp: saved ? Number(saved.mp ?? mob.maxMp) || 0 : Number(mob.maxMp) || 0, mpAt: 0,
+    const ws = WorldDataNative.current(), npcId = ws.ensureNpcCold(mob?.selfId);
+    const hasSkills = npcId > 0 && ws.world.npcColdSkillCount(npcId) > 0;
+    const aiCode = hasSkills ? ws.coldWorld.mobAiType(npcId, Number(mob?.atkRadius) || 0, CHOICE_AI_CODE[mob?.aiType] ?? 255) : 0;
+    return {
+        npcId, hasSkills,
+        get skills() { return npcId > 0 ? invoke('GameServer/Npc/NpcSkills').combatSkillsFor({ fetchSelfId: () => npcId }) : []; },
+        mp: saved ? Number(saved.mp ?? mob.maxMp) || 0 : Number(mob.maxMp) || 0, mpAt: 0,
         maxMp: Number(mob.maxMp) || 0, revMp: Number(mob.revMp) || 0,
-        heldUntil: Number(saved?.heldFor) || 0, dots: (saved?.dots || []).map((dot) => ({ ...dot })),
+        heldUntil: Number(saved?.heldFor) || 0, dots: (saved?.dots || []).map(dot => ({ ...dot })),
         cooldowns: { ...(saved?.cooldowns || {}) }, buffs: new Set(saved?.buffs || []),
         lastDebuffAt: Number.isFinite(saved?.debuffAgo) ? -saved.debuffAgo : -Infinity,
-        held: { disabled: { ...(saved?.held?.disabled || {}) }, rooted: { ...(saved?.held?.rooted || {}) },
-            silenced: { ...(saved?.held?.silenced || {}) } },
-        aiType };
-}
-// What a fresh fight chooses from (actionMix, meleeOnly): the skills of the
-// monster's id and its AI type (NpcCombatChoice.aiTypeFor: its own, else by
-// those skills and its reach). Built per read, not kept per monster view: a
-// gate's view is mostly a new pull object, and the skill list is kept by id.
-function mobChoice(mob) {
-    const skills = coldMobSkills(mob);
-    return { skills, aiType: skills.length ? NpcCombatChoice.aiTypeFor(mob.aiType, skills, mob.atkRadius) : 'fighter' };
-}
-// The monster's MP regained up to fight time, as the hot Npc's regen ticks
-// (Automation: its revMp each Formulas.REGEN_TICK_MS, spread over the time).
-function regenMp(fight, time) {
-    if (time > fight.mpAt && fight.mp < fight.maxMp) {
-        fight.mp = Math.min(fight.maxMp, fight.mp + fight.revMp * (time - fight.mpAt) / Formulas.REGEN_TICK_MS);
-    }
-    fight.mpAt = Math.max(fight.mpAt, time);
-}
-function coldMobFightSave(fight, time) {
-    if (fight.skills.length) regenMp(fight, time);
-    const dots = (fight.dots || []).map((dot) => ({ ...dot, next: dot.next - time }));
-    const heldFor = Math.max(0, (Number(fight.heldUntil) || 0) - time);
-    if (!fight.skills.length && !dots.length && !heldFor) return null;
-    const after = (map) => Object.fromEntries(Object.entries(map).filter(([, until]) => until > time)
-        .map(([key, until]) => [key, until - time]));
-    const effects = { ...(dots.length ? { dots } : {}), ...(heldFor ? { heldFor } : {}) };
-    if (!fight.skills.length) return effects;
-    return { mp: fight.mp, cooldowns: after(fight.cooldowns), buffs: [...fight.buffs],
-        held: { disabled: after(fight.held.disabled), rooted: after(fight.held.rooted), silenced: after(fight.held.silenced) },
-        debuffAgo: Number.isFinite(fight.lastDebuffAt) ? time - fight.lastDebuffAt : null, ...effects };
+        held: { disabled: { ...(saved?.held?.disabled || {}) }, rooted: { ...(saved?.held?.rooted || {}) }, silenced: { ...(saved?.held?.silenced || {}) } },
+        aiType: AI_NAMES[aiCode] || 'fighter', aiCode
+    };
 }
 
-// Damage over time on a cold fighter or monster (hot EffectTicker.applyDot):
-// holder.dots, per effect key its next tick (fight time), ticks left, damage
-// and interval. The same effect landing again starts over (the hot ticker
-// clears its timer); its first tick comes one interval after it lands.
-// by: the caster's characterId (a bot's DoT on a monster: its kill's last hitter).
+function coldMobFightSave(fight, time) {
+    if (fight.hasSkills) {
+        if (time > fight.mpAt && fight.mp < fight.maxMp) fight.mp = Math.min(fight.maxMp, fight.mp + fight.revMp * (time - fight.mpAt) / Formulas.REGEN_TICK_MS);
+        fight.mpAt = Math.max(fight.mpAt, time);
+    }
+    const dots = (fight.dots || []).map(dot => ({ ...dot, next: dot.next - time }));
+    const heldFor = Math.max(0, (Number(fight.heldUntil) || 0) - time);
+    if (!fight.hasSkills && !dots.length && !heldFor) return null;
+    const after = map => Object.fromEntries(Object.entries(map).filter(([, until]) => until > time).map(([k, u]) => [k, u - time]));
+    const effects = { ...(dots.length ? { dots } : {}), ...(heldFor ? { heldFor } : {}) };
+    if (!fight.hasSkills) return effects;
+    return {
+        mp: fight.mp, cooldowns: after(fight.cooldowns), buffs: [...fight.buffs],
+        held: { disabled: after(fight.held.disabled), rooted: after(fight.held.rooted), silenced: after(fight.held.silenced) },
+        debuffAgo: Number.isFinite(fight.lastDebuffAt) ? time - fight.lastDebuffAt : null, ...effects
+    };
+}
+
 function addDot(holder, key, dot, landedAt, by = null) {
     const count = Math.max(0, Number(dot.count) || 0), damage = Math.max(0, Number(dot.damage) || 0);
     if (!count || !damage) return;
     const intervalMs = Math.max(1, Number(dot.intervalMs) || 3000);
-    holder.dots = (holder.dots || []).filter((held) => held.key !== String(key || ''));
-    holder.dots.push({ key: String(key || ''), next: landedAt + intervalMs, left: count, damage, intervalMs,
-        ...(by !== null ? { by } : {}) });
+    holder.dots = (holder.dots || []).filter(held => held.key !== String(key || ''));
+    holder.dots.push({ key: String(key || ''), next: landedAt + intervalMs, left: count, damage, intervalMs, ...(by !== null ? { by } : {}) });
 }
-// The HP a holder's dots take up to time (their ticks at or before it) from
-// its hp before them: never the last point (HitRules.dotTickDamage, as hot);
-// finished ones leave. holder.dotBy: the caster of the latest tick.
+
 function dotDamage(holder, time, hp) {
     if (!holder.dots?.length) return 0;
     let damage = 0, ended = false, lastAt = -Infinity;
     for (const dot of holder.dots) {
         while (dot.left > 0 && dot.next <= time) {
             damage += dot.damage;
-            if (dot.next >= lastAt) {
-                lastAt = dot.next;
-                holder.dotBy = dot.by ?? null;
-            }
-            dot.left -= 1;
-            dot.next += dot.intervalMs;
+            if (dot.next >= lastAt) { lastAt = dot.next; holder.dotBy = dot.by ?? null; }
+            dot.left -= 1; dot.next += dot.intervalMs;
         }
         if (dot.left <= 0) ended = true;
     }
-    if (ended) holder.dots = holder.dots.filter((dot) => dot.left > 0);
+    if (ended) holder.dots = holder.dots.filter(dot => dot.left > 0);
     return HitRules.dotTickDamage(hp, damage);
 }
 
-// An effect's land chance in percent on a cold monster (HitRules.effectLandChance
-// against its trait resist, ColdCombatProfile.npcTraitResist: a raid boss's
-// passive 4045 cuts sleep, root, stun and paralysis to a tenth). caster
-// { level, mAtk, soulshot, spiritshot, blessedSpiritshot }.
 function controlLandChance(mob, semantic, magic, caster) {
-    return HitRules.effectLandChance(semantic, magic, caster, { level: mob.level, mDef: mob.mDef },
-        Profile.npcTraitResist(mob, semantic.effectTrait || semantic.trait));
+    const ws = WorldDataNative.current(), effTrait = semantic.effectTrait || semantic.trait;
+    const useLocal = scratchBusy;
+    if (!useLocal) scratchBusy = true;
+    try {
+        const p = useLocal ? new Float64Array(10) : ctrlParams, f = useLocal ? new Uint32Array(2) : ctrlFlags;
+        p[0] = semantic.baseLandRate === undefined ? 80 : (Number(semantic.baseLandRate) || 0);
+        p[1] = Number(caster?.mAtk) || 0; p[2] = Number(mob?.mDef) || 1;
+        p[3] = Number(caster?.level) || 1; p[4] = Number(mob?.level) || 1;
+        p[5] = Number(semantic.magicLevel) || 0;
+        p[6] = semantic.levelDepend || (semantic.effect === 'paralyze' || semantic.effect === 'fear' || effTrait === 'paralyze' || effTrait === 'fear' ? 1 : 2);
+        p[7] = 0; p[8] = Profile.npcTraitResist(mob, effTrait); p[9] = NaN;
+        f[0] = (magic ? 1 : 0) | (caster?.soulshot ? 2 : 0) | (caster?.spiritshot ? 4 : 0) | (caster?.blessedSpiritshot ? 8 : 0);
+        f[1] = RESIST_STAT_CODE[HitRules.debuffResistStat(semantic)] || 0;
+        return ws.coldWorld.controlLandChance(p, f);
+    } finally { if (!useLocal) scratchBusy = false; }
 }
 
-// A bot's effect on the cold monster: the effect part of a damage+effect or a
-// drain skill (Stun Shot, Shield Stun, Ice Dagger's bleed; hot
-// C4SkillEffects.execute), rolled by controlLandChance. A stun or a paralysis
-// holds the monster (fight.heldUntil: it acts again only after), a poison or
-// a bleed deals its damage over time (fight.dots, dotDamage). A pull is one
-// view of its mobs (BotPullEstimate.pullView: its hits x its pack): a stun
-// on one of them leaves the others striking, as hot, so only an effect that
-// strikes the whole pull (struck, its mobs hit) holds it. Not modelled: a
-// sleep (the fighter's next hit wakes it), fear and stat debuffs (the
-// monster's numbers are fixed for the fight). skill: the cold skill record;
-// caster.characterId: the DoT's owner (addDot). Returns whether an effect landed.
 function landOnMob(mob, fight, skill, caster, time, rng, struck = 1) {
     const semantic = C4SkillRules.resolveCached(skill);
     if (!semantic.effect || semantic.effectType !== 'debuff') return false;
@@ -150,107 +149,42 @@ function landOnMob(mob, fight, skill, caster, time, rng, struck = 1) {
     return true;
 }
 
-// A self buff's stats on the cold monster, as the hot one gains them
-// (EffectStats); positional stats are not modelled. The monster object is
-// the fight's own (npcForSpot, pullView or a copy of the saved encounter's),
-// so a buff cast in one slice reaches the next only through its save.
-const MOB_BUFF_MULS = { pAtkMul: 'pAtk', pDefMul: 'pDef', mAtkMul: 'mAtk', mDefMul: 'mDef', pAtkSpdMul: 'atkSpd',
-    castSpdMul: 'castSpd', mCritRateMul: 'mCritRate' };
-const MOB_BUFF_ADDS = { pEvasionRateAdd: 'evasion', pAccuracyCombatAdd: 'accur', reflectDam: 'reflectDam' };
 function buffColdMob(mob, semantic) {
-    for (const [stat, value] of Object.entries(semantic.stats || {})) {
-        if (MOB_BUFF_MULS[stat]) mob[MOB_BUFF_MULS[stat]] = Number(mob[MOB_BUFF_MULS[stat]] || 0) * Number(value);
-        else if (MOB_BUFF_ADDS[stat]) mob[MOB_BUFF_ADDS[stat]] = Number(mob[MOB_BUFF_ADDS[stat]] || 0) + Number(value);
-    }
+    const stats = semantic.stats || {};
+    for (const [k, field] of BUFF_MUL) if (Object.hasOwn(stats, k)) mob[field] = Number(mob[field] || 0) * Number(stats[k]);
+    for (const [k, field] of BUFF_ADD) if (Object.hasOwn(stats, k)) mob[field] = Number(mob[field] || 0) + Number(stats[k]);
     Profile.forgetViews(mob);
 }
 
-// The time between a cold monster's weapon hits, as the hot Npc's (a bow
-// draws longer).
-function mobAttackMs(mob) {
-    return Math.max(250, Formulas.normalAttackMs(mob.atkSpd, { bow: mob.weaponKind === 'Weapon.Bow' }));
-}
-
-// A monster skill's cast as the hot Npc's: its C4 hit time at the
-// monster's cast (spell) or attack speed, 1000 / 600 ms without one.
-function mobSkillCastMs(mob, skill) {
+const mobAttackMs = mob => WorldDataNative.current().coldWorld.mobAttackMs(Number(mob?.atkSpd) || 0, mob?.weaponKind === 'Weapon.Bow');
+const mobSkillCastMs = (mob, skill) => {
     const spell = skill.fetchSpell?.() === true;
-    return Math.max(250, Formulas.calcSkillHitTime(Number(skill.fetchHitTime?.()) || (spell ? 1000 : 600),
-        spell ? mob.castSpd : mob.atkSpd, { magic: spell }));
+    return Math.max(250, Formulas.calcSkillHitTime(Number(skill.fetchHitTime?.()) || (spell ? 1000 : 600), spell ? mob.castSpd : mob.atkSpd, { magic: spell }));
+};
+
+function actionMix(mob, target, at = 0, fight = null) {
+    const ws = WorldDataNative.current();
+    const npcId = fight?.hasSkills === false ? 0
+        : (fight?.npcId !== undefined ? ws.ensureNpcCold(fight.npcId) : ws.ensureNpcCold(mob?.selfId));
+    const hasSkills = npcId > 0 && ws.world.npcColdSkillCount(npcId) > 0;
+    const bow = mob.weaponKind === 'Weapon.Bow', wpnIdx = VULN_INDEX[HitRules.weaponVulnStat(String(mob?.weaponKind || ''), '', false)] || 0;
+    const explicitAi = fight
+        ? (fight.aiCode ?? CHOICE_AI_CODE[fight.aiType] ?? CHOICE_AI_CODE[mob?.aiType] ?? 255)
+        : (CHOICE_AI_CODE[mob?.aiType] ?? 255);
+    const useLocal = scratchBusy;
+    if (!useLocal) scratchBusy = true;
+    try {
+        const p = useLocal ? new Float64Array(34) : mixParams, f = useLocal ? new Uint32Array(4) : mixFlags;
+        const v = useLocal ? new Float64Array(9) : vulnsBuf, out = useLocal ? new Float64Array(8) : mixOut;
+        packCommonMob(p, v, mob, Profile.attackerView(mob), target, at, hasSkills, bow, wpnIdx);
+        p[33] = Number(mob.atkRadius);
+        f[0] = bow ? 1 : 0; f[1] = wpnIdx; f[2] = explicitAi; f[3] = Number(target.profile?.mDef) > 0 ? 1 : 0;
+        ws.coldWorld.actionMix(npcId, p, f, v, out);
+        return { perAction: out[0], squarePerAction: out[1], actionMs: out[2], perSecond: out[3],
+            actionsPerSecond: out[4], spellShare: out[5], spellPerAction: out[6], spellSquarePerAction: out[7] };
+    } finally { if (!useLocal) scratchBusy = false; }
 }
 
-// A damage skill's hit context on a fighter: a spell meets its element's
-// weakness, a physical skill the monster's weapon weakness.
-function skillContext(mob, skill, target, at) {
-    const semantic = skill.fetchSemantic?.() || {};
-    if (skill.fetchSpell?.() === true) {
-        return { power: skill.fetchPower(), modifier: mobHitModifier(mob, target, at, { magic: true, trait: semantic.trait }) };
-    }
-    return { power: skill.fetchPower(), blow: semantic.skillType === C4SkillRules.BLOW,
-        bow: mob.weaponKind === 'Weapon.Bow', modifier: mobHitModifier(mob, target, at, { skill: true, trait: semantic.trait }) };
-}
-
-// The share of a monster spell that passes the level-fail roll on a fighter
-// (HitRules.rollsMagicLevel: a nuke, a drain), 1 for any other skill.
-function spellLands(mob, skill, profile) {
-    const semantic = skill.fetchSemantic?.() || {};
-    return HitRules.rollsMagicLevel(semantic, skill.fetchSpell?.() === true)
-        ? HitRules.magicLevelChance(semantic, mob.level, profile.level) / 100 : 1;
-}
-
-// The mean of coldMobAction on a fighter (target: { profile }, a fighter or
-// a bare profile holder) from a fresh fight: per action its damage (mean,
-// second moment) and length, per second the damage. A damage skill is cast
-// with its rolled chance (NpcCombatChoice.chance, in its list order), at
-// most once per reuse; the weapon hit otherwise. Self buffs and controls
-// are left out (a control's damage is none, its hold on the fighter is not
-// in the mean): the mean errs high. A skill the fighter's numbers cannot
-// meet (no M.Def for a spell) is left out too.
-function actionMix(mob, target, at = 0, fight = mobChoice(mob)) {
-    const profile = target.profile;
-    const attacker = Profile.attackerView(mob);
-    const defender = Profile.defenderView(profile, at, target);
-    const bow = mob.weaponKind === 'Weapon.Bow';
-    const meleeMs = mobAttackMs(mob);
-    const hitChance = Profile.expectedHitChance(mob.accur, profile.evasion);
-    const modifier = mobHitModifier(mob, target, at);
-    const critical = Math.min(1, Math.max(0, attacker.critRate) / 1000);
-    const reflect = bow ? 0 : Profile.hitStatAdd(target, 'reflectDam', at);
-    const expectedMelee = critRate => {
-        const damage = HitRules.expectedMelee(CombatantView.view({ ...attacker, critRate }), defender, { bow, modifier });
-        return HitRules.meleeReflection(damage, reflect, profile.maxHp, bow).damage;
-    };
-    const plain = expectedMelee(0), crit = expectedMelee(1000);
-    const spread = 1 + Math.pow(Number(attacker.pAtkRnd) || 0, 2) / 3 / 10000;
-    let left = 1, mean = 0, square = 0, ms = 0, spellDamage = 0, spellSquare = 0;
-    const pack = Pull.packOf(mob);
-    for (const skill of fight.skills) {
-        if (skill.fetchTargetKind?.() !== 'enemy' || NpcCombatChoice.category(skill) !== 'damage') continue;
-        const spell = skill.fetchSpell?.() === true;
-        if (spell && !(Number(profile.mDef) > 0)) continue;
-        const castMs = mobSkillCastMs(mob, skill);
-        const share = left * Math.min(NpcCombatChoice.chance(skill, 'damage', fight.aiType) / 100,
-            (meleeMs + castMs) / NpcCombatChoice.reuseMs(skill));
-        const context = skillContext(mob, skill, target, at);
-        const each = pack * (spell ? HitRules.expectedMagicSkill : HitRules.expectedPhysicalSkill)(attacker, defender, context)
-            * spellLands(mob, skill, profile);
-        mean += share * each; square += share * each * each; ms += share * castMs; left -= share;
-        if (spell) { spellDamage += share * each; spellSquare += share * each * each; }
-    }
-    mean += left * hitChance * ((1 - critical) * plain + critical * crit);
-    square += left * hitChance * ((1 - critical) * plain * plain + critical * crit * crit) * spread;
-    ms += left * meleeMs;
-    return { perAction: mean, squarePerAction: square, actionMs: ms, perSecond: mean / ms * 1000,
-        actionsPerSecond: 1000 / ms, spellShare: mean > 0 ? spellDamage / mean : 0, spellPerAction: spellDamage,
-        spellSquarePerAction: spellSquare };
-}
-
-// The monster's expected damage per second on a profile (actionMix), its
-// holder kept per profile so the hits' stat sources are built once
-// (ColdCombatProfile.hitSources): the gate weighs a profile against many mobs.
-// The answer is not kept: a search's mob views are new objects, a key of the
-// ~25 numbers the mix reads cost more to build than the mix, and only a fifth
-// of the asks met a kept answer.
 const holders = new WeakMap();
 function incomingPerSecond(mob, profile, at = 0) {
     let holder = holders.get(profile);
@@ -258,104 +192,65 @@ function incomingPerSecond(mob, profile, at = 0) {
     return actionMix(mob, holder, at).perSecond;
 }
 
-// A monster that fights in melee only: a short weapon reach and no ranged
-// spell (its AI type by NpcCombatChoice.aiTypeFor reads both).
-function meleeOnly(mob) {
-    if (!(Number(mob?.atkRadius) < 200)) return false;
-    return mobChoice(mob).aiType === 'fighter';
-}
+const meleeOnly = mob => { const ws = WorldDataNative.current(); return ws.coldWorld.meleeOnly(ws.ensureNpcCold(mob?.selfId), Number(mob?.atkRadius), CHOICE_AI_CODE[mob?.aiType] ?? 255); };
+const reachOf = (mob, fight) => {
+    const ws = WorldDataNative.current();
+    const npcId = fight?.hasSkills === false ? 0 : (fight?.npcId !== undefined ? ws.ensureNpcCold(fight.npcId) : ws.ensureNpcCold(mob?.selfId));
+    return ws.coldWorld.reachOf(npcId, Number(mob?.atkRadius), CHOICE_AI_CODE[mob?.aiType] ?? 255);
+};
 
-// How far the monster still strikes a target that runs from it: its weapon's
-// reach, for one that fights at range (not meleeOnly) its longest skill's.
-function reachOf(mob, fight) {
-    const weapon = Number(mob?.atkRadius) || 0;
-    if (meleeOnly(mob)) return weapon;
-    return fight.skills.reduce((reach, skill) => Math.max(reach, Number(skill.fetchDistance?.()) || 0), weapon);
-}
-
-// One action of a cold monster on a fighter, as the hot Npc's: a self buff
-// it lacks, a control or damage skill by its rolled chances
-// (NpcCombatChoice), else its weapon hit (HitRules). A control that lands
-// holds the fighter (fight.held; a stun or sleep also its readyAt): a sleep
-// until the monster's next blow wakes it. A pull's skills strike as its
-// weapon hits do (BotPullEstimate.pullView: x its pack). pAtk: a raid's boss
-// share. Returns damage, delayMs and, on a normal hit, reflected damage.
 function coldMobAction(mob, fight, target, { time, at, rng, mobHp = mob.maxHp, pAtk = null }) {
-    const profile = target.profile;
-    const id = target.state?.characterId;
-    const meleeMs = mobAttackMs(mob);
+    const ws = WorldDataNative.current(), npcId = fight.npcId || 0, profile = target.profile, id = target.state?.characterId;
+    const bow = mob.weaponKind === 'Weapon.Bow', wpnIdx = VULN_INDEX[HitRules.weaponVulnStat(String(mob?.weaponKind || ''), '', false)] || 0;
     const attacker = pAtk === null || pAtk === mob.pAtk ? Profile.attackerView(mob) : CombatantView.view({ ...Profile.attackerView(mob), pAtk });
-    const defender = Profile.defenderView(profile, at, target);
-    const bow = mob.weaponKind === 'Weapon.Bow';
-    if (fight.skills.length) regenMp(fight, time);
-    const choice = fight.skills.length ? NpcCombatChoice.select({
-        skills: fight.skills,
-        usable: (skill) => fight.mp >= skill.fetchConsumedMp() && !(fight.cooldowns[skill.fetchSelfId()] > time),
-        buffNeeded: (skill) => !fight.buffs.has(skill.fetchSemantic?.()?.effect)
-            && (skill.fetchSkillType?.() !== 'hot' || mobHp < mob.maxHp),
-        impairments: { disabled: fight.held.disabled[id] > time, rooted: fight.held.rooted[id] > time,
-            silenced: fight.held.silenced[id] > time },
-        aiType: fight.aiType,
-        // A hot player carries no AI type: the hot Npc reads 'fighter'.
-        targetAiType: 'fighter',
-        debuffReady: time - fight.lastDebuffAt >= NpcCombatChoice.DEBUFF_GAP_MS,
-        rng
-    }) : null;
-    if (!choice) {
-        const damage = Profile.hitSucceeds(mob.accur, profile.evasion, rng)
-            ? HitRules.melee(attacker, defender, { bow, spreadRng: rng, modifier: mobHitModifier(mob, target, at) }, rng).damage
-            : 0;
-        const reflect = bow || damage <= 0 ? 0 : Profile.hitStatAdd(target, 'reflectDam', at);
-        return { ...HitRules.meleeReflection(damage, reflect, profile.maxHp, bow), delayMs: meleeMs };
+    const cdKeys = fight.hasSkills ? Object.keys(fight.cooldowns) : EMPTY_STR;
+    let cdIds = EMPTY_U32, cdUntils = EMPTY_F64;
+    if (cdKeys.length) {
+        cdIds = new Uint32Array(cdKeys.length); cdUntils = new Float64Array(cdKeys.length);
+        for (let i = 0; i < cdKeys.length; i++) { cdIds[i] = Number(cdKeys[i]) >>> 0; cdUntils[i] = Number(fight.cooldowns[cdKeys[i]]) || 0; }
     }
-    const skill = choice.skill, semantic = skill.fetchSemantic?.() || {};
-    const spell = skill.fetchSpell?.() === true;
-    if (Diagnostics.active()) Diagnostics.count('cold_mob', 'skill', choice.category);
-    fight.mp -= skill.fetchConsumedMp();
-    fight.cooldowns[skill.fetchSelfId()] = time + NpcCombatChoice.reuseMs(skill);
-    const castMs = mobSkillCastMs(mob, skill);
-    let damage = 0;
-    if (choice.category === 'buff') {
-        fight.buffs.add(semantic.effect);
-        buffColdMob(mob, semantic);
-    } else if (choice.category === 'damage') {
-        // A nuke or a drain first rolls the level-fail roll (hot C4SkillEffects.execute).
-        if (!spell || !HitRules.rollsMagicLevel(semantic, true) || HitRules.magicLevelLands(semantic, mob.level, profile.level, rng)) {
-            const context = skillContext(mob, skill, target, at);
-            damage = Pull.packOf(mob) * (spell ? HitRules.magicSkill : HitRules.physicalSkill)(attacker, defender, context, rng).damage;
-        }
-    } else {
-        if (choice.category === 'debuff') fight.lastDebuffAt = time;
-        // Debuffs, root and mute take the monster's action. Of their effects
-        // a cold fighter meets the hold (until they end) and a poison or a
-        // bleed (its damage over time, dotDamage); a stat debuff is not
-        // modelled (the fighter's profile is fixed for the fight).
-        const durationMs = Number(semantic.durationMs) || 0;
-        const impairment = MOB_IMPAIRMENTS[choice.category];
-        // A pet takes no damage over time here (its HP is the summon's, ticked by no fight loop).
-        const dot = target.vitals ? HitRules.dotOf(semantic, skill.fetchLevel?.(), skill.fetchPower?.()) : null;
-        if ((impairment && durationMs > 0) || dot) {
-            const family = HitRules.resistStats(semantic.effectTrait || semantic.trait);
-            const sources = Profile.hitSources(target, at);
-            const resist = HitRules.traitResistModifier(Profile.statAdd(profile, family.resist, at, sources),
-                Profile.statMultiplier(profile, family.vulnerability, at, sources));
-            const chance = HitRules.effectLandChance(semantic, spell, { level: mob.level, mAtk: mob.mAtk },
-                { level: profile.level, mDef: profile.mDef }, resist);
-            if (chance >= rng() * 100) {
-                if (Diagnostics.active()) Diagnostics.count('cold_mob', 'landed', choice.category);
-                if (impairment && durationMs > 0) {
-                    // A sleep ends at the monster's next weapon hit.
-                    const until = time + castMs + (choice.category === 'sleep' ? Math.min(durationMs, meleeMs) : durationMs);
-                    fight.held[impairment][id] = until;
-                    if (impairment === 'disabled') target.readyAt = Math.max(Number(target.readyAt) || 0, until);
-                }
-                if (dot) addDot(target, semantic.effect, dot, time + castMs);
-            }
-        }
+    const heldBuffs = fight.hasSkills && fight.buffs.size > 0 ? [...fight.buffs] : EMPTY_STR;
+    const useLocal = scratchBusy;
+    if (!useLocal) scratchBusy = true;
+    let out;
+    try {
+        const p = useLocal ? new Float64Array(41) : actParams, f = useLocal ? new Uint32Array(5) : actFlags, v = useLocal ? new Float64Array(9) : vulnsBuf;
+        const sources = packCommonMob(p, v, mob, attacker, target, at, fight.hasSkills, bow, wpnIdx);
+        p[33] = Number(mobHp) || 0; p[34] = Number(mob.maxHp) || 0; p[35] = Number(fight.mp) || 0; p[36] = Number(fight.mpAt) || 0;
+        p[37] = Number(fight.maxMp) || 0; p[38] = Number(fight.revMp) || 0; p[39] = Number(fight.lastDebuffAt); p[40] = Number(time) || 0;
+        f[0] = bow ? 1 : 0; f[1] = wpnIdx; f[2] = fight.aiCode ?? (CHOICE_AI_CODE[fight.aiType] || 0); f[3] = target.vitals ? 1 : 0;
+        f[4] = (fight.held.disabled[id] > time ? 1 : 0) | (fight.held.rooted[id] > time ? 2 : 0) | (fight.held.silenced[id] > time ? 4 : 0);
+        const resBuf = useLocal ? [0, 1, NaN] : resistOut;
+        const resistCb = fight.hasSkills ? (resStat, vulnStat) => {
+            resBuf[0] = Profile.statAdd(profile, resStat, at, sources);
+            resBuf[1] = Profile.statMultiplier(profile, vulnStat, at, sources);
+            resBuf[2] = NaN; return resBuf;
+        } : null;
+        out = ws.coldWorld.coldMobAction(npcId, p, f, v, cdIds, cdUntils, heldBuffs, resistCb, customRng(rng));
+    } finally { if (!useLocal) scratchBusy = false; }
+
+    fight.mp = out.newMp; fight.mpAt = out.newMpAt; fight.lastDebuffAt = out.newLastDebuffAt;
+    if (out.skillKindCode === 255) return { damage: out.damage, reflected: out.reflected, delayMs: out.delayMs };
+    const kindName = KIND_NAMES[out.skillKindCode] || 'damage';
+    if (Diagnostics.active()) Diagnostics.count('cold_mob', 'skill', kindName);
+    fight.cooldowns[out.usedSkillId] = out.usedSkillReuseUntil;
+    if (out.buffApplied) {
+        fight.buffs.add(out.buffEffectName);
+        for (let k = 0; k < 7; k++) if (out.buffMuls[k] !== 1) mob[BUFF_MUL[k][1]] = Number(mob[BUFF_MUL[k][1]] || 0) * out.buffMuls[k];
+        for (let k = 0; k < 3; k++) if (out.buffAdds[k] !== 0) mob[BUFF_ADD[k][1]] = Number(mob[BUFF_ADD[k][1]] || 0) + out.buffAdds[k];
+        Profile.forgetViews(mob);
+    } else if (out.effectLanded) {
+        if (Diagnostics.active()) Diagnostics.count('cold_mob', 'landed', kindName);
+        if (out.impairmentKind === 1) { fight.held.disabled[id] = out.impairmentUntil; target.readyAt = Math.max(Number(target.readyAt) || 0, out.impairmentUntil); }
+        else if (out.impairmentKind === 2) fight.held.rooted[id] = out.impairmentUntil;
+        else if (out.impairmentKind === 3) fight.held.silenced[id] = out.impairmentUntil;
+        if (out.dotApplied) addDot(target, out.dotEffectName, { count: out.dotCount, intervalMs: out.dotIntervalMs, damage: out.dotDamage }, out.dotLandedAt);
     }
-    // spell: the damage met M.Def (the hunt tables split it, HuntCycle).
-    return { damage, delayMs: castMs, spell: spell && choice.category === 'damage' };
+    return { damage: out.damage, delayMs: out.delayMs, spell: out.spell };
 }
 
-module.exports = { mobHitModifier, coldMobFight, coldMobFightSave, buffColdMob, mobAttackMs,
-    mobSkillCastMs, coldMobAction, actionMix, incomingPerSecond, meleeOnly, reachOf, addDot, dotDamage, landOnMob, controlLandChance };
+module.exports = {
+    mobHitModifier, coldMobFight, coldMobFightSave, buffColdMob, mobAttackMs,
+    mobSkillCastMs, coldMobAction, actionMix, incomingPerSecond, meleeOnly, reachOf,
+    addDot, dotDamage, landOnMob, controlLandChance
+};

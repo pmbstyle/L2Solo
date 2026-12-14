@@ -1,151 +1,122 @@
+'use strict';
+
+// Cold drop, spoil, and fight progression resolver backed by Rust
+// `l2-cold-world-core` over process-shared `Arc<StaticWorldData>`.
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const DataCache = invoke('GameServer/DataCache');
 const ProgressionRates = invoke('GameServer/ProgressionRates');
-const NpcSkills = invoke('GameServer/Npc/NpcSkills');
+const WorldDataNative = invoke('GameServer/WorldDataNative');
 const SourceCatalog = require('../../Knowledge/SourceCatalog');
 
-function rewardDataForSpot(spot, rng, npcSelfId = 0) {
-    const defeatedNpcId = Number(npcSelfId || 0);
-    const defeatedReward = defeatedNpcId > 0 ? ItemTemplateIndex.find(DataCache.npcRewards, defeatedNpcId) : null;
-    // A pending fight may outlive its NPC's place in the spot catalogue.
-    // Its explicitly empty drop remains authoritative even after that move.
-    if (defeatedReward && !(defeatedReward.rewards || []).length && !(defeatedReward.spoils || []).length) {
-        return defeatedReward;
-    }
-    const entries = spot?.npcEntries?.length
-        ? spot.npcEntries
-        : (spot?.npcSelfIds || []).map((selfId) => ({ selfId, count: 1 }));
-    // An explicit empty row means zero loot, not missing source data. Keep
-    // it so callers cannot replace it with name aliases or fallback Adena.
-    const byId = entries.map((entry) => ({
-        reward: ItemTemplateIndex.find(DataCache.npcRewards, entry.selfId),
-        count: Math.max(1, Number(entry.count || 1))
-    })).filter((entry) => !!entry.reward);
-    const knownIds = new Set(byId.map((entry) => Number(entry.reward.selfId)));
-    const names = new Set((spot?.npcNames || []).map((name) => String(name || '').trim().toLowerCase()).filter(Boolean));
-    // World-spawn ids may not be the datapack reward ids. The spot index also
-    // carries the monster names, so use that source-backed mapping before
-    // giving up on loot for the fight.
-    const byName = [...names]
-        .flatMap((name) => SourceCatalog.rewardRowsForName(name))
-        .filter((entry) => !knownIds.has(Number(entry.reward.selfId)))
-        .sort((a, b) => a.ordinal - b.ordinal)
-        .map((entry) => ({ reward: entry.reward, count: 1 }));
-    const candidates = [...byId, ...byName];
-    if (!candidates.length) return null;
-    if (defeatedNpcId > 0) {
-        const exact = candidates.find((candidate) => Number(candidate.reward.selfId) === defeatedNpcId)?.reward;
-        if (exact) return exact;
-        const defeatedNpcName = String(ItemTemplateIndex.find(DataCache.npcs, defeatedNpcId)?.template?.name || '')
-            .trim().toLowerCase();
-        return candidates.find((candidate) => (
-            defeatedNpcName && String(candidate.reward.template?.name || '').trim().toLowerCase() === defeatedNpcName
-        ))?.reward || null;
-    }
-    let roll = rng() * candidates.reduce((sum, candidate) => sum + candidate.count, 0);
-    for (const candidate of candidates) {
-        roll -= candidate.count;
-        if (roll <= 0) return candidate.reward;
-    }
-    return candidates[candidates.length - 1].reward;
+const defaultRewardGroupRoll = ProgressionRates.rewardGroupRoll;
+const NATIVE_MATH_RANDOM = Math.random;
+const ratesBuf = new Float64Array(6);
+const EMPTY_U32 = new Uint32Array(0);
+const EMPTY_F64 = new Float64Array(0);
+const EMPTY_STR = Object.freeze([]);
+
+const customRng = rng => (typeof rng === 'function' && rng !== NATIVE_MATH_RANDOM ? rng : null);
+const toPosU32 = v => { const n = Number(v); return Number.isInteger(n) && n > 0 && n < 0xFFFFFFFF ? n >>> 0 : 0; };
+const toEntryU32 = v => { const n = Number(v); return Number.isInteger(n) && n > 0 && n < 0xFFFFFFFF ? n >>> 0 : 0xFFFFFFFF; };
+
+function packRates(p = ProgressionRates.profile()) {
+    ratesBuf[0] = p.exp; ratesBuf[1] = p.sp; ratesBuf[2] = p.adena;
+    ratesBuf[3] = p.drop; ratesBuf[4] = p.epicDrop; ratesBuf[5] = p.spoil;
+    return ratesBuf;
 }
 
-function itemSnapshot(item, amount, sourceMobLevel = 0) {
-    const template = ItemTemplateIndex.find(DataCache.items, item.selfId);
-    if (!template || template.template?.kind === 'Other.Quest') return null;
-    return {
-        selfId: Number(item.selfId),
-        name: item.name || template.template?.name || `Item ${item.selfId}`,
-        amount,
-        kind: template.template?.kind || '',
-        stackable: template.etc?.stackable === true,
-        rank: template.etc?.rank || 'none',
-        sourceMobLevel: Math.max(0, Number(sourceMobLevel) || 0)
-    };
+function packSpot(spot) {
+    if (!spot || typeof spot !== 'object') return { ids: EMPTY_U32, counts: EMPTY_F64, names: EMPTY_STR };
+    const re = spot.npcEntries, rs = spot.npcSelfIds, rn = spot.npcNames;
+    const eL = Array.isArray(re) ? re.length : 0, sL = Array.isArray(rs) ? rs.length : 0, nL = Array.isArray(rn) ? rn.length : 0;
+    const ids = eL ? new Uint32Array(eL) : sL ? new Uint32Array(sL) : EMPTY_U32;
+    const counts = eL ? new Float64Array(eL) : sL ? new Float64Array(sL) : EMPTY_F64;
+    for (let i = 0; i < (eL || sL); i++) {
+        ids[i] = toEntryU32(eL ? re[i]?.selfId : rs[i]);
+        counts[i] = eL ? Math.max(1, Number(re[i]?.count || 1)) : 1;
+    }
+    const names = [];
+    for (let i = 0; i < nL; i++) { const s = String(rn[i] || '').trim().toLowerCase(); if (s) names.push(s); }
+    return { ids, counts, names };
 }
 
-// The level of a defeated NPC: its template level, else the spot average.
-function npcLevel(spot, npcSelfId) {
-    const npc = ItemTemplateIndex.find(DataCache.npcs, npcSelfId);
-    return Math.max(0, Number(npc?.template?.level || spot?.avgLevel || 0));
+const npcLevel = (spot, npcSelfId) => WorldDataNative.current().world.npcLevel(toPosU32(npcSelfId), Number(spot?.avgLevel || 0));
+
+function resolveRewardOrdinal(spot, rng = Math.random, npcSelfId = 0) {
+    const { ids, counts, names } = packSpot(spot);
+    const ord = WorldDataNative.current().coldWorld.resolveRewardOrdinal(ids, counts, names, toPosU32(npcSelfId), customRng(rng));
+    return ord === null || ord === undefined ? null : ord;
 }
 
-function sourceMobLevel(rewardData, spot, npcSelfId = 0) {
-    return npcLevel(spot, npcSelfId || rewardData?.selfId);
+function rewardDataForSpot(spot, rng = Math.random, npcSelfId = 0) {
+    const ord = resolveRewardOrdinal(spot, rng, npcSelfId);
+    return ord !== null ? DataCache.npcRewards[ord] || null : null;
 }
 
 function progressionForFight({ spot, npcSelfId = 0, rng = Math.random } = {}) {
-    const rewardData = rewardDataForSpot(spot, rng, npcSelfId);
-    const npc = ItemTemplateIndex.find(DataCache.npcs, npcSelfId || rewardData?.selfId);
-    const level = Math.max(1, Number(npc?.template?.level || spot?.avgLevel || 1));
-    const expModifier = Number(npc?.rewards?.exp);
-    const sp = Number(npc?.rewards?.sp);
-    if (npc && Number.isFinite(expModifier) && Number.isFinite(sp)) {
-        const maxHpMultiplier = NpcSkills.templateMaxHpMultiplierFor(npc);
-        return {
-            exact: true,
-            exp: Math.max(0, level * level * expModifier * maxHpMultiplier),
-            sp: Math.max(0, sp * maxHpMultiplier)
-        };
+    const ws = WorldDataNative.current(), { ids, counts, names } = packSpot(spot), fn = customRng(rng);
+    let effId = toPosU32(npcSelfId);
+    if (effId === 0) {
+        const ord = ws.coldWorld.resolveRewardOrdinal(ids, counts, names, 0, fn);
+        if (ord !== null && ord !== undefined) effId = toPosU32(DataCache.npcRewards[ord]?.selfId);
     }
-    return {
-        exact: false,
-        exp: Math.max(0, Number(spot?.rewards?.exp || 0)),
-        sp: Math.max(0, Number(spot?.rewards?.sp || 0))
-    };
+    if (effId > 0) ws.ensureNpcCold(effId);
+    return ws.coldWorld.progressionForFight(Number(spot?.avgLevel || 0), Number(spot?.rewards?.exp || 0),
+        Number(spot?.rewards?.sp || 0), ids, counts, names, effId, null);
 }
 
 function rollRewardsForFight({ spot, killerLevel, npcSelfId = 0, rng = Math.random, maxItems = Number.POSITIVE_INFINITY } = {}) {
-    const rewardData = rewardDataForSpot(spot, rng, npcSelfId);
-    if (!rewardData) return null;
-    const defeatedNpcLevel = sourceMobLevel(rewardData, spot, npcSelfId);
-    const result = { adena: 0, items: [] };
-    for (const group of rewardData.rewards || []) {
-        const groupRoll = ProgressionRates.rewardGroupRoll(group, 'drop', {
-            npcLevel: defeatedNpcLevel,
-            killerLevel: Number(killerLevel || 0)
-        }, rng);
-        if (!groupRoll.hit) continue;
-        const item = ProgressionRates.selectDropItem(group, groupRoll.itemRate, rng);
-        if (!item) continue;
-        const amount = ProgressionRates.rollDropAmount(group, item, groupRoll.itemRate, rng);
-        if (Number(item.selfId) === 57) {
-            result.adena += amount;
-        } else if (result.items.length < maxItems) {
-            const snapshot = itemSnapshot(item, amount, defeatedNpcLevel);
-            if (snapshot) result.items.push(snapshot);
+    if (ProgressionRates.rewardGroupRoll !== defaultRewardGroupRoll) {
+        const rewardData = rewardDataForSpot(spot, rng, npcSelfId);
+        if (!rewardData) return null;
+        const lv = npcLevel(spot, npcSelfId || rewardData.selfId), result = { adena: 0, items: [] };
+        for (const group of rewardData.rewards || []) {
+            const gr = ProgressionRates.rewardGroupRoll(group, 'drop', { npcLevel: lv, killerLevel: Number(killerLevel || 0) }, rng);
+            if (!gr.hit) continue;
+            const item = ProgressionRates.selectDropItem(group, gr.itemRate, rng);
+            if (!item) continue;
+            const amount = ProgressionRates.rollDropAmount(group, item, gr.itemRate, rng);
+            if (Number(item.selfId) === 57) result.adena += amount;
+            else if (result.items.length < maxItems) {
+                const t = ItemTemplateIndex.find(DataCache.items, item.selfId);
+                if (t && t.template?.kind !== 'Other.Quest') result.items.push({
+                    selfId: Number(item.selfId), name: item.name || t.template?.name || `Item ${item.selfId}`, amount,
+                    kind: t.template?.kind || '', stackable: t.etc?.stackable === true, rank: t.etc?.rank || 'none',
+                    sourceMobLevel: Math.max(0, Number(lv) || 0)
+                });
+            }
         }
+        return result;
     }
-    return result;
+    const { ids, counts, names } = packSpot(spot);
+    return WorldDataNative.current().coldWorld.rollRewardsForFight(Number(spot?.avgLevel || 0), ids, counts, names,
+        Number(killerLevel || 0), toPosU32(npcSelfId), Number(maxItems), packRates(), customRng(rng));
 }
 
-function rollAdenaForFight(options = {}) {
-    const result = rollRewardsForFight(options);
-    return result === null ? null : result.adena;
-}
-
-function rollForFight({ spot, killerLevel, npcSelfId = 0, rng = Math.random, maxItems = Number.POSITIVE_INFINITY } = {}) {
-    return rollRewardsForFight({ spot, killerLevel, npcSelfId, rng, maxItems })?.items || [];
-}
+const rollAdenaForFight = (options = {}) => { const r = rollRewardsForFight(options); return r === null ? null : r.adena; };
+const rollForFight = (options = {}) => rollRewardsForFight(options)?.items || [];
 
 function rollSpoilForFight({ spot, killerLevel, npcSelfId = 0, rng = Math.random, maxItems = Number.POSITIVE_INFINITY } = {}) {
-    const rewardData = rewardDataForSpot(spot, rng, npcSelfId);
-    if (!rewardData) return [];
-    const defeatedNpcLevel = sourceMobLevel(rewardData, spot, npcSelfId);
-    const spoils = [];
-    for (const group of rewardData.spoils || []) {
-        if (spoils.length >= maxItems) break;
-        const context = {
-            npcLevel: defeatedNpcLevel,
-            killerLevel: Number(killerLevel || 0)
-        };
-        for (const { item, amount } of ProgressionRates.rollSpoilGroup(group, context, rng)) {
-            if (spoils.length >= maxItems) break;
-            const snapshot = itemSnapshot(item, amount, defeatedNpcLevel);
-            if (snapshot) spoils.push(snapshot);
-        }
-    }
-    return spoils;
+    const { ids, counts, names } = packSpot(spot);
+    return WorldDataNative.current().coldWorld.rollSpoilForFight(Number(spot?.avgLevel || 0), ids, counts, names,
+        Number(killerLevel || 0), toPosU32(npcSelfId), Number(maxItems), packRates(), customRng(rng));
 }
 
-module.exports = { npcLevel, rewardDataForSpot, progressionForFight, rollRewardsForFight, rollAdenaForFight, rollForFight, rollSpoilForFight };
+function ensureSpotColdNpcs(ws, packed, killNpcIds) {
+    let anyZero = false;
+    for (let i = 0; i < killNpcIds.length; i++) { if (killNpcIds[i] > 0) ws.ensureNpcCold(killNpcIds[i]); else anyZero = true; }
+    if (!anyZero) return;
+    for (let i = 0; i < packed.ids.length; i++) ws.ensureNpcCold(packed.ids[i]);
+    for (let i = 0; i < packed.names.length; i++) for (const row of SourceCatalog.rewardRowsForName(packed.names[i])) ws.ensureNpcCold(row.reward.selfId);
+}
+
+const exported = {
+    npcLevel, rewardDataForSpot, progressionForFight, rollRewardsForFight, rollAdenaForFight, rollForFight, rollSpoilForFight,
+    _packSpot: packSpot, _packRates: packRates, _customRng: customRng, _toPosU32: toPosU32,
+    _ensureSpotColdNpcs: ensureSpotColdNpcs, _resolveRewardOrdinal: resolveRewardOrdinal,
+    _isUnpatched: () => ProgressionRates.rewardGroupRoll === defaultRewardGroupRoll
+        && exported.rollRewardsForFight === rollRewardsForFight
+        && exported.rollSpoilForFight === rollSpoilForFight
+        && exported.progressionForFight === progressionForFight
+};
+module.exports = exported;

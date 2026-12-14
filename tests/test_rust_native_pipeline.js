@@ -1790,11 +1790,13 @@ async function runCrossThreadWorldDataShareTest() {
             WorldDataNative.ensureNpc(st1, probeId);
             result.probeNpcId = probeId;
             result.hasProbeAfter = st1.world.hasNpc(probeId);
+            result.hasProbeColdAfter = st1.world.hasNpcCold(probeId);
             // Regression check: old state handle methods remain safe after resetState().
             WorldDataNative.resetState();
             result.oldStateSafeAfterReset = st1.ensureNpc(probeId);
         } else if (workerData.mode === 'check_and_mutate') {
             result.sawProbeFromPeer = st1.world.hasNpc(workerData.probeNpcId);
+            result.sawProbeColdFromPeer = st1.world.hasNpcCold(workerData.probeNpcId);
             const orig0 = DataCache.npcs[0];
             DataCache.npcs[0] = { ...orig0 };
             ItemTemplateIndex.invalidate(DataCache.npcs);
@@ -1844,10 +1846,12 @@ async function runCrossThreadWorldDataShareTest() {
     assert.equal(w1.sorc50HasClearMind, true, 'Sorcerer lv50 treePassives includes Clear Mind (1297)');
     assert.ok(w1.probeNpcId > 0, 'found real huntable probe NPC in DataCache.npcs');
     assert.equal(w1.hasProbeAfter, true, 'worker 1 populated probe NPC into shared StaticWorldData');
+    assert.equal(w1.hasProbeColdAfter, true, 'worker 1 populated probe NPC cold skills into shared StaticWorldData');
     assert.equal(w1.oldStateSafeAfterReset, true, 'old state handle ensureNpc remains bound after resetState');
     assert.notEqual(wHookPatch.instanceId, w1.instanceId, 'pre-boot monkey-patched worker must not poison canonical shared Arc');
     assert.equal(w2.instanceId, w1.instanceId, 'worker 2 must attach zero-copy to the exact same Arc<StaticWorldData>');
     assert.equal(w2.sawProbeFromPeer, true, 'worker 2 must immediately observe NPC registered by worker 1');
+    assert.equal(w2.sawProbeColdFromPeer, true, 'worker 2 must immediately observe NPC cold skills registered by worker 1');
     assert.ok(w2.mutatedEpoch > w2.epoch, 'replacing DataCache.npcs row must bump WorldDataNative epoch');
     assert.notEqual(w2.mutatedInstanceId, w1.instanceId, 'mutated fixture must isolate into a local Arc<StaticWorldData>');
     assert.notEqual(wRewardMut.instanceId, w1.instanceId, 'mutating reward overall before boot must produce distinct fingerprint');
@@ -2003,6 +2007,209 @@ async function runCrossThreadWorldDataShareTest() {
     }
 }
 
+async function runColdWorldCoreTest() {
+    const workerScript = `
+        const assert = require('node:assert/strict');
+        const path = require('node:path');
+        const { parentPort, workerData } = require('node:worker_threads');
+        require(path.join(workerData.root, 'src/Global'));
+        const DataCache = invoke('GameServer/DataCache');
+        DataCache.init();
+        const WorldDataNative = invoke('GameServer/WorldDataNative');
+        const Drops = invoke('GameServer/Bot/Population/BackgroundDropResolver');
+        const ColdKillRewards = invoke('GameServer/Bot/Population/ColdKillRewards');
+        const ColdMobAction = invoke('GameServer/Bot/Population/ColdMobAction');
+        const SpotRewardExpectation = require(path.join(workerData.root, 'src/GameServer/Bot/Economy/SpotRewardExpectation'));
+        const ws = WorldDataNative.current();
+
+        // Positive + negative controls for defeatedNpcId normalization (negative must not wrap to u32::MAX).
+        const gremlinSpot = { id: 'cw_gremlin', avgLevel: 1, npcEntries: [{ selfId: 1, count: 1 }] };
+        const negRes = Drops.rewardDataForSpot(gremlinSpot, () => 0, -1);
+        assert.equal(Number(negRes?.selfId), 1, 'negative npcSelfId falls back to spot candidate roll');
+        const missingRes = Drops.rewardDataForSpot({ id: 'cw_none', npcEntries: [{ selfId: 999999, count: 1 }] }, () => 0, 999999);
+        assert.equal(missingRes, null, 'unknown npcSelfId returns null');
+
+        // Custom JS rng exceptions must propagate cleanly out of Rust NativeColdWorld without swallowing.
+        assert.throws(
+            () => Drops.rewardDataForSpot(gremlinSpot, () => { throw new Error('custom_rng_boom'); }, 0),
+            /custom_rng_boom/,
+            'custom JS rng error must propagate from resolveRewardNpcId'
+        );
+        assert.throws(
+            () => ColdKillRewards.roll({
+                spot: gremlinSpot,
+                kills: [{ npcSelfId: 1 }],
+                killerLevel: 1,
+                rng: () => { throw new Error('kill_rng_boom'); }
+            }),
+            /kill_rng_boom/,
+            'custom JS rng error must propagate from rollColdKills'
+        );
+
+        // Boundary validation: undersized native buffers must throw clean napi errors (never panic).
+        assert.throws(() => ws.coldWorld.actionMix(1, new Float64Array(4), new Uint32Array(4), new Float64Array(9), new Float64Array(8)), /too small/);
+        assert.throws(() => ws.coldWorld.actionMix(1, new Float64Array(34), new Uint32Array(4), new Float64Array(9), new Float64Array(2)), /too small/);
+        assert.throws(() => ws.coldWorld.expectedNpcReward(1, 1, 1, new Float64Array(6), new Float64Array(3)), /out_f64/);
+        assert.throws(() => ws.coldWorld.controlLandChance(new Float64Array(3), new Uint32Array(2)), /too small/);
+
+        // Positive + negative control for SpotRewardExpectation analytical valuation.
+        const ev = SpotRewardExpectation.value(gremlinSpot, 1);
+        assert.ok(ev && ev.adena > 0 && ev.drop > 0 && ev.load > 0 && ev.spoil === 0, 'positive control: Gremlin expectation');
+        assert.equal(SpotRewardExpectation.value({ id: 'cw_empty', npcEntries: [] }, 1), null, 'negative control: empty spot');
+        assert.equal(SpotRewardExpectation.value('non_object_spot', 1), null, 'negative control: truthy non-object spot returns null');
+
+        // Exact C4 base-stat resist translation (CON / MEN / WIT / NONE) via native controlLandChance.
+        const ctrlP = new Float64Array([50, 100, 100, 40, 40, 40, 2, 0, 1, 43]);
+        const conCh = ws.coldWorld.controlLandChance(ctrlP, new Uint32Array([1, 1]));
+        const menCh = ws.coldWorld.controlLandChance(ctrlP, new Uint32Array([1, 2]));
+        const witCh = ws.coldWorld.controlLandChance(ctrlP, new Uint32Array([1, 3]));
+        const noneCh = ws.coldWorld.controlLandChance(ctrlP, new Uint32Array([1, 0]));
+        assert.ok(Math.abs(conCh - 38.6370135) < 1e-4, 'CON base-stat resist applies CON bonus table');
+        assert.ok(Math.abs(menCh - 39.6795522) < 1e-4, 'MEN base-stat resist applies MEN bonus table');
+        assert.ok(Math.abs(witCh - 12.8886396) < 1e-4, 'WIT base-stat resist applies WIT bonus table');
+        assert.ok(Math.abs(noneCh - 52.0) < 1e-6, 'NONE base-stat resist leaves base chance unscaled');
+
+        // maxItems NaN and fractional parity in rollRewardsForFight.
+        const nanMax = Drops.rollRewardsForFight({ spot: gremlinSpot, killerLevel: 1, npcSelfId: 1, rng: () => 0, maxItems: NaN });
+        assert.equal(nanMax.items.length, 0, 'maxItems=NaN yields 0 non-adena items');
+        const halfMax = Drops.rollRewardsForFight({ spot: gremlinSpot, killerLevel: 1, npcSelfId: 1, rng: () => 0, maxItems: 0.5 });
+        assert.equal(halfMax.items.length, 1, 'maxItems=0.5 rounds up via ceil to 1 item');
+
+        // In-place spot mutation must not return stale packed entries.
+        const mutSpot = { id: 'cw_mut', avgLevel: 1, npcEntries: [{ selfId: 1, count: 1 }] };
+        assert.equal(Number(Drops.rewardDataForSpot(mutSpot, () => 0, 0)?.selfId), 1);
+        mutSpot.npcEntries[0].selfId = 1509;
+        assert.equal(Number(Drops.rewardDataForSpot(mutSpot, () => 0, 0)?.selfId), 1509, 'in-place npcEntries mutation takes effect immediately');
+
+        // Monkey-patched Math.random must be respected instead of bypassed by Rust FastRng.
+        const origRandom = Math.random;
+        let patchedCalls = 0;
+        Math.random = () => { patchedCalls++; return 0.0; };
+        try {
+            Drops.rewardDataForSpot(gremlinSpot, Math.random, 0);
+            assert.ok(patchedCalls > 0, 'monkey-patched Math.random must be invoked');
+        } finally {
+            Math.random = origRandom;
+        }
+
+        // Duplicate selfId empty-first + non-empty-second name lookup, drop-name override isolation, and push invalidation.
+        const origRewardsLen = DataCache.npcRewards.length;
+        try {
+            const dupId = 993101;
+            const ovId = 993102;
+            DataCache.npcRewards.push(
+                { selfId: dupId, template: { name: 'Synthetic Dup Mob' }, rewards: [], spoils: [] },
+                { selfId: dupId, template: { name: 'Synthetic Dup Mob' }, rewards: [{ overall: 100, items: [{ selfId: 57, min: 500, max: 500, chance: 100 }] }], spoils: [] },
+                { selfId: ovId, template: { name: 'Synthetic Ov Mob' }, rewards: [{ overall: 100, items: [{ selfId: 1864, min: 1, max: 1, chance: 100 }] }], spoils: [] },
+                { selfId: ovId, template: { name: 'Synthetic Ov Mob' }, rewards: [{ overall: 100, items: [{ selfId: 1864, name: 'SYNTH_BLEED', min: 1, max: 1, chance: 100 }] }], spoils: [] }
+            );
+            const dupSpot = { id: 'cw_dup', avgLevel: 1, npcNames: ['Synthetic Dup Mob'] };
+            const dupRoll = Drops.rollRewardsForFight({ spot: dupSpot, killerLevel: 1, npcSelfId: 0, rng: () => 0 });
+            assert.equal(dupRoll?.adena, 500, 'name-resolved duplicate selfId uses non-empty second row');
+            const ovRoll = Drops.rollRewardsForFight({ spot: { id: 'cw_ov', avgLevel: 1, npcEntries: [{ selfId: ovId, count: 1 }] }, killerLevel: 1, npcSelfId: ovId, rng: () => 0 });
+            assert.notEqual(ovRoll?.items?.[0]?.name, 'SYNTH_BLEED', 'second duplicate row drop-name override must not bleed onto first row');
+            // Push another duplicate row onto existing selfId and verify WorldDataNative.current() invalidates.
+            const prevEpoch = WorldDataNative.current().epoch;
+            DataCache.npcRewards.push({ selfId: dupId, template: { name: 'Synthetic Dup Extra' }, rewards: [], spoils: [] });
+            assert.ok(WorldDataNative.current().epoch > prevEpoch, 'pushing duplicate selfId onto DataCache.npcRewards invalidates WorldDataNative');
+        } finally {
+            DataCache.npcRewards.length = origRewardsLen;
+            WorldDataNative.resetState();
+        }
+
+        // Lazy ColdMobAction.coldMobFight.skills getter, actionMix missing accur/evasion/mDef, reachOf undefined atkRadius, hitSucceeds strict <, and dual-throw error priority.
+        const casterNpc = DataCache.npcs.find((n) => {
+            if (n.template?.ai && String(n.template.ai).toLowerCase() !== 'mage') return false;
+            const sks = invoke('GameServer/Npc/NpcSkills').combatSkillsFor({ fetchSelfId: () => Number(n.selfId) });
+            return sks.some((s) => s.fetchTargetKind?.() === 'enemy' && s.fetchSpell?.() === true
+                && Number(s.fetchDistance?.()) >= 200 && !s.fetchSemantic?.()?.effect);
+        });
+        assert.ok(casterNpc, 'datapack contains a ranged spellcasting monster');
+        const casterStats = invoke('GameServer/Bot/Population/ColdCombatProfile').npcCombatStats(casterNpc);
+        const fight = ColdMobAction.coldMobFight(casterStats);
+        assert.equal(fight.hasSkills, true);
+        assert.equal(ColdMobAction.meleeOnly(casterStats), false, 'ranged spellcaster is not meleeOnly');
+        assert.ok(ColdMobAction.reachOf(casterStats, fight) >= 200, 'ranged spellcaster reach >= 200');
+        assert.ok(ColdMobAction.reachOf({ ...casterStats, atkRadius: undefined }, fight) >= 200, 'reachOf scans skills when atkRadius is undefined');
+        assert.ok(Array.isArray(fight.skills) && fight.skills.length > 0, 'lazy .skills getter returns combat skill list');
+
+        // actionMix with missing profile.mDef excludes spells; missing accur/evasion uses expectedHitChance = 1.0.
+        const noMdefMix = ColdMobAction.actionMix(casterStats, { profile: { level: 40, pDef: 200, maxHp: 1000, dex: 30, effects: [], skills: [] } }, 0, fight);
+        assert.equal(noMdefMix.spellPerAction, 0, 'actionMix excludes spells when profile.mDef is missing');
+        const noAccMix = ColdMobAction.actionMix(
+            { selfId: 0, level: 10, pAtk: 100, pAtkRnd: 0, atkSpd: 300, castSpd: 333, critRate: 0, atkRadius: 40 },
+            { profile: { level: 10, pDef: 100, mDef: 100, maxHp: 1000, dex: 30, effects: [], skills: [] } }
+        );
+        assert.ok(Math.abs(noAccMix.perAction - 70) < 1e-6, 'actionMix uses expectedHitChance=1.0 when accur/evasion omitted');
+
+        // hitSucceeds strict '<': rng() === hitChance (0.8) must miss (0 damage), 0.7999 must hit.
+        const bareMob = { selfId: 0, level: 10, pAtk: 100, pAtkRnd: 0, atkSpd: 300, castSpd: 333, accur: 80, critRate: 0, maxHp: 100, maxMp: 0, revMp: 0 };
+        const bareTarget = { state: { characterId: 1 }, profile: { level: 10, pDef: 100, mDef: 100, evasion: 80, maxHp: 1000, dex: 30, effects: [], skills: [] } };
+        const missHit = ColdMobAction.coldMobAction(bareMob, ColdMobAction.coldMobFight(bareMob), bareTarget, { time: 0, at: 0, rng: () => 0.8 });
+        assert.equal(missHit.damage, 0, 'rng() === hitChance must miss');
+        const landHit = ColdMobAction.coldMobAction(bareMob, ColdMobAction.coldMobFight(bareMob), bareTarget, { time: 0, at: 0, rng: () => 0.7999 });
+        assert.equal(landHit.damage, 70, 'positive control: rng() < hitChance must hit');
+
+        // Dual-throw priority: when resist lookup fails on a debuff skill, first error propagates without extra rng draw.
+        const debuffNpc = DataCache.npcs.find((n) => {
+            const sks = invoke('GameServer/Npc/NpcSkills').combatSkillsFor({ fetchSelfId: () => Number(n.selfId) });
+            const hasBuff = sks.some((s) => s.fetchTargetKind?.() === 'self' && s.fetchSemantic?.()?.effectType === 'buff' && s.fetchSemantic?.()?.effect);
+            if (hasBuff) return false;
+            return sks.some((s) => s.fetchTargetKind?.() === 'enemy' && ['hard_control', 'sleep', 'root', 'mute', 'debuff'].includes(invoke('GameServer/Npc/NpcCombatChoice').category(s))
+                && (Number(s.fetchSemantic?.()?.durationMs) > 0 || invoke('GameServer/Combat/HitRules').dotOf(s.fetchSemantic?.() || {}, s.fetchLevel?.(), s.fetchPower?.())));
+        });
+        assert.ok(debuffNpc, 'datapack contains a debuff/control monster without self-buff');
+        const debuffStats = invoke('GameServer/Bot/Population/ColdCombatProfile').npcCombatStats(debuffNpc);
+        const debuffFight = ColdMobAction.coldMobFight(debuffStats);
+        let dualRngDraws = 0;
+        let drawsAtThrow = -1;
+        const ProfileMod = invoke('GameServer/Bot/Population/ColdCombatProfile');
+        const origStatAdd = ProfileMod.statAdd;
+        ProfileMod.statAdd = () => { drawsAtThrow = dualRngDraws; throw new Error('FIRST_RESIST_BOOM'); };
+        try {
+            assert.throws(
+                () => ColdMobAction.coldMobAction(debuffStats, debuffFight, {
+                    state: { characterId: 1 },
+                    profile: { level: 40, pDef: 300, mDef: 300, evasion: 50, maxHp: 1000, dex: 30, shieldPDef: 0, shieldRate: 0, effects: [], skills: [] },
+                    vitals: { hp: 1000, maxHp: 1000 }
+                }, {
+                    time: 0, at: 0, rng: () => {
+                        dualRngDraws++;
+                        if (drawsAtThrow >= 0) throw new Error('SECOND_RNG_BOOM');
+                        return 0.0;
+                    }
+                }),
+                /FIRST_RESIST_BOOM/,
+                'resistCb throw must abort immediately before subsequent rng draw'
+            );
+            assert.ok(drawsAtThrow > 0, 'positive control: select_skill invoked rng before resistCb');
+            assert.equal(dualRngDraws, drawsAtThrow, 'rng must not be called again after resistCb throws');
+        } finally {
+            ProfileMod.statAdd = origStatAdd;
+        }
+
+        assert.throws(
+            () => ColdMobAction.coldMobAction(casterStats, fight, {
+                state: { characterId: 1 },
+                profile: { level: 40, pDef: 300, mDef: 300, evasion: 50, maxHp: 1000, dex: 30, shieldPDef: 0, shieldRate: 0, effects: [], skills: [] },
+                vitals: { hp: 1000, maxHp: 1000 }
+            }, { time: 0, at: 0, rng: () => { throw new Error('mob_action_rng_boom'); } }),
+            /mob_action_rng_boom/,
+            'custom JS rng error must propagate from coldMobAction'
+        );
+        const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));
+        assert.deepEqual(forbidden, [], 'cold-world modules must remain worker-pure');
+        parentPort.postMessage({ ok: true });
+    `;
+    const res = await new Promise((resolve, reject) => {
+        const w = new Worker(workerScript, { eval: true, workerData: { root: ROOT } });
+        w.on('message', resolve);
+        w.on('error', reject);
+        w.on('exit', (code) => { if (code !== 0) reject(new Error(`ColdWorld worker exited ${code}`)); });
+    });
+    assert.equal(res.ok, true);
+}
+
 async function main() {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-native-pipeline-'));
     try {
@@ -2011,6 +2218,7 @@ async function main() {
         testBuildHelpers(tmpRoot);
         testEnsureNativeMatrix(tmpRoot);
         testLiveAdapters();
+        await runColdWorldCoreTest();
         await runCrossThreadWorldDataShareTest();
         console.log('test_rust_native_pipeline: PASS');
     } finally {
