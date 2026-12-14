@@ -8,6 +8,7 @@ function npcTalk(session, npc) {
 
     session.activeNpcShop = null;
     session.activeNpcSellShop = null;
+    session.activeAdminPanel = null;
     session.activeMultiSell = null;
     session.activeWarehouse = null;
     session.activePetExchange = null;

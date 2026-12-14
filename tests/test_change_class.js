@@ -228,6 +228,41 @@ function createSession({ level = 20, classId = 0, activeNpcTalk = { objectId: 77
     assert.strictEqual(switchSession.packets.slice(packetsBeforeRelease).some((p) => p[0] === 0x0f), false,
         'aborted actor-switch transfer must not send success HTML to replacement actor');
 
+    // Admin panel (.admin -> Change Profession) must work remotely without a nearby Temple Priest
+    const AdminPanel = invoke('GameServer/Actor/Generics/AdminPanel');
+    const NativeUiSession = invoke('GameServer/World/Generics/NativeUiSession');
+    const NpcTalk = invoke('GameServer/World/Generics/NpcTalk');
+    const adminSession = createSession({ level: 20, classId: 31, activeNpcTalk: null, locX: 50000, locY: 50000, locZ: -5000 });
+    AdminPanel(adminSession, adminSession.actor);
+    assert.strictEqual(adminSession.activeAdminPanel, true, '.admin must mark activeAdminPanel on the session');
+    adminSession.packets.length = 0;
+    await ChangeClass(adminSession, ['change-class', 'menu', 'darkelven']);
+    assert.strictEqual(adminSession.packets.some((p) => p[0] === 0x0f), true,
+        '.admin change-class menu darkelven must render the Dark Elven class transfer HTML without a nearby priest');
+    const adminTransferRes = await ChangeClass(adminSession, ['change-class', '32', 'Palus', 'Knight']);
+    assert.strictEqual(adminTransferRes?.ok, true, '.admin change-class must allow class transfer without a nearby priest');
+    assert.strictEqual(adminSession.actor.fetchClassId(), 32, '.admin change-class must promote Dark Fighter to Palus Knight');
+
+    // Lifecycle & queue-abort guards for activeAdminPanel
+    NativeUiSession.reset(adminSession);
+    assert.strictEqual(adminSession.activeAdminPanel, null, 'NativeUiSession.reset must clear activeAdminPanel');
+    AdminPanel(adminSession, adminSession.actor);
+    NpcTalk(adminSession, { fetchId: () => 77844, fetchSelfId: () => 7844, fetchName: () => 'Trader', fetchTitle: () => '' });
+    assert.strictEqual(adminSession.activeAdminPanel, null, 'talking to a regular NPC must clear activeAdminPanel');
+
+    const queuedAdminSession = createSession({ level: 40, classId: 32, activeNpcTalk: null, locX: 50000, locY: 50000, locZ: -5000 });
+    AdminPanel(queuedAdminSession, queuedAdminSession.actor);
+    let releaseAdminQueue;
+    const adminQueueGate = new Promise((resolve) => { releaseAdminQueue = resolve; });
+    const adminBlocker = QuestService.mutate(queuedAdminSession, () => adminQueueGate);
+    const queuedAdminTransfer = ChangeClass(queuedAdminSession, ['change-class', '33', 'Shillien', 'Knight']);
+    queuedAdminSession.activeAdminPanel = null;
+    releaseAdminQueue();
+    await adminBlocker;
+    const queuedAdminRes = await queuedAdminTransfer;
+    assert.strictEqual(queuedAdminRes?.ok, false, 'queued admin change-class must abort if activeAdminPanel is cleared before execution');
+    assert.strictEqual(queuedAdminSession.actor.fetchClassId(), 32, 'aborted admin transfer must not promote class');
+
     console.log('Class change checks passed');
 })().catch((err) => {
     console.error(err);

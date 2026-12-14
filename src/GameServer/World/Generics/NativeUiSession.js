@@ -5,6 +5,7 @@ const TRANSIENT_ACTOR_INTERACTION_KEYS = [
     'activeNpcShop',
     'activeNpcSellShop',
     'activeAdminShop',
+    'activeAdminPanel',
     'activeMerchantTrade',
     'activeWarehouse',
     'activeEnchantItem',

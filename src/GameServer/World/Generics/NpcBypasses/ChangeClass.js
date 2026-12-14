@@ -41,18 +41,20 @@ module.exports = async function changeClass(session, parts) {
     const actor = session?.actor;
     const talk = session?.activeNpcTalk;
     const priest = nearbyPriest(session);
-    if (!priest) {
+    const usingAdmin = !priest && Boolean(session?.activeAdminPanel);
+    const host = priest || (usingAdmin && actor ? { fetchId: () => actor.fetchId(), fetchSelfId: () => 7070 } : null);
+    if (!host) {
         session?.dataSendToMe?.(ServerResponse.actionFailed());
         return { ok: false, reason: 'npc' };
     }
 
     if (parts[1] === 'menu' && RACES.has(parts[2])) {
-        const trialLink = `<br><a action="bypass -h quest ${ThirdProfessionTrial.id} offer">Third Profession Field Trial</a><br>`;
-        showFile(session, priest, `data/Html/Gatekeeper/class-transfer-${parts[2]}.html`, trialLink);
+        const trialLink = priest ? `<br><a action="bypass -h quest ${ThirdProfessionTrial.id} offer">Third Profession Field Trial</a><br>` : '';
+        showFile(session, host, `data/Html/Gatekeeper/class-transfer-${parts[2]}.html`, trialLink);
         return;
     }
     if (parts[1] === 'main') {
-        showFile(session, priest, `data/Html/${priest.fetchSelfId()}.html`);
+        showFile(session, host, `data/Html/${host.fetchSelfId()}.html`);
         return;
     }
 
@@ -60,7 +62,7 @@ module.exports = async function changeClass(session, parts) {
     if (!parts[1] || !Number.isInteger(targetClassId)) return;
 
     if (actorBusy(session, actor)) {
-        html(session, priest, '<html><body>Class Transfer:<br>You cannot change your class while in combat, trading, or busy.</body></html>');
+        html(session, host, '<html><body>Class Transfer:<br>You cannot change your class while in combat, trading, or busy.</body></html>');
         return { ok: false, reason: 'busy' };
     }
 
@@ -70,35 +72,43 @@ module.exports = async function changeClass(session, parts) {
     const preflight = ClassTransfer.eligibility(actor, targetClassId);
     if (!preflight.ok) {
         if (preflight.reason === 'wrong_profession') {
-            html(session, priest, '<html><body>Class Transfer:<br>This class transfer is not available for your current profession.</body></html>');
+            html(session, host, '<html><body>Class Transfer:<br>This class transfer is not available for your current profession.</body></html>');
         }
         return preflight;
     }
     if (Number(actor.fetchLevel()) < preflight.requiredLevel) {
-        html(session, priest, `<html><body>Class Transfer:<br>You must be at least level <font color="LEVEL">${preflight.requiredLevel}</font> to perform this class transfer.</body></html>`);
+        html(session, host, `<html><body>Class Transfer:<br>You must be at least level <font color="LEVEL">${preflight.requiredLevel}</font> to perform this class transfer.</body></html>`);
         return { ok: false, reason: 'level', requiredLevel: preflight.requiredLevel };
     }
 
     // Both entry points share the character's quest queue so a simultaneous
     // level-only transfer cannot race a hand-in of the three trial marks.
     const result = await invoke('GameServer/Quest/QuestService').mutate(session, async () => {
-        if (session.actor !== actor || session.activeNpcTalk !== talk) {
+        if (session.actor !== actor) {
             return { ok: false, reason: 'interrupted' };
         }
-        if (!nearbyPriest(session)) return { ok: false, reason: 'npc' };
+        if (usingAdmin) {
+            if (!session.activeAdminPanel) return { ok: false, reason: 'npc' };
+        } else {
+            if (session.activeNpcTalk !== talk) return { ok: false, reason: 'interrupted' };
+            if (!nearbyPriest(session)) return { ok: false, reason: 'npc' };
+        }
         if (actorBusy(session, actor)) return { ok: false, reason: 'busy' };
         return ClassTransfer.transfer(session, targetClassId);
     });
-    if (session.actor !== actor || session.activeNpcTalk !== talk) return result;
+    if (session.actor !== actor || (usingAdmin ? !session.activeAdminPanel : session.activeNpcTalk !== talk)) {
+        if (result?.reason === 'npc') session.dataSendToMe?.(ServerResponse.actionFailed());
+        return result;
+    }
     if (!result.ok) {
         if (result.reason === 'level') {
-            html(session, priest, `<html><body>Class Transfer:<br>You must be at least level <font color="LEVEL">${result.requiredLevel}</font> to perform this class transfer.</body></html>`);
+            html(session, host, `<html><body>Class Transfer:<br>You must be at least level <font color="LEVEL">${result.requiredLevel}</font> to perform this class transfer.</body></html>`);
         } else if (result.reason === 'wrong_profession') {
-            html(session, priest, '<html><body>Class Transfer:<br>This class transfer is not available for your current profession.</body></html>');
+            html(session, host, '<html><body>Class Transfer:<br>This class transfer is not available for your current profession.</body></html>');
         } else if (result.reason === 'persistence') {
-            html(session, priest, '<html><body>Class Transfer:<br>The class transfer could not be completed. Your previous profession was restored.</body></html>');
+            html(session, host, '<html><body>Class Transfer:<br>The class transfer could not be completed. Your previous profession was restored.</body></html>');
         } else if (result.reason === 'busy') {
-            html(session, priest, '<html><body>Class Transfer:<br>You cannot change your class while in combat, trading, or busy.</body></html>');
+            html(session, host, '<html><body>Class Transfer:<br>You cannot change your class while in combat, trading, or busy.</body></html>');
         } else if (result.reason === 'npc') {
             session.dataSendToMe?.(ServerResponse.actionFailed());
         }
@@ -106,7 +116,7 @@ module.exports = async function changeClass(session, parts) {
     }
 
     const className = parts.slice(2).join(' ') || 'new profession';
-    html(session, priest, `<html><body>Class Transfer:<br>Congratulations! You have successfully advanced your path and became a <font color="LEVEL">${className}</font>!<br><br><a action="bypass -h change-class main">Return</a></body></html>`);
+    html(session, host, `<html><body>Class Transfer:<br>Congratulations! You have successfully advanced your path and became a <font color="LEVEL">${className}</font>!<br><br><a action="bypass -h change-class main">Return</a></body></html>`);
     return result;
 };
 
