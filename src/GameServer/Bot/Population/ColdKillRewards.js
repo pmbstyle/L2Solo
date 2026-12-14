@@ -1,80 +1,68 @@
+'use strict';
+
+// Cold kill reward batching backed by Rust `l2-cold-world-core` (`rollColdKills`).
 const ProgressionRates = invoke('GameServer/ProgressionRates');
-const BackgroundDropResolver = invoke('GameServer/Bot/Population/BackgroundDropResolver');
+const Drops = invoke('GameServer/Bot/Population/BackgroundDropResolver');
 const ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile');
+const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
 const Formulas = invoke('GameServer/Formulas');
+const WorldDataNative = invoke('GameServer/WorldDataNative');
 
 const SPOIL_SKILL_ID = 254;
+const spotMetaBuf = new Float64Array(5);
+const spoilerBuf = new Float64Array(2);
 
-function randInt(rng, min, max) {
-    return Math.floor(rng() * (max - min + 1)) + min;
-}
-
-// The Spoil level a cold fighter knows, 0 when it has not learned Spoil.
-function spoilSkillLevel(profile) {
-    const spoil = (profile?.skills || []).find((skill) => Number(skill.selfId) === SPOIL_SKILL_ID);
-    return Number(spoil?.level || 0);
-}
-
-// The spoiler of a cold fight, or null when nobody there can cast Spoil.
 function spoilerFor(state, profile) {
-    const skillLevel = spoilSkillLevel(profile);
+    const skillLevel = Number((profile?.skills || []).find(s => Number(s.selfId) === SPOIL_SKILL_ID)?.level || 0);
     return skillLevel > 0 ? { level: Number(state.level || 1), skillLevel } : null;
 }
 
-// Rewards of the kills one cold fighter or one cold party made in a resolve.
-// Solo and party fights both take their rewards from here, so a reward rule
-// changes for both at once; the base exp and SP of every cold kill come only
-// from this function.
-//
-// The random draws come in a fixed order: base exp/SP of every kill, the drop
-// roll of every kill, the spot's fallback adena for kills without reward data,
-// then, for each kill, its drop owner (only when `dropOwners` recipients share
-// the drops), the spoiler's Spoil landing roll against that kill's NPC level
-// and, when Spoil landed, the spoil.
 function roll({ spot, kills, killerLevel, rng, spoiler = null, dropOwners = 0 }) {
-    const OverhitReward = invoke('GameServer/Progression/OverhitReward');
-    const progression = kills.map((kill) => {
-        const base = BackgroundDropResolver.progressionForFight({ spot, npcSelfId: kill.npcSelfId, rng });
-        const penalized = invoke('GameServer/Progression/MobExperience').rewards(base.exp, base.sp, killerLevel,
-            BackgroundDropResolver.npcLevel(spot, kill.npcSelfId));
-        const overhit = OverhitReward.resolveContext(kill.overhitContext, penalized.exp);
-        return { exp: overhit.adjustedExp, sp: penalized.sp, overhit };
-    });
-    const rolls = kills.map((kill) => BackgroundDropResolver.rollRewardsForFight({
-        spot,
-        killerLevel,
-        npcSelfId: kill.npcSelfId,
-        rng
-    }));
-    const rates = ProgressionRates.profile();
-    const adena = rolls.reduce((sum, rolled) => (
-        sum + (rolled === null
-            ? Math.round(randInt(rng, spot.rewards.adenaMin, spot.rewards.adenaMax) * rates.adena)
-            : rolled.adena)
-    ), 0);
-    const loot = [];
-    for (let index = 0; index < kills.length; index++) {
-        const drops = rolls[index]?.items || [];
-        const owner = drops.length && dropOwners > 0
-            ? Math.min(dropOwners - 1, Math.floor(rng() * dropOwners))
-            : 0;
-        const npcSelfId = kills[index].npcSelfId;
-        const spoiled = spoiler !== null && Formulas.calcSpoilSuccess({
-            skillId: SPOIL_SKILL_ID,
-            skillLevel: spoiler.skillLevel,
-            attackerLevel: spoiler.level,
-            targetLevel: BackgroundDropResolver.npcLevel(spot, npcSelfId)
-        }, rng);
-        const spoil = spoiled
-            ? BackgroundDropResolver.rollSpoilForFight({ spot, killerLevel, npcSelfId, rng })
-            : [];
-        loot.push({ drops, owner, spoil });
+    if (!Drops._isUnpatched()) {
+        const Overhit = invoke('GameServer/Progression/OverhitReward'), MobExp = invoke('GameServer/Progression/MobExperience');
+        const progression = kills.map(k => {
+            const b = Drops.progressionForFight({ spot, npcSelfId: k.npcSelfId, rng });
+            const p = MobExp.rewards(b.exp, b.sp, killerLevel, Drops.npcLevel(spot, k.npcSelfId));
+            const oh = Overhit.resolveContext(k.overhitContext, p.exp);
+            return { exp: oh.adjustedExp, sp: p.sp, overhit: oh };
+        });
+        const rolls = kills.map(k => Drops.rollRewardsForFight({ spot, killerLevel, npcSelfId: k.npcSelfId, rng }));
+        const rates = ProgressionRates.profile();
+        const adena = rolls.reduce((s, r) => s + (r === null
+            ? Math.round((Math.floor(rng() * (spot.rewards.adenaMax - spot.rewards.adenaMin + 1)) + spot.rewards.adenaMin) * rates.adena)
+            : r.adena), 0);
+        const loot = kills.map((k, i) => {
+            const drops = rolls[i]?.items || [];
+            const owner = drops.length && dropOwners > 0 ? Math.min(dropOwners - 1, Math.floor(rng() * dropOwners)) : 0;
+            const spoiled = spoiler !== null && Formulas.calcSpoilSuccess({
+                skillId: SPOIL_SKILL_ID, skillLevel: spoiler.skillLevel, attackerLevel: spoiler.level,
+                targetLevel: Drops.npcLevel(spot, k.npcSelfId)
+            }, rng);
+            return { drops, owner, spoil: spoiled ? Drops.rollSpoilForFight({ spot, killerLevel, npcSelfId: k.npcSelfId, rng }) : [] };
+        });
+        return { progression, adena, loot };
     }
-    return { progression, adena, loot };
+    const ws = WorldDataNative.current(), packed = Drops._packSpot(spot), n = kills.length;
+    const killNpcIds = new Uint32Array(n), killOverhit = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+        const k = kills[i] || {}, oh = k.overhitContext, o = i * 3;
+        killNpcIds[i] = Drops._toPosU32(k.npcSelfId);
+        if (oh?.overHitEligible) { killOverhit[o] = 1; killOverhit[o + 1] = Number(oh.overhitDamage) || 0; killOverhit[o + 2] = Number(oh.targetMaxHp) || 0; }
+    }
+    Drops._ensureSpotColdNpcs(ws, packed, killNpcIds);
+    spotMetaBuf[0] = Number(spot?.avgLevel || 0); spotMetaBuf[1] = Number(spot?.rewards?.exp || 0);
+    spotMetaBuf[2] = Number(spot?.rewards?.sp || 0); spotMetaBuf[3] = Number(spot?.rewards?.adenaMin || 0);
+    spotMetaBuf[4] = Number(spot?.rewards?.adenaMax || 0);
+    let spArg = null;
+    if (spoiler !== null) {
+        spoilerBuf[0] = Number(spoiler.level) || 1;
+        spoilerBuf[1] = Number(C4SkillRules.resolveCached({ selfId: SPOIL_SKILL_ID, level: Number(spoiler.skillLevel) || 1 })?.magicLevel) || 0;
+        spArg = spoilerBuf;
+    }
+    return ws.coldWorld.rollColdKills(spotMetaBuf, packed.ids, packed.counts, packed.names, killNpcIds, killOverhit,
+        Number(killerLevel || 0), Drops._packRates(), spArg, Math.max(0, Number(dropOwners) || 0) >>> 0, Drops._customRng(rng));
 }
 
-// Exp and SP one fighter receives from a base reward (a whole kill or a party
-// share): the server rates and the fighter's own exp bonus.
 function scaledProgression({ exp, sp }, { rates, profile, timestamp }) {
     return {
         exp: Math.round(exp * rates.exp * ColdCombatProfile.statMultiplier(profile, 'expMul', timestamp)),

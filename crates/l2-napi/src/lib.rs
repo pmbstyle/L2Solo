@@ -48,7 +48,9 @@ use napi_derive::napi;
 mod world_data;
 pub use world_data::{
     clear_shared_world_data, try_attach_shared_world_data, NativeWorldData, WorldCharacterTables,
+    WorldColdTables,
 };
+pub mod cold_world;
 pub mod persist_wal;
 pub mod c4_protocol;
 pub mod c4_protocol_ext;
@@ -5985,5 +5987,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    26
+    27
 }

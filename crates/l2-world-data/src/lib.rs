@@ -28,6 +28,7 @@ pub const MAX_WORLD_SKILL_TREE_ROWS: usize = 1_000_000;
 pub const ADENA_ITEM_ID: u32 = 57;
 pub const UNKNOWN_NPC_SENTINEL: u32 = 0xFFFF_FFFF;
 pub const UNKNOWN_CLASS_SENTINEL: u32 = 0xFFFF_FFFF;
+pub const NO_REWARD_ORDINAL: u32 = 0xFFFF_FFFF;
 
 // NPC flags packed into u32 across FFI (huntable is implicit for registered NPCs;
 // unhuntable NPCs are registered via `register_unhuntable`).
@@ -49,6 +50,57 @@ pub const AI_TYPE_OTHER: u8 = 5;
 pub const ITEM_FLAG_STACKABLE: u16 = 1 << 0;
 pub const ITEM_FLAG_CONSUMABLE: u16 = 1 << 1;
 pub const ITEM_FLAG_QUEST: u16 = 1 << 2;
+pub const ITEM_FLAG_STACKABLE_STRICT: u16 = 1 << 3;
+
+// Canonical NPC combat skill target kinds (`NpcCombatChoice`).
+pub const SKILL_TARGET_OTHER: u8 = 0;
+pub const SKILL_TARGET_SELF: u8 = 1;
+pub const SKILL_TARGET_ENEMY: u8 = 2;
+
+// Canonical NPC combat skill categories (`NpcCombatChoice.category`).
+pub const SKILL_CAT_HARD_CONTROL: u8 = 0;
+pub const SKILL_CAT_SLEEP: u8 = 1;
+pub const SKILL_CAT_ROOT: u8 = 2;
+pub const SKILL_CAT_MUTE: u8 = 3;
+pub const SKILL_CAT_DEBUFF: u8 = 4;
+pub const SKILL_CAT_DAMAGE: u8 = 5;
+
+// Canonical NPC combat skill bitmask flags.
+pub const NPC_SKILL_FLAG_SPELL: u16 = 1 << 0;
+pub const NPC_SKILL_FLAG_HOT: u16 = 1 << 1;
+pub const NPC_SKILL_FLAG_BLOW: u16 = 1 << 2;
+pub const NPC_SKILL_FLAG_ROLLS_MAGIC_LEVEL: u16 = 1 << 3;
+pub const NPC_SKILL_FLAG_HAS_EFFECT: u16 = 1 << 4;
+pub const NPC_SKILL_FLAG_BUFF_EFFECT: u16 = 1 << 5;
+pub const NPC_SKILL_FLAG_HAS_DOT: u16 = 1 << 6;
+
+// Canonical debuff resist base stat codes (`HitRules.debuffResistStat`).
+pub const RESIST_STAT_NONE: u8 = 0;
+pub const RESIST_STAT_CON: u8 = 1;
+pub const RESIST_STAT_MEN: u8 = 2;
+pub const RESIST_STAT_WIT: u8 = 3;
+
+// Canonical NPC AI type enum matching `NpcCombatChoice.AI_TYPES`.
+pub const CHOICE_AI_FIGHTER: u8 = 0;
+pub const CHOICE_AI_MAGE: u8 = 1;
+pub const CHOICE_AI_BALANCED: u8 = 2;
+pub const CHOICE_AI_ARCHER: u8 = 3;
+pub const CHOICE_AI_NONE: u8 = 255;
+
+/// Encode a drop-name override key (`reward_ordinal`, `is_spoil`, `group_idx`, `item_idx`).
+#[inline]
+pub fn drop_name_override_key(
+    reward_ordinal: u32,
+    is_spoil: bool,
+    group_idx: usize,
+    item_idx: usize,
+) -> Option<u64> {
+    if group_idx > 0x0FFF || item_idx > 0x07FF {
+        return None;
+    }
+    let slot = ((is_spoil as u32) << 23) | ((group_idx as u32) << 11) | (item_idx as u32);
+    Some(((reward_ordinal as u64) << 24) | (slot as u64))
+}
 
 // Item crystal/grade ranks matching `etc.rank`.
 pub const ITEM_RANK_NONE: u8 = 0;
@@ -103,6 +155,77 @@ impl ItemTemplate {
     pub fn is_quest(&self) -> bool {
         (self.flags & ITEM_FLAG_QUEST) != 0
     }
+
+    /// Strict `etc.stackable === true` matching `BackgroundDropResolver.itemSnapshot`.
+    #[inline]
+    pub fn is_stackable_strict(&self) -> bool {
+        (self.flags & ITEM_FLAG_STACKABLE_STRICT) != 0
+    }
+}
+
+/// Textual item template metadata stored alongside `ItemTemplate` in `StaticWorldData`
+/// so `ItemTemplate` remains `Copy` while `BackgroundDropResolver` / `ColdKillRewards`
+/// can construct item snapshots directly from Rust without scanning `DataCache.items`.
+#[derive(Debug, Clone, Default)]
+pub struct ItemTextMeta {
+    pub name: String,
+    pub kind: String,
+    pub rank: String,
+}
+
+/// Lightweight eager base NPC metadata loaded once for every `DataCache.npcs` row
+/// (first-match-wins), serving `npcLevel`, `progressionForFight`, and name matching.
+#[derive(Debug, Clone, Default)]
+pub struct NpcBaseMeta {
+    pub level: f64,
+    pub exp_mod: f64,
+    pub sp: f64,
+    pub has_exact_rewards: bool,
+    pub name_lower: String,
+}
+
+/// Complete canonical C4 NPC combat skill entry stored once per NPC inside
+/// `StaticWorldData`, replacing per-worker `ColdMobAction.mobSkillLists` V8 caches.
+#[derive(Debug, Clone)]
+pub struct NpcCombatSkill {
+    pub self_id: u32,
+    pub level: u32,
+    pub target_kind: u8,
+    pub category: u8,
+    pub flags: u16,
+    pub vuln_idx: u8,
+    pub resist_stat_code: u8,
+    pub consumed_mp: f64,
+    pub power: f64,
+    pub hit_time_ms: f64,
+    pub reuse_ms: f64,
+    pub distance: f64,
+    pub raw_distance: f64,
+    pub duration_ms: f64,
+    pub magic_level: f64,
+    pub level_depend: f64,
+    pub eff_level_depend: f64,
+    pub base_land_rate: f64,
+    pub dot_count: u32,
+    pub dot_interval_ms: f64,
+    pub dot_damage: f64,
+    pub effect_name: String,
+    pub resist_stat_name: String,
+    pub vuln_stat_name: String,
+    /// `[pAtkMul, pDefMul, mAtkMul, mDefMul, pAtkSpdMul, castSpdMul, mCritRateMul]`
+    pub buff_muls: [f64; 7],
+    /// `[pEvasionRateAdd, pAccuracyCombatAdd, reflectDam]`
+    pub buff_adds: [f64; 3],
+}
+
+/// Lazily-populated process-shared cold combat extras for an NPC (`max_hp_mul`
+/// from `NpcSkills.templateMaxHpMultiplierFor` + full combat skill list).
+/// `combat_skills` is stored as `Arc<[NpcCombatSkill]>` so callers can snapshot
+/// out of the `RwLock` in O(1) with zero heap allocation before JS callbacks.
+#[derive(Debug, Clone)]
+pub struct NpcColdRecord {
+    pub max_hp_mul: f64,
+    pub combat_skills: Arc<[NpcCombatSkill]>,
 }
 
 /// Canonical C4 NPC damage skill entry shared between `l2-matchup-core`,
@@ -386,9 +509,19 @@ pub struct CombinedDropStream {
 #[derive(Debug, Clone)]
 pub struct NpcRewardRecord {
     pub npc_id: u32,
+    pub name_lower: String,
     pub rewards: Vec<DropGroup>,
     pub spoils: Vec<DropGroup>,
     pub drop_streams: Vec<NpcDropStream>,
+}
+
+/// Raw reward input row passed into `StaticWorldData::with_full_data`.
+#[derive(Debug, Clone)]
+pub struct RawNpcRewardInput {
+    pub npc_id: u32,
+    pub name_lower: String,
+    pub rewards: Vec<DropGroup>,
+    pub spoils: Vec<DropGroup>,
 }
 
 /// Canonical C4 experience threshold table (`levels[level - 1]`, `u64` for Lv 80 = 4,200,000,000).
@@ -529,13 +662,19 @@ pub struct StaticWorldData {
     id: u64,
     fingerprint: u64,
     items: HashMap<u32, ItemTemplate>,
-    rewards: HashMap<u32, NpcRewardRecord>,
+    item_meta: HashMap<u32, ItemTextMeta>,
+    reward_rows: Vec<NpcRewardRecord>,
+    reward_index_by_id: HashMap<u32, usize>,
+    reward_ordinals_by_name: HashMap<String, Vec<usize>>,
+    drop_name_overrides: HashMap<u64, String>,
+    npc_base: HashMap<u32, NpcBaseMeta>,
     experience: ExperienceTable,
     class_vitals: HashMap<u32, ClassVitals>,
     revitalize: RevitalizeTable,
     class_templates: HashMap<u32, ClassTemplate>,
     skill_trees: HashMap<u32, Vec<SkillTreeEntry>>,
     npcs: RwLock<HashMap<u32, NpcEntry>>,
+    npc_cold: RwLock<HashMap<u32, NpcColdRecord>>,
 }
 
 static NEXT_WORLD_DATA_ID: AtomicU64 = AtomicU64::new(1);
@@ -562,7 +701,7 @@ impl StaticWorldData {
         )
     }
 
-    /// Construct a full `StaticWorldData` including process-shared class vitals,
+    /// Construct a `StaticWorldData` including process-shared class vitals,
     /// revitalize curves, class templates, and merged cold-lineage skill trees.
     /// Precomputes per-NPC drop/spoil streams using `items` stackability (first-match-wins).
     #[allow(clippy::too_many_arguments)]
@@ -576,34 +715,99 @@ impl StaticWorldData {
         class_templates: HashMap<u32, ClassTemplate>,
         skill_trees: HashMap<u32, Vec<SkillTreeEntry>>,
     ) -> Self {
-        let mut rewards: HashMap<u32, NpcRewardRecord> = HashMap::with_capacity(raw_rewards.len());
-        for (npc_id, drop_groups, spoil_groups) in raw_rewards {
-            // Preserve first-match-wins semantics (`ItemTemplateIndex.find`).
-            if rewards.contains_key(&npc_id) {
-                continue;
-            }
-            let drop_streams = build_drop_streams(&drop_groups, &spoil_groups, &items);
-            rewards.insert(
+        let converted = raw_rewards
+            .into_iter()
+            .map(|(npc_id, rewards, spoils)| RawNpcRewardInput {
                 npc_id,
-                NpcRewardRecord {
-                    npc_id,
-                    rewards: drop_groups,
-                    spoils: spoil_groups,
-                    drop_streams,
-                },
-            );
+                name_lower: String::new(),
+                rewards,
+                spoils,
+            })
+            .collect();
+        Self::with_full_data(
+            fingerprint,
+            items,
+            HashMap::new(),
+            converted,
+            HashMap::new(),
+            HashMap::new(),
+            experience,
+            class_vitals,
+            revitalize,
+            class_templates,
+            skill_trees,
+        )
+    }
+
+    /// Construct a complete `StaticWorldData` including textual item metadata,
+    /// reward name indices, eager NPC base metadata, and character tables.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_full_data(
+        fingerprint: u64,
+        items: HashMap<u32, ItemTemplate>,
+        item_meta: HashMap<u32, ItemTextMeta>,
+        raw_rewards: Vec<RawNpcRewardInput>,
+        drop_name_overrides: HashMap<u64, String>,
+        npc_base: HashMap<u32, NpcBaseMeta>,
+        experience: ExperienceTable,
+        class_vitals: HashMap<u32, ClassVitals>,
+        revitalize: RevitalizeTable,
+        class_templates: HashMap<u32, ClassTemplate>,
+        skill_trees: HashMap<u32, Vec<SkillTreeEntry>>,
+    ) -> Self {
+        let mut reward_rows: Vec<NpcRewardRecord> = Vec::with_capacity(raw_rewards.len());
+        let mut reward_index_by_id: HashMap<u32, usize> = HashMap::with_capacity(raw_rewards.len());
+        let mut reward_ordinals_by_name: HashMap<String, Vec<usize>> =
+            HashMap::with_capacity(raw_rewards.len());
+        for (ordinal, row) in raw_rewards.into_iter().enumerate() {
+            let RawNpcRewardInput {
+                npc_id,
+                name_lower,
+                rewards: drop_groups,
+                spoils: spoil_groups,
+            } = row;
+            // Index all non-empty rows by normalized name with exact source ordinal
+            // (matching `SourceCatalog.rewardRowsForName`), even when a `selfId` repeats.
+            if (!drop_groups.is_empty() || !spoil_groups.is_empty()) && !name_lower.is_empty() {
+                reward_ordinals_by_name
+                    .entry(name_lower.clone())
+                    .or_default()
+                    .push(ordinal);
+            }
+            // Preserve first-match-wins semantics (`ItemTemplateIndex.find`) for ID lookup
+            // while retaining every source row at its exact ordinal for name-alias resolution.
+            let is_first = !reward_index_by_id.contains_key(&npc_id);
+            let drop_streams = if is_first {
+                reward_index_by_id.insert(npc_id, ordinal);
+                build_drop_streams(&drop_groups, &spoil_groups, &items)
+            } else {
+                Vec::new()
+            };
+            reward_rows.push(NpcRewardRecord {
+                npc_id,
+                name_lower,
+                rewards: drop_groups,
+                spoils: spoil_groups,
+                drop_streams,
+            });
         }
         Self {
             id: NEXT_WORLD_DATA_ID.fetch_add(1, Ordering::Relaxed),
             fingerprint,
             items,
-            rewards,
+            item_meta,
+            reward_rows,
+            reward_index_by_id,
+            reward_ordinals_by_name,
+            drop_name_overrides,
+            npc_base,
             experience,
             class_vitals,
             revitalize,
             class_templates,
             skill_trees,
             npcs: RwLock::new(HashMap::with_capacity(2048)),
+            npc_cold: RwLock::new(HashMap::with_capacity(2048)),
         }
     }
 
@@ -693,7 +897,12 @@ impl StaticWorldData {
 
     #[inline]
     pub fn rewards_len(&self) -> usize {
-        self.rewards.len()
+        self.reward_index_by_id.len()
+    }
+
+    #[inline]
+    pub fn reward_rows_len(&self) -> usize {
+        self.reward_rows.len()
     }
 
     #[inline]
@@ -704,6 +913,74 @@ impl StaticWorldData {
     #[inline]
     pub fn get_item(&self, item_id: u32) -> Option<&ItemTemplate> {
         self.items.get(&item_id)
+    }
+
+    #[inline]
+    pub fn get_item_meta(&self, item_id: u32) -> Option<&ItemTextMeta> {
+        self.item_meta.get(&item_id)
+    }
+
+    #[inline]
+    pub fn get_npc_base(&self, npc_id: u32) -> Option<&NpcBaseMeta> {
+        self.npc_base.get(&npc_id)
+    }
+
+    #[inline]
+    pub fn npc_base_len(&self) -> usize {
+        self.npc_base.len()
+    }
+
+    #[inline]
+    pub fn reward_ordinals_for_name(&self, name_lower: &str) -> &[usize] {
+        self.reward_ordinals_by_name
+            .get(name_lower)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    #[inline]
+    pub fn get_reward_ordinal(&self, npc_id: u32) -> Option<usize> {
+        self.reward_index_by_id.get(&npc_id).copied()
+    }
+
+    #[inline]
+    pub fn get_reward_by_ordinal(&self, ordinal: usize) -> Option<&NpcRewardRecord> {
+        self.reward_rows.get(ordinal)
+    }
+
+    #[inline]
+    pub fn drop_name_override(
+        &self,
+        reward_ordinal: usize,
+        is_spoil: bool,
+        group_idx: usize,
+        item_idx: usize,
+    ) -> Option<&str> {
+        let ord_u32 = u32::try_from(reward_ordinal).ok()?;
+        let key = drop_name_override_key(ord_u32, is_spoil, group_idx, item_idx)?;
+        self.drop_name_overrides.get(&key).map(String::as_str)
+    }
+
+    #[inline]
+    pub fn read_npc_cold(&self) -> RwLockReadGuard<'_, HashMap<u32, NpcColdRecord>> {
+        self.npc_cold.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn has_npc_cold(&self, npc_id: u32) -> bool {
+        self.read_npc_cold().contains_key(&npc_id)
+    }
+
+    pub fn register_npc_cold(
+        &self,
+        npc_id: u32,
+        record: NpcColdRecord,
+    ) -> Result<(), &'static str> {
+        let mut guard = self.npc_cold.write().unwrap_or_else(|e| e.into_inner());
+        if guard.len() >= MAX_WORLD_NPCS && !guard.contains_key(&npc_id) {
+            return Err("npc_cold table exceeds MAX_WORLD_NPCS");
+        }
+        guard.insert(npc_id, record);
+        Ok(())
     }
 
     /// Matches JS `tmpl?.etc?.stackable !== false`: unknown items default to stackable.
@@ -717,7 +994,9 @@ impl StaticWorldData {
 
     #[inline]
     pub fn get_reward(&self, npc_id: u32) -> Option<&NpcRewardRecord> {
-        self.rewards.get(&npc_id)
+        self.reward_index_by_id
+            .get(&npc_id)
+            .and_then(|&ord| self.reward_rows.get(ord))
     }
 
     #[inline]
@@ -815,7 +1094,7 @@ impl StaticWorldData {
                 continue;
             }
             let npc_id = raw_id as u32;
-            let Some(reward) = self.rewards.get(&npc_id) else {
+            let Some(reward) = self.get_reward(npc_id) else {
                 continue;
             };
             for s in &reward.drop_streams {

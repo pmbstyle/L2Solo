@@ -5,10 +5,12 @@
 
 use l2_world_data::{
     clear_shared, publish_shared, try_attach_shared, ClassTemplate, ClassVitals, DropGroup,
-    DropItemEntry, ExperienceTable, ItemTemplate, NpcEntry, NpcSpotMeta, RevitalizeTable,
-    SkillTreeEntry, SkillTreeRow, StaticWorldData, ADENA_ITEM_ID, MAX_WORLD_CLASSES,
-    MAX_WORLD_REVITALIZE_LEN, MAX_WORLD_SKILL_TREE_ENTRIES, MAX_WORLD_SKILL_TREE_ROWS,
-    NPC_FLAG_BOSS, NPC_FLAG_PROTECTED_RAID,
+    DropItemEntry, ExperienceTable, ItemTemplate, ItemTextMeta, NpcBaseMeta, NpcColdRecord,
+    NpcCombatSkill, NpcEntry, NpcSpotMeta, RawNpcRewardInput, RevitalizeTable, SkillTreeEntry,
+    SkillTreeRow, StaticWorldData, ADENA_ITEM_ID, CHOICE_AI_NONE, MAX_SKILLS_PER_NPC,
+    MAX_WORLD_CLASSES, MAX_WORLD_NPCS, MAX_WORLD_REVITALIZE_LEN, MAX_WORLD_SKILL_TREE_ENTRIES,
+    MAX_WORLD_SKILL_TREE_ROWS, NPC_FLAG_BOSS, NPC_FLAG_IS_BOW, NPC_FLAG_MELEE_ONLY,
+    NPC_FLAG_PROTECTED_RAID,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -19,11 +21,33 @@ const ITEM_U32_STRIDE: usize = 4;
 const ITEM_F64_STRIDE: usize = 16;
 const CLASS_TEMPLATE_F64_STRIDE: usize = 14;
 const SPOT_EXTRA_F64_LEN: usize = 3;
+const COLD_SKILL_U32_STRIDE: usize = 5;
+const COLD_SKILL_F64_STRIDE: usize = 13;
+const COLD_SKILL_STR_STRIDE: usize = 3;
+const COLD_SKILL_BUFF_STRIDE: usize = 10;
+const NPC_BASE_F64_STRIDE: usize = 3;
 const MAX_WORLD_ITEMS: usize = 100_000;
 const MAX_WORLD_REWARDS: usize = 100_000;
 const MAX_WORLD_GROUPS: usize = 500_000;
 const MAX_WORLD_DROPS: usize = 2_000_000;
 const MAX_WORLD_EXP_LEVELS: usize = 1024;
+
+/// Optional flat-buffer batch carrying textual item metadata, reward row names,
+/// drop name overrides, and eager NPC base metadata for `l2-cold-world-core`.
+#[napi(object)]
+pub struct WorldColdTables {
+    pub item_names: Vec<String>,
+    pub item_kinds: Vec<String>,
+    pub item_ranks: Vec<String>,
+    pub reward_names: Vec<String>,
+    pub override_ordinals: Uint32Array,
+    pub override_slots: Uint32Array,
+    pub override_names: Vec<String>,
+    pub npc_base_ids: Uint32Array,
+    pub npc_base_flags: Uint8Array,
+    pub npc_base_f64: Float64Array,
+    pub npc_base_names: Vec<String>,
+}
 
 /// Optional flat-buffer batch carrying static C4 class vitals, revitalize curves,
 /// class templates, and merged cold-lineage skill trees into `StaticWorldData`.
@@ -266,6 +290,7 @@ impl NativeWorldData {
         drop_chance_f64: Float64Array,
         exp_f64: Float64Array,
         character_tables: Option<WorldCharacterTables>,
+        cold_tables: Option<WorldColdTables>,
     ) -> Result<Self> {
         let n_items = item_ids.len();
         if n_items > MAX_WORLD_ITEMS {
@@ -345,8 +370,86 @@ impl NativeWorldData {
             return Err(Error::from_reason("drop item buffer length mismatch"));
         }
 
-        let mut raw_rewards: Vec<(u32, Vec<DropGroup>, Vec<DropGroup>)> =
-            Vec::with_capacity(n_rewards);
+        let mut reward_names_opt: Option<Vec<String>> = None;
+        let mut item_meta: HashMap<u32, ItemTextMeta> = HashMap::new();
+        let mut drop_name_overrides: HashMap<u64, String> = HashMap::new();
+        let mut npc_base: HashMap<u32, NpcBaseMeta> = HashMap::new();
+
+        if let Some(ct) = cold_tables {
+            if !ct.item_names.is_empty() {
+                if ct.item_names.len() < n_items
+                    || ct.item_kinds.len() < n_items
+                    || ct.item_ranks.len() < n_items
+                {
+                    return Err(Error::from_reason("world cold item metadata length mismatch"));
+                }
+                item_meta.reserve(n_items);
+                for (i, ((name, kind), rank)) in ct
+                    .item_names
+                    .into_iter()
+                    .zip(ct.item_kinds)
+                    .zip(ct.item_ranks)
+                    .take(n_items)
+                    .enumerate()
+                {
+                    let sid = item_ids[i];
+                    item_meta
+                        .entry(sid)
+                        .or_insert(ItemTextMeta { name, kind, rank });
+                }
+            }
+            if !ct.reward_names.is_empty() {
+                if ct.reward_names.len() < n_rewards {
+                    return Err(Error::from_reason("world cold reward_names length mismatch"));
+                }
+                reward_names_opt = Some(ct.reward_names);
+            }
+            let n_ov = ct.override_ordinals.len();
+            if n_ov > MAX_WORLD_DROPS
+                || ct.override_slots.len() != n_ov
+                || ct.override_names.len() != n_ov
+            {
+                return Err(Error::from_reason("world cold drop override length mismatch"));
+            }
+            if n_ov > 0 {
+                drop_name_overrides.reserve(n_ov);
+                for (i, name) in ct.override_names.into_iter().enumerate() {
+                    let slot = ct.override_slots[i];
+                    if slot >= (1 << 24) {
+                        return Err(Error::from_reason("world cold drop override slot out of 24-bit range"));
+                    }
+                    let key =
+                        ((ct.override_ordinals[i] as u64) << 24) | ((slot & 0x00FF_FFFF) as u64);
+                    drop_name_overrides.entry(key).or_insert(name);
+                }
+            }
+            let n_npcs = ct.npc_base_ids.len();
+            if n_npcs > MAX_WORLD_NPCS {
+                return Err(Error::from_reason("npc_base count exceeds MAX_WORLD_NPCS"));
+            }
+            if ct.npc_base_flags.len() < n_npcs
+                || ct.npc_base_f64.len() < n_npcs.saturating_mul(NPC_BASE_F64_STRIDE)
+                || ct.npc_base_names.len() < n_npcs
+            {
+                return Err(Error::from_reason("npc_base buffer length mismatch"));
+            }
+            npc_base.reserve(n_npcs);
+            let nf = ct.npc_base_f64.as_ref();
+            for (i, name_lower) in ct.npc_base_names.into_iter().take(n_npcs).enumerate() {
+                let sid = ct.npc_base_ids[i];
+                let off = i * NPC_BASE_F64_STRIDE;
+                npc_base.entry(sid).or_insert(NpcBaseMeta {
+                    level: nf[off],
+                    exp_mod: nf[off + 1],
+                    sp: nf[off + 2],
+                    has_exact_rewards: (ct.npc_base_flags[i] & 1) != 0,
+                    name_lower,
+                });
+            }
+        }
+
+        let mut raw_rewards: Vec<RawNpcRewardInput> = Vec::with_capacity(n_rewards);
+        let mut reward_name_iter = reward_names_opt.map(|v| v.into_iter());
         let mut g_cursor: usize = 0;
         let mut d_cursor: usize = 0;
 
@@ -421,7 +524,16 @@ impl NativeWorldData {
                 g_cursor += 1;
             }
 
-            raw_rewards.push((npc_id, drop_groups, spoil_groups));
+            let name_lower = reward_name_iter
+                .as_mut()
+                .and_then(|it| it.next())
+                .unwrap_or_default();
+            raw_rewards.push(RawNpcRewardInput {
+                npc_id,
+                name_lower,
+                rewards: drop_groups,
+                spoils: spoil_groups,
+            });
         }
 
         let mut exp_levels = Vec::with_capacity(exp_f64.len());
@@ -438,10 +550,13 @@ impl NativeWorldData {
             parse_character_tables(character_tables)?;
 
         let fp = combine_fp(fp_lo, fp_hi);
-        let built = Arc::new(StaticWorldData::with_character_data(
+        let built = Arc::new(StaticWorldData::with_full_data(
             fp,
             items,
+            item_meta,
             raw_rewards,
+            drop_name_overrides,
+            npc_base,
             ExperienceTable::new(exp_levels),
             class_vitals,
             revitalize,
@@ -518,6 +633,111 @@ impl NativeWorldData {
     }
 
     #[napi]
+    pub fn has_npc_cold(&self, self_id: u32) -> bool {
+        self.inner.has_npc_cold(self_id)
+    }
+
+    #[napi]
+    pub fn npc_cold_skill_count(&self, self_id: u32) -> u32 {
+        self.inner
+            .read_npc_cold()
+            .get(&self_id)
+            .map(|r| r.combat_skills.len() as u32)
+            .unwrap_or(0)
+    }
+
+    #[napi]
+    pub fn npc_level(&self, npc_self_id: u32, spot_avg_level: f64) -> f64 {
+        l2_cold_world_core::rewards::npc_level(&self.inner, spot_avg_level, npc_self_id)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_npc_cold(
+        &self,
+        self_id: u32,
+        max_hp_mul: f64,
+        n_skills_u32: u32,
+        skill_u32: Uint32Array,
+        skill_f64: Float64Array,
+        skill_strings: Vec<String>,
+        buff_f64: Float64Array,
+    ) -> Result<()> {
+        let n_skills = n_skills_u32 as usize;
+        if n_skills > MAX_SKILLS_PER_NPC {
+            return Err(Error::from_reason("npc cold skill count exceeds MAX_SKILLS_PER_NPC"));
+        }
+        if skill_u32.len() < n_skills.saturating_mul(COLD_SKILL_U32_STRIDE)
+            || skill_f64.len() < n_skills.saturating_mul(COLD_SKILL_F64_STRIDE)
+            || skill_strings.len() < n_skills.saturating_mul(COLD_SKILL_STR_STRIDE)
+            || buff_f64.len() < n_skills.saturating_mul(COLD_SKILL_BUFF_STRIDE)
+        {
+            return Err(Error::from_reason("npc cold skill buffer length mismatch"));
+        }
+        let mut combat_skills = Vec::with_capacity(n_skills);
+        let mut str_iter = skill_strings.into_iter();
+        let u = skill_u32.as_ref();
+        let f = skill_f64.as_ref();
+        let b = buff_f64.as_ref();
+        for i in 0..n_skills {
+            let uo = i * COLD_SKILL_U32_STRIDE;
+            let fo = i * COLD_SKILL_F64_STRIDE;
+            let bo = i * COLD_SKILL_BUFF_STRIDE;
+            let packed_meta = u[uo + 2];
+            let packed_idx = u[uo + 3];
+            let effect_name = str_iter.next().unwrap_or_default();
+            let resist_stat_name = str_iter.next().unwrap_or_default();
+            let vuln_stat_name = str_iter.next().unwrap_or_default();
+            let mut buff_muls = [1.0_f64; 7];
+            buff_muls.copy_from_slice(&b[bo..bo + 7]);
+            let mut buff_adds = [0.0_f64; 3];
+            buff_adds.copy_from_slice(&b[bo + 7..bo + 10]);
+            combat_skills.push(NpcCombatSkill {
+                self_id: u[uo],
+                level: u[uo + 1],
+                target_kind: (packed_meta & 0xFF) as u8,
+                category: ((packed_meta >> 8) & 0xFF) as u8,
+                flags: ((packed_meta >> 16) & 0xFFFF) as u16,
+                vuln_idx: (packed_idx & 0xFF) as u8,
+                resist_stat_code: ((packed_idx >> 8) & 0xFF) as u8,
+                consumed_mp: f[fo],
+                power: f[fo + 1],
+                hit_time_ms: f[fo + 2],
+                reuse_ms: f[fo + 3],
+                distance: f[fo + 4],
+                raw_distance: f[fo + 5],
+                duration_ms: f[fo + 6],
+                magic_level: f[fo + 7],
+                level_depend: f[fo + 8],
+                eff_level_depend: f[fo + 9],
+                base_land_rate: f[fo + 10],
+                dot_count: u[uo + 4],
+                dot_interval_ms: f[fo + 11],
+                dot_damage: f[fo + 12],
+                effect_name,
+                resist_stat_name,
+                vuln_stat_name,
+                buff_muls,
+                buff_adds,
+            });
+        }
+        let eff_hp_mul = if max_hp_mul.is_finite() && max_hp_mul > 0.0 {
+            max_hp_mul
+        } else {
+            1.0
+        };
+        self.inner
+            .register_npc_cold(
+                self_id,
+                NpcColdRecord {
+                    max_hp_mul: eff_hp_mul,
+                    combat_skills: Arc::from(combat_skills),
+                },
+            )
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
     pub fn missing_npc_ids(&self, self_ids: Uint32Array) -> Uint32Array {
         Uint32Array::new(self.inner.missing_npc_ids(&self_ids))
     }
@@ -575,6 +795,101 @@ impl NativeWorldData {
             spot_extra_f64[2],
             &matchup.skills,
             &skill_raw_hit_f64[..n_skills],
+        );
+        self.inner
+            .register_npc(NpcEntry {
+                self_id,
+                matchup,
+                spot,
+            })
+            .map_err(Error::from_reason)
+    }
+
+    /// Register a huntable NPC directly from its already-populated `NpcColdRecord`,
+    /// deriving `NpcDamageSkill`, `melee_only`, `melee_ms`, and `NpcSpotMeta` inside
+    /// Rust without re-scanning `NpcSkills` in JS.
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_npc_from_cold(
+        &self,
+        self_id: u32,
+        base_flags: u32,
+        race_idx: u32,
+        mob_weapon_vuln_idx: u32,
+        ai_type_code: u32,
+        explicit_choice_ai: u32,
+        mob_atk_spd: f64,
+        mob_cast_spd: f64,
+        mut stats_f64: Float64Array,
+        vuln_f64: Float64Array,
+        spot_extra_f64: Float64Array,
+    ) -> Result<()> {
+        if stats_f64.len() < 23 || spot_extra_f64.len() < SPOT_EXTRA_F64_LEN {
+            return Err(Error::from_reason("register_npc_from_cold buffer too small"));
+        }
+        let is_bow = (base_flags & NPC_FLAG_IS_BOW) != 0;
+        let melee_ms = l2_cold_world_core::mob_action::mob_attack_ms(mob_atk_spd, is_bow);
+        stats_f64[21] = melee_ms;
+        let atk_radius = stats_f64[19];
+        let explicit_ai = if explicit_choice_ai <= 3 {
+            explicit_choice_ai as u8
+        } else {
+            CHOICE_AI_NONE
+        };
+        let (melee_only, dmg_skills, raw_hits, max_hp_mul) = {
+            let guard = self.inner.read_npc_cold();
+            let rec = guard.get(&self_id);
+            let skills: &[NpcCombatSkill] = rec
+                .map(|r| r.combat_skills.as_ref())
+                .unwrap_or(&[]);
+            let hp_mul = rec.map(|r| r.max_hp_mul).unwrap_or(1.0);
+            let (m, d, h) = l2_cold_world_core::mob_action::derive_damage_skills(
+                skills,
+                mob_cast_spd,
+                mob_atk_spd,
+                atk_radius,
+                explicit_ai,
+                (mob_weapon_vuln_idx & 0xFF) as u8,
+            );
+            (m, d, h, hp_mul)
+        };
+        let flags = (base_flags & !NPC_FLAG_MELEE_ONLY)
+            | if melee_only { NPC_FLAG_MELEE_ONLY } else { 0 };
+        let empty_i32: [i32; 0] = [];
+        let empty_f64: [f64; 0] = [];
+        let mut matchup = crate::build_npc_record(
+            flags,
+            race_idx,
+            mob_weapon_vuln_idx,
+            &stats_f64,
+            &vuln_f64,
+            0,
+            &empty_i32,
+            &empty_f64,
+        )?;
+        matchup.skills = dmg_skills;
+        let protected_raid = (flags & NPC_FLAG_PROTECTED_RAID) != 0;
+        let boss = (flags & NPC_FLAG_BOSS) != 0;
+        let spot_exp = if spot_extra_f64[1].is_finite() {
+            (spot_extra_f64[1] * max_hp_mul).max(0.0)
+        } else {
+            0.0
+        };
+        let spot_sp = if spot_extra_f64[2].is_finite() {
+            (spot_extra_f64[2] * max_hp_mul).max(0.0)
+        } else {
+            0.0
+        };
+        let spot = NpcSpotMeta::from_skills(
+            protected_raid,
+            boss,
+            spot_extra_f64[0],
+            (ai_type_code & 0xFF) as u8,
+            matchup.level,
+            spot_exp,
+            spot_sp,
+            &matchup.skills,
+            &raw_hits,
         );
         self.inner
             .register_npc(NpcEntry {

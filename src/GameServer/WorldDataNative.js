@@ -72,11 +72,18 @@ const ITEM_RANK_CODE = Object.freeze({
     s: 5
 });
 
+const CHOICE_AI_CODE = Object.freeze({ fighter: 0, mage: 1, balanced: 2, archer: 3 });
+const SKILL_CAT_CODE = Object.freeze({ hard_control: 0, sleep: 1, root: 2, mute: 3, debuff: 4, damage: 5 });
+const RESIST_STAT_CODE = Object.freeze({ CON: 1, MEN: 2, WIT: 3 });
+const MOB_BUFF_MUL_KEYS = Object.freeze(['pAtkMul', 'pDefMul', 'mAtkMul', 'mDefMul', 'pAtkSpdMul', 'castSpdMul', 'mCritRateMul']);
+const MOB_BUFF_ADD_KEYS = Object.freeze(['pEvasionRateAdd', 'pAccuracyCombatAdd', 'reflectDam']);
+
 const EMPTY_ARR = Object.freeze([]);
 
 const requireWorldAddon = NativeAddon.createRequiredLoader([
     'NativeWorldData',
     'NativeNpcCatalog',
+    'NativeColdWorld',
     'tryAttachSharedWorldData'
 ]);
 
@@ -96,7 +103,7 @@ function mods() {
         HuntingTargetPolicy: invoke('GameServer/Bot/AI/BotHuntingTargetPolicy'),
         RaidSafety: invoke('GameServer/Bot/AI/BotRaidSafety'),
         ColdCombatProfile: invoke('GameServer/Bot/Population/ColdCombatProfile'),
-        ColdMobAction: invoke('GameServer/Bot/Population/ColdMobAction')
+        Formulas: invoke('GameServer/Formulas')
     };
     return modCache;
 }
@@ -111,7 +118,6 @@ const npcVulnBuf = new Float64Array(NUM_VULNS);
 const npcSpotExtraBuf = new Float64Array(3);
 const npcSkillI32Buf = new Int32Array(MAX_SKILLS_PER_NPC * NPC_SKILL_I32_STRIDE);
 const npcSkillF64Buf = new Float64Array(MAX_SKILLS_PER_NPC * NPC_SKILL_F64_STRIDE);
-const npcSkillRawHitBuf = new Float64Array(MAX_SKILLS_PER_NPC);
 const spotUpperOutBuf = new Float64Array(SPOT_UPPER_OUT_LEN);
 const fpF64 = new Float64Array(1);
 const fpU32 = new Uint32Array(fpF64.buffer);
@@ -219,6 +225,7 @@ function computeFingerprint(
         const st = it.stats || {};
         const etc = it.etc || {};
         h.u32(toU32Id(it.selfId));
+        h.str(tmpl.name);
         h.str(tmpl.kind);
         h.f64(tmpl.price || 0);
         h.f64(tmpl.mass || 0);
@@ -241,12 +248,13 @@ function computeFingerprint(
         h.str(etc.rank);
         h.u32(clampU32(etc.soulshot));
         h.u32(clampU32(etc.spiritshot));
-        h.u32((etc.stackable !== false ? 1 : 0) | (etc.consumable === true ? 2 : 0));
+        h.u32((etc.stackable !== false ? 1 : 0) | (etc.consumable === true ? 2 : 0) | (etc.stackable === true ? 4 : 0));
     }
 
     for (let i = 0; i < rewards.length; i++) {
         const r = rewards[i] || {};
         h.u32(toU32Id(r.selfId));
+        h.str(r.template?.name);
         const drops = Array.isArray(r.rewards) ? r.rewards : EMPTY_ARR;
         const spoils = Array.isArray(r.spoils) ? r.spoils : EMPTY_ARR;
         h.u32(drops.length);
@@ -263,6 +271,7 @@ function computeFingerprint(
                 for (let k = 0; k < gItems.length; k++) {
                     const entry = gItems[k] || {};
                     h.u32(toU32Id(entry.selfId));
+                    h.str(entry.name);
                     h.u32(clampU32(entry.min));
                     h.u32(clampU32(entry.max));
                     h.f64(Number(entry.chance) || 0);
@@ -281,6 +290,7 @@ function computeFingerprint(
         const rew = n.rewards || {};
         const tr = n.traits || {};
         h.u32(toU32Id(n.selfId));
+        h.str(tmpl.name);
         h.f64(tmpl.level || 0);
         h.str(tmpl.kind);
         h.str(tmpl.ai);
@@ -307,6 +317,7 @@ function computeFingerprint(
         h.u32(toU32Id(eq.shield));
         h.f64(rew.exp || 0);
         h.f64(rew.sp || 0);
+        h.u32((Number.isFinite(Number(rew.exp)) && Number.isFinite(Number(rew.sp))) ? 1 : 0);
     }
 
     for (let i = 0; i < skills.length; i++) {
@@ -446,18 +457,28 @@ function packCharacterTables(m, classVitals, revHp, revMp, classTemplates, skill
     };
 }
 
-function buildNativeWorldData(mod, fp, publish, items, rewards, experience, characterTables) {
+function buildNativeWorldData(mod, fp, publish, items, rewards, npcs, experience, characterTables) {
     const nItems = items.length;
     const itemIds = new Uint32Array(nItems);
     const itemU32 = new Uint32Array(nItems * ITEM_U32_STRIDE);
     const itemF64 = new Float64Array(nItems * ITEM_F64_STRIDE);
+    const itemNames = new Array(nItems);
+    const itemKinds = new Array(nItems);
+    const itemRanks = new Array(nItems);
+    const itemNameById = new Map();
 
     for (let i = 0; i < nItems; i++) {
         const it = items[i] || {};
         const tmpl = it.template || {};
         const st = it.stats || {};
         const etc = it.etc || {};
-        itemIds[i] = toU32Id(it.selfId);
+        const sid = toU32Id(it.selfId);
+        itemIds[i] = sid;
+        const tName = typeof tmpl.name === 'string' ? tmpl.name : '';
+        itemNames[i] = tName;
+        itemKinds[i] = typeof tmpl.kind === 'string' ? tmpl.kind : '';
+        itemRanks[i] = typeof etc.rank === 'string' ? etc.rank : '';
+        if (!itemNameById.has(sid)) itemNameById.set(sid, tName);
 
         const iu = i * ITEM_U32_STRIDE;
         const rankCode = ITEM_RANK_CODE[String(etc.rank || 'none').toLowerCase()] || 0;
@@ -465,7 +486,8 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience, char
         const spiritshots = Math.max(0, Math.min(255, Number(etc.spiritshot) || 0));
         const flags = (etc.stackable !== false ? 1 : 0)
             | (etc.consumable === true ? 2 : 0)
-            | (tmpl.kind === 'Other.Quest' ? 4 : 0);
+            | (tmpl.kind === 'Other.Quest' ? 4 : 0)
+            | (etc.stackable === true ? 8 : 0);
         itemU32[iu] = clampU32(etc.cristals);
         itemU32[iu + 1] = clampU32(etc.slot);
         itemU32[iu + 2] = (rankCode & 0xFF) | ((soulshots & 0xFF) << 8) | ((spiritshots & 0xFF) << 16);
@@ -519,11 +541,17 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience, char
     const dropMinMaxU32 = new Uint32Array(totalDrops * 2);
     const dropChanceF64 = new Float64Array(totalDrops);
 
+    const rewardNames = new Array(nRewards);
+    const ovOrdinals = [];
+    const ovSlots = [];
+    const ovNames = [];
     let gCursor = 0;
     let dCursor = 0;
     for (let i = 0; i < nRewards; i++) {
         const row = rewards[i];
-        rewardNpcIds[i] = toU32Id(row?.selfId);
+        const rNpcId = toU32Id(row?.selfId);
+        rewardNpcIds[i] = rNpcId;
+        rewardNames[i] = String(row?.template?.name || '').trim().toLowerCase();
         const drops = Array.isArray(row?.rewards) ? row.rewards : EMPTY_ARR;
         const spoils = Array.isArray(row?.spoils) ? row.spoils : EMPTY_ARR;
         rewardGroupCounts[i] = drops.length;
@@ -541,20 +569,51 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience, char
                 gCursor++;
                 for (let k = 0; k < gItems.length; k++) {
                     const entry = gItems[k] || {};
-                    dropItemIds[dCursor] = toU32Id(entry.selfId);
+                    const eId = toU32Id(entry.selfId);
+                    dropItemIds[dCursor] = eId;
                     dropMinMaxU32[dCursor * 2] = clampU32(entry.min);
                     dropMinMaxU32[dCursor * 2 + 1] = clampU32(entry.max);
                     dropChanceF64[dCursor] = Number(entry.chance) || 0;
+                    if (entry.name && entry.name !== itemNameById.get(eId) && g <= 0x0FFF && k <= 0x07FF) {
+                        ovOrdinals.push(i >>> 0);
+                        ovSlots.push(((pass & 1) << 23) | ((g & 0x0FFF) << 11) | (k & 0x07FF));
+                        ovNames.push(String(entry.name));
+                    }
                     dCursor++;
                 }
             }
         }
     }
 
+    const nNpcs = npcs.length;
+    const npcBaseIds = new Uint32Array(nNpcs);
+    const npcBaseFlags = new Uint8Array(nNpcs);
+    const npcBaseF64 = new Float64Array(nNpcs * 3);
+    const npcBaseNames = new Array(nNpcs);
+    for (let i = 0; i < nNpcs; i++) {
+        const n = npcs[i] || {};
+        const expMod = Number(n.rewards?.exp);
+        const spVal = Number(n.rewards?.sp);
+        npcBaseIds[i] = toU32Id(n.selfId);
+        npcBaseFlags[i] = (Number.isFinite(expMod) && Number.isFinite(spVal)) ? 1 : 0;
+        npcBaseF64[i * 3] = Number(n.template?.level) || 0;
+        npcBaseF64[i * 3 + 1] = Number.isFinite(expMod) ? expMod : 0;
+        npcBaseF64[i * 3 + 2] = Number.isFinite(spVal) ? spVal : 0;
+        npcBaseNames[i] = String(n.template?.name || '').trim().toLowerCase();
+    }
+
     const expF64 = new Float64Array(experience.length);
     for (let i = 0; i < experience.length; i++) {
         expF64[i] = Number(experience[i]) || 0;
     }
+
+    const coldTables = {
+        itemNames, itemKinds, itemRanks, rewardNames,
+        overrideOrdinals: Uint32Array.from(ovOrdinals),
+        overrideSlots: Uint32Array.from(ovSlots),
+        overrideNames: ovNames,
+        npcBaseIds, npcBaseFlags, npcBaseF64, npcBaseNames
+    };
 
     return mod.NativeWorldData.build(
         fp.lo,
@@ -574,58 +633,30 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience, char
         dropMinMaxU32,
         dropChanceF64,
         expF64,
-        characterTables
+        characterTables,
+        coldTables
     );
 }
 
-function packNpcIntoBufs(m, stats, selfId, sBuf, vBuf, skI, skF, skRawHit = null) {
-    const { HitRules, ColdCombatProfile, ColdMobAction, NpcSkills, NpcCombatChoice, Rules } = m;
-    const rawSkills = selfId ? NpcSkills.combatSkillsFor({ fetchSelfId: () => selfId }) : EMPTY_ARR;
-    const aiType = rawSkills.length ? NpcCombatChoice.aiTypeFor(stats.aiType, rawSkills, stats.atkRadius) : 'fighter';
-    const meleeOnly = Number(stats.atkRadius) < 200 && aiType === 'fighter';
-    const isBow = stats.weaponKind === 'Weapon.Bow';
-    const meleeMs = ColdMobAction.mobAttackMs(stats);
-
-    const dmgSkills = [];
-    for (let i = 0; i < rawSkills.length; i++) {
-        const sk = rawSkills[i];
-        if (sk.fetchTargetKind?.() !== 'enemy' || NpcCombatChoice.category(sk) !== 'damage') continue;
-        dmgSkills.push(sk);
-    }
-    if (dmgSkills.length > MAX_SKILLS_PER_NPC) {
-        throw new RangeError(`NPC ${selfId} damage skill count (${dmgSkills.length}) exceeds native bound (${MAX_SKILLS_PER_NPC})`);
-    }
-
+function writeNpcBaseBufs(m, stats, sBuf, vBuf) {
     let maxVuln = 1;
     for (let i = 0; i < NUM_VULNS; i++) {
-        const v = ColdCombatProfile.npcVulnerability(stats, VULN_STAT_LIST[i]);
+        const v = m.ColdCombatProfile.npcVulnerability(stats, VULN_STAT_LIST[i]);
         vBuf[i] = v;
         if (v > maxVuln) maxVuln = v;
     }
-
-    const basePDef = number(stats.basePDef, 0);
-    const pDef = number(stats.pDef, 0);
-    const baseMDef = number(stats.baseMDef, 0);
-    const mDef = number(stats.mDef, 0);
-    const pDefRatio = basePDef > 0 && pDef > 0 ? basePDef / pDef : 1;
-    const mDefRatio = baseMDef > 0 && mDef > 0 ? baseMDef / mDef : 1;
-
-    sBuf[0] = Number(stats.level);
-    sBuf[1] = Number(stats.maxHp);
-    sBuf[2] = Number(stats.pAtk);
-    sBuf[3] = Number(stats.mAtk);
-    sBuf[4] = Number(stats.pDef);
-    sBuf[5] = Number(stats.basePDef);
-    sBuf[6] = Number(stats.mDef);
-    sBuf[7] = Number(stats.baseMDef);
+    const basePDef = number(stats.basePDef, 0), pDef = number(stats.pDef, 0);
+    const baseMDef = number(stats.baseMDef, 0), mDef = number(stats.mDef, 0);
+    sBuf[0] = Number(stats.level); sBuf[1] = Number(stats.maxHp);
+    sBuf[2] = Number(stats.pAtk); sBuf[3] = Number(stats.mAtk);
+    sBuf[4] = Number(stats.pDef); sBuf[5] = Number(stats.basePDef);
+    sBuf[6] = Number(stats.mDef); sBuf[7] = Number(stats.baseMDef);
     sBuf[8] = positive(stats.basePDef || stats.pDef);
     sBuf[9] = positive(stats.baseMDef || stats.mDef);
-    sBuf[10] = pDefRatio;
-    sBuf[11] = mDefRatio;
-    sBuf[12] = stats.accur !== null && stats.accur !== undefined && Number.isFinite(Number(stats.accur))
-        ? Number(stats.accur) : NaN;
-    sBuf[13] = stats.evasion !== null && stats.evasion !== undefined && Number.isFinite(Number(stats.evasion))
-        ? Number(stats.evasion) : NaN;
+    sBuf[10] = basePDef > 0 && pDef > 0 ? basePDef / pDef : 1;
+    sBuf[11] = baseMDef > 0 && mDef > 0 ? baseMDef / mDef : 1;
+    sBuf[12] = stats.accur != null && Number.isFinite(Number(stats.accur)) ? Number(stats.accur) : NaN;
+    sBuf[13] = stats.evasion != null && Number.isFinite(Number(stats.evasion)) ? Number(stats.evasion) : NaN;
     sBuf[14] = Math.max(0, Number(stats.critical) || 0);
     sBuf[15] = Math.max(0, Number(stats.mCritRate) || 0);
     sBuf[16] = Number(stats.dex) || 0;
@@ -633,41 +664,47 @@ function packNpcIntoBufs(m, stats, selfId, sBuf, vBuf, skI, skF, skRawHit = null
     sBuf[18] = Math.max(0, Number(stats.shieldRate) || 0);
     sBuf[19] = number(stats.atkRadius, 0);
     sBuf[20] = number(stats.runSpd, 0);
-    sBuf[21] = meleeMs;
     sBuf[22] = maxVuln;
-
     const wpnKind = String(stats.weaponKind || '');
-    const mobWpnStat = HitRules.weaponVulnStat(wpnKind, '', false);
-    const mobWpnVulnIdx = mobWpnStat ? (VULN_INDEX[mobWpnStat] || 0) : 0;
-    const raceIdx = RACE_INDEX[String(stats.race || '').toLowerCase()] || 0;
-    const aiTypeCode = AI_TYPE_CODE[aiType] !== undefined ? AI_TYPE_CODE[aiType] : 5;
+    const mobWpnStat = m.HitRules.weaponVulnStat(wpnKind, '', false);
+    return {
+        wpnKind,
+        isBow: wpnKind === 'Weapon.Bow',
+        mobWpnVulnIdx: mobWpnStat ? (VULN_INDEX[mobWpnStat] || 0) : 0,
+        raceIdx: RACE_INDEX[String(stats.race || '').toLowerCase()] || 0
+    };
+}
 
+function packNpcIntoBufs(m, stats, selfId, sBuf, vBuf, skI, skF) {
+    const { HitRules, NpcSkills, NpcCombatChoice, Rules, Formulas } = m;
+    const base = writeNpcBaseBufs(m, stats, sBuf, vBuf);
+    const rawSkills = selfId ? NpcSkills.combatSkillsFor({ fetchSelfId: () => selfId }) : EMPTY_ARR;
+    const aiType = rawSkills.length ? NpcCombatChoice.aiTypeFor(stats.aiType, rawSkills, stats.atkRadius) : 'fighter';
+    const meleeOnly = Number(stats.atkRadius) < 200 && aiType === 'fighter';
+    sBuf[21] = Math.max(250, Formulas.normalAttackMs(stats.atkSpd, { bow: base.isBow }));
+    const dmgSkills = rawSkills.filter(sk => sk.fetchTargetKind?.() === 'enemy' && NpcCombatChoice.category(sk) === 'damage');
+    if (dmgSkills.length > MAX_SKILLS_PER_NPC) {
+        throw new RangeError(`NPC ${selfId} damage skill count (${dmgSkills.length}) exceeds native bound (${MAX_SKILLS_PER_NPC})`);
+    }
     for (let i = 0; i < dmgSkills.length; i++) {
-        const sk = dmgSkills[i];
-        const semantic = sk.fetchSemantic?.() || {};
-        const spell = sk.fetchSpell?.() === true;
-        const blow = !spell && semantic.skillType === Rules.BLOW;
+        const sk = dmgSkills[i], semantic = sk.fetchSemantic?.() || {};
+        const spell = sk.fetchSpell?.() === true, blow = !spell && semantic.skillType === Rules.BLOW;
         const rollsMagic = spell && HitRules.rollsMagicLevel(semantic, true);
-        const statName = spell
-            ? HitRules.elementVulnStat(semantic.trait)
-            : HitRules.weaponVulnStat(wpnKind, semantic.trait, true);
-        const vulnIdx = statName ? (VULN_INDEX[statName] || 0) : 0;
-
-        const bi = i * NPC_SKILL_I32_STRIDE;
-        const bf = i * NPC_SKILL_F64_STRIDE;
+        const statName = spell ? HitRules.elementVulnStat(semantic.trait) : HitRules.weaponVulnStat(base.wpnKind, semantic.trait, true);
+        const bi = i * NPC_SKILL_I32_STRIDE, bf = i * NPC_SKILL_F64_STRIDE;
         skI[bi] = (spell ? 1 : 0) | (blow ? 2 : 0) | (rollsMagic ? 4 : 0);
-        skI[bi + 1] = vulnIdx;
+        skI[bi + 1] = statName ? (VULN_INDEX[statName] || 0) : 0;
         skF[bf] = Number(sk.fetchPower?.()) || 0;
-        skF[bf + 1] = ColdMobAction.mobSkillCastMs(stats, sk);
+        skF[bf + 1] = Math.max(250, Formulas.calcSkillHitTime(Number(sk.fetchHitTime?.()) || (spell ? 1000 : 600),
+            spell ? stats.castSpd : stats.atkSpd, { magic: spell }));
         skF[bf + 2] = NpcCombatChoice.reuseMs(sk);
         skF[bf + 3] = NpcCombatChoice.chance(sk, 'damage', aiType);
         skF[bf + 4] = Number.isFinite(Number(semantic.magicLevel)) ? Number(semantic.magicLevel) : 0;
         skF[bf + 5] = Number.isFinite(Number(semantic.levelDepend)) ? Number(semantic.levelDepend) : 0;
-        if (skRawHit) skRawHit[i] = Number(sk.fetchHitTime?.() || 0);
     }
-
-    const flags = (meleeOnly ? 1 : 0) | (isBow ? 2 : 0) | (stats.undead === true ? 4 : 0);
-    return { flags, raceIdx, mobWpnVulnIdx, aiTypeCode, nSkills: dmgSkills.length };
+    const aiTypeCode = AI_TYPE_CODE[aiType] !== undefined ? AI_TYPE_CODE[aiType] : 5;
+    const flags = (meleeOnly ? 1 : 0) | (base.isBow ? 2 : 0) | (stats.undead === true ? 4 : 0);
+    return { flags, raceIdx: base.raceIdx, mobWpnVulnIdx: base.mobWpnVulnIdx, aiTypeCode, nSkills: dmgSkills.length };
 }
 
 function withNpcScratch(fn) {
@@ -685,7 +722,7 @@ function withNpcScratch(fn) {
 }
 
 function packNpcView(stats, selfId, sBuf, vBuf, skI, skF) {
-    return packNpcIntoBufs(mods(), stats, selfId, sBuf, vBuf, skI, skF, null);
+    return packNpcIntoBufs(mods(), stats, selfId, sBuf, vBuf, skI, skF);
 }
 
 function registerNpcInState(state, m, selfId) {
@@ -693,15 +730,10 @@ function registerNpcInState(state, m, selfId) {
     if (world.hasNpc(selfId)) return;
     const npc = state.npcRowsMap.get(selfId);
     if (!npc) return;
-    if (!m.HuntingTargetPolicy.canHunt(npc)) {
-        world.registerUnhuntable(selfId);
-        return;
-    }
+    if (!m.HuntingTargetPolicy.canHunt(npc)) { world.registerUnhuntable(selfId); return; }
     const stats = m.ColdCombatProfile.npcCombatStats(npc);
-    if (!stats) {
-        world.registerUnhuntable(selfId);
-        return;
-    }
+    if (!stats) { world.registerUnhuntable(selfId); return; }
+    ensureNpcCold(state, selfId);
 
     const useLocal = npcScratchBusy;
     if (!useLocal) npcScratchBusy = true;
@@ -709,35 +741,87 @@ function registerNpcInState(state, m, selfId) {
         const sBuf = useLocal ? new Float64Array(NPC_STATS_STRIDE) : npcStatsBuf;
         const vBuf = useLocal ? new Float64Array(NUM_VULNS) : npcVulnBuf;
         const extraBuf = useLocal ? new Float64Array(3) : npcSpotExtraBuf;
-        const skI = useLocal ? new Int32Array(MAX_SKILLS_PER_NPC * NPC_SKILL_I32_STRIDE) : npcSkillI32Buf;
-        const skF = useLocal ? new Float64Array(MAX_SKILLS_PER_NPC * NPC_SKILL_F64_STRIDE) : npcSkillF64Buf;
-        const skRawHit = useLocal ? new Float64Array(MAX_SKILLS_PER_NPC) : npcSkillRawHitBuf;
-
-        const packed = packNpcIntoBufs(m, stats, selfId, sBuf, vBuf, skI, skF, skRawHit);
+        const base = writeNpcBaseBufs(m, stats, sBuf, vBuf);
+        const explicitChoice = CHOICE_AI_CODE[stats.aiType] ?? 255;
+        const choiceAi = state.coldWorld.mobAiType(selfId, sBuf[19], explicitChoice);
+        const aiTypeCode = choiceAi === 0 ? 0 : choiceAi === 1 ? 1 : 5;
         const protectedRaid = m.RaidSafety.isProtectedRaidEntity(npc);
-        const flags = packed.flags | (protectedRaid ? 8 : 0) | (stats.boss === true ? 16 : 0);
-        const maxHpMultiplier = m.NpcSkills.templateMaxHpMultiplierFor(npc);
+        const flags = (base.isBow ? 2 : 0) | (stats.undead === true ? 4 : 0)
+            | (protectedRaid ? 8 : 0) | (stats.boss === true ? 16 : 0);
         extraBuf[0] = Number(stats.pAtkRnd) || 10;
-        extraBuf[1] = Math.max(0, Number(stats.rewardExp || 0) * maxHpMultiplier);
-        extraBuf[2] = Math.max(0, Number(stats.rewardSp || 0) * maxHpMultiplier);
-
-        world.registerNpc(
-            selfId,
-            flags,
-            packed.raceIdx,
-            packed.mobWpnVulnIdx,
-            packed.aiTypeCode,
-            sBuf,
-            vBuf,
-            extraBuf,
-            packed.nSkills,
-            skI,
-            skF,
-            skRawHit
+        extraBuf[1] = Number(stats.rewardExp || 0);
+        extraBuf[2] = Number(stats.rewardSp || 0);
+        world.registerNpcFromCold(
+            selfId, flags, base.raceIdx, base.mobWpnVulnIdx, aiTypeCode, explicitChoice,
+            Number(stats.atkSpd) || 0, Number(stats.castSpd) || 0, sBuf, vBuf, extraBuf
         );
     } finally {
         if (!useLocal) npcScratchBusy = false;
     }
+}
+
+function ensureNpcCold(state, rawId) {
+    const id = toStrictU32(rawId);
+    if (!state || id === UNKNOWN_CLASS_SENTINEL || id === 0) return 0;
+    if (state.world.hasNpcCold(id)) return id;
+    const m = mods();
+    const { HitRules, NpcSkills, NpcCombatChoice, Rules } = m;
+    const npc = state.npcRowsMap.get(id);
+    const maxHpMul = npc ? NpcSkills.templateMaxHpMultiplierFor(npc) : 1;
+    const rawSkills = NpcSkills.combatSkillsFor({ fetchSelfId: () => id });
+    const n = Math.min(rawSkills.length, MAX_SKILLS_PER_NPC);
+    const u32 = new Uint32Array(n * 5);
+    const f64 = new Float64Array(n * 13);
+    const strs = new Array(n * 3);
+    const buff = new Float64Array(n * 10);
+    for (let i = 0; i < n; i++) {
+        const sk = rawSkills[i];
+        const sem = sk.fetchSemantic?.() || {};
+        const spell = sk.fetchSpell?.() === true;
+        const target = sk.fetchTargetKind?.();
+        const tKind = target === 'self' ? 1 : target === 'enemy' ? 2 : 0;
+        const cat = SKILL_CAT_CODE[NpcCombatChoice.category(sk)] ?? 5;
+        const dot = HitRules.dotOf(sem, sk.fetchLevel?.(), sk.fetchPower?.());
+        const flags = (spell ? 1 : 0) | (sk.fetchSkillType?.() === 'hot' ? 2 : 0)
+            | (sem.skillType === Rules.BLOW ? 4 : 0)
+            | (HitRules.rollsMagicLevel(sem, spell) ? 8 : 0)
+            | (sem.effect ? 16 : 0)
+            | (sem.effectType === 'buff' && sem.effect ? 32 : 0)
+            | (dot ? 64 : 0);
+        const vulnStat = spell ? HitRules.elementVulnStat(sem.trait) : HitRules.weaponVulnStat('', sem.trait, true);
+        const vulnIdx = vulnStat ? (VULN_INDEX[vulnStat] || 0) : 0;
+        const resistStat = HitRules.debuffResistStat(sem);
+        const resCode = resistStat ? (RESIST_STAT_CODE[resistStat] || 0) : 0;
+        const effTrait = sem.effectTrait || sem.trait;
+        const family = HitRules.resistStats(effTrait);
+        const uo = i * 5, fo = i * 13, bo = i * 10;
+        u32[uo] = toU32Id(sk.fetchSelfId?.());
+        u32[uo + 1] = toU32Id(sk.fetchLevel?.());
+        u32[uo + 2] = tKind | (cat << 8) | (flags << 16);
+        u32[uo + 3] = vulnIdx | (resCode << 8);
+        u32[uo + 4] = dot ? clampU32(dot.count) : 0;
+        f64[fo] = Number(sk.fetchConsumedMp?.()) || 0;
+        f64[fo + 1] = Number(sk.fetchPower?.()) || 0;
+        f64[fo + 2] = Number(sk.fetchHitTime?.()) || 0;
+        f64[fo + 3] = NpcCombatChoice.reuseMs(sk);
+        f64[fo + 4] = NpcCombatChoice.skillDistance(sk);
+        f64[fo + 5] = Number(sk.fetchDistance?.()) || 0;
+        f64[fo + 6] = Number(sem.durationMs) || 0;
+        f64[fo + 7] = Number(sem.magicLevel) || 0;
+        f64[fo + 8] = Number(sem.levelDepend) || 0;
+        f64[fo + 9] = sem.levelDepend || (sem.effect === 'paralyze' || sem.effect === 'fear' || effTrait === 'paralyze' || effTrait === 'fear' ? 1 : 2);
+        f64[fo + 10] = sem.baseLandRate === undefined ? 80 : (Number(sem.baseLandRate) || 0);
+        f64[fo + 11] = dot ? Math.max(1, Number(dot.intervalMs) || 3000) : 0;
+        f64[fo + 12] = dot ? Math.max(0, Number(dot.damage) || 0) : 0;
+        strs[i * 3] = String(sem.effect || '');
+        strs[i * 3 + 1] = String(family.resist || '');
+        strs[i * 3 + 2] = String(family.vulnerability || '');
+        const st = sem.stats || {};
+        for (let k = 0; k < 7; k++) buff[bo + k] = Object.hasOwn(st, MOB_BUFF_MUL_KEYS[k]) ? Number(st[MOB_BUFF_MUL_KEYS[k]]) : 1;
+        for (let k = 0; k < 3; k++) buff[bo + 7 + k] = Object.hasOwn(st, MOB_BUFF_ADD_KEYS[k]) ? Number(st[MOB_BUFF_ADD_KEYS[k]]) : 0;
+    }
+    state.world.registerNpcCold(id, maxHpMul, n, u32, f64, strs, buff);
+    return id;
 }
 
 function ensureNpc(state, selfId) {
@@ -815,6 +899,8 @@ function current() {
     const skillsMap = ItemTemplateIndex.lastIndex(skills, skillsObserver, true);
     const d = dep;
     if (currentState && d
+        && d.npcs === npcs && d.npcsLen === npcs.length && d.rewards === rewards && d.rewardsLen === rewards.length
+        && d.items === items && d.itemsLen === items.length && d.skills === skills && d.skillsLen === skills.length
         && d.npcsMap === npcsMap && d.rewardsMap === rewardsMap && d.itemsMap === itemsMap && d.skillsMap === skillsMap
         && d.exp === experience && d.expLen === experience.length
         && Object.is(d.rawRevHp, rawRevHp) && d.revHpLen === revHpLen && d.revHpSig === revHpSig
@@ -849,12 +935,14 @@ function current() {
         const characterTables = packCharacterTables(
             m, CLASS_VITALS, revHp, revMp, classTemplates, skillTree, skills
         );
-        world = buildNativeWorldData(mod, fp, isUnmodifiedBoot, items, rewards, experience, characterTables);
+        world = buildNativeWorldData(mod, fp, isUnmodifiedBoot, items, rewards, npcs, experience, characterTables);
     }
 
     if (hasWorldData) everInitialized = true;
     worldEpoch++;
     dep = {
+        npcs, npcsLen: npcs.length, rewards, rewardsLen: rewards.length,
+        items, itemsLen: items.length, skills, skillsLen: skills.length,
         npcsMap, rewardsMap, itemsMap, skillsMap, exp: experience, expLen: experience.length,
         rawRevHp, revHpLen, revHpSig, rawRevMp, revMpLen, revMpSig,
         ct: classTemplates, ctLen: classTemplates.length, st: skillTree, stLen: skillTree.length,
@@ -863,14 +951,17 @@ function current() {
     };
 
     const npcCatalog = mod.NativeNpcCatalog.fromWorldData(world);
+    const coldWorld = new mod.NativeColdWorld(world);
     const state = {
         world,
         npcCatalog,
+        coldWorld,
         npcRowsMap: npcsMap,
         epoch: worldEpoch,
         instanceId: world.instanceId(),
         ensureNpc: sid => ensureNpc(state, sid),
         ensureNpcs: sids => ensureNpcs(state, sids),
+        ensureNpcCold: sid => ensureNpcCold(state, sid),
         computeSpotUpperStats: packed => computeSpotUpperStats(state, packed),
         treePassives: (classId, level) => world.treePassives(toTreeClassId(classId), Number(level) || 0),
         treeSkillLevel: (classId, level, skillId) => world.treeSkillLevel(toTreeClassId(classId), Number(level) || 0, toStrictU32(skillId))
@@ -892,11 +983,14 @@ module.exports = {
     VULN_STAT_LIST,
     VULN_INDEX,
     RACE_INDEX,
+    CHOICE_AI_CODE,
+    RESIST_STAT_CODE,
     current,
     getEpoch,
     resetState,
     ensureNpc,
     ensureNpcs,
+    ensureNpcCold,
     withNpcScratch,
     packNpcView,
     packNpcIntoBufs,
