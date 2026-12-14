@@ -43,6 +43,15 @@ const REQUIRED_EXPORTS = [
     'questScriptedOnTalk',
     'questScriptedOnKill',
     'questScriptedOnAbort',
+    'questMidInitWolfQuiz',
+    'questMidIds',
+    'questMidMeta',
+    'questMidEventNpcs',
+    'questMidCanTalk',
+    'questMidOnEvent',
+    'questMidOnTalk',
+    'questMidOnKill',
+    'questMidOnAbort',
 ];
 
 const requireAddon = NativeAddon.createRequiredLoader(REQUIRED_EXPORTS);
@@ -253,4 +262,16 @@ module.exports = {
     scriptedOnKill: (id, ctx, npcId, rng) =>
         requireAddon().questScriptedOnKill(toExactIntOr(id, -1), ctx, toExactIntOr(npcId, -1), rng),
     scriptedOnAbort: (id, ctx) => requireAddon().questScriptedOnAbort(toExactIntOr(id, -1), ctx),
+    midInitWolfQuiz: (rawJson) => requireAddon().questMidInitWolfQuiz(String(rawJson)),
+    midIds: () => requireAddon().questMidIds(),
+    midMeta: (id) => requireAddon().questMidMeta(toExactIntOr(id, -1)),
+    midEventNpcs: (id, event) => requireAddon().questMidEventNpcs(toExactIntOr(id, -1), String(event)),
+    midCanTalk: (id, ctx) => requireAddon().questMidCanTalk(toExactIntOr(id, -1), ctx),
+    midOnEvent: (id, ctx, event, rng) =>
+        requireAddon().questMidOnEvent(toExactIntOr(id, -1), ctx, String(event), rng),
+    midOnTalk: (id, ctx, npcId, rng) =>
+        requireAddon().questMidOnTalk(toExactIntOr(id, -1), ctx, toExactIntOr(npcId, -1), rng),
+    midOnKill: (id, ctx, npcId, rng) =>
+        requireAddon().questMidOnKill(toExactIntOr(id, -1), ctx, toExactIntOr(npcId, -1), rng),
+    midOnAbort: (id, ctx) => requireAddon().questMidOnAbort(toExactIntOr(id, -1), ctx),
 };

@@ -12,7 +12,9 @@ const service = {
     questDropAmount: (amount, needed, current) => Math.min(amount, needed - current)
 };
 global.invoke = name => name === 'GameServer/Quest/QuestService' ? service : originalInvoke(name);
-const quest = require('../src/GameServer/Quest/quests/Q419_GetAPet');
+const QuestRegistry = require('../src/GameServer/Quest/QuestRegistry');
+const QuestNative = require('../src/QuestNative');
+const quest = QuestRegistry.byId(419);
 const { questions } = require('../data/Pets/c4-wolf-quiz.json');
 let level = 14, race = 0;
 const state = {
@@ -58,7 +60,6 @@ async function main() {
     }
     assert.strictEqual(inventory.get(2375), 1);
     assert.strictEqual(state.state, 'created', 'quest is repeatable');
-    const QuestRegistry = require('../src/GameServer/Quest/QuestRegistry');
     for (const [questId, minimum] of [[42, 25], [43, 26], [44, 24]]) {
         const baby = QuestRegistry.byId(questId);
         state.state = 'created'; level = minimum - 1;
@@ -66,6 +67,20 @@ async function main() {
         level = minimum;
         assert(await baby.onEvent(state, 'start'), 'minimum baby quest level is inclusive');
     }
+    // Paired positive/negative FFI boundary assertions for Rust mid-quest bridge.
+    assert.strictEqual(QuestNative.midIds().length, 17);
+    assert.strictEqual(QuestNative.midMeta(419).id, 419);
+    assert.throws(() => QuestNative.midMeta(999999), /unknown mid quest id/);
+    const q350 = require('../src/GameServer/Quest/quests/Q350_EnhanceYourWeapon');
+    assert.strictEqual(q350, QuestRegistry.byId(350));
+    const emptyCtx = {
+        status: 'started', variables: [{ key: 'cond', value: '1' }],
+        level: 40, race: 0, classId: 0, pkCount: 0, sinEaterLevel: 0, sinEaterSummoned: false,
+        activeQuestCount: 0, activeNpcTalkId: -1, killNpcLevel: 0, questAdenaRate: 1,
+        ownedSpawns: [], itemCounts: [],
+    };
+    assert.throws(() => QuestNative.midOnKill(267, emptyCtx, 325, () => { throw new Error('mid_rng_boom'); }), /mid_rng_boom/);
+    assert.throws(() => QuestNative.midOnKill(267, emptyCtx, 325, () => Number.NaN), /finite/);
     console.log('Wolf quest race, collection, tutor, exam, replay and baby level gates passed');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => { global.invoke = originalInvoke; });

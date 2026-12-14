@@ -1309,3 +1309,362 @@ pub fn quest_scripted_on_kill(
 pub fn quest_scripted_on_abort(id: i32, ctx: ScriptedCtxJs) -> ScriptedOutcomeJs {
     scripted_outcome_to_js(scripted::on_abort(id, &scripted_ctx_from_js(ctx)))
 }
+
+// =========================================================================
+// Mid / High & Wolf Pet Quests (`Q267..Q635`, `Q350`, `Q419`)
+// =========================================================================
+
+use l2_quest_core::mid_quest::{
+    self, MidEventNpcs as CoreMidEventNpcs, MidQuestAction as CoreMidAction,
+    MidQuestContext as CoreMidCtx, MidQuestOutcome as CoreMidOutcome, MidStepSpec as CoreMidStep,
+};
+
+#[napi(object)]
+pub struct MidQuestMetaJs {
+    pub id: i32,
+    pub name: String,
+    pub npcs: Vec<i32>,
+    pub start_npcs: Vec<i32>,
+    pub kill_npcs: Vec<i32>,
+    pub quest_items: Vec<i32>,
+    pub quest_spawns: Vec<i32>,
+    pub has_on_kill: bool,
+    pub has_on_abort: bool,
+    pub needs_adena_rate: bool,
+    pub needs_nearby_talk_npc: bool,
+    pub needs_active_npc_talk: bool,
+    pub needs_owned_spawns: bool,
+    pub needs_pk_and_sin_eater: bool,
+    pub needs_active_quest_count: bool,
+}
+
+#[napi(object)]
+pub struct MidEventNpcsJs {
+    pub kind: String,
+    pub single: Option<i32>,
+    pub many: Option<Vec<i32>>,
+}
+
+#[napi(object)]
+pub struct MidQuestCtxJs {
+    pub status: String,
+    pub variables: Vec<KvEntryJs>,
+    pub level: i32,
+    pub race: i32,
+    pub class_id: i32,
+    pub pk_count: i32,
+    pub sin_eater_level: i32,
+    pub sin_eater_summoned: bool,
+    pub active_quest_count: i32,
+    pub active_npc_talk_id: i32,
+    pub kill_npc_level: i32,
+    pub quest_adena_rate: f64,
+    pub owned_spawns: Vec<i32>,
+    pub item_counts: Vec<ItemCountJs>,
+}
+
+#[napi(object)]
+pub struct MidStepJs {
+    pub takes: Vec<ItemCountJs>,
+    pub gives: Vec<ItemCountJs>,
+    pub exp: f64,
+    pub sp: f64,
+    pub status: String,
+    pub variables: Vec<KvEntryJs>,
+    pub preserve_live_vars: bool,
+    pub pk_expected: Option<i32>,
+    pub pk_next: Option<i32>,
+}
+
+#[napi(object)]
+pub struct MidActionJs {
+    pub kind: String,
+    pub step: Option<MidStepJs>,
+    pub quest_items: Option<Vec<i32>>,
+    pub status: Option<String>,
+    pub key: Option<String>,
+    pub str_value: Option<String>,
+    pub int_value: Option<i32>,
+    pub item_id: Option<i32>,
+    pub amount: Option<f64>,
+    pub limit: Option<f64>,
+    pub abort_on_fail: Option<bool>,
+    pub sound: Option<String>,
+    pub npc_id: Option<i32>,
+    pub despawn_delay: Option<i32>,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub z: Option<i32>,
+}
+
+#[napi(object)]
+pub struct MidOutcomeJs {
+    pub actions: Vec<MidActionJs>,
+    pub html: Option<String>,
+}
+
+fn empty_mid_action(kind: &str) -> MidActionJs {
+    MidActionJs {
+        kind: kind.to_owned(),
+        step: None,
+        quest_items: None,
+        status: None,
+        key: None,
+        str_value: None,
+        int_value: None,
+        item_id: None,
+        amount: None,
+        limit: None,
+        abort_on_fail: None,
+        sound: None,
+        npc_id: None,
+        despawn_delay: None,
+        x: None,
+        y: None,
+        z: None,
+    }
+}
+
+fn mid_ctx_from_js(ctx: MidQuestCtxJs) -> CoreMidCtx {
+    CoreMidCtx {
+        status: QuestStatus::parse(&ctx.status),
+        variables: kv_to_map(ctx.variables),
+        level: ctx.level,
+        race: ctx.race,
+        class_id: ctx.class_id,
+        pk_count: ctx.pk_count,
+        sin_eater_level: ctx.sin_eater_level,
+        sin_eater_summoned: ctx.sin_eater_summoned,
+        active_quest_count: ctx.active_quest_count,
+        active_npc_talk_id: ctx.active_npc_talk_id,
+        kill_npc_level: ctx.kill_npc_level,
+        quest_adena_rate: if ctx.quest_adena_rate.is_finite() && ctx.quest_adena_rate >= 0.0 {
+            ctx.quest_adena_rate
+        } else {
+            1.0
+        },
+        owned_spawns: ctx.owned_spawns,
+        item_counts: counts_to_map(ctx.item_counts),
+    }
+}
+
+fn mid_step_to_js(step: CoreMidStep) -> MidStepJs {
+    MidStepJs {
+        takes: pairs_to_js(step.takes),
+        gives: pairs_to_js(step.gives),
+        exp: step.exp as f64,
+        sp: step.sp as f64,
+        status: step.status.as_str().to_owned(),
+        variables: map_to_kv(step.variables),
+        preserve_live_vars: step.preserve_live_vars,
+        pk_expected: step.pk.map(|(e, _)| e),
+        pk_next: step.pk.map(|(_, n)| n),
+    }
+}
+
+fn mid_outcome_to_js(outcome: CoreMidOutcome) -> MidOutcomeJs {
+    let actions = outcome
+        .actions
+        .into_iter()
+        .map(|a| match a {
+            CoreMidAction::ApplyStep(step) => {
+                let mut js = empty_mid_action("applyStep");
+                js.step = Some(mid_step_to_js(step));
+                js
+            }
+            CoreMidAction::Abandon { quest_items } => {
+                let mut js = empty_mid_action("abandon");
+                js.quest_items = Some(quest_items);
+                js
+            }
+            CoreMidAction::SetState(st) => {
+                let mut js = empty_mid_action("setState");
+                js.status = Some(st.as_str().to_owned());
+                js
+            }
+            CoreMidAction::SetVar { key, value, as_int } => {
+                let mut js = empty_mid_action("setVar");
+                js.key = Some(key);
+                js.str_value = Some(value);
+                js.int_value = as_int;
+                js
+            }
+            CoreMidAction::GiveItem { item_id, amount } => {
+                let mut js = empty_mid_action("giveItem");
+                js.item_id = Some(item_id);
+                js.amount = Some(amount as f64);
+                js
+            }
+            CoreMidAction::GiveQuestDrop {
+                item_id,
+                base_amount,
+                limit,
+            } => {
+                let mut js = empty_mid_action("giveQuestDrop");
+                js.item_id = Some(item_id);
+                js.amount = Some(base_amount as f64);
+                js.limit = Some(limit as f64);
+                js
+            }
+            CoreMidAction::TakeItem {
+                item_id,
+                amount,
+                abort_on_fail,
+            } => {
+                let mut js = empty_mid_action("takeItem");
+                js.item_id = Some(item_id);
+                js.amount = Some(amount as f64);
+                js.abort_on_fail = Some(abort_on_fail);
+                js
+            }
+            CoreMidAction::CompleteWolfQuest => empty_mid_action("completeWolfQuest"),
+            CoreMidAction::PlaySound(sound) => {
+                let mut js = empty_mid_action("playSound");
+                js.sound = Some(sound.to_owned());
+                js
+            }
+            CoreMidAction::SpawnAtNpc {
+                npc_id,
+                despawn_delay,
+            } => {
+                let mut js = empty_mid_action("spawnAtNpc");
+                js.npc_id = Some(npc_id);
+                js.despawn_delay = Some(despawn_delay);
+                js
+            }
+            CoreMidAction::SpawnAtActor {
+                npc_id,
+                despawn_delay,
+            } => {
+                let mut js = empty_mid_action("spawnAtActor");
+                js.npc_id = Some(npc_id);
+                js.despawn_delay = Some(despawn_delay);
+                js
+            }
+            CoreMidAction::DespawnOwned(npc_id) => {
+                let mut js = empty_mid_action("despawnOwned");
+                js.npc_id = Some(npc_id);
+                js
+            }
+            CoreMidAction::Teleport { x, y, z } => {
+                let mut js = empty_mid_action("teleport");
+                js.x = Some(x);
+                js.y = Some(y);
+                js.z = Some(z);
+                js
+            }
+        })
+        .collect();
+    MidOutcomeJs {
+        actions,
+        html: outcome.html,
+    }
+}
+
+#[napi]
+pub fn quest_mid_init_wolf_quiz(raw_json: String) -> napi::Result<u32> {
+    mid_quest::init_wolf_quiz_json(&raw_json)
+        .map(|n| n as u32)
+        .map_err(napi::Error::from_reason)
+}
+
+#[napi]
+pub fn quest_mid_ids() -> Vec<i32> {
+    mid_quest::all_ids()
+}
+
+#[napi]
+pub fn quest_mid_meta(id: i32) -> napi::Result<MidQuestMetaJs> {
+    let Some(m) = mid_quest::meta(id) else {
+        return Err(napi::Error::from_reason(format!(
+            "unknown mid quest id {id}"
+        )));
+    };
+    Ok(MidQuestMetaJs {
+        id: m.id,
+        name: m.name.to_owned(),
+        npcs: m.npcs.to_vec(),
+        start_npcs: m.start_npcs.to_vec(),
+        kill_npcs: m.kill_npcs.to_vec(),
+        quest_items: m.quest_items.to_vec(),
+        quest_spawns: m.quest_spawns.to_vec(),
+        has_on_kill: m.has_on_kill,
+        has_on_abort: m.has_on_abort,
+        needs_adena_rate: m.needs_adena_rate,
+        needs_nearby_talk_npc: m.needs_nearby_talk_npc,
+        needs_active_npc_talk: m.needs_active_npc_talk,
+        needs_owned_spawns: m.needs_owned_spawns,
+        needs_pk_and_sin_eater: m.needs_pk_and_sin_eater,
+        needs_active_quest_count: m.needs_active_quest_count,
+    })
+}
+
+#[napi]
+pub fn quest_mid_event_npcs(id: i32, event: String) -> MidEventNpcsJs {
+    match mid_quest::event_npcs(id, &event) {
+        CoreMidEventNpcs::None => MidEventNpcsJs {
+            kind: "none".to_owned(),
+            single: None,
+            many: None,
+        },
+        CoreMidEventNpcs::One(npc) => MidEventNpcsJs {
+            kind: "one".to_owned(),
+            single: Some(npc),
+            many: None,
+        },
+        CoreMidEventNpcs::Many(list) => MidEventNpcsJs {
+            kind: "many".to_owned(),
+            single: None,
+            many: Some(list.to_vec()),
+        },
+    }
+}
+
+#[napi]
+pub fn quest_mid_can_talk(id: i32, ctx: MidQuestCtxJs) -> bool {
+    mid_quest::can_talk(id, &mid_ctx_from_js(ctx))
+}
+
+#[napi]
+pub fn quest_mid_on_event(
+    id: i32,
+    ctx: MidQuestCtxJs,
+    event: String,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<MidOutcomeJs> {
+    let core_ctx = mid_ctx_from_js(ctx);
+    with_js_rng(&rng_fn, |mut rng| {
+        mid_outcome_to_js(mid_quest::on_event(id, &core_ctx, &event, &mut rng))
+    })
+}
+
+#[napi]
+pub fn quest_mid_on_talk(
+    id: i32,
+    ctx: MidQuestCtxJs,
+    npc_id: i32,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<MidOutcomeJs> {
+    let core_ctx = mid_ctx_from_js(ctx);
+    with_js_rng(&rng_fn, |mut rng| {
+        mid_outcome_to_js(mid_quest::on_talk(id, &core_ctx, npc_id, &mut rng))
+    })
+}
+
+#[napi]
+pub fn quest_mid_on_kill(
+    id: i32,
+    ctx: MidQuestCtxJs,
+    npc_id: i32,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<MidOutcomeJs> {
+    let core_ctx = mid_ctx_from_js(ctx);
+    with_js_rng(&rng_fn, |mut rng| {
+        mid_outcome_to_js(mid_quest::on_kill(id, &core_ctx, npc_id, &mut rng))
+    })
+}
+
+#[napi]
+pub fn quest_mid_on_abort(id: i32, ctx: MidQuestCtxJs) -> MidOutcomeJs {
+    mid_outcome_to_js(mid_quest::on_abort(id, &mid_ctx_from_js(ctx)))
+}

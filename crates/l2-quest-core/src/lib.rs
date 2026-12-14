@@ -17,6 +17,7 @@ pub mod declarative;
 pub mod forest_watch;
 pub mod json;
 pub mod low_level_defs;
+pub mod mid_quest;
 pub mod recipe_contract;
 pub mod registry;
 pub mod scripted;
