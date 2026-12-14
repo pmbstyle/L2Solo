@@ -31,6 +31,7 @@ const FORMULA_POWER_TERMS_LEN = 29;
 const FORMULA_POWER_OUT_LEN = 12;
 const REST_DECISION_OUT_LEN = 7;
 const REGEN_TICK_SECONDS = 3;
+const UNKNOWN_CLASS_SENTINEL = 0xFFFFFFFF;
 const GUARD_U32_STRIDE = 8;
 const BLOCK_U32_STRIDE = 10;
 const SIT_BLOCK_U32_STRIDE = 11;
@@ -60,7 +61,7 @@ const POS_BEHIND = 3;
 
 const NATIVE_STAT_SNAPSHOT = Symbol('native_stat_snapshot');
 
-// Exact fixed stat ID mapping matching `crates/l2-stat-core/src/lib.rs` (0..64).
+// Exact fixed stat ID mapping matching `crates/l2-stat-core/src/lib.rs` (0..68).
 // Null-prototype object avoids matching `Object.prototype` keys (`toString`, `valueOf`, `constructor`).
 const FIXED_STAT_ID = Object.freeze(Object.assign(Object.create(null), {
     STR: 0,
@@ -148,6 +149,11 @@ const number = (value, fallback = 0) => {
     const resolved = Number(value);
     return Number.isFinite(resolved) ? resolved : fallback;
 };
+const toClassId = (value) => {
+    if (value === null || value === undefined || value === '') return UNKNOWN_CLASS_SENTINEL;
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 0 && n < 0xFFFFFFFF ? n >>> 0 : UNKNOWN_CLASS_SENTINEL;
+};
 
 let modCache = null;
 function mods() {
@@ -176,6 +182,7 @@ function createStatNameTable() {
 let currentCatalogEpoch = 0;
 let catalog = null;
 let lastWorldEpoch = -1;
+let lastWorldState = null;
 let statNameToId = createStatNameTable();
 let nextDynamicStatId = 68;
 let registeredPassives = new Map(); // (selfId * 65536 + level) -> { status, semantic, watchedCondMask, watchedGearMask }
@@ -192,6 +199,7 @@ function resetLocalCatalog() {
     currentCatalogEpoch += 1;
     catalog = null;
     lastWorldEpoch = -1;
+    lastWorldState = null;
     statNameToId = createStatNameTable();
     nextDynamicStatId = 68;
     registeredPassives = new Map();
@@ -377,6 +385,7 @@ function ensureCatalog(m) {
         lastSkillResolveFn = m.C4SkillRules.resolve;
         lastSkillResolveCachedFn = m.C4SkillRules.resolveCached;
     }
+    lastWorldState = worldState;
     return catalog;
 }
 
@@ -1667,8 +1676,7 @@ function evalNumbersPass(kitPart, effects, timestamp, sourceOptions, withTerms) 
     const ts = timestamp === undefined ? Date.now() : timestamp;
     const classId = kitPart.classId;
     const level = number(kitPart.level, 1);
-    const cidNum = Number(classId);
-    const rustClassId = (Number.isInteger(cidNum) && cidNum >= 0 && cidNum <= 0xFFFFFFFF) ? cidNum : 0;
+    const rustClassId = toClassId(classId);
     const equipment = kitPart.equipment || EMPTY_OPTS;
     const base = kitPart.base || EMPTY_OPTS;
     const seated = sourceOptions?.seated === true;
@@ -1819,8 +1827,7 @@ function numbersPass(kitPart, effects, timestamp, sourceOptions) {
 function evalFormulaPower(terms, equipment, base, stats, computeEffectiveStats = false) {
     const m = mods();
     const cat = ensureCatalog(m);
-    const cidNum = Number(terms.classId);
-    const rustClassId = (Number.isInteger(cidNum) && cidNum >= 0 && cidNum <= 0xFFFFFFFF) ? cidNum : 0;
+    const rustClassId = toClassId(terms.classId);
     const useLocal = evalScratchBusy;
     if (!useLocal) evalScratchBusy = true;
     try {
@@ -1836,7 +1843,7 @@ function evalFormulaPower(terms, equipment, base, stats, computeEffectiveStats =
         eBuf[4] = number(eq.atkSpd, number(bs.atkSpd)); eBuf[5] = number(eq.accur, number(bs.accur));
         eBuf[6] = number(eq.evasion, number(bs.evasion)); eBuf[7] = number(eq.critical, number(bs.critical));
         let tBuf = terms.nativeBuf;
-        if (!tBuf || tBuf.length < FORMULA_POWER_TERMS_LEN) {
+        if (!(tBuf instanceof Float64Array) || tBuf.length < FORMULA_POWER_TERMS_LEN) {
             tBuf = useLocal ? new Float64Array(FORMULA_POWER_TERMS_LEN) : evalPowerTermsBuf;
             const ba = terms.baseAdd || EMPTY_OPTS, bm = terms.baseMul || EMPTY_OPTS;
             tBuf.set([
@@ -1859,23 +1866,26 @@ function evalFormulaPower(terms, equipment, base, stats, computeEffectiveStats =
     }
 }
 
-function packTreeOrProfileForRest(m, cat, classId, level, profile, ts, seated, isNight, useLocal, pIds, pLevels) {
+function packTreeOrProfileForRest(m, cat, worldState, rawClassId, level, profile, ts, seated, isNight, useLocal, pIds, pLevels) {
     if (profile) {
         const equipment = profile.equipment || EMPTY_OPTS;
         const packed = packColdEffectsAndPassives(m, cat, equipment, profile.effects, profile.skills, ts, seated, isNight, useLocal, pIds, pLevels, true);
         if (!packed) throw new RangeError('ColdCombatProfileNative: rest passive or effect block limits exceeded');
         return { equipment, packed };
     }
-    const pairs = WorldDataNative.current().treePassives(classId, level);
+    const pairs = worldState.treePassives(rawClassId, level);
     let nPassives = 0;
-    let extraSkills = null;
+    let needsFallback = false;
     for (let i = 0; i < pairs.length; i += 2) {
         const sid = pairs[i], lv = pairs[i + 1];
+        if (sid > 0x7FFFFFFF || lv > 0xFFFF) {
+            needsFallback = true;
+            continue;
+        }
         const entry = ensurePassiveRegistered(m, cat, sid, lv);
         if (entry.status === PASSIVE_EMPTY) continue;
         if (entry.status === PASSIVE_UNSUPPORTED) {
-            if (!extraSkills) extraSkills = [];
-            extraSkills.push({ selfId: sid, level: lv, passive: true });
+            needsFallback = true;
             continue;
         }
         if (nPassives >= MAX_PASSIVES_PER_CALL) throw new RangeError('ColdCombatProfileNative: rest passive count exceeds limit');
@@ -1883,7 +1893,7 @@ function packTreeOrProfileForRest(m, cat, classId, level, profile, ts, seated, i
         pLevels[nPassives] = lv;
         nPassives++;
     }
-    if (!extraSkills) {
+    if (!needsFallback) {
         return {
             equipment: EMPTY_OPTS,
             packed: { nPassives, nBlocks: 0, blkBuf: EMPTY_U32, hpBuf: EMPTY_F64, dIds: EMPTY_U16, dVals: EMPTY_F64, jsPostureEvaluated: false }
@@ -1907,8 +1917,16 @@ function evalRestDecision(classId, level, conOpt, menOpt, hpMul, mpMul, missingH
 function runRestEval(isDecision, classId, level, conOpt, menOpt, posture, hpMul, mpMul, missingHp, missingMp, requireMana, profile, timestamp) {
     const m = mods();
     const cat = ensureCatalog(m);
-    const cidNum = Number(classId);
-    const rustClassId = (Number.isInteger(cidNum) && cidNum >= 0 && cidNum <= 0xFFFFFFFF) ? cidNum : 0;
+    const worldState = lastWorldState;
+    const rustClassId = toClassId(classId);
+    const lvNum = Number(level);
+    const conNum = Number(conOpt);
+    const menNum = Number(menOpt);
+    const hmNum = Number(hpMul);
+    const mmNum = Number(mpMul);
+    const mHpNum = Number(missingHp);
+    const mMpNum = Number(missingMp);
+    const reqMana = Boolean(requireMana);
     const ts = timestamp === undefined ? Date.now() : timestamp;
     const isNight = Boolean(m.GameTime.isNight(ts));
     const seated = isDecision ? true : posture === 0;
@@ -1920,7 +1938,9 @@ function runRestEval(isDecision, classId, level, conOpt, menOpt, posture, hpMul,
         const pIds = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveIdsBuf;
         const pLevels = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveLevelsBuf;
         const out = useLocal ? new Float64Array(REST_DECISION_OUT_LEN) : evalRestOutBuf;
-        const { equipment, packed } = packTreeOrProfileForRest(m, cat, rustClassId, level, profile, ts, seated, isNight, useLocal, pIds, pLevels);
+        const { equipment, packed } = packTreeOrProfileForRest(
+            m, cat, worldState, classId, lvNum, profile, ts, seated, isNight, useLocal, pIds, pLevels
+        );
         if (isDecision && packed.jsPostureEvaluated) {
             fallbackPosture = true;
         } else {
@@ -1928,11 +1948,11 @@ function runRestEval(isDecision, classId, level, conOpt, menOpt, posture, hpMul,
             const flags = (equipment.weaponKind ? 1 : 0) | (number(equipment.shieldPDef) > 0 ? 2 : 0)
                 | (!isDecision && seated ? 4 : 0) | (isNight ? 8 : 0);
             if (!isDecision) {
-                cat.evalRestRegen(rustClassId, level, conOpt, menOpt, posture, hpMul, mpMul, flags, gearBuf,
+                cat.evalRestRegen(rustClassId, lvNum, conNum, menNum, posture >>> 0, hmNum, mmNum, flags, gearBuf,
                     packed.nBlocks, packed.blkBuf, packed.hpBuf, packed.dIds, packed.dVals, packed.nPassives, pIds, pLevels, out);
                 return { hp: out[0], mp: out[1] };
             }
-            cat.evalRestDecision(rustClassId, level, conOpt, menOpt, hpMul, mpMul, missingHp, missingMp, requireMana, flags, gearBuf,
+            cat.evalRestDecision(rustClassId, lvNum, conNum, menNum, hmNum, mmNum, mHpNum, mMpNum, reqMana, flags, gearBuf,
                 packed.nBlocks, packed.blkBuf, packed.hpBuf, packed.dIds, packed.dVals, packed.nPassives, pIds, pLevels, out);
             return { seated: { hp: out[0], mp: out[1] }, standing: { hp: out[2], mp: out[3] }, isStanding: out[4] !== 0, restSeconds: out[5], estimateRestMs: out[6] };
         }
@@ -1940,14 +1960,14 @@ function runRestEval(isDecision, classId, level, conOpt, menOpt, posture, hpMul,
         if (!useLocal) evalScratchBusy = false;
     }
     if (fallbackPosture) {
-        const seatedTick = evalRestRegen(classId, level, conOpt, menOpt, 0, hpMul, mpMul, profile, ts);
-        const standingTick = evalRestRegen(classId, level, conOpt, menOpt, 1, hpMul, mpMul, profile, ts);
-        const mHp = Math.max(0, missingHp), mMp = Math.max(0, missingMp);
-        const ticks = r => Math.max(mHp / Math.max(0.01, Number(r.hp) || 0), requireMana ? mMp / Math.max(0.01, Number(r.mp) || 0) : 0);
+        const seatedTick = evalRestRegen(classId, lvNum, conNum, menNum, 0, hmNum, mmNum, profile, ts);
+        const standingTick = evalRestRegen(classId, lvNum, conNum, menNum, 1, hmNum, mmNum, profile, ts);
+        const mHp = Math.max(0, mHpNum), mMp = Math.max(0, mMpNum);
+        const ticks = r => Math.max(mHp / Math.max(0.01, Number(r.hp) || 0), reqMana ? mMp / Math.max(0.01, Number(r.mp) || 0) : 0);
         const isStanding = !(ticks(seatedTick) <= ticks(standingTick));
         const chosen = isStanding ? standingTick : seatedTick;
         const restSeconds = Math.max(mHp / Math.max(0.01, chosen.hp / REGEN_TICK_SECONDS),
-            requireMana ? mMp / Math.max(0.01, chosen.mp / REGEN_TICK_SECONDS) : 0);
+            reqMana ? mMp / Math.max(0.01, chosen.mp / REGEN_TICK_SECONDS) : 0);
         return { seated: seatedTick, standing: standingTick, isStanding, restSeconds, estimateRestMs: Math.ceil(Math.max(restSeconds, 8) * 1000) };
     }
 }

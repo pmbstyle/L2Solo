@@ -27,6 +27,7 @@ pub const MAX_WORLD_SKILL_TREE_ENTRIES: usize = 200_000;
 pub const MAX_WORLD_SKILL_TREE_ROWS: usize = 1_000_000;
 pub const ADENA_ITEM_ID: u32 = 57;
 pub const UNKNOWN_NPC_SENTINEL: u32 = 0xFFFF_FFFF;
+pub const UNKNOWN_CLASS_SENTINEL: u32 = 0xFFFF_FFFF;
 
 // NPC flags packed into u32 across FFI (huntable is implicit for registered NPCs;
 // unhuntable NPCs are registered via `register_unhuntable`).
@@ -483,6 +484,7 @@ pub struct SkillTreeRow {
     pub p_level: f64,
     pub skill_level: u32,
     pub passive_valid: bool,
+    pub level_missing: bool,
 }
 
 /// One skill entry in a class's merged cold lineage skill tree.
@@ -668,7 +670,7 @@ impl StaticWorldData {
             if let Some(row) = entry.learned_row(lv) {
                 if row.passive_valid {
                     out_ids.push(entry.self_id);
-                    out_levels.push(row.skill_level);
+                    out_levels.push(if row.level_missing { 1 } else { row.skill_level });
                 }
             }
         }
@@ -1393,6 +1395,7 @@ mod tests {
                         p_level: 20.0,
                         skill_level: 1,
                         passive_valid: true,
+                        level_missing: false,
                     }],
                 },
                 SkillTreeEntry {
@@ -1402,11 +1405,13 @@ mod tests {
                             p_level: 40.0,
                             skill_level: 1,
                             passive_valid: true,
+                            level_missing: false,
                         },
                         SkillTreeRow {
                             p_level: 48.0,
                             skill_level: 2,
                             passive_valid: true,
+                            level_missing: false,
                         },
                     ],
                 },
@@ -1417,13 +1422,24 @@ mod tests {
                             p_level: 5.0,
                             skill_level: 1,
                             passive_valid: false,
+                            level_missing: false,
                         },
                         SkillTreeRow {
                             p_level: 20.0,
                             skill_level: 2,
                             passive_valid: false,
+                            level_missing: false,
                         },
                     ],
+                },
+                SkillTreeEntry {
+                    self_id: 9001,
+                    rows: vec![SkillTreeRow {
+                        p_level: 1.0,
+                        skill_level: 0,
+                        passive_valid: true,
+                        level_missing: true,
+                    }],
                 },
             ],
         );
@@ -1450,14 +1466,16 @@ mod tests {
         assert_eq!(world.tree_skill_level(12, 20.0, 172), 2);
         assert_eq!(world.tree_skill_level(12, 50.0, 1297), 2);
         assert_eq!(world.tree_skill_level(12, 50.0, 9999), 0);
+        assert_eq!(world.tree_skill_level(12, 50.0, 9001), 0, "non-finite level yields 0 in tree_skill_level");
+        assert!(world.get_class_template(UNKNOWN_CLASS_SENTINEL).is_none());
 
         let mut ids = Vec::new();
         let mut lvs = Vec::new();
         world.tree_passives_into(12, 45.0, &mut ids, &mut lvs);
-        assert_eq!(ids, vec![214, 1297]);
-        assert_eq!(lvs, vec![1, 1]);
+        assert_eq!(ids, vec![214, 1297, 9001]);
+        assert_eq!(lvs, vec![1, 1, 1], "level_missing falls back to 1 in tree_passives_into");
         world.tree_passives_into(12, 50.0, &mut ids, &mut lvs);
-        assert_eq!(ids, vec![214, 1297]);
-        assert_eq!(lvs, vec![1, 2]);
+        assert_eq!(ids, vec![214, 1297, 9001]);
+        assert_eq!(lvs, vec![1, 2, 1]);
     }
 }

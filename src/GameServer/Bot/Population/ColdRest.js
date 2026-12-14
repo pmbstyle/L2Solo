@@ -33,8 +33,8 @@ function resolveRestArgs(state, options) {
         level,
         conOpt,
         menOpt,
-        hpMul: options.hpMultiplier || 1,
-        mpMul: options.mpMultiplier || 1,
+        hpMul: Number(options.hpMultiplier) || 1,
+        mpMul: Number(options.mpMultiplier) || 1,
         profile,
         timestamp
     };

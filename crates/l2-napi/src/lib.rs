@@ -1951,7 +1951,7 @@ impl NativeStatCatalog {
                 level,
                 con_opt,
                 men_opt,
-                (posture & 0xFF) as u8,
+                posture.min(255) as u8,
                 hp_mul,
                 mp_mul,
                 &gear,
@@ -5982,5 +5982,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    22
+    23
 }

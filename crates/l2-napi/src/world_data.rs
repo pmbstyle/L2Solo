@@ -186,10 +186,12 @@ fn parse_character_tables(
             }
             let mut rows = Vec::with_capacity(r_count);
             for _ in 0..r_count {
+                let flags = t.tree_row_passive_flags[r_cursor];
                 rows.push(SkillTreeRow {
                     p_level: t.tree_row_p_levels[r_cursor],
                     skill_level: t.tree_row_skill_levels[r_cursor],
-                    passive_valid: (t.tree_row_passive_flags[r_cursor] & 1) != 0,
+                    passive_valid: (flags & 1) != 0,
+                    level_missing: (flags & 2) != 0,
                 });
                 r_cursor += 1;
             }

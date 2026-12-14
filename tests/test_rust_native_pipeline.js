@@ -1597,6 +1597,52 @@ function testLiveAdapters() {
         fpTerms, fpOut
     );
     assert.ok(fpOut[0] > 100 && fpOut[10] === 27 && fpOut[11] === 39, 'evalFormulaPower reads shared class vitals and returns CON/MEN');
+
+    // Standing-wins Clear Mind case at the N-API level (regMpAdd +5 when seated == false).
+    const clearMindCond = new Uint32Array(10);
+    clearMindCond[0] = 4; // COND_REQ_SEATED_FALSE
+    clearMindCond[8] = 0;
+    clearMindCond[9] = 1;
+    worldStatCat.registerPassive(
+        1297, 2,
+        new Uint32Array(8), 0, 0, 1,
+        clearMindCond, new Float64Array([0]),
+        new Uint16Array([67]), new Float64Array([5.0])
+    );
+    worldStatCat.evalRestDecision(
+        12, 2, NaN, NaN, 1, 1, 0, 50, true, 0, new Uint32Array(3),
+        0, new Uint32Array(0), new Float64Array(0), new Uint16Array(0), new Float64Array(0),
+        1, new Uint32Array([1297]), new Uint32Array([2]), restOut
+    );
+    assert.equal(restOut[4], 1, 'standing wins at N-API level when Clear Mind makes standing MP faster');
+    assert.ok(restOut[3] > restOut[1], 'standing MP tick exceeds seated MP tick with Clear Mind');
+
+    // Posture saturation: posture=256 must NOT wrap to 0 (seated); must fall back to standing (x1.1).
+    const pos256 = new Float64Array(2);
+    const posStand = new Float64Array(2);
+    worldStatCat.evalRestRegen(
+        12, 2, NaN, NaN, 256, 1, 1, 0, new Uint32Array(3),
+        0, new Uint32Array(0), new Float64Array(0), new Uint16Array(0), new Float64Array(0),
+        0, new Uint32Array(0), new Uint32Array(0), pos256
+    );
+    worldStatCat.evalRestRegen(
+        12, 2, NaN, NaN, 1, 1, 1, 0, new Uint32Array(3),
+        0, new Uint32Array(0), new Float64Array(0), new Uint16Array(0), new Float64Array(0),
+        0, new Uint32Array(0), new Uint32Array(0), posStand
+    );
+    assert.equal(pos256[0], posStand[0], 'posture 256 saturates to standing HP regen');
+    assert.equal(pos256[1], posStand[1], 'posture 256 saturates to standing MP regen');
+
+    // Explicit empty setRevitalizeHp/Mp on fromWorldData catalog clears world revitalize to 0.
+    worldStatCat.setRevitalizeHp(new Float64Array(0));
+    worldStatCat.setRevitalizeMp(new Float64Array(0));
+    worldStatCat.evalRestRegen(
+        12, 2, NaN, NaN, 0, 1, 1, 0, new Uint32Array(3),
+        0, new Uint32Array(0), new Float64Array(0), new Uint16Array(0), new Float64Array(0),
+        0, new Uint32Array(0), new Uint32Array(0), pos256
+    );
+    assert.equal(pos256[0], 0, 'empty setRevitalizeHp overrides shared world hp to 0');
+    assert.equal(pos256[1], 0, 'empty setRevitalizeMp overrides shared world mp to 0');
 }
 
 async function runCrossThreadWorldDataShareTest() {
@@ -1621,6 +1667,91 @@ async function runCrossThreadWorldDataShareTest() {
             ItemTemplateIndex.invalidate(DataCache.npcRewards);
             const st = WorldDataNative.current();
             parentPort.postMessage({ instanceId: st.instanceId });
+            return;
+        }
+        if (workerData.mode === 'edge_cases') {
+            const ColdNative = require(path.join(ROOT, 'src', 'GameServer', 'Bot', 'Population', 'ColdCombatProfileNative'));
+            const ColdRest = require(path.join(ROOT, 'src', 'GameServer', 'Bot', 'Population', 'ColdRest'));
+            const baseKit = {
+                version: 1, capturedAt: 0, classId: undefined, characterId: null,
+                base: { str: 40, dex: 30, con: 43, int: 21, wit: 11, men: 25, pAtk: 4, mAtk: 6, pDef: 80, mDef: 41, crit: 40, atkSpd: 300 },
+                equipment: {}, skills: [], level: 40, race: 0
+            };
+            const missingClassRunSpd = ColdNative.profileNumbers(baseKit, [], 0, { night: false }).runSpd;
+            const negClassRunSpd = ColdNative.profileNumbers({ ...baseKit, classId: -1 }, [], 0, { night: false }).runSpd;
+            const missingClassRestHp = ColdRest.coldRestRegenPerTick({ level: 40 }, { timestamp: 0 }).hp;
+            const negClassTreeLen = ColdRest.treeProfile(-1, 40).skills.length;
+            const coercedRest = ColdRest.coldRestRegenPerTick({ level: 40, classId: 12 }, { hpMultiplier: '2', timestamp: 0 }).hp;
+            const baseRest = ColdRest.coldRestRegenPerTick({ level: 40, classId: 12 }, { timestamp: 0 }).hp;
+            const undefMissing = ColdRest.restRegenPerTick({ level: 40, classId: 12 }, undefined, 100, { timestamp: 0 });
+            const nullMissing = ColdRest.restSeconds({ level: 40, classId: 12 }, null, 100, { timestamp: 0 });
+            const nonTypedBufPower = ColdNative.evalFormulaPower(
+                { level: 40, classId: 12, nativeBuf: new Array(29).fill(1) },
+                {}, baseKit.base, baseKit.base, true
+            );
+
+            // Plain-object revitalize boundary (key 1024 ignored, key 1023 accepted) + NaN non-thrash.
+            const origRev = DataCache.revitalize;
+            DataCache.revitalize = { hp: { 1023: 3.0, 1024: 5.0 }, mp: { 1: 1.0 } };
+            const revBoundaryOk = WorldDataNative.current().epoch > 0;
+            DataCache.revitalize = { hp: NaN, mp: NaN };
+            const e1 = WorldDataNative.current().epoch;
+            const e2 = WorldDataNative.current().epoch;
+            DataCache.revitalize = origRev;
+
+            // Out-of-range skill level (> 0xFFFF) in skillTree must not collide with (sid+1, lv-65536).
+            const origTree = DataCache.skillTree;
+            const origSkills = DataCache.skills;
+            DataCache.skills = [
+                { selfId: 1, template: { passive: true }, levels: [{ level: 1 }] },
+                { selfId: 2, template: { passive: true }, levels: [{ level: 1 }] },
+                ...origSkills
+            ];
+            DataCache.skillTree = [
+                { classId: 12, skills: [{ selfId: 1, levels: [{ pLevel: 1, level: 70000 }] }] }
+            ];
+            ColdRest.coldRestRegenPerTick({ level: 40, classId: 12 }, { timestamp: 0 });
+            const collidedTick = ColdRest.coldRestRegenPerTick(
+                { level: 40, classId: 12 },
+                { profile: { skills: [{ selfId: 2, level: 4464, passive: true }], equipment: {}, effects: [] }, timestamp: 0 }
+            );
+            DataCache.skillTree = origTree;
+            DataCache.skills = origSkills;
+
+            // Prepending { classId: undefined } to classTemplates must NOT overwrite class 0 (first-match-wins).
+            const origCt = DataCache.classTemplates;
+            const c0HpBefore = ColdRest.coldRestRegenPerTick({ level: 40, classId: 0 }, { timestamp: 0 }).hp;
+            DataCache.classTemplates = [{ classId: undefined, base: { con: 99, men: 99 }, speed: { run: 222 } }, ...origCt];
+            const c0HpAfter = ColdRest.coldRestRegenPerTick({ level: 40, classId: 0 }, { timestamp: 0 }).hp;
+            DataCache.classTemplates = origCt;
+
+            // Duplicate non-passive skill appended to DataCache.skills must NOT shadow first passive row;
+            // non-finite tree row level must return 0 in treeSkillLevel and 1 in treePassives.
+            DataCache.skills = [...origSkills, { selfId: 214, template: { passive: false }, levels: [{ level: 1 }] }];
+            const firstMatchPassive214 = Array.from(WorldDataNative.current().treePassives(12, 50)).includes(214);
+            DataCache.skills = origSkills;
+            DataCache.skillTree = [{ classId: 12, skills: [{ selfId: 214, levels: [{ pLevel: 1, level: undefined }] }] }];
+            const undefTreeLv = WorldDataNative.current().treeSkillLevel(12, 5, 214);
+            const undefPassivePairs = Array.from(WorldDataNative.current().treePassives(12, 5));
+            DataCache.skillTree = origTree;
+
+            parentPort.postMessage({
+                missingClassRunSpd,
+                negClassRunSpd,
+                missingClassRestHp,
+                negClassTreeLen,
+                coercedRatio: coercedRest / baseRest,
+                undefMissingHp: undefMissing.hp,
+                nullMissingSec: nullMissing,
+                nonTypedBufMaxHp: nonTypedBufPower.maxHp,
+                revBoundaryOk,
+                nanStable: e1 === e2,
+                collidedOk: Number.isFinite(collidedTick.hp),
+                class0Unshadowed: c0HpBefore === c0HpAfter,
+                firstMatchPassive214,
+                undefTreeLv,
+                undefPassivePairs
+            });
             return;
         }
         if (workerData.mode === 'pre_boot_revitalize_mutate') {
@@ -1686,7 +1817,22 @@ async function runCrossThreadWorldDataShareTest() {
     const w2 = await runWorker({ root: ROOT, mode: 'check_and_mutate', probeNpcId: w1.probeNpcId });
     const wRewardMut = await runWorker({ root: ROOT, mode: 'pre_boot_reward_mutate' });
     const wRevMut = await runWorker({ root: ROOT, mode: 'pre_boot_revitalize_mutate' });
+    const wEdge = await runWorker({ root: ROOT, mode: 'edge_cases' });
     assert.ok(w1.itemsLen > 5000 && w1.rewardsLen > 3000, 'real datapack loaded into StaticWorldData');
+    assert.equal(wEdge.missingClassRunSpd, 0, 'undefined classId must not alias class 0 runSpd');
+    assert.equal(wEdge.negClassRunSpd, 0, 'negative classId must not alias class 0 runSpd');
+    assert.ok(wEdge.missingClassRestHp < 6, 'undefined classId rest regen uses fallback CON=1, not Human Fighter CON=43');
+    assert.equal(wEdge.negClassTreeLen, 0, 'negative classId treeProfile must be empty');
+    assert.ok(Math.abs(wEdge.coercedRatio - 2) < 1e-12, 'string hpMultiplier coerces cleanly');
+    assert.ok(wEdge.undefMissingHp > 0 && Number.isFinite(wEdge.nullMissingSec), 'undefined/null missingHp coerce cleanly');
+    assert.ok(wEdge.nonTypedBufMaxHp > 0, 'non-Float64Array terms.nativeBuf falls back cleanly');
+    assert.equal(wEdge.revBoundaryOk, true, 'plain-object revitalize key 1024 does not exceed MAX_WORLD_REVITALIZE_LEN');
+    assert.equal(wEdge.nanStable, true, 'NaN revitalize does not thrash WorldDataNative.current()');
+    assert.equal(wEdge.collidedOk, true, 'out-of-range tree passive level (> 0xFFFF) does not collide in registeredPassives');
+    assert.equal(wEdge.class0Unshadowed, true, 'invalid classTemplate classId must not overwrite class 0');
+    assert.equal(wEdge.firstMatchPassive214, true, 'packCharacterTables must use first-match skill lookup');
+    assert.equal(wEdge.undefTreeLv, 0, 'non-finite tree row level yields 0 in treeSkillLevel');
+    assert.deepEqual(wEdge.undefPassivePairs, [], 'non-finite tree row level is ineligible in SkillRankIndex and omitted from treePassives');
     assert.equal(w1.classVitalsLen, 89, 'all 89 C4 class vitals loaded into shared StaticWorldData');
     assert.equal(w1.classTemplatesLen, 89, 'all 89 C4 class templates loaded into shared StaticWorldData');
     assert.ok(w1.skillTreesLen >= 89, 'merged cold-lineage skill trees loaded into shared StaticWorldData');

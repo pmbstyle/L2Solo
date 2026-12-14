@@ -459,8 +459,8 @@ pub struct NumbersPassInput<'a> {
 pub struct StatCatalog {
     world: Option<Arc<StaticWorldData>>,
     class_vitals: HashMap<u32, ClassVitals>,
-    revitalize_hp: Vec<f64>,
-    revitalize_mp: Vec<f64>,
+    revitalize_hp: Option<Vec<f64>>,
+    revitalize_mp: Option<Vec<f64>>,
     passives: HashMap<u64, PassiveSpec>,
     // Generation-stamped sparse scratch for O(touched) `eval_actor_stats` with zero per-call allocs.
     scratch_gen: u32,
@@ -492,8 +492,8 @@ impl StatCatalog {
         Self {
             world,
             class_vitals: HashMap::with_capacity(vitals_cap),
-            revitalize_hp: Vec::new(),
-            revitalize_mp: Vec::new(),
+            revitalize_hp: None,
+            revitalize_mp: None,
             passives: HashMap::with_capacity(2048),
             scratch_gen: 0,
             touched_gen: vec![0u32; MAX_DYNAMIC_STATS],
@@ -506,11 +506,11 @@ impl StatCatalog {
     }
 
     pub fn set_revitalize_hp(&mut self, values: Vec<f64>) {
-        self.revitalize_hp = values;
+        self.revitalize_hp = Some(values);
     }
 
     pub fn set_revitalize_mp(&mut self, values: Vec<f64>) {
-        self.revitalize_mp = values;
+        self.revitalize_mp = Some(values);
     }
 
     #[inline]
@@ -531,9 +531,9 @@ impl StatCatalog {
 
     #[inline]
     fn revitalize_hp_at(&self, level: f64) -> f64 {
-        if !self.revitalize_hp.is_empty() {
+        if let Some(local) = self.revitalize_hp.as_ref() {
             if level.is_finite() && level >= 0.0 && level.fract() == 0.0 {
-                let v = self.revitalize_hp.get(level as usize).copied().unwrap_or(0.0);
+                let v = local.get(level as usize).copied().unwrap_or(0.0);
                 if v.is_finite() { v } else { 0.0 }
             } else {
                 0.0
@@ -547,9 +547,9 @@ impl StatCatalog {
 
     #[inline]
     fn revitalize_mp_at(&self, level: f64) -> f64 {
-        if !self.revitalize_mp.is_empty() {
+        if let Some(local) = self.revitalize_mp.as_ref() {
             if level.is_finite() && level >= 0.0 && level.fract() == 0.0 {
-                let v = self.revitalize_mp.get(level as usize).copied().unwrap_or(0.0);
+                let v = local.get(level as usize).copied().unwrap_or(0.0);
                 if v.is_finite() { v } else { 0.0 }
             } else {
                 0.0
@@ -1876,5 +1876,14 @@ mod tests {
         assert_eq!(fp_out[9], np_out[11]); // critical
         assert_eq!(fp_out[10], np_out[15]); // con
         assert_eq!(fp_out[11], np_out[16]); // men
+
+        // Explicit empty set_revitalize_hp/mp overrides must clear world fallback to 0.
+        cat.set_revitalize_hp(Vec::new());
+        cat.set_revitalize_mp(Vec::new());
+        let (clr_hp, clr_mp) = cat
+            .eval_rest_regen(12, 50.0, f64::NAN, f64::NAN, REST_POSTURE_SEATED, 1.0, 1.0, &gear, &[], &[], &[], &[], &[])
+            .expect("cleared revitalize regen");
+        assert_eq!(clr_hp, 0.0, "empty set_revitalize_hp must override shared world hp");
+        assert_eq!(clr_mp, 0.0, "empty set_revitalize_mp must override shared world mp");
     }
 }
