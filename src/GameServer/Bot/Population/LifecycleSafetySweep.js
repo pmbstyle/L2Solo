@@ -24,6 +24,12 @@ class LifecycleSafetySweep {
     }
 
     get running() { return this._running; }
+    get nextAt() { return this._nextAt; }
+    get cycle() {
+        if (!this._hasCycle) return null;
+        const s = this._native.snapshot();
+        return s.phase == null ? null : { cursor: s.cursor ?? null, phase: s.phase, waiting: s.waiting };
+    }
     get metrics() { return this._native.metrics(); }
     _active() { return Boolean(this.active()); }
     _reg() { return Boolean(this.registry?.started); }
