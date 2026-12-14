@@ -54,6 +54,7 @@ const EMPTY_SPOTS = [];
 let spotSource = () => EMPTY_SPOTS;
 let rewardSpots = EMPTY_SPOTS, rewardSpotCount = 0;
 let rewardRevision = 0;
+let nativeCacheEpoch = -1;
 let catalogVersion = 0;
 // Moves whenever the table's rows are dropped (spot catalog, rewards, rates, table file): a reader keeping
 // values computed from the table keeps them while it holds (ShotStock.blessedPays, HuntCycle).
@@ -68,10 +69,12 @@ function useSpots(source) {
 function refreshCatalog(rates) {
     const spots = spotSource() || EMPTY_SPOTS;
     const revision = Rewards.revision(rates);
-    if (catalogMoved(spots) || revision !== rewardRevision) {
+    const nativeEpoch = table && table.native ? NativeEval.cacheEpoch() : nativeCacheEpoch;
+    if (catalogMoved(spots) || revision !== rewardRevision || nativeEpoch !== nativeCacheEpoch) {
         if (catalogMoved(spots)) checkCatalog(spots);
         rewardSpots = spots; rewardSpotCount = spots.length;
         rewardRevision = revision;
+        nativeCacheEpoch = nativeEpoch;
         catalogVersion++;
         dropRows();
         spoilLevels.clear();
@@ -513,10 +516,10 @@ function liveSpotAt(t, s) {
 }
 
 function spotRoomAt(t, s) {
-    if (t.spotCatalogVersion !== catalogVersion) {
-        liveSpotAt(t, s);
-    }
     if (t.spotRooms) {
+        if (t.spotCatalogVersion !== catalogVersion) {
+            liveSpotAt(t, s);
+        }
         const cached = t.spotRooms[s];
         if (cached === cached) return cached;
     }
@@ -1503,6 +1506,7 @@ function best(role, level, shots = true, metric = 'exp') {
                         }
                     }
                 } else {
+                    let bestLvl = -1, bestS = 0x7fffffff;
                     for (let lvl = maxSpotLvl; lvl >= minSpotLvl; lvl--) {
                         const bucket = t.spotsByLevel.get(lvl);
                         if (!bucket) continue;
@@ -1517,7 +1521,13 @@ function best(role, level, shots = true, metric = 'exp') {
                             const inc = NativeEval.incomeFromCombat(combat, spotRec, liveSpot, botLevel, rates, skill, testOverrides);
                             if (!inc) continue;
                             const held = inc.money * fullShare(t, s, combat.production, inc.kills);
-                            if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; }
+                            if (bestIndex < 0 || held > bestHeld
+                                || (held === bestHeld && (lvl > bestLvl || (lvl === bestLvl && s < bestS)))) {
+                                bestIndex = s;
+                                bestHeld = held;
+                                bestLvl = lvl;
+                                bestS = s;
+                            }
                         }
                     }
                 }

@@ -223,10 +223,12 @@ function bundleIdFor(bundleKey) {
     let id = bundleKeyToId.get(bundleKey);
     if (id === undefined) {
         if (nextKitId > 1_000_000) {
+            engineEpoch++;
             bundleKeyToId.clear();
             kitKeyCache.clear();
             botBundles.clear();
             combatCache.clear();
+            mobSpecs.clear();
             nextKitId = 1;
             if (evalEngine) evalEngine.clearCache();
         }
@@ -237,6 +239,10 @@ function bundleIdFor(bundleKey) {
 }
 
 let engineEpoch = 1;
+function cacheEpoch() {
+    syncDataCache();
+    return engineEpoch;
+}
 function getEngine() {
     if (!evalEngine) evalEngine = SpotEvalNative.createSpotEvalEngine(32768);
     return evalEngine;
@@ -892,6 +898,7 @@ function buildBotBundle(role, botLevel, shotMode) {
     }
 
     let petBuf = EMPTY_F64;
+    let petPhysNumPerS = 0;
     if (mProfiles.length > 1) {
         const servitor = mProfiles[1];
         const petAtk = typeof ColdCombatProfile.attackerView === 'function'
@@ -905,13 +912,20 @@ function buildBotBundle(role, botLevel, shotMode) {
             ? ColdCombatProfile.defenderView(servitor, START_TS)
             : petAtk;
         const sustain = servitor.petSustain || null;
+        const petSwingMs = ColdCombatProfile.summonAttackMs(servitor);
+        const sCrit = Math.min(1, Math.max(0, (Number(petAtk.critRate) || 0) / 1000));
+        const sCritMul = Math.max(1, Number(petAtk.critDamageMul) || 1);
+        const sCritAdd = Math.max(0, Number(petAtk.critDamageAdd) || 0);
+        const sPAtk = Math.max(0, Number(petAtk.pAtk) || 0);
+        const sSwingS = Math.max(0.1, petSwingMs / 1000);
+        petPhysNumPerS = (70 * ((1 - sCrit) * sPAtk + sCrit * (2 * sCritMul * sPAtk + sCritAdd))) / sSwingS;
         petBuf = SpotEvalNative.packPetSpec({
             attacker: petAtk,
             defender: petDef,
             maxHp: servitor.maxHp,
             accuracy: servitor.accur,
             evasion: servitor.evasion,
-            swingMs: ColdCombatProfile.summonAttackMs(servitor),
+            swingMs: petSwingMs,
             healAmount: sustain ? sustain.amount : 0,
             healMp: sustain ? sustain.mp : 0,
             healCastMs: sustain ? sustain.castMs : 1500,
@@ -982,14 +996,6 @@ function buildBotBundle(role, botLevel, shotMode) {
     let aoeBlowFlatPerS = 0;
     let stMagNumPerS = 0;
     let aoeMagNumPerS = 0;
-    let petPhysNumPerS = 0;
-    if (mProfiles.length > 1) {
-        const serv = mProfiles[1];
-        const sCrit = Math.min(1, Math.max(0, (Number(serv.critical) || 0) / 1000));
-        const sPAtk = Math.max(0, Number(serv.pAtk) || 0);
-        const sSwingS = Math.max(0.1, ColdCombatProfile.summonAttackMs(serv) / 1000);
-        petPhysNumPerS = (70 * sPAtk * (1 + sCrit)) / sSwingS;
-    }
     for (let i = 0; i < skills.length; i++) {
         const sk = skills[i];
         const cs = Math.max(0.1, (Number(sk.castMs) || 1000) / 1000);
@@ -1154,7 +1160,8 @@ function ensurePackedMobsRegistered(packed, matchupState, engine) {
         const sid = selfIds[i];
         if (sid === UNKNOWN_NPC_SENTINEL) continue;
         matchupState.ensureNpc(sid);
-        if (!mobSpecs.has(sid) || !engine.hasMob(sid)) {
+        const held = mobSpecs.get(sid);
+        if (held === undefined || (held !== null && !engine.hasMob(sid))) {
             mobSpecs.delete(sid);
             getMobSpec(sid);
         }
@@ -1322,27 +1329,40 @@ function computeUpperStats(entries) {
     let maxVuln = 1;
     let hasAllProduction = entries.length > 0;
     let sumProduction = 0;
+    let totalEntryCount = 0;
+    let maxAdmittedCount = 0;
     for (let i = 0; i < entries.length; i++) {
         const entry = entries[i];
+        const count = Number.isFinite(entry?.count) && entry.count > 1 ? entry.count : 1;
+        totalEntryCount += count;
+        const pulls = Pull.pullsOf(entry);
+        let pullPartSum = 0;
+        let entryMaxPull = 1;
+        for (let p = 0; p < pulls.length; p++) {
+            const sz = Math.max(1, Math.min(32, Math.round(Number(pulls[p][0]) || 1)));
+            if (sz > entryMaxPull) entryMaxPull = sz;
+            const part = Number(pulls[p][1]);
+            if (Number.isFinite(part) && part > 0) pullPartSum += part;
+        }
+        // Match Rust spot_eval.rs: rounded pull shares can sum slightly above 1.0 (e.g. 1.003).
+        const maxShare = Math.max(1, pullPartSum);
+        maxAdmittedCount += count * maxShare;
         if (Number.isFinite(entry?.production) && entry.production > 0) {
-            sumProduction += entry.production;
+            sumProduction += entry.production * maxShare;
         } else {
             hasAllProduction = false;
         }
         const mobRec = getMobSpec(entry.selfId);
         if (!mobRec) continue;
+        if (entryMaxPull > maxPull) maxPull = entryMaxPull;
         if (mobRec.exp > maxExp) maxExp = mobRec.exp;
         if (mobRec.level > maxLvl) maxLvl = mobRec.level;
         if (mobRec.maxHp < minHp) minHp = mobRec.maxHp;
         if (mobRec.pDef < minPDef) minPDef = mobRec.pDef;
         if (mobRec.mDef < minMDef) minMDef = mobRec.mDef;
         if (mobRec.maxVuln > maxVuln) maxVuln = mobRec.maxVuln;
-        const pulls = Pull.pullsOf(entry);
-        for (let p = 0; p < pulls.length; p++) {
-            const sz = Math.max(1, Math.min(32, Math.round(Number(pulls[p][0]) || 1)));
-            if (sz > maxPull) maxPull = sz;
-        }
     }
+    const maxDensityMul = totalEntryCount > 0 ? Math.max(1, maxAdmittedCount / totalEntryCount) : 1;
     return {
         maxMobExp: maxExp,
         maxMobLevel: maxLvl,
@@ -1352,7 +1372,8 @@ function computeUpperStats(entries) {
         maxPull,
         maxMobVuln: maxVuln,
         hasAllProduction,
-        sumProduction
+        sumProduction,
+        maxDensityMul
     };
 }
 
@@ -1366,6 +1387,7 @@ function liveMetaFor(liveSpot) {
             entriesRef: entries,
             entriesLen: len,
             upper: null,
+            upperEpoch: -1,
             packedEntries: null
         };
         liveSpotMeta.set(liveSpot, meta);
@@ -1376,10 +1398,16 @@ function liveMetaFor(liveSpot) {
 function upperStatsFor(spotRec, liveSpot) {
     if (liveSpot && Array.isArray(liveSpot.npcEntries) && liveSpot.npcEntries.length) {
         const meta = liveMetaFor(liveSpot);
-        if (!meta.upper) meta.upper = computeUpperStats(liveSpot.npcEntries);
+        if (!meta.upper || meta.upperEpoch !== engineEpoch) {
+            meta.upper = computeUpperStats(liveSpot.npcEntries);
+            meta.upperEpoch = engineEpoch;
+        }
         return meta.upper;
     }
-    if (!spotRec.upperStats) spotRec.upperStats = computeUpperStats(spotRec.npcEntries);
+    if (!spotRec.upperStats || spotRec.upperStatsEpoch !== engineEpoch) {
+        spotRec.upperStats = computeUpperStats(spotRec.npcEntries);
+        spotRec.upperStatsEpoch = engineEpoch;
+    }
     return spotRec.upperStats;
 }
 
@@ -1392,7 +1420,7 @@ function expUpperBoundFromBundle(spotRec, liveSpot, bundle, botLevel, expRate, r
     if (!(maxGapFac > 0)) return 0;
     const density = Number(liveSpot?.density) || spotRec.density || 1;
     const spawnArea = Number(liveSpot?.spawnArea) || spotRec.spawnArea || (SPOT_CELL_SIZE * SPOT_CELL_SIZE);
-    const walkMs = soloWalkMs(density, bundle.runSpd, spawnArea, bundle.reach);
+    const walkMs = soloWalkMs(density * upper.maxDensityMul, bundle.runSpd, spawnArea, bundle.reach);
     const walkPerKillS = (walkMs / 1000) / upper.maxPull;
 
     const petDps = bundle.petPhysNumPerS / upper.minMobPDef;
@@ -1414,10 +1442,12 @@ function expUpperBoundFromBundle(spotRec, liveSpot, bundle, botLevel, expRate, r
     const minKillS = Math.max(bundle.minActionS / upper.maxPull, upper.minMobHp / Math.max(1, maxDps)) + walkPerKillS;
     let maxKills = (3600 / Math.max(0.1, minKillS)) * bundle.uptimeShare;
     if (upper.hasAllProduction && upper.sumProduction > 0) {
-        const prodCap = room > 0 ? upper.sumProduction / room : upper.sumProduction;
+        const prodCap = room > 1 ? upper.sumProduction / room : upper.sumProduction;
         if (prodCap < maxKills) maxKills = prodCap;
     }
-    return maxKills * upper.maxMobExp * maxGapFac * expRate;
+    // Small IEEE-754 rounding cushion so strict `< bestHeld` pruning never drops
+    // production-capped or one-shot spots due to floating-point re-association.
+    return maxKills * upper.maxMobExp * maxGapFac * expRate * (1 + 1e-9);
 }
 
 function expUpperBound(spotRec, liveSpot, role, level, shots, expRate, room = 0) {
@@ -1713,5 +1743,6 @@ module.exports = {
     valueFromCombat,
     cycleFromCombat,
     referenceLevel,
+    cacheEpoch,
     clearCaches
 };
