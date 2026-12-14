@@ -1,7 +1,8 @@
 const Limits = require('./GameServer/Warehouse/PersonalWarehouseLimits');
 const InventoryLimits = require('./GameServer/Inventory/InventoryLimits');
 const WithdrawLimits = require('./GameServer/Warehouse/WarehouseWithdrawLimits');
-const MAX_AMOUNT = 0x7fffffff;
+const EconomyNative = require('./GameServer/EconomyNative');
+const MAX_AMOUNT = EconomyNative.MAX_STACK;
 
 function migrate(connection) {
     // Preserve object IDs and individual equipment/pet rows. The new owner is
@@ -45,9 +46,47 @@ function create({ one, all, write, inTransaction, withCharacterFlush, itemMass =
     }
 
     function sum(amount, added) {
-        const result = Number(amount || 0) + added;
-        if (!Number.isSafeInteger(result) || result > MAX_AMOUNT) throw Error('warehouse amount overflow');
-        return result;
+        const merged = EconomyNative.mergeStacks(Number(amount || 0), added, MAX_AMOUNT);
+        if (!merged || merged.leftover > 0) throw Error('warehouse amount overflow');
+        return merged.dst;
+    }
+
+    function computeDepositFee(slotCount, feePerSlot) {
+        if (!feePerSlot || slotCount <= 0) return 0;
+        if (!Number.isSafeInteger(feePerSlot) || feePerSlot < 0) throw Error('invalid warehouse deposit fee');
+        if (feePerSlot === EconomyNative.WAREHOUSE_DEPOSIT_FEE_PER_SLOT) {
+            const fee = EconomyNative.warehouseDepositFee(slotCount);
+            if (fee === null) throw Error('warehouse deposit fee overflow');
+            return fee;
+        }
+        const fee = slotCount * feePerSlot;
+        if (!Number.isSafeInteger(fee) || fee > EconomyNative.MAX_ADENA) throw Error('warehouse deposit fee overflow');
+        return fee;
+    }
+
+    function deductAdenaFee(characterId, totalFee) {
+        const feeDeductions = [];
+        if (totalFee <= 0) return feeDeductions;
+        const rows = all(`SELECT id, amount FROM items
+            WHERE characterId = ? AND selfId = 57 AND equipped = 0 AND amount > 0 ORDER BY id`, [characterId]);
+        let remaining = totalFee;
+        for (const row of rows) {
+            if (remaining <= 0) break;
+            const current = Number(row.amount || 0);
+            if (current <= 0) continue;
+            const take = Math.min(remaining, current);
+            const split = EconomyNative.splitStack(current, take);
+            if (!split) throw Error('not enough adena for warehouse deposit fee');
+            if (split.remaining > 0) {
+                write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [split.remaining, row.id, characterId]);
+            } else {
+                write('DELETE FROM items WHERE id = ? AND characterId = ?', [row.id, characterId]);
+            }
+            feeDeductions.push({ id: Number(row.id), inventoryAmount: split.remaining });
+            remaining -= split.taken;
+        }
+        if (remaining > 0) throw Error('not enough adena for warehouse deposit fee');
+        return feeDeductions;
     }
 
     return {
@@ -55,7 +94,7 @@ function create({ one, all, write, inTransaction, withCharacterFlush, itemMass =
             return inTransaction(() => all(`SELECT * FROM account_warehouse_items
                 WHERE accountName = ? AND amount > 0 ORDER BY id`, [owner(characterId, accountId).username]), 'warehouse:player-list');
         },
-        transferPlayerWarehouseBatch(characterId, accountId, lines, mode, validate, { maxLoad } = {}) {
+        transferPlayerWarehouseBatch(characterId, accountId, lines, mode, validate, { maxLoad, feePerSlot = 0 } = {}) {
             validateLines(lines);
             if (!['deposit', 'withdraw'].includes(mode)) throw Error('invalid player warehouse mode');
             return withCharacterFlush(characterId, () => inTransaction(() => {
@@ -119,6 +158,15 @@ function create({ one, all, write, inTransaction, withCharacterFlush, itemMass =
                     }
                     return results;
                 }
+                const totalFee = computeDepositFee(lines.length, feePerSlot);
+                if (totalFee > 0) {
+                    const depositedAdena = lines.reduce((acc, entry) => acc + (entry.selfId === 57 ? entry.amount : 0), 0);
+                    const ownedAdena = Number(one(`SELECT COALESCE(SUM(amount), 0) AS total FROM items
+                        WHERE characterId = ? AND selfId = 57 AND equipped = 0 AND amount > 0`, [characterId])?.total || 0);
+                    if (ownedAdena - depositedAdena < totalFee) {
+                        throw Error('not enough adena for warehouse deposit fee');
+                    }
+                }
                 for (const item of lines) {
                     const source = one('SELECT * FROM items WHERE id = ? AND characterId = ?', [item.id, characterId]);
                     if (!source || source.equipped || Number(source.selfId) !== item.selfId
@@ -139,6 +187,8 @@ function create({ one, all, write, inTransaction, withCharacterFlush, itemMass =
                     else write('DELETE FROM items WHERE id = ? AND characterId = ?', [source.id, characterId]);
                     results.push({ sourceItemId: item.id, warehouseId: Number(warehouseId), warehouseAmount, inventoryAmount });
                 }
+                const feeDeductions = deductAdenaFee(characterId, totalFee);
+                Object.defineProperty(results, 'feeDeductions', { value: feeDeductions, enumerable: false });
                 return results;
             }, `warehouse:player-${mode}`));
         }

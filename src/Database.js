@@ -9052,7 +9052,8 @@ const Database = {
         }, { operation: 'warehouse:withdrawal-record' });
     },
 
-    transferPlayerInventoryBatchToClanWarehouse({ clanId, characterId, transfers = [], validate } = {}) {
+    transferPlayerInventoryBatchToClanWarehouse({ clanId, characterId, transfers = [], validate, feePerSlot = 0 } = {}) {
+        const EconomyNative = require('./GameServer/EconomyNative');
         const clan = Number(clanId);
         const character = Number(characterId);
         const normalized = (transfers || []).map((transfer) => ({
@@ -9074,6 +9075,19 @@ const Database = {
             || sourceIds.size !== normalized.length || resolveKeys.size !== normalized.length) {
             return Promise.reject(new Error('invalid clan warehouse deposit'));
         }
+        let totalFee = 0;
+        if (feePerSlot) {
+            if (!Number.isSafeInteger(feePerSlot) || feePerSlot < 0) {
+                return Promise.reject(new Error('invalid clan warehouse deposit fee'));
+            }
+            const computed = feePerSlot === EconomyNative.WAREHOUSE_DEPOSIT_FEE_PER_SLOT
+                ? EconomyNative.warehouseDepositFee(normalized.length)
+                : normalized.length * feePerSlot;
+            if (computed === null || !Number.isSafeInteger(computed) || computed > EconomyNative.MAX_ADENA) {
+                return Promise.reject(new Error('clan warehouse deposit fee overflow'));
+            }
+            totalFee = computed;
+        }
         return withCharacterFlush(character, () => inTransaction(() => {
             validate?.();
             const clanRow = one('SELECT id, leaderId FROM clans WHERE id = ?', [clan]);
@@ -9087,6 +9101,14 @@ const Database = {
                 }
                 return { ...transfer, source };
             });
+            if (totalFee > 0) {
+                const depositedAdena = prepared.reduce((acc, entry) => acc + (entry.selfId === 57 ? entry.requested : 0), 0);
+                const ownedAdena = Number(one(`SELECT COALESCE(SUM(amount), 0) AS total FROM items
+                    WHERE characterId = ? AND selfId = 57 AND equipped = 0 AND amount > 0`, [character])?.total || 0);
+                if (ownedAdena - depositedAdena < totalFee) {
+                    throw new Error('not enough adena for warehouse deposit fee');
+                }
+            }
             const clanSlotCap = require('./GameServer/Warehouse/PersonalWarehouseLimits').clanCapacity();
             let currentSlots = Number(one('SELECT COUNT(*) AS total FROM clan_warehouse_items WHERE clanId = ? AND amount > 0', [clan]).total || 0);
             const simulation = one('SELECT stateJson FROM clan_simulation_clans WHERE clanId = ?', [clan]);
@@ -9143,11 +9165,34 @@ const Database = {
                     petData: source.petData, warehouseRevision, ledgerId: Number(ledger.insertId)
                 };
             });
+            const feeDeductions = [];
+            if (totalFee > 0) {
+                const adenaRows = all(`SELECT id, amount FROM items
+                    WHERE characterId = ? AND selfId = 57 AND equipped = 0 AND amount > 0 ORDER BY id`, [character]);
+                let remaining = totalFee;
+                for (const row of adenaRows) {
+                    if (remaining <= 0) break;
+                    const current = Number(row.amount || 0);
+                    if (current <= 0) continue;
+                    const take = Math.min(remaining, current);
+                    const split = EconomyNative.splitStack(current, take);
+                    if (!split) throw new Error('not enough adena for warehouse deposit fee');
+                    if (split.remaining > 0) {
+                        write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [split.remaining, row.id, character]);
+                    } else {
+                        write('DELETE FROM items WHERE id = ? AND characterId = ?', [row.id, character]);
+                    }
+                    feeDeductions.push({ id: Number(row.id), inventoryAmount: split.remaining });
+                    remaining -= split.taken;
+                }
+                if (remaining > 0) throw new Error('not enough adena for warehouse deposit fee');
+            }
             if (simulation) {
                 const state = simulationState(previousState, clan, clanRow.leaderId, previousState.memberIds || [], timestamp);
                 state.warehouseRevision = warehouseRevision;
                 write('UPDATE clan_simulation_clans SET updatedAt = ?, stateJson = ? WHERE clanId = ?', [timestamp, JSON.stringify(state), clan]);
             }
+            Object.defineProperty(results, 'feeDeductions', { value: feeDeductions, enumerable: false });
             return results;
         }, 'clan-warehouse:player-deposit')).then(results => {
             if (normalized.some(transfer => transfer.selfId === 57)) require('./GameServer/Clan/ClanReviewEvents').changed(clan, 'warehouse');
@@ -10259,13 +10304,22 @@ const Database = {
                 const currentEnchant = Number(item.enchant ?? 0);
                 if (!Number.isSafeInteger(currentEnchant) || currentEnchant < 0 || currentEnchant >= max
                     || scroll.scrollType === 'blessed' && Rules.isSafe(itemAdapter, currentEnchant, config)) throw Error('invalid_bot_enchant');
-                const chance = Rules.isSafe(itemAdapter, currentEnchant, config)
+                const EconomyNative = require('./GameServer/EconomyNative');
+                const isSafe = Rules.isSafe(itemAdapter, currentEnchant, config);
+                const chance = isSafe
                     ? 1
                     : Rules.chanceFor(category, scroll.scrollType, config, itemAdapter) / 100;
-                const success = rng() < chance;
+                const outcome = EconomyNative.applyEnchant(
+                    currentEnchant,
+                    isSafe ? currentEnchant + 1 : 0,
+                    max,
+                    rng() < chance,
+                    scroll.scrollType === 'blessed'
+                );
+                if (!outcome) throw Error('invalid_bot_enchant');
                 consume(proposal.scrollId, 1);
-                result = success ? 'success' : scroll.scrollType === 'blessed' ? 'blessed-fail' : 'break';
-                if (result !== 'break') mutate('UPDATE items SET enchant = ? WHERE id = ? AND characterId = ?', [success ? currentEnchant + 1 : 0, item.id, characterId]);
+                result = outcome.broken ? 'break' : (outcome.level > currentEnchant ? 'success' : 'blessed-fail');
+                if (result !== 'break') mutate('UPDATE items SET enchant = ? WHERE id = ? AND characterId = ?', [outcome.level, item.id, characterId]);
                 else {
                     mutate('DELETE FROM items WHERE id = ? AND characterId = ?', [item.id, characterId]);
                     const crystalId = Rules.CRYSTAL_IDS[Rules.gradeOf(Policy.adapter(item))];

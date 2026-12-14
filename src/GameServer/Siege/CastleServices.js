@@ -71,8 +71,10 @@ function inMassZone(siege, coords) {
 }
 
 function massDelay(siege) {
-    return siege.active() && siege.definition.lifeTowers.every(tower => siege.state.battle.towers[tower.id] === 0)
-        ? 480000 : 30000;
+    const EconomyNative = require('../EconomyNative');
+    const allTowersDead = siege.active()
+        && siege.definition.lifeTowers.every(tower => siege.state.battle.towers[tower.id] === 0);
+    return EconomyNative.siegeMassTeleporterDelayMs(allTowersDead);
 }
 
 function requestMass(siege, actor) {

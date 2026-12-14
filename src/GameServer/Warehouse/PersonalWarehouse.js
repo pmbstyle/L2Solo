@@ -10,6 +10,7 @@ const World = invoke('GameServer/World/World');
 const CharacterWriteQueue = invoke('GameServer/Persistence/CharacterWriteQueue');
 const Limits = require('./PersonalWarehouseLimits');
 const WithdrawLimits = require('./WarehouseWithdrawLimits');
+const EconomyNative = require('../EconomyNative');
 
 const MAX_LINES = 100;
 const INTERACTION_RADIUS = 300;
@@ -105,13 +106,15 @@ async function playerTransfer(session, lines, mode) {
     const results = await Database.transferPlayerWarehouseBatch(actor.fetchId(), session.accountId, transfers, mode, () => {
         assertWindowActive(session, actor, talk, activeWindow);
         if (isWithdraw) WithdrawLimits.assertActorCapacity(actor, selected);
-    }, isWithdraw ? { maxLoad: () => actor.fetchMaxLoad?.() } : undefined);
+    }, isWithdraw
+        ? { maxLoad: () => actor.fetchMaxLoad?.() }
+        : { feePerSlot: EconomyNative.WAREHOUSE_DEPOSIT_FEE_PER_SLOT });
     // Publish to the live backpack only after the entire selected batch commits.
     for (const result of results) {
         if (mode === 'deposit') {
             const source = backpack.fetchItems().find(item => Number(item.fetchId()) === result.sourceItemId);
             if (result.inventoryAmount === 0) backpack.items = backpack.items.filter(item => item !== source);
-            else source.setAmount(result.inventoryAmount);
+            else if (source) source.setAmount(result.inventoryAmount);
         } else {
             const target = backpack.fetchItems().find(item => Number(item.fetchId()) === result.inventoryId);
             if (target) target.setAmount(result.inventoryAmount);
@@ -121,7 +124,13 @@ async function playerTransfer(session, lines, mode) {
             }
         }
     }
-    if (results.length) rebindBackpack(backpack);
+    for (const deduction of results.feeDeductions || []) {
+        const adenaRow = backpack.fetchItems().find(item => Number(item.fetchId()) === deduction.id);
+        if (!adenaRow) continue;
+        if (deduction.inventoryAmount === 0) backpack.items = backpack.items.filter(item => item !== adenaRow);
+        else adenaRow.setAmount(deduction.inventoryAmount);
+    }
+    if (results.length || results.feeDeductions?.length) rebindBackpack(backpack);
     return list(session);
 }
 

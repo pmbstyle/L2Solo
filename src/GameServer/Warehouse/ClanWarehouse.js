@@ -10,6 +10,7 @@ const ClanService = invoke('GameServer/Clan/ClanService');
 const ClanRules = invoke('GameServer/Clan/ClanRules');
 const CharacterWriteQueue = invoke('GameServer/Persistence/CharacterWriteQueue');
 const WithdrawLimits = require('./WarehouseWithdrawLimits');
+const EconomyNative = require('../EconomyNative');
 
 const MAX_LINES = 100;
 let transferSequence = 0;
@@ -136,6 +137,7 @@ async function deposit(session, lines) {
             clanId: clan.id,
             characterId: actor.fetchId(),
             transfers,
+            feePerSlot: EconomyNative.WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
             validate: () => {
                 if (session.actor !== actor || session.activeNpcTalk !== talk || assertActive(session, 'deposit').id !== clan.id)
                     throw Error('clan warehouse window is no longer active');
@@ -150,7 +152,16 @@ async function deposit(session, lines) {
                 source.setAmount(transferred.inventoryAmount);
             }
         });
-        if (results.length) rebindBackpack(backpack);
+        for (const deduction of results.feeDeductions || []) {
+            const adenaRow = backpack.fetchItems().find((item) => Number(item.fetchId()) === Number(deduction.id));
+            if (!adenaRow) continue;
+            if (Number(deduction.inventoryAmount) <= 0) {
+                backpack.items = backpack.items.filter((item) => item !== adenaRow);
+            } else {
+                adenaRow.setAmount(deduction.inventoryAmount);
+            }
+        }
+        if (results.length || results.feeDeductions?.length) rebindBackpack(backpack);
         return { clanId: clan.id, results };
     });
     await invoke('GameServer/Clan/ClanWarehouseEquipmentService').resolveClan(outcome.clanId, {
