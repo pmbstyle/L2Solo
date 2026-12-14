@@ -1,4 +1,19 @@
 const { isDeepStrictEqual } = require('node:util');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botAiGearEquippedSlotsFor', 'botAiGearItemScore', 'botAiGearIsRealCatalogItem', 'botAiGearSuitable',
+    'botAiGearOwnedItemFitsBuild', 'botAiGearIsSlotUpgrade', 'botAiGearCurrentSlotScore', 'botAiGearEquipmentCandidate',
+    'botAiGearEquipmentItemBetter', 'botAiGearProgressionPriceCap', 'botAiGearCombatReadiness',
+    'botAiGearPartyNeedAssessment', 'botAiGearSourceEffort', 'botAiGearSourceFloorsBelow', 'botAiGearEquipUpgrades',
+    'botAiGearShortlistIndices', 'botAiGearOpportunityScore', 'botAiGearPickPreferredCandidate',
+    'botAiGearFilterPreferredCandidates', 'botAiGearChooseBridgeIndex', 'botAiGearStaticNpcUpgrade',
+    'botAiGearWithinExpectedKillLimit', 'botAiGearRecoveryWake',
+    'botAiGearEquipmentTargetFulfilled', 'botAiGearIsClanOwnedPlan', 'botAiGearDirectPlanFailure',
+    'botAiGearPartyRouteFailure', 'botAiGearCraftPlanFailure', 'botAiGearLevelingRecovery',
+    'botAiGearIsPlanSourceEligible', 'botAiGearReplanContext', 'botAiGearFinalizeMetadata',
+    'botAiGearShouldFinishPreviousPlan', 'botAiGearScoreSpot', 'botAiGearSameObjective',
+    'botAiGearRetargetPlan', 'botAiGearDecideRawPlanStrategy', 'botAiGearAbandonAcquisition',
+    'botAiGearClanGoalPlanLocked', 'botAiGearClanPlanKeptAgainst', 'botAiGearDecideNoGradeStrategy'
+])();
 const Sources = require('../../Items/ItemAcquisitionCatalog');
 const ClanCrafting = require('../../Clan/ClanCraftingPolicy');
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
@@ -11,7 +26,6 @@ const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
 const LevelingRoutes = invoke('GameServer/Bot/AI/LevelingRoutes');
 const HuntEfficiency = invoke('GameServer/Bot/AI/BotHuntEfficiency');
 const BotEquipmentCompatibility = invoke('GameServer/Bot/AI/BotEquipmentCompatibility');
-const BotWeaponCompatibility = invoke('GameServer/Bot/AI/BotWeaponCompatibility');
 const { GRADES: RANKS, rankOf: rankIndex, gradeForLevel } = invoke('GameServer/Bot/AI/GearGradeRule');
 const CraftShopService = invoke('GameServer/Bot/Economy/CraftShopService');
 // Common materials have hundreds of sources. Retain only their sorted index
@@ -45,7 +59,6 @@ const SpotRiskPolicy = invoke('GameServer/Bot/Population/SpotRiskPolicy');
 const BotHuntingGroundPolicy = invoke('GameServer/Bot/AI/BotHuntingGroundPolicy');
 const Trace = require('../DecisionTrace');
 
-const { equipmentSlotKey, equipmentReplacementConflict } = BotEquipmentCompatibility;
 const ARMOR_SLOTS = new Set([6, 9, 10, 11, 12, 15]);
 const JEWEL_SLOTS = new Set([1, 2, 3, 4, 5]);
 // Saved plans older than this version are re-planned (BotLifeState, ClanEquipmentPlanner).
@@ -53,7 +66,6 @@ const JEWEL_SLOTS = new Set([1, 2, 3, 4, 5]);
 const RATE_MODEL_VERSION = 17;
 const RAID_MIN_ROSTER_LABOR = 7;
 const DIRECT_FAILURE_RESOLVE_LIMIT = 8;
-const DIRECT_DROP_EXHAUSTION_MULTIPLIER = 3;
 const PARTY_ROUTE_FAILURE_ATTEMPT_LIMIT = 2;
 const PAIRED_SLOTS = Object.freeze({ 1: 2, 2: 1, 4: 5, 5: 4 });
 const NPC_GEAR_MAX_RANK = 'd';
@@ -72,15 +84,86 @@ function withRateProfile(plan) {
     };
 }
 
+const optClassId = (v) => (v === null || v === undefined || v === '' ? undefined : ((n) => (Number.isInteger(n) && n >= 0 ? n : undefined))(Number(v)));
+
+function packItem(item = {}) {
+    const etc = item.etc || {}, stats = item.stats || {}, tpl = item.template || {};
+    return {
+        selfId: Number(item.selfId || 0), slot: Number(etc.slot || 0), rank: String(etc.rank || 'none'),
+        kind: String(tpl.kind || ''), name: String(tpl.name ?? ''), pAtk: Number(stats.pAtk || 0),
+        mAtk: Number(stats.mAtk || 0), pDef: Number(stats.pDef || 0), mDef: Number(stats.mDef || 0),
+        mp: Number(etc.mp || 0), maxMp: Number(stats.maxMp ?? etc.mp ?? 0),
+        price: Number(tpl.price || 0), isReal: isRealCatalogItem(item)
+    };
+}
+
+function packRecoveryEntry(e = {}) {
+    return {
+        targetId: Number(e.targetId || 0),
+        npcId: e.npcId != null ? Number(e.npcId) : undefined,
+        itemId: e.itemId != null ? Number(e.itemId) : undefined,
+        reason: String(e.reason || ''), failedAt: Number(e.failedAt || 0),
+        until: e.until != null ? Number(e.until) : undefined,
+        wake: Array.isArray(e.wake) ? e.wake.map(Number) : undefined
+    };
+}
+
+function packPlan(plan) {
+    if (!plan || typeof plan !== 'object') return null;
+    const amtObj = plan.acquisitionProgress?.amounts, lr = plan.levelingRecovery, tp = plan.targetProgress;
+    return {
+        status: plan.status ? String(plan.status) : undefined, strategy: plan.strategy ? String(plan.strategy) : undefined,
+        reason: plan.reason ? String(plan.reason) : undefined, grade: plan.grade ? String(plan.grade) : undefined,
+        plannedForLevel: Number(plan.plannedForLevel || 0), rateModelVersion: Number(plan.rateModelVersion || 0),
+        rateProfileSignature: String(plan.rateProfileSignature || ''), expectedKills: Number(plan.expectedKills || 0),
+        expectedEffort: Number(plan.expectedEffort || 0),
+        expectedKillsLimit: plan.expectedKillsLimit != null ? Number(plan.expectedKillsLimit) : undefined,
+        startedAt: plan.startedAt != null ? Number(plan.startedAt) : undefined,
+        partyNeed: plan.partyNeed ? String(plan.partyNeed) : undefined,
+        partyNeedReason: plan.partyNeedReason ? String(plan.partyNeedReason) : undefined,
+        requiresParty: plan.requiresParty === true, targetSelfId: Number(plan.target?.selfId || 0),
+        targetSlot: Number(plan.target?.slot || 0),
+        combineResultId: plan.combine?.resultId != null ? Number(plan.combine.resultId) : undefined,
+        nextSpotId: plan.next?.spotId != null ? String(plan.next.spotId) : undefined,
+        nextNpcId: Number(plan.next?.npcId || 0), nextItemId: Number(plan.next?.itemId || 0),
+        nextSourceKind: plan.next?.sourceKind ? String(plan.next.sourceKind) : undefined,
+        nextRaidBoss: plan.next?.raidBoss === true, nextRaidBossTemplateId: Number(plan.next?.raidBossTemplateId || 0),
+        clanId: Number(plan.clanGoal?.clanId || 0), clanGoalKey: String(plan.clanGoal?.goalKey || ''),
+        weaponBridge: plan.weaponBridge === true,
+        targetProgress: tp ? { npcId: Number(tp.npcId || 0), resolves: Number(tp.resolves || 0), targetKills: Number(tp.targetKills || 0) } : undefined,
+        recoveryTargets: Array.isArray(plan.recoveryTargets) ? plan.recoveryTargets.map(packRecoveryEntry) : undefined,
+        levelingRecovery: lr ? {
+            reason: String(lr.reason || ''), startedAt: Number(lr.startedAt || 0), resumeLevel: Number(lr.resumeLevel || 1),
+            resumeExp: Number(lr.resumeExp || 0), targetId: Number(lr.targetId || 0), npcId: Number(lr.npcId || 0),
+            spotId: lr.spotId != null ? String(lr.spotId) : undefined
+        } : undefined,
+        progBaselineLevel: plan.progressionBaseline?.level != null ? Number(plan.progressionBaseline.level) : undefined,
+        progBaselineExp: plan.progressionBaseline?.exp != null ? Number(plan.progressionBaseline.exp) : undefined,
+        stallKills: plan.stall?.kills != null ? Number(plan.stall.kills) : undefined,
+        hasAcquisitionProgress: Boolean(plan.acquisitionProgress),
+        acquisitionProgressAmounts: amtObj ? Object.entries(amtObj).map(([id, amount]) => ({ id, amount: Number(amount || 0) })) : undefined
+    };
+}
+
+function unpackRecoveryEntry(e) {
+    const out = { targetId: e.targetId, npcId: e.npcId ?? null, reason: e.reason, failedAt: e.failedAt };
+    if (e.itemId !== undefined) out.itemId = e.itemId;
+    if (e.until !== undefined) out.until = e.until;
+    if (e.wake !== undefined) out.wake = e.wake;
+    return out;
+}
+
+function unpackLevelingRecovery(lr) {
+    return lr ? { ...lr, spotId: lr.spotId ?? null } : null;
+}
+
 function withinExpectedKillLimit(plan, maxExpectedKills = Infinity) {
-    const requestedLimit = Number(maxExpectedKills);
-    const persistedLimit = Number(plan?.expectedKillsLimit);
-    const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
-        ? requestedLimit
-        : persistedLimit;
-    if (!Number.isFinite(limit) || limit <= 0) return true;
-    if (!['direct_drop', 'craft'].includes(String(plan?.strategy || ''))) return true;
-    return Math.max(0, Number(plan?.expectedEffort ?? plan?.expectedKills ?? 0)) <= limit;
+    return addon.botAiGearWithinExpectedKillLimit(
+        String(plan?.strategy || ''), plan?.expectedEffort != null ? Number(plan.expectedEffort) : undefined,
+        plan?.expectedKills != null ? Number(plan.expectedKills) : undefined,
+        plan?.expectedKillsLimit != null ? Number(plan.expectedKillsLimit) : undefined,
+        maxExpectedKills === Infinity ? undefined : Number(maxExpectedKills)
+    );
 }
 
 function catalogItem(selfId) {
@@ -93,13 +176,9 @@ function catalogNpc(selfId) {
 
 function isRealCatalogItem(item = {}) {
     const selfId = Number(item.selfId || 0);
-    // Catalog classification wins over old inventory/worker projections.
-    if (item.template?.kind === 'Other.Quest'
-        || catalogItem(selfId)?.template?.kind === 'Other.Quest') return false;
-    // A loaded row is not automatically a usable game item: an anonymous
-    // placeholder (BotGear.isNamedItem) never becomes a bot goal, party-loot
-    // candidate, or equipped item just because its combat stats are present.
-    return Number.isInteger(selfId) && selfId > 0 && BotGear.isNamedItem({ template: { name: item.template?.name } });
+    const isQuest = item.template?.kind === 'Other.Quest'
+        || catalogItem(selfId)?.template?.kind === 'Other.Quest';
+    return addon.botAiGearIsRealCatalogItem(selfId, item.template?.name ?? null, Boolean(isQuest));
 }
 
 function roleFor(state = {}) {
@@ -123,19 +202,13 @@ function pairedSlots(slot) {
 }
 
 function equippedSlotsFor(entry = {}, fallbackSlot = 0) {
-    const amount = Math.max(0, Number(entry.amount ?? (entry.equipped ? 1 : 0)));
-    const slot = Number(entry.slot || fallbackSlot || 0);
-    const explicit = Array.isArray(entry.equippedSlots)
-        ? [...new Set(entry.equippedSlots.map(Number).filter((value) => value > 0))]
-        : [];
-    if (explicit.length) return explicit.slice(0, amount || explicit.length).sort((a, b) => a - b);
-    if (!entry.equipped || amount < 1 || slot <= 0) return [];
-    // Legacy cold snapshots only had one boolean for a selfId. If two copies
-    // of paired jewellery are present, both paperdoll sides are the useful and
-    // native interpretation; the next physical sync persists them separately.
-    if (amount === 1) return [slot];
-    const slots = pairedSlots(slot);
-    return slots.slice(0, Math.min(amount, slots.length));
+    return addon.botAiGearEquippedSlotsFor(
+        entry.amount != null ? Number(entry.amount) : undefined,
+        Number(entry.slot || 0),
+        Number(fallbackSlot || 0),
+        Boolean(entry.equipped),
+        Array.isArray(entry.equippedSlots) ? entry.equippedSlots.map(Number) : undefined
+    );
 }
 
 
@@ -187,27 +260,15 @@ function missingRequiredDualSword(state = {}, role = roleFor(state), classId = c
 }
 
 function itemScore(item, role, classId) {
-    const stats = item.stats || {};
-    const slot = Number(item.etc?.slot || 0);
-    if (BotEquipmentCompatibility.isWeaponSlot(slot)) return BotWeaponCompatibility.scoreWeapon(stats.pAtk, stats.mAtk, role, classId);
-    if (JEWEL_SLOTS.has(slot)) return Number(stats.mDef || 0);
-    return Number(stats.pDef || 0) + Number(item.etc?.mp || 0);
+    return addon.botAiGearItemScore(packItem(item), String(role || ''), optClassId(classId));
 }
 
-// A failed route's wake: the inputs whose move makes it worth trying again
-// (level, the equipped weapon's grade, being in a party), kept on its
-// recovery entry; the entry stands while they hold, however long.
 function recoveryWake(state = {}) {
-    const weapon = equippedInventoryItems(state.inventory).find(item => BotEquipmentCompatibility.isWeaponSlot(Number(item.etc?.slot)));
-    return [Number(state.level || 1), weapon ? rankIndex(weapon.etc?.rank) : -1, state.party?.partyId ? 1 : 0];
-}
-
-function recoveryEntryLive(entry, state, timestamp, wake) {
-    // An entry saved before wakes were kept keeps its stored expiry.
-    if (!Array.isArray(entry.wake)) return Number(entry.until || 0) > timestamp;
-    const current = wake || recoveryWake(state);
-    return entry.wake.length === 3 && entry.wake.every((value, n) => Number(value) === current[n])
-        && (entry.until === undefined || Number(entry.until) > timestamp);
+    return addon.botAiGearRecoveryWake(
+        Number(state.level || 1),
+        equippedInventoryItems(state.inventory).map(packItem),
+        Boolean(state.party?.partyId)
+    );
 }
 
 // One planner decision judges the same bot against every candidate source
@@ -244,77 +305,30 @@ function combatReadiness(state = {}) {
 
 function computeCombatReadiness(state = {}) {
     const role = roleFor(state);
-    const equipped = equippedInventoryItems(state.inventory);
     const classId = classIdFor(state);
     const interimClassId = BotEquipmentCompatibility.interimClassIdFor(classId);
-    // The bot as its interim profession, built on the first weapon its own
-    // role rejects that is an interim kind (isInterimWeaponKind).
-    let interim = null;
-    const weapon = equipped.find((item) => {
-        if (!BotEquipmentCompatibility.isWeaponSlot(Number(item.etc?.slot || 0))) return false;
-        if (suitable(item, state, role, item.etc?.rank)) return true;
-        if (!BotEquipmentCompatibility.isInterimWeaponKind(item.template?.kind || '', classId)) return false;
-        if (!interim) {
-            const interimState = { ...state, party: null, stats: { ...(state.stats || {}), classId: interimClassId, role: undefined } };
-            interim = { state: interimState, role: roleFor(interimState) };
-        }
-        return suitable(item, interim.state, interim.role, item.etc?.rank);
-    });
-    const armor = equipped.filter((item) => ARMOR_SLOTS.has(Number(item.etc?.slot || 0))
-        && suitable(item,state,role,item.etc?.rank));
-    const weaponRank = rankIndex(weapon?.etc?.rank);
-    const armorRank = armor.length
-        ? armor.reduce((sum, item) => sum + rankIndex(item.etc?.rank), 0) / armor.length
-        : 0;
-    const baseKit = (weapon ? 0.25 : 0) + Math.min(0.45, armor.length * 0.1);
-    const roleAdjustment = role === 'tank' ? 0.45
-        : SUPPORT_ROLES.has(role) ? -0.7
-            : role === 'mage' ? -0.25 : 0;
-
-    return {
-        role,
-        hasWeapon: Boolean(weapon),
-        armorCount: armor.length,
-        weaponRank,
-        armorRank,
-        effectiveLevel: Math.max(1, Number(state.level || 1))
-            + weaponRank * 1.25
-            + armorRank * 0.65
-            + baseKit
-            + roleAdjustment
-    };
+    const interimRole = interimClassId
+        ? roleFor({ ...state, party: null, stats: { ...(state.stats || {}), classId: interimClassId, role: undefined } })
+        : role;
+    return addon.botAiGearCombatReadiness(
+        Number(state.level || 1),
+        String(role || ''),
+        optClassId(classId),
+        String(interimRole || ''),
+        equippedInventoryItems(state.inventory).map(packItem)
+    );
 }
 
 function suitable(item, state, role, requiredRank = gradeForLevel(state.level)) {
-    if (!isRealCatalogItem(item)) return false;
-    const rank = String(item.etc?.rank || 'none').toLowerCase();
-    if (rank !== requiredRank) return false;
-    const kind = item.template?.kind || '';
+    if (!item) return false;
     const slot = Number(item.etc?.slot || 0);
-    const classId = classIdFor(state);
-    if (BotEquipmentCompatibility.isWeaponSlot(slot)) return BotWeaponCompatibility.isSuitableWeapon(
-        kind,
-        item.template?.name,
-        item.stats?.pAtk,
-        item.stats?.mAtk,
-        role,
-        classId
-    ) && (
-        slot === 7
-        || BotEquipmentCompatibility.allowsTwoHandedWeapon(kind, role, classId)
+    return addon.botAiGearSuitable(
+        packItem(item),
+        String(role || ''),
+        optClassId(classIdFor(state)),
+        String(requiredRank || 'none'),
+        slot === 8 && hasEquippedTwoHandedWeapon(state)
     );
-    if (slot === 8) return BotEquipmentCompatibility.usesShield(role, classId)
-        && kind === 'Armor.Shield'
-        && !hasEquippedTwoHandedWeapon(state);
-    if ([10, 11, 15].includes(slot)) {
-        const preferred = BotEquipmentCompatibility.armorKindFor(role, classId);
-        // The authored NG kit allows light/heavy fighter bridges before D
-        // masteries; native receipt and wish compatibility must agree with it.
-        return kind === preferred || rank === 'none' && ['Armor.Chain', 'Armor.Leather'].includes(preferred)
-            && ['Armor.Chain', 'Armor.Leather'].includes(kind);
-    }
-    if ([6, 9, 12].includes(slot)) return kind === 'Armor.Wear';
-    return JEWEL_SLOTS.has(slot) && kind === 'Armor.Jewel';
 }
 
 // Compatibility and the acquisition ceiling, independent of a desired grade.
@@ -344,38 +358,14 @@ function missingPairedMilestoneSlot(state, item, progression) {
     return pairedSlots(slot).find(side => progression.gaps.has(side) && !worn.includes(side)) || 0;
 }
 
-// A profession change can leave a sword on a polearm fighter or a dagger on
-// an archer. Such a weapon must neither satisfy nor outscore the new kit.
 function ownedItemFitsBuild(item, role, classId) {
-    if (!isRealCatalogItem(item)) return false;
-    // Starter clothes remain a usable no-grade baseline before masteries;
-    // graded body armor must match the profession's chosen armor profile.
-    if ([10, 11, 15].includes(Number(item.etc?.slot))
-        && item.etc?.rank === 'none' && Number(classId) !== 50) return true;
-    // A retail starter weapon the class profile does not list (a caster's gloves)
-    // is good enough to fight with (combatReadiness), not to keep: the kit buys
-    // the class's own weapon first.
-    if (BotEquipmentCompatibility.isWeaponSlot(Number(item.etc?.slot || 0))
-        && BotEquipmentCompatibility.isStarterWeaponKind(item.template?.kind || '', classId)) return false;
-    return suitable(item, { classId }, role, item.etc?.rank);
+    return Boolean(item) && addon.botAiGearOwnedItemFitsBuild(packItem(item), String(role || ''), optClassId(classId));
 }
 
 function isSlotUpgrade(item, ownedItems, role, classId) {
-    if (!isRealCatalogItem(item)) return false;
-    const slot = BotEquipmentCompatibility.isWeaponSlot(Number(item.etc?.slot || 0)) ? 'weapon' : Number(item.etc?.slot || 0);
-    const rank = String(item.etc?.rank || 'none').toLowerCase();
-    const score = itemScore(item, role, classId);
-    const price = Number(item.template?.price || 0);
-    // One item per paperdoll slot is enough. Keep a same-grade replacement
-    // only when it is genuinely stronger, or equally strong but from a more
-    // expensive progression tier.
-    return !ownedItems.some((owned) => (
-        ownedItemFitsBuild(owned, role, classId)
-        && (BotEquipmentCompatibility.isWeaponSlot(Number(owned.etc?.slot || 0)) ? 'weapon' : Number(owned.etc?.slot || 0)) === slot
-        && String(owned.etc?.rank || 'none').toLowerCase() === rank
-        && (itemScore(owned, role, classId) > score
-            || (itemScore(owned, role, classId) === score && Number(owned.template?.price || 0) >= price))
-    ));
+    return Boolean(item) && addon.botAiGearIsSlotUpgrade(
+        packItem(item), ownedItems.map(packItem), String(role || ''), optClassId(classId)
+    );
 }
 
 function slotPriority(item) {
@@ -386,13 +376,9 @@ function slotPriority(item) {
 }
 
 function currentSlotScore(item, ownedItems = [], role, classId) {
-    const slot = BotEquipmentCompatibility.isWeaponSlot(Number(item?.etc?.slot || 0)) ? 'weapon' : Number(item?.etc?.slot || 0);
-    return ownedItems
-        .filter((owned) => ownedItemFitsBuild(owned, role, classId))
-        .filter((owned) => (
-            (BotEquipmentCompatibility.isWeaponSlot(Number(owned.etc?.slot || 0)) ? 'weapon' : Number(owned.etc?.slot || 0)) === slot
-        ))
-        .reduce((best, owned) => Math.max(best, itemScore(owned, role, classId)), 0);
+    return item ? addon.botAiGearCurrentSlotScore(
+        packItem(item), ownedItems.map(packItem), String(role || ''), optClassId(classId)
+    ) : 0;
 }
 
 function candidateEffort(candidate, state, options = {}) {
@@ -438,61 +424,58 @@ function candidateEffort(candidate, state, options = {}) {
 
 function shortlistCandidates(candidates = [], options = {}) {
     if (options.recipeId) return candidates;
-    const offset = Math.max(0, Math.floor(Number(options.shortlistOffset || 0)));
-    const bySlot = candidates.reduce((groups, candidate) => {
-        const slot = BotEquipmentCompatibility.isWeaponSlot(Number(candidate.item.etc?.slot || 0))
-            ? 'weapon'
-            : String(candidate.item.etc?.slot || 0);
-        groups[slot] = groups[slot] || [];
-        groups[slot].push(candidate);
-        return groups;
-    }, {});
-    // Evaluate a few entry and mid-tier candidates per paperdoll slot. The
-    // later effort model decides between them, but excluding the long tail
-    // keeps cold population ticks bounded and stops a fresh character from
-    // treating the best-in-slot item as its default target.
-    return Object.values(bySlot).flatMap((entries) => entries
-        .sort((left, right) => Number(left.item.template?.price || 0) - Number(right.item.template?.price || 0)
-            || Number(left.item.selfId) - Number(right.item.selfId))
-        .slice(offset, offset + 3));
+    const indices = addon.botAiGearShortlistIndices(
+        candidates.map((c, index) => ({
+            index,
+            selfId: Number(c.item.selfId || 0),
+            slot: Number(c.item.etc?.slot || 0),
+            price: Number(c.item.template?.price || 0)
+        })),
+        false,
+        Number(options.shortlistOffset || 0)
+    );
+    return indices.map((i) => candidates[i]);
 }
 
 function progressionPriceCap(rank, level) {
-    const value = Number(level || 1);
-    const caps = {
-        d: value < 24 ? 180000 : value < 30 ? 420000 : 800000,
-        c: value < 44 ? 2290000 : value < 48 ? 2870000 : 4300000,
-        b: value < 55 ? 9000000 : 15000000,
-        a: value < 66 ? 30000000 : 60000000
-    };
-    return caps[String(rank || '').toLowerCase()] ?? Infinity;
+    return addon.botAiGearProgressionPriceCap(String(rank || ''), Number(level || 1));
 }
 
 function opportunityScore(candidate, state, options = {}, precomputedEffort = undefined) {
     const role = roleFor(state);
     const classId = classIdFor(state);
     const ownedItems = inventoryItems(state.inventory);
-    const improvement = Math.max(1, itemScore(candidate.item, role, classId) - currentSlotScore(candidate.item, ownedItems, role, classId) + 2);
     const effort = precomputedEffort === undefined
         ? candidateEffort(candidate, state, options)
         : precomputedEffort;
-    // The fallback makes an unobservable route deterministic, while real
-    // market/drop/craft effort always wins over template price.
-    if (!Number.isFinite(effort) && !candidate.recipe) return 0;
-    const normalizedEffort = Number.isFinite(effort)
-        ? Math.max(1, effort)
-        : Math.max(1, Number(candidate.item.template?.price || 0) / 1000);
-    return (slotPriority(candidate.item) * improvement) / normalizedEffort;
+    return addon.botAiGearOpportunityScore(
+        itemScore(candidate.item, role, classId),
+        currentSlotScore(candidate.item, ownedItems, role, classId),
+        slotPriority(candidate.item),
+        Number(candidate.item.template?.price || 0),
+        Number(effort),
+        Boolean(candidate.recipe)
+    );
 }
 
 function equipmentCandidate(item, state, role = roleFor(state)) {
-    return !!item && rankIndex(item.etc?.rank) <= rankIndex(gradeForLevel(state.level))
-        && suitable(item, state, role, item.etc?.rank);
+    if (!item) return false;
+    const slot = Number(item.etc?.slot || 0);
+    return addon.botAiGearEquipmentCandidate(
+        packItem(item),
+        Number(state.level || 1),
+        String(role || ''),
+        optClassId(classIdFor(state)),
+        slot === 8 && hasEquippedTwoHandedWeapon(state)
+    );
 }
 function equipmentItemBetter(item, current, role, classId) {
-    return !current || itemScore(item, role, classId) > itemScore(current, role, classId)
-        || itemScore(item, role, classId) === itemScore(current, role, classId)
-            && Number(item.template?.price || 0) < Number(current.template?.price || 0);
+    return addon.botAiGearEquipmentItemBetter(
+        packItem(item),
+        current ? packItem(current) : undefined,
+        String(role || ''),
+        optClassId(classId)
+    );
 }
 
 // An entry equipping never touches: no paperdoll slot in its template or its
@@ -506,14 +489,6 @@ function passesThrough(value, item) {
 }
 function passCopy(value) {
     return { ...value, ...(Array.isArray(value?.equippedSlots) ? { equippedSlots: [...value.equippedSlots] } : {}) };
-}
-// A deep copy of plain data (an inventory entry: its slots, its instances).
-function plainCopy(value) {
-    if (value === null || typeof value !== 'object') return value;
-    if (Array.isArray(value)) return value.map(plainCopy);
-    const out = {};
-    for (const key of Object.keys(value)) out[key] = plainCopy(value[key]);
-    return out;
 }
 // The answers of the latest equips (equipInventoryUpgrades), newest last. One
 // reads, besides the catalogue: the role (roleFor), the class, the grade of
@@ -575,157 +550,47 @@ function equipFrom(state, inventory) {
     }
     if (Diagnostics.active()) Diagnostics.count('equip_upgrades', 'answers', row ? 'hit' : 'built');
     if (row) {
-        return Object.fromEntries(entries.map(([key, value]) => [key, row.out.has(key) ? plainCopy(row.out.get(key)) : passCopy(value)]));
+        return Object.fromEntries(entries.map(([key, value]) => [key, row.out.has(key) ? structuredClone(row.out.get(key)) : passCopy(value)]));
     }
     const next = equipUpgradesOf(state, inventory, role, classId);
-    rows.push({ role, classId, grade, twoHanded, gear: gear.map(([key, value]) => [key, plainCopy(value)]),
-        out: new Map(gear.map(([key]) => [key, plainCopy(next[key])])) });
+    rows.push({ role, classId, grade, twoHanded, gear: gear.map(([key, value]) => [key, structuredClone(value)]),
+        out: new Map(gear.map(([key]) => [key, structuredClone(next[key])])) });
     if (rows.length > EQUIP_ANSWERS) rows.shift();
     return next;
 }
 function equipUpgradesOf(state, inventory, role, classId) {
-    const candidates = Object.values(inventory || {}).flatMap((entry) => {
-        if (Number(entry?.amount || 0) < 1) return [];
-        const item = ItemTemplateIndex.find(DataCache.items, entry.selfId);
-        return equipmentCandidate(item, state, role) ? [{ entry, item }] : [];
-    });
-    const pairGroup = (item) => {
-        const slot = Number(item.etc?.slot || 0);
-        return [1, 2].includes(slot) ? 'ears' : [4, 5].includes(slot) ? 'rings' : null;
-    };
-    const ordinaryCandidates = candidates.filter(({ item }) => !pairGroup(item));
-    const best = ordinaryCandidates.reduce((selected, candidate) => {
-        const key = equipmentSlotKey(candidate.item.etc?.slot);
-        const current = selected.get(key);
-        if (equipmentItemBetter(candidate.item, current?.item, role, classId)) {
-            selected.set(key, candidate);
+    const rawEntries = Object.values(inventory || {});
+    let starters = null;
+    const packed = rawEntries.map((entry) => {
+        const item = ItemTemplateIndex.find(DataCache.items, entry?.selfId);
+        const isWeapon = String(item?.template?.kind || '').startsWith('Weapon.');
+        if (isWeapon && !starters) {
+            starters = require('../../Knowledge/StarterItemCatalog').ids(DataCache.newbieItems, 'strict', classId);
         }
-        return selected;
-    }, new Map());
-    if (!best.has('weapon')) {
-        // No role weapon owned: a worn weapon stays (legacy starter saves can wear
-        // both a spare sword and training fists: keep one, never strip the last),
-        // and a bot wearing none wears the best one it owns (stopgapWeapon).
-        const worn = Object.values(inventory || {}).flatMap((entry) => {
-            const item = ItemTemplateIndex.find(DataCache.items, entry.selfId);
-            return String(item?.template?.kind || '').startsWith('Weapon.')
-                && equippedSlotsFor(entry, item.etc?.slot).some(slot => slot === 7 || slot === 14)
-                ? [{ entry, item }] : [];
-        });
-        if (!worn.length) {
-            const grade = rankIndex(gradeForLevel(state.level));
-            const pick = BotWeaponCompatibility.stopgapWeapon(Object.values(inventory || {}).flatMap((entry) => {
-                const item = Number(entry?.amount || 0) >= 1 ? ItemTemplateIndex.find(DataCache.items, entry.selfId) : null;
-                return item && BotEquipmentCompatibility.isWeaponSlot(item.etc?.slot) && isRealCatalogItem(item)
-                    && rankIndex(item.etc?.rank) <= grade
-                    ? [{ entry, item, kind: item.template?.kind, pAtk: item.stats?.pAtk, mAtk: item.stats?.mAtk,
-                        price: Number(item.template?.price || 0), id: Number(entry.selfId) }] : [];
-            }), role, classId);
-            if (pick) best.set('weapon', pick);
-        } else if (worn.length > 1) {
-            const starters = require('../../Knowledge/StarterItemCatalog').ids(DataCache.newbieItems, 'strict', classId);
-            worn.sort((left, right) => Number(starters.has(Number(right.entry.selfId)))
-                - Number(starters.has(Number(left.entry.selfId)))
-                || itemScore(right.item, role, classId) - itemScore(left.item, role, classId)
-                || Number(left.entry.selfId) - Number(right.entry.selfId));
-            best.set('weapon', worn[0]);
-        }
-    }
-    // A full body occupies both chest and legs. Decide that mutually-exclusive
-    // set before applying equipment so inventory key order cannot flip the
-    // result on every inventory refresh.
-    const fullBody = best.get('15');
-    const chest = best.get('10');
-    const legs = best.get('11');
-    if (fullBody && (chest || legs)) {
-        const separatesScore = [chest, legs]
-            .filter(Boolean)
-            .reduce((sum, candidate) => sum + itemScore(candidate.item, role, classId), 0);
-        if (separatesScore >= itemScore(fullBody.item, role, classId)) {
-            best.delete('15');
-        } else {
-            best.delete('10');
-            best.delete('11');
-        }
-    }
-    const ArmorPolicy = invoke('GameServer/Bot/AI/BotArmorPolicy');
-    const availableArmor = ordinaryCandidates.filter(({item}) => ArmorPolicy.ARMOR_SLOTS.has(Number(item.etc?.slot)));
-    if (ArmorPolicy.completeSets(availableArmor.map(({item}) => item)).length) {
-        const current = availableArmor.filter(({entry,item}) => equippedSlotsFor(entry,item.etc?.slot).length).map(({item}) => item);
-        let chosen = ArmorPolicy.optimize([...best.values()].map(({item}) => item),availableArmor.map(({item}) => item),{role,classId});
-        if (ArmorPolicy.score(current,role,classId) >= ArmorPolicy.score(chosen,role,classId)) chosen = current;
-        for (const slot of ArmorPolicy.ARMOR_SLOTS) best.delete(String(slot));
-        for (const item of chosen) best.set(String(item.etc.slot),availableArmor.find(candidate => candidate.item === item));
-    }
-    const next = Object.fromEntries(Object.entries(inventory || {}).map(([key, value]) => [key, passCopy(value)]));
-    const setUnequipped = (owned) => {
-        owned.equipped = false;
-        owned.equippedCount = 0;
-        owned.equippedSlots = [];
-    };
-    if (!BotEquipmentCompatibility.usesShield(role, classId)) {
-        Object.values(next).forEach((owned) => {
-            const template = ItemTemplateIndex.find(DataCache.items, owned?.selfId);
-            if (Number(template?.etc?.slot || 0) === 8
-                && equippedSlotsFor(owned, owned.slot).includes(8)) {
-                setUnequipped(owned);
-            }
-        });
-    }
-    best.forEach(({ entry, item }) => {
-        const slot = Number(item.etc?.slot || 0);
-        Object.values(next).forEach((owned) => {
-            const ownedItem = ItemTemplateIndex.find(DataCache.items, owned.selfId);
-            const ownedSlot = Number(ownedItem?.etc?.slot || owned.slot || 0);
-            if (equipmentReplacementConflict(slot, ownedSlot)
-                && Number(owned.selfId) !== Number(entry.selfId)) setUnequipped(owned);
-        });
-        if (slot === 15) {
-            [10, 11].forEach((blockedSlot) => Object.values(next).forEach((owned) => {
-                if (equippedSlotsFor(owned, owned.slot).includes(blockedSlot)) setUnequipped(owned);
-            }));
-        } else if ([10, 11].includes(slot)) {
-            Object.values(next).forEach((owned) => {
-                if (equippedSlotsFor(owned, owned.slot).includes(15)) setUnequipped(owned);
-            });
-        }
-        next[String(entry.selfId)] = {
-            ...next[String(entry.selfId)],
-            equipped: true,
-            equippedCount: 1,
-            equippedSlots: [slot],
-            slot
+        return {
+            item: item ? packItem(item) : { selfId: Number(entry?.selfId || 0), slot: Number(entry?.slot || 0), isReal: false },
+            amount: Number(entry?.amount || 0),
+            entrySlot: Number(entry?.slot || 0),
+            equipped: Boolean(entry?.equipped),
+            explicitSlots: Array.isArray(entry?.equippedSlots) ? entry.equippedSlots.map(Number) : undefined,
+            isStarter: Boolean(isWeapon && starters?.has(Number(entry?.selfId)))
         };
     });
-
-    ['ears', 'rings'].forEach((group) => {
-        const groupCandidates = candidates.filter(({ item }) => pairGroup(item) === group);
-        const slots = group === 'ears' ? [1, 2] : [4, 5];
-        const selected = groupCandidates.flatMap((candidate) => (
-            Array.from({ length: Math.min(2, Number(candidate.entry.amount || 0)) }, () => candidate)
-        )).sort((left, right) => itemScore(right.item, role, classId) - itemScore(left.item, role, classId)
-            || Number(left.item.template?.price || 0) - Number(right.item.template?.price || 0)
-            || Number(left.item.selfId) - Number(right.item.selfId)).slice(0, 2);
-
-        groupCandidates.forEach(({ entry }) => {
-            const owned = next[String(entry.selfId)];
-            if (owned) setUnequipped(owned);
-        });
-        selected.forEach(({ entry }, index) => {
-            const owned = next[String(entry.selfId)];
-            if (!owned) return;
-            owned.equippedSlots = [...(owned.equippedSlots || []), slots[index]].sort((a, b) => a - b);
-            owned.equippedCount = owned.equippedSlots.length;
-            owned.equipped = true;
-            owned.slot = Number(entry.slot || slots[0]);
-        });
-    });
-    const hasTwoHandedWeapon = hasEquippedTwoHandedWeapon({ ...state, inventory: next });
-    if (hasTwoHandedWeapon) {
-        Object.values(next).forEach((owned) => {
-            const template = ItemTemplateIndex.find(DataCache.items, owned?.selfId);
-            if (Number(template?.etc?.slot || 0) === 8) setUnequipped(owned);
-        });
+    const results = addon.botAiGearEquipUpgrades(
+        packed, Number(state.level || 1), String(role || ''), optClassId(classId), hasEquippedTwoHandedWeapon(state)
+    );
+    const next = Object.fromEntries(Object.entries(inventory || {}).map(([key, value]) => [key, passCopy(value)]));
+    for (let i = 0; i < results.length; i++) {
+        const res = results[i], orig = rawEntries[res.entryIndex];
+        if (!res.touched) continue;
+        const k = String(orig.selfId);
+        next[k] = {
+            ...(next[k] || passCopy(orig)),
+            equipped: res.equipped,
+            equippedCount: res.equippedCount,
+            equippedSlots: res.equippedSlots,
+            slot: res.equipped ? res.slot : (next[k]?.slot ?? orig?.slot)
+        };
     }
     Object.values(next).forEach((owned) => {
         if (!Array.isArray(owned?.instances)) return;
@@ -739,49 +604,27 @@ function allowedCraftRecipe(recipe, provider) {
 }
 
 function preferredTarget(state = {}, options = {}) {
-    const role = roleFor(state);
-    const classId = classIdFor(state);
+    const role = roleFor(state), classId = classIdFor(state);
     const progression = Progression.acquisitionAssessment(state);
     const missingDualSword = missingRequiredDualSword(state, role, classId);
-    const owned = inventoryMap(state.inventory);
-    const ownedItems = inventoryItems(state.inventory);
+    const owned = inventoryMap(state.inventory), ownedItems = inventoryItems(state.inventory);
     const craftRecipes = options.craftRecipes
         ? options.craftRecipes.filter((recipe) => recipe.type === 'dwarven' && allowedCraftRecipe(recipe, options.craftProviders?.[recipe.recipeId]))
         : CraftShopService.publishedStationRecipes().recipes;
-    // Origin admission sees the canonical recipe. A real clan provider's
-    // learning scroll is the existing material cost, added only afterwards.
-    const canonicalRecipes = [...craftRecipes, ...C4DualSwordCombinations.loadRecipes()].filter(recipe => allowedCraftRecipe(recipe, options.craftProviders?.[recipe.recipeId]));
-    const learningRecipe = recipe => require('../../Clan/ClanCraftingPolicy').recipeForProvider(recipe, options.craftProviders?.[recipe.recipeId]);
-    const recipes = canonicalRecipes.map(learningRecipe);
+    const recipes = [...craftRecipes, ...C4DualSwordCombinations.loadRecipes()]
+        .filter((recipe) => allowedCraftRecipe(recipe, options.craftProviders?.[recipe.recipeId]))
+        .map((recipe) => require('../../Clan/ClanCraftingPolicy').recipeForProvider(recipe, options.craftProviders?.[recipe.recipeId]));
     const recipeRank = options.recipeId
-        ? String(ItemTemplateIndex.findRequired(DataCache.items || [], recipes.find((recipe) => Number(recipe.recipeId) === Number(options.recipeId))?.productId)?.etc?.rank || '')
+        ? String(ItemTemplateIndex.findRequired(DataCache.items || [], recipes.find((r) => Number(r.recipeId) === Number(options.recipeId))?.productId)?.etc?.rank || '')
         : null;
-    const recipesByProduct = new Map();
-    for (const recipe of recipes) {
-        const product = Number(recipe.productId), previous = recipesByProduct.get(product);
-        if (!previous) { recipesByProduct.set(product, recipe); continue; }
-        if (options.recipeId) {
-            if (Number(recipe.recipeId) === Number(options.recipeId)) recipesByProduct.set(product, recipe);
-            continue;
-        }
-        if (!options.clanCrafting) { recipesByProduct.set(product, recipe); continue; }
-        const rank = candidate => {
-            const provider = options.craftProviders?.[candidate.recipeId];
-            return !provider || provider.publicStation ? 2 : provider.known ? 1 : 0;
-        };
-        if (rank(recipe) > rank(previous) || rank(recipe) === rank(previous)
-            && Number(recipe.successRate || 0) > Number(previous.successRate || 0)) recipesByProduct.set(product, recipe);
-    }
     const excluded = excludedTargetIds(options);
     if (!options.recipeId && !options.wishTargetId && progression.required && progression.rank === 3
         && rankIndex(gradeForLevel(state.level)) >= 4) {
         const ready = BotGear.currentRankRows(DataCache.items, gradeForLevel(state.level))
-            .filter(item => !excluded.has(Number(item.selfId)) && suitable(item, state, role, gradeForLevel(state.level))
-                && Progression.priority(item, Number(item.etc?.slot), progression) > 0
-                && isSlotUpgrade(item, ownedItems, role, classId))
-            .map(item => ({ item, offer: marketOfferForTarget(item, state,
-                { ...options, maxMarketPrice: PurchaseFunding.budget(state) }) }))
-            .filter(row => row.offer && Number(row.offer.price) <= PurchaseFunding.budget(state))
+            .filter((item) => !excluded.has(Number(item.selfId)) && suitable(item, state, role, gradeForLevel(state.level))
+                && Progression.priority(item, Number(item.etc?.slot), progression) > 0 && isSlotUpgrade(item, ownedItems, role, classId))
+            .map((item) => ({ item, offer: marketOfferForTarget(item, state, { ...options, maxMarketPrice: PurchaseFunding.budget(state) }) }))
+            .filter((row) => row.offer && Number(row.offer.price) <= PurchaseFunding.budget(state))
             .sort((left, right) => Number(left.offer.price) - Number(right.offer.price));
         if (ready.length) return { item: ready[0].item, slot: Number(ready[0].item.etc?.slot), recipe: null };
     }
@@ -793,67 +636,49 @@ function preferredTarget(state = {}, options = {}) {
     const acquisitionRank = readyHigher ? gradeForLevel(state.level)
         : Progression.acquisitionRankFor(acquisitionState, acquisitionState === state ? progression : undefined);
     const closesC = progression.required && rankIndex(gradeForLevel(state.level)) > rankIndex('c');
-    const targetSlotFor = item => Number(options.wishSlot || missingPairedMilestoneSlot(state, item, progression) || item.etc?.slot || 0);
-    const allCandidates = (options.wishTargetId ? [catalogItem(options.wishTargetId)].filter(Boolean) : BotGear.currentRankRows(DataCache.items, recipeRank || acquisitionRank))
-        .filter(item => Sources.hasSource(item.selfId))
-        .filter((item) => rankIndex(item.etc?.rank) <= rankIndex(acquisitionRank))
-        .filter((item) => options.wishTargetId ? considerable(item, acquisitionState, role, acquisitionRank)
-            : suitable(item, state, role, recipeRank || acquisitionRank))
-        .filter((item) => !closesC || Progression.priority(item, targetSlotFor(item), progression) > 0)
-        .filter((item) => !excluded.has(Number(item.selfId)))
-        .filter(item => !options.wishTargetId || Number(item.selfId) === Number(options.wishTargetId))
-        .map((item) => ({ item, slot: targetSlotFor(item), recipe: Progression.marketOnly(state, item, progression)
-            ? null : recipesByProduct.get(Number(item.selfId)) || null }))
-        .filter(({ item, recipe }) => !recipeNeedsExcludedMaterial(recipe, state, excludedMaterials)
-            || !!marketOfferForTarget(item, state, options))
-        .filter(({ recipe }) => !options.recipeId || Number(recipe?.recipeId) === Number(options.recipeId))
-        .filter(({ item }) => Number(owned.get(Number(item.selfId)) || 0) < 1
-            || missingPairedMilestoneSlot(state, item, progression)
-            || options.wishTargetId && PAIRED_SLOTS[options.wishSlot]
-                && !equippedSlotsFor(state.inventory?.[item.selfId], item.etc?.slot).includes(Number(options.wishSlot)))
-        .filter(({ item }) => options.wishTargetId && PAIRED_SLOTS[options.wishSlot]
-            || missingPairedMilestoneSlot(state, item, progression)
-            || (missingDualSword && item.template?.kind === 'Weapon.Dual')
-            || isSlotUpgrade(item, ownedItems, role, classId));
-    const requiredRank = recipeRank || acquisitionRank;
-    const hasCurrentGradeWeapon = ownedItems.some((item) => (
-        BotEquipmentCompatibility.isWeaponSlot(Number(item.etc?.slot || 0))
-        && ownedItemFitsBuild(item, role, classId)
-        && rankIndex(item.etc?.rank) >= rankIndex(requiredRank)
-    ));
-    // A viable weapon is the first milestone of a new grade. Once it is
-    // covered, fill the rest of the kit before considering another weapon of
-    // the same grade.
-    const weaponFirst = !hasCurrentGradeWeapon || missingDualSword
-        ? allCandidates.filter(({ item }) => BotEquipmentCompatibility.isWeaponSlot(Number(item.etc?.slot || 0)))
-        : allCandidates.filter(({ item }) => !BotEquipmentCompatibility.isWeaponSlot(Number(item.etc?.slot || 0)));
-    // A clan already pays for the whole admitted roster. Let attainable slot
-    // upgrades compete on their gain and cost instead of hiding armour behind
-    // a weapon whose only source the clan cannot yet fight.
-    const progressionCandidates = options.wishTargetId || options.clanCrafting
-        ? allCandidates : weaponFirst.length ? weaponFirst : allCandidates;
-    const cap = progressionPriceCap(requiredRank, state.level);
-    const affordable = progressionCandidates.filter(({ item }) => options.wishTargetId || Number(item.template?.price || 0) <= cap);
-    // The entry weapon for some weapon families costs more than the early
-    // grade cap (for example, D bows and daggers). Retain the weapon-first
-    // milestone rather than declaring progression complete; shortlisting
-    // still prevents a leap to a top-tier option.
-    const entryWeaponFallback = (!hasCurrentGradeWeapon || missingDualSword)
-        && weaponFirst.length > 0;
-    if (!options.recipeId && Number.isFinite(cap) && affordable.length === 0 && !entryWeaponFallback) return null;
-    const effortOptions = options.allowedRecipeIds
-        ? options
-        : { ...options, allowedRecipeIds: stationRecipeIds() };
-    const candidatePool = affordable.length ? affordable : progressionCandidates;
-    // The spot atlas, not the crowd, marks live planning: every live planner
-    // passes it, and the crowd is met at arrival (ARCH-08-b). Deviation from
-    // the task text ("first candidate, first safe source"): the live-route
-    // filter stays, keyed on the atlas, because it is no crowd read: it keeps
-    // a goal without any reachable route from becoming a durable blocked goal.
+    const targetSlotFor = (item) => Number(options.wishSlot || missingPairedMilestoneSlot(state, item, progression) || item.etc?.slot || 0);
+    const rawItems = options.wishTargetId
+        ? [catalogItem(options.wishTargetId)].filter(Boolean)
+        : BotGear.currentRankRows(DataCache.items, recipeRank || acquisitionRank);
+    const packedRecipes = recipes.map((r, index) => {
+        const prov = options.craftProviders?.[r.recipeId];
+        return {
+            index, recipeId: Number(r.recipeId), productId: Number(r.productId),
+            providerRank: !prov || prov.publicStation ? 2 : prov.known ? 1 : 0,
+            successRate: Number(r.successRate || 0),
+            needsExcludedMaterial: recipeNeedsExcludedMaterial(r, state, excludedMaterials)
+        };
+    });
+    const packedItems = rawItems.map((item, index) => {
+        const slot = targetSlotFor(item), paired = missingPairedMilestoneSlot(state, item, progression);
+        return {
+            index, item: packItem(item), slot, priority: closesC ? Progression.priority(item, slot, progression) : 1,
+            marketOnly: Progression.marketOnly(state, item, progression), hasSource: Sources.hasSource(item.selfId),
+            hasMarketOffer: Boolean(excludedMaterials.size && marketOfferForTarget(item, state, options)),
+            missingPairedSlot: paired,
+            hasEquippedWishSlot: Boolean(options.wishTargetId && PAIRED_SLOTS[options.wishSlot]
+                && equippedSlotsFor(state.inventory?.[item.selfId], item.etc?.slot).includes(Number(options.wishSlot)))
+        };
+    });
+    const filtered = addon.botAiGearFilterPreferredCandidates({
+        recipes: packedRecipes, items: packedItems, ownedItems: ownedItems.map(packItem),
+        ownedAmounts: [...owned.entries()].map(([id, amount]) => ({ id: String(id), amount })),
+        level: Number(state.level || 1), role: String(role || ''), classId: optClassId(classId),
+        acquisitionRank, requiredRank: recipeRank || acquisitionRank,
+        wishTargetId: options.wishTargetId ? Number(options.wishTargetId) : undefined,
+        wishSlot: options.wishSlot ? Number(options.wishSlot) : undefined,
+        recipeId: options.recipeId ? Number(options.recipeId) : undefined,
+        clanCrafting: Boolean(options.clanCrafting), closesC, missingDualSword,
+        hasTwoHanded: hasEquippedTwoHandedWeapon(options.wishTargetId ? acquisitionState : state),
+        excludedTargetIds: [...excluded]
+    });
+    if (!filtered.length) return null;
+    const candidatePool = filtered.map((c) => ({
+        item: rawItems[c.itemIndex], slot: c.slot, recipe: c.recipeIndex != null ? recipes[c.recipeIndex] : null
+    }));
+    const effortOptions = options.allowedRecipeIds ? options : { ...options, allowedRecipeIds: stationRecipeIds() };
     const liveAvailability = (options.spots || []).length > 0;
     const candidates = [];
-    // Three candidates per slot remain the normal cold-path budget. Only when
-    // that entire batch has no live route do we inspect the next nearby batch.
     for (let offset = 0; ; offset += 3) {
         const batch = shortlistCandidates(candidatePool, { ...options, shortlistOffset: offset });
         if (!batch.length) break;
@@ -863,25 +688,14 @@ function preferredTarget(state = {}, options = {}) {
         }));
         if (options.recipeId || !liveAvailability || candidates.some((entry) => Number.isFinite(entry.effort))) break;
     }
-    candidates.sort((a, b) => {
-            const scoreDelta = b.score - a.score;
-            if (Math.abs(scoreDelta) > 0.000001) return scoreDelta;
-            return slotPriority(b.candidate.item) - slotPriority(a.candidate.item)
-                || Number(a.candidate.item.template?.price || 0) - Number(b.candidate.item.template?.price || 0)
-                || Number(a.candidate.item.selfId) - Number(b.candidate.item.selfId);
-        });
-    const available = liveAvailability
-        ? candidates.filter((entry) => Number.isFinite(entry.effort))
-        : candidates;
-    // Live planning must never turn an exhausted shortlist into a durable
-    // blocked goal. Returning null preserves the recovery metadata while the
-    // bot continues its normal leveling route and retries after the failed
-    // target's cooldown expires.
-    // Stable per-character preferences spread comparable routes without
-    // sacrificing a clearly better offer. Diagnostics without an ID stay stable.
-    const peers = available.filter((entry) => entry.score >= Number(available[0]?.score || 0) * 0.85);
-    const index = Math.abs(Math.imul(Number(state.characterId || 0), 2654435761) >>> 0) % Math.max(1, peers.length);
-    return peers[index]?.candidate || null;
+    const pickedIdx = addon.botAiGearPickPreferredCandidate(
+        candidates.map((entry, index) => ({
+            index, selfId: Number(entry.candidate.item.selfId || 0), slot: Number(entry.candidate.item.etc?.slot || 0),
+            price: Number(entry.candidate.item.template?.price || 0), effort: entry.effort, score: entry.score
+        })),
+        liveAvailability, Number(state.characterId || 0)
+    );
+    return pickedIdx != null ? candidates[pickedIdx]?.candidate || null : null;
 }
 
 function preferredDropTarget(state = {}, options = {}) {
@@ -1097,84 +911,60 @@ function staticNpcUpgradePlan(state = {}, options = {}) {
     const targetRank = npcTargetRank(state);
     const { reserve, spendable } = npcPurchaseBudget(state, options);
     const excludedSlots = new Set((options.excludedSlots || []).map(Number));
+    const role = roleFor(state);
     const classId = classIdFor(state);
     const baseline = BotGear.planFor({ classId, level: npcAdequacyLevel(state) });
     const slots = desiredNpcSlots(state, baseline).filter((slot) => !excludedSlots.has(Number(slot)));
     const requiredDual = missingRequiredDualSword(state);
-    const planForCandidate = (candidate) => marketPlan(state, candidate.item, candidate.offer, {
-        targetSlot: candidate.slot,
-        reason: requiredDual && candidate.slot === 14 ? 'required_dual_sword' : 'npc_progression',
-        reserve
-    });
-
-    // First establish an adequate kit. Missing/under-grade slots select the
-    // cheapest compatible item at the highest ordinary NPC grade. An unfunded
-    // weapon must not block affordable armour; retain the first target for
-    // saving only when none of these basic purchases fits the budget.
-    let saving = null;
-    for (const slot of slots) {
-        const current = equippedItemAtSlot(state, slot);
-        if (current && rankIndex(current.etc?.rank) >= rankIndex(targetRank)
-            && !(requiredDual && slot === 14)) continue;
-        const candidate = npcCandidatesForSlot(state, slot, targetRank, options)[0];
-        if (!candidate && requiredDual && slot === 14) {
-            // NPCs sell no dual swords: the dual-sword bridge combines two
-            // blades. It is this class's kit weapon under the same rule.
-            const dual = dualSwordBridgePlan(state, options);
-            if (!dual) continue;
-            if (weaponBridgeFunded(dual, state, options)) return dual;
-            saving = saving || dual;
-            continue;
-        }
-        if (!candidate) continue;
-        const purchase = { ...candidate, slot };
-        if (Number(candidate.offer.price) <= spendable) return planForCandidate(purchase);
-        saving = saving || planForCandidate(purchase);
-    }
-    if (saving) return saving;
-
-    // Within no-grade/D, spare money can improve an already complete kit.
-    // At C+ an adequate D kit is only a bridge; crafting/drop/exchange
-    // progression must take over instead of polishing D indefinitely.
-    if (rankIndex(gradeForLevel(state.level)) > rankIndex('d')) return null;
-    const role = roleFor(state);
     const starterWeapon = BotGear.planFor({ classId, level: 1 }).items
         .find((item) => BotEquipmentCompatibility.isWeaponSlot(Number(item.slot)));
     const starterTemplate = catalogItem(starterWeapon?.selfId);
     const currentWeapon = equippedItemAtSlot(state, 7);
-    const hasUpgradedWeapon = currentWeapon && (rankIndex(currentWeapon.etc?.rank) > rankIndex('none')
-        || starterTemplate && itemScore(currentWeapon, role, classId) > itemScore(starterTemplate, role, classId));
+    const hasUpgradedWeapon = Boolean(currentWeapon && (rankIndex(currentWeapon.etc?.rank) > rankIndex('none')
+        || starterTemplate && itemScore(currentWeapon, role, classId) > itemScore(starterTemplate, role, classId)));
     const baselineArmor = new Map(baseline.items
         .filter((item) => ARMOR_SLOTS.has(Number(item.slot)))
         .map((item) => [Number(item.slot), catalogItem(item.selfId)]));
-    const improvements = slots.flatMap((slot) => {
+    let dual = null;
+    const candidatesBySlot = new Map();
+    const slotInputs = slots.map((slot) => {
         const current = equippedItemAtSlot(state, slot);
-        const currentScore = current ? itemScore(current, role, classId) : 0;
+        const list = npcCandidatesForSlot(state, slot, targetRank, options);
+        candidatesBySlot.set(slot, list);
+        if (!list.length && requiredDual && slot === 14 && !dual) {
+            dual = dualSwordBridgePlan(state, options);
+        }
         const armor = baselineArmor.get(slot);
-        // Once the weapon is beyond the starter tier, bring protection up to
-        // the class/level baseline before buying another same-grade weapon.
-        // Derive this from equipped items so it also works after a restart,
-        // a loot upgrade, or a trade, without purchase-history flags.
-        const basicArmor = !!(hasUpgradedWeapon && armor && currentScore < itemScore(armor, role, classId));
-        return npcCandidatesForSlot(state, slot, targetRank, options)
-            .filter(({ offer }) => Number(offer.price) <= spendable)
-            .map((candidate) => ({
-                ...candidate,
+        return {
+            slot,
+            hasCurrent: Boolean(current),
+            currentRank: String(current?.etc?.rank || 'none'),
+            currentScore: current ? itemScore(current, role, classId) : 0,
+            baselineArmorScore: armor ? itemScore(armor, role, classId) : undefined,
+            candidates: list.map((c, candidateIndex) => ({
+                candidateIndex,
                 slot,
-                basicArmor,
-                gain: itemScore(candidate.item, role, classId) - currentScore
-            }));
-    })
-        .sort((left, right) => {
-            return Number(right.basicArmor) - Number(left.basicArmor)
-                || slotPriority(right.item) - slotPriority(left.item)
-                || (right.gain / Math.max(1, Number(right.offer.price))) - (left.gain / Math.max(1, Number(left.offer.price)))
-                || Number(left.offer.price) - Number(right.offer.price);
-        });
-    const best = improvements[0];
-    return best ? marketPlan(state, best.item, best.offer, {
-        targetSlot: best.slot,
-        reason: 'npc_progression',
+                price: Number(c.offer.price),
+                itemScore: itemScore(c.item, role, classId)
+            }))
+        };
+    });
+    const decision = addon.botAiGearStaticNpcUpgrade(
+        slotInputs,
+        Number(state.level || 1),
+        targetRank,
+        spendable,
+        requiredDual,
+        Boolean(dual),
+        Boolean(dual && weaponBridgeFunded(dual, state, options)),
+        hasUpgradedWeapon
+    );
+    if (decision.kind === 'dual_bridge') return dual;
+    if (decision.kind !== 'candidate') return null;
+    const picked = candidatesBySlot.get(decision.slot)?.[decision.candidateIndex];
+    return picked ? marketPlan(state, picked.item, picked.offer, {
+        targetSlot: decision.slot,
+        reason: decision.reason,
         reserve
     }) : null;
 }
@@ -1242,15 +1032,21 @@ function weaponBridgeFunded(plan, state, options = {}) {
     return Number(plan.market?.price || 0) <= npcPurchaseBudget(state, { ...options, weaponBridge: true }).spendable;
 }
 
-// Bridge choice over candidates sorted by cost: keep the bridge already
-// started, else the cheapest affordable at the bridge grade, else the cheapest
-// affordable, else the cheapest one to save for.
 function chooseBridge(candidates, spendable, bridgeRank, keepId = 0) {
-    return candidates.find((entry) => keepId && Number(entry.item.selfId) === keepId)
-        || candidates.find((entry) => rankIndex(entry.item.etc?.rank) >= bridgeRank && entry.cost <= spendable)
-        || candidates.find((entry) => entry.cost <= spendable)
-        || candidates[0]
-        || null;
+    if (!candidates.length) return null;
+    const idx = addon.botAiGearChooseBridgeIndex(
+        candidates.map((entry, index) => ({
+            index,
+            selfId: Number(entry.item?.selfId || 0),
+            rank: String(entry.item?.etc?.rank || 'none'),
+            cost: Number(entry.cost),
+            score: 0
+        })),
+        Number(spendable),
+        Number(bridgeRank || 0),
+        Number(keepId || 0)
+    );
+    return idx != null ? candidates[idx] : null;
 }
 
 // Body armour of the wrong class: the kit's next NPC purchase when it is a body piece.
@@ -1366,44 +1162,35 @@ function targetCombatCounter(state = {}, npcId) {
     };
 }
 
-// A party member's own counter restarts from the population totals when its
-// target changes, and those totals grow only on the telemetry owner. A counter
-// below the plan's baseline therefore restarted: its progress since the
-// baseline is unknown, so the route is judged again from a new baseline.
-function counterRestarted(counter = {}, baseline = {}) {
-    return Number(counter.resolves || 0) < Number(baseline.resolves || 0)
-        || Number(counter.targetKills || 0) < Number(baseline.targetKills || 0);
-}
-
 function isClanOwnedPlan(plan = {}) {
-    return Number(plan?.clanGoal?.clanId || 0) > 0
-        && String(plan?.clanGoal?.goalKey || '').trim() !== '';
+    return addon.botAiGearIsClanOwnedPlan(
+        plan?.clanGoal?.clanId != null ? Number(plan.clanGoal.clanId) : undefined,
+        plan?.clanGoal?.goalKey != null ? String(plan.clanGoal.goalKey) : undefined
+    );
 }
 
 function equipmentTargetFulfilled(state = {}, plan = {}) {
     const targetId = Number(plan?.target?.selfId || 0);
-    if (plan?.combine?.resultId && Number(plan.combine.resultId) !== targetId) return false;
-    const targetSlot = Number(plan?.target?.slot || 0);
-    if (!targetId || !targetSlot) return false;
-    const item = state?.inventory?.[String(targetId)];
-    if (!item?.equipped) return false;
-    return equippedSlotsFor(item, item.slot).some((slot) => (
-        slot === targetSlot
-        || [7, 14].includes(slot) && [7, 14].includes(targetSlot)
-    ));
+    const item = targetId ? state?.inventory?.[String(targetId)] : null;
+    return addon.botAiGearEquipmentTargetFulfilled(
+        targetId,
+        plan?.combine?.resultId != null ? Number(plan.combine.resultId) : undefined,
+        Number(plan?.target?.slot || 0),
+        Boolean(item?.equipped),
+        item?.equipped ? equippedSlotsFor(item, item.slot) : []
+    );
 }
 
 function clanGoalPlanLocked(state = {}, plan = state?.stats?.equipmentPlan) {
     const npcId = Number(plan?.next?.npcId || 0);
-    return isClanOwnedPlan(plan)
-        && acquisitionTargetAllowed(state, plan)
-        && !levelingRecoveryFor(state, plan)
-        && !equipmentTargetFulfilled(state, plan)
-        && !require('./EquipmentAcquisitionProgress').componentAcquired(state, plan)
-        && (
-            plan?.status === 'blocked' && plan?.reason === 'equipment_effort_limit'
-            || plan?.status !== 'blocked' && (!npcId || isPlanSourceViableForState(state, plan))
-        );
+    return addon.botAiGearClanGoalPlanLocked(
+        packPlan(plan) || undefined,
+        acquisitionTargetAllowed(state, plan),
+        Boolean(levelingRecoveryFor(state, plan)),
+        equipmentTargetFulfilled(state, plan),
+        require('./EquipmentAcquisitionProgress').componentAcquired(state, plan),
+        !npcId || isPlanSourceViableForState(state, plan)
+    );
 }
 
 // Whether the clan-locked plan held (clanGoalPlanLocked on `held`, whose plan and
@@ -1416,10 +1203,14 @@ function clanGoalPlanLocked(state = {}, plan = state?.stats?.equipmentPlan) {
 function clanPlanKeptAgainst(held = {}, plan = null, bag = held) {
     const current = held?.stats?.equipmentPlan;
     if (!isClanOwnedPlan(current)) return false;
-    if (String(plan?.clanGoal?.goalKey || '') === String(current.clanGoal.goalKey)) return false;
-    if (plan?.weaponBridge === true && !combatReadiness(bag).hasWeapon) return false;
-    if (equipmentTargetFulfilled(bag, current)) return false;
-    return clanGoalPlanLocked(held, current);
+    return addon.botAiGearClanPlanKeptAgainst(
+        packPlan(current),
+        plan?.clanGoal?.goalKey != null ? String(plan.clanGoal.goalKey) : undefined,
+        plan?.weaponBridge === true,
+        combatReadiness(bag).hasWeapon,
+        equipmentTargetFulfilled(bag, current),
+        clanGoalPlanLocked(held, current)
+    );
 }
 
 function isBotEligibleSourceNpcId(npcId) {
@@ -1432,10 +1223,7 @@ function isPlanSourceEligible(plan = {}) {
     if (!npcId) return true;
     if (isBotEligibleSourceNpcId(npcId)) return true;
     const npc = catalogNpc(npcId);
-    return isClanOwnedPlan(plan)
-        && plan?.next?.sourceKind === 'raid'
-        && BotRaidSafety.isRaidBoss(npc)
-        && Number(plan.next.raidBossTemplateId || npcId) === npcId;
+    return addon.botAiGearIsPlanSourceEligible(packPlan(plan), false, BotRaidSafety.isRaidBoss(npc));
 }
 
 function sourceWithinVoluntaryHuntBand(state = {}, source = {}) {
@@ -1476,8 +1264,7 @@ function sourceMinLevelGap(economicLower) {
 // choice, not C4.
 function sourceFloorsBelow(state = {}, plan = {}) {
     const gap = planSourceLevelGap(state, plan);
-    if (gap === null) return 0;
-    return Number(gap < sourceMinLevelGap(false)) + Number(gap < sourceMinLevelGap(true));
+    return addon.botAiGearSourceFloorsBelow(gap === null ? undefined : gap, BotTargetScorer.MIN_LEVEL_GAP);
 }
 
 function isPlanSourceViableForState(state = {}, plan = {}, options = {}) {
@@ -1492,84 +1279,48 @@ function isPlanSourceViableForState(state = {}, plan = {}, options = {}) {
 
 function directPlanFailure(state = {}, plan = {}, timestamp = Date.now()) {
     if (plan?.status !== 'active' || plan.strategy !== 'direct_drop') return null;
-    if (isClanOwnedPlan(plan) && plan?.next?.sourceKind === 'raid') return null;
-    const targetId = Number(plan.target?.selfId || 0);
-    const npcId = Number(plan.next?.npcId || 0);
+    const targetId = Number(plan.target?.selfId || 0), npcId = Number(plan.next?.npcId || 0);
     if (!targetId || !npcId) return null;
     const target = ItemTemplateIndex.find(DataCache.items, targetId);
     if (!target || !isSlotUpgrade(target, inventoryItems(state.inventory), roleFor(state), classIdFor(state))) return null;
-    const current = targetCombatCounter(state, npcId);
-    const hasBaseline = Number(plan.targetProgress?.npcId || 0) === npcId;
-    // Legacy plans have lifetime counters but no plan-local baseline. Let the
-    // next finalize pass stamp the current values before judging this route.
-    if (!hasBaseline) return null;
-    const baseline = plan.targetProgress;
-    // The finalize pass of the same review stamps the new baseline.
-    if (counterRestarted(current, baseline)) return null;
-    const resolves = Math.max(0, current.resolves - Number(baseline.resolves || 0));
-    const targetKills = Math.max(0, current.targetKills - Number(baseline.targetKills || 0));
-    const ageMs = Math.max(0, Number(timestamp) - Number(plan.startedAt || timestamp));
-    if (resolves < DIRECT_FAILURE_RESOLVE_LIMIT) return null;
-    if (targetKills === 0) {
-        return { reason: 'combat_unviable', targetId, npcId, resolves, targetKills, ageMs };
-    }
-    const expectedKills = Math.max(1, Number(plan.expectedKills || 1));
-    if (targetKills >= Math.max(12, Math.ceil(expectedKills * DIRECT_DROP_EXHAUSTION_MULTIPLIER))) {
-        return { reason: 'drop_exhausted', targetId, npcId, resolves, targetKills, ageMs };
-    }
-    return null;
+    const f = addon.botAiGearDirectPlanFailure(packPlan(plan), true, targetCombatCounter(state, npcId), Number(timestamp));
+    return f ? { reason: f.reason, targetId: f.targetId, npcId: f.npcId, resolves: f.resolves, targetKills: f.targetKills, ageMs: f.ageMs } : null;
 }
 
 function partyRouteFailure(state = {}, plan = {}, timestamp = Date.now()) {
-    if (plan?.status !== 'active' || !['direct_drop', 'craft'].includes(plan.strategy)) return null;
-    if (plan.partyNeed !== 'required' && plan.requiresParty !== true) return null;
-
     const request = state.stats?.partyRequest;
-    if (request?.status !== 'closed'
-        || Number(request.attempts || 0) < PARTY_ROUTE_FAILURE_ATTEMPT_LIMIT) return null;
-
-    const targetId = Number(plan.target?.selfId || (plan.strategy === 'direct_drop' ? plan.next?.itemId : 0) || 0);
-    const npcId = Number(plan.next?.npcId || 0);
-    if (!targetId || !npcId) return null;
-
-    const requestedTargetId = Number(request.targetId || request.itemId || 0);
-    const requestedNpcId = Number(request.npcId || 0);
-    if (requestedTargetId > 0 && requestedTargetId !== targetId) return null;
-    if (requestedNpcId > 0 && requestedNpcId !== npcId) return null;
-
-    return {
-        reason: 'party_route_unavailable',
-        targetId,
-        npcId,
-        resolves: 0,
-        targetKills: 0,
-        attempts: Number(request.attempts || 0),
-        ageMs: Math.max(0, Number(timestamp) - Number(plan.startedAt || timestamp))
-    };
+    const f = addon.botAiGearPartyRouteFailure(
+        packPlan(plan) || {},
+        request?.status != null ? String(request.status) : undefined,
+        Number(request?.attempts || 0),
+        Number(request?.targetId || request?.itemId || 0),
+        Number(request?.npcId || 0),
+        Number(timestamp)
+    );
+    return f ? { reason: f.reason, targetId: f.targetId, npcId: f.npcId, resolves: f.resolves, targetKills: f.targetKills, attempts: f.attempts, ageMs: f.ageMs } : null;
 }
 
 // A craft route's stall (GearStall: equipmentPlan.stall { kills, kind }), stamped by
 // finalizePlan, judged by craftPlanFailure; kept on the plan so it survives travel,
 // idle steps and restarts.
-const { killsOf, stallFor } = require('./GearStall');
+const { killsOf, stallBudget } = require('./GearStall');
 const GearMarks = require('./GearMarks');
 
 function abandonAcquisition(state, itemId, timestamp = Date.now(), reason = 'market_unfilled') {
     const plan = state.stats?.equipmentPlan;
-    if (!plan?.target?.selfId || isClanOwnedPlan(plan)) return state;
-    if (Number(plan.target.selfId) !== Number(itemId)
-        && Number(plan.next?.itemId) !== Number(itemId)
-        && !(plan.materials || []).some((material) => Number(material.selfId) === Number(itemId))) return state;
-    const wake = recoveryWake(state);
-    const recoveryTargets = (plan.recoveryTargets || []).filter((entry) => (
-        recoveryEntryLive(entry, state, timestamp, wake)
-            && (entry.reason === 'combat_unviable' || Number(entry.targetId) !== Number(plan.target.selfId))
-    ));
-    recoveryTargets.push({ targetId: Number(plan.target.selfId), itemId: Number(itemId),
-        reason, failedAt: timestamp, wake });
+    const out = addon.botAiGearAbandonAcquisition(
+        packPlan(plan) || undefined,
+        (plan?.materials || []).map((m) => Number(m.selfId || 0)),
+        Number(itemId || 0),
+        Number(state.level || 1),
+        recoveryWake(state),
+        String(reason),
+        Number(timestamp)
+    );
+    if (!out.changed) return state;
     return { ...state, stats: { ...state.stats, partyRequest: null, marketWanted: null,
-        equipmentPlan: { status: 'abandoned', strategy: 'none', grade: gradeForLevel(state.level),
-            reason, recoveryTargets, target: null, next: null, materials: [] } } };
+        equipmentPlan: { status: 'abandoned', strategy: 'none', grade: out.grade,
+            reason, recoveryTargets: out.recoveryTargets.map(unpackRecoveryEntry), target: null, next: null, materials: [] } } };
 }
 
 function craftProgress(state, plan) {
@@ -1592,16 +1343,6 @@ function craftProgress(state, plan) {
     )));
 }
 
-function craftPlanFailure(state, plan) {
-    if (plan?.status !== 'active' || plan.strategy !== 'craft' || isClanOwnedPlan(plan)) return null;
-    const progress = plan.acquisitionProgress;
-    if (!progress || !(killsOf(state) >= Number(plan.stall?.kills ?? Infinity))) return null;
-    const amounts = craftProgress(state, plan);
-    if (Object.entries(amounts).some(([id, amount]) => amount > Number(progress.amounts?.[id] || 0))) return null;
-    return { targetId: Number(plan.target?.selfId), itemId: Number(plan.next?.itemId),
-        npcId: Number(plan.next?.npcId), reason: 'craft_stalled' };
-}
-
 function recipeNeedsExcludedMaterial(recipe, state, excluded, seen = new Set()) {
     if (!excluded.size || !recipe || seen.has(recipe.recipeId)) return false;
     const nextSeen = new Set(seen).add(recipe.recipeId);
@@ -1612,191 +1353,146 @@ function recipeNeedsExcludedMaterial(recipe, state, excluded, seen = new Set()) 
     });
 }
 
+function levelingRecoveryInputs(state, plan) {
+    const stored = plan?.levelingRecovery;
+    const spotId = stored ? (stored.spotId ? String(stored.spotId) : null) : plan?.next?.spotId;
+    const hasActiveBackoff = Boolean(stored && spotId && SpotRiskPolicy.activeBackoffs(state).some((entry) => entry.spotId === spotId));
+    const pressure = spotId && (stored || (plan?.status === 'active' && ['direct_drop', 'craft'].includes(plan.strategy)))
+        ? SpotRiskPolicy.deathPressure(state, spotId) : null;
+    const level = Number(state.level || 1);
+    const death = state.stats?.deathExperience;
+    const acquisitionLevel = !stored && plan?.status === 'active' && ['direct_drop', 'craft'].includes(plan.strategy)
+        && Progression.preparing(state) ? Progression.PREPARED_LEVEL : level;
+    return {
+        exp: Number(state.exp || 0),
+        acquisitionLevel,
+        expLost: Number(death?.expLost || 0),
+        penaltyAppliedAt: Number(death?.penaltyAppliedAt || 0),
+        expBeforeDeath: Number(death?.expBeforeDeath || 0),
+        hasActiveBackoff,
+        deathPressureReason: pressure ? (pressure.reason || 'death_pressure') : undefined
+    };
+}
+
 function replanContextFor(state = {}, previousPlan = null, timestamp = Date.now()) {
-    const currentGrade = Progression.acquisitionRankFor(state);
-    const currentLevel = Number(state.level || 1);
-    const sameGrade = previousPlan?.grade === currentGrade;
-    const levelingRecovery = levelingRecoveryFor(state, previousPlan, timestamp);
-    const sourceNpcId = Number(previousPlan?.next?.npcId || 0);
-    const sourceAllowed = !sourceNpcId || isPlanSourceEligible(previousPlan);
-    const sourceViable = !sourceNpcId || isPlanSourceViableForState(state, previousPlan);
-    const modelCurrent = Number(previousPlan?.rateModelVersion || 0) >= RATE_MODEL_VERSION
-        && String(previousPlan?.rateProfileSignature || '') === rateProfileSignature();
     const wake = recoveryWake(state);
-    const recoveryTargets = (previousPlan?.recoveryTargets || [])
-        .filter((entry) => recoveryEntryLive(entry, state, timestamp, wake) && Number(entry.targetId || 0) > 0);
-    // A retained route can fail on either side of a grade threshold: its
-    // failure is judged even after another level-up.
-    // ARCH-NOTE: the old active plan may survive a replan; replaying its
-    // recorded failure immediately recreates dormancy on a wake event. Wait
-    // for the new plan to stamp its baseline before judging that route again.
-    const recordedFailure = (previousPlan?.recoveryTargets || []).some(entry => Array.isArray(entry.wake)
-        && entry.reason === 'combat_unviable' && Number(entry.targetId) === Number(previousPlan?.target?.selfId));
-    const failure = (!recordedFailure && directPlanFailure(state, previousPlan, timestamp))
-            || partyRouteFailure(state, previousPlan, timestamp)
-            || craftPlanFailure(state, previousPlan);
-    if (failure) {
-        const recovery = {
-            targetId: failure.targetId,
-            npcId: failure.npcId,
-            itemId: failure.itemId,
-            reason: failure.reason,
-            failedAt: timestamp,
-            // ARCH-NOTE: dormantWishes does not exclude a gear target yet;
-            // keep its numeric wake inputs in the planner's recovery list (max4).
-            // Held until its wake moves (level, weapon grade, a party: the gear plan's
-            // situations), however long: a party route set aside has no clock.
-            wake
-        };
-        const index = recoveryTargets.findIndex((entry) => Number(entry.targetId) === failure.targetId);
-        if (index >= 0) recoveryTargets[index] = recovery;
-        else recoveryTargets.push(recovery);
-    }
-    const dormant = recoveryTargets.filter(entry => Array.isArray(entry.wake))
-        .sort((a, b) => Number(b.failedAt) - Number(a.failedAt));
-    const dropped = new Set(dormant.slice(4));
-    for (let n = recoveryTargets.length - 1; n >= 0; n--) if (dropped.has(recoveryTargets[n])) recoveryTargets.splice(n, 1);
-    const currentMarketRecovery = previousPlan?.strategy === 'market'
-        ? recoveryTargets.find((entry) => Number(entry.targetId) === Number(previousPlan.target?.selfId || 0))
-        : null;
+    const sourceNpcId = Number(previousPlan?.next?.npcId || 0);
+    const lr = levelingRecoveryInputs(state, previousPlan);
+    const directTargetId = Number(previousPlan?.target?.selfId || 0);
+    const directTarget = previousPlan?.status === 'active' && previousPlan.strategy === 'direct_drop' && directTargetId && sourceNpcId
+        ? ItemTemplateIndex.find(DataCache.items, directTargetId) : null;
+    const directUpgradeOk = Boolean(directTarget && isSlotUpgrade(directTarget, inventoryItems(state.inventory), roleFor(state), classIdFor(state)));
+    const request = state.stats?.partyRequest;
+    const craftAmounts = previousPlan?.status === 'active' && previousPlan.strategy === 'craft' && previousPlan.acquisitionProgress
+        ? Object.entries(craftProgress(state, previousPlan)).map(([id, amount]) => ({ id, amount })) : undefined;
     const targetSupported = (!previousPlan?.target?.selfId || Sources.hasSource(previousPlan.target.selfId))
         && (!previousPlan?.recipeId || allowedCraftRecipe(previousPlan.recipeId, previousPlan.craftProviders?.[previousPlan.recipeId]));
-    const acquisitionAllowed = acquisitionTargetAllowed(state, previousPlan);
-    const targetAllowed = targetSupported && acquisitionAllowed;
+    const out = addon.botAiGearReplanContext({
+        previousPlan: packPlan(previousPlan) || undefined,
+        currentGrade: Progression.acquisitionRankFor(state),
+        currentLevel: Number(state.level || 1),
+        currentRateSignature: rateProfileSignature(),
+        wake,
+        targetSupported,
+        acquisitionAllowed: acquisitionTargetAllowed(state, previousPlan),
+        sourceAllowed: !sourceNpcId || isPlanSourceEligible(previousPlan),
+        sourceViable: !sourceNpcId || isPlanSourceViableForState(state, previousPlan),
+        isRaidEligibleNpc: true,
+        currentCounter: directUpgradeOk ? targetCombatCounter(state, sourceNpcId) : undefined,
+        requestStatus: request?.status != null ? String(request.status) : undefined,
+        requestAttempts: Number(request?.attempts || 0),
+        requestTargetId: Number(request?.targetId || request?.itemId || 0),
+        requestNpcId: Number(request?.npcId || 0),
+        kills: killsOf(state),
+        craftAmounts,
+        ...lr,
+        gearMarkKeys: GearMarks.keys(state.stats),
+        timestamp: Number(timestamp)
+    });
+    const invalidSource = out.invalidSourceReason
+        ? (out.invalidSourceNpcId != null
+            ? { npcId: out.invalidSourceNpcId, reason: out.invalidSourceReason }
+            : { reason: out.invalidSourceReason })
+        : null;
+    const failure = out.failure ? {
+        reason: out.failure.reason,
+        targetId: out.failure.targetId,
+        npcId: out.failure.npcId,
+        ...(out.failure.itemId !== undefined ? { itemId: out.failure.itemId } : {}),
+        resolves: out.failure.resolves,
+        targetKills: out.failure.targetKills,
+        ...(out.failure.attempts !== undefined ? { attempts: out.failure.attempts } : {}),
+        ...(out.failure.ageMs !== undefined ? { ageMs: out.failure.ageMs } : {})
+    } : null;
     return {
-        levelingRecovery,
-        planCurrent: targetAllowed && !levelingRecovery && Boolean(previousPlan)
-            && sameGrade
-            && Number(previousPlan.plannedForLevel || 0) === currentLevel,
-        routeCurrent: targetAllowed && !levelingRecovery && Boolean(previousPlan)
-            && sameGrade
-            && sourceAllowed
-            && sourceViable
-            && modelCurrent
-            && Number(previousPlan.plannedForLevel || 0) === currentLevel,
-        invalidSource: !targetSupported
-            ? { reason: 'unsupported_item_source' }
-            : !sourceAllowed
-            ? { npcId: sourceNpcId, reason: 'protected_raid_source' }
-            : !acquisitionAllowed
-            ? { reason: 'c_kit_incomplete' }
-            : !sourceViable
-                ? { npcId: sourceNpcId, reason: 'level_too_low' }
-                : null,
+        levelingRecovery: unpackLevelingRecovery(out.levelingRecovery),
+        planCurrent: out.planCurrent,
+        routeCurrent: out.routeCurrent,
+        invalidSource,
         failure,
-        recoveryTargets,
-        // The gear errands it failed where it acts (GearMarks): this review plans without them.
-        excludedTargetIds: [...recoveryTargets.map((entry) => Number(entry.targetId)), ...GearMarks.keys(state.stats)],
-        excludedMaterialIds: [...recoveryTargets.map((entry) => Number(entry.itemId || 0)).filter(Boolean), ...GearMarks.keys(state.stats)],
-        forceMarketTargetId: Number(failure?.targetId || currentMarketRecovery?.targetId || 0) || null
+        recoveryTargets: out.recoveryTargets.map(unpackRecoveryEntry),
+        excludedTargetIds: out.excludedTargetIds,
+        excludedMaterialIds: out.excludedMaterialIds,
+        forceMarketTargetId: out.forceMarketTargetId ?? null
     };
 }
 
 function finalizePlan(state = {}, previousPlan = null, rawPlan = {}, context = {}, timestamp = Date.now()) {
     const recovery = context.levelingRecovery || levelingRecoveryFor(state, previousPlan, timestamp);
     if (recovery) return levelingRecoveryPlan(state, recovery, previousPlan);
-    if (clanGoalPlanLocked(state, previousPlan) && context?.allowClanGoalReplan !== true) {
-        return previousPlan;
-    }
-    const sameDirectTarget = previousPlan?.status === 'active'
-        && previousPlan.strategy === 'direct_drop'
-        && rawPlan?.status === 'active'
-        && rawPlan.strategy === 'direct_drop'
-        && Number(previousPlan.target?.selfId || 0) === Number(rawPlan.target?.selfId || 0)
-        && Number(previousPlan.next?.npcId || 0) === Number(rawPlan.next?.npcId || 0);
-    const samePlan = previousPlan?.strategy === rawPlan?.strategy
-        && Number(previousPlan?.target?.selfId || 0) === Number(rawPlan?.target?.selfId || 0)
-        && Number(previousPlan?.next?.itemId || 0) === Number(rawPlan?.next?.itemId || 0);
-    const sameClanTarget = previousPlan?.clanGoal
-        && Number(previousPlan?.target?.selfId || 0) === Number(rawPlan?.target?.selfId || 0)
-        && Number(previousPlan?.target?.slot || 0) === Number(rawPlan?.target?.slot || 0);
+    const clanLocked = clanGoalPlanLocked(state, previousPlan);
+    if (clanLocked && context?.allowClanGoalReplan !== true) return previousPlan;
     const currentCounter = rawPlan?.status === 'active' && rawPlan.strategy === 'direct_drop'
-        ? targetCombatCounter(state, rawPlan.next?.npcId)
-        : null;
-    const wokeDirectTarget = currentCounter && (previousPlan?.recoveryTargets || []).some(entry =>
-        entry.reason === 'combat_unviable' && Array.isArray(entry.wake)
-        && Number(entry.targetId) === Number(rawPlan.target?.selfId)
-        && !recoveryEntryLive(entry, state, timestamp));
-    const targetProgress = currentCounter
-        ? (sameDirectTarget && previousPlan.targetProgress
-            && !wokeDirectTarget
-            && !counterRestarted(currentCounter, previousPlan.targetProgress)
-            ? previousPlan.targetProgress
-            : currentCounter)
-        : null;
-    const recoveryTargets = [...(context.recoveryTargets || [])];
-    if (rawPlan?.strategy === 'market' && rawPlan.partyNeedReason === 'market_fallback'
-        && !recoveryTargets.some((entry) => Number(entry.targetId) === Number(rawPlan.target?.selfId || 0))) {
-        recoveryTargets.push({
-            targetId: Number(rawPlan.target.selfId),
-            npcId: null,
-            reason: 'market_alternative',
-            failedAt: timestamp,
-            wake: recoveryWake(state)
-        });
-    }
+        ? targetCombatCounter(state, rawPlan.next?.npcId) : undefined;
     const amounts = rawPlan?.strategy === 'craft' ? craftProgress(state, rawPlan) : null;
+    const meta = addon.botAiGearFinalizeMetadata({
+        previousPlan: packPlan(previousPlan) || undefined,
+        rawPlan: packPlan(rawPlan) || {},
+        contextRecoveryTargets: (context.recoveryTargets || []).map(packRecoveryEntry),
+        hasLevelingRecovery: false,
+        clanLocked: false,
+        allowClanReplan: context?.allowClanGoalReplan === true,
+        level: Number(state.level || 1),
+        exp: Number(state.exp || 0),
+        wake: recoveryWake(state),
+        currentCounter,
+        craftAmounts: amounts ? Object.entries(amounts).map(([id, amount]) => ({ id, amount })) : undefined,
+        kills: killsOf(state),
+        stallBudget: stallBudget(),
+        timestamp: Number(timestamp)
+    });
     const previousProgress = previousPlan?.acquisitionProgress;
-    const sameCraftTarget = previousPlan?.strategy === 'craft'
-        && Number(previousPlan.target?.selfId) === Number(rawPlan?.target?.selfId);
-    const progressed = !sameCraftTarget || !previousProgress || Object.entries(amounts || {})
-        .some(([id, amount]) => amount > Number(previousProgress.amounts?.[id] || 0));
     return {
         ...rawPlan,
-        grade: rawPlan.grade || gradeForLevel(state.level),
-        ...(amounts ? { acquisitionProgress: progressed ? { at: timestamp, amounts } : previousProgress,
-            stall: progressed || !previousPlan?.stall ? stallFor(state, 'craft') : previousPlan.stall } : {}),
-        // Clan-owned gear objectives must survive the normal solo replan. The
-        // route/item may be refreshed, but ownership of the beneficiary goal
-        // remains durable until the target is equipped.
-        ...(sameClanTarget ? { clanGoal: { ...previousPlan.clanGoal } } : {}),
-        startedAt: samePlan ? Number(previousPlan?.startedAt || timestamp) : timestamp,
-        plannedForLevel: Number(state.level || 1),
-        progressionBaseline: samePlan && previousPlan?.progressionBaseline
-            ? previousPlan.progressionBaseline
-            : { level: Number(state.level || 1), exp: Number(state.exp || 0) },
-        recoveryTargets,
-        ...(targetProgress ? { targetProgress } : {})
+        grade: meta.grade,
+        ...(amounts ? {
+            acquisitionProgress: meta.updateCraftProgress ? { at: timestamp, amounts } : previousProgress,
+            stall: meta.updateStall ? { kills: meta.stallKills, kind: 'craft' } : previousPlan.stall
+        } : {}),
+        ...(meta.keepClanGoal ? { clanGoal: { ...previousPlan.clanGoal } } : {}),
+        startedAt: meta.startedAt,
+        plannedForLevel: meta.plannedForLevel,
+        progressionBaseline: { level: meta.baselineLevel, exp: meta.baselineExp },
+        recoveryTargets: meta.recoveryTargets.map(unpackRecoveryEntry),
+        ...(meta.targetProgress ? { targetProgress: meta.targetProgress } : {})
     };
 }
 
-// The equipment plan's leveling recovery: it stands until the bot regains the
-// level and EXP it lost (its events), and while its route's spot still holds
-// the bot off (the spot's backoff, counted in the bot's own steps) or still
-// presses with deaths; then the plan is judged afresh.
 function levelingRecoveryFor(state = {}, plan = state.stats?.equipmentPlan, timestamp = Date.now()) {
-    const stored = plan?.levelingRecovery;
-    if (stored) {
-        const spotId = stored.spotId ? String(stored.spotId) : null;
-        return Number(state.exp || 0) < Number(stored.resumeExp || 0)
-            || Number(state.level || 1) < Number(stored.resumeLevel || 1)
-            || spotId && (SpotRiskPolicy.activeBackoffs(state).some(entry => entry.spotId === spotId)
-                || !!SpotRiskPolicy.deathPressure(state, spotId)) ? stored : null;
-    }
-    if (plan?.status !== 'active' || !['direct_drop', 'craft'].includes(plan.strategy)) return null;
-    const level = Number(state.level || 1);
-    const baselineLevel = Math.max(Number(plan.progressionBaseline?.level || level),
-        Number(plan.plannedForLevel || level));
-    const death = state.stats?.deathExperience;
-    // Old plans may already have been restamped at the reduced level while
-    // retaining a target from the old grade. Recover those persisted routes too.
-    const acquisitionLevel = Progression.preparing(state) ? Progression.PREPARED_LEVEL : level;
-    const gradeRegression = rankIndex(plan.grade) > rankIndex(gradeForLevel(acquisitionLevel))
-        && Number(death?.expLost || 0) > 0
-        && Number(death?.penaltyAppliedAt || 0) >= Number(plan.startedAt || 0);
-    const pressure = SpotRiskPolicy.deathPressure(state, plan.next?.spotId);
-    const deleveled = level < baselineLevel || gradeRegression;
-    if (!deleveled && !pressure) return null;
-    return {
-        reason: deleveled ? 'level_regression' : pressure.reason || 'death_pressure',
-        startedAt: timestamp,
-        resumeLevel: deleveled ? Math.max(level, baselineLevel) : level,
-        resumeExp: Math.max(Number(state.exp || 0), Number(plan.progressionBaseline?.exp || 0),
-            Number(death?.expBeforeDeath || 0)),
-        targetId: Number(plan.target?.selfId || 0),
-        npcId: Number(plan.next?.npcId || 0),
-        spotId: plan.next?.spotId || null
-    };
+    if (!plan) return null;
+    const lr = levelingRecoveryInputs(state, plan);
+    return unpackLevelingRecovery(addon.botAiGearLevelingRecovery(
+        packPlan(plan),
+        Number(state.level || 1),
+        lr.exp,
+        lr.acquisitionLevel,
+        lr.expLost,
+        lr.penaltyAppliedAt,
+        lr.expBeforeDeath,
+        lr.hasActiveBackoff,
+        lr.deathPressureReason,
+        Number(timestamp)
+    ));
 }
 
 function levelingRecoveryPlan(state, recovery, previousPlan = state.stats?.equipmentPlan) {
@@ -1849,31 +1545,25 @@ function soloSafeForSource(state = {}, source = {}) {
 }
 
 function sourceEffort(source = {}, state = {}, options = {}) {
-    const attempts = 1 / Math.max(Number(source.expectedYield || 0), 0.000001);
-    if (source?.sourceKind === 'raid' || source?.raidBoss === true) {
-        // A boss attempt occupies a complete clan roster. Compare that lost
-        // farming time with solo/craft/market routes instead of treating the
-        // raid as one slightly harder monster for one beneficiary.
-        const rosterLabor = Math.max(
-            RAID_MIN_ROSTER_LABOR,
-            Math.floor(Number(source.raidRosterSize || options.raidRosterSize || 0))
-        );
-        const estimate = source.raidEstimate || options.raidEstimate;
-        if (!estimate) return attempts * rosterLabor;
-        const chance = Math.max(0.1, Math.min(1, Number(estimate.successChance) || 0.1));
-        const seconds = Math.max(0, Number(estimate.preparationSeconds) || 0)
-            + Math.max(1, Number(estimate.fightSeconds) || 1)
-            + (1 - chance) * Math.max(0, Number(estimate.recoverySeconds) || 0);
-        // Keep the common effort unit: equivalent ordinary farming kills.
-        return attempts * rosterLabor * seconds / 20 / chance;
-    }
-    return attempts * (soloSafeForSource(state, source) ? 1 : 1.35);
+    const isRaid = source?.sourceKind === 'raid' || source?.raidBoss === true;
+    const est = isRaid ? (source.raidEstimate || options.raidEstimate) : null;
+    return addon.botAiGearSourceEffort(
+        Number(source.expectedYield || 0),
+        Boolean(isRaid),
+        Number(source.raidRosterSize || options.raidRosterSize || 0),
+        est ? {
+            successChance: est.successChance != null ? Number(est.successChance) : undefined,
+            preparationSeconds: est.preparationSeconds != null ? Number(est.preparationSeconds) : undefined,
+            fightSeconds: est.fightSeconds != null ? Number(est.fightSeconds) : undefined,
+            recoverySeconds: est.recoverySeconds != null ? Number(est.recoverySeconds) : undefined
+        } : undefined,
+        isRaid ? false : soloSafeForSource(state, source)
+    );
 }
 
 function partyNeedAssessmentForSource(state = {}, source = {}) {
-    if (source?.sourceKind === 'raid' || source?.raidBoss === true) {
-        return { need: 'required', reason: 'raid_roster_required' };
-    }
+    const isRaid = source?.sourceKind === 'raid' || source?.raidBoss === true;
+    if (isRaid) return { need: 'required', reason: 'raid_roster_required' };
     const record = readinessRecord(state);
     const readiness = record ? record.readiness : computeCombatReadiness(state);
     return SOURCE_ASSESSMENTS[sourceAssessmentReasonAt(record, readiness, sourceTargetLevel(source))];
@@ -2062,57 +1752,33 @@ function retargetPlanSource(state = {}, plan = {}, source = null) {
     if (!itemId) return plan;
     const assessment = partyNeedAssessmentForSource(state, source);
     const next = {
-        spotId: source.spotId,
-        npcId: Number(source.npcId || 0) || null,
-        npcName: source.npcName || null,
-        kind: source.kind || 'drop',
-        sourceKind: source.sourceKind || source.kind || 'drop',
-        raidBoss: source.raidBoss === true,
-        sharedEncounter: source.sharedEncounter === true,
+        spotId: source.spotId, npcId: Number(source.npcId || 0) || null, npcName: source.npcName || null,
+        kind: source.kind || 'drop', sourceKind: source.sourceKind || source.kind || 'drop',
+        raidBoss: source.raidBoss === true, sharedEncounter: source.sharedEncounter === true,
         raidRosterSize: Number(source.raidRosterSize || 0) || null,
         raidBossTemplateId: Number(source.raidBossTemplateId || 0) || null,
-        itemId,
-        amount: plan.next?.amount || 1,
-        requiredTotal: plan.next?.requiredTotal
+        itemId, amount: plan.next?.amount || 1, requiredTotal: plan.next?.requiredTotal
     };
     const materials = plan.strategy === 'craft'
-        ? (plan.materials || []).map((material) => Number(material.selfId) === itemId
-            ? { ...material, sourceSpotId: source.spotId }
-            : material)
+        ? (plan.materials || []).map((m) => (Number(m.selfId) === itemId ? { ...m, sourceSpotId: source.spotId } : m))
         : plan.materials;
-    const current = targetCombatCounter(state, source.npcId);
-    const retargeted = withRateProfile({
-        ...plan,
-        next,
-        materials,
-        partyNeed: assessment.need,
-        partyNeedReason: assessment.reason,
-        requiresParty: assessment.need === 'required',
-        ...(plan.strategy === 'direct_drop' ? {
-            expectedKills: Math.ceil(1 / Math.max(Number(source.expectedYield || 0), 0.000001)),
-            expectedEffort: Math.ceil(sourceEffort(source, state)),
-            targetProgress: Number(plan.targetProgress?.npcId) === Number(source.npcId)
-                ? plan.targetProgress : {
-                npcId: Number(source.npcId || 0),
-                resolves: current.resolves,
-                targetKills: current.targetKills
-            }
-        } : {})
-    });
-    if (!withinExpectedKillLimit(retargeted)) {
-        return withRateProfile({
-            ...plan,
-            status: 'blocked',
-            reason: 'equipment_effort_limit',
-            strategy: 'none',
-            target: null,
-            recipeId: null,
-            expectedKills: 0,
-            materials: [],
-            next: null
-        });
+    const dec = addon.botAiGearRetargetPlan(
+        plan.strategy,
+        plan.expectedKillsLimit != null ? Number(plan.expectedKillsLimit) : undefined,
+        plan.targetProgress ? { npcId: Number(plan.targetProgress.npcId || 0), resolves: Number(plan.targetProgress.resolves || 0), targetKills: Number(plan.targetProgress.targetKills || 0) } : undefined,
+        Number(source.npcId || 0), Number(source.expectedYield || 0),
+        plan.strategy === 'direct_drop' ? sourceEffort(source, state) : 0,
+        targetCombatCounter(state, source.npcId)
+    );
+    if (dec.blocked) {
+        return withRateProfile({ ...plan, status: 'blocked', reason: 'equipment_effort_limit', strategy: 'none',
+            target: null, recipeId: null, expectedKills: 0, materials: [], next: null });
     }
-    return retargeted;
+    return withRateProfile({
+        ...plan, next, materials, partyNeed: assessment.need, partyNeedReason: assessment.reason,
+        requiresParty: assessment.need === 'required',
+        ...(plan.strategy === 'direct_drop' ? { expectedKills: dec.expectedKills, expectedEffort: dec.expectedEffort, targetProgress: dec.targetProgress } : {})
+    });
 }
 
 function replacementPlanFor(state = {}, previousPlan = {}, spots = [], options = {}) {
@@ -2919,23 +2585,21 @@ function rawPlanFor(state = {}, options = {}, planMemo = null) {
             : null;
         const offer = marketOfferForTarget(target, state, planningOptions);
         const directEffort = source ? sourceEffort(source, state, planningOptions) : Infinity;
-        const buy = offer && marketEffort(offer, state) <= directEffort;
+        const ngStrategy = addon.botAiGearDecideNoGradeStrategy(
+            Boolean(target), Boolean(source), Boolean(offer), marketEffort(offer, state), directEffort
+        );
         const sourceAssessment = source ? partyNeedAssessmentForSource(state, source) : null;
-        return target && buy ? {
+        return ngStrategy === 'market' ? {
             status: 'active', phase: GearLifecycle.phaseFor(state), grade: 'none', role: roleFor(state), strategy: 'market', requiresParty: false,
-            rateModelVersion: RATE_MODEL_VERSION,
-            expectedKills: Math.ceil(marketEffort(offer, state)),
+            rateModelVersion: RATE_MODEL_VERSION, expectedKills: Math.ceil(marketEffort(offer, state)),
             target: { selfId: Number(target.selfId), name: target.template?.name || `Item ${target.selfId}`, slot: Number(target.etc?.slot || 0) },
             market: marketTerms(state, offer, { buyOrderEscrow: planningOptions.buyOrderEscrow }),
             recipeId: null, materials: [], next: null
-        } : source ? {
+        } : ngStrategy === 'direct_drop' ? {
             status: 'active', grade: 'none', role: roleFor(state), strategy: 'direct_drop',
-            partyNeed: sourceAssessment.need,
-            partyNeedReason: sourceAssessment.reason,
-            requiresParty: sourceAssessment.need === 'required',
-            rateModelVersion: RATE_MODEL_VERSION,
-            expectedKills: Math.ceil(1 / Math.max(source.expectedYield, 0.000001)),
-            expectedEffort: Math.ceil(directEffort),
+            partyNeed: sourceAssessment.need, partyNeedReason: sourceAssessment.reason,
+            requiresParty: sourceAssessment.need === 'required', rateModelVersion: RATE_MODEL_VERSION,
+            expectedKills: Math.ceil(1 / Math.max(source.expectedYield, 0.000001)), expectedEffort: Math.ceil(directEffort),
             target: { selfId: Number(target.selfId), name: target.template?.name || `Item ${target.selfId}`, slot: Number(target.etc?.slot || 0) },
             recipeId: null, materials: [], next: { ...source, itemId: Number(target.selfId) }
         } : { status: 'no_grade_drop_only', grade: 'none', role: roleFor(state), strategy: 'direct_drop', rateModelVersion: RATE_MODEL_VERSION, recipeId: null, materials: [], next: null };
@@ -2962,66 +2626,55 @@ function rawPlanFor(state = {}, options = {}, planMemo = null) {
     const keyIds = rankIndex(target.item.etc?.rank) >= 3 && partItem?.template?.kind === 'Other.Material'
         ? new Set([Number(part.selfId), Number(canonical.recipeItemId)]) : null;
     const keyMissing = keyIds ? missingMaterialPlans.filter(row => keyIds.has(Number(row.selfId))) : [];
-    const nextMaterial = (keyMissing.length ? keyMissing : missingMaterialPlans).slice().sort((a, b) => (
-        (b.source?.effort ?? Infinity) - (a.source?.effort ?? Infinity)
-    ))[0] || null;
-    const directKills = direct ? 1 / Math.max(direct.expectedYield, 0.000001) : Infinity;
-    const directEffort = direct ? sourceEffort(direct, state, planningOptions) : Infinity;
-    const craftKills = target.recipe
-        ? missingMaterialPlans.reduce((sum, material) => sum + (material.source?.effort ?? Infinity), 0)
-        : Infinity;
     const offer = marketOfferForTarget(target.item, state, planningOptions);
-    const clanRaid = options.clanCrafting && direct?.raidBoss === true;
-    const craftFirst = !clanRaid && rankIndex(target.item.etc?.rank) >= 3 && target.recipe && Number.isFinite(craftKills);
-    // From C up a bot that holds the money buys its target from the cheapest
-    // landed offer, as the candidate rule prices an affordable offer
-    // (candidateEffort); below C the effort comparison alone decides.
-    const buy = offer && (rankIndex(target.item.etc?.rank) >= 2
-        && Number(offer.price) <= PurchaseFunding.spendable(state, planningOptions.buyOrderEscrow, { upperBound: true })
-        || !craftFirst && marketEffort(offer, state) <= Math.min(directEffort, craftKills));
+    const missingPool = keyMissing.length ? keyMissing : missingMaterialPlans;
+    const totalMissingEfforts = missingMaterialPlans.map((m) => m.source?.effort ?? Infinity);
     const directAssessment = direct ? partyNeedAssessmentForSource(state, direct) : null;
-    const soloSafe = direct && directAssessment.need === 'solo_ok';
-    const strategy = buy ? 'market'
-        : direct && (!target.recipe || !Number.isFinite(craftKills) || !craftFirst && (soloSafe || clanRaid) && directEffort <= craftKills * 0.8) ? 'direct_drop'
-            : target.recipe ? 'craft' : 'blocked';
-    const next = strategy === 'direct_drop'
+    const decision = addon.botAiGearDecideRawPlanStrategy({
+        targetRank: String(target.item.etc?.rank || 'none'),
+        hasRecipe: Boolean(target.recipe),
+        hasDirect: Boolean(direct),
+        directYield: Number(direct?.expectedYield || 0),
+        directEffort: direct ? sourceEffort(direct, state, planningOptions) : Infinity,
+        directSoloSafe: Boolean(direct && directAssessment.need === 'solo_ok'),
+        directIsRaid: direct?.raidBoss === true,
+        clanCrafting: Boolean(options.clanCrafting),
+        hasOffer: Boolean(offer),
+        offerPrice: Number(offer?.price || 0),
+        offerEffort: offer ? marketEffort(offer, state) : Infinity,
+        spendableUpperBound: PurchaseFunding.spendable(state, planningOptions.buyOrderEscrow, { upperBound: true }),
+        missingIndices: missingMaterialPlans.map((_, idx) => idx),
+        missingEfforts: totalMissingEfforts,
+        hasKeyMissing: keyMissing.length > 0,
+        hasReadyCraftComponent: Boolean(target.recipe && missingMaterialPlans.length > 0 && !keyMissing.length
+            && hasReadyCraftComponent(target.recipe, state, allowedRecipeIds, new Set(), planningOptions))
+    });
+    const nextMaterial = decision.strategy === 'craft'
+        ? missingPool.slice().sort((a, b) => (b.source?.effort ?? Infinity) - (a.source?.effort ?? Infinity))[0] || null
+        : null;
+    const next = decision.strategy === 'direct_drop'
         ? direct && { ...direct, itemId: Number(target.item.selfId) }
-        : strategy === 'craft' ? nextMaterial?.source && { ...nextMaterial.source } : null;
-    // Keep final-equipment readiness distinct from an available intermediate
-    // craft.  Both routes go to a station, but reporting a ready Cokes batch
-    // as "can craft Atuba Mace" made the progression telemetry lie and hid
-    // the remaining work in a long component chain.
-    const readyToCraft = strategy === 'craft' && missingMaterialPlans.length === 0;
-    const componentReady = strategy === 'craft'
-        && !readyToCraft
-        && !keyMissing.length
-        && hasReadyCraftComponent(target.recipe, state, allowedRecipeIds, new Set(), planningOptions);
-    // A ready final recipe or component is a station action, not a request to
-    // fight at the next (possibly unsafe) material source.  Let it leave the
-    // party gate and finish the prepared manufacture first.
-    const nextAssessment = !readyToCraft && !componentReady && next?.spotId
+        : decision.strategy === 'craft' ? nextMaterial?.source && { ...nextMaterial.source } : null;
+    const nextAssessment = !decision.readyToCraft && !decision.componentReady && next?.spotId
         ? partyNeedAssessmentForSource(state, next)
         : { need: 'solo_ok', reason: 'solo_ready' };
     const partyNeed = nextAssessment.need;
-    const partyNeedReason = nextAssessment.reason;
-    const requiresParty = partyNeed === 'required';
-
     const combine = combinationMetadata(target.recipe);
     return {
-        status: readyToCraft ? 'ready_to_craft' : componentReady ? 'component_ready' : strategy === 'market' || next ? 'active' : 'blocked',
+        status: decision.status,
         phase: GearLifecycle.phaseFor(state),
         grade: String(target.item.etc?.rank || gradeForLevel(state.level)).toLowerCase(),
         role: roleFor(state),
         rateModelVersion: RATE_MODEL_VERSION,
         target: { selfId: Number(target.item.selfId), name: target.item.template?.name || `Item ${target.item.selfId}`, slot: Number(target.slot || target.item.etc?.slot || 0) },
         recipeId: target.recipe ? Number(target.recipe.recipeId) : null,
-        strategy,
+        strategy: decision.strategy,
         partyNeed,
-        partyNeedReason,
-        requiresParty,
-        expectedKills: next ? Math.ceil(strategy === 'direct_drop' ? directKills : craftKills) : 0,
-        expectedEffort: next ? Math.ceil(strategy === 'direct_drop' ? directEffort : craftKills) : 0,
-        market: buy ? marketTerms(state, offer, { buyOrderEscrow: planningOptions.buyOrderEscrow }) : null,
+        partyNeedReason: nextAssessment.reason,
+        requiresParty: partyNeed === 'required',
+        expectedKills: next ? decision.expectedKills : 0,
+        expectedEffort: next ? decision.expectedEffort : 0,
+        market: decision.buy ? marketTerms(state, offer, { buyOrderEscrow: planningOptions.buyOrderEscrow }) : null,
         materials: materialPlans.map(({ source, ...material }) => ({
             ...material,
             sourceSpotId: source?.spotId || null
@@ -3066,23 +2719,32 @@ function planFor(state = {}, options = {}) {
 }
 
 function shouldFinishPreviousPlan(previous, refreshed) {
-    if (!previous || !refreshed || previous.grade === refreshed.grade || previous.strategy !== 'craft') return false;
-    if (!['active', 'component_ready', 'ready_to_craft'].includes(refreshed.status)) return false;
-    const missing = (refreshed.materials || []).filter((material) => Number(material.missing || 0) > 0);
-    const total = (refreshed.materials || []).reduce((sum, material) => sum + Number(material.amount || 0), 0);
-    const remaining = missing.reduce((sum, material) => sum + Number(material.missing || 0), 0);
-    return missing.length <= 1 || remaining <= total * 0.2;
+    if (!previous || !refreshed) return false;
+    const mats = refreshed.materials || [];
+    return addon.botAiGearShouldFinishPreviousPlan(
+        previous.grade != null ? String(previous.grade) : undefined,
+        previous.strategy != null ? String(previous.strategy) : undefined,
+        refreshed.grade != null ? String(refreshed.grade) : undefined,
+        refreshed.status != null ? String(refreshed.status) : undefined,
+        mats.map((m) => Number(m.missing || 0)),
+        mats.map((m) => Number(m.amount || 0))
+    );
 }
 
 function scoreSpot(spot, plan) {
-    if (!spot || plan?.status !== 'active' || !plan.next?.spotId) return 0;
-    return spot.id === plan.next.spotId ? 100000 : 0;
+    return addon.botAiGearScoreSpot(
+        spot?.id != null ? String(spot.id) : undefined,
+        plan?.status != null ? String(plan.status) : undefined,
+        plan?.next?.spotId != null ? String(plan.next.spotId) : undefined
+    );
 }
 
 function sameObjective(left, right) {
-    return Boolean(
-        Number(left?.target?.selfId || 0) > 0 && Number(left?.target?.selfId) === Number(right?.target?.selfId)
-        || String(left?.next?.spotId || '') && String(left?.next?.spotId) === String(right?.next?.spotId)
+    return addon.botAiGearSameObjective(
+        Number(left?.target?.selfId || 0),
+        left?.next?.spotId != null ? String(left.next.spotId) : undefined,
+        Number(right?.target?.selfId || 0),
+        right?.next?.spotId != null ? String(right.next.spotId) : undefined
     );
 }
 

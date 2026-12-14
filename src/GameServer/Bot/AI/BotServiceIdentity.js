@@ -1,42 +1,22 @@
 const MerchantStoreConfigs = invoke('GameServer/Bot/MerchantStoreConfigs');
+const addon = require('../../../NativeAddon').createRequiredLoader(['botAiDialogueServiceIdentityCreate'])();
 
 const CONFIGURED_MERCHANT_NAMES = Object.freeze(Object.keys(MerchantStoreConfigs));
-const configuredMerchantLookup = new Set(CONFIGURED_MERCHANT_NAMES.map((name) => name.toLowerCase()));
-
-function subjectName(subject = {}) {
-    const candidate = subject || {};
-    const direct = candidate.merchantConfigName || candidate.name || candidate.characterName || candidate.botName;
-    if (direct) return String(direct);
-    if (candidate.actor?.fetchName) return String(candidate.actor.fetchName());
-    return '';
-}
-
-function hasStaticCraftMarker(subject = {}) {
-    const candidate = subject || {};
-    const statsSources = [candidate.stats, candidate.coldCraftState?.stats, candidate.coldLifeState?.stats];
-    return statsSources.some((stats) => stats?.craftStationId || stats?.craftShop || stats?.stationTrader)
-        || Boolean(candidate.manufactureShop);
-}
-
-function isConfiguredMerchant(subject = {}) {
-    const name = subjectName(subject).trim().toLowerCase();
-    return name.length > 0 && configuredMerchantLookup.has(name);
-}
-
-function isStaticService(subject = {}) {
-    const candidate = subject || {};
-    if (candidate.staticService === true || isConfiguredMerchant(candidate) || hasStaticCraftMarker(candidate)) return true;
-
-    // A permanent private store has no cold adventurer snapshot. Dynamic
-    // WTS/WTB and crafting bots keep one and remain ordinary simulated players.
-    return candidate.plan === 'merchant'
-        && !candidate.coldMarketState
-        && !candidate.coldCraftState
-        && !candidate.coldLifeState;
-}
+const engine = addon.botAiDialogueServiceIdentityCreate(CONFIGURED_MERCHANT_NAMES);
+const subjectName = (s = {}) => {
+    const c = s || {};
+    const direct = c.merchantConfigName || c.name || c.characterName || c.botName;
+    return direct ? String(direct) : (c.actor?.fetchName ? String(c.actor.fetchName()) : '');
+};
+const hasCraftMarker = (s = {}) => Boolean(s?.manufactureShop
+    || [s?.stats, s?.coldCraftState?.stats, s?.coldLifeState?.stats].some((st) => st?.craftStationId || st?.craftShop || st?.stationTrader));
 
 module.exports = {
     configuredMerchantNames: () => [...CONFIGURED_MERCHANT_NAMES],
-    isConfiguredMerchant,
-    isStaticService
+    isConfiguredMerchant: (subject = {}) => engine.isConfiguredMerchant(subjectName(subject)),
+    isStaticService: (subject = {}) => engine.isStaticService(
+        subject?.staticService === true, subjectName(subject), hasCraftMarker(subject),
+        subject?.plan == null ? undefined : String(subject.plan),
+        Boolean(subject?.coldMarketState), Boolean(subject?.coldCraftState), Boolean(subject?.coldLifeState)
+    )
 };
