@@ -52,6 +52,18 @@ const REQUIRED_EXPORTS = [
     'questMidOnTalk',
     'questMidOnKill',
     'questMidOnAbort',
+    'questSecondProfIds',
+    'questSecondProfMeta',
+    'questSecondProfEventNpcs',
+    'questSecondProfClientCondition',
+    'questSecondProfCanTalk',
+    'questSecondProfOnTalk',
+    'questSecondProfOnEvent',
+    'questSecondProfOnKill',
+    'questSecondProfOnAttack',
+    'questSecondProfOnSummonDeath',
+    'questSecondProfOnSkillSee',
+    'questSecondProfOnAbort',
 ];
 
 const requireAddon = NativeAddon.createRequiredLoader(REQUIRED_EXPORTS);
@@ -274,4 +286,33 @@ module.exports = {
     midOnKill: (id, ctx, npcId, rng) =>
         requireAddon().questMidOnKill(toExactIntOr(id, -1), ctx, toExactIntOr(npcId, -1), rng),
     midOnAbort: (id, ctx) => requireAddon().questMidOnAbort(toExactIntOr(id, -1), ctx),
+    secondProfIds: () => requireAddon().questSecondProfIds(),
+    secondProfMeta: (id) => requireAddon().questSecondProfMeta(toExactIntOr(id, -1)),
+    secondProfEventNpcs: (id, event) =>
+        requireAddon().questSecondProfEventNpcs(toExactIntOr(id, -1), String(event)),
+    secondProfClientCondition: (id, ctx) =>
+        requireAddon().questSecondProfClientCondition(toExactIntOr(id, -1), ctx),
+    secondProfCanTalk: (id, ctx) =>
+        requireAddon().questSecondProfCanTalk(toExactIntOr(id, -1), ctx),
+    secondProfOnTalk: (id, ctx, itemNames, npcNames) =>
+        requireAddon().questSecondProfOnTalk(toExactIntOr(id, -1), ctx, itemNames, npcNames),
+    secondProfOnEvent: (id, ctx, event, itemNames, npcNames, rng) =>
+        requireAddon().questSecondProfOnEvent(
+            toExactIntOr(id, -1),
+            ctx,
+            String(event),
+            itemNames,
+            npcNames,
+            rng,
+        ),
+    secondProfOnKill: (id, ctx, rng) =>
+        requireAddon().questSecondProfOnKill(toExactIntOr(id, -1), ctx, rng),
+    secondProfOnAttack: (id, ctx, rng) =>
+        requireAddon().questSecondProfOnAttack(toExactIntOr(id, -1), ctx, rng),
+    secondProfOnSummonDeath: (id, ctx) =>
+        requireAddon().questSecondProfOnSummonDeath(toExactIntOr(id, -1), ctx),
+    secondProfOnSkillSee: (id, ctx) =>
+        requireAddon().questSecondProfOnSkillSee(toExactIntOr(id, -1), ctx),
+    secondProfOnAbort: (id, ctx) =>
+        requireAddon().questSecondProfOnAbort(toExactIntOr(id, -1), ctx),
 };

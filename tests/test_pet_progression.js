@@ -14,9 +14,10 @@ const Runtime = invoke('GameServer/Pets/PetRuntime');
 const Inventory = invoke('GameServer/Pets/PetInventory');
 const Control = invoke('GameServer/Npc/SummonControl');
 const Mount = invoke('GameServer/Pets/PetMount');
-const Response = invoke('GameServer/Network/Response');
-const LittleWing = invoke('GameServer/Quest/quests/Q420_LittleWing');
-const Evolution = invoke('GameServer/Quest/quests/Q421_LittleWingsBigAdventure');
+const QuestRegistry = require('../src/GameServer/Quest/QuestRegistry');
+const QuestNative = require('../src/QuestNative');
+const LittleWing = QuestRegistry.byId(420);
+const Evolution = QuestRegistry.byId(421);
 const temp = fs.mkdtempSync(path.join(process.cwd(), 'tmp', 'pet-progression-'));
 let read, session;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -383,6 +384,21 @@ async function main() {
     actor.setHp(60); baby.setMp(baby.fetchMaxMp());
     assert(AI.tick(baby,()=>0)); await wait(5500); assert(actor.fetchHp()>60,'weak heal lands');
     await dismiss();
+    // Paired positive/negative FFI boundary assertions for Rust second-profession/pet bridge.
+    assert.strictEqual(QuestNative.secondProfIds().length, 25);
+    assert.strictEqual(QuestNative.secondProfMeta(420).id, 420);
+    assert.throws(() => QuestNative.secondProfMeta(999999), /unknown second_prof quest id/);
+    const spCtx = {
+        status: 'started', variables: [{ key: 'cond', value: '2' }],
+        level: 40, race: 0, classId: 1, actorId: 1, actorCoords: [0, 0, 0], actorMounted: false,
+        equippedWeaponId: 0, activeNpcTalkId: 7647, activeNpcTalkOwned: false,
+        targetNpcId: 231, targetNpcOwned: false, targetNpcDead: false, targetNpcCoords: undefined,
+        hasLivingPersonalSpawn: false, hasActiveSummon: false, sourceIsValidPet: false, sourceId: 0,
+        damage: 0, skillId: 0, spoilValid: false, hatchlingValidNearby: false, hatchlingControlId: 0,
+        questAdenaRate: 1, itemCounts: [{ id: 2632, amount: 1 }],
+    };
+    assert.throws(() => QuestNative.secondProfOnKill(420, spCtx, () => { throw new Error('sp_rng_boom'); }), /sp_rng_boom/);
+    assert.throws(() => QuestNative.secondProfOnKill(420, spCtx, () => Number.NaN), /finite/);
     assert.strictEqual(read.prepare('PRAGMA quick_check').get().quick_check,'ok');
     console.log('Baby healing, MP and reuse passed; SQLite quick_check ok');
 }

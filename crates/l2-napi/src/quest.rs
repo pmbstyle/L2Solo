@@ -1668,3 +1668,419 @@ pub fn quest_mid_on_kill(
 pub fn quest_mid_on_abort(id: i32, ctx: MidQuestCtxJs) -> MidOutcomeJs {
     mid_outcome_to_js(mid_quest::on_abort(id, &mid_ctx_from_js(ctx)))
 }
+
+// =========================================================================
+// Second-Profession Trials & Little Wing Pet Quests (M2D-3B: Q211..Q233, Q420, Q421)
+// =========================================================================
+
+use l2_quest_core::second_prof::{
+    self, HStepSpec as CoreHStep, PetStepSpec as CorePetStep, SecondProfAction as CoreSpAction,
+    SecondProfContext as CoreSpCtx, SecondProfOutcome as CoreSpOutcome,
+};
+
+#[napi(object)]
+pub struct SecondProfMetaJs {
+    pub id: i32,
+    pub name: String,
+    pub npcs: Vec<i32>,
+    pub start_npcs: Vec<i32>,
+    pub kill_npcs: Vec<i32>,
+    pub quest_items: Vec<i32>,
+    pub quest_spawns: Vec<i32>,
+    pub personal_npcs: Vec<i32>,
+    pub exclusive_spawns: Vec<i32>,
+    pub equipped_quest_items: Vec<i32>,
+    pub quest_recipes: Vec<i32>,
+    pub attack_npcs: Vec<i32>,
+    pub skill_npcs: Vec<i32>,
+    pub radar_points: Vec<Vec<i32>>,
+    pub extra_name_item_ids: Vec<i32>,
+    pub extra_name_npc_ids: Vec<i32>,
+    pub has_client_condition: bool,
+    pub has_on_kill: bool,
+    pub has_on_attack: bool,
+    pub has_on_summon_death: bool,
+    pub has_on_skill_see: bool,
+    pub is_pet_quest: bool,
+    pub needs_names: bool,
+    pub needs_adena_rate: bool,
+    pub needs_active_summon: bool,
+    pub needs_equipped_weapon: bool,
+    pub needs_hatchling: bool,
+    pub living_spawn_check_npc: i32,
+}
+
+#[napi(object)]
+pub struct SecondProfCtxJs {
+    pub status: String,
+    pub variables: Vec<KvEntryJs>,
+    pub level: i32,
+    pub race: i32,
+    pub class_id: i32,
+    pub actor_id: f64,
+    pub actor_coords: Vec<i32>,
+    pub actor_mounted: bool,
+    pub equipped_weapon_id: i32,
+    pub active_npc_talk_id: i32,
+    pub active_npc_talk_owned: bool,
+    pub target_npc_id: i32,
+    pub target_npc_owned: bool,
+    pub target_npc_dead: bool,
+    pub target_npc_coords: Option<Vec<i32>>,
+    pub has_living_personal_spawn: bool,
+    pub has_active_summon: bool,
+    pub source_is_valid_pet: bool,
+    pub source_id: f64,
+    pub damage: i32,
+    pub skill_id: i32,
+    pub spoil_valid: bool,
+    pub hatchling_valid_nearby: bool,
+    pub hatchling_control_id: f64,
+    pub quest_adena_rate: f64,
+    pub item_counts: Vec<ItemCountJs>,
+}
+
+#[napi(object)]
+pub struct HStepJs {
+    pub cond: i32,
+    pub takes: Vec<ItemCountJs>,
+    pub gives: Vec<ItemCountJs>,
+    pub variables_patch: Vec<KvEntryJs>,
+    pub status: Option<String>,
+    pub exp: f64,
+    pub sp: f64,
+    pub remove_recipes: Vec<i32>,
+}
+
+#[napi(object)]
+pub struct PetStepJs {
+    pub variables: Vec<KvEntryJs>,
+    pub takes: Vec<ItemCountJs>,
+    pub gives: Vec<ItemCountJs>,
+    pub status: String,
+}
+
+#[napi(object)]
+pub struct SecondProfActionJs {
+    pub kind: String,
+    pub h_step: Option<HStepJs>,
+    pub pet_step: Option<PetStepJs>,
+    pub npc_id: Option<i32>,
+    pub coords: Option<Vec<i32>>,
+    pub despawn_delay: Option<i32>,
+    pub positions: Option<Vec<Vec<i32>>>,
+    pub remaining: Option<i32>,
+}
+
+#[napi(object)]
+pub struct SecondProfOutcomeJs {
+    pub actions: Vec<SecondProfActionJs>,
+    pub html: Option<String>,
+    pub retalk_npc_id: Option<i32>,
+}
+
+fn empty_sp_action(kind: &str) -> SecondProfActionJs {
+    SecondProfActionJs {
+        kind: kind.to_owned(),
+        h_step: None,
+        pet_step: None,
+        npc_id: None,
+        coords: None,
+        despawn_delay: None,
+        positions: None,
+        remaining: None,
+    }
+}
+
+fn vec_to_coords(v: &[i32]) -> [i32; 3] {
+    [
+        v.first().copied().unwrap_or(0),
+        v.get(1).copied().unwrap_or(0),
+        v.get(2).copied().unwrap_or(0),
+    ]
+}
+
+fn finite_i64(n: f64) -> i64 {
+    if !n.is_finite() {
+        0
+    } else {
+        n.clamp(-9_007_199_254_740_991.0, 9_007_199_254_740_991.0) as i64
+    }
+}
+
+fn sp_ctx_from_js(ctx: SecondProfCtxJs) -> CoreSpCtx {
+    let target_npc_coords = ctx.target_npc_coords.as_deref().and_then(|v| {
+        if v.len() >= 3 {
+            Some(vec_to_coords(v))
+        } else {
+            None
+        }
+    });
+    CoreSpCtx {
+        status: QuestStatus::parse(&ctx.status),
+        variables: kv_to_map(ctx.variables),
+        level: ctx.level,
+        race: ctx.race,
+        class_id: ctx.class_id,
+        actor_id: finite_i64(ctx.actor_id),
+        actor_coords: vec_to_coords(&ctx.actor_coords),
+        actor_mounted: ctx.actor_mounted,
+        equipped_weapon_id: ctx.equipped_weapon_id,
+        active_npc_talk_id: ctx.active_npc_talk_id,
+        active_npc_talk_owned: ctx.active_npc_talk_owned,
+        target_npc_id: ctx.target_npc_id,
+        target_npc_owned: ctx.target_npc_owned,
+        target_npc_dead: ctx.target_npc_dead,
+        target_npc_coords,
+        has_living_personal_spawn: ctx.has_living_personal_spawn,
+        has_active_summon: ctx.has_active_summon,
+        source_is_valid_pet: ctx.source_is_valid_pet,
+        source_id: finite_i64(ctx.source_id),
+        damage: ctx.damage,
+        skill_id: ctx.skill_id,
+        spoil_valid: ctx.spoil_valid,
+        hatchling_valid_nearby: ctx.hatchling_valid_nearby,
+        hatchling_control_id: finite_i64(ctx.hatchling_control_id),
+        quest_adena_rate: if ctx.quest_adena_rate.is_finite() && ctx.quest_adena_rate >= 0.0 {
+            ctx.quest_adena_rate
+        } else {
+            1.0
+        },
+        item_counts: counts_to_map(ctx.item_counts),
+    }
+}
+
+fn h_step_to_js(s: CoreHStep) -> HStepJs {
+    HStepJs {
+        cond: s.cond,
+        takes: pairs_to_js(s.takes),
+        gives: pairs_to_js(s.gives),
+        variables_patch: map_to_kv(s.variables_patch),
+        status: s.status.map(|st| st.as_str().to_owned()),
+        exp: s.exp as f64,
+        sp: s.sp as f64,
+        remove_recipes: s.remove_recipes,
+    }
+}
+
+fn pet_step_to_js(s: CorePetStep) -> PetStepJs {
+    PetStepJs {
+        variables: map_to_kv(s.variables),
+        takes: pairs_to_js(s.takes),
+        gives: pairs_to_js(s.gives),
+        status: s.status.as_str().to_owned(),
+    }
+}
+
+fn sp_outcome_to_js(outcome: CoreSpOutcome) -> SecondProfOutcomeJs {
+    let actions = outcome
+        .actions
+        .into_iter()
+        .map(|a| match a {
+            CoreSpAction::HStep(s) => {
+                let mut js = empty_sp_action("hStep");
+                js.h_step = Some(h_step_to_js(s));
+                js
+            }
+            CoreSpAction::PetStep(s) => {
+                let mut js = empty_sp_action("petStep");
+                js.pet_step = Some(pet_step_to_js(s));
+                js
+            }
+            CoreSpAction::PetEvolve => empty_sp_action("petEvolve"),
+            CoreSpAction::MarkSpoilSeen => empty_sp_action("markSpoilSeen"),
+            CoreSpAction::Spawn {
+                npc_id,
+                coords,
+                despawn_delay,
+            } => {
+                let mut js = empty_sp_action("spawn");
+                js.npc_id = Some(npc_id);
+                js.coords = Some(coords.to_vec());
+                js.despawn_delay = Some(despawn_delay);
+                js
+            }
+            CoreSpAction::SpawnGroup {
+                npc_id,
+                positions,
+                remaining,
+            } => {
+                let mut js = empty_sp_action("spawnGroup");
+                js.npc_id = Some(npc_id);
+                js.positions = Some(positions.into_iter().map(|c| c.to_vec()).collect());
+                js.remaining = Some(remaining);
+                js
+            }
+            CoreSpAction::ClearSpawns { npc_id } => {
+                let mut js = empty_sp_action("clearSpawns");
+                js.npc_id = npc_id;
+                js
+            }
+            CoreSpAction::ClearRadars => empty_sp_action("clearRadars"),
+            CoreSpAction::AddRadar(c) => {
+                let mut js = empty_sp_action("addRadar");
+                js.coords = Some(c.to_vec());
+                js
+            }
+            CoreSpAction::RemoveRadar(c) => {
+                let mut js = empty_sp_action("removeRadar");
+                js.coords = Some(c.to_vec());
+                js
+            }
+            CoreSpAction::Teleport(c) => {
+                let mut js = empty_sp_action("teleport");
+                js.coords = Some(c.to_vec());
+                js
+            }
+            CoreSpAction::Abort => empty_sp_action("abort"),
+        })
+        .collect();
+    SecondProfOutcomeJs {
+        actions,
+        html: outcome.html,
+        retalk_npc_id: outcome.retalk_npc_id,
+    }
+}
+
+#[napi]
+pub fn quest_second_prof_ids() -> Vec<i32> {
+    second_prof::all_ids()
+}
+
+#[napi]
+pub fn quest_second_prof_meta(id: i32) -> napi::Result<SecondProfMetaJs> {
+    let Some(m) = second_prof::meta(id) else {
+        return Err(napi::Error::from_reason(format!(
+            "unknown second_prof quest id {id}"
+        )));
+    };
+    Ok(SecondProfMetaJs {
+        id: m.id,
+        name: m.name.to_owned(),
+        npcs: m.npcs.to_vec(),
+        start_npcs: m.start_npcs.to_vec(),
+        kill_npcs: m.kill_npcs.to_vec(),
+        quest_items: m.quest_items.to_vec(),
+        quest_spawns: m.quest_spawns.to_vec(),
+        personal_npcs: m.personal_npcs.to_vec(),
+        exclusive_spawns: m.exclusive_spawns.to_vec(),
+        equipped_quest_items: m.equipped_quest_items.to_vec(),
+        quest_recipes: m.quest_recipes.to_vec(),
+        attack_npcs: m.attack_npcs.to_vec(),
+        skill_npcs: m.skill_npcs.to_vec(),
+        radar_points: m.radar_points.iter().map(|c| c.to_vec()).collect(),
+        extra_name_item_ids: m.extra_name_item_ids.to_vec(),
+        extra_name_npc_ids: m.extra_name_npc_ids.to_vec(),
+        has_client_condition: m.has_client_condition,
+        has_on_kill: m.has_on_kill,
+        has_on_attack: m.has_on_attack,
+        has_on_summon_death: m.has_on_summon_death,
+        has_on_skill_see: m.has_on_skill_see,
+        is_pet_quest: m.is_pet_quest,
+        needs_names: m.needs_names,
+        needs_adena_rate: m.needs_adena_rate,
+        needs_active_summon: m.needs_active_summon,
+        needs_equipped_weapon: m.needs_equipped_weapon,
+        needs_hatchling: m.needs_hatchling,
+        living_spawn_check_npc: m.living_spawn_check_npc,
+    })
+}
+
+#[napi]
+pub fn quest_second_prof_event_npcs(id: i32, event: String) -> MidEventNpcsJs {
+    match second_prof::event_npcs(id, &event) {
+        CoreMidEventNpcs::None => MidEventNpcsJs {
+            kind: "none".to_owned(),
+            single: None,
+            many: None,
+        },
+        CoreMidEventNpcs::One(npc) => MidEventNpcsJs {
+            kind: "one".to_owned(),
+            single: Some(npc),
+            many: None,
+        },
+        CoreMidEventNpcs::Many(list) => MidEventNpcsJs {
+            kind: "many".to_owned(),
+            single: None,
+            many: Some(list.to_vec()),
+        },
+    }
+}
+
+#[napi]
+pub fn quest_second_prof_client_condition(id: i32, ctx: SecondProfCtxJs) -> i32 {
+    second_prof::client_condition(id, &sp_ctx_from_js(ctx))
+}
+
+#[napi]
+pub fn quest_second_prof_can_talk(id: i32, ctx: SecondProfCtxJs) -> bool {
+    second_prof::can_talk(id, &sp_ctx_from_js(ctx))
+}
+
+#[napi]
+pub fn quest_second_prof_on_talk(
+    id: i32,
+    ctx: SecondProfCtxJs,
+    item_names: Vec<NameEntryJs>,
+    npc_names: Vec<NameEntryJs>,
+) -> SecondProfOutcomeJs {
+    let names = MapNameLookup::new(item_names, npc_names);
+    sp_outcome_to_js(second_prof::on_talk(id, &sp_ctx_from_js(ctx), &names))
+}
+
+#[napi]
+pub fn quest_second_prof_on_event(
+    id: i32,
+    ctx: SecondProfCtxJs,
+    event: String,
+    item_names: Vec<NameEntryJs>,
+    npc_names: Vec<NameEntryJs>,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<SecondProfOutcomeJs> {
+    let core_ctx = sp_ctx_from_js(ctx);
+    let names = MapNameLookup::new(item_names, npc_names);
+    with_js_rng(&rng_fn, |mut rng| {
+        sp_outcome_to_js(second_prof::on_event(
+            id, &core_ctx, &event, &names, &mut rng,
+        ))
+    })
+}
+
+#[napi]
+pub fn quest_second_prof_on_kill(
+    id: i32,
+    ctx: SecondProfCtxJs,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<SecondProfOutcomeJs> {
+    let core_ctx = sp_ctx_from_js(ctx);
+    with_js_rng(&rng_fn, |mut rng| {
+        sp_outcome_to_js(second_prof::on_kill(id, &core_ctx, &mut rng))
+    })
+}
+
+#[napi]
+pub fn quest_second_prof_on_attack(
+    id: i32,
+    ctx: SecondProfCtxJs,
+    rng_fn: napi::JsFunction,
+) -> napi::Result<SecondProfOutcomeJs> {
+    let core_ctx = sp_ctx_from_js(ctx);
+    with_js_rng(&rng_fn, |mut rng| {
+        sp_outcome_to_js(second_prof::on_attack(id, &core_ctx, &mut rng))
+    })
+}
+
+#[napi]
+pub fn quest_second_prof_on_summon_death(id: i32, ctx: SecondProfCtxJs) -> SecondProfOutcomeJs {
+    sp_outcome_to_js(second_prof::on_summon_death(id, &sp_ctx_from_js(ctx)))
+}
+
+#[napi]
+pub fn quest_second_prof_on_skill_see(id: i32, ctx: SecondProfCtxJs) -> SecondProfOutcomeJs {
+    sp_outcome_to_js(second_prof::on_skill_see(id, &sp_ctx_from_js(ctx)))
+}
+
+#[napi]
+pub fn quest_second_prof_on_abort(id: i32, ctx: SecondProfCtxJs) -> SecondProfOutcomeJs {
+    sp_outcome_to_js(second_prof::on_abort(id, &sp_ctx_from_js(ctx)))
+}

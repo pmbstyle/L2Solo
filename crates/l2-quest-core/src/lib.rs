@@ -21,4 +21,5 @@ pub mod mid_quest;
 pub mod recipe_contract;
 pub mod registry;
 pub mod scripted;
+pub mod second_prof;
 pub mod third_profession;

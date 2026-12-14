@@ -10,7 +10,7 @@ const tmpdir = os.tmpdir;
 os.tmpdir = () => scratch;
 const { createWorld, enableQuestSpawns, Service, DataCache } = require('./helpers/c4QuestHarness');
 const H = invoke('GameServer/Quest/SecondProfessionQuest');
-const Quest = invoke('GameServer/Quest/quests/Q216_TrialOfGuildsman');
+const Quest = require('../src/GameServer/Quest/QuestRegistry').byId(216);
 const Scavenger = require('../src/GameServer/Quest/QuestRegistry').byId(417);
 const Npc = invoke('GameServer/Npc/Npc');
 const Spoil = invoke('GameServer/Npc/SpoilSweep');
