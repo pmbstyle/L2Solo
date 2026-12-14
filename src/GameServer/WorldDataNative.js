@@ -108,6 +108,8 @@ const npcSkillI32Buf = new Int32Array(MAX_SKILLS_PER_NPC * NPC_SKILL_I32_STRIDE)
 const npcSkillF64Buf = new Float64Array(MAX_SKILLS_PER_NPC * NPC_SKILL_F64_STRIDE);
 const npcSkillRawHitBuf = new Float64Array(MAX_SKILLS_PER_NPC);
 const spotUpperOutBuf = new Float64Array(SPOT_UPPER_OUT_LEN);
+const fpF64 = new Float64Array(1);
+const fpU32 = new Uint32Array(fpF64.buffer);
 
 // Per-thread DataCache observers & active state.
 const npcsObserver = function worldDataNpcsObserver() {};
@@ -115,8 +117,6 @@ const rewardsObserver = function worldDataRewardsObserver() {};
 const itemsObserver = function worldDataItemsObserver() {};
 const skillsObserver = function worldDataSkillsObserver() {};
 
-let defaultResolveFn = null;
-let defaultResolveCachedFn = null;
 let everInitialized = false;
 let worldEpoch = 0;
 let lastNpcsMap = null;
@@ -127,61 +127,186 @@ let lastExpRef = null;
 let lastExpLen = -1;
 let lastResolveFn = null;
 let lastResolveCachedFn = null;
+let lastCanHuntFn = null;
+let lastProtectedRaidFn = null;
+let lastCombatSkillsFn = null;
+let lastMaxHpMulFn = null;
+let lastAiTypeFn = null;
+let lastNpcCombatStatsFn = null;
 let currentState = null;
 
-function mixHash(h, v) {
-    return Math.imul((h ^ (v >>> 0)) >>> 0, 16777619) >>> 0;
+function toU32Id(value) {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 0 && n <= 0xFFFFFFFF ? n >>> 0 : 0;
 }
 
-function computeFingerprint(items, rewards, npcs, skills, experience) {
+function clampU32(value) {
+    const n = Math.floor(Number(value) || 0);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return n >= 0xFFFFFFFF ? 0xFFFFFFFF : n >>> 0;
+}
+
+function createHasher() {
     let lo = 2166136261 >>> 0;
     let hi = 0x9E3779B9 >>> 0;
+    const u32 = (v) => {
+        lo = Math.imul((lo ^ (v >>> 0)) >>> 0, 16777619) >>> 0;
+        hi = Math.imul((hi ^ ((v >>> 0) + 0x9E3779B9)) >>> 0, 2246822519) >>> 0;
+    };
+    const f64 = (v) => {
+        const n = Number(v);
+        fpF64[0] = Number.isNaN(n) ? NaN : (n === 0 ? 0 : n);
+        u32(fpU32[0]);
+        u32(fpU32[1]);
+    };
+    const str = (s) => {
+        if (!s) {
+            u32(0);
+            return;
+        }
+        const text = String(s);
+        u32(text.length);
+        for (let i = 0; i < text.length; i++) u32(text.charCodeAt(i));
+    };
+    return { u32, f64, str, finish: () => ({ lo, hi }) };
+}
 
-    lo = mixHash(lo, items.length);
-    hi = mixHash(hi, rewards.length);
-    lo = mixHash(lo, npcs.length);
-    hi = mixHash(hi, skills.length);
-    lo = mixHash(lo, experience.length);
+function computeFingerprint(items, rewards, npcs, skills, experience, hooks) {
+    const h = createHasher();
+    h.u32(items.length);
+    h.u32(rewards.length);
+    h.u32(npcs.length);
+    h.u32(skills.length);
+    h.u32(experience.length);
 
     for (let i = 0; i < items.length; i++) {
-        const it = items[i];
-        const sid = Number(it?.selfId) | 0;
-        const price = Number(it?.template?.price) | 0;
-        const st = it?.etc?.stackable !== false ? 1 : 0;
-        lo = mixHash(lo, sid ^ (st << 24));
-        hi = mixHash(hi, price ^ (Number(it?.etc?.cristals) | 0));
+        const it = items[i] || {};
+        const tmpl = it.template || {};
+        const st = it.stats || {};
+        const etc = it.etc || {};
+        h.u32(toU32Id(it.selfId));
+        h.str(tmpl.kind);
+        h.f64(tmpl.price || 0);
+        h.f64(tmpl.mass || 0);
+        h.f64(st.pAtk || 0);
+        h.f64(st.pAtkRnd || 0);
+        h.f64(st.mAtk || 0);
+        h.f64(st.pDef || 0);
+        h.f64(st.mDef || 0);
+        h.f64(st.crit || 0);
+        h.f64(st.atkSpd || 0);
+        h.f64(st.accur || 0);
+        h.f64(st.evasion || 0);
+        h.f64(st.attackRange || 0);
+        h.f64(st.reuseDelay || 0);
+        h.f64(st.shieldRate || 0);
+        h.f64(st.maxMp || 0);
+        h.f64(etc.mp || 0);
+        h.u32(clampU32(etc.cristals));
+        h.u32(clampU32(etc.slot));
+        h.str(etc.rank);
+        h.u32(clampU32(etc.soulshot));
+        h.u32(clampU32(etc.spiritshot));
+        h.u32((etc.stackable !== false ? 1 : 0) | (etc.consumable === true ? 2 : 0));
     }
+
     for (let i = 0; i < rewards.length; i++) {
-        const r = rewards[i];
-        const sid = Number(r?.selfId) | 0;
-        const rc = Array.isArray(r?.rewards) ? r.rewards.length : 0;
-        const sc = Array.isArray(r?.spoils) ? r.spoils.length : 0;
-        const firstId = Number(r?.rewards?.[0]?.items?.[0]?.selfId) | 0;
-        lo = mixHash(lo, sid ^ (rc << 16) ^ (sc << 24));
-        hi = mixHash(hi, firstId);
+        const r = rewards[i] || {};
+        h.u32(toU32Id(r.selfId));
+        const drops = Array.isArray(r.rewards) ? r.rewards : EMPTY_ARR;
+        const spoils = Array.isArray(r.spoils) ? r.spoils : EMPTY_ARR;
+        h.u32(drops.length);
+        h.u32(spoils.length);
+        for (let pass = 0; pass < 2; pass++) {
+            const groups = pass === 0 ? drops : spoils;
+            for (let g = 0; g < groups.length; g++) {
+                const grp = groups[g] || {};
+                h.f64(Number(grp.overall) || 0);
+                h.f64(Number(grp.overall ?? grp.chance ?? 100));
+                h.u32(grp.epic === true ? 1 : 0);
+                const gItems = Array.isArray(grp.items) ? grp.items : EMPTY_ARR;
+                h.u32(gItems.length);
+                for (let k = 0; k < gItems.length; k++) {
+                    const entry = gItems[k] || {};
+                    h.u32(toU32Id(entry.selfId));
+                    h.u32(clampU32(entry.min));
+                    h.u32(clampU32(entry.max));
+                    h.f64(Number(entry.chance) || 0);
+                }
+            }
+        }
     }
+
     for (let i = 0; i < npcs.length; i++) {
-        const n = npcs[i];
-        const sid = Number(n?.selfId) | 0;
-        const lvl = Number(n?.template?.level) | 0;
-        const hp = Number(n?.vitals?.maxHp) | 0;
-        const patk = Number(n?.stats?.pAtk) | 0;
-        const pdef = Number(n?.stats?.pDef) | 0;
-        const exp = Number(n?.rewards?.exp) | 0;
-        lo = mixHash(lo, sid ^ (lvl << 20) ^ hp);
-        hi = mixHash(hi, patk ^ (pdef << 12) ^ exp);
+        const n = npcs[i] || {};
+        const tmpl = n.template || {};
+        const vit = n.vitals || {};
+        const st = n.stats || {};
+        const base = n.base || {};
+        const eq = n.equipment || {};
+        const rew = n.rewards || {};
+        const tr = n.traits || {};
+        h.u32(toU32Id(n.selfId));
+        h.f64(tmpl.level || 0);
+        h.str(tmpl.kind);
+        h.str(tmpl.ai);
+        h.u32((tmpl.raidBoss === true ? 1 : 0) | (tmpl.grandBoss === true ? 2 : 0) | (tr.undead === true ? 4 : 0));
+        h.str(tr.race);
+        h.f64(vit.maxHp || 0);
+        h.f64(vit.maxMp || 0);
+        h.f64(vit.revMp || 0);
+        h.f64(st.pAtk || 0);
+        h.f64(st.pAtkRnd || 0);
+        h.f64(st.mAtk || 0);
+        h.f64(st.pDef || 0);
+        h.f64(st.mDef || 0);
+        h.f64(st.atkSpd || 0);
+        h.f64(st.castSpd || 0);
+        h.f64(st.accur || 0);
+        h.f64(st.evasion || 0);
+        h.f64(st.crit || 0);
+        h.f64(st.atkRadius || 0);
+        h.f64(base.dex || 0);
+        h.f64(base.wit || 0);
+        h.f64(n.speed?.run || 0);
+        h.u32(toU32Id(eq.weapon));
+        h.u32(toU32Id(eq.shield));
+        h.f64(rew.exp || 0);
+        h.f64(rew.sp || 0);
     }
+
     for (let i = 0; i < skills.length; i++) {
-        const s = skills[i];
-        lo = mixHash(lo, Number(s?.selfId) | 0);
-        hi = mixHash(hi, Array.isArray(s?.levels) ? s.levels.length : 0);
+        const s = skills[i] || {};
+        const tmpl = s.template || {};
+        const tm = s.time || {};
+        const levels = Array.isArray(s.levels) ? s.levels : EMPTY_ARR;
+        h.u32(toU32Id(s.selfId));
+        h.u32((tmpl.passive === true ? 1 : 0) | (tmpl.spell === true ? 2 : 0));
+        h.f64(tmpl.distance || 0);
+        h.f64(tm.hitTime || 0);
+        h.f64(tm.reuse || 0);
+        h.f64(tm.buff || 0);
+        h.u32(levels.length);
+        for (let k = 0; k < levels.length; k++) {
+            const lv = levels[k] || {};
+            h.f64(lv.level || 0);
+            h.f64(lv.power || 0);
+            h.f64(lv.mp || 0);
+            h.f64(lv.hp || 0);
+            h.f64(lv.reuse || 0);
+        }
     }
-    if (experience.length > 0) {
-        const last = Number(experience[experience.length - 1]) || 0;
-        lo = mixHash(lo, last >>> 0);
-        hi = mixHash(hi, Math.floor(last / 4294967296) >>> 0);
+
+    for (let i = 0; i < experience.length; i++) {
+        h.f64(experience[i] || 0);
     }
-    return { lo, hi };
+
+    for (let i = 0; i < hooks.length; i++) {
+        const fn = hooks[i];
+        h.str(typeof fn === 'function' ? Function.prototype.toString.call(fn) : '');
+    }
+
+    return h.finish();
 }
 
 function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
@@ -195,8 +320,7 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
         const tmpl = it.template || {};
         const st = it.stats || {};
         const etc = it.etc || {};
-        const sid = Number(it.selfId);
-        itemIds[i] = Number.isInteger(sid) && sid >= 0 ? sid >>> 0 : 0;
+        itemIds[i] = toU32Id(it.selfId);
 
         const iu = i * ITEM_U32_STRIDE;
         const rankCode = ITEM_RANK_CODE[String(etc.rank || 'none').toLowerCase()] || 0;
@@ -205,8 +329,8 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
         const flags = (etc.stackable !== false ? 1 : 0)
             | (etc.consumable === true ? 2 : 0)
             | (tmpl.kind === 'Other.Quest' ? 4 : 0);
-        itemU32[iu] = Math.max(0, Number(etc.cristals) || 0) >>> 0;
-        itemU32[iu + 1] = Math.max(0, Number(etc.slot) || 0) >>> 0;
+        itemU32[iu] = clampU32(etc.cristals);
+        itemU32[iu + 1] = clampU32(etc.slot);
         itemU32[iu + 2] = (rankCode & 0xFF) | ((soulshots & 0xFF) << 8) | ((spiritshots & 0xFF) << 16);
         itemU32[iu + 3] = flags;
 
@@ -251,6 +375,7 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
     const rewardGroupCounts = new Uint32Array(nRewards);
     const spoilGroupCounts = new Uint32Array(nRewards);
     const groupOverallF64 = new Float64Array(totalGroups);
+    const groupStreamOverallF64 = new Float64Array(totalGroups);
     const groupFlagsU8 = new Uint8Array(totalGroups);
     const groupItemLens = new Uint32Array(totalGroups);
     const dropItemIds = new Uint32Array(totalDrops);
@@ -261,8 +386,7 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
     let dCursor = 0;
     for (let i = 0; i < nRewards; i++) {
         const row = rewards[i];
-        const sid = Number(row?.selfId);
-        rewardNpcIds[i] = Number.isInteger(sid) && sid >= 0 ? sid >>> 0 : 0;
+        rewardNpcIds[i] = toU32Id(row?.selfId);
         const drops = Array.isArray(row?.rewards) ? row.rewards : EMPTY_ARR;
         const spoils = Array.isArray(row?.spoils) ? row.spoils : EMPTY_ARR;
         rewardGroupCounts[i] = drops.length;
@@ -272,18 +396,17 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
             const groups = pass === 0 ? drops : spoils;
             for (let g = 0; g < groups.length; g++) {
                 const group = groups[g] || {};
-                const rawOverall = group.overall ?? group.chance ?? 100;
-                groupOverallF64[gCursor] = Number(rawOverall);
+                groupOverallF64[gCursor] = Number(group.overall) || 0;
+                groupStreamOverallF64[gCursor] = Number(group.overall ?? group.chance ?? 100);
                 groupFlagsU8[gCursor] = group.epic === true ? 1 : 0;
                 const gItems = Array.isArray(group.items) ? group.items : EMPTY_ARR;
                 groupItemLens[gCursor] = gItems.length;
                 gCursor++;
                 for (let k = 0; k < gItems.length; k++) {
                     const entry = gItems[k] || {};
-                    const itemId = Number(entry.selfId);
-                    dropItemIds[dCursor] = Number.isInteger(itemId) && itemId >= 0 ? itemId >>> 0 : 0;
-                    dropMinMaxU32[dCursor * 2] = Math.max(0, Number(entry.min) || 0) >>> 0;
-                    dropMinMaxU32[dCursor * 2 + 1] = Math.max(0, Number(entry.max) || 0) >>> 0;
+                    dropItemIds[dCursor] = toU32Id(entry.selfId);
+                    dropMinMaxU32[dCursor * 2] = clampU32(entry.min);
+                    dropMinMaxU32[dCursor * 2 + 1] = clampU32(entry.max);
                     dropChanceF64[dCursor] = Number(entry.chance) || 0;
                     dCursor++;
                 }
@@ -307,6 +430,7 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
         rewardGroupCounts,
         spoilGroupCounts,
         groupOverallF64,
+        groupStreamOverallF64,
         groupFlagsU8,
         groupItemLens,
         dropItemIds,
@@ -533,11 +657,20 @@ function resetState() {
     lastExpLen = -1;
     lastResolveFn = null;
     lastResolveCachedFn = null;
+    lastCanHuntFn = null;
+    lastProtectedRaidFn = null;
+    lastCombatSkillsFn = null;
+    lastMaxHpMulFn = null;
+    lastAiTypeFn = null;
+    lastNpcCombatStatsFn = null;
 }
 
 function current() {
     const m = mods();
-    const { DataCache, Rules } = m;
+    const {
+        DataCache, Rules, HuntingTargetPolicy, RaidSafety,
+        NpcSkills, NpcCombatChoice, ColdCombatProfile
+    } = m;
     const npcs = Array.isArray(DataCache.npcs) ? DataCache.npcs : EMPTY_ARR;
     const rewards = Array.isArray(DataCache.npcRewards) ? DataCache.npcRewards : EMPTY_ARR;
     const items = Array.isArray(DataCache.items) ? DataCache.items : EMPTY_ARR;
@@ -550,6 +683,12 @@ function current() {
     const skillsMap = ItemTemplateIndex.lastIndex(skills, skillsObserver, true);
     const resolveFn = Rules.resolve;
     const resolveCachedFn = Rules.resolveCached;
+    const canHuntFn = HuntingTargetPolicy.canHunt;
+    const protectedRaidFn = RaidSafety.isProtectedRaidEntity;
+    const combatSkillsFn = NpcSkills.combatSkillsFor;
+    const maxHpMulFn = NpcSkills.templateMaxHpMultiplierFor;
+    const aiTypeFn = NpcCombatChoice.aiTypeFor;
+    const npcCombatStatsFn = ColdCombatProfile.npcCombatStats;
 
     if (currentState
         && npcsMap === lastNpcsMap
@@ -559,20 +698,23 @@ function current() {
         && experience === lastExpRef
         && experience.length === lastExpLen
         && resolveFn === lastResolveFn
-        && resolveCachedFn === lastResolveCachedFn) {
+        && resolveCachedFn === lastResolveCachedFn
+        && canHuntFn === lastCanHuntFn
+        && protectedRaidFn === lastProtectedRaidFn
+        && combatSkillsFn === lastCombatSkillsFn
+        && maxHpMulFn === lastMaxHpMulFn
+        && aiTypeFn === lastAiTypeFn
+        && npcCombatStatsFn === lastNpcCombatStatsFn) {
         return currentState;
     }
 
-    if (defaultResolveFn === null) {
-        defaultResolveFn = resolveFn;
-        defaultResolveCachedFn = resolveCachedFn;
-    }
-
     const mod = requireWorldAddon();
-    const fp = computeFingerprint(items, rewards, npcs, skills, experience);
-    const isUnmodifiedBoot = !everInitialized
-        && resolveFn === defaultResolveFn
-        && resolveCachedFn === defaultResolveCachedFn;
+    const hooks = [
+        resolveFn, resolveCachedFn, canHuntFn, protectedRaidFn,
+        combatSkillsFn, maxHpMulFn, aiTypeFn, npcCombatStatsFn
+    ];
+    const fp = computeFingerprint(items, rewards, npcs, skills, experience, hooks);
+    const isUnmodifiedBoot = !everInitialized;
 
     let world = isUnmodifiedBoot ? mod.tryAttachSharedWorldData(fp.lo, fp.hi) : null;
     if (!world) {
@@ -589,19 +731,26 @@ function current() {
     lastExpLen = experience.length;
     lastResolveFn = resolveFn;
     lastResolveCachedFn = resolveCachedFn;
+    lastCanHuntFn = canHuntFn;
+    lastProtectedRaidFn = protectedRaidFn;
+    lastCombatSkillsFn = combatSkillsFn;
+    lastMaxHpMulFn = maxHpMulFn;
+    lastAiTypeFn = aiTypeFn;
+    lastNpcCombatStatsFn = npcCombatStatsFn;
 
     const npcCatalog = mod.NativeNpcCatalog.fromWorldData(world);
-    currentState = {
+    const state = {
         world,
         npcCatalog,
         npcRowsMap: npcsMap,
         epoch: worldEpoch,
         instanceId: world.instanceId(),
-        ensureNpc: sid => ensureNpc(currentState, sid),
-        ensureNpcs: sids => ensureNpcs(currentState, sids),
-        computeSpotUpperStats: packed => computeSpotUpperStats(currentState, packed)
+        ensureNpc: sid => ensureNpc(state, sid),
+        ensureNpcs: sids => ensureNpcs(state, sids),
+        computeSpotUpperStats: packed => computeSpotUpperStats(state, packed)
     };
-    return currentState;
+    currentState = state;
+    return state;
 }
 
 function getEpoch() {

@@ -5,7 +5,8 @@
 
 use l2_world_data::{
     clear_shared, publish_shared, try_attach_shared, DropGroup, DropItemEntry, ExperienceTable,
-    ItemTemplate, NpcEntry, NpcSpotMeta, StaticWorldData,
+    ItemTemplate, NpcEntry, NpcSpotMeta, StaticWorldData, ADENA_ITEM_ID, NPC_FLAG_BOSS,
+    NPC_FLAG_PROTECTED_RAID,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -19,6 +20,7 @@ const MAX_WORLD_ITEMS: usize = 100_000;
 const MAX_WORLD_REWARDS: usize = 100_000;
 const MAX_WORLD_GROUPS: usize = 500_000;
 const MAX_WORLD_DROPS: usize = 2_000_000;
+const MAX_WORLD_EXP_LEVELS: usize = 1024;
 
 /// Process-shareable immutable static C4 world data handle (`Arc<StaticWorldData>`).
 #[napi]
@@ -75,6 +77,7 @@ impl NativeWorldData {
         reward_group_counts: Uint32Array,
         spoil_group_counts: Uint32Array,
         group_overall_f64: Float64Array,
+        group_stream_overall_f64: Float64Array,
         group_flags_u8: Uint8Array,
         group_item_lens: Uint32Array,
         drop_item_ids: Uint32Array,
@@ -143,8 +146,14 @@ impl NativeWorldData {
         if n_groups > MAX_WORLD_GROUPS {
             return Err(Error::from_reason("reward group count exceeds MAX_WORLD_GROUPS"));
         }
-        if group_overall_f64.len() < n_groups || group_flags_u8.len() < n_groups {
+        if group_overall_f64.len() < n_groups
+            || group_stream_overall_f64.len() < n_groups
+            || group_flags_u8.len() < n_groups
+        {
             return Err(Error::from_reason("reward group metadata buffer mismatch"));
+        }
+        if exp_f64.len() > MAX_WORLD_EXP_LEVELS {
+            return Err(Error::from_reason("experience table exceeds MAX_WORLD_EXP_LEVELS"));
         }
         let n_drops = drop_item_ids.len();
         if n_drops > MAX_WORLD_DROPS {
@@ -178,7 +187,7 @@ impl NativeWorldData {
                 let mut has_adena = false;
                 for _ in 0..item_len {
                     let item_id = drop_item_ids[d_cursor];
-                    if item_id == l2_world_data::ADENA_ITEM_ID {
+                    if item_id == ADENA_ITEM_ID {
                         has_adena = true;
                     }
                     g_items.push(DropItemEntry {
@@ -191,6 +200,7 @@ impl NativeWorldData {
                 }
                 drop_groups.push(DropGroup {
                     overall: group_overall_f64[g_cursor],
+                    stream_overall: group_stream_overall_f64[g_cursor],
                     epic: (group_flags_u8[g_cursor] & 1) != 0,
                     has_adena,
                     items: g_items,
@@ -208,7 +218,7 @@ impl NativeWorldData {
                 let mut has_adena = false;
                 for _ in 0..item_len {
                     let item_id = drop_item_ids[d_cursor];
-                    if item_id == l2_world_data::ADENA_ITEM_ID {
+                    if item_id == ADENA_ITEM_ID {
                         has_adena = true;
                     }
                     g_items.push(DropItemEntry {
@@ -221,6 +231,7 @@ impl NativeWorldData {
                 }
                 spoil_groups.push(DropGroup {
                     overall: group_overall_f64[g_cursor],
+                    stream_overall: group_stream_overall_f64[g_cursor],
                     epic: (group_flags_u8[g_cursor] & 1) != 0,
                     has_adena,
                     items: g_items,
@@ -287,8 +298,10 @@ impl NativeWorldData {
     }
 
     #[napi]
-    pub fn register_unhuntable(&self, self_id: u32) {
-        self.inner.register_unhuntable(self_id);
+    pub fn register_unhuntable(&self, self_id: u32) -> Result<()> {
+        self.inner
+            .register_unhuntable(self_id)
+            .map_err(Error::from_reason)
     }
 
     #[napi]
@@ -325,8 +338,8 @@ impl NativeWorldData {
             &skill_i32,
             &skill_f64,
         )?;
-        let protected_raid = (flags & 8) != 0;
-        let boss = (flags & 16) != 0;
+        let protected_raid = (flags & NPC_FLAG_PROTECTED_RAID) != 0;
+        let boss = (flags & NPC_FLAG_BOSS) != 0;
         let spot = NpcSpotMeta::from_skills(
             protected_raid,
             boss,
@@ -338,12 +351,13 @@ impl NativeWorldData {
             &matchup.skills,
             &skill_raw_hit_f64[..n_skills],
         );
-        self.inner.register_npc(NpcEntry {
-            self_id,
-            matchup,
-            spot,
-        });
-        Ok(())
+        self.inner
+            .register_npc(NpcEntry {
+                self_id,
+                matchup,
+                spot,
+            })
+            .map_err(Error::from_reason)
     }
 
     #[napi]

@@ -78,6 +78,7 @@ const EMPTY_F64 = new Float64Array(0);
 const EMPTY_U32 = new Uint32Array(0);
 
 function resetCatalogState() {
+    WorldDataNative.resetState();
     synced = null;
 }
 

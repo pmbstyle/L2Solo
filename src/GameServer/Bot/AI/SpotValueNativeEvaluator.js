@@ -1263,10 +1263,11 @@ function valueFromCombat(combat, spotRec, liveSpot, botLevel, rates, spoilSkillL
         const dbRule = ProgressionRates.deepBlueRule({ npcLevel: spotRec.avgLevel, killerLevel: botLevel });
         const dbFactor = dbRule?.active ? Math.max(0, 1 - (Number(dbRule.penaltyPercent) || 0) / 100) : 1;
         const spoilRate = spoilSkillLevel > 0 ? rates.spoil : 0;
-        const rateKey = `${rates.drop}|${spoilRate}|${dbFactor}`;
+        const worldState = WorldDataNative.current();
+        const rateKey = `${worldState.epoch}|${kills}|${rates.drop}|${spoilRate}|${dbFactor}`;
         if (combat.stacksRateKey !== rateKey) {
             combat.stacksVal = getEngine().expectedSpotStacksPerHour(
-                WorldDataNative.current().world,
+                worldState.world,
                 kills,
                 combat.killMix,
                 rates.drop,

@@ -19,16 +19,18 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 pub const NUM_VULNS: usize = 9;
 pub const MAX_SKILLS_PER_NPC: usize = 128;
 pub const MAX_DROP_STREAMS: usize = 512;
+pub const MAX_SHARED_WORLDS: usize = 4;
+pub const MAX_WORLD_NPCS: usize = 100_000;
 pub const ADENA_ITEM_ID: u32 = 57;
 pub const UNKNOWN_NPC_SENTINEL: u32 = 0xFFFF_FFFF;
 
-// NPC flags packed into u32 across FFI.
-pub const NPC_FLAG_HUNTABLE: u32 = 1 << 0;
-pub const NPC_FLAG_MELEE_ONLY: u32 = 1 << 1;
-pub const NPC_FLAG_IS_BOW: u32 = 1 << 2;
-pub const NPC_FLAG_UNDEAD: u32 = 1 << 3;
-pub const NPC_FLAG_PROTECTED_RAID: u32 = 1 << 4;
-pub const NPC_FLAG_BOSS: u32 = 1 << 5;
+// NPC flags packed into u32 across FFI (huntable is implicit for registered NPCs;
+// unhuntable NPCs are registered via `register_unhuntable`).
+pub const NPC_FLAG_MELEE_ONLY: u32 = 1 << 0;
+pub const NPC_FLAG_IS_BOW: u32 = 1 << 1;
+pub const NPC_FLAG_UNDEAD: u32 = 1 << 2;
+pub const NPC_FLAG_PROTECTED_RAID: u32 = 1 << 3;
+pub const NPC_FLAG_BOSS: u32 = 1 << 4;
 
 // AI type codes for NPC combat spell share & archetype classification.
 pub const AI_TYPE_FIGHTER: u8 = 0;
@@ -346,10 +348,13 @@ pub struct DropItemEntry {
     pub chance: f64,
 }
 
-/// Canonical C4 drop or spoil group (`overall` is kept unclamped so >100% groups remain intact).
+/// Canonical C4 drop or spoil group.
+/// - `overall`: exact `Number(group.overall) || 0` used by `GearAcquisitionPlanner` / `ProgressionRates`.
+/// - `stream_overall`: `Number(group.overall ?? group.chance ?? 100)` used by `SpotValueTable` drop streams.
 #[derive(Debug, Clone)]
 pub struct DropGroup {
     pub overall: f64,
+    pub stream_overall: f64,
     pub epic: bool,
     pub has_adena: bool,
     pub items: Vec<DropItemEntry>,
@@ -433,7 +438,7 @@ pub struct StaticWorldData {
 }
 
 static NEXT_WORLD_DATA_ID: AtomicU64 = AtomicU64::new(1);
-static SHARED_WORLD_DATA: RwLock<Option<Arc<StaticWorldData>>> = RwLock::new(None);
+static SHARED_WORLD_DATA: RwLock<Vec<Arc<StaticWorldData>>> = RwLock::new(Vec::new());
 
 impl StaticWorldData {
     /// Construct a fresh `StaticWorldData` instance from canonical static tables.
@@ -534,7 +539,7 @@ impl StaticWorldData {
         let guard = self.read_npcs();
         let mut missing = Vec::new();
         for &sid in self_ids {
-            if sid == 0 || sid == UNKNOWN_NPC_SENTINEL || guard.contains_key(&sid) {
+            if sid == UNKNOWN_NPC_SENTINEL || guard.contains_key(&sid) {
                 continue;
             }
             if !missing.contains(&sid) {
@@ -544,14 +549,22 @@ impl StaticWorldData {
         missing
     }
 
-    pub fn register_npc(&self, entry: NpcEntry) {
+    pub fn register_npc(&self, entry: NpcEntry) -> Result<(), &'static str> {
         let mut guard = self.npcs.write().unwrap_or_else(|e| e.into_inner());
+        if guard.len() >= MAX_WORLD_NPCS && !guard.contains_key(&entry.self_id) {
+            return Err("npc table exceeds MAX_WORLD_NPCS");
+        }
         guard.insert(entry.self_id, entry);
+        Ok(())
     }
 
-    pub fn register_unhuntable(&self, self_id: u32) {
+    pub fn register_unhuntable(&self, self_id: u32) -> Result<(), &'static str> {
         let mut guard = self.npcs.write().unwrap_or_else(|e| e.into_inner());
+        if guard.len() >= MAX_WORLD_NPCS && !guard.contains_key(&self_id) {
+            return Err("npc table exceeds MAX_WORLD_NPCS");
+        }
         guard.insert(self_id, NpcEntry::unhuntable(self_id));
+        Ok(())
     }
 
     /// Combine stackable and non-stackable drop/spoil streams across a spot's kill mix.
@@ -812,7 +825,7 @@ pub fn build_drop_streams(
         if group.items.is_empty() {
             continue;
         }
-        let group_chance = (group.overall / 100.0).clamp(0.0, 1.0);
+        let group_chance = (group.stream_overall / 100.0).clamp(0.0, 1.0);
         if !(group_chance > 0.0) {
             continue;
         }
@@ -852,7 +865,7 @@ pub fn build_drop_streams(
         if group.items.is_empty() {
             continue;
         }
-        let group_chance = (group.overall / 100.0).clamp(0.0, 1.0);
+        let group_chance = (group.stream_overall / 100.0).clamp(0.0, 1.0);
         if !(group_chance > 0.0) {
             continue;
         }
@@ -882,38 +895,36 @@ pub fn build_drop_streams(
     streams
 }
 
-/// Attach to the process-wide shared `Arc<StaticWorldData>` if already published
-/// with the exact matching canonical datapack `fingerprint`.
+/// Attach to a process-wide shared `Arc<StaticWorldData>` if already published
+/// with the exact matching 64-bit canonical datapack + hook fingerprint.
 pub fn try_attach_shared(fingerprint: u64) -> Option<Arc<StaticWorldData>> {
     let guard = SHARED_WORLD_DATA.read().unwrap_or_else(|e| e.into_inner());
-    match guard.as_ref() {
-        Some(existing) if existing.fingerprint == fingerprint => Some(Arc::clone(existing)),
-        _ => None,
-    }
+    guard
+        .iter()
+        .find(|w| w.fingerprint == fingerprint)
+        .map(Arc::clone)
 }
 
-/// Publish `world` as the process-wide shared `Arc<StaticWorldData>`.
-/// If another thread raced and already published an instance with the exact same
-/// `fingerprint`, returns the existing shared `Arc` so all worker threads converge
-/// onto one single immutable allocation.
+/// Publish `world` into the bounded process-wide shared store (`MAX_SHARED_WORLDS`).
+/// If another thread already published an instance with the exact same `fingerprint`,
+/// returns the existing shared `Arc` so all matching worker threads converge onto one
+/// single immutable allocation. Distinct fingerprints coexist up to `MAX_SHARED_WORLDS`
+/// so a monkey-patched test worker booting first cannot block clean workers from sharing.
 pub fn publish_shared(world: Arc<StaticWorldData>) -> Arc<StaticWorldData> {
     let mut guard = SHARED_WORLD_DATA.write().unwrap_or_else(|e| e.into_inner());
-    if let Some(existing) = guard.as_ref() {
-        if existing.fingerprint == world.fingerprint {
-            return Arc::clone(existing);
-        }
-        // Keep the canonical process-wide datapack intact so a mutated fixture
-        // cannot evict it for other worker threads.
-        return world;
+    if let Some(existing) = guard.iter().find(|w| w.fingerprint == world.fingerprint) {
+        return Arc::clone(existing);
     }
-    *guard = Some(Arc::clone(&world));
+    if guard.len() < MAX_SHARED_WORLDS {
+        guard.push(Arc::clone(&world));
+    }
     world
 }
 
-/// Clear the process-wide shared `StaticWorldData` slot (intended for tests).
+/// Clear the process-wide shared `StaticWorldData` store (intended for tests).
 pub fn clear_shared() {
     let mut guard = SHARED_WORLD_DATA.write().unwrap_or_else(|e| e.into_inner());
-    *guard = None;
+    guard.clear();
 }
 
 #[cfg(test)]
@@ -1016,6 +1027,7 @@ mod tests {
                     vec![
                         DropGroup {
                             overall: 120.0, // >100% preserved in raw group, clamped in stream
+                            stream_overall: 120.0,
                             epic: false,
                             has_adena: true,
                             items: vec![
@@ -1025,6 +1037,7 @@ mod tests {
                         },
                         DropGroup {
                             overall: 10.0,
+                            stream_overall: 10.0,
                             epic: true,
                             has_adena: false,
                             items: vec![
@@ -1034,6 +1047,7 @@ mod tests {
                     ],
                     vec![DropGroup {
                         overall: 100.0,
+                        stream_overall: 100.0,
                         epic: false,
                         has_adena: false,
                         items: vec![
@@ -1087,9 +1101,9 @@ mod tests {
         assert_eq!(mob.spot.spell_magic_level, 42.0);
         assert_eq!(mob.spot.spell_level_depend, 2.0);
 
-        world.register_npc(mob);
-        world.register_npc(raid);
-        assert_eq!(world.missing_npc_ids(&[20100, 25001, 20101, 20101, UNKNOWN_NPC_SENTINEL]), vec![20101]);
+        world.register_npc(mob).unwrap();
+        world.register_npc(raid).unwrap();
+        assert_eq!(world.missing_npc_ids(&[20100, 25001, 0, 20101, 20101, UNKNOWN_NPC_SENTINEL]), vec![0, 20101]);
 
         let upper = world.compute_spot_upper_stats(
             &[20100, 25001],
@@ -1129,7 +1143,7 @@ mod tests {
         let handle = std::thread::spawn({
             let shared = Arc::clone(&attached);
             move || {
-                shared.register_npc(sample_npc(20777, 50.0, 2500.0, 4100.0, false));
+                shared.register_npc(sample_npc(20777, 50.0, 2500.0, 4100.0, false)).unwrap();
             }
         });
         handle.join().unwrap();

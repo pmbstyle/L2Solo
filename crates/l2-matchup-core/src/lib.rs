@@ -723,6 +723,9 @@ impl<'a> NpcCatalogView<'a> {
 
     #[inline]
     pub fn get_entry(&self, self_id: u32) -> Option<&NpcEntry> {
+        if self.overrides.contains_key(&self_id) {
+            return None;
+        }
         self.world_npcs
             .as_ref()
             .and_then(|map| map.get(&self_id))

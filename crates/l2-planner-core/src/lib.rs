@@ -2174,4 +2174,180 @@ mod tests {
         // Base spoil yield is 0.8; deep-blue gap=10 -> pen=18% -> mult=0.82/3 -> yield ~0.2187 < 0.8
         assert!(res_db.expected_yield < 0.3 && res_db.expected_yield > 0.15);
     }
+
+    #[test]
+    fn eval_drop_yield_world_matches_eval_drop_yield_and_planner_from_world() {
+        use l2_world_data::{DropGroup, DropItemEntry, ExperienceTable, StaticWorldData};
+        use std::sync::Arc;
+
+        let local_rec = NpcRewardRecord {
+            drops: vec![
+                RewardGroup {
+                    overall: 120.0,
+                    epic: false,
+                    has_adena: true,
+                    items: vec![
+                        RewardItem { self_id: 57, chance: 70.0, min: 100.0, max: 250.0 },
+                        RewardItem { self_id: 1864, chance: 30.0, min: 1.0, max: 3.0 },
+                    ],
+                },
+                RewardGroup {
+                    overall: 15.0,
+                    epic: true,
+                    has_adena: false,
+                    items: vec![RewardItem { self_id: 6660, chance: 100.0, min: 1.0, max: 1.0 }],
+                },
+                // Omitted overall (0.0) in planner while stream_overall defaults to 100.0 for SpotEval.
+                RewardGroup {
+                    overall: 0.0,
+                    epic: false,
+                    has_adena: false,
+                    items: vec![RewardItem { self_id: 9991, chance: 50.0, min: 1.0, max: 1.0 }],
+                },
+            ],
+            spoils: vec![RewardGroup {
+                overall: 100.0,
+                epic: false,
+                has_adena: false,
+                items: vec![RewardItem { self_id: 1864, chance: 42.5, min: 1.0, max: 2.0 }],
+            }],
+        };
+
+        let world = Arc::new(StaticWorldData::new(
+            12345,
+            HashMap::new(),
+            vec![(
+                20500,
+                vec![
+                    DropGroup {
+                        overall: 120.0,
+                        stream_overall: 120.0,
+                        epic: false,
+                        has_adena: true,
+                        items: vec![
+                            DropItemEntry { item_id: 57, min: 100, max: 250, chance: 70.0 },
+                            DropItemEntry { item_id: 1864, min: 1, max: 3, chance: 30.0 },
+                        ],
+                    },
+                    DropGroup {
+                        overall: 15.0,
+                        stream_overall: 15.0,
+                        epic: true,
+                        has_adena: false,
+                        items: vec![DropItemEntry { item_id: 6660, min: 1, max: 1, chance: 100.0 }],
+                    },
+                    DropGroup {
+                        overall: 0.0,
+                        stream_overall: 100.0,
+                        epic: false,
+                        has_adena: false,
+                        items: vec![DropItemEntry { item_id: 9991, min: 1, max: 1, chance: 50.0 }],
+                    },
+                ],
+                vec![DropGroup {
+                    overall: 100.0,
+                    stream_overall: 100.0,
+                    epic: false,
+                    has_adena: false,
+                    items: vec![DropItemEntry { item_id: 1864, min: 1, max: 2, chance: 42.5 }],
+                }],
+            )],
+            ExperienceTable::default(),
+        ));
+        let world_rec = world.get_reward(20500).unwrap();
+
+        let rates = RatesConfig {
+            drop: 2.0,
+            spoil: 3.0,
+            adena: 5.0,
+            epic_drop: 1.0,
+        };
+        for &(item_id, kind, killer_lv) in &[
+            (57u32, KIND_DROP, 40.0),
+            (57, KIND_DROP, 52.0), // deep-blue Adena
+            (1864, KIND_DROP, 40.0),
+            (1864, KIND_DROP, 52.0),
+            (1864, KIND_SPOIL, 40.0),
+            (1864, KIND_SPOIL, 52.0),
+            (6660, KIND_DROP, 40.0), // epic drop
+            (9991, KIND_DROP, 40.0), // missing overall -> 0.0 in planner
+        ] {
+            let a = eval_drop_yield(&local_rec, item_id, kind, 40.0, killer_lv, rates);
+            let b = eval_drop_yield_world(world_rec, item_id, kind, 40.0, killer_lv, rates);
+            assert!(
+                (a.chance - b.chance).abs() < 1e-12 && (a.expected_yield - b.expected_yield).abs() < 1e-12,
+                "parity mismatch for item={item_id} kind={kind} killer={killer_lv}: {a:?} vs {b:?}"
+            );
+        }
+        assert_eq!(eval_drop_yield_world(world_rec, 9991, KIND_DROP, 40.0, 40.0, rates).chance, 0.0);
+
+        // End-to-end PlannerCatalog::from_world resolves item 1864 directly from Arc<StaticWorldData>.
+        let mut cat = PlannerCatalog::from_world(Arc::clone(&world));
+        let s0 = cat
+            .push_spot(SpotMeta {
+                spot_id: "s0".to_string(),
+                avg_level: 40.0,
+                min_level: 40.0,
+                max_level: 40.0,
+                density: 12.0,
+                raid_boss: false,
+                has_level_counts: true,
+                level_counts: vec![(40, 12.0)],
+                ground_min_level: 40.0,
+                ground_max_level: 40.0,
+                requires_party: false,
+                deep_party: false,
+                has_configured_grade: false,
+                configured_grade_rank: 0,
+                seven_signs_seal: 0,
+                matchup_handle: u32::MAX,
+                species: vec![],
+            })
+            .unwrap();
+        cat.set_item_sources(
+            1864,
+            vec![SourceRecord {
+                ordinal: 0,
+                spot_idx: s0,
+                npc_id: 20500,
+                kind: KIND_SPOIL,
+                raid_boss: false,
+                huntable: true,
+                npc_level: 40.0,
+                raw_npc_level: 40.0,
+                spot_level: 40.0,
+                raid_roster_size: 0.0,
+                has_raid_estimate: false,
+                raid_est_chance: 0.0,
+                raid_est_prep: 0.0,
+                raid_est_fight: 0.0,
+                raid_est_rec: 0.0,
+            }],
+        )
+        .unwrap();
+        let q = BestSourceQuery {
+            item_id: 1864,
+            killer_level: 40.0,
+            spoil_capable: true,
+            allow_raid: false,
+            solo_bound: 40.0,
+            hard_party: false,
+            economic_lower: true,
+            has_max_source_level: false,
+            max_source_level: 0.0,
+            clan_crafting: false,
+            habit_enabled: false,
+            char_id_str: "1",
+            excluded_spot_bits: &[],
+            opt_raid_roster_size: 0.0,
+            opt_raid_estimate: None,
+            spoil_filter_active: false,
+            spoil_provider_max_gap: 6,
+            spoil_provider_levels: &[],
+            spoil_denied_pairs: &[],
+            rates,
+        };
+        let res = cat.best_source_for_item(&q);
+        assert!(res.found && res.expected_yield > 1.0);
+    }
 }

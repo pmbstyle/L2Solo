@@ -896,9 +896,9 @@ pub(crate) fn build_npc_record(
         atk_radius: stats_f64[19],
         run_spd: stats_f64[20],
         melee_ms: stats_f64[21],
-        melee_only: (flags & 1) != 0,
-        is_bow: (flags & 2) != 0,
-        undead: (flags & 4) != 0,
+        melee_only: (flags & l2_world_data::NPC_FLAG_MELEE_ONLY) != 0,
+        is_bow: (flags & l2_world_data::NPC_FLAG_IS_BOW) != 0,
+        undead: (flags & l2_world_data::NPC_FLAG_UNDEAD) != 0,
         race_idx: race_idx as u8,
         mob_weapon_vuln_idx: mob_weapon_vuln_idx as u8,
         vuln,
@@ -5772,5 +5772,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    20
+    21
 }
