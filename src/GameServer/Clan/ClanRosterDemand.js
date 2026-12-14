@@ -1,393 +1,344 @@
 'use strict';
-const { createHash } = require('node:crypto');
-const Raid = require('./ClanRaidPolicy');
-const Capabilities = require('./ClanCandidateCapabilities');
-const Rules = require('./ClanRules');
-const Recipes = invoke('GameServer/Items/C4RecipeItems');
-const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
-const Data = invoke('GameServer/DataCache');
-const RecipeItems = require('../Item/ItemTemplateIndex');
-const id = member => Number(member?.characterId ?? member?.id);
-const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 
-function memberFingerprint(member = {}) {
-    const combat = member.stats?.coldCombat || {};
-    const objective = member.stats?.clanPartyObjective;
-    return hash([id(member), Number(member.classId ?? member.stats?.classId ?? 0), Number(member.level), Number(member.clanId ?? member.stats?.clanId ?? 0),
-        member.phase, member.partyId || member.party?.partyId || null,
-        member.activity, member.spotId, !!(member.recruitmentReserved || member.stats?.tradeMeeting),
-        !!member.stats?.playerPartyTakeover, member.stats?.clanHuntBackoffs || [],
-        objective ? [objective.reason, objective.sourceKind, objective.raidBoss, objective.controlledBy, objective.clanId] : null,
-        Object.values(member.inventory || {}).filter(item => item.equipped).map(item => [item.selfId, item.slot, item.enchant || 0,
-            item.equippedCount || 1, item.equippedSlots || [], (item.instances || []).filter(row => row.equipped).map(row => [row.slot, row.enchant || 0])]).sort(),
-        combat.classId, combat.base || null, combat.henna || null, combat.equipment || null, member.stats?.hennas || [],
-        combat.effects || [],
-        ['tree', 'unresolved'].includes(combat.skillSource) ? [] : (combat.skills || []).map(skill => [skill.selfId, skill.level, !!skill.passive, skill.power]).sort()]);
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'clanRosterDemandHashJson', 'clanRosterDemandMemberFingerprint', 'clanRosterDemandOwnFingerprint', 'clanRosterDemandOwnJoinFingerprint',
+    'clanRosterDemandOwnerSection', 'clanRosterDemandSourceFingerprint', 'clanRosterDemandGoalFingerprint', 'clanRosterDemandScanSources',
+    'clanRosterDemandScanKeyForSources', 'clanRosterDemandNeededKinds', 'clanRosterDemandProofRow', 'clanRosterDemandEconomicRequirements',
+    'clanRosterDemandEconomicRequestBounds', 'clanRosterDemandOwnedSpoilIndices', 'clanRosterDemandSelectCrafter', 'clanRosterDemandEconomicKnowledgeHash',
+    'clanRosterDemandEconomicFingerprint', 'clanRosterDemandEconomicSourceCurrent', 'clanRosterDemandOwnAvailableIndices',
+    'clanRosterDemandBuildEconomicTeam', 'clanRosterDemandRetainedEconomicProspects', 'clanRosterDemandPreparePreflight',
+    'clanRosterDemandPrepareSelectProspects', 'clanRosterDemandPrepareAggregateRequests', 'clanRosterDemandBuildDemandMeta',
+    'clanRosterDemandIsActiveDemand', 'clanRosterDemandIntakeContext'
+]);
+
+const Raid = require('./ClanRaidPolicy'), Capabilities = require('./ClanCandidateCapabilities');
+const Recipes = invoke('GameServer/Items/C4RecipeItems'), Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
+const Data = invoke('GameServer/DataCache'), RecipeItems = require('../Item/ItemTemplateIndex');
+
+const id = member => Number(member?.characterId ?? member?.id);
+const optStr = v => (v === undefined || v === null ? undefined : String(v));
+const optNum = v => (v === undefined || v === null ? undefined : Number(v));
+const optBool = v => (v === undefined || v === null ? undefined : Boolean(v));
+const jsonOr = (v, fallback) => (v === undefined ? fallback : JSON.stringify(v));
+const hash = value => loadNative().clanRosterDemandHashJson(JSON.stringify(value));
+
+function memberInput(member = {}) {
+    const combat = member.stats?.coldCombat || {}, obj = member.stats?.clanPartyObjective;
+    const skipSkills = ['tree', 'unresolved'].includes(combat.skillSource);
+    return {
+        id: id(member), classId: Number(member.classId ?? member.stats?.classId ?? 0), level: Number(member.level),
+        clanId: Number(member.clanId ?? member.stats?.clanId ?? 0), phase: optStr(member.phase),
+        partyId: optStr(member.partyId || member.party?.partyId || null), activity: optStr(member.activity), spotId: optStr(member.spotId),
+        recruitmentReserved: Boolean(member.recruitmentReserved || member.stats?.tradeMeeting),
+        playerPartyTakeover: Boolean(member.stats?.playerPartyTakeover), clanHuntBackoffsJson: jsonOr(member.stats?.clanHuntBackoffs || [], '[]'),
+        objective: obj ? { reason: optStr(obj.reason), sourceKind: optStr(obj.sourceKind), raidBoss: optBool(obj.raidBoss), controlledBy: optStr(obj.controlledBy), clanId: optNum(obj.clanId) } : undefined,
+        equippedItems: Object.values(member.inventory || {}).filter(item => item.equipped).map(item => ({
+            selfId: optNum(item.selfId), slot: optNum(item.slot), enchant: Number(item.enchant || 0),
+            equippedCount: Number(item.equippedCount || 1), equippedSlots: (item.equippedSlots || []).map(Number),
+            instances: (item.instances || []).filter(row => row.equipped).map(row => ({ slot: optNum(row.slot), enchant: Number(row.enchant || 0) })) })),
+        combatClassId: optNum(combat.classId), combatBaseJson: jsonOr(combat.base || null, 'null'), combatHennaJson: jsonOr(combat.henna || null, 'null'),
+        combatEquipmentJson: jsonOr(combat.equipment || null, 'null'), hennasJson: jsonOr(member.stats?.hennas || [], '[]'),
+        effectsJson: jsonOr(combat.effects || [], '[]'), skillSource: optStr(combat.skillSource),
+        skills: skipSkills ? [] : (combat.skills || []).map(s => ({ selfId: optNum(s.selfId), level: optNum(s.level), passive: Boolean(s.passive), power: optNum(s.power) })),
+        simulationRevision: Number(member.simulationRevision ?? member.simulation?.revision ?? 0)
+    };
 }
-function ownFingerprint(clan) {
-    return hash([clan.id, clan.level, clan.state?.mode, clan.physicalMemberCount ?? clan.members.length,
-        clan.members.map(member => [id(member), memberFingerprint(member)]).sort((a, b) => a[0] - b[0])]);
-}
-function ownJoinFingerprint(clan) {
-    // Waiting cleanup legitimately releases the owner's unstarted group and
-    // removes its objective. It cannot change membership or learned equipment
-    // capability between the selected CAS and the native join.
-    return hash([clan.id, clan.level, clan.physicalMemberCount ?? clan.members.length,
-        clan.members.map(member => [id(member), memberFingerprint({ ...member,
-            partyId: Number(member.stats?.clanPartyObjective?.clanId) === Number(clan.id) ? null : member.partyId,
-            party: Number(member.stats?.clanPartyObjective?.clanId) === Number(clan.id) ? null : member.party,
-            activity: ['dead', 'respawning'].includes(member.activity) ? member.activity : null,
-            stats: { ...member.stats, clanPartyObjective: null } })]).sort((a, b) => a[0] - b[0])]);
-}
-function ownerSection(clan, requested) {
-    if (requested === 'productionGoal') return requested;
-    const goal = clan.state?.goal;
-    return goal && goal.type !== 'equipment' && goal.status !== 'completed' ? 'productionGoal' : 'goal';
-}
-function sourceFingerprint(spot) {
-    return hash([spot.id, spot.avgLevel, spot.raidBossTemplateId, spot.raidInstanceId || null,
-        spot.raidAuthorityRevision || 0, spot.raidWorldAvailable !== false]);
-}
-function goalFingerprint(goal) {
-    return hash(goal ? [goal.goalKey, goal.type, goal.status, goal.controlledBy || null, goal.target,
-        goal.plan?.kind, goal.plan?.sourceId, goal.plan?.economicRequirements || null, goal.assignedMemberIds || []] : null);
-}
-function scanKey(clan, spots, previousGoal, section) {
-    return scanKeyForSources(clan, scanSources(spots), previousGoal, section);
-}
-function scanSources(spots) {
-    // Discovery follows the level/class query, not a particular boss life or
-    // damage revision. Admission still checks the full sourceFingerprint.
-    return hash(spots.map(spot => [spot.id, spot.avgLevel, spot.raidBossTemplateId])
-        .sort((left, right) => String(left[0]).localeCompare(String(right[0]))));
-}
+const clanInput = clan => ({ id: Number(clan.id), level: Number(clan.level), mode: optStr(clan.state?.mode),
+    physicalMemberCount: Number(clan.physicalMemberCount ?? clan.members.length), members: clan.members.map(memberInput) });
+const memberFingerprint = (member = {}) => loadNative().clanRosterDemandMemberFingerprint(memberInput(member));
+const ownFingerprint = clan => loadNative().clanRosterDemandOwnFingerprint(clanInput(clan));
+const ownJoinFingerprint = clan => loadNative().clanRosterDemandOwnJoinFingerprint(clanInput(clan));
+const ownerSection = (clan, requested) => loadNative().clanRosterDemandOwnerSection(optStr(requested), Boolean(clan.state?.goal), optStr(clan.state?.goal?.type), optStr(clan.state?.goal?.status));
+const sourceFingerprint = spot => loadNative().clanRosterDemandSourceFingerprint({
+    id: optStr(spot.id), avgLevel: optNum(spot.avgLevel), raidBossTemplateId: optNum(spot.raidBossTemplateId),
+    raidInstanceId: optStr(spot.raidInstanceId || null), raidAuthorityRevision: Number(spot.raidAuthorityRevision || 0), raidWorldAvailable: spot.raidWorldAvailable !== false });
+const goalFingerprint = goal => loadNative().clanRosterDemandGoalFingerprint(goal ? {
+    goalKey: optStr(goal.goalKey), goalType: optStr(goal.type), status: optStr(goal.status), controlledBy: optStr(goal.controlledBy || null),
+    targetJson: jsonOr(goal.target, 'null'), planKind: optStr(goal.plan?.kind), planSourceId: jsonOr(goal.plan?.sourceId, 'null'),
+    economicRequirementsJson: jsonOr(goal.plan?.economicRequirements || null, 'null'), assignedMemberIds: (goal.assignedMemberIds || []).map(Number) } : undefined);
+const scanSources = spots => loadNative().clanRosterDemandScanSources(
+    [...spots].sort((l, r) => String(l.id).localeCompare(String(r.id)))
+        .map(s => ({ id: optStr(s.id), avgLevel: optNum(s.avgLevel), raidBossTemplateId: optNum(s.raidBossTemplateId) }))
+);
 function scanKeyForSources(clan, sources, previousGoal, section) {
-    // Farming, temporary availability, buffs, gear and levels are reassessed
-    // on every pass. They must not keep discovery on its first page. The
-    // selected roster retains the complete ownFingerprint and proof rows.
-    return hash([clan.id, clan.level, clan.state?.mode, clan.physicalMemberCount ?? clan.members.length,
-        clan.members.map(member => [id(member), Number(member.classId ?? member.stats?.classId ?? 0)])
-            .sort((left, right) => left[0] - right[0]),
-        section, previousGoal?.target?.memberId || null, previousGoal?.target?.itemId || null, sources]);
+    return loadNative().clanRosterDemandScanKeyForSources({
+        clanId: Number(clan.id), clanLevel: Number(clan.level), mode: optStr(clan.state?.mode),
+        physicalMemberCount: Number(clan.physicalMemberCount ?? clan.members.length),
+        members: clan.members.map(m => ({ id: id(m), classId: Number(m.classId ?? m.stats?.classId ?? 0) })), section: optStr(section),
+        prevTargetMemberId: previousGoal?.target?.memberId ? Number(previousGoal.target.memberId) : undefined,
+        prevTargetItemId: previousGoal?.target?.itemId ? Number(previousGoal.target.itemId) : undefined, sources: optStr(sources) });
 }
+const scanKey = (clan, spots, previousGoal, section) => scanKeyForSources(clan, scanSources(spots), previousGoal, section);
 function neededKinds(assessment) {
-    const deficits = assessment.deficits || {};
-    const kinds = [];
-    if (deficits.healing?.healers || deficits.healing?.healingBuffers) kinds.push('healer', 'healingBuffer');
-    if (deficits.mainBuffers) kinds.push('mainBuffer');
-    if (deficits.tanks || assessment.reason === 'raid_tank_power_low') kinds.push('tank');
-    if (['raid_tank_survival', 'raid_tank_body', 'raid_tank_shield'].includes(assessment.reason)) kinds.push('tank');
-    if (['raid_healing_mana', 'raid_preparation_mana'].includes(assessment.reason)) kinds.push('healer', 'healingBuffer');
-    if (!kinds.length && (deficits.members || deficits.damage || deficits.coreMembers || deficits.power)) kinds.push('damage');
-    return kinds;
+    const d = assessment.deficits || {};
+    return loadNative().clanRosterDemandNeededKinds({
+        hasHealing: Boolean(d.healing?.healers || d.healing?.healingBuffers), hasMainBuffers: Boolean(d.mainBuffers), hasTanks: Boolean(d.tanks),
+        hasDamageFallback: Boolean(d.members || d.damage || d.coreMembers || d.power), reason: optStr(assessment.reason) });
 }
 function proofRow(member) {
-    return [id(member), Number(member.simulationRevision ?? member.simulation?.revision ?? 0),
-        Number(member.classId ?? member.stats?.classId ?? 0), Number(member.level), memberFingerprint(member)];
+    const r = loadNative().clanRosterDemandProofRow(memberInput(member));
+    return [r.memberId, r.revision, r.classId, r.level, r.fingerprint];
 }
 function recipeIds(plan, member, warehouseRows = []) {
     if (!plan?.recipeId) return [];
-    const Crafting = require('./ClanCraftingPolicy');
-    const used = new Set();
+    const Crafting = require('./ClanCraftingPolicy'), used = new Set();
     Crafting.requirements(Crafting.resolveRecipe(plan.recipeId), Crafting.craftStock(member?.inventory, warehouseRows),
         null, 1, plan.craftProviders, plan.componentRecipes, used);
     return [...used];
 }
 function economicRequirements(plan, options = {}, member, warehouseRows = []) {
-    const requirements = [];
-    if (plan?.strategy === 'craft') for (const recipeId of recipeIds(plan, member, warehouseRows)) {
-        if (Recipes.resolveByRecipeId(recipeId)?.type === 'dwarven' && !(options.allowedRecipeIds || []).includes(recipeId)) requirements.push({ kind: 'craft', recipeId });
-    }
-    if (plan?.next?.kind === 'spoil' && !options.spoilCapable) requirements.push({ kind: 'spoil',
-        itemId: Number(plan.next.itemId), npcId: Number(plan.next.npcId), spotId: String(plan.next.spotId), spotLevel: Number(plan.next.spotLevel) });
-    return requirements;
+    const craftCandidates = plan?.strategy === 'craft'
+        ? recipeIds(plan, member, warehouseRows).map(recipeId => ({ recipeId: Number(recipeId), isDwarven: Recipes.resolveByRecipeId(recipeId)?.type === 'dwarven' }))
+        : [];
+    return loadNative().clanRosterDemandEconomicRequirements({
+        strategy: optStr(plan?.strategy), craftCandidates, allowedRecipeIds: (options.allowedRecipeIds || []).map(Number),
+        nextKind: optStr(plan?.next?.kind), spoilCapable: Boolean(options.spoilCapable), nextItemId: Number(plan?.next?.itemId),
+        nextNpcId: Number(plan?.next?.npcId), nextSpotId: String(plan?.next?.spotId), nextSpotLevel: Number(plan?.next?.spotLevel)
+    }).map(r => (r.kind === 'craft' ? { kind: 'craft', recipeId: r.recipeId } : { kind: 'spoil', itemId: r.itemId, npcId: r.npcId, spotId: r.spotId, spotLevel: r.spotLevel }));
 }
-function capabilityContext(requirement) {
-    return requirement.kind === 'craft' ? { learned: true, recipe: Recipes.resolveByRecipeId(requirement.recipeId) }
-        : { itemId: requirement.itemId, reward: RecipeItems.findStrict(Data.npcRewards, requirement.npcId) };
-}
+const capabilityContext = requirement => (requirement.kind === 'craft'
+    ? { learned: true, recipe: Recipes.resolveByRecipeId(requirement.recipeId) }
+    : { itemId: requirement.itemId, reward: RecipeItems.findStrict(Data.npcRewards, requirement.npcId) });
 function economicCapable(member, requirement) {
-    if (requirement.kind === 'spoil' && !require('../Bot/Population/ClanEquipmentPartyPolicy').allowed(member,
-        { ...requirement, clanOperation: 'equipment', clanId: 1 })) return false;
+    if (requirement.kind === 'spoil' && !require('../Bot/Population/ClanEquipmentPartyPolicy').allowed(member, { ...requirement, clanOperation: 'equipment', clanId: 1 })) return false;
     return Capabilities.contextualCapability(member, requirement, capabilityContext(requirement));
 }
 function economicRequest(requirement) {
-    let classIds = Capabilities.classIdsForRequirements([requirement]);
-    let minLevel = 1, maxLevel = 100;
+    let classIds = Capabilities.classIdsForRequirements([requirement]), craftStartLevels = [], npcLevel = 1;
     if (requirement.kind === 'craft') {
-        const recipe = Recipes.resolveByRecipeId(requirement.recipeId);
-        const Craft = invoke('GameServer/Bot/Economy/CraftEligibility');
+        const recipe = Recipes.resolveByRecipeId(requirement.recipeId), Craft = invoke('GameServer/Bot/Economy/CraftEligibility');
         classIds = classIds.filter(classId => Craft.canCraft({ classId, level: 80 }, recipe));
-        const starts = classIds.map(classId => {
-            for (let level = 1; level <= 80; level++) if (Craft.canCraft({ classId, level }, recipe)) return level;
-            return 100;
-        });
-        minLevel = Math.min(100, ...starts);
+        craftStartLevels = classIds.map(classId => { for (let lvl = 1; lvl <= 80; lvl++) if (Craft.canCraft({ classId, level: lvl }, recipe)) return lvl; return 100; });
     } else {
-        const npc = RecipeItems.findStrict(Data.npcs, requirement.npcId);
-        minLevel = Math.max(1, Number(npc?.template?.level || 1) - require('./ClanSimulationConfig').operationMaxTargetLevelGap);
+        npcLevel = Number(RecipeItems.findStrict(Data.npcs, requirement.npcId)?.template?.level || 1);
     }
-    return { ...requirement, classIds, minLevel, maxLevel, key: hash(requirement) };
+    const bounds = loadNative().clanRosterDemandEconomicRequestBounds(String(requirement.kind), craftStartLevels, npcLevel,
+        Number(require('./ClanSimulationConfig').operationMaxTargetLevelGap), JSON.stringify(requirement));
+    return { ...requirement, classIds, minLevel: bounds.minLevel, maxLevel: bounds.maxLevel, key: bounds.key };
 }
-// Discovery exposes native routes only to find concrete requirements. Its
-// result never grants ownership/readiness and is never assigned or persisted.
 function discoveryOptions(options) {
-    const recipes = options.economicCraftAllowed === false ? options.craftRecipes || []
-        : require('../Knowledge/RecipeCatalog').currentDwarvenScrollRows(Recipes);
-    return { ...options, craftRecipes: recipes, allowedRecipeIds: recipes.map(recipe => recipe.recipeId),
+    const recipes = options.economicCraftAllowed === false ? options.craftRecipes || [] : require('../Knowledge/RecipeCatalog').currentDwarvenScrollRows(Recipes);
+    return { ...options, craftRecipes: recipes, allowedRecipeIds: recipes.map(r => r.recipeId),
         craftProviders: options.craftProviders, spoilCapable: true, spoilProviders: undefined, ignoreExistingPlan: true };
 }
 function ownedSpoilCapability(clan, member, plan = null) {
-    if (!member || member.phase !== 'cold' || member.recruitmentReserved || member.stats?.tradeMeeting || member.stats?.playerPartyTakeover) return false;
-    const demand = clan.state?.recruitmentDemand;
-    const owner = demand?.ownerSection ? clan.state?.[demand.ownerSection] : null;
+    const eligible = Boolean(member && member.phase === 'cold' && !member.recruitmentReserved && !member.stats?.tradeMeeting && !member.stats?.playerPartyTakeover);
+    if (!eligible) return false;
+    const demand = clan.state?.recruitmentDemand, owner = demand?.ownerSection ? clan.state?.[demand.ownerSection] : null;
     const active = goal => goal?.type === 'equipment' && goal.status !== 'completed' && goal.controlledBy !== 'player';
     const requirements = plan?.economicOwnedRequirements || (demand?.source?.kind === 'economic' && active(owner) && owner?.goalKey === demand.goalKey
-        ? demand.requirements : [clan.state?.productionGoal, clan.state?.goal].find(active)?.plan?.economicRequirements);
-    return (requirements || []).some(row => row.kind === 'spoil' && (!plan || Number(plan.next?.npcId) === row.npcId
-        && Number(plan.next?.itemId) === row.itemId && String(plan.next?.spotId) === row.spotId) && economicCapable(member, row));
+        ? demand.requirements : [clan.state?.productionGoal, clan.state?.goal].find(active)?.plan?.economicRequirements) || [];
+    const indices = loadNative().clanRosterDemandOwnedSpoilIndices({
+        memberEligible: eligible, hasPlan: Boolean(plan), planNextNpcId: Number(plan?.next?.npcId), planNextItemId: Number(plan?.next?.itemId),
+        planNextSpotId: plan ? String(plan.next?.spotId) : undefined,
+        requirements: requirements.map(r => ({ kind: String(r.kind || ''), npcId: Number(r.npcId), itemId: Number(r.itemId), spotId: optStr(r.spotId) }))
+    });
+    return indices.some(idx => economicCapable(member, requirements[idx]));
 }
 function conditionalOptions(options, requirements, prospects, knowledge = []) {
-    const providers = { ...options.craftProviders }, recipes = new Map((options.craftRecipes || []).map(recipe => [recipe.recipeId, recipe]));
-    const known = new Set(knowledge.map(row => `${row[0]}:${row[1]}`));
+    const providers = { ...options.craftProviders }, recipes = new Map((options.craftRecipes || []).map(r => [r.recipeId, r]));
+    const knownPairs = knowledge.map(row => ({ characterId: Number(row[0]), recipeId: Number(row[1]) })), native = loadNative();
     for (const requirement of requirements.filter(row => row.kind === 'craft')) {
-        const recipe = Recipes.resolveByRecipeId(requirement.recipeId);
-        const eligible = prospects.filter(member => economicCapable(member, requirement));
-        const crafter = eligible.find(member => known.has(`${id(member)}:${recipe.recipeId}`)) || eligible[0];
-        if (!crafter) continue;
-        const learned = known.has(`${id(crafter)}:${recipe.recipeId}`);
-        providers[recipe.recipeId] = { characterId: id(crafter), known: learned, recipeItemId: recipe.recipeItemId, loc: crafter.loc };
+        const recipe = Recipes.resolveByRecipeId(requirement.recipeId), eligible = prospects.filter(m => economicCapable(m, requirement));
+        const picked = native.clanRosterDemandSelectCrafter(eligible.map(id), knownPairs, Number(recipe.recipeId));
+        if (!picked) continue;
+        const crafter = eligible[picked.index];
+        providers[recipe.recipeId] = { characterId: id(crafter), known: picked.learned, recipeItemId: recipe.recipeItemId, loc: crafter.loc };
         recipes.set(recipe.recipeId, recipe);
     }
     return { ...options, craftRecipes: [...recipes.values()], allowedRecipeIds: [...recipes.keys()], craftProviders: providers,
-        spoilCapable: options.spoilCapable || requirements.some(row => row.kind === 'spoil' && prospects.some(member => economicCapable(member, row))) };
+        spoilCapable: options.spoilCapable || requirements.some(row => row.kind === 'spoil' && prospects.some(m => economicCapable(m, row))) };
 }
+function spoilFingerprintRow(row) {
+    const reward = RecipeItems.findStrict(Data.npcRewards, row.npcId), npc = RecipeItems.findStrict(Data.npcs, row.npcId);
+    return { spotId: optStr(row.spotId), spotLevel: optNum(row.spotLevel), npcId: optNum(row.npcId),
+        npcLevel: optNum(npc?.template?.level), itemId: optNum(row.itemId), spoilsJson: jsonOr(reward?.spoils || null, 'null') };
+}
+const economicFingerprint = (requirements, recipes) => loadNative().clanRosterDemandEconomicFingerprint(
+    recipes.map(r => jsonOr(Recipes.resolveByRecipeId(r), 'null')), requirements.filter(r => r.kind === 'spoil').map(spoilFingerprintRow));
 function economicSource(plan, requirements, knowledge, member, warehouseRows) {
     const recipes = recipeIds(plan, member, warehouseRows);
     const selected = requirements.filter(row => row.kind === 'craft' ? recipes.includes(row.recipeId)
         : plan.next?.kind === 'spoil' && plan.next.itemId === row.itemId && plan.next.npcId === row.npcId && plan.next.spotId === row.spotId);
-    const recipeProviders = recipes.flatMap(recipe => plan.craftProviders?.[recipe]?.characterId
-        ? [[Number(plan.craftProviders[recipe].characterId), recipe]] : []);
+    const recipeProviders = recipes.flatMap(r => plan.craftProviders?.[r]?.characterId ? [[Number(plan.craftProviders[r].characterId), r]] : []);
     return { kind: 'economic', id: plan.next?.spotId || `recipe:${plan.recipeId}`, npcId: Number(plan.next?.npcId || 0),
         requirements: selected, recipes, recipeProviders,
-        knowledge: hash(recipeProviders.map(([provider, recipe]) => [provider, recipe,
-            plan.craftProviders[recipe].known === true])),
+        knowledge: loadNative().clanRosterDemandEconomicKnowledgeHash(recipeProviders.map(([providerId, recipeId]) => ({
+            providerId: Number(providerId), recipeId: Number(recipeId), known: plan.craftProviders[recipeId].known === true }))),
         fingerprint: economicFingerprint(selected, recipes) };
 }
-function economicFingerprint(requirements, recipes) {
-    return hash([recipes.map(recipe => Recipes.resolveByRecipeId(recipe)), requirements.filter(row => row.kind === 'spoil').map(row => {
-        const reward = RecipeItems.findStrict(Data.npcRewards, row.npcId);
-        const npc = RecipeItems.findStrict(Data.npcs, row.npcId);
-        return [row.spotId, row.spotLevel, row.npcId, npc?.template?.level, row.itemId, reward?.spoils || null];
-    })]);
-}
 function economicSourceCurrent(source) {
-    return source.fingerprint === economicFingerprint(source.requirements, source.recipes)
-        && source.requirements.every(row => row.kind === 'craft' ? !!Recipes.resolveByRecipeId(row.recipeId)
-            : (!Number.isFinite(row.spotLevel) || Number(invoke('GameServer/Bot/Population/SpotProfiles').findById(row.spotId)?.avgLevel) === row.spotLevel)
-                && require('../Knowledge/SourceCatalog').rewardSelectedAtSpot(invoke('GameServer/Bot/Population/SpotProfiles').findById(row.spotId),
-                    RecipeItems.findStrict(Data.npcRewards, row.npcId))
-                && Gear.itemDropYield(RecipeItems.findStrict(Data.npcRewards, row.npcId), row.itemId, 'spoil').chance > 0);
-}
-function economicTeam(clan, plan, requirements, prospects, knowledge, raidTeam = null, member, warehouseRows = []) {
-    const own = new Set(clan.members.map(id)), source = economicSource(plan, requirements, knowledge, member, warehouseRows);
-    if (raidTeam) source.raid = raidTeam.source;
-    const prospectiveIds = source.recipeProviders.map(row => row[0]).filter(value => !own.has(value));
-    const spoil = source.requirements.find(row => row.kind === 'spoil');
-    if (spoil && !ownAvailable(clan).some(member => economicCapable(member, spoil))) {
-        const candidate = prospects.find(member => economicCapable(member, spoil));
-        if (!candidate) return null;
-        prospectiveIds.push(id(candidate));
-    }
-    const needed = [...new Set([...(raidTeam?.prospectiveIds || []), ...prospectiveIds])];
-    if (!needed.length || needed.length > 9 || needed.length > Rules.memberLimit(clan.level) - Number(clan.physicalMemberCount ?? clan.members.length)) return null;
-    const rows = [...(raidTeam?.rows || []).filter(row => !own.has(row[0])), ...prospects.filter(member => needed.includes(id(member))).map(proofRow)];
-    return { ...raidTeam, source, economic: true, memberIds: raidTeam?.memberIds || [], prospectiveIds: needed,
-        retainedProspects: [...new Set([...needed, ...prospects.filter(value => source.requirements.some(row => economicCapable(value, row))).map(id)])].slice(0, 9),
-        rows: [...new Map(rows.map(row => [row[0], row])).values()], ownFingerprint: ownFingerprint(clan), actualReady: false,
-        ownJoinFingerprint: ownJoinFingerprint(clan),
-        requirements: source.requirements, deficits: { economic: needed.length },
-        neededKinds: [...new Set([...(raidTeam?.neededKinds || []), ...source.requirements.map(row => row.kind)])], reason: 'economic_capability_missing' };
+    const Profiles = invoke('GameServer/Bot/Population/SpotProfiles'), Catalog = require('../Knowledge/SourceCatalog');
+    const recipesJson = source.recipes.map(r => jsonOr(Recipes.resolveByRecipeId(r), 'null'));
+    const spoilRows = source.requirements.filter(r => r.kind === 'spoil').map(spoilFingerprintRow);
+    return loadNative().clanRosterDemandEconomicSourceCurrent(optStr(source.fingerprint), recipesJson, spoilRows, source.requirements.map(row => {
+        if (row.kind === 'craft') return { kind: 'craft', recipeExists: Boolean(Recipes.resolveByRecipeId(row.recipeId)), spotLevel: 0, currentSpotAvgLevel: 0, rewardSelectedAtSpot: false, dropYieldChance: 0 };
+        const spot = Profiles.findById(row.spotId), reward = RecipeItems.findStrict(Data.npcRewards, row.npcId);
+        return { kind: 'spoil', recipeExists: false, spotLevel: typeof row.spotLevel === 'number' ? row.spotLevel : Number.NaN, currentSpotAvgLevel: Number(spot?.avgLevel),
+            rewardSelectedAtSpot: Boolean(Catalog.rewardSelectedAtSpot(spot, reward)), dropYieldChance: Number(Gear.itemDropYield(reward, row.itemId, 'spoil').chance) };
+    }));
 }
 function ownAvailable(clan) {
-    return clan.members.filter(value => value.phase === 'cold' && !value.recruitmentReserved
-        && !value.stats?.tradeMeeting && !value.stats?.playerPartyTakeover && (!value.partyId || Number(value.stats?.clanPartyObjective?.clanId) === Number(clan.id)));
+    return loadNative().clanRosterDemandOwnAvailableIndices(Number(clan.id), clan.members.map(v => ({
+        phase: optStr(v.phase), recruitmentReserved: Boolean(v.recruitmentReserved), tradeMeeting: Boolean(v.stats?.tradeMeeting),
+        playerPartyTakeover: Boolean(v.stats?.playerPartyTakeover), partyId: optStr(v.partyId), objectiveClanId: optNum(v.stats?.clanPartyObjective?.clanId)
+    }))).map(idx => clan.members[idx]);
+}
+function economicTeam(clan, plan, requirements, prospects, knowledge, raidTeam = null, member, warehouseRows = []) {
+    const source = economicSource(plan, requirements, knowledge, member, warehouseRows);
+    if (raidTeam) source.raid = raidTeam.source;
+    const spoil = source.requirements.find(row => row.kind === 'spoil'), ownHasSpoil = Boolean(spoil && ownAvailable(clan).some(m => economicCapable(m, spoil)));
+    const spoilCandidate = spoil && !ownHasSpoil ? prospects.find(m => economicCapable(m, spoil)) : null, raidRows = raidTeam?.rows || [];
+    const teamResult = loadNative().clanRosterDemandBuildEconomicTeam({
+        clan: clanInput(clan), ownIds: clan.members.map(id), providerIds: source.recipeProviders.map(r => Number(r[0])),
+        hasSpoilReq: Boolean(spoil), ownHasSpoilCapable: ownHasSpoil, firstCapableSpoilProspectId: spoilCandidate ? id(spoilCandidate) : undefined,
+        raidProspectiveIds: (raidTeam?.prospectiveIds || []).map(Number), raidRowIds: raidRows.map(r => Number(r[0])),
+        prospectIds: prospects.map(id), prospectAnyReqCapable: prospects.map(v => source.requirements.some(r => economicCapable(v, r))),
+        raidNeededKinds: (raidTeam?.neededKinds || []).map(String), selectedReqKinds: source.requirements.map(r => String(r.kind))
+    });
+    if (!teamResult) return null;
+    return { ...raidTeam, source, economic: true, memberIds: raidTeam?.memberIds || [], prospectiveIds: teamResult.prospectiveIds,
+        retainedProspects: teamResult.retainedProspects, rows: teamResult.rowIndices.map(idx => (idx < raidRows.length ? raidRows[idx] : proofRow(prospects[idx - raidRows.length]))),
+        ownFingerprint: teamResult.ownFingerprint, actualReady: false, ownJoinFingerprint: teamResult.ownJoinFingerprint,
+        requirements: source.requirements, deficits: { economic: teamResult.deficitCount }, neededKinds: teamResult.neededKinds, reason: 'economic_capability_missing' };
 }
 function retainedEconomicProspects(prospects, requirements = [], raidIds = []) {
-    const retained = new Set(raidIds);
-    // Keep coverage before alternatives: one capable actor can satisfy several
-    // recipes. Rehydrate these IDs next pass; never persist candidate frames.
-    for (const requirement of Array.isArray(requirements) ? requirements : []) {
-        if ([...retained].some(value => prospects.some(member => id(member) === value && economicCapable(member, requirement)))) continue;
-        const candidate = prospects.find(member => economicCapable(member, requirement));
-        if (candidate && retained.size < 9) retained.add(id(candidate));
-    }
-    return [...retained].slice(0, 9);
+    const reqList = Array.isArray(requirements) ? requirements : [], capableFlat = [];
+    for (const req of reqList) for (const member of prospects) capableFlat.push(Boolean(economicCapable(member, req)));
+    return loadNative().clanRosterDemandRetainedEconomicProspects(prospects.map(id), capableFlat, reqList.length, raidIds.map(Number));
 }
-
-// Both discovery and the strict comparison run in the admitted native worker.
-// Only the strict result with a physically possible real team can be selected.
 function economicPlan(planner, job, member, spots, warehouseRows, options) {
     const base = { ...options }; delete base.economicMode; delete base.economicRequirements; delete base.recipeKnowledge;
     if (options.economicMode === 'discovery') {
         const plan = planner(member, spots, warehouseRows, discoveryOptions(base));
         return { ...plan, economicRequirements: economicRequirements(plan, base, member, warehouseRows) };
     }
-    const requirements = options.economicRequirements || [];
-    const conditional = conditionalOptions(base, requirements, job.prospects, options.recipeKnowledge);
+    const requirements = options.economicRequirements || [], conditional = conditionalOptions(base, requirements, job.prospects, options.recipeKnowledge);
     const owned = ownAvailable(job.clan);
     conditional.spoilProviders = require('../Bot/Population/ClanEquipmentPartyPolicy').spoilProvidersFor([...owned, ...job.prospects]);
     conditional.spoilCapable ||= requirements.some(row => row.kind === 'spoil' && owned.some(value => economicCapable(value, row)));
-    const plan = planner(member, spots, warehouseRows, conditional);
-    const relevant = economicRequirements(plan, base, member, warehouseRows);
+    const plan = planner(member, spots, warehouseRows, conditional), relevant = economicRequirements(plan, base, member, warehouseRows);
     if (!relevant.length) return plan;
-    if (relevant.every(row => row.kind === 'spoil' && owned.some(value => economicCapable(value, row))))
-        return { ...plan, economicOwnedRequirements: relevant };
-    const team = economicTeam(job.clan, plan, relevant, job.prospects, options.recipeKnowledge,
-        job.prepared?.teams?.[plan.next?.spotId], member, warehouseRows);
-    return team ? { ...plan, economicTeam: team }
-        : planner(member, spots, warehouseRows, base);
+    if (relevant.every(row => row.kind === 'spoil' && owned.some(value => economicCapable(value, row)))) return { ...plan, economicOwnedRequirements: relevant };
+    const team = economicTeam(job.clan, plan, relevant, job.prospects, options.recipeKnowledge, job.prepared?.teams?.[plan.next?.spotId], member, warehouseRows);
+    return team ? { ...plan, economicTeam: team } : planner(member, spots, warehouseRows, base);
 }
-
-// A raid a full nine can take: its source row with the roster size and the
-// estimate. The worker returns only the decoration (raidDecoration); main
-// puts it back on its own source row (decoratedRaid).
-function decoratedRaid(spot, { raidRosterSize, raidEstimate }) {
-    return { ...spot, raidRosterSize, raidEstimate };
-}
-function raidDecoration({ id, raidRosterSize, raidEstimate }) {
-    return { id, raidRosterSize, raidEstimate };
-}
-
-// Called in the existing planning worker. RaidPolicy owns every composition,
-// gear and power decision; the second assessment enforces physical free slots.
-// actualCache: the own roster's assessment per spot id, for one clan, spot list
-// and previous goal (the planning job's; prospects do not change it).
+const decoratedRaid = (spot, { raidRosterSize, raidEstimate }) => ({ ...spot, raidRosterSize, raidEstimate });
+const raidDecoration = ({ id, raidRosterSize, raidEstimate }) => ({ id, raidRosterSize, raidEstimate });
 function prepare(clan, spots, prospects = [], previousGoal = null, readinessCache = new Map(), actualCache = null, raidOptions = {}) {
-    if (clan.members.length > 40) return { raids: [], teams: {}, requests: [], retainedProspects: [] };
-    const ownIds = new Set(clan.members.map(id));
-    const free = Math.max(0, Rules.memberLimit(clan.level) - Number(clan.physicalMemberCount ?? clan.members.length));
-    const pool = [...new Map(prospects.slice(0, 64).filter(member => !Number(member.clanId ?? member.stats?.clanId)
-        && ['tank', 'damage', 'healer', 'mainBuffer', 'healingBuffer'].some(kind => Capabilities.contextualCapability(member, kind)))
-        .map(member => [id(member), member])).values()];
-    const teams = {}, raids = [], requests = new Map();
-    const availableClan = { ...clan, members: clan.members.filter(member => !member.recruitmentReserved
-        && !member.stats?.tradeMeeting && !member.stats?.playerPartyTakeover) };
+    const native = loadNative();
+    const pre = native.clanRosterDemandPreparePreflight(
+        Number(clan.level), Number(clan.physicalMemberCount ?? clan.members.length),
+        clan.members.map(m => ({ id: id(m), recruitmentReserved: Boolean(m.recruitmentReserved), tradeMeeting: Boolean(m.stats?.tradeMeeting), playerPartyTakeover: Boolean(m.stats?.playerPartyTakeover) })),
+        prospects.slice(0, 64).map(m => ({ id: id(m), clanId: Number(m.clanId ?? m.stats?.clanId) || 0,
+            capable: !Number(m.clanId ?? m.stats?.clanId) && ['tank', 'damage', 'healer', 'mainBuffer', 'healingBuffer'].some(kind => Capabilities.contextualCapability(m, kind)) })),
+        spots.map(s => ({ raidBoss: Boolean(s.raidBoss), raidWorldAvailable: s.raidWorldAvailable !== false }))
+    );
+    if (pre.bailEarly) return { raids: [], teams: {}, requests: [], retainedProspects: [] };
+    const ownIds = clan.members.map(id), ownSet = new Set(ownIds), pool = pre.poolProspectIndices.map(i => prospects[i]);
+    const availableClan = { ...clan, members: pre.availableMemberIndices.map(i => clan.members[i]) };
+    const teams = {}, raids = [], requestSpots = [], ownFp = pre.eligibleSpotIndices.length ? ownFingerprint(clan) : '';
+    const GrandBoss = pre.freeSlots > 0 ? require('../RaidBoss/GrandBossRules') : null;
     let retained = [], bestSize = -1;
-    for (const spot of spots) {
-        if (!spot.raidBoss || spot.raidWorldAvailable === false) continue;
-        const options = { ...raidOptions, desiredMembers: 9, readinessCache, preferredMemberIds: [...ownIds] };
+    for (const spotIdx of pre.eligibleSpotIndices) {
+        const spot = spots[spotIdx], options = { ...raidOptions, desiredMembers: 9, readinessCache, preferredMemberIds: ownIds };
         let actual = actualCache?.get(spot.id);
-        if (!actual) {
-            actual = Raid.assessment(availableClan, spot, previousGoal, options);
-            actualCache?.set(spot.id, actual);
-        }
+        if (!actual) { actual = Raid.assessment(availableClan, spot, previousGoal, options); actualCache?.set(spot.id, actual); }
         if (actual.ready && actual.eligible.length >= 9) {
             raids.push(decoratedRaid(spot, { raidRosterSize: actual.eligible.length, raidEstimate: actual.raidEstimate }));
             teams[spot.id] = { source: { id: spot.id, npcId: Number(spot.raidBossTemplateId), avgLevel: Number(spot.avgLevel),
                 raidInstanceId: spot.raidInstanceId || null, fingerprint: sourceFingerprint(spot) }, memberIds: actual.eligible.map(id),
-                rows: actual.eligible.map(proofRow), prospectiveIds: [], ownFingerprint: ownFingerprint(clan), actualReady: true,
-                deficits: actual.deficits, requirements: actual.requirements, neededKinds: [], reason: 'raid_ready',
+                rows: actual.eligible.map(proofRow), prospectiveIds: [], ownFingerprint: ownFp, actualReady: true, deficits: actual.deficits,
+                requirements: actual.requirements, neededKinds: [], reason: 'raid_ready',
                 ...(actual.coreMemberIds ? { coreMemberIds: actual.coreMemberIds, unchargedHelperIds: actual.unchargedHelperIds } : {}),
                 supplies: actual.raidAssessment?.supplies || [], shotPlans: actual.raidAssessment?.shotPlans || [] };
             continue;
         }
-        let future = free ? Raid.assessment({ ...clan, members: [...availableClan.members, ...pool] }, spot, previousGoal, options) : actual;
-        const selectedProspects = future.eligible.filter(member => !ownIds.has(id(member))).slice(0, free);
-        if (selectedProspects.length || future.eligible.some(member => !ownIds.has(id(member)))) {
-            future = Raid.assessment({ ...clan, members: [...availableClan.members, ...selectedProspects] }, spot, previousGoal, options);
-        }
-        const prospectiveIds = future.eligible.filter(member => !ownIds.has(id(member))).map(id);
+        let future = pre.freeSlots ? Raid.assessment({ ...clan, members: [...availableClan.members, ...pool] }, spot, previousGoal, options) : actual;
+        const pick = native.clanRosterDemandPrepareSelectProspects(ownIds, future.eligible.map(id), pre.freeSlots);
+        if (pick.selectedIndices.length || pick.anyNonOwn)
+            future = Raid.assessment({ ...clan, members: [...availableClan.members, ...pick.selectedIndices.map(i => future.eligible[i])] }, spot, previousGoal, options);
+        const prospectiveIds = future.eligible.filter(m => !ownSet.has(id(m))).map(id);
         if (future.eligible.length > bestSize) { retained = prospectiveIds; bestSize = future.eligible.length; }
         if (future.ready && future.eligible.length >= 9) {
             raids.push(decoratedRaid(spot, { raidRosterSize: future.eligible.length, raidEstimate: future.raidEstimate }));
             teams[spot.id] = { source: { id: spot.id, npcId: Number(spot.raidBossTemplateId), avgLevel: Number(spot.avgLevel),
-                raidInstanceId: spot.raidInstanceId || null, fingerprint: sourceFingerprint(spot) },
-                memberIds: future.eligible.map(id), rows: future.eligible.map(proofRow), prospectiveIds,
-                ownFingerprint: ownFingerprint(clan), actualReady: actual.ready && actual.eligible.length >= 9,
-                deficits: actual.deficits, requirements: actual.requirements, neededKinds: neededKinds(actual),
-                reason: actual.ready ? 'raid_ready' : actual.reason,
+                raidInstanceId: spot.raidInstanceId || null, fingerprint: sourceFingerprint(spot) }, memberIds: future.eligible.map(id),
+                rows: future.eligible.map(proofRow), prospectiveIds, ownFingerprint: ownFp, actualReady: actual.ready && actual.eligible.length >= 9,
+                deficits: actual.deficits, requirements: actual.requirements, neededKinds: neededKinds(actual), reason: actual.ready ? 'raid_ready' : actual.reason,
                 ...(future.coreMemberIds ? { coreMemberIds: future.coreMemberIds, unchargedHelperIds: future.unchargedHelperIds } : {}),
                 supplies: future.raidAssessment?.supplies || [], shotPlans: future.raidAssessment?.shotPlans || [] };
         }
-        if (free > 0) {
-            // A prospective nine only exposes a conditional equipment route.
-            // Until the clan chooses it and recruits, keep discovering better
-            // alternatives for its missing roles within the same finite sweep.
-            const kinds = neededKinds(future.ready ? actual : future);
-            const kind = kinds.includes('healer') ? 'healing' : kinds.includes('mainBuffer') ? 'mainBuffer' : kinds.includes('tank') ? 'tank' : 'damage';
-            const entry = requests.get(kind) || { kind, kinds, minLevel: Infinity, maxLevel: 0 };
-            entry.minLevel = Math.min(entry.minLevel, Math.max(1, spot.avgLevel - Raid.MAX_LEVEL_BELOW_BOSS));
-            entry.maxLevel = Math.max(entry.maxLevel, require('../RaidBoss/GrandBossRules').maxLevel(spot, spot.avgLevel + Raid.MAX_LEVEL_ABOVE_BOSS));
-            requests.set(kind, entry);
-        }
+        if (pre.freeSlots > 0) requestSpots.push({ avgLevel: Number(spot.avgLevel),
+            maxLevel: Number(GrandBoss.maxLevel(spot, spot.avgLevel + Raid.MAX_LEVEL_ABOVE_BOSS)), neededKinds: neededKinds(future.ready ? actual : future) });
     }
     return { raids, teams, retainedProspects: retained.slice(0, 9),
-        requests: ['healing', 'mainBuffer', 'tank', 'damage'].flatMap(kind => requests.has(kind) ? [requests.get(kind)] : []) };
+        requests: pre.freeSlots > 0 ? native.clanRosterDemandPrepareAggregateRequests(requestSpots) : [] };
 }
-
 function buildDemand(clan, goal, team, section) {
-    if (team.economic) return { clanId: clan.id, ownerSection: section, goalKey: goal.goalKey,
-        generation: hash([clan.id, section, goal.goalKey, team.source, team.rows.map(row => [row[0], row[2], row[3], row[4]])]), source: team.source,
-        minLevel: Math.min(...team.rows.map(row => row[3]), ...team.requirements.map(row => economicRequest(row).minLevel)), maxLevel: 100,
-        neededKinds: team.neededKinds, classIds: [...new Set([...team.rows.map(row => row[2]),
-            ...team.requirements.flatMap(row => economicRequest(row).classIds)])], requirements: team.requirements,
-        newMemberIds: team.prospectiveIds, proof: { ownFingerprint: team.ownFingerprint, ownJoinFingerprint: team.ownJoinFingerprint, rows: team.rows }, reason: team.reason, status: 'waiting' };
-    const kinds = [...new Set([...team.neededKinds, ...team.rows.filter(row => team.prospectiveIds.includes(row[0]))
-        .map(row => Raid.raidRole({ classId: row[2], level: row[3] }) === 'buffer' ? 'mainBuffer' : Raid.raidRole({ classId: row[2], level: row[3] }))])];
-    const generation = hash([clan.id, section, goal.goalKey, team.source.fingerprint,
-        team.rows.map(row => [row[0], row[2], row[3], row[4]]).sort((a, b) => a[0] - b[0]), team.requirements,
-        team.coreMemberIds || null, team.unchargedHelperIds || null,
-        team.coreMemberIds ? require('./ClanRaidExpedition').groups({ memberIds: team.memberIds, coreMemberIds: team.coreMemberIds }) : null]);
-    return { clanId: clan.id, ownerSection: section, goalKey: goal.goalKey, generation, desiredMembers: 9,
-        source: team.source, minLevel: Math.max(1, team.source.avgLevel - Raid.MAX_LEVEL_BELOW_BOSS),
-        maxLevel: require('../RaidBoss/GrandBossRules').maxLevel(team.source, team.source.avgLevel + Raid.MAX_LEVEL_ABOVE_BOSS), neededKinds: kinds,
-        classIds: Capabilities.classIdsForRequirements(kinds), requirements: team.requirements, deficits: team.deficits,
-        newMemberIds: team.prospectiveIds, proof: { ownFingerprint: team.ownFingerprint, rows: team.rows },
-        reason: team.reason, status: 'waiting' };
+    const native = loadNative(), rows = team.rows.map(r => ({ id: Number(r[0]), classId: Number(r[2]), level: Number(r[3]), fingerprint: optStr(r[4]) }));
+    if (team.economic) {
+        const reqs = team.requirements.map(economicRequest);
+        const meta = native.clanRosterDemandBuildDemandMeta({
+            economic: true, clanId: Number(clan.id), section: optStr(section), goalKey: optStr(goal.goalKey), sourceJson: jsonOr(team.source, 'null'),
+            sourceAvgLevel: 0, maxLevel: 100, rows, reqMinLevels: reqs.map(r => Number(r.minLevel)), reqClassIds: reqs.flatMap(r => r.classIds.map(Number)),
+            neededKinds: (team.neededKinds || []).map(String), prospectiveRoles: [], requirementsJson: 'null', memberIds: [] });
+        return { clanId: clan.id, ownerSection: section, goalKey: goal.goalKey, generation: meta.generation, source: team.source,
+            minLevel: meta.minLevel, maxLevel: meta.maxLevel, neededKinds: meta.neededKinds, classIds: meta.classIds || [], requirements: team.requirements,
+            newMemberIds: team.prospectiveIds, proof: { ownFingerprint: team.ownFingerprint, ownJoinFingerprint: team.ownJoinFingerprint, rows: team.rows },
+            reason: team.reason, status: 'waiting' };
+    }
+    const prospectiveRoles = team.rows.filter(r => team.prospectiveIds.includes(r[0])).map(r => String(Raid.raidRole({ classId: r[2], level: r[3] })));
+    const meta = native.clanRosterDemandBuildDemandMeta({
+        economic: false, clanId: Number(clan.id), section: optStr(section), goalKey: optStr(goal.goalKey), sourceJson: 'null',
+        sourceFingerprint: optStr(team.source.fingerprint), sourceAvgLevel: Number(team.source.avgLevel),
+        maxLevel: Number(require('../RaidBoss/GrandBossRules').maxLevel(team.source, team.source.avgLevel + Raid.MAX_LEVEL_ABOVE_BOSS)),
+        rows, reqMinLevels: [], reqClassIds: [], neededKinds: (team.neededKinds || []).map(String), prospectiveRoles,
+        requirementsJson: jsonOr(team.requirements, 'null'), memberIds: (team.memberIds || []).map(Number),
+        coreMemberIds: team.coreMemberIds ? team.coreMemberIds.map(Number) : undefined,
+        unchargedHelperIds: team.unchargedHelperIds ? team.unchargedHelperIds.map(Number) : undefined });
+    return { clanId: clan.id, ownerSection: section, goalKey: goal.goalKey, generation: meta.generation, desiredMembers: 9, source: team.source,
+        minLevel: meta.minLevel, maxLevel: meta.maxLevel, neededKinds: meta.neededKinds, classIds: Capabilities.classIdsForRequirements(meta.neededKinds),
+        requirements: team.requirements, deficits: team.deficits, newMemberIds: team.prospectiveIds,
+        proof: { ownFingerprint: team.ownFingerprint, rows: team.rows }, reason: team.reason, status: 'waiting' };
 }
 function fullRoster(clan, goal, team, section) {
     const demand = buildDemand(clan, goal, team, section);
     return { clanId: clan.id, ownerSection: section, goalKey: goal.goalKey, generation: demand.generation,
-        memberIds: team.memberIds, sourceId: team.source.id, npcId: team.source.npcId,
-        raidInstanceId: team.source.raidInstanceId, sourceFingerprint: team.source.fingerprint,
-        ...(team.coreMemberIds ? { coreMemberIds: team.coreMemberIds, unchargedHelperIds: team.unchargedHelperIds || [] } : {}),
+        memberIds: team.memberIds, sourceId: team.source.id, npcId: team.source.npcId, raidInstanceId: team.source.raidInstanceId,
+        sourceFingerprint: team.source.fingerprint, ...(team.coreMemberIds ? { coreMemberIds: team.coreMemberIds, unchargedHelperIds: team.unchargedHelperIds || [] } : {}),
         minPartySize: team.memberIds.length, maxPartySize: team.memberIds.length };
 }
 function activeDemand(clan) {
-    const demand = clan.state?.recruitmentDemand;
-    const goal = clan.state?.[demand?.ownerSection];
-    return demand && goal && goal.goalKey === demand.goalKey && goal.status !== 'completed'
-        && goal.controlledBy !== 'player' ? demand : null;
+    const demand = clan.state?.recruitmentDemand, goal = clan.state?.[demand?.ownerSection];
+    return loadNative().clanRosterDemandIsActiveDemand(Boolean(demand), optStr(demand?.goalKey), Boolean(goal), optStr(goal?.goalKey), optStr(goal?.status), optStr(goal?.controlledBy)) ? demand : null;
 }
 function intakeContext(candidate, clan) {
     if (clan.state?.mode !== 'autonomous') return null;
     const demand = activeDemand(clan);
+    let strategyCapability = false, candidateCapable = false;
     if (!demand) {
         const strategy = require('./ClanStrategyPolicy').active(clan);
         const roles = strategy?.objective === 'recruit' && strategy.status === 'active' ? strategy.target.roles || [] : [];
-        const capability = roles.some(role => {
+        strategyCapability = roles.some(role => {
             const kind = role === 'buffer' ? 'mainBuffer' : role;
-            return !clan.members.some(member => Capabilities.contextualCapability(member, kind, { beneficiaries: clan.members }))
+            return !clan.members.some(m => Capabilities.contextualCapability(m, kind, { beneficiaries: clan.members }))
                 && Capabilities.contextualCapability(candidate, kind, { beneficiaries: clan.members });
         });
-        return { contextualAllowed: Number(clan.physicalMemberCount ?? clan.members.length) < Rules.memberLimit(clan.level),
-            targetMemberCount: Rules.memberLimit(clan.level), ...(capability ? { roleNeed: true } : {}) };
+    } else {
+        const ownIds = new Set(clan.members.map(id)), remaining = [...new Set(demand.newMemberIds)].filter(value => !ownIds.has(value));
+        candidateCapable = remaining.includes(id(candidate)) && candidate.level >= demand.minLevel && candidate.level <= demand.maxLevel
+            && (demand.source?.kind === 'economic'
+                ? demand.requirements.some(req => economicCapable(candidate, req)) || demand.neededKinds.some(kind => Capabilities.contextualCapability(candidate, kind))
+                : demand.neededKinds.some(kind => Capabilities.contextualCapability(candidate, kind)));
     }
-    const ownIds = new Set(clan.members.map(id));
-    const remaining = [...new Set(demand.newMemberIds)].filter(value => !ownIds.has(value));
-    if (!remaining.includes(id(candidate))) {
-        // Ordinary growth continues alongside equipment work, keeping room
-        // for the specialists already selected by the native task planner.
-        return { contextualAllowed: Rules.memberLimit(clan.level)
-            - Number(clan.physicalMemberCount ?? clan.members.length) > remaining.length };
-    }
-    const allowed = candidate.level >= demand.minLevel && candidate.level <= demand.maxLevel
-        && (demand.source?.kind === 'economic' ? demand.requirements.some(requirement => economicCapable(candidate, requirement))
-            || demand.neededKinds.some(kind => Capabilities.contextualCapability(candidate, kind))
-            : demand.neededKinds.some(kind => Capabilities.contextualCapability(candidate, kind)));
-    return { contextualAllowed: allowed, roleNeed: allowed, growthNeed: allowed && remaining.length > 0,
-        targetMemberCount: Math.min(Rules.memberLimit(clan.level), clan.members.length + remaining.length) };
+    return loadNative().clanRosterDemandIntakeContext({
+        mode: optStr(clan.state?.mode), hasActiveDemand: Boolean(demand), clanLevel: Number(clan.level),
+        physicalMemberCount: Number(clan.physicalMemberCount ?? clan.members.length), memberCount: clan.members.length,
+        ownMemberIds: clan.members.map(id), strategyCapability, candidateId: id(candidate), candidateLevel: Number(candidate.level),
+        demandNewMemberIds: demand ? demand.newMemberIds.map(Number) : [], demandMinLevel: demand ? Number(demand.minLevel) : 0,
+        demandMaxLevel: demand ? Number(demand.maxLevel) : 0, candidateCapable
+    }) ?? null;
 }
 
 module.exports = { memberFingerprint, ownFingerprint, ownJoinFingerprint, ownerSection, sourceFingerprint, goalFingerprint, scanKey, scanSources, scanKeyForSources, hash, neededKinds, proofRow, activeDemand,

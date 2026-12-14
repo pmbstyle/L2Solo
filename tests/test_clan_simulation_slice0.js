@@ -1,4 +1,6 @@
 const assert = require('assert');
+const path = require('path');
+const { Worker } = require('worker_threads');
 
 require('../src/Global');
 
@@ -127,6 +129,130 @@ assert.strictEqual(drops[0].name, 'Blood Mark');
         ContribPolicy.scaledAdenaRequirement(0, { adena: null }, { levelOneAdenaBase: 1000, levelTwoAdenaBase: 2000, adenaRateExponent: 1 }),
         10
     );
+
+    // Wave 2 regression controls: admission empty-reason & null-members, goalFingerprint numeric sourceId,
+    // targetKey arbitrary/reordered fields, and scanSources localeCompare punctuation order.
+    const crypto = require('node:crypto');
+    const RaidRoster = require('../src/GameServer/Clan/ClanRaidRoster');
+    const RosterDemand = require('../src/GameServer/Clan/ClanRosterDemand');
+    const StrategyPolicy = require('../src/GameServer/Clan/ClanStrategyPolicy');
+    assert.deepStrictEqual(RaidRoster.admission({ partyId: 'p1', stats: {} }, null, { id: 's1' }), { ok: true, legacy: true });
+    const marker = {
+        clanId: 7, ownerSection: 'goal', goalKey: 'g1', generation: 'gen1',
+        memberIds: [1, 2, 3, 4, 5, 6, 7, 8, 9], sourceId: 'raid:100', npcId: 100,
+        raidInstanceId: 'inst1', minPartySize: 9, maxPartySize: 9
+    };
+    const fakeMembers = marker.memberIds.map((id) => ({ characterId: id, clanId: 7, classId: 1, level: 50, partyId: 'p1', phase: 'cold', hp: 100, stats: {} }));
+    const failAdm = RaidRoster.admission(
+        { partyId: 'p1', spotId: 'raid:100', memberIds: marker.memberIds, stats: { objective: { fullRoster: marker } } },
+        fakeMembers,
+        { id: 'raid:100', raidBossTemplateId: 100, raidInstanceId: 'inst1', raidWorldAvailable: true },
+        {
+            owner: { mode: 'autonomous', marker, raidBlocked: false, members: marker.memberIds.map((id) => [id, 1, 7, 50, false]) },
+            phase: 'cold', arrived: true, timestamp: 1000,
+            assessment: { ready: false, reason: '', eligible: [] }
+        }
+    );
+    assert.deepStrictEqual(failAdm, { ok: false, reason: 'raid_roster_composition' });
+    const numGoal = {
+        goalKey: 'k1', type: 'item', status: 'executing', controlledBy: null,
+        target: { itemId: 1419 }, plan: { kind: 'farm', sourceId: 12079, economicRequirements: null }, assignedMemberIds: [1, 2]
+    };
+    const expectedGoalFp = crypto.createHash('sha256').update(JSON.stringify([
+        numGoal.goalKey, numGoal.type, numGoal.status, null, numGoal.target,
+        numGoal.plan.kind, numGoal.plan.sourceId, null, numGoal.assignedMemberIds
+    ])).digest('hex').slice(0, 16);
+    assert.strictEqual(RosterDemand.goalFingerprint(numGoal), expectedGoalFp);
+    const punctSpots = [
+        { id: 'spot_a', avgLevel: 50, raidBossTemplateId: 1 },
+        { id: 'spot-b', avgLevel: 50, raidBossTemplateId: 2 },
+        { id: 'spot:c', avgLevel: 50, raidBossTemplateId: 3 },
+        { id: 'raid_100', avgLevel: 50, raidBossTemplateId: 4 },
+        { id: 'raid:100', avgLevel: 50, raidBossTemplateId: 5 }
+    ];
+    const expectedScanFp = crypto.createHash('sha256').update(JSON.stringify(
+        punctSpots.map((s) => [s.id, s.avgLevel, s.raidBossTemplateId]).sort((l, r) => String(l[0]).localeCompare(String(r[0])))
+    )).digest('hex').slice(0, 16);
+    assert.strictEqual(RosterDemand.scanSources(punctSpots), expectedScanFp);
+    for (const strat of [
+        { objective: 'clan_hall', target: { adena: 500000, hallId: 21 } },
+        { objective: 'raid_preparation', target: { sourceId: 'raid:10137' } },
+        { objective: 'equip_roster', target: { upgrades: null } },
+        { objective: 'custom', target: { foo: 'bar' } }
+    ]) {
+        const expTk = crypto.createHash('sha256').update(JSON.stringify([strat.objective, strat.target])).digest('hex').slice(0, 24);
+        assert.strictEqual(StrategyPolicy.targetKey(strat), expTk);
+    }
 }
 
-console.log('Clan simulation Slice 0 checks passed');
+(async () => {
+    const workerRes = await new Promise((resolve, reject) => {
+        const w = new Worker(`
+            const assert = require('assert');
+            const path = require('path');
+            const { parentPort, workerData } = require('worker_threads');
+            const root = workerData.root;
+            const addon = require(path.join(root, 'src/NativeAddon')).createRequiredLoader([])();
+            const SimConfig = require(path.join(root, 'src/GameServer/Clan/ClanSimulationConfig'));
+            const Scheduler = require(path.join(root, 'src/GameServer/Clan/ClanActionScheduler'));
+            const Membership = require(path.join(root, 'src/GameServer/Clan/ClanMembershipPolicy'));
+            const Ambition = require(path.join(root, 'src/GameServer/Clan/ClanAmbitionRules'));
+            const Alliance = require(path.join(root, 'src/GameServer/Clan/ClanAllianceRules'));
+            const WarRules = require(path.join(root, 'src/GameServer/Clan/ClanWarRules'));
+            const StageMetrics = require(path.join(root, 'src/GameServer/Clan/ClanStageMetrics'));
+            const Expedition = require(path.join(root, 'src/GameServer/Clan/ClanRaidExpedition'));
+
+            // Positive and negative controls across all 6 M1C-2 l2-clan-core Wave 2 submodules.
+            assert.equal(SimConfig.founderMinLevel, 20);
+            assert.equal(Scheduler.select([], {}, 1000).action, null);
+            assert.equal(Membership.foreignGoal({ stats: { clanId: 1 } }, { clanGoal: { clanId: 2 } }), true);
+            assert.equal(Membership.foreignGoal({ stats: { clanId: 1 } }, { clanGoal: { clanId: 1 } }), false);
+            assert.equal(Ambition.ID, 503);
+            assert.equal(Alliance.isChest(5173), true);
+            assert.equal(Alliance.isChest(5172), false);
+            assert.equal(WarRules.relation({ active: 1 }, { active: 1 }).status, 'mutual');
+            assert.equal(WarRules.relation(null, null).status, 'neutral');
+            assert.deepEqual(StageMetrics.snapshot(new Map()), { enabled: false });
+            assert.equal(Expedition.capacity({ memberIds: [1, 2, 3, 4, 5, 6, 7, 8, 9] }), 9);
+            assert.equal(addon.clanRaidPolicyRaidRole(false, 'healer'), 'healer');
+            assert.equal(addon.clanRaidOpsCombatRole(false, 'healer'), 'healer');
+            assert.equal(addon.clanRosterDemandIsActiveDemand(false, undefined, false, undefined, undefined, undefined), false);
+            assert.equal(addon.clanStrategyPolicySha256Hex24('abc'), 'ba7816bf8f01cfea414140de');
+            // Regression: 21 open Clan Halls with 0.6e-12 score steps must never panic on non-transitive sort.
+            const openHalls = Array.from({ length: 21 }, (_, i) => {
+                const price = 100000 + i * 1000;
+                return { hallId: i + 1, grade: 3.0 * price * (1.0 + i * 0.6e-12), town: '', price, tieBreak: i };
+            });
+            let seed = 1;
+            for (let i = openHalls.length - 1; i > 0; i--) {
+                seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                const j = seed % (i + 1);
+                [openHalls[i], openHalls[j]] = [openHalls[j], openHalls[i]];
+            }
+            const snap = addon.clanStrategyPolicySnapshot({
+                summaryInput: {
+                    clanLevelRaw: 2, clanCapacityLevel: 2, leaderId: 1, leaderDrive: 'progression',
+                    leaderTraits: { sociability: 0.5, commitment: 0.5, caution: 0.5, ambition: 1.0, assertiveness: 0.5, empathy: 0.5, resilience: 0.5 },
+                    members: [], warehouse: [], maintenance: 0, income: 0, failureCounts: []
+                },
+                botLevel: 60, advanceAdenaCost: 0, equipCandidates: [],
+                openHalls, memberTowns: [], preferredHallId: 0, hasActiveStrategy: false
+            });
+            assert.equal(snap.candidates.some((c) => c.objective === 'clan_hall'), true);
+            // Regression: huge reqCount on empty capableFlat returns immediately without spinning.
+            assert.deepEqual(addon.clanRosterDemandRetainedEconomicProspects([1, 2], [], 0xFFFFFFFF, []), []);
+
+            const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|Global\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));
+            assert.deepEqual(forbidden, [], 'worker-safe clan Wave 2 modules must load zero forbidden modules');
+            parentPort.postMessage({ ok: true });
+        `, { eval: true, workerData: { root: path.resolve(__dirname, '..') } });
+        w.on('message', resolve);
+        w.on('error', reject);
+        w.on('exit', (code) => { if (code !== 0) reject(new Error(`ClanWave2 worker exited ${code}`)); });
+    });
+    assert.strictEqual(workerRes.ok, true);
+    console.log('Clan simulation Slice 0 checks passed');
+})().catch((err) => {
+    console.error(err);
+    process.exit(1);
+});
