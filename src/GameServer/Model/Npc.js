@@ -2,10 +2,44 @@ const CreatureModel = invoke('GameServer/Model/Creature');
 const Formulas      = invoke('GameServer/Formulas');
 const NpcCombatChoice = invoke('GameServer/Npc/NpcCombatChoice');
 const NpcTraits = invoke('GameServer/Npc/NpcTraits');
+const npcLocationBatchDepth = new WeakMap();
+
+function publishNpcLocation(npc) {
+    if (!npcLocationBatchDepth.has(npc)) {
+        invoke('GameServer/World/World').syncNpcPosition?.(npc);
+    }
+}
 
 class NpcModel extends CreatureModel {
 
     // Set
+
+    setLocX(data) {
+        super.setLocX(data);
+        publishNpcLocation(this);
+    }
+
+    setLocY(data) {
+        super.setLocY(data);
+        publishNpcLocation(this);
+    }
+
+    setLocZ(data) {
+        super.setLocZ(data);
+        publishNpcLocation(this);
+    }
+
+    setLocXYZ(coords) {
+        const previousDepth = npcLocationBatchDepth.get(this) || 0;
+        npcLocationBatchDepth.set(this, previousDepth + 1);
+        try {
+            super.setLocXYZ(coords);
+        } finally {
+            if (previousDepth === 0) npcLocationBatchDepth.delete(this);
+            else npcLocationBatchDepth.set(this, previousDepth);
+        }
+        publishNpcLocation(this);
+    }
 
     setStateRun(data) {
         this.model.stateRun = data;

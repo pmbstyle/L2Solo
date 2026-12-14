@@ -183,4 +183,17 @@ assert.strictEqual(subsystemSnapshot.count, 1, 'hot subsystem telemetry must ret
 assert.strictEqual(subsystemSnapshot.p95Ms, 3, 'hot subsystem telemetry must expose stage p95 duration');
 assert.strictEqual(subsystemSnapshot.items, 1, 'hot subsystem telemetry must retain measured stage work');
 
+// Infinite keepHotRadius must evaluate cleanly without throwing.
+const Config = invoke('GameServer/Bot/Population/PopulationConfig');
+const savedCooldownRadius = Config.cooldownRadius;
+try {
+    Config.cooldownRadius = Infinity;
+    const farBot = botSession(6001, 50_000);
+    const evaluated = Policy.evaluate(farBot, [player], 30000);
+    assert.strictEqual(evaluated.tier, 'visible');
+    assert.strictEqual(evaluated.reason, 'out_of_view');
+} finally {
+    Config.cooldownRadius = savedCooldownRadius;
+}
+
 console.log('Hot actor LOD policy checks passed');

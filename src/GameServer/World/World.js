@@ -8,6 +8,8 @@ const RaidBossState = invoke('GameServer/World/RaidBossState');
 const RaidBossMinionManager = invoke('GameServer/World/RaidBossMinionManager');
 const RaidEntityIndex = invoke('GameServer/World/RaidEntityIndex');
 const NpcObjectIndex = require('./NpcObjectIndex');
+const SpatialNative = require('./SpatialNative');
+const HotWorldNative = require('./HotWorldNative');
 const GroundItemVisibility = require('./GroundItemVisibility');
 const CharacterLocationRuntime = require('./CharacterLocationRuntime');
 const PvpPartyMembershipKeys = require('./PvpPartyMembershipKeys');
@@ -214,19 +216,141 @@ function coldBotTell(playerSession, state, text) {
 }
 
 const { CLIENT_VISIBILITY_RADIUS, NPC_GRID_SIZE, inClientView } = invoke('GameServer/World/WorldConstants');
+const NATIVE_NPC_CELL_SIZE = 1024;
+const MAX_HOT_WORLD_COORD = 16_777_216;
+const SIEGE_GUARD_RANGE_PAD = 128;
+const HOT_NPC_SPEC_SCRATCH = new Float64Array(HotWorldNative.ENTITY_SPEC_STRIDE);
+let cachedAggroRange;
+let cachedAttackRange;
+let cachedTownGuard;
 
-function parseNpcGridCode(key) {
-    if (typeof key !== 'string') return null;
-    const sep = key.indexOf('_');
-    if (sep <= 0 || sep === key.length - 1) return null;
-    const egx = Number(key.slice(0, sep));
-    const egy = Number(key.slice(sep + 1));
-    if (!Number.isInteger(egx) || !Number.isInteger(egy)
-        || egx < -32768 || egx > 32767 || egy < -32768 || egy > 32767
-        || `${egx}_${egy}` !== key) {
-        return null;
+function npcAggroRangeOf(npc) {
+    if (npc?.siegeType === 'guard') {
+        const rawBase = Number(npc.fetchAtkRadius?.());
+        const base = Number.isFinite(rawBase)
+            ? Math.max(0, rawBase)
+            : (rawBase === Infinity ? MAX_HOT_WORLD_COORD : 0);
+        cachedAttackRange ||= invoke('GameServer/Actor/AttackRange');
+        const col = Number(cachedAttackRange.collisionRadius(npc));
+        const safeCol = Number.isFinite(col) ? Math.max(0, col) : 0;
+        return Math.min(MAX_HOT_WORLD_COORD, base + safeCol + SIEGE_GUARD_RANGE_PAD);
     }
-    return (egx + 32768) * 65536 + (egy + 32768);
+    cachedAggroRange ||= invoke('GameServer/Npc/NpcAggroRange');
+    const rawBase = Number(cachedAggroRange.of(Number(npc?.fetchSelfId?.() || 0)));
+    const base = Number.isFinite(rawBase) ? Math.max(0, rawBase) : 0;
+    const range = npc?.festivalRun ? Math.max(base, 1200) : base;
+    return Math.min(MAX_HOT_WORLD_COORD, range);
+}
+
+function isTownGuardNpc(npc) {
+    cachedTownGuard ||= invoke('GameServer/Npc/TownGuard');
+    return cachedTownGuard.isTownGuard(npc);
+}
+
+function createNativeNpcState() {
+    return {
+        spatial: SpatialNative.createSpatialGrid(NATIVE_NPC_CELL_SIZE),
+        hotWorld: HotWorldNative.createHotWorld(NATIVE_NPC_CELL_SIZE),
+        npcToHandle: new WeakMap(),
+        handleToNpc: new Map(),
+        hotNpcHandles: new Set(),
+        activeActorHandles: 0,
+        nextHandle: 1
+    };
+}
+
+function removeNpcHandleFromNative(state, npc) {
+    const handle = state.npcToHandle.get(npc);
+    if (handle === undefined) return false;
+    state.spatial.remove(handle);
+    if (state.hotNpcHandles.delete(handle)) state.hotWorld.removeEntity(handle);
+    state.handleToNpc.delete(handle);
+    state.npcToHandle.delete(npc);
+    return true;
+}
+
+function upsertNpcIntoNative(state, npc) {
+    const x = Number(npc.fetchLocX?.());
+    const y = Number(npc.fetchLocY?.());
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        removeNpcHandleFromNative(state, npc);
+        return;
+    }
+    let handle = state.npcToHandle.get(npc);
+    if (handle === undefined) {
+        if (state.nextHandle > 0x7FFFFFFF) return;
+        handle = state.nextHandle++;
+        state.npcToHandle.set(npc, handle);
+        state.handleToNpc.set(handle, npc);
+    }
+    state.spatial.upsert(handle, x, y);
+
+    const hostile = Boolean(npc.fetchHostile?.());
+    const z = Number(npc.fetchLocZ?.() ?? 0);
+    if (hostile
+        && Number.isFinite(z)
+        && Math.abs(x) <= MAX_HOT_WORLD_COORD
+        && Math.abs(y) <= MAX_HOT_WORLD_COORD
+        && Math.abs(z) <= MAX_HOT_WORLD_COORD) {
+        let flags = HotWorldNative.FLAG_ALIVE | HotWorldNative.FLAG_NPC | HotWorldNative.FLAG_HOSTILE;
+        if (npc.siegeType === 'guard') flags |= HotWorldNative.FLAG_SIEGE_GUARD;
+        if (npc.fetchIsRaidBoss?.() === true) flags |= HotWorldNative.FLAG_RAID_BOSS;
+        if (isTownGuardNpc(npc)) flags |= HotWorldNative.FLAG_TOWN_GUARD;
+        const aggroRadius = npcAggroRangeOf(npc);
+        HOT_NPC_SPEC_SCRATCH[0] = handle;
+        HOT_NPC_SPEC_SCRATCH[1] = flags;
+        HOT_NPC_SPEC_SCRATCH[2] = 1;
+        HOT_NPC_SPEC_SCRATCH[3] = 1;
+        HOT_NPC_SPEC_SCRATCH[4] = 0;
+        HOT_NPC_SPEC_SCRATCH[5] = 0;
+        HOT_NPC_SPEC_SCRATCH[6] = 0;
+        HOT_NPC_SPEC_SCRATCH[7] = 0;
+        HOT_NPC_SPEC_SCRATCH[8] = 0;
+        HOT_NPC_SPEC_SCRATCH[9] = 0;
+        HOT_NPC_SPEC_SCRATCH[10] = 0;
+        HOT_NPC_SPEC_SCRATCH[11] = x;
+        HOT_NPC_SPEC_SCRATCH[12] = y;
+        HOT_NPC_SPEC_SCRATCH[13] = z;
+        HOT_NPC_SPEC_SCRATCH[14] = 0;
+        HOT_NPC_SPEC_SCRATCH[15] = aggroRadius;
+        HOT_NPC_SPEC_SCRATCH[16] = 0;
+        HOT_NPC_SPEC_SCRATCH[17] = 0;
+        state.hotWorld.upsertEntity(HOT_NPC_SPEC_SCRATCH);
+        state.hotNpcHandles.add(handle);
+    } else if (state.hotNpcHandles.delete(handle)) {
+        state.hotWorld.removeEntity(handle);
+    }
+}
+
+function ensureNativeNpcState(npcState) {
+    if (npcState.nativeMirror === npcState.grid && npcState.nativeState) {
+        return npcState.nativeState;
+    }
+    if (!(npcState.gridKeys instanceof WeakMap)) npcState.gridKeys = new WeakMap();
+    const state = createNativeNpcState();
+    npcState.nativeState = state;
+    npcState.nativeSpatial = state.spatial;
+    npcState.hotWorld = state.hotWorld;
+    npcState.nativeMirror = npcState.grid;
+    if (npcState.grid && typeof npcState.grid === 'object') {
+        for (const [key, sector] of Object.entries(npcState.grid)) {
+            if (!Array.isArray(sector)) continue;
+            // Ignore non-canonical synthetic grid keys (e.g. '1_', '01_0').
+            const sep = key.indexOf('_');
+            if (sep <= 0 || sep === key.length - 1) continue;
+            const gx = Number(key.slice(0, sep));
+            const gy = Number(key.slice(sep + 1));
+            if (!Number.isInteger(gx) || !Number.isInteger(gy) || `${gx}_${gy}` !== key) continue;
+            for (let i = 0; i < sector.length; i++) {
+                const existing = sector[i];
+                if (existing?.fetchLocX && existing?.fetchLocY) {
+                    npcState.gridKeys.set(existing, key);
+                    upsertNpcIntoNative(state, existing);
+                }
+            }
+        }
+    }
+    return state;
 }
 
 function isBotSession(session) {
@@ -1128,23 +1252,13 @@ const World = {
         const raidIndexed = RaidEntityIndex.add(this, npc);
         if (!npc.fetchLocX || !npc.fetchLocY) return raidIndexed;
         if (!(this.npc.gridKeys instanceof WeakMap)) this.npc.gridKeys = new WeakMap();
-        if (!(this.npc.gridCodes instanceof WeakMap)) this.npc.gridCodes = new WeakMap();
-        if (this.npc.gridMirror !== this.npc.grid || !(this.npc.gridByCode instanceof Map)) {
-            this.npc.gridByCode = new Map();
-            this.npc.gridMirror = this.npc.grid;
-            for (const [existingKey, existingSector] of Object.entries(this.npc.grid)) {
-                if (!Array.isArray(existingSector)) continue;
-                const existingCode = parseNpcGridCode(existingKey);
-                if (existingCode !== null) this.npc.gridByCode.set(existingCode, existingSector);
-            }
-        }
-        const gx = Math.floor(npc.fetchLocX() / NPC_GRID_SIZE);
-        const gy = Math.floor(npc.fetchLocY() / NPC_GRID_SIZE);
+        const state = ensureNativeNpcState(this.npc);
+        const x = Number(npc.fetchLocX());
+        const y = Number(npc.fetchLocY());
+        const gx = Math.floor(x / NPC_GRID_SIZE);
+        const gy = Math.floor(y / NPC_GRID_SIZE);
         const key = `${gx}_${gy}`;
-        const code = gx >= -32768 && gx <= 32767 && gy >= -32768 && gy <= 32767
-            ? (gx + 32768) * 65536 + (gy + 32768) : null;
         const previousKey = this.npc.gridKeys.get(npc);
-        const previousCode = this.npc.gridCodes.get(npc);
         if (previousKey && previousKey !== key) {
             const previousSector = this.npc.grid[previousKey];
             const previousIndex = previousSector?.indexOf(npc) ?? -1;
@@ -1152,26 +1266,78 @@ const World = {
                 const last = previousSector.pop();
                 if (previousIndex < previousSector.length) previousSector[previousIndex] = last;
             }
-            if (previousSector?.length === 0) {
-                delete this.npc.grid[previousKey];
-                const deleteCode = previousCode !== undefined && previousCode !== null
-                    ? previousCode
-                    : parseNpcGridCode(previousKey);
-                if (deleteCode !== null) this.npc.gridByCode.delete(deleteCode);
-            }
+            if (previousSector?.length === 0) delete this.npc.grid[previousKey];
         }
         let sector = this.npc.grid[key];
         if (!Array.isArray(sector)) {
             sector = [];
             this.npc.grid[key] = sector;
-        }
-        if (code !== null && this.npc.gridByCode.get(code) !== sector) {
-            this.npc.gridByCode.set(code, sector);
+        } else {
+            for (let i = 0; i < sector.length; i++) {
+                const existing = sector[i];
+                if (existing && existing !== npc && !state.npcToHandle.has(existing)) {
+                    this.npc.gridKeys.set(existing, key);
+                    upsertNpcIntoNative(state, existing);
+                }
+            }
         }
         if (!sector.includes(npc)) sector.push(npc);
         this.npc.gridKeys.set(npc, key);
-        if (code !== null) this.npc.gridCodes.set(npc, code);
-        else this.npc.gridCodes.delete(npc);
+        upsertNpcIntoNative(state, npc);
+        return true;
+    },
+
+    syncNpcPosition(npc) {
+        if (!npc || !this.npc) return false;
+        const state = this.npc.nativeState;
+        if (!state || this.npc.nativeMirror !== this.npc.grid) return false;
+        const handle = state.npcToHandle.get(npc);
+        const trackedInGrid = this.npc.gridKeys instanceof WeakMap && this.npc.gridKeys.has(npc);
+        if (handle === undefined && !trackedInGrid) return false;
+        const x = Number(npc.fetchLocX?.());
+        const y = Number(npc.fetchLocY?.());
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            if (handle !== undefined) removeNpcHandleFromNative(state, npc);
+            return false;
+        }
+        if (handle === undefined) {
+            upsertNpcIntoNative(state, npc);
+        } else {
+            state.spatial.upsert(handle, x, y);
+            const z = Number(npc.fetchLocZ?.() ?? 0);
+            const inHotBounds = Number.isFinite(z)
+                && Math.abs(x) <= MAX_HOT_WORLD_COORD
+                && Math.abs(y) <= MAX_HOT_WORLD_COORD
+                && Math.abs(z) <= MAX_HOT_WORLD_COORD;
+            if (state.hotNpcHandles.has(handle)) {
+                if (inHotBounds) {
+                    state.hotWorld.setPosition(handle, x, y, z);
+                } else {
+                    state.hotNpcHandles.delete(handle);
+                    state.hotWorld.removeEntity(handle);
+                }
+            } else if (inHotBounds && Boolean(npc.fetchHostile?.())) {
+                upsertNpcIntoNative(state, npc);
+            }
+        }
+        const key = `${Math.floor(x / NPC_GRID_SIZE)}_${Math.floor(y / NPC_GRID_SIZE)}`;
+        const previousKey = this.npc.gridKeys?.get(npc);
+        if (previousKey && previousKey !== key) {
+            const previousSector = this.npc.grid[previousKey];
+            const previousIndex = previousSector?.indexOf(npc) ?? -1;
+            if (previousIndex >= 0) {
+                const last = previousSector.pop();
+                if (previousIndex < previousSector.length) previousSector[previousIndex] = last;
+            }
+            if (previousSector?.length === 0) delete this.npc.grid[previousKey];
+            let sector = this.npc.grid[key];
+            if (!Array.isArray(sector)) {
+                sector = [];
+                this.npc.grid[key] = sector;
+            }
+            if (!sector.includes(npc)) sector.push(npc);
+            this.npc.gridKeys.set(npc, key);
+        }
         return true;
     },
 
@@ -1180,74 +1346,69 @@ const World = {
         NpcObjectIndex.remove(this, npc);
         const raidRemoved = RaidEntityIndex.remove(this, npc);
         if (!npc.fetchLocX || !npc.fetchLocY) return raidRemoved;
+        const state = this.npc.nativeMirror === this.npc.grid ? this.npc.nativeState : null;
+        if (state) removeNpcHandleFromNative(state, npc);
         if (!(this.npc.gridKeys instanceof WeakMap)) this.npc.gridKeys = new WeakMap();
         // NPCs move after insertion. Remove from the sector where the object
         // was actually indexed rather than deriving a potentially newer key.
         const key = this.npc.gridKeys.get(npc) || this.npcGridKey(npc);
-        const code = this.npc.gridCodes instanceof WeakMap ? this.npc.gridCodes.get(npc) : undefined;
         const sector = this.npc.grid[key];
         if (!sector) {
             this.npc.gridKeys.delete(npc);
-            if (this.npc.gridCodes instanceof WeakMap) this.npc.gridCodes.delete(npc);
             return false;
         }
         const index = sector.indexOf(npc);
         if (index < 0) {
             this.npc.gridKeys.delete(npc);
-            if (this.npc.gridCodes instanceof WeakMap) this.npc.gridCodes.delete(npc);
             return false;
         }
         const last = sector.pop();
         if (index < sector.length) sector[index] = last;
-        if (sector.length === 0) {
-            delete this.npc.grid[key];
-            if (this.npc.gridMirror === this.npc.grid && this.npc.gridByCode instanceof Map) {
-                const deleteCode = code !== undefined && code !== null ? code : parseNpcGridCode(key);
-                if (deleteCode !== null) this.npc.gridByCode.delete(deleteCode);
-            }
-        }
+        if (sector.length === 0) delete this.npc.grid[key];
         this.npc.gridKeys.delete(npc);
-        if (this.npc.gridCodes instanceof WeakMap) this.npc.gridCodes.delete(npc);
         return true;
     },
 
     indexSpawnsInGrid() {
         this.npc.grid = {};
         this.npc.gridKeys = new WeakMap();
-        this.npc.gridCodes = new WeakMap();
-        this.npc.gridByCode = new Map();
-        this.npc.gridMirror = this.npc.grid;
+        const state = createNativeNpcState();
+        this.npc.nativeState = state;
+        this.npc.nativeSpatial = state.spatial;
+        this.npc.hotWorld = state.hotWorld;
+        this.npc.nativeMirror = this.npc.grid;
         NpcObjectIndex.reset(this);
         RaidEntityIndex.reset(this);
         this.npc.spawns.forEach((npc) => {
             this.addNpcToGrid(npc);
         });
-        utils.infoSuccess('SpawnsGrid', 'Indexed %d npcs in 2D spatial grid', this.npc.spawns.length);
+        utils.infoSuccess('SpawnsGrid', 'Indexed %d npcs in native Rust spatial grid', this.npc.spawns.length);
     },
 
-    // The NPCs within a 2D radius, from the 3x3 cells around the point (an
-    // NPC stays in the cell it was indexed in while it moves, so the ring of
-    // cells is kept at any radius). One pass, no copies: every aggro sweep,
-    // visibility refresh and hazard scan runs through it.
+    // Exact 2D radius NPC lookup backed by Rust `l2-spatial-core::SpatialGrid2D`
+    // (1024-unit cells) for finite radii on indexed worlds. Intentionally falls back
+    // to the legacy 3x3 6000-unit sector scan for `radius === Infinity` (preserving
+    // 3x3 sector compatibility) or raw mock worlds that did not run `addNpcToGrid`.
     fetchNpcsInRadius(locX, locY, radius) {
         if (!(radius >= 0) || !Number.isFinite(locX) || !Number.isFinite(locY)) return [];
+        const state = this.npc?.nativeMirror === this.npc?.grid ? this.npc?.nativeState : null;
+        if (state && Number.isFinite(radius)) {
+            const handles = state.spatial.queryRadius(locX, locY, radius);
+            const npcs = [];
+            for (let i = 0; i < handles.length; i++) {
+                const npc = state.handleToNpc.get(handles[i]);
+                if (npc) npcs.push(npc);
+            }
+            return npcs;
+        }
         const bgx = Math.floor(locX / NPC_GRID_SIZE);
         const bgy = Math.floor(locY / NPC_GRID_SIZE);
         const radiusSq = radius * radius;
         const npcs = [];
-        const useNumeric = this.npc.gridMirror === this.npc.grid
-            && this.npc.gridByCode instanceof Map
-            && bgx >= -32767 && bgx <= 32766 && bgy >= -32767 && bgy <= 32766;
-        const gridByCode = useNumeric ? this.npc.gridByCode : null;
-
         for (let dx = -1; dx <= 1; dx++) {
             const gx = bgx + dx;
-            const rowBase = useNumeric ? (gx + 32768) * 65536 : 0;
             for (let dy = -1; dy <= 1; dy++) {
-                const gy = bgy + dy;
-                const sector = useNumeric
-                    ? gridByCode.get(rowBase + (gy + 32768))
-                    : this.npc.grid[`${gx}_${gy}`];
+                const sector = this.npc?.grid?.[`${gx}_${bgy + dy}`];
                 if (!sector) continue;
                 for (let index = 0; index < sector.length; index++) {
                     const npc = sector[index];
