@@ -8,6 +8,7 @@
 
 const NativeAddon = require('../../../NativeAddon');
 const BotTargetMatchupNative = require('./BotTargetMatchupNative');
+const WorldDataNative = require('../../WorldDataNative');
 
 const ROUTE_META = Symbol('gear_planner_route_meta');
 const PLAN_MEMO = Symbol('gear_planner_plan_memo');
@@ -77,6 +78,7 @@ const EMPTY_F64 = new Float64Array(0);
 const EMPTY_U32 = new Uint32Array(0);
 
 function resetCatalogState() {
+    WorldDataNative.resetState();
     synced = null;
 }
 
@@ -118,69 +120,6 @@ function buildSpeciesPairsIndex(spots) {
     return index;
 }
 
-function registerRewardIfNeeded(state, npcId, reward) {
-    if (state.registeredRewards.has(npcId)) return true;
-    if (state.registeredRewards.size >= 65536) return false;
-    if (!reward) {
-        state.registeredRewards.add(npcId);
-        return true;
-    }
-    const drops = Array.isArray(reward.rewards) ? reward.rewards : [];
-    const spoils = Array.isArray(reward.spoils) ? reward.spoils : [];
-    const totalGroups = drops.length + spoils.length;
-    if (drops.length > 256 || spoils.length > 256) return false;
-
-    let totalItems = 0;
-    for (let i = 0; i < drops.length; i++) {
-        const len = drops[i]?.items?.length || 0;
-        if (len > 512) return false;
-        totalItems += len;
-    }
-    for (let i = 0; i < spoils.length; i++) {
-        const len = spoils[i]?.items?.length || 0;
-        if (len > 512) return false;
-        totalItems += len;
-    }
-
-    const gF64 = new Float64Array(totalGroups);
-    const gU32 = new Uint32Array(totalGroups * 3);
-    const iU32 = new Uint32Array(totalItems);
-    const iF64 = new Float64Array(totalItems * 3);
-
-    let gCursor = 0;
-    let iCursor = 0;
-    const packGroupList = list => {
-        for (let g = 0; g < list.length; g++) {
-            const grp = list[g] || {};
-            const items = Array.isArray(grp.items) ? grp.items : [];
-            let hasAdena = false;
-            const start = iCursor;
-            for (let k = 0; k < items.length; k++) {
-                const it = items[k] || {};
-                const sid = Number(it.selfId) || 0;
-                if (sid === 57) hasAdena = true;
-                iU32[iCursor] = sid >= 0 && sid <= 0xFFFFFFFF ? sid : 0;
-                iF64[iCursor * 3] = Number(it.chance) || 0;
-                iF64[iCursor * 3 + 1] = Number(it.min) || 0;
-                iF64[iCursor * 3 + 2] = Number(it.max) || 0;
-                iCursor++;
-            }
-            const flags = (grp.epic === true ? 1 : 0) | (hasAdena ? 2 : 0);
-            gF64[gCursor] = Number(grp.overall) || 0;
-            gU32[gCursor * 3] = flags;
-            gU32[gCursor * 3 + 1] = start;
-            gU32[gCursor * 3 + 2] = items.length;
-            gCursor++;
-        }
-    };
-    packGroupList(drops);
-    packGroupList(spoils);
-
-    state.cat.registerNpcReward(npcId, drops.length, spoils.length, gF64, gU32, iU32, iF64);
-    state.registeredRewards.add(npcId);
-    return true;
-}
-
 function ensureCatalog(Planner, spots, m, requireMatchupHandles) {
     const mod = requirePlannerAddon();
     if (!Array.isArray(spots) || !spots.length || spots.length > 65536) return null;
@@ -190,25 +129,20 @@ function ensureCatalog(Planner, spots, m, requireMatchupHandles) {
     const matchupBridge = requireMatchupHandles ? BotTargetMatchupNative.getMatchupCatalogState() : null;
     if (requireMatchupHandles && !matchupBridge) return null;
 
-    const rewardsRef = m.DataCache.npcRewards;
-    const rewardsLen = Array.isArray(rewardsRef) ? rewardsRef.length : -1;
-    const npcsRef = m.DataCache.npcs;
-    const npcsLen = Array.isArray(npcsRef) ? npcsRef.length : -1;
+    const worldState = matchupBridge ? matchupBridge.worldState : WorldDataNative.current();
+    const worldEpoch = worldState.epoch;
     const matchupEpoch = matchupBridge ? matchupBridge.epoch : -1;
 
     if (synced
         && synced.spotsRef === spots
         && synced.spotsLen === spots.length
         && synced.sourceIndexRef === sourceIndex
-        && synced.rewardsRef === rewardsRef
-        && synced.rewardsLen === rewardsLen
-        && synced.npcsRef === npcsRef
-        && synced.npcsLen === npcsLen
+        && synced.worldEpoch === worldEpoch
         && (!requireMatchupHandles || (synced.hasMatchupHandles && synced.matchupEpoch === matchupEpoch))) {
         return { state: synced, sourceIndex, matchupBridge };
     }
 
-    const cat = new mod.NativePlannerCatalog();
+    const cat = mod.NativePlannerCatalog.fromWorldData(worldState.world);
     const spotIndexBySpot = new WeakMap();
     const spotIndexById = new Map();
     const speciesPairs = buildSpeciesPairsIndex(spots);
@@ -317,36 +251,24 @@ function ensureCatalog(Planner, spots, m, requireMatchupHandles) {
         else spotIndexById.set(sidKey, [existingIdx, idx]);
     }
 
-    const npcTemplateLevelById = new Map();
-    if (Array.isArray(npcsRef)) {
-        for (let i = 0; i < npcsRef.length; i++) {
-            const npc = npcsRef[i];
-            if (npc) npcTemplateLevelById.set(Number(npc.selfId), Number(npc.template?.level || 0));
-        }
-    }
-
     synced = {
         cat,
+        worldState,
+        worldEpoch,
         spotsRef: spots,
         spotsLen: spots.length,
         sourceIndexRef: sourceIndex,
-        rewardsRef,
-        rewardsLen,
-        npcsRef,
-        npcsLen,
         hasMatchupHandles: !!matchupBridge,
         matchupEpoch: matchupBridge ? matchupBridge.epoch : -1,
         speciesPairsSize: speciesPairs.size,
         spotIndexBySpot,
         spotIndexById,
-        npcTemplateLevelById,
-        registeredRewards: new Set(),
         registeredItems: new Map()
     };
     return { state: synced, sourceIndex, matchupBridge };
 }
 
-function ensureItemSourcesRegistered(Planner, state, itemId, entries) {
+function ensureItemSourcesRegistered(Planner, state, m, itemId, entries) {
     const id = Number(itemId);
     if (!Number.isInteger(id) || id < 0 || id > 0xFFFFFFFF) return null;
     const prev = state.registeredItems.get(id);
@@ -356,6 +278,8 @@ function ensureItemSourcesRegistered(Planner, state, itemId, entries) {
     const n = entries.length;
     const recU32 = new Uint32Array(n * 4);
     const recF64 = new Float64Array(n * 8);
+    const rewardsArr = m.DataCache.npcRewards || [];
+    const npcRowsMap = state.worldState.npcRowsMap;
     let hasRaidSpoil = false;
 
     for (let i = 0; i < n; i++) {
@@ -365,7 +289,8 @@ function ensureItemSourcesRegistered(Planner, state, itemId, entries) {
         if (spotIdx === undefined) return null;
         const npcId = Number(entry.reward?.selfId);
         if (!Number.isInteger(npcId) || npcId < 0 || npcId > 0xFFFFFFFF) return null;
-        if (!registerRewardIfNeeded(state, npcId, entry.reward)) return null;
+        const canonicalReward = m.ItemTemplateIndex.find(rewardsArr, npcId) || null;
+        if ((entry.reward || null) !== canonicalReward) return null;
 
         const raidBoss = spot.raidBoss === true;
         if (entry.kind === 'spoil' && raidBoss) hasRaidSpoil = true;
@@ -385,7 +310,7 @@ function ensureItemSourcesRegistered(Planner, state, itemId, entries) {
         const npcLevel = Number(entry.npcLevel || spot.avgLevel || 1);
         const spotLevel = Number(spot.avgLevel || 1);
         const raidRosterSize = raidBoss ? Math.max(RAID_MIN_ROSTER_LABOR, Number(spot.raidRosterSize || 0)) : 0;
-        const rawNpcLevel = state.npcTemplateLevelById.get(npcId) || 0;
+        const rawNpcLevel = Number(npcRowsMap.get(npcId)?.template?.level || 0);
         recF64[i * 8] = npcLevel;
         recF64[i * 8 + 1] = spotLevel;
         recF64[i * 8 + 2] = raidRosterSize;
@@ -677,7 +602,7 @@ function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {
     const { state: catState, sourceIndex } = ctx;
     const entries = sourceIndex.get(numItemId) || [];
     if (!entries.length) return null;
-    const itemMeta = ensureItemSourcesRegistered(Planner, catState, numItemId, entries);
+    const itemMeta = ensureItemSourcesRegistered(Planner, catState, m, numItemId, entries);
     if (!itemMeta) return undefined;
     // Only delegate to JS when this item actually has a spoilable raid boss, so
     // `ClanEquipmentPartyPolicy.raidLevelAllowed` / `GrandBossRules.maxLevel` stays authoritative.
@@ -855,7 +780,7 @@ function* bestWishSourceFact(Planner, state, itemId, units, options, routeAllowe
 
     const entries = sourceIndex.get(Number(itemId)) || [];
     if (!entries.length) return [];
-    if (!ensureItemSourcesRegistered(Planner, catState, itemId, entries)) return undefined;
+    if (!ensureItemSourcesRegistered(Planner, catState, m, itemId, entries)) return undefined;
 
     const maxTargetLv = matchupBridge.normalizeMaxTargetLevel(routeMeta.targetLevel || null);
     const ground = routeMeta.ground;

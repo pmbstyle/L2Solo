@@ -21,7 +21,9 @@ use l2_planner_verified::{
     deep_blue_penalty_capped, max_source_level_ok, mulberry_mix, solo_safe_level_ok,
     spot_habit_fnv_step, spot_suitable_density_ok, voluntary_hunt_band_ok,
 };
+use l2_world_data::{NpcRewardRecord as WorldNpcRewardRecord, StaticWorldData};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 pub const HABIT_BAND: f64 = 0.12;
 pub const MIN_DEEP_BLUE_CHANCE: f64 = 0.0001;
@@ -523,6 +525,139 @@ pub fn eval_drop_yield(
     }
 }
 
+/// Evaluates `GearAcquisitionPlanner.itemDropYield` directly from a process-shared
+/// `l2_world_data::NpcRewardRecord` without per-worker reward re-packing.
+pub fn eval_drop_yield_world(
+    reward: &WorldNpcRewardRecord,
+    item_id: u32,
+    kind: u8,
+    npc_level: f64,
+    killer_level: f64,
+    rates: RatesConfig,
+) -> YieldPair {
+    let (db_active, db_mult, db_min_chance, _) = deep_blue_rule(npc_level, killer_level);
+    let mut chance = 0.0_f64;
+    let mut expected_yield = 0.0_f64;
+
+    if kind == KIND_SPOIL {
+        for group in &reward.spoils {
+            let base_rate = if group.has_adena {
+                rates.adena
+            } else {
+                rates.spoil
+            };
+            let group_overall = if group.overall.is_finite() {
+                group.overall.max(0.0)
+            } else {
+                0.0
+            };
+            for item in &group.items {
+                if item.item_id != item_id {
+                    continue;
+                }
+                let mut rate = base_rate;
+                if db_active {
+                    rate *= db_mult;
+                    if item.item_id == 57 {
+                        rate = if rates.drop > 0.0 {
+                            rate / rates.drop
+                        } else {
+                            0.0
+                        };
+                    }
+                }
+                let base_chance = group_overall * item.chance.max(0.0) / 100.0;
+                let scaled = if base_rate > 0.0 && base_chance > 0.0 {
+                    (js_round(base_chance * rate * 10000.0) / 10000.0).max(MIN_DEEP_BLUE_CHANCE)
+                } else {
+                    0.0
+                };
+                let min_a = if item.min > 0 { item.min as f64 } else { 1.0 };
+                let max_a = if item.max > 0 {
+                    (item.max as f64).max(min_a)
+                } else {
+                    min_a
+                };
+                chance += scaled.min(100.0) / 100.0;
+                expected_yield += scaled / 100.0 * (min_a + max_a) / 2.0;
+            }
+        }
+        return YieldPair {
+            chance,
+            expected_yield,
+        };
+    }
+
+    for group in &reward.rewards {
+        if !group.items.iter().any(|item| item.item_id == item_id) {
+            continue;
+        }
+        let base_rate = if group.epic {
+            rates.epic_drop
+        } else if group.has_adena {
+            rates.adena
+        } else {
+            rates.drop
+        };
+        let mut rate = base_rate;
+        if db_active {
+            rate *= db_mult;
+            if group.has_adena {
+                rate = if rates.drop > 0.0 {
+                    rate / rates.drop
+                } else {
+                    0.0
+                };
+            }
+        }
+        let group_overall = if group.overall.is_finite() {
+            group.overall.max(0.0)
+        } else {
+            0.0
+        };
+        let scaled_group = group_overall * rate;
+        let group_chance = scaled_group.max(db_min_chance).min(100.0) / 100.0;
+
+        let mut total_weight = 0.0_f64;
+        for cand in &group.items {
+            let bc = group_overall * cand.chance.max(0.0) / 100.0;
+            total_weight += (bc * base_rate).min(100.0);
+        }
+
+        let mut selection_chance = 0.0_f64;
+        let mut selected_yield = 0.0_f64;
+        for item in &group.items {
+            if item.item_id != item_id {
+                continue;
+            }
+            let bc = group_overall * item.chance.max(0.0) / 100.0;
+            let w = (bc * base_rate).min(100.0);
+            let sel = if total_weight > 0.0 {
+                w / total_weight
+            } else {
+                0.0
+            };
+            let scaled_item = (bc * base_rate).max(100.0);
+            let min_a = item.min as f64;
+            let max_a = if item.max > 0 {
+                (item.max as f64).max(min_a)
+            } else {
+                min_a
+            };
+            let exp_amt = (scaled_item / 100.0) * (min_a + max_a) / 2.0;
+            selection_chance += sel;
+            selected_yield += sel * exp_amt;
+        }
+        chance += group_chance * selection_chance;
+        expected_yield += group_chance * selected_yield;
+    }
+
+    YieldPair {
+        chance,
+        expected_yield,
+    }
+}
+
 /// Exact `sourceTargetLevel` (`Number(npcLevel || spotLevel || Infinity)`).
 #[inline]
 fn target_level_of(npc_level: f64, spot_level: f64) -> f64 {
@@ -817,8 +952,9 @@ struct ItemSourcesEntry {
     wish_eligible: Vec<WishCandidate>,
 }
 
-/// Data-owning planner catalog (spots + NPC rewards + per-item source index + bounded yield cache).
+/// Data-owning planner catalog (spots + optional shared `Arc<StaticWorldData>` rewards + per-item source index + bounded yield cache).
 pub struct PlannerCatalog {
+    world: Option<Arc<StaticWorldData>>,
     spots: Vec<SpotMeta>,
     rewards: HashMap<u32, NpcRewardRecord>,
     reward_epoch: u64,
@@ -834,7 +970,9 @@ impl Default for PlannerCatalog {
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 fn eval_or_cache_yield(
+    world: Option<&StaticWorldData>,
     rewards: &HashMap<u32, NpcRewardRecord>,
     yield_cache: &mut HashMap<YieldCacheKey, YieldPair>,
     npc_id: u32,
@@ -845,6 +983,18 @@ fn eval_or_cache_yield(
     rates: RatesConfig,
     pen_key: u32,
 ) -> YieldPair {
+    let eval_now = || {
+        if let Some(reward) = rewards.get(&npc_id) {
+            eval_drop_yield(reward, item_id, kind, npc_level, killer_level, rates)
+        } else if let Some(reward) = world.and_then(|w| w.get_reward(npc_id)) {
+            eval_drop_yield_world(reward, item_id, kind, npc_level, killer_level, rates)
+        } else {
+            YieldPair {
+                chance: 0.0,
+                expected_yield: 0.0,
+            }
+        }
+    };
     if pen_key != u32::MAX {
         let key = YieldCacheKey {
             npc_id,
@@ -859,33 +1009,32 @@ fn eval_or_cache_yield(
         if let Some(&cached) = yield_cache.get(&key) {
             return cached;
         }
-        let val = if let Some(reward) = rewards.get(&npc_id) {
-            eval_drop_yield(reward, item_id, kind, npc_level, killer_level, rates)
-        } else {
-            YieldPair {
-                chance: 0.0,
-                expected_yield: 0.0,
-            }
-        };
+        let val = eval_now();
         if yield_cache.len() >= MAX_YIELD_CACHE_ENTRIES {
             yield_cache.clear();
         }
         yield_cache.insert(key, val);
         return val;
     }
-    if let Some(reward) = rewards.get(&npc_id) {
-        eval_drop_yield(reward, item_id, kind, npc_level, killer_level, rates)
-    } else {
-        YieldPair {
-            chance: 0.0,
-            expected_yield: 0.0,
-        }
-    }
+    eval_now()
 }
 
 impl PlannerCatalog {
     pub fn new() -> Self {
         Self {
+            world: None,
+            spots: Vec::new(),
+            rewards: HashMap::new(),
+            reward_epoch: 1,
+            sources_by_item: HashMap::new(),
+            yield_cache_rates: None,
+            yield_cache: HashMap::new(),
+        }
+    }
+
+    pub fn from_world(world: Arc<StaticWorldData>) -> Self {
+        Self {
+            world: Some(world),
             spots: Vec::new(),
             rewards: HashMap::new(),
             reward_epoch: 1,
@@ -1003,6 +1152,7 @@ impl PlannerCatalog {
         entry.wish_eligible.clear();
         for rec in &entry.records {
             let base_y = eval_or_cache_yield(
+                self.world.as_deref(),
                 &self.rewards,
                 &mut self.yield_cache,
                 rec.npc_id,
@@ -1204,6 +1354,7 @@ impl PlannerCatalog {
             let (_, _, _, pen_key) = deep_blue_rule(cand.npc_level, query.killer_level);
             let expected_yield = if pen_key != 0 {
                 eval_or_cache_yield(
+                    self.world.as_deref(),
                     &self.rewards,
                     &mut self.yield_cache,
                     cand.npc_id,
@@ -1346,6 +1497,7 @@ impl PlannerCatalog {
                 base_yields[idx]
             } else {
                 eval_or_cache_yield(
+                    self.world.as_deref(),
                     &self.rewards,
                     &mut self.yield_cache,
                     rec.npc_id,
@@ -2021,5 +2173,181 @@ mod tests {
         assert_eq!(res_db.ordinal, 0);
         // Base spoil yield is 0.8; deep-blue gap=10 -> pen=18% -> mult=0.82/3 -> yield ~0.2187 < 0.8
         assert!(res_db.expected_yield < 0.3 && res_db.expected_yield > 0.15);
+    }
+
+    #[test]
+    fn eval_drop_yield_world_matches_eval_drop_yield_and_planner_from_world() {
+        use l2_world_data::{DropGroup, DropItemEntry, ExperienceTable, StaticWorldData};
+        use std::sync::Arc;
+
+        let local_rec = NpcRewardRecord {
+            drops: vec![
+                RewardGroup {
+                    overall: 120.0,
+                    epic: false,
+                    has_adena: true,
+                    items: vec![
+                        RewardItem { self_id: 57, chance: 70.0, min: 100.0, max: 250.0 },
+                        RewardItem { self_id: 1864, chance: 30.0, min: 1.0, max: 3.0 },
+                    ],
+                },
+                RewardGroup {
+                    overall: 15.0,
+                    epic: true,
+                    has_adena: false,
+                    items: vec![RewardItem { self_id: 6660, chance: 100.0, min: 1.0, max: 1.0 }],
+                },
+                // Omitted overall (0.0) in planner while stream_overall defaults to 100.0 for SpotEval.
+                RewardGroup {
+                    overall: 0.0,
+                    epic: false,
+                    has_adena: false,
+                    items: vec![RewardItem { self_id: 9991, chance: 50.0, min: 1.0, max: 1.0 }],
+                },
+            ],
+            spoils: vec![RewardGroup {
+                overall: 100.0,
+                epic: false,
+                has_adena: false,
+                items: vec![RewardItem { self_id: 1864, chance: 42.5, min: 1.0, max: 2.0 }],
+            }],
+        };
+
+        let world = Arc::new(StaticWorldData::new(
+            12345,
+            HashMap::new(),
+            vec![(
+                20500,
+                vec![
+                    DropGroup {
+                        overall: 120.0,
+                        stream_overall: 120.0,
+                        epic: false,
+                        has_adena: true,
+                        items: vec![
+                            DropItemEntry { item_id: 57, min: 100, max: 250, chance: 70.0 },
+                            DropItemEntry { item_id: 1864, min: 1, max: 3, chance: 30.0 },
+                        ],
+                    },
+                    DropGroup {
+                        overall: 15.0,
+                        stream_overall: 15.0,
+                        epic: true,
+                        has_adena: false,
+                        items: vec![DropItemEntry { item_id: 6660, min: 1, max: 1, chance: 100.0 }],
+                    },
+                    DropGroup {
+                        overall: 0.0,
+                        stream_overall: 100.0,
+                        epic: false,
+                        has_adena: false,
+                        items: vec![DropItemEntry { item_id: 9991, min: 1, max: 1, chance: 50.0 }],
+                    },
+                ],
+                vec![DropGroup {
+                    overall: 100.0,
+                    stream_overall: 100.0,
+                    epic: false,
+                    has_adena: false,
+                    items: vec![DropItemEntry { item_id: 1864, min: 1, max: 2, chance: 42.5 }],
+                }],
+            )],
+            ExperienceTable::default(),
+        ));
+        let world_rec = world.get_reward(20500).unwrap();
+
+        let rates = RatesConfig {
+            drop: 2.0,
+            spoil: 3.0,
+            adena: 5.0,
+            epic_drop: 1.0,
+        };
+        for &(item_id, kind, killer_lv) in &[
+            (57u32, KIND_DROP, 40.0),
+            (57, KIND_DROP, 52.0), // deep-blue Adena
+            (1864, KIND_DROP, 40.0),
+            (1864, KIND_DROP, 52.0),
+            (1864, KIND_SPOIL, 40.0),
+            (1864, KIND_SPOIL, 52.0),
+            (6660, KIND_DROP, 40.0), // epic drop
+            (9991, KIND_DROP, 40.0), // missing overall -> 0.0 in planner
+        ] {
+            let a = eval_drop_yield(&local_rec, item_id, kind, 40.0, killer_lv, rates);
+            let b = eval_drop_yield_world(world_rec, item_id, kind, 40.0, killer_lv, rates);
+            assert!(
+                (a.chance - b.chance).abs() < 1e-12 && (a.expected_yield - b.expected_yield).abs() < 1e-12,
+                "parity mismatch for item={item_id} kind={kind} killer={killer_lv}: {a:?} vs {b:?}"
+            );
+        }
+        assert_eq!(eval_drop_yield_world(world_rec, 9991, KIND_DROP, 40.0, 40.0, rates).chance, 0.0);
+
+        // End-to-end PlannerCatalog::from_world resolves item 1864 directly from Arc<StaticWorldData>.
+        let mut cat = PlannerCatalog::from_world(Arc::clone(&world));
+        let s0 = cat
+            .push_spot(SpotMeta {
+                spot_id: "s0".to_string(),
+                avg_level: 40.0,
+                min_level: 40.0,
+                max_level: 40.0,
+                density: 12.0,
+                raid_boss: false,
+                has_level_counts: true,
+                level_counts: vec![(40, 12.0)],
+                ground_min_level: 40.0,
+                ground_max_level: 40.0,
+                requires_party: false,
+                deep_party: false,
+                has_configured_grade: false,
+                configured_grade_rank: 0,
+                seven_signs_seal: 0,
+                matchup_handle: u32::MAX,
+                species: vec![],
+            })
+            .unwrap();
+        cat.set_item_sources(
+            1864,
+            vec![SourceRecord {
+                ordinal: 0,
+                spot_idx: s0,
+                npc_id: 20500,
+                kind: KIND_SPOIL,
+                raid_boss: false,
+                huntable: true,
+                npc_level: 40.0,
+                raw_npc_level: 40.0,
+                spot_level: 40.0,
+                raid_roster_size: 0.0,
+                has_raid_estimate: false,
+                raid_est_chance: 0.0,
+                raid_est_prep: 0.0,
+                raid_est_fight: 0.0,
+                raid_est_rec: 0.0,
+            }],
+        )
+        .unwrap();
+        let q = BestSourceQuery {
+            item_id: 1864,
+            killer_level: 40.0,
+            spoil_capable: true,
+            allow_raid: false,
+            solo_bound: 40.0,
+            hard_party: false,
+            economic_lower: true,
+            has_max_source_level: false,
+            max_source_level: 0.0,
+            clan_crafting: false,
+            habit_enabled: false,
+            char_id_str: "1",
+            excluded_spot_bits: &[],
+            opt_raid_roster_size: 0.0,
+            opt_raid_estimate: None,
+            spoil_filter_active: false,
+            spoil_provider_max_gap: 6,
+            spoil_provider_levels: &[],
+            spoil_denied_pairs: &[],
+            rates,
+        };
+        let res = cat.best_source_for_item(&q);
+        assert!(res.found && res.expected_yield > 1.0);
     }
 }

@@ -3,6 +3,7 @@ use l2_matchup_core::{
     expected_physical_skill, melee_reflection_damage, CombatView, CompiledProfileSet, NpcCatalog,
     NUM_VULNS,
 };
+use l2_world_data::{NpcEntry, StaticWorldData};
 use std::collections::HashMap;
 
 pub const MAX_PULL_SIZE: usize = 32;
@@ -1038,6 +1039,109 @@ pub struct MobCatalogRecord {
     pub sp: f64,
 }
 
+/// Build a `MobCatalogRecord` directly from a canonical `l2_world_data::NpcEntry`
+/// with exact `SpotEvalNative.packMobSpec` finite/zero sanitization and zero duplicate storage.
+#[inline]
+pub fn mob_record_from_world_entry(entry: &NpcEntry) -> MobCatalogRecord {
+    let m = &entry.matchup;
+    let s = &entry.spot;
+    let fin_or_zero = |v: f64| if v.is_finite() { v } else { 0.0 };
+    let fin_nonzero_or = |v: f64, fb: f64| if v.is_finite() && v != 0.0 { v } else { fb };
+    let level = fin_nonzero_or(m.level, 1.0);
+    let view = CombatView {
+        p_atk: fin_or_zero(m.p_atk),
+        p_atk_rnd: fin_or_zero(s.p_atk_rnd),
+        m_atk: fin_or_zero(m.m_atk),
+        crit_rate: fin_or_zero(m.crit_rate),
+        crit_damage_mul: 1.0,
+        crit_damage_add: 0.0,
+        m_crit_rate: fin_or_zero(m.m_crit_rate),
+        p_def: fin_nonzero_or(m.p_def, 1.0),
+        m_def: fin_nonzero_or(m.m_def, 1.0),
+        shield_p_def: fin_or_zero(m.shield_p_def),
+        shield_rate: fin_or_zero(m.shield_rate),
+        dex: fin_or_zero(m.dex),
+    };
+    let mut vuln = [1.0_f64; NUM_VULNS];
+    for i in 0..NUM_VULNS {
+        let v = m.vuln[i];
+        vuln[i] = if v.is_finite() { v } else { 1.0 };
+    }
+    let exp = if s.spot_exp.is_finite() && s.spot_exp > 0.0 {
+        s.spot_exp
+    } else {
+        0.0
+    };
+    let sp = if s.spot_sp.is_finite() && s.spot_sp > 0.0 {
+        s.spot_sp
+    } else {
+        0.0
+    };
+    let spec = MobSpec {
+        npc_id: entry.self_id,
+        level,
+        max_hp: fin_or_zero(m.max_hp),
+        attacker: view,
+        defender: view,
+        accuracy: fin_or_zero(m.accur),
+        evasion: fin_or_zero(m.evasion),
+        melee_ms: fin_nonzero_or(m.melee_ms, 1400.0),
+        is_bow: m.is_bow,
+        undead: m.undead,
+        melee_only: m.melee_only,
+        atk_radius: fin_nonzero_or(m.atk_radius, 40.0),
+        run_spd: fin_or_zero(m.run_spd),
+        vuln,
+        spell_share: fin_or_zero(s.spell_share),
+        spell_power: fin_or_zero(s.spell_power),
+        spell_cast_ms: fin_nonzero_or(s.spell_cast_ms, 2000.0),
+        spell_magic_level: fin_nonzero_or(s.spell_magic_level, level),
+        spell_level_depend: fin_or_zero(s.spell_level_depend),
+        exp,
+        sp,
+        adena_avg: 0.0,
+        loot_avg: 0.0,
+        spawn_cap_kph: 0.0,
+        pull_size: 1,
+    };
+    MobCatalogRecord { spec, exp, sp }
+}
+
+/// Compute analytical stacks/hour for a spot directly from `StaticWorldData` rewards
+/// and a `kill_mix` (`[npc_id, share, ...]`), eliminating JS drop-stream allocation.
+pub fn expected_spot_stacks_per_hour_from_world(
+    world: &StaticWorldData,
+    kph: f64,
+    kill_mix_pairs: &[f64],
+    drop_rate: f64,
+    spoil_rate: f64,
+    db_factor: f64,
+    horizon_hours: f64,
+) -> f64 {
+    if !kph.is_finite() || kph <= 0.0 || !horizon_hours.is_finite() || horizon_hours <= 0.0 {
+        return 0.0;
+    }
+    let combined = world.combine_drop_streams(
+        kill_mix_pairs,
+        drop_rate,
+        spoil_rate,
+        db_factor,
+        MAX_DROP_STREAMS,
+    );
+    if combined.is_empty() {
+        return 0.0;
+    }
+    let streams: Vec<DropStream> = combined
+        .into_iter()
+        .map(|s| DropStream {
+            chance_per_kill: s.chance_per_kill,
+            stackable: s.stackable,
+            is_spoil: false,
+        })
+        .collect();
+    expected_stacks_per_hour(kph, &streams, 1.0, 1.0, 1.0, horizon_hours) / horizon_hours
+}
+
 #[derive(Debug, Clone)]
 pub struct SpotCombatOut {
     pub kills: f64,
@@ -1123,6 +1227,7 @@ pub fn eval_spot_combat_in_process(
         return None;
     }
 
+    let npc_view = npc_cat.read_view();
     let mut entry_known = vec![false; n_entries];
     let mut entry_share = vec![0.0_f64; n_entries];
     let mut allowed_ranges: Vec<(usize, usize)> = Vec::with_capacity(n_entries);
@@ -1161,7 +1266,7 @@ pub fn eval_spot_combat_in_process(
                     e_share += part;
                     allowed_pulls.push((raw_size, part));
                 } else {
-                    let v = profiles.npc_verdict(npc_cat, self_id, raw_size as u64, true, 0);
+                    let v = profiles.npc_verdict_with_view(&npc_view, self_id, raw_size as u64, true, 0);
                     if v.known {
                         e_known = true;
                         if v.can_hunt {
@@ -1216,7 +1321,14 @@ pub fn eval_spot_combat_in_process(
             continue;
         }
         let self_id = entry_self_ids[i];
-        let Some(mob_rec) = mobs.get(&self_id) else {
+        let mob_rec = if let Some(entry) = npc_view.get_entry(self_id) {
+            if !entry.is_spot_huntable() {
+                continue;
+            }
+            mob_record_from_world_entry(entry)
+        } else if let Some(rec) = mobs.get(&self_id) {
+            *rec
+        } else {
             continue;
         };
         let count = if entry_counts[i].is_finite() && entry_counts[i] > 1.0 {
@@ -2003,5 +2115,95 @@ mod tests {
             10.0, 36_000_000.0, &[3], &[10.0], &[f64::NAN], &[0], &[0], &[], &[],
         ).expect("starter spot");
         assert_eq!(starter_out.potions_per_kill, 0.0, "starter spot losing <35% of a potion heal must predict 0 potions/kill");
+    }
+
+    #[test]
+    fn world_data_mob_sanitization_and_catalog_override_precedence() {
+        use l2_world_data::{
+            ExperienceTable, NpcEntry, NpcMatchupRecord, NpcSpotMeta, StaticWorldData,
+            AI_TYPE_FIGHTER,
+        };
+        use std::sync::Arc;
+
+        // Degenerate NaN / 0 fields must sanitize identically to SpotEvalNative.packMobSpec.
+        let mut raw_matchup = NpcMatchupRecord::unhuntable();
+        raw_matchup.huntable = true;
+        raw_matchup.level = 0.0;
+        raw_matchup.max_hp = 500.0;
+        raw_matchup.p_atk = f64::NAN;
+        raw_matchup.m_atk = f64::NAN;
+        raw_matchup.p_def = 0.0;
+        raw_matchup.m_def = f64::NAN;
+        raw_matchup.vuln[0] = f64::NAN;
+        let spot_meta = NpcSpotMeta::from_skills(
+            false, false, 10.0, AI_TYPE_FIGHTER, 0.0, 500.0, 50.0, &[], &[],
+        );
+        let entry = NpcEntry {
+            self_id: 88891,
+            matchup: raw_matchup.clone(),
+            spot: spot_meta,
+        };
+        let rec = mob_record_from_world_entry(&entry);
+        assert_eq!(rec.spec.level, 1.0);
+        assert_eq!(rec.spec.attacker.p_atk, 0.0);
+        assert_eq!(rec.spec.defender.p_def, 1.0);
+        assert_eq!(rec.spec.defender.m_def, 1.0);
+        assert_eq!(rec.spec.vuln[0], 1.0);
+        assert_eq!(rec.spec.spell_magic_level, 1.0);
+
+        // eval_spot_combat_in_process reads directly from StaticWorldData with empty mobs map,
+        // and respects explicit NpcCatalog + mobs override precedence.
+        let world = Arc::new(StaticWorldData::new(
+            777,
+            HashMap::new(),
+            vec![],
+            ExperienceTable::default(),
+        ));
+        world.register_npc(entry).unwrap();
+
+        let mut npc_cat = NpcCatalog::from_world(Arc::clone(&world));
+        let mut profiles = CompiledProfileSet::new(Vec::new(), None).unwrap();
+        let mut cache = SpotEvalCache::new(64);
+        let kit = BotKitSpec {
+            bot: fighter_bot(SHOT_NONE),
+            uptime_share: 1.0,
+            run_spd: 120.0,
+            hp_regen_move_per_s: 1.0,
+            mp_regen_move_per_s: 1.0,
+            self_heal: None,
+        };
+        let empty_mobs: HashMap<u32, MobCatalogRecord> = HashMap::new();
+        let from_world = eval_spot_combat_in_process(
+            &mut cache, &npc_cat, &mut profiles, 1, &kit, 40, SHOT_NONE, &empty_mobs,
+            10.0, 36_000_000.0, &[88891], &[10.0], &[f64::NAN], &[0], &[0], &[], &[],
+        )
+        .expect("eval directly from StaticWorldData");
+        assert!(from_world.kills > 0.0);
+        let expected_world_exp = 500.0 * mob_exp_gap_factor(40, 1.0);
+        assert!((from_world.exp_per_kill - expected_world_exp).abs() < 1e-9);
+
+        // Explicit NpcCatalog override + mobs map entry must override StaticWorldData.
+        let mut override_matchup = raw_matchup;
+        override_matchup.level = 40.0;
+        override_matchup.max_hp = 2000.0;
+        npc_cat.register(88891, override_matchup);
+        let mut override_mob = level40_mob(1);
+        override_mob.npc_id = 88891;
+        let mut override_mobs = HashMap::new();
+        override_mobs.insert(
+            88891,
+            MobCatalogRecord {
+                spec: override_mob,
+                exp: 9999.0,
+                sp: 999.0,
+            },
+        );
+        let mut cache2 = SpotEvalCache::new(64);
+        let from_override = eval_spot_combat_in_process(
+            &mut cache2, &npc_cat, &mut profiles, 1, &kit, 40, SHOT_NONE, &override_mobs,
+            10.0, 36_000_000.0, &[88891], &[10.0], &[f64::NAN], &[0], &[0], &[], &[],
+        )
+        .expect("eval with explicit override");
+        assert!((from_override.exp_per_kill - 9999.0).abs() < 1e-9);
     }
 }

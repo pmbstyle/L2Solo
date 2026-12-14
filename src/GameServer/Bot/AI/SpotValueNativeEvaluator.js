@@ -15,6 +15,8 @@ const fs = require('fs');
 const path = require('path');
 const SpotEvalNative = require('./SpotEvalNative');
 const BotTargetMatchupNative = require('./BotTargetMatchupNative');
+const StatNative = require('../Population/ColdCombatProfileNative');
+const WorldDataNative = require('../../WorldDataNative');
 const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 
 const REWARD_CATALOG_FILE = path.resolve(__dirname, '../../../../data/Bots/spot-reward-npcs.json');
@@ -26,7 +28,6 @@ const MIN_EVAL_GAP = -4;
 const START_TS = 1_750_000_000_000;
 const MAX_BOT_BUNDLES = 2048;
 const MAX_COMBAT_CACHE = 4096;
-const MAX_SPOT_DROP_STREAMS = 512;
 const STACK_HORIZON_HOURS = 2;
 const MAX_REWARD_CACHE = 4096;
 const UNKNOWN_NPC_SENTINEL = 0xFFFFFFFF;
@@ -49,32 +50,10 @@ const ROLE_LINES = Object.freeze({
     chanter: '52'
 });
 
-const VULN_STAT_LIST = Object.freeze([
-    'bowWpnVuln',
-    'bluntWpnVuln',
-    'daggerWpnVuln',
-    'fireVuln',
-    'waterVuln',
-    'windVuln',
-    'earthVuln',
-    'holyVuln',
-    'darkVuln'
-]);
-const VULN_INDEX = Object.freeze({
-    bowWpnVuln: 1,
-    bluntWpnVuln: 2,
-    daggerWpnVuln: 3,
-    fireVuln: 4,
-    waterVuln: 5,
-    windVuln: 6,
-    earthVuln: 7,
-    holyVuln: 8,
-    darkVuln: 9
-});
+const { VULN_INDEX } = WorldDataNative;
 
 const SOLO_EXCLUDED_ID_RE = /:(?:catacomb_|necropolis_)/i;
 const EMPTY_F64 = new Float64Array(0);
-const EMPTY_ARR = Object.freeze([]);
 
 let cachedMods = null;
 function mods() {
@@ -92,7 +71,6 @@ function mods() {
         HuntCycle: invoke('GameServer/Bot/AI/HuntCycle'),
         ColdCombatProfile: invoke('GameServer/Bot/Population/ColdCombatProfile'),
         ColdRest: invoke('GameServer/Bot/Population/ColdRest'),
-        ColdMobAction: invoke('GameServer/Bot/Population/ColdMobAction'),
         ColdClassPolicy: invoke('GameServer/Bot/Population/ColdClassPolicy'),
         PartyBuffLoadout: invoke('GameServer/Bot/AI/PartyBuffLoadout'),
         EffectStore: invoke('GameServer/Effects/EffectStore'),
@@ -104,8 +82,6 @@ function mods() {
         Pull: invoke('GameServer/Bot/AI/BotPullEstimate'),
         PetTankRule: invoke('GameServer/Bot/AI/PetTankRule'),
         HitRules: invoke('GameServer/Combat/HitRules'),
-        NpcSkills: invoke('GameServer/Npc/NpcSkills'),
-        NpcCombatChoice: invoke('GameServer/Npc/NpcCombatChoice'),
         HuntingTargetPolicy: invoke('GameServer/Bot/AI/BotHuntingTargetPolicy'),
         RaidSafety: invoke('GameServer/Bot/AI/BotRaidSafety'),
         MobExperience: invoke('GameServer/Progression/MobExperience'),
@@ -183,17 +159,11 @@ function soloWalkMs(density, runSpd, area = SPOT_CELL_SIZE * SPOT_CELL_SIZE, rea
     return Math.round(spacing / Math.max(1, Number(runSpd) || 1) * 1000);
 }
 
-// Per-thread engine and caches, invalidated when DataCache tables rotate.
+// Per-thread engine and caches, invalidated when shared `WorldDataNative`,
+// `BotTargetMatchupNative`, or `ColdCombatProfileNative` catalog epochs advance.
 let evalEngine = null;
-let dataSignatureNpcs = null;
-let dataSignatureNpcsLen = -1;
-let dataSignatureRewards = null;
-let dataSignatureRewardsLen = -1;
-let dataSignatureItems = null;
-let dataSignatureItemsLen = -1;
-let dataSignatureSkills = null;
-let dataSignatureSkillsLen = -1;
 let lastMatchupEpoch = -1;
+let lastStatEpoch = -1;
 
 let catalogData = null;
 const kitKeyCache = new Map();
@@ -202,8 +172,6 @@ let nextKitId = 1;
 const botBundles = new Map();
 const combatCache = new Map();
 let combatCacheCatVer = -1;
-const mobSpecs = new Map();
-const npcDropStreams = new Map();
 const rewardCache = new Map();
 let rewardCacheRev = -1;
 let liveSpotMeta = new WeakMap();
@@ -228,7 +196,6 @@ function bundleIdFor(bundleKey) {
             kitKeyCache.clear();
             botBundles.clear();
             combatCache.clear();
-            mobSpecs.clear();
             nextKitId = 1;
             if (evalEngine) evalEngine.clearCache();
         }
@@ -256,8 +223,6 @@ function clearCaches() {
     botBundles.clear();
     combatCache.clear();
     combatCacheCatVer = -1;
-    mobSpecs.clear();
-    npcDropStreams.clear();
     rewardCache.clear();
     rewardCacheRev = -1;
     liveSpotMeta = new WeakMap();
@@ -266,30 +231,11 @@ function clearCaches() {
 }
 
 function syncDataCache() {
-    const { DataCache } = mods();
-    const npcs = DataCache.npcs;
-    const npcsLen = npcs ? npcs.length : -1;
-    const rewards = DataCache.npcRewards;
-    const rewardsLen = rewards ? rewards.length : -1;
-    const items = DataCache.items;
-    const itemsLen = items ? items.length : -1;
-    const skills = DataCache.skills;
-    const skillsLen = skills ? skills.length : -1;
-    const matchupEpoch = BotTargetMatchupNative.getMatchupCatalogState().epoch;
-    if (npcs !== dataSignatureNpcs || npcsLen !== dataSignatureNpcsLen
-        || rewards !== dataSignatureRewards || rewardsLen !== dataSignatureRewardsLen
-        || items !== dataSignatureItems || itemsLen !== dataSignatureItemsLen
-        || skills !== dataSignatureSkills || skillsLen !== dataSignatureSkillsLen
-        || matchupEpoch !== lastMatchupEpoch) {
-        dataSignatureNpcs = npcs;
-        dataSignatureNpcsLen = npcsLen;
-        dataSignatureRewards = rewards;
-        dataSignatureRewardsLen = rewardsLen;
-        dataSignatureItems = items;
-        dataSignatureItemsLen = itemsLen;
-        dataSignatureSkills = skills;
-        dataSignatureSkillsLen = skillsLen;
+    const matchupEpoch = BotTargetMatchupNative.getCatalogEpoch();
+    const statEpoch = StatNative.catalogEpoch();
+    if (matchupEpoch !== lastMatchupEpoch || statEpoch !== lastStatEpoch) {
         lastMatchupEpoch = matchupEpoch;
+        lastStatEpoch = statEpoch;
         catalogData = null;
         clearCaches();
     }
@@ -386,195 +332,6 @@ function ensureSpotMobStats(spotRec) {
     }
     spotRec.mobAccur = share > 0 ? Number((accur / share).toPrecision(4)) : 0;
     spotRec.mobEvasion = share > 0 ? Number((evasion / share).toPrecision(4)) : 0;
-}
-
-function getMobSpec(selfId) {
-    const id = Number(selfId);
-    const held = mobSpecs.get(id);
-    if (held !== undefined) return held;
-    const {
-        DataCache, ColdCombatProfile, ColdMobAction,
-        NpcSkills, NpcCombatChoice, HuntingTargetPolicy, RaidSafety
-    } = mods();
-    const npc = ItemTemplateIndex.find(DataCache.npcs, id);
-    if (!npc || !HuntingTargetPolicy.canHunt(npc) || RaidSafety.isProtectedRaidEntity(npc)) {
-        mobSpecs.set(id, null);
-        return null;
-    }
-    const st = ColdCombatProfile.npcCombatStats(npc);
-    if (!st || !(st.maxHp > 0)) {
-        mobSpecs.set(id, null);
-        return null;
-    }
-
-    const vuln = new Array(9);
-    for (let i = 0; i < 9; i++) {
-        vuln[i] = ColdCombatProfile.npcVulnerability(st, VULN_STAT_LIST[i]);
-    }
-
-    const rawSkills = NpcSkills.combatSkillsFor({ fetchSelfId: () => id });
-    const aiType = rawSkills.length ? NpcCombatChoice.aiTypeFor(st.aiType, rawSkills, st.atkRadius) : 'fighter';
-    let bestSpell = null;
-    for (let i = 0; i < rawSkills.length; i++) {
-        const sk = rawSkills[i];
-        if (sk.fetchTargetKind?.() !== 'enemy' || NpcCombatChoice.category(sk) !== 'damage') continue;
-        if (sk.fetchSpell?.() !== true) continue;
-        const power = Number(sk.fetchPower?.() || 0);
-        if (power > 0 && (!bestSpell || power > bestSpell.power)) {
-            bestSpell = {
-                power,
-                castMs: Math.max(250, Number(sk.fetchHitTime?.() || 1500)),
-                magicLevel: Number(sk.fetchSemantic?.()?.magicLevel || st.level),
-                levelDepend: Number(sk.fetchSemantic?.()?.levelDepend || 0)
-            };
-        }
-    }
-    let spellShare = 0;
-    if (bestSpell) {
-        if (aiType === 'mage' || aiType === 'mystic') spellShare = 0.75;
-        else if (aiType === 'priest' || aiType === 'healer') spellShare = 0.35;
-        else spellShare = 0.15;
-    }
-
-    const view = {
-        pAtk: st.pAtk,
-        pAtkRnd: st.pAtkRnd || 10,
-        mAtk: st.mAtk,
-        critRate: st.critical,
-        critDamageMul: 1,
-        critDamageAdd: 0,
-        mCritRate: st.mCritRate,
-        pDef: st.pDef,
-        mDef: st.mDef,
-        shieldPDef: st.shieldPDef,
-        shieldRate: st.shieldRate,
-        dex: st.dex
-    };
-    const meleeMs = ColdMobAction.mobAttackMs(st);
-    const isBow = st.weaponKind === 'Weapon.Bow';
-    const maxHpMultiplier = NpcSkills.templateMaxHpMultiplierFor(npc);
-    const rewardExp = Math.max(0, Number(st.rewardExp || 0) * maxHpMultiplier);
-    const rewardSp = Math.max(0, Number(st.rewardSp || 0) * maxHpMultiplier);
-    const runSpd = Number(st.runSpd) || 0;
-    const atkRadius = Number(st.atkRadius) || 40;
-    const meleeOnly = ColdMobAction.meleeOnly(st);
-    const baseSpec = {
-        attacker: view,
-        defender: view,
-        vuln,
-        npcId: id,
-        level: st.level,
-        maxHp: st.maxHp,
-        accuracy: st.accur,
-        evasion: st.evasion,
-        meleeMs,
-        isBow,
-        undead: Boolean(st.undead),
-        meleeOnly,
-        atkRadius,
-        runSpd,
-        spellShare,
-        spellPower: bestSpell ? bestSpell.power : 0,
-        spellCastMs: bestSpell ? bestSpell.castMs : 2000,
-        spellMagicLevel: bestSpell ? bestSpell.magicLevel : st.level,
-        spellLevelDepend: bestSpell ? bestSpell.levelDepend : 0,
-        exp: rewardExp,
-        sp: rewardSp,
-        adenaAvg: 0,
-        lootAvg: 0,
-        spawnCapKph: 0,
-        pullSize: 1
-    };
-
-    let maxVuln = 1;
-    for (let i = 0; i < vuln.length; i++) {
-        if (vuln[i] > maxVuln) maxVuln = vuln[i];
-    }
-    const baseBuf = SpotEvalNative.packMobSpec(baseSpec);
-    getEngine().registerMob(id, baseBuf, rewardExp, rewardSp);
-
-    const record = {
-        selfId: id,
-        level: st.level,
-        maxHp: st.maxHp,
-        pDef: Math.max(1, Number(st.pDef) || 1),
-        mDef: Math.max(1, Number(st.mDef) || 1),
-        maxVuln,
-        runSpd,
-        atkRadius,
-        meleeOnly,
-        exp: rewardExp,
-        sp: rewardSp
-    };
-    mobSpecs.set(id, record);
-    return record;
-}
-
-function getNpcDropStreams(selfId) {
-    const id = Number(selfId);
-    const held = npcDropStreams.get(id);
-    if (held !== undefined) return held;
-    const { DataCache } = mods();
-    const reward = ItemTemplateIndex.find(DataCache.npcRewards, id);
-    if (!reward) {
-        npcDropStreams.set(id, EMPTY_ARR);
-        return EMPTY_ARR;
-    }
-    const streams = [];
-    for (const kind of ['drop', 'spoil']) {
-        const isSpoil = kind === 'spoil';
-        const groups = reward[isSpoil ? 'spoils' : 'rewards'] || [];
-        for (let g = 0; g < groups.length; g++) {
-            const group = groups[g];
-            const items = group?.items || [];
-            if (!items.length) continue;
-            const rawOverall = group.overall ?? group.chance ?? 100;
-            const groupChance = Math.min(1, Math.max(0, Number(rawOverall)) / 100);
-            if (!(groupChance > 0)) continue;
-            if (isSpoil) {
-                for (let k = 0; k < items.length; k++) {
-                    const item = items[k];
-                    const itemId = Number(item.selfId);
-                    if (itemId === 57) continue;
-                    const itemChance = Math.min(1, Math.max(0, Number(item.chance || 0)) / 100);
-                    const p = groupChance * itemChance;
-                    if (!(p > 0)) continue;
-                    const tmpl = ItemTemplateIndex.find(DataCache.items, itemId);
-                    streams.push({
-                        itemId,
-                        groupChance: p,
-                        itemShare: 1,
-                        stackable: tmpl?.etc?.stackable !== false,
-                        isSpoil: true
-                    });
-                }
-            } else {
-                let totalWeight = 0;
-                for (let k = 0; k < items.length; k++) {
-                    totalWeight += Math.max(0, Number(items[k].chance || 0));
-                }
-                if (!(totalWeight > 0)) continue;
-                for (let k = 0; k < items.length; k++) {
-                    const item = items[k];
-                    const itemId = Number(item.selfId);
-                    if (itemId === 57) continue;
-                    const weight = Math.max(0, Number(item.chance || 0));
-                    const itemShare = weight / totalWeight;
-                    if (!(itemShare > 0)) continue;
-                    const tmpl = ItemTemplateIndex.find(DataCache.items, itemId);
-                    streams.push({
-                        itemId,
-                        groupChance,
-                        itemShare,
-                        stackable: tmpl?.etc?.stackable !== false,
-                        isSpoil: false
-                    });
-                }
-            }
-        }
-    }
-    npcDropStreams.set(id, streams);
-    return streams;
 }
 
 function applySoloSelfBuffs(state, baseProf) {
@@ -715,7 +472,7 @@ function buildBotBundle(role, botLevel, shotMode) {
     const bundleKey = `${kitKey}|${botLevel}|${shotMode}`;
     const existing = botBundles.get(bundleKey);
     if (existing !== undefined) {
-        if (!existing.unsupported && existing.matchupEpoch !== BotTargetMatchupNative.getMatchupCatalogState().epoch) {
+        if (!existing.unsupported && existing.matchupEpoch !== BotTargetMatchupNative.getCatalogEpoch()) {
             botBundles.delete(bundleKey);
         } else {
             botBundles.delete(bundleKey);
@@ -1151,23 +908,10 @@ function packedEntriesFor(spotRec, liveSpot) {
     return spotRec.packedEntries;
 }
 
-function ensurePackedMobsRegistered(packed, matchupState, engine) {
-    if (packed.registeredEpoch === matchupState.epoch && packed.registeredEngineEpoch === engineEpoch) {
-        return;
-    }
-    const selfIds = packed.selfIds;
-    for (let i = 0; i < selfIds.length; i++) {
-        const sid = selfIds[i];
-        if (sid === UNKNOWN_NPC_SENTINEL) continue;
-        matchupState.ensureNpc(sid);
-        const held = mobSpecs.get(sid);
-        if (held === undefined || (held !== null && !engine.hasMob(sid))) {
-            mobSpecs.delete(sid);
-            getMobSpec(sid);
-        }
-    }
+function ensurePackedMobsRegistered(packed, matchupState) {
+    if (packed.registeredEpoch === matchupState.epoch) return;
+    matchupState.ensureNpcs(packed.selfIds);
     packed.registeredEpoch = matchupState.epoch;
-    packed.registeredEngineEpoch = engineEpoch;
 }
 
 function ensureKitInEngine(bundle, engine) {
@@ -1184,7 +928,7 @@ function computeSpotCombatUncached(spotRec, liveSpot, bundle, botLevel, shotMode
     const engine = getEngine();
     bundle = ensureKitInEngine(bundle, engine);
     if (!bundle || bundle.unsupported) return null;
-    ensurePackedMobsRegistered(packed, matchupState, engine);
+    ensurePackedMobsRegistered(packed, matchupState);
 
     const density = Number(liveSpot?.density) || spotRec.density || 1;
     const spawnArea = Number(liveSpot?.spawnArea) || spotRec.spawnArea || (SPOT_CELL_SIZE * SPOT_CELL_SIZE);
@@ -1247,54 +991,12 @@ function computeSpotCombatUncached(spotRec, liveSpot, bundle, botLevel, shotMode
             production: Number.isFinite(outF64[14]) ? outF64[14] : null,
             killMix,
             mixSig,
-            dropStreamsRateKey: '',
-            dropStreamsBuf: null
+            stacksRateKey: '',
+            stacksVal: 0
         };
     } finally {
         if (!useLocal) evalScratchBusy = false;
     }
-}
-
-function buildCombinedDropStreams(killMix, dropRate, spoilRate, dbFactor) {
-    // Merge all stackable drop and spoil streams per itemId (deduplicating items
-    // that are both dropped and spoiled on the same spot) and cap each C4 drop
-    // group's overall roll probability at 100% before multiplying by item share.
-    const stackableByItem = new Map();
-    const nonStackable = [];
-    for (let i = 0; i + 1 < killMix.length; i += 2) {
-        const selfId = killMix[i];
-        const share = killMix[i + 1];
-        if (!(share > 0)) continue;
-        const streams = getNpcDropStreams(selfId);
-        for (let j = 0; j < streams.length; j++) {
-            const s = streams[j];
-            const rate = s.isSpoil ? spoilRate : dropRate;
-            if (!(rate > 0)) continue;
-            const cappedGroup = Math.min(1, s.groupChance * rate * dbFactor);
-            const effChance = cappedGroup * s.itemShare * share;
-            if (!(effChance > 0)) continue;
-            if (s.stackable) {
-                const prev = stackableByItem.get(s.itemId) || 0;
-                const combinedP = 1 - (1 - prev) * (1 - Math.min(1, effChance));
-                stackableByItem.set(s.itemId, combinedP);
-            } else if (nonStackable.length < MAX_SPOT_DROP_STREAMS) {
-                nonStackable.push({
-                    chancePerKill: effChance,
-                    stackable: false,
-                    isSpoil: false
-                });
-            }
-        }
-    }
-    const combined = [];
-    for (const p of stackableByItem.values()) {
-        if (combined.length >= MAX_SPOT_DROP_STREAMS) break;
-        combined.push({ chancePerKill: p, stackable: true, isSpoil: false });
-    }
-    for (let i = 0; i < nonStackable.length && combined.length < MAX_SPOT_DROP_STREAMS; i++) {
-        combined.push(nonStackable[i]);
-    }
-    return SpotEvalNative.packDropStreams(combined);
 }
 
 function kitKeyFor(role, level) {
@@ -1316,65 +1018,6 @@ function kitKeyFor(role, level) {
     cached = future !== null && future !== undefined ? `${classId}>${future}` : `${classId}`;
     kitKeyCache.set(ck, cached);
     return cached;
-}
-
-function computeUpperStats(entries) {
-    const { Pull } = mods();
-    let maxExp = 0;
-    let maxLvl = 1;
-    let minHp = Infinity;
-    let minPDef = Infinity;
-    let minMDef = Infinity;
-    let maxPull = 1;
-    let maxVuln = 1;
-    let hasAllProduction = entries.length > 0;
-    let sumProduction = 0;
-    let totalEntryCount = 0;
-    let maxAdmittedCount = 0;
-    for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i];
-        const count = Number.isFinite(entry?.count) && entry.count > 1 ? entry.count : 1;
-        totalEntryCount += count;
-        const pulls = Pull.pullsOf(entry);
-        let pullPartSum = 0;
-        let entryMaxPull = 1;
-        for (let p = 0; p < pulls.length; p++) {
-            const sz = Math.max(1, Math.min(32, Math.round(Number(pulls[p][0]) || 1)));
-            if (sz > entryMaxPull) entryMaxPull = sz;
-            const part = Number(pulls[p][1]);
-            if (Number.isFinite(part) && part > 0) pullPartSum += part;
-        }
-        // Match Rust spot_eval.rs: rounded pull shares can sum slightly above 1.0 (e.g. 1.003).
-        const maxShare = Math.max(1, pullPartSum);
-        maxAdmittedCount += count * maxShare;
-        if (Number.isFinite(entry?.production) && entry.production > 0) {
-            sumProduction += entry.production * maxShare;
-        } else {
-            hasAllProduction = false;
-        }
-        const mobRec = getMobSpec(entry.selfId);
-        if (!mobRec) continue;
-        if (entryMaxPull > maxPull) maxPull = entryMaxPull;
-        if (mobRec.exp > maxExp) maxExp = mobRec.exp;
-        if (mobRec.level > maxLvl) maxLvl = mobRec.level;
-        if (mobRec.maxHp < minHp) minHp = mobRec.maxHp;
-        if (mobRec.pDef < minPDef) minPDef = mobRec.pDef;
-        if (mobRec.mDef < minMDef) minMDef = mobRec.mDef;
-        if (mobRec.maxVuln > maxVuln) maxVuln = mobRec.maxVuln;
-    }
-    const maxDensityMul = totalEntryCount > 0 ? Math.max(1, maxAdmittedCount / totalEntryCount) : 1;
-    return {
-        maxMobExp: maxExp,
-        maxMobLevel: maxLvl,
-        minMobHp: Number.isFinite(minHp) && minHp > 0 ? minHp : 1,
-        minMobPDef: Number.isFinite(minPDef) && minPDef > 0 ? minPDef : 1,
-        minMobMDef: Number.isFinite(minMDef) && minMDef > 0 ? minMDef : 1,
-        maxPull,
-        maxMobVuln: maxVuln,
-        hasAllProduction,
-        sumProduction,
-        maxDensityMul
-    };
 }
 
 function liveMetaFor(liveSpot) {
@@ -1399,13 +1042,13 @@ function upperStatsFor(spotRec, liveSpot) {
     if (liveSpot && Array.isArray(liveSpot.npcEntries) && liveSpot.npcEntries.length) {
         const meta = liveMetaFor(liveSpot);
         if (!meta.upper || meta.upperEpoch !== engineEpoch) {
-            meta.upper = computeUpperStats(liveSpot.npcEntries);
+            meta.upper = WorldDataNative.current().computeSpotUpperStats(packedEntriesFor(spotRec, liveSpot));
             meta.upperEpoch = engineEpoch;
         }
         return meta.upper;
     }
     if (!spotRec.upperStats || spotRec.upperStatsEpoch !== engineEpoch) {
-        spotRec.upperStats = computeUpperStats(spotRec.npcEntries);
+        spotRec.upperStats = WorldDataNative.current().computeSpotUpperStats(packedEntriesFor(spotRec, null));
         spotRec.upperStatsEpoch = engineEpoch;
     }
     return spotRec.upperStats;
@@ -1452,6 +1095,7 @@ function expUpperBoundFromBundle(spotRec, liveSpot, bundle, botLevel, expRate, r
 
 function expUpperBound(spotRec, liveSpot, role, level, shots, expRate, room = 0) {
     if (!spotRec || isSpotSoloExcluded(spotRec, liveSpot)) return 0;
+    syncDataCache();
     const line = resolveLine(role);
     if (!line) return 0;
     const botLevel = normalizeLevel(level);
@@ -1490,7 +1134,7 @@ function evalSpotExpFast(scan, spotRec, liveSpot, out3) {
     const packed = packedEntriesFor(spotRec, liveSpot);
     if (!packed.selfIds.length) return false;
     const { bundle, matchupState, engine, botLevel, shotMode } = scan;
-    ensurePackedMobsRegistered(packed, matchupState, engine);
+    ensurePackedMobsRegistered(packed, matchupState);
 
     const density = Number(liveSpot?.density) || spotRec.density || 1;
     const spawnArea = Number(liveSpot?.spawnArea) || spotRec.spawnArea || (SPOT_CELL_SIZE * SPOT_CELL_SIZE);
@@ -1619,16 +1263,21 @@ function valueFromCombat(combat, spotRec, liveSpot, botLevel, rates, spoilSkillL
         const dbRule = ProgressionRates.deepBlueRule({ npcLevel: spotRec.avgLevel, killerLevel: botLevel });
         const dbFactor = dbRule?.active ? Math.max(0, 1 - (Number(dbRule.penaltyPercent) || 0) / 100) : 1;
         const spoilRate = spoilSkillLevel > 0 ? rates.spoil : 0;
-        const rateKey = `${rates.drop}|${spoilRate}|${dbFactor}`;
-        if (combat.dropStreamsBuf === null || combat.dropStreamsRateKey !== rateKey) {
-            combat.dropStreamsBuf = buildCombinedDropStreams(combat.killMix, rates.drop, spoilRate, dbFactor);
-            combat.dropStreamsRateKey = rateKey;
+        const worldState = WorldDataNative.current();
+        const rateKey = `${worldState.epoch}|${kills}|${rates.drop}|${spoilRate}|${dbFactor}`;
+        if (combat.stacksRateKey !== rateKey) {
+            combat.stacksVal = getEngine().expectedSpotStacksPerHour(
+                worldState.world,
+                kills,
+                combat.killMix,
+                rates.drop,
+                spoilRate,
+                dbFactor,
+                STACK_HORIZON_HOURS
+            );
+            combat.stacksRateKey = rateKey;
         }
-        if (combat.dropStreamsBuf.length > 0) {
-            stacks = getEngine().expectedStacksPerHour(
-                kills, combat.dropStreamsBuf, 1, 1, 1, STACK_HORIZON_HOURS
-            ) / STACK_HORIZON_HOURS;
-        }
+        stacks = combat.stacksVal;
     }
 
     const potionsPerKill = overrides && Number.isFinite(overrides.potionsPerKill)

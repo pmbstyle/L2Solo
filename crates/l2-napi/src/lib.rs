@@ -44,6 +44,9 @@ use l2_wish_core::{
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
+mod world_data;
+pub use world_data::{clear_shared_world_data, try_attach_shared_world_data, NativeWorldData};
+
 fn map_solve_err(err: SolveError) -> Error {
     match err {
         SolveError::Cyclic => Error::new(Status::InvalidArg, "cyclic_wish_network"),
@@ -815,7 +818,7 @@ fn pack_survival_out(out: SoloSurvivalOut, out_f64: &mut Float64Array) -> i32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_npc_record(
+pub(crate) fn build_npc_record(
     flags: u32,
     race_idx: u32,
     mob_weapon_vuln_idx: u32,
@@ -893,9 +896,9 @@ fn build_npc_record(
         atk_radius: stats_f64[19],
         run_spd: stats_f64[20],
         melee_ms: stats_f64[21],
-        melee_only: (flags & 1) != 0,
-        is_bow: (flags & 2) != 0,
-        undead: (flags & 4) != 0,
+        melee_only: (flags & l2_world_data::NPC_FLAG_MELEE_ONLY) != 0,
+        is_bow: (flags & l2_world_data::NPC_FLAG_IS_BOW) != 0,
+        undead: (flags & l2_world_data::NPC_FLAG_UNDEAD) != 0,
         race_idx: race_idx as u8,
         mob_weapon_vuln_idx: mob_weapon_vuln_idx as u8,
         vuln,
@@ -940,6 +943,14 @@ impl NativeNpcCatalog {
     pub fn new() -> Self {
         Self {
             inner: NpcCatalog::new(),
+        }
+    }
+
+    /// Zero-copy `NativeNpcCatalog` backed directly by a shared `Arc<StaticWorldData>`.
+    #[napi(factory)]
+    pub fn from_world_data(world: &NativeWorldData) -> Self {
+        Self {
+            inner: NpcCatalog::from_world(world.arc()),
         }
     }
 
@@ -1961,6 +1972,14 @@ impl NativePlannerCatalog {
     pub fn new() -> Self {
         Self {
             inner: PlannerCatalog::new(),
+        }
+    }
+
+    /// Zero-copy `NativePlannerCatalog` backed by process-shared `Arc<StaticWorldData>` rewards.
+    #[napi(factory)]
+    pub fn from_world_data(world: &NativeWorldData) -> Self {
+        Self {
+            inner: PlannerCatalog::from_world(world.arc()),
         }
     }
 
@@ -4187,6 +4206,29 @@ impl NativeSpotEvalEngine {
     }
 
     #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn expected_spot_stacks_per_hour(
+        &self,
+        world: &NativeWorldData,
+        kph: f64,
+        kill_mix_f64: Float64Array,
+        drop_rate: f64,
+        spoil_rate: f64,
+        db_factor: f64,
+        horizon_hours: f64,
+    ) -> f64 {
+        l2_spot_eval_core::expected_spot_stacks_per_hour_from_world(
+            world.as_world(),
+            kph,
+            &kill_mix_f64,
+            drop_rate,
+            spoil_rate,
+            db_factor,
+            horizon_hours,
+        )
+    }
+
+    #[napi]
     pub fn simulate_expected_fight(
         &self,
         bot_f64: Float64Array,
@@ -5730,5 +5772,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    20
+    21
 }

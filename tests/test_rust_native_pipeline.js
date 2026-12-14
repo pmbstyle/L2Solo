@@ -33,7 +33,8 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWaysNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js'),
         path.join(ROOT, 'src', 'PersistNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'World', 'HotWorldNative.js')
+        path.join(ROOT, 'src', 'GameServer', 'World', 'HotWorldNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'WorldDataNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -65,7 +66,8 @@ async function runWorkerPurityCheck() {
         'TownWaysNative.js',
         'TownWays.js',
         'PersistNative.js',
-        'HotWorldNative.js'
+        'HotWorldNative.js',
+        'WorldDataNative.js'
     ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
@@ -1343,6 +1345,250 @@ function testLiveAdapters() {
         /custom_ch_counts length mismatch/,
         'extra custom_ch_counts entries when n_prof === 0 must fail cleanly'
     );
+
+    // Shared StaticWorldData (Arc<StaticWorldData>) build, bounds, stacks, upper stats & crate bridges.
+    const worldAddon = NativeAddon.requireAddon([
+        'NativeWorldData',
+        'tryAttachSharedWorldData',
+        'clearSharedWorldData',
+        'NativeNpcCatalog',
+        'NativePlannerCatalog',
+        'NativeSpotEvalEngine'
+    ]);
+    assert.throws(
+        () => worldAddon.NativeWorldData.build(
+            1, 0, false,
+            new Uint32Array([1864]), new Uint32Array(2), new Float64Array(16),
+            new Uint32Array(0), new Uint32Array(0), new Uint32Array(0),
+            new Float64Array(0), new Float64Array(0), new Uint8Array(0), new Uint32Array(0),
+            new Uint32Array(0), new Uint32Array(0), new Float64Array(0),
+            new Float64Array(0)
+        ),
+        /item buffer length mismatch/,
+        'NativeWorldData.build must reject undersized item_u32 buffer'
+    );
+    assert.throws(
+        () => worldAddon.NativeWorldData.build(
+            1, 0, false,
+            new Uint32Array(0), new Uint32Array(0), new Float64Array(0),
+            new Uint32Array(0), new Uint32Array(0), new Uint32Array(0),
+            new Float64Array(0), new Float64Array(0), new Uint8Array(0), new Uint32Array(0),
+            new Uint32Array(0), new Uint32Array(0), new Float64Array(0),
+            new Float64Array(1025)
+        ),
+        /MAX_WORLD_EXP_LEVELS/,
+        'NativeWorldData.build must reject oversized experience table'
+    );
+    const localWorld = worldAddon.NativeWorldData.build(
+        0x11223344, 0x55667788, false,
+        new Uint32Array([1864, 129]),
+        new Uint32Array([0, 0, 0, 1, 0, 0, 0, 0]),
+        new Float64Array(32),
+        new Uint32Array([20100]),
+        new Uint32Array([3]),
+        new Uint32Array([1]),
+        new Float64Array([120, 10, 0, 100]),
+        new Float64Array([120, 10, 100, 100]),
+        new Uint8Array([0, 1, 0, 0]),
+        new Uint32Array([2, 1, 1, 1]),
+        new Uint32Array([57, 1864, 129, 9991, 1864]),
+        new Uint32Array([100, 200, 1, 1, 1, 1, 1, 1, 1, 2]),
+        new Float64Array([70, 30, 100, 50, 50]),
+        new Float64Array([0, 68, 4200000000])
+    );
+    assert.equal(localWorld.itemsLen(), 2);
+    assert.equal(localWorld.rewardsLen(), 1);
+    const npcStats = new Float64Array(23);
+    npcStats[0] = 40; npcStats[1] = 1500; npcStats[2] = 200; npcStats[3] = 100;
+    npcStats[4] = 220; npcStats[5] = 220; npcStats[6] = 180; npcStats[7] = 180;
+    npcStats[8] = 220; npcStats[9] = 180; npcStats[10] = 1; npcStats[11] = 1;
+    npcStats[12] = 90; npcStats[13] = 85; npcStats[19] = 40; npcStats[20] = 120;
+    npcStats[21] = 1400; npcStats[22] = 1.25;
+    const npcVuln = new Float64Array(9).fill(1);
+    npcVuln[0] = 1.25;
+    localWorld.registerNpc(
+        20100, 1, 0, 0, 0, npcStats, npcVuln, new Float64Array([10, 3200, 320]),
+        0, new Int32Array(0), new Float64Array(0), new Float64Array(0)
+    );
+    // Register a protected raid (flag bit 3 = 8) that must stay excluded from solo spot upper stats.
+    localWorld.registerNpc(
+        25001, 1 | 8 | 16, 0, 0, 0, npcStats, npcVuln, new Float64Array([10, 999999, 99999]),
+        0, new Int32Array(0), new Float64Array(0), new Float64Array(0)
+    );
+    assert.equal(localWorld.hasNpc(20100), true);
+    assert.deepEqual(Array.from(localWorld.missingNpcIds(new Uint32Array([20100, 25001, 0, 20999, 20999]))), [0, 20999]);
+    const upperOut = new Float64Array(10);
+    localWorld.computeSpotUpperStats(
+        new Uint32Array([20100, 25001]),
+        new Float64Array([4, 1]),
+        new Float64Array([120, 10]),
+        new Uint32Array([0, 1]),
+        new Uint32Array([1, 1]),
+        new Uint32Array([2, 1]),
+        new Float64Array([1, 1]),
+        upperOut
+    );
+    assert.equal(upperOut[0], 3200, 'protected raid exp must not leak into solo upper stats');
+    assert.equal(upperOut[2], 1500, 'minMobHp must reflect huntable mob');
+    assert.equal(upperOut[5], 2, 'maxPull must reflect huntable mob pull');
+    assert.ok(Math.abs(upperOut[6] - 1.25) < 1e-12, 'maxMobVuln must reflect mob vulnerability');
+    // Stacks from shared StaticWorldData rewards:
+    // stackable 1864 combined p=0.65, stackable 9991 (omitted overall -> stream_overall=100) p=1.0, non-stack 129 p=0.10.
+    const worldStacks = spotEval.expectedSpotStacksPerHour(localWorld, 100, new Float64Array([20100, 1]), 1, 1, 1, 2);
+    const expectedStacks = ((1 - Math.exp(-100 * 0.65 * 2)) + (1 - Math.exp(-100 * 1.0 * 2)) + (100 * 0.10 * 2)) / 2;
+    assert.ok(Math.abs(worldStacks - expectedStacks) < 1e-9, `expected ${expectedStacks}, got ${worldStacks}`);
+    assert.equal(spotEval.expectedSpotStacksPerHour(localWorld, 0, new Float64Array([20100, 1]), 1, 1, 1, 2), 0);
+
+    // Non-vacuous NativeNpcCatalog.fromWorldData check: huntable NPC known vs missing NPC unknown.
+    const worldNpcCat = worldAddon.NativeNpcCatalog.fromWorldData(localWorld);
+    const profI32 = new Int32Array(4);
+    const profF64 = new Float64Array(62);
+    profF64[0] = 40; profF64[1] = 2000; profF64[2] = 1000; profF64[3] = 1000;
+    profF64[4] = 300; profF64[5] = 10; profF64[6] = 100; profF64[11] = 300; profF64[12] = 300;
+    profF64[15] = 30; profF64[16] = 300; profF64[17] = 10; profF64[18] = 100; profF64[23] = 300;
+    profF64[24] = 300; profF64[27] = 30; profF64[28] = 95; profF64[29] = 90; profF64[30] = 600;
+    profF64[31] = 40; profF64[32] = 125; profF64[35] = 1; profF64[46] = 1; profF64[47] = 1;
+    for (let k = 48; k < 56; k++) profF64[k] = 1;
+    const probeSet = new matchupAddon.NativeMatchupProfileSet(
+        1, -1, -1, profI32, profF64, 0, new Int32Array(0), new Float64Array(0)
+    );
+    const allowedOut = new Uint32Array(1);
+    const verdictOut = new Float64Array(2);
+    assert.equal(
+        probeSet.evalEntryVerdict(worldNpcCat, 20100, false, 0, 1, new Uint32Array([1]), new Float64Array([1]), allowedOut, verdictOut),
+        1,
+        'NativeNpcCatalog.fromWorldData must resolve registered NPC 20100'
+    );
+    assert.ok(verdictOut[0] > 0, 'registered NPC verdict efficiency must be positive');
+    assert.equal(
+        probeSet.evalEntryVerdict(worldNpcCat, 999999, false, 0, 1, new Uint32Array([1]), new Float64Array([1]), allowedOut, verdictOut),
+        0,
+        'NativeNpcCatalog.fromWorldData must return 0 for missing NPC 999999'
+    );
+
+    // Non-vacuous NativePlannerCatalog.fromWorldData check:
+    // item 1864 resolves positive yield, item 9991 (omitted overall -> 0 in planner) resolves not found!
+    const worldPlanCat = worldAddon.NativePlannerCatalog.fromWorldData(localWorld);
+    const spotIdx = worldPlanCat.pushSpot(
+        'test_spot',
+        new Float64Array([40, 40, 40, 12, 40, 40]),
+        new Int32Array([2, 0, -1]),
+        new Int32Array([40]),
+        new Float64Array([12]),
+        new Uint32Array(0)
+    );
+    worldPlanCat.setItemSources(
+        1864,
+        1,
+        new Uint32Array([0, spotIdx, 20100, 1 | 8]),
+        new Float64Array([40, 40, 0, 0, 0, 0, 0, 40])
+    );
+    worldPlanCat.setItemSources(
+        9991,
+        1,
+        new Uint32Array([0, spotIdx, 20100, 0 | 8]),
+        new Float64Array([40, 40, 0, 0, 0, 0, 0, 40])
+    );
+    const pF64 = new Float64Array([40, 40, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]);
+    const pI32 = new Int32Array([1 | 8, 6, 0]);
+    const outI32 = new Int32Array(2);
+    const outF64 = new Float64Array(3);
+    const found1864 = worldPlanCat.bestSourceForItem(
+        1864, '1', pF64, pI32, new Uint8Array(0), new Float64Array(0), new Uint32Array(0), outI32, outF64
+    );
+    assert.equal(found1864, true, 'NativePlannerCatalog.fromWorldData must resolve item 1864 from shared rewards');
+    assert.ok(outF64[1] > 0 && outF64[2] > 0, 'resolved spoil chance and expected yield must be positive');
+    const found9991 = worldPlanCat.bestSourceForItem(
+        9991, '1', pF64, pI32, new Uint8Array(0), new Float64Array(0), new Uint32Array(0), outI32, outF64
+    );
+    assert.equal(found9991, false, 'omitted overall (0) must yield no planner source even when stream_overall defaults to 100');
+}
+
+async function runCrossThreadWorldDataShareTest() {
+    const workerScript = `(() => {
+        const { parentPort, workerData } = require('node:worker_threads');
+        const path = require('node:path');
+        const ROOT = workerData.root;
+        require(path.join(ROOT, 'src', 'Global'));
+        const DataCache = invoke('GameServer/DataCache');
+        DataCache.init({ validate: false });
+        const WorldDataNative = require(path.join(ROOT, 'src', 'GameServer', 'WorldDataNative'));
+        const ItemTemplateIndex = require(path.join(ROOT, 'src', 'GameServer', 'Item', 'ItemTemplateIndex'));
+        const HuntingTargetPolicy = invoke('GameServer/Bot/AI/BotHuntingTargetPolicy');
+
+        if (workerData.mode === 'pre_boot_reward_mutate') {
+            const r0 = DataCache.npcRewards.find((r) => Array.isArray(r.rewards) && r.rewards.length > 0);
+            const idx = DataCache.npcRewards.indexOf(r0);
+            DataCache.npcRewards[idx] = {
+                ...r0,
+                rewards: r0.rewards.map((g) => ({ ...g, overall: 0 }))
+            };
+            ItemTemplateIndex.invalidate(DataCache.npcRewards);
+            const st = WorldDataNative.current();
+            parentPort.postMessage({ instanceId: st.instanceId });
+            return;
+        }
+        if (workerData.mode === 'pre_boot_hook_patch') {
+            HuntingTargetPolicy.canHunt = () => false;
+            const st = WorldDataNative.current();
+            WorldDataNative.ensureNpc(st, workerData.probeNpcId);
+            parentPort.postMessage({ instanceId: st.instanceId });
+            return;
+        }
+
+        const st1 = WorldDataNative.current();
+        const result = {
+            instanceId: st1.instanceId,
+            epoch: st1.epoch,
+            itemsLen: st1.world.itemsLen(),
+            rewardsLen: st1.world.rewardsLen()
+        };
+        if (workerData.mode === 'register') {
+            const probe = DataCache.npcs.find((n) => HuntingTargetPolicy.canHunt(n));
+            const probeId = Number(probe.selfId);
+            WorldDataNative.ensureNpc(st1, probeId);
+            result.probeNpcId = probeId;
+            result.hasProbeAfter = st1.world.hasNpc(probeId);
+            // Regression check: old state handle methods remain safe after resetState().
+            WorldDataNative.resetState();
+            result.oldStateSafeAfterReset = st1.ensureNpc(probeId);
+        } else if (workerData.mode === 'check_and_mutate') {
+            result.sawProbeFromPeer = st1.world.hasNpc(workerData.probeNpcId);
+            const orig0 = DataCache.npcs[0];
+            DataCache.npcs[0] = { ...orig0 };
+            ItemTemplateIndex.invalidate(DataCache.npcs);
+            const st2 = WorldDataNative.current();
+            result.mutatedEpoch = st2.epoch;
+            result.mutatedInstanceId = st2.instanceId;
+            DataCache.npcs[0] = orig0;
+            ItemTemplateIndex.invalidate(DataCache.npcs);
+        }
+        parentPort.postMessage(result);
+    })();`;
+    const runWorker = (workerData) => new Promise((resolve, reject) => {
+        const w = new Worker(workerScript, { eval: true, workerData });
+        w.on('message', resolve);
+        w.on('error', reject);
+        w.on('exit', (code) => {
+            if (code !== 0) reject(new Error(`WorldData worker exited with code ${code}`));
+        });
+    });
+
+    // Run pre-boot hook-patched worker FIRST to prove it cannot poison clean workers that boot next.
+    const wHookPatch = await runWorker({ root: ROOT, mode: 'pre_boot_hook_patch', probeNpcId: 1 });
+    const w1 = await runWorker({ root: ROOT, mode: 'register' });
+    const w2 = await runWorker({ root: ROOT, mode: 'check_and_mutate', probeNpcId: w1.probeNpcId });
+    const wRewardMut = await runWorker({ root: ROOT, mode: 'pre_boot_reward_mutate' });
+    assert.ok(w1.itemsLen > 5000 && w1.rewardsLen > 3000, 'real datapack loaded into StaticWorldData');
+    assert.ok(w1.probeNpcId > 0, 'found real huntable probe NPC in DataCache.npcs');
+    assert.equal(w1.hasProbeAfter, true, 'worker 1 populated probe NPC into shared StaticWorldData');
+    assert.equal(w1.oldStateSafeAfterReset, true, 'old state handle ensureNpc remains bound after resetState');
+    assert.notEqual(wHookPatch.instanceId, w1.instanceId, 'pre-boot monkey-patched worker must not poison canonical shared Arc');
+    assert.equal(w2.instanceId, w1.instanceId, 'worker 2 must attach zero-copy to the exact same Arc<StaticWorldData>');
+    assert.equal(w2.sawProbeFromPeer, true, 'worker 2 must immediately observe NPC registered by worker 1');
+    assert.ok(w2.mutatedEpoch > w2.epoch, 'replacing DataCache.npcs row must bump WorldDataNative epoch');
+    assert.notEqual(w2.mutatedInstanceId, w1.instanceId, 'mutated fixture must isolate into a local Arc<StaticWorldData>');
+    assert.notEqual(wRewardMut.instanceId, w1.instanceId, 'mutating reward overall before boot must produce distinct fingerprint');
 }
 
 async function main() {
@@ -1353,6 +1599,7 @@ async function main() {
         testBuildHelpers(tmpRoot);
         testEnsureNativeMatrix(tmpRoot);
         testLiveAdapters();
+        await runCrossThreadWorldDataShareTest();
         console.log('test_rust_native_pipeline: PASS');
     } finally {
         fs.rmSync(tmpRoot, { recursive: true, force: true });

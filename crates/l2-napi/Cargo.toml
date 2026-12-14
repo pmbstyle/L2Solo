@@ -25,6 +25,7 @@ l2-spatial-core = { path = "../l2-spatial-core" }
 l2-spot-eval-core = { path = "../l2-spot-eval-core" }
 l2-persist-core = { path = "../l2-persist-core" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }
+l2-world-data = { path = "../l2-world-data" }
 
 [build-dependencies]
 napi-build = "2"

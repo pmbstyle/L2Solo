@@ -7,3 +7,4 @@ description = "Data-owning pure safe Rust C4 combat matchup engine for L2Solo (z
 [dependencies]
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-combat-verified = { path = "../l2-combat-verified" }
+l2-world-data = { path = "../l2-world-data" }

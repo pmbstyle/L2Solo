@@ -11,3 +11,4 @@ path = "src/lib.rs"
 [dependencies]
 l2-planner-verified = { path = "../l2-planner-verified" }
 l2-matchup-core = { path = "../l2-matchup-core" }
+l2-world-data = { path = "../l2-world-data" }
