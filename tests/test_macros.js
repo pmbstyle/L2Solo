@@ -4,7 +4,7 @@ require('../src/Global');
 
 const Database = invoke('Database');
 const macro = invoke('GameServer/Network/Request/Macro');
-const macroList = invoke('GameServer/Network/Response/MacroList');
+const macroList = invoke('GameServer/Network/Response').macroList;
 
 function writeD(value) {
     const data = Buffer.alloc(4);

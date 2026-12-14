@@ -51,6 +51,7 @@ pub use world_data::{
 };
 pub mod persist_wal;
 pub mod c4_protocol;
+pub mod c4_protocol_ext;
 
 fn map_solve_err(err: SolveError) -> Error {
     match err {
@@ -5983,5 +5984,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    24
+    25
 }

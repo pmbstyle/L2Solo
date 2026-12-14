@@ -5,7 +5,7 @@ require("../src/Global");
 const Actor = invoke("GameServer/Actor/Actor");
 const DataCache = invoke("GameServer/DataCache");
 const Database = invoke("Database");
-const QuestList = invoke("GameServer/Network/Response/QuestList");
+const QuestList = invoke('GameServer/Network/Response').questList;
 const QuestService = invoke("GameServer/Quest/QuestService");
 const QuestStep = invoke("GameServer/Quest/QuestStep");
 const Session = invoke("GameServer/Session");

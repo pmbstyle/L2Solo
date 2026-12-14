@@ -158,7 +158,7 @@ function targetActor(id, x, clanId, dead = false) {
 const EffectStore = invoke('GameServer/Effects/EffectStore');
 const EffectTicker = invoke('GameServer/Effects/EffectTicker');
 const SupportPlanner = invoke('GameServer/Bot/AI/BotSupportPlanner');
-const AbnormalStatusUpdate = invoke('GameServer/Network/Response/AbnormalStatusUpdate');
+const AbnormalStatusUpdate = invoke('GameServer/Network/Response').abnormalStatusUpdate;
 for (const [selfId, multipliers, stat] of [[1303, [3, 4], 'mCritRateMul'], [1304, [1.6, 1.8, 2], 'sDefMul']]) {
     multipliers.forEach((multiplier, index) => {
         const skill = cachedSkill(selfId, index + 1);

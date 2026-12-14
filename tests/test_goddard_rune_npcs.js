@@ -1,5 +1,4 @@
 const assert = require('assert');
-const fs = require('fs');
 require('../src/Global');
 const DataCache = invoke('GameServer/DataCache');
 const SpawnNpcs = invoke('GameServer/World/Generics/SpawnNpcs');
@@ -29,7 +28,7 @@ const staticSpawns = groups.flatMap(group => group.spawns)
     .filter(spawn => !require('../src/GameServer/Events/SevenSigns/Rules').settings().enabled || spawn.selfId !== 8092)
     .filter(spawn => !SiegeRules.settings(options.default.Sieges).enabled || !SiegeRules.MANAGED_NPCS.has(spawn.selfId));
 assert.deepStrictEqual(world.npc.spawns.map(npc => npc.fetchSelfId()), staticSpawns.map(spawn => spawn.selfId));
-const NpcInfo = invoke('GameServer/Network/Response/NpcInfo');
+const NpcInfo = invoke('GameServer/Network/Response').npcInfo;
 const guildDisplayIds = new Map([[8833, 8735], [8834, 8729], [8835, 8733], [8836, 8730],
     [8837, 8731], [8838, 8738], [8839, 8730], [8840, 8732], [8841, 8734]]);
 for (const npc of world.npc.spawns) {

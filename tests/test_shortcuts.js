@@ -4,7 +4,7 @@ require('../src/Global');
 const Database = invoke('Database');
 const register = invoke('GameServer/Network/Request/AddShortcut');
 const remove = invoke('GameServer/Network/Request/RemoveShortcut');
-const init = invoke('GameServer/Network/Response/ShortcutInit');
+const init = invoke('GameServer/Network/Response').shortcutInit;
 const { refreshSkills } = invoke('GameServer/Shortcuts');
 
 function fields(packet, offset, count) {

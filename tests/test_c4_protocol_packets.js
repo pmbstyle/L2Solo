@@ -1294,6 +1294,43 @@ assert.strictEqual(charSelectInfo[charSelectInfo.length - 11], 9, 'C4 CharSelect
     } finally {
         PopulationConfig.developerDiagnostics = origDiag;
     }
+
+    // Defensive short-circuiting & BigInt wire-parity regression checks.
+    const emptyBuy = ServerResponse.privateStoreListBuy(
+        fakeActor(),
+        [{ item: { fetchId: () => 1 }, amount: 1, price: 10 }],
+        100
+    );
+    assert.strictEqual(emptyBuy[0], 0xb8);
+    assert.strictEqual(emptyBuy.readInt32LE(9), 0, 'PrivateStoreListBuy must short-circuit corrupt rows before refPrice/bodyPart');
+
+    const bigExpActor = fakeActor();
+    bigExpActor.fetchExp = () => 4200000000n;
+    bigExpActor.fetchIsActive = () => 1;
+    const bigUserInfo = ServerResponse.userInfo(bigExpActor);
+    assert.strictEqual(bigUserInfo[0], 0x04, 'UserInfo must accept BigInt fields without TypeError');
+    const bigCharSel = ServerResponse.charSelected(bigExpActor);
+    assert.strictEqual(bigCharSel[0], 0x15, 'CharSelected must accept BigInt fields without TypeError');
+
+    const hugeEnchantItem = {
+        fetchClass1: () => 0,
+        fetchId: () => 500001,
+        fetchSelfId: () => 1,
+        fetchAmount: () => 1,
+        fetchClass2: () => 0,
+        fetchEquipped: () => 0,
+        fetchSlot: () => 0,
+        isWearable: () => false,
+        fetchEnchantLevel: () => 10n ** 400n
+    };
+    const hugeItemsPkt = ServerResponse.itemsList([hugeEnchantItem], false);
+    assert.strictEqual(hugeItemsPkt.readInt16LE(29), 32767, 'ItemsList must saturate huge BigInt enchant levels to 32767');
+    const hugeWhPkt = ServerResponse.wareHouseWithdrawalList([hugeEnchantItem], 0, 1);
+    assert.strictEqual(hugeWhPkt.readInt16LE(31), 32767, 'WareHouseWithdrawalList must saturate huge BigInt enchant levels to 32767');
+
+    const nanEquipItem = { ...hugeEnchantItem, fetchEquipped: () => Number.NaN, fetchEnchantLevel: () => 0 };
+    const petItemsPkt = ServerResponse.petItemList([nanEquipItem]);
+    assert.strictEqual(petItemsPkt.readInt16LE(21), 0, 'PetItemList must encode NaN equipped flag as 0');
 }
 
 console.log('C4 protocol packet checks passed');

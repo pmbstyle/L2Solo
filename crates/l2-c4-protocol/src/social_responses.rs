@@ -1,0 +1,417 @@
+//! Lineage 2 Chronicle 4 social, clan, party, buff, skill, quest, henna, macro, HTML,
+//! and relation response packet encoders (`#![forbid(unsafe_code)]`).
+
+use crate::game_responses::encode_five_d;
+use crate::wire::PacketWriter;
+
+/// `entries`: flat `[skill_id, level, duration, ...]`.
+pub fn encode_abnormal_status_update(entries: &[i32]) -> Vec<u8> {
+    let chunks = entries.as_chunks::<3>().0;
+    let count = chunks.len().min(i16::MAX as usize);
+    let mut w = PacketWriter::with_capacity(0x7f, 16 + count * 10);
+    w.write_h(count as i16);
+    for triple in &chunks[..count] {
+        w.write_d(triple[0])
+            .write_h(triple[1] as i16)
+            .write_d(triple[2]);
+    }
+    w.finish(true)
+}
+
+/// `entries`: flat `[skill_id, level, duration, ...]`.
+pub fn encode_party_spelled(summon: i32, object_id: i32, entries: &[i32]) -> Vec<u8> {
+    let count = entries.len() / 3;
+    let mut w = PacketWriter::with_capacity(0xee, 24 + count * 10);
+    w.write_d(summon)
+        .write_d(object_id)
+        .write_d(count as i32);
+    for triple in entries.as_chunks::<3>().0 {
+        w.write_d(triple[0])
+            .write_h(triple[1] as i16)
+            .write_d(triple[2]);
+    }
+    w.finish(true)
+}
+
+pub fn encode_etc_status_update(
+    charges: i32,
+    weight_penalty: i32,
+    msg_refusal: i32,
+    danger_area: i32,
+    expertise_penalty: i32,
+) -> Vec<u8> {
+    encode_five_d(
+        0xf3,
+        charges,
+        weight_penalty,
+        msg_refusal,
+        danger_area,
+        expertise_penalty,
+    )
+}
+
+/// `rows`: flat `[owned, symbol_id, dye_self_id, dye_amount, price, ...]`.
+pub fn encode_henna_equip_list(adena: i32, rows: &[i32]) -> Vec<u8> {
+    let count = rows.len() / 5;
+    let mut w = PacketWriter::with_capacity(0xe2, 24 + count * 20);
+    w.write_d(adena).write_d(3).write_d(count as i32);
+    for row in rows.as_chunks::<5>().0 {
+        if row[0] != 0 {
+            w.write_d(row[1])
+                .write_d(row[2])
+                .write_d(row[3])
+                .write_d(row[4])
+                .write_d(1);
+        } else {
+            w.write_d(0).write_d(0).write_d(0).write_d(0).write_d(0);
+        }
+    }
+    w.finish(true)
+}
+
+/// `stats`: `[INT, STR, CON, MEN, DEX, WIT]` low bytes.
+pub fn encode_henna_info(stats: [u8; 6], drawn: &[i32]) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xe4, 24 + drawn.len() * 8);
+    for b in stats {
+        w.write_c(b);
+    }
+    w.write_d(3).write_d(drawn.len() as i32);
+    for &symbol_id in drawn {
+        w.write_d(symbol_id).write_d(symbol_id);
+    }
+    w.finish(true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn encode_henna_item_info(
+    symbol_id: i32,
+    dye_self_id: i32,
+    dye_amount: i32,
+    price: i32,
+    adena: i32,
+    current_stats: [i32; 6],
+    projected_bytes: [u8; 6],
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xe3, 64);
+    w.write_d(symbol_id)
+        .write_d(dye_self_id)
+        .write_d(dye_amount)
+        .write_d(price)
+        .write_d(1)
+        .write_d(adena);
+    for i in 0..6 {
+        w.write_d(current_stats[i]).write_c(projected_bytes[i]);
+    }
+    w.finish(true)
+}
+
+pub struct MacroCommandEntry<'a> {
+    pub cmd_type: u8,
+    pub d1: i32,
+    pub d2: u8,
+    pub command: &'a str,
+}
+
+pub struct MacroPacketEntry<'a> {
+    pub id: i32,
+    pub name: &'a str,
+    pub descr: &'a str,
+    pub acronym: &'a str,
+    pub icon: u8,
+    pub commands: &'a [MacroCommandEntry<'a>],
+}
+
+pub fn encode_macro_list(
+    revision: i32,
+    count: u8,
+    entry: Option<&MacroPacketEntry<'_>>,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xe7, 64);
+    w.write_d(revision)
+        .write_c(0)
+        .write_c(count)
+        .write_c(u8::from(entry.is_some()));
+    if let Some(m) = entry {
+        let cmd_count = m.commands.len().min(u8::MAX as usize);
+        w.write_d(m.id)
+            .write_s(m.name)
+            .write_s(m.descr)
+            .write_s(m.acronym)
+            .write_c(m.icon)
+            .write_c(cmd_count as u8);
+        for (idx, cmd) in m.commands[..cmd_count].iter().enumerate() {
+            w.write_c((idx + 1) as u8)
+                .write_c(cmd.cmd_type)
+                .write_d(cmd.d1)
+                .write_c(cmd.d2)
+                .write_s(cmd.command);
+        }
+    }
+    w.finish(true)
+}
+
+pub fn encode_npc_html(id: i32, html: &str) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x0f, 24 + html.len() * 2);
+    w.write_d(id).write_s(html).write_d(0);
+    w.finish(true)
+}
+
+/// Per-member stride in `member_ints` for `PartySmallWindowAll` (`PARTY_WINDOW_INT_STRIDE = 9`):
+/// `[id, cp, max_cp, hp, max_hp, mp, max_mp, lvl, class_id]`.
+pub const PARTY_WINDOW_INT_STRIDE: usize = 9;
+
+pub fn encode_party_small_window_all(
+    leader_id: i32,
+    distribution: i32,
+    member_names: &[&str],
+    member_ints: &[i32],
+) -> Vec<u8> {
+    let count = member_names
+        .len()
+        .min(member_ints.len() / PARTY_WINDOW_INT_STRIDE);
+    let mut w = PacketWriter::with_capacity(0x4e, 24 + count * 64);
+    w.write_d(leader_id)
+        .write_d(distribution)
+        .write_d(count as i32);
+    for (i, &name) in member_names[..count].iter().enumerate() {
+        let m = &member_ints[i * PARTY_WINDOW_INT_STRIDE..(i + 1) * PARTY_WINDOW_INT_STRIDE];
+        w.write_d(m[0]) // id
+            .write_s(name)
+            .write_d(m[1]) // cp
+            .write_d(m[2]) // max_cp
+            .write_d(m[3]) // hp
+            .write_d(m[4]) // max_hp
+            .write_d(m[5]) // mp
+            .write_d(m[6]) // max_mp
+            .write_d(m[7]) // lvl
+            .write_d(m[8]) // class_id
+            .write_d(0)
+            .write_d(0);
+    }
+    w.finish(true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn encode_party_small_window_update(
+    id: i32,
+    name: &str,
+    cp: i32,
+    max_cp: i32,
+    hp: i32,
+    max_hp: i32,
+    mp: i32,
+    max_mp: i32,
+    lvl: i32,
+    class_id: i32,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x52, 48 + name.len() * 2);
+    w.write_d(id)
+        .write_s(name)
+        .write_d(cp)
+        .write_d(max_cp)
+        .write_d(hp)
+        .write_d(max_hp)
+        .write_d(mp)
+        .write_d(max_mp)
+        .write_d(lvl)
+        .write_d(class_id);
+    w.finish(true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn encode_pledge_show_info_update(
+    clan_id: i32,
+    crest_id: i32,
+    level: i32,
+    castle_id: i32,
+    clan_hall_id: i32,
+    leader_level: i32,
+    dissolving: i32,
+    ally_id: i32,
+    ally_name: &str,
+    ally_crest_id: i32,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x88, 64 + ally_name.len() * 2);
+    w.write_d(clan_id)
+        .write_d(crest_id)
+        .write_d(level)
+        .write_d(castle_id)
+        .write_d(clan_hall_id)
+        .write_d(0)
+        .write_d(leader_level)
+        .write_d(dissolving)
+        .write_d(0)
+        .write_d(ally_id)
+        .write_s(ally_name)
+        .write_d(ally_crest_id)
+        .write_d(0);
+    w.finish(true)
+}
+
+pub fn encode_pledge_show_member_list_add(
+    name: &str,
+    level: i32,
+    class_id: i32,
+    online_object_id: i32,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x55, 32 + name.len() * 2);
+    w.write_s(name)
+        .write_d(level)
+        .write_d(class_id)
+        .write_d(0)
+        .write_d(1)
+        .write_d(online_object_id);
+    w.finish(true)
+}
+
+pub fn encode_pledge_show_member_list_update(
+    name: &str,
+    level: i32,
+    class_id: i32,
+    online_object_id: i32,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x54, 32 + name.len() * 2);
+    w.write_s(name)
+        .write_d(level)
+        .write_d(class_id)
+        .write_d(0)
+        .write_d(1)
+        .write_d(online_object_id);
+    w.finish(true)
+}
+
+/// Fixed header `i32`s for `PledgeShowMemberListAll` (`PLEDGE_ALL_HEADER_INTS = 9`):
+/// `[clan_id, crest_id, level, castle_id, clan_hall_id, active_level, dissolving, ally_id, ally_crest_id]`.
+pub const PLEDGE_ALL_HEADER_INTS: usize = 9;
+/// Per-member stride in `member_ints` (`PLEDGE_MEMBER_INT_STRIDE = 3`):
+/// `[level, class_id, online_object_id]`.
+pub const PLEDGE_MEMBER_INT_STRIDE: usize = 3;
+
+pub fn encode_pledge_show_member_list_all(
+    header: &[i32; PLEDGE_ALL_HEADER_INTS],
+    clan_name: &str,
+    leader_name: &str,
+    ally_name: &str,
+    member_names: &[&str],
+    member_ints: &[i32],
+) -> Vec<u8> {
+    let count = member_names
+        .len()
+        .min(member_ints.len() / PLEDGE_MEMBER_INT_STRIDE);
+    let mut w = PacketWriter::with_capacity(
+        0x53,
+        80 + (clan_name.len() + leader_name.len() + ally_name.len()) * 2 + count * 40,
+    );
+    w.write_d(header[0]) // clan_id
+        .write_s(clan_name)
+        .write_s(leader_name)
+        .write_d(header[1]) // crest_id
+        .write_d(header[2]) // level
+        .write_d(header[3]) // castle_id
+        .write_d(header[4]) // clan_hall_id
+        .write_d(0)
+        .write_d(header[5]) // active_level
+        .write_d(header[6]) // dissolving
+        .write_d(0)
+        .write_d(header[7]) // ally_id
+        .write_s(ally_name)
+        .write_d(header[8]) // ally_crest_id
+        .write_d(0)
+        .write_d(count as i32);
+    for (i, &name) in member_names[..count].iter().enumerate() {
+        let m = &member_ints[i * PLEDGE_MEMBER_INT_STRIDE..(i + 1) * PLEDGE_MEMBER_INT_STRIDE];
+        w.write_s(name)
+            .write_d(m[0]) // level
+            .write_d(m[1]) // class_id
+            .write_d(0)
+            .write_d(1)
+            .write_d(m[2]); // online_object_id
+    }
+    w.finish(true)
+}
+
+/// `entries`: flat `[quest_id, condition, ...]`.
+pub fn encode_quest_list(entries: &[i32]) -> Vec<u8> {
+    let chunks = entries.as_chunks::<2>().0;
+    let count = chunks.len().min(i16::MAX as usize);
+    let mut w = PacketWriter::with_capacity(0x80, 16 + count * 8);
+    w.write_h(count as i16);
+    for pair in &chunks[..count] {
+        w.write_d(pair[0]).write_d(pair[1]);
+    }
+    w.finish(true)
+}
+
+pub fn encode_relation_changed(
+    actor_id: i32,
+    relation: i32,
+    auto_attackable: i32,
+    karma: i32,
+    pvp_flag: i32,
+) -> Vec<u8> {
+    encode_five_d(0xce, actor_id, relation, auto_attackable, karma, pvp_flag)
+}
+
+/// `entries`: flat `[kind, slot, id, level, unknown, ...]`.
+pub fn encode_shortcut_init(entries: &[i32]) -> Vec<u8> {
+    let count = entries.len() / 5;
+    let mut w = PacketWriter::with_capacity(0x45, 16 + count * 20);
+    w.write_d(count as i32);
+    for row in entries.as_chunks::<5>().0 {
+        w.write_d(row[0]).write_d(row[1]).write_d(row[2]);
+        if row[0] == 2 {
+            w.write_d(row[3]);
+        }
+        w.write_d(row[4]);
+    }
+    w.finish(true)
+}
+
+/// `entries`: flat `[passive, level, self_id, ...]`.
+pub fn encode_skills_list(entries: &[i32]) -> Vec<u8> {
+    let count = entries.len() / 3;
+    let mut w = PacketWriter::with_capacity(0x58, 16 + count * 12);
+    w.write_d(count as i32);
+    for triple in entries.as_chunks::<3>().0 {
+        w.write_d(triple[0]).write_d(triple[1]).write_d(triple[2]);
+    }
+    w.finish(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wire::PacketReader;
+
+    #[test]
+    fn social_packets_roundtrip_key_fields() {
+        let ab = encode_abnormal_status_update(&[1204, 2, 1200, 1068, 3, 600]);
+        let mut r = PacketReader::new(&ab);
+        assert_eq!(r.opcode(), Some(0x7f));
+        assert_eq!(r.read_h().unwrap(), 2);
+        assert_eq!(r.read_d().unwrap(), 1204);
+        assert_eq!(r.read_h().unwrap(), 2);
+        assert_eq!(r.read_d().unwrap(), 1200);
+
+        let sc = encode_shortcut_init(&[2, 0, 1204, 2, 1, 1, 1, 5000, 0, 1]);
+        let mut sr = PacketReader::new(&sc);
+        assert_eq!(sr.opcode(), Some(0x45));
+        assert_eq!(sr.read_d().unwrap(), 2);
+        assert_eq!(sr.read_d().unwrap(), 2);
+        assert_eq!(sr.read_d().unwrap(), 0);
+        assert_eq!(sr.read_d().unwrap(), 1204);
+        assert_eq!(sr.read_d().unwrap(), 2);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_d().unwrap(), 5000);
+        assert_eq!(sr.read_d().unwrap(), 1);
+
+        let html = encode_npc_html(42, "<html><body>Hi</body></html>");
+        let mut hr = PacketReader::new(&html);
+        assert_eq!(hr.opcode(), Some(0x0f));
+        assert_eq!(hr.read_d().unwrap(), 42);
+        assert_eq!(hr.read_s().unwrap(), "<html><body>Hi</body></html>");
+        assert_eq!(hr.read_d().unwrap(), 0);
+    }
+}
